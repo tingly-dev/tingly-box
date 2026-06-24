@@ -1,6 +1,7 @@
 package protocolserver
 
 import (
+	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -56,16 +57,42 @@ func AuthTypeSortWeight(a typ.AuthType) int {
 	}
 }
 
-// ruleModelInfo returns the catalog details (description, context, max
-// output) for a rule's first active service. The template is matched from
-// the backing provider itself — its user-chosen name is not a template id —
-// and looked up by the upstream model the rule routes to, falling back to the
-// rule's request model for rules that keep the upstream name.
-func ruleModelInfo(cfg *config.Config, rule typ.Rule) (catalog.ModelInfo, bool) {
-	tm := cfg.GetTemplateManager()
-	if tm == nil {
-		return catalog.ModelInfo{}, false
+// ModelMeta describes the primary upstream, independent of the inbound protocol.
+// Endpoint names are relative to the upstream API base. A rule's forced route
+// selects one endpoint but does not change the upstream's capabilities.
+type ModelMeta struct {
+	SupportedEndpoints []string `json:"supported_endpoints,omitempty"`
+	MaxOutputTokens    int      `json:"max_output_tokens,omitempty"`
+	ContextWindow      int      `json:"context_window,omitempty"`
+}
+
+func upstreamEndpoints(p *typ.Provider, mode ai.OpenAIEndpointMode) []string {
+	var endpoints []string
+	if _, style := p.ResolveEndpoint(ai.APIStyleOpenAI); style == ai.APIStyleOpenAI {
+		if mode == ai.EndpointModeUnknown {
+			mode = p.OpenAIEndpointMode
+		}
+		// Match resolveEndpointMode's default for undeclared OpenAI models.
+		if mode != ai.EndpointModeResponses {
+			endpoints = append(endpoints, "chat/completions")
+		}
+		if mode == ai.EndpointModeResponses || mode == ai.EndpointModeBoth {
+			endpoints = append(endpoints, "responses")
+		}
 	}
+	if _, style := p.ResolveEndpoint(ai.APIStyleAnthropic); style == ai.APIStyleAnthropic {
+		endpoints = append(endpoints, "messages")
+	}
+	if p.APIStyle == ai.APIStyleGoogle {
+		endpoints = append(endpoints, "generateContent", "streamGenerateContent")
+	}
+	return endpoints
+}
+
+// Resolve the limits and endpoints together so they always describe the same
+// service. Only use the public alias for catalog lookup if no target is set.
+func ruleModelInfo(cfg *config.Config, rule typ.Rule) (catalog.ModelInfo, *ModelMeta) {
+	tm := cfg.GetTemplateManager()
 	for _, svc := range rule.GetServices() {
 		if svc == nil || !svc.Active {
 			continue
@@ -74,10 +101,16 @@ func ruleModelInfo(cfg *config.Config, rule typ.Rule) (catalog.ModelInfo, bool) 
 		if err != nil || provider == nil {
 			continue
 		}
-		if info, ok := tm.GetModelInfoForProvider(provider, svc.Model); ok {
-			return info, true
+		model := svc.Model
+		if model == "" {
+			model = rule.RequestModel
 		}
-		return tm.GetModelInfoForProvider(provider, rule.RequestModel)
+		info, _ := tm.GetModelInfoForProvider(provider, model)
+		return info, &ModelMeta{
+			SupportedEndpoints: upstreamEndpoints(provider, info.OpenAIEndpointMode()),
+			MaxOutputTokens:    info.MaxOutput,
+			ContextWindow:      info.Context,
+		}
 	}
-	return catalog.ModelInfo{}, false
+	return catalog.ModelInfo{}, nil
 }

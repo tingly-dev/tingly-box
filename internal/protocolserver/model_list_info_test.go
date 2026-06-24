@@ -2,11 +2,16 @@ package protocolserver
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
@@ -41,8 +46,8 @@ func TestRuleModelInfo_MatchesByProviderAndUpstreamModel(t *testing.T) {
 			{Provider: p.UUID, Model: "deepseek-v4-pro", Active: true},
 		},
 	}
-	info, ok := ruleModelInfo(cfg, rule)
-	require.True(t, ok)
+	info, meta := ruleModelInfo(cfg, rule)
+	require.NotNil(t, meta)
 	assert.Equal(t, 1000000, info.Context)
 	assert.Equal(t, 384000, info.MaxOutput)
 
@@ -51,7 +56,74 @@ func TestRuleModelInfo_MatchesByProviderAndUpstreamModel(t *testing.T) {
 	// the catalog by #2760, so use a current model here.
 	rule.RequestModel = "deepseek-flash"
 	rule.Services[0].Model = ""
-	info, ok = ruleModelInfo(cfg, rule)
-	require.True(t, ok)
+	info, meta = ruleModelInfo(cfg, rule)
+	require.NotNil(t, meta)
 	assert.Equal(t, 384000, info.MaxOutput)
+}
+
+func TestModelListMeta(t *testing.T) {
+	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
+	require.NoError(t, err)
+	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
+	require.NoError(t, tm.Initialize(context.Background()))
+	cfg.SetTemplateManager(tm)
+	p := &typ.Provider{
+		Name: "private-provider", APIBase: "https://api.openai.com/v1", APIStyle: ai.APIStyleOpenAI,
+		AuthType: typ.AuthTypeAPIKey, Token: "sk-test", Enabled: true, OpenAIEndpointMode: ai.EndpointModeBoth,
+	}
+	require.NoError(t, cfg.AddProvider(p))
+	require.NoError(t, cfg.SetRequestConfigs([]typ.Rule{
+		{RequestModel: "alias", Active: true, Services: []*loadbalance.Service{
+			{Provider: p.UUID, Model: "inactive", Active: false},
+			{Provider: p.UUID, Model: "gpt-6.2-astra", Active: true},
+		}},
+		{RequestModel: "gpt-6.2-sol", Active: true, Services: []*loadbalance.Service{
+			{Provider: p.UUID, Model: "uncatalogued", Active: true},
+		}},
+	}))
+	ph := &ProtocolHandler{deps: ProtocolHandlerDeps{Config: cfg}}
+	for name, handler := range map[string]gin.HandlerFunc{"openai": ph.HandleOpenAIListModels, "anthropic": ph.HandleAnthropicListModels} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+			handler(c)
+			require.Equal(t, http.StatusOK, w.Code)
+			assert.NotContains(t, w.Body.String(), p.Name)
+			var body struct {
+				Data []map[string]any `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			require.Len(t, body.Data, 2)
+			first := body.Data[0]
+			require.Equal(t, "alias", first["id"])
+			assert.Equal(t, map[string]any{
+				"supported_endpoints": []any{"responses"},
+				"context_window":      float64(1050000), "max_output_tokens": float64(128000),
+			}, first["meta"])
+			if name == "openai" {
+				assert.Equal(t, "tingly-box", first["owned_by"])
+				assert.Equal(t, float64(128000), first["max_output"])
+			} else {
+				assert.Equal(t, float64(128000), first["max_tokens"])
+				assert.Equal(t, float64(1050000), first["max_input_tokens"])
+			}
+			assert.Equal(t, map[string]any{"supported_endpoints": []any{"chat/completions", "responses"}}, body.Data[1]["meta"])
+		})
+	}
+}
+
+func TestUpstreamEndpoints(t *testing.T) {
+	for _, tt := range []struct {
+		provider typ.Provider
+		want     []string
+	}{
+		{typ.Provider{APIStyle: ai.APIStyleOpenAI}, []string{"chat/completions"}},
+		{typ.Provider{APIStyle: ai.APIStyleAnthropic}, []string{"messages"}},
+		{typ.Provider{APIStyle: ai.APIStyleGoogle}, []string{"generateContent", "streamGenerateContent"}},
+		{typ.Provider{APIStyle: ai.APIStyleOpenAI, AuthType: typ.AuthTypeAPIKey, APIBaseAnthropic: "https://example.org", OpenAIEndpointMode: ai.EndpointModeResponses}, []string{"responses", "messages"}},
+		{typ.Provider{}, nil},
+	} {
+		assert.Equal(t, tt.want, upstreamEndpoints(&tt.provider, ai.EndpointModeUnknown))
+	}
 }
