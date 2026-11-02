@@ -20,6 +20,7 @@ export const session: Dict<typeof sessionEn> = {
         lastModel: '最近报告的模型', configuredModel: '配置的模型',
     },
     session: {
+        localHint: '请先在 Claude Code 中关闭该会话，再在此处继续；同一会话请勿同时在多处运行。', loadLocal: '加载本地会话', noLocal: '此目录下没有找到 Claude Code 会话。',
         count_one: '{{count}} 个会话', count_other: '{{count}} 个会话',
         attachNeedsFolder: '先选择工作目录，再添加附件', folderLockedByAttachments: '移除附件后即可更改工作目录。',
         sessions: '会话', new: '新建会话', none: '还没有会话', folder: '工作目录', chooseFolder: '选择工作目录',
