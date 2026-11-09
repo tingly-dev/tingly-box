@@ -81,8 +81,10 @@ func TestUpstreamMessage_OpenAIErrorAllowlistAndCap(t *testing.T) {
 func TestUpstreamMessage_AnthropicErrorOmitsRequestURL(t *testing.T) {
 	anthErr := newAnthropicError(t, 529, "req_123", "ws_456", `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`)
 
-	if !strings.Contains(anthErr.Error(), "internal-proxy.example.com") {
-		t.Fatalf("test setup invalid: expected the raw SDK error to contain the request URL, got %q", anthErr.Error())
+	// The SDK's own Error() carries request details (v1 printed the full URL;
+	// v2 prints the path), so a message built from it could leak them.
+	if !strings.Contains(anthErr.Error(), "/v1/messages") {
+		t.Fatalf("test setup invalid: expected the raw SDK error to carry the request path, got %q", anthErr.Error())
 	}
 
 	got := UpstreamMessage(anthErr)

@@ -81,12 +81,14 @@ func TestConvertAnthropicToGoogleRequest(t *testing.T) {
 }
 
 func TestAnthropicGoogleSampling(t *testing.T) {
-	v1 := &anthropic.MessageNewParams{Temperature: anthropic.Float(0), TopP: anthropic.Float(0.4)}
+	v1 := &anthropic.MessageNewParams{}
+	SetSamplingExtras(v1, ParamOpt(0.0), ParamOpt(0.4))
 	_, _, cfg := ConvertAnthropicToGoogleRequest(v1, 4096)
 	if cfg.Temperature == nil || *cfg.Temperature != 0 || cfg.TopP == nil || *cfg.TopP != float32(0.4) {
 		t.Fatalf("sampling config: %#v", cfg)
 	}
-	beta := &anthropic.BetaMessageNewParams{Temperature: anthropic.Float(0), TopP: anthropic.Float(0.4)}
+	beta := &anthropic.BetaMessageNewParams{}
+	SetSamplingExtras(beta, ParamOpt(0.0), ParamOpt(0.4))
 	_, _, cfg = ConvertAnthropicBetaToGoogleRequest(beta, 4096)
 	if cfg.Temperature == nil || *cfg.Temperature != 0 || cfg.TopP == nil || *cfg.TopP != float32(0.4) {
 		t.Fatalf("beta sampling config: %#v", cfg)
