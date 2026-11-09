@@ -1,8 +1,8 @@
 package transform
 
 import (
-	"github.com/anthropics/anthropic-sdk-go"
-	anthropicparam "github.com/anthropics/anthropic-sdk-go/packages/param"
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	anthropicparam "github.com/anthropics/anthropic-sdk-go/v2/packages/param"
 )
 
 // RemoveThinkingBudgetTransform removes the budget while leaving the thinking
