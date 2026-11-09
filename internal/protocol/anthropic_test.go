@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/protocol/msgparam"
 )
 
@@ -30,6 +31,30 @@ func Test_AnthropicUnMarshal(t *testing.T) {
 		assert.True(t, strings.Contains(content, "上海"))
 		assert.True(t, strings.Contains(string(bs), "stream\": true"))
 	}
+}
+
+// "stream" is the wrapper's flag, not a param extra: it must not ride along in
+// the SDK params (and so to the provider) while the sampling extras still do.
+func TestAnthropicRequestStreamIsNotAParamExtra(t *testing.T) {
+	body := `{"model":"m","max_tokens":8,"stream":true,"temperature":0.5,"messages":[{"role":"user","content":"hi"}]}`
+
+	var beta AnthropicBetaMessagesRequest
+	require.NoError(t, json.Unmarshal([]byte(body), &beta))
+	assert.True(t, beta.Stream)
+	assert.NotContains(t, beta.ExtraFields(), "stream")
+	assert.Equal(t, 0.5, beta.ExtraFields()["temperature"])
+	params, err := json.Marshal(beta.BetaMessageNewParams)
+	require.NoError(t, err)
+	assert.NotContains(t, string(params), `"stream"`)
+	wrapped, err := json.Marshal(&beta)
+	require.NoError(t, err)
+	assert.Contains(t, string(wrapped), `"stream":true`)
+
+	var v1 AnthropicMessagesRequest
+	require.NoError(t, json.Unmarshal([]byte(body), &v1))
+	assert.True(t, v1.Stream)
+	assert.NotContains(t, v1.ExtraFields(), "stream")
+	assert.Equal(t, 0.5, v1.ExtraFields()["temperature"])
 }
 
 var testdata []string

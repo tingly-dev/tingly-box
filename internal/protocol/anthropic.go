@@ -50,12 +50,43 @@ func (r *AnthropicBetaMessagesRequest) UnmarshalJSON(data []byte) error {
 	r.BetaMessageNewParams = new(anthropic.BetaMessageNewParams)
 	r.Stream = gjson.GetBytes(data, "stream").Bool()
 
-	return json.Unmarshal(data, r.BetaMessageNewParams)
+	if err := json.Unmarshal(data, r.BetaMessageNewParams); err != nil {
+		return err
+	}
+	dropStreamExtra(r.BetaMessageNewParams)
+	return nil
 }
 
 func (r *AnthropicMessagesRequest) UnmarshalJSON(data []byte) error {
 	r.MessageNewParams = new(anthropic.MessageNewParams)
 	r.Stream = gjson.GetBytes(data, "stream").Bool()
 
-	return json.Unmarshal(data, r.MessageNewParams)
+	if err := json.Unmarshal(data, r.MessageNewParams); err != nil {
+		return err
+	}
+	dropStreamExtra(r.MessageNewParams)
+	return nil
+}
+
+// dropStreamExtra removes "stream" from the decoded params' extra fields. The
+// params keep unknown top-level keys as extras (they carry the sampling
+// fields the SDK's v2 no longer models), and "stream" is one of them; it
+// belongs to the Stream flag above, and the SDK sets it per call, so left in
+// the extras it would reach the provider on every request, including as
+// "stream": true on a non-streaming call made for a streaming client.
+func dropStreamExtra(params interface {
+	ExtraFields() map[string]any
+	SetExtraFields(map[string]any)
+}) {
+	extras := params.ExtraFields()
+	if _, ok := extras["stream"]; !ok {
+		return
+	}
+	kept := make(map[string]any, len(extras)-1)
+	for k, v := range extras {
+		if k != "stream" {
+			kept[k] = v
+		}
+	}
+	params.SetExtraFields(kept)
 }
