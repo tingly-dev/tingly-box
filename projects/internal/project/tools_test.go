@@ -100,7 +100,7 @@ func toolNames(tools []*mcp.Tool) []string {
 func TestToolsOfEachScope(t *testing.T) {
 	f := newToolsFixture(t)
 	coordinator := []string{"forget", "get_thread", "list_shared_files", "list_threads", "message_thread", "no_update", "propose_threads",
-		"read_conversation", "read_shared_file", "remember", "rename_thread", "request_decision", "resolve_thread",
+		"read_conversation", "read_shared_file", "remember", "rename_thread", "reopen_thread", "request_decision", "resolve_thread",
 		"schedule_create", "schedule_list", "schedule_update", "send_file", "start_thread", "stop_thread", "update_instructions"}
 	// The GitHub tools are the thread's own: they act on its checkout, which the
 	// coordinator does not have.
@@ -137,16 +137,19 @@ func TestToolsOfEachScope(t *testing.T) {
 
 // What the coordinator sees on every request. Raise the limit on purpose, not
 // by accident: each tool costs tokens on every turn. (Raised to 12500 when
-// start_thread gained an output schema for its seq.)
+// start_thread gained an output schema for its seq, and to 13000 for
+// reopen_thread and resolve_thread's cite.)
 func TestCoordinatorToolListStaysSmall(t *testing.T) {
 	f := newToolsFixture(t)
 	cs, _ := f.client(t, f.p.MainThreadID)
 	b, err := json.Marshal(listTools(t, cs))
 	require.NoError(t, err)
 	t.Logf("coordinator tool list: %d bytes", len(b))
-	// Raised to 12500 when start_thread gained an output schema for its seq;
+	// Raised to 12500 when start_thread gained an output schema for its seq,
 	// raised to 15000 when the three schedule tools (list/create/update) were
-	// added at the user's request. Raise again on purpose, not by accident.
+	// added at the user's request, and kept at 15000 when reopen_thread and
+	// resolve_thread's cite joined the list. Raise again on purpose, not by
+	// accident.
 	assert.Less(t, len(b), 15000)
 }
 
