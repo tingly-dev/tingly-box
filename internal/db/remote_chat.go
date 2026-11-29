@@ -35,6 +35,9 @@ type RemoteChatRecord struct {
 	Disabled   bool      `gorm:"column:disabled;index:idx_remote_chats_disabled"`
 	DisabledAt time.Time `gorm:"column:disabled_at"`
 
+	Muted   bool      `gorm:"column:muted"`
+	MutedAt time.Time `gorm:"column:muted_at"`
+
 	CreatedAt time.Time `gorm:"column:created_at"`
 	UpdatedAt time.Time `gorm:"column:updated_at"`
 }

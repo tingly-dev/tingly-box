@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/imbot"
@@ -263,7 +264,113 @@ func (h *BotHandler) switchProject(hCtx HandlerContext, ref agent.ChatRef, chose
 		h.SendText(hCtx, "Could not switch project: "+err.Error())
 		return
 	}
+	// Moving to a project is a binding: it lifts a previous /mute.
+	h.clearMute(hCtx.ChatID)
 	h.SendText(hCtx, "This chat now talks to the coordinator of "+chosen.Name+".")
+}
+
+// isMuteCommand reports whether text is /mute (case-insensitive, an alias or
+// not, with any decoration a group needs). /mute must not adopt the chat into
+// a folder first, or an unbound chat would look bound and grow a folder only
+// to have it removed.
+func isMuteCommand(text string, group bool) bool {
+	cmd, ok := imbot.ParseSlashCommand(text, group)
+	if !ok {
+		return false
+	}
+	return commands.Canonical(cmd.Name) == "mute"
+}
+
+// isChatMuted reports whether /mute left the chat quiet. A chat that was never
+// stored is not muted.
+func (h *BotHandler) isChatMuted(chatID string) bool {
+	c, err := h.chatStore.GetChat(chatID)
+	return err == nil && c != nil && c.Muted
+}
+
+// setChatMuted remembers (or clears) the chat's muted flag. Setting it creates
+// the chat row if missing; clearing leaves a missing row alone.
+func (h *BotHandler) setChatMuted(chatID string, muted bool) error {
+	if muted {
+		c, err := h.chatStore.GetChat(chatID)
+		if err != nil {
+			return err
+		}
+		if c == nil {
+			if _, err := h.chatStore.GetOrCreateChat(chatID, h.botSetting.Platform); err != nil {
+				return err
+			}
+		}
+	}
+	return h.chatStore.UpdateChat(chatID, func(c *bot2.Chat) {
+		c.Muted = muted
+		if muted {
+			c.MutedAt = time.Now().UTC()
+		} else {
+			c.MutedAt = time.Time{}
+		}
+	})
+}
+
+// clearMute lifts a previous /mute after the chat is bound again in the chat
+// (/cd, /project).
+func (h *BotHandler) clearMute(chatID string) {
+	if err := h.setChatMuted(chatID, false); err != nil {
+		logrus.WithError(err).WithField("chatID", chatID).Warn("Failed to clear the chat's mute")
+	}
+}
+
+// privilegedAllowed reports whether the sender may use privileged actions; a
+// host without an access policy lets everyone.
+func (h *BotHandler) privilegedAllowed(hCtx HandlerContext) bool {
+	if h.privileged == nil {
+		return true
+	}
+	return h.privileged(hCtx.Platform, hCtx.BotUUID, hCtx.ChatID, hCtx.SenderID, hCtx.Group)
+}
+
+// muteChat runs /mute: it unbinds the chat in Projects (the same delete the
+// Web's unbind performs) and remembers the chat is muted, so its next message
+// is not adopted back into a folder and its ordinary messages are ignored.
+// Commands still answer, so /cd (or a binding made on the Web) resumes it.
+func (h *BotHandler) muteChat(hCtx HandlerContext) {
+	if !h.projectsOn() {
+		h.SendText(hCtx, chatControlOff)
+		return
+	}
+	// In a group an unbind changes the chat for every member, so it needs
+	// privileged access. The AuthorizationGate already denies it before here;
+	// this is the host-less path's gate.
+	if hCtx.Group && !h.privilegedAllowed(hCtx) {
+		h.SendText(hCtx, "Only an operator with privileged access can unbind this group.")
+		return
+	}
+	res, err := h.projectRouter.Unbind(h.chatRef(hCtx))
+	if err != nil {
+		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to unbind a chat")
+		h.SendText(hCtx, "Could not unbind this chat: "+err.Error())
+		return
+	}
+	if err := h.setChatMuted(hCtx.ChatID, true); err != nil {
+		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to remember the chat is muted")
+	}
+	logrus.WithFields(logrus.Fields{
+		"action":     "imbot.channel.unbind",
+		"by":         "chat",
+		"sender_id":  hCtx.SenderID,
+		"bot_uuid":   hCtx.BotUUID,
+		"platform":   string(hCtx.Platform),
+		"chat_id":    hCtx.ChatID,
+		"was_bound":  res.Bound,
+		"thread_id":  res.ThreadID,
+		"project_id": res.ProjectID,
+		"folder":     res.Folder,
+	}).Info("IM chat unbound by /mute")
+	if !res.Bound {
+		h.SendText(hCtx, "This chat is already unbound and stays quiet. Send /cd <folder> or rebind it in the Web app to resume.")
+		return
+	}
+	h.SendText(hCtx, "🔇 Unbound. This chat no longer receives replies. Send /cd <folder> or rebind it in the Web app to resume.")
 }
 
 // projectListText numbers the projects, marking the one the chat is on.

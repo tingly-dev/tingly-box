@@ -54,6 +54,7 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		MessageID: msg.ID,
 		Platform:  platform,
 		Message:   msg,
+		Group:     msg.IsGroupMessage(),
 	}
 
 	// Access gates: pairing for a DM or the legacy whitelist for a group.
@@ -76,11 +77,28 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		h.SendText(hCtx, chatControlOff)
 		return
 	}
-	// Every chat has a place in Projects: its folder, or the bot's default.
-	h.adoptChat(hCtx)
+	// A muted chat (/mute) stays unbound: it must not be auto-adopted back
+	// into a folder. A binding made elsewhere (the Web) lifts the mute, so the
+	// chat resumes as soon as it is rebound there.
+	muted := h.isChatMuted(hCtx.ChatID)
+	if muted {
+		if place, err := h.projectRouter.Place(h.chatRef(hCtx)); err == nil && place.Bound {
+			h.setChatMuted(hCtx.ChatID, false)
+			muted = false
+		}
+	}
+	// /mute must not first adopt an unbound chat into a folder only to unbind
+	// it: that would make it look bound and leave a folder it just created.
+	if !muted && !isMuteCommand(text, group) {
+		h.adoptChat(hCtx)
+	}
 
-	// Files go to the chat's session as attachments, with their caption.
+	// Files go to the chat's session as attachments, with their caption. A
+	// muted chat stays quiet.
 	if msg.IsMediaContent() {
+		if muted {
+			return
+		}
 		mc, _ := msg.Content.(*imbot.MediaContent)
 		h.routeMediaToProject(hCtx, mc)
 		return
@@ -96,13 +114,18 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 	// A chat typing a path for the directory browser.
 	cmd, isCommand := imbot.ParseSlashCommand(text, group)
 	if h.directoryBrowser.IsWaitingInput(hCtx.ChatID) && !isCommand {
+		if muted {
+			return
+		}
 		h.handleCustomPathInput(hCtx)
 		return
 	}
 
 	// Commands: Projects runs the session ones; /cd, /dir, /help and access
 	// are the registry's; nothing else is a command. The old agent words
-	// ("@cc fix it", "/tb hi") are not commands: they go on as messages.
+	// ("@cc fix it", "/tb hi") are not commands: they go on as messages. A
+	// muted chat still runs commands (so /cd, /mute and /help answer), but its
+	// ordinary messages below are ignored.
 	if isCommand && stripAgentPrefix(cmd.Text()) == cmd.Text() {
 		if isPairCommand(text, group) || isJoinCommand(text, group) {
 			h.dispatchAccessCommand(hCtx, text)
@@ -119,6 +142,9 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		return
 	}
 
+	if muted {
+		return
+	}
 	h.reactReceived(hCtx)
 	h.routeToProject(hCtx, text)
 }

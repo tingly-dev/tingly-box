@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/sirupsen/logrus"
+
 	"github.com/tingly-dev/tingly-box/imbot"
 	"github.com/tingly-dev/tingly-box/imbot/platform/tingly"
 	"github.com/tingly-dev/tingly-box/imbot/platform/tingly/testenv"
@@ -65,6 +67,8 @@ type fakeRouter struct {
 	// projects is what /project lists; switched are the ids it switched to.
 	projects []agent.ProjectChoice
 	switched []string
+	// unbinds records every Unbind call, bound or not.
+	unbinds []string
 }
 
 func (f *fakeRouter) Enabled() bool {
@@ -117,6 +121,33 @@ func (f *fakeRouter) ToProject(_ agent.ChatRef, id string) error {
 	defer f.mu.Unlock()
 	f.switched = append(f.switched, id)
 	return nil
+}
+
+// Unbind drops the chat's binding and reports what it was (folder when known).
+func (f *fakeRouter) Unbind(in agent.ChatRef) (agent.UnbindInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unbinds = append(f.unbinds, in.ChatID)
+	was := f.bound[in.ChatID]
+	info := agent.UnbindInfo{Bound: was}
+	if was {
+		info.Folder = f.at[in.ChatID]
+	}
+	delete(f.bound, in.ChatID)
+	delete(f.at, in.ChatID)
+	return info, f.err
+}
+
+func (f *fakeRouter) unbindCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.unbinds...)
+}
+
+func (f *fakeRouter) isBound(chatID string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.bound[chatID]
 }
 
 func (f *fakeRouter) movedTo() []string {
@@ -468,4 +499,157 @@ func TestProjectCommandPicksByNumberOrName(t *testing.T) {
 	assert.Contains(t, got, `No project matches "zebra"`)
 	assert.Contains(t, got, "4. Blog")
 	assert.Contains(t, ask("/p 9"), "/project to list projects")
+}
+
+// auditCapture records the structured logrus lines whose action is the /mute
+// audit event.
+type auditCapture struct {
+	mu      sync.Mutex
+	entries []*logrus.Entry
+}
+
+func (a *auditCapture) Levels() []logrus.Level { return logrus.AllLevels }
+
+func (a *auditCapture) Fire(e *logrus.Entry) error {
+	if e.Data["action"] != "imbot.channel.unbind" {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.entries = append(a.entries, e)
+	return nil
+}
+
+func (a *auditCapture) find(t *testing.T) *logrus.Entry {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return len(a.entries) > 0
+	}, 3*time.Second, 10*time.Millisecond)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.entries[0]
+}
+
+// /mute unbinds the chat and keeps it quiet: its next ordinary message is not
+// adopted back into a folder and does not reach the project.
+func Test_MuteUnbindsAndStaysQuiet(t *testing.T) {
+	env, harness, alice := bootHelperNotStarted(t)
+	router := &fakeRouter{bound: map[string]bool{}}
+	harness.Handler.SetProjectRouter(router)
+	require.NoError(t, env.Manager().Start(env.Context()))
+	chat := alice.OpenDM(harness.Setting.UUID)
+	router.bind(chat.ChatID)
+
+	chat.Drain()
+	chat.SendText("/MUTE   ")
+	chat.WaitText(3*time.Second).AssertContains(t, "Unbound").AssertContains(t, "no longer receives")
+	assert.False(t, router.isBound(chat.ChatID), "the binding is gone")
+	c, err := harness.ChatStore.GetChat(chat.ChatID)
+	require.NoError(t, err)
+	require.NotNil(t, c)
+	assert.True(t, c.Muted)
+
+	// A muted chat's ordinary message is ignored: not routed, no reply.
+	chat.Drain()
+	chat.SendText("are you there?")
+	chat.ExpectNoEvent(700*time.Millisecond, tingly.EventSend, tingly.EventEdit, tingly.EventReact)
+	assert.Empty(t, router.inbound())
+
+	// Repeating /mute is idempotent and says so.
+	chat.SendText("/mute")
+	chat.WaitText(3*time.Second).AssertContains(t, "already unbound")
+	assert.Len(t, router.unbindCalls(), 2)
+}
+
+// /mute on a chat that was never bound reports that, and does not create a
+// folder just to remove it.
+func Test_MuteOnUnboundChatReportsNoBinding(t *testing.T) {
+	env, harness, alice := bootHelperNotStarted(t)
+	router := &fakeRouter{bound: map[string]bool{}}
+	harness.Handler.SetProjectRouter(router)
+	require.NoError(t, env.Manager().Start(env.Context()))
+	chat := alice.OpenDM(harness.Setting.UUID)
+
+	chat.SendText("/mute")
+	chat.WaitText(3*time.Second).AssertContains(t, "already unbound")
+	assert.Empty(t, router.movedTo(), "no folder is created for an unbound chat")
+	assert.False(t, router.isBound(chat.ChatID))
+}
+
+// /cd after a mute binds the chat again and lifts the mute, so messages route
+// again.
+func Test_CdAfterMuteRebindsAndResumes(t *testing.T) {
+	env, harness, alice := bootHelperNotStarted(t)
+	router := &fakeRouter{bound: map[string]bool{}, adopts: true}
+	harness.Handler.SetProjectRouter(router)
+	require.NoError(t, env.Manager().Start(env.Context()))
+	chat := alice.OpenDM(harness.Setting.UUID)
+	router.bind(chat.ChatID)
+
+	chat.SendText("/mute")
+	chat.WaitText(3*time.Second).AssertContains(t, "Unbound")
+
+	chat.Drain()
+	chat.SendText("/cd /tmp")
+	chat.WaitText(3*time.Second).AssertContains(t, "📁")
+	c, err := harness.ChatStore.GetChat(chat.ChatID)
+	require.NoError(t, err)
+	require.NotNil(t, c)
+	assert.False(t, c.Muted, "/cd lifts the mute")
+
+	chat.Drain()
+	chat.SendText("hello again")
+	require.Eventually(t, func() bool { return len(router.inbound()) == 1 }, 3*time.Second, 10*time.Millisecond)
+}
+
+// /mute leaves a structured audit line naming who did it, which chat, and what
+// was unbound.
+func Test_MuteWritesAnAuditEvent(t *testing.T) {
+	capture := &auditCapture{}
+	logrus.StandardLogger().AddHook(capture)
+	env, harness, alice := bootHelperNotStarted(t)
+	router := &fakeRouter{bound: map[string]bool{}}
+	harness.Handler.SetProjectRouter(router)
+	require.NoError(t, env.Manager().Start(env.Context()))
+	chat := alice.OpenDM(harness.Setting.UUID)
+	router.bind(chat.ChatID)
+
+	chat.SendText("/mute")
+	chat.WaitText(3*time.Second).AssertContains(t, "Unbound")
+	e := capture.find(t)
+	assert.Equal(t, "imbot.channel.unbind", e.Data["action"])
+	assert.Equal(t, chat.ChatID, e.Data["chat_id"])
+	assert.Equal(t, alice.ID, e.Data["sender_id"])
+	assert.Equal(t, "tingly", e.Data["platform"])
+	assert.Equal(t, true, e.Data["was_bound"])
+	assert.Equal(t, "chat", e.Data["by"])
+}
+
+// In a group, /mute needs privileged access: an ordinary member cannot unbind
+// the chat everyone shares. The binding stays and nothing is muted.
+func Test_MuteInGroupNeedsPrivilegedAccess(t *testing.T) {
+	env := testenv.NewTestEnv(t)
+	rp := false
+	setting := bot.BotSetting{UUID: env.BotUUID(), Name: "tingly-test", Platform: "tingly", AuthType: "none",
+		Auth: map[string]string{}, Enabled: true, RequirePairing: &rp}
+	router := &fakeRouter{bound: map[string]bool{}}
+	harness := chat.BootForTest(t, env.Manager(), setting, chat.TestBootOptions{
+		Router:     router,
+		Privileged: func(_ imbot.Platform, _, _, _ string, group bool) bool { return !group },
+	})
+	require.NoError(t, env.Manager().Start(env.Context()))
+	alice, bob := env.NewUser("alice"), env.NewUser("bob")
+	group := env.NewGroup("eng", alice, bob).Chat(setting.UUID)
+	harness.WhitelistGroup(group.ChatID, alice.ID)
+	router.bind(group.ChatID)
+
+	group.SendText("/mute")
+	group.WaitText(3*time.Second).AssertContains(t, "privileged access")
+	assert.True(t, router.isBound(group.ChatID), "the binding stays")
+	c, err := harness.ChatStore.GetChat(group.ChatID)
+	require.NoError(t, err)
+	require.NotNil(t, c)
+	assert.False(t, c.Muted)
 }

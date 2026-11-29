@@ -39,6 +39,18 @@ type ChatPlace struct {
 	ProjectID string
 }
 
+// UnbindInfo says what a chat was bound to when Unbind removed it. The zero
+// value is a chat that had no binding.
+type UnbindInfo struct {
+	// Bound is false when the chat had no binding, so nothing was removed.
+	Bound bool
+	// Folder, ProjectID and ThreadID describe the removed binding for an audit
+	// line; empty when not applicable.
+	Folder    string
+	ProjectID string
+	ThreadID  string
+}
+
 // File is a file a chat sent, saved on local disk at Path under its own Name.
 type File struct {
 	Name string
@@ -70,6 +82,11 @@ type Chat interface {
 	ToFolder(ref ChatRef, folder string, ifNew bool) error
 	// ToProject moves the chat to a project's coordinator.
 	ToProject(ref ChatRef, projectID string) error
+	// Unbind removes the chat's binding: its messages stop routing to the
+	// thread, folder or project, and that thread's replies stop coming here.
+	// It is idempotent — a chat with no binding reports Bound=false and is not
+	// an error.
+	Unbind(ref ChatRef) (UnbindInfo, error)
 	// Folders lists the existing working folders.
 	Folders() ([]string, error)
 	// Projects lists the projects, excluding working folders.

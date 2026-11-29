@@ -53,6 +53,7 @@ Chat ID: c1`
 		"/yolo: Use every tool without asking, or back",
 		"/compact [instructions]: Shrink the conversation to free up context",
 	}, "\n")
+	const mute = "/mute: Unbind this chat and stop it receiving replies"
 	intro := "Send a message to talk to Claude Code.\n/h: Shortcut for /help"
 
 	tests := []struct {
@@ -65,16 +66,16 @@ Chat ID: c1`
 			"/cd <path>: Work in another folder",
 			"/dir [N|path] (/d): List registered folders, or switch to one",
 			"/project [N|name] (/p): List projects, or switch to a project's coordinator",
-			session, tail}, "\n")},
+			session, mute, tail}, "\n")},
 		{"privileged group", true, true, strings.Join([]string{intro,
 			"/cd <path>: Work in another folder",
 			"/dir [N|path] (/d): List registered folders, or switch to one",
 			"/project [N|name] (/p): List projects, or switch to a project's coordinator",
-			session, tail}, "\n")},
+			session, mute, tail}, "\n")},
 		{"direct picker only", false, false, strings.Join([]string{intro,
 			"/dir [N] (/d): List registered folders, or switch to one",
 			"/project [N|name] (/p): List projects, or switch to a project's coordinator",
-			session, tail}, "\n")},
+			session, mute, tail}, "\n")},
 		{"group without permission", false, true, strings.Join([]string{intro, session, tail}, "\n")},
 	}
 	for _, tt := range tests {
@@ -107,6 +108,7 @@ func TestBuiltinCommandMenu(t *testing.T) {
 		"verbose|session|75|hidden=false|Also see each step, not only the reply",
 		"yolo|session|74|hidden=false|Use every tool without asking, or back",
 		"compact|session|73|hidden=false|Shrink the conversation to free up context",
+		"mute|project|72|hidden=false|Unbind this chat and stop it receiving replies",
 		"join|system|30|hidden=true|Add group to whitelist (Telegram only)",
 	}, got)
 }

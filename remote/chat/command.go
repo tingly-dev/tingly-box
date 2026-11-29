@@ -25,6 +25,7 @@ func RegisterBuiltinCommands(registry *imbot.CommandRegistry, botHandler BotHand
 		newCdCommand(botHandler),
 		newDirCommand(botHandler),
 		newProjectCommand(botHandler),
+		newMuteCommand(botHandler),
 		newPairBindCommand(botHandler),
 		newJoinCommand(botHandler),
 	}
@@ -72,6 +73,10 @@ type BotHandlerAdapter interface {
 	// chat the result.
 	RunSessionCommand(ctx *imbot.HandlerContext, name, arg string)
 	RunProjectDirectory(ctx *imbot.HandlerContext, arg string)
+
+	// UnbindChat unbinds the chat from Projects (/mute) and tells it so. It
+	// does not adopt the chat into a folder first.
+	UnbindChat(ctx *imbot.HandlerContext)
 
 	// HasPrivilegedAccess reports whether the chat's sender may use privileged
 	// actions (the "Any folder and files" permission); true when the host has
@@ -142,6 +147,20 @@ func newProjectCommand(adapter BotHandlerAdapter) imbot.Command {
 			return nil
 		}).
 		WithCategory("project").WithPriority(specOrder("project")).MustBuild()
+}
+
+// newMuteCommand registers /mute: it unbinds this chat from the thread, folder
+// or project it is on, so it stops receiving replies; it is the same unbind the
+// Web does. Any argument is ignored.
+func newMuteCommand(adapter BotHandlerAdapter) imbot.Command {
+	return imbot.NewCommand("cmd-mute", "mute", specHelp("mute")).
+		WithHandler(func(ctx *imbot.HandlerContext, args []string) error {
+			adapter.UnbindChat(ctx)
+			return nil
+		}).
+		WithCategory("project").
+		WithPriority(specOrder("mute")).
+		MustBuild()
 }
 
 func newCdCommand(adapter BotHandlerAdapter) imbot.Command {

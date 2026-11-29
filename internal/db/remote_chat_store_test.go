@@ -104,6 +104,32 @@ func TestClearingFlagsPersists(t *testing.T) {
 	}
 }
 
+// TestMutedRoundTrip checks the /mute flag survives the mapping to and from the
+// row, and that clearing it persists (a struct Updates would skip false).
+func TestMutedRoundTrip(t *testing.T) {
+	store := newChatStore(t)
+	if _, err := store.GetOrCreateChat("chat-mute", "telegram"); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := store.UpdateChat("chat-mute", func(c *bot.Chat) { c.Muted = true }); err != nil {
+		t.Fatalf("mute: %v", err)
+	}
+	got, err := store.GetChat("chat-mute")
+	if err != nil || got == nil {
+		t.Fatalf("get: %v %v", got, err)
+	}
+	if !got.Muted {
+		t.Fatal("muted flag did not persist")
+	}
+	if err := store.UpdateChat("chat-mute", func(c *bot.Chat) { c.Muted = false }); err != nil {
+		t.Fatalf("unmute: %v", err)
+	}
+	got, _ = store.GetChat("chat-mute")
+	if got.Muted {
+		t.Error("muted flag was not cleared")
+	}
+}
+
 // TestClearPairedPreservesOtherState checks unpairing is scoped: the chat's
 // project binding and whitelist status must survive it.
 func TestClearPairedPreservesOtherState(t *testing.T) {

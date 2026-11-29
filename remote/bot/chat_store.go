@@ -104,6 +104,14 @@ type Chat struct {
 	Disabled   bool      `json:"disabled,omitempty"`
 	DisabledAt time.Time `json:"disabled_at,omitempty"`
 
+	// Muted is the "/mute" flag: the chat was unbound on purpose, so it is
+	// not auto-adopted back into a folder on its next message and its ordinary
+	// messages are ignored. Commands still work, so /cd (or a binding made on
+	// the Web) resumes it. Unlike Disabled, a muted chat is still reachable and
+	// its commands are answered.
+	Muted   bool      `json:"muted,omitempty"`
+	MutedAt time.Time `json:"muted_at,omitempty"`
+
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
