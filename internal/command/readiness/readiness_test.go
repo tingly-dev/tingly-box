@@ -261,14 +261,3 @@ func TestProbeURL(t *testing.T) {
 		}
 	}
 }
-
-func TestPortIsListening(t *testing.T) {
-	srv := healthServer(t, http.StatusOK, nil)
-	if !PortIsListening(srv.URL) {
-		t.Errorf("PortIsListening(%s) = false, want true", srv.URL)
-	}
-	url := "http://127.0.0.1:" + strconv.Itoa(unusedPort(t)) + HealthPath
-	if PortIsListening(url) {
-		t.Errorf("PortIsListening(%s) = true, want false", url)
-	}
-}

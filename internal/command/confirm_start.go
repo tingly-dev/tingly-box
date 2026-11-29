@@ -76,21 +76,11 @@ func (w startWait) confirm(announce func()) error {
 		Exited:        w.Exited,
 		InstanceToken: w.Token,
 	})
-	if out.State == readiness.StateReady {
-		announce()
-		return nil
-	}
-	if out.State == readiness.StateFailed {
-		return w.failure(out)
-	}
-	if out.State == readiness.StateCanceled {
-		return out.Err()
-	}
 
 	// Still starting: the process is alive. With --wait, keep waiting without
 	// a total timeout (the process exiting or the user interrupting still
-	// ends it); otherwise report a clear, actionable state.
-	if w.KeepWaiting {
+	// ends it); otherwise fall through to the actionable "still starting" error.
+	if out.State == readiness.StateStillStarting && w.KeepWaiting {
 		fmt.Fprintf(os.Stderr,
 			"Server is still starting after %s (%s); --wait given, continuing to wait (press Ctrl+C to stop)...\n",
 			humanDuration(out.Elapsed), out.Reason())
@@ -99,18 +89,19 @@ func (w startWait) confirm(announce func()) error {
 			Exited:        w.Exited,
 			InstanceToken: w.Token,
 		})
-		if out.State == readiness.StateReady {
-			announce()
-			return nil
-		}
-		if out.State == readiness.StateFailed {
-			return w.failure(out)
-		}
-		if out.State == readiness.StateCanceled {
-			return out.Err()
-		}
 	}
-	return w.notReady(out)
+
+	switch out.State {
+	case readiness.StateReady:
+		announce()
+		return nil
+	case readiness.StateFailed:
+		return w.failure(out)
+	case readiness.StateCanceled:
+		return out.Err()
+	default:
+		return w.notReady(out)
+	}
 }
 
 // failure renders a process that ended before it became ready, including the

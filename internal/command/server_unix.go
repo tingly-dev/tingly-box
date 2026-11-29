@@ -43,25 +43,9 @@ func processGone(err error) bool {
 // still holds the lock it returns an explicit error instead of pretending the
 // server stopped — `restart` depends on this being truthful.
 func stopServerWithFileLock(fileLock *lock.FileLock) error {
-	if !fileLock.IsLocked() {
-		// Nothing running; drop any stale runtime files.
-		_ = fileLock.RemoveRuntimeFiles()
-		return nil
-	}
-
-	// Get PID from lock file
-	pid, err := fileLock.GetPID()
-	if err != nil {
-		return fmt.Errorf("server holds the lock but its PID is unreadable (%v); stop it manually", err)
-	}
-	// Read the live port before stopping so we can confirm the socket is
-	// released; stopping removes the port file.
-	port, _ := fileLock.ReadPort()
-
-	// Find the process
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return fmt.Errorf("failed to find server process %d: %w", pid, err)
+	pid, port, process, done, err := serverProcessForStop(fileLock)
+	if done || err != nil {
+		return err
 	}
 
 	// Send SIGTERM for graceful shutdown

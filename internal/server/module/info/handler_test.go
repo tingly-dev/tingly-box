@@ -14,7 +14,7 @@ import (
 func TestHealthCarriesServiceAndInstanceHeaders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.GET("/api/v1/info/health", NewHandler("v", "/cfg", "/dir", "binary", "tok-123").GetHealthInfo)
+	r.GET("/api/v1/info/health", NewHandler(Options{Version: "v", ConfigFile: "/cfg", ConfigDir: "/dir", LaunchSource: "binary", InstanceToken: "tok-123"}).GetHealthInfo)
 
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/info/health", nil))
@@ -38,7 +38,7 @@ func TestHealthCarriesServiceAndInstanceHeaders(t *testing.T) {
 func TestHealthOmitsInstanceHeaderWhenUnset(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.GET("/api/v1/info/health", NewHandler("v", "/cfg", "/dir", "binary", "").GetHealthInfo)
+	r.GET("/api/v1/info/health", NewHandler(Options{Version: "v", ConfigFile: "/cfg", ConfigDir: "/dir", LaunchSource: "binary"}).GetHealthInfo)
 
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/info/health", nil))

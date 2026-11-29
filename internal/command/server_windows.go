@@ -26,22 +26,9 @@ func stopProcessGracefully(process *os.Process) error {
 // the lock to be released. If it is still held, report an explicit error
 // rather than claiming the server stopped.
 func stopServerWithFileLock(fileLock *lock.FileLock) error {
-	if !fileLock.IsLocked() {
-		_ = fileLock.RemoveRuntimeFiles()
-		return nil
-	}
-
-	// Get PID from lock file
-	pid, err := fileLock.GetPID()
-	if err != nil {
-		return fmt.Errorf("server holds the lock but its PID is unreadable (%v); stop it manually", err)
-	}
-	port, _ := fileLock.ReadPort()
-
-	// Find the process
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return fmt.Errorf("failed to find server process %d: %w", pid, err)
+	pid, port, process, done, err := serverProcessForStop(fileLock)
+	if done || err != nil {
+		return err
 	}
 
 	// Kill the process (Windows uses TerminateProcess internally)

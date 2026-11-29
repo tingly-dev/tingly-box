@@ -422,6 +422,29 @@ func finishStop(fileLock *lock.FileLock, port int) error {
 	return nil
 }
 
+// serverProcessForStop resolves the running server for stopping: the PID and
+// port recorded by the lock and a process handle. done is true when nothing is
+// running (stale runtime files already cleaned); err is set when the server is
+// running but cannot be signalled. Shared by the per-OS stop implementations,
+// which differ only in the signal sequence.
+func serverProcessForStop(fileLock *lock.FileLock) (pid, port int, process *os.Process, done bool, err error) {
+	if !fileLock.IsLocked() {
+		_ = fileLock.RemoveRuntimeFiles()
+		return 0, 0, nil, true, nil
+	}
+	pid, err = fileLock.GetPID()
+	if err != nil {
+		return 0, 0, nil, false, fmt.Errorf("server holds the lock but its PID is unreadable (%v); stop it manually", err)
+	}
+	// Read the live port before stopping; stopping removes the port file.
+	port, _ = fileLock.ReadPort()
+	process, err = os.FindProcess(pid)
+	if err != nil {
+		return 0, 0, nil, false, fmt.Errorf("failed to find server process %d: %w", pid, err)
+	}
+	return pid, port, process, false, nil
+}
+
 // BannerConfig holds configuration for banner display
 type BannerConfig struct {
 	Port         int
@@ -646,10 +669,7 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 	// the OS may not have released the socket yet — this matters for
 	// `restart`, which stops the old server and immediately reuses its port.
 	if err := network.WaitForPortAvailable(port, 3*time.Second); err != nil {
-		if probe := readiness.ProbeURL(opts.Host, port); readiness.PortIsListening(probe) {
-			return fmt.Errorf("cannot start on port %d: another process is already listening there (not this Tingly Box — its lock is free). Stop it or choose another port with --port", port)
-		}
-		return fmt.Errorf("cannot start on port %d: %w", port, err)
+		return fmt.Errorf("cannot start on port %d: it is already in use by another process (stop it, or choose another port with --port): %w", port, err)
 	}
 
 	// Background launch: this process only spawns the detached server and

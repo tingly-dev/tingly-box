@@ -80,11 +80,6 @@ type Options struct {
 	// Timeout bounds the whole wait. Zero or negative means "no total
 	// timeout": wait until ready, the process exits, or ctx is cancelled.
 	Timeout time.Duration
-	// PollInterval defaults to DefaultPollInterval.
-	PollInterval time.Duration
-	// RequestTimeout bounds a single request, defaulting to
-	// DefaultRequestTimeout.
-	RequestTimeout time.Duration
 	// Exited, when non-nil, yields the process result when the process being
 	// waited for ends. A closed channel is treated as "exited, reason
 	// unknown". Pass nil when there is no process to watch (e.g. probing an
@@ -126,22 +121,26 @@ func (o Outcome) Err() error {
 	case StateReady:
 		return nil
 	case StateFailed:
-		return &ExitedError{Err: o.ExitErr, Elapsed: o.Elapsed}
+		return &ExitedError{Err: o.ExitErr}
 	case StateCanceled:
 		if o.CtxErr != nil {
 			return o.CtxErr
 		}
 		return context.Canceled
 	default:
-		return &TimeoutError{
-			URL:           o.URL,
-			Timeout:       o.Timeout,
-			Elapsed:       o.Elapsed,
-			Port:          o.Port,
-			StatusCode:    o.StatusCode,
-			LastErr:       o.LastErr,
-			OtherInstance: o.OtherInstance,
-		}
+		return o.timeoutError()
+	}
+}
+
+// timeoutError builds the TimeoutError for a non-ready, non-exited outcome.
+func (o Outcome) timeoutError() *TimeoutError {
+	return &TimeoutError{
+		URL:           o.URL,
+		Timeout:       o.Timeout,
+		Port:          o.Port,
+		StatusCode:    o.StatusCode,
+		LastErr:       o.LastErr,
+		OtherInstance: o.OtherInstance,
 	}
 }
 
@@ -155,15 +154,7 @@ func (o Outcome) Reason() string {
 	case StateCanceled:
 		return "cancelled"
 	}
-	return (&TimeoutError{
-		URL:           o.URL,
-		Timeout:       o.Timeout,
-		Elapsed:       o.Elapsed,
-		Port:          o.Port,
-		StatusCode:    o.StatusCode,
-		LastErr:       o.LastErr,
-		OtherInstance: o.OtherInstance,
-	}).reason()
+	return o.timeoutError().reason()
 }
 
 // TimeoutError means the server never answered the health endpoint with 200
@@ -171,7 +162,6 @@ func (o Outcome) Reason() string {
 type TimeoutError struct {
 	URL           string
 	Timeout       time.Duration
-	Elapsed       time.Duration
 	Port          PortState
 	StatusCode    int
 	LastErr       error
@@ -221,8 +211,7 @@ func NewInstanceToken() string {
 // ExitedError means the server process ended before it became ready. Err is
 // the process's exit status or the error its Start returned (may be nil).
 type ExitedError struct {
-	Err     error
-	Elapsed time.Duration
+	Err error
 }
 
 // ExitCode returns the process exit code when Err is an *exec.ExitError.
@@ -261,19 +250,11 @@ func ProbeURL(host string, port int) string {
 // as the endpoint answers 200 for this instance, as soon as the watched
 // process exits, at the total timeout, or when ctx ends — whichever first.
 func Wait(ctx context.Context, opts Options) Outcome {
-	if opts.PollInterval <= 0 {
-		opts.PollInterval = DefaultPollInterval
-	}
-	if opts.RequestTimeout <= 0 {
-		opts.RequestTimeout = DefaultRequestTimeout
-	}
-
 	start := time.Now()
 	p := prober{
-		url:            opts.URL,
-		token:          opts.InstanceToken,
-		requestTimeout: opts.RequestTimeout,
-		client:         newProbeClient(opts.RequestTimeout),
+		url:    opts.URL,
+		token:  opts.InstanceToken,
+		client: &http.Client{Timeout: DefaultRequestTimeout, Transport: probeTransport},
 	}
 	last := attempt{port: PortUntested}
 	var deadline time.Time
@@ -281,12 +262,21 @@ func Wait(ctx context.Context, opts Options) Outcome {
 		deadline = start.Add(opts.Timeout)
 	}
 
+	// stillStarting classifies the port once, at the end: probing it on every
+	// poll would add a second dial (up to dialTimeout) to each failed attempt.
+	stillStarting := func(a attempt) Outcome {
+		if a.port == PortUntested {
+			a.port = classifyPort(opts.URL)
+		}
+		return outcome(opts, a, start, StateStillStarting, time.Now())
+	}
+
 	for {
 		remaining := time.Duration(0)
 		if !deadline.IsZero() {
 			remaining = time.Until(deadline)
 			if remaining <= 0 {
-				return outcome(opts, last, start, StateStillStarting, time.Now())
+				return stillStarting(last)
 			}
 		}
 		last = p.probe(ctx, remaining)
@@ -300,14 +290,14 @@ func Wait(ctx context.Context, opts Options) Outcome {
 			return out
 		}
 
-		wait := opts.PollInterval
+		wait := DefaultPollInterval
 		if !deadline.IsZero() {
 			if rem := time.Until(deadline); rem < wait {
 				wait = rem
 			}
 		}
 		if wait <= 0 {
-			return outcome(opts, last, start, StateStillStarting, time.Now())
+			return stillStarting(last)
 		}
 		timer := time.NewTimer(wait)
 		select {
@@ -353,10 +343,9 @@ type attempt struct {
 // like a crash). Keep-alives are off so an attempt never reuses a connection
 // to an instance that has just been replaced.
 type prober struct {
-	url            string
-	token          string
-	requestTimeout time.Duration
-	client         *http.Client
+	url    string
+	token  string
+	client *http.Client
 }
 
 var probeTransport = &http.Transport{
@@ -367,27 +356,21 @@ var probeTransport = &http.Transport{
 	}).DialContext,
 }
 
-func newProbeClient(requestTimeout time.Duration) *http.Client {
-	return &http.Client{Timeout: requestTimeout, Transport: probeTransport}
-}
-
 func (p *prober) probe(ctx context.Context, remaining time.Duration) attempt {
-	timeout := p.requestTimeout
+	timeout := DefaultRequestTimeout
 	if remaining > 0 && remaining < timeout {
 		timeout = remaining
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	// The client timeout covers the request; reqCtx additionally lets the
-	// deadline cancel an in-flight probe instead of waiting it out.
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, p.url, nil)
 	if err != nil {
 		return attempt{port: PortUntested, err: err}
 	}
 	resp, err := p.client.Do(req)
 	if err != nil {
-		return attempt{port: classifyPort(p.url), err: err}
+		return attempt{port: PortUntested, err: err}
 	}
 	defer resp.Body.Close()
 
@@ -418,11 +401,6 @@ func (p *prober) probe(ctx context.Context, remaining time.Duration) attempt {
 	a.ready = true
 	return a
 }
-
-// PortIsListening reports whether host:port in rawURL accepts a TCP
-// connection right now. Used to tell "port taken by another process" apart
-// from "port not yet released".
-func PortIsListening(rawURL string) bool { return classifyPort(rawURL) == PortReachable }
 
 // classifyPort side-checks TCP reachability when the HTTP probe failed, so a
 // timeout can distinguish "nothing is listening" from "listening but not
