@@ -745,6 +745,16 @@ func TestUnbindChannelRemovesOnlyThatChat(t *testing.T) {
 	assert.Equal(t, f.project.MainThreadID, b.ThreadID)
 	_, err = svc.Store.GetChannelBinding("telegram", "a")
 	assert.ErrorIs(t, err, db.ErrNotFound)
+	// The Web's binding list reads ListChannelBindings: the unbound chat is gone
+	// from it, the other chat stays.
+	left, err := svc.Store.ListChannelBindings(db.BindingFilter{})
+	require.NoError(t, err)
+	var ids []string
+	for _, row := range left {
+		ids = append(ids, row.ChatID)
+	}
+	assert.NotContains(t, ids, "a")
+	assert.Contains(t, ids, "b")
 
 	// Idempotent: a second unbind reports nothing was bound.
 	again, err := svc.UnbindChannel("telegram", "a")
