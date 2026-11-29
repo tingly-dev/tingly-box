@@ -82,7 +82,7 @@ PR 在 GitHub 上合并、或线程自己用 `merge` 工具合并，都不写 `M
   - 待答的审批 / 提问（进程活着，用户回答即继续）；
   - 上一轮最后一行是 `NEEDS_INPUT: <问题>`；
   - 没有问题可答、但发一条消息就能继续：重启时这一轮正在跑；重启时待答的问题已过期；建 worktree 失败。这时 `WaitReason` 必须写明 “Send a message to continue”，不能留着一个答不了的问题。
-- **failed**：上一轮以错误结束（轮次出错、profile 不可用、会话启动失败）。Retry 在原处重跑这一轮。重跑依赖本进程记得这次失败，重启后只能发消息继续（§11）。
+- **failed**：上一轮以错误结束（轮次出错、profile 不可用、会话启动失败）。**failed 是可重入状态，不是终态**：发一条消息、Retry、Restart、Resolve/Archive 都允许（§13）。Retry 在原处重跑这一轮；本进程不记得这次失败时（重启后，或失败发生在回合启动之前），Retry 把线程最后一次收到的消息（没有则任务）作为新回合重发。发消息总会恢复：会话文件不存在时，下一轮改为开新会话，而不是永远失败（§13.2）。
 
 不做超时：在等用户的线程，等多久都还在等用户。
 
@@ -257,9 +257,10 @@ harness 在每个场景结束时检查（`internal/harness/invariants.go`）：
 
 **已知限制**（现有行为，本文不改）：
 
-- Retry 只认本进程记得的失败。重启后 failed 线程的 Retry 会报 “the thread has no failed turn to retry”，只能发消息继续。
+- Retry 不认本进程没见过的失败：重启后，或失败发生在回合启动之前（profile 不可用、sandbox 起不来），Retry 不能“在原处重跑”，改为把线程最后一次收到的消息（没有则任务）作为新回合静默重发（§13.3）。原回合里已经发生、没落进 transcript 的阶段不会被重放；这与发一条同样的消息等价。
 - `CommitsAhead` 对本地 base 计算。GitHub 上 squash 合并后本地 base 不变，没走 Merge 对话框的合并不会让线程变成 idle。
 - 协调者 `resolve_thread` 的“只在用户要求时”只写在工具描述里，工具本身不检查（G5）。
+- 协调者没有 Retry/Restart 工具：恢复失败线程靠 `message_thread`（发消息总会恢复，§13.2）。给协调者加重试入口是产品决定，暂缓。
 
 **暂缓**（新需求，本轮不引入；要做先改本文的模型）：
 
@@ -287,3 +288,42 @@ harness 在每个场景结束时检查（`internal/harness/invariants.go`）：
 | — | 协调者工具描述：“用户说了，或工作已合并”时可以关闭 | “只在用户要求时”，合并本身不代表做完 |
 
 G7（重启中断）保留 waiting：发一条消息即可继续，符合 §3.2；改成 failed 会出现一个重启后用不了的 Retry 按钮。
+
+## 13 失败线程的恢复（2026-11-29）
+
+### 13.1 问题
+
+线程以错误结束（`failed`）后，发消息仍然失败，于是“既不能继续，也不能重试，重启也没用”。复现：第一轮在 CLI 写出会话文件之前就出错（进程启动失败、模型认证失败、上游不可用、崩溃），`Turns` 已 +1；之后每一轮都用 `--resume <session-id>` 续一个并不存在的会话，CLI 报 “No conversation found with session ID …”，线程再次 `failed`。发多少次消息都一样。Retry 另有一个缺口：引擎只在内存里记失败（`engine.lastTurn`），应用重启后、或失败发生在回合启动之前，Retry 报 `ErrNoFailedTurn`。
+
+根因都在“恢复动作把线程又送回同一个失败”：
+
+| 位置 | 问题 |
+|---|---|
+| `threads.go` `begin`（`t.Turns > 0` 决定 `resume`） | 失败也计入 `Turns`；`Turns` 只说明“跑过一轮”，不说明“会话文件存在” |
+| `agentboot/engine/turn.go` `runTurn` | resume 失败被当成普通回合失败，没有“会话不存在就开新会话”的兜底 |
+| `threads.go` `Retry` | 引擎不记得这次失败时直接返回 `ErrNoFailedTurn`，UI 上的 Retry 变成死按钮 |
+
+### 13.2 发消息总会恢复（引擎自愈）
+
+`runTurn` 里，如果这一轮用了 `--resume` 却以“会话不存在”结束（CLI 的 “No conversation found with session ID …”，或 “session not found”），引擎**丢弃 resume，用同一个 session id 重新启动一轮**（`--session-id`，全新会话），只重试一次，并在 transcript 记一行说明。会话不存在意味着这一轮什么都没做，重跑安全（没有副作用）。一次性回合和常驻进程两条路径都走这个兜底。
+
+因此：failed 线程发一条消息（网页、IM、协调者 `message_thread`）总会开始一轮；会话还在就续上，不在就新建。哪些失败仍不可恢复见 §13.5。
+
+### 13.3 Retry 的两条路
+
+- 引擎记得这次失败（本进程内）：沿用原语义——有输出就 resume 中断的回合，没有输出就重发 prompt。
+- 引擎不记得（重启后，或 `Turns == 0` 的启动失败）：Retry 取线程**最后一次收到的用户消息**（没有则 `Task`），静默地作为一个新回合重发（不新增用户事件）。等价于用户自己再发一遍。这不是“在原处重跑”，不会重放原回合里未落盘的阶段；UI 文案按“重试”呈现即可。
+
+Restart 不变：关掉进程，下一轮在新进程里 `--resume`；若会话已不存在，§13.2 的兜底会开新会话。Resolve / Archive 不变（Archive 仍要求没有未提交改动）。
+
+### 13.4 槽位与风暴
+
+- 失败回合结束时 `turnEnded` 照常 `slot.release()`、清 `active`；不会占着并发名额。测试覆盖：limit=1 时失败的线程让出槽位，排队的线程随即开始。
+- 没有新的自动重试：失败不会自己再跑一轮；§13.2 的兜底只在一次回合内部重试一次（“会话不存在”），不会形成失败-重启风暴。Retry/Restart 都需人工触发。
+
+### 13.5 边界（仍然不可恢复）
+
+- 仓库目录或 worktree 被删、分支被删：新一轮无法启动，线程保持 failed，原因里写明；恢复要用户修好目录或重开线程。
+- 项目暂停 / 归档、线程归档 / resolved：分别按既有规则拒绝（`ErrPaused` / `ErrArchived` / `ErrThreadArchived` / `ErrResolved`）。
+- 持续性的上游 / 配置错误（profile 不可用、密钥失效）：每次尝试都会如实失败；系统不自动重试，原因可见，用户修好后 Retry 或发消息即可。
+

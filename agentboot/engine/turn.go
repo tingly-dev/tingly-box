@@ -123,6 +123,15 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	if e.pool != nil {
 		var handled bool
 		if werr, handled = e.runPersistentTurn(ctx, sessionID, projectPath, prompt, opts, prompter); handled {
+			if opts.Resume && ctx.Err() == nil && missingConversation(werr) {
+				// The session to resume does not exist (never written, deleted,
+				// or from another machine). Nothing ran, so start a fresh
+				// session with the same prompt instead of failing the thread.
+				e.Evict(sessionID)
+				e.appendSystem(sessionID, "the Claude session to resume no longer exists; starting a new one")
+				opts.Resume = false
+				werr, handled = e.runPersistentTurn(ctx, sessionID, projectPath, prompt, opts, prompter)
+			}
 			if errors.Is(werr, errCanceledBeforeLaunch) {
 				end.NotStarted, werr = true, ctx.Err()
 			}
@@ -145,6 +154,17 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	conv := newConverter()
 	sink := func(raw any) { e.record(sessionID, conv, raw) }
 	res, werr := e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
+	if opts.Resume && ctx.Err() == nil && missingConversation(werr) {
+		// See the persistent path above: a resume of a session that is not
+		// there reached nothing, so launch it fresh instead of failing.
+		e.appendSystem(sessionID, "the Claude session to resume no longer exists; starting a new one")
+		opts.Resume = false
+		settled = &settleStore{LifecycleStore: e.store}
+		opts.Store = settled
+		conv = newConverter()
+		sink = func(raw any) { e.record(sessionID, conv, raw) }
+		res, werr = e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
+	}
 	// A one-shot process exits with its turn, and its background tasks
 	// with it.
 	e.clearTasks(sessionID)
@@ -209,6 +229,19 @@ func (s *settleStore) SetFailed(id, errMsg string) bool {
 }
 
 var errCanceledBeforeLaunch = errors.New("turn canceled before launch")
+
+// missingConversation reports whether err is the agent saying the session it
+// was told to resume does not exist: Claude Code's "No conversation found
+// with session ID ..." (or a session store's "session not found"). Such a
+// turn reached nothing, so relaunching it without resume is safe and is the
+// only way a thread whose first session was never written can recover.
+func missingConversation(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "no conversation found") || strings.Contains(s, "session not found")
+}
 
 // runPersistentTurn drives one turn through a long-lived Claude Code process
 // kept in e.pool, mirroring remoteagent.ClaudeCodeExecutor's own

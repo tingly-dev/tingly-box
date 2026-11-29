@@ -210,6 +210,19 @@ func (e *Engine) Busy(id string) bool {
 	return ok || e.restarting[id]
 }
 
+// CanRetry reports whether Retry would accept id now: a failed turn is
+// remembered and nothing is in flight. A host uses it to tell a user whether
+// Retry still works (after a host restart the engine remembers nothing).
+func (e *Engine) CanRetry(id string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, busy := e.runs[id]; busy || e.restarting[id] {
+		return false
+	}
+	lt, ok := e.lastTurn[id]
+	return ok && lt.failed
+}
+
 // AwaitingInput reports whether id's live turn is blocked on the user: an
 // approval or a question nobody has answered yet.
 func (e *Engine) AwaitingInput(id string) bool {

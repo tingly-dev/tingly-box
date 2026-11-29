@@ -206,6 +206,9 @@ type queued struct {
 	// compact makes the message a compaction request: its turn asks the agent
 	// to compact instead of sending text (see Threads.Compact).
 	compact *compactRequest
+	// silent is a retry re-sending a message the thread already has: it starts
+	// a turn but records no new user event (Retry re-runs in place).
+	silent bool
 }
 
 // compactRequest is a /compact waiting for its turn.
@@ -897,9 +900,11 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 		q.eventID = m.holdMessage(t, q)
 	} else {
 		q.held = false
-		ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: AttachmentsPayload(q.atts)}
-		q.src.stamp(ev)
-		m.addEvent(t, ev)
+		if !q.silent {
+			ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: AttachmentsPayload(q.atts)}
+			q.src.stamp(ev)
+			m.addEvent(t, ev)
+		}
 	}
 	followingUp := m.engine.Busy(m.sessionOf(threadID))
 	m.mu.Lock()
@@ -1496,6 +1501,11 @@ func (m *Threads) Stop(threadID string, by Source) { m.stop(threadID, by) }
 // turn — the CLI replays it from its own transcript, so the user's message
 // is never re-sent and interrupted tool calls are not re-run; a turn that
 // failed before reaching Claude re-sends its prompt.
+//
+// The engine only remembers a failure for the life of the process. When it
+// no longer does (after a restart, or when the turn failed before it ran),
+// Retry re-sends what the thread was last asked as a new turn, silently (no
+// new user event): a failed thread can always be retried.
 func (m *Threads) Retry(ctx context.Context, threadID string) (*db.Thread, error) {
 	lock := m.lifecycleLock(threadID)
 	lock.Lock()
@@ -1515,17 +1525,46 @@ func (m *Threads) Retry(ctx context.Context, threadID string) (*db.Thread, error
 	if m.Running(threadID) {
 		return nil, ErrBusy
 	}
-	model, opts, err := m.turnLaunch(ctx, threadID, t, p, p.Type == db.ProjectFolder)
-	if err != nil {
-		return nil, err
+	if m.engine.CanRetry(sid) {
+		model, opts, err := m.turnLaunch(ctx, threadID, t, p, p.Type == db.ProjectFolder)
+		if err != nil {
+			return nil, err
+		}
+		m.mu.Lock()
+		m.turns[threadID] = &turnTally{launchModel: model}
+		m.mu.Unlock()
+		if m.engine.Retry(sid, t.Cwd, func(context.Context) agentboot.ExecutionOptions { return opts }) {
+			return m.store.GetThread(threadID)
+		}
+		// Lost a race (busy) after CanRetry said yes: fall through to a new
+		// turn, which will queue behind the one in flight.
+		m.mu.Lock()
+		delete(m.turns, threadID)
+		m.mu.Unlock()
 	}
-	m.mu.Lock()
-	m.turns[sid] = &turnTally{launchModel: model}
-	m.mu.Unlock()
-	if !m.engine.Retry(sid, t.Cwd, func(context.Context) agentboot.ExecutionOptions { return opts }) {
+	text := m.lastAsked(t)
+	if strings.TrimSpace(text) == "" {
 		return nil, ErrNoFailedTurn
 	}
+	if err := m.enqueue(threadID, queued{text: text, src: Source{}, silent: true}); err != nil {
+		return nil, err
+	}
 	return m.store.GetThread(threadID)
+}
+
+// lastAsked is what the thread was last told by a person or the coordinator:
+// its most recent user message, or its task when no turn ever received one.
+// It is what Retry re-sends when the engine no longer holds the failed turn.
+func (m *Threads) lastAsked(t *db.Thread) string {
+	events, err := m.store.ListThreadEvents(t.ID)
+	if err == nil {
+		for i := len(events) - 1; i >= 0; i-- {
+			if e := events[i]; e.Kind == db.EvUser && strings.TrimSpace(e.Content) != "" {
+				return e.Content
+			}
+		}
+	}
+	return t.Task
 }
 
 // stop is Stop, returning a channel closed once the stopped turn has
