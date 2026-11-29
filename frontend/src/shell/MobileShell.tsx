@@ -1,4 +1,5 @@
 import { Box, GlobalStyles } from '@mui/material';
+import { fullViewportHeight } from '@tingly/ui/theme/viewport';
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useLocation } from 'react-router-dom';
@@ -48,7 +49,10 @@ export default function MobileShell({ children }: LayoutProps) {
     return (
         <PhoneShellContext.Provider value>
             <GlobalStyles styles={phoneShellStyles} />
-            <Box sx={{ display: 'flex', flexDirection: 'column', height: '100dvh', overflow: 'hidden', bgcolor: 'background.default' }}>
+            {/* The shell fills the visible viewport; only the page under the
+                tab bar scrolls, never the document itself. */}
+            <GlobalStyles styles={{ 'html, body': { overflow: 'hidden' } }} />
+            <Box sx={{ display: 'flex', flexDirection: 'column', ...fullViewportHeight, overflow: 'hidden', bgcolor: 'background.default' }}>
                 {!inSession && activity && hasSubPages(subPages) && <SubPageSwitcher title={activity.label} groups={subPages} />}
                 <Box
                     component="main"

@@ -1,4 +1,5 @@
-import { Box, ClickAwayListener, Drawer, IconButton, Tooltip, Stack } from '@mui/material';
+import { Box, ClickAwayListener, Drawer, GlobalStyles, IconButton, Tooltip, Stack } from '@mui/material';
+import { fullViewportHeight } from '@tingly/ui/theme/viewport';
 import { Menu as IconMenu, Visibility as IconVisibility, Check as IconCheck, tablerMui } from '@/components/icons';
 import { IconLayoutSidebarLeftCollapse, IconPower } from '@tabler/icons-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -311,7 +312,11 @@ const LayoutInner = ({ children }: LayoutProps) => {
     );
 
     return (
-        <Box sx={{ display: 'flex', height: isProjectsPage ? '100dvh' : '100vh', overflow: 'hidden', position: 'relative', zIndex: Z_INDEX.main }}>
+        <Box sx={{ display: 'flex', ...fullViewportHeight, overflow: 'hidden', position: 'relative', zIndex: Z_INDEX.main }}>
+            {/* The app is a fixed shell: only its own panels scroll. Locking the
+                document keeps a portal (popper, coach mark, floating window)
+                from growing the page and giving it a second, outer scrollbar. */}
+            <GlobalStyles styles={{ 'html, body': { overflow: 'hidden' } }} />
             {visibilityTip}
             <CoachMark open={!!disabledNotice} anchorEl={disabledNotice?.anchor ?? null} align="bottom"
                 title={t('layout.featureSwitch.disabledTitle', { name: disabledNotice?.name })}
@@ -353,7 +358,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
             {/* Main content */}
             <Box
                 component="main"
-                sx={{ flexGrow: 1, height: isProjectsPage ? '100dvh' : '100vh', display: 'flex', flexDirection: 'column', overflowX: 'hidden', position: 'relative', zIndex: 1 }}
+                sx={{ flexGrow: 1, ...fullViewportHeight, display: 'flex', flexDirection: 'column', overflowX: 'hidden', position: 'relative', zIndex: 1 }}
             >
                 {/* The hub panel is full-bleed: no mobile toolbar exists on
                     /hub (nav is hidden above), so mobileContentSx's xs

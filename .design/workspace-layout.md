@@ -247,7 +247,29 @@ C 与 A 并不互斥：C 的面板在“停靠 + 看板”下仍然偏窄——�
 
 未做（见第 6、7 节，均需要你拍板）：看板“整页展开”、设置里去掉“用量”Tab（会丢项目级用量汇总，需先决定它放哪）、`overviewFloat` 迁移、顶栏里的文件库就地换内容。
 
-## 8. 复现
+## 8. 视口高度与整页滚动（2026-11-29）
+
+**现象**：Projects 页面内容一长（长会话、展开的工具输出）整页出现滚动条，而不是只有会话 / 列表 / 侧栏滚动；“有时”取决于内容长度和浏览器。
+
+**根因**：外壳只在 Projects 路由上用了 `height: 100dvh`（其它页面是 `100vh`）。没有 `dvh` 实现的 WebView（旧 WKWebView / WebKitGTK，即桌面壳在某些系统上的 webview）会整条丢弃这个声明，外壳退化成 `height: auto`，被 transcript 撑到内容高度，文档就出现了第二层滚动条。实测（模拟无 `dvh` 引擎，`/projects/p-latency` 长会话）：
+
+| 视口 | 正常 | 无 `dvh`（修复前） | 无 `dvh`（修复后） |
+|---|---|---|---|
+| 1440×900 | 900/900 | **2714** / 900 | 900/900 |
+| 1280×720 | 720/720 | **2919** / 720 | 720/720 |
+| 390×844 | 844/844 | **3822** / 844 | 844/844 |
+
+数字是 `document.scrollingElement.scrollHeight / innerHeight`；修复前 transcript 也不再是内部滚动容器（clientHeight 变成全部内容高度）。
+
+**规则**：
+
+- 应用外壳固定为视口高度：`@tingly/ui/theme/viewport` 的 `fullViewportHeight` 先写 `height: 100vh`，再用 `@supports (height: 100dvh)` 覆盖为 `100dvh`。桌面壳（`src/layout/Layout.tsx`）、手机壳（`src/shell/MobileShell.tsx`）、独立 Projects（`packages/projects/src/layout/Layout.tsx`）都用它。
+- 文档本身不可滚动：外壳挂载时 `html, body { overflow: hidden }`（登录页在外壳之外，仍可滚动）；`index.css` 的 `html, body, #root` 用 `height: 100%` 而不是 `min-height: 100vh`。这样 portal 里的绝对定位元素（CoachMark / Tooltip）也不会把页面撑高。
+- 只有明确的内容区滚动（会话列表、transcript、侧栏、页面正文），各自 `min-height: 0` + `overflow: auto`；不产生嵌套纵向滚动。
+
+**回归检查**：`frontend/scripts/check-app-shell-scroll.mjs`（mock 模式，1440×900 / 1280×720 / 390×844，桌面壳 + 手机壳）断言文档不滚动、`window.scrollY` 不动、transcript 内部可滚动，并把 `@supports (height: 100dvh)` 规则删掉再跑一遍，模拟无 `dvh` 的 webview。
+
+## 9. 复现
 
 ```bash
 cd frontend && pnpm gen:api && pnpm exec vite --mode mock --port <port> --strictPort
