@@ -305,7 +305,7 @@ G7（重启中断）保留 waiting：发一条消息即可继续，符合 §3.2�
 
 ### 13.2 发消息总会恢复（引擎自愈）
 
-`runTurn` 里，如果这一轮用了 `--resume` 却以会话不存在结束（Claude Code 的 “No conversation found with session ID …”，按原文匹配；本回合没有产生任何输出），引擎**丢弃 resume，用同一个 session id 重新启动一轮**（`--session-id`，全新会话），只重试一次，并在 transcript 记一行说明。会话不存在意味着这一轮什么都没做，重跑安全（没有副作用）。一次性回合和常驻进程两条路径都走这个兜底；prompt 为空的恢复启动（resume-interrupted）没有可重发的内容，不做兜底。只匹配 CLI 原文，是因为 “session not found” 也出现在无关错误（OAuth/MCP 的会话）里，那些回合可能已有副作用。
+`runTurn` 里，如果这一轮用了 `--resume` 却以“会话不存在”结束（Claude Code 的 “No conversation found with session ID …”，且错误里带着**本会话的 id**），引擎**丢弃 resume，用同一个 session id 重新启动一轮**（`--session-id`，全新会话），只重试一次，并在 transcript 记一行说明。会话加载不到就说明这一轮什么都没做，重跑安全（没有副作用）。一次性回合和常驻进程两条路径都走这个兜底；prompt 为空的恢复启动（resume-interrupted）没有可重发的内容，不做兜底。要求匹配 CLI 原文并带本会话 id，是因为 “session not found” 也出现在无关错误（OAuth/MCP 的会话）里，那些回合可能已有副作用。协调者（主线程）走同一个引擎，因此这条兜底也覆盖“向协调者发起任务后进程立刻挂掉、重试时会话文件已不在”的情况。
 
 因此：failed 线程发一条消息（网页、IM、协调者 `message_thread`）总会开始一轮；会话还在就续上，不在就新建。哪些失败仍不可恢复见 §13.5。
 

@@ -123,7 +123,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	if e.pool != nil {
 		var handled bool
 		werr, handled = e.runPersistentTurn(ctx, sessionID, projectPath, prompt, opts, prompter)
-		if handled && opts.Resume && prompt != "" && ctx.Err() == nil && missingConversation(werr) {
+		if handled && opts.Resume && prompt != "" && ctx.Err() == nil && missingConversation(werr, sessionID) {
 			// The session to resume does not exist (never written, deleted,
 			// or from another machine). Nothing ran, so start a fresh
 			// session with the same prompt instead of failing the thread.
@@ -159,7 +159,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	conv := newConverter()
 	sink := func(raw any) { e.record(sessionID, conv, raw) }
 	res, werr := e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
-	if opts.Resume && prompt != "" && ctx.Err() == nil && missingConversation(werr) && !outputSeen(res) {
+	if opts.Resume && prompt != "" && ctx.Err() == nil && missingConversation(werr, sessionID) {
 		// See the persistent path above: a resume of a session that is not
 		// there reached nothing, so launch it fresh instead of failing.
 		e.appendSystem(sessionID, "the Claude session to resume no longer exists; starting a new one")
@@ -236,20 +236,21 @@ var errCanceledBeforeLaunch = errors.New("turn canceled before launch")
 
 // missingConversation reports whether err is Claude Code saying the session it
 // was told to resume does not exist. The match is deliberately the CLI's exact
-// wording: a loose "session not found" also appears in unrelated errors (an
-// OAuth or MCP session, say) whose turn may already have had side effects.
-// Such a turn reached nothing, so relaunching it without resume is safe and is
-// the only way a thread whose first session was never written can recover.
-func missingConversation(err error) bool {
-	if err == nil {
+// wording and names this session: a loose "session not found" also appears in
+// unrelated errors (an OAuth or MCP session, say), whose turn may already have
+// had side effects. A turn that could not load this session reached nothing,
+// so relaunching it without resume is safe and is the only way a thread whose
+// first session was never written can recover.
+func missingConversation(err error, sessionID string) bool {
+	if err == nil || sessionID == "" {
 		return false
 	}
-	return strings.Contains(strings.ToLower(err.Error()), "no conversation found with session id")
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "no conversation found") && strings.Contains(s, strings.ToLower(sessionID))
 }
 
-// outputSeen reports whether a one-shot turn produced anything before failing:
-// output means the Claude session was written, so a fresh launch would not be
-// side-effect free.
+// outputSeen reports whether a one-shot turn produced any stream event before
+// failing.
 func outputSeen(res *agentboot.Result) bool {
 	return res != nil && len(res.Events) > 0
 }
