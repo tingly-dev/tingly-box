@@ -127,24 +127,28 @@ run*Attempt（每个 failover attempt）
 `OutputLimitTransform` 的 `MaxAllowed` 由 `planAttempt` 的 `resolveMaxAllowed`
 （`attempt_plan.go`）决定：
 
-- **catalog 命中且声明了 `MaxOutput` / `ModelCapacities`**：用该真实上限，行为与之前一致。
+- **catalog 命中且声明了 `MaxOutput`**：用该真实上限，行为与之前一致。
 - **catalog 不知道这个模型**（自定义 provider、改名或新发布的模型、catalog 落后）：
-  `MaxAllowed = 0`，`OutputLimitTransform` 不加入 chain（`MaxAllowed <= 0` 即禁用），
-  客户端的 `max_tokens` 原样发往上游，由上游按真实上限约束或拒绝。修复前这里兜底成
-  `constant.DefaultMaxTokens`(8192)，对未知模型静默截断，而客户端仍报自己请求的值，
-  看起来像"配置没生效"（#2842）。
+  `MaxAllowed = 0`，不设上限，客户端的 `max_tokens` 原样发往上游，由上游按真实上限
+  约束或拒绝。修复前这里兜底成 `constant.DefaultMaxTokens`(8192)，对未知模型静默截断，
+  而客户端仍报自己请求的值，看起来像"配置没生效"（#2842）。
 - **可选的保守兜底**：`unknown_model_max_tokens`（server config，默认 0 = 关闭）只在未知
-  时作为上限。默认关闭是因为猜错上限会静默截断输出，正是 #2842 的问题；需要硬保底时由
-  运维显式打开。
+  且客户端**发了**输出上限字段时作为上限；客户端没发时网关不替它补（该字段在 OpenAI 形态
+  可选）。默认关闭是因为猜错上限会静默截断输出，正是 #2842 的问题；需要硬保底时由运维
+  显式打开。
+- `OutputLimitTransform` **始终在 chain 里**：`MaxAllowed = 0` 时它不截断任何字段，但仍负责
+  Anthropic 的 wire 规则修复（`budget_tokens < max_tokens`，预算过大时收缩或关闭 thinking）。
+  这条规则与模型上限无关，不能因为上限未知而跳过。
 
 两种"默认值"语义不同，不要混用：`DefaultMaxTokens`
 （`MaxTokensDefaultTransform`，Source 半段）只在 Anthropic 客户端**没发** `max_tokens`
 时补一个该协议必填的值，从不覆盖客户端已发的值，也不作为上限参与 Target 半段；
 `MaxAllowed` 是已知模型上限或 0（未知）。两者不再共用同一个常量兜底。
-跨协议转换里的缺省填充同理：Responses → Chat / Anthropic 的转换只在客户端**没发**
-`max_output_tokens` 时用 `DefaultMaxTokens` 补（`TransformContext.Config.MaxTokens`，
-由 `TransformOpenAIResponses` 装入）。曾用 `MaxAllowed` 填充，未知模型变成 0 后会给
-Anthropic 发出 `max_tokens: 0`（该协议必填），请求被上游拒绝。
+跨协议转换里的缺省填充也只在客户端**没发**上限时生效，取值优先用已知的
+`MaxAllowed`（保持已收录模型的既有行为），未知时才退回 `DefaultMaxTokens`
+（`TransformContext.Config.MaxTokens`，由 `TransformOpenAIResponses` 装入，
+`conversionFillMaxTokens`）。只用 `DefaultMaxTokens` 会把已知模型的上限压到 8192；
+直接用 `MaxAllowed` 则在未知时给 Anthropic 发 `max_tokens: 0`（该协议必填）。
 
 ## 现状偏差与迁移
 

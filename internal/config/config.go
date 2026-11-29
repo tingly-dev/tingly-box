@@ -76,7 +76,10 @@ type Config struct {
 	// UnknownModelMaxTokens is the opt-in fallback output cap for a routed
 	// model whose limit the provider catalog does not know. 0 (the default)
 	// means no cap: the client's max_tokens passes through and the upstream
-	// enforces its own limit (#2842). See .design/protocol-stage-pipeline.md.
+	// enforces its own limit (#2842). It caps an output-limit field the client
+	// actually sent; it does not fill an omitted OpenAI max_tokens (the field
+	// is optional there, and filling it would be a default, not a cap). See
+	// .design/protocol-stage-pipeline.md.
 	UnknownModelMaxTokens int `json:"unknown_model_max_tokens"`
 
 	// UIPrefs holds small, UI-only preferences (which agents are hidden,

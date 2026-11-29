@@ -73,12 +73,21 @@ func (env *TestEnv) FlushRecordSinks(ctx context.Context, scenarios ...typ.RuleS
 type TestEnvOption func(*testEnvConfig)
 
 type testEnvConfig struct {
-	recordDir         string
-	mcpEnabled        bool
-	mcpConfig         *typ.MCPRuntimeConfig
-	guardrailsRuntime *guardrails.Guardrails
-	servertools       []servertool.ToolProvider
-	client            Client
+	recordDir             string
+	mcpEnabled            bool
+	mcpConfig             *typ.MCPRuntimeConfig
+	guardrailsRuntime     *guardrails.Guardrails
+	servertools           []servertool.ToolProvider
+	client                Client
+	unknownModelMaxTokens int
+}
+
+// NewTestEnvOptionWithUnknownModelMaxTokens opts the env into the
+// unknown_model_max_tokens fallback cap. The virtual test model is not in the
+// catalog, so suites that assert on a concrete model limit (the output-limit
+// and thinking×limit matrices) need this to give it an effective limit.
+func NewTestEnvOptionWithUnknownModelMaxTokens(maxTokens int) TestEnvOption {
+	return func(cfg *testEnvConfig) { cfg.unknownModelMaxTokens = maxTokens }
 }
 
 // NewTestEnvOptionWithRecordDir creates an option to set the record directory.
@@ -297,6 +306,9 @@ func NewTestEnvForCLI(opts ...TestEnvOption) (*TestEnv, error) {
 	}
 
 	core, err := newGatewayCore("pv-env-*", func(ac *appconfig.AppConfig) {
+		if cfg.unknownModelMaxTokens > 0 {
+			_ = ac.GetGlobalConfig().SetUnknownModelMaxTokens(cfg.unknownModelMaxTokens)
+		}
 		if cfg.mcpConfig != nil {
 			_ = ac.GetGlobalConfig().SetToolConfig("mcp_runtime", cfg.mcpConfig)
 		}

@@ -59,22 +59,3 @@ func TestGetMaxTokensForModelByProvider_UnknownIsZero(t *testing.T) {
 		t.Errorf("nil manager max tokens = %d, want 0", got)
 	}
 }
-
-// TestGetMaxTokensForModel_UnknownIsZero covers the template-id variant for
-// the same contract.
-func TestGetMaxTokensForModel_UnknownIsZero(t *testing.T) {
-	tm := NewProviderCatalogManager(EmbeddedOnly())
-	if err := tm.Initialize(context.Background()); err != nil {
-		t.Fatalf("Initialize: %v", err)
-	}
-
-	if got := tm.GetMaxTokensForModel("anthropic-com", "claude-fable-5-2"); got != 128000 {
-		t.Errorf("known model max tokens = %d, want 128000", got)
-	}
-	if got := tm.GetMaxTokensForModel("anthropic-com", "unknown-model"); got != 0 {
-		t.Errorf("unknown model max tokens = %d, want 0", got)
-	}
-	if got := tm.GetMaxTokensForModel("no-such-template", "claude-fable-5-2"); got != 0 {
-		t.Errorf("unknown template max tokens = %d, want 0", got)
-	}
-}

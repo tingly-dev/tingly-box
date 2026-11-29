@@ -37,9 +37,11 @@ import (
 //     collapsed through the generic tier map on an OpenAI Chat target whenever
 //     the gateway derived it.
 //
-// The test model is not in the catalog, so its output limit is the 8192
-// fallback, and the test provider is not api.openai.com, so Chat targets get
-// the generic effort tiers. Google targets are out of scope here.
+// The test model is not in the catalog, so it has no known output limit; the
+// suite opts into unknown_model_max_tokens = thinkingLimitsModelLimit to give
+// it an effective limit to check against, and the test provider is not
+// api.openai.com, so Chat targets get the generic effort tiers. Google targets
+// are out of scope here.
 
 const (
 	thinkingLimitsModelLimit = 8192
@@ -355,7 +357,7 @@ func checkThinkingLimits(env *TestEnv, c thinkingLimitsCase, model string) []str
 func runThinkingLimitsGroup(g thinkingLimitsGroup) []TestResult {
 	cases := g.cases()
 	results := make([]TestResult, len(cases))
-	env, err := NewTestEnvForCLI()
+	env, err := NewTestEnvForCLI(NewTestEnvOptionWithUnknownModelMaxTokens(thinkingLimitsModelLimit))
 	if err != nil {
 		for i, c := range cases {
 			results[i] = setupFailureResult(TestResult{Name: c.name(), Scenario: thinkingLimitsScenario, Source: c.source, Target: c.target, Streaming: c.streaming}, err)

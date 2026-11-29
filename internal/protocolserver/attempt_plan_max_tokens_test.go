@@ -21,26 +21,8 @@ import (
 // max_tokens. The configured default must never become an unknown model's
 // hard cap.
 func TestPlanAttemptMaxAllowedSeparatesLimitAndDefault(t *testing.T) {
-	t.Setenv("HOME", t.TempDir()) // catalog cache path stays off the real home
-	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
-	if err := tm.Initialize(context.Background()); err != nil {
-		t.Fatalf("Initialize: %v", err)
-	}
-
-	cfg, err := config.NewConfig(
-		config.WithConfigDir(t.TempDir()),
-		config.WithDisableMigration(),
-		config.WithDisableBuiltIn(),
-	)
-	if err != nil {
-		t.Fatalf("NewConfig: %v", err)
-	}
 	// A distinct fill value proves it is not reused as the unknown cap.
-	if err := cfg.SetDefaultMaxTokens(4096); err != nil {
-		t.Fatalf("SetDefaultMaxTokens: %v", err)
-	}
-
-	ph := NewHandler(ProtocolHandlerDeps{Config: cfg, TemplateManager: tm})
+	ph, cfg := newMaxTokensPlanHandler(t, 4096)
 	plan := func(provider *typ.Provider, model string) *attemptPlan {
 		t.Helper()
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -146,6 +128,36 @@ func TestAnthropicOmittedMaxTokensForUnknownModelIsFilledNotZero(t *testing.T) {
 	}
 	if msg.MaxTokens != 4096 {
 		t.Errorf("upstream-bound max_tokens = %d, want the fill default 4096 (never the unknown sentinel 0)", msg.MaxTokens)
+	}
+}
+
+// TestResponsesToAnthropicFillKeepsKnownModelLimit: when the catalog does know
+// the model, the conversion fill must remain its MaxOutput (pre-change
+// behavior), not the configured default, which would silently truncate a
+// known model's output to 8192.
+func TestResponsesToAnthropicFillKeepsKnownModelLimit(t *testing.T) {
+	ph, _ := newMaxTokensPlanHandler(t, 4096)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/", nil)
+
+	plan := &attemptPlan{
+		Source:           protocol.TypeOpenAIResponses,
+		Target:           protocol.TypeAnthropicBeta,
+		Provider:         &typ.Provider{Name: "custom-anthropic", APIStyle: protocol.APIStyleAnthropic, APIBase: "https://llm.internal.example"},
+		MaxAllowed:       128000,
+		DefaultMaxTokens: 4096,
+	}
+	req := &protocol.ResponseCreateRequest{ResponseNewParams: &responses.ResponseNewParams{Model: "known-model"}}
+	ctx, err := ph.TransformOpenAIResponses(c, req, plan, false, typ.ScenarioOpenAI)
+	if err != nil {
+		t.Fatalf("TransformOpenAIResponses: %v", err)
+	}
+	beta, err := openAIBetaRequest(ctx)
+	if err != nil {
+		t.Fatalf("openAIBetaRequest: %v", err)
+	}
+	if beta.MaxTokens != 128000 {
+		t.Errorf("converted Anthropic max_tokens = %d, want the known model limit 128000", beta.MaxTokens)
 	}
 }
 

@@ -89,9 +89,6 @@ func (ph *ProtocolHandler) resolveMaxAllowed(provider *typ.Provider, model strin
 	if known := ph.deps.TemplateManager.GetMaxTokensForModelByProvider(provider, model); known > 0 {
 		return known
 	}
-	if ph.deps.Config == nil {
-		return 0
-	}
 	return ph.deps.Config.GetUnknownModelMaxTokens()
 }
 

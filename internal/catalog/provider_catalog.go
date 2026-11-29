@@ -840,38 +840,16 @@ func (tm *ProviderCatalogManager) findEmbeddedTemplateByProvider(provider *typ.P
 // maxTokensFromTemplate returns the output-token limit tmpl declares for
 // model, or 0 when it does not know one. 0 means "unknown", never a default:
 // a caller must not turn it into a hard cap (#2842).
+//
+// Only ModelInfo.MaxOutput is consulted. ModelCapacities is a load-balancing
+// seat count (see ProviderCatalog), not an output-token limit.
 func maxTokensFromTemplate(tmpl *ProviderCatalog, model string) int {
-	// Models array first: ModelInfo.MaxOutput is the authoritative limit.
 	for _, m := range tmpl.Models {
 		if m.ID == model && m.MaxOutput > 0 {
 			return m.MaxOutput
 		}
 	}
-	// Fallback to ModelCapacities (for capacity-based limits).
-	if tmpl.ModelCapacities != nil {
-		if maxTokens, ok := tmpl.ModelCapacities[model]; ok {
-			return maxTokens
-		}
-	}
 	return 0
-}
-
-// GetMaxTokensForModel returns the maximum output tokens declared for a
-// specific model, using the provider template identified by provider.
-// It returns 0 when the template or the model's limit is unknown — callers
-// treat 0 as "unknown", not as "use the default" (#2842).
-// It checks in order:
-// 1. Exact match in Models array (ModelInfo.MaxOutput)
-// 2. ModelCapacities override (for capacity-based limits)
-func (tm *ProviderCatalogManager) GetMaxTokensForModel(provider, model string) int {
-	if tm == nil {
-		return 0
-	}
-	tmpl, _ := tm.GetTemplate(provider)
-	if tmpl == nil {
-		return 0
-	}
-	return maxTokensFromTemplate(tmpl, model)
 }
 
 // GetMaxTokensForModelByProvider returns the maximum output tokens declared

@@ -8,6 +8,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/recording"
 
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/transform"
 	"github.com/tingly-dev/tingly-box/internal/protocolserver/servertransform"
@@ -196,12 +197,24 @@ func (ph *ProtocolHandler) TransformOpenAIResponses(c *gin.Context, req *protoco
 		source: protocol.TypeOpenAIResponses,
 		// The convert functions read Config.MaxTokens only when the client
 		// omitted its limit: this is the fill value for the converted request
-		// (Anthropic requires max_tokens), not the model's hard cap. Feeding
-		// it MaxAllowed conflated the two and, once an unknown model's
-		// MaxAllowed became 0, would have produced max_tokens: 0 for a
-		// Responses → Anthropic request (#2842).
-		extraOpts: []transform.TransformOption{transform.WithMaxTokens(int64(plan.DefaultMaxTokens))},
+		// (Anthropic requires max_tokens), not the cap. A known model keeps
+		// its real MaxOutput as the fill (unchanged behavior); an unknown one
+		// falls back to the configured default so it never becomes 0 (#2842).
+		extraOpts: []transform.TransformOption{transform.WithMaxTokens(int64(conversionFillMaxTokens(plan)))},
 	})
+}
+
+// conversionFillMaxTokens is the value a cross-protocol conversion fills in
+// when the client omitted its output limit: the model's known limit, else the
+// configured default, else the built-in default (Anthropic rejects 0).
+func conversionFillMaxTokens(plan *attemptPlan) int {
+	if plan.MaxAllowed > 0 {
+		return plan.MaxAllowed
+	}
+	if plan.DefaultMaxTokens > 0 {
+		return plan.DefaultMaxTokens
+	}
+	return constant.DefaultMaxTokens
 }
 
 // buildTransformChain assembles the canonical transform chain in a single place,
@@ -267,12 +280,12 @@ func (ph *ProtocolHandler) targetTransforms(c *gin.Context, plan *attemptPlan) [
 	var transforms []transform.Transform
 
 	// Model output limit, first so Consistency validates the bounded request.
-	// MaxAllowed is 0 when the catalog does not know the model; leaving the
-	// transform out lets the client's max_tokens pass through to the upstream
-	// (#2842).
-	if plan.MaxAllowed > 0 {
-		transforms = append(transforms, servertransform.NewOutputLimitTransform(plan.MaxAllowed))
-	}
+	// The transform is always present: besides capping a known limit, it
+	// enforces Anthropic's budget_tokens < max_tokens wire rule, which does
+	// not depend on the model limit. With MaxAllowed 0 (unknown model) it caps
+	// nothing and only repairs the budget, so the client's max_tokens passes
+	// through (#2842).
+	transforms = append(transforms, servertransform.NewOutputLimitTransform(plan.MaxAllowed))
 
 	if ph.serverToolsEnabled() {
 		if mcpServesPair(plan.Source, plan.Target) {
