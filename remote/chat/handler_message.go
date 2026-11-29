@@ -54,6 +54,7 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		MessageID: msg.ID,
 		Platform:  platform,
 		Message:   msg,
+		Group:     msg.IsGroupMessage(),
 	}
 
 	// Access gates: pairing for a DM or the legacy whitelist for a group.
@@ -76,8 +77,12 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		h.SendText(hCtx, chatControlOff)
 		return
 	}
-	// Every chat has a place in Projects: its folder, or the bot's default.
-	h.adoptChat(hCtx)
+	cmd, isCommand := imbot.ParseSlashCommand(text, group)
+	// /mute only unbinds the chat: do not first adopt an unbound chat into a
+	// folder (creating one) only to delete the binding right after.
+	if !(msg.IsTextContent() && isMuteCommand(cmd, isCommand)) {
+		h.adoptChat(hCtx)
+	}
 
 	// Files go to the chat's session as attachments, with their caption.
 	if msg.IsMediaContent() {
@@ -94,7 +99,6 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 	}
 
 	// A chat typing a path for the directory browser.
-	cmd, isCommand := imbot.ParseSlashCommand(text, group)
 	if h.directoryBrowser.IsWaitingInput(hCtx.ChatID) && !isCommand {
 		h.handleCustomPathInput(hCtx)
 		return

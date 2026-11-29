@@ -129,6 +129,17 @@ func (b *ChatBridge) ToProject(ref agent.ChatRef, projectID string) error {
 	return app.ToProject(ref, projectID)
 }
 
+// Unbind implements agent.Chat: it removes the chat's binding in Projects
+// (the same delete the Web's unbind performs), so it stops receiving the bound
+// thread's replies and its messages no longer route there.
+func (b *ChatBridge) Unbind(ref agent.ChatRef) (agent.UnbindInfo, error) {
+	app := b.live()
+	if app == nil {
+		return agent.UnbindInfo{}, errOff
+	}
+	return app.Unbind(ref)
+}
+
 // touch remembers the bot a chat wrote through, so replies go back through it,
 // and brings the Projects runtime up on first use.
 func (b *ChatBridge) touch(ref agent.ChatRef, startRuntime bool) {

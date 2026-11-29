@@ -53,6 +53,10 @@ type HandlerContext struct {
 	MessageID string
 	Platform  imbot.Platform
 	Message   imbot.Message
+	// Group is whether the message came from a group chat. It is kept apart
+	// from Message for contexts built from a command-registry callback, which
+	// carry no Message.
+	Group bool
 }
 
 func (c *HandlerContext) IsDirect() bool {

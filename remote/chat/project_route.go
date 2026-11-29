@@ -266,6 +266,63 @@ func (h *BotHandler) switchProject(hCtx HandlerContext, ref agent.ChatRef, chose
 	h.SendText(hCtx, "This chat now talks to the coordinator of "+chosen.Name+".")
 }
 
+// isMuteCommand reports whether the parsed command is /mute. /mute must not
+// adopt the chat into a folder first, or an unbound chat would grow a folder
+// only to have its binding removed.
+func isMuteCommand(cmd imbot.SlashCommand, ok bool) bool {
+	return ok && commands.Canonical(cmd.Name) == "mute"
+}
+
+// privilegedAllowed reports whether the sender may use privileged actions; a
+// host without an access policy lets everyone.
+func (h *BotHandler) privilegedAllowed(hCtx HandlerContext) bool {
+	if h.privileged == nil {
+		return true
+	}
+	return h.privileged(hCtx.Platform, hCtx.BotUUID, hCtx.ChatID, hCtx.SenderID, hCtx.Group)
+}
+
+// muteChat runs /mute: it removes this chat's binding, the same delete the
+// Web's unbind performs. The chat then has no place in Projects until it is
+// bound again (/cd or the Web). It is idempotent — an unbound chat hears so,
+// not an error.
+//
+// There is no Projects-off guard: the command registry is only reached after
+// HandleMessage checked projectsOn, and if the switch flips meanwhile Unbind
+// reports "Projects is switched off" through the error path below.
+func (h *BotHandler) muteChat(hCtx HandlerContext) {
+	// In a group an unbind changes the chat for every member, so it needs
+	// privileged access. The AuthorizationGate already denies it before here;
+	// this is the host-less path's gate.
+	if hCtx.Group && !h.privilegedAllowed(hCtx) {
+		h.SendText(hCtx, "Only an operator with privileged access can unbind this group.")
+		return
+	}
+	res, err := h.projectRouter.Unbind(h.chatRef(hCtx))
+	if err != nil {
+		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to unbind a chat")
+		h.SendText(hCtx, "Could not unbind this chat: "+err.Error())
+		return
+	}
+	logrus.WithFields(logrus.Fields{
+		"action":     "imbot.channel.unbind",
+		"by":         "chat",
+		"sender_id":  hCtx.SenderID,
+		"bot_uuid":   hCtx.BotUUID,
+		"platform":   string(hCtx.Platform),
+		"chat_id":    hCtx.ChatID,
+		"was_bound":  res.Bound,
+		"thread_id":  res.ThreadID,
+		"project_id": res.ProjectID,
+		"folder":     res.Folder,
+	}).Info("IM chat unbound by /mute")
+	if !res.Bound {
+		h.SendText(hCtx, "This chat is not bound to anything.")
+		return
+	}
+	h.SendText(hCtx, "Unbound. Send /cd <folder> or rebind it in the Web app to talk to a project again.")
+}
+
 // projectListText numbers the projects, marking the one the chat is on.
 func projectListText(choices []agent.ProjectChoice, current string) string {
 	var out strings.Builder

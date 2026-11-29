@@ -729,3 +729,62 @@ func TestFolderBindingExistsBeforeFirstTurn(t *testing.T) {
 	require.True(t, handled)
 	assert.Equal(t, "new-chat", sink.next(t).chatID)
 }
+
+// Unbinding one chat removes only its binding; another chat bound to the same
+// project keeps receiving. Unbinding again is a no-op.
+func TestUnbindChannelRemovesOnlyThatChat(t *testing.T) {
+	f, svc, sink := channelFixture(t)
+	_, err := svc.BindChannel("telegram", "a", "", "", f.project.ID)
+	require.NoError(t, err)
+	_, err = svc.BindChannel("telegram", "b", "", "", f.project.ID)
+	require.NoError(t, err)
+
+	b, err := svc.UnbindChannel("telegram", "a")
+	require.NoError(t, err)
+	require.NotNil(t, b)
+	assert.Equal(t, f.project.MainThreadID, b.ThreadID)
+	_, err = svc.Store.GetChannelBinding("telegram", "a")
+	assert.ErrorIs(t, err, db.ErrNotFound)
+	// The Web's binding list reads ListChannelBindings: the unbound chat is gone
+	// from it, the other chat stays.
+	left, err := svc.Store.ListChannelBindings(db.BindingFilter{})
+	require.NoError(t, err)
+	var ids []string
+	for _, row := range left {
+		ids = append(ids, row.ChatID)
+	}
+	assert.NotContains(t, ids, "a")
+	assert.Contains(t, ids, "b")
+
+	// Idempotent: a second unbind reports nothing was bound.
+	again, err := svc.UnbindChannel("telegram", "a")
+	require.NoError(t, err)
+	assert.Nil(t, again)
+
+	// The unbound chat's message is not handled; the other chat's still is, and
+	// the reply goes only to it.
+	handled, err := svc.PostFromChannel("telegram", "a", "hello", nil)
+	require.NoError(t, err)
+	assert.False(t, handled)
+	handled, err = svc.PostFromChannel("telegram", "b", "hello", nil)
+	require.NoError(t, err)
+	assert.True(t, handled)
+	assert.Equal(t, "b", sink.next(t).chatID)
+}
+
+// A chat waiting to start in a folder can be unbound too (its row has a folder
+// but no thread yet).
+func TestUnbindChannelRemovesAFolderPendingBinding(t *testing.T) {
+	_, svc, _ := channelFixture(t)
+	folder := realTempDir(t)
+	require.NoError(t, svc.ChannelToFolder("telegram", "p", "", folder, "", false))
+	_, err := svc.Store.GetChannelBinding("telegram", "p")
+	require.NoError(t, err)
+
+	b, err := svc.UnbindChannel("telegram", "p")
+	require.NoError(t, err)
+	require.NotNil(t, b)
+	assert.NotEmpty(t, b.Folder)
+	_, err = svc.Store.GetChannelBinding("telegram", "p")
+	assert.ErrorIs(t, err, db.ErrNotFound)
+}

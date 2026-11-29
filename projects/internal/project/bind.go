@@ -77,6 +77,29 @@ func (s *Service) BindChannel(platform, chatID, title, threadID, projectID strin
 	return b, nil
 }
 
+// UnbindChannel removes the binding of an IM chat. It is the same delete the
+// Web's DELETE /channel-bindings/:id performs, addressed by the chat instead of
+// the binding id so an IM command can call it. The removed binding is returned
+// for the caller's audit line; a chat with no binding is not an error — it
+// returns (nil, nil) so the command stays idempotent.
+func (s *Service) UnbindChannel(platform, chatID string) (*db.ChannelBinding, error) {
+	platform, chatID = strings.TrimSpace(platform), strings.TrimSpace(chatID)
+	if platform == "" || chatID == "" {
+		return nil, ErrBindingInvalid
+	}
+	b, err := s.Store.GetChannelBinding(platform, chatID)
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if err := s.Store.DeleteChannelBinding(b.ID); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
 // ChannelAuthorization checks the current sender at the point of use.
 type ChannelAuthorization struct {
 	Answer func() bool

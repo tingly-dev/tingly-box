@@ -77,7 +77,9 @@ func commandAction(cmd imbot.SlashCommand, group bool) access.ActionName {
 			return pickerAction(group)
 		}
 		return access.ActionRemoteControlPrivileged
-	case "project":
+	case "project", "mute":
+		// Both change where the chat points, for everyone in a group: start in
+		// a direct chat, privileged in a group.
 		return pickerAction(group)
 	}
 	return ""

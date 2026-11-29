@@ -17,11 +17,14 @@ type (
 	// ChatPlace says where a chat is in Projects. The zero value is a chat with
 	// no place yet.
 	ChatPlace = agent.ChatPlace
+	// UnbindInfo says what a chat was bound to when Unbind removed it.
+	UnbindInfo = agent.UnbindInfo
 	// ProjectChoice is a non-archived project offered to an IM chat.
 	ProjectChoice = agent.ProjectChoice
 	// Chat is how an IM host hands a chat to Projects: its messages, commands and
-	// answers go in, and it is told where the chat is. The outbound half
-	// (replies, reports, approvals) is the agent.Outbox the host offers (OutboxHost).
+	// answers go in, it is told where the chat is and can move or unbind it. The
+	// outbound half (replies, reports, approvals) is the agent.Outbox the host
+	// offers (OutboxHost).
 	Chat = agent.Chat
 )
 
@@ -113,6 +116,19 @@ func (a *App) ToFolder(ref ChatRef, folder string, ifNew bool) error {
 func (a *App) ToProject(ref ChatRef, projectID string) error {
 	_, err := a.svc.BindChannel(ref.Platform, ref.ChatID, "", "", projectID, ref.BotUUID)
 	return err
+}
+
+// Unbind removes a chat's binding (the same delete the Web's unbind performs).
+// It is idempotent: a chat with no binding reports Bound=false, not an error.
+func (a *App) Unbind(ref ChatRef) (UnbindInfo, error) {
+	b, err := a.svc.UnbindChannel(ref.Platform, ref.ChatID)
+	if err != nil {
+		return UnbindInfo{}, err
+	}
+	if b == nil {
+		return UnbindInfo{}, nil
+	}
+	return UnbindInfo{Bound: true, Folder: b.Folder, ProjectID: b.TargetProjectID, ThreadID: b.ThreadID}, nil
 }
 
 // Folders lists existing, non-archived working folders. Projects'
