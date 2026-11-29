@@ -1,5 +1,31 @@
 import type { FlagSpec, RuleFlags, RuleFlagsApi, VisionProxyServiceRef } from '@/components/RoutingGraphTypes';
 
+// FLAG_I18N_KEYS maps a registry key to its translated label/description. The
+// backend registry is the single source of the flag list, but its copy is
+// English-only; flags listed here render localized copy instead, falling back
+// to the backend text for any locale that lacks a key.
+const FLAG_I18N_KEYS: Record<string, { label: string; description: string }> = {
+    max_output_tokens: {
+        label: 'flags.maxOutputTokens.label',
+        description: 'flags.maxOutputTokens.description',
+    },
+};
+
+/** localizeFlagSpec replaces a registry spec's English label/description with
+ * translated copy when the app ships keys for that flag key. */
+export function localizeFlagSpec<T extends FlagSpec>(
+    spec: T,
+    t: (key: string, options?: { defaultValue?: string }) => string,
+): T {
+    const keys = FLAG_I18N_KEYS[spec.key];
+    if (!keys) return spec;
+    return {
+        ...spec,
+        label: t(keys.label, { defaultValue: spec.label }),
+        description: t(keys.description, { defaultValue: spec.description }),
+    };
+}
+
 export function snakeToCamel(s: string): string {
     return s.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
 }

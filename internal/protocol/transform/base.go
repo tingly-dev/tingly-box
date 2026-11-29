@@ -203,8 +203,13 @@ func (t *BaseTransform) convertToAnthropicBeta(ctx *TransformContext) error {
 		return fmt.Errorf("cannot convert Anthropic v1 to beta in base transform - they are incompatible API versions")
 
 	case *openai.ChatCompletionNewParams:
-		// OpenAI Chat to Anthropic beta conversion
-		ctx.Request = request.ConvertOpenAIToAnthropicRequest(req, 4096)
+		// OpenAI Chat to Anthropic beta conversion. A rule-level fill
+		// (Config.MaxTokens) wins; otherwise keep the historical 4096 default.
+		fill := ctx.Config.MaxTokens
+		if fill <= 0 {
+			fill = 4096
+		}
+		ctx.Request = request.ConvertOpenAIToAnthropicRequest(req, fill)
 		return nil
 
 	case *responses.ResponseNewParams:

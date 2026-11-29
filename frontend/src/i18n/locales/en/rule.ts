@@ -341,6 +341,12 @@ export default {
       "reset": "Use Auto Config value ({{percent}}%)"
     }
   },
+  "flags": {
+    "maxOutputTokens": {
+      "label": "Max output tokens",
+      "description": "Rule-level output-token limit (0 = unset, max 1000000). When set, outgoing requests are capped at this value, overriding the provider catalog limit and the global unknown-model fallback. An Anthropic request that arrives without max_tokens (required by the protocol) is filled with this value instead of the server default."
+    }
+  },
   "templateActions": {
     "troubleshoot": "Troubleshoot",
     "more": "More",

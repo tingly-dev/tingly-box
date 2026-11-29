@@ -35,13 +35,25 @@ type attemptPlan struct {
 
 	// MaxAllowed is the model's output-token limit on this provider, applied
 	// to the upstream-bound request (OutputLimitTransform). It is 0 when the
-	// catalog does not know the limit, unless the operator opted into a
-	// fallback cap; 0 disables the transform so the client's value passes
-	// through (#2842).
+	// catalog does not know the limit and no fallback cap applies; 0 caps
+	// nothing, so the client's value passes through (the transform still
+	// repairs Anthropic's budget wire rule) (#2842).
 	MaxAllowed int
+	// MaxOutputTokens is the rule's configured output limit (0 = unset). When
+	// set it becomes MaxAllowed and the fill for a missing Anthropic max_tokens.
+	MaxOutputTokens int
 	// DefaultMaxTokens fills an Anthropic client's missing max_tokens
 	// (MaxTokensDefaultTransform).
 	DefaultMaxTokens int
+}
+
+// FillMaxTokens returns the value used to fill a missing Anthropic max_tokens:
+// the rule's max_output_tokens when set, otherwise the server-wide default.
+func (p *attemptPlan) FillMaxTokens() int {
+	if p.MaxOutputTokens > 0 {
+		return p.MaxOutputTokens
+	}
+	return p.DefaultMaxTokens
 }
 
 // planAttempt resolves the attempt plan for one candidate. It stores the
@@ -80,20 +92,24 @@ func (ph *ProtocolHandler) planAttempt(c *gin.Context, rule *typ.Rule, provider 
 		Flags:            flags,
 		PreBase:          RulePreBaseTransforms(flags),
 		PreVendor:        RulePreVendorTransforms(flags),
-		MaxAllowed:       ph.resolveMaxAllowed(provider, model),
+		MaxAllowed:       ph.resolveMaxAllowed(flags, provider, model),
+		MaxOutputTokens:  flags.MaxOutputTokens,
 		DefaultMaxTokens: defaultMaxTokens,
 	}, nil
 }
 
 // resolveMaxAllowed returns the output-token limit to impose on the
-// upstream-bound request. A limit the catalog knows is authoritative. When it
-// does not (custom provider, renamed or newly released model, stale catalog),
-// the result is 0 — unknown, so OutputLimitTransform is left out and the
-// client's max_tokens reaches the upstream untouched (#2842). The operator can
-// opt into a conservative cap with unknown_model_max_tokens; it is off by
-// default because a wrong guess silently truncates output, which is the bug
-// this replaced.
-func (ph *ProtocolHandler) resolveMaxAllowed(provider *typ.Provider, model string) int {
+// upstream-bound request.
+//
+// A rule-level max_output_tokens is an explicit per-route decision, so it wins
+// over both the provider catalog's limit and the global unknown_model_max_tokens
+// fallback. Without it, a catalog-known limit is authoritative; an unknown
+// model falls back to the global setting, else 0 — uncapped — and the client's
+// value passes through (#2842).
+func (ph *ProtocolHandler) resolveMaxAllowed(flags typ.RuleFlags, provider *typ.Provider, model string) int {
+	if flags.MaxOutputTokens > 0 {
+		return flags.MaxOutputTokens
+	}
 	if known := ph.deps.TemplateManager.GetMaxTokensForModelByProvider(provider, model); known > 0 {
 		return known
 	}

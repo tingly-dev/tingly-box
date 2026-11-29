@@ -74,6 +74,16 @@ func validateRuleExtraHeaders(rule *typ.Rule) error {
 	return nil
 }
 
+// validateRuleMaxOutputTokens rejects an out-of-range rule-level output limit.
+// Lives in the AddRule/UpdateRule choke points so HTTP, CLI, TUI and import
+// share one gate (typ.RuleFlags.ValidateMaxOutputTokens).
+func validateRuleMaxOutputTokens(rule *typ.Rule) error {
+	if err := rule.Flags.ValidateMaxOutputTokens(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
+	}
+	return nil
+}
+
 // AddRule updates the default Rule
 func (c *Config) AddRule(rule typ.Rule) error {
 	c.mu.Lock()
@@ -90,6 +100,9 @@ func (c *Config) AddRule(rule typ.Rule) error {
 		return err
 	}
 	if err := validateRuleExtraHeaders(&rule); err != nil {
+		return err
+	}
+	if err := validateRuleMaxOutputTokens(&rule); err != nil {
 		return err
 	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {
@@ -136,6 +149,9 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 		return err
 	}
 	if err := validateRuleExtraHeaders(&rule); err != nil {
+		return err
+	}
+	if err := validateRuleMaxOutputTokens(&rule); err != nil {
 		return err
 	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {

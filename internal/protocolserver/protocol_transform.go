@@ -189,6 +189,10 @@ func (ph *ProtocolHandler) TransformAnthropicV1(c *gin.Context, req *protocol.An
 func (ph *ProtocolHandler) TransformOpenAIChat(c *gin.Context, req *protocol.OpenAIChatCompletionRequest, plan *attemptPlan, isStreaming bool, scenarioType typ.RuleScenario) (*transform.TransformContext, error) {
 	return transformRequest(ph, c, req.ChatCompletionNewParams, plan, isStreaming, scenarioType, transformSourceOptions{
 		source: protocol.TypeOpenAIChat,
+		// The Chat→Anthropic conversion fills an omitted max_tokens from
+		// Config.MaxTokens. Only a rule value fills here; with no rule the
+		// conversion keeps its historical 4096 default.
+		extraOpts: []transform.TransformOption{transform.WithMaxTokens(int64(plan.MaxOutputTokens))},
 	})
 }
 
@@ -197,17 +201,21 @@ func (ph *ProtocolHandler) TransformOpenAIResponses(c *gin.Context, req *protoco
 		source: protocol.TypeOpenAIResponses,
 		// The convert functions read Config.MaxTokens only when the client
 		// omitted its limit: this is the fill value for the converted request
-		// (Anthropic requires max_tokens), not the cap. A known model keeps
-		// its real MaxOutput as the fill (unchanged behavior); an unknown one
-		// falls back to the configured default so it never becomes 0 (#2842).
+		// (Anthropic requires max_tokens), not the cap. A rule value wins; a
+		// known model keeps its real MaxOutput; an unknown one falls back to
+		// the configured default so it never becomes 0 (#2842).
 		extraOpts: []transform.TransformOption{transform.WithMaxTokens(int64(conversionFillMaxTokens(plan)))},
 	})
 }
 
 // conversionFillMaxTokens is the value a cross-protocol conversion fills in
-// when the client omitted its output limit: the model's known limit, else the
-// configured default, else the built-in default (Anthropic rejects 0).
+// when the client omitted its output limit: the rule's max_output_tokens (an
+// explicit per-route choice), else the model's known limit, else the configured
+// default, else the built-in default (Anthropic rejects 0).
 func conversionFillMaxTokens(plan *attemptPlan) int {
+	if plan.MaxOutputTokens > 0 {
+		return plan.MaxOutputTokens
+	}
 	if plan.MaxAllowed > 0 {
 		return plan.MaxAllowed
 	}
@@ -254,8 +262,9 @@ func (ph *ProtocolHandler) sourceTransforms(c *gin.Context, plan *attemptPlan) [
 	var transforms []transform.Transform
 
 	// Anthropic requires max_tokens; fill it before anything reads the request.
-	if plan.DefaultMaxTokens > 0 {
-		transforms = append(transforms, servertransform.NewMaxTokensDefaultTransform(plan.DefaultMaxTokens))
+	// A rule's max_output_tokens wins over the server-wide default.
+	if fill := plan.FillMaxTokens(); fill > 0 {
+		transforms = append(transforms, servertransform.NewMaxTokensDefaultTransform(fill))
 	}
 
 	// preBase slot: rule transforms that act on the inbound request shape, before

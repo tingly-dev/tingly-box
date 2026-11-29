@@ -16,12 +16,14 @@ import {
     Stack,
     Switch,
     TextField,
+    Tooltip,
     Typography,
 } from '@mui/material';
 import {
     Close as CloseIcon,
     Extension as ExtensionIcon,
     FiberManualRecord as RecordIcon,
+    InfoOutlined as InfoIcon,
     Input as InputIcon,
     Link as LinkIcon,
     Output as OutputIcon,
@@ -30,11 +32,12 @@ import {
     Visibility as VisibilityIcon,
 } from '@/components/icons';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { FlagSpec, RuleFlags } from '@/components/RoutingGraphTypes';
 import type { Provider } from '@/types/provider';
 import type { ProviderSelectTabOption } from '@/components/ModelSelectDialog';
 import ModelSelectDialog from '@/components/ModelSelectDialog';
-import { getFlagValue, setFlagValue, flagDefault, enumInactive, isFlagActive, normalizeEnumForStorage, headersValue, multiEnumValues, toggleMultiEnumValue, flagToBool, flagToInt, flagToString, flagToServiceRef } from './flagHelpers';
+import { getFlagValue, setFlagValue, flagDefault, enumInactive, isFlagActive, localizeFlagSpec, normalizeEnumForStorage, headersValue, multiEnumValues, toggleMultiEnumValue, flagToBool, flagToInt, flagToString, flagToServiceRef } from './flagHelpers';
 import { makeCategoryMeta, type CategoryMeta } from './catalogGrouping';
 import HeadersEditor from '@/components/flags/HeadersEditor';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -90,6 +93,14 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     // Key of the service_ref flag whose model picker is open (null = closed).
     const [pickerKey, setPickerKey] = useState<string | null>(null);
     const flagRefs = useRef<Record<string, HTMLDivElement | null>>({});
+    const { t } = useTranslation();
+
+    // The registry drives the flag list; localizeFlagSpec swaps in translated
+    // copy where the app ships it (falling back to the backend's English).
+    const specs = useMemo(
+        () => (registry || []).map((spec) => localizeFlagSpec(spec, t)),
+        [registry, t],
+    );
 
     // Reset working copy whenever the dialog is (re-)opened with new flags.
     useEffect(() => {
@@ -103,7 +114,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     // group, then sort groups by CATEGORY_ORDER (unknown categories appended).
     const grouped = useMemo(() => {
         const groups = new Map<string, FlagSpec[]>();
-        (registry || []).forEach((spec) => {
+        specs.forEach((spec) => {
             if (!groups.has(spec.category)) groups.set(spec.category, []);
             groups.get(spec.category)!.push(spec);
         });
@@ -111,42 +122,42 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
         const orderedSet = new Set(ordered);
         groups.forEach((_, cat) => { if (!orderedSet.has(cat)) ordered.push(cat); });
         return ordered.map((cat) => ({ category: cat, specs: groups.get(cat) || [] }));
-    }, [registry]);
+    }, [specs]);
 
     // Open directly on the clicked plugin, including when its category differs
     // from the one selected during a previous visit to the dialog.
     useEffect(() => {
         if (!open || !initialFlagKey) return;
-        const spec = (registry || []).find((item) => item.key === initialFlagKey);
+        const spec = specs.find((item) => item.key === initialFlagKey);
         if (spec) setActiveCategory(spec.category);
-    }, [open, initialFlagKey, registry]);
+    }, [open, initialFlagKey, specs]);
 
     useEffect(() => {
         if (!open || !initialFlagKey) return;
-        const spec = (registry || []).find((item) => item.key === initialFlagKey);
+        const spec = specs.find((item) => item.key === initialFlagKey);
         if (!spec || activeCategory !== spec.category) return;
         const frame = requestAnimationFrame(() => {
             flagRefs.current[initialFlagKey]?.scrollIntoView({ block: 'center' });
             setPulseKey(initialFlagKey);
         });
         return () => cancelAnimationFrame(frame);
-    }, [open, initialFlagKey, registry, activeCategory]);
+    }, [open, initialFlagKey, specs, activeCategory]);
 
     // Default the selected category to the first one with content.
     useEffect(() => {
         if (!open) return;
-        if (initialFlagKey && (registry || []).some((spec) => spec.key === initialFlagKey)) return;
+        if (initialFlagKey && specs.some((spec) => spec.key === initialFlagKey)) return;
         if (activeCategory && grouped.some((g) => g.category === activeCategory)) return;
         if (grouped.length > 0) setActiveCategory(grouped[0].category);
-    }, [open, grouped, activeCategory, initialFlagKey, registry]);
+    }, [open, grouped, activeCategory, initialFlagKey, specs]);
 
     const activeFlags = useMemo(() => {
-        return (registry || []).filter((spec) => isFlagActive(spec, draft));
-    }, [registry, draft]);
+        return specs.filter((spec) => isFlagActive(spec, draft));
+    }, [specs, draft]);
 
     const currentGroup = grouped.find((g) => g.category === activeCategory);
 
-    const specLookup = useMemo(() => new Map((registry || []).map((s) => [s.key, s])), [registry]);
+    const specLookup = useMemo(() => new Map(specs.map((s) => [s.key, s])), [specs]);
 
     const handleToggle = (key: string, value: boolean) => {
         setDraft((d) => setFlagValue(d, key, value));
@@ -353,6 +364,14 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                             <Typography variant="body2" sx={{ fontWeight: 600 }}>
                                                                 {spec.label}
                                                             </Typography>
+                                                            <Tooltip title={spec.description} placement="top" arrow>
+                                                                <Box
+                                                                    component="span"
+                                                                    sx={{ display: 'inline-flex', color: 'text.disabled', cursor: 'help' }}
+                                                                >
+                                                                    <InfoIcon sx={{ fontSize: fontSizes.sm }} />
+                                                                </Box>
+                                                            </Tooltip>
                                                             <Chip
                                                                 size="small"
                                                                 label={spec.key}
