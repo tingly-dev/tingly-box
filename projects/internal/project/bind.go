@@ -95,9 +95,6 @@ func (s *Service) UnbindChannel(platform, chatID string) (*db.ChannelBinding, er
 		return nil, err
 	}
 	if err := s.Store.DeleteChannelBinding(b.ID); err != nil {
-		if errors.Is(err, db.ErrNotFound) {
-			return nil, nil
-		}
 		return nil, err
 	}
 	return b, nil

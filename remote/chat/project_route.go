@@ -266,16 +266,11 @@ func (h *BotHandler) switchProject(hCtx HandlerContext, ref agent.ChatRef, chose
 	h.SendText(hCtx, "This chat now talks to the coordinator of "+chosen.Name+".")
 }
 
-// isMuteCommand reports whether text is /mute (case-insensitive, an alias or
-// not, with any decoration a group needs). /mute must not adopt the chat into
-// a folder first, or an unbound chat would look bound and grow a folder only
-// to have it removed.
-func isMuteCommand(text string, group bool) bool {
-	cmd, ok := imbot.ParseSlashCommand(text, group)
-	if !ok {
-		return false
-	}
-	return commands.Canonical(cmd.Name) == "mute"
+// isMuteCommand reports whether the parsed command is /mute. /mute must not
+// adopt the chat into a folder first, or an unbound chat would grow a folder
+// only to have its binding removed.
+func isMuteCommand(cmd imbot.SlashCommand, ok bool) bool {
+	return ok && commands.Canonical(cmd.Name) == "mute"
 }
 
 // privilegedAllowed reports whether the sender may use privileged actions; a

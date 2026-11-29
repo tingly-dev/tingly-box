@@ -128,11 +128,7 @@ func (a *App) Unbind(ref ChatRef) (UnbindInfo, error) {
 	if b == nil {
 		return UnbindInfo{}, nil
 	}
-	project := b.ProjectID
-	if project == "" {
-		project = b.TargetProjectID
-	}
-	return UnbindInfo{Bound: true, Folder: b.Folder, ProjectID: project, ThreadID: b.ThreadID}, nil
+	return UnbindInfo{Bound: true, Folder: b.Folder, ProjectID: b.TargetProjectID, ThreadID: b.ThreadID}, nil
 }
 
 // Folders lists existing, non-archived working folders. Projects'

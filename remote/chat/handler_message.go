@@ -77,9 +77,10 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		h.SendText(hCtx, chatControlOff)
 		return
 	}
+	cmd, isCommand := imbot.ParseSlashCommand(text, group)
 	// /mute only unbinds the chat: do not first adopt an unbound chat into a
 	// folder (creating one) only to delete the binding right after.
-	if !isMuteCommand(text, group) {
+	if !(msg.IsTextContent() && isMuteCommand(cmd, isCommand)) {
 		h.adoptChat(hCtx)
 	}
 
@@ -98,7 +99,6 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 	}
 
 	// A chat typing a path for the directory browser.
-	cmd, isCommand := imbot.ParseSlashCommand(text, group)
 	if h.directoryBrowser.IsWaitingInput(hCtx.ChatID) && !isCommand {
 		h.handleCustomPathInput(hCtx)
 		return
