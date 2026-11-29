@@ -71,8 +71,6 @@ func (h *BotHandler) completeBind(hCtx HandlerContext, projectPath string) {
 	if !h.moveChatToFolder(hCtx, expandedPath) {
 		return
 	}
-	// Binding the chat to a folder lifts a previous /mute.
-	h.clearMute(hCtx.ChatID)
 	// Remember it for /dir's order; where the chat is now is Projects' to say.
 	if err := h.chatStore.RememberFolder(hCtx.ChatID, string(hCtx.Platform), expandedPath, hCtx.SenderID); err != nil {
 		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to remember the chat's folder")

@@ -85,8 +85,6 @@ func toChatRecord(c *bot.Chat) *RemoteChatRecord {
 		ContextToken:   c.ContextToken,
 		Disabled:       c.Disabled,
 		DisabledAt:     c.DisabledAt,
-		Muted:          c.Muted,
-		MutedAt:        c.MutedAt,
 		CreatedAt:      c.CreatedAt,
 		UpdatedAt:      c.UpdatedAt,
 	}
@@ -108,8 +106,6 @@ func fromChatRecord(r *RemoteChatRecord) *bot.Chat {
 		ContextToken:   r.ContextToken,
 		Disabled:       r.Disabled,
 		DisabledAt:     r.DisabledAt,
-		Muted:          r.Muted,
-		MutedAt:        r.MutedAt,
 		CreatedAt:      r.CreatedAt,
 		UpdatedAt:      r.UpdatedAt,
 	}

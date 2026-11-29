@@ -532,9 +532,9 @@ func (a *auditCapture) find(t *testing.T) *logrus.Entry {
 	return a.entries[0]
 }
 
-// /mute unbinds the chat and keeps it quiet: its next ordinary message is not
-// adopted back into a folder and does not reach the project.
-func Test_MuteUnbindsAndStaysQuiet(t *testing.T) {
+// /mute unbinds the chat: the binding is removed, so the old binding no longer
+// receives what the chat says. It is the same delete the Web's unbind performs.
+func Test_MuteUnbindsTheChat(t *testing.T) {
 	env, harness, alice := bootHelperNotStarted(t)
 	router := &fakeRouter{bound: map[string]bool{}}
 	harness.Handler.SetProjectRouter(router)
@@ -544,28 +544,21 @@ func Test_MuteUnbindsAndStaysQuiet(t *testing.T) {
 
 	chat.Drain()
 	chat.SendText("/MUTE   ")
-	chat.WaitText(3*time.Second).AssertContains(t, "Unbound").AssertContains(t, "no longer receives")
+	chat.WaitText(3*time.Second).AssertContains(t, "Unbound")
 	assert.False(t, router.isBound(chat.ChatID), "the binding is gone")
-	c, err := harness.ChatStore.GetChat(chat.ChatID)
-	require.NoError(t, err)
-	require.NotNil(t, c)
-	assert.True(t, c.Muted)
+	assert.Len(t, router.unbindCalls(), 1)
 
-	// A muted chat's ordinary message is ignored: not routed, no reply.
+	// The old binding does not get the chat's next message; an unbound chat
+	// falls back to the usual "no folder" reply.
 	chat.Drain()
 	chat.SendText("are you there?")
-	chat.ExpectNoEvent(700*time.Millisecond, tingly.EventSend, tingly.EventEdit, tingly.EventReact)
+	chat.WaitText(3*time.Second).AssertContains(t, "no folder")
 	assert.Empty(t, router.inbound())
-
-	// Repeating /mute is idempotent and says so.
-	chat.SendText("/mute")
-	chat.WaitText(3*time.Second).AssertContains(t, "already unbound")
-	assert.Len(t, router.unbindCalls(), 2)
 }
 
-// /mute on a chat that was never bound reports that, and does not create a
-// folder just to remove it.
-func Test_MuteOnUnboundChatReportsNoBinding(t *testing.T) {
+// /mute with no binding is not an error, and does not create a folder just to
+// remove it.
+func Test_MuteIsIdempotent(t *testing.T) {
 	env, harness, alice := bootHelperNotStarted(t)
 	router := &fakeRouter{bound: map[string]bool{}}
 	harness.Handler.SetProjectRouter(router)
@@ -573,35 +566,17 @@ func Test_MuteOnUnboundChatReportsNoBinding(t *testing.T) {
 	chat := alice.OpenDM(harness.Setting.UUID)
 
 	chat.SendText("/mute")
-	chat.WaitText(3*time.Second).AssertContains(t, "already unbound")
+	chat.WaitText(3*time.Second).AssertContains(t, "not bound")
 	assert.Empty(t, router.movedTo(), "no folder is created for an unbound chat")
-	assert.False(t, router.isBound(chat.ChatID))
-}
 
-// /cd after a mute binds the chat again and lifts the mute, so messages route
-// again.
-func Test_CdAfterMuteRebindsAndResumes(t *testing.T) {
-	env, harness, alice := bootHelperNotStarted(t)
-	router := &fakeRouter{bound: map[string]bool{}, adopts: true}
-	harness.Handler.SetProjectRouter(router)
-	require.NoError(t, env.Manager().Start(env.Context()))
-	chat := alice.OpenDM(harness.Setting.UUID)
 	router.bind(chat.ChatID)
-
 	chat.SendText("/mute")
 	chat.WaitText(3*time.Second).AssertContains(t, "Unbound")
+	assert.False(t, router.isBound(chat.ChatID))
 
-	chat.Drain()
-	chat.SendText("/cd /tmp")
-	chat.WaitText(3*time.Second).AssertContains(t, "📁")
-	c, err := harness.ChatStore.GetChat(chat.ChatID)
-	require.NoError(t, err)
-	require.NotNil(t, c)
-	assert.False(t, c.Muted, "/cd lifts the mute")
-
-	chat.Drain()
-	chat.SendText("hello again")
-	require.Eventually(t, func() bool { return len(router.inbound()) == 1 }, 3*time.Second, 10*time.Millisecond)
+	chat.SendText("/mute")
+	chat.WaitText(3*time.Second).AssertContains(t, "not bound")
+	assert.Len(t, router.unbindCalls(), 3)
 }
 
 // /mute leaves a structured audit line naming who did it, which chat, and what
@@ -628,7 +603,7 @@ func Test_MuteWritesAnAuditEvent(t *testing.T) {
 }
 
 // In a group, /mute needs privileged access: an ordinary member cannot unbind
-// the chat everyone shares. The binding stays and nothing is muted.
+// the chat everyone shares. The binding stays.
 func Test_MuteInGroupNeedsPrivilegedAccess(t *testing.T) {
 	env := testenv.NewTestEnv(t)
 	rp := false
@@ -648,8 +623,5 @@ func Test_MuteInGroupNeedsPrivilegedAccess(t *testing.T) {
 	group.SendText("/mute")
 	group.WaitText(3*time.Second).AssertContains(t, "privileged access")
 	assert.True(t, router.isBound(group.ChatID), "the binding stays")
-	c, err := harness.ChatStore.GetChat(group.ChatID)
-	require.NoError(t, err)
-	require.NotNil(t, c)
-	assert.False(t, c.Muted)
+	assert.Empty(t, router.unbindCalls())
 }
