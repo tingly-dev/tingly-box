@@ -562,9 +562,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                                     onClick={() => { void act(ops.retry).then((ok) => { if (ok) onRefresh?.(); }); }}>
                                     {t('thread.retry')}
                                 </Button>
-                                {canRestart && (
-                                    <Button size="small" color="inherit" disabled={acting} onClick={offerRestart}>{t('session.restart')}</Button>
-                                )}
+                                {responseRecovery}
                             </Stack>
                         )}
                     </Box>

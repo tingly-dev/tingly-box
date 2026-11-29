@@ -553,6 +553,21 @@ func (s *Store) ListThreadEvents(threadID string) ([]ThreadEvent, error) {
 	return s.ListRecentThreadEvents(threadID, 0)
 }
 
+// LastUserEvent returns the thread's most recent user message, if there is
+// one. It reads one row rather than the whole transcript.
+func (s *Store) LastUserEvent(threadID string) (ThreadEvent, bool, error) {
+	var e ThreadEvent
+	err := s.db.Where("thread_id = ? AND kind = ?", threadID, EvUser).
+		Order("created_at DESC, rowid DESC").First(&e).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ThreadEvent{}, false, nil
+	}
+	if err != nil {
+		return ThreadEvent{}, false, err
+	}
+	return e, true, nil
+}
+
 // ListRequestEvents reads a thread's approvals and questions, including subagents'.
 func (s *Store) ListRequestEvents(threadID string) ([]ThreadEvent, error) {
 	var out []ThreadEvent

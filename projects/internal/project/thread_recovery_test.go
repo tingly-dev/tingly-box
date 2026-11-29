@@ -218,8 +218,47 @@ func TestFailedTurnReturnsItsSlot(t *testing.T) {
 	assert.Equal(t, 0, waiting)
 }
 
-// A turn that keeps failing pre-output retries a missing session at most once;
-// repeated messages do not loop.
+// A retry re-sends the last ask as it was: attachments included, and a
+// coordinator message stays marked as relayed so the agent cannot read it as
+// the user's approval.
+func TestLastAskedKeepsAttachmentsAndSource(t *testing.T) {
+	f := newFixture(t, func(turn *enginetest.Turn) error { return nil })
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "the task"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, th.ID, db.ThreadIdle)
+	cur, err := f.store.GetThread(th.ID)
+	require.NoError(t, err)
+	f.threads.addEvent(cur, &db.ThreadEvent{
+		Kind: db.EvUser, Content: "see the trace", Source: db.SourceThread, SourceRef: "other",
+		Payload: AttachmentsPayload([]Attachment{{Name: "trace.txt", Path: "uploads/trace.txt", Type: "text/plain"}}),
+	})
+
+	q, ok := f.threads.lastAsked(cur)
+	require.True(t, ok)
+	assert.Equal(t, "see the trace", q.text)
+	require.Len(t, q.atts, 1)
+	assert.Equal(t, "trace.txt", q.atts[0].Name)
+	assert.True(t, q.relayed, "a coordinator message stays relayed")
+	assert.Equal(t, db.SourceThread, q.src.Kind)
+}
+
+// Retry obeys the same admission as a message: a paused or archived project
+// refuses it instead of starting a turn behind the pause.
+func TestFailedThreadRetryRefusedWhenPaused(t *testing.T) {
+	f := newFixture(t, func(turn *enginetest.Turn) error { return errors.New("boom") })
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "break"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, th.ID, db.ThreadFailed)
+
+	p, err := f.store.GetProject(f.project.ID)
+	require.NoError(t, err)
+	p.Paused = true
+	require.NoError(t, f.store.SaveProject(p))
+
+	_, err = f.threads.Retry(context.Background(), th.ID)
+	assert.ErrorIs(t, err, ErrPaused)
+}
+
 func TestRepeatedFailureDoesNotLoop(t *testing.T) {
 	var launches int
 	f := newFixture(t, func(turn *enginetest.Turn) error {

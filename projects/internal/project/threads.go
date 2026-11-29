@@ -1517,6 +1517,11 @@ func (m *Threads) Retry(ctx context.Context, threadID string) (*db.Thread, error
 	if t.Status != db.ThreadFailed {
 		return nil, ErrNoFailedTurn
 	}
+	// The same admission a message gets: a paused or archived project (or an
+	// archived thread) refuses the retry too.
+	if _, err := m.sendable(threadID); err != nil {
+		return nil, err
+	}
 	p, err := m.store.GetProject(t.ProjectID)
 	if err != nil {
 		return nil, err
@@ -1542,29 +1547,37 @@ func (m *Threads) Retry(ctx context.Context, threadID string) (*db.Thread, error
 		delete(m.turns, threadID)
 		m.mu.Unlock()
 	}
-	text := m.lastAsked(t)
-	if strings.TrimSpace(text) == "" {
+	q, ok := m.lastAsked(t)
+	if !ok {
 		return nil, ErrNoFailedTurn
 	}
-	if err := m.enqueue(threadID, queued{text: text, src: Source{}, silent: true}); err != nil {
+	if err := m.enqueue(threadID, q); err != nil {
 		return nil, err
 	}
 	return m.store.GetThread(threadID)
 }
 
-// lastAsked is what the thread was last told by a person or the coordinator:
-// its most recent user message, or its task when no turn ever received one.
-// It is what Retry re-sends when the engine no longer holds the failed turn.
-func (m *Threads) lastAsked(t *db.Thread) string {
-	events, err := m.store.ListThreadEvents(t.ID)
-	if err == nil {
-		for i := len(events) - 1; i >= 0; i-- {
-			if e := events[i]; e.Kind == db.EvUser && strings.TrimSpace(e.Content) != "" {
-				return e.Content
-			}
+// lastAsked is what the thread was last told by a person or the coordinator,
+// as the message it was: text, attachments and who sent it (a coordinator
+// message stays marked as relayed, so the agent does not read it as the
+// user's own approval). Without a message it is the thread's task. It is what
+// Retry re-sends when the engine no longer holds the failed turn.
+func (m *Threads) lastAsked(t *db.Thread) (queued, bool) {
+	e, ok, err := m.store.LastUserEvent(t.ID)
+	if err == nil && ok {
+		atts := ParseAttachments(e.Payload)
+		if strings.TrimSpace(e.Content) != "" || len(atts) > 0 {
+			return queued{
+				text: e.Content, atts: atts, silent: true,
+				relayed: e.Source == db.SourceThread,
+				src:     Source{Kind: e.Source, Ref: e.SourceRef, Platform: e.SourcePlatform, ChatID: e.SourceChatID},
+			}, true
 		}
 	}
-	return t.Task
+	if strings.TrimSpace(t.Task) == "" {
+		return queued{}, false
+	}
+	return queued{text: t.Task, silent: true}, true
 }
 
 // stop is Stop, returning a channel closed once the stopped turn has
