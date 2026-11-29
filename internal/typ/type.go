@@ -2,6 +2,7 @@ package typ
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"time"
 
@@ -215,6 +216,13 @@ type RuleFlags struct {
 	// `max_tokens` field. Use this for providers or models that reject `max_completion_tokens`.
 	UseMaxTokens bool `json:"use_max_tokens,omitempty" yaml:"use_max_tokens,omitempty"`
 
+	// MaxOutputTokens is the rule-scoped output-token limit (0 = unset). When
+	// set it is the effective output cap for the rule's requests, overriding
+	// both the provider catalog's limit and the global unknown_model_max_tokens
+	// fallback. It also fills Anthropic's required max_tokens when the client
+	// omitted it. See .design/protocol-stage-pipeline.md.
+	MaxOutputTokens int `json:"max_output_tokens,omitempty" yaml:"max_output_tokens,omitempty"`
+
 	// OpenAIEndpointOverride forces the OpenAI endpoint selection (chat or
 	// responses), overriding the capability-aware adaptive router. Empty or
 	// "auto" preserves adaptive behavior. OpenAI providers only; Anthropic
@@ -332,6 +340,24 @@ type RuleFlags struct {
 	// impersonates. Empty follows the default (ClaudeCodeVersionLatest);
 	// "2.1.86" keeps the legacy emulation. See .design/claude-code-oauth-compat.md.
 	ClaudeCodeVersion string `json:"claude_code_version,omitempty" yaml:"claude_code_version,omitempty"`
+}
+
+// MaxOutputTokensCeiling is the largest max_output_tokens value a rule may
+// carry. The largest context windows in the catalog are 1M tokens, so an
+// output limit above 1,000,000 is a typo, not a real model capability.
+const MaxOutputTokensCeiling = 1_000_000
+
+// ValidateMaxOutputTokens rejects an out-of-range rule-level output limit.
+// 0 means unset; a positive value must stay within MaxOutputTokensCeiling.
+// Non-integer JSON/YAML fails in the decoder before this runs.
+func (f RuleFlags) ValidateMaxOutputTokens() error {
+	if f.MaxOutputTokens < 0 {
+		return fmt.Errorf("max_output_tokens must be > 0 (0 leaves it unset), got %d", f.MaxOutputTokens)
+	}
+	if f.MaxOutputTokens > MaxOutputTokensCeiling {
+		return fmt.Errorf("max_output_tokens must be <= %d, got %d", MaxOutputTokensCeiling, f.MaxOutputTokens)
+	}
+	return nil
 }
 
 // Values of the claude_code_version flag.

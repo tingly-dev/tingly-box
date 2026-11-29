@@ -85,7 +85,13 @@ func openAIBetaRequest(source *transform.TransformContext) (*anthropic.BetaMessa
 	var req *anthropic.BetaMessageNewParams
 	switch client := source.Request.(type) {
 	case *openai.ChatCompletionNewParams:
-		req = request.ConvertOpenAIToAnthropicRequest(client, 4096)
+		// A rule-level fill (source.Config.MaxTokens) wins; otherwise keep the
+		// historical 4096 default for a Chat client that omitted its limit.
+		fill := source.Config.MaxTokens
+		if fill <= 0 {
+			fill = 4096
+		}
+		req = request.ConvertOpenAIToAnthropicRequest(client, fill)
 	case *responses.ResponseNewParams:
 		req = request.ConvertOpenAIResponsesToAnthropicBetaRequest(*client, source.Config.MaxTokens)
 	default:

@@ -93,6 +93,7 @@ or the chosen **endpoint**.
 | `custom_user_agent` | openai_chat→openai_chat *(stream)* | `"HarnessFlagUA/9.9"` | `User-Agent` header overridden | upstream header |
 | `use_max_completion_tokens` | openai_chat→openai_chat | `true` | `max_tokens` rewritten to `max_completion_tokens` | upstream body |
 | `use_max_tokens` | openai_chat→openai_chat | `true` | `max_completion_tokens` rewritten to `max_tokens` | upstream body |
+| `max_output_tokens` | anthropic_v1→anthropic_beta (omitted) + openai_chat→openai_chat | `1234` / `32` | omitted required `max_tokens` filled; explicit 64 clamped to 32 | upstream body |
 | `block_tools` | openai_chat→openai_chat | `"web_search"` | `web_search` removed, `keep_me` kept | upstream body |
 | `skip_usage` | openai_chat→openai_chat | `true` | no `usage` block in response | client response |
 | `thinking_effort` | anthropic_v1→anthropic_beta | `high` | `thinking.type == "enabled"` | upstream body |
@@ -109,7 +110,7 @@ or the chosen **endpoint**.
 | `claude_code_version` | real Claude OAuth client path | default / 2.1.86 / 2.1.280 | selected identity, beta and billing profile applied | upstream wire |
 | `context_1m` | Anthropic path, including `[1m]` routing | true | context beta injected; routing suffix normalized | upstream header + routing |
 
-The matrix summarizes `internal/protocoltest/flags.go`; all 19 registry keys
+The matrix summarizes `internal/protocoltest/flags.go`; all 20 registry keys
 are represented. Cross-protocol/streaming combinations are separately exercised
 by `flag_paths.go` (see `harness-matrix.md`), not all by the single-route fixtures
 above. Completeness of the key list does not prove every protocol combination.

@@ -2,6 +2,7 @@ import { Add as AddIcon, Close as CloseIcon, Extension as ExtensionIcon } from '
 import { Box, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { alpha, styled } from '@mui/material/styles';
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
     getRouteGraphActiveColor,
     getRouteGraphBorderColor,
@@ -11,7 +12,7 @@ import {
     NODE_LAYER_STYLES,
 } from '@/components/nodes/styles';
 import type { FlagSpec, RuleFlags, VisionProxyServiceRef } from '@/components/RoutingGraphTypes';
-import { getFlagValue, headersValue, isFlagActive } from './flagHelpers';
+import { getFlagValue, headersValue, isFlagActive, localizeFlagSpec } from './flagHelpers';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -64,6 +65,11 @@ const formatSeconds = (s: number): string => {
     return `${s}s`;
 };
 
+// Int flags carry different units; only session_affinity is a duration. The
+// rest (max_output_tokens) show the raw number.
+const formatIntFlag = (key: string, value: number): string =>
+    key === 'session_affinity' ? formatSeconds(value) : String(value);
+
 const flagStringValue = (flags: RuleFlags | undefined, key: string): string =>
     (getFlagValue(flags, key) as string) ?? '';
 
@@ -78,11 +84,14 @@ export interface RulePluginsListProps {
 }
 
 /** The rows of enabled plugins (label, value, remove ×), shared by the card and the rule header's popover. */
-export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled, onOpenCatalog, onRemoveFlag }) => (
+export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled, onOpenCatalog, onRemoveFlag }) => {
+    const { t } = useTranslation();
+    return (
     <Stack sx={{
         gap: 0.4
     }}>
-        {enabled.map((spec) => {
+        {enabled.map((rawSpec) => {
+            const spec = localizeFlagSpec(rawSpec, t);
             const isString = spec.type === 'string';
             const isEnum = spec.type === 'enum';
             const isServiceRef = spec.type === 'service_ref';
@@ -99,7 +108,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
                 ? `${spec.description}\nValue: ${displayVal}`
                 : spec.description;
             return (
-                <Tooltip key={spec.key} title={spec.type === 'int' ? `${spec.label}: ${spec.description}\nValue: ${formatSeconds(flagIntValue(flags, spec.key))}` : `${spec.label}: ${tooltipTitle}`} placement="left">
+                <Tooltip key={spec.key} title={spec.type === 'int' ? `${spec.label}: ${spec.description}\nValue: ${formatIntFlag(spec.key, flagIntValue(flags, spec.key))}` : `${spec.label}: ${tooltipTitle}`} placement="left">
                     <Box
                         onClick={(e) => { e.stopPropagation(); onOpenCatalog(spec.key); }}
                         sx={{
@@ -149,7 +158,7 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
                                     flexGrow: 1,
                                 }}
                             >
-                                : {spec.type === 'int' ? formatSeconds(flagIntValue(flags, spec.key)) : displayVal}
+                                : {spec.type === 'int' ? formatIntFlag(spec.key, flagIntValue(flags, spec.key)) : displayVal}
                             </Typography>
                         )}
                         {onRemoveFlag && (
@@ -167,7 +176,8 @@ export const RulePluginsList: React.FC<RulePluginsListProps> = ({ flags, enabled
             );
         })}
     </Stack>
-);
+    );
+};
 
 /**
  * RulePluginsCard renders a compact card displaying the rule's enabled

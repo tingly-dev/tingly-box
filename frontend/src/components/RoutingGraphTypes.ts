@@ -68,6 +68,7 @@ export interface RuleFlags {
     customUserAgent?: string;
     useMaxCompletionTokens?: boolean;
     useMaxTokens?: boolean;
+    maxOutputTokens?: number;
     openaiEndpointOverride?: string;
     anthropicEndpointOverride?: string;
     blockTools?: string;
@@ -91,6 +92,7 @@ export interface RuleFlagsApi {
     custom_user_agent?: string;
     use_max_completion_tokens?: boolean;
     use_max_tokens?: boolean;
+    max_output_tokens?: number;
     openai_endpoint_override?: string;
     anthropic_endpoint_override?: string;
     block_tools?: string;

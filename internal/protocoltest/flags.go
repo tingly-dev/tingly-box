@@ -427,6 +427,32 @@ func baseRuleFlagCases() []flagCase {
 			}
 		}},
 
+		// ── max_output_tokens ────────────────────────────────────────────────
+		{key: "max_output_tokens", run: func(t flagTB, env *TestEnv) {
+			// Fill: Anthropic requires max_tokens, so an omitted one is filled
+			// from the rule value (ahead of the server default).
+			model := env.SetupRouteWithFlags(protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, flagScenario(),
+				typ.RuleFlags{MaxOutputTokens: 1234})
+			sendFlag(t, env, protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, model, false, func(m map[string]any) {
+				delete(m, "max_tokens")
+			}, nil)
+			body := env.virtual.LastRequest(EndpointAnthropic).JSON()
+			if got, ok := body["max_tokens"].(float64); !ok || got != 1234 {
+				t.Errorf("filled max_tokens = %v, want the rule value 1234", body["max_tokens"])
+			}
+
+			// Cap: the rule value is the effective ceiling, so the unified
+			// request's explicit max_tokens 64 is clamped to 32 (the harness
+			// provider is not in the catalog).
+			chat := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(),
+				typ.RuleFlags{MaxOutputTokens: 32})
+			sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, chat, false, nil, nil)
+			chatBody := env.virtual.LastRequest(EndpointChat).JSON()
+			if got, ok := chatBody["max_tokens"].(float64); !ok || got != 32 {
+				t.Errorf("max_tokens = %v, want the rule cap 32", chatBody["max_tokens"])
+			}
+		}},
+
 		// ── block_tools ──────────────────────────────────────────────────────
 		{key: "block_tools", run: func(t flagTB, env *TestEnv) {
 			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(), typ.RuleFlags{BlockTools: "web_search"})

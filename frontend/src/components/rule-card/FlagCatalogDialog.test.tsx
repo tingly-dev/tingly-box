@@ -27,3 +27,21 @@ describe('thinking budget rule flag', () => {
         expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ disable_thinking_budget: true });
     });
 });
+
+describe('max output tokens rule flag', () => {
+    it('edits the value under Request and saves the API flag', async () => {
+        const response = await getResponse(handlers, new Request(`${window.location.origin}/api/v1/rule/flags/registry`));
+        const { data } = await response!.json();
+        expect(data).toContainEqual(expect.objectContaining({
+            key: 'max_output_tokens', type: 'int', category: 'request',
+        }));
+
+        const onSave = vi.fn();
+        render(<FlagCatalogDialog open registry={data} onClose={() => {}} onSave={onSave} />);
+        fireEvent.click(screen.getByText('Request'));
+        expect(screen.getByText('Max output tokens')).toBeInTheDocument();
+        fireEvent.change(screen.getByPlaceholderText(/8192/), { target: { value: '12345' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ max_output_tokens: 12345 });
+    });
+});
