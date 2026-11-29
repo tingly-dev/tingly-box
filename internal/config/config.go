@@ -73,6 +73,12 @@ type Config struct {
 	Debug            bool `json:"-"`                  // Debug mode for Gin debug level logging
 	OpenBrowser      bool `yaml:"-" json:"-"`         // Auto-open browser in web UI mode (default: true)
 
+	// UnknownModelMaxTokens is the opt-in fallback output cap for a routed
+	// model whose limit the provider catalog does not know. 0 (the default)
+	// means no cap: the client's max_tokens passes through and the upstream
+	// enforces its own limit (#2842). See .design/protocol-stage-pipeline.md.
+	UnknownModelMaxTokens int `json:"unknown_model_max_tokens"`
+
 	// UIPrefs holds small, UI-only preferences (which agents are hidden,
 	// Quick Start progress, ...) so the browser tab and the desktop window —
 	// two different origins with separate localStorage — see the same state.

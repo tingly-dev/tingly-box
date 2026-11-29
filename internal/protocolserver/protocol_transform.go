@@ -261,6 +261,9 @@ func (ph *ProtocolHandler) targetTransforms(c *gin.Context, plan *attemptPlan) [
 	var transforms []transform.Transform
 
 	// Model output limit, first so Consistency validates the bounded request.
+	// MaxAllowed is 0 when the catalog does not know the model; leaving the
+	// transform out lets the client's max_tokens pass through to the upstream
+	// (#2842).
 	if plan.MaxAllowed > 0 {
 		transforms = append(transforms, servertransform.NewOutputLimitTransform(plan.MaxAllowed))
 	}

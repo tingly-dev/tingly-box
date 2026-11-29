@@ -118,6 +118,25 @@ func (c *Config) GetDefaultMaxTokens() int {
 	return c.DefaultMaxTokens
 }
 
+// GetUnknownModelMaxTokens returns the fallback output cap applied when the
+// catalog does not know the routed model's limit. 0 means no cap (pass the
+// client's max_tokens through).
+func (c *Config) GetUnknownModelMaxTokens() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	return c.UnknownModelMaxTokens
+}
+
+// SetUnknownModelMaxTokens updates the fallback output cap for unknown models.
+func (c *Config) SetUnknownModelMaxTokens(maxTokens int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.UnknownModelMaxTokens = maxTokens
+	return c.saveLocked()
+}
+
 // ToolTypeMCPRuntime is the ToolConfigs key for the MCP runtime tool config.
 // Tool configs live in config.json (GetToolConfig/SetToolConfig); the constant
 // used to live in internal/db next to a store that was never wired up.

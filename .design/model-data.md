@@ -52,6 +52,11 @@
   catalog,再加 providers.json,否则测试失败。
 - 不在 catalog 中的模型(第三方代理模型、比快照新的发布)由消费方给保守兜底
   (thinking 场景:budget-only、剥离 effort,见 `ops.anthropicModelThinkingCaps`)。
+- **`max_output` 缺失 = 上限未知,不是 8192。** `GetMaxTokensForModel[ByProvider]`
+  只在模板确实声明了 `MaxOutput`(或 `ModelCapacities`)时返回数值,查不到时返回 0;
+  0 表示"未知",调用方不得把它当作硬上限。网关对未知模型原样透传客户端的
+  `max_tokens`,由上游按真实上限约束(见 `.design/protocol-stage-pipeline.md`
+  "模型输出上限:未知 ≠ 默认值" 与 #2842)。
 
 ## 合法性校验
 

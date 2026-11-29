@@ -1,0 +1,78 @@
+package protocolserver
+
+import (
+	"context"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/tingly-dev/tingly-box/internal/catalog"
+	"github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/typ"
+)
+
+// TestPlanAttemptMaxAllowedSeparatesLimitAndDefault pins the #2842 split:
+// MaxAllowed is the model's known output limit (0 when unknown), while
+// DefaultMaxTokens is only the fill value for a client that omitted
+// max_tokens. The configured default must never become an unknown model's
+// hard cap.
+func TestPlanAttemptMaxAllowedSeparatesLimitAndDefault(t *testing.T) {
+	t.Setenv("HOME", t.TempDir()) // catalog cache path stays off the real home
+	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
+	if err := tm.Initialize(context.Background()); err != nil {
+		t.Fatalf("Initialize: %v", err)
+	}
+
+	cfg, err := config.NewConfig(
+		config.WithConfigDir(t.TempDir()),
+		config.WithDisableMigration(),
+		config.WithDisableBuiltIn(),
+	)
+	if err != nil {
+		t.Fatalf("NewConfig: %v", err)
+	}
+	// A distinct fill value proves it is not reused as the unknown cap.
+	if err := cfg.SetDefaultMaxTokens(4096); err != nil {
+		t.Fatalf("SetDefaultMaxTokens: %v", err)
+	}
+
+	ph := NewHandler(ProtocolHandlerDeps{Config: cfg, TemplateManager: tm})
+	plan := func(provider *typ.Provider, model string) *attemptPlan {
+		t.Helper()
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest("POST", "/", nil)
+		p, err := ph.planAttempt(c, &typ.Rule{}, provider, model, protocol.TypeOpenAIChat, typ.ScenarioOpenAI, nil)
+		if err != nil {
+			t.Fatalf("planAttempt: %v", err)
+		}
+		return p
+	}
+
+	knownProvider := &typ.Provider{Name: "openai", APIStyle: protocol.APIStyleOpenAI, APIBase: "https://api.openai.com/v1"}
+	if got := plan(knownProvider, "gpt-6.2-sol").MaxAllowed; got != 128000 {
+		t.Errorf("known model MaxAllowed = %d, want 128000", got)
+	}
+
+	custom := &typ.Provider{Name: "custom", APIStyle: protocol.APIStyleOpenAI, APIBase: "https://llm.internal.example/v1"}
+	p := plan(custom, "custom-model")
+	if p.MaxAllowed != 0 {
+		t.Errorf("unknown model MaxAllowed = %d, want 0 (no cap)", p.MaxAllowed)
+	}
+	if p.DefaultMaxTokens != 4096 {
+		t.Errorf("DefaultMaxTokens = %d, want the configured fill value 4096", p.DefaultMaxTokens)
+	}
+
+	// Opt-in fallback: the same unknown model gets the configured cap.
+	if err := cfg.SetUnknownModelMaxTokens(20000); err != nil {
+		t.Fatalf("SetUnknownModelMaxTokens: %v", err)
+	}
+	if got := plan(custom, "custom-model").MaxAllowed; got != 20000 {
+		t.Errorf("unknown model with fallback MaxAllowed = %d, want 20000", got)
+	}
+	// The fallback never overrides a known limit.
+	if got := plan(knownProvider, "gpt-6.2-sol").MaxAllowed; got != 128000 {
+		t.Errorf("known model with fallback configured MaxAllowed = %d, want 128000", got)
+	}
+}

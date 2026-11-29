@@ -122,6 +122,26 @@ run*Attempt（每个 failover attempt）
   （`MaxTokensDefaultTransform`），模型输出上限在 target 半段最前（`OutputLimitTransform`）。
   没有 handler 在 chain 之外改请求（原 `ExecuteAnthropicPreChain` 已删除）。
 
+## 模型输出上限：未知 ≠ 默认值 (#2842)
+
+`OutputLimitTransform` 的 `MaxAllowed` 由 `planAttempt` 的 `resolveMaxAllowed`
+（`attempt_plan.go`）决定：
+
+- **catalog 命中且声明了 `MaxOutput` / `ModelCapacities`**：用该真实上限，行为与之前一致。
+- **catalog 不知道这个模型**（自定义 provider、改名或新发布的模型、catalog 落后）：
+  `MaxAllowed = 0`，`OutputLimitTransform` 不加入 chain（`MaxAllowed <= 0` 即禁用），
+  客户端的 `max_tokens` 原样发往上游，由上游按真实上限约束或拒绝。修复前这里兜底成
+  `constant.DefaultMaxTokens`(8192)，对未知模型静默截断，而客户端仍报自己请求的值，
+  看起来像"配置没生效"（#2842）。
+- **可选的保守兜底**：`unknown_model_max_tokens`（server config，默认 0 = 关闭）只在未知
+  时作为上限。默认关闭是因为猜错上限会静默截断输出，正是 #2842 的问题；需要硬保底时由
+  运维显式打开。
+
+两种"默认值"语义不同，不要混用：`DefaultMaxTokens`
+（`MaxTokensDefaultTransform`，Source 半段）只在 Anthropic 客户端**没发** `max_tokens`
+时补一个该协议必填的值，从不覆盖客户端已发的值，也不作为上限参与 Target 半段；
+`MaxAllowed` 是已知模型上限或 0（未知）。两者不再共用同一个常量兜底。
+
 ## 现状偏差与迁移
 
 > 图：`protocol-stage-pipeline.pencil.md`「现状偏差与迁移」

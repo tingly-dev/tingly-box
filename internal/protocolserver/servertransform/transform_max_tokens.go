@@ -57,7 +57,9 @@ func (t *MaxTokensDefaultTransform) Apply(ctx *protocoltransform.TransformContex
 // already tiered onto reasoning_effort by the conversion, so it is never
 // shrunk to fit a limit it does not travel under (#1897).
 //
-// MaxAllowed <= 0 disables the transform.
+// MaxAllowed <= 0 disables the transform. 0 means the model's output limit is
+// unknown (the catalog had no MaxOutput) and the client's value should pass
+// through to the upstream, which enforces the real limit itself (#2842).
 type OutputLimitTransform struct {
 	MaxAllowed int
 }
