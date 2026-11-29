@@ -286,11 +286,11 @@ func (h *BotHandler) privilegedAllowed(hCtx HandlerContext) bool {
 // Web's unbind performs. The chat then has no place in Projects until it is
 // bound again (/cd or the Web). It is idempotent — an unbound chat hears so,
 // not an error.
+//
+// There is no Projects-off guard: the command registry is only reached after
+// HandleMessage checked projectsOn, and if the switch flips meanwhile Unbind
+// reports "Projects is switched off" through the error path below.
 func (h *BotHandler) muteChat(hCtx HandlerContext) {
-	if !h.projectsOn() {
-		h.SendText(hCtx, chatControlOff)
-		return
-	}
 	// In a group an unbind changes the chat for every member, so it needs
 	// privileged access. The AuthorizationGate already denies it before here;
 	// this is the host-less path's gate.
