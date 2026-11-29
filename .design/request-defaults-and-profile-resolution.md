@@ -28,8 +28,9 @@ The "silently changes the user's setting" cases cluster in three groups:
    model output limit when the catalog has no entry, which `OutputLimitTransform` applies as a hard cap (#2842).
 2. **`Value > 0` is used to test "is it set".** `temperature=0` and `top_p=0` are valid and meaningful,
    but are dropped as if unset (fixed this round, see section 6).
-3. **Cross-protocol conversions carry only part of the field whitelist.** Anthropic -> Chat/Google carries
-   no `temperature` / `top_p` / `top_k` / `stop`; Chat -> Anthropic carries no `temperature` / `top_p` / `stop`.
+3. **Cross-protocol conversions carried only part of the field whitelist.** Anthropic -> Chat/Google
+   dropped `temperature` / `top_p` / `top_k` / `stop`; Chat -> Anthropic dropped `temperature` /
+   `top_p` / `stop` (fixed by S2: map when possible, clamp out of range; see section 6.3).
 
 On the Profile side the main issue is **two asymmetric materialization paths** ("default" uses env only,
 "named profile" uses a settings file plus a merged env), plus `launchSignature` omitting fields, so a
@@ -74,19 +75,15 @@ Legend: **fill** = add a value when unset; **cap** = lower a value; **pass** = f
 | Google -> Anthropic, missing limit | `internal/protocol/request/google_to_any.go:255-265` | fill 4096 | hardcoded |
 | Stage Chat -> Anthropic | `internal/protocol/stage/openaibridge/bridge.go:18-35,59` | fill 4096 | hardcoded; Anthropic-source stage path is already filled upstream |
 | `temperature` / `top_p` same protocol | each vendor path | pass | fine |
-| `temperature` / `top_p` Anthropic -> Chat | view has no such fields `internal/protocol/request/anthropic_view.go:30-43`; converter `:278-352` never sets them | **drop** | user-visible: an Anthropic client's sampling settings vanish on a Chat provider |
-| `temperature` / `top_p` Anthropic -> Google | `anthropic_view.go:737-778` sets only `MaxOutputTokens` | **drop** | same |
-| `temperature` / `top_p` Anthropic -> Responses | `anthropic_v1_to_responses.go:51-59`; `anthropic_beta_to_responses.go:56-62` | pass (now by `Valid()`) | fixed this round |
-| `temperature` / `top_p` Chat -> Anthropic | `openai_to_anthropic.go:169-194` sets only model/messages/max_tokens/tools | **drop** | user-visible |
-| `temperature` / `top_p` Responses -> Anthropic | `openai_responses_to_anthropic.go:74-82` | pass | fine |
-| `temperature` / `top_p` Chat -> Responses | `openai_chat_to_openai_responses.go:93-101` | pass (now by `Valid()`) | fixed this round |
-| `temperature` / `top_p` Responses -> Chat | `openai_responses_to_chat.go:46-53` | pass (already by `Valid()`) | fine |
-| `temperature` / `top_p` Google -> Chat | `google_to_any.go:20-33` (`*float32` nil check) | pass | fine |
-| `temperature=0` / `top_p=0` | the three `Value > 0` guards (see section 6) | **drop** | **fixed this round** |
-| `top_k` | only Anthropic wire; no conversion carries it | drop cross-protocol | expected if the target has no field; document only |
-| `stop` / `stop_sequences` | no mapping; explicitly commented out `anthropic_beta_to_responses.go:96-98` | **drop** everywhere | user-visible; needs a decision per target |
-| `seed` | no mapping anywhere | drop | expected for Anthropic/Google (no seed); Chat/Responses could carry it |
-| `response_format` | text conversions never read it (`openai_image*.go` only) | drop on conversion | user-visible for JSON-mode users |
+| `temperature` Anthropic -> Chat/Google/Responses | `anthropicRequestView` `internal/protocol/request/anthropic_view.go:30-52`; `convertAnthropicViewToOpenAIRequest`/`convertAnthropicViewToGoogleRequest`; `ConvertAnthropicV1ToResponsesRequest`/`ConvertAnthropicBetaToResponsesRequest` | map; clamp to target 0..2 | implemented (S2) |
+| `temperature` Chat/Responses/Google -> Anthropic | `ConvertOpenAIToAnthropicRequest`, `ConvertOpenAIResponsesToAnthropicBetaRequest`, `ConvertGoogleToAnthropicRequest` | map; clamp to 0..1 | implemented (S2) |
+| `temperature` Chat/Responses/Google -> Chat/Responses/Google | `ConvertChatToOpenAIResponses`, `ConvertOpenAIResponsesToChat`, `ConvertOpenAIToGoogleRequest`, `ConvertGoogleToOpenAIRequest` | map; clamp to 0..2 | implemented (S2) |
+| `top_p` every direction | same sites; clamp to 0..1 | map+clamp | implemented (S2) |
+| `temperature=0` / `top_p=0` | validity-based guards (section 6.1) | preserved | fixed (S0) |
+| `top_k` | Anthropic <-> Google (int64 / float32); Chat and Responses have no field | map for Anthropic/Google; drop+warn for OpenAI | implemented (S2) |
+| `stop` / `stop_sequences` | Anthropic <-> Chat (`StopSequences` / `Stop` union), Anthropic <-> Google (`stopSequences`); Responses has no stop | map; drop+warn for Responses; Anthropic capped at 4 | implemented (S2) |
+| `seed` | Chat <-> Google (`int64` -> `int32`, clamped); Anthropic and Responses have no seed | map for Chat/Google; drop+warn otherwise | implemented (S2) |
+| `response_format` | Chat <-> Responses (`text.format`), Chat <-> Google (`responseMimeType` + `responseSchema`) | map; drop+warn for Anthropic | implemented (S2) |
 | `stream` | kept on the client request / SDK option, not rewritten here | pass | fine |
 | thinking budget | cap: `transform_max_tokens.go:91-131`; reconciliation `internal/protocol/thinking/reconcile.go:18-66`; model dialects `internal/protocol/ops/request_anthropic_model.go:90-177` | cap / rewrite | intentional target-protocol rules (documented in `protocol-stage-pipeline.md`); note `temperature!=1` and `top_k` are dropped whenever thinking is on |
 | `tool_choice` | `openai_to_anthropic.go:268-303`, `anthropic_view.go:700-731` | unknown / allowed-tools -> `auto` | silent default; acceptable but should be logged |
@@ -153,10 +150,10 @@ a real gap.
 
 | # | What the user set | What happens | Evidence |
 |---|---|---|---|
-| P1 | `temperature` / `top_p` on an Anthropic client routed to a Chat or Google provider | dropped | `anthropic_view.go:30-43,278-352,737-778` |
-| P2 | `temperature` / `top_p` / `stop` on a Chat client routed to an Anthropic provider | dropped | `openai_to_anthropic.go:169-194` |
-| P3 | `temperature=0` or `top_p=0` on Chat->Responses, Chat->Google, Anthropic->Responses | dropped as "unset" | fixed this round, section 6 |
-| P4 | `stop` / `seed` / `response_format` in any cross-protocol conversion | dropped | no mapping in `internal/protocol/request/*.go` |
+| P1 | `temperature` / `top_p` on an Anthropic client routed to a Chat or Google provider | dropped | **fixed by S2**: mapped and clamped |
+| P2 | `temperature` / `top_p` / `stop` on a Chat client routed to an Anthropic provider | dropped | **fixed by S2**: mapped and clamped |
+| P3 | `temperature=0` or `top_p=0` on Chat->Responses, Chat->Google, Anthropic->Responses | dropped as "unset" | fixed (section 6.1) |
+| P4 | `stop` / `seed` / `response_format` in cross-protocol conversions | dropped | **fixed by S2**: mapped where the target supports it, drop+warn otherwise |
 | P5 | a large `max_tokens` on a provider whose catalog has no entry | capped to 8192 | #2842, `provider_catalog.go:892-897` + `transform_max_tokens.go:91-157` |
 | P6 | a profile's `defaultMode` on a project thread | superseded by the thread/project `--permission-mode`, default `auto` | `threads.go:421-451`, `cli_builder.go:77-88` |
 | P7 | `ANTHROPIC_MODEL` in the user's settings file | deleted when rule generation omits it | `cc_settings.go:322-325`; also `cc_tiers.go:26-34` |
@@ -203,9 +200,7 @@ a real gap.
 
 ---
 
-## 6. Landed this round (low-risk fixes)
-
-Both are clearly wrong and do not change intended product semantics.
+## 6. Landed in this PR
 
 ### 6.1 Explicit `0` for temperature / top_p survives conversion
 
@@ -228,6 +223,39 @@ Tests (each asserts both "explicit 0 preserved" and "omitted stays omitted"):
 field is set (skips set-but-invalid values) and impossible when unset. Changed to `Valid() && out of
 range` for temperature, top_p and max_output_tokens (`internal/protocol/transform/consistency.go`).
 Test: `TestConsistencyTransform_validateResponses`.
+
+### 6.3 S2: cross-protocol field coverage (user decision: map when possible, clamp out of range)
+
+Policy: map a field whenever the target has one; clamp an out-of-range number to the target's range;
+drop with a warning when the target has no equivalent. Never a hard error, never a silent drop.
+Explicit `0` is preserved by using `Valid()` on every optional.
+
+The shared machinery is `internal/protocol/request/cross_protocol_fields.go`:
+`clampFloat`/`clampInt64`, `warnClampedFloat`/`warnClampedInt`/`warnDropped`,
+`chatStopSequences`/`chatStopUnion`/`capAnthropicStopSequences`, and the response-format mappings
+(`chatResponseFormatToResponses`, `responsesFormatToChat`, `chatResponseFormatToGoogle`,
+`googleResponseFormatToChat`) with JSON-Schema <-> `genai.Schema` conversion.
+
+| Field | Anthropic | OpenAI Chat | OpenAI Responses | Google |
+|---|---|---|---|---|
+| temperature | 0..1 | 0..2 | 0..2 | 0..2 |
+| top_p | 0..1 | 0..1 | 0..1 | 0..1 |
+| top_k | int64 | drop+warn | drop+warn | float32 |
+| stop | `stop_sequences` (max 4) | `stop` union | drop+warn | `stopSequences` |
+| seed | drop+warn | int64 | drop+warn | int32 (clamp) |
+| response_format | drop+warn | union | `text.format` | `responseMimeType` + `responseSchema` |
+
+Warnings go to the standard log at warn level, prefixed `protocol convert:`. A clamp also logs the
+before/after value. Clamping preserves an exact-limit value untouched (no warning).
+
+Tests: `internal/protocol/request/cross_protocol_fields_test.go`, one function per direction, covering
+mapped value, clamped low and high, explicit 0, drop-with-warning, and the exact-limit no-warning case.
+
+**Intentionally left out:** `responses_to_chatgpt.go` (the ChatGPT/Codex backend wire, not a standard
+protocol target) still uses its own struct with `omitempty` temperature and no stop/seed/format; it is
+a provider-specific path, tracked as a follow-up rather than a cross-protocol conversion. The
+Responses -> Google direction does not exist (routing rejects it in `resolveAttemptTarget`,
+`internal/protocolserver/attempt_plan.go`), so it has no row.
 
 ---
 
@@ -261,16 +289,14 @@ Test: `TestConsistencyTransform_validateResponses`.
 |---|---|---|---|
 | **S0** | This PR: explicit-0 preservation + Responses validation | low | no |
 | **S1** | `GetMaxTokensForModelByProvider` returns `(limit, known)`; `OutputLimitTransform` caps only when known. Unify the `4096`/`8192` fills behind one configured default. This is the #2842 family; coordinate with the thread that owns it so the fix lands once. | medium | yes: unknown = do not cap (recommended) vs a configurable provider default |
-| **S2a** | Anthropic -> Chat/Google carry temperature/top_p (extend `anthropicRequestView` and both converters). Decide the range policy for Anthropic 0..1 vs OpenAI 0..2. | medium | yes: clamp vs reject |
-| **S2b** | Chat -> Anthropic carry temperature/top_p (with 0..1 validation); decide drop-vs-clamp for values >1. | medium | yes |
-| **S2c** | `stop` / `seed` / `response_format`: carry where the target supports it; document the rest. | medium | yes: which targets |
+| **S2** | Cross-protocol field coverage: map temperature/top_p/top_k/stop/seed/response_format, clamp to the target range, drop+warn when unsupported. Done in this PR (decision: map when possible, clamp out of range). | medium | no (decided) |
 | **S3** | Single fill-default policy per target; replace hardcoded `4096` in `base.go`, `google_to_any.go`, the stage bridges. | low-medium | yes (see S1) |
 | **S4** | One profile resolver with provenance. The env-inheritance half is addressed for Projects by #2841; what remains is collapsing the named-profile resolver and the connection-default builder into one composition, the `tingly-box cc` default path, and making the UI apply merge rather than replace `env`. | low-medium | yes: product behavior |
 | **S5** | Effect-timing table + add the missing fields to `launchSignature` (or make them live) with a test that enumerates every `ExecutionOptions` field. | low | no (mechanical) |
 | **S6** | Log every drop/rewrite with field and reason; optional `X-Tingly-Rewrites` debug header. | low | no |
 
-Recommended first step after this PR: **S5** (pure correctness, no product decision) and **S1** in
-coordination with the #2842 thread. S2/S4 carry product decisions and should follow.
+Recommended next step: **S5** (pure correctness, no product decision) and **S1** in coordination with
+the #2842 thread. S3/S4 remain.
 
 ---
 
@@ -278,11 +304,11 @@ coordination with the #2842 thread. S2/S4 carry product decisions and should fol
 
 1. **Unknown limit policy (S1).** Recommend: never cap on unknown. Alternative: a configurable
    provider default cap. The #2842 thread should make this call once for all shapes.
-2. **Cross-protocol temperature range (S2a/S2b).** Anthropic accepts 0..1; OpenAI Chat 0..2. When
-   carrying Anthropic -> OpenAI, pass through; OpenAI -> Anthropic needs clamp-to-1 or reject.
-   Silently dropping (today) is the worst option, but changing it is a product call.
-3. **`stop` / `seed` / `response_format` (S2c).** Which targets get them; `response_format` has no
-   Anthropic/Google equivalent and may need a prompt-level emulation or an explicit error.
+2. **Cross-protocol fields (S2).** Decided and implemented: map when possible, clamp out of range,
+   drop+warn when the target has no equivalent (see section 6.3).
+3. **ChatGPT/Codex backend wire (follow-up).** `responses_to_chatgpt.go` is a provider-specific path,
+   not a standard protocol target; it still uses its own struct with `omitempty` temperature and no
+   stop/seed/response_format. Decide whether to extend S2's mapping to it.
 4. **Default profile env (S4).** PR #2841 settles the Projects half: a profile-less/default-routed
    thread now inherits the user's `~/.claude/settings.json` env. Remaining: should `tingly-box cc`
    default do the same, should the UI apply merge `env` instead of replacing it, and do we collapse
@@ -295,27 +321,12 @@ coordination with the #2842 thread. S2/S4 carry product decisions and should fol
 7. **Surfacing rewrites.** Should the gateway show applied defaults/rewrites in the UI or a debug
    header (S6), so "what I set" and "what was sent" are comparable?
 
-### 8a. S2 questions the user must answer (do not implement before)
+### 8a. S2 policy (implemented)
 
-S2 is gated on product decisions. The field matrix in section 2 is the evidence; these are the
-questions, per field:
-
-- **temperature**: Anthropic accepts 0..1, OpenAI Chat/Responses 0..2, Google 0..2. When carrying
-  Anthropic -> OpenAI/Google, pass through unchanged? When carrying OpenAI/Google -> Anthropic,
-  clamp to 1, reject with an error, or drop with a log? (Dropping silently is what happens today and
-  is the worst option.)
-- **top_p**: same range question (both use 0..1, so pass-through is the obvious default for every
-  direction; confirm).
-- **top_k**: Anthropic-only. Drop with a log on every other target, or emulate (no equivalent)?
-- **stop / stop_sequences**: OpenAI Chat, Responses and Google all support stop; Anthropic supports
-  it. Should every direction carry it, or only the pairs users actually hit? Any length/encoding
-  rules per target?
-- **seed**: Chat and Responses support it; Anthropic and Google do not. Carry it between
-  OpenAI-shaped targets only, or drop everywhere for consistency?
-- **response_format**: OpenAI-only. Drop with a log on Anthropic/Google, reject with an error, or
-  emulate JSON mode with a prompt instruction?
-- **reasoning_effort vs thinking**: already partly carried (`applyOpenAIEffortAsThinking`); confirm
-  the intended mapping for `xhigh` / `max` on non-Claude targets.
+S2 was decided by the user ("map when possible, clamp out of range") and is implemented in section
+6.3. The support matrix is in section 2; the per-field target capabilities are in section 6.3. No
+field is left pending: every standard direction either maps, clamps, or drops with a warning. The
+only intentional exclusion is the provider-specific ChatGPT/Codex wire (item 3 above).
 
 ---
 
