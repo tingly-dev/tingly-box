@@ -141,6 +141,10 @@ run*Attempt（每个 failover attempt）
 （`MaxTokensDefaultTransform`，Source 半段）只在 Anthropic 客户端**没发** `max_tokens`
 时补一个该协议必填的值，从不覆盖客户端已发的值，也不作为上限参与 Target 半段；
 `MaxAllowed` 是已知模型上限或 0（未知）。两者不再共用同一个常量兜底。
+跨协议转换里的缺省填充同理：Responses → Chat / Anthropic 的转换只在客户端**没发**
+`max_output_tokens` 时用 `DefaultMaxTokens` 补（`TransformContext.Config.MaxTokens`，
+由 `TransformOpenAIResponses` 装入）。曾用 `MaxAllowed` 填充，未知模型变成 0 后会给
+Anthropic 发出 `max_tokens: 0`（该协议必填），请求被上游拒绝。
 
 ## 现状偏差与迁移
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/openai/openai-go/v3/responses"
 
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/config"
@@ -74,5 +75,59 @@ func TestPlanAttemptMaxAllowedSeparatesLimitAndDefault(t *testing.T) {
 	// The fallback never overrides a known limit.
 	if got := plan(knownProvider, "gpt-6.2-sol").MaxAllowed; got != 128000 {
 		t.Errorf("known model with fallback configured MaxAllowed = %d, want 128000", got)
+	}
+}
+
+// TestResponsesToAnthropicFillsRequiredMaxTokensForUnknownModel pins the
+// fill/cap split on the conversion path. An OpenAI Responses client that omits
+// max_output_tokens still needs a valid Anthropic max_tokens (the field is
+// required); when the target model is unknown, MaxAllowed is 0, so the fill
+// must come from DefaultMaxTokens. Feeding MaxAllowed into the conversion would
+// send max_tokens: 0 and the upstream would reject the request (#2842).
+func TestResponsesToAnthropicFillsRequiredMaxTokensForUnknownModel(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
+	if err := tm.Initialize(context.Background()); err != nil {
+		t.Fatalf("Initialize: %v", err)
+	}
+	cfg, err := config.NewConfig(
+		config.WithConfigDir(t.TempDir()),
+		config.WithDisableMigration(),
+		config.WithDisableBuiltIn(),
+	)
+	if err != nil {
+		t.Fatalf("NewConfig: %v", err)
+	}
+	if err := cfg.SetDefaultMaxTokens(4096); err != nil {
+		t.Fatalf("SetDefaultMaxTokens: %v", err)
+	}
+
+	ph := NewHandler(ProtocolHandlerDeps{Config: cfg, TemplateManager: tm})
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/", nil)
+
+	// A custom Anthropic-compatible provider: the model is unknown, so the
+	// plan carries no hard output limit.
+	provider := &typ.Provider{Name: "custom-anthropic", APIStyle: protocol.APIStyleAnthropic, APIBase: "https://llm.internal.example"}
+	plan, err := ph.planAttempt(c, &typ.Rule{}, provider, "custom-model", protocol.TypeOpenAIResponses, typ.ScenarioOpenAI, nil)
+	if err != nil {
+		t.Fatalf("planAttempt: %v", err)
+	}
+	if plan.MaxAllowed != 0 {
+		t.Fatalf("unknown model MaxAllowed = %d, want 0", plan.MaxAllowed)
+	}
+
+	// The client sends no max_output_tokens.
+	req := &protocol.ResponseCreateRequest{ResponseNewParams: &responses.ResponseNewParams{Model: "custom-model"}}
+	ctx, err := ph.TransformOpenAIResponses(c, req, plan, false, typ.ScenarioOpenAI)
+	if err != nil {
+		t.Fatalf("TransformOpenAIResponses: %v", err)
+	}
+	beta, err := openAIBetaRequest(ctx)
+	if err != nil {
+		t.Fatalf("openAIBetaRequest: %v", err)
+	}
+	if beta.MaxTokens != 4096 {
+		t.Errorf("converted Anthropic max_tokens = %d, want the fill default 4096 (0 is invalid)", beta.MaxTokens)
 	}
 }

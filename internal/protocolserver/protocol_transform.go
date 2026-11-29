@@ -193,8 +193,14 @@ func (ph *ProtocolHandler) TransformOpenAIChat(c *gin.Context, req *protocol.Ope
 
 func (ph *ProtocolHandler) TransformOpenAIResponses(c *gin.Context, req *protocol.ResponseCreateRequest, plan *attemptPlan, isStreaming bool, scenarioType typ.RuleScenario) (*transform.TransformContext, error) {
 	return transformRequest(ph, c, req.ResponseNewParams, plan, isStreaming, scenarioType, transformSourceOptions{
-		source:    protocol.TypeOpenAIResponses,
-		extraOpts: []transform.TransformOption{transform.WithMaxTokens(int64(plan.MaxAllowed))},
+		source: protocol.TypeOpenAIResponses,
+		// The convert functions read Config.MaxTokens only when the client
+		// omitted its limit: this is the fill value for the converted request
+		// (Anthropic requires max_tokens), not the model's hard cap. Feeding
+		// it MaxAllowed conflated the two and, once an unknown model's
+		// MaxAllowed became 0, would have produced max_tokens: 0 for a
+		// Responses → Anthropic request (#2842).
+		extraOpts: []transform.TransformOption{transform.WithMaxTokens(int64(plan.DefaultMaxTokens))},
 	})
 }
 
