@@ -1,4 +1,4 @@
-// Package deepseek implements DeepSeek's read-only, per-request billed web APIs.
+// Package deepseek implements DeepSeek's read-only web APIs.
 package deepseek
 
 import (
@@ -17,14 +17,11 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-const PriceCNY = 0.005 // CNY per successful request producing results.
-
 // Service resolves credentials on every call, so rotations and disabled providers
 // take effect without restarting an MCP subprocess or persisting another secret.
 type Service struct {
 	Resolve         func() *typ.Provider
 	ResolveProvider func(uuid string) *typ.Provider
-	Record          func(context.Context, *typ.Provider, string, bool, time.Duration, error)
 }
 
 func (s *Service) Available() bool { return s != nil && s.Resolve != nil && s.Resolve() != nil }
@@ -59,12 +56,6 @@ func (s *Service) Call(ctx context.Context, operation string, payload []byte) (b
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	started := time.Now()
-	defer func() {
-		if s.Record != nil {
-			s.Record(ctx, p, operation, status == 200 && HasResults(operation, body), time.Since(started), err)
-		}
-	}()
 	base := p.APIBaseOpenAI
 	if base == "" {
 		base = p.APIBase
@@ -155,20 +146,6 @@ func validateResponse(operation string, body []byte) error {
 		}
 	}
 	return nil
-}
-
-// HasResults applies DeepSeek's non-empty-result requirement for billing.
-func HasResults(operation string, body []byte) bool {
-	if operation == "search" {
-		var response struct {
-			Results []json.RawMessage `json:"results"`
-		}
-		return json.Unmarshal(body, &response) == nil && len(response.Results) > 0
-	}
-	var response struct {
-		Content string `json:"content"`
-	}
-	return json.Unmarshal(body, &response) == nil && strings.TrimSpace(response.Content) != ""
 }
 
 // Tool maps the stable built-in MCP arguments and renders model-oriented text.

@@ -26,10 +26,6 @@ func NewHandler(usageStore *db.UsageStore) *Handler {
 
 // GetStats returns aggregated usage statistics
 func (h *Handler) GetStats(c *gin.Context) {
-	eventType, ok := parseUsageEventType(c)
-	if !ok {
-		return
-	}
 	if h.usageStore == nil {
 		apierr.Message(c, http.StatusServiceUnavailable, "Usage store not available")
 		return
@@ -37,7 +33,6 @@ func (h *Handler) GetStats(c *gin.Context) {
 
 	// Parse query parameters
 	query := db.UsageStatsQuery{
-		EventType: eventType,
 		GroupBy:   c.DefaultQuery("group_by", "model"),
 		Limit:     parseIntQuery(c, "limit", 100),
 		SortBy:    c.DefaultQuery("sort_by", "total_tokens"),
@@ -86,8 +81,6 @@ func (h *Handler) GetStats(c *gin.Context) {
 			StreamedRate:     s.StreamedRate,
 			CacheReadTokens:  s.CacheReadTokens,
 			CacheWriteTokens: s.CacheWriteTokens,
-			BillableRequests: s.BillableRequests,
-			RequestCostCNY:   s.RequestCostCNY,
 			ReasoningTokens:  s.ReasoningTokens,
 		}
 	}
@@ -107,10 +100,6 @@ func (h *Handler) GetStats(c *gin.Context) {
 
 // GetTimeSeries returns time-series data for usage
 func (h *Handler) GetTimeSeries(c *gin.Context) {
-	eventType, ok := parseUsageEventType(c)
-	if !ok {
-		return
-	}
 	if h.usageStore == nil {
 		apierr.Message(c, http.StatusServiceUnavailable, "Usage store not available")
 		return
@@ -122,7 +111,7 @@ func (h *Handler) GetTimeSeries(c *gin.Context) {
 	endTime := parseTimeQuery(c, "end_time", time.Now())
 
 	// Build filters
-	filters := map[string]string{"event_type": eventType}
+	filters := make(map[string]string)
 	if provider := c.Query("provider"); provider != "" {
 		filters["provider_uuid"] = provider
 	}
@@ -155,8 +144,6 @@ func (h *Handler) GetTimeSeries(c *gin.Context) {
 			OutputTokens:     d.OutputTokens,
 			CacheReadTokens:  d.CacheReadTokens,
 			CacheWriteTokens: d.CacheWriteTokens,
-			BillableRequests: d.BillableRequests,
-			RequestCostCNY:   d.RequestCostCNY,
 			ReasoningTokens:  d.ReasoningTokens,
 			ErrorCount:       d.ErrorCount,
 			AvgLatencyMs:     d.AvgLatencyMs,
@@ -177,10 +164,6 @@ func (h *Handler) GetTimeSeries(c *gin.Context) {
 
 // GetRecords returns individual usage records
 func (h *Handler) GetRecords(c *gin.Context) {
-	eventType, ok := parseUsageEventType(c)
-	if !ok {
-		return
-	}
 	if h.usageStore == nil {
 		apierr.Message(c, http.StatusServiceUnavailable, "Usage store not available")
 		return
@@ -198,7 +181,7 @@ func (h *Handler) GetRecords(c *gin.Context) {
 	}
 
 	// Build filters
-	filters := map[string]string{"event_type": eventType}
+	filters := make(map[string]string)
 	if provider := c.Query("provider"); provider != "" {
 		filters["provider_uuid"] = provider
 	}
@@ -230,8 +213,7 @@ func (h *Handler) GetRecords(c *gin.Context) {
 			tokensPerSecond = db.TokensPerSecond(r.OutputTokens, r.LatencyMs, r.TTFTMs)
 		}
 		data[i] = UsageRecordResponse{
-			ID:        r.ID,
-			EventType: r.EventType, UnitPrice: r.UnitPrice, Currency: r.Currency,
+			ID:               r.ID,
 			ProviderUUID:     r.ProviderUUID,
 			ProviderName:     r.ProviderName,
 			Model:            r.Model,
@@ -245,8 +227,6 @@ func (h *Handler) GetRecords(c *gin.Context) {
 			TotalTokens:      r.TotalTokens,
 			CacheReadTokens:  r.CacheReadTokens,
 			CacheWriteTokens: r.CacheWriteTokens,
-			BillableRequests: r.BillableRequests,
-			RequestCostCNY:   r.RequestCostCNY,
 			ReasoningTokens:  r.ReasoningTokens,
 			Status:           r.Status,
 			ErrorCode:        r.ErrorCode,
@@ -377,13 +357,4 @@ func parseTimeQuery(c *gin.Context, key string, defaultValue time.Time) time.Tim
 
 func intPtr(v int) *int {
 	return &v
-}
-
-func parseUsageEventType(c *gin.Context) (string, bool) {
-	kind := c.DefaultQuery("event_type", "tokens")
-	if kind != "tokens" && kind != "requests" {
-		apierr.Message(c, http.StatusBadRequest, "event_type must be tokens or requests")
-		return "", false
-	}
-	return kind, true
 }

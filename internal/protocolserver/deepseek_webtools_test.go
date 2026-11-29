@@ -1,7 +1,6 @@
 package protocolserver
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,13 +8,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
-	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
 	"golang.org/x/time/rate"
@@ -180,15 +177,4 @@ func TestDeepSeekWebGatewayErrorsAndDelegation(t *testing.T) {
 			require.NotContains(t, out.Body.String(), "secret")
 		})
 	}
-}
-
-func TestWebtoolUsageIdentitySurvivesToolRoundContext(t *testing.T) {
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest("POST", "/tingly/codex/v1/responses", nil)
-	c.Set(constant.CtxKeyUserID, "caller")
-	c.Set(constant.CtxKeyTeamID, "team")
-	SetTrackingContext(c, &typ.Rule{UUID: "rule"}, nil, "model", "requested", false)
-	ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
-	defer cancel()
-	require.Equal(t, coretool.UsageIdentity{UserID: "caller", TeamID: "team", Scenario: "codex", RuleUUID: "rule"}, coretool.GetUsageIdentity(ctx))
 }

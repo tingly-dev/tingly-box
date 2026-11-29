@@ -8,7 +8,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/constant"
-	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 )
 
 // deepSeekWebHandler is a thin JSON passthrough, not a chat transform. It uses
@@ -48,8 +47,7 @@ func (ph *ProtocolHandler) deepSeekWebHandler(operation string) gin.HandlerFunc 
 			c.JSON(429, gin.H{"error": gin.H{"type": "rate_limit_error", "message": "direct web tools are limited to 30 requests per minute (burst 5)"}})
 			return
 		}
-		ctx := coretool.WithUsageIdentity(c.Request.Context(), coretool.UsageIdentity{UserID: GetUserIDFromContext(c), Scenario: c.GetString(ContextKeyScenario)})
-		body, status, err := service.Call(ctx, operation, payload)
+		body, status, err := service.Call(c.Request.Context(), operation, payload)
 		if err != nil && len(body) == 0 {
 			c.JSON(status, gin.H{"error": gin.H{"type": "web_tool_error", "message": fmt.Sprint(err), "param": nil, "code": "web_tool_error"}})
 			return

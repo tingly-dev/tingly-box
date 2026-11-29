@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	coretool "github.com/tingly-dev/tingly-box/internal/tool"
+	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -31,11 +31,12 @@ func TestDeepSeekProviderResolution(t *testing.T) {
 	require.Equal(t, "disabled", providers[1].UUID, "resolver must not sort the caller's configuration in place")
 }
 
-func TestDeepSeekToolUsageRecordsPriceAndAttribution(t *testing.T) {
+func TestDeepSeekWebtoolsDoNotRecordModelUsage(t *testing.T) {
 	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
 	defer cfg.StoreManager().Close()
 	s := &Server{config: cfg}
+	require.NoError(t, s.UsageStore().RecordUsage(&db.UsageRecord{ProviderUUID: "p", ProviderName: "Provider", Model: "chat", InputTokens: 12, OutputTokens: 8}))
 	service := s.newDeepSeekWebtools()
 	calls := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -44,6 +45,8 @@ func TestDeepSeekToolUsageRecordsPriceAndAttribution(t *testing.T) {
 		case 1:
 			fmt.Fprint(w, `{"results":[{"title":"result"}]}`)
 		case 2:
+			fmt.Fprint(w, `{"content":"page"}`)
+		case 3:
 			fmt.Fprint(w, `{"results":[]}`)
 		default:
 			w.WriteHeader(402)
@@ -54,34 +57,21 @@ func TestDeepSeekToolUsageRecordsPriceAndAttribution(t *testing.T) {
 	service.Resolve = func() *typ.Provider {
 		return &typ.Provider{UUID: "p", Name: "DeepSeek", APIBase: upstream.URL, Token: "key"}
 	}
-	ctx := coretool.WithUsageIdentity(context.Background(), coretool.UsageIdentity{UserID: "alice", TeamID: "team", Scenario: "codex", RuleUUID: "rule"})
-	for i := 0; i < 3; i++ {
-		_, _, _ = service.Call(ctx, "search", []byte(`{"query":"go"}`))
-	}
-	records, total, err := s.UsageStore().GetRecords(time.Time{}, time.Time{}, nil, 100, 0)
-	require.NoError(t, err)
-	require.EqualValues(t, 3, total)
-	var cost float64
-	var billable int64
-	errors := 0
-	for _, record := range records {
-		require.Equal(t, "requests", record.EventType)
-		require.Equal(t, "CNY", record.Currency)
-		require.Equal(t, 0.005, record.UnitPrice)
-		require.Equal(t, "alice", record.UserID)
-		require.Equal(t, "team", record.TeamID)
-		require.Equal(t, "rule", record.RuleUUID)
-		require.Equal(t, "codex", record.Scenario)
-		require.Zero(t, record.TotalTokens)
-		cost += record.RequestCostCNY
-		billable += record.BillableRequests
-		if record.Status == "error" {
-			errors++
+	for i, op := range []string{"search", "fetch", "search", "search"} {
+		_, _, err := service.Call(context.Background(), op, []byte(`{}`))
+		if i < 3 {
+			require.NoError(t, err)
+		} else {
+			require.Error(t, err)
 		}
 	}
-	require.InDelta(t, 0.005, cost, 0.000001)
-	require.EqualValues(t, 1, billable)
-	require.Equal(t, 1, errors)
+	require.Equal(t, 4, calls)
+	records, total, err := s.UsageStore().GetRecords(time.Time{}, time.Time{}, nil, 100, 0)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, total, "web tool calls must not create model usage rows")
+	require.Len(t, records, 1)
+	require.Equal(t, "chat", records[0].Model)
+	require.Equal(t, 20, records[0].TotalTokens)
 }
 
 func TestDeepSeekSelectedProviderMustRemainEligible(t *testing.T) {
@@ -109,7 +99,7 @@ func TestDeepSeekSelectedProviderMustRemainEligible(t *testing.T) {
 	p.Enabled = false
 	require.NoError(t, cfg.UpdateProvider("b", p))
 	require.False(t, selected.Available())
-	require.True(t, service.Available(), "direct passthrough still has its default account")
+	require.True(t, service.Available(), "disabling one account does not invalidate the other account")
 	require.NoError(t, cfg.DeleteProvider("b"))
 	require.False(t, selected.Available())
 }

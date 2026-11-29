@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
@@ -102,26 +101,20 @@ func TestDeepSeekWebtoolsSelectIndependentCredentialsWithoutFallback(t *testing.
 		"search-account": {UUID: "search-account", APIBase: upstream.URL, Token: "search-key"},
 		"fetch-account":  {UUID: "fetch-account", APIBase: upstream.URL, Token: "fetch-key"},
 	}
-	recorded := make(chan string, 4)
 	r.SetDeepSeekWebtools(&deepseek.Service{
 		Resolve:         func() *typ.Provider { t.Error("must not use default account"); return providers["fetch-account"] },
 		ResolveProvider: func(uuid string) *typ.Provider { return providers[uuid] },
-		Record: func(_ context.Context, p *typ.Provider, _ string, _ bool, _ time.Duration, _ error) {
-			recorded <- p.UUID
-		},
 	})
 	for _, op := range []string{"search", "fetch"} {
 		out, err := r.CallTool(context.Background(), NormalizeToolName("server-webtools", "mcp_web_"+op), `{"query":"go","url":"https://go.dev"}`)
 		require.NoError(t, err)
 		require.False(t, out.IsError)
 		require.Equal(t, "/v1/tools/"+op+" Bearer "+op+"-key", <-requests)
-		require.Equal(t, op+"-account", <-recorded)
 	}
 	providers["search-account"].Token = "rotated-key"
 	_, err := r.CallTool(context.Background(), NormalizeToolName("server-webtools", "mcp_web_search"), `{"query":"go"}`)
 	require.NoError(t, err)
 	require.Equal(t, "/v1/tools/search Bearer rotated-key", <-requests)
-	require.Equal(t, "search-account", <-recorded)
 	delete(providers, "search-account")
 	for _, uuid := range []string{"search-account", "missing", ""} {
 		cfg.Sources[0].Env["WEB_SEARCH_PROVIDER_UUID"] = uuid

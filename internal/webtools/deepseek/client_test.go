@@ -35,14 +35,6 @@ func TestSearchMappingAndRendering(t *testing.T) {
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&received))
 		fmt.Fprint(w, `{"results":[{"title":"Page","url":"https://example.com","snippet":"short","summary":"model summary","content":"full body","date":"2026-11-10","rerank_score":1.2,"authority":2}]}`)
 	})
-	recorded := 0
-	service.Record = func(_ context.Context, p *typ.Provider, op string, billable bool, _ time.Duration, err error) {
-		recorded++
-		require.Equal(t, "provider", p.UUID)
-		require.Equal(t, "search", op)
-		require.True(t, billable)
-		require.NoError(t, err)
-	}
 	args := map[string]any{"query": "golang", "count": float64(5), "allowed_domains": []any{"go.dev", "github.com"}, "blocked_domains": []string{"example.org"}}
 	out, err := service.Tool(context.Background(), "search", args)
 	require.NoError(t, err)
@@ -57,33 +49,25 @@ func TestSearchMappingAndRendering(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, out, "full body")
 	require.Equal(t, "explicit original question", received["ori_question"])
-	require.Equal(t, 2, recorded)
 }
 
-func TestFetchAndBillingConditions(t *testing.T) {
-	for _, tc := range []struct {
-		op, body string
-		billable bool
-	}{
-		{"search", `{"results":[]}`, false},
-		{"fetch", `{"title":"Page","content":"# Markdown"}`, true},
-		{"fetch", `{"title":"Page","content":""}`, false},
+func TestEmptyAndNonEmptyResponses(t *testing.T) {
+	for _, tc := range []struct{ op, body string }{
+		{"search", `{"results":[]}`},
+		{"fetch", `{"title":"Page","content":"# Markdown"}`},
+		{"fetch", `{"title":"Page","content":""}`},
 	} {
 		t.Run(tc.op+tc.body, func(t *testing.T) {
 			service := testService(t, func(w http.ResponseWriter, r *http.Request) {
-				require.Equal(t, "/v1/tools/"+tc.op, r.URL.Path)
+				if r.URL.Path != "/v1/tools/"+tc.op {
+					t.Errorf("unexpected path: %s", r.URL.Path)
+				}
 				fmt.Fprint(w, tc.body)
 			})
-			records := 0
-			service.Record = func(_ context.Context, _ *typ.Provider, _ string, billable bool, _ time.Duration, err error) {
-				records++
-				require.Equal(t, tc.billable, billable)
-				require.NoError(t, err)
-			}
-			_, status, err := service.Call(context.Background(), tc.op, []byte(`{}`))
+			body, status, err := service.Call(context.Background(), tc.op, []byte(`{}`))
 			require.NoError(t, err)
 			require.Equal(t, 200, status)
-			require.Equal(t, 1, records)
+			require.JSONEq(t, tc.body, string(body))
 		})
 	}
 }
@@ -92,17 +76,12 @@ func TestRetryStatusesAndBalance(t *testing.T) {
 	for _, status := range []int{400, 401, 402, 403, 404, 408, 413, 429, 500, 504} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			t.Parallel()
-			calls, records := 0, 0
+			calls := 0
 			service := testService(t, func(w http.ResponseWriter, r *http.Request) {
 				calls++
 				w.WriteHeader(status)
 				fmt.Fprint(w, `{"error":{"message":"upstream failure","type":"api_error"}}`)
 			})
-			service.Record = func(_ context.Context, _ *typ.Provider, _ string, billable bool, _ time.Duration, err error) {
-				records++
-				require.False(t, billable)
-				require.Error(t, err)
-			}
 			body, got, err := service.Call(context.Background(), "search", []byte(`{"query":"go"}`))
 			require.Error(t, err)
 			require.Equal(t, status, got)
@@ -112,7 +91,6 @@ func TestRetryStatusesAndBalance(t *testing.T) {
 				expected = 3
 			}
 			require.Equal(t, expected, calls)
-			require.Equal(t, 1, records)
 			if status == 402 {
 				require.Contains(t, err.Error(), "top up your DeepSeek balance")
 			}
@@ -121,7 +99,7 @@ func TestRetryStatusesAndBalance(t *testing.T) {
 }
 
 func TestRetryThenSuccessAndCancellation(t *testing.T) {
-	calls, records := 0, 0
+	calls := 0
 	service := testService(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		if calls == 1 {
@@ -130,16 +108,9 @@ func TestRetryThenSuccessAndCancellation(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"results":[{"title":"Go"}]}`)
 	})
-	service.Record = func(_ context.Context, _ *typ.Provider, _ string, billable bool, _ time.Duration, err error) {
-		records++
-		require.True(t, billable)
-		require.NoError(t, err)
-	}
 	_, _, err := service.Call(context.Background(), "search", []byte(`{}`))
 	require.NoError(t, err)
 	require.Equal(t, 2, calls)
-	require.Equal(t, 1, records)
-	service.Record = nil
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, _, err = service.Call(ctx, "search", []byte(`{}`))
@@ -164,8 +135,6 @@ func TestMalformedResponseNotRetried(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, 502, status)
 	require.Equal(t, 1, calls)
-	require.False(t, HasResults("fetch", []byte(`{"content":"   "}`)))
-	require.False(t, HasResults("search", []byte(`null`)))
 	var unavailable *Service
 	require.False(t, unavailable.Available())
 	_, _, err = unavailable.Call(context.Background(), "search", nil)
