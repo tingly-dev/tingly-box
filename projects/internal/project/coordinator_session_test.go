@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -256,4 +257,49 @@ func kinds(msgs []db.ThreadEvent) []string {
 		out = append(out, m.Kind)
 	}
 	return out
+}
+
+// A task sent to the coordinator whose first turn dies immediately is still
+// recoverable: the uncertain input is retried, and if the retry resumes a
+// session that is gone, the engine starts a fresh one instead of failing.
+func TestCoordinatorFirstTurnFailureRecoversByRetry(t *testing.T) {
+	var calls int
+	var resumes []bool
+	f, svc := newServiceFixture(t, testHost{}, nil, func(c *coordtest.Turn) error {
+		calls++
+		resumes = append(resumes, c.Opts.Resume)
+		if calls == 1 {
+			return errors.New("process exited: exit status 1")
+		}
+		if c.Opts.Resume {
+			return errors.New("No conversation found with session ID " + c.Opts.SessionID)
+		}
+		c.Reply("Back again.")
+		return nil
+	})
+	_, err := svc.Coordinator.Post(f.project.ID, "do the task", nil, Source{})
+	require.NoError(t, err)
+
+	var input string
+	require.Eventually(t, func() bool {
+		input, _ = f.store.UncertainCoordinatorInput(f.project.ID)
+		return input != "" && !svc.Coordinator.Busy(f.project.ID)
+	}, 5*time.Second, 10*time.Millisecond)
+
+	// As if the session had been recorded as started but its file is gone.
+	main, err := f.store.GetThread(f.project.MainThreadID)
+	require.NoError(t, err)
+	main.Turns = 1
+	require.NoError(t, f.store.SaveThread(main))
+
+	require.NoError(t, svc.Coordinator.RecoverInput(f.project.ID, input, true))
+	waitMessages(t, f.store, f.project.ID, func(msgs []db.ThreadEvent) bool {
+		for _, e := range msgs {
+			if e.Kind == db.EvAssistant && e.Content == "Back again." {
+				return true
+			}
+		}
+		return false
+	})
+	assert.Equal(t, []bool{false, true, false}, resumes, "the retry resumes, finds no session, and starts fresh")
 }

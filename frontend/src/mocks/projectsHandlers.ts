@@ -102,6 +102,8 @@ const threads = [
         links: [link({ number: 201, title: 'Add tracing spans to /charge', head: 'projects/t-trace', base: 'main', state: 'merged', refreshed_at: ago(60 * 20), created_at: ago(60 * 22) })] }),
     // A long conversation for the phone's ClampedText / code-cap screenshots.
     threadWithUsage({ id: 't-long', seq: 7, title: 'Write the migration notes', status: 'ready', task: 'Turn the migration review into notes the team can follow at cutover.', turns: 4, input_tokens: 60_000, output_tokens: 4_200, files_changed: 1, updated_at: ago(30) }),
+    // A turn that failed: the card shows the last error and offers Retry / Restart.
+    threadWithUsage({ id: 't-build', seq: 8, title: 'Fix the flaky export test', status: 'failed', task: 'Make the export test stop flaking under the race detector.', wait_reason: 'Failed: agentboot: claude-code process exited with code 1: No conversation found with session ID 4c1f9a2e', turns: 2, input_tokens: 18_000, output_tokens: 900, updated_at: ago(3) }),
 ]
 
 // A thread's transcript: the coordinator's brief, then what the thread did.

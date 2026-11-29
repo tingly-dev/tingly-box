@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert, Box, Button, ButtonBase, Collapse, Dialog, DialogContent, DialogTitle, Divider, IconButton, Menu, MenuItem,
-    Popover, Skeleton, TextField, Tooltip, Typography,
+    Popover, Skeleton, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../client';
@@ -554,13 +554,16 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     <Box sx={{ mt: 1, display: 'flex', alignItems: 'flex-start', gap: 1, px: 1.25, py: 0.75, borderRadius: radius.row, bgcolor: 'action.hover', fontSize: fontSizes.md, color: 'text.primary', overflowWrap: 'anywhere' }}>
                         <Box sx={{ pt: '3px' }}><ThreadStateMark status={thread.status} /></Box>
                         <Box sx={{ flex: 1 }}>{thread.wait_reason}</Box>
-                        {/* A failed turn is retried where it failed: the agent resumes it from its own transcript, no message re-sent. */}
+                        {/* A failed turn is retried where it failed (the agent resumes it from its own transcript, or the last ask is re-sent); Restart closes a stuck process so the next message can continue. */}
                         {thread.status === 'failed' && (
-                            <Button size="small" color="inherit" variant="outlined" startIcon={<Refresh sx={{ fontSize: '16px !important' }} />}
-                                disabled={acting}
-                                onClick={() => { void act(ops.retry).then((ok) => { if (ok) onRefresh?.(); }); }}>
-                                {t('thread.retry')}
-                            </Button>
+                            <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+                                <Button size="small" color="inherit" variant="outlined" startIcon={<Refresh sx={{ fontSize: '16px !important' }} />}
+                                    disabled={acting}
+                                    onClick={() => { void act(ops.retry).then((ok) => { if (ok) onRefresh?.(); }); }}>
+                                    {t('thread.retry')}
+                                </Button>
+                                {responseRecovery}
+                            </Stack>
                         )}
                     </Box>
                 )}

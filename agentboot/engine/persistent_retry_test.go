@@ -32,6 +32,9 @@ type fakePersistentAgent struct {
 type fakePersistentScript struct {
 	crashBeforeOutput bool
 	crashAfterOutput  bool
+	// errorResult completes the turn with an error result carrying this text
+	// (no output), as the CLI does when --resume names a session that is gone.
+	errorResult string
 }
 
 func (a *fakePersistentAgent) Type() agentboot.AgentType { return agentboot.AgentTypeClaude }
@@ -89,6 +92,11 @@ func (s *fakePersistentSession) Events() <-chan agentboot.StreamEvent {
 			defer close(events)
 			if s.script.crashBeforeOutput {
 				s.terminate(events)
+				return
+			}
+			if s.script.errorResult != "" {
+				events <- agentboot.TurnCompleteEvent{Result: &agentboot.Result{Error: s.script.errorResult}}
+				s.setState(agentboot.SessionStateIdle)
 				return
 			}
 			events <- agentboot.MessageEvent{Raw: "turn output"}

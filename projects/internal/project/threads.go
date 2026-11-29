@@ -206,6 +206,9 @@ type queued struct {
 	// compact makes the message a compaction request: its turn asks the agent
 	// to compact instead of sending text (see Threads.Compact).
 	compact *compactRequest
+	// silent is a retry re-sending a message the thread already has: it starts
+	// a turn but records no new user event (Retry re-runs in place).
+	silent bool
 }
 
 // compactRequest is a /compact waiting for its turn.
@@ -897,9 +900,11 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 		q.eventID = m.holdMessage(t, q)
 	} else {
 		q.held = false
-		ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: AttachmentsPayload(q.atts)}
-		q.src.stamp(ev)
-		m.addEvent(t, ev)
+		if !q.silent {
+			ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: AttachmentsPayload(q.atts)}
+			q.src.stamp(ev)
+			m.addEvent(t, ev)
+		}
 	}
 	followingUp := m.engine.Busy(m.sessionOf(threadID))
 	m.mu.Lock()
@@ -1496,6 +1501,11 @@ func (m *Threads) Stop(threadID string, by Source) { m.stop(threadID, by) }
 // turn — the CLI replays it from its own transcript, so the user's message
 // is never re-sent and interrupted tool calls are not re-run; a turn that
 // failed before reaching Claude re-sends its prompt.
+//
+// The engine only remembers a failure for the life of the process. When it
+// no longer does (after a restart, or when the turn failed before it ran),
+// Retry re-sends what the thread was last asked as a new turn, silently (no
+// new user event): a failed thread can always be retried.
 func (m *Threads) Retry(ctx context.Context, threadID string) (*db.Thread, error) {
 	lock := m.lifecycleLock(threadID)
 	lock.Lock()
@@ -1507,6 +1517,11 @@ func (m *Threads) Retry(ctx context.Context, threadID string) (*db.Thread, error
 	if t.Status != db.ThreadFailed {
 		return nil, ErrNoFailedTurn
 	}
+	// The same admission a message gets: a paused or archived project (or an
+	// archived thread) refuses the retry too.
+	if _, err := m.sendable(threadID); err != nil {
+		return nil, err
+	}
 	p, err := m.store.GetProject(t.ProjectID)
 	if err != nil {
 		return nil, err
@@ -1515,17 +1530,54 @@ func (m *Threads) Retry(ctx context.Context, threadID string) (*db.Thread, error
 	if m.Running(threadID) {
 		return nil, ErrBusy
 	}
-	model, opts, err := m.turnLaunch(ctx, threadID, t, p, p.Type == db.ProjectFolder)
-	if err != nil {
-		return nil, err
+	if m.engine.CanRetry(sid) {
+		model, opts, err := m.turnLaunch(ctx, threadID, t, p, p.Type == db.ProjectFolder)
+		if err != nil {
+			return nil, err
+		}
+		m.mu.Lock()
+		m.turns[threadID] = &turnTally{launchModel: model}
+		m.mu.Unlock()
+		if m.engine.Retry(sid, t.Cwd, func(context.Context) agentboot.ExecutionOptions { return opts }) {
+			return m.store.GetThread(threadID)
+		}
+		// Lost a race (busy) after CanRetry said yes: fall through to a new
+		// turn, which will queue behind the one in flight.
+		m.mu.Lock()
+		delete(m.turns, threadID)
+		m.mu.Unlock()
 	}
-	m.mu.Lock()
-	m.turns[sid] = &turnTally{launchModel: model}
-	m.mu.Unlock()
-	if !m.engine.Retry(sid, t.Cwd, func(context.Context) agentboot.ExecutionOptions { return opts }) {
+	q, ok := m.lastAsked(t)
+	if !ok {
 		return nil, ErrNoFailedTurn
 	}
+	if err := m.enqueue(threadID, q); err != nil {
+		return nil, err
+	}
 	return m.store.GetThread(threadID)
+}
+
+// lastAsked is what the thread was last told by a person or the coordinator,
+// as the message it was: text, attachments and who sent it (a coordinator
+// message stays marked as relayed, so the agent does not read it as the
+// user's own approval). Without a message it is the thread's task. It is what
+// Retry re-sends when the engine no longer holds the failed turn.
+func (m *Threads) lastAsked(t *db.Thread) (queued, bool) {
+	e, ok, err := m.store.LastUserEvent(t.ID)
+	if err == nil && ok {
+		atts := ParseAttachments(e.Payload)
+		if strings.TrimSpace(e.Content) != "" || len(atts) > 0 {
+			return queued{
+				text: e.Content, atts: atts, silent: true,
+				relayed: e.Source == db.SourceThread,
+				src:     Source{Kind: e.Source, Ref: e.SourceRef, Platform: e.SourcePlatform, ChatID: e.SourceChatID},
+			}, true
+		}
+	}
+	if strings.TrimSpace(t.Task) == "" {
+		return queued{}, false
+	}
+	return queued{text: t.Task, silent: true}, true
 }
 
 // stop is Stop, returning a channel closed once the stopped turn has

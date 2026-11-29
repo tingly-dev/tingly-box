@@ -122,7 +122,19 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	var werr error
 	if e.pool != nil {
 		var handled bool
-		if werr, handled = e.runPersistentTurn(ctx, sessionID, projectPath, prompt, opts, prompter); handled {
+		werr, handled = e.runPersistentTurn(ctx, sessionID, projectPath, prompt, opts, prompter)
+		if handled && opts.Resume && prompt != "" && ctx.Err() == nil && missingConversation(werr, sessionID) {
+			// The session to resume does not exist (never written, deleted,
+			// or from another machine). Nothing ran, so start a fresh
+			// session with the same prompt instead of failing the thread.
+			// An empty prompt means the turn was a recovery launch that had
+			// nothing to replay; there is nothing to start fresh with.
+			e.Evict(sessionID)
+			e.appendSystem(sessionID, "the Claude session to resume no longer exists; starting a new one")
+			opts.Resume = false
+			werr, handled = e.runPersistentTurn(ctx, sessionID, projectPath, prompt, opts, prompter)
+		}
+		if handled {
 			if errors.Is(werr, errCanceledBeforeLaunch) {
 				end.NotStarted, werr = true, ctx.Err()
 			}
@@ -133,6 +145,8 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 			e.settleTurn(sessionID, prompt, end.Err)
 			return
 		}
+		// The fallback started no process either: fall through to the
+		// one-shot path, which can still take the prompt.
 	}
 	if ctx.Err() != nil {
 		end.NotStarted = true
@@ -145,6 +159,16 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	conv := newConverter()
 	sink := func(raw any) { e.record(sessionID, conv, raw) }
 	res, werr := e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
+	if opts.Resume && prompt != "" && ctx.Err() == nil && missingConversation(werr, sessionID) {
+		// See the persistent path above: a resume of a session that is not
+		// there reached nothing, so launch it fresh instead of failing.
+		e.appendSystem(sessionID, "the Claude session to resume no longer exists; starting a new one")
+		opts.Resume = false
+		settled = &settleStore{LifecycleStore: e.store}
+		opts.Store = settled
+		conv = newConverter()
+		res, werr = e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
+	}
 	// A one-shot process exits with its turn, and its background tasks
 	// with it.
 	e.clearTasks(sessionID)
@@ -153,7 +177,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	if end.Err != nil {
 		// The host may retry this turn: whether output was seen decides
 		// between resuming the interrupted turn and re-sending the prompt.
-		e.markTurnOutput(sessionID, res != nil && len(res.Events) > 0)
+		e.markTurnOutput(sessionID, outputSeen(res))
 	}
 }
 
@@ -209,6 +233,27 @@ func (s *settleStore) SetFailed(id, errMsg string) bool {
 }
 
 var errCanceledBeforeLaunch = errors.New("turn canceled before launch")
+
+// missingConversation reports whether err is Claude Code saying the session it
+// was told to resume does not exist. The match is deliberately the CLI's exact
+// wording and names this session: a loose "session not found" also appears in
+// unrelated errors (an OAuth or MCP session, say), whose turn may already have
+// had side effects. A turn that could not load this session reached nothing,
+// so relaunching it without resume is safe and is the only way a thread whose
+// first session was never written can recover.
+func missingConversation(err error, sessionID string) bool {
+	if err == nil || sessionID == "" {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "no conversation found") && strings.Contains(s, strings.ToLower(sessionID))
+}
+
+// outputSeen reports whether a one-shot turn produced any stream event before
+// failing.
+func outputSeen(res *agentboot.Result) bool {
+	return res != nil && len(res.Events) > 0
+}
 
 // runPersistentTurn drives one turn through a long-lived Claude Code process
 // kept in e.pool, mirroring remoteagent.ClaudeCodeExecutor's own
