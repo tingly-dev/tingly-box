@@ -64,6 +64,14 @@ func (ph *ProtocolHandler) planAttempt(c *gin.Context, rule *typ.Rule, provider 
 		return nil, err
 	}
 	flags := ResolveRuleFlagsWithScenario(c, rule, scenarioType, scenarioConfig, source, target, provider)
+	// The fill value must never be 0: it is written into Anthropic's required
+	// max_tokens when the client omitted it. Config load normalizes 0 to the
+	// built-in default, but a Config built another way (tests, future loaders)
+	// could still be 0, so clamp here (#2842).
+	defaultMaxTokens := ph.deps.Config.GetDefaultMaxTokens()
+	if defaultMaxTokens <= 0 {
+		defaultMaxTokens = constant.DefaultMaxTokens
+	}
 	return &attemptPlan{
 		Source:           source,
 		Target:           target,
@@ -73,7 +81,7 @@ func (ph *ProtocolHandler) planAttempt(c *gin.Context, rule *typ.Rule, provider 
 		PreBase:          RulePreBaseTransforms(flags),
 		PreVendor:        RulePreVendorTransforms(flags),
 		MaxAllowed:       ph.resolveMaxAllowed(provider, model),
-		DefaultMaxTokens: ph.deps.Config.GetDefaultMaxTokens(),
+		DefaultMaxTokens: defaultMaxTokens,
 	}, nil
 }
 

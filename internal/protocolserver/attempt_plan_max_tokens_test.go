@@ -11,6 +11,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -158,6 +159,24 @@ func TestResponsesToAnthropicFillKeepsKnownModelLimit(t *testing.T) {
 	}
 	if beta.MaxTokens != 128000 {
 		t.Errorf("converted Anthropic max_tokens = %d, want the known model limit 128000", beta.MaxTokens)
+	}
+}
+
+// TestPlanAttemptNormalizesZeroFillDefault: a plain 0 fill default must still
+// become the built-in default, because it is written into Anthropic's required
+// max_tokens when the client omitted it. 0 must never reach the wire.
+func TestPlanAttemptNormalizesZeroFillDefault(t *testing.T) {
+	ph, _ := newMaxTokensPlanHandler(t, 0)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/", nil)
+
+	provider := &typ.Provider{Name: "custom-anthropic", APIStyle: protocol.APIStyleAnthropic, APIBase: "https://llm.internal.example"}
+	plan, err := ph.planAttempt(c, &typ.Rule{}, provider, "custom-model", protocol.TypeAnthropicV1, typ.ScenarioAnthropic, nil)
+	if err != nil {
+		t.Fatalf("planAttempt: %v", err)
+	}
+	if plan.DefaultMaxTokens != constant.DefaultMaxTokens {
+		t.Errorf("DefaultMaxTokens = %d, want the built-in default %d", plan.DefaultMaxTokens, constant.DefaultMaxTokens)
 	}
 }
 
