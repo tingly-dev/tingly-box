@@ -80,8 +80,8 @@ that host's `/v1/tools/...` endpoints.
   DeepSeek credential, not an unrelated default account.
 - Standalone `mcp-builtin` also accepts `DEEPSEEK_API_KEY` and optional
   `DEEPSEEK_BASE_URL`. Hosted provider-backed calls run in-process so that
-  credentials stay out of the stdio subprocess and usage is recorded by the
-  gateway. Standalone stdio is not a gateway billing/observability surface.
+  credentials stay out of the stdio subprocess. Neither path writes web-tool
+  accounting into model usage.
 
 Search accepts `query`, `count` (1–50; upstream default 10), `need_content`,
 `ori_question`, and the existing domain allow/block lists. By default results
@@ -111,30 +111,26 @@ HTTP 408, 429 and 5xx responses are retried at most twice with cancellable
 a clear top-up message on 402; direct callers retain the upstream 402 error
 envelope. No cross-vendor fallback is applied.
 
-### Request billing
+### Billing is outside this PR (scope revision 2026-11-29)
 
-Verified against the official pricing and Search/Fetch guides on **2026-11-28**:
-the standalone `/v1/tools/search` and `/v1/tools/fetch` APIs used by this
-implementation charge **CNY 0.005 per successful request producing
-results**, independently of `count`. Empty searches, empty fetched content,
-failures and timeouts contribute zero billable requests. One usage event is
-recorded per logical invocation, not per retry:
+Search/Fetch are tools, not model-token usage. This PR does not calculate or
+persist tool costs, emit tool usage rows, add currency-specific database fields,
+change usage aggregation/migrations/APIs, or add a Dashboard cost table. The
+experimental CNY ledger from earlier revisions is removed. A future accounting
+feature needs its own generic billing units/currencies and storage boundary.
 
-- `event_type=requests`, model `deepseek-tools/search` or `deepseek-tools/fetch`;
-- `billable_requests`, price snapshot `unit_price=0.005`, `currency=CNY`;
-- `request_cost_cny` is separate from all token counters (which remain zero).
+This does not make upstream API calls free: provider pricing still applies.
+The official pricing notes below were checked on 2026-11-28 and are documentation,
+not hard-coded billing logic. No automatic cleanup of data from experimental PR
+builds is performed; existing user databases are not deliberately edited here.
 
-Usage reads default to `event_type=tokens`; `event_type=requests` selects
-web-tool statistics separately. Both rollup tiers include event type in their
-dimensions; pre-dimension caches are rebuilt without changing raw records.
-The measures survive raw queries and daily pre-aggregation, and are exposed
-in stats, time series and request records. The Dashboard displays CNY request
-spend separately from token usage. Existing token records migrate with
-`event_type=tokens` and zero request cost. Provider, latency, error status,
-and available caller/scenario/rule identity are retained for observability.
+### Jina extraction
 
-`request_cost_cny` is a local estimate from the configured unit price and
-observed responses, not an amount reconciled against DeepSeek's account ledger.
+`internal/mcp/builtin_server/jina.go` owns the existing Jina Reader endpoint and
+fetch implementation. `webFetchImpl` remains a small backend dispatcher. URL
+validation, anonymous GET access, optional prompt encoding, timeout, formatting,
+and upstream errors remain unchanged. Local HTTP regression tests cover those
+behaviors; no Jina Search or new configuration is introduced.
 
 Do not confuse Tingly Box's **Server Tools** with **DeepSeek-native server
 tools**. Since **2026-11-18 12:00 Beijing time (UTC+8)**, search and fetch
@@ -143,8 +139,8 @@ Their results still enter the model context and are charged as model tokens.
 This applies to DeepSeek's native web tools, Anthropic-compatible `web_search`,
 and Responses `web_search`, not the standalone endpoints used here.
 
-Consequently, a direct tool test can correctly have zero model tokens and a
-nonzero estimated request charge. When a model subsequently consumes those
+Consequently, a direct tool test can incur an upstream request charge without
+model tokens; Tingly Box does not estimate or record that charge in this PR. When a model subsequently consumes those
 results, model tokens are billed separately. Replacing a DeepSeek-native web
 tool with our standalone-backed tool can add a per-request charge; do not
 describe that substitution as billing-equivalent or mark these calls free.
@@ -155,10 +151,8 @@ Native web tools: <https://api-docs.deepseek.com/zh-cn/guides/web_tools/>.
 
 ### Review hardening (2026-11-28)
 
-- Usage reads default to model (`tokens`) events. Web-tool (`requests`) stats
-  are queried separately and displayed as tool calls / estimated CNY spend, not
-  model tokens. Both hourly/daily tiers carry event type as a dimension; old
-  mixed rollups are rebuilt from unchanged raw records on migration.
+- The proposed tool-usage ledger and related stats isolation are withdrawn in
+  the 2026-11-29 scope revision; model usage remains unchanged from the base.
 - Direct tool endpoints require the global model credential, an enabled Server
   Tool explicitly selecting DeepSeek, and that tool's chosen provider. A shared
   per-handler limiter (30 requests/minute, burst 5) covers both operations and
