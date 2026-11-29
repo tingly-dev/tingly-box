@@ -69,14 +69,15 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 		config.MaxOutputTokens = int32(defaultMaxTokens)
 	}
 
-	// Set temperature if provided - Google uses *float32
-	if req.Temperature.Value > 0 {
+	// Set temperature if provided - Google uses *float32. Validity (not
+	// Value > 0) distinguishes an explicit 0 from an unset field.
+	if req.Temperature.Valid() {
 		temp := float32(req.Temperature.Value)
 		config.Temperature = &temp
 	}
 
-	// Set top_p if provided - Google uses *float32
-	if req.TopP.Value > 0 {
+	// Set top_p if provided - Google uses *float32 (same explicit-0 rule).
+	if req.TopP.Valid() {
 		topP := float32(req.TopP.Value)
 		config.TopP = &topP
 	}

@@ -394,3 +394,36 @@ func TestValidationError_Error(t *testing.T) {
 		})
 	}
 }
+
+// TestConsistencyTransform_validateResponses guards that an out-of-range
+// sampling value on a Responses request is rejected only when it is actually
+// set: the previous `!Valid()` guard both skipped set values and could never
+// fire for omitted ones.
+func TestConsistencyTransform_validateResponses(t *testing.T) {
+	tests := []struct {
+		name    string
+		req     *responses.ResponseNewParams
+		wantErr bool
+		field   string
+	}{
+		{name: "unset passes", req: &responses.ResponseNewParams{}},
+		{name: "temperature 0 passes", req: &responses.ResponseNewParams{Temperature: param.NewOpt(0.0)}},
+		{name: "temperature 3 rejected", req: &responses.ResponseNewParams{Temperature: param.NewOpt(3.0)}, wantErr: true, field: "temperature"},
+		{name: "top_p 1.5 rejected", req: &responses.ResponseNewParams{TopP: param.NewOpt(1.5)}, wantErr: true, field: "top_p"},
+		{name: "negative max_output_tokens rejected", req: &responses.ResponseNewParams{MaxOutputTokens: param.NewOpt(int64(-1))}, wantErr: true, field: "max_output_tokens"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ct := NewConsistencyTransform(protocol.TypeOpenAIResponses)
+			err := ct.Apply(&TransformContext{Request: tt.req})
+			if tt.wantErr {
+				require.Error(t, err)
+				validationErr, ok := err.(*ValidationError)
+				require.True(t, ok)
+				assert.Equal(t, tt.field, validationErr.Field)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}

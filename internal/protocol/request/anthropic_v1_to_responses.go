@@ -48,13 +48,14 @@ func ConvertAnthropicV1ToResponsesRequest(anthropicReq *anthropic.MessageNewPara
 		params.MaxOutputTokens = param.NewOpt(anthropicReq.MaxTokens)
 	}
 
-	// Copy temperature
-	if anthropicReq.Temperature.Value > 0 {
+	// Copy temperature. Validity (not Value > 0) distinguishes an explicit 0,
+	// which is a meaningful sampling setting, from an unset field.
+	if anthropicReq.Temperature.Valid() {
 		params.Temperature = param.NewOpt(anthropicReq.Temperature.Value)
 	}
 
-	// Copy top_p
-	if anthropicReq.TopP.Value > 0 {
+	// Copy top_p (same explicit-0 rule as temperature).
+	if anthropicReq.TopP.Valid() {
 		params.TopP = param.NewOpt(anthropicReq.TopP.Value)
 	}
 
