@@ -111,9 +111,15 @@ Sources, in the order the named-profile path composes them (`ResolveCCProfileSet
 5. `NO_PROXY` gets loopback appended (`cc_settings.go:362`);
 6. `defaultMode`: profile > settings file > `auto` (`cc_settings.go:363-373`).
 
-The "default" (profile-less) path is different: it builds env from `GenerateCCEnv` only
-(`internal/command/cc_command.go:104-113`) or, for project threads, from `DefaultClaudeCodePrefs`
-(`internal/tbclient/tb_client.go:55-85`), and does not read the user's settings env.
+The "default" (profile-less) path used to build env from tb's canonical defaults only, ignoring the
+user's settings env. **PR #2841** changes that for Projects: `GetClaudeCodeEnv` now layers
+`~/.claude/settings.json` over `DefaultClaudeCodePrefs`, with rule models and connection values still
+winning, and adds the shared `ApplyConnectionEnv` helper (`internal/tbclient/tb_client.go`,
+`internal/agent/prefs.go` on that branch). What #2841 does **not** touch: the `tingly-box cc` default
+command still writes `GenerateCCEnv` only (`internal/command/cc_command.go:104-113`), and the named
+profile path (`ResolveCCProfileSettings`) still composes the same layers in its own code, so the two
+materialization paths continue to duplicate the composition even though they now share the connection
+helper.
 
 | Field | Sources and precedence (file:line) | Materialized as | Silent override / drop | Effective timing |
 |---|---|---|---|---|
@@ -126,7 +132,7 @@ The "default" (profile-less) path is different: it builds env from `GenerateCCEn
 | allowed / disallowed tools, permissions | coordinator fixed list (`coordinator_session.go:255-256`); Projects grants (`threads.go:773-783,817-829`); profile/user permissions only preserved when a settings file is copied | `--allowedTools` / `--disallowedTools`, `permissions` in settings JSON | `writeSettings` writes only `autoMemoryDirectory` + grants (`threads.go:773-783`) | `permissions`/`autoMode` live (`turn.go:611,505-548`); the tool flags are **not** in `launchSignature`, so a change waits for a natural restart |
 | MCP servers | `profile.MCPProfile` (`internal/typ/type.go:388-391`), gated on the MCP scenario flag (`internal/agent/cc_mcp.go:28-60`); thread session tools + profile MCP (`threads.go:977-990`) | `mcp.json` + `--mcp-config` / `--strict-mcp-config` (`cli_builder.go:140-167`) | `mcpServers` in user settings are not read; a removed profile removes its `mcp.json` | restart (MCP content is hashed in `launchSignature`) |
 | system prompt / instructions / memory | thread `AppendSystemPrompt` (`threads.go:992`); coordinator `CustomSystemPrompt` (`coordinator_session.go:206,255`); `autoMemoryDirectory` (`threads.go:776,1184,1223`) | `--append-system-prompt` / `--system-prompt` (`cli_builder.go:63-75`); settings key | `autoMemoryDirectory` is always overwritten with the project memory dir | prompts are **not** in `launchSignature` and not live-applied: ignored until a natural restart; memory dir needs restart |
-| env generally | named profile: user settings env + profile delta (see order above); default: `GenerateCCEnv` or `DefaultClaudeCodePrefs` | settings `env` block (`internal/config/apply_config_claude.go:40-45` replaces the whole key) | the UI "apply" flow writes the user's real `~/.claude/settings.json` and replaces `env` wholesale, dropping hand-added keys; the default project path never reads the user's settings env | restart |
+| env generally | named profile: user settings env + profile delta (see order above); default: `GenerateCCEnv` or, after #2841, `DefaultClaudeCodePrefs` + the user's settings env (`internal/tbclient/tb_client.go`) | settings `env` block (`internal/config/apply_config_claude.go:40-45` replaces the whole key) | the UI "apply" flow writes the user's real `~/.claude/settings.json` and replaces `env` wholesale, dropping hand-added keys; the `tingly-box cc` default command still writes `GenerateCCEnv` only | restart |
 | `ANTHROPIC_BASE_URL` / `AUTH_TOKEN` / `TINGLY_API_URL` | built from server host/port + model token + scenario path (`cc_settings.go:136-141`, `tb_client.go:57-64`, `cc_command.go:94-103`) | settings env | **always overwrites** any user value (intended) | restart |
 | `CLAUDE_CONFIG_DIR` | never set by tingly-box; inherited from the parent shell | passthrough env | none | restart; whether the settings `env` form is honored is UNKNOWN |
 | `NO_PROXY` | user value + loopback appended (`cc_settings.go:362`, `prefs.go:149-165`) | settings env | user entries preserved | restart |
@@ -154,7 +160,7 @@ a real gap.
 | P5 | a large `max_tokens` on a provider whose catalog has no entry | capped to 8192 | #2842, `provider_catalog.go:892-897` + `transform_max_tokens.go:91-157` |
 | P6 | a profile's `defaultMode` on a project thread | superseded by the thread/project `--permission-mode`, default `auto` | `threads.go:421-451`, `cli_builder.go:77-88` |
 | P7 | `ANTHROPIC_MODEL` in the user's settings file | deleted when rule generation omits it | `cc_settings.go:322-325`; also `cc_tiers.go:26-34` |
-| P8 | env keys the user hand-added to `~/.claude/settings.json` | the UI apply replaces the whole `env` key | `internal/config/apply_config_claude.go:40-45,177-185` |
+| P8 | env keys hand-added to `~/.claude/settings.json` used to be dropped by default-routed threads | **closed for Projects by #2841** (the launch env now layers the settings); the UI apply still replaces the whole `env` key, and `tingly-box cc` default still drops them | `internal/config/apply_config_claude.go:40-45,177-185`; #2841 `internal/tbclient/tb_client.go` |
 | P9 | system prompt / allowed-tools / max-turns changed on a resident thread | accepted but never applied until a natural restart | `turn.go:724-750` signature omits them; `applyLive:505-548` does not handle them |
 | P10 | `autoMemoryDirectory` chosen by a profile | always overwritten with the project memory dir | `threads.go:776,1184,1223` |
 
@@ -259,7 +265,7 @@ Test: `TestConsistencyTransform_validateResponses`.
 | **S2b** | Chat -> Anthropic carry temperature/top_p (with 0..1 validation); decide drop-vs-clamp for values >1. | medium | yes |
 | **S2c** | `stop` / `seed` / `response_format`: carry where the target supports it; document the rest. | medium | yes: which targets |
 | **S3** | Single fill-default policy per target; replace hardcoded `4096` in `base.go`, `google_to_any.go`, the stage bridges. | low-medium | yes (see S1) |
-| **S4** | One profile resolver with provenance; decide whether the profile-less/default path reads the user's settings env. | medium | yes: product behavior |
+| **S4** | One profile resolver with provenance. The env-inheritance half is addressed for Projects by #2841; what remains is collapsing the named-profile resolver and the connection-default builder into one composition, the `tingly-box cc` default path, and making the UI apply merge rather than replace `env`. | low-medium | yes: product behavior |
 | **S5** | Effect-timing table + add the missing fields to `launchSignature` (or make them live) with a test that enumerates every `ExecutionOptions` field. | low | no (mechanical) |
 | **S6** | Log every drop/rewrite with field and reason; optional `X-Tingly-Rewrites` debug header. | low | no |
 
@@ -277,8 +283,10 @@ coordination with the #2842 thread. S2/S4 carry product decisions and should fol
    Silently dropping (today) is the worst option, but changing it is a product call.
 3. **`stop` / `seed` / `response_format` (S2c).** Which targets get them; `response_format` has no
    Anthropic/Google equivalent and may need a prompt-level emulation or an explicit error.
-4. **Default profile env (S4).** Should a profile-less project thread inherit the user's
-   `~/.claude/settings.json` env, as a named profile does? Today it does not.
+4. **Default profile env (S4).** PR #2841 settles the Projects half: a profile-less/default-routed
+   thread now inherits the user's `~/.claude/settings.json` env. Remaining: should `tingly-box cc`
+   default do the same, should the UI apply merge `env` instead of replacing it, and do we collapse
+   the named-profile resolver and the connection-default builder into one composition?
 5. **`defaultMode` precedence (P6).** Project/thread `--permission-mode` (default `auto`) currently
    wins over a profile's `defaultMode`. Is that intended, or should the profile default apply when
    the thread did not pin a mode?
@@ -286,6 +294,28 @@ coordination with the #2842 thread. S2/S4 carry product decisions and should fol
    lists, or does the UI need to force a restart when they change?
 7. **Surfacing rewrites.** Should the gateway show applied defaults/rewrites in the UI or a debug
    header (S6), so "what I set" and "what was sent" are comparable?
+
+### 8a. S2 questions the user must answer (do not implement before)
+
+S2 is gated on product decisions. The field matrix in section 2 is the evidence; these are the
+questions, per field:
+
+- **temperature**: Anthropic accepts 0..1, OpenAI Chat/Responses 0..2, Google 0..2. When carrying
+  Anthropic -> OpenAI/Google, pass through unchanged? When carrying OpenAI/Google -> Anthropic,
+  clamp to 1, reject with an error, or drop with a log? (Dropping silently is what happens today and
+  is the worst option.)
+- **top_p**: same range question (both use 0..1, so pass-through is the obvious default for every
+  direction; confirm).
+- **top_k**: Anthropic-only. Drop with a log on every other target, or emulate (no equivalent)?
+- **stop / stop_sequences**: OpenAI Chat, Responses and Google all support stop; Anthropic supports
+  it. Should every direction carry it, or only the pairs users actually hit? Any length/encoding
+  rules per target?
+- **seed**: Chat and Responses support it; Anthropic and Google do not. Carry it between
+  OpenAI-shaped targets only, or drop everywhere for consistency?
+- **response_format**: OpenAI-only. Drop with a log on Anthropic/Google, reject with an error, or
+  emulate JSON mode with a prompt instruction?
+- **reasoning_effort vs thinking**: already partly carried (`applyOpenAIEffortAsThinking`); confirm
+  the intended mapping for `xhigh` / `max` on non-Claude targets.
 
 ---
 
