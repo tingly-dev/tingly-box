@@ -1,5 +1,6 @@
 import { Suspense, useState } from 'react';
-import { Box, Drawer, IconButton, LinearProgress, Tooltip, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Drawer, GlobalStyles, IconButton, LinearProgress, Tooltip, useMediaQuery, useTheme } from '@mui/material';
+import { fullViewportHeight } from '@tingly/ui/theme/viewport';
 import { Outlet } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { SidebarExpand } from '../components/icons';
@@ -21,7 +22,10 @@ export function Layout() {
 
     const showExpand = mobile || collapsed;
     return (
-        <Box sx={{ display: 'flex', height: '100dvh', bgcolor: 'background.default', overflow: 'hidden' }}>
+        <Box sx={{ display: 'flex', ...fullViewportHeight, bgcolor: 'background.default', overflow: 'hidden' }}>
+            {/* The app is a fixed shell: pages scroll inside it (the sidebar,
+                the conversation), never the document. */}
+            <GlobalStyles styles={{ 'html, body': { overflow: 'hidden' } }} />
             {/* Hands the notification engine this app's strings and routes. */}
             <NotificationsBridge />
             {mobile ? (
