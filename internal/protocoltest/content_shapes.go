@@ -795,10 +795,11 @@ func (m *Matrix) ExecuteAllContentShapes() []TestResult {
 }
 
 // outputLimitCases pin the model output limit on the upstream-bound request
-// (OutputLimitTransform, .design/protocol-stage-pipeline.md). The test
-// model is not in the catalog, so its limit is the 8192 fallback.
+// (OutputLimitTransform, .design/protocol-stage-pipeline.md). The test model
+// is not in the catalog, so its limit is unknown and — per #2842 — nothing is
+// capped: the client's value reaches the upstream unchanged (the opt-in
+// fallback cap is exercised by the thinking_limits suite).
 func outputLimitCases() []contentShapeCase {
-	const limit = "8192"
 	number := func(path ...string) func(map[string]any) (string, bool) {
 		return func(body map[string]any) (string, bool) {
 			var v any = body
@@ -814,7 +815,7 @@ func outputLimitCases() []contentShapeCase {
 		}
 	}
 	return []contentShapeCase{
-		{name: "anthropic_to_anthropic/max_tokens_capped_and_budget_shrunk", run: func(t flagTB, env *TestEnv) {
+		{name: "anthropic_to_anthropic/max_tokens_passthrough_and_budget_kept", run: func(t flagTB, env *TestEnv) {
 			body := func() map[string]any {
 				return map[string]any{
 					"max_tokens": 40000,
@@ -823,42 +824,43 @@ func outputLimitCases() []contentShapeCase {
 				}
 			}
 			assertUpstreamText(t, env, protocol.TypeAnthropicBeta, protocol.TypeAnthropicBeta, EndpointAnthropic,
-				body(), number("max_tokens"), limit)
-			// Over the limit: max(8192/10, 1024) — Anthropic needs budget <= max_tokens.
+				body(), number("max_tokens"), "40000")
+			// The budget is valid against the client's own max_tokens
+			// (1024 <= 10240 < 40000), so the wire-rule repair leaves it alone.
 			assertUpstreamText(t, env, protocol.TypeAnthropicBeta, protocol.TypeAnthropicBeta, EndpointAnthropic,
-				body(), number("thinking", "budget_tokens"), "1024")
+				body(), number("thinking", "budget_tokens"), "10240")
 		}},
-		{name: "chat_to_chat/max_tokens_capped", run: func(t flagTB, env *TestEnv) {
+		{name: "chat_to_chat/max_tokens_passthrough", run: func(t flagTB, env *TestEnv) {
 			body := map[string]any{
 				"max_tokens": 100000,
 				"messages":   []map[string]any{{"role": "user", "content": "Hello"}},
 			}
 			assertUpstreamText(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, EndpointChat,
-				body, number("max_tokens"), limit)
+				body, number("max_tokens"), "100000")
 		}},
-		{name: "chat_to_chat/max_completion_tokens_capped", run: func(t flagTB, env *TestEnv) {
+		{name: "chat_to_chat/max_completion_tokens_passthrough", run: func(t flagTB, env *TestEnv) {
 			body := map[string]any{
 				"max_completion_tokens": 100000,
 				"messages":              []map[string]any{{"role": "user", "content": "Hello"}},
 			}
 			assertUpstreamText(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, EndpointChat,
-				body, number("max_completion_tokens"), limit)
+				body, number("max_completion_tokens"), "100000")
 		}},
-		{name: "chat_to_anthropic/max_tokens_capped", run: func(t flagTB, env *TestEnv) {
+		{name: "chat_to_anthropic/max_tokens_passthrough", run: func(t flagTB, env *TestEnv) {
 			body := map[string]any{
 				"max_tokens": 100000,
 				"messages":   []map[string]any{{"role": "user", "content": "Hello"}},
 			}
 			assertUpstreamText(t, env, protocol.TypeOpenAIChat, protocol.TypeAnthropicBeta, EndpointAnthropic,
-				body, number("max_tokens"), limit)
+				body, number("max_tokens"), "100000")
 		}},
-		{name: "responses_to_responses/max_output_tokens_capped", run: func(t flagTB, env *TestEnv) {
+		{name: "responses_to_responses/max_output_tokens_passthrough", run: func(t flagTB, env *TestEnv) {
 			body := map[string]any{
 				"max_output_tokens": 100000,
 				"input":             "Hello",
 			}
 			assertUpstreamText(t, env, protocol.TypeOpenAIResponses, protocol.TypeOpenAIResponses, EndpointResponses,
-				body, number("max_output_tokens"), limit)
+				body, number("max_output_tokens"), "100000")
 		}},
 	}
 }

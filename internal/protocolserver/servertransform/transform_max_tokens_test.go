@@ -124,6 +124,48 @@ func TestOutputLimitTransform_ThinkingBudget(t *testing.T) {
 	}
 }
 
+// TestOutputLimitTransform_UnknownLimitStillFitsThinkingBudget pins the
+// distinction between the cap (disabled when the model limit is unknown) and
+// Anthropic's wire rule (always enforced): with MaxAllowed 0, max_tokens is
+// left alone but a budget >= max_tokens is still repaired or thinking turned
+// off, so the request is not rejected by the upstream (#2842).
+func TestOutputLimitTransform_UnknownLimitStillFitsThinkingBudget(t *testing.T) {
+	tests := []struct {
+		name       string
+		maxTokens  int64
+		budget     int64
+		wantBudget int64 // 0 = thinking turned off
+	}{
+		{name: "budget at max_tokens repaired", maxTokens: 2048, budget: 4096, wantBudget: 1024},
+		{name: "max_tokens leaves no room: thinking off", maxTokens: 1024, budget: 4096, wantBudget: 0},
+		{name: "valid budget untouched", maxTokens: 40000, budget: 10240, wantBudget: 10240},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tr := NewOutputLimitTransform(0)
+			v1 := &anthropic.MessageNewParams{MaxTokens: tt.maxTokens, Thinking: anthropic.ThinkingConfigParamOfEnabled(tt.budget)}
+			beta := &anthropic.BetaMessageNewParams{MaxTokens: tt.maxTokens, Thinking: anthropic.BetaThinkingConfigParamOfEnabled(tt.budget)}
+			apply(t, tr, v1)
+			apply(t, tr, beta)
+			if v1.MaxTokens != tt.maxTokens || beta.MaxTokens != tt.maxTokens {
+				t.Errorf("max_tokens changed to %d / %d, want %d (unknown limit must not cap)", v1.MaxTokens, beta.MaxTokens, tt.maxTokens)
+			}
+			if tt.wantBudget == 0 {
+				if v1.Thinking.OfDisabled == nil || beta.Thinking.OfDisabled == nil {
+					t.Errorf("thinking not turned off: V1=%+v Beta=%+v", v1.Thinking, beta.Thinking)
+				}
+				return
+			}
+			if got := *v1.Thinking.GetBudgetTokens(); got != tt.wantBudget {
+				t.Errorf("V1 budget = %d, want %d", got, tt.wantBudget)
+			}
+			if got := *beta.Thinking.GetBudgetTokens(); got != tt.wantBudget {
+				t.Errorf("Beta budget = %d, want %d", got, tt.wantBudget)
+			}
+		})
+	}
+}
+
 func TestOutputLimitTransform_OpenAIChat(t *testing.T) {
 	tests := []struct {
 		name                    string

@@ -38,10 +38,12 @@ func planChainNames(plan *attemptPlan) []string {
 }
 
 // TestBuildTransformChain_BaseOrder pins the canonical base order with no rule
-// transforms: protocol convert → normalize → vendor finalize.
+// transforms: protocol convert → output limit/Anthropic budget repair →
+// normalize → vendor finalize. output_limit is always present; at MaxAllowed 0
+// (unknown model) it caps nothing.
 func TestBuildTransformChain_BaseOrder(t *testing.T) {
 	names := chainNames(t, nil, nil)
-	assert.Equal(t, []string{"base_convert", "consistency_normalize", "vendor_adjust"}, names)
+	assert.Equal(t, []string{"base_convert", "output_limit", "consistency_normalize", "vendor_adjust"}, names)
 }
 
 // TestBuildTransformChain_PreVendorBeforeVendor is the regression guard for the

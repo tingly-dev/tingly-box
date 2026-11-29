@@ -38,18 +38,20 @@ func TestRuleModelInfo_MatchesByProviderAndUpstreamModel(t *testing.T) {
 		RequestModel: "fast-thinker", // alias, not the upstream id
 		Active:       true,
 		Services: []*loadbalance.Service{
-			{Provider: p.UUID, Model: "deepseek-reasoner", Active: true},
+			{Provider: p.UUID, Model: "deepseek-v4-pro", Active: true},
 		},
 	}
 	info, ok := ruleModelInfo(cfg, rule)
 	require.True(t, ok)
-	assert.Equal(t, 128000, info.Context)
-	assert.Equal(t, 64000, info.MaxOutput)
+	assert.Equal(t, 1000000, info.Context)
+	assert.Equal(t, 384000, info.MaxOutput)
 
 	// A rule that keeps the upstream name still resolves via the request model.
-	rule.RequestModel = "deepseek-chat"
+	// deepseek-chat/deepseek-reasoner were retired upstream and dropped from
+	// the catalog by #2760, so use a current model here.
+	rule.RequestModel = "deepseek-flash"
 	rule.Services[0].Model = ""
 	info, ok = ruleModelInfo(cfg, rule)
 	require.True(t, ok)
-	assert.Equal(t, 8000, info.MaxOutput)
+	assert.Equal(t, 384000, info.MaxOutput)
 }

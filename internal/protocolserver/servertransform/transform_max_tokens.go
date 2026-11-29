@@ -46,18 +46,24 @@ func (t *MaxTokensDefaultTransform) Apply(ctx *protocoltransform.TransformContex
 // chain, so it sees the provider's own shape and each rule applies only where
 // that shape has the field:
 //
-//   - Every shape: cap the output-token field(s) at MaxAllowed.
-//   - Anthropic: a thinking budget over MaxAllowed shrinks to
-//     max(MaxAllowed/10, 1024), and a budget that reaches max_tokens is capped
-//     to max_tokens-1 (Anthropic requires 1024 <= budget_tokens < max_tokens;
+//   - Every shape: cap the output-token field(s) at MaxAllowed when MaxAllowed
+//     is known (> 0).
+//   - Anthropic: a thinking budget over the limit shrinks to
+//     max(limit/10, 1024), and a budget that reaches max_tokens is capped to
+//     max_tokens-1 (Anthropic requires 1024 <= budget_tokens < max_tokens;
 //     max_tokens is the hard operator limit, so the budget yields, and
-//     thinking is turned off when max_tokens leaves no room for it).
+//     thinking is turned off when max_tokens leaves no room for it). This
+//     repair follows Anthropic's wire contract and runs even when MaxAllowed
+//     is unknown, using the request's own max_tokens as the limit.
 //
 // OpenAI Chat / Responses have no budget: an Anthropic client's budget was
 // already tiered onto reasoning_effort by the conversion, so it is never
 // shrunk to fit a limit it does not travel under (#1897).
 //
-// MaxAllowed <= 0 disables the transform.
+// MaxAllowed <= 0 means the model's output limit is unknown (the catalog had
+// no MaxOutput). Nothing is capped — the client's value passes through to the
+// upstream, which enforces the real limit itself (#2842) — but the Anthropic
+// budget repair above still applies.
 type OutputLimitTransform struct {
 	MaxAllowed int
 }
@@ -70,9 +76,6 @@ func NewOutputLimitTransform(maxAllowed int) *OutputLimitTransform {
 func (t *OutputLimitTransform) Name() string { return "output_limit" }
 
 func (t *OutputLimitTransform) Apply(ctx *protocoltransform.TransformContext) error {
-	if t.MaxAllowed <= 0 {
-		return nil
-	}
 	switch req := ctx.Request.(type) {
 	case *anthropic.MessageNewParams:
 		t.applyAnthropicV1(req)
@@ -88,15 +91,25 @@ func (t *OutputLimitTransform) Apply(ctx *protocoltransform.TransformContext) er
 	return nil
 }
 
+// anthropicLimit returns the cap to apply and the limit the thinking budget
+// must fit. When MaxAllowed is unknown the cap is disabled and the request's
+// own max_tokens is the only constraint, so the budget wire rule still holds.
+func (t *OutputLimitTransform) anthropicLimit(maxTokens int64) (cap int64, limit int64) {
+	if t.MaxAllowed <= 0 {
+		return 0, maxTokens
+	}
+	return int64(t.MaxAllowed), int64(t.MaxAllowed)
+}
+
 func (t *OutputLimitTransform) applyAnthropicV1(req *anthropic.MessageNewParams) {
-	maxAllowed := int64(t.MaxAllowed)
-	if req.MaxTokens > maxAllowed {
-		req.MaxTokens = maxAllowed
+	cap, limit := t.anthropicLimit(req.MaxTokens)
+	if cap > 0 && req.MaxTokens > cap {
+		req.MaxTokens = cap
 	}
 	if req.Thinking.OfEnabled == nil {
 		return
 	}
-	if budget, ok := fitThinkingBudget(req.Thinking.OfEnabled.BudgetTokens, req.MaxTokens, maxAllowed); ok {
+	if budget, ok := fitThinkingBudget(req.Thinking.OfEnabled.BudgetTokens, req.MaxTokens, limit); ok {
 		req.Thinking.OfEnabled.BudgetTokens = budget
 	} else {
 		req.Thinking = anthropic.ThinkingConfigParamUnion{OfDisabled: &anthropic.ThinkingConfigDisabledParam{}}
@@ -104,14 +117,15 @@ func (t *OutputLimitTransform) applyAnthropicV1(req *anthropic.MessageNewParams)
 }
 
 func (t *OutputLimitTransform) applyAnthropicBeta(req *anthropic.BetaMessageNewParams) {
-	maxAllowed := int64(t.MaxAllowed)
-	if req.MaxTokens > maxAllowed {
-		req.MaxTokens = maxAllowed
+	cap, limit := t.anthropicLimit(req.MaxTokens)
+	if cap > 0 && req.MaxTokens > cap {
+		req.MaxTokens = cap
+		limit = cap
 	}
 	if req.Thinking.OfEnabled == nil {
 		return
 	}
-	if budget, ok := fitThinkingBudget(req.Thinking.OfEnabled.BudgetTokens, req.MaxTokens, maxAllowed); ok {
+	if budget, ok := fitThinkingBudget(req.Thinking.OfEnabled.BudgetTokens, req.MaxTokens, limit); ok {
 		req.Thinking.OfEnabled.BudgetTokens = budget
 	} else {
 		req.Thinking = anthropic.BetaThinkingConfigParamUnion{OfDisabled: &anthropic.BetaThinkingConfigDisabledParam{}}
@@ -134,6 +148,9 @@ func fitThinkingBudget(budget, maxTokens, maxAllowed int64) (fitted int64, ok bo
 // max_completion_tokens (the modern one) and the deprecated max_tokens. An
 // absent field stays absent — Chat has no required limit to fill.
 func (t *OutputLimitTransform) applyOpenAIChat(req *openai.ChatCompletionNewParams) {
+	if t.MaxAllowed <= 0 {
+		return
+	}
 	maxAllowed := int64(t.MaxAllowed)
 	if req.MaxCompletionTokens.Valid() && req.MaxCompletionTokens.Value > maxAllowed {
 		req.MaxCompletionTokens = param.NewOpt(maxAllowed)
@@ -144,6 +161,9 @@ func (t *OutputLimitTransform) applyOpenAIChat(req *openai.ChatCompletionNewPara
 }
 
 func (t *OutputLimitTransform) applyOpenAIResponses(req *responses.ResponseNewParams) {
+	if t.MaxAllowed <= 0 {
+		return
+	}
 	maxAllowed := int64(t.MaxAllowed)
 	if req.MaxOutputTokens.Valid() && req.MaxOutputTokens.Value > maxAllowed {
 		req.MaxOutputTokens = param.NewOpt(maxAllowed)
@@ -151,6 +171,9 @@ func (t *OutputLimitTransform) applyOpenAIResponses(req *responses.ResponseNewPa
 }
 
 func (t *OutputLimitTransform) applyGoogle(req *protocol.GoogleRequest) {
+	if t.MaxAllowed <= 0 {
+		return
+	}
 	if req.Config != nil && int64(req.Config.MaxOutputTokens) > int64(t.MaxAllowed) {
 		req.Config.MaxOutputTokens = int32(t.MaxAllowed)
 	}

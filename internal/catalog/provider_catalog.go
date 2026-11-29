@@ -837,64 +837,36 @@ func (tm *ProviderCatalogManager) findEmbeddedTemplateByProvider(provider *typ.P
 	return matchProviderTemplate(provider, tm.searchEmbedded)
 }
 
-// GetMaxTokensForModel returns the maximum allowed tokens for a specific model
-// using the provider templates. If templates are not available, falls back to
-// the global default.
-// It checks in order:
-// 1. Exact match in Models array (ModelInfo.MaxOutput)
-// 2. ModelCapacities override (for capacity-based limits)
-// 3. Global default
-func (tm *ProviderCatalogManager) GetMaxTokensForModel(provider, model string) int {
-	// Try templates first if available
-	if tm != nil {
-		tmpl, _ := tm.GetTemplate(provider)
-		if tmpl != nil {
-			// NEW: Check Models array for MaxOutput
-			for _, m := range tmpl.Models {
-				if m.ID == model && m.MaxOutput > 0 {
-					return m.MaxOutput
-				}
-			}
-			// Fallback to ModelCapacities (for capacity-based limits)
-			if tmpl.ModelCapacities != nil {
-				if maxTokens, ok := tmpl.ModelCapacities[model]; ok {
-					return maxTokens
-				}
-			}
+// maxTokensFromTemplate returns the output-token limit tmpl declares for
+// model, or 0 when it does not know one. 0 means "unknown", never a default:
+// a caller must not turn it into a hard cap (#2842).
+//
+// Only ModelInfo.MaxOutput is consulted. ModelCapacities is a load-balancing
+// seat count (see ProviderCatalog), not an output-token limit.
+func maxTokensFromTemplate(tmpl *ProviderCatalog, model string) int {
+	for _, m := range tmpl.Models {
+		if m.ID == model && m.MaxOutput > 0 {
+			return m.MaxOutput
 		}
 	}
-
-	// Fallback to global default
-	return constant.DefaultMaxTokens
+	return 0
 }
 
-// GetMaxTokensForModelByProvider returns the maximum allowed tokens for a specific model
-// using the provider templates matched by APIBase or OAuthProvider.
-// This is the preferred method as it correctly matches templates regardless of user-defined provider name.
+// GetMaxTokensForModelByProvider returns the maximum output tokens declared
+// for a specific model, using the provider templates matched by APIBase or
+// OAuthProvider. This is the preferred method as it correctly matches
+// templates regardless of user-defined provider name.
+// It returns 0 when the provider has no matching template or the model's
+// limit is unknown; 0 means "unknown" and must stay uncapped (#2842).
 func (tm *ProviderCatalogManager) GetMaxTokensForModelByProvider(provider *typ.Provider, model string) int {
 	if tm == nil || provider == nil {
-		return constant.DefaultMaxTokens
+		return 0
 	}
-
-	// Find matching template
 	tmpl := tm.findTemplateByProvider(provider)
-	if tmpl != nil {
-		// NEW: Check Models array for MaxOutput
-		for _, m := range tmpl.Models {
-			if m.ID == model && m.MaxOutput > 0 {
-				return m.MaxOutput
-			}
-		}
-		// Fallback to ModelCapacities (for capacity-based limits)
-		if tmpl.ModelCapacities != nil {
-			if maxTokens, ok := tmpl.ModelCapacities[model]; ok {
-				return maxTokens
-			}
-		}
+	if tmpl == nil {
+		return 0
 	}
-
-	// Fallback to global default
-	return constant.DefaultMaxTokens
+	return maxTokensFromTemplate(tmpl, model)
 }
 
 // GetModelInfoForProvider returns the catalog entry for model on the
