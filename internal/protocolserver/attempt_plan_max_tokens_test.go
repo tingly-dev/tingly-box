@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/gin-gonic/gin"
 	"github.com/openai/openai-go/v3/responses"
 
@@ -85,24 +86,7 @@ func TestPlanAttemptMaxAllowedSeparatesLimitAndDefault(t *testing.T) {
 // must come from DefaultMaxTokens. Feeding MaxAllowed into the conversion would
 // send max_tokens: 0 and the upstream would reject the request (#2842).
 func TestResponsesToAnthropicFillsRequiredMaxTokensForUnknownModel(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
-	if err := tm.Initialize(context.Background()); err != nil {
-		t.Fatalf("Initialize: %v", err)
-	}
-	cfg, err := config.NewConfig(
-		config.WithConfigDir(t.TempDir()),
-		config.WithDisableMigration(),
-		config.WithDisableBuiltIn(),
-	)
-	if err != nil {
-		t.Fatalf("NewConfig: %v", err)
-	}
-	if err := cfg.SetDefaultMaxTokens(4096); err != nil {
-		t.Fatalf("SetDefaultMaxTokens: %v", err)
-	}
-
-	ph := NewHandler(ProtocolHandlerDeps{Config: cfg, TemplateManager: tm})
+	ph, _ := newMaxTokensPlanHandler(t, 4096)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("POST", "/", nil)
 
@@ -130,4 +114,60 @@ func TestResponsesToAnthropicFillsRequiredMaxTokensForUnknownModel(t *testing.T)
 	if beta.MaxTokens != 4096 {
 		t.Errorf("converted Anthropic max_tokens = %d, want the fill default 4096 (0 is invalid)", beta.MaxTokens)
 	}
+}
+
+// TestAnthropicOmittedMaxTokensForUnknownModelIsFilledNotZero is the native
+// Anthropic-client counterpart: MaxAllowed = 0 must remain an internal "no
+// cap" sentinel. When the client omits max_tokens (a required Anthropic
+// field), MaxTokensDefaultTransform fills DefaultMaxTokens; no step writes the
+// sentinel 0 onto the wire.
+func TestAnthropicOmittedMaxTokensForUnknownModelIsFilledNotZero(t *testing.T) {
+	ph, _ := newMaxTokensPlanHandler(t, 4096)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/", nil)
+
+	provider := &typ.Provider{Name: "custom-anthropic", APIStyle: protocol.APIStyleAnthropic, APIBase: "https://llm.internal.example"}
+	plan, err := ph.planAttempt(c, &typ.Rule{}, provider, "custom-model", protocol.TypeAnthropicV1, typ.ScenarioAnthropic, nil)
+	if err != nil {
+		t.Fatalf("planAttempt: %v", err)
+	}
+	if plan.MaxAllowed != 0 {
+		t.Fatalf("unknown model MaxAllowed = %d, want 0", plan.MaxAllowed)
+	}
+
+	req := &protocol.AnthropicMessagesRequest{MessageNewParams: &anthropic.MessageNewParams{Model: "custom-model", MaxTokens: 0}}
+	ctx, err := ph.TransformAnthropicV1(c, req, plan, false, typ.ScenarioAnthropic)
+	if err != nil {
+		t.Fatalf("TransformAnthropicV1: %v", err)
+	}
+	msg, ok := ctx.Request.(*anthropic.MessageNewParams)
+	if !ok {
+		t.Fatalf("transformed request = %T, want *anthropic.MessageNewParams", ctx.Request)
+	}
+	if msg.MaxTokens != 4096 {
+		t.Errorf("upstream-bound max_tokens = %d, want the fill default 4096 (never the unknown sentinel 0)", msg.MaxTokens)
+	}
+}
+
+// newMaxTokensPlanHandler builds a handler whose catalog is the embedded one
+// and whose fill default is defaultMaxTokens.
+func newMaxTokensPlanHandler(t *testing.T, defaultMaxTokens int) (*ProtocolHandler, *config.Config) {
+	t.Helper()
+	t.Setenv("HOME", t.TempDir())
+	tm := catalog.NewProviderCatalogManager(catalog.EmbeddedOnly())
+	if err := tm.Initialize(context.Background()); err != nil {
+		t.Fatalf("Initialize: %v", err)
+	}
+	cfg, err := config.NewConfig(
+		config.WithConfigDir(t.TempDir()),
+		config.WithDisableMigration(),
+		config.WithDisableBuiltIn(),
+	)
+	if err != nil {
+		t.Fatalf("NewConfig: %v", err)
+	}
+	if err := cfg.SetDefaultMaxTokens(defaultMaxTokens); err != nil {
+		t.Fatalf("SetDefaultMaxTokens: %v", err)
+	}
+	return NewHandler(ProtocolHandlerDeps{Config: cfg, TemplateManager: tm}), cfg
 }
