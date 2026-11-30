@@ -73,9 +73,10 @@ body { background: #eef2f7; font-family: var(--font); color: var(--ink); -webkit
 .chev { width: 14px; height: 14px; flex: none; opacity: .75; }
 
 /* Ring: arc = context fill, track = quota health, centre = thread state. */
-.ring-group { display: inline-flex; align-items: center; gap: 5px; padding: 2px 5px; border-radius: 999px; cursor: pointer; flex: none; }
+/* The existing QuotaRing: one arc of remaining share, faint same-hue track,
+   20px, no centre, no label. The wrapper is the 28px hit target. */
+.ring-group { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; flex: none; }
 .ring-group:hover { background: var(--hover); }
-.ring-group .pct { font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1; }
 .ring-svg { display: block; }
 .state-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
 .state-dot.working { background: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, .13); }

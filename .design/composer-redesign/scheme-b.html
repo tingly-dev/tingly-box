@@ -10,7 +10,7 @@
     <div class="caption">
         <span class="tag">方案 B</span>
         <b>身份行 + 精简控制行</b>
-        <span class="desc">模型行带状态环；控制行只留权限 + 自动回答，推理力度收进「更多」</span>
+        <span class="desc">模型行带额度环；控制行只留权限 + 自动回答，推理力度收进「更多」</span>
     </div>
     <div class="frame">
         <div class="panel-head">
@@ -41,7 +41,7 @@
             <div class="composer">
                 <div class="input"><span class="ph">给这个线程发消息…</span></div>
 
-                <!-- 身份行：配置 + 模型 + 状态环 -->
+                <!-- 身份行：配置 + 模型 + 额度环 -->
                 <div class="row model-row">
                     <button class="picker" title="配置：默认配置">
                         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h3a4 4 0 0 0 4-4V9"/></svg>
@@ -54,13 +54,11 @@
                         <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
                     </button>
                     <span class="spacer"></span>
-                    <span class="ring-group" title="上下文 64% · 缓存 87% · 5h 额度 42%">
-                        <svg class="ring-svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-                            <circle cx="12" cy="12" r="8" fill="none" stroke="#e2e8f0" stroke-width="2.5"/>
-                            <circle cx="12" cy="12" r="8" fill="none" stroke="#64748b" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="32.2 50.3" transform="rotate(-90 12 12)"/>
-                            <circle cx="12" cy="12" r="2.2" fill="#2563eb"/>
+                    <span class="ring-group" title="最紧张的额度：5h 剩余 58%，2h 13m 后重置 · 点击查看会话状态">
+                        <svg class="ring-svg" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                            <circle cx="10" cy="10" r="8.75" fill="none" stroke="#10b981" stroke-opacity="0.25" stroke-width="2.5"/>
+                            <circle cx="10" cy="10" r="8.75" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="31.89 54.98" transform="rotate(-90 10 10)"/>
                         </svg>
-                        <span class="pct">64%</span>
                     </span>
                 </div>
 
