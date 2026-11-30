@@ -64,13 +64,14 @@ func TestParseBtw(t *testing.T) {
 	}
 }
 
-// Without a live process there is no context to ask beside.
-func TestSideQuestionNeedsALiveSession(t *testing.T) {
+// This fixture's engine has no resident pool, so a stopped session cannot be
+// resumed and the host says to send a message first. (Production engines have
+// a pool and reopen the session instead; see agentboot's
+// TestEngine_SideQuestion_ResurrectsStoppedSession.)
+func TestSideQuestionWithoutAResidentPool(t *testing.T) {
 	ca := &commandAgent{}
 	_, svc, _, th := commandFixture(t, ca)
 
-	// The test engine runs one-shot turns (no pool), so no process is
-	// resident to ask.
 	_, err := svc.SideQuestion(context.Background(), th.ID, "what is the plan?", Source{})
 	require.ErrorIs(t, err, ErrBtwNoSession)
 }

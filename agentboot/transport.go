@@ -175,6 +175,14 @@ type ContextUsageProvider interface {
 	ContextUsage(ctx context.Context) (ContextUsage, error)
 }
 
+// ControlProgressDetector is implemented by transports whose agent reports
+// progress for a host-initiated control request (a side question's "started"
+// / "api retry", say). Optional: such an event belongs to no turn, so the
+// session drops it before turn accounting and does not emit it as a message.
+type ControlProgressDetector interface {
+	IsControlProgress(ev protocol.Event) bool
+}
+
 // TurnStartDetector is implemented by transports that can tell which event
 // opens a turn. A persistent agent can start a turn of its own — Claude Code
 // does when a background task finishes after the turn that started it — and

@@ -66,6 +66,15 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 	done := make(chan struct{})
 
 	e.mu.Lock()
+	// A side question may be opening this session's process without a turn.
+	// Let it finish (it is short) so the turn joins that process instead of
+	// starting a second one on the same session.
+	deadline := time.Now().Add(3 * time.Second)
+	for e.opening[id] && time.Now().Before(deadline) {
+		e.mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+		e.mu.Lock()
+	}
 	if _, busy := e.runs[id]; busy || e.restarting[id] || ctx.Err() != nil {
 		e.mu.Unlock()
 		cancel()

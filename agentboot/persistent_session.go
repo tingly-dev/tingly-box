@@ -558,6 +558,7 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 	detector, _ := s.transport.(TurnStartDetector)
 	responses, _ := s.transport.(ControlResponseDecoder)
 	bodies, _ := s.transport.(ControlResponseBodyDecoder)
+	progress, _ := s.transport.(ControlProgressDetector)
 	for ev := range decoderEvents {
 		if responses != nil {
 			if reqID, err, ok := responses.DecodeControlResponse(ev); ok {
@@ -568,6 +569,11 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 				s.answerControl(reqID, body, err)
 				continue
 			}
+		}
+		if progress != nil && progress.IsControlProgress(ev) {
+			// Progress of a host-initiated control request (a side question)
+			// belongs to no turn: it must not count as turn output.
+			continue
 		}
 		s.mu.Lock()
 		// A turn opening while Idle wasn't started by Send: the agent began

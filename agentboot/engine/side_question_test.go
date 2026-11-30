@@ -23,6 +23,7 @@ type sideAgent struct {
 
 	mu       sync.Mutex
 	sessions []*sideSession
+	openOpts []agentboot.ExecutionOptions
 }
 
 func (a *sideAgent) Type() agentboot.AgentType { return agentboot.AgentTypeClaude }
@@ -32,16 +33,22 @@ func (a *sideAgent) Execute(context.Context, string, agentboot.ExecutionOptions)
 	return nil, errors.New("sideAgent: one-shot Execute not scripted")
 }
 
-func (a *sideAgent) Open(context.Context, string, agentboot.ExecutionOptions) (agentboot.PersistentSession, error) {
+func (a *sideAgent) Open(_ context.Context, prompt string, opts agentboot.ExecutionOptions) (agentboot.PersistentSession, error) {
 	s := &sideSession{
 		answer:    a.answer,
 		hold:      a.holdTurn,
 		blockSide: a.blockSide,
 		release:   make(chan struct{}),
 		started:   make(chan struct{}),
+		closed:    make(chan struct{}),
+		idle:      opts.NoInitialTurn,
+	}
+	if opts.NoInitialTurn {
+		s.state = agentboot.SessionStateIdle
 	}
 	a.mu.Lock()
 	a.sessions = append(a.sessions, s)
+	a.openOpts = append(a.openOpts, opts)
 	a.mu.Unlock()
 	return s, nil
 }
@@ -75,9 +82,14 @@ type sideSession struct {
 	answer    agentboot.SideQuestionAnswer
 	hold      bool
 	blockSide bool
+	// idle is a session opened without a turn: Events stays open and quiet
+	// until Close.
+	idle bool
 
-	release chan struct{}
-	started chan struct{}
+	release   chan struct{}
+	started   chan struct{}
+	closed    chan struct{}
+	closeOnce sync.Once
 
 	once sync.Once
 	mu   sync.Mutex
@@ -89,6 +101,13 @@ type sideSession struct {
 
 func (s *sideSession) Events() <-chan agentboot.StreamEvent {
 	events := make(chan agentboot.StreamEvent, 8)
+	if s.idle {
+		go func() {
+			defer close(events)
+			<-s.closed
+		}()
+		return events
+	}
 	go func() {
 		defer close(events)
 		events <- agentboot.MessageEvent{Raw: "turn output"}
@@ -141,7 +160,10 @@ func (s *sideSession) ApplySettings(context.Context, map[string]any) error { ret
 func (s *sideSession) Respond(string, agentboot.ControlResponse) error     { return nil }
 func (s *sideSession) Interrupt(context.Context) error                     { return nil }
 func (s *sideSession) StopTask(context.Context, string) error              { return nil }
-func (s *sideSession) Close(context.Context) error                         { return nil }
+func (s *sideSession) Close(context.Context) error {
+	s.closeOnce.Do(func() { close(s.closed) })
+	return nil
+}
 
 func newSideEngine(t *testing.T, agent *sideAgent) (*Engine, *memStore, chan TurnEnd) {
 	t.Helper()
@@ -172,7 +194,7 @@ func TestEngine_SideQuestion_OffTheRecord(t *testing.T) {
 	require.NoError(t, (<-endCh).Err)
 	before := store.count("s1")
 
-	got, err := e.SideQuestion(context.Background(), "s1", "what word?")
+	got, err := e.SideQuestion(context.Background(), "s1", t.TempDir(), "what word?", false, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "banana", got.Response)
 	assert.Equal(t, before, store.count("s1"), "a side question must not write to the transcript")
@@ -201,7 +223,7 @@ func TestEngine_SideQuestion_WhileTurnRuns(t *testing.T) {
 	}
 	before := store.count("s1")
 
-	got, err := e.SideQuestion(context.Background(), "s1", "quick question")
+	got, err := e.SideQuestion(context.Background(), "s1", t.TempDir(), "quick question", false, nil)
 	require.NoError(t, err, "a running turn must not block a side question")
 	assert.Equal(t, "42", got.Response)
 	assert.True(t, e.Busy("s1"), "the turn is still running")
@@ -222,7 +244,7 @@ func TestEngine_SideQuestion_Cancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := e.SideQuestion(ctx, "s1", "slow question")
+		_, err := e.SideQuestion(ctx, "s1", t.TempDir(), "slow question", false, nil)
 		done <- err
 	}()
 	time.Sleep(50 * time.Millisecond)
@@ -240,6 +262,28 @@ func TestEngine_SideQuestion_Cancel(t *testing.T) {
 func TestEngine_SideQuestion_NoProcess(t *testing.T) {
 	agent := &sideAgent{answer: agentboot.SideQuestionAnswer{Response: "x"}}
 	e, _, _ := newSideEngine(t, agent)
-	_, err := e.SideQuestion(context.Background(), "never-started", "hi")
+	_, err := e.SideQuestion(context.Background(), "never-started", t.TempDir(), "hi", false, nil)
 	assert.ErrorIs(t, err, agentboot.ErrNoProcess)
+}
+
+// A session whose process is gone (idle-evicted or a host restart) is opened
+// again for the question and left resident for the next message.
+func TestEngine_SideQuestion_ResurrectsStoppedSession(t *testing.T) {
+	agent := &sideAgent{answer: agentboot.SideQuestionAnswer{Response: "from the transcript"}}
+	e, store, _ := newSideEngine(t, agent)
+
+	got, err := e.SideQuestion(context.Background(), "s1", t.TempDir(), "what did we discuss?", true, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "from the transcript", got.Response)
+	assert.False(t, e.Busy("s1"), "a side question must not claim a turn")
+	assert.Equal(t, 0, store.count("s1"), "resurrecting writes nothing to the transcript")
+	if _, ok := e.residentFor("s1"); !ok {
+		t.Fatal("the opened process must stay resident for the next message")
+	}
+
+	agent.mu.Lock()
+	defer agent.mu.Unlock()
+	require.Len(t, agent.openOpts, 1)
+	assert.True(t, agent.openOpts[0].Resume, "the stopped session is resumed")
+	assert.True(t, agent.openOpts[0].NoInitialTurn, "no user turn is submitted")
 }

@@ -186,6 +186,16 @@ func (t *Transport) DecodeControlResponse(ev protocol.Event) (string, error, boo
 	return reqID, nil, true
 }
 
+// IsControlProgress reports progress of a host-initiated control request. It
+// implements [agentboot.ControlProgressDetector].
+func (t *Transport) IsControlProgress(ev protocol.Event) bool {
+	if ev.Type != SDKSystemMessage {
+		return false
+	}
+	subtype, _ := ev.Data["subtype"].(string)
+	return subtype == SystemSubtypeControlRequestProgress
+}
+
 // IsTurnStart reports whether ev opens a turn: in stream-json mode Claude
 // Code begins every turn, including one it starts itself after a
 // background task finishes, with a system/init message. Implements

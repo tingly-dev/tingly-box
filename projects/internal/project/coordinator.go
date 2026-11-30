@@ -115,7 +115,16 @@ func (c *Coordinator) SideQuestion(ctx context.Context, projectID, question stri
 	if main.SessionID == "" {
 		return SideAnswer{}, ErrBtwNoSession
 	}
-	ans, err := c.sessions.engine.SideQuestion(ctx, main.SessionID, question)
+	config, err := c.sessions.tools.config(main.ID)
+	if err != nil {
+		return SideAnswer{}, fmt.Errorf("coordinator tools: %w", err)
+	}
+	opts, err := c.sessions.launchOptions(ctx, p, config)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	launch := func(context.Context) agentboot.ExecutionOptions { return opts }
+	ans, err := c.sessions.engine.SideQuestion(ctx, main.SessionID, main.Cwd, question, main.Turns > 0, launch)
 	switch {
 	case errors.Is(err, agentboot.ErrNoProcess):
 		return SideAnswer{}, ErrBtwNoSession

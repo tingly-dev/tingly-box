@@ -70,6 +70,11 @@ type ExecutionOptions struct {
 	SessionID string
 	// Resume indicates whether to resume an existing session (true) or create a new one (false)
 	Resume bool
+	// NoInitialTurn opens a persistent session without submitting a first
+	// turn: the process starts (resuming SessionID when Resume is set) and
+	// waits for input. Only meaningful with Open and an empty prompt; the
+	// session starts Idle instead of Running.
+	NoInitialTurn bool
 	// ControlMetadata is passed to the per-execution transport through
 	// ExecutionContext. Keys and values are provider/integration-defined.
 	ControlMetadata map[string]string

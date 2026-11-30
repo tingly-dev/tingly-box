@@ -139,6 +139,12 @@ type Engine struct {
 	lastTurn map[string]lastTurn
 	// residents holds the Conductor of each pooled process (resident.go).
 	residents map[string]*resident
+	// opening marks a session whose process is being opened for a side
+	// question (no turn). begin waits for it so a message and a side question
+	// never open two processes on one session.
+	opening map[string]bool
+	// sideMu serializes side-question opens; they are rare and short.
+	sideMu sync.Mutex
 	// live is each session's running background tasks (tasks.go).
 	live          map[string][]TaskBrief
 	stopKeepAlive chan struct{}
@@ -193,6 +199,7 @@ func New(cfg Config) *Engine {
 		launch:         map[string]launchState{},
 		lastTurn:       map[string]lastTurn{},
 		residents:      map[string]*resident{},
+		opening:        map[string]bool{},
 		live:           map[string][]TaskBrief{},
 		stopKeepAlive:  make(chan struct{}),
 	}

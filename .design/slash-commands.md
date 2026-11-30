@@ -321,9 +321,18 @@ stream-json`) showed:
 `ControlResponseBodyDecoder`); `ControlCancelRequestEncoder` withdraws a
 question when the caller's context ends. The control answer has no usage, so
 the thread's token totals are unchanged; the request still goes through the
-thread's gateway, so gateway usage sees it. `Engine.SideQuestion` only reads a
-resident process and never claims a turn (`ErrNoProcess` without one, so the
-host says "send a message first").
+thread's gateway, so gateway usage sees it.
+
+`Engine.SideQuestion` never claims a turn. It normally uses the resident
+process. When the process is gone (idle-evicted, or a host restart), and the
+session has run, it **reopens the session** — `Open` with `Resume` and
+`NoInitialTurn` (an Idle process, no user turn; verified: no `init` until a
+question is asked) — asks there, and leaves it resident for the next message.
+`begin` waits briefly for such an open so a message and a side question never
+start two processes on one session; the pool's `ErrKeyAlreadyOpen` is a final
+guard. Only a thread that has never run gets `ErrNoProcess` ("send a message
+first"). `system/control_request_progress` is dropped before turn accounting
+(`ControlProgressDetector`), so a side question never counts as turn output.
 
 **Projects.** `parseCommand` learns `btw` (whole message, case-insensitive)
 and `runCommand` refuses it as a message (`ErrBtwNotMessage`) so it can never

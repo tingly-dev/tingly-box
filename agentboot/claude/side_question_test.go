@@ -48,3 +48,13 @@ func TestTransport_SideQuestionControl(t *testing.T) {
 	_, err = tr.DecodeSideQuestion(map[string]any{})
 	assert.Error(t, err, "an answer without response text is an error, not an empty answer")
 }
+
+// Progress of a host-initiated control request belongs to no turn: the
+// session must drop it before turn accounting.
+func TestTransport_IsControlProgress(t *testing.T) {
+	tr := NewTransport()
+	var _ agentboot.ControlProgressDetector = tr
+	assert.True(t, tr.IsControlProgress(protocol.NewEventFromMap(map[string]any{"type": "system", "subtype": "control_request_progress"})))
+	assert.False(t, tr.IsControlProgress(protocol.NewEventFromMap(map[string]any{"type": "system", "subtype": "init"})))
+	assert.False(t, tr.IsControlProgress(protocol.NewEventFromMap(map[string]any{"type": "assistant"})))
+}

@@ -84,6 +84,9 @@ const (
 	SystemSubtypeAPIRetry = "api_retry"
 	// SystemSubtypeRateLimit is emitted when the CLI is rate limited upstream.
 	SystemSubtypeRateLimit = "rate_limit"
+	// SystemSubtypeControlRequestProgress reports progress for a
+	// host-initiated control request (a side question). It belongs to no turn.
+	SystemSubtypeControlRequestProgress = "control_request_progress"
 )
 
 // assistant message error
