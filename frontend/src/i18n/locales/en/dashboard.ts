@@ -240,7 +240,12 @@ export default {
       "output": "Output",
       "inputTokens": "Input Tokens",
       "outputTokens": "Output Tokens",
-      "cacheRatio": "Cache Ratio:",
+      "cacheHitRate": "Cache hit rate:",
+      "lowCacheReason": "Low cache — below {{rate}}%",
+      "partialBucket": "In progress — not evaluated",
+      "noPromptTraffic": "No prompt traffic in this bucket",
+      "lowCacheSummary": "{{n}} low-cache buckets · min {{rate}}%",
+      "lowCacheSummaryTitle": "Buckets below the {{rate}}% cache hit rate threshold. In-progress buckets are excluded.",
       "inclWritten": "(incl. {{n}} written)",
       "noData": "No data available",
       "noDataHint": "Select a different time range or check back later"

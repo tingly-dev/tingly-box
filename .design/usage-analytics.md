@@ -139,6 +139,26 @@ cache_hit_rate = cache_read / (cache_read + input)
 
 Because Input contains writes, a write correctly counts as a miss. The helper `getCacheHitRate()` owns the formula.
 
+### Low-cache annotation on the token trend charts
+
+The Summary trend (`DailyChart` / `HourlyChart`) highlights buckets whose cache hit rate is poor, so a dip is visible without hovering every bar. The rules live in `frontend/src/components/dashboard/TokenHistoryChart/lowCache.ts`; the charts, the tooltip and the summary chip all read that one module.
+
+A bucket is **low cache** only when every condition holds:
+
+1. **It has prompt traffic** — `cache_read + input > 0`. An empty bucket, or one carrying only output/error tokens, has no prompt to judge; it is not a 0% miss.
+2. **It is closed** — it does not contain "now". The ongoing day (daily chart) / 5-minute bucket (hourly chart) is still filling and its ratio is not representative yet, so it is excluded. The hourly chart derives each bucket's coverage from the data's own cadence (median timestamp step) so a coarser series is not mistaken for a closed one.
+3. **Its hit rate is below the threshold** — `LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT`, default **30%**, strictly below. This is a single exported constant (not a per-user setting yet); changing it there moves the marker, tooltip and summary together.
+
+Daily and hourly use the *same* definition. They differ only in bucket size: the daily chart reads day rollups (server-aggregated, `usage_rollup.go`), the hourly chart aggregates the minute series into 5-minute buckets client-side (`aggregateTo5MinBuckets`). Both buckets carry the same `cache_read_tokens` / `input_tokens` fields, so the ratio is directly comparable across ranges.
+
+Presentation:
+
+- A small dot in a fixed status tone sits on the bucket's top edge (above a bar, above the area stack). `lowCacheTone()` returns `warning` at 20–30% and `error` below 20%; colours come from `getReadableAccent()` so they stay legible in both themes.
+- The tooltip shows the bucket's hit rate and, when low, a "Low cache — below 30%" reason. Empty and in-progress buckets get an explanatory muted line instead of a warning.
+- A summary chip beside the legend shows how many buckets were flagged and the lowest hit rate in the range. It is display-only (no click-to-locate) and is hidden when nothing was flagged.
+
+Known limitation, deliberately not addressed here: multi-day buckets are grouped by UTC day while labels are local (see the dashboard's existing timezone note). That can shift which calendar day a bar represents, but it does not change the hit-rate definition above, and the "in progress" exclusion uses bucket containment of `now`, not the label.
+
 Vocabulary is deliberate:
 
 - Use **Cache Read** for hits.
