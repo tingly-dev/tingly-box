@@ -344,7 +344,15 @@ cancel signal. No `thread_events` row is written and the queue is untouched.
 **Frontend.** The composer intercepts a whole `/btw …` message (also while a
 turn runs, bypassing the turn gate), shows loading / answer / error in a
 `role=status` card, aborts on close or Escape, and lists `btw` in the `/`
-menu. en/zh/ru strings. IM does not implement `/btw`; it is refused there.
+menu. en/zh/ru strings.
+
+**IM.** `/btw <question>` is an agent session command (`remote/agent`), so the
+command menu and `/help` list it and a bound chat forwards it to Projects like
+`/compact`. `ChannelCommand` answers the chat's own thread — the project
+conversation or a folder thread — with one message, `btw · <answer>`, and adds
+no event. The chat waits for the answer (one call); a chat parked in a folder
+or waiting to start a new session is told to send a message first. No buttons,
+no card, no streaming: the lean form of the same API.
 
 **Unverified.** Usage of a side question is not separately reported (no field
 in the control answer); only gateway usage can see it. The probe ran against a

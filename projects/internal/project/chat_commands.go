@@ -37,6 +37,9 @@ const (
 	// ChatCompact compacts the conversation of the chat's session; the result
 	// comes back as the session's next reply.
 	ChatCompact = agent.CommandCompact
+	// ChatBtw asks a quick question beside the chat's conversation; the answer
+	// comes back as a message and is never added to the session.
+	ChatBtw = agent.CommandBtw
 )
 
 // yoloMode is the permission mode /yolo turns on.
@@ -91,6 +94,26 @@ func (s *Service) ChannelCommand(platform, chatID, name, arg string) (handled bo
 			}
 			t = target
 		}
+	}
+	if name == ChatBtw {
+		// A side question is one call answered beside the conversation: it
+		// is not queued and leaves no event. The chat waits for the answer.
+		if b.NewThread {
+			return true, "Nothing to ask beside yet: your next message starts a new session.", nil
+		}
+		if arg == "" {
+			return true, "Usage: /btw <question>", nil
+		}
+		ans, err := s.SideQuestion(context.Background(), t.ID, arg, Source{Kind: db.SourceIM, Platform: platform, ChatID: chatID})
+		switch {
+		case errors.Is(err, ErrBtwNoSession):
+			return true, "Nothing to ask beside yet: send a message first.", nil
+		case errors.Is(err, ErrBtwEmpty):
+			return true, "Usage: /btw <question>", nil
+		case err != nil:
+			return true, "", err
+		}
+		return true, "btw · " + ans.Answer, nil
 	}
 	if name == ChatCompact {
 		if b.NewThread {
@@ -189,6 +212,8 @@ func (s *Service) folderCommand(b *db.ChannelBinding, name, arg string) (handled
 		return true, fmt.Sprintf("Started [%s] in %s.", threadTag(t.Seq, t.Title), where), nil
 	case ChatCompact:
 		return true, "Nothing to compact yet. " + next, nil
+	case ChatBtw:
+		return true, "Nothing to ask beside yet. " + next, nil
 	case ChatStop, ChatClear:
 		if b.ThreadID != "" && arg == "" && s.Threads.Running(b.ThreadID) {
 			s.Threads.Stop(b.ThreadID, Source{Kind: db.SourceIM})
