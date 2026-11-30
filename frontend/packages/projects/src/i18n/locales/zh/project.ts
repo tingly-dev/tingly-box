@@ -105,7 +105,7 @@ export const project: Dict<typeof projectEn> = {
             settled: '已在别处处理——这一项不再需要回应。',
             cleared: '这里已没有等你处理的事项。',
         },
-        resolve: '标记为已解决', reopen: '重新打开', showTask: '查看任务', hideTask: '收起任务',
+        resolve: '标记为已解决', reopen: '重新打开',
         archive: '归档', archiveConfirm: '归档这个线程？',
         archiveFrees: '将释放约 {{worktree}} 的 worktree 和 {{tmp}} 的临时文件。Restore 可从分支重建 worktree。',
         restore: '恢复', delete: '永久删除', deleteConfirm: '永久删除这个线程？',

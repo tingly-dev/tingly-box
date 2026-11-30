@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    Alert, Box, Button, ButtonBase, Collapse, Dialog, DialogContent, DialogTitle, Divider, IconButton, Menu, MenuItem,
+    Alert, Box, Button, ButtonBase, Dialog, DialogContent, DialogTitle, Divider, IconButton, Menu, MenuItem,
     Popover, Skeleton, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
@@ -11,7 +11,7 @@ import { ControlTooltip } from '../ControlTooltip';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages, heldMessages } from './HeldMessages';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachOwner } from '../attachments';
-import { CodeBlock, Markdown } from '../Markdown';
+import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
 import { ArrowBack, ChevronRight, Close, MoreVert, RailHide, RailShow, Refresh, Robot, Settings, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
@@ -126,7 +126,15 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // Where the rail does not fit beside the conversation (a thread in a narrow pane), the Details button swaps the conversation for the same cards in place.
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [menu, setMenu] = useState<HTMLElement | null>(null);
-    const [taskOpen, setTaskOpen] = useState(false);
+    // The thread's task heads its checklist card; whether it is unfolded is remembered per thread.
+    const taskKey = `task.open.${threadId}`;
+    const [taskExpanded, setTaskExpanded] = useState(() => ({ threadId, open: readLocal(taskKey) === '1' }));
+    if (taskExpanded.threadId !== threadId) setTaskExpanded({ threadId, open: readLocal(taskKey) === '1' });
+    const toggleTask = () => {
+        const open = !taskExpanded.open;
+        writeLocal(taskKey, open ? '1' : '0');
+        setTaskExpanded({ threadId, open });
+    };
     // The info rail sits beside the conversation when the panel is wide enough; the user can hide it.
     const { ref: panelRef, wide, on: railOn, toggle: toggleRail } = useInfoRail(RAIL_MIN_PANEL, !!thread);
     const rail = wide && railOn;
@@ -422,6 +430,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // Only show the model reported by the last turn. The legacy model field
     // can hold a configured launch value when no model was reported.
     const observedModel = thread.reported_model;
+    // The task/goal the thread was started with, shown as its checklist card's first line.
+    const taskText = thread.task?.trim() ?? '';
+    // The phone's one-line checklist bar reads the same progress as the card.
+    const taskDone = currentGroup ? currentGroup.todos.filter((x) => x.status === 'completed').length : 0;
+    const taskTotal = currentGroup?.todos.length ?? 0;
+    const taskCurrent = currentGroup?.todos.find((x) => x.status === 'in_progress');
     const canRestart = thread.status !== 'resolved' && !thread.archived_at;
     const responseRecovery = canRestart && (
         <Button size="small" color="inherit" disabled={acting} onClick={offerRestart}>{t('session.restart')}</Button>
@@ -493,7 +507,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         {!thread.archived_at && <Divider />}
                         {phone && <MenuItem onClick={() => { setMenu(null); setDetailsOpen(true); }}>{t('rail.title')}</MenuItem>}
                         {thread.seq > 0 && <MenuItem onClick={() => { setMenu(null); void copyRef(); }}>{t('thread.copyRef')}</MenuItem>}
-                        <MenuItem onClick={() => { setMenu(null); setTaskOpen((v) => !v); }}>{taskOpen ? t('thread.hideTask') : t('thread.showTask')}</MenuItem>
                         {!phone && <MenuItem onClick={() => { setMenu(null); setFocus(null); setView(view === 'chat' ? 'trajectory' : 'chat'); }}>{view === 'chat' ? t('thread.showTrajectory') : t('thread.showChat')}</MenuItem>}
                         {!phone && view === 'chat' && detail === 'detailed' && <MenuItem onClick={() => { setMenu(null); toggleExpand(); }}>{expandAll ? t('thread.collapseTools') : t('thread.expandTools')}</MenuItem>}
                         {/* The panel opens where the menu was, under the More button. */}
@@ -546,9 +559,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         ]} />
                     )}
                 </Box>
-                <Collapse in={taskOpen}>
-                    <Box sx={{ mt: 1, p: 1.25, bgcolor: 'action.hover', borderRadius: radius.row, maxHeight: 220, overflow: 'auto' }}><Markdown text={thread.task} /></Box>
-                </Collapse>
                 {/* A pending request card is already the call to action. */}
                 {needsUser(thread.status) && thread.wait_reason && !pendingRequestId && (
                     <Box sx={{ mt: 1, display: 'flex', alignItems: 'flex-start', gap: 1, px: 1.25, py: 0.75, borderRadius: radius.row, bgcolor: 'action.hover', fontSize: fontSizes.md, color: 'text.primary', overflowWrap: 'anywhere' }}>
@@ -597,19 +607,30 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     <Button size="small" onClick={() => void openInChat({ call: focused }, own?.call === focused ? own.events.find((e) => e.kind === 'tool_use')?.id : undefined)} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{t('subagents.show')}</Button>
                 </Box>
             )}
-            {!focused && currentGroup && (phone ? (
+            {!focused && (currentGroup || taskText) && (phone ? (
                 <ButtonBase onClick={() => setChecklistOpen(true)} sx={{ minHeight: 44, width: '100%', justifyContent: 'flex-start', gap: 1, px: 2, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('phone.checklist')} {currentGroup.todos.filter((x) => x.status === 'completed').length}/{currentGroup.todos.length}</Typography>
-                    {currentGroup.todos.find((x) => x.status === 'in_progress') && (
-                        <Typography variant="body2" noWrap sx={{ color: 'text.secondary', minWidth: 0 }}>
-                            · {currentGroup.todos.find((x) => x.status === 'in_progress')?.activeForm || currentGroup.todos.find((x) => x.status === 'in_progress')?.content}
+                    {taskText ? (
+                        <Typography variant="body2" noWrap sx={{ fontWeight: 600, flex: 1, minWidth: 0, textAlign: 'left' }}>{taskText}</Typography>
+                    ) : (
+                        <>
+                            <Typography variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>{t('phone.checklist')}</Typography>
+                            {currentGroup && (
+                                <Typography variant="body2" noWrap sx={{ color: 'text.secondary', flexShrink: 0, minWidth: 0, fontVariantNumeric: 'tabular-nums' }}>
+                                    · {taskDone}/{taskTotal}{taskCurrent ? ` · ${taskCurrent.activeForm || taskCurrent.content}` : ''}
+                                </Typography>
+                            )}
+                            <Box sx={{ flex: 1 }} />
+                        </>
+                    )}
+                    {taskText && currentGroup && (
+                        <Typography variant="body2" noWrap sx={{ color: 'text.secondary', flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
+                            {taskDone}/{taskTotal}
                         </Typography>
                     )}
-                    <Box sx={{ flex: 1 }} />
                     <ChevronRight sx={{ fontSize: 16, color: 'text.secondary' }} />
                 </ButtonBase>
             ) : (
-                <Box sx={{ px: 2, pt: 1 }}><ChecklistCard key={`${threadId}:${currentGroup.id}`} todos={currentGroup.todos} history={groups.slice(0, -1)} working={running} /></Box>
+                <Box sx={{ px: 2, pt: 1 }}><ChecklistCard key={`${threadId}:${currentGroup?.id ?? 'task'}`} task={taskText || undefined} taskOpen={taskExpanded.open} onToggleTask={toggleTask} todos={currentGroup?.todos ?? []} history={currentGroup ? groups.slice(0, -1) : []} working={running} /></Box>
             ))}
             <Box ref={scrollRef} onScroll={() => {
                 const el = scrollRef.current;
@@ -742,7 +763,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 <Dialog open={checklistOpen} onClose={() => setChecklistOpen(false)} fullWidth maxWidth="sm">
                     <DialogTitle>{t('phone.checklist')}</DialogTitle>
                     <DialogContent>
-                        {currentGroup && <ChecklistCard todos={currentGroup.todos} history={groups.slice(0, -1)} working={running} />}
+                        {(currentGroup || taskText) && <ChecklistCard task={taskText || undefined} taskOpen={taskExpanded.open} onToggleTask={toggleTask} todos={currentGroup?.todos ?? []} history={currentGroup ? groups.slice(0, -1) : []} working={running} />}
                     </DialogContent>
                 </Dialog>
             )}

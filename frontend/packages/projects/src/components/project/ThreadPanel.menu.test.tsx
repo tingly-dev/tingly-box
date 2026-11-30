@@ -56,7 +56,6 @@ describe('the thread menu', () => {
             'thread.resolve',
             '—',
             'thread.copyRef',
-            'thread.showTask',
             'thread.showTrajectory',
             'thread.expandTools',
             'subagents.title',
@@ -72,7 +71,6 @@ describe('the thread menu', () => {
             'thread.reopen',
             '—',
             'thread.copyRef',
-            'thread.showTask',
             'thread.showTrajectory',
             'thread.expandTools',
             '—',
@@ -84,7 +82,6 @@ describe('the thread menu', () => {
         render(<ThreadPanel {...props(th({ seq: 3, status: 'resolved', archived_at: '2026-11-01T00:00:00Z' }))} />);
         expect(await menuRows()).toEqual([
             'thread.copyRef',
-            'thread.showTask',
             'thread.showTrajectory',
             'thread.expandTools',
             '—',
@@ -99,7 +96,6 @@ describe('the thread menu', () => {
             'session.resolve',
             '—',
             'thread.copyRef',
-            'thread.showTask',
             'thread.showTrajectory',
             'thread.expandTools',
             'session.backgroundTasks',

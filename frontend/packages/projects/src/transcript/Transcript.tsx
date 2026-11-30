@@ -1149,7 +1149,15 @@ const WorkingLine = ({blocks, state, count}: {blocks: TranscriptBlock[]; state?:
 // ChecklistCard shows the agent's own progress list (its last TodoWrite),
 // pinned above the conversation: what is done, what runs now, what is left.
 // It starts open while work remains and folded once everything is done.
-export const ChecklistCard = ({todos, working, history = []}: {todos: Todo[]; working: boolean; history?: TodoGroup[]}) => {
+// The thread's task, when given, heads the card: its first line (the goal,
+// not a checkable item) folds open to the full instructions.
+export const ChecklistCard = ({todos, working, history = [], task, taskOpen = false, onToggleTask}: {
+    todos: Todo[]; working: boolean; history?: TodoGroup[];
+    // The thread's task/goal: the card's first line, folded to one line until opened.
+    task?: string;
+    taskOpen?: boolean;
+    onToggleTask?: () => void;
+}) => {
     const {t} = useTranslation();
     const done = todos.filter((x) => x.status === 'completed').length;
     const finished = done === todos.length;
@@ -1157,40 +1165,57 @@ export const ChecklistCard = ({todos, working, history = []}: {todos: Todo[]; wo
     const [historyOpen, setHistoryOpen] = useState(false);
     const open = choice ?? !finished;
     const current = todos.find((x) => x.status === 'in_progress');
+    const title = task?.trim() ?? '';
     return (
         <Paper variant="outlined" data-checklist sx={{borderRadius: radius.card, overflow: 'hidden', bgcolor: 'background.paper'}}>
-            <DisclosureRow open={open} onToggle={() => setChoice(!open)} sx={{gap: 1}}>
-                <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', flexShrink: 0}}>{t('projects.transcript.checklist', {defaultValue: 'Progress'})}</Typography>
-                <Typography variant="body2" sx={{color: 'text.secondary', flexShrink: 0, fontVariantNumeric: 'tabular-nums'}}>
-                    {todos.length ? t('projects.transcript.checklistCount', {defaultValue: '{{done}} of {{total}} done', done, total: todos.length}) : t('projects.transcript.checklistEmpty', {defaultValue: 'No current tasks'})}
-                </Typography>
-                {!open && current && <Typography variant="body2" noWrap sx={{color: 'text.secondary', minWidth: 0}}>· {current.activeForm || current.content}</Typography>}
-                <Box sx={{flex: 1}}/>
-            </DisclosureRow>
-            <Collapse in={open} unmountOnExit>
-                <Stack component="ul" spacing={0.5} sx={{m: 0, listStyle: 'none', px: 1.5, pb: 1, pt: 0.5, borderTop: 1, borderColor: 'divider', maxHeight: 220, overflowY: 'auto'}}>
-                    {todos.map((x, i) => (
-                        <Stack component="li" key={i} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
-                            <Box sx={{width: 16, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0}}>
-                                {x.status === 'completed'
-                                    ? <CheckCircle sx={{fontSize: 16, color: 'text.secondary'}}/>
-                                    : x.status === 'in_progress' && working
-                                        ? <CircularProgress size={12}/>
-                                        : <Box sx={{width: 12, height: 12, borderRadius: '50%', border: 1.5, borderColor: x.status === 'in_progress' ? 'primary.main' : 'text.disabled'}}/>}
-                            </Box>
-                            <Typography variant="body2" sx={{
-                                color: x.status === 'pending' ? 'text.secondary' : 'text.primary',
-                                fontWeight: x.status === 'in_progress' ? 600 : 400,
-                                textDecoration: x.status === 'completed' ? 'line-through' : 'none',
-                                textDecorationColor: 'text.disabled',
-                                wordBreak: 'break-word',
-                            }}>
-                                {x.status === 'in_progress' ? x.activeForm || x.content : x.content}
-                            </Typography>
+            {title && (
+                <>
+                    <DisclosureRow open={taskOpen} onToggle={onToggleTask} sx={{gap: 1}}>
+                        <Typography variant="body2" noWrap sx={{fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0}}>{title}</Typography>
+                    </DisclosureRow>
+                    <Collapse in={taskOpen} unmountOnExit>
+                        <Box sx={{px: 1.5, pb: 1.25, pt: 0.25, borderTop: 1, borderColor: 'divider', maxHeight: 260, overflowY: 'auto'}}>
+                            <Markdown content={title}/>
+                        </Box>
+                    </Collapse>
+                </>
+            )}
+            {todos.length > 0 && (
+                <>
+                    <DisclosureRow open={open} onToggle={() => setChoice(!open)} sx={{gap: 1, ...(title ? {borderTop: 1, borderColor: 'divider'} : {})}}>
+                        <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', flexShrink: 0}}>{t('projects.transcript.checklist', {defaultValue: 'Progress'})}</Typography>
+                        <Typography variant="body2" sx={{color: 'text.secondary', flexShrink: 0, fontVariantNumeric: 'tabular-nums'}}>
+                            {t('projects.transcript.checklistCount', {defaultValue: '{{done}} of {{total}} done', done, total: todos.length})}
+                        </Typography>
+                        {!open && current && <Typography variant="body2" noWrap sx={{color: 'text.secondary', minWidth: 0}}>· {current.activeForm || current.content}</Typography>}
+                        <Box sx={{flex: 1}}/>
+                    </DisclosureRow>
+                    <Collapse in={open} unmountOnExit>
+                        <Stack component="ul" spacing={0.5} sx={{m: 0, listStyle: 'none', px: 1.5, pb: 1, pt: 0.5, borderTop: 1, borderColor: 'divider', maxHeight: 220, overflowY: 'auto'}}>
+                            {todos.map((x, i) => (
+                                <Stack component="li" key={i} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
+                                    <Box sx={{width: 16, height: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0}}>
+                                        {x.status === 'completed'
+                                            ? <CheckCircle sx={{fontSize: 16, color: 'text.secondary'}}/>
+                                            : x.status === 'in_progress' && working
+                                                ? <CircularProgress size={12}/>
+                                                : <Box sx={{width: 12, height: 12, borderRadius: '50%', border: 1.5, borderColor: x.status === 'in_progress' ? 'primary.main' : 'text.disabled'}}/>}
+                                    </Box>
+                                    <Typography variant="body2" sx={{
+                                        color: x.status === 'pending' ? 'text.secondary' : 'text.primary',
+                                        fontWeight: x.status === 'in_progress' ? 600 : 400,
+                                        textDecoration: x.status === 'completed' ? 'line-through' : 'none',
+                                        textDecorationColor: 'text.disabled',
+                                        wordBreak: 'break-word',
+                                    }}>
+                                        {x.status === 'in_progress' ? x.activeForm || x.content : x.content}
+                                    </Typography>
+                                </Stack>
+                            ))}
                         </Stack>
-                    ))}
-                </Stack>
-            </Collapse>
+                    </Collapse>
+                </>
+            )}
             {history.length > 0 && <>
                 <DisclosureRow open={historyOpen} onToggle={() => setHistoryOpen(!historyOpen)} sx={{borderTop: 1, borderColor: 'divider'}}>
                     <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary'}}>

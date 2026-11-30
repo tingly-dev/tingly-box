@@ -21,7 +21,6 @@ export default {
       "expandText": "Показать полностью",
       "collapseText": "Свернуть",
       "errorDetails": "Подробности ошибки",
-      "checklistEmpty": "Нет текущих задач",
       "checklistHistory": "Предыдущие группы задач ({{count}})",
       "checklistCount": "Готово {{done}} из {{total}}",
       "decline": "Отклонить",
