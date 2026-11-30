@@ -21,7 +21,6 @@ export default {
       "expandText": "Show full text",
       "collapseText": "Show less",
       "errorDetails": "Error details",
-      "checklistEmpty": "No current tasks",
       "checklistHistory": "Previous task groups ({{count}})",
       "checklistCount": "{{done}} of {{total}} done",
       "decline": "Decline",

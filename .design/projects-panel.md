@@ -134,6 +134,13 @@ implemented.
   through “Previous task groups”. Changing the current group resets the default
   expansion; the user can always expand or fold it. Long lists scroll inside
   the card.
+- **The task heads the progress card.** The thread's own task (`thread.task`,
+  the instructions it was started with) is the card's first line, not a
+  checkable item: it folds to one truncated line and opens in place to the full
+  markdown. Without a task the card is just the progress list; without subtasks
+  it is just the task, with no empty progress row. The fold is remembered per
+  thread (`task.open.<thread>`). This replaces the old "Show task" menu entry
+  and its inline panel, so the task needs no separate opening.
 - **Grouping is presentation, not a Claude task-list boundary.** A successful
   create after every task in the current group has completed starts a new group;
   an update to an existing ID remains with its original group. A `TodoWrite`
