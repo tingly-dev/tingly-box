@@ -250,7 +250,12 @@ export default {
       "output": "Выход",
       "inputTokens": "Входные токены",
       "outputTokens": "Выходные токены",
-      "cacheRatio": "Доля кеша:",
+      "cacheHitRate": "Доля попаданий в кеш:",
+      "lowCacheReason": "Низкий кеш — ниже {{rate}}%",
+      "partialBucket": "Идёт сейчас — не оценивается",
+      "noPromptTraffic": "Нет входного трафика в этом интервале",
+      "lowCacheSummary": "Интервалов с низким кешем: {{n}} · минимум {{rate}}%",
+      "lowCacheSummaryTitle": "Интервалы с долей попаданий ниже {{rate}}%. Незавершённые интервалы не учитываются.",
       "inclWritten": "(включая {{n}} записанных)",
       "noData": "Данных нет",
       "noDataHint": "Выберите другой период или загляните позже"

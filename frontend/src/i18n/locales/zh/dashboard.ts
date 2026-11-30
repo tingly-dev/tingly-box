@@ -235,7 +235,12 @@ export default {
       "output": "输出",
       "inputTokens": "输入 Token",
       "outputTokens": "输出 Token",
-      "cacheRatio": "缓存占比：",
+      "cacheHitRate": "缓存命中率：",
+      "lowCacheReason": "低缓存 —— 低于 {{rate}}%",
+      "partialBucket": "进行中 —— 未参与判定",
+      "noPromptTraffic": "该时段无 prompt 流量",
+      "lowCacheSummary": "{{n}} 个低缓存时段 · 最低 {{rate}}%",
+      "lowCacheSummaryTitle": "低于 {{rate}}% 缓存命中率的时段。进行中的时段不参与判定。",
       "inclWritten": "（含 {{n}} 写入）",
       "noData": "暂无数据",
       "noDataHint": "换个时间范围或稍后再试"

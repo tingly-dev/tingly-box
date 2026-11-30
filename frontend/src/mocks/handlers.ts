@@ -3671,6 +3671,17 @@ export const handlers = [
 
         const generatePoints = (count: number, intervalMs: number, baseTokens = 800000, workdayBias = false) => {
             const origin = startTimeStr ? new Date(startTimeStr) : new Date(now.getTime() - (count - 1) * intervalMs)
+            // Cold-cache windows: a model/provider switch or cache expiry after
+            // an idle gap drops the cache hit rate for these buckets. Kept
+            // deterministic so the dashboard's low-cache annotation (and its
+            // screenshots) always has an obvious sample to point at.
+            const coldIndices = new Set<number>()
+            if (workdayBias) {
+                const fractions = intervalMs >= 24 * 60 * 60 * 1000
+                    ? (count >= 14 ? [0.2, 0.55, 0.8] : [0.4])
+                    : (count >= 8 ? [0.35, 0.7] : [])
+                fractions.forEach((f) => coldIndices.add(Math.round(count * f)))
+            }
             let cacheNoise = 0
             return Array.from({ length: count }, (_, i) => {
                 const ts = new Date(origin.getTime() + i * intervalMs)
@@ -3694,7 +3705,8 @@ export const handlers = [
                 const easedWarmup = 1 - Math.pow(1 - warmupProgress, 2)
                 cacheNoise = cacheNoise * 0.82 + (Math.random() - 0.5) * 0.022
                 const steadyCacheRatio = Math.min(0.985, Math.max(0.9, 0.945 + cacheNoise))
-                const cacheRatio = 0.15 + (steadyCacheRatio - 0.15) * easedWarmup
+                const warmedRatio = 0.15 + (steadyCacheRatio - 0.15) * easedWarmup
+                const cacheRatio = coldIndices.has(i) ? 0.04 + Math.random() * 0.12 : warmedRatio
                 const cache = Math.round(prompt * cacheRatio)
                 const input = prompt - cache
                 return {
