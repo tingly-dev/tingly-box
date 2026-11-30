@@ -489,7 +489,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     ];
     const nextTurn = t('threadSettings.nextTurn');
     const modelRow = !phone && (modelControl || quotaRing) ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, pt: 0.75, borderTop: 1, borderColor: 'divider' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             {modelControl && (
                 <ControlTooltip title={nextTurn} disableHoverListener={!running} disableFocusListener={!running}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: 1, '& > *': { minWidth: 0 } }}>{modelControl}</Box>

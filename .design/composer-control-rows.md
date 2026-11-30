@@ -15,15 +15,18 @@
 >
 > Screenshots: `scheme-a.png`, `scheme-b.png`, `scheme-c.png` (wide + narrow),
 > `ring-detail.png` (the existing quota ring's states + the click-through
-> detail), `naming.png` (length-based truncation), `impl-desktop.png` (the
-> implementation in the mock app). The HTML is the source of each design
-> image.
+> detail), `naming.png` (length-based truncation), `impl-desktop.png` and
+> `impl-desktop-multiline.png` (the implementation in the mock app; single-line
+> and wrapped). The HTML is the source of each design image.
 
 ## 0. Recommendation in one paragraph
 
-Keep the input at the top of the composer card and split the area under it
-into **two rows**: a **model row** (`profile + model`, right end = the quota
-ring) and a **control row** (`attach · effort · permission · auto-answer … send`).
+Keep the message in its **own bordered box** and put the session rows
+**outside it, below**: a **model row** (`profile + model`, right end = the
+quota ring) and a **control row** (`effort · permission · auto-answer`). The
+input box holds only the message, the `+` attach at its left, and
+the send / mode / stop group at its right; when the text wraps, the `+` and
+the send group drop to the bottom line.
 The control row adapts to the composer's width: all four controls on a wide
 pane; `auto-answer` folds into **更多** first, then `effort`; `permission`
 stays visible; the ring and Send never move. Long model names are cut by a
@@ -168,17 +171,24 @@ the same existing `QuotaRing` in every option.
 ### Option C — identity row with the ring + adaptive control row (recommended)
 
 ```
-wide:      [ textarea ]
-           [ profile · model ·················· ◔ ]   identity row
-           [ attach · effort · permission · auto-answer ···· send ]
-narrow:    [ profile▾ · …v4p1-flash-1017 ········· ◔ ]  identity row
-           [ attach · permission · 更多 ·········· send ]
+┌──────────────────────────────────────────────┐
+│ +  Steer this thread…          ↑  ⌄  ■       │   input box (message only)
+└──────────────────────────────────────────────┘
+   profile · model ························· ◔       model row (outside)
+   effort · permission · auto-answer                 control row (outside)
+
+narrow:  [ profile▾ · …v4p1-flash-1017 ···· ◔ ]
+         [ permission · 更多 ]
 ```
 
-- Model row: identity + ring at the right end (like B).
-- Control row: all four at wide; `auto-answer` folds into **更多** below
-  ~560 px, then `effort` below ~440 px; `permission` stays; Send stays.
-  The ring and Send never move.
+- The input box holds the message, the `+` attach (far left) and the
+  send / mode / stop group (right); the `+` drops to the bottom line when the
+  text wraps. Send/mode/stop stay together: the chevron still switches
+  insert-now vs send-after-this-turn.
+- Model row: identity + ring at the right end (like B), outside the box.
+- Control row: effort/permission/auto-answer; `auto-answer` folds into
+  **更多** below ~560 px, then `effort` below ~440 px; `permission` stays.
+  The ring and the send group never move.
 - **Pro:** wide panels get A's discoverability; narrow panels get B's
   compactness; the ring is with the identity, not with Send; no third row.
 - **Con:** needs container queries and two breakpoints; the **更多** content
@@ -541,3 +551,16 @@ Verification on the branch:
   red 14%-remaining ring); at 900 px the model row's content width is 552 and
   the control row shows permission + auto-answer + More (checked in the
   browser).
+
+Revision after review (same day): **the two rows moved outside the input
+box.** The input `Paper` now contains only the message, the `+` attach at its
+left and the send / mode / stop group at its right; the model row and control
+row are a quiet, borderless toolbar below it (still reusing the width buckets,
+TailText and QuotaRing). The attach is a plus inside the box; it is centred
+with the line while the text is one line and drops to the bottom line once the
+text wraps (measured from the textarea's height, no remount). The send / mode
+(chevron) / stop group is unchanged and stays inside the box; the chevron
+still switches insert-now vs send-after-this-turn. Screenshots:
+`impl-desktop.png` (one line) and `impl-desktop-multiline.png` (wrapped). The
+scheme-a/b/c boards in `.design/composer-redesign/` show the earlier
+inside-the-card options; this revision supersedes the C board's container.
