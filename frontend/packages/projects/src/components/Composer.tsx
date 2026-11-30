@@ -18,8 +18,19 @@ import { elevation } from '@tingly/ui/theme/elevation';
 /** The commands the slash menu offers; the host runs them (Projects intercepts the text). */
 const SLASH_COMMANDS = [
     { name: 'compact', hint: 'composer.compactHint', description: 'composer.compactDescription' },
+    { name: 'btw', hint: '', description: 'composer.btwDescription' },
     { name: 'clear', hint: '', description: 'composer.clearDescription' },
 ];
+
+/** A /btw command: only the whole message counts, and the name is case-insensitive. */
+const BTW_RE = /^\/btw(?:\s+([\s\S]*))?$/i;
+
+/** What a side question answers. */
+export interface BtwAnswer {
+    answer: string;
+    /** Set when the agent could not answer directly (it tried to call a tool, say). */
+    synthetic?: boolean;
+}
 
 /** A file on its way into the message: uploading, ready, or refused. */
 interface Pending {
@@ -121,6 +132,12 @@ export interface ComposerProps {
     keysHint?: boolean;
     /** Typing "/" at the start offers the slash commands the host runs. */
     slashCommands?: boolean;
+    /**
+     * Answers a "/btw question" beside the conversation. The answer shows in
+     * a dismissible card above the box and is never sent as a message; the
+     * request is aborted when the card is closed.
+     */
+    onBtw?: (question: string, signal: AbortSignal) => Promise<BtwAnswer>;
 }
 
 /**
@@ -130,7 +147,7 @@ export interface ComposerProps {
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands,
+    context, contextCollapsible = false, contextLabel, leftSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, onBtw,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -216,6 +233,54 @@ export function Composer({
     const hasContent = text.trim() !== '' || ready.length > 0;
     const canSend = hasContent && !uploading && canSubmit && !blockedByTurn && !sending && !disabled;
 
+    // "/btw <question>": answered beside the conversation. It bypasses the
+    // running turn entirely — asking never waits for or disturbs one.
+    const btwMatch = onBtw ? text.trim().match(BTW_RE) : null;
+    const isBtw = btwMatch !== null;
+    const btwQuestion = btwMatch ? btwMatch[1] ?? '' : '';
+    const canBtw = isBtw && canSubmit && !uploading && !sending && !disabled;
+    const canSubmitNow = canSend || canBtw;
+
+    type BtwState =
+        | { kind: 'idle' }
+        | { kind: 'hint' }
+        | { kind: 'loading'; question: string }
+        | { kind: 'answer'; question: string; answer: string; synthetic?: boolean }
+        | { kind: 'error'; question: string; message: string };
+    const [btw, setBtw] = useState<BtwState>({ kind: 'idle' });
+    const btwAbort = useRef<AbortController | null>(null);
+    useEffect(() => () => btwAbort.current?.abort(), []);
+    const closeBtw = () => {
+        btwAbort.current?.abort();
+        btwAbort.current = null;
+        setBtw({ kind: 'idle' });
+    };
+    const askBtw = (question: string) => {
+        if (!onBtw) return;
+        if (question.trim() === '') {
+            setBtw({ kind: 'hint' });
+            inputRef.current?.focus();
+            return;
+        }
+        btwAbort.current?.abort();
+        const ac = new AbortController();
+        btwAbort.current = ac;
+        setBtw({ kind: 'loading', question });
+        setText('');
+        onBtw(question, ac.signal).then(
+            (answer) => {
+                if (!ac.signal.aborted && btwAbort.current === ac) {
+                    setBtw({ kind: 'answer', question, answer: answer.answer, synthetic: answer.synthetic });
+                }
+            },
+            (e) => {
+                if (!ac.signal.aborted && btwAbort.current === ac) {
+                    setBtw({ kind: 'error', question, message: (e as Error)?.message || t('composer.btwFailed') });
+                }
+            },
+        );
+    };
+
     // The "/" menu: while the first word is a strict prefix of a command's
     // name. A complete name closes it, so Enter sends the command.
     const slash = slashCommands ? SLASH_COMMANDS.filter((c) => /^\/[a-z-]*$/.test(text) && c.name.startsWith(text.slice(1)) && c.name !== text.slice(1)) : [];
@@ -230,6 +295,11 @@ export function Composer({
     };
 
     const submit = async (mode?: SendMode) => {
+        if (isBtw) {
+            // /btw is never a message: it is answered in the card above.
+            if (canBtw) askBtw(btwQuestion);
+            return;
+        }
         if (!canSend || sendingRef.current) return;
         const value = text;
         sendingRef.current = true;
@@ -272,13 +342,13 @@ export function Composer({
 
     // A turn is running and the host offers modes: the button says what Enter does.
     const modesAvailable = sendModes && streaming && sendWhileStreaming && showSend;
-    const sendTitle = !modesAvailable ? t('composer.send') : insertable ? t('composer.insert') : t('composer.sendNextTurn');
+    const sendTitle = isBtw ? t('composer.btwSend') : !modesAvailable ? t('composer.send') : insertable ? t('composer.insert') : t('composer.sendNextTurn');
     const sendButton = showSend && (
         <ControlTooltip title={sendTitle}>
             <span>
                 <IconButton
                     onClick={() => void submit(modesAvailable && !insertable ? 'next_turn' : undefined)}
-                    disabled={!canSend}
+                    disabled={!canSubmitNow}
                     size="small"
                     aria-label={t('composer.sendShort')}
                     sx={{
@@ -429,6 +499,11 @@ export function Composer({
                         return;
                     }
                 }
+                if (e.key === 'Escape' && btw.kind !== 'idle') {
+                    e.preventDefault();
+                    closeBtw();
+                    return;
+                }
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (!mobile || e.ctrlKey || e.metaKey)) {
                     e.preventDefault();
                     void submit(modesAvailable && (e.altKey || !insertable) ? 'next_turn' : undefined);
@@ -462,9 +537,52 @@ export function Composer({
         </Paper>
     );
 
+    const btwCard = btw.kind !== 'idle' && (
+        <Paper
+            role="status"
+            aria-live="polite"
+            elevation={3}
+            sx={{ position: 'absolute', left: 0, right: 0, bottom: '100%', mb: 0.75, px: 1.5, py: 1.25, borderRadius: radius.row, zIndex: 2, border: 1, borderColor: 'divider', bgcolor: 'background.paper' }}
+        >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography component="span" variant="caption" sx={{ fontFamily: fontMono, fontWeight: 600, color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                    {t('composer.btwLabel')}
+                </Typography>
+                {btw.kind !== 'hint' && (
+                    <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ minWidth: 0, flex: 1 }}>
+                        {btw.question}
+                    </Typography>
+                )}
+                <IconButton size="small" onClick={closeBtw} aria-label={t('composer.btwClose')} sx={{ p: 0.25, ml: 'auto' }}>
+                    <Close sx={{ fontSize: 16 }} />
+                </IconButton>
+            </Box>
+            {btw.kind === 'hint' && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{t('composer.btwEmpty')}</Typography>
+            )}
+            {btw.kind === 'loading' && (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                    <CircularProgress size={14} />
+                    <Typography variant="body2" color="text.secondary">{t('composer.btwAsking')}</Typography>
+                    <Button size="small" color="inherit" onClick={closeBtw} sx={{ ml: 'auto', color: 'text.secondary' }}>{t('composer.btwCancel')}</Button>
+                </Box>
+            )}
+            {btw.kind === 'answer' && (
+                <>
+                    <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{btw.answer}</Typography>
+                    {btw.synthetic && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('composer.btwSynthetic')}</Typography>}
+                </>
+            )}
+            {btw.kind === 'error' && (
+                <Typography variant="body2" color="error" role="alert" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{btw.message}</Typography>
+            )}
+        </Paper>
+    );
+
     return (
         <Box sx={{ position: 'relative' }}>
         {slashMenu}
+        {btwCard}
         <Paper
             variant="outlined"
             sx={{

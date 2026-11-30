@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,6 +31,10 @@ var (
 // ControlTimeout bounds how long [PersistentSession.SetModel] and
 // [PersistentSession.SetPermissionMode] wait for the agent's answer.
 const ControlTimeout = 10 * time.Second
+
+// SideQuestionTimeout bounds a side question: its answer is a model call,
+// which a long context can take a while to produce.
+const SideQuestionTimeout = 2 * time.Minute
 
 // PersistentSession is a long-lived, multi-turn counterpart to
 // [ExecutionHandle]: one underlying agent process stays alive across
@@ -324,6 +329,14 @@ func (s *persistentSession) control(ctx context.Context, req ControlRequest) err
 // controlBody is control that also returns the body of the agent's success
 // answer, for the requests that ask a question.
 func (s *persistentSession) controlBody(ctx context.Context, req ControlRequest) (map[string]any, error) {
+	return s.controlBodyTimeout(ctx, req, ControlTimeout)
+}
+
+// controlBodyTimeout is controlBody with an explicit deadline: a query whose
+// answer is a model call (a side question) needs longer than a settings
+// change. When the caller gives up, the agent is told to drop the request
+// too, so a closed side question stops working.
+func (s *persistentSession) controlBodyTimeout(ctx context.Context, req ControlRequest, timeout time.Duration) (map[string]any, error) {
 	if _, ok := s.transport.(ControlResponseDecoder); !ok {
 		return nil, ErrControlUnsupported
 	}
@@ -355,21 +368,59 @@ func (s *persistentSession) controlBody(ctx context.Context, req ControlRequest)
 		forget()
 		return nil, fmt.Errorf("agentboot: send control request: %w", err)
 	}
-	timer := time.NewTimer(ControlTimeout)
+	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
 	case a := <-answer:
 		return a.body, a.err
 	case <-ctx.Done():
 		forget()
+		s.cancelControl(reqID)
 		return nil, ctx.Err()
 	case <-timer.C:
 		forget()
-		return nil, fmt.Errorf("agentboot: no answer to control request within %s", ControlTimeout)
+		s.cancelControl(reqID)
+		return nil, fmt.Errorf("agentboot: no answer to control request within %s", timeout)
 	case <-s.done:
 		forget()
 		return nil, ErrSessionClosed
 	}
+}
+
+// cancelControl withdraws reqID from the agent, when the transport can tell
+// it. Best effort: the caller has already stopped waiting.
+func (s *persistentSession) cancelControl(reqID string) {
+	enc, ok := s.transport.(ControlCancelRequestEncoder)
+	if !ok {
+		return
+	}
+	wire := enc.EncodeControlCancelRequest(reqID)
+	if wire == nil {
+		return
+	}
+	_ = s.encoder.Encode(wire)
+}
+
+// SideQuestion asks the process a one-off question with the conversation's
+// context. No turn is started and nothing goes into the transcript; asking
+// while a turn runs does not disturb it. Implements
+// [SideQuestionProvider].
+func (s *persistentSession) SideQuestion(ctx context.Context, question string) (SideQuestionAnswer, error) {
+	if strings.TrimSpace(question) == "" {
+		return SideQuestionAnswer{}, ErrSideQuestionEmpty
+	}
+	reader, ok := s.transport.(SideQuestionReader)
+	if !ok {
+		return SideQuestionAnswer{}, ErrSideQuestionUnsupported
+	}
+	body, err := s.controlBodyTimeout(ctx, SideQuestionRequest{Question: question}, SideQuestionTimeout)
+	if err != nil {
+		if errors.Is(err, ErrControlUnsupported) {
+			return SideQuestionAnswer{}, ErrSideQuestionUnsupported
+		}
+		return SideQuestionAnswer{}, err
+	}
+	return reader.DecodeSideQuestion(body)
 }
 
 // ContextUsage asks the process for its context size. It is not part of

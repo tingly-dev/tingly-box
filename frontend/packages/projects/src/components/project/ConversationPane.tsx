@@ -8,7 +8,7 @@ import type { Attachment, Thread, ThreadEvent } from '../../client';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer } from '../ThreadComposer';
-import type { SendMode } from '../Composer';
+import type { BtwAnswer, SendMode } from '../Composer';
 import { CodeBlock, Markdown } from '../Markdown';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
 import { MessageDetailControl } from '../MessageDetailControl';
@@ -452,6 +452,8 @@ interface Props {
     disabledReason?: React.ReactNode;
     /** mode is only set when the user chose one: the default inserts into the coordinator's running turn. */
     onSend: (text: string, attachments: Attachment[], mode?: SendMode) => Promise<boolean>;
+    /** Answers a "/btw question" beside the conversation; not sent, never in the transcript. */
+    onBtw?: (question: string, signal: AbortSignal) => Promise<BtwAnswer>;
     /** The conversation's own thread: its draft is kept under this id. */
     threadId: string;
     /** The coordinator's model, switched from the message box; the picker is left out without onModelChange. */
@@ -477,7 +479,7 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, threadId, model, onModelChange, modelControl, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const scrollRef = useRef<HTMLDivElement>(null);
     const stick = useRef(true);
@@ -642,6 +644,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     attach={(files) => uploadAttachments({ projectId }, files)}
                     sendModes
                     insertable={insertable}
+                    onBtw={onBtw}
                     onSend={async (text, attachments, mode) => {
                         stick.current = true;
                         return mode ? onSend(text, attachments, mode) : onSend(text, attachments);

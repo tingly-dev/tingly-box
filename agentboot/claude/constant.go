@@ -102,6 +102,9 @@ const (
 const (
 	ControlMsgTypeRequest  = "control_request"
 	ControlMsgTypeResponse = "control_response"
+	// ControlMsgTypeCancelRequest withdraws one of the host's own in-flight
+	// control requests (a side question the user closed, say).
+	ControlMsgTypeCancelRequest = "control_cancel_request"
 )
 
 // Control request subtypes
@@ -119,6 +122,10 @@ const (
 	// ControlRequestSubtypeApplyFlagSettings layers settings over the running
 	// process (see agentboot.ApplySettingsRequest).
 	ControlRequestSubtypeApplyFlagSettings = "apply_flag_settings"
+	// ControlRequestSubtypeSideQuestion asks a one-off question with the
+	// conversation's context, with no turn and no transcript entry. Verified
+	// against CLI 2.1.259 (see agentboot/engine tests and .research).
+	ControlRequestSubtypeSideQuestion = "side_question"
 )
 
 // Control-response subtypes

@@ -97,6 +97,20 @@ func (e *Engine) ContextUsage(ctx context.Context, id string) (agentboot.Context
 	return res.c.ContextUsage(ctx)
 }
 
+// SideQuestion asks session id's live process a one-off question with the
+// conversation's context, off the record: no turn is started, nothing goes
+// into the transcript, no tool runs and the session's prompt cache is reused.
+// It may be called while a turn runs and does not disturb it. A session with
+// no live process returns [agentboot.ErrNoProcess]; canceling ctx withdraws
+// the question from the agent.
+func (e *Engine) SideQuestion(ctx context.Context, id, question string) (agentboot.SideQuestionAnswer, error) {
+	res, ok := e.residentFor(id)
+	if !ok {
+		return agentboot.SideQuestionAnswer{}, agentboot.ErrNoProcess
+	}
+	return res.c.SideQuestion(ctx, question)
+}
+
 // compactEntry renders a CompactEvent as a transcript entry. Content is a
 // one-line text for hosts that only print it; Payload is the event.
 func compactEntry(ev agentboot.CompactEvent) Entry {

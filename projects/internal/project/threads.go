@@ -847,6 +847,33 @@ func (m *Threads) Send(ctx context.Context, threadID, text string, src Source, a
 	return m.store.GetThread(threadID)
 }
 
+// SideQuestion asks a thread's live agent session a /btw question. Nothing is
+// recorded and no turn is claimed: asking while a turn runs does not disturb
+// it. A thread with no live process yet has no context to ask beside.
+func (m *Threads) SideQuestion(ctx context.Context, threadID, question string) (SideAnswer, error) {
+	question, err := checkBtwQuestion(question)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	if _, err := m.sendable(threadID); err != nil {
+		return SideAnswer{}, err
+	}
+	sid := m.sessionOf(threadID)
+	if sid == "" {
+		return SideAnswer{}, ErrBtwNoSession
+	}
+	ans, err := m.engine.SideQuestion(ctx, sid, question)
+	switch {
+	case errors.Is(err, agentboot.ErrNoProcess):
+		return SideAnswer{}, ErrBtwNoSession
+	case errors.Is(err, agentboot.ErrSideQuestionUnsupported), errors.Is(err, agentboot.ErrControlUnsupported):
+		return SideAnswer{}, ErrBtwUnsupported
+	case err != nil:
+		return SideAnswer{}, err
+	}
+	return SideAnswer{Answer: ans.Response, Synthetic: ans.Synthetic}, nil
+}
+
 // sendable is the thread if a message may be sent to it now.
 func (m *Threads) sendable(threadID string) (*db.Thread, error) {
 	m.mu.Lock()
