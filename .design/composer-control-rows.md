@@ -26,7 +26,7 @@ Keep the message in its **own bordered box** and put the session rows
 quota ring) and a **control row** (`effort · permission · auto-answer`). The
 input box holds only the message, the `+` attach at its left, and
 the send / mode / stop group at its right; when the text wraps, the `+` and
-the send group drop to the bottom line.
+the send group move to their own bottom row inside the box, below all text.
 The control row adapts to the composer's width: all four controls on a wide
 pane; `auto-answer` folds into **更多** first, then `effort`; `permission`
 stays visible; the ring and Send never move. Long model names are cut by a
@@ -176,6 +176,13 @@ the same existing `QuotaRing` in every option.
 └──────────────────────────────────────────────┘
    profile · model ························· ◔       model row (outside)
    effort · permission · auto-answer                 control row (outside)
+
+wrapped:
+┌──────────────────────────────────────────────┐
+│ Steer this thread…                            │
+│ …the next line…                               │
+│ +                                  ↑ ⌄ ■      │   independent bottom row
+└──────────────────────────────────────────────┘
 
 narrow:  [ profile▾ · …v4p1-flash-1017 ···· ◔ ]
          [ permission · 更多 ]
@@ -556,9 +563,11 @@ Revision after review (same day): **the two rows moved outside the input
 box.** The input `Paper` now contains only the message, the `+` attach at its
 left and the send / mode / stop group at its right; the model row and control
 row are a quiet, borderless toolbar below it (still reusing the width buckets,
-TailText and QuotaRing). The attach is a plus inside the box; it is centred
-with the line while the text is one line and drops to the bottom line once the
-text wraps (measured from the textarea's height, no remount). The send / mode
+TailText and QuotaRing). The attach is a plus inside the box; it is centred with the line while the
+text is one line, and once the text wraps it moves to its own bottom action
+row (a grid area change measured from the textarea's height — no remount, so
+the caret survives). The last text line stays text; it is not mixed with the
+`+` / send group. The send / mode
 (chevron) / stop group is unchanged and stays inside the box; the chevron
 still switches insert-now vs send-after-this-turn. Screenshots:
 `impl-desktop.png` (one line) and `impl-desktop-multiline.png` (wrapped). The

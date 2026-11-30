@@ -534,23 +534,23 @@ export function Composer({
                     {stopButton}
                 </Box>
             ) : threadLayout ? (
-                <>
-                    <Box sx={{ display: 'flex', alignItems: multi ? 'flex-end' : 'center', gap: 1, minWidth: 0 }}>
-                        {attachButton}
-                        <Box sx={{ flex: 1, minWidth: 0 }}>{input}</Box>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
-                            {sendButton}
-                            {modeButton}
-                            {stopButton}
-                        </Box>
+                <Box sx={{
+                    display: 'grid',
+                    gridTemplateColumns: multi ? 'minmax(0, 1fr) auto' : 'auto minmax(0, 1fr) auto',
+                    gridTemplateAreas: multi ? '"input input" "attach actions"' : '"attach input actions"',
+                    columnGap: 1,
+                    rowGap: multi ? 0.75 : 0,
+                    alignItems: 'center',
+                    minWidth: 0,
+                }}>
+                    <Box sx={{ gridArea: 'attach', display: 'inline-flex', justifySelf: 'start' }}>{attachButton}</Box>
+                    <Box sx={{ gridArea: 'input', minWidth: 0 }}>{input}</Box>
+                    <Box sx={{ gridArea: 'actions', display: 'flex', alignItems: 'center', gap: 0.5, justifySelf: 'end' }}>
+                        {sendButton}
+                        {modeButton}
+                        {stopButton}
                     </Box>
-                    {(modelSlot || leftSlot) && (
-                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.75, px: 0.5, minWidth: 0 }}>
-                            {modelSlot}
-                            {leftSlot}
-                        </Box>
-                    )}
-                </>
+                </Box>
             ) : (
                 <>
                     {input}
@@ -569,6 +569,12 @@ export function Composer({
                 </>
             )}
         </Paper>
+        {threadLayout && (modelSlot || leftSlot) && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.75, px: 0.5, minWidth: 0 }}>
+                {modelSlot}
+                {leftSlot}
+            </Box>
+        )}
         </Box>
     );
 }
