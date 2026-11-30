@@ -53,10 +53,13 @@ Takeaways:
 - Same class of failure in other gateways: LiteLLM #32992, cc-switch
   #7074 / #7400, opencodex #4870, gptme #3846.
 
-## First-party Search and Fetch (#2484)
+## Built-in Search and Fetch with third-party backends (#2484)
 
-The built-in `mcp_web_search` and `mcp_web_fetch` tools can use DeepSeek's
-`POST /v1/tools/search` and `POST /v1/tools/fetch` APIs. Enable the desired
+The first-party built-in tools `mcp_web_search` and `mcp_web_fetch` can use
+third-party backends — DeepSeek's `POST /v1/tools/search` and
+`POST /v1/tools/fetch` APIs, alongside Serper/Jina. "First-party" describes
+the tool layer (shipped inside tingly-box, no external MCP server); the
+search/fetch services themselves are third-party. Enable the desired
 MCP/Server Tools as before; backend selection does not enable a disabled tool
 or change `native_websearch_strip` semantics.
 
