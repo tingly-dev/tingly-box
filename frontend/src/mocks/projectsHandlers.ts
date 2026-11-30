@@ -502,6 +502,16 @@ export const projectsHandlers = [
         const main = projects.find((p) => p.main_thread_id === params.tid)
         return main ? HttpResponse.json({ ...thread({ id: main.main_thread_id!, title: main.name, status: 'working', task: '' }), agent: 'llm' }) : HttpResponse.json({ error: 'thread not found' }, { status: 404 })
     }),
+    // A side question: one answer, never written to the thread.
+    http.post('/api/v1/threads/:tid/btw', async ({ params, request }) => {
+        const th = findThread(params.tid as string) ?? projects.find((p) => p.main_thread_id === params.tid)
+        if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        const body = (await request.json()) as { question?: string }
+        const question = (body.question ?? '').trim()
+        if (!question) return HttpResponse.json({ error: 'type a question after /btw' }, { status: 400 })
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        return HttpResponse.json({ answer: `Asked beside the conversation, with its context: “${question}” — this answer is not part of the thread.` })
+    }),
     http.post('/api/v1/threads/:tid/events/:eid/start', () => HttpResponse.json(messages[2])),
     // A proposal card's actions: dismiss records the declined proposals, as the server does.
     http.post('/api/v1/threads/:tid/events/:eid/action', async ({ params, request }) => {

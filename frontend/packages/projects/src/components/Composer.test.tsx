@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Composer } from './Composer';
 import { en } from '../i18n/en';
@@ -272,5 +272,83 @@ describe('Composer slash menu', () => {
         const off = setup({ slashCommands: false });
         fireEvent.change(off.input, { target: { value: '/' } });
         expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    });
+
+    describe('/btw', () => {
+        it('asks beside the conversation, never sends, and shows the answer in a card', async () => {
+            const send = vi.fn();
+            const btw = vi.fn().mockResolvedValue({ answer: 'because of Rayleigh scattering' });
+            render(<Composer placeholder="Reply" onSend={send} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/BTW why is the sky blue?' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+
+            expect(send).not.toHaveBeenCalled();
+            expect(btw).toHaveBeenCalledTimes(1);
+            expect(btw.mock.calls[0][0]).toBe('why is the sky blue?');
+            expect(input).toHaveValue('');
+            const card = await screen.findByRole('status');
+            expect(card).toHaveTextContent('because of Rayleigh scattering');
+            expect(card).toHaveTextContent('composer.btwLabel');
+        });
+
+        it('asks while a turn is running, without waiting for it', async () => {
+            const btw = vi.fn().mockResolvedValue({ answer: 'ok' });
+            render(<Composer placeholder="Reply" streaming onStop={vi.fn()} onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw are you there?' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(btw).toHaveBeenCalledExactlyOnceWith('are you there?', expect.any(AbortSignal));
+        });
+
+        it('prompts for a question instead of asking an empty one', async () => {
+            const btw = vi.fn();
+            render(<Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(btw).not.toHaveBeenCalled();
+            expect(input).toHaveValue('/btw');
+            expect(screen.getByRole('status')).toHaveTextContent('composer.btwEmpty');
+        });
+
+        it('closing the card cancels the question', async () => {
+            let signal!: AbortSignal;
+            const btw = vi.fn((_q: string, s: AbortSignal) => {
+                signal = s;
+                return new Promise<{ answer: string }>((resolve) => {
+                    s.addEventListener('abort', () => resolve({ answer: 'too late' }));
+                });
+            });
+            render(<Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw slow' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(screen.getByRole('status')).toHaveTextContent('composer.btwAsking');
+            fireEvent.click(screen.getByRole('button', { name: 'composer.btwClose' }));
+            expect(signal.aborted).toBe(true);
+            await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+        });
+
+        it('shows an error when the question fails', async () => {
+            const btw = vi.fn().mockRejectedValue(new Error('no live session'));
+            render(<Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw anything' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            const card = await screen.findByRole('status');
+            await waitFor(() => expect(card).toHaveTextContent('no live session'));
+        });
+
+        it('only treats a whole message as /btw', async () => {
+            const send = vi.fn().mockResolvedValue(true);
+            const btw = vi.fn();
+            render(<Composer placeholder="Reply" onSend={send} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: 'please /btw this' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(btw).not.toHaveBeenCalled();
+            expect(send).toHaveBeenCalledWith('please /btw this', []);
+        });
     });
 });

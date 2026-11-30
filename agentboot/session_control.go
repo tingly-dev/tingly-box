@@ -1,6 +1,7 @@
 package agentboot
 
 import (
+	"context"
 	"errors"
 	"fmt"
 )
@@ -113,3 +114,51 @@ type ContextUsageReader interface {
 type ContextUsageRequest struct{}
 
 func (ContextUsageRequest) isControlRequest() {}
+
+// SideQuestionAnswer is the answer to a [SideQuestionRequest].
+type SideQuestionAnswer struct {
+	// Response is the answer text.
+	Response string `json:"response"`
+	// Synthetic is set when the agent could not answer directly (it tried to
+	// call a tool, say) and the text is the CLI's placeholder instead.
+	Synthetic bool `json:"synthetic,omitempty"`
+}
+
+// SideQuestionRequest asks the running process a one-off question with the
+// conversation's context, without starting a turn. Nothing is appended to the
+// conversation, no tools run, and the agent's prompt cache is reused: it is
+// the backend's own side-question path (Claude Code's "side_question").
+type SideQuestionRequest struct{ Question string }
+
+func (SideQuestionRequest) isControlRequest() {}
+
+// SideQuestionProvider is implemented by sessions that can ask a side
+// question. Optional: a session whose agent has no such control request
+// returns [ErrSideQuestionUnsupported].
+type SideQuestionProvider interface {
+	SideQuestion(ctx context.Context, question string) (SideQuestionAnswer, error)
+}
+
+// SideQuestionReader is implemented by transports whose agent answers a side
+// question. Optional. It goes with [ControlRequestEncoder] and
+// [ControlResponseBodyDecoder].
+type SideQuestionReader interface {
+	// DecodeSideQuestion reads the agent's answer body.
+	DecodeSideQuestion(body map[string]any) (SideQuestionAnswer, error)
+}
+
+// ControlCancelRequestEncoder is implemented by transports that can withdraw
+// one of the host's own in-flight control requests. Optional: when absent, a
+// canceled query is simply abandoned (the agent may still finish it).
+type ControlCancelRequestEncoder interface {
+	// EncodeControlCancelRequest returns the wire value that tells the agent
+	// the answer to request reqID is no longer wanted.
+	EncodeControlCancelRequest(reqID string) any
+}
+
+var (
+	// ErrSideQuestionUnsupported: the session's backend has no side question.
+	ErrSideQuestionUnsupported = errors.New("agentboot: agent does not support side questions")
+	// ErrSideQuestionEmpty: the question is empty.
+	ErrSideQuestionEmpty = errors.New("agentboot: side question is empty")
+)

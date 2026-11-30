@@ -148,7 +148,7 @@ first two "new" rows are built by this design.**
 | **Context usage now** | `Engine.ContextUsage` | `get_context_usage` | **new, this design** |
 | Rename the backend's session | `SetTitle` | `rename_session` | future |
 | Rewind file changes | `Rewind(toMessage)` | `rewind_files` | future |
-| Side question without touching the turn | `Ask(q)` | `side_question` | future |
+| Side question without touching the turn | `Engine.SideQuestion` | `side_question` control request | **built 2026-11-30, "`/btw`" below** |
 | Reload skills / plugins | `Reload()` | `reload_skills`, `reload_plugins` | future |
 | Clear / fork the conversation | `Reset` | `/clear` (changes the session id) | **deliberately not offered**: irreversible, and it moves the backend's session id behind the engine's pinned `--resume` id |
 | Model list, account, cost | `Models()`, `Cost()` | `list_models`, `get_usage` | future (Projects prices from the gateway, so cost may never be needed) |
@@ -241,7 +241,7 @@ Tests with a fake `sessionControl`: parser table (every example above, leading s
 - Compaction tokens count toward the thread's usage if the backend reports them; the Claude backend does not today, which is documented above.
 - No real-model capture now. Unverified until then: what `post_tokens` counts, the auto-compaction success events.
 
-Not covered: skills and custom commands, `/rewind`, `/btw`, PreCompact/PostCompact hooks, a user-facing auto-compact setting, any second backend.
+Not covered: skills and custom commands, `/rewind`, PreCompact/PostCompact hooks, a user-facing auto-compact setting, any second backend. (`/btw` was listed here; it is built below, 2026-11-30.)
 
 ## Workspace `/clear` (2026-11-12)
 
@@ -286,3 +286,66 @@ Differences from the proposal above, and what was left out:
 - What `post_tokens` counts (summary only, or summary plus preserved messages). The card and the status card use it only as a fallback when the live process cannot be asked for `get_context_usage`.
 - The success path of an automatic compaction (the failure path was seen).
 - Whether the compaction call's own tokens are visible anywhere: the Claude backend reports `Reported.Usage=false`, so they are not in the thread's totals.
+
+## `/btw` — side question (2026-11-30)
+
+`/btw <question>` asks beside the conversation: one model call that **shares
+the session's context and prompt cache**, but is never appended to the
+transcript, never queued and never interrupts a turn. It works while a turn
+runs. Answers show in a dismissible card above the composer ("btw · not added
+to the conversation") and are gone on reload.
+
+**Backend path: the CLI's own side-question control request, not a prompt.**
+Probing the installed CLI 2.1.259 (`claude.exe`, `-p --input-format
+stream-json`) showed:
+
+- The TUI `/btw` command is `local-jsx` and is refused in print/SDK mode
+  (`/btw isn't available in this environment.`), so it cannot be typed as a
+  user message.
+- The host can instead send `{"type":"control_request","request_id":"…",
+  "request":{"subtype":"side_question","question":"…"}}`. The CLI runs its
+  internal `runSideQuestion` with `getLastCacheSafeParams()`: the same system
+  prompt and message prefix as the last turn, `skipCacheWrite`, and
+  `skipTranscript`. It answers with a single `control_response`
+  (`{"response":{"response":"…","synthetic":false}}`) plus
+  `system/control_request_progress` events — no `assistant` or `result` turn.
+- Measured with a scripted upstream: the side-question request carried the
+  main conversation's messages and the same `cache_control` prefix as the
+  previous turn; the CLI's session transcript file gained nothing; a side
+  question sent while a slow main turn was running was answered in ~0.5 s and
+  the main turn continued; `{"type":"control_cancel_request","request_id":…}`
+  cancels an in-flight side question ("Side question cancelled").
+
+**Seam.** `agentboot.SideQuestionRequest` / `SideQuestionAnswer`,
+`SideQuestionProvider` (session) and `SideQuestionReader` (transport, beside
+`ControlResponseBodyDecoder`); `ControlCancelRequestEncoder` withdraws a
+question when the caller's context ends. The control answer has no usage, so
+the thread's token totals are unchanged; the request still goes through the
+thread's gateway, so gateway usage sees it.
+
+`Engine.SideQuestion` never claims a turn. It normally uses the resident
+process. When the process is gone (idle-evicted, or a host restart), and the
+session has run, it **reopens the session** — `Open` with `Resume` and
+`NoInitialTurn` (an Idle process, no user turn; verified: no `init` until a
+question is asked) — asks there, and leaves it resident for the next message.
+`begin` waits briefly for such an open so a message and a side question never
+start two processes on one session; the pool's `ErrKeyAlreadyOpen` is a final
+guard. Only a thread that has never run gets `ErrNoProcess` ("send a message
+first"). `system/control_request_progress` is dropped before turn accounting
+(`ControlProgressDetector`), so a side question never counts as turn output.
+
+**Projects.** `parseCommand` learns `btw` (whole message, case-insensitive)
+and `runCommand` refuses it as a message (`ErrBtwNotMessage`) so it can never
+reach the agent as text. `Service.SideQuestion` → `Threads.SideQuestion` /
+`Coordinator.SideQuestion` → `Engine.SideQuestion`. `POST /threads/{id}/btw`
+(`{question}` → `{answer, synthetic}`) is new; the HTTP request context is the
+cancel signal. No `thread_events` row is written and the queue is untouched.
+
+**Frontend.** The composer intercepts a whole `/btw …` message (also while a
+turn runs, bypassing the turn gate), shows loading / answer / error in a
+`role=status` card, aborts on close or Escape, and lists `btw` in the `/`
+menu. en/zh/ru strings. IM does not implement `/btw`; it is refused there.
+
+**Unverified.** Usage of a side question is not separately reported (no field
+in the control answer); only gateway usage can see it. The probe ran against a
+scripted upstream, not a real model.
