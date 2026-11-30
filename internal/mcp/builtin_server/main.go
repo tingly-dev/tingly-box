@@ -19,8 +19,9 @@ import (
 
 // Endpoints are variables so tests can point them at a local httptest server.
 var (
-	serperAPIEndpoint  = "https://google.serper.dev/search"
-	jinaReaderEndpoint = "https://r.jina.ai/"
+	serperAPIEndpoint   = "https://google.serper.dev/search"
+	keenableAPIEndpoint = "https://api.keenable.ai/v1/search"
+	jinaReaderEndpoint  = "https://r.jina.ai/"
 )
 
 // The Serper backend can transiently fail or rate-limit under parallel bursts,
@@ -230,10 +231,16 @@ func webSearchImpl(ctx context.Context, args map[string]interface{}) (string, er
 		return "", fmt.Errorf("query is required")
 	}
 
-	// Get SERPER_API_KEY from environment
+	// Serper stays the default backend. Keenable is used only when
+	// SERPER_API_KEY is unset and KEENABLE_API_KEY is set.
 	apiKey := os.Getenv("SERPER_API_KEY")
+	searchOnce := serperSearchOnce
 	if apiKey == "" {
-		return "", fmt.Errorf("SERPER_API_KEY environment variable is not set")
+		apiKey = os.Getenv("KEENABLE_API_KEY")
+		searchOnce = keenableSearchOnce
+	}
+	if apiKey == "" {
+		return "", fmt.Errorf("SERPER_API_KEY environment variable is not set (or set KEENABLE_API_KEY to search with Keenable)")
 	}
 
 	// Build search query with optional domain filters as a single q value
@@ -282,7 +289,7 @@ func webSearchImpl(ctx context.Context, args map[string]interface{}) (string, er
 		}
 
 		var retryable bool
-		result, retryable, lastErr = serperSearchOnce(ctx, client, apiKey, payloadBytes)
+		result, retryable, lastErr = searchOnce(ctx, client, apiKey, payloadBytes)
 		if lastErr != nil {
 			if !retryable {
 				return "", lastErr
@@ -376,6 +383,81 @@ func serperSearchOnce(ctx context.Context, client *http.Client, apiKey string, p
 	}
 	if len(result.SearchParameters) == 0 {
 		return result, true, fmt.Errorf("search backend returned malformed response: %s", truncateForError(body))
+	}
+
+	return result, true, nil
+}
+
+// keenableSearchOnce performs a single Keenable Search API call
+// (https://docs.keenable.ai/api-reference/search). It takes the same
+// Serper-shaped payload ({"q", "num"}) and maps the response onto
+// serperSearchResult so the retry and formatting code stays shared.
+// Keenable reads site:, OR, - and parentheses in the query, so the domain
+// filters built above carry over unchanged.
+func keenableSearchOnce(ctx context.Context, client *http.Client, apiKey string, payload []byte) (serperSearchResult, bool, error) {
+	var result serperSearchResult
+
+	var serperPayload struct {
+		Q   string `json:"q"`
+		Num int    `json:"num"`
+	}
+	if err := json.Unmarshal(payload, &serperPayload); err != nil {
+		return result, false, fmt.Errorf("failed to build request: %w", err)
+	}
+	keenablePayload, err := json.Marshal(map[string]interface{}{
+		"query":       serperPayload.Q,
+		"max_results": serperPayload.Num,
+	})
+	if err != nil {
+		return result, false, fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "POST", keenableAPIEndpoint, bytes.NewReader(keenablePayload))
+	if err != nil {
+		return result, false, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("X-API-Key", apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return result, true, fmt.Errorf("failed to execute search: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096000))
+	if err != nil {
+		return result, true, fmt.Errorf("failed to read response: %w", err)
+	}
+
+	if resp.StatusCode != http.StatusOK {
+		retryable := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
+		return result, retryable, fmt.Errorf("search failed with status %d: %s", resp.StatusCode, truncateForError(body))
+	}
+
+	var parsed struct {
+		Results *[]struct {
+			Title   string `json:"title"`
+			URL     string `json:"url"`
+			Snippet string `json:"snippet"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return result, true, fmt.Errorf("failed to parse response: %w", err)
+	}
+	if parsed.Results == nil {
+		return result, true, fmt.Errorf("search backend returned malformed response: %s", truncateForError(body))
+	}
+
+	for _, r := range *parsed.Results {
+		if strings.TrimSpace(r.URL) == "" {
+			continue
+		}
+		result.Organic = append(result.Organic, struct {
+			Title   string `json:"title"`
+			Link    string `json:"link"`
+			Snippet string `json:"snippet"`
+		}{Title: r.Title, Link: r.URL, Snippet: r.Snippet})
 	}
 
 	return result, true, nil
