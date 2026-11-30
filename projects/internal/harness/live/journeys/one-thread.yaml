@@ -1,7 +1,7 @@
 name: one-thread
 description: >
-  The coordinator starts one thread; the thread writes a file, asks to commit
-  (an approval card the user allows), commits and reports; the coordinator
+  The coordinator starts one thread; the thread writes a file, commits (in
+  auto mode the classifier, not the user, allows it) and reports; the coordinator
   passes the report on. The in-process counterpart is
   TestJourneyNewWorkBecomesAThreadAndIsReported.
 project:
@@ -14,6 +14,14 @@ model:
   kind: script
   protocols: [anthropic]
   script:
+    background:
+      # Threads run in auto mode (Projects' default), so Claude Code asks its
+      # safety classifier about each Bash call before running it; this one
+      # finds the call routine. min: 1 fails the journey if it is never asked.
+      - id: classifier
+        when: {class: [auxiliary], system_contains: "You are a security monitor"}
+        reply: {content: "<severity>5</severity>"}
+        min: 1
     tracks:
       coordinator:
         bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
@@ -62,7 +70,6 @@ model:
             reply: {content: "Added CHANGELOG.md and committed it; git log -1 shows the commit."}
 steps:
   - say: Add a CHANGELOG please.
-  - approve: {thread: Add CHANGELOG}
   - wait: {thread: Add CHANGELOG, status: ready}
   - served: coordinator.report
 expect:

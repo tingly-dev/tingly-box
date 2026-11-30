@@ -38,10 +38,14 @@ type Journey struct {
 
 // ProjectSpec is the project the journey starts with, on a fresh repository.
 type ProjectSpec struct {
-	Name         string            `yaml:"name"`
-	Goal         string            `yaml:"goal"`
-	Instructions string            `yaml:"instructions"`
-	Files        map[string]string `yaml:"files"`
+	Name         string `yaml:"name"`
+	Goal         string `yaml:"goal"`
+	Instructions string `yaml:"instructions"`
+	// ThreadPermissionMode is the project's thread permission mode setting;
+	// empty keeps what Projects gives a new project (auto, where Claude Code
+	// asks its classifier instead of the user, so no approval card shows).
+	ThreadPermissionMode string            `yaml:"thread_permission_mode"`
+	Files                map[string]string `yaml:"files"`
 }
 
 // Action is one thing the user (or the driver) does; exactly one is set.
