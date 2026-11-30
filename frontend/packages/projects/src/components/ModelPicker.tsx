@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { Model } from '../client';
 import { Check, ExpandMore } from './icons';
 import { useModels, type ModelSource } from '../hooks/useModels';
+import { TailText } from './TailText';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -55,11 +56,13 @@ export function ModelPicker({ value, onChange, disabled, label, defaultLabel, de
                 color="inherit"
                 disabled={disabled}
                 onClick={(e) => setAnchor(e.currentTarget)}
+                title={shown || inheritedDisplay || t('model.auto')}
                 endIcon={<ExpandMore fontSize="small" />}
-                sx={{ color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm, maxWidth: 260, px: 0.75, minWidth: 0, borderRadius: radius.row }}
+                sx={{ color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm, maxWidth: 320, px: 0.75, minWidth: 0, borderRadius: radius.row }}
             >
-                <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={shown}>
-                    {label ? `${label} · ` : ''}{shown || inheritedDisplay || t('model.auto')}
+                <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1, textAlign: 'left' }}>
+                    {label && <Box component="span" sx={{ flexShrink: 0 }}>{`${label} · `}</Box>}
+                    <TailText value={shown || inheritedDisplay || t('model.auto')} mono />
                 </Box>
             </Button>
             <Menu

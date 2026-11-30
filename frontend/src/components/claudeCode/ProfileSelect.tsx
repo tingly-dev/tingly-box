@@ -3,7 +3,7 @@ import {useProfileContext} from '@/contexts/ProfileContext';
 import {MenuItem, Select, Stack, Typography} from '@mui/material';
 import {useTranslation} from 'react-i18next';
 import { fontMono } from '@tingly/ui/theme/fonts';
-import {composerPickerLabelSx, composerPickerMenuProps, composerPickerSx} from '@tingly/projects';
+import {composerPickerMenuProps, composerPickerSx, TailText} from '@tingly/projects';
 
 interface ProfileSelectProps {
     value: string;
@@ -41,12 +41,12 @@ const ProfileSelect = ({value, onChange, disabled, allowInherit, inherited, onIn
             value={inherited ? "__project_inherit__" : value}
             onChange={(e) => e.target.value === "__project_inherit__" ? onInherit?.() : onChange(e.target.value)}
             renderValue={(v) => (
-                <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
+                <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', minWidth: 0, flex: 1}}>
                     <Route/>
-                    <Typography noWrap sx={composerPickerLabelSx}>{v === "__project_inherit__" ? `${t("claudeSession.projectProfile", {defaultValue: "Project profile"})} · ${value ? label(value) : defaultDisplay}` : v ? label(v) : defaultDisplay}</Typography>
+                    <TailText value={v === "__project_inherit__" ? `${t("claudeSession.projectProfile", {defaultValue: "Project profile"})} · ${value ? label(value) : defaultDisplay}` : v ? label(v) : defaultDisplay}/>
                 </Stack>
             )}
-            sx={composerPickerSx}
+            sx={{ ...composerPickerSx, maxWidth: 160 }}
             MenuProps={composerPickerMenuProps}
         >
             {allowInherit && <MenuItem value="__project_inherit__">{t("claudeSession.projectProfile", {defaultValue: "Project profile"})}</MenuItem>}

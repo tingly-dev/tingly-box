@@ -5,7 +5,7 @@ import {Box, MenuItem, Select, Stack, Typography} from '@mui/material';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
-import {composerPickerLabelSx, composerPickerMenuProps, composerPickerSx} from '@tingly/projects';
+import {composerPickerMenuProps, composerPickerSx, TailText} from '@tingly/projects';
 
 interface ModelSelectProps {
     // The profile whose tiers are offered ('' is the main routing).
@@ -66,11 +66,9 @@ const ModelSelect = ({profile, value, onChange, disabled}: ModelSelectProps) => 
             onChange={(e) => onChange(e.target.value)}
             inputProps={{'aria-label': t('claudeSession.model', {defaultValue: 'Model'})}}
             renderValue={() => (
-                <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
+                <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', minWidth: 0, flex: 1}}>
                     <AutoAwesome/>
-                    <Typography noWrap sx={composerPickerLabelSx}>
-                        {!tiers.some((tier) => tier.alias === value) ? value : data.unified ? concrete(selected) : `${tierLabel(selected.alias)} · ${concrete(selected)}`}
-                    </Typography>
+                    <TailText mono value={!tiers.some((tier) => tier.alias === value) ? value : data.unified ? concrete(selected) : `${tierLabel(selected.alias)} · ${concrete(selected)}`}/>
                 </Stack>
             )}
             sx={composerPickerSx}

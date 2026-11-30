@@ -13,7 +13,7 @@ const render = (ui: React.ReactElement) => renderWithHost(ui, {
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en' }, t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key }) }));
 const respond = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('./threadOps', () => ({ threadOps: () => ({ respond }) }));
-vi.mock('../ThreadComposer', () => ({ ThreadComposer: ({ leftSlot }: { leftSlot?: React.ReactNode }) => <div>Composer{leftSlot}</div> }));
+vi.mock('../ThreadComposer', () => ({ ThreadComposer: ({ modelSlot, leftSlot }: { modelSlot?: React.ReactNode; leftSlot?: React.ReactNode }) => <div>Composer{modelSlot}{leftSlot}</div> }));
 vi.mock('./DiffDialog', () => ({ DiffDialog: () => null }));
 vi.mock('./ComposerStrip', () => ({ ComposerStrip: () => null }));
 vi.mock('../Markdown', () => ({ Markdown: ({ text }: { text: string }) => <div>{text}</div>, CodeBlock: () => null }));

@@ -1,9 +1,11 @@
 # Composer control rows — redesign for desktop
 
-> Status: **design only** (2026-11-30, revised). No product code was changed
-> and no PR was opened. Prototype pages live in `.design/composer-redesign/`;
-> rendered screenshots are in the project library
-> (`outputs/redesign-composer-control-rows/`), light zh only.
+> Status: **design + implementation on this branch** (2026-11-30); not merged,
+> no PR. Prototype pages live in `.design/composer-redesign/`; rendered
+> screenshots are in the project library
+> (`outputs/redesign-composer-control-rows/`), light zh only. The live-app
+> screenshot is `impl-desktop.png`; §8 lists the implementation and its
+> deliberate deviations.
 >
 > Scope: the **desktop** composer of a Projects thread / folder session. The
 > phone composer is deliberately unchanged (see `.design/mobile-session.md`
@@ -13,8 +15,9 @@
 >
 > Screenshots: `scheme-a.png`, `scheme-b.png`, `scheme-c.png` (wide + narrow),
 > `ring-detail.png` (the existing quota ring's states + the click-through
-> detail), `naming.png` (length-based truncation). The HTML is the source of
-> each image.
+> detail), `naming.png` (length-based truncation), `impl-desktop.png` (the
+> implementation in the mock app). The HTML is the source of each design
+> image.
 
 ## 0. Recommendation in one paragraph
 
@@ -468,4 +471,73 @@ new visual is the popover around the existing status-line content.
   They are **prototypes, not the running app**: the breakpoints and character
   budgets are proposals to be measured in the real composer (the existing
   `CopyValue` probe is the intended mechanism).
-- No product code, tests or generated files were touched in this round.
+- The prototype round touched no product code, tests or generated files; the
+  implementation is listed in §8.
+
+## 8. Implementation notes (this branch)
+
+What was built, and where:
+
+- **Two rows**: `Composer` gained a `modelSlot` rendered between the text and
+  the action row; the control row stays the existing `leftSlot`. `ThreadPanel`
+  builds the model row (model controls + quota ring) and the adaptive control
+  row.
+- **Adaptive control row**: `useElementWidth` (callback ref + `ResizeObserver`,
+  measured before paint) watches the composer box; the content width is the
+  box minus the Paper's 28 px padding. Buckets: ≥560 all four controls,
+  440–559 `effort` moves into **More**, <440 `effort` and `auto-answer` move
+  into **More**; permission stays; the ring and Send never move. A width of 0
+  (jsdom, first paint) keeps every control; the real width replaces it before
+  paint.
+- **More** is a `Popover` holding the actual pickers (not a `Menu`), so each
+  picker keeps its own menu instead of nesting menus under a menu.
+- **Length truncation**: `TailText` + `keepTailChars` in
+  `frontend/packages/projects/src/components/TailText.tsx` (exported from
+  `@tingly/projects`). It measures the whole value with a hidden probe in the
+  same font and binary-searches the largest prefix-free budget that fits
+  (floor 14); the tail is kept and the full value is the tooltip. Used in the
+  model trigger (`ModelPicker`, `ModelSelect`) and the profile trigger
+  (`ProfileSelect`; capped at 160 px). Nothing parses provider ids.
+- **Quota ring**: `frontend/src/pages/projects/session/SessionQuotaRing.tsx`
+  reuses `QuotaRing` (20 px, one arc of the tightest window's remaining share,
+  the existing traffic light and faint track). Hover lists the windows; click
+  opens a popover with the old `RouteStatusLine` content; the footer refreshes
+  the route and spins the ring's quarter arc. `SessionSlots.statusLine` became
+  `quotaRing`, and `WorkdirPage` passes it into the model row instead of
+  `belowComposer`. Folder sessions only; project threads keep the rail card.
+  No countable quota → no ring. Thread state stays in the header.
+- **i18n**: `composer.more`, `composer.moreTitle` (projects);
+  `claudeSession.statusTitle/statusRemaining/statusClick/statusRefresh`
+  (host), en/zh/ru.
+
+Deliberate deviations from the design text:
+
+1. **Profile does not collapse to an icon-only trigger below 440 px.** The
+   host profile picker has no icon-only mode; instead it keeps its label,
+   capped at 160 px and length-truncated, while the model takes the remaining
+   width. The model row still never wraps. The icon-only state remains an
+   option if the host picker gains one.
+2. **The ring has no `%` label** beside it (matching `ServiceNodeQuota`); the
+   numbers are in the tooltip/popover.
+3. **The ring popover reuses `RouteStatusLine`**, whose quota text uses the
+   old used≥80/90 colours, while the ring itself uses the existing ring's
+   remaining≤50/20 thresholds. The exact figures are in both.
+4. **No ring for project threads yet** (the status line's scope); the design
+   marks this optional (+0.5 d).
+5. **`More` is a popover, not a menu** (see above).
+
+Verification on the branch:
+
+- `tsc --noEmit` passes in `frontend` and in `frontend/packages/projects`
+  (with the generated `schema.d.ts` present).
+- `oxlint src packages`, `check-style-literals`, `check-api-arrays` pass.
+- `frontend/packages/projects` vitest: 100 files / 1013 tests pass.
+- `frontend` session tests: 2 files / 7 tests pass, including the new
+  `SessionQuotaRing` test (ring label + popover; no quota → no ring). The
+  full root suite's 18 failing files are the known symlinked-`node_modules`
+  asset denial (`@lobehub` `.svg?url`), not code assertions; 1831 tests ran
+  and passed.
+- `impl-desktop.png` is the mock app at 1500×1000 (wide bucket, all controls,
+  red 14%-remaining ring); at 900 px the model row's content width is 552 and
+  the control row shows permission + auto-answer + More (checked in the
+  browser).

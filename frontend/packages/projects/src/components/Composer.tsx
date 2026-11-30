@@ -98,6 +98,8 @@ export interface ComposerProps {
     contextLabel?: string;
     /** Controls shown at the bottom-left (project / memory chips). */
     leftSlot?: ReactNode;
+    /** A whole row between the text and the action row: the model identity and its status ring. */
+    modelSlot?: ReactNode;
     /** One row: attach, leftSlot, the input and send/stop (the phone's composer). */
     inlineRow?: boolean;
     /** Tighter spacing and bottom-aligned actions for a row with several pickers. */
@@ -130,7 +132,7 @@ export interface ComposerProps {
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -338,7 +340,7 @@ export function Composer({
     // Nothing under the text: the buttons sit beside it and the box is one
     // line until the text grows. inlineRow keeps a caller's leftSlot (the
     // phone's settings icon) on that line.
-    const inline = inlineRow || (!leftSlot && !onModelChange && !onEffortChange && !hint);
+    const inline = inlineRow || (!leftSlot && !modelSlot && !onModelChange && !onEffortChange && !hint);
 
     const attachButton = attach && (
         <ControlTooltip title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}>
@@ -513,8 +515,9 @@ export function Composer({
             ) : (
                 <>
                     {input}
+                    {modelSlot}
                     <Box sx={{ display: 'flex', alignItems: compactToolbar ? 'flex-end' : 'center', gap: compactToolbar ? 0.5 : 1, mt: 0.75 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: compactToolbar ? 0.25 : 1, flex: 1, minWidth: 0, flexWrap: 'wrap' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: compactToolbar ? 0.25 : 1, flex: 1, minWidth: 0, flexWrap: modelSlot ? 'nowrap' : 'wrap' }}>
                             {attachButton}
                             {leftSlot}
                             {hint && <Typography variant="caption" color="text.secondary">{t('composer.keys')}</Typography>}
