@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>名称缩略 · 三种做法</title>
+<link rel="stylesheet" href="proto.css">
+<style>
+    .names { width: 860px; }
+    .names .name-line .tag2 { width: 128px; }
+    .names .name-line .demo { width: 340px; flex: none; }
+    .names .name-line .why { width: 300px; }
+    .raw { font-family: var(--mono); font-size: 12px; color: var(--ink-2); background: #fff; border: 1px solid var(--divider); border-radius: 10px; padding: 10px 14px; }
+    .raw b { font-family: var(--font); font-size: 12px; color: var(--muted); font-weight: 400; }
+    .foot { font-size: 12px; color: var(--muted); line-height: 1.6; width: 860px; }
+    .foot b { color: var(--ink-2); }
+    .good { color: var(--success); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="sheet">
+    <div class="caption">
+        <span class="tag">名称缩略</span>
+        <b>同一行放长名字：三种做法</b>
+        <span class="desc">模型 id 44 字符，示例宽度 340px（窄侧栏 / 浮窗里的模型行）</span>
+    </div>
+
+    <div class="raw"><b>完整值：</b> accounts/fireworks/models/deepseek-v4p1-flash-1017</div>
+
+    <div class="names">
+        <div class="name-line">
+            <div class="tag2">尾部保留（前段省略）<small>推荐 · keepTail</small></div>
+            <div class="demo">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/></svg>
+                <span class="mono" style="font-family:var(--mono);font-size:11.5px">…deepseek-v4p1-flash-1017</span>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <div class="why"><span class="good">✓</span> 版本 / 规模 / 变体都在尾部，最能区分；仓库已有按宽度测量的 <b>keepTail</b>。丢失的 provider 路径由配置选择器/图标承担。</div>
+        </div>
+
+        <div class="name-line">
+            <div class="tag2">中间省略<small>两端保留</small></div>
+            <div class="demo">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/></svg>
+                <span class="mono" style="font-family:var(--mono);font-size:11.5px">accounts/firew…v4p1-flash-1017</span>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <div class="why">两端都在，但要用测量切两刀；两个省略号让扫读变慢，而中间往往正是 <b>deepseek-v4p1</b> 这类关键区分词，并未真正省下信息。</div>
+        </div>
+
+        <div class="name-line">
+            <div class="tag2">层级折叠<small>provider 图标 + 短名</small></div>
+            <div class="demo">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+                <span class="mono" style="font-family:var(--mono);font-size:11.5px">deepseek-v4p1-flash-1017</span>
+                <span style="font-size:11px;color:var(--muted);margin-left:auto">Fireworks</span>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <div class="why"><span class="good">✓</span> 去掉 <b>accounts/…/models/</b> 噪声，最易读；作为第一层（仅当 id 匹配 <b>accounts/&lt;provider&gt;/models/&lt;name&gt;</b>），不匹配时回退到尾部保留。</div>
+        </div>
+    </div>
+
+    <div class="foot">
+        <b>推荐：先折叠、再前段缩略。</b> 模型 id 匹配已知层级时只显示短名 + provider；仍超宽时保留尾部（不少于 14 个字符）。<br>
+        <b>配置名是人类命名：</b> 默认保留头部（`Fireworks 生产账号…`）而不是尾部，因为尾部常相同（「…账号」）；两者都悬停显示全名。<br>
+        <b>同一行两个长名字：</b> 模型优先——配置先退成「图标 + 短名」，再退成纯图标；模型始终保留 ≥14 字符的尾部。模型行永不换行。
+    </div>
+</div>
+</body>
+</html>

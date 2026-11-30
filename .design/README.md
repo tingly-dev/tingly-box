@@ -180,6 +180,7 @@
 | [ux-review.md](./ux-review.md) | UX 梳理 — 前端"杂乱"的审计、讨论与决定 | 讨论中；Star 入口、Dashboard 头部、Agent 页 v4 已确定并有 PR |
 | [workspace-layout.md](./workspace-layout.md) | Workspace 布局 — 保留全部摆放、统一内容与交互的一致性契约（方案 C）；备选 A / B；首页部分已批准；与 [projects-placement.md](./projects-placement.md) 相关 | 提案，等待决定；未实施 |
 | [mobile-ui.md](./mobile-ui.md) | Mobile UI — a phone-native shell for Agent and the Projects workspace (TEP-2558); clickable prototype in `mobile-prototype/` | 提案；未实施 |
+| [composer-control-rows.md](./composer-control-rows.md) | 桌面 composer 控制区重设计：模型行 + 自适应控制行、长名称缩略、状态环替代 composer 下的 statusline；方案 A/B/C 与原型截图 | 提案；未实施（2026-11-30） |
 | [ui-flow-analysis.md](./ui-flow-analysis.md) | UI 动线分析 — 发现、人工打标反馈与实现结论 | 第 1 轮已落地；其余项见正文 |
 | [refactor-frontend-2026-09.md](./refactor-frontend-2026-09.md) | Frontend Refactor 2026-09 — Plan & Survey Reports (merged) | 已完成的历史审计与交付记录 |
 | [icon-hierarchy.md](./icon-hierarchy.md) | Icon Hierarchy | 设计说明；局部实施状态见正文 |
