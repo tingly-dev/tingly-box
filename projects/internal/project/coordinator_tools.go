@@ -173,13 +173,17 @@ func (c *Coordinator) messageThread(ctx context.Context, p *db.Project, in struc
 	if err != nil {
 		return "", err
 	}
+	res := "sent; the thread is working on it"
 	switch {
 	case joined:
-		return "sent into the thread's running turn; it reads it at its next step", nil
+		res = "sent into the thread's running turn; it reads it at its next step"
 	case busy:
-		return "queued; the thread will read it after its current turn", nil
+		res = "queued; the thread will read it after its current turn"
 	}
-	return "sent; the thread is working on it", nil
+	if n, last, err := c.store.UserMessages(t.ID); err == nil && n > 0 && len(in.Cite) == 0 {
+		res += fmt.Sprintf(". The user has written to this thread directly (%d %s, the last at %s); the thread keeps to their words over yours. If you were correcting work they directed, ask the user instead.", n, plural(n, "message"), stamp(last))
+	}
+	return res, nil
 }
 
 // stopSettleMax bounds how long stop_thread waits for the stopped turn to end,

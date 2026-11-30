@@ -141,6 +141,14 @@ func (w *World) Say(text string) {
 	require.NoError(w.T, err)
 }
 
+// SayInThread is the user writing directly in the titled thread's own
+// conversation, not through the coordinator.
+func (w *World) SayInThread(title, text string) {
+	w.T.Helper()
+	_, err := w.Service.Send(context.Background(), w.Thread(title).ID, text, nil, project.Source{})
+	require.NoError(w.T, err)
+}
+
 // Convo is the project conversation: the main thread's events.
 func (w *World) Convo() []db.ThreadEvent {
 	w.T.Helper()

@@ -1,6 +1,6 @@
 # 用户在线程里直接说话：权限在执行点，协调者只需知道"谁在指挥"
 
-> 状态：**只改了提示词（已实现，2026-11-22 与用户商定）**；`directed_by` 字段**未做**，看提示词效果再定。官方做法的调研见 [../.research/claude-projects.md](../.research/claude-projects.md) §4.10：官方同样不把线程里的对话同步给协调者，审批只在线程里。 相关：[coordinator-session.md](./coordinator-session.md)（输入与信封）、[thread-coordinator-channel.md](./thread-coordinator-channel.md)、[github-tools.md](./github-tools.md)（`merge` 每次都问）、[projects-harness.md](./projects-harness.md)。
+> 状态：**已实现**：提示词（2026-11-22）+ 报告上由系统给出的 `user_messages` 计数（2026-11-30，只靠提示词不够，见下）。官方做法的调研见 [../.research/claude-projects.md](../.research/claude-projects.md) §4.10：官方同样不把线程里的对话同步给协调者，审批只在线程里。 相关：[coordinator-session.md](./coordinator-session.md)（输入与信封）、[thread-coordinator-channel.md](./thread-coordinator-channel.md)、[github-tools.md](./github-tools.md)（`merge` 每次都问）、[projects-harness.md](./projects-harness.md)。
 
 ## 问题
 
@@ -80,6 +80,21 @@
 - 用户消息带 harness 标记（何时、何处），我们的用户消息不加前缀、只给协调者转达加前缀；目前够用。
 - 批准范围的细则（裸 "yes" 只批准它回应的动作）：官方用在 auto 模式的安全分类器里；我们的批准走卡片，不需要。
 
-## 未做（如提示词不够再考虑）
+## 只改提示词不够（2026-11-30）
 
-`directed_by` 字段（上文"设计 1"）及其单测、golden、harness 场景。
+用户反馈大量出现：用户在线程里沟通、改了方向，线程完成后，协调者拿结果对照**最初交给线程的任务**，认定线程擅自偏离目标，驳回并要求整改，打断自动化流程。
+
+原因：协调者提示词里"报告说用户在线程里要求的，当作用户的计划"依赖线程在报告里自述，而同一份提示词又说报告（`trust="relay"`）不能作为依据；协调者没有任何系统事实表明用户在线程里说过话，于是偏向"线程越界"。
+
+改动（仍然很小，不转发内容）：
+
+- **报告信封带一个系统计数**：线程的 `finished`/`needs_input`/`failed` 报告，在 `queueReport` 时从线程记录里数用户自己写的消息（Web 或 IM 的 `EvUser`，不含协调者转达、系统消息、subagent），写进 payload，渲染成 `user_messages="3" user_last_at="…"`。没有就不出现。新方法 `Store.UserMessages`，无新列、无新表、无队列改动；大小恒定。
+- **协调者提示词**：带 `user_messages` 的报告是用户亲自指挥过的线程：按用户在线程里的要求（以报告所述为准）评判，而不是按最初的任务；偏离最初任务是用户的方向，不是线程擅自行动：**不得自行驳回或要求返工**；认为它损害项目目标时，用一句话告诉用户，由用户决定。
+- **`message_thread` 结果提示**（执行点的确定性提醒）：线程有用户直接消息、而协调者没带 `cite` 时，返回里附一句"用户直接给这个线程写过（N 条，最后 …）；线程以用户的话为准。如果你在纠正用户指挥的工作，改为问用户。"不拦截消息。
+- **线程提示词**：用户在线程里改了任务或批准了动作，要在报告**开头**说明并简短引用原话，好让协调者据此评判。
+
+测试：`db/user_messages_test.go`（只数用户自己的消息）；harness `user_in_thread_test.go`：协调者开的线程第一份报告没有 `user_messages`，用户在线程里说话后第二份报告带 `user_messages="1"`，协调者随后 `message_thread` 的结果带提醒（变异：去掉计数则失败）；`prompts_test.go`。
+
+## 未做
+
+上文"设计 1"的 `directed_by` 列：被 `user_messages` 计数取代（从记录现算，不需要新列）。

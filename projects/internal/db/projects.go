@@ -592,6 +592,24 @@ func (s *Store) ListRecentThreadEvents(threadID string, limit int) ([]ThreadEven
 	return out, nil
 }
 
+// UserMessages counts the messages the user wrote to a thread themselves (on
+// the web or in a chat; not the coordinator's or another thread's) and returns
+// the latest one's time, zero when there is none.
+func (s *Store) UserMessages(threadID string) (int, time.Time, error) {
+	q := func() *gorm.DB {
+		return s.db.Model(&ThreadEvent{}).Where("thread_id = ? AND kind = ? AND parent = '' AND COALESCE(source, '') IN ?", threadID, EvUser, []string{"", SourceIM})
+	}
+	var n int64
+	if err := q().Count(&n).Error; err != nil || n == 0 {
+		return 0, time.Time{}, err
+	}
+	var last ThreadEvent
+	if err := q().Order("created_at DESC, rowid DESC").Limit(1).Find(&last).Error; err != nil {
+		return 0, time.Time{}, err
+	}
+	return int(n), last.CreatedAt, nil
+}
+
 // ProjectUsage sums thread token usage by model for a project.
 func (s *Store) ProjectUsage(projectID string) ([]ModelUsage, error) {
 	var out []ModelUsage
