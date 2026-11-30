@@ -52,6 +52,7 @@ Chat ID: c1`
 		"/verbose on|off (/v): Also see each step, not only the reply",
 		"/yolo: Use every tool without asking, or back",
 		"/compact [instructions]: Shrink the conversation to free up context",
+		"/btw <question>: Ask beside the session without adding to it",
 	}, "\n")
 	const mute = "/mute: Unbind this chat and stop it receiving replies"
 	intro := "Send a message to talk to Claude Code.\n/h: Shortcut for /help"
@@ -108,7 +109,8 @@ func TestBuiltinCommandMenu(t *testing.T) {
 		"verbose|session|75|hidden=false|Also see each step, not only the reply",
 		"yolo|session|74|hidden=false|Use every tool without asking, or back",
 		"compact|session|73|hidden=false|Shrink the conversation to free up context",
-		"mute|project|72|hidden=false|Unbind this chat and stop it receiving replies",
+		"btw|session|72|hidden=false|Ask beside the session without adding to it",
+		"mute|project|71|hidden=false|Unbind this chat and stop it receiving replies",
 		"join|system|30|hidden=true|Add group to whitelist (Telegram only)",
 	}, got)
 }

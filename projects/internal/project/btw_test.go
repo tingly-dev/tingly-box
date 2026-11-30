@@ -64,6 +64,43 @@ func TestParseBtw(t *testing.T) {
 	}
 }
 
+// /btw in an IM chat answers the chat's own thread; the answer is a chat
+// message, and no event is added.
+func TestChannelBtw(t *testing.T) {
+	f, svc, _ := channelFixture(t)
+	th := folderChat(t, f, svc, FolderThreadSpec{})
+	before, err := f.store.ListThreadEvents(th.ID)
+	require.NoError(t, err)
+
+	handled, reply, err := svc.ChannelCommand("telegram", "fold", ChatBtw, "")
+	require.NoError(t, err)
+	require.True(t, handled)
+	assert.Contains(t, reply, "Usage: /btw")
+
+	handled, reply, err = svc.ChannelCommand("telegram", "fold", ChatBtw, "why is p99 high?")
+	require.NoError(t, err)
+	require.True(t, handled)
+	assert.Contains(t, reply, "send a message first", "this fixture has no resident process")
+
+	after, err := f.store.ListThreadEvents(th.ID)
+	require.NoError(t, err)
+	assert.Len(t, after, len(before), "a chat's /btw leaves no event")
+
+	// A chat waiting to start a new session has nothing to ask beside.
+	_, _, err = svc.ChannelCommand("telegram", "fold", ChatClear, "")
+	require.NoError(t, err)
+	_, reply, err = svc.ChannelCommand("telegram", "fold", ChatBtw, "hi")
+	require.NoError(t, err)
+	assert.Contains(t, reply, "next message starts a new session")
+
+	// A project conversation with no session yet.
+	_, err = svc.BindChannel("telegram", "1", "", "", f.project.ID)
+	require.NoError(t, err)
+	_, reply, err = svc.ChannelCommand("telegram", "1", ChatBtw, "hi")
+	require.NoError(t, err)
+	assert.Contains(t, reply, "send a message first")
+}
+
 // This fixture's engine has no resident pool, so a stopped session cannot be
 // resumed and the host says to send a message first. (Production engines have
 // a pool and reopen the session instead; see agentboot's
