@@ -109,6 +109,18 @@ describe('Server web tool configuration', () => {
         await waitFor(() => expect(screen.getByRole('combobox', { name: 'DeepSeek credential' })).not.toHaveAttribute('aria-disabled', 'true'));
     });
 
+    it('preselects the applied DeepSeek backend for unset sources', async () => {
+        const env = { WEB_SEARCH_PROVIDER_UUID: 'account-a', WEB_FETCH_PROVIDER_UUID: 'account-a' };
+        const tools = [
+            { name: 'mcp_web_search', backend: 'deepseek', ready: true },
+            { name: 'mcp_web_fetch', backend: 'deepseek', ready: true },
+        ] as MCPCatalogTool[];
+        render(<WebtoolsSettings source={{ id: 'server-webtools', env }} tools={tools} onSave={save} />);
+        expect(screen.getByRole('combobox', { name: 'Search source' })).toHaveTextContent('DeepSeek');
+        expect(screen.getByRole('combobox', { name: 'Fetch source' })).toHaveTextContent('DeepSeek');
+        expect(screen.queryByText(/Unsaved changes/)).toBeNull();
+    });
+
     it('shows unknown status instead of inventing readiness; preserves draft on save failure', async () => {
         save.mockRejectedValue(new Error('Save failed'));
         render(<WebtoolsSettings source={{ id: 'server-webtools' }} onSave={save} />);

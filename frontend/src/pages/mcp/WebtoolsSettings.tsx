@@ -11,9 +11,13 @@ const backendNames: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Se
 const emptyTools: MCPCatalogTool[] = [];
 const backendKey = (op: Operation) => `WEB_${op.toUpperCase()}_BACKEND`;
 const providerKey = (op: Operation) => `WEB_${op.toUpperCase()}_PROVIDER_UUID`;
-const savedBackend = (source: MCPSourceConfig, op: Operation) => {
+const savedBackend = (source: MCPSourceConfig, op: Operation, tools: MCPCatalogTool[]) => {
     const value = source.env?.[backendKey(op)]?.trim().toLowerCase();
-    return !value || value === 'auto' ? (op === 'search' ? 'serper' : 'jina') : value;
+    if (value && value !== 'auto') return value;
+    // Unset/auto resolves to the applied backend (DeepSeek when the tool's
+    // selected credential is available); otherwise the legacy Serper/Jina default.
+    const applied = tools.find((tool) => tool.name === `mcp_web_${op}`)?.backend;
+    return applied || (op === 'search' ? 'serper' : 'jina');
 };
 const eligibleCredential = (provider: Provider) => {
     if (!provider.enabled || !provider.token || (provider.auth_type && provider.auth_type !== 'api_key')) return false;
@@ -34,7 +38,13 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
     const id = useId();
     const label = (key: string, fallback: string) => t(`mcp.workspace.${key}`, { defaultValue: fallback });
     const [key, setKey] = useState(source.env?.SERPER_API_KEY || '');
-    const [backends, setBackends] = useState({ search: savedBackend(source, 'search'), fetch: savedBackend(source, 'fetch') });
+    // Only explicit user edits are stored; otherwise the select mirrors the
+    // applied backend so catalog updates never look like unsaved changes.
+    const [editedBackends, setEditedBackends] = useState<Partial<Record<Operation, string>>>({});
+    const backends: Record<Operation, string> = {
+        search: editedBackends.search ?? savedBackend(source, 'search', tools),
+        fetch: editedBackends.fetch ?? savedBackend(source, 'fetch', tools),
+    };
     const [selected, setSelected] = useState({ search: source.env?.WEB_SEARCH_PROVIDER_UUID || '', fetch: source.env?.WEB_FETCH_PROVIDER_UUID || '' });
     const [providers, setProviders] = useState<Provider[]>([]);
     const [loadingProviders, setLoadingProviders] = useState(true);
@@ -61,7 +71,7 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
     const credentials = providers.filter(eligibleCredential);
     const operations: Operation[] = ['search', 'fetch'];
     const dirty = key !== (source.env?.SERPER_API_KEY || '') || operations.some((op) =>
-        backends[op] !== savedBackend(source, op) || selected[op] !== (source.env?.[providerKey(op)] || ''));
+        backends[op] !== savedBackend(source, op, tools) || selected[op] !== (source.env?.[providerKey(op)] || ''));
     const invalid = operations.some((op) => !['deepseek', op === 'search' ? 'serper' : 'jina'].includes(backends[op]) ||
         (backends[op] === 'deepseek' && (loadingProviders || !credentials.some((p) => p.uuid === selected[op]))));
     const save = async () => {
@@ -113,7 +123,7 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
                         <Typography variant="subtitle2">{op === 'search' ? 'Search' : 'Fetch'}</Typography>
                         <TextField select fullWidth id={`${id}-${op}`} value={value} disabled={saving}
                             label={op === 'search' ? label('webtoolsSearchBackend', 'Search source') : label('webtoolsFetchBackend', 'Fetch source')}
-                            onChange={(e) => setBackends({ ...backends, [op]: e.target.value })}>
+                            onChange={(e) => setEditedBackends({ ...editedBackends, [op]: e.target.value })}>
                             {choices.map((choice) => <MenuItem key={choice} value={choice}>{backendNames[choice]}</MenuItem>)}
                             {!choices.includes(value) && <MenuItem value={value} disabled>{value}</MenuItem>}
                         </TextField>

@@ -6,7 +6,8 @@ import (
 )
 
 // WebBackend selects each operation independently. Unset (or obsolete "auto")
-// settings retain the original Serper/Jina defaults, independent of credentials.
+// settings prefer DeepSeek when the tool's selected credential is available;
+// without one they retain the original Serper/Jina defaults.
 func WebBackend(env map[string]string, tool string, deepSeekAvailable bool) (string, error) {
 	key, legacy := "WEB_SEARCH_BACKEND", "serper"
 	if tool == BuiltinWebFetchToolName {
@@ -15,6 +16,9 @@ func WebBackend(env map[string]string, tool string, deepSeekAvailable bool) (str
 	backend := strings.ToLower(strings.TrimSpace(env[key]))
 	switch backend {
 	case "", "auto":
+		if deepSeekAvailable {
+			return "deepseek", nil
+		}
 		return legacy, nil
 	case "deepseek":
 		if !deepSeekAvailable {
