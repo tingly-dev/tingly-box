@@ -22,7 +22,7 @@
 // configurable later means threading this value through, not hunting literals.
 
 /** Buckets below this cache hit rate (%) are highlighted. */
-export const LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT = 30;
+export const LOW_CACHE_HIT_RATE_THRESHOLD_PERCENT = 80;
 
 /** Below this the highlight escalates from "warning" to "error". */
 export const LOW_CACHE_CRITICAL_HIT_RATE_PERCENT = 20;

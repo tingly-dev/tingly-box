@@ -116,7 +116,7 @@ describe('summarizeLowCache', () => {
     it('counts low buckets and the lowest rate, excluding partial and empty buckets', () => {
         const summary = summarizeLowCache([
             point(10, true),
-            point(55, false),
+            point(90, false),
             point(5, true),
             point(8, false, true, true), // in progress — excluded
             point(0, false, false), // no traffic — excluded
