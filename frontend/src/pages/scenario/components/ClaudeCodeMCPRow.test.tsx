@@ -98,3 +98,17 @@ describe('ClaudeCodeMCPControl settings link', () => {
         expect(navigate).toHaveBeenCalledWith('/mcp/profile/default');
     });
 });
+
+describe('ClaudeCodeMCPControl picker', () => {
+    it('lists the MCP profiles and saves the picked one', async () => {
+        const choose = vi.fn();
+        render(<ClaudeCodeMCPControl state={mkState({
+            current: '',
+            choose,
+            profiles: [{ id: 'default', name: 'Default' }] as unknown as ClaudeCodeMCPState['profiles'],
+        })} />);
+        fireEvent.click(screen.getByRole('button', { name: 'claudeCode.profile.mcpLabel' }));
+        fireEvent.click(await screen.findByText('MCP Integration'));
+        expect(choose).toHaveBeenCalledWith('default');
+    });
+});

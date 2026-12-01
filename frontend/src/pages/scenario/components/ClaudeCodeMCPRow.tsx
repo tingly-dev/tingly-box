@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { Box, IconButton, MenuItem, Select, Tooltip, Typography } from '@mui/material';
+import { Box, IconButton, Tooltip } from '@mui/material';
 import { ArrowForward } from '@/components/icons';
+import { PluginSelect } from '@/components/flags';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useNotify } from '@/hooks/useNotify';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
@@ -111,35 +112,24 @@ export function ClaudeCodeMCPControl({ state }: { state: ClaudeCodeMCPState }) {
 
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-            <Select
-                size="small"
-                variant="standard"
-                disableUnderline
+            <PluginSelect
                 value={current}
-                displayEmpty
-                disabled={saving}
-                onChange={(event) => void choose(event.target.value)}
-                inputProps={{ 'aria-label': t('claudeCode.profile.mcpLabel') }}
-                data-testid="cc-profile-mcp"
-                sx={{ flex: 1, minWidth: 0 }}
-                renderValue={(value) => (
-                    <Typography variant="subtitle2" color={missing ? 'warning.main' : undefined} noWrap>
+                options={[
+                    { value: NONE, label: t('claudeCode.profile.mcpNone') },
+                    ...profiles.map((p) => ({ value: p.id, label: mcpProfileLabel(t, p.id, p.name) })),
+                    ...(missing ? [{ value: current, label: current }] : []),
+                ]}
+                onChange={(value) => void choose(value)}
+                renderValue={() => (
+                    <Box component="span" sx={{ color: missing ? 'warning.main' : undefined }}>
                         {state.currentLabel}
-                    </Typography>
+                    </Box>
                 )}
-            >
-                <MenuItem value={NONE}>{t('claudeCode.profile.mcpNone')}</MenuItem>
-                {profiles.map((p) => (
-                    <MenuItem key={p.id} value={p.id}>
-                        {mcpProfileLabel(t, p.id, p.name)}
-                    </MenuItem>
-                ))}
-                {missing && (
-                    <MenuItem value={current} disabled>
-                        {current}
-                    </MenuItem>
-                )}
-            </Select>
+                active={current !== NONE && !missing}
+                disabled={saving}
+                ariaLabel={t('claudeCode.profile.mcpLabel')}
+                minWidth={140}
+            />
             <Tooltip title={settingsLabel}>
                 <IconButton
                     size="small"

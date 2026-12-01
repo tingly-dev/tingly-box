@@ -1,7 +1,5 @@
-import { Check as IconCheck, KeyboardArrowDown as IconChevronDown } from '@/components/icons';
+import { Check as IconCheck } from '@/components/icons';
 import {
-    Box,
-    Button,
     ListItemText,
     Menu,
     MenuItem,
@@ -12,7 +10,7 @@ import React, { useState } from 'react';
 import ModelSelectDialog from '../ModelSelectDialog';
 import type { ProviderSelectTabOption } from '../ModelSelectDialog';
 import type { Provider } from '@/types/provider';
-import {pluginControlStateStyles} from './pluginControlStyles';
+import PluginButton from './PluginButton';
 import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
 
 export interface VisionService {
@@ -43,26 +41,13 @@ const VisionProxyControl: React.FC<VisionProxyControlProps> = ({ value, provider
     return (
         <>
             <Tooltip title={tooltip} placement="right" arrow>
-                <Button
-                    size="small"
-                    variant="outlined"
-                    onClick={(e) => !disabled && setAnchor(e.currentTarget)}
+                <PluginButton
+                    active={isEnabled}
                     disabled={disabled}
-                    endIcon={<IconChevronDown sx={{ fontSize: 18 }} />}
-                    sx={(theme) => ({
-                        minWidth: 100,
-                        maxWidth: 260,
-                        textTransform: 'none',
-                        whiteSpace: 'nowrap',
-                        '& .MuiButton-endIcon': { flexShrink: 0 },
-                        ...pluginControlStateStyles(theme, isEnabled),
-                        opacity: disabled ? 0.6 : 1,
-                    })}
+                    onClick={(e) => !disabled && setAnchor(e.currentTarget)}
                 >
-                    <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {hideName ? label : `Vision Proxy: ${label}`}
-                    </Box>
-                </Button>
+                    {hideName ? label : `Vision Proxy: ${label}`}
+                </PluginButton>
             </Tooltip>
             <Menu
                 anchorEl={anchor}
