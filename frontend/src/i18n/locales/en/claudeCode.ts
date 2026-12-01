@@ -9,6 +9,7 @@ export default {
     "model": "Model",
     "modelDefault": "Default",
     "modelUnifiedHint": "This profile uses one model for every tier. Change it in the profile's rules.",
+    "modelUnavailable": "Models unavailable",
     "statusRoute": "Routed by the {{scenario}} rules",
     "statusContext": "Context: {{used}} of {{window}} tokens",
     "statusTokens": "This session, as returned through the gateway: input (including cache) ↑, output ↓",

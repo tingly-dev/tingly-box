@@ -15,21 +15,25 @@
 >
 > Screenshots: `scheme-a.png`, `scheme-b.png`, `scheme-c.png` (wide + narrow),
 > `ring-detail.png` (the existing quota ring's states + the click-through
-> detail), `naming.png` (length-based truncation), `impl-desktop.png` and
-> `impl-desktop-multiline.png` (the implementation in the mock app; single-line
-> and wrapped). The HTML is the source of each design image.
+> detail), `naming.png` (length-based truncation), `impl-desktop.png`,
+> `impl-desktop-multiline.png`, `impl-desktop-menu.png` and
+> `impl-desktop-profiles.png` (the implementation in the mock app: single-line,
+> wrapped, the model menu with the profile second level, and that level). The
+> HTML is the source of each design image.
 
 ## 0. Recommendation in one paragraph
 
-Keep the message in its **own bordered box** and put the session rows
-**outside it, below**: a **model row** (`profile + model`, right end = the
-quota ring) and a **control row** (`effort · permission · auto-answer`). The
-input box holds only the message, the `+` attach at its left, and
-the send / mode / stop group at its right; when the text wraps, the `+` and
-the send group move to their own bottom row inside the box, below all text.
-The control row adapts to the composer's width: all four controls on a wide
-pane; `auto-answer` folds into **更多** first, then `effort`; `permission`
-stays visible; the ring and Send never move. Long model names are cut by a
+Keep the message in its **own bordered box** and put **one quiet toolbar
+outside it, below**: a **model selector** on the left (the profile is a
+second level inside its menu), the **behaviour** on the right
+(`effort · permission · auto-answer`), and the **quota ring** pinned at the
+far right. The input box holds only the message, the `+` attach at its left,
+and the send / mode / stop group at its right; when the text wraps, the `+`
+and the send group move to their own bottom row inside the box, while the
+text keeps one left edge (the `+` column stays reserved). The toolbar adapts
+to the composer's width: all three behaviour controls on a wide pane;
+`auto-answer` folds into **更多** first, then `effort`; `permission` and the
+model stay visible; the ring and the send group never move. Long model names are cut by a
 **fixed character budget** — the last N characters — measured against the
 rendered width, applied identically to any name, with the full value in the
 tooltip and the model menu (no provider/segment parsing). The status line
@@ -168,78 +172,82 @@ the same existing `QuotaRing` in every option.
 - **Con:** effort is hidden even when there is plenty of room; every effort
   change costs a tap; choosing "the two" is arbitrary (see §6).
 
-### Option C — identity row with the ring + adaptive control row (recommended)
+### Option C — message box + one outside toolbar (recommended)
 
 ```
 ┌──────────────────────────────────────────────┐
 │ +  Steer this thread…          ↑  ⌄  ■       │   input box (message only)
 └──────────────────────────────────────────────┘
-   profile · model ························· ◔       model row (outside)
-   effort · permission · auto-answer                 control row (outside)
+   ✦ claude-sonnet-4-5 ⌄     Default effort ⌄  Auto ⌄  No auto-answer ⌄   ◔
 
-wrapped:
+wrapped (the text column does not move):
 ┌──────────────────────────────────────────────┐
-│ Steer this thread…                            │
-│ …the next line…                               │
+│    Steer this thread…                         │
+│    …the next line…                            │
 │ +                                  ↑ ⌄ ■      │   independent bottom row
 └──────────────────────────────────────────────┘
 
-narrow:  [ profile▾ · …v4p1-flash-1017 ···· ◔ ]
-         [ permission · 更多 ]
+narrow:  ✦ …v4p1-flash-1017 ⌄   Auto ⌄  更多 ⌄   ◔
 ```
 
 - The input box holds the message, the `+` attach (far left) and the
-  send / mode / stop group (right); the `+` drops to the bottom line when the
-  text wraps. Send/mode/stop stay together: the chevron still switches
+  send / mode / stop group (right); the `+` moves to its own bottom row when
+  the text wraps, but its column stays reserved so the text keeps one left
+  edge. Send/mode/stop stay together: the chevron still switches
   insert-now vs send-after-this-turn.
-- Model row: identity + ring at the right end (like B), outside the box.
-- Control row: effort/permission/auto-answer; `auto-answer` folds into
-  **更多** below ~560 px, then `effort` below ~440 px; `permission` stays.
-  The ring and the send group never move.
-- **Pro:** wide panels get A's discoverability; narrow panels get B's
-  compactness; the ring is with the identity, not with Send; no third row.
-- **Con:** needs container queries and two breakpoints; the **更多** content
-  changes with width (test both).
+- The **model selector** names the model; the **profile is a second level in
+  its menu** (the first row opens the profile list, a back row returns).
+  Picking a profile starts from that profile's default model.
+- The **behaviour group** is effort / permission / auto-answer;
+  `auto-answer` folds into **更多** below ~560 px, then `effort` below
+  ~440 px; `permission` stays. The **quota ring** is pinned at the far right.
+- **Pro:** one quiet toolbar, not two rows of settings; the model is one
+  selector; wide panels show every control; narrow panels fold in a clear
+  order; the ring and the send group never move.
+- **Con:** the model shares the row with the behaviour group and truncates
+  earlier than it would alone; the **更多** content changes with width.
 
 ### Control ownership
 
 | Control | A | B | C (recommended) |
 |---|---|---|---|
-| Profile | model row | identity row | identity row |
-| Model | model row | identity row | identity row |
-| Effort | control row | **更多** | control row → 更多 < 440 px |
-| Permission | control row | control row | control row (always) |
-| Auto-answer | control row | control row | control row → 更多 < 560 px |
-| Attach | control row, left | control row, left | control row, left |
-| Send / Stop | control row, right | control row, right | control row, right |
-| Quota ring | control row, before Send | identity row, right | identity row, right |
+| Profile | model row | identity row | inside the model selector (second level) |
+| Model | model row | identity row | toolbar, left |
+| Effort | control row | **更多** | toolbar, right → 更多 < 440 px |
+| Permission | control row | control row | toolbar, right (always) |
+| Auto-answer | control row | control row | toolbar, right → 更多 < 560 px (first) |
+| Attach | control row, left | control row, left | inside the input, far left `+` |
+| Send / Stop | control row, right | control row, right | inside the input, right |
+| Quota ring | control row, before Send | identity row, right | toolbar, far right |
 | Message detail | above the card (unchanged) | above (or 更多) | above the card (unchanged) |
 | Links strip | above the card (unchanged) | above (unchanged) | above the card (unchanged) |
 
 ### Wrap and narrow behaviour (C)
 
-The composer card becomes a **container** (`containerType: inline-size`) and
-the breakpoints are **container widths**, not viewport widths — the thread
-can be a side pane or a floating window inside a wide screen. Container
-queries are already used in this codebase (`StatusBoard.tsx:71`,
-`DashboardFilterBar.tsx:145`).
+The composer's **measured width** (a `ResizeObserver` on its box; the CSS
+alternative is a container query on the card) chooses the bucket; the thread
+can be a side pane or a floating window inside a wide screen. The measured
+width is the card width minus its 28 px horizontal padding.
 
-| Composer width | Model row | Control row |
-|---|---|---|
-| ≥ 560 px | profile full + model (last N) + ring | attach + effort + permission + auto-answer + send |
-| 440–559 px | profile last N + model last N + ring | attach + permission + auto-answer + **更多** + send |
-| 360–439 px | profile icon only + model last N + ring | attach + permission + **更多** + send |
-| < 360 px | icon + model last N + ring | attach + permission + **更多** + send (or the phone-style single settings icon if it still does not fit) |
+| Composer width | Toolbar row |
+|---|---|
+| ≥ 560 px | model selector + effort + permission + auto-answer + ring |
+| 440–559 px | model selector + effort + permission + **更多** (auto-answer) + ring |
+| 360–439 px | model selector + permission + **更多** (effort + auto-answer) + ring |
+| < 360 px | model selector (tail) + permission + **更多** + ring |
 
 Rules that do not change with width:
 
-- The model row is `nowrap`; only its labels truncate. It never becomes a
-  second line.
-- The control row is one line; overflow **moves controls into 更多**, it
-  never wraps. (A wraps; that is its main weakness.)
-- The ring and Send/Stop are `flex: none`; they never shrink or move.
-- **更多** is a text button (not a bare `⋯`) so it is discoverable; its menu
-  names what it holds and shows the current value of each.
+- The toolbar is one row; it never wraps. Overflow **moves controls into
+  更多**, in this order: auto-answer first, then effort. Permission and the
+  model selector always stay; the ring is pinned at the far right.
+- The model selector truncates its label by the length budget; the profile is
+  inside its menu, so the menu item can show the full profile name.
+- The attach `+` and the send group are inside the message box; they move to
+  the box's bottom row only after the text wraps, and the text keeps the
+  same left edge (the `+` column stays reserved in both states).
+- **更多** is a text button (not a bare `⋯`) so it is discoverable; its
+  popover names what it holds and shows the current value of each.
 - On a coarse pointer every control is ≥44 px; the phone itself never uses
   this layout (settings sheet instead).
 
@@ -278,8 +286,8 @@ alone):
 
 | Element | Max width | Floor | Rule |
 |---|---|---|---|
-| Model label | 60 % of the model row, ≤ 320 px | 14 chars | last N, measured; tooltip + menu full |
-| Profile label | 160 px | icon + chevron | same last-N rule; at narrow widths collapse to the icon |
+| Model selector label | 60 % of the toolbar, ≤ 320 px | 14 chars | last N, measured; tooltip + menu full |
+| Profile (settings forms) | 160 px | icon + chevron | same last-N rule; the composer's profile is a menu item, not a toolbar label |
 | Effort | 120 px | `…` | end ellipsis, tooltip |
 | Permission | 140 px | `…` | end ellipsis, tooltip; short labels recommended |
 | Auto-answer | 150 px | `…` | end ellipsis, tooltip |
@@ -288,12 +296,13 @@ alone):
 already lists every id in full (`ModelPicker.tsx:77-90`); the profile menu
 lists full names (`ProfileSelect.tsx`). No extra "expand" control is needed.
 
-**Multiple long names on one row.** The model gets the larger share of the
-row (60 %, ≤ 320 px), the profile the rest (≤ 160 px); the **same** last-N
-function is used for both. If both still do not fit, the profile drops to its
-icon and the model continues to its floor. Each keeps its own tooltip; the
-model row still never wraps. In the control row, the priority is permission >
-auto-answer > effort; the lower-priority ones move to **更多**.
+**Multiple long names.** The composer toolbar has only the model selector;
+the profile is a menu item, so the last-N rule applies to the model there. In
+the settings forms that still show a profile picker beside a model, the model
+gets the larger share (60 %, ≤ 320 px) and the profile the rest (≤ 160 px),
+both with the same last-N function; the profile can drop to its icon. In the
+toolbar's behaviour group, the fold priority is auto-answer > effort >
+permission (permission always stays).
 
 **Short labels (content change, decision).** The current permission labels
 can be long (`由 Claude Code 判断`, `编辑直接执行，其他操作问你`). To keep the
@@ -336,7 +345,7 @@ non-balance window of the route the status line already fetches:
 remaining = limit_reached ? 0 : clamp(100 - max(used_percent), 0, 100)
 ```
 
-- **Placement:** right end of the model row, vertically centred, 8 px from
+- **Placement:** far right of the composer toolbar, vertically centred, 8 px from
   the edge; 28 px hit target on desktop, 44 px on coarse pointers. It is a
   sibling of the model pickers, not inside one.
 - **Hover:** the same content as `ServiceNodeQuota`: each quota window with
@@ -399,7 +408,8 @@ no new endpoint.
   pointers. The ring is the only thing in its slot; no `%` label.
 - If option A is chosen (ring in the control row), align it to the row's
   vertical centre, 8 px before Send, with the same hit target and the same
-  `QuotaRing`; it is its own button, not inside a picker's hover pill.
+  `QuotaRing`; it is its own button, not inside a picker's hover pill. C pins
+  it at the far right of the one toolbar row.
 - The popover anchors above the ring; it must not cover more of the input
   than necessary.
 
@@ -529,11 +539,10 @@ What was built, and where:
 
 Deliberate deviations from the design text:
 
-1. **Profile does not collapse to an icon-only trigger below 440 px.** The
-   host profile picker has no icon-only mode; instead it keeps its label,
-   capped at 160 px and length-truncated, while the model takes the remaining
-   width. The model row still never wraps. The icon-only state remains an
-   option if the host picker gains one.
+1. **The composer's profile is a menu level, not a toolbar trigger.** The
+   settings forms still show the separate profile picker (its label capped at
+   160 px and length-truncated); the composer's single model selector keeps it
+   one level down.
 2. **The ring has no `%` label** beside it (matching `ServiceNodeQuota`); the
    numbers are in the tooltip/popover.
 3. **The ring popover reuses `RouteStatusLine`**, whose quota text uses the
@@ -549,8 +558,9 @@ Verification on the branch:
   (with the generated `schema.d.ts` present).
 - `oxlint src packages`, `check-style-literals`, `check-api-arrays` pass.
 - `frontend/packages/projects` vitest: 100 files / 1013 tests pass.
-- `frontend` session tests: 2 files / 7 tests pass, including the new
-  `SessionQuotaRing` test (ring label + popover; no quota → no ring). The
+- `frontend` session + picker tests: 3 files / 9 tests pass, including the new
+  `SessionQuotaRing` test (ring label + popover; no quota → no ring) and the
+  `ModelProfileSelect` test (model trigger; profile second level; back). The
   full root suite's 18 failing files are the known symlinked-`node_modules`
   asset denial (`@lobehub` `.svg?url`), not code assertions; 1831 tests ran
   and passed.
@@ -573,3 +583,33 @@ still switches insert-now vs send-after-this-turn. Screenshots:
 `impl-desktop.png` (one line) and `impl-desktop-multiline.png` (wrapped). The
 scheme-a/b/c boards in `.design/composer-redesign/` show the earlier
 inside-the-card options; this revision supersedes the C board's container.
+
+
+### Final layout (2026-12-01, implemented)
+
+This supersedes the two-row notes above:
+
+- **One outside toolbar row** (borderless, below the input): **model selector
+  left**, **effort / permission / auto-answer right**, **quota ring pinned at
+  the far right**. The visible "Changes apply next turn" caption is removed;
+  the hover tooltip and the send chevron still explain the timing.
+- **The model is one selector** (`frontend/src/components/claudeCode/ModelProfileSelect.tsx`):
+  the trigger names the model (length-truncated); the menu's first row opens
+  the **profile** level (Default / project profile / profiles), and a back row
+  returns to the model list. Picking a profile starts from that profile's
+  default model. The composer and the new-session launch pickers use it; the
+  settings forms keep the separate `ProfileSelect`/`ModelSelect`.
+- **Fold order:** auto-answer → **更多** first (below ~560 content px), then
+  effort (below ~440); permission always stays; the model always stays; the
+  ring never moves.
+- **Text-edge fix:** the input keeps the same grid column (and the `+` column
+  stays reserved) in both states, so the text's left edge does not move. On
+  wrap, the `+` and the send group move to an independent bottom row (grid
+  row 2), not into the last text line.
+- Screenshots: `impl-desktop.png` (single), `impl-desktop-multiline.png`
+  (wrapped; the text column does not move), `impl-desktop-menu.png` (the model
+  menu with the profile row), `impl-desktop-profiles.png` (the profile level).
+- Verification: `tsc --noEmit` in `frontend` and `frontend/packages/projects`;
+  `oxlint`, `check-style-literals`, `check-api-arrays`; projects vitest
+  100 files / 1013 tests; host session + picker tests 3 files / 9 tests. No
+  backend change.

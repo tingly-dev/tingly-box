@@ -9,6 +9,7 @@ export default {
     "model": "模型",
     "modelDefault": "默认",
     "modelUnifiedHint": "这个配置方案的所有档位都用同一个模型，要换请改配置方案的规则。",
+    "modelUnavailable": "模型列表不可用",
     "statusRoute": "由 {{scenario}} 规则路由",
     "statusContext": "上下文：已用 {{used}} / {{window}} 个 token",
     "statusTokens": "本会话经网关返回的用量：输入（含缓存）↑，输出 ↓",

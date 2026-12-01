@@ -474,47 +474,47 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         <Button size="small" color="inherit" disabled={acting} onClick={offerRestart}>{t('session.restart')}</Button>
     );
 
-    // The composer's two desktop rows. The model row never wraps: the profile
-    // gives way first, the model keeps its tail, and the ring holds the end.
-    // The control row keeps permission; the others fold into "More" by width.
+    // The composer's desktop toolbar: one quiet row outside the input. Left is
+    // the model identity (profile + model, tail-truncated); right is the
+    // behaviour (effort / permission / auto-answer, folding into More by
+    // width); the quota ring is pinned at the far right. The next-turn timing
+    // lives in the hover tooltip and the send chevron, not a visible caption.
     const autoAnswer = thread.status !== 'resolved' ? (
         <AutoAnswerSelect thread={thread} folder={session} disabled={acting}
             onChange={(mode) => { void act(() => ops.setAutoAnswer(mode)).then((ok) => ok && onRefresh?.()); }} />
     ) : null;
-    const showEffort = !!effortControl && controlBucket === 'wide';
-    const showAutoAnswer = !!autoAnswer && controlBucket !== 'narrow';
+    // Fold auto-answer first, then effort; permission and the model always stay.
+    const showEffort = !!effortControl && controlBucket !== 'narrow';
+    const showAutoAnswer = !!autoAnswer && controlBucket === 'wide';
     const foldedControls = [
-        ...(effortControl && controlBucket !== 'wide' ? [{ key: 'effort', node: effortControl }] : []),
-        ...(autoAnswer && controlBucket === 'narrow' ? [{ key: 'auto', node: autoAnswer }] : []),
+        ...(effortControl && controlBucket === 'narrow' ? [{ key: 'effort', node: effortControl }] : []),
+        ...(autoAnswer && controlBucket !== 'wide' ? [{ key: 'auto', node: autoAnswer }] : []),
     ];
     const nextTurn = t('threadSettings.nextTurn');
-    const modelRow = !phone && (modelControl || quotaRing) ? (
+    const toolbarRow = !phone && (modelControl || effortControl || composerContext || autoAnswer || quotaRing) ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             {modelControl && (
                 <ControlTooltip title={nextTurn} disableHoverListener={!running} disableFocusListener={!running}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: 1, '& > *': { minWidth: 0 } }}>{modelControl}</Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: '1 1 auto', '& > *': { minWidth: 0 } }}>{modelControl}</Box>
                 </ControlTooltip>
             )}
             {!modelControl && <Box sx={{ flex: 1 }} />}
-            {running && modelControl && controlBucket !== 'narrow' && <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>{t('threadSettings.modelNextTurn')}</Typography>}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, minWidth: 0 }}>
+                <ControlTooltip title={nextTurn} disableHoverListener={!running} disableFocusListener={!running}>
+                    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                        {showEffort && effortControl}
+                        {composerContext}
+                    </Box>
+                </ControlTooltip>
+                {/* Outside the next-turn hint: a question already waiting is re-timed at once. */}
+                {showAutoAnswer && autoAnswer}
+                {foldedControls.length > 0 && (
+                    <MoreControls>
+                        {foldedControls.map((f) => <Box key={f.key} sx={{ display: 'inline-flex' }}>{f.node}</Box>)}
+                    </MoreControls>
+                )}
+            </Box>
             {quotaRing}
-        </Box>
-    ) : undefined;
-    const controlRow = (effortControl || composerContext || autoAnswer) ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flexWrap: 'nowrap' }}>
-            <ControlTooltip title={nextTurn} disableHoverListener={!running} disableFocusListener={!running}>
-                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-                    {showEffort && effortControl}
-                    {composerContext}
-                </Box>
-            </ControlTooltip>
-            {/* Outside the next-turn hint: a question already waiting is re-timed at once. */}
-            {showAutoAnswer && autoAnswer}
-            {foldedControls.length > 0 && (
-                <MoreControls>
-                    {foldedControls.map((f) => <Box key={f.key} sx={{ display: 'inline-flex' }}>{f.node}</Box>)}
-                </MoreControls>
-            )}
         </Box>
     ) : undefined;
 
@@ -767,12 +767,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     ref={composer}
                     draftKey={threadId}
                     inlineRow={phone}
-                    modelSlot={modelRow}
+                    modelSlot={toolbarRow}
                     leftSlot={phone ? (
                         <IconButton size="small" onClick={() => setSettingsOpen(true)} aria-label={t('phone.settings')} sx={{ color: 'text.secondary' }}>
                             <Settings fontSize="small" />
                         </IconButton>
-                    ) : controlRow}
+                    ) : undefined}
                     streaming={running}
                     sendModes
                     insertable={thread.insertable !== false}
