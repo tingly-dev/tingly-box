@@ -166,7 +166,7 @@ config-only flag——只在生成 Codex 模型目录时读取，不进请求链
   `internal/mcp/tools`），`config.AddRule/UpdateRule` 经 `typ.RuleFlags.ValidateWebTool`
   拒绝未知名字。
 - 注入与执行共用同一授权口径（`Runtime.serverWebtoolEligible`）：全局可用 **或** 本 rule
-  选中且就绪。执行侧（`CallTool` / `callDeepSeekWebtool` / `ListCallableServerToolNames`）
+  选中且就绪。执行侧（`CallTool` / `ListCallableServerToolNames`）
   从请求 ctx 的 `typ.GetRuleFlags` 读取选择，因此无需把 flags 再穿进 toolengine。
 - **执行门（request-scoped connect）**：`getOrCreateSource` 原本拒绝 disabled 的 source。
   为让"按需"真正可执行（而不只是注入），`getOrCreateSourceAllow(allowDisabled)` 允许

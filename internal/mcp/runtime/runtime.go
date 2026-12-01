@@ -383,7 +383,7 @@ func (r *Runtime) CallTool(ctx context.Context, normalizedName string, arguments
 		// (on-demand), still gated by backend readiness. Both are resolved here
 		// so a rule can execute a tool it selected without the global switch.
 		if !r.serverWebtoolAvailable(ctx, sourceID, toolName) {
-			return coretool.ToolResult{}, fmt.Errorf("Server Tool %s is disabled or not configured; Search requires SERPER_API_KEY or an enabled DeepSeek provider", normalizedName)
+			return coretool.ToolResult{}, fmt.Errorf("Server Tool %s is disabled or not configured; enter a DeepSeek token or set SERPER_API_KEY in the web tool settings", normalizedName)
 		}
 	} else if cfg := r.GetConfig(); cfg != nil {
 		policyID := sourceID
@@ -909,15 +909,8 @@ func (r *Runtime) isSourceToolConfigured(source typ.MCPSourceConfig, toolName st
 	if err != nil || !ts.IsConfigured() {
 		return false
 	}
-	if isWebtoolSource(source.ID) {
-		backend, err := r.webBackend(source, toolName)
-		if err != nil {
-			return false
-		}
-		if backend == "deepseek" {
-			return true
-		}
-	}
+	// Web-tool backend readiness (DeepSeek default not gated; Serper needs its
+	// key; Jina always ready). One selection rule, shared with execution.
 	return webtools.Ready(source.Env, toolName)
 }
 
