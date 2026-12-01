@@ -1,21 +1,30 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Box, Button, IconButton, InputAdornment, LinearProgress, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Button, CircularProgress, IconButton, InputAdornment, LinearProgress, MenuItem, Select, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { CopyIconButton } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { radius } from '@tingly/ui/theme/radius';
 import { api, apiFetch, unwrap, type LibraryEntry, type LibraryTree } from '../../client';
-import { Delete, Download, Search, UploadFile } from '../icons';
+import { Delete, Description, Download, Folder, Search, UploadFile } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { formatBytes, timeAgo } from '../../utils/format';
 import { precheckUploads, uploadLimitLabel } from '../../utils/uploadLimit';
 import { LazyTree } from '../common/LazyTree';
 import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './LibraryPreview';
-import { displayName, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
+import { ancestorsOf, displayName, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
 
 const mono = { fontFamily: fontMono } as const;
 
 type Node = LibraryEntry & { kind: 'dir' | 'file' };
+
+/** Hits asked for at once from the server-side whole-tree search. */
+const SEARCH_LIMIT = 200;
+
+interface SearchResponse { entries: Node[]; truncated: boolean }
+
+/** The search box looks either across the whole library (server) or in the loaded folders (browser). */
+type SearchScope = 'tree' | 'here';
 
 const toPreview = (n: Node): PreviewFile => ({ path: n.path, name: n.name, size: n.size });
 
@@ -58,6 +67,13 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
     const [tick, setTick] = useState(0);
     const [sort, setSort] = useState<LibrarySort>(readSort);
     const [query, setQuery] = useState('');
+    const [scope, setScope] = useState<SearchScope>('tree');
+    // Whole-tree search runs on the server; results is null until one has run.
+    const [results, setResults] = useState<Node[] | null>(null);
+    const [truncated, setTruncated] = useState(false);
+    const [searching, setSearching] = useState(false);
+    // A node a search result asked to reveal (its ancestors are expanded first).
+    const [reveal, setReveal] = useState<string | null>(null);
     const [expanded, setExpanded] = useExpanded(projectId);
     const [preview, setPreview] = useState<PreviewFile | null>(null);
     // The images of the previewed file's folder, in the order the tree lists them.
@@ -79,10 +95,50 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
     // Ordering is a browser preference and happens over what is loaded, so
     // changing it neither reloads nor re-requests anything.
     const sortItems = useCallback((items: Node[]) => sortLibraryEntries(items, sort), [sort]);
+    // "This folder" filters only what is already on screen; "whole tree" asks
+    // the server, so the tree's own filter is left off.
     const filter = useMemo(() => {
         const q = query.trim();
-        return q ? (n: Node) => matchesQuery(n.name, q) : undefined;
-    }, [query]);
+        return scope === 'here' && q ? (n: Node) => matchesQuery(n.name, q) : undefined;
+    }, [query, scope]);
+
+    // Whole-tree search is debounced and cancellable; typing quickly only lets
+    // the last query's answer land. A folder that uploads or deletes change
+    // (tick) is searched again too.
+    const trimmed = query.trim();
+    const showResults = scope === 'tree' && trimmed !== '';
+    useEffect(() => {
+        if (!showResults) {
+            setResults(null);
+            setTruncated(false);
+            setSearching(false);
+            return;
+        }
+        setSearching(true);
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => {
+            apiFetch(`/api/v1/projects/${projectId}/library/search?q=${encodeURIComponent(trimmed)}&limit=${SEARCH_LIMIT}`, { signal: ctrl.signal })
+                .then(async (res) => {
+                    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+                    const body = (await res.json()) as SearchResponse;
+                    // The API returns stored names; show an upload's readable name.
+                    setResults((body.entries ?? []).map((n) => n.kind === 'file' ? { ...n, name: displayName(n.path) } : n));
+                    setTruncated(Boolean(body.truncated));
+                })
+                .catch((e: Error) => { if (e.name !== 'AbortError') notify(e.message, 'error'); })
+                .finally(() => setSearching(false));
+        }, 250);
+        return () => { clearTimeout(timer); ctrl.abort(); };
+    }, [trimmed, showResults, projectId, refreshKey, tick, notify]);
+
+    // Reveal a search hit in the tree: open its folders, then let LazyTree
+    // focus and scroll to it. Clearing the query brings the tree back into view.
+    const revealNode = (node: Node) => {
+        const parents = ancestorsOf(node.path);
+        if (parents.length) setExpanded([...new Set([...expanded, ...parents])]);
+        setReveal(node.path);
+        setQuery('');
+    };
 
     const changeSort = (next: LibrarySort) => {
         writeLocal('library.sort', next);
@@ -131,7 +187,18 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
     return (
         <Box sx={{ p: 1.5 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{t('library.intro')}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{t('library.intro')}</Typography>
+                <ToggleButtonGroup
+                    size="small"
+                    exclusive
+                    value={scope}
+                    onChange={(_, v: SearchScope | null) => { if (v) setScope(v); }}
+                    aria-label={t('library.searchScope')}
+                    sx={{ flexShrink: 0 }}
+                >
+                    <ToggleButton value="tree" sx={{ py: 0.25, px: 1, fontSize: fontSizes.sm, textTransform: 'none' }}>{t('library.searchWholeTree')}</ToggleButton>
+                    <ToggleButton value="here" sx={{ py: 0.25, px: 1, fontSize: fontSizes.sm, textTransform: 'none' }}>{t('library.searchThisFolder')}</ToggleButton>
+                </ToggleButtonGroup>
             </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                 <TextField
@@ -176,12 +243,57 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
             )}
             {uploading && <LinearProgress sx={{ mb: 1 }} />}
             <input ref={input} type="file" multiple hidden data-testid="library-file-input" onChange={(e) => e.target.files && void upload(e.target.files)} />
+            {showResults ? (
+                <Box aria-live="polite">
+                    {searching && (
+                        <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 2, color: 'text.secondary' }}>
+                            <CircularProgress size={16} /><Typography variant="body2">{t('library.searching')}</Typography>
+                        </Box>
+                    )}
+                    {!searching && results && results.length === 0 && (
+                        <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.noResults')}</Typography>
+                    )}
+                    {!searching && results && results.length > 0 && (
+                        <Box role="list" aria-label={t('library.searchResults')}>
+                            {results.map((n) => {
+                                const isDir = n.kind === 'dir';
+                                // The folder the hit is in, so a match deep in the tree is placed.
+                                const parent = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
+                                return (
+                                    <Box key={n.path} role="listitem" tabIndex={0}
+                                        aria-label={n.path}
+                                        onClick={() => revealNode(n)}
+                                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); revealNode(n); } }}
+                                        sx={{
+                                            display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 34, px: 1, borderRadius: radius.card, cursor: 'pointer', outline: 'none',
+                                            '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main', outlineOffset: -2 },
+                                        }}>
+                                        {isDir ? <Folder sx={{ fontSize: 18, color: 'primary.main' }} /> : <Description sx={{ fontSize: 18, color: 'text.secondary' }} />}
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                            <Typography noWrap title={n.name} sx={{ fontSize: fontSizes.base, color: 'text.primary', fontFamily: fontMono }}>{n.name}</Typography>
+                                            {parent && <Typography noWrap title={parent} sx={{ fontSize: fontSizes.micro, color: 'text.secondary', fontFamily: fontMono }}>{parent}</Typography>}
+                                        </Box>
+                                        {!isDir && <Typography sx={{ fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>{formatBytes(n.size)}</Typography>}
+                                    </Box>
+                                );
+                            })}
+                        </Box>
+                    )}
+                    {truncated && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                            {t('library.searchTruncated', { count: results?.length ?? 0, limit: SEARCH_LIMIT })}
+                        </Typography>
+                    )}
+                </Box>
+            ) : (
             <LazyTree<Node>
                 ariaLabel={t('library.tree')}
                 load={load}
                 expanded={expanded}
                 onExpandedChange={setExpanded}
                 refreshKey={refreshKey + tick}
+                revealPath={reveal}
+                onRevealed={() => setReveal(null)}
                 sortItems={sortItems}
                 filter={filter}
                 onActivate={(n) => {
@@ -224,6 +336,7 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
                     </>
                 )}
             />
+            )}
             <LibraryPreview projectId={projectId} file={preview} siblings={images} onNavigate={setPreview} onClose={() => setPreview(null)} onDownload={(p) => void download(p)} />
         </Box>
     );
