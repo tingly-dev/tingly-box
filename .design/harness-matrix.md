@@ -247,14 +247,14 @@ and the rule-flag suite, which would otherwise be go-test-only.
 | `vendor` | — | — | — | — | — | — | ✅ | — |
 | `cache_prefix` | — | — | — | — | — | — | — | ✅ |
 
-`servertool`, `thinking_limits` (§10.5) and `flag_paths` (§10.6) are further
-sections with their own `--mode` value; all are included in `all`.
+`servertool`, `webtools`, `thinking_limits` (§10.5) and `flag_paths` (§10.6) are
+further sections with their own `--mode` value; all are included in `all`.
 
 This mode → section mapping is declared in one place: the `matrixSections`
 registry in `cli/harness/matrix.go`. Each entry names the section, lists the
 `--mode` values that include it, marks whether it is http-only (`flags`,
-`content_shapes`, `cache_controls`, `cache_prefix`, and `vendor` drive raw
-requests directly),
+`content_shapes`, `cache_controls`, `cache_prefix`, `vendor` and `webtools`
+drive raw requests directly),
 and points at its `ExecuteAll*` executor. Adding a section = one registry
 entry + extending the `--mode` enum (see §8 for why this replaced a
 hand-maintained if-chain).
@@ -277,6 +277,7 @@ go run ./cli/harness matrix --mode=content_shapes  # request content-shape regre
 go run ./cli/harness matrix --mode=cache_controls  # single-hop + ABA cache/no-cache
 go run ./cli/harness matrix --mode=cache_prefix    # cross-request prefix stability, per client shape
 go run ./cli/harness matrix --mode=vendor          # vendor-dispatch (ApplyProviderTransforms) against real vendor APIBase
+go run ./cli/harness matrix --mode=webtools        # builtin web search/fetch execution (ready + on-demand/global-off)
 
 # Filter by scenario / source / target
 go run ./cli/harness matrix --scenario text --source anthropic_v1
@@ -299,6 +300,20 @@ request against the final provider capture.
 
 The `vendor` section is documented in §10.3 below; `ExecuteAllVendorTransforms`
 reports one result per vendor fixture and stream mode.
+
+The `webtools` section proves the builtin Server web tools
+(`mcp_web_search` / `mcp_web_fetch`) actually **execute** end-to-end (the
+`flags` `web_tool` case only proves injection). Each row crosses a real
+`mcp-builtin` stdio subprocess — the harness binary re-executes itself as the
+builtin server via `protocoltest.MaybeRunWebtoolsFixture` — with only outbound
+HTTP redirected at a loopback Serper/Jina fixture, so request building, the tool
+round and result formatting run through real code. It covers **ready** (server
+source enabled) and **on-demand / global-off** (Server Tools off and MCP flag
+off, but the rule's `web_tool` selects the tool), asserting the replacement was
+injected, the fixture was called once, and the result reached the second model
+round without leaking to the client. The go-test gold standard is
+`TestServerWebtoolsGatewayE2E`; both share `webtools_fixture.go`. `ExecuteAllWebtools`
+reports one result per pair/tool/state (`Name: "webtools/<case>"`).
 
 Other CLI flags (`--batch`, `--record-dir`, `--mcp`, `-v`) are documented in
 [`cli/harness/README.md`](../cli/harness/README.md); `--batch` and
