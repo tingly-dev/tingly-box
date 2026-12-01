@@ -1,6 +1,15 @@
 // Agent / scenario pages and per-client config
 export default {
   "agentPlugins": {
+    "thinking": {
+      "hint": "How hard the model reasons before answering — higher spends more thinking tokens."
+    },
+    "visionProxy": {
+      "hint": "Describe images with a vision model, so a model without vision can still use them."
+    },
+    "record": {
+      "hint": "Save requests and/or upstream responses so you can inspect them later."
+    },
     "webTool": {
       "label": "Web Tool",
       "on": "On",
@@ -324,6 +333,7 @@ export default {
       "mcpNone": "None",
       "mcpHint": "The MCP profile this profile's Claude Code connects to, as an ordinary MCP server. Claude Code's own permissions decide each call. Takes effect on the next launch.",
       "mcpOpen": "Open MCP profile",
+      "mcpSettings": "MCP settings",
       "mcpMissing": "MCP profile not found",
       "duplicateProfile": "Duplicate profile",
       "duplicateTitle": "Duplicate Profile",

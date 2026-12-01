@@ -301,7 +301,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                                 </ToggleButton>
                                             ))}
                                         </ToggleButtonGroup>
-                                    ))}
+                                    ), t('agentPlugins.thinking.hint'))}
                                     {isChatShaped && panelRow('Vision Proxy', (
                                         <VisionProxyControl
                                             value={visionService}
@@ -310,7 +310,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                             onChange={handleVisionChange}
                                             hideName
                                         />
-                                    ))}
+                                    ), t('agentPlugins.visionProxy.hint'))}
                                     {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
                                         <Tooltip arrow title={t('agentPlugins.webTool.hint')}>
                                             <ToggleButtonGroup
@@ -328,7 +328,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                                 </ToggleButton>
                                             </ToggleButtonGroup>
                                         </Tooltip>
-                                    ))}
+                                    ), t('agentPlugins.webTool.hint'))}
                                     {panelRow('Record', (
                                         <ToggleButtonGroup size="small" value={offeredRecordPoints} disabled={updating.recording_v2}>
                                             {RECORDING_POINTS.map(point => (
@@ -339,7 +339,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                                 </ToggleButton>
                                             ))}
                                         </ToggleButtonGroup>
-                                    ))}
+                                    ), t('agentPlugins.record.hint'))}
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Apply to every rule of this agent; a rule's own Plugins override them.
                                     </Typography>

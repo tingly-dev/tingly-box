@@ -103,6 +103,11 @@ export function ClaudeCodeMCPControl({ state }: { state: ClaudeCodeMCPState }) {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const { current, profiles, missing, saving, choose } = state;
+    // Always offer a way into MCP config: the chosen profile's page, or the
+    // MCP Tools page when nothing is chosen yet (so a user can set one up).
+    const hasProfile = current !== NONE && !missing;
+    const settingsLabel = hasProfile ? t('claudeCode.profile.mcpOpen') : t('claudeCode.profile.mcpSettings');
+    const settingsTarget = hasProfile ? `/mcp/profile/${encodeURIComponent(current)}` : '/mcp/tools';
 
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
@@ -135,17 +140,15 @@ export function ClaudeCodeMCPControl({ state }: { state: ClaudeCodeMCPState }) {
                     </MenuItem>
                 )}
             </Select>
-            {current !== NONE && !missing && (
-                <Tooltip title={t('claudeCode.profile.mcpOpen')}>
-                    <IconButton
-                        size="small"
-                        aria-label={t('claudeCode.profile.mcpOpen')}
-                        onClick={() => navigate(`/mcp/profile/${encodeURIComponent(current)}`)}
-                    >
-                        <ArrowForward fontSize="small" />
-                    </IconButton>
-                </Tooltip>
-            )}
+            <Tooltip title={settingsLabel}>
+                <IconButton
+                    size="small"
+                    aria-label={settingsLabel}
+                    onClick={() => navigate(settingsTarget)}
+                >
+                    <ArrowForward fontSize="small" />
+                </IconButton>
+            </Tooltip>
         </Box>
     );
 }

@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useClaudeCodeMCP } from './ClaudeCodeMCPRow';
+import { useClaudeCodeMCP, ClaudeCodeMCPControl, type ClaudeCodeMCPState } from './ClaudeCodeMCPRow';
 
 const getMCPConfig = vi.hoisted(() => vi.fn());
 const setProfileMCPProfile = vi.hoisted(() => vi.fn());
 const notifyError = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock('@/services/api', () => ({ api: { getMCPConfig, setProfileMCPProfile } }));
+vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
 vi.mock('@/contexts/ProfileContext', () => ({
     useProfileContext: () => ({
         getProfiles: () => [{ id: 'p1', name: 'Profile one', mcp_profile: 'default' }],
@@ -39,6 +41,7 @@ beforeEach(() => {
     getMCPConfig.mockReset();
     setProfileMCPProfile.mockReset();
     notifyError.mockReset();
+    navigate.mockReset();
 });
 afterEach(cleanup);
 
@@ -67,5 +70,31 @@ describe('useClaudeCodeMCP', () => {
         // Let the config settle; visibility stays false.
         await waitFor(() => expect(getMCPConfig).toHaveBeenCalled());
         expect(screen.getByTestId('visible')).toHaveTextContent('no');
+    });
+});
+
+const mkState = (over: Partial<ClaudeCodeMCPState>): ClaudeCodeMCPState => ({
+    visible: true,
+    current: '',
+    profiles: [] as ClaudeCodeMCPState['profiles'],
+    missing: false,
+    saving: false,
+    currentLabel: 'None',
+    chipLabel: 'None',
+    choose: vi.fn(),
+    ...over,
+});
+
+describe('ClaudeCodeMCPControl settings link', () => {
+    it('opens the MCP Tools page when no profile is chosen yet', () => {
+        render(<ClaudeCodeMCPControl state={mkState({ current: '' })} />);
+        fireEvent.click(screen.getByRole('button', { name: 'claudeCode.profile.mcpSettings' }));
+        expect(navigate).toHaveBeenCalledWith('/mcp/tools');
+    });
+
+    it('opens the chosen profile page when one is set', () => {
+        render(<ClaudeCodeMCPControl state={mkState({ current: 'default', currentLabel: 'MCP Integration', chipLabel: 'Default' })} />);
+        fireEvent.click(screen.getByRole('button', { name: 'claudeCode.profile.mcpOpen' }));
+        expect(navigate).toHaveBeenCalledWith('/mcp/profile/default');
     });
 });

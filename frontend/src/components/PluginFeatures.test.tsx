@@ -17,6 +17,9 @@ const STRINGS: Record<string, string> = {
     'agentPlugins.webTool.on': 'On',
     'agentPlugins.webTool.off': 'Off',
     'agentPlugins.webTool.hint': 'Gateway built-in web search and fetch, on demand.',
+    'agentPlugins.thinking.hint': 'How hard the model reasons before answering.',
+    'agentPlugins.visionProxy.hint': 'Describe images with a vision model.',
+    'agentPlugins.record.hint': 'Save requests and/or upstream responses.',
 };
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => STRINGS[key] ?? key }),
@@ -74,12 +77,16 @@ describe('page-supplied extra plugin', () => {
                 chip: { key: 'mcp', label: 'MCP', value: 'MCP Integration', active: true },
                 label: 'MCP',
                 control: <span>mcp-control</span>,
+                hint: 'mcp-hint',
             }}
         />);
 
         const chip = await screen.findByText('MCP: MCP Integration');
         fireEvent.click(chip);
         expect(await screen.findByText('mcp-control')).toBeInTheDocument();
+        // The extra row's label carries a hint on hover, like the built-in rows.
+        fireEvent.mouseOver(screen.getByText('MCP'));
+        expect(await screen.findByText('mcp-hint')).toBeInTheDocument();
     });
 
     it('shows no extra chip when the page supplies none', async () => {
@@ -89,5 +96,26 @@ describe('page-supplied extra plugin', () => {
 
         await screen.findByText('Web Tool: Off');
         expect(screen.queryByText(/^MCP: /)).not.toBeInTheDocument();
+    });
+});
+
+describe('row label hints', () => {
+    it('shows a hint on hovering each built-in row label', async () => {
+        prime({});
+        render(<PluginFeatures scenario="claude_code" />);
+        // Open the panel via a summary chip.
+        fireEvent.click(await screen.findByText('Thinking: By Client'));
+
+        fireEvent.mouseOver(screen.getByText('Thinking'));
+        expect(await screen.findByText(STRINGS['agentPlugins.thinking.hint'])).toBeInTheDocument();
+
+        fireEvent.mouseOver(screen.getByText('Vision Proxy'));
+        expect(await screen.findByText(STRINGS['agentPlugins.visionProxy.hint'])).toBeInTheDocument();
+
+        fireEvent.mouseOver(screen.getByText('Web Tool'));
+        expect(await screen.findByText(STRINGS['agentPlugins.webTool.hint'])).toBeInTheDocument();
+
+        fireEvent.mouseOver(screen.getByText('Record'));
+        expect(await screen.findByText(STRINGS['agentPlugins.record.hint'])).toBeInTheDocument();
     });
 });
