@@ -1329,24 +1329,18 @@ const CoAuthoredBySection: React.FC<{
     );
 };
 
-const AUTO_MODE_SERVER_TEXT: Record<AppLanguage, ToggleSettingText> = {
+const AUTO_MODE_SERVER_TEXT: Record<AppLanguage, Pick<ToggleSettingText, 'title' | 'hint'>> = {
     zh: {
         title: 'Auto 模式审查',
         hint: '写入 env CLAUDE_CODE_AUTO_MODE_SERVER；tb 默认关闭。',
-        label: '服务端审查',
-        tooltip: CLAUDE_CODE_FIELDS_TEXT.zh.CLAUDE_CODE_AUTO_MODE_SERVER.tooltip,
     },
     en: {
         title: 'Auto mode review',
         hint: 'Writes the env CLAUDE_CODE_AUTO_MODE_SERVER; tb keeps it off by default.',
-        label: 'Server-side review',
-        tooltip: CLAUDE_CODE_FIELDS_TEXT.en.CLAUDE_CODE_AUTO_MODE_SERVER.tooltip,
     },
     ru: {
         title: 'Проверка в режиме auto',
         hint: 'Записывает env CLAUDE_CODE_AUTO_MODE_SERVER; в tb по умолчанию выключено.',
-        label: 'Проверка на сервере',
-        tooltip: CLAUDE_CODE_FIELDS_TEXT.ru.CLAUDE_CODE_AUTO_MODE_SERVER.tooltip,
     },
 };
 
@@ -1359,13 +1353,14 @@ const AutoModeServerSection: React.FC<{
     setPrefs: (p: ClaudeCodePrefs) => void;
 }> = ({ lang, prefs, setPrefs }) => {
     const text = AUTO_MODE_SERVER_TEXT[lang];
+    const fieldText = CLAUDE_CODE_FIELDS_TEXT[lang].CLAUDE_CODE_AUTO_MODE_SERVER;
 
     return (
         <SettingsRowSection
             title={text.title}
             hint={text.hint}
-            label={text.label}
-            tooltip={text.tooltip}
+            label={fieldText.label}
+            tooltip={fieldText.tooltip}
             settingsKey="CLAUDE_CODE_AUTO_MODE_SERVER"
             control={
                 <Switch
