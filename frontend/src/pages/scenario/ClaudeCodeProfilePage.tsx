@@ -226,7 +226,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
               chip: {
                   key: 'mcp',
                   label: t('claudeCode.profile.mcpLabel'),
-                  value: mcp.currentLabel,
+                  value: mcp.chipLabel,
                   active: mcp.current !== '',
               },
               label: t('claudeCode.profile.mcpLabel'),

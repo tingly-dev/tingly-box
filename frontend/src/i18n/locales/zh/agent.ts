@@ -895,6 +895,7 @@ export default {
       "closeModel": "关闭",
       "renameProfile": "重命名 MCP Profile",
       "defaultNavCaption": "默认 MCP Profile",
+      "defaultChipLabel": "默认",
       "defaultProfileName": "MCP Integration",
       "defaultCaption": "默认 MCP Profile · 包含所有工具,新接入的也自动加入",
       "profileOnStatus": "已开启",

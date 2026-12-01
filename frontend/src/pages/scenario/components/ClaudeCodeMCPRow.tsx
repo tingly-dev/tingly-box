@@ -27,8 +27,10 @@ export interface ClaudeCodeMCPState {
     /** The chosen profile no longer exists. */
     missing: boolean;
     saving: boolean;
-    /** Human label for the current choice ("None" when nothing is chosen). */
+    /** Human label for the current choice ("None" when nothing is chosen) — the dropdown's value. */
     currentLabel: string;
+    /** Short label for the Plugins chip: the default profile reads "Default" rather than "MCP Integration". */
+    chipLabel: string;
     choose: (next: string) => void;
 }
 
@@ -81,8 +83,19 @@ export function useClaudeCodeMCP(scenario: string, profileId: string): ClaudeCod
             : missing
               ? `${current} · ${t('claudeCode.profile.mcpMissing')}`
               : mcpProfileLabel(t, current, mcpProfiles.find((p) => p.id === current)?.name);
+    // The chip wants the profile's short name. The default profile's product
+    // name ("MCP Integration") repeats the chip's own "MCP" label, so the chip
+    // reads "Default" while the dropdown/sidebar keep the full name.
+    const chipLabel =
+        current === NONE
+            ? t('claudeCode.profile.mcpNone')
+            : missing
+              ? `${current} · ${t('claudeCode.profile.mcpMissing')}`
+              : current === MCP_DEFAULT_PROFILE_ID
+                ? t('mcp.workspace.defaultChipLabel', { defaultValue: 'Default' })
+                : mcpProfiles.find((p) => p.id === current)?.name || current;
 
-    return { visible: enabled, current, profiles: mcpProfiles, missing, saving, currentLabel, choose };
+    return { visible: enabled, current, profiles: mcpProfiles, missing, saving, currentLabel, chipLabel, choose };
 }
 
 /** The MCP choice as a Plugins-panel row: label-less select plus hint / open. */

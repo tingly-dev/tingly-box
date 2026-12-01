@@ -922,6 +922,7 @@ export default {
       "closeModel": "Close",
       "renameProfile": "Rename MCP profile",
       "defaultNavCaption": "Default MCP profile",
+      "defaultChipLabel": "Default",
       "defaultProfileName": "MCP Integration",
       "defaultCaption": "Default MCP profile · every tool, including future ones",
       "profileOnStatus": "On",

@@ -29,6 +29,7 @@ function Harness() {
         <>
             <div data-testid="visible">{state.visible ? 'yes' : 'no'}</div>
             <div data-testid="label">{state.currentLabel}</div>
+            <div data-testid="chip">{state.chipLabel}</div>
             <button onClick={() => state.choose('default')}>pick</button>
         </>
     );
@@ -50,6 +51,8 @@ describe('useClaudeCodeMCP', () => {
 
         await waitFor(() => expect(screen.getByTestId('visible')).toHaveTextContent('yes'));
         expect(screen.getByTestId('label')).toHaveTextContent('MCP Integration');
+        // The chip uses the short name; the dropdown keeps the product name.
+        expect(screen.getByTestId('chip')).toHaveTextContent('Default');
 
         fireEvent.click(screen.getByText('pick'));
         await waitFor(() =>

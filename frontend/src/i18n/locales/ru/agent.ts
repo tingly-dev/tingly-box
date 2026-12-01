@@ -928,6 +928,7 @@ export default {
       "closeModel": "Закрыть",
       "renameProfile": "Переименовать профиль",
       "defaultNavCaption": "Профиль по умолчанию",
+      "defaultChipLabel": "По умолчанию",
       "defaultProfileName": "MCP Integration",
       "defaultCaption": "Профиль по умолчанию · все инструменты, включая будущие",
       "profileOnStatus": "Включён",
