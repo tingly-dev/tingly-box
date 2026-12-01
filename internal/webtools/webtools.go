@@ -70,9 +70,12 @@ func IsTool(name string) bool {
 
 // BackendName resolves which backend serves tool under env, without building
 // it. This is the one selection rule shared by discovery, readiness and
-// execution: unset (or obsolete "auto") defaults to DeepSeek for both tools,
-// whether or not a token is configured; the legacy explicit Serper/Jina choices
-// are honored; an explicit DeepSeek without a token is an error.
+// execution: unset (or obsolete "auto") and an explicit DeepSeek both select
+// DeepSeek for both tools; the legacy explicit Serper/Jina choices are honored.
+// A missing DeepSeek token is deliberately NOT an error here — the tool stays
+// selectable and the call fails with an actionable "enter a token" error on use
+// (see .design/arch/web-server-tools-arch.md); gating it would drop the tool
+// from injection instead.
 func BackendName(env map[string]string, tool string) (string, error) {
 	key, legacy := "WEB_SEARCH_BACKEND", BackendSerper
 	if tool == ToolWebFetch {
@@ -80,13 +83,8 @@ func BackendName(env map[string]string, tool string) (string, error) {
 	}
 	backend := strings.ToLower(strings.TrimSpace(env[key]))
 	switch backend {
-	case "", "auto":
+	case "", "auto", BackendDeepSeek:
 		return BackendDeepSeek, nil
-	case BackendDeepSeek:
-		if !deepseek.FromEnv(env).Available() {
-			return backend, fmt.Errorf("DeepSeek is selected but no token is configured; enter a DeepSeek token in the web tool settings")
-		}
-		return backend, nil
 	case legacy:
 		return backend, nil
 	default:

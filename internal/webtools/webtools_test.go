@@ -23,7 +23,9 @@ func TestBackendNameSelection(t *testing.T) {
 		{"search auto", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "auto"}, BackendDeepSeek, false},
 		{"fetch auto", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "auto"}, BackendDeepSeek, false},
 		{"search explicit deepseek with token", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "deepseek", "DEEPSEEK_API_KEY": "k"}, BackendDeepSeek, false},
-		{"search explicit deepseek no token", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "deepseek"}, BackendDeepSeek, true},
+		// A missing DeepSeek token is not a selection error: the tool stays
+		// selectable and fails on use. This is what keeps it injectable.
+		{"search explicit deepseek no token", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "deepseek"}, BackendDeepSeek, false},
 		{"search serper", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper"}, BackendSerper, false},
 		{"fetch jina", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, BackendJina, false},
 		{"fetch serper invalid", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "serper"}, "", true},
@@ -55,7 +57,9 @@ func TestReady(t *testing.T) {
 		{"search serper no key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper"}, false},
 		{"search serper with key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper", "SERPER_API_KEY": "k"}, true},
 		{"fetch jina always ready", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, true},
-		{"search explicit deepseek no token", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "deepseek"}, false},
+		// Explicit DeepSeek without a token is still ready (not gated); it errors
+		// on use rather than disappearing from injection.
+		{"search explicit deepseek no token", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "deepseek"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -135,11 +139,16 @@ func TestCallMissingTokenFailsWithoutRequest(t *testing.T) {
 		fmt.Fprint(w, `{"results":[]}`)
 	}))
 	defer upstream.Close()
-	// Default backend, no token: still selectable (not a readiness gate) but the
-	// call fails with an actionable error and never reaches the upstream.
-	env := map[string]string{"DEEPSEEK_BASE_URL": upstream.URL}
-	_, err := Call(context.Background(), env, ToolWebSearch, map[string]any{"query": "x"})
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "token")
+	// Whether the backend is unset (default DeepSeek) or explicitly DeepSeek, a
+	// missing token is not a readiness gate: the call fails with an actionable
+	// error and never reaches the upstream.
+	for _, env := range []map[string]string{
+		{"DEEPSEEK_BASE_URL": upstream.URL},
+		{"DEEPSEEK_BASE_URL": upstream.URL, "WEB_SEARCH_BACKEND": "deepseek"},
+	} {
+		_, err := Call(context.Background(), env, ToolWebSearch, map[string]any{"query": "x"})
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "token")
+	}
 	require.Zero(t, calls)
 }

@@ -25,14 +25,14 @@ func buildBuiltinWebtools(t *testing.T) string {
 	require.NoError(t, err)
 	pkgDir := filepath.Join(wd, "testdata", "builtinwebtools")
 	if _, err := os.Stat(pkgDir); err != nil {
-		t.Skipf("builtinwebtools source not found at %s: %v", pkgDir, err)
+		t.Fatalf("builtinwebtools source not found at %s: %v", pkgDir, err)
 	}
 
 	bin := filepath.Join(t.TempDir(), "builtinwebtools")
 	cmd := exec.Command("go", "build", "-o", bin, "./testdata/builtinwebtools")
 	cmd.Dir = wd
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Skipf("failed to build builtinwebtools: %v\n%s", err, out)
+		t.Fatalf("failed to build builtinwebtools: %v\n%s", err, out)
 	}
 	t.Cleanup(func() { _ = exec.Command("pkill", "-9", "-f", bin).Run() })
 	return bin
@@ -140,6 +140,25 @@ func TestWebtoolsTokenRotationThroughReconcile(t *testing.T) {
 	require.True(t, out.IsError)
 	require.Contains(t, out.FirstText(), "token")
 	require.Len(t, auths, 2, "a missing token must not reach the upstream")
+}
+
+// TestExplicitDeepSeekNoTokenStaysInjectable locks the fix for the case the
+// settings UI produces: it persists an explicit WEB_*_BACKEND=deepseek on save,
+// even before a token is entered. That must NOT gate injection — a missing
+// DeepSeek token stays available and fails with an actionable error on use.
+func TestExplicitDeepSeekNoTokenStaysInjectable(t *testing.T) {
+	t.Setenv("SERPER_API_KEY", "")
+	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{
+		ID: mcptools.ServerWebtoolsSourceID, Command: "unused", Enabled: typ.BoolPtr(true),
+		Tools: mcptools.DefaultBuiltinWebtoolNames(),
+		Env:   map[string]string{"WEB_SEARCH_BACKEND": "deepseek", "WEB_FETCH_BACKEND": "deepseek"},
+	}}}
+	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+	defer r.Close()
+	for _, toolName := range mcptools.DefaultBuiltinWebtoolNames() {
+		require.True(t, r.IsBuiltinServerToolAvailable(mcptools.ServerWebtoolsSourceID, toolName),
+			"explicit deepseek without a token must stay injectable (%s)", toolName)
+	}
 }
 
 func TestDeepSeekToolAvailabilityUsesSamePolicy(t *testing.T) {
