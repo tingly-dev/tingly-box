@@ -63,3 +63,31 @@ describe('Web Tool quick toggle', () => {
         expect(await screen.findByText('Web Tool On')).toBeInTheDocument();
     });
 });
+
+describe('page-supplied extra plugin', () => {
+    it('shows the extra chip beside the scenario plugins and opens its control in the panel', async () => {
+        prime({});
+
+        render(<PluginFeatures
+            scenario="claude_code"
+            extra={{
+                chip: { key: 'mcp', label: 'MCP', value: 'MCP Integration', active: true },
+                label: 'MCP',
+                control: <span>mcp-control</span>,
+            }}
+        />);
+
+        const chip = await screen.findByText('MCP MCP Integration');
+        fireEvent.click(chip);
+        expect(await screen.findByText('mcp-control')).toBeInTheDocument();
+    });
+
+    it('shows no extra chip when the page supplies none', async () => {
+        prime({});
+
+        render(<PluginFeatures scenario="claude_code" />);
+
+        await screen.findByText('Web Tool Off');
+        expect(screen.queryByText(/^MCP /)).not.toBeInTheDocument();
+    });
+});

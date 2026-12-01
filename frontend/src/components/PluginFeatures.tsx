@@ -12,6 +12,22 @@ import type { Provider } from '@/types/provider';
 
 interface PluginFeaturesProps {
     scenario: string;
+    /**
+     * A page-supplied setting folded into the same strip and panel. For values
+     * that are not scenario string flags and are scoped differently — Claude
+     * Code's per-profile MCP connection. The chip sits alongside the scenario
+     * plugins; the control is the extra row at the bottom of the panel.
+     */
+    extra?: PluginPanelExtra | null;
+}
+
+export interface PluginPanelExtra {
+    /** Summary chip, in the same style as the scenario plugins. */
+    chip?: { key: string; label: string; value: string; active: boolean };
+    /** Label shown in the panel's label column. */
+    label: string;
+    /** The control rendered in the panel row. */
+    control: React.ReactNode;
 }
 
 // The panel's toggle buttons mark a selection with the theme's primary color
@@ -52,7 +68,7 @@ const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
 // visual noise) / #1 (organize around the user's real question).
 const NON_CHAT_SCENARIOS = new Set(['embed', 'imagegen', 'decisions']);
 
-const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
+const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
     const { t } = useTranslation();
     const baseScenario = scenario.includes(':') ? scenario.split(':')[0] : scenario;
     const isChatShaped = !NON_CHAT_SCENARIOS.has(baseScenario);
@@ -191,6 +207,11 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
             active: offeredRecordPoints.length > 0,
         });
     }
+    // A page-supplied setting (Claude Code's MCP connection) rides in the same
+    // strip so the header keeps one row instead of one per setting.
+    if (extra?.chip) {
+        summary.push(extra.chip);
+    }
 
     // Toggling a capture point keeps stored points this UI doesn't offer yet.
     const toggleRecordPoint = (point: string) => {
@@ -302,6 +323,15 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Apply to every rule of this agent; a rule's own Plugins override them.
                                     </Typography>
+                                    {/* Page-supplied setting with a different scope
+                                        (Claude Code's per-profile MCP), set apart
+                                        so the caption above doesn't claim it. */}
+                                    {extra && (
+                                        <>
+                                            <Box sx={{ borderTop: 1, borderColor: 'divider' }} />
+                                            {panelRow(extra.label, extra.control)}
+                                        </>
+                                    )}
                                 </Stack>
                             </Popover>
                         </>

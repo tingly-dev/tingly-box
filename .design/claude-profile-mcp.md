@@ -253,9 +253,14 @@ inside model requests, turn on Search / Fetch under Server Tools.
   passes `--mcp-config <file>` **before** `--settings`: the flag is variadic,
   and next to the passthrough it would swallow a prompt (`ccExecArgs`). Not
   strict: the user's own servers keep loading.
-- UI: an "MCP" row in the Claude Code profile page's connection card (None /
-  MCP Integration / custom MCP profiles, a link to the chosen one, a warning
-  when it is gone), shown while MCP is on.
+- UI: folded into the profile page's **Plugins panel** instead of a separate
+  connection-card row — an "MCP" chip beside the scenario plugins (the current
+  choice, or "None") and an MCP row in the same popover (None / MCP
+  Integration / custom MCP profiles, a link to the chosen one, a warning when
+  it is gone), both shown while MCP is on. The choice is per-profile and
+  multi-option, so `PluginFeatures` takes it as page-supplied data + control
+  (`extra`) rather than through its scenario string-flag setters; nothing is
+  connected by default.
 
 ### 4.5 Projects launches
 
