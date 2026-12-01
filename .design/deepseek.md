@@ -65,30 +65,31 @@ or change `native_websearch_strip` semantics.
 
 ### Credentials and default selection
 
-Hosted calls resolve an **enabled API-key provider** whose OpenAI base (or
-fallback API base) has the exact host `api.deepseek.com`. The key is read on
-each call, never copied into source Env or persisted as a second secret. The
-provider's proxy is respected. Anthropic-only DeepSeek bases are normalized to
-that host's `/v1/tools/...` endpoints.
+The DeepSeek token is entered directly in Web tool settings and stored in the
+connection's `Env` as `DEEPSEEK_API_KEY` — the same place and pattern as
+`SERPER_API_KEY`. The field is a masked paste input; the token is never
+resolved from a provider credential. Search and Fetch are the same DeepSeek
+account, so they share the one token. An optional `DEEPSEEK_BASE_URL` overrides
+the base (default `https://api.deepseek.com`).
 
 - Choose Search (`deepseek|serper`) and Fetch (`deepseek|jina`) independently in
   Web tool settings, backed by `WEB_SEARCH_BACKEND` and `WEB_FETCH_BACKEND`.
-- Each DeepSeek tool selects its own credential through
-  `WEB_SEARCH_PROVIDER_UUID` / `WEB_FETCH_PROVIDER_UUID`. Missing, disabled or
-  invalid selected credentials are never silently replaced.
+- The old per-tool credential selection (`WEB_SEARCH_PROVIDER_UUID` /
+  `WEB_FETCH_PROVIDER_UUID`) is removed; saving clears any leftover values.
+  There is no credential fallback and no migration — the feature was unreleased.
 - DeepSeek is the default backend: unset and obsolete `auto` values resolve to
-  DeepSeek for both Search and Fetch, whether or not a credential is
-  configured. An explicit `serper` / `jina` still selects the Serper Search /
-  Jina Fetch path. When DeepSeek is selected but has no available credential,
-  the tool is left unconfigured and the call fails with an actionable
-  “no enabled DeepSeek API-key provider configured” error rather than quietly
-  switching backends. Jina Reader requires no configuration.
-- Direct `/v1/tools/*` passthrough uses the enabled Server Tool’s selected
-  DeepSeek credential, not an unrelated default account.
-- Standalone `mcp-builtin` also accepts `DEEPSEEK_API_KEY` and optional
-  `DEEPSEEK_BASE_URL`. Hosted provider-backed calls run in-process so that
-  credentials stay out of the stdio subprocess. Neither path writes web-tool
-  accounting into model usage.
+  DeepSeek for both Search and Fetch, whether or not a token is configured. An
+  explicit `serper` / `jina` still selects the Serper Search / Jina Fetch path.
+  When DeepSeek is selected but no token is configured, the default backend
+  stays injectable and the call fails with an actionable “no DeepSeek token
+  configured; enter one in the web tool settings” error (an explicit `deepseek`
+  errors at resolution) rather than quietly switching backends. Jina Reader
+  requires no configuration.
+- Direct `/v1/tools/*` passthrough uses the Server Tool’s `DEEPSEEK_API_KEY`,
+  not an unrelated provider account.
+- Standalone `mcp-builtin` reads the same `DEEPSEEK_API_KEY` / optional
+  `DEEPSEEK_BASE_URL` from the environment; hosted calls run in-process. Neither
+  path writes web-tool accounting into model usage.
 
 Search accepts `query`, `count` (1–50; upstream default 10), `need_content`,
 `ori_question`, and the existing domain allow/block lists. By default results

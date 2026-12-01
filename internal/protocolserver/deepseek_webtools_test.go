@@ -14,18 +14,22 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
 	"golang.org/x/time/rate"
 )
 
-func newWebtoolHandler(t *testing.T, service *deepseek.Service) (*ProtocolHandler, *typ.MCPRuntimeConfig) {
+// newWebtoolHandler builds a Server Tool source using the directly entered
+// DeepSeek token (and optional base) for both operations.
+func newWebtoolHandler(t *testing.T, env map[string]string) (*ProtocolHandler, *typ.MCPRuntimeConfig) {
 	t.Helper()
-	cfg := &typ.MCPRuntimeConfig{RequestTimeout: 30, Sources: []typ.MCPSourceConfig{{ID: "server-webtools", Command: "unused", Enabled: typ.BoolPtr(true), Tools: []string{"*"}, Env: map[string]string{
-		"WEB_SEARCH_BACKEND": "deepseek", "WEB_FETCH_BACKEND": "deepseek", "WEB_SEARCH_PROVIDER_UUID": "chosen", "WEB_FETCH_PROVIDER_UUID": "chosen",
-	}}}}
+	merged := map[string]string{"WEB_SEARCH_BACKEND": "deepseek", "WEB_FETCH_BACKEND": "deepseek"}
+	for k, v := range env {
+		merged[k] = v
+	}
+	cfg := &typ.MCPRuntimeConfig{RequestTimeout: 30, Sources: []typ.MCPSourceConfig{{
+		ID: "server-webtools", Command: "unused", Enabled: typ.BoolPtr(true), Tools: []string{"*"}, Env: merged,
+	}}}
 	runtime := mcpruntime.NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	t.Cleanup(func() { runtime.Close() })
-	runtime.SetDeepSeekWebtools(service)
 	return NewHandler(ProtocolHandlerDeps{MCPRuntime: runtime}), cfg
 }
 
@@ -61,13 +65,7 @@ func TestDeepSeekWebGatewayPassthroughAndAuth(t *testing.T) {
 				fmt.Fprint(w, response)
 			}))
 			defer upstream.Close()
-			service := &deepseek.Service{Resolve: func() *typ.Provider { t.Error("default credential must not be used"); return nil }, ResolveProvider: func(uuid string) *typ.Provider {
-				if uuid != "chosen" {
-					return nil
-				}
-				return &typ.Provider{APIBase: upstream.URL, Token: "selected-key"}
-			}}
-			ph, _ := newWebtoolHandler(t, service)
+			ph, _ := newWebtoolHandler(t, map[string]string{"DEEPSEEK_API_KEY": "selected-key", "DEEPSEEK_BASE_URL": upstream.URL})
 			router := gin.New()
 			ph.RegisterRoutes(router, webtoolOwnerAuth)
 			for _, authorized := range []bool{false, true} {
@@ -97,13 +95,7 @@ func TestDeepSeekWebGatewayGatesAndSharedLimit(t *testing.T) {
 		fmt.Fprint(w, `{"results":[{"title":"page"}],"content":"page"}`)
 	}))
 	defer upstream.Close()
-	service := &deepseek.Service{ResolveProvider: func(uuid string) *typ.Provider {
-		if uuid != "chosen" {
-			return nil
-		}
-		return &typ.Provider{APIBase: upstream.URL, Token: "key"}
-	}}
-	ph, cfg := newWebtoolHandler(t, service)
+	ph, cfg := newWebtoolHandler(t, map[string]string{"DEEPSEEK_API_KEY": "key", "DEEPSEEK_BASE_URL": upstream.URL})
 	router := gin.New()
 	ph.RegisterRoutes(router, webtoolOwnerAuth)
 	// All registered aliases use the same handler/limiter, not a new limiter per route.
@@ -125,9 +117,9 @@ func TestDeepSeekWebGatewayGatesAndSharedLimit(t *testing.T) {
 	cfg.Sources[0].Env["WEB_SEARCH_BACKEND"] = "serper"
 	require.Equal(t, 403, call("/v1/tools/search"))
 	cfg.Sources[0].Env["WEB_SEARCH_BACKEND"] = "deepseek"
-	cfg.Sources[0].Env["WEB_SEARCH_PROVIDER_UUID"] = "missing"
+	delete(cfg.Sources[0].Env, "DEEPSEEK_API_KEY")
 	require.Equal(t, 403, call("/v1/tools/search"))
-	cfg.Sources[0].Env["WEB_SEARCH_PROVIDER_UUID"] = "chosen"
+	cfg.Sources[0].Env["DEEPSEEK_API_KEY"] = "key"
 	require.Zero(t, calls)
 	ph.webtoolsLimiter = rate.NewLimiter(0, 2)
 	require.Equal(t, 200, call("/v1/tools/search"))
@@ -146,7 +138,6 @@ func TestDeepSeekWebGatewayErrorsAndDelegation(t *testing.T) {
 	response := `{"error":{"message":"insufficient balance","code":"insufficient_quota"}}`
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(402); fmt.Fprint(w, response) }))
 	defer upstream.Close()
-	service := &deepseek.Service{ResolveProvider: func(string) *typ.Provider { return &typ.Provider{APIBase: upstream.URL, Token: "secret"} }}
 	for _, tc := range []struct {
 		name, team, kind string
 		delegated        bool
@@ -161,7 +152,7 @@ func TestDeepSeekWebGatewayErrorsAndDelegation(t *testing.T) {
 		{"read failure", "", constant.AuthKindGlobalModelToken, false, failingWebBody{}, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ph, _ := newWebtoolHandler(t, service)
+			ph, _ := newWebtoolHandler(t, map[string]string{"DEEPSEEK_API_KEY": "secret", "DEEPSEEK_BASE_URL": upstream.URL})
 			r := gin.New()
 			r.POST("/tools", func(c *gin.Context) {
 				c.Set(constant.CtxKeyTeamID, tc.team)
