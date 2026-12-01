@@ -9,6 +9,10 @@ const FLAG_I18N_KEYS: Record<string, { label: string; description: string }> = {
         label: 'flags.maxOutputTokens.label',
         description: 'flags.maxOutputTokens.description',
     },
+    web_tool: {
+        label: 'flags.webTool.label',
+        description: 'flags.webTool.description',
+    },
 };
 
 /** localizeFlagSpec replaces a registry spec's English label/description with

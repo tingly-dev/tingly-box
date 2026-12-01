@@ -1,5 +1,11 @@
 package typ
 
+import (
+	"fmt"
+
+	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
+)
+
 // FlagValueType describes how a rule flag is represented in storage and UI.
 type FlagValueType string
 
@@ -51,6 +57,8 @@ const (
 	FlagCategoryRouting FlagCategory = "routing"
 	// FlagCategoryVision — image/vision handling (vision proxy describer).
 	FlagCategoryVision FlagCategory = "vision"
+	// FlagCategoryTools — builtin Server tool exposure (web search / fetch).
+	FlagCategoryTools FlagCategory = "tools"
 	// FlagCategoryObservability — recording / diagnostics that observe traffic
 	// without changing it.
 	FlagCategoryObservability FlagCategory = "observability"
@@ -108,6 +116,37 @@ func DefaultUserAgents() []FlagOption {
 		// Sentinel preset: send no User-Agent at all (see typ.UserAgentNone).
 		{Label: "None (no User-Agent)", Value: UserAgentNone},
 	}
+}
+
+// WebToolFlagOptions returns the selectable values for the web_tool
+// flag: the registered Tingly Box Server web tools (Search and Fetch). It is the
+// single source of the option value domain, derived from the mcp tools package
+// so the flag, the runtime, and the UI never drift.
+func WebToolFlagOptions() []FlagOption {
+	return []FlagOption{
+		{Value: mcptools.BuiltinWebSearchToolName, Label: "Web Search"},
+		{Value: mcptools.BuiltinWebFetchToolName, Label: "Web Fetch"},
+	}
+}
+
+// ValidateWebTool rejects a web_tool selection naming a tool that is not a
+// registered builtin web tool. An empty selection (flag off) is always valid.
+func (f RuleFlags) ValidateWebTool() error {
+	selection := f.WebToolSelection()
+	if len(selection) == 0 {
+		return nil
+	}
+	allowed := make(map[string]struct{}, len(WebToolFlagOptions()))
+	for _, opt := range WebToolFlagOptions() {
+		allowed[opt.Value] = struct{}{}
+	}
+	for _, name := range selection {
+		if _, ok := allowed[name]; !ok {
+			return fmt.Errorf("web_tool: %q is not a supported Web Tool (currently: builtin web tools %s, %s)",
+				name, mcptools.BuiltinWebSearchToolName, mcptools.BuiltinWebFetchToolName)
+		}
+	}
+	return nil
 }
 
 // RuleFlagRegistry returns the catalog of supported rule flags. The order is
@@ -220,6 +259,15 @@ func RuleFlagRegistry() []FlagSpec {
 			Description: "Describe images via a vision-capable model so text-only downstream models can read them. Applies only to requests matched by this rule. Same effect as the scenario-level Vision Proxy but scoped to this rule; when both are configured, this rule-level service takes precedence.",
 			Type:        FlagTypeServiceRef,
 			Category:    FlagCategoryVision,
+		},
+		// ── Tools ──────────────────────────────────────────────────────────
+		{
+			Key:         "web_tool",
+			Label:       "Web Tool",
+			Description: "Use the gateway's built-in Web Tool (search/fetch) on demand — handy for Claude Code and more.",
+			Type:        FlagTypeMultiEnum,
+			Category:    FlagCategoryTools,
+			Options:     WebToolFlagOptions(),
 		},
 		// ── Observability ──────────────────────────────────────────────────
 		{

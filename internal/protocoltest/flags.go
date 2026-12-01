@@ -19,6 +19,8 @@ import (
 
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
+	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -1125,6 +1127,31 @@ func baseRuleFlagCases() []flagCase {
 			}
 			if !strings.Contains(up, "red bicycle") {
 				t.Errorf("describer output not spliced into the upstream text; body=%s", truncate(up, 400))
+			}
+		}},
+
+		// ── web_tool ────────────────────────────────────────────────────────
+		// A rule that selects a builtin web tool offers exactly that tool to
+		// the model for its requests, on demand — with neither the global MCP
+		// feature flag nor the global Server Tools switch on. The default test
+		// env registers the builtin Server web tools source disabled; Fetch
+		// needs no credential so it is ready on demand, and the unselected
+		// Search tool must not appear.
+		{key: "web_tool", run: func(t flagTB, env *TestEnv) {
+			wireFetch := mcpruntime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName)
+			wireSearch := mcpruntime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName)
+			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(),
+				typ.RuleFlags{WebTool: mcptools.BuiltinWebFetchToolName})
+			res := sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, model, false, nil, nil)
+			if res.HTTPStatus != 200 {
+				t.Fatalf("request failed: status=%d body=%s", res.HTTPStatus, truncate(string(res.RawBody), 300))
+			}
+			up := string(env.virtual.LastRequest(EndpointChat).Body)
+			if !strings.Contains(up, wireFetch) {
+				t.Errorf("rule-selected web tool not offered upstream; body=%s", truncate(up, 400))
+			}
+			if strings.Contains(up, wireSearch) {
+				t.Errorf("unselected web tool leaked upstream; body=%s", truncate(up, 400))
 			}
 		}},
 	}

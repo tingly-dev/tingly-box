@@ -362,6 +362,10 @@ export default {
     "maxOutputTokens": {
       "label": "最大输出 token",
       "description": "规则级输出 token 上限（0 = 未设置，上限 1000000）。设置后，出站请求会被限制在该值以内，优先于 provider catalog 的上限和全局未知模型兜底。到达 Anthropic 兼容目标且未携带 max_tokens（该协议必填）时，用此值填充，而不是服务端默认值。"
+    },
+    "webTool": {
+      "label": "网页工具",
+      "description": "按需使用网关内置的网页工具（搜索/抓取），适合 Claude Code 等场景。"
     }
   },
   "templatePage": {

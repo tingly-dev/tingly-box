@@ -92,6 +92,17 @@ func TestServerWebtoolsGatewayE2E(t *testing.T) {
 	t.Run("fetch-disabled", func(t *testing.T) {
 		runServerWebtoolsGateway(t, pairs[1], false, mcptools.BuiltinWebFetchToolName, "tool-disabled")
 	})
+	// On-demand: Server Tools globally off, but the rule's web_tool selects the
+	// tool. The request must inject AND execute it end-to-end (real stdio
+	// subprocess + fixture backend), proving the execution gate opens for the
+	// otherwise-disabled source per request.
+	for _, pair := range []ProtocolPair{pairs[3], pairs[0]} {
+		for _, tool := range mcptools.DefaultBuiltinWebtoolNames() {
+			t.Run(fmt.Sprintf("on-demand-global-off/%s->%s/%s", pair.Source, pair.Target, tool), func(t *testing.T) {
+				runServerWebtoolsGateway(t, pair, false, tool, "on-demand")
+			})
+		}
+	}
 }
 
 func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, tool, state string) {
@@ -122,12 +133,24 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 	if state == "unconfigured" {
 		key = ""
 	}
+	// On-demand: Server Tools is globally disabled, but the ruling rule selects
+	// the tool via web_tool — it must still be injected and executed.
+	onDemand := state == "on-demand"
+	sourceEnabled := state != "source-disabled" && !onDemand
+	// The fixture transport only intercepts serper/jina HTTP, so pin those
+	// backends (the product default is DeepSeek, which runs in-process).
 	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{
 		{ID: mcptools.BuiltinWebtoolsSourceID, Enabled: typ.BoolPtr(false)},
-		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(state != "source-disabled"),
-			Tools: []string{tool}, Env: map[string]string{"SERPER_API_KEY": key, webtoolsFixtureEnv: fixture.URL},
+		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(sourceEnabled),
+			Tools: []string{tool}, Env: map[string]string{
+				"SERPER_API_KEY": key, "WEB_SEARCH_BACKEND": "serper", "WEB_FETCH_BACKEND": "jina",
+				webtoolsFixtureEnv: fixture.URL},
 			ToolPolicies: map[string]typ.MCPToolPolicy{tool: {Enabled: typ.BoolPtr(state != "tool-disabled")}}},
 	}}
+	var flags typ.RuleFlags
+	if onDemand {
+		flags.WebTool = tool
+	}
 	// Seed config without enabling MCP: this is the central regression contract.
 	env := NewTestEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
 	require.False(t, env.appConfig.GetGlobalConfig().GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP))
@@ -170,7 +193,7 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 		}
 		scenario.MockResponses[format] = builder
 	}
-	path, body, _ := routedRequest(env, pair.Source, pair.Target, scenario, streaming)
+	path, body, _ := routedRequestWithFlags(env, pair.Source, pair.Target, scenario, streaming, flags)
 	var request map[string]any
 	require.NoError(t, json.Unmarshal(body, &request))
 	if pair.Source == protocol.TypeOpenAIChat {
@@ -203,7 +226,7 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 	if tool == mcptools.BuiltinWebFetchToolName {
 		native, otherNative = otherNative, native
 	}
-	if state != "ready" {
+	if state != "ready" && !onDemand {
 		require.Len(t, captured, 1, "disabled/unconfigured tools must not start a model continuation")
 		require.Zero(t, calls.Load(), "disabled/unconfigured tools must not contact services")
 		require.NotContains(t, string(toolsJSON), wire)

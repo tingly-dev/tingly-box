@@ -84,6 +84,16 @@ func validateRuleMaxOutputTokens(rule *typ.Rule) error {
 	return nil
 }
 
+// validateRuleWebTool rejects a web_tool selection naming a tool that is not
+// a registered builtin web tool. Lives in the AddRule/UpdateRule choke points so
+// HTTP, CLI, TUI and import share one gate (typ.RuleFlags.ValidateWebTool).
+func validateRuleWebTool(rule *typ.Rule) error {
+	if err := rule.Flags.ValidateWebTool(); err != nil {
+		return fmt.Errorf("rule flags: %w", err)
+	}
+	return nil
+}
+
 // AddRule updates the default Rule
 func (c *Config) AddRule(rule typ.Rule) error {
 	c.mu.Lock()
@@ -103,6 +113,9 @@ func (c *Config) AddRule(rule typ.Rule) error {
 		return err
 	}
 	if err := validateRuleMaxOutputTokens(&rule); err != nil {
+		return err
+	}
+	if err := validateRuleWebTool(&rule); err != nil {
 		return err
 	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {
@@ -152,6 +165,9 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 		return err
 	}
 	if err := validateRuleMaxOutputTokens(&rule); err != nil {
+		return err
+	}
+	if err := validateRuleWebTool(&rule); err != nil {
 		return err
 	}
 	if err := validateAndNormalizeRuleRecording(&rule); err != nil {

@@ -44,7 +44,16 @@ func (r *Runtime) callDeepSeekWebtool(ctx context.Context, sourceID, toolName, a
 			continue
 		}
 		// Keep source/tool opt-in and allow lists authoritative on both surfaces.
-		if (sourceID == mcptools.ServerWebtoolsSourceID && !r.IsBuiltinServerToolAvailable(sourceID, toolName)) || (sourceID != mcptools.ServerWebtoolsSourceID && !r.IsClientToolAvailable(sourceID, toolName)) {
+		// Server web tools additionally honor the governing rule's web_tool
+		// opt-in (on-demand), so a rule-selected tool executes without the
+		// global Server Tools switch.
+		authorized := false
+		if sourceID == mcptools.ServerWebtoolsSourceID {
+			authorized = r.serverWebtoolAvailable(ctx, sourceID, toolName)
+		} else {
+			authorized = r.IsClientToolAvailable(sourceID, toolName)
+		}
+		if !authorized {
 			return coretool.ToolResult{}, true, fmt.Errorf("web tool is disabled or not configured")
 		}
 		backend, err := r.webBackend(source, toolName)

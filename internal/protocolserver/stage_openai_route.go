@@ -51,7 +51,7 @@ func (ph *ProtocolHandler) serveOpenAIOnAnthropic(c *gin.Context, plan *attemptP
 	// OpenAI clients get no request guardrails before the chain, so the gate
 	// screens the converted request itself.
 	endpoint, err := stage.Compose(terminal,
-		toolround.New(ph.toolRoundConfig(c, provider, requestModel, false)),
+		toolround.New(ph.toolRoundConfig(c, provider, requestModel, false, source.RuleFlags)),
 		newTargetTransformStage(target, source, ph.targetTransforms(c, plan)),
 	)
 	if err != nil {

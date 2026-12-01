@@ -159,6 +159,18 @@ func (ph *ProtocolHandler) serverToolsEnabled() bool {
 	return ph.mcpEnabled() || (ph.deps.MCPRuntime != nil && ph.deps.MCPRuntime.HasBuiltinServerTools())
 }
 
+// serverToolsEnabledForFlags extends serverToolsEnabled with the rule's
+// web_tool opt-in: a rule that selects builtin web tools turns the MCP request
+// path on for its requests even when neither the global MCP flag nor the global
+// Server Tools switch is on (.design/rule-flags.md). Readiness is enforced later,
+// when the selected tools are actually injected.
+func (ph *ProtocolHandler) serverToolsEnabledForFlags(flags typ.RuleFlags) bool {
+	if ph.serverToolsEnabled() {
+		return true
+	}
+	return ph.deps.MCPRuntime != nil && len(flags.WebToolSelection()) > 0
+}
+
 // mcpStripDisabledToolsEnabled returns whether dangerous disabled MCP strip
 // is enabled. Pure function of Config, mirrors root's (now-removed)
 // s.mcpStripDisabledToolsEnabled.

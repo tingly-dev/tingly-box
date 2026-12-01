@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/ai"
@@ -340,6 +341,17 @@ type RuleFlags struct {
 	// impersonates. Empty follows the default (ClaudeCodeVersionLatest);
 	// "2.1.86" keeps the legacy emulation. See .design/claude-code-oauth-compat.md.
 	ClaudeCodeVersion string `json:"claude_code_version,omitempty" yaml:"claude_code_version,omitempty"`
+
+	// WebTool selects which builtin web tools this rule offers the model on
+	// demand — a proxy for web search/fetch, like the Vision Proxy: a
+	// comma-separated subset of the supported tools (mcp_web_search /
+	// mcp_web_fetch). A non-empty selection makes those tools available to this
+	// rule's requests even when global Server Tools is off, without changing the
+	// global setting; readiness still gates each tool (Search needs a key or a
+	// DeepSeek provider; Fetch needs none). Empty (default) leaves the global
+	// Server Tools behavior untouched. If more Server Tools are added later,
+	// that is a separate extension. See .design/rule-flags.md.
+	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
 }
 
 // MaxOutputTokensCeiling is the largest max_output_tokens value a rule may
@@ -358,6 +370,40 @@ func (f RuleFlags) ValidateMaxOutputTokens() error {
 		return fmt.Errorf("max_output_tokens must be <= %d, got %d", MaxOutputTokensCeiling, f.MaxOutputTokens)
 	}
 	return nil
+}
+
+// WebToolSelection returns the builtin web tool names selected by the web_tool
+// flag, trimmed and de-duplicated, in the configured order. Returns nil when the
+// flag is unset, so callers can loop over it directly. An unknown name is kept
+// here and rejected by ValidateWebTool at the rule-save choke point.
+func (f RuleFlags) WebToolSelection() []string {
+	if strings.TrimSpace(f.WebTool) == "" {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	var out []string
+	for _, part := range strings.Split(f.WebTool, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	return out
+}
+
+// SelectsWebTool reports whether the web_tool flag names toolName.
+func (f RuleFlags) SelectsWebTool(toolName string) bool {
+	for _, name := range f.WebToolSelection() {
+		if name == toolName {
+			return true
+		}
+	}
+	return false
 }
 
 // Values of the claude_code_version flag.

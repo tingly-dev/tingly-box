@@ -54,6 +54,7 @@ func (ph *ProtocolHandler) serveAnthropicOnAnthropic(c *gin.Context, reqCtx *tra
 	ph.serveAnthropicPipeline(c, anthropicRoute{
 		Client: client, Request: req, Rule: rule, Provider: provider,
 		ActualModel: reqCtx.RequestModel, ResponseModel: reqCtx.ResponseModel, Streaming: isStreaming,
+		RuleFlags: reqCtx.RuleFlags,
 	}, terminal)
 }
 
@@ -66,7 +67,11 @@ type anthropicRoute struct {
 	ActualModel   string
 	ResponseModel string
 	Streaming     bool
-	Finish        func(*anthropic.BetaMessage) (*anthropic.BetaMessage, error)
+	// RuleFlags are the request's resolved rule flags (rule + scenario
+	// inheritance); the Tool Round Stage reads web_tool to decide whether the
+	// MCP owner runs for this request.
+	RuleFlags typ.RuleFlags
+	Finish    func(*anthropic.BetaMessage) (*anthropic.BetaMessage, error)
 }
 
 // serveAnthropicPipeline serves an Anthropic client's prepared Beta request
@@ -76,7 +81,7 @@ type anthropicRoute struct {
 // for the request, and is left out otherwise, so a plain request reaches the
 // provider and the client exactly as before.
 func (ph *ProtocolHandler) serveAnthropicPipeline(c *gin.Context, route anthropicRoute, providerSide stage.Endpoint) {
-	endpoint, err := stage.Compose(providerSide, toolround.New(ph.toolRoundConfig(c, route.Provider, route.ActualModel, true)))
+	endpoint, err := stage.Compose(providerSide, toolround.New(ph.toolRoundConfig(c, route.Provider, route.ActualModel, true, route.RuleFlags)))
 	if err != nil {
 		ph.FailAttemptSetup(c, err)
 		return
@@ -98,9 +103,9 @@ func (ph *ProtocolHandler) serveAnthropicPipeline(c *gin.Context, route anthropi
 // (Guardrails) for one request, each set only when the feature is on.
 // requestScreened says the client's request already went through the request
 // guardrails before the transform chain, so the gate does not screen it again.
-func (ph *ProtocolHandler) toolRoundConfig(c *gin.Context, provider *typ.Provider, actualModel string, requestScreened bool) toolround.Config {
+func (ph *ProtocolHandler) toolRoundConfig(c *gin.Context, provider *typ.Provider, actualModel string, requestScreened bool, flags typ.RuleFlags) toolround.Config {
 	var config toolround.Config
-	if ph.serverToolsEnabled() && ph.deps.MCPRuntime != nil {
+	if ph.serverToolsEnabledForFlags(flags) && ph.deps.MCPRuntime != nil {
 		executor := mcp.NewServerToolExecutor(newServerOpsAdapter(ph, recording.FromGin(c)))
 		config.Owner = mcp.NewAnthropicBetaOwner(ph.deps.MCPRuntime.VirtualRegistry(), executor, provider.UUID)
 	}
