@@ -11,7 +11,6 @@ export default {
       "hint": "保存请求和/或上游响应，便于之后查看。"
     },
     "webTool": {
-      "label": "网页工具",
       "on": "开启",
       "off": "关闭",
       "hint": "按需使用网关内置的网页搜索与抓取，适合 Claude Code 等场景。"
@@ -906,7 +905,7 @@ export default {
       "renameProfile": "重命名 MCP Profile",
       "defaultNavCaption": "默认 MCP Profile",
       "defaultChipLabel": "默认",
-      "defaultProfileName": "MCP Integration",
+      "defaultProfileName": "Default MCP Server",
       "defaultCaption": "默认 MCP Profile · 包含所有工具,新接入的也自动加入",
       "profileOnStatus": "已开启",
       "profileToolsAvailable": "可用工具",

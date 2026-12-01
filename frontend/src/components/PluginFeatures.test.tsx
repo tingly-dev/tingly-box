@@ -14,18 +14,21 @@ vi.mock('../services/api', () => ({
 // The Web Tool row's jump (PluginLabelLink) uses the router; rows render without a Router here.
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 
-// Minimal English map so the summary chip renders readable labels.
-const STRINGS: Record<string, string> = {
-    'agentPlugins.webTool.label': 'Web Tool',
-    'agentPlugins.webTool.on': 'On',
-    'agentPlugins.webTool.off': 'Off',
-    'agentPlugins.webTool.hint': 'Gateway built-in web search and fetch, on demand.',
-    'agentPlugins.thinking.hint': 'How hard the model reasons before answering.',
-    'agentPlugins.visionProxy.hint': 'Describe images with a vision model.',
-    'agentPlugins.record.hint': 'Save requests and/or upstream responses.',
-};
+// Minimal English strings. `strings` is mutable so a test can simulate another
+// locale — including a translated Web Tool label — to prove the panel ignores it.
+const i18n = vi.hoisted(() => {
+    const en: Record<string, string> = {
+        'agentPlugins.webTool.on': 'On',
+        'agentPlugins.webTool.off': 'Off',
+        'agentPlugins.webTool.hint': 'Gateway built-in web search and fetch, on demand.',
+        'agentPlugins.thinking.hint': 'How hard the model reasons before answering.',
+        'agentPlugins.visionProxy.hint': 'Describe images with a vision model.',
+        'agentPlugins.record.hint': 'Save requests and/or upstream responses.',
+    };
+    return { en, strings: { ...en } as Record<string, string> };
+});
 vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (key: string) => STRINGS[key] ?? key }),
+    useTranslation: () => ({ t: (key: string) => i18n.strings[key] ?? key }),
 }));
 
 function prime(opts: { webTool?: string } = {}) {
@@ -36,6 +39,7 @@ function prime(opts: { webTool?: string } = {}) {
 }
 
 beforeEach(() => {
+    i18n.strings = { ...i18n.en };
     getScenarioStringFlag.mockReset();
     setScenarioStringFlag.mockReset();
     getScenarioConfig.mockReset();
@@ -70,6 +74,35 @@ describe('Web Tool quick toggle', () => {
     });
 });
 
+describe('Web Tool label is not translated', () => {
+    // The label is a product term kept literal in every locale; the value still
+    // localizes. A translated label in the bundle must never reach the UI.
+    it.each([
+        ['zh', '开启', '关闭', '网页工具'],
+        ['ru', 'Вкл', 'Выкл', 'Веб-инструмент'],
+    ])('keeps the chip and row label literal under %s', async (_locale, on, off, translatedLabel) => {
+        i18n.strings = {
+            ...i18n.en,
+            'agentPlugins.webTool.label': translatedLabel,
+            'agentPlugins.webTool.on': on,
+            'agentPlugins.webTool.off': off,
+        };
+        prime({ webTool: '' });
+
+        render(<PluginFeatures scenario="claude_code" />);
+
+        // Chip: literal label + localized value.
+        const chip = await screen.findByText(`Web Tool: ${off}`);
+        // The translated label must not appear anywhere.
+        expect(screen.queryByText(translatedLabel)).not.toBeInTheDocument();
+
+        // Open the panel; its row label is the literal "Web Tool", not the locale string.
+        fireEvent.click(chip);
+        expect(await screen.findByText('Web Tool')).toBeInTheDocument();
+        expect(screen.queryByText(translatedLabel)).not.toBeInTheDocument();
+    });
+});
+
 describe('page-supplied extra plugin', () => {
     it('shows the extra chip beside the scenario plugins and opens its control in the panel', async () => {
         prime({});
@@ -77,7 +110,7 @@ describe('page-supplied extra plugin', () => {
         render(<PluginFeatures
             scenario="claude_code"
             extra={{
-                chip: { key: 'mcp', label: 'MCP', value: 'MCP Integration', active: true },
+                chip: { key: 'mcp', label: 'MCP', value: 'Team tools', active: true },
                 label: 'MCP',
                 control: <span>mcp-control</span>,
                 hint: 'mcp-hint',
@@ -85,7 +118,7 @@ describe('page-supplied extra plugin', () => {
             }}
         />);
 
-        const chip = await screen.findByText('MCP: MCP Integration');
+        const chip = await screen.findByText('MCP: Team tools');
         fireEvent.click(chip);
         expect(await screen.findByText('mcp-control')).toBeInTheDocument();
         // An optional action (e.g. a jump to the setting's page) sits by the label.
@@ -95,6 +128,25 @@ describe('page-supplied extra plugin', () => {
         expect(await screen.findByText('mcp-hint')).toBeInTheDocument();
     });
 
+    it('separates the MCP row from the rows above it with a divider', async () => {
+        prime({});
+
+        render(<PluginFeatures
+            scenario="claude_code"
+            extra={{
+                chip: { key: 'mcp', label: 'MCP', value: 'Team tools', active: true },
+                label: 'MCP',
+                control: <span>mcp-control</span>,
+            }}
+        />);
+
+        fireEvent.click(await screen.findByText('MCP: Team tools'));
+        const control = await screen.findByText('mcp-control');
+        const divider = screen.getByTestId('plugin-extra-divider');
+        // The divider sits before the MCP row in document order.
+        expect(divider.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('shows no extra chip when the page supplies none', async () => {
         prime({});
 
@@ -102,6 +154,7 @@ describe('page-supplied extra plugin', () => {
 
         await screen.findByText('Web Tool: Off');
         expect(screen.queryByText(/^MCP: /)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('plugin-extra-divider')).not.toBeInTheDocument();
     });
 });
 
@@ -113,15 +166,15 @@ describe('row label hints', () => {
         fireEvent.click(await screen.findByText('Thinking: By Client'));
 
         fireEvent.mouseOver(screen.getByText('Thinking'));
-        expect(await screen.findByText(STRINGS['agentPlugins.thinking.hint'])).toBeInTheDocument();
+        expect(await screen.findByText(i18n.en['agentPlugins.thinking.hint'])).toBeInTheDocument();
 
         fireEvent.mouseOver(screen.getByText('Vision Proxy'));
-        expect(await screen.findByText(STRINGS['agentPlugins.visionProxy.hint'])).toBeInTheDocument();
+        expect(await screen.findByText(i18n.en['agentPlugins.visionProxy.hint'])).toBeInTheDocument();
 
         fireEvent.mouseOver(screen.getByText('Web Tool'));
-        expect(await screen.findByText(STRINGS['agentPlugins.webTool.hint'])).toBeInTheDocument();
+        expect(await screen.findByText(i18n.en['agentPlugins.webTool.hint'])).toBeInTheDocument();
 
         fireEvent.mouseOver(screen.getByText('Record'));
-        expect(await screen.findByText(STRINGS['agentPlugins.record.hint'])).toBeInTheDocument();
+        expect(await screen.findByText(i18n.en['agentPlugins.record.hint'])).toBeInTheDocument();
     });
 });

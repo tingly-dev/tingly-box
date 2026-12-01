@@ -236,7 +236,7 @@ export function useActivityItems(): ActivityItem[] {
             ...mcpProfiles.map((p): NavItem => ({
                 path: `/mcp/profile/${p.id}`,
                 // The profile is the subject of its row (ux-principles #9).
-                label: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultProfileName', { defaultValue: 'MCP Integration' }) : p.name || p.id,
+                label: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultProfileName', { defaultValue: 'Default MCP Server' }) : p.name || p.id,
                 subtitle: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultNavCaption', { defaultValue: 'Default profile' }) : t('mcp.workspace.profileCaption', { defaultValue: 'MCP profile' }),
                 icon: <SettingsApplications sx={{ fontSize: 20 }} />,
             })),

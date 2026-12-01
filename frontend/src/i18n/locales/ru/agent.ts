@@ -11,7 +11,6 @@ export default {
       "hint": "Сохранять запросы и/или ответы вышестоящей модели для последующего просмотра."
     },
     "webTool": {
-      "label": "Веб-инструмент",
       "on": "Вкл",
       "off": "Выкл",
       "hint": "Встроенный веб-поиск и загрузка шлюза по запросу — удобно для Claude Code и других клиентов."
@@ -939,7 +938,7 @@ export default {
       "renameProfile": "Переименовать профиль",
       "defaultNavCaption": "Профиль по умолчанию",
       "defaultChipLabel": "По умолчанию",
-      "defaultProfileName": "MCP Integration",
+      "defaultProfileName": "Default MCP Server",
       "defaultCaption": "Профиль по умолчанию · все инструменты, включая будущие",
       "profileOnStatus": "Включён",
       "profileToolsAvailable": "Доступно инструментов",

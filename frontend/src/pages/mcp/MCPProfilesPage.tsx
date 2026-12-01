@@ -145,7 +145,7 @@ export default function MCPProfilesPage() {
                     title={
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                             <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {custom ? profile.name || profile.id : label('defaultProfileName', 'MCP Integration')}
+                                {custom ? profile.name || profile.id : label('defaultProfileName', 'Default MCP Server')}
                             </Box>
                             {custom && (
                                 <>
