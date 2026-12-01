@@ -449,7 +449,7 @@ expect:                             # 结束时 Projects 侧的断言
 | `insert-into-thread` | 线程运行中用户发消息，落在下一个模型请求里 |
 | `notify-coordinator` | 线程 `notify_coordinator`、协调者收到 `kind="notify"` 并出建议卡 |
 | `subagent` | 线程 `Agent` 子 agent（后台）、完成通知带来的额外回合、只汇报一次 |
-| `known-gap-insert-at-turn-end` | 已知缺口：回合收尾时插入的消息拿不到工具（§9.1） |
+| `insert-at-turn-end` | 回合收尾时插入的消息由 Claude Code 自起的回合回答，该回合里工具可用、线程开起来（原已知缺口，§9.1） |
 
 还没覆盖：stalled 检测（需要可调阈值）、暂停/归档、IM、合并（`/merge`）、压缩、协调者 `send_file`/共享文件读取、
 `update_instructions`、线程 `merge`/`view` 等 GitHub 工具（需要 GitHub 替身）。
@@ -517,17 +517,17 @@ GitHub 工具）各做一条真实版本，名字对齐，便于对照"进程内
 | **3 vmodel 接入** ✅ #2723 | `spec` 新 kind `script`（加载、导出、`--fallback` 指向它）；`Runtime` 把指向 script 的请求交给它（含 `count_tokens`）；控制接口 `/_vmodel/scripts/...`；`tingly-box vmodel` 退出时写报告 | spec 与 CLI 测试；真实 claude `-p` 打一条两步脚本 |
 | **4 tingly-project harness** ✅ | `projects/internal/harness/live`：旅程文件、runner（拉起 vmodel 与 Projects、隔离环境、用户动作、Projects 侧断言、结果表）；`tingly-project harness run|list`；第一条内置旅程 `one-thread`（§5.2） | runner 单元测试（用假的 vmodel/Projects 端点）；真实运行 `one-thread` 通过（6 个模型请求、5 项检查全过、线程 1 个提交）；故意改坏的副本报出两处失败、退出码 1 |
 | **5 隔离与观察** | 运行目录 + 标记、XDG/TMPDIR 隔离、`harness runs|open|clean`、`run --open` | 单元测试；真实 `run --open` 后用无头浏览器截图（项目页、工具调用展开） |
-| **6 协调者一侧的旅程** | 用户动作 `start_suggestions`、`choose`、`settle`、`reached`（引擎 `WaitReached` + 控制接口 `reached`）；断言 `memory_contains`；旅程 `decision`、`propose-and-start`、`parallel-threads`、`follow-up`、`known-gap-insert-at-turn-end` | 全部真实跑通；`known-gap-…` 稳定复现一个缺口（见下） |
+| **6 协调者一侧的旅程** | 用户动作 `start_suggestions`、`choose`、`settle`、`reached`（引擎 `WaitReached` + 控制接口 `reached`）；断言 `memory_contains`；旅程 `decision`、`propose-and-start`、`parallel-threads`、`follow-up`、`insert-at-turn-end`（原 `known-gap-insert-at-turn-end`） | 全部真实跑通；`insert-at-turn-end` 原先稳定复现一个缺口（见下），修复后断言线程已开 |
 | **7 线程一侧的旅程** | 用户动作 `answer`（问题卡）；断言 `conversation_events`、线程 `events`；引擎选择器 `inserted_contains`（运行中插入的用户消息在 role=system 条目里）；旅程 `needs-input`、`thread-tools`、`ask-user`、`insert-into-thread`、`notify-coordinator`、`subagent` | 12 条内置旅程一次全过 |
 | 之后 | `hold`（流中扣住）→ 消息插入旅程；并行线程、`notify_coordinator` → `propose_threads`、决策卡、`create_pr`、审批拒绝、压缩；无序步骤组；`trace.md`；经网关；IM；OpenAI Responses | 每条先写旅程 |
 
 ### 9.1 旅程找到的问题
 
-- **回合收尾时插入的用户消息拿不到工具**（`known-gap-insert-at-turn-end`）：用户在协调者正在产出最后一段回复时
+- **回合收尾时插入的用户消息拿不到工具**（已修复；旅程原名 `known-gap-insert-at-turn-end`，现为 `insert-at-turn-end`）：用户在协调者正在产出最后一段回复时
   发消息，消息被插进这个回合（`coordinator_insert.go` 的 `answerOutsideRun`）；Claude Code 在 Projects 跟踪的
   回合结束后自己再开一个回合来回答它，这个回合里 Projects 的 MCP 工具一律回 "No coordinator turn is active."
-  （`coordinator_mcp.go`），于是"开个线程"之类的请求没有被执行。旅程按现状断言这个错误；修好后把
-  `coordinator.act` 的 `expect_result` 改成线程已开。`follow-up` 起初也撞上了它（驱动在协调者汇报刚送出时就说话），
+  （`coordinator_mcp.go`），于是"开个线程"之类的请求没有被执行。修复：Claude Code 自己开的这个回合由 Projects 接成一个协调者回合（工具可用、用量计入、排队的输入等它结束；见
+  `.design/agentboot-live-control.md`），旅程改为断言 `start_thread` 成功、线程跑完并汇报。`follow-up` 起初也撞上了它（驱动在协调者汇报刚送出时就说话），
   所以加了 `settle`：等协调者和线程都空闲再说下一句。
 - **运行中插入的用户消息在 role=system 条目里**（`insert-into-thread`）：Claude Code 2.1.259 把它写成
   "The user sent a new message while you were working: …"，放在最后一个 tool_result 之后的 system 条目里，
