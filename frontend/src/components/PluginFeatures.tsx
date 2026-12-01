@@ -28,6 +28,9 @@ export interface PluginPanelExtra {
     label: string;
     /** The control rendered in the panel row. */
     control: React.ReactNode;
+    /** Explanation shown on hovering the label (no separate info icon — the
+     *  other rows hint on hover too). */
+    hint?: React.ReactNode;
 }
 
 // The panel's toggle buttons mark a selection with the theme's primary color
@@ -219,12 +222,26 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
         setRecordV2(normalizePoints(next.join(',')).join(','));
     };
 
-    const panelRow = (label: string, control: React.ReactNode) => (
-        <Box sx={{ display: 'grid', gridTemplateColumns: '104px 1fr', alignItems: 'center', columnGap: 1.5 }}>
-            <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>{label}</Typography>
-            <Box sx={{ minWidth: 0 }}>{control}</Box>
-        </Box>
-    );
+    const panelRow = (label: string, control: React.ReactNode, hint?: React.ReactNode) => {
+        const labelNode = (
+            <Typography
+                variant="body2"
+                // A dotted underline (and help cursor) says the label carries a
+                // hint on hover, instead of a separate info button per row.
+                sx={hint
+                    ? { color: 'text.secondary', fontWeight: 500, cursor: 'help', textDecoration: 'underline dotted', textUnderlineOffset: 3 }
+                    : { color: 'text.secondary', fontWeight: 500 }}
+            >
+                {label}
+            </Typography>
+        );
+        return (
+            <Box sx={{ display: 'grid', gridTemplateColumns: '104px 1fr', alignItems: 'center', columnGap: 1.5 }}>
+                {hint ? <Tooltip arrow title={hint}>{labelNode}</Tooltip> : labelNode}
+                <Box sx={{ minWidth: 0 }}>{control}</Box>
+            </Box>
+        );
+    };
 
     return (
         <ConfigRow
@@ -332,7 +349,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                     {extra && (
                                         <>
                                             <Box sx={{ borderTop: 1, borderColor: 'divider' }} />
-                                            {panelRow(extra.label, extra.control)}
+                                            {panelRow(extra.label, extra.control, extra.hint)}
                                         </>
                                     )}
                                 </Stack>

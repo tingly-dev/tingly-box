@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Box, IconButton, MenuItem, Select, Tooltip, Typography } from '@mui/material';
-import { ArrowForward, InfoOutlined } from '@/components/icons';
+import { ArrowForward } from '@/components/icons';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useNotify } from '@/hooks/useNotify';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
@@ -135,11 +135,6 @@ export function ClaudeCodeMCPControl({ state }: { state: ClaudeCodeMCPState }) {
                     </MenuItem>
                 )}
             </Select>
-            <Tooltip title={t('claudeCode.profile.mcpHint')} arrow>
-                <IconButton size="small" aria-label={t('claudeCode.profile.mcpHint')}>
-                    <InfoOutlined fontSize="small" sx={{ color: 'text.secondary' }} />
-                </IconButton>
-            </Tooltip>
             {current !== NONE && !missing && (
                 <Tooltip title={t('claudeCode.profile.mcpOpen')}>
                     <IconButton

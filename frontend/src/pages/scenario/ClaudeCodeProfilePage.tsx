@@ -231,6 +231,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
               },
               label: t('claudeCode.profile.mcpLabel'),
               control: <ClaudeCodeMCPControl state={mcp} />,
+              hint: t('claudeCode.profile.mcpHint'),
           }
         : null;
     // Whether any plugin is on, read independently of the connection card's
