@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
 import { isLongText, lineCount, pastedTextFile } from './attachments';
 import { DisclosureChevron } from './common/Disclosure';
-import { ArrowUpward, Attach, Close, Description, ExpandMore, Stop } from './icons';
+import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Stop } from './icons';
 import { ControlTooltip } from './ControlTooltip';
 import { ModelPicker } from './ModelPicker';
 import { EffortPicker } from './EffortPicker';
@@ -109,6 +109,8 @@ export interface ComposerProps {
     contextLabel?: string;
     /** Controls shown at the bottom-left (project / memory chips). */
     leftSlot?: ReactNode;
+    /** A whole row between the text and the action row: the model identity and its status ring. */
+    modelSlot?: ReactNode;
     /** One row: attach, leftSlot, the input and send/stop (the phone's composer). */
     inlineRow?: boolean;
     /** Tighter spacing and bottom-aligned actions for a row with several pickers. */
@@ -147,7 +149,7 @@ export interface ComposerProps {
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, onBtw,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, onBtw,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -219,6 +221,24 @@ export function Composer({
     const [stopping, setStopping] = useState(false);
     const stoppingRef = useRef(false);
     const inputRef = useRef<HTMLTextAreaElement>(null);
+    // Whether the text has grown past one line: the attach (+) and send group
+    // sit on the line while it is short, and drop to the bottom row when it
+    // wraps. Measured from the rendered textarea so a wrapped long line counts.
+    const [multi, setMulti] = useState(false);
+    const measureInput = useCallback(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        const line = parseFloat(getComputedStyle(el).lineHeight) || 23;
+        setMulti(el.getBoundingClientRect().height > line * 1.5);
+    }, []);
+    useLayoutEffect(() => { measureInput(); }, [text, measureInput]);
+    useEffect(() => {
+        const el = inputRef.current;
+        if (!el || typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(measureInput);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [measureInput]);
 
     useEffect(() => {
         if (autoFocus) inputRef.current?.focus();
@@ -408,13 +428,16 @@ export function Composer({
     // Nothing under the text: the buttons sit beside it and the box is one
     // line until the text grows. inlineRow keeps a caller's leftSlot (the
     // phone's settings icon) on that line.
-    const inline = inlineRow || (!leftSlot && !onModelChange && !onEffortChange && !hint);
+    const inline = inlineRow || (!leftSlot && !modelSlot && !onModelChange && !onEffortChange && !hint);
+    // The thread's composer: the box holds only the message (+ and send), and
+    // the model/mode rows sit outside it as a quiet toolbar.
+    const threadLayout = !!modelSlot;
 
     const attachButton = attach && (
         <ControlTooltip title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}>
             <span>
                 <IconButton size="small" disabled={disabled || !!attachBlocked} onClick={() => fileInput.current?.click()} aria-label={t('composer.attach')} sx={{ color: 'text.secondary' }}>
-                    <Attach fontSize="small" />
+                    {threadLayout ? <Add fontSize="small" /> : <Attach fontSize="small" />}
                 </IconButton>
                 <input
                     ref={fileInput}
@@ -628,6 +651,24 @@ export function Composer({
                     {modeButton}
                     {stopButton}
                 </Box>
+            ) : threadLayout ? (
+                <Box sx={{
+                    display: 'grid',
+                    gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+                    gridTemplateAreas: multi ? '". input ." "attach . actions"' : '"attach input actions"',
+                    columnGap: 1,
+                    rowGap: multi ? 0.75 : 0,
+                    alignItems: 'center',
+                    minWidth: 0,
+                }}>
+                    <Box sx={{ gridArea: 'attach', display: 'inline-flex', justifySelf: 'start' }}>{attachButton}</Box>
+                    <Box sx={{ gridArea: 'input', minWidth: 0 }}>{input}</Box>
+                    <Box sx={{ gridArea: 'actions', display: 'flex', alignItems: 'center', gap: 0.5, justifySelf: 'end' }}>
+                        {sendButton}
+                        {modeButton}
+                        {stopButton}
+                    </Box>
+                </Box>
             ) : (
                 <>
                     {input}
@@ -646,6 +687,12 @@ export function Composer({
                 </>
             )}
         </Paper>
+        {threadLayout && (modelSlot || leftSlot) && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.75, px: 1.75, minWidth: 0 }}>
+                {modelSlot}
+                {leftSlot}
+            </Box>
+        )}
         </Box>
     );
 }

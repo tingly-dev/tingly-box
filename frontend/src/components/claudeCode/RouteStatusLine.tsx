@@ -1,6 +1,6 @@
 import {getReadableAccent} from '@tingly/ui/theme/status';
-import {useTheme, type Theme} from '@mui/material/styles';
-import {Box, Tooltip, Typography} from '@mui/material';
+import {useTheme} from '@mui/material/styles';
+import {Box, Tooltip, Typography, type SxProps, type Theme} from '@mui/material';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {formatTokens} from '@tingly/projects/transcript';
@@ -60,13 +60,15 @@ const Segment = ({children, tip, color}: {children: ReactNode; tip?: ReactNode; 
 interface RouteStatusLineProps {
     status?: RouteStatus;
     usage?: SessionUsage;
+    /** Extra styles for the line, e.g. no outer margins inside a popover. */
+    sx?: SxProps<Theme>;
 }
 
 // RouteStatusLine is the web counterpart of the status line tingly-box
 // installs for Claude Code in a terminal (internal/server/module/statusline):
 // the model a turn asked for and where tingly-box routed it, how full the
 // context is, the session's tokens, and the routed provider's quota.
-const RouteStatusLine = ({status, usage}: RouteStatusLineProps) => {
+const RouteStatusLine = ({status, usage, sx}: RouteStatusLineProps) => {
     const {t} = useTranslation();
     const theme = useTheme();
     const segments: ReactNode[] = [];
@@ -131,6 +133,7 @@ const RouteStatusLine = ({status, usage}: RouteStatusLineProps) => {
                 mt: 0.75, px: 1.5, color: 'text.secondary', fontFamily: fontMono, fontSize: fontSizes.micro,
                 display: 'flex', flexWrap: 'wrap', columnGap: 1, rowGap: 0.25,
                 '& > *:not(:last-child)::after': {content: '"|"', ml: 1, color: 'text.disabled'},
+                ...sx,
             }}
         >
             {segments}

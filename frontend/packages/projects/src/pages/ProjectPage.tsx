@@ -515,12 +515,12 @@ export default function ProjectPage() {
                         model={project?.coordinator_model}
                         onModelChange={session?.launchPickers ? undefined : (m) => void patch({ coordinator_model: m })}
                         modelControl={project && session?.launchPickers?.({ value: { profile: project.coordinator_profile || '', model: project.coordinator_model || '' }, disabled: blocked || savingDefaults, onChange: (next) => void patch({ coordinator_profile: next.profile, coordinator_model: next.model }) })}
+                        quotaRing={coordinator && project && session?.quotaRing ? session.quotaRing({ session: { ...coordinator, profile: project.coordinator_profile || '', model: project.coordinator_model || '' }, events: messages ?? [] }) : undefined}
                         effort={project?.coordinator_effort}
                         onEffortChange={(e) => void patch({ coordinator_effort: e as EffortLevel })}
                         composerContext={project && (
                             // Defaults stay project-scoped; the selected worker's overrides are in its own panel.
                             <>
-                                <Typography variant="caption" color="text.secondary" title={t('threadSettings.defaultsHelp')}>{t('threadSettings.defaults')}</Typography>
                                 {primary?.kind === 'git' && <ControlTooltip title={t('repo.primaryModeHelp', { path: primary.root })} suppressed={worktreeMenuOpen}>
                                     <Select
                                         size="small" variant="standard" disableUnderline IconComponent={ExpandMore}
