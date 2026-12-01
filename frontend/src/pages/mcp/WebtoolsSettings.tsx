@@ -11,13 +11,11 @@ const backendNames: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Se
 const emptyTools: MCPCatalogTool[] = [];
 const backendKey = (op: Operation) => `WEB_${op.toUpperCase()}_BACKEND`;
 const providerKey = (op: Operation) => `WEB_${op.toUpperCase()}_PROVIDER_UUID`;
-const savedBackend = (source: MCPSourceConfig, op: Operation, tools: MCPCatalogTool[]) => {
+const savedBackend = (source: MCPSourceConfig, op: Operation) => {
     const value = source.env?.[backendKey(op)]?.trim().toLowerCase();
-    if (value && value !== 'auto') return value;
-    // Unset/auto resolves to the applied backend (DeepSeek when the tool's
-    // selected credential is available); otherwise the legacy Serper/Jina default.
-    const applied = tools.find((tool) => tool.name === `mcp_web_${op}`)?.backend;
-    return applied || (op === 'search' ? 'serper' : 'jina');
+    // Unset/auto defaults to DeepSeek for both tools, with or without a
+    // configured credential; a missing credential errors on use.
+    return !value || value === 'auto' ? 'deepseek' : value;
 };
 const eligibleCredential = (provider: Provider) => {
     if (!provider.enabled || !provider.token || (provider.auth_type && provider.auth_type !== 'api_key')) return false;
@@ -38,12 +36,12 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
     const id = useId();
     const label = (key: string, fallback: string) => t(`mcp.workspace.${key}`, { defaultValue: fallback });
     const [key, setKey] = useState(source.env?.SERPER_API_KEY || '');
-    // Only explicit user edits are stored; otherwise the select mirrors the
-    // applied backend so catalog updates never look like unsaved changes.
+    // Only explicit user edits are stored; otherwise the select starts from
+    // the saved backend (or the DeepSeek default).
     const [editedBackends, setEditedBackends] = useState<Partial<Record<Operation, string>>>({});
     const backends: Record<Operation, string> = {
-        search: editedBackends.search ?? savedBackend(source, 'search', tools),
-        fetch: editedBackends.fetch ?? savedBackend(source, 'fetch', tools),
+        search: editedBackends.search ?? savedBackend(source, 'search'),
+        fetch: editedBackends.fetch ?? savedBackend(source, 'fetch'),
     };
     const [selected, setSelected] = useState({ search: source.env?.WEB_SEARCH_PROVIDER_UUID || '', fetch: source.env?.WEB_FETCH_PROVIDER_UUID || '' });
     const [providers, setProviders] = useState<Provider[]>([]);
@@ -71,9 +69,10 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
     const credentials = providers.filter(eligibleCredential);
     const operations: Operation[] = ['search', 'fetch'];
     const dirty = key !== (source.env?.SERPER_API_KEY || '') || operations.some((op) =>
-        backends[op] !== savedBackend(source, op, tools) || selected[op] !== (source.env?.[providerKey(op)] || ''));
-    const invalid = operations.some((op) => !['deepseek', op === 'search' ? 'serper' : 'jina'].includes(backends[op]) ||
-        (backends[op] === 'deepseek' && (loadingProviders || !credentials.some((p) => p.uuid === selected[op]))));
+        backends[op] !== savedBackend(source, op) || selected[op] !== (source.env?.[providerKey(op)] || ''));
+    // Missing DeepSeek credentials do not block saving: DeepSeek is the default
+    // and an unavailable credential surfaces an actionable error on use.
+    const invalid = operations.some((op) => !['deepseek', op === 'search' ? 'serper' : 'jina'].includes(backends[op]));
     const save = async () => {
         setSaving(true);
         setError('');

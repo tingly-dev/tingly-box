@@ -83,7 +83,10 @@ describe('connection workspace', () => {
         open(webtools, { ...route, id: webtools.id, tools: [{
             ...route.tools[0], source_id: webtools.id, name: 'mcp_web_fetch', usage: { client: false, gateway: true },
         }] }, false);
-        expect(screen.getByLabelText('Serper API key')).toBeInTheDocument();
+        // Web tools settings render here (not a transport editor); DeepSeek is
+        // the default, so the source selects are shown rather than a Serper key.
+        expect(screen.getByLabelText('Search source')).toBeInTheDocument();
+        expect(screen.getByLabelText('Fetch source')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Connection settings' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Remove connection' })).toBeNull();
         expect(screen.getByRole('button', { name: 'Test tool' })).not.toBeDisabled();

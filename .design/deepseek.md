@@ -75,13 +75,14 @@ that host's `/v1/tools/...` endpoints.
   Web tool settings, backed by `WEB_SEARCH_BACKEND` and `WEB_FETCH_BACKEND`.
 - Each DeepSeek tool selects its own credential through
   `WEB_SEARCH_PROVIDER_UUID` / `WEB_FETCH_PROVIDER_UUID`. Missing, disabled or
-  invalid selected credentials are unconfigured, never silently replaced.
-- Unset and obsolete `auto` values prefer DeepSeek when that tool's selected
-  credential is available; otherwise they keep the original Serper Search /
-  Jina Fetch defaults. Only a credential explicitly selected for that tool
-  makes `auto` resolve to DeepSeek — neither a Serper key nor a newly added
-  DeepSeek account switches another tool's backend. Jina Reader requires no
-  configuration.
+  invalid selected credentials are never silently replaced.
+- DeepSeek is the default backend: unset and obsolete `auto` values resolve to
+  DeepSeek for both Search and Fetch, whether or not a credential is
+  configured. An explicit `serper` / `jina` still selects the Serper Search /
+  Jina Fetch path. When DeepSeek is selected but has no available credential,
+  the tool is left unconfigured and the call fails with an actionable
+  “no enabled DeepSeek API-key provider configured” error rather than quietly
+  switching backends. Jina Reader requires no configuration.
 - Direct `/v1/tools/*` passthrough uses the enabled Server Tool’s selected
   DeepSeek credential, not an unrelated default account.
 - Standalone `mcp-builtin` also accepts `DEEPSEEK_API_KEY` and optional

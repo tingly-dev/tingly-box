@@ -32,6 +32,8 @@ func startSerperStub(t *testing.T, handler http.HandlerFunc) *int32 {
 	})
 
 	t.Setenv("SERPER_API_KEY", "test-key")
+	// Serper is no longer the implicit default; opt into it explicitly.
+	t.Setenv("WEB_SEARCH_BACKEND", "serper")
 	return &calls
 }
 

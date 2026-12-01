@@ -45,18 +45,25 @@ func TestServerWebtoolsRequireIndependentOptInAndStayOutOfProfiles(t *testing.T)
 		}
 	}
 	source.ToolPolicies[mcptools.BuiltinWebSearchToolName] = typ.MCPToolPolicy{Enabled: typ.BoolPtr(true)}
-	require.Len(t, r.ListBuiltinServerToolsForInjection(context.Background()), 1, "search alone needs a key")
-	t.Setenv("SERPER_API_KEY", "process-key-is-not-configuration")
-	require.False(t, r.IsBuiltinServerToolAvailable(source.ID, mcptools.BuiltinWebSearchToolName))
-	_, callErr := r.CallTool(context.Background(), NormalizeToolName(source.ID, mcptools.BuiltinWebSearchToolName), `{}`)
-	require.ErrorContains(t, callErr, "SERPER_API_KEY")
+	// DeepSeek is the default backend, so enabling the search policy alone makes
+	// it injectable even when no DeepSeek credential is configured.
+	require.Len(t, r.ListBuiltinServerToolsForInjection(context.Background()), 2)
+	require.True(t, r.IsBuiltinServerToolAvailable(source.ID, mcptools.BuiltinWebSearchToolName))
+	// A missing DeepSeek credential surfaces an actionable error on use instead of
+	// silently falling back to another backend.
+	res, callErr := r.CallTool(context.Background(), NormalizeToolName(source.ID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
+	require.NoError(t, callErr)
+	require.True(t, res.IsError, "missing DeepSeek credential must error on use")
+	require.Contains(t, res.FirstText(), "DeepSeek")
 	status, err = r.DiscoverSource(context.Background(), source.ID)
 	require.NoError(t, err)
 	for _, tool := range status.Tools {
 		require.True(t, tool.Enabled, "policy enablement must not conflate readiness")
 	}
-	source.Env["SERPER_API_KEY"] = "configured-key"
-	require.Len(t, r.ListBuiltinServerToolsForInjection(context.Background()), 2)
+	// An explicit Serper source still selects the Serper path; readiness resolves
+	// a ${SERPER_API_KEY} reference without mutating the stored configuration.
+	t.Setenv("SERPER_API_KEY", "process-key-is-not-configuration")
+	source.Env["WEB_SEARCH_BACKEND"] = "serper"
 	source.Env["SERPER_API_KEY"] = "${SERPER_API_KEY}"
 	require.True(t, r.IsBuiltinServerToolAvailable(source.ID, mcptools.BuiltinWebSearchToolName))
 	require.Equal(t, "${SERPER_API_KEY}", source.Env["SERPER_API_KEY"], "readiness must not mutate configured references")
