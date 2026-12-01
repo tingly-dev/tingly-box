@@ -24,7 +24,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	maybeRunWebtoolsFixture()
+	MaybeRunWebtoolsFixture()
 	MaybeRunDuoServe()
 	os.Exit(m.Run())
 }

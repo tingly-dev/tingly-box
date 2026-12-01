@@ -39,9 +39,11 @@ type CLI struct {
 }
 
 func main() {
-	// Duo child mode: when the parent (harness duo) re-executes this binary
-	// under the TINGLY_DUO_SPEC contract, run a full server instance instead
-	// of the CLI. Never returns in that case.
+	// Child modes: when this binary is re-executed by a parent into a server
+	// role, run that role instead of the CLI. Both never return in that case.
+	//   - mcp-builtin: real builtin web-tool stdio server for the webtools matrix.
+	//   - TINGLY_DUO_SPEC: a full server instance for the duo topology.
+	protocoltest.MaybeRunWebtoolsFixture()
 	protocoltest.MaybeRunDuoServe()
 
 	var cli CLI

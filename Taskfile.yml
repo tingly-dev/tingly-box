@@ -431,3 +431,9 @@ tasks:
     cmds:
       - |
         go run ./cli/harness matrix
+
+  harness:webtools:
+    desc: "Builtin web search/fetch execution matrix (ready + on-demand/global-off) through a real mcp-builtin subprocess"
+    cmds:
+      - |
+        go run ./cli/harness matrix --mode=webtools

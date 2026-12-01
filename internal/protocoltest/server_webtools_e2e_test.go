@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -16,51 +14,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/constant"
-	builtinserver "github.com/tingly-dev/tingly-box/internal/mcp/builtin_server"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
-
-const webtoolsFixtureEnv = "TINGLY_WEBTOOLS_E2E_FIXTURE"
-
-// The registered builtin source launches os.Executable() with mcp-builtin.
-// Re-execute the test binary as the *real* builtin stdio server, replacing only
-// its outbound HTTP boundary. No endpoint override exists in production.
-func maybeRunWebtoolsFixture() {
-	if len(os.Args) != 2 || os.Args[1] != "mcp-builtin" {
-		return
-	}
-	fixture, err := url.Parse(os.Getenv(webtoolsFixtureEnv))
-	if err != nil || fixture.Scheme != "http" || !strings.HasPrefix(fixture.Host, "127.0.0.1:") {
-		fmt.Fprintln(os.Stderr, "builtin test subprocess requires a loopback fixture")
-		os.Exit(2)
-	}
-	http.DefaultTransport = &webtoolsFixtureTransport{fixture: fixture, transport: &http.Transport{}}
-	if err := builtinserver.Serve(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	os.Exit(0)
-}
-
-type webtoolsFixtureTransport struct {
-	fixture   *url.URL
-	transport *http.Transport
-}
-
-func (t *webtoolsFixtureTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	if request.URL.Scheme != "https" || (request.URL.Host != "google.serper.dev" && request.URL.Host != "r.jina.ai") {
-		return nil, fmt.Errorf("webtools E2E blocked non-fixture destination %s", request.URL)
-	}
-	clone := request.Clone(request.Context())
-	endpoint := *request.URL
-	endpoint.Path = "/" + request.URL.Host + endpoint.Path
-	endpoint.Scheme, endpoint.Host = t.fixture.Scheme, t.fixture.Host
-	clone.URL, clone.Host = &endpoint, t.fixture.Host
-	return t.transport.RoundTrip(clone)
-}
 
 // TestServerWebtoolsGatewayE2E reuses the owned-tool model scenario and real HTTP
 // gateway. Unlike the generic echo cases, discovery and calls cross a stdio
