@@ -241,7 +241,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                 anchorEl={panelAnchor}
                                 onClose={() => setPanelAnchor(null)}
                                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-                                slotProps={{ paper: { sx: { mt: 0.5, p: 2, width: 480, maxWidth: 'calc(100vw - 32px)' } } }}
+                                slotProps={{ paper: { sx: { mt: 0.5, p: 2, width: 600, maxWidth: 'calc(100vw - 32px)' } } }}
                             >
                                 <Stack spacing={1.75}>
                                     {isChatShaped && panelRow('Thinking', (
