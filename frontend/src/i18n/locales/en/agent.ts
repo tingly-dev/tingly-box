@@ -1,5 +1,13 @@
 // Agent / scenario pages and per-client config
 export default {
+  "agentPlugins": {
+    "webTool": {
+      "label": "Web Tool",
+      "on": "On",
+      "off": "Off",
+      "hint": "Gateway's built-in web search and fetch, on demand — handy for Claude Code and more."
+    }
+  },
   "agentStatus": {
     "connected": "Connected",
     "lastRequest": "Last request {{ago}}",

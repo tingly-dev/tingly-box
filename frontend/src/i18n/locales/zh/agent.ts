@@ -1,5 +1,13 @@
 // Agent / scenario pages and per-client config
 export default {
+  "agentPlugins": {
+    "webTool": {
+      "label": "网页工具",
+      "on": "开启",
+      "off": "关闭",
+      "hint": "按需使用网关内置的网页搜索与抓取，适合 Claude Code 等场景。"
+    }
+  },
   "agentStatus": {
     "connected": "已接入",
     "lastRequest": "最近请求 {{ago}}",

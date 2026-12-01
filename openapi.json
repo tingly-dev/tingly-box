@@ -21654,6 +21654,10 @@
           "unified": {
             "type": "boolean",
             "description": "Field unified"
+          },
+          "web_tool": {
+            "type": "string",
+            "description": "Field web_tool"
           }
         },
         "required": [

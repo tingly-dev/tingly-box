@@ -192,6 +192,15 @@ type ScenarioFlags struct {
 	// ClaudeCodeVersion is the scenario-wide default for
 	// RuleFlags.ClaudeCodeVersion (the rule value wins when non-empty).
 	ClaudeCodeVersion string `json:"claude_code_version,omitempty" yaml:"claude_code_version,omitempty"`
+
+	// WebTool is the scenario-wide default for RuleFlags.WebTool: a
+	// comma-separated set of builtin web tool names (mcp_web_search /
+	// mcp_web_fetch). It is the "Web Tool" quick toggle in the agent's Plugins
+	// strip — a global/composer-level on-demand enable of the gateway's builtin
+	// web tools for every rule of this scenario. A rule's own web_tool flag wins
+	// when non-empty (subset narrowing); empty here leaves the global Server
+	// Tools switch in charge. See .design/rule-flags.md §4.1.
+	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
 }
 
 // RuleFlags represents per-rule feature flags.

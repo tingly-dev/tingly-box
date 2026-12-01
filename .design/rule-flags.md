@@ -187,6 +187,29 @@ config-only flag——只在生成 Codex 模型目录时读取，不进请求链
 两种全局状态都要求后端就绪：Search 需密钥 / DeepSeek provider，Fetch 无需密钥；未就绪时
 不注入、不执行（调用会得到可读错误）。
 
+#### 4.1.1 Scenario 级 "Web Tool" 快捷开关（Agent 顶栏 Plugins 条目）
+
+除了单条 rule 的 `web_tool`，Agent 页顶栏的 Plugins 条目（与 Thinking、Vision Proxy 同排）
+提供 scenario 级的 **Web Tool 快捷开关**：开 = 该 scenario 下所有 rule 的请求都按需启用
+全部内置网页工具，关 = 交回全局 Server Tools。它复用同一套运行时，不新增协议路径：
+
+- 状态存放在 **scenario 的 string flag**（`ScenarioFlags.WebTool`，键 `web_tool`，经
+  `/scenario/:scenario/string-flag/web_tool` 读写，`SetScenarioStringFlag` 用
+  `RuleFlags.ValidateWebTool` 校验）。开时写入 `mcp_web_search,mcp_web_fetch`，关时写空串。
+- 合并点仍在唯一入口 `ResolveRuleFlagsWithScenario`：**仅当 rule 自己的 `web_tool` 为空**时，
+  才把 scenario 的 `WebTool` 填进 `RuleFlags.WebTool`（override inheritance，与
+  `thinking_effort` 一致）。因此下游 `serverToolsEnabledForFlags` / 注入 / 执行逻辑完全复用
+  §4.1，无需改动。
+
+优先级（对某条 rule 的某个请求）：
+
+1. 该 rule 自己设置了 `web_tool` → 用它（可收窄为子集），**压过** scenario 快捷开关与全局。
+2. 否则，scenario 快捷开关开 → 启用全部内置网页工具（按需，不改全局开关）。
+3. 否则，沿用全局 Server Tools 开关。
+
+换言之：rule 级 = 精确子集覆盖，scenario 级 = 便捷全量按需，全局 = 默认。三者都仍受“后端就绪”
+约束。UI 面板底部已注明 "a rule's own Plugins override them"，与此一致。
+
 ---
 
 ## 5. 五种 flag 注入手法
