@@ -107,6 +107,25 @@ hermetic remote-MCP cases run in the existing `matrix-servertool` CI leg.
 Configuration persistence, lifecycle and client grants are covered by the MCP
 package integration tests.
 
+The `webtools` matrix (`--mode=webtools`) proves the builtin Server web tools
+(`mcp_web_search` / `mcp_web_fetch`) actually **execute** end-to-end. Unlike the
+`flags` case (which only proves injection), each row crosses a real `mcp-builtin`
+stdio subprocess — the harness binary re-executes itself as the builtin server
+(`MaybeRunWebtoolsFixture`) — with only the outbound HTTP boundary redirected at
+a loopback Serper/Jina fixture, so request building, the tool round and result
+formatting all run through real code. It covers two states:
+
+- **ready** — the Server Tools source is globally enabled; and
+- **on-demand** — Server Tools is globally **off** (MCP feature flag off too) but
+  the rule's `web_tool` flag selects the tool. This is the #2859 on-demand
+  contract: the tool is injected **and** executed despite the disabled source.
+
+Each row asserts the model got the server replacement (native tool stripped, the
+other native tool kept), the fixture service was called exactly once, and its
+result was spliced into the second model round without the server-owned call
+leaking to the client. The go-test gold standard is
+`TestServerWebtoolsGatewayE2E`; the two share `webtools_fixture.go`.
+
 ### CI
 
 Every hermetic mode runs in
@@ -114,7 +133,7 @@ Every hermetic mode runs in
 (the single leg definition, called by `daily.yml` and by `release.yml` /
 `release-cli.yml` to gate releases): matrix (single / transitive / idempotent
 / flags / content_shapes / cache_controls / cache_prefix / vendor /
-servertool / thinking_limits / flag_paths), one
+servertool / webtools / thinking_limits / flag_paths), one
 matrix leg per client driver (gosdk / python / node / aisdk), `replay batch`
 on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory`, and
 `routing` — gated by a single required `Harness result` status check.
