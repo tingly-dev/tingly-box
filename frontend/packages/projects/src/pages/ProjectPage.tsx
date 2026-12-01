@@ -590,6 +590,10 @@ export default function ProjectPage() {
                                 return false;
                             }
                         }}
+                        onBtw={async (question, signal) => {
+                            const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
+                            return { answer: r.answer, synthetic: r.synthetic };
+                        }}
                         onChooseDecision={async (mid, index, custom) => {
                             try {
                                 const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));

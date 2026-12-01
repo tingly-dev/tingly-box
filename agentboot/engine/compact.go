@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/agentboot/pool"
 )
 
 // compactCapture collects what the backend reports about the compaction a
@@ -95,6 +96,87 @@ func (e *Engine) ContextUsage(ctx context.Context, id string) (agentboot.Context
 	ctx, cancel := context.WithTimeout(ctx, liveControlTimeout)
 	defer cancel()
 	return res.c.ContextUsage(ctx)
+}
+
+// SideQuestion asks session id's conversation a one-off question off the
+// record: no turn is started, nothing goes into the transcript, no tool runs
+// and the session's prompt cache is reused. It may be called while a turn
+// runs and does not disturb it.
+//
+// The session's process is normally resident. When it is not — evicted after
+// going idle, or gone after a host restart — and resume is set, a process is
+// opened for the session (--resume) without a turn and left resident, so the
+// next message reuses it. dir and launch build that process exactly as a turn
+// would. A session that has never run returns [agentboot.ErrNoProcess];
+// canceling ctx withdraws the question from the agent.
+func (e *Engine) SideQuestion(ctx context.Context, id, dir, question string, resume bool, launch Launch) (agentboot.SideQuestionAnswer, error) {
+	if res, ok := e.residentFor(id); ok {
+		return res.c.SideQuestion(ctx, question)
+	}
+	if !resume || e.pool == nil {
+		return agentboot.SideQuestionAnswer{}, agentboot.ErrNoProcess
+	}
+
+	e.sideMu.Lock()
+	defer e.sideMu.Unlock()
+	if res, ok := e.residentFor(id); ok {
+		return res.c.SideQuestion(ctx, question)
+	}
+	e.mu.Lock()
+	if e.runs[id] != nil || e.restarting[id] {
+		// A turn is starting its own process; its resident will appear, but
+		// this call must not race it. The host can ask again in a moment.
+		e.mu.Unlock()
+		return agentboot.SideQuestionAnswer{}, agentboot.ErrNoProcess
+	}
+	e.opening[id] = true
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		delete(e.opening, id)
+		e.mu.Unlock()
+	}()
+
+	var opts agentboot.ExecutionOptions
+	if launch != nil {
+		opts = launch(ctx)
+	}
+	want := launchState{sig: launchSignature(opts), model: opts.Model, mode: opts.PermissionMode, live: liveSettings(opts)}
+	res, err := e.openResident(ctx, id, dir, resume, opts, want)
+	if err != nil {
+		return agentboot.SideQuestionAnswer{}, err
+	}
+	return res.c.SideQuestion(ctx, question)
+}
+
+// openResident starts a persistent process for session id without submitting
+// a turn, registers it with the pool and returns its conductor. The session
+// is Idle: a later message joins it as a normal turn.
+func (e *Engine) openResident(ctx context.Context, id, dir string, resume bool, opts agentboot.ExecutionOptions, want launchState) (*resident, error) {
+	opts.SessionID = id
+	opts.Resume = resume
+	opts.NoInitialTurn = true
+	opts.PermissionPromptTool = "stdio"
+	opened, err := e.agent.Open(ctx, "", dir, "", opts)
+	if err != nil {
+		return nil, err
+	}
+	if perr := e.pool.Open(ctx, id, opened); perr != nil {
+		closeCtx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
+		_ = opened.Close(closeCtx)
+		cancel()
+		if errors.Is(perr, pool.ErrKeyAlreadyOpen) {
+			// Another opener won the race; use its process.
+			if res, ok := e.residentFor(id); ok {
+				return res, nil
+			}
+		}
+		return nil, perr
+	}
+	e.mu.Lock()
+	e.launch[id] = want
+	e.mu.Unlock()
+	return e.newResident(id, opened), nil
 }
 
 // compactEntry renders a CompactEvent as a transcript entry. Content is a

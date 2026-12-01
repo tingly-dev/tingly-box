@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -84,6 +85,55 @@ func NewCoordinator(store *db.Store, layout Layout, hub *Hub, threads *Threads) 
 
 func (c *Coordinator) publishEvent(projectID string, e *db.ThreadEvent) {
 	c.hub.Publish(Event{Type: EventThreadEvent, ProjectID: projectID, Data: e})
+}
+
+// SideQuestion asks the project conversation a /btw question: one model call
+// on its live coordinator session, with the conversation's context, not
+// appended to the transcript and not interrupting a running turn.
+func (c *Coordinator) SideQuestion(ctx context.Context, projectID, question string) (SideAnswer, error) {
+	question, err := checkBtwQuestion(question)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	if !c.live() {
+		return SideAnswer{}, errNoSessions
+	}
+	p, err := c.store.GetProject(projectID)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	if p.ArchivedAt != nil {
+		return SideAnswer{}, ErrArchived
+	}
+	if p.Paused {
+		return SideAnswer{}, ErrPaused
+	}
+	main, err := c.store.GetThread(p.MainThreadID)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	if main.SessionID == "" {
+		return SideAnswer{}, ErrBtwNoSession
+	}
+	config, err := c.sessions.tools.config(main.ID)
+	if err != nil {
+		return SideAnswer{}, fmt.Errorf("coordinator tools: %w", err)
+	}
+	opts, err := c.sessions.launchOptions(ctx, p, config)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	launch := func(context.Context) agentboot.ExecutionOptions { return opts }
+	ans, err := c.sessions.engine.SideQuestion(ctx, main.SessionID, main.Cwd, question, main.Turns > 0, launch)
+	switch {
+	case errors.Is(err, agentboot.ErrNoProcess):
+		return SideAnswer{}, ErrBtwNoSession
+	case errors.Is(err, agentboot.ErrSideQuestionUnsupported), errors.Is(err, agentboot.ErrControlUnsupported):
+		return SideAnswer{}, ErrBtwUnsupported
+	case err != nil:
+		return SideAnswer{}, err
+	}
+	return SideAnswer{Answer: ans.Response, Synthetic: ans.Synthetic}, nil
 }
 
 // addEvent appends to the project's conversation, which is its main thread's

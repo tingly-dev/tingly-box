@@ -180,6 +180,17 @@ func (c *Conductor) ContextUsage(ctx context.Context) (ContextUsage, error) {
 	return p.ContextUsage(ctx)
 }
 
+// SideQuestion asks the process a one-off question with the conversation's
+// context, off the record; ErrSideQuestionUnsupported when it cannot. See
+// [SideQuestionProvider].
+func (c *Conductor) SideQuestion(ctx context.Context, question string) (SideQuestionAnswer, error) {
+	p, ok := c.session.(SideQuestionProvider)
+	if !ok {
+		return SideQuestionAnswer{}, ErrSideQuestionUnsupported
+	}
+	return p.SideQuestion(ctx, question)
+}
+
 // StopTask stops one background task; see [PersistentSession.StopTask].
 func (c *Conductor) StopTask(ctx context.Context, taskID string) error {
 	return c.session.StopTask(ctx, taskID)

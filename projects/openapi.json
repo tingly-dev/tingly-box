@@ -1868,6 +1868,50 @@
         }
       }
     },
+    "/api/v1/threads/{id}/btw": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "operationId": "apiV1ThreadsIdBtwPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BtwRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BtwResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/cleanup": {
       "get": {
         "tags": [
@@ -3285,6 +3329,34 @@
           "home",
           "path",
           "directories"
+        ]
+      },
+      "BtwRequest": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Field question"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      },
+      "BtwResponse": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "Field answer"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "Field synthetic"
+          }
+        },
+        "required": [
+          "answer"
         ]
       },
       "CardActionRequest": {

@@ -106,14 +106,21 @@ func (r *Runner) Open(ctx context.Context, prompt string, opts ExecutionOptions)
 		}
 	}()
 
+	// NoInitialTurn opens the process without submitting a turn: it waits,
+	// Idle, for a message or a control request (a side question).
+	state := SessionStateRunning
+	turnStart := time.Now()
+	if opts.NoInitialTurn {
+		state, turnStart = SessionStateIdle, time.Time{}
+	}
 	s := &persistentSession{
 		agentType:           r.driver.Type(),
 		runCtx:              runCtx,
 		cancel:              cancel,
 		events:              make(chan StreamEvent, eventBufferSize),
-		state:               SessionStateRunning, // Open's prompt is already the first in-flight turn
+		state:               state, // Running once Open's prompt is in flight; Idle with NoInitialTurn.
 		pendingInput:        make(map[string]map[string]any),
-		turnStart:           time.Now(),
+		turnStart:           turnStart,
 		transport:           transport,
 		encoder:             encoder,
 		proc:                proc,

@@ -124,6 +124,9 @@ const (
 	// CommandCompact compacts the session's conversation; the result comes
 	// back as the session's next reply.
 	CommandCompact = "compact"
+	// CommandBtw asks a quick question beside the session, without adding it
+	// to the conversation; the answer comes back as a chat message.
+	CommandBtw = "btw"
 )
 
 var commands = []CommandSpec{
@@ -135,6 +138,7 @@ var commands = []CommandSpec{
 	{CommandVerbose, "/verbose on|off", "Also see each step, not only the reply", 75},
 	{CommandYolo, "/yolo", "Use every tool without asking, or back", 74},
 	{CommandCompact, "/compact [instructions]", "Shrink the conversation to free up context", 73},
+	{CommandBtw, "/btw <question>", "Ask beside the session without adding to it", 72},
 }
 
 // Commands are the session commands, in listing order.

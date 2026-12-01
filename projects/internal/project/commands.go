@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
@@ -32,6 +33,9 @@ const (
 	notCommand commandKind = iota
 	cmdCompact
 	cmdClear
+	// cmdBtw is /btw: a side question answered beside the conversation,
+	// never sent on as a message.
+	cmdBtw
 	// cmdUnsupported is the name of a command people know from Claude Code
 	// that Projects does not run: it is refused, not sent on as text.
 	cmdUnsupported
@@ -43,7 +47,9 @@ type command struct {
 	args string
 }
 
-var commandRe = regexp.MustCompile(`^/([a-z][a-z0-9-]*)(?:\s+([\s\S]*))?$`)
+// commandRe matches a whole-message slash command. The name is matched
+// case-insensitively, like IM's slash commands: "/BTW why?" is /btw.
+var commandRe = regexp.MustCompile(`(?i)^/([a-z][a-z0-9-]*)(?:\s+([\s\S]*))?$`)
 
 // unsupportedCommands are the commands people know from Claude Code (and the
 // ones Projects has its own control for) that are refused with a one-line
@@ -56,21 +62,24 @@ var unsupportedCommands = map[string]bool{
 	"init": true, "login": true, "logout": true, "doctor": true, "color": true,
 	"context": true, "usage": true, "cost": true, "stats": true, "autocompact": true,
 	"loop": true, "goal": true, "batch": true, "rename": true, "help": true,
-	"status": true, "btw": true, "recap": true, "insights": true, "security-review": true,
+	"status": true, "recap": true, "insights": true, "security-review": true,
 }
 
 // parseCommand reads text as a slash command. Only the whole message counts:
-// "/compact keep the API notes" is one, "please /compact" is not.
+// "/compact keep the API notes" is one, "please /compact" is not. The name is
+// lower-cased, so /BTW, /Btw and /btw are the same command.
 func parseCommand(text string) command {
 	m := commandRe.FindStringSubmatch(strings.TrimSpace(text))
 	if m == nil {
 		return command{}
 	}
-	switch name := m[1]; {
+	switch name := strings.ToLower(m[1]); {
 	case name == "compact":
 		return command{kind: cmdCompact, name: name, args: strings.TrimSpace(m[2])}
 	case name == "clear":
 		return command{kind: cmdClear, name: name, args: strings.TrimSpace(m[2])}
+	case name == "btw":
+		return command{kind: cmdBtw, name: name, args: strings.TrimSpace(m[2])}
 	case unsupportedCommands[name]:
 		return command{kind: cmdUnsupported, name: name}
 	}
@@ -112,4 +121,53 @@ func compactText(instructions string) string {
 		return "/compact " + instructions
 	}
 	return "/compact"
+}
+
+// /btw: a question answered beside the conversation, by one model call that
+// shares the session's context and prompt cache. It is never a message: it is
+// not queued, does not interrupt a turn and leaves no transcript entry.
+
+// MaxBtwQuestion caps a side question, in characters.
+const MaxBtwQuestion = 8000
+
+// SideAnswer is the answer to a /btw question.
+type SideAnswer struct {
+	Answer string `json:"answer"`
+	// Synthetic is set when the agent could not answer directly (it tried to
+	// call a tool, say) and Answer is the CLI's placeholder instead.
+	Synthetic bool `json:"synthetic,omitempty"`
+}
+
+var (
+	// ErrBtwEmpty is /btw with no question.
+	ErrBtwEmpty = errors.New("type a question after /btw")
+	// ErrBtwTooLong is a question over MaxBtwQuestion.
+	ErrBtwTooLong = fmt.Errorf("a side question is at most %d characters", MaxBtwQuestion)
+	// ErrBtwNoSession is /btw on a thread with no live agent process yet:
+	// there is no context to ask beside.
+	ErrBtwNoSession = errors.New("no live session to ask beside yet; send a message first")
+	// ErrBtwUnsupported is /btw on an agent without a side question.
+	ErrBtwUnsupported = errors.New("this agent cannot answer a side question")
+	// ErrBtwNotMessage is /btw typed as a message to the thread. It is not a
+	// message: the btw box asks it outside the conversation.
+	ErrBtwNotMessage = errors.New("/btw is answered beside the conversation, not sent as a message; ask it in the btw box")
+)
+
+// ParseBtw reads a whole message "/btw <question>". ok is false for text that
+// is not a btw command; question may be empty.
+func ParseBtw(text string) (question string, ok bool) {
+	cmd := parseCommand(text)
+	return cmd.args, cmd.kind == cmdBtw
+}
+
+// checkBtwQuestion validates a side question.
+func checkBtwQuestion(question string) (string, error) {
+	question = strings.TrimSpace(question)
+	if question == "" {
+		return "", ErrBtwEmpty
+	}
+	if utf8.RuneCountInString(question) > MaxBtwQuestion {
+		return "", ErrBtwTooLong
+	}
+	return question, nil
 }

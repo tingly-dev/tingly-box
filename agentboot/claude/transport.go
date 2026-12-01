@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"errors"
 	"maps"
 	"strings"
 
@@ -142,10 +143,29 @@ func (t *Transport) EncodeControlRequest(reqID string, req agentboot.ControlRequ
 		body = map[string]any{"subtype": ControlRequestSubtypeApplyFlagSettings, "settings": r.Settings}
 	case agentboot.ContextUsageRequest:
 		body = map[string]any{"subtype": ControlRequestSubtypeGetContextUsage}
+	case agentboot.SideQuestionRequest:
+		body = map[string]any{"subtype": ControlRequestSubtypeSideQuestion, "question": r.Question}
 	default:
 		return nil
 	}
 	return map[string]any{"type": ControlMsgTypeRequest, "request_id": reqID, "request": body}
+}
+
+// EncodeControlCancelRequest withdraws one of the host's own control
+// requests. It implements [agentboot.ControlCancelRequestEncoder].
+func (t *Transport) EncodeControlCancelRequest(reqID string) any {
+	return map[string]any{"type": ControlMsgTypeCancelRequest, "request_id": reqID}
+}
+
+// DecodeSideQuestion reads a side question's answer body. It implements
+// [agentboot.SideQuestionReader].
+func (t *Transport) DecodeSideQuestion(body map[string]any) (agentboot.SideQuestionAnswer, error) {
+	text, ok := body["response"].(string)
+	if !ok {
+		return agentboot.SideQuestionAnswer{}, errors.New("claude: side_question answer has no response")
+	}
+	synthetic, _ := body["synthetic"].(bool)
+	return agentboot.SideQuestionAnswer{Response: text, Synthetic: synthetic}, nil
 }
 
 // DecodeControlResponse recognizes Claude's answer to a host-initiated
@@ -164,6 +184,16 @@ func (t *Transport) DecodeControlResponse(ev protocol.Event) (string, error, boo
 		return reqID, &agentboot.ControlRejectedError{Message: msg}, true
 	}
 	return reqID, nil, true
+}
+
+// IsControlProgress reports progress of a host-initiated control request. It
+// implements [agentboot.ControlProgressDetector].
+func (t *Transport) IsControlProgress(ev protocol.Event) bool {
+	if ev.Type != SDKSystemMessage {
+		return false
+	}
+	subtype, _ := ev.Data["subtype"].(string)
+	return subtype == SystemSubtypeControlRequestProgress
 }
 
 // IsTurnStart reports whether ev opens a turn: in stream-json mode Claude

@@ -765,6 +765,10 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     disabled={disabled || thread.status === 'resolved' || (acting && confirm === 'restart')}
                     placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : thread.archived_at ? t('session.archivedPlaceholder') : thread.status === 'resolved' ? t(session ? 'session.resolvedPlaceholder' : 'thread.resolvedPlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}
                     attach={(files) => uploadAttachments(owner, files)}
+                    onBtw={async (question, signal) => {
+                        const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
+                        return { answer: r.answer, synthetic: r.synthetic };
+                    }}
                     onSend={async (text, attachments, mode) => {
                         if (settingsSaving || (canSend && !canSend())) return false;
                         try {
