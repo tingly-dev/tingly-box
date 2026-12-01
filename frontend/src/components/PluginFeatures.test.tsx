@@ -43,8 +43,8 @@ describe('Web Tool quick toggle', () => {
 
         render(<PluginFeatures scenario="claude_code" />);
 
-        // Summary chip is "Web Tool Off" until toggled.
-        const chip = await screen.findByText('Web Tool Off');
+        // Summary chip is "Web Tool: Off" until toggled.
+        const chip = await screen.findByText('Web Tool: Off');
         fireEvent.click(chip);
 
         // Panel row's On button flips the scenario string flag to the full set.
@@ -60,7 +60,7 @@ describe('Web Tool quick toggle', () => {
 
         render(<PluginFeatures scenario="claude_code" />);
 
-        expect(await screen.findByText('Web Tool On')).toBeInTheDocument();
+        expect(await screen.findByText('Web Tool: On')).toBeInTheDocument();
     });
 });
 
@@ -77,7 +77,7 @@ describe('page-supplied extra plugin', () => {
             }}
         />);
 
-        const chip = await screen.findByText('MCP MCP Integration');
+        const chip = await screen.findByText('MCP: MCP Integration');
         fireEvent.click(chip);
         expect(await screen.findByText('mcp-control')).toBeInTheDocument();
     });
@@ -87,7 +87,7 @@ describe('page-supplied extra plugin', () => {
 
         render(<PluginFeatures scenario="claude_code" />);
 
-        await screen.findByText('Web Tool Off');
-        expect(screen.queryByText(/^MCP /)).not.toBeInTheDocument();
+        await screen.findByText('Web Tool: Off');
+        expect(screen.queryByText(/^MCP: /)).not.toBeInTheDocument();
     });
 });

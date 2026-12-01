@@ -247,7 +247,10 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                     <Tooltip key={item.key} arrow title={`${item.label}: ${item.value}`}>
                                         <Chip
                                             size="small"
-                                            label={`${item.label} ${item.value}`}
+                                            // A colon keeps the plugin name distinct from its value
+                                            // ("Vision Proxy: Off"), which a bare space blurs once the
+                                            // value is more than one word ("Thinking By Client").
+                                            label={`${item.label}: ${item.value}`}
                                             color={item.active ? 'primary' : 'default'}
                                             variant={item.active ? 'filled' : 'outlined'}
                                             // A plugin at its default is quiet: a light hairline, not the dark default outline.
