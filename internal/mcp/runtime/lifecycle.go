@@ -52,6 +52,16 @@ func (r *Runtime) detachSource(ctx context.Context, id string) {
 }
 
 func (r *Runtime) getOrCreateSource(ctx context.Context, id string) (ToolSource, error) {
+	return r.getOrCreateSourceAllow(ctx, id, false)
+}
+
+// getOrCreateSourceAllow is getOrCreateSource with a request-scoped override
+// that lets a globally-disabled source be connected anyway. It exists only for
+// on-demand Server web tools a rule selected via the web_tool flag
+// (.design/rule-flags.md): the persisted config stays disabled — nothing is
+// flipped or saved — and authorization is re-checked per request, so the
+// connection is only ever used by requests whose rule selected the tool.
+func (r *Runtime) getOrCreateSourceAllow(ctx context.Context, id string, allowDisabled bool) (ToolSource, error) {
 	lock := r.sourceLock(id)
 	lock.Lock()
 	defer lock.Unlock()
@@ -66,7 +76,7 @@ func (r *Runtime) getOrCreateSource(ctx context.Context, id string) (ToolSource,
 			break
 		}
 	}
-	if wanted == nil || !typ.IsMCPSourceEnabled(*wanted) {
+	if wanted == nil || (!typ.IsMCPSourceEnabled(*wanted) && !allowDisabled) {
 		r.detachSource(ctx, id)
 		return nil, fmt.Errorf("MCP source %s is missing or disabled", id)
 	}

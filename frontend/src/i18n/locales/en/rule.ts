@@ -345,6 +345,10 @@ export default {
     "maxOutputTokens": {
       "label": "Max output tokens",
       "description": "Rule-level output-token limit (0 = unset, max 1000000). When set, outgoing requests are capped at this value, overriding the provider catalog limit and the global unknown-model fallback. An Anthropic request that arrives without max_tokens (required by the protocol) is filled with this value instead of the server default."
+    },
+    "webTool": {
+      "label": "Web Tool",
+      "description": "Use the gateway's built-in Web Tool (search/fetch) on demand — handy for Claude Code and more."
     }
   },
   "templateActions": {

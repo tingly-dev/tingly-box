@@ -58,13 +58,14 @@ export interface FlagCatalogDialogProps {
 }
 
 // Display order for the category sidebar. Unknown categories are appended.
-const CATEGORY_ORDER = ['app', 'request', 'request_openai', 'request_anthropic', 'response', 'reasoning', 'vision', 'observability', 'routing'];
+const CATEGORY_ORDER = ['app', 'request', 'request_openai', 'request_anthropic', 'tools', 'response', 'reasoning', 'vision', 'observability', 'routing'];
 
 const CATEGORY_META: Record<string, CategoryMeta> = {
     app:               { label: 'App',         icon: <TerminalIcon   fontSize="small" /> },
     request:           { label: 'Request',     icon: <InputIcon      fontSize="small" /> },
     request_openai:    { label: 'Request (O)', icon: <InputIcon      fontSize="small" /> },
     request_anthropic: { label: 'Request (A)', icon: <InputIcon      fontSize="small" /> },
+    tools:             { label: 'Tools',       icon: <ExtensionIcon  fontSize="small" /> },
     response:          { label: 'Response',    icon: <OutputIcon     fontSize="small" /> },
     reasoning:         { label: 'Reasoning',   icon: <PsychologyIcon fontSize="small" /> },
     vision:            { label: 'Vision',      icon: <VisibilityIcon fontSize="small" /> },

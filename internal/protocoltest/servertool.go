@@ -249,6 +249,14 @@ func routedRequest(env *TestEnv, source, target protocol.APIType, scenario Scena
 	return path, body, model
 }
 
+// routedRequestWithFlags is routedRequest with rule flags stamped on the route,
+// for flags that change what the gateway offers/does (e.g. web_tool).
+func routedRequestWithFlags(env *TestEnv, source, target protocol.APIType, scenario Scenario, streaming bool, flags typ.RuleFlags) (string, []byte, string) {
+	model := env.SetupRouteWithFlags(source, target, scenario, flags)
+	path, body := buildRequest(source, model, streaming)
+	return path, body, model
+}
+
 // mcpSupportedPair reports whether the gateway runs server tools for a pair.
 // On the other OpenAI pairs (Chat on Responses, Responses on Chat or
 // Responses) there is no tool loop, so MCP is skipped: the request passes

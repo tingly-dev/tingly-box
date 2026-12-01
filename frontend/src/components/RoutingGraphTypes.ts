@@ -83,6 +83,7 @@ export interface RuleFlags {
     claudeOrgId?: string;
     extraHeaders?: Record<string, string>;
     recording?: string;
+    webTool?: string;
 }
 
 export interface RuleFlagsApi {
@@ -108,6 +109,7 @@ export interface RuleFlagsApi {
     claude_code_version?: string;
     extra_headers?: Record<string, string>;
     recording?: string;
+    web_tool?: string;
 }
 
 export type FlagValueType = 'bool' | 'string' | 'enum' | 'int' | 'service_ref' | 'headers' | 'multi_enum';

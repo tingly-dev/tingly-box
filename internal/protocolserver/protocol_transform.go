@@ -147,6 +147,9 @@ func transformRequest[T transform.RequestUnionConstraint](ph *ProtocolHandler, c
 	transformCtx.HasNativeAdvisor = src.hasNativeAdvisor
 	transformCtx.SourceAPI = src.source
 	transformCtx.TargetAPI = target
+	// Resolved rule flags for rule-aware transforms (e.g. the MCP injection
+	// transform's web_tool opt-in). Derived target contexts copy this.
+	transformCtx.RuleFlags = plan.Flags
 
 	finalCtx, execErr := chain.Execute(transformCtx)
 
@@ -296,7 +299,7 @@ func (ph *ProtocolHandler) targetTransforms(c *gin.Context, plan *attemptPlan) [
 	// through (#2842).
 	transforms = append(transforms, servertransform.NewOutputLimitTransform(plan.MaxAllowed))
 
-	if ph.serverToolsEnabled() {
+	if ph.serverToolsEnabledForFlags(plan.Flags) {
 		if mcpServesPair(plan.Source, plan.Target) {
 			transforms = append(transforms, ph.mcpChainTransforms(ph.mcpStripDisabledToolsEnabled())...)
 		} else {

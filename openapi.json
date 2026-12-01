@@ -21372,6 +21372,10 @@
           },
           "vision_proxy_service": {
             "$ref": "#/components/schemas/VisionProxyService"
+          },
+          "web_tool": {
+            "type": "string",
+            "description": "Field web_tool"
           }
         }
       },

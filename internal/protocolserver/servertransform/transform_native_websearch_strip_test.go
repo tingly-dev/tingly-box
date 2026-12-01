@@ -32,7 +32,13 @@ func TestNativeWebToolsAreStrippedOnlyAfterServerReplacementInjection(t *testing
 	inject := NewMCPToolInjectionTransform(rt)
 	require.NoError(t, inject.Apply(ctx))
 	require.NoError(t, strip.Apply(ctx))
-	require.Equal(t, []string{"web_search", "tingly_box_mcp__server-webtools__mcp_web_fetch"}, extractOpenAIToolNames(ctx.Request.(*openai.ChatCompletionNewParams).Tools))
+	// Since #2860 an unset backend resolves to DeepSeek, which is injectable
+	// without a credential, so both server replacements are injected and both
+	// native tools are stripped — the remaining set is no longer fetch-only.
+	require.Equal(t, []string{
+		"tingly_box_mcp__server-webtools__mcp_web_fetch",
+		"tingly_box_mcp__server-webtools__mcp_web_search",
+	}, extractOpenAIToolNames(ctx.Request.(*openai.ChatCompletionNewParams).Tools))
 	selected := native()
 	selected.ToolChoice.OfFunctionToolChoice = &openai.ChatCompletionNamedToolChoiceParam{Function: openai.ChatCompletionNamedToolChoiceFunctionParam{Name: "web_fetch"}}
 	selectedCtx := protocoltransform.NewTransformContext(selected)

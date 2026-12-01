@@ -33,6 +33,24 @@ func (t *MCPToolStripGuardTransform) Apply(ctx *protocoltransform.TransformConte
 		listCtx = context.Background()
 	}
 	enabled := t.runtime.ListEnabledServerToolNames(listCtx)
+	// ListEnabledServerToolNames is the global, cached set and deliberately
+	// excludes a request's per-rule web_tool on-demand selection (see its
+	// comment in runtime.go). The injection transform runs just before this
+	// guard and may have injected a rule/scenario-authorized web tool that is
+	// NOT in that global set, so fold in the request-scoped callable names —
+	// otherwise the guard would strip the freshly injected, legitimately
+	// enabled tool (or warn about it) whenever MCP is on. Build a new map so
+	// the shared cache is never mutated.
+	if callable := t.runtime.ListCallableServerToolNamesForFlags(listCtx, ctx.RuleFlags); len(callable) > 0 {
+		merged := make(map[string]struct{}, len(enabled)+len(callable))
+		for name := range enabled {
+			merged[name] = struct{}{}
+		}
+		for name := range callable {
+			merged[name] = struct{}{}
+		}
+		enabled = merged
+	}
 
 	var hits int
 	var removed int

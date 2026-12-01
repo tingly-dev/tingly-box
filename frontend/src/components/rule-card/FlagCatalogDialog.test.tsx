@@ -45,3 +45,21 @@ describe('max output tokens rule flag', () => {
         expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ max_output_tokens: 12345 });
     });
 });
+
+describe('server web tools rule flag', () => {
+    it('multi-selects builtin tools under Tools and saves the API flag', async () => {
+        const response = await getResponse(handlers, new Request(`${window.location.origin}/api/v1/rule/flags/registry`));
+        const { data } = await response!.json();
+        expect(data).toContainEqual(expect.objectContaining({
+            key: 'web_tool', type: 'multi_enum', category: 'tools',
+        }));
+
+        const onSave = vi.fn();
+        render(<FlagCatalogDialog open registry={data} onClose={() => {}} onSave={onSave} />);
+        fireEvent.click(screen.getByText('Tools'));
+        expect(screen.getByText('Web Tool')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Web Fetch' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ web_tool: 'mcp_web_fetch' });
+    });
+});
