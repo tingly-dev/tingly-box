@@ -65,17 +65,20 @@ func (c *Coordinator) coordinatorTools() []Tool {
 			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or 8-character prefix."),
 				"cite": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"type": "string"}, "description": "Ids (the msg attribute of the user's event) of the user's own messages that ask to stop this thread."}},
 			Required: []string{"thread_id", "cite"}, Handle: textTool(c.stopThread)},
-		{Name: "get_thread", CoordinatorOnly: true, Description: "Read a thread's status, branch, last report and recent transcript. Entries are cut and the result capped like read_conversation; page back with before, read entries whole with full.",
-			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or 8-character prefix."),
-				"before": strProp("Optional. 8-character id of a transcript entry to read back from."),
-				"limit":  map[string]any{"type": "integer", "description": "How many entries, up to 40. Default 15."},
-				"full":   map[string]any{"type": "boolean", "description": "Show each entry up to 4000 characters instead of 300."}}, Required: []string{"thread_id"}, Handle: textTool(c.getThread)},
-		{Name: "read_conversation", CoordinatorOnly: true, Description: "Read earlier messages of this conversation that are no longer shown to you: the user's words, your replies and thread reports. Newest first, back from the window you see or from a message id; or search by text. Results are capped like grep output: long messages are cut, and when the result is too big the oldest entries are hidden and you are told how to reach them. Use it when the user refers to something you cannot see; do not ask them to repeat.",
-			Properties: map[string]any{"before": strProp("Optional. 8-character id of a message (shown in the results) to read back from; default is the oldest message you can see."),
-				"contains": strProp("Optional. Only messages containing this text (case-insensitive)."),
-				"id":       strProp("Optional. Read this one message whole instead (use the id of a cut-short entry)."),
-				"limit":    map[string]any{"type": "integer", "description": "How many messages, up to 40. Default 20."},
-				"full":     map[string]any{"type": "boolean", "description": "Show each message up to 4000 characters instead of 600 (fewer fit in one result)."}}, Handle: textTool(c.readConversationTool)},
+		{Name: "get_thread", CoordinatorOnly: true, Description: "Read a thread's status, branch, last report and transcript. Long entries point to their whole; read one whole, paged, with entry and offset.",
+			Properties: map[string]any{"thread_id": strProp("The thread: #3, its id, or 8-character prefix."),
+				"before": strProp("Optional. Entry id to page back from."),
+				"limit":  map[string]any{"type": "integer", "description": "How many, up to 40. Default 15."},
+				"full":   map[string]any{"type": "boolean", "description": "Each entry up to 4000 characters."},
+				"entry":  strProp("Optional. An entry's 8-character id to read whole; a long one pages with offset."),
+				"offset": map[string]any{"type": "integer", "description": "Optional. With entry: start character."}}, Required: []string{"thread_id"}, Handle: textTool(c.getThread)},
+		{Name: "read_conversation", CoordinatorOnly: true, Description: "Read earlier messages no longer shown to you: the user's words, your replies and thread reports. Newest first, or search by text. Capped like grep: long messages point to their whole; the oldest entries are hidden with how to reach them. Read one whole, paged, with id and offset. Use it when the user refers to something you cannot see; do not ask them to repeat.",
+			Properties: map[string]any{"before": strProp("Optional. Message id to page back from; default the oldest you see."),
+				"contains": strProp("Optional. Only messages containing this text."),
+				"id":       strProp("Optional. Read this one message whole (use a cut-short entry's id); a long one pages with offset."),
+				"offset":   map[string]any{"type": "integer", "description": "Optional. With id: start character."},
+				"limit":    map[string]any{"type": "integer", "description": "How many, up to 40. Default 20."},
+				"full":     map[string]any{"type": "boolean", "description": "Each message up to 4000 characters (fewer fit)."}}, Handle: textTool(c.readConversationTool)},
 		{Name: "list_threads", CoordinatorOnly: true, Description: "List the project's threads, including old and archived ones the thread table in your prompt leaves out. Capped like ls output: when too many match, the oldest are hidden and you are told to narrow it.",
 			Properties: map[string]any{"status": strProp("Optional. Only threads with this status, e.g. working, waiting, ready, resolved."),
 				"contains": strProp("Optional. Only threads whose title, task or last report contains this text."),
@@ -265,10 +268,30 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 	Before   string
 	Limit    int
 	Full     bool
+	Entry    string
+	Offset   int
 }) (string, error) {
 	t, err := c.findThread(p.ID, in.ThreadID)
 	if err != nil {
 		return "", err
+	}
+	// One entry whole, paged: the explicit way to read a report or a turn that
+	// the transcript (or the last-report line) showed cut.
+	if entry := strings.TrimSpace(in.Entry); entry != "" {
+		e, err := c.store.FindThreadEvent(t.ID, entry)
+		if err != nil {
+			return "", fmt.Errorf("no transcript entry %q in this thread", entry)
+		}
+		start := wholeAt(e.Content, in.Offset)
+		chunk, next, total, more := wholeEntry(e.Content, start)
+		body := fmt.Sprintf("entry %s (%s):\n%s", short(e.ID), e.Kind, chunk)
+		switch {
+		case more:
+			body += fmt.Sprintf("\n… [characters %d–%d of %d; get_thread entry=%s offset=%d for the rest]", start, next, total, short(e.ID), next)
+		case start > 0:
+			body += fmt.Sprintf("\n… [characters %d–%d of %d; end of entry]", start, next, total)
+		}
+		return envelope(trustRelay, body, "source", "thread", "kind", "get_thread"), nil
 	}
 	// The thread's own conversation: a subagent's steps stay out.
 	page := db.EventPage{Limit: 15}
@@ -293,24 +316,29 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 		}
 		entries = append(entries, readEntry{short(e.ID), e.Kind, e.Content})
 	}
-	lines, oldest, hidden := fit(entries, in.Full, func(id string) string { return "get_thread full for the whole" })
+	lines, oldest, hidden := fit(entries, in.Full, func(id string) string { return "get_thread entry=" + id + " for the whole" })
 	lines += footer(hidden, more, oldest, "get_thread")
 	t.RunningTasks = c.threads.RunningTasks(t.ID)
 	links := ""
 	if len(t.Links) > 0 {
 		links = "issues and PRs (read from GitHub by the thread's tools):\n" + linksDetail(t.Links, time.Now())
 	}
+	lastReport := clip(t.LastReport, 2000)
+	if e, ok, err := c.store.LastThreadEventOfKind(t.ID, db.EvReport); err == nil && ok {
+		lastReport = clipNote(t.LastReport, 2000, "get_thread entry="+short(e.ID))
+	}
 	return envelope(trustRelay, fmt.Sprintf("thread %s %q status=%s%s branch=%s base=%s commits_ahead=%d files_changed=%d waiting_on=%q\ntask: %s\nlast report: %s\n%srecent transcript:\n%s",
 		threadName(t), t.Title, t.Status, tasksNote(t.RunningTasks), orNone(t.Branch), orNone(t.BaseBranch), t.CommitsAhead, t.FilesChanged, t.WaitReason,
-		clip(t.Task, 1500), clip(t.LastReport, 2000), links, lines), "source", "thread", "kind", "get_thread"), nil
+		clip(t.Task, 1500), lastReport, links, lines), "source", "thread", "kind", "get_thread"), nil
 }
 
 func (c *Coordinator) readConversationTool(_ context.Context, p *db.Project, in struct {
 	Before, Contains, ID string
 	Limit                int
+	Offset               int
 	Full                 bool
 }) (string, error) {
-	return c.readConversation(p, readArgs{Before: in.Before, Contains: in.Contains, ID: in.ID, Limit: in.Limit, Full: in.Full})
+	return c.readConversation(p, readArgs{Before: in.Before, Contains: in.Contains, ID: in.ID, Limit: in.Limit, Offset: in.Offset, Full: in.Full})
 }
 
 func (c *Coordinator) listThreadsTool(_ context.Context, p *db.Project, in struct {
