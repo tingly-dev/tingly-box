@@ -405,6 +405,12 @@ func standaloneDeepSeek(tool string) (*deepseek.Service, bool, error) {
 	key := os.Getenv("DEEPSEEK_API_KEY")
 	backend, err := mcptools.WebBackend(env, tool, key != "")
 	service := &deepseek.Service{Resolve: func() *typ.Provider {
+		// DeepSeek is the default backend even without a key; resolving to nil
+		// here makes the call fail with a clear "no enabled DeepSeek API-key
+		// provider configured" error instead of sending an empty-token request.
+		if key == "" {
+			return nil
+		}
 		base := os.Getenv("DEEPSEEK_BASE_URL")
 		if base == "" {
 			base = "https://api.deepseek.com/v1"
