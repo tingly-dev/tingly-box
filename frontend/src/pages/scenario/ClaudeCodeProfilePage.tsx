@@ -44,7 +44,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import TemplatePage from './components/TemplatePage.tsx';
 import { ScenarioPageModalProvider } from '@/features/scenario/ScenarioPageContext';
-import { ClaudeCodeMCPControl, useClaudeCodeMCP } from './components/ClaudeCodeMCPRow';
+import { ClaudeCodeMCPControl, ClaudeCodeMCPSettingsLink, useClaudeCodeMCP } from './components/ClaudeCodeMCPRow';
 import ClaudeCodeProfileOverrides, { type ClaudeCodeProfileSettingsArtifact } from './components/ClaudeCodeProfileOverrides';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -232,6 +232,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
               label: t('claudeCode.profile.mcpLabel'),
               control: <ClaudeCodeMCPControl state={mcp} />,
               hint: t('claudeCode.profile.mcpHint'),
+              action: <ClaudeCodeMCPSettingsLink state={mcp} />,
           }
         : null;
     // Whether any plugin is on, read independently of the connection card's

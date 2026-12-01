@@ -78,12 +78,15 @@ describe('page-supplied extra plugin', () => {
                 label: 'MCP',
                 control: <span>mcp-control</span>,
                 hint: 'mcp-hint',
+                action: <span>mcp-action</span>,
             }}
         />);
 
         const chip = await screen.findByText('MCP: MCP Integration');
         fireEvent.click(chip);
         expect(await screen.findByText('mcp-control')).toBeInTheDocument();
+        // An optional action (e.g. a jump to the setting's page) sits by the label.
+        expect(screen.getByText('mcp-action')).toBeInTheDocument();
         // The extra row's label carries a hint on hover, like the built-in rows.
         fireEvent.mouseOver(screen.getByText('MCP'));
         expect(await screen.findByText('mcp-hint')).toBeInTheDocument();

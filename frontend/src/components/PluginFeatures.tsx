@@ -31,6 +31,9 @@ export interface PluginPanelExtra {
     /** Explanation shown on hovering the label (no separate info icon — the
      *  other rows hint on hover too). */
     hint?: React.ReactNode;
+    /** Optional action (e.g. a jump to the setting's own page) shown right
+     *  beside the label, so any row can offer one in the same place. */
+    action?: React.ReactNode;
 }
 
 // The panel's toggle buttons mark a selection with the theme's primary color
@@ -222,7 +225,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
         setRecordV2(normalizePoints(next.join(',')).join(','));
     };
 
-    const panelRow = (label: string, control: React.ReactNode, hint?: React.ReactNode) => {
+    const panelRow = (label: string, control: React.ReactNode, hint?: React.ReactNode, action?: React.ReactNode) => {
         const labelNode = (
             <Typography
                 variant="body2"
@@ -237,7 +240,12 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
         );
         return (
             <Box sx={{ display: 'grid', gridTemplateColumns: '104px 1fr', alignItems: 'center', columnGap: 1.5 }}>
-                {hint ? <Tooltip arrow title={hint}>{labelNode}</Tooltip> : labelNode}
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                    {hint ? <Tooltip arrow title={hint}>{labelNode}</Tooltip> : labelNode}
+                    {/* Optional jump/action, right beside the label so it sits in
+                        the same place for every row that offers one. */}
+                    {action}
+                </Box>
                 <Box sx={{ minWidth: 0 }}>{control}</Box>
             </Box>
         );
@@ -349,7 +357,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                     {extra && (
                                         <>
                                             <Box sx={{ borderTop: 1, borderColor: 'divider' }} />
-                                            {panelRow(extra.label, extra.control, extra.hint)}
+                                            {panelRow(extra.label, extra.control, extra.hint, extra.action)}
                                         </>
                                     )}
                                 </Stack>
