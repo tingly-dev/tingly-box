@@ -229,6 +229,8 @@ func (c *Config) GetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 		return string(flags.RecordingV2)
 	case constant.FlagCustomUserAgent:
 		return flags.CustomUserAgent
+	case constant.FlagWebTool:
+		return flags.WebTool
 	default:
 		return ""
 	}
@@ -255,6 +257,13 @@ func (c *Config) SetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 		config.Flags.RecordingV2 = typ.ParseRecordingMode(value)
 	case constant.FlagCustomUserAgent:
 		config.Flags.CustomUserAgent = value
+	case constant.FlagWebTool:
+		// Reuse the rule-flag validator so a scenario toggle cannot persist a
+		// tool name the runtime would reject (unknown names fail loudly here).
+		if err := (typ.RuleFlags{WebTool: value}).ValidateWebTool(); err != nil {
+			return err
+		}
+		config.Flags.WebTool = value
 	default:
 		return fmt.Errorf("unknown string flag name: %s", flagName)
 	}

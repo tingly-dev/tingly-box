@@ -1,5 +1,13 @@
 // Agent / scenario pages and per-client config
 export default {
+  "agentPlugins": {
+    "webTool": {
+      "label": "Веб-инструмент",
+      "on": "Вкл",
+      "off": "Выкл",
+      "hint": "Встроенный веб-поиск и загрузка шлюза по запросу — удобно для Claude Code и других клиентов."
+    }
+  },
   "agentStatus": {
     "connected": "Подключено",
     "lastRequest": "Последний запрос: {{ago}}",

@@ -1,6 +1,7 @@
 import { Box, Chip, CircularProgress, Popover, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
 import { VisionProxyControl } from './flags';
@@ -36,6 +37,13 @@ const pluginToggleSx = (theme: Theme, nowrap = false) => ({
 
 const VISION_PROXY_SERVICE_KEY = 'vision_proxy_service';
 
+// The Web Tool quick toggle is a scenario-wide on-demand enable of the gateway's
+// builtin web tools. On stores the full builtin set (same names the per-rule
+// web_tool flag uses); off is empty. A rule's own web_tool flag still wins when
+// set (subset narrowing) — see ResolveRuleFlagsWithScenario.
+const WEB_TOOL_FLAG = 'web_tool';
+const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
+
 // Endpoints that don't speak the chat/completion shape. Thinking effort and
 // Vision Proxy have no meaning
 // for an embedding or image-generation endpoint, so we hide them there instead
@@ -45,11 +53,13 @@ const VISION_PROXY_SERVICE_KEY = 'vision_proxy_service';
 const NON_CHAT_SCENARIOS = new Set(['embed', 'imagegen', 'decisions']);
 
 const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
+    const { t } = useTranslation();
     const baseScenario = scenario.includes(':') ? scenario.split(':')[0] : scenario;
     const isChatShaped = !NON_CHAT_SCENARIOS.has(baseScenario);
 
     const [effort, setEffort] = useState<string>('');
     const [recordV2Mode, setRecordV2Mode] = useState<string>('');
+    const [webTool, setWebTool] = useState<string>('');
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState<Record<string, boolean>>({});
 
@@ -61,10 +71,11 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
         try {
             setLoading(true);
 
-            const [effortResult, recordV2Result, cfgResult, providersResult] =
+            const [effortResult, recordV2Result, webToolResult, cfgResult, providersResult] =
                 await Promise.all([
                     api.getScenarioStringFlag(scenario, 'thinking_effort'),
                     api.getScenarioStringFlag(scenario, 'recording_v2'),
+                    api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG),
                     api.getScenarioConfig(scenario),
                     api.getProviders(),
                 ]);
@@ -74,6 +85,9 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
             }
             if (recordV2Result?.success && recordV2Result?.data?.value !== undefined) {
                 setRecordV2Mode(recordV2Result.data.value);
+            }
+            if (webToolResult?.success && webToolResult?.data?.value !== undefined) {
+                setWebTool(webToolResult.data.value);
             }
 
             const ext = cfgResult?.data?.extensions || cfgResult?.data?.Extensions;
@@ -107,6 +121,12 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
 
     const setEffortLevel = makeStringFlagSetter('thinking_effort', effort, setEffort);
     const setRecordV2 = makeStringFlagSetter('recording_v2', recordV2Mode, setRecordV2Mode);
+    const setWebToolFlag = makeStringFlagSetter(WEB_TOOL_FLAG, webTool, setWebTool);
+
+    // Quick toggle: on stores the full builtin web tool set, off clears it.
+    // A rule's own web_tool selection still narrows this on that rule's requests.
+    const webToolOn = webTool !== '';
+    const toggleWebTool = (on: boolean) => setWebToolFlag(on ? WEB_TOOL_ALL : '');
 
     const handleVisionChange = async (next: VisionService | null) => {
         setUpdating(prev => ({ ...prev, vision_proxy_service: true }));
@@ -154,6 +174,11 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
             // "describe images through another model".
             key: 'vision', label: 'Vision Proxy',
             value: visionService?.model ?? 'Off', active: visionService !== null,
+        });
+        summary.push({
+            key: 'webTool', label: t('agentPlugins.webTool.label'),
+            value: webToolOn ? t('agentPlugins.webTool.on') : t('agentPlugins.webTool.off'),
+            active: webToolOn,
         });
     }
     if (offeredRecordPoints.length > 0 || !isChatShaped) {
@@ -244,6 +269,24 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                             onChange={handleVisionChange}
                                             hideName
                                         />
+                                    ))}
+                                    {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
+                                        <Tooltip arrow title={t('agentPlugins.webTool.hint')}>
+                                            <ToggleButtonGroup
+                                                exclusive
+                                                size="small"
+                                                value={webToolOn ? 'on' : 'off'}
+                                                disabled={updating[WEB_TOOL_FLAG]}
+                                                onChange={(_, v: string | null) => v !== null && toggleWebTool(v === 'on')}
+                                            >
+                                                <ToggleButton value="off" sx={(theme) => pluginToggleSx(theme)}>
+                                                    {t('agentPlugins.webTool.off')}
+                                                </ToggleButton>
+                                                <ToggleButton value="on" sx={(theme) => pluginToggleSx(theme)}>
+                                                    {t('agentPlugins.webTool.on')}
+                                                </ToggleButton>
+                                            </ToggleButtonGroup>
+                                        </Tooltip>
                                     ))}
                                     {panelRow('Record', (
                                         <ToggleButtonGroup size="small" value={offeredRecordPoints} disabled={updating.recording_v2}>
