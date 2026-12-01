@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"strings"
 
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
@@ -13,30 +12,23 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
 )
 
-// SetDeepSeekWebtools is wired once during server initialization. Provider
-// resolution itself is live, so no credential is stored in a source's Env.
-func (r *Runtime) SetDeepSeekWebtools(service *deepseek.Service) {
-	if r != nil {
-		r.deepSeekWebtools = service
-	}
-}
-
 func isWebtoolSource(id string) bool {
 	return id == mcptools.BuiltinWebtoolsSourceID || id == mcptools.ServerWebtoolsSourceID
+}
+
+// deepseekService builds the web-tool client from the connection's directly
+// entered DEEPSEEK_API_KEY. Search and Fetch share the one token because they
+// are the same DeepSeek account. An empty token yields an unavailable service
+// whose calls fail with an actionable "enter a token" error; DeepSeek stays the
+// default backend either way. DEEPSEEK_BASE_URL optionally overrides the base.
+func deepseekService(env map[string]string) *deepseek.Service {
+	return deepseek.Direct(env["DEEPSEEK_API_KEY"], env["DEEPSEEK_BASE_URL"])
 }
 
 func (r *Runtime) webBackend(source typ.MCPSourceConfig, tool string) (string, error) {
 	env := maps.Clone(source.Env)
 	expandSourceEnvInPlace(env)
-	return mcptools.WebBackend(env, tool, r.deepSeekService(env, tool).Available())
-}
-
-func (r *Runtime) deepSeekService(env map[string]string, tool string) *deepseek.Service {
-	key := "WEB_SEARCH_PROVIDER_UUID"
-	if tool == mcptools.BuiltinWebFetchToolName {
-		key = "WEB_FETCH_PROVIDER_UUID"
-	}
-	return r.deepSeekWebtools.ForProvider(strings.TrimSpace(env[key]))
+	return mcptools.WebBackend(env, tool, deepseekService(env).Available())
 }
 
 func (r *Runtime) callDeepSeekWebtool(ctx context.Context, sourceID, toolName, arguments string) (coretool.ToolResult, bool, error) {
@@ -78,7 +70,7 @@ func (r *Runtime) callDeepSeekWebtool(ctx context.Context, sourceID, toolName, a
 		}
 		env := maps.Clone(source.Env)
 		expandSourceEnvInPlace(env)
-		text, err := r.deepSeekService(env, toolName).Tool(ctx, operation, args)
+		text, err := deepseekService(env).Tool(ctx, operation, args)
 		if err != nil {
 			return coretool.ErrorToolResult(err.Error()), true, nil
 		}
@@ -87,8 +79,8 @@ func (r *Runtime) callDeepSeekWebtool(ctx context.Context, sourceID, toolName, a
 	return coretool.ToolResult{}, false, nil
 }
 
-// DeepSeekServerService resolves the same enabled source and selected credential
-// used by gateway-injected tools. Direct endpoints must not bypass these choices.
+// DeepSeekServerService resolves the same enabled source and direct token used by
+// gateway-injected tools. Direct endpoints must not bypass these choices.
 func (r *Runtime) DeepSeekServerService(toolName string) (*deepseek.Service, error) {
 	if r == nil || !r.IsBuiltinServerToolAvailable(mcptools.ServerWebtoolsSourceID, toolName) {
 		return nil, fmt.Errorf("Server Tool is disabled or not configured")
@@ -105,11 +97,11 @@ func (r *Runtime) DeepSeekServerService(toolName string) (*deepseek.Service, err
 			}
 			env := maps.Clone(source.Env)
 			expandSourceEnvInPlace(env)
-			service := r.deepSeekService(env, toolName)
+			service := deepseekService(env)
 			if service.Available() {
 				return service, nil
 			}
 		}
 	}
-	return nil, fmt.Errorf("select an available DeepSeek credential for this Server Tool")
+	return nil, fmt.Errorf("enter a DeepSeek token for this Server Tool in the web tool settings")
 }

@@ -17,29 +17,38 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// Service resolves credentials on every call, so rotations and disabled providers
-// take effect without restarting an MCP subprocess or persisting another secret.
+// DefaultBaseURL is the first-party DeepSeek API base used for direct tokens.
+const DefaultBaseURL = "https://api.deepseek.com"
+
+// noTokenMessage is returned when a web tool has no DeepSeek token. It points
+// at the settings field instead of talking about providers or credentials.
+const noTokenMessage = "no DeepSeek token configured; enter one in the web tool settings"
+
+// Service authenticates web tool calls with a DeepSeek token. Resolve is called
+// on every request so a rotated or cleared token takes effect immediately.
 type Service struct {
-	Resolve         func() *typ.Provider
-	ResolveProvider func(uuid string) *typ.Provider
+	Resolve func() *typ.Provider
 }
 
 func (s *Service) Available() bool { return s != nil && s.Resolve != nil && s.Resolve() != nil }
 
-// ForProvider pins a web tool to its selected credential without copying the
-// secret. An absent or unavailable selection must never use the default account.
-func (s *Service) ForProvider(uuid string) *Service {
-	if s == nil {
-		return nil
+// Direct builds a Service that sends every call with an explicit, user-pasted
+// DeepSeek token. An empty token yields an unavailable Service whose calls fail
+// with noTokenMessage rather than sending an empty Authorization header.
+func Direct(token, base string) *Service {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return &Service{}
 	}
-	selected := *s
-	selected.Resolve = func() *typ.Provider {
-		if uuid == "" || s.ResolveProvider == nil {
-			return nil
-		}
-		return s.ResolveProvider(uuid)
+	base = strings.TrimSpace(base)
+	if base == "" {
+		base = DefaultBaseURL
 	}
-	return &selected
+	p := &typ.Provider{
+		UUID: "direct", Name: "DeepSeek", Token: token,
+		APIBase: base, APIBaseOpenAI: base, AuthType: typ.AuthTypeAPIKey, Enabled: true,
+	}
+	return &Service{Resolve: func() *typ.Provider { return p }}
 }
 
 // Call preserves the upstream status and JSON body for gateway passthrough.
@@ -48,11 +57,11 @@ func (s *Service) Call(ctx context.Context, operation string, payload []byte) (b
 		return nil, 400, fmt.Errorf("unsupported web operation")
 	}
 	if s == nil || s.Resolve == nil {
-		return nil, 503, fmt.Errorf("no enabled DeepSeek API-key provider configured")
+		return nil, 503, fmt.Errorf("%s", noTokenMessage)
 	}
 	p := s.Resolve()
 	if p == nil {
-		return nil, 503, fmt.Errorf("no enabled DeepSeek API-key provider configured")
+		return nil, 503, fmt.Errorf("%s", noTokenMessage)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

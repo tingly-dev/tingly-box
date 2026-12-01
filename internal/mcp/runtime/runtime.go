@@ -18,14 +18,12 @@ import (
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
 )
 
 type configProvider func() *typ.MCPRuntimeConfig
 
 // Runtime handles MCP tool source discovery and tool execution.
 type Runtime struct {
-	deepSeekWebtools  *deepseek.Service
 	getConfig         configProvider
 	sc                *sessionCache
 	toolSourceFactory *ToolSourceFactory

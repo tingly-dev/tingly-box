@@ -6,9 +6,9 @@ import (
 )
 
 // WebBackend selects each operation independently. Unset (or obsolete "auto")
-// settings default to DeepSeek for both tools, whether or not a DeepSeek
-// credential is configured. Explicit Serper/Jina values are honored; an
-// explicit DeepSeek without an available credential is an error.
+// settings default to DeepSeek for both tools, whether or not a DeepSeek token
+// is configured. Explicit Serper/Jina values are honored; an explicit DeepSeek
+// without a configured token is an error.
 func WebBackend(env map[string]string, tool string, deepSeekAvailable bool) (string, error) {
 	key, legacy := "WEB_SEARCH_BACKEND", "serper"
 	if tool == BuiltinWebFetchToolName {
@@ -20,7 +20,7 @@ func WebBackend(env map[string]string, tool string, deepSeekAvailable bool) (str
 		return "deepseek", nil
 	case "deepseek":
 		if !deepSeekAvailable {
-			return backend, fmt.Errorf("selected DeepSeek API-key credential is missing, disabled, or unavailable")
+			return backend, fmt.Errorf("DeepSeek is selected but no token is configured; enter a DeepSeek token in the web tool settings")
 		}
 		return backend, nil
 	case legacy:

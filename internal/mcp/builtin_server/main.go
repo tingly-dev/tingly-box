@@ -14,7 +14,6 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
-	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
 )
 
@@ -396,26 +395,16 @@ func webFetchImpl(ctx context.Context, args map[string]interface{}) (string, err
 }
 
 // Standalone stdio can also use an explicitly supplied DeepSeek key. The hosted
-// runtime resolves provider credentials in-process instead.
+// runtime resolves the connection's directly entered token in-process instead.
 func standaloneDeepSeek(tool string) (*deepseek.Service, bool, error) {
 	env := map[string]string{}
-	for _, key := range []string{"SERPER_API_KEY", "WEB_SEARCH_BACKEND", "WEB_FETCH_BACKEND"} {
+	for _, key := range []string{"SERPER_API_KEY", "DEEPSEEK_API_KEY", "WEB_SEARCH_BACKEND", "WEB_FETCH_BACKEND"} {
 		env[key] = os.Getenv(key)
 	}
-	key := os.Getenv("DEEPSEEK_API_KEY")
-	backend, err := mcptools.WebBackend(env, tool, key != "")
-	service := &deepseek.Service{Resolve: func() *typ.Provider {
-		// DeepSeek is the default backend even without a key; resolving to nil
-		// here makes the call fail with a clear "no enabled DeepSeek API-key
-		// provider configured" error instead of sending an empty-token request.
-		if key == "" {
-			return nil
-		}
-		base := os.Getenv("DEEPSEEK_BASE_URL")
-		if base == "" {
-			base = "https://api.deepseek.com/v1"
-		}
-		return &typ.Provider{APIBase: base, Token: key}
-	}}
+	// DeepSeek is the default backend even without a key. An empty token leaves
+	// the service unavailable, so the call fails with an actionable "enter a
+	// token" error instead of sending an empty-token request.
+	service := deepseek.Direct(env["DEEPSEEK_API_KEY"], os.Getenv("DEEPSEEK_BASE_URL"))
+	backend, err := mcptools.WebBackend(env, tool, service.Available())
 	return service, backend == "deepseek", err
 }
