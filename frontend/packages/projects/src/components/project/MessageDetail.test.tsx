@@ -105,7 +105,7 @@ describe('manager message detail', () => {
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'conversation.start: Proposed task' })));
         expect(p.onCardAction).toHaveBeenCalledWith('suggest', 'start', [0]);
         expect(screen.getByRole('button', { name: 'evidence.png' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'threadSettings.threadDefaults' }));
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.threadDefaults' }));
         expect(screen.getByRole('button', { name: 'Switch control' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Switch model' }));
         expect(p.onModelChange).toHaveBeenCalledWith('next-model');

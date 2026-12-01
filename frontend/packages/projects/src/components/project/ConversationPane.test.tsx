@@ -223,7 +223,7 @@ describe('conversation presentation', () => {
         const configured = composer.mock.lastCall![0];
         expect(configured).toMatchObject({ disabled: true, seed: 'conversation.example1' });
         expect(configured.modelSlot).toBeTruthy();
-        const settings = screen.getByRole('button', { name: 'threadSettings.threadDefaults' });
+        const settings = screen.getByRole('button', { name: 'projectSettings.threadDefaults' });
         expect(settings).toHaveAttribute('aria-expanded', 'false');
         expect(screen.queryByText('Controls')).not.toBeInTheDocument();
         fireEvent.click(settings);

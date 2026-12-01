@@ -656,7 +656,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     <Box sx={{ mb: 0.75, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, color: 'text.secondary', overflow: 'hidden' }}>
                         <DisclosureRow open={settingsOpen} onToggle={toggleSettings} sx={{ minHeight: 30, px: 1.25, py: 0, gap: 1 }}>
                             <Settings sx={{ fontSize: 15 }} />
-                            <Box component="span" title={t('threadSettings.threadDefaultsHelp')} sx={{ flex: 1 }}>{t('threadSettings.threadDefaults')}</Box>
+                            <Box component="span" title={t('projectSettings.threadDefaultsHelp')} sx={{ flex: 1 }}>{t('projectSettings.threadDefaults')}</Box>
                         </DisclosureRow>
                         <Collapse in={settingsOpen} unmountOnExit>
                             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 1.25, pb: 1 }}>{composerContext}</Box>
