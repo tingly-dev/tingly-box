@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
-import { Box, IconButton, Tooltip } from '@mui/material';
-import { ArrowForward } from '@/components/icons';
-import { PluginSelect } from '@/components/flags';
+import { Box } from '@mui/material';
+import { PluginLabelLink, PluginSelect } from '@/components/flags';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useNotify } from '@/hooks/useNotify';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
@@ -132,19 +130,12 @@ export function ClaudeCodeMCPControl({ state }: { state: ClaudeCodeMCPState }) {
  */
 export function ClaudeCodeMCPSettingsLink({ state }: { state: ClaudeCodeMCPState }) {
     const { t } = useTranslation();
-    const navigate = useNavigate();
     const { current, missing } = state;
     const hasProfile = current !== NONE && !missing;
     const label = hasProfile ? t('claudeCode.profile.mcpOpen') : t('claudeCode.profile.mcpSettings');
     const target = hasProfile ? `/mcp/profile/${encodeURIComponent(current)}` : '/mcp/tools';
 
-    return (
-        <Tooltip title={label}>
-            <IconButton size="small" aria-label={label} onClick={() => navigate(target)} sx={{ p: 0.25 }}>
-                <ArrowForward fontSize="small" />
-            </IconButton>
-        </Tooltip>
-    );
+    return <PluginLabelLink to={target} label={label} />;
 }
 
 export default ClaudeCodeMCPControl;
