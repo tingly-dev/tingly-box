@@ -1,6 +1,15 @@
 // Agent / scenario pages and per-client config
 export default {
   "agentPlugins": {
+    "thinking": {
+      "hint": "模型回答前推理的深度——越高消耗的思考 token 越多。"
+    },
+    "visionProxy": {
+      "hint": "用视觉模型转述图片，让不支持视觉的模型也能用上图片。"
+    },
+    "record": {
+      "hint": "保存请求和/或上游响应，便于之后查看。"
+    },
     "webTool": {
       "label": "网页工具",
       "on": "开启",
@@ -300,6 +309,7 @@ export default {
       "mcpNone": "不接入",
       "mcpHint": "此方案启动的 Claude Code 以普通 MCP 服务接入的 MCP Profile。每次调用由 Claude Code 自己的权限决定。下次启动生效。",
       "mcpOpen": "打开 MCP Profile",
+      "mcpSettings": "MCP 设置",
       "mcpMissing": "找不到该 MCP Profile",
       "duplicateProfile": "复制方案",
       "duplicateTitle": "复制方案",
@@ -895,6 +905,7 @@ export default {
       "closeModel": "关闭",
       "renameProfile": "重命名 MCP Profile",
       "defaultNavCaption": "默认 MCP Profile",
+      "defaultChipLabel": "默认",
       "defaultProfileName": "MCP Integration",
       "defaultCaption": "默认 MCP Profile · 包含所有工具,新接入的也自动加入",
       "profileOnStatus": "已开启",

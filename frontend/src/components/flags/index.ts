@@ -3,3 +3,5 @@ export { default as ThinkingEffortControl } from './ThinkingEffortControl';
 export { default as RecordingV2Control } from './RecordingV2Control';
 export { default as VisionProxyControl } from './VisionProxyControl';
 export type { VisionService } from './VisionProxyControl';
+export { default as PluginSelect } from './PluginSelect';
+export type { PluginSelectOption } from './PluginSelect';

@@ -12,6 +12,28 @@ import type { Provider } from '@/types/provider';
 
 interface PluginFeaturesProps {
     scenario: string;
+    /**
+     * A page-supplied setting folded into the same strip and panel. For values
+     * that are not scenario string flags and are scoped differently — Claude
+     * Code's per-profile MCP connection. The chip sits alongside the scenario
+     * plugins; the control is the extra row at the bottom of the panel.
+     */
+    extra?: PluginPanelExtra | null;
+}
+
+export interface PluginPanelExtra {
+    /** Summary chip, in the same style as the scenario plugins. */
+    chip?: { key: string; label: string; value: string; active: boolean };
+    /** Label shown in the panel's label column. */
+    label: string;
+    /** The control rendered in the panel row. */
+    control: React.ReactNode;
+    /** Explanation shown on hovering the label (no separate info icon — the
+     *  other rows hint on hover too). */
+    hint?: React.ReactNode;
+    /** Optional action (e.g. a jump to the setting's own page) shown right
+     *  beside the label, so any row can offer one in the same place. */
+    action?: React.ReactNode;
 }
 
 // The panel's toggle buttons mark a selection with the theme's primary color
@@ -52,7 +74,7 @@ const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
 // visual noise) / #1 (organize around the user's real question).
 const NON_CHAT_SCENARIOS = new Set(['embed', 'imagegen', 'decisions']);
 
-const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
+const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
     const { t } = useTranslation();
     const baseScenario = scenario.includes(':') ? scenario.split(':')[0] : scenario;
     const isChatShaped = !NON_CHAT_SCENARIOS.has(baseScenario);
@@ -191,6 +213,11 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
             active: offeredRecordPoints.length > 0,
         });
     }
+    // A page-supplied setting (Claude Code's MCP connection) rides in the same
+    // strip so the header keeps one row instead of one per setting.
+    if (extra?.chip) {
+        summary.push(extra.chip);
+    }
 
     // Toggling a capture point keeps stored points this UI doesn't offer yet.
     const toggleRecordPoint = (point: string) => {
@@ -198,12 +225,31 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
         setRecordV2(normalizePoints(next.join(',')).join(','));
     };
 
-    const panelRow = (label: string, control: React.ReactNode) => (
-        <Box sx={{ display: 'grid', gridTemplateColumns: '104px 1fr', alignItems: 'center', columnGap: 1.5 }}>
-            <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>{label}</Typography>
-            <Box sx={{ minWidth: 0 }}>{control}</Box>
-        </Box>
-    );
+    const panelRow = (label: string, control: React.ReactNode, hint?: React.ReactNode, action?: React.ReactNode) => {
+        const labelNode = (
+            <Typography
+                variant="body2"
+                // A dotted underline (and help cursor) says the label carries a
+                // hint on hover, instead of a separate info button per row.
+                sx={hint
+                    ? { color: 'text.secondary', fontWeight: 500, cursor: 'help', textDecoration: 'underline dotted', textUnderlineOffset: 3 }
+                    : { color: 'text.secondary', fontWeight: 500 }}
+            >
+                {label}
+            </Typography>
+        );
+        return (
+            <Box sx={{ display: 'grid', gridTemplateColumns: '104px 1fr', alignItems: 'center', columnGap: 1.5 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                    {hint ? <Tooltip arrow title={hint}>{labelNode}</Tooltip> : labelNode}
+                    {/* Optional jump/action, right beside the label so it sits in
+                        the same place for every row that offers one. */}
+                    {action}
+                </Box>
+                <Box sx={{ minWidth: 0 }}>{control}</Box>
+            </Box>
+        );
+    };
 
     return (
         <ConfigRow
@@ -226,7 +272,10 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                     <Tooltip key={item.key} arrow title={`${item.label}: ${item.value}`}>
                                         <Chip
                                             size="small"
-                                            label={`${item.label} ${item.value}`}
+                                            // A colon keeps the plugin name distinct from its value
+                                            // ("Vision Proxy: Off"), which a bare space blurs once the
+                                            // value is more than one word ("Thinking By Client").
+                                            label={`${item.label}: ${item.value}`}
                                             color={item.active ? 'primary' : 'default'}
                                             variant={item.active ? 'filled' : 'outlined'}
                                             // A plugin at its default is quiet: a light hairline, not the dark default outline.
@@ -260,7 +309,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                                 </ToggleButton>
                                             ))}
                                         </ToggleButtonGroup>
-                                    ))}
+                                    ), t('agentPlugins.thinking.hint'))}
                                     {isChatShaped && panelRow('Vision Proxy', (
                                         <VisionProxyControl
                                             value={visionService}
@@ -269,7 +318,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                             onChange={handleVisionChange}
                                             hideName
                                         />
-                                    ))}
+                                    ), t('agentPlugins.visionProxy.hint'))}
                                     {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
                                         <Tooltip arrow title={t('agentPlugins.webTool.hint')}>
                                             <ToggleButtonGroup
@@ -287,7 +336,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                                 </ToggleButton>
                                             </ToggleButtonGroup>
                                         </Tooltip>
-                                    ))}
+                                    ), t('agentPlugins.webTool.hint'))}
                                     {panelRow('Record', (
                                         <ToggleButtonGroup size="small" value={offeredRecordPoints} disabled={updating.recording_v2}>
                                             {RECORDING_POINTS.map(point => (
@@ -298,10 +347,19 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                                 </ToggleButton>
                                             ))}
                                         </ToggleButtonGroup>
-                                    ))}
+                                    ), t('agentPlugins.record.hint'))}
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Apply to every rule of this agent; a rule's own Plugins override them.
                                     </Typography>
+                                    {/* Page-supplied setting with a different scope
+                                        (Claude Code's per-profile MCP), set apart
+                                        so the caption above doesn't claim it. */}
+                                    {extra && (
+                                        <>
+                                            <Box sx={{ borderTop: 1, borderColor: 'divider' }} />
+                                            {panelRow(extra.label, extra.control, extra.hint, extra.action)}
+                                        </>
+                                    )}
                                 </Stack>
                             </Popover>
                         </>

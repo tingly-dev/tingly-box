@@ -17,6 +17,9 @@ const STRINGS: Record<string, string> = {
     'agentPlugins.webTool.on': 'On',
     'agentPlugins.webTool.off': 'Off',
     'agentPlugins.webTool.hint': 'Gateway built-in web search and fetch, on demand.',
+    'agentPlugins.thinking.hint': 'How hard the model reasons before answering.',
+    'agentPlugins.visionProxy.hint': 'Describe images with a vision model.',
+    'agentPlugins.record.hint': 'Save requests and/or upstream responses.',
 };
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => STRINGS[key] ?? key }),
@@ -43,8 +46,8 @@ describe('Web Tool quick toggle', () => {
 
         render(<PluginFeatures scenario="claude_code" />);
 
-        // Summary chip is "Web Tool Off" until toggled.
-        const chip = await screen.findByText('Web Tool Off');
+        // Summary chip is "Web Tool: Off" until toggled.
+        const chip = await screen.findByText('Web Tool: Off');
         fireEvent.click(chip);
 
         // Panel row's On button flips the scenario string flag to the full set.
@@ -60,6 +63,62 @@ describe('Web Tool quick toggle', () => {
 
         render(<PluginFeatures scenario="claude_code" />);
 
-        expect(await screen.findByText('Web Tool On')).toBeInTheDocument();
+        expect(await screen.findByText('Web Tool: On')).toBeInTheDocument();
+    });
+});
+
+describe('page-supplied extra plugin', () => {
+    it('shows the extra chip beside the scenario plugins and opens its control in the panel', async () => {
+        prime({});
+
+        render(<PluginFeatures
+            scenario="claude_code"
+            extra={{
+                chip: { key: 'mcp', label: 'MCP', value: 'MCP Integration', active: true },
+                label: 'MCP',
+                control: <span>mcp-control</span>,
+                hint: 'mcp-hint',
+                action: <span>mcp-action</span>,
+            }}
+        />);
+
+        const chip = await screen.findByText('MCP: MCP Integration');
+        fireEvent.click(chip);
+        expect(await screen.findByText('mcp-control')).toBeInTheDocument();
+        // An optional action (e.g. a jump to the setting's page) sits by the label.
+        expect(screen.getByText('mcp-action')).toBeInTheDocument();
+        // The extra row's label carries a hint on hover, like the built-in rows.
+        fireEvent.mouseOver(screen.getByText('MCP'));
+        expect(await screen.findByText('mcp-hint')).toBeInTheDocument();
+    });
+
+    it('shows no extra chip when the page supplies none', async () => {
+        prime({});
+
+        render(<PluginFeatures scenario="claude_code" />);
+
+        await screen.findByText('Web Tool: Off');
+        expect(screen.queryByText(/^MCP: /)).not.toBeInTheDocument();
+    });
+});
+
+describe('row label hints', () => {
+    it('shows a hint on hovering each built-in row label', async () => {
+        prime({});
+        render(<PluginFeatures scenario="claude_code" />);
+        // Open the panel via a summary chip.
+        fireEvent.click(await screen.findByText('Thinking: By Client'));
+
+        fireEvent.mouseOver(screen.getByText('Thinking'));
+        expect(await screen.findByText(STRINGS['agentPlugins.thinking.hint'])).toBeInTheDocument();
+
+        fireEvent.mouseOver(screen.getByText('Vision Proxy'));
+        expect(await screen.findByText(STRINGS['agentPlugins.visionProxy.hint'])).toBeInTheDocument();
+
+        fireEvent.mouseOver(screen.getByText('Web Tool'));
+        expect(await screen.findByText(STRINGS['agentPlugins.webTool.hint'])).toBeInTheDocument();
+
+        fireEvent.mouseOver(screen.getByText('Record'));
+        expect(await screen.findByText(STRINGS['agentPlugins.record.hint'])).toBeInTheDocument();
     });
 });

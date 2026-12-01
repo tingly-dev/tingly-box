@@ -44,7 +44,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import TemplatePage from './components/TemplatePage.tsx';
 import { ScenarioPageModalProvider } from '@/features/scenario/ScenarioPageContext';
-import ClaudeCodeMCPRow from './components/ClaudeCodeMCPRow';
+import { ClaudeCodeMCPControl, ClaudeCodeMCPSettingsLink, useClaudeCodeMCP } from './components/ClaudeCodeMCPRow';
 import ClaudeCodeProfileOverrides, { type ClaudeCodeProfileSettingsArtifact } from './components/ClaudeCodeProfileOverrides';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -216,10 +216,30 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
     const providerConnected = isLoading ? null : providers.some((p: any) => p.enabled && isCredentialProvider(p));
     const access = useAccessExpanded(scenario, launched !== true);
     const accessUrl = `${baseUrl}/tingly/${scenario}`;
+    // The profile's MCP connection rides in the Plugins panel — a chip next to
+    // the scenario plugins and a row in the popover — instead of its own header
+    // row. It is a per-profile choice loaded from its own endpoints, so it is
+    // passed in rather than modelled as a scenario string flag.
+    const mcp = useClaudeCodeMCP(BASE_SCENARIO, profileId || '');
+    const mcpExtra = mcp.visible
+        ? {
+              chip: {
+                  key: 'mcp',
+                  label: t('claudeCode.profile.mcpLabel'),
+                  value: mcp.chipLabel,
+                  active: mcp.current !== '',
+              },
+              label: t('claudeCode.profile.mcpLabel'),
+              control: <ClaudeCodeMCPControl state={mcp} />,
+              hint: t('claudeCode.profile.mcpHint'),
+              action: <ClaudeCodeMCPSettingsLink state={mcp} />,
+          }
+        : null;
     // Whether any plugin is on, read independently of the connection card's
     // fold state, so the folded card can surface the row only when it matters.
-    const pluginsActive = usePluginsActive(scenario);
-    const pluginsRow = <PluginFeatures scenario={scenario} />;
+    // A configured MCP choice counts too — its chip lives in this same strip.
+    const pluginsActive = usePluginsActive(scenario, Boolean(mcpExtra?.chip?.active));
+    const pluginsRow = <PluginFeatures scenario={scenario} extra={mcpExtra} />;
 
     return (
         <PageLayout loading={isLoading || slots.loading} loadingContent={<ScenarioPageSkeleton />} notification={notification}>
@@ -441,7 +461,6 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                         pt:1 so the gaps match the card's edge rhythm. */}
                     <Box sx={{ px: 2, pt: 1 }}>{slots.slotsRow}</Box>
                     <Box sx={{ px: 2, pt: 1 }}>{pluginsRow}</Box>
-                    <ClaudeCodeMCPRow scenario={BASE_SCENARIO} profileId={profileId || ''} />
                   </Box>
                 </AgentAccessSection>
             <CardGrid>
