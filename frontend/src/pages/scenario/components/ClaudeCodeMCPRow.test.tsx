@@ -53,7 +53,7 @@ describe('useClaudeCodeMCP', () => {
         render(<Harness />);
 
         await waitFor(() => expect(screen.getByTestId('visible')).toHaveTextContent('yes'));
-        expect(screen.getByTestId('label')).toHaveTextContent('MCP Integration');
+        expect(screen.getByTestId('label')).toHaveTextContent('Default MCP Server');
         // The chip uses the short name; the dropdown keeps the product name.
         expect(screen.getByTestId('chip')).toHaveTextContent('Default');
 
@@ -93,7 +93,7 @@ describe('ClaudeCodeMCPSettingsLink', () => {
     });
 
     it('opens the chosen profile page when one is set', () => {
-        render(<ClaudeCodeMCPSettingsLink state={mkState({ current: 'default', currentLabel: 'MCP Integration', chipLabel: 'Default' })} />);
+        render(<ClaudeCodeMCPSettingsLink state={mkState({ current: 'default', currentLabel: 'Default MCP Server', chipLabel: 'Default' })} />);
         fireEvent.click(screen.getByRole('button', { name: 'claudeCode.profile.mcpOpen' }));
         expect(navigate).toHaveBeenCalledWith('/mcp/profile/default');
     });
@@ -108,7 +108,7 @@ describe('ClaudeCodeMCPControl picker', () => {
             profiles: [{ id: 'default', name: 'Default' }] as unknown as ClaudeCodeMCPState['profiles'],
         })} />);
         fireEvent.click(screen.getByRole('button', { name: 'claudeCode.profile.mcpLabel' }));
-        fireEvent.click(await screen.findByText('MCP Integration'));
+        fireEvent.click(await screen.findByText('Default MCP Server'));
         expect(choose).toHaveBeenCalledWith('default');
     });
 });

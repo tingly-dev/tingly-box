@@ -14,7 +14,7 @@ const NONE = '';
 // product name, a custom profile its own name (falling back to its id).
 export const mcpProfileLabel = (t: (key: string, opts?: { defaultValue?: string }) => string, id: string, name?: string) =>
     id === MCP_DEFAULT_PROFILE_ID
-        ? t('mcp.workspace.defaultProfileName', { defaultValue: 'MCP Integration' })
+        ? t('mcp.workspace.defaultProfileName', { defaultValue: 'Default MCP Server' })
         : name || id;
 
 export interface ClaudeCodeMCPState {
@@ -28,7 +28,7 @@ export interface ClaudeCodeMCPState {
     saving: boolean;
     /** Human label for the current choice ("None" when nothing is chosen) — the dropdown's value. */
     currentLabel: string;
-    /** Short label for the Plugins chip: the default profile reads "Default" rather than "MCP Integration". */
+    /** Short label for the Plugins chip: the default profile reads "Default" rather than "Default MCP Server". */
     chipLabel: string;
     choose: (next: string) => void;
 }
@@ -83,7 +83,7 @@ export function useClaudeCodeMCP(scenario: string, profileId: string): ClaudeCod
               ? `${current} · ${t('claudeCode.profile.mcpMissing')}`
               : mcpProfileLabel(t, current, mcpProfiles.find((p) => p.id === current)?.name);
     // The chip wants the profile's short name. The default profile's product
-    // name ("MCP Integration") repeats the chip's own "MCP" label, so the chip
+    // name ("Default MCP Server") repeats the chip's own "MCP" label, so the chip
     // reads "Default" while the dropdown/sidebar keep the full name.
     const chipLabel =
         current === NONE

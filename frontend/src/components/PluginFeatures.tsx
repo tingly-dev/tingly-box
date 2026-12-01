@@ -65,6 +65,10 @@ const VISION_PROXY_SERVICE_KEY = 'vision_proxy_service';
 // set (subset narrowing) — see ResolveRuleFlagsWithScenario.
 const WEB_TOOL_FLAG = 'web_tool';
 const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
+// "Web Tool" is a product term: keep it literal in every locale rather than
+// translating it, so the chip and the row label read "Web Tool" in en/zh/ru.
+// Only the On/Off value and the hover hint are localized.
+const WEB_TOOL_LABEL = 'Web Tool';
 
 // Endpoints that don't speak the chat/completion shape. Thinking effort and
 // Vision Proxy have no meaning
@@ -212,7 +216,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
     // own config, so they stay together at the end of the strip and panel.
     if (isChatShaped) {
         summary.push({
-            key: 'webTool', label: t('agentPlugins.webTool.label'),
+            key: 'webTool', label: WEB_TOOL_LABEL,
             value: webToolOn ? t('agentPlugins.webTool.on') : t('agentPlugins.webTool.off'),
             active: webToolOn,
         });
@@ -334,7 +338,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                             ))}
                                         </ToggleButtonGroup>
                                     ), t('agentPlugins.record.hint'))}
-                                    {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
+                                    {isChatShaped && panelRow(WEB_TOOL_LABEL, (
                                         <Tooltip arrow title={t('agentPlugins.webTool.hint')}>
                                             <ToggleButtonGroup
                                                 exclusive
@@ -360,10 +364,16 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                     </Typography>
                                     {/* Page-supplied setting with a different scope
                                         (Claude Code's per-profile MCP), set apart
-                                        so the caption above doesn't claim it. */}
+                                        by a divider so the caption above doesn't
+                                        claim it and MCP reads as its own group. */}
                                     {extra && (
                                         <>
-                                            <Box sx={{ borderTop: 1, borderColor: 'divider' }} />
+                                            <Box
+                                                role="separator"
+                                                aria-orientation="horizontal"
+                                                data-testid="plugin-extra-divider"
+                                                sx={{ borderTop: 1, borderColor: 'divider' }}
+                                            />
                                             {panelRow(extra.label, extra.control, extra.hint, extra.action)}
                                         </>
                                     )}

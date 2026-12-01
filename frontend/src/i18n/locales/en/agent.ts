@@ -11,7 +11,6 @@ export default {
       "hint": "Save requests and/or upstream responses so you can inspect them later."
     },
     "webTool": {
-      "label": "Web Tool",
       "on": "On",
       "off": "Off",
       "hint": "Gateway's built-in web search and fetch, on demand — handy for Claude Code and more."
@@ -933,7 +932,7 @@ export default {
       "renameProfile": "Rename MCP profile",
       "defaultNavCaption": "Default MCP profile",
       "defaultChipLabel": "Default",
-      "defaultProfileName": "MCP Integration",
+      "defaultProfileName": "Default MCP Server",
       "defaultCaption": "Default MCP profile · every tool, including future ones",
       "profileOnStatus": "On",
       "profileToolsAvailable": "Tools available",
