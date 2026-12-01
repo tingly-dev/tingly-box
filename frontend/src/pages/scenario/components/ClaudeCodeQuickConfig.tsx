@@ -109,6 +109,9 @@ export const CLAUDE_CONFIG_KEY_SX = {
 } as const;
 
 export const CLAUDE_CODE_FIELD_STRUCT: FieldStruct[] = [
+    // Context compaction is the first runtime setting in both config lists.
+    { envName: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', group: 'model', kind: 'int', unit: 'tokens', advanced: false },
+    { envName: 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', group: 'model', kind: 'int', unit: '%', advanced: false },
     // Models (always visible - most commonly adjusted)
     { envName: 'ANTHROPIC_MODEL', group: 'model', kind: 'model', advanced: false },
     { envName: 'ANTHROPIC_DEFAULT_HAIKU_MODEL', group: 'model', kind: 'model', advanced: false },
@@ -130,9 +133,6 @@ export const CLAUDE_CODE_FIELD_STRUCT: FieldStruct[] = [
     { envName: 'CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS', group: 'limits', kind: 'int', unit: 'ms', advanced: true },
     { envName: 'CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS', group: 'limits', kind: 'int', unit: 'ms', advanced: true },
     { envName: 'CLAUDE_AUTO_BACKGROUND_TASKS', group: 'switches', kind: 'bool', advanced: true },
-    // Auto-compact (commonly adjusted - not advanced)
-    { envName: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', group: 'model', kind: 'int', unit: 'tokens', advanced: false },
-    { envName: 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', group: 'model', kind: 'int', unit: '%', advanced: false },
     // Switches (advanced - usually don't need to change)
     { envName: 'DISABLE_TELEMETRY', group: 'switches', kind: 'bool', advanced: true },
     { envName: 'DISABLE_ERROR_REPORTING', group: 'switches', kind: 'bool', advanced: true },

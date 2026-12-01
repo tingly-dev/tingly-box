@@ -155,8 +155,8 @@ const TEXT = {
     },
 } as const;
 
-// Most used first: permission mode, then the context-size knobs.
-const COMMON_KEYS: OverrideKey[] = ['defaultMode', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS'];
+// Keep both compaction controls together and ahead of the other common settings.
+const COMMON_KEYS: OverrideKey[] = ['CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', 'defaultMode', 'CLAUDE_CODE_MAX_OUTPUT_TOKENS'];
 const PROFILE_OVERRIDE_FIELDS = CLAUDE_CODE_FIELD_STRUCT.filter(field => field.kind !== 'model');
 export const profileRuntimePreferences = (prefs: ClaudeCodePrefs, selectedKeys: ReadonlySet<OverrideKey>): Record<string, string> =>
     Object.fromEntries(PROFILE_OVERRIDE_FIELDS

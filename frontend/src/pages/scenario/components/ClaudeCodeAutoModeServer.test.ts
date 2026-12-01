@@ -31,3 +31,10 @@ describe('CLAUDE_CODE_AUTO_MODE_SERVER', () => {
         expect(field?.advanced).toBeFalsy();
     });
 });
+
+it('places compaction controls first in the configuration field list', () => {
+    expect(CLAUDE_CODE_FIELD_STRUCT.slice(0, 2).map(field => field.envName)).toEqual([
+        'CLAUDE_CODE_AUTO_COMPACT_WINDOW',
+        'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE',
+    ]);
+});
