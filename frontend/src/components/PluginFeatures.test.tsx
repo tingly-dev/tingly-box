@@ -11,6 +11,9 @@ vi.mock('../services/api', () => ({
     api: { getScenarioStringFlag, setScenarioStringFlag, getScenarioConfig, getProviders },
 }));
 
+// The Web Tool row's jump (PluginLabelLink) uses the router; rows render without a Router here.
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+
 // Minimal English map so the summary chip renders readable labels.
 const STRINGS: Record<string, string> = {
     'agentPlugins.webTool.label': 'Web Tool',

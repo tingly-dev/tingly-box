@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
-import { VisionProxyControl } from './flags';
+import { PluginLabelLink, VisionProxyControl } from './flags';
 import type { VisionService } from './flags';
 import { normalizePoints, RECORDING_POINTS } from './flags/RecordingV2Control';
 import { EFFORT_LEVELS } from './flags/ThinkingEffortControl';
@@ -197,11 +197,6 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
             key: 'vision', label: 'Vision Proxy',
             value: visionService?.model ?? 'Off', active: visionService !== null,
         });
-        summary.push({
-            key: 'webTool', label: t('agentPlugins.webTool.label'),
-            value: webToolOn ? t('agentPlugins.webTool.on') : t('agentPlugins.webTool.off'),
-            active: webToolOn,
-        });
     }
     if (offeredRecordPoints.length > 0 || !isChatShaped) {
         summary.push({
@@ -211,6 +206,15 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                 ? RECORDING_POINTS.filter(p => offeredRecordPoints.includes(p.value)).map(p => p.short).join('+')
                 : 'Off',
             active: offeredRecordPoints.length > 0,
+        });
+    }
+    // Web Tool sits just above the page-supplied MCP row: both jump out to their
+    // own config, so they stay together at the end of the strip and panel.
+    if (isChatShaped) {
+        summary.push({
+            key: 'webTool', label: t('agentPlugins.webTool.label'),
+            value: webToolOn ? t('agentPlugins.webTool.on') : t('agentPlugins.webTool.off'),
+            active: webToolOn,
         });
     }
     // A page-supplied setting (Claude Code's MCP connection) rides in the same
@@ -319,6 +323,17 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                             hideName
                                         />
                                     ), t('agentPlugins.visionProxy.hint'))}
+                                    {panelRow('Record', (
+                                        <ToggleButtonGroup size="small" value={offeredRecordPoints} disabled={updating.recording_v2}>
+                                            {RECORDING_POINTS.map(point => (
+                                                <ToggleButton key={point.value} value={point.value} title={`${point.label}: ${point.description}`}
+                                                    onClick={() => toggleRecordPoint(point.value)}
+                                                    sx={(theme) => pluginToggleSx(theme, true)}>
+                                                    {point.label.split(' (')[0]}
+                                                </ToggleButton>
+                                            ))}
+                                        </ToggleButtonGroup>
+                                    ), t('agentPlugins.record.hint'))}
                                     {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
                                         <Tooltip arrow title={t('agentPlugins.webTool.hint')}>
                                             <ToggleButtonGroup
@@ -336,18 +351,10 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                                 </ToggleButton>
                                             </ToggleButtonGroup>
                                         </Tooltip>
-                                    ), t('agentPlugins.webTool.hint'))}
-                                    {panelRow('Record', (
-                                        <ToggleButtonGroup size="small" value={offeredRecordPoints} disabled={updating.recording_v2}>
-                                            {RECORDING_POINTS.map(point => (
-                                                <ToggleButton key={point.value} value={point.value} title={`${point.label}: ${point.description}`}
-                                                    onClick={() => toggleRecordPoint(point.value)}
-                                                    sx={(theme) => pluginToggleSx(theme, true)}>
-                                                    {point.label.split(' (')[0]}
-                                                </ToggleButton>
-                                            ))}
-                                        </ToggleButtonGroup>
-                                    ), t('agentPlugins.record.hint'))}
+                                    ), t('agentPlugins.webTool.hint'), (
+                                        // Web Tool is configured on the Server Tools page; jump there, like MCP does.
+                                        <PluginLabelLink to="/mcp/server-tools" label={t('mcp.workspace.serverToolsNav', { defaultValue: 'Server Tools' })} />
+                                    ))}
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Apply to every rule of this agent; a rule's own Plugins override them.
                                     </Typography>
