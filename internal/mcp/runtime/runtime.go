@@ -755,6 +755,16 @@ func (r *Runtime) ListCallableServerToolNames(ctx context.Context) map[string]st
 	return r.listCallableServerToolNames(ctx, typ.GetRuleFlags(ctx))
 }
 
+// ListCallableServerToolNamesForFlags is ListCallableServerToolNames for an
+// explicit resolved flag set. Callers that already hold the request's
+// RuleFlags (e.g. the MCP strip guard, which has ctx.RuleFlags independent of
+// whether the context carries them) use this instead of relying on
+// typ.GetRuleFlags(ctx). It is the per-request callable set — it includes a
+// rule/scenario web_tool on-demand selection — and is never cached.
+func (r *Runtime) ListCallableServerToolNamesForFlags(ctx context.Context, flags typ.RuleFlags) map[string]struct{} {
+	return r.listCallableServerToolNames(ctx, flags)
+}
+
 func (r *Runtime) listCallableServerToolNames(ctx context.Context, flags typ.RuleFlags) map[string]struct{} {
 	out := r.listInjectableServerToolNames(ctx, flags)
 	if r == nil {
