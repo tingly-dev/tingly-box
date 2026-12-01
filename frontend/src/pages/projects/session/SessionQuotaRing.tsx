@@ -23,7 +23,7 @@ const parse = (payload?: string): unknown => {
 const remainingOf = (q: RouteQuota): number => q.limit_reached ? 0 : Math.max(0, Math.min(100, 100 - q.used_percent));
 
 /**
- * A folder session's quota at the end of the composer's model row: the same
+ * A session's or the coordinator's quota in its composer toolbar: the same
  * QuotaRing the credential tables and the rule graph use, showing the tightest
  * window's remaining share. Hover names each window; click opens the old
  * status line's full content (route, context, tokens, every window, balance)

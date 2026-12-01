@@ -9,6 +9,11 @@ import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer } from '../ThreadComposer';
 import type { SendMode } from '../Composer';
+import { ModelPicker } from '../ModelPicker';
+import { EffortPicker } from '../EffortPicker';
+import { ControlTooltip } from '../ControlTooltip';
+import { useElementWidth } from '../../hooks/useElementWidth';
+import { MoreControls } from './MoreControls';
 import { CodeBlock, Markdown } from '../Markdown';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
 import { MessageDetailControl } from '../MessageDetailControl';
@@ -458,6 +463,8 @@ interface Props {
     model?: string;
     onModelChange?: (model: string) => void;
     modelControl?: React.ReactNode;
+    /** The coordinator's quota ring, when the route reports one. */
+    quotaRing?: React.ReactNode;
     /** The coordinator's thinking effort, beside its model picker. */
     effort?: string;
     onEffortChange?: (effort: string) => void;
@@ -477,7 +484,7 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, threadId, model, onModelChange, modelControl, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const scrollRef = useRef<HTMLDivElement>(null);
     const stick = useRef(true);
@@ -489,6 +496,37 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
         writeLocal('conversation.threadDefaultsOpen', settingsOpen ? '0' : '1');
         setSettingsOpen(!settingsOpen);
     };
+
+    // The coordinator's own model and effort in the same one-row toolbar a
+    // thread uses; the project's thread defaults stay in the labelled fold
+    // above the box (they configure new threads, not this conversation).
+    const composerBox = useElementWidth<HTMLDivElement>();
+    const composerInner = composerBox.width > 0 ? composerBox.width - 28 : 800;
+    const bucket = composerInner >= 560 ? 'wide' : composerInner >= 440 ? 'mid' : 'narrow';
+    const effortControl = onEffortChange ? <EffortPicker value={effort ?? ''} onChange={onEffortChange} disabled={disabled} /> : null;
+    const modelNode = modelControl ?? (onModelChange ? <ModelPicker value={model ?? ''} onChange={onModelChange} disabled={disabled} source="projects" /> : undefined);
+    const showEffort = !!effortControl && bucket !== 'narrow';
+    const foldedEffort = !!effortControl && bucket === 'narrow';
+    const nextTurn = t('threadSettings.nextTurn');
+    const toolbarRow = (quotaRing || modelNode || effortControl) ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+            {quotaRing}
+            {modelNode && (
+                <ControlTooltip title={nextTurn} disableHoverListener={!busy} disableFocusListener={!busy}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: '1 1 auto', '& > *': { minWidth: 0 } }}>{modelNode}</Box>
+                </ControlTooltip>
+            )}
+            {!modelNode && <Box sx={{ flex: 1 }} />}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+                {showEffort && (
+                    <ControlTooltip title={nextTurn} disableHoverListener={!busy} disableFocusListener={!busy}>
+                        <Box sx={{ display: 'inline-flex', minWidth: 0 }}>{effortControl}</Box>
+                    </ControlTooltip>
+                )}
+                {foldedEffort && <MoreControls><Box sx={{ display: 'inline-flex' }}>{effortControl}</Box></MoreControls>}
+            </Box>
+        </Box>
+    ) : undefined;
 
     // The conversation IS a thread's transcript: the same adapter and the
     // same shared renderer a thread's panel uses. Only its own cards differ,
@@ -609,14 +647,14 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         setAwayFromBottom(false);
                     }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
-                <Box sx={{ maxWidth: 800, mx: 'auto' }}>
+                <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
                 {disabledReason}
                 <MessageDetailControl detail={detail} onChange={setDetail} surface="conversation" />
                 {composerContext && (
                     <Box sx={{ mb: 0.75, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, color: 'text.secondary', overflow: 'hidden' }}>
                         <DisclosureRow open={settingsOpen} onToggle={toggleSettings} sx={{ minHeight: 30, px: 1.25, py: 0, gap: 1 }}>
                             <Settings sx={{ fontSize: 15 }} />
-                            <Box component="span" sx={{ flex: 1 }}>{t('threadSettings.settings')}</Box>
+                            <Box component="span" title={t('threadSettings.threadDefaultsHelp')} sx={{ flex: 1 }}>{t('threadSettings.threadDefaults')}</Box>
                         </DisclosureRow>
                         <Collapse in={settingsOpen} unmountOnExit>
                             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 1.25, pb: 1 }}>{composerContext}</Box>
@@ -632,12 +670,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     seed={seed}
                     streaming={busy}
                     onStop={onStop}
-                    leftSlot={modelControl}
-                    model={model}
-                    onModelChange={onModelChange}
-                    effort={effort}
-                    onEffortChange={onEffortChange}
-                    modelSource="projects"
+                    modelSlot={toolbarRow}
                     placeholder={t(busy ? 'conversation.queuePlaceholder' : 'conversation.placeholder')}
                     attach={(files) => uploadAttachments({ projectId }, files)}
                     sendModes

@@ -13,12 +13,13 @@ import { HeldMessages, heldMessages } from './HeldMessages';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, ExpandMore, MoreVert, RailHide, RailShow, Refresh, Robot, Settings, Stream, Terminal, Warning } from '../icons';
+import { ArrowBack, ChevronRight, Close, MoreVert, RailHide, RailShow, Refresh, Robot, Settings, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
 import { ComposerStrip } from './ComposerStrip';
 import { AutoAnswerSelect } from './AutoAnswerSelect';
 import { ThreadInfoRail } from './ThreadInfoRail';
+import { MoreControls } from './MoreControls';
 import { RAIL_MIN_PANEL, useInfoRail } from './infoRail';
 import { LoadEarlier } from './LoadEarlier';
 import { needsUser, ThreadBadges, ThreadState, ThreadStateMark } from './threadStatus';
@@ -118,31 +119,6 @@ const anchorSelector = (anchor: TrajectoryAnchor): string => {
 };
 
 const EMPTY_TASKS: BackgroundTask[] = [];
-
-/**
- * The controls that did not fit the composer's width, behind one quiet button.
- * A popover (not a menu) so each picker keeps its own menu instead of nesting
- * two menus; the trigger says "More", not a bare glyph, so it is findable.
- */
-function MoreControls({ children }: { children: React.ReactNode }) {
-    const { t } = useTranslation('projects');
-    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    return (
-        <>
-            <Button size="small" color="inherit" endIcon={<ExpandMore fontSize="small" />}
-                aria-haspopup="dialog" aria-expanded={!!anchor} onClick={(e) => setAnchor(e.currentTarget)}
-                sx={{ color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm, px: 0.75, minWidth: 0, borderRadius: radius.row, textTransform: 'none' }}>
-                {t('composer.more')}
-            </Button>
-            <Popover open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)}
-                anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                slotProps={{ paper: { sx: { p: 1.5, minWidth: 240, borderRadius: radius.card, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 } } }}>
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>{t('composer.moreTitle')}</Typography>
-                {children}
-            </Popover>
-        </>
-    );
-}
 
 export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply }: Props) {
     const { t } = useTranslation('projects');
