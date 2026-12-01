@@ -61,6 +61,19 @@ func FromEnv(env map[string]string) *Service {
 	return Direct(env["DEEPSEEK_API_KEY"], env["DEEPSEEK_BASE_URL"])
 }
 
+// Name returns the backend name used in selection and readiness.
+func (s *Service) Name() string { return "deepseek" }
+
+// Search runs a DeepSeek web search and renders model-oriented text.
+func (s *Service) Search(ctx context.Context, args map[string]any) (string, error) {
+	return s.Tool(ctx, "search", args)
+}
+
+// Fetch runs a DeepSeek web fetch and renders model-oriented text.
+func (s *Service) Fetch(ctx context.Context, args map[string]any) (string, error) {
+	return s.Tool(ctx, "fetch", args)
+}
+
 // Call preserves the upstream status and JSON body for gateway passthrough.
 func (s *Service) Call(ctx context.Context, operation string, payload []byte) (body []byte, status int, err error) {
 	if operation != "search" && operation != "fetch" {

@@ -96,7 +96,8 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 	onDemand := state == "on-demand"
 	sourceEnabled := state != "source-disabled" && !onDemand
 	// The fixture transport only intercepts serper/jina HTTP, so pin those
-	// backends (the product default is DeepSeek, which runs in-process).
+	// backends; the product default (DeepSeek) would target api.deepseek.com,
+	// which this fixture does not serve.
 	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{
 		{ID: mcptools.BuiltinWebtoolsSourceID, Enabled: typ.BoolPtr(false)},
 		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(sourceEnabled),

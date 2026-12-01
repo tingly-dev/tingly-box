@@ -9,22 +9,26 @@ date: 2026-10-26
 
 ## Existing architecture
 
-- `internal/mcp/builtin_server` owns Serper search / Jina Reader fetch, served by `mcp-builtin` over stdio; hosted DeepSeek Search/Fetch run in-process via `internal/webtools/deepseek`.
+- `internal/webtools` owns the three web-tool backends (DeepSeek, Serper, Jina): request building, result rendering, per-operation backend selection, readiness and the tool schemas. `mcp-builtin` (`internal/mcp/builtin_server`) is a thin stdio adapter over it; every backend executes through the same subprocess — DeepSeek is not special-cased.
 - `internal/mcp/runtime/builtin_registry.go` registers `webtools` (MCP) and `advisor` (virtual Server Tool).
 - Runtime policy, catalog and routing determine discovery and availability; source changes reconcile runtime caches.
 - `internal/protocolserver/protocol_transform.go` assembles injection and native web-tool stripping. Supported server-loop routes must remain unchanged.
 - `frontend/src/pages/mcp` shares cards, settings drawers and test dialogs across MCP Tools and Server Tools.
 
-## Code layout (why DeepSeek web tooling touches runtime)
+## Code layout
 
-Layering is by responsibility, not provider:
+Layering is by responsibility, not provider — web tools are a self-contained package, mirroring `internal/vision/visionproxy`:
 
-- `internal/webtools/deepseek` owns the backend: the HTTP client (`Call`), the `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` env contract (`FromEnv`), and the model-facing rendering (`Tool`). Nothing here knows about MCP, rules or the tool loop.
-- `internal/mcp/tools` owns the provider-neutral bits: source/tool IDs, readiness checkers and per-operation backend selection (`WebBackend`).
-- `internal/mcp/runtime/web_tools.go` is the runtime adapter over that selection (`isWebtoolSource`, `webBackend`): it expands env refs and derives DeepSeek availability on each call.
-- `internal/mcp/runtime/deepseek_webtools.go` holds only the DeepSeek **in-process execution hook**: `callDeepSeekWebtool` is the branch in the per-request tool-call loop that executes DeepSeek directly instead of spawning the stdio server, and `DeepSeekServerService` resolves the direct token for the gateway passthrough. It is genuinely runtime-coupled — it needs the runtime config, the source/tool authorization (global Server Tools policy or the governing rule's `web_tool` opt-in), and the shutdown guard.
+- `internal/webtools` is the single backend package: the `Backend` interface (`Search`/`Fetch`), selection (`BackendName`), readiness (`Ready`), execution (`Resolve`/`Call`), the `EnvFromOS` env contract, and the static tool schemas (`Definitions`). It imports only `internal/client`, `internal/typ` and its own subpackages — never `internal/mcp`.
+- `internal/webtools/deepseek`, `.../serper`, `.../jina` are the individual backends. Serper serves Search only, Jina Fetch only, DeepSeek both.
+- `internal/constant` holds the canonical tool names (`mcp_web_search` / `mcp_web_fetch`); `internal/mcp/tools` re-exports them plus the MCP-source IDs.
+- `internal/mcp/builtin_server` only registers the two MCP tools and forwards each call to `webtools.Call` with `webtools.EnvFromOS()`. It holds no backend logic.
+- `internal/mcp/runtime/web_tools.go` is the thin runtime adapter: env-ref expansion plus `webtools.BackendName` for the catalog/readiness display.
+- `internal/mcp/runtime/deepseek_webtools.go` holds only `DeepSeekServerService`, which resolves the direct token for the `/v1/tools/{search,fetch}` HTTP passthrough — a raw JSON proxy, not a tool call, so it must run in-process.
 
-The provider client and rendering therefore do **not** live in runtime; only the hook that lets runtime execute DeepSeek in-process does.
+## Why DeepSeek is no longer special-cased
+
+Tool-call execution is uniform: `runtime.CallTool` forwards every web tool (DeepSeek, Serper, Jina) to the `mcp-builtin` subprocess, which selects the backend from its env and calls the matching `internal/webtools` backend. The old in-process DeepSeek hook (`callDeepSeekWebtool`) is gone. Token rotation therefore rides the normal source lifecycle: a settings save triggers `configChanged -> Reconcile`, which sees the changed env (`connectionKey`), tears down the stale subprocess and reconnects with the new token on the next call. Discovery and readiness stay static (`webtools.Definitions` / `webtools.Ready`) and never spawn a process.
 
 ## Restoration boundary
 
