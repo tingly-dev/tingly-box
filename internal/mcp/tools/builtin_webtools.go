@@ -1,17 +1,20 @@
 package tools
 
-// The actual tool implementations live in internal/mcp/builtin_server, which
-// the runtime spawns as a stdio MCP server via the `mcp-builtin` command.
-// This file only holds the shared source/tool identifiers; the live source
-// config is built in internal/mcp/runtime/builtin_registry.go.
+import "github.com/tingly-dev/tingly-box/internal/constant"
+
+// The web-tool backends, selection, readiness and schemas live in
+// internal/webtools. This file holds the MCP-source identifiers and re-exports
+// the canonical tool names (defined in internal/constant) so existing callers
+// keep using mcptools.
 
 const (
 	ServerWebtoolsSourceID    = "server-webtools"
 	ServerWebtoolsSourceName  = "Server Web Tools"
 	BuiltinWebtoolsSourceID   = "webtools"
 	BuiltinWebtoolsSourceName = "Built-in Web Tools"
-	BuiltinWebSearchToolName  = "mcp_web_search"
-	BuiltinWebFetchToolName   = "mcp_web_fetch"
+
+	BuiltinWebSearchToolName = constant.WebSearchToolName
+	BuiltinWebFetchToolName  = constant.WebFetchToolName
 )
 
 var builtinWebtoolDefaultNames = []string{

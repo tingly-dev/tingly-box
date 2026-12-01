@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -12,31 +15,69 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-func TestDeepSeekWebtoolsReadinessExecutionAndPolicies(t *testing.T) {
-	t.Setenv("SERPER_API_KEY", "")
-	var auths []string
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		auths = append(auths, req.Header.Get("Authorization"))
+// buildBuiltinWebtools compiles the real builtin web-tool stdio server under
+// testdata/builtinwebtools so execution crosses an actual subprocess, exactly
+// like the Serper/Jina production path (testdata/fakemcp uses the same pattern).
+func buildBuiltinWebtools(t *testing.T) string {
+	t.Helper()
+
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	pkgDir := filepath.Join(wd, "testdata", "builtinwebtools")
+	if _, err := os.Stat(pkgDir); err != nil {
+		t.Fatalf("builtinwebtools source not found at %s: %v", pkgDir, err)
+	}
+
+	bin := filepath.Join(t.TempDir(), "builtinwebtools")
+	cmd := exec.Command("go", "build", "-o", bin, "./testdata/builtinwebtools")
+	cmd.Dir = wd
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("failed to build builtinwebtools: %v\n%s", err, out)
+	}
+	t.Cleanup(func() { _ = exec.Command("pkill", "-9", "-f", bin).Run() })
+	return bin
+}
+
+// deepseekWebtoolsConfig builds a server-webtools source that runs the real
+// builtin subprocess with a direct DeepSeek token pointed at a loopback fixture.
+func deepseekWebtoolsConfig(bin, baseURL, token string) *typ.MCPRuntimeConfig {
+	return &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{
+		ID: mcptools.ServerWebtoolsSourceID, Command: bin, Transport: "stdio",
+		Enabled: typ.BoolPtr(true), Tools: mcptools.DefaultBuiltinWebtoolNames(),
+		Env: map[string]string{
+			"DEEPSEEK_API_KEY": token, "DEEPSEEK_BASE_URL": baseURL,
+			"WEB_SEARCH_BACKEND": "deepseek", "WEB_FETCH_BACKEND": "deepseek",
+		},
+	}}}
+}
+
+func deepseekFixture(t *testing.T, auths *[]string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		*auths = append(*auths, req.Header.Get("Authorization"))
 		if req.URL.Path == "/v1/tools/fetch" {
 			fmt.Fprint(w, `{"title":"Page","content":"page markdown"}`)
 			return
 		}
 		fmt.Fprint(w, `{"results":[{"title":"Result","url":"https://example.com","summary":"model text"}]}`)
 	}))
-	defer upstream.Close()
-	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{
-		{
-			ID: mcptools.ServerWebtoolsSourceID, Command: "must-not-be-spawned", Transport: "stdio",
-			Enabled: typ.BoolPtr(true), Tools: mcptools.DefaultBuiltinWebtoolNames(),
-			Env: map[string]string{
-				"DEEPSEEK_API_KEY": "direct-key", "DEEPSEEK_BASE_URL": upstream.URL,
-				"WEB_SEARCH_BACKEND": "deepseek", "WEB_FETCH_BACKEND": "deepseek",
-			},
-		},
-	}}
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestWebtoolsExecuteThroughBuiltinSubprocess proves web-tool calls are uniform:
+// they run in the mcp-builtin stdio subprocess (not in-process), share the one
+// direct token, and honor source/tool policy.
+func TestWebtoolsExecuteThroughBuiltinSubprocess(t *testing.T) {
+	t.Setenv("SERPER_API_KEY", "")
+	bin := buildBuiltinWebtools(t)
+	var auths []string
+	upstream := deepseekFixture(t, &auths)
+	cfg := deepseekWebtoolsConfig(bin, upstream.URL, "direct-key")
 	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	defer r.Close()
-	// The direct token makes DeepSeek ready without any configured provider.
+
+	// Readiness/discovery are static and must not depend on the subprocess.
 	require.True(t, r.IsBuiltinServerToolAvailable(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName))
 	require.Len(t, r.ListBuiltinServerToolsForInjection(context.Background()), 2)
 	status, err := r.DiscoverSource(context.Background(), mcptools.ServerWebtoolsSourceID)
@@ -47,6 +88,8 @@ func TestDeepSeekWebtoolsReadinessExecutionAndPolicies(t *testing.T) {
 		require.NotNil(t, tool.Ready)
 		require.True(t, *tool.Ready)
 	}
+
+	// Execution crosses the real subprocess and the real DeepSeek client.
 	out, err := r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
 	require.NoError(t, err)
 	require.False(t, out.IsError)
@@ -55,46 +98,67 @@ func TestDeepSeekWebtoolsReadinessExecutionAndPolicies(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, out.FirstText(), "page markdown")
 	require.Equal(t, []string{"Bearer direct-key", "Bearer direct-key"}, auths, "Search and Fetch share the one direct token")
+
+	// A disabled tool policy errors before any subprocess call.
 	cfg.Sources[0].ToolPolicies = map[string]typ.MCPToolPolicy{mcptools.BuiltinWebSearchToolName: {Enabled: typ.BoolPtr(false)}}
 	_, err = r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
 	require.Error(t, err)
 	require.Len(t, auths, 2)
 }
 
-func TestDeepSeekWebtoolsTokenRotationAndMissingToken(t *testing.T) {
+// TestWebtoolsTokenRotationThroughReconcile proves token rotation now relies on
+// the production save path: configChanged -> Reconcile -> connectionKey change
+// (Env) -> subprocess reconnect with the new token. A missing token is not a
+// readiness gate but fails on use without touching the upstream.
+func TestWebtoolsTokenRotationThroughReconcile(t *testing.T) {
+	bin := buildBuiltinWebtools(t)
 	var auths []string
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		auths = append(auths, req.Header.Get("Authorization"))
-		fmt.Fprint(w, `{"results":[{"summary":"result"}],"content":"page"}`)
-	}))
-	defer upstream.Close()
-	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{
-		ID: mcptools.ServerWebtoolsSourceID, Command: "unused", Enabled: typ.BoolPtr(true),
-		Tools: mcptools.DefaultBuiltinWebtoolNames(),
-		Env: map[string]string{
-			"DEEPSEEK_API_KEY": "first-key", "DEEPSEEK_BASE_URL": upstream.URL,
-			"WEB_SEARCH_BACKEND": "deepseek", "WEB_FETCH_BACKEND": "deepseek",
-		},
-	}}}
+	upstream := deepseekFixture(t, &auths)
+	cfg := deepseekWebtoolsConfig(bin, upstream.URL, "first-key")
 	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	defer r.Close()
+
 	_, err := r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
 	require.NoError(t, err)
+
+	// Rotate the token and reconcile the way a settings save does.
 	cfg.Sources[0].Env["DEEPSEEK_API_KEY"] = "rotated-key"
+	r.Reconcile(context.Background())
 	_, err = r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName), `{"url":"https://go.dev"}`)
 	require.NoError(t, err)
-	require.Equal(t, []string{"Bearer first-key", "Bearer rotated-key"}, auths)
+	require.Equal(t, []string{"Bearer first-key", "Bearer rotated-key"}, auths, "reconcile must reconnect the subprocess with the rotated token")
+
 	// An empty token on the default backend is not a readiness gate (DeepSeek
 	// stays injectable), but the call must fail with an actionable message
 	// instead of sending an empty key.
 	delete(cfg.Sources[0].Env, "DEEPSEEK_API_KEY")
 	delete(cfg.Sources[0].Env, "WEB_SEARCH_BACKEND")
+	r.Reconcile(context.Background())
 	require.True(t, r.IsBuiltinServerToolAvailable(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName))
 	out, callErr := r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
 	require.NoError(t, callErr)
 	require.True(t, out.IsError)
-	require.Contains(t, out.FirstText(), "DeepSeek token")
+	require.Contains(t, out.FirstText(), "token")
 	require.Len(t, auths, 2, "a missing token must not reach the upstream")
+}
+
+// TestExplicitDeepSeekNoTokenStaysInjectable locks the fix for the case the
+// settings UI produces: it persists an explicit WEB_*_BACKEND=deepseek on save,
+// even before a token is entered. That must NOT gate injection — a missing
+// DeepSeek token stays available and fails with an actionable error on use.
+func TestExplicitDeepSeekNoTokenStaysInjectable(t *testing.T) {
+	t.Setenv("SERPER_API_KEY", "")
+	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{
+		ID: mcptools.ServerWebtoolsSourceID, Command: "unused", Enabled: typ.BoolPtr(true),
+		Tools: mcptools.DefaultBuiltinWebtoolNames(),
+		Env:   map[string]string{"WEB_SEARCH_BACKEND": "deepseek", "WEB_FETCH_BACKEND": "deepseek"},
+	}}}
+	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+	defer r.Close()
+	for _, toolName := range mcptools.DefaultBuiltinWebtoolNames() {
+		require.True(t, r.IsBuiltinServerToolAvailable(mcptools.ServerWebtoolsSourceID, toolName),
+			"explicit deepseek without a token must stay injectable (%s)", toolName)
+	}
 }
 
 func TestDeepSeekToolAvailabilityUsesSamePolicy(t *testing.T) {

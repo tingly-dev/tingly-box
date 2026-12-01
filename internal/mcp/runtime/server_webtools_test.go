@@ -49,12 +49,6 @@ func TestServerWebtoolsRequireIndependentOptInAndStayOutOfProfiles(t *testing.T)
 	// it injectable even when no DeepSeek credential is configured.
 	require.Len(t, r.ListBuiltinServerToolsForInjection(context.Background()), 2)
 	require.True(t, r.IsBuiltinServerToolAvailable(source.ID, mcptools.BuiltinWebSearchToolName))
-	// A missing DeepSeek credential surfaces an actionable error on use instead of
-	// silently falling back to another backend.
-	res, callErr := r.CallTool(context.Background(), NormalizeToolName(source.ID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
-	require.NoError(t, callErr)
-	require.True(t, res.IsError, "missing DeepSeek credential must error on use")
-	require.Contains(t, res.FirstText(), "DeepSeek")
 	status, err = r.DiscoverSource(context.Background(), source.ID)
 	require.NoError(t, err)
 	for _, tool := range status.Tools {

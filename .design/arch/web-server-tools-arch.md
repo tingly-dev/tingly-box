@@ -9,11 +9,26 @@ date: 2026-10-26
 
 ## Existing architecture
 
-- `internal/mcp/builtin_server` owns Serper search / Jina Reader fetch, served by `mcp-builtin` over stdio; hosted DeepSeek Search/Fetch run in-process via `internal/webtools/deepseek`.
+- `internal/webtools` owns the three web-tool backends (DeepSeek, Serper, Jina): request building, result rendering, per-operation backend selection, readiness and the tool schemas. `mcp-builtin` (`internal/mcp/builtin_server`) is a thin stdio adapter over it; every backend executes through the same subprocess — DeepSeek is not special-cased.
 - `internal/mcp/runtime/builtin_registry.go` registers `webtools` (MCP) and `advisor` (virtual Server Tool).
 - Runtime policy, catalog and routing determine discovery and availability; source changes reconcile runtime caches.
 - `internal/protocolserver/protocol_transform.go` assembles injection and native web-tool stripping. Supported server-loop routes must remain unchanged.
 - `frontend/src/pages/mcp` shares cards, settings drawers and test dialogs across MCP Tools and Server Tools.
+
+## Code layout
+
+Layering is by responsibility, not provider — web tools are a self-contained package, mirroring `internal/vision/visionproxy`:
+
+- `internal/webtools` is the single backend package: the `Backend` interface (`Search`/`Fetch`), selection (`BackendName`), readiness (`Ready`), execution (`Resolve`/`Call`), the `EnvFromOS` env contract, and the static tool schemas (`Definitions`). It imports only `internal/client`, `internal/typ` and its own subpackages — never `internal/mcp`.
+- `internal/webtools/deepseek`, `.../serper`, `.../jina` are the individual backends. Serper serves Search only, Jina Fetch only, DeepSeek both.
+- `internal/constant` holds the canonical tool names (`mcp_web_search` / `mcp_web_fetch`); `internal/mcp/tools` re-exports them plus the MCP-source IDs.
+- `internal/mcp/builtin_server` only registers the two MCP tools and forwards each call to `webtools.Call` with `webtools.EnvFromOS()`. It holds no backend logic.
+- `internal/mcp/runtime/web_tools.go` is the thin runtime adapter: env-ref expansion plus `webtools.BackendName` for the catalog/readiness display.
+- `internal/mcp/runtime/deepseek_webtools.go` holds only `DeepSeekServerService`, which resolves the direct token for the `/v1/tools/{search,fetch}` HTTP passthrough — a raw JSON proxy, not a tool call, so it must run in-process.
+
+## Why DeepSeek is no longer special-cased
+
+Tool-call execution is uniform: `runtime.CallTool` forwards every web tool (DeepSeek, Serper, Jina) to the `mcp-builtin` subprocess, which selects the backend from its env and calls the matching `internal/webtools` backend. The old in-process DeepSeek hook (`callDeepSeekWebtool`) is gone. Token rotation therefore rides the normal source lifecycle: a settings save triggers `configChanged -> Reconcile`, which sees the changed env (`connectionKey`), tears down the stale subprocess and reconnects with the new token on the next call. Discovery and readiness stay static (`webtools.Definitions` / `webtools.Ready`) and never spawn a process.
 
 ## Restoration boundary
 

@@ -1,4 +1,5 @@
-package builtinserver
+// Package jina implements the Jina Reader web-fetch backend.
+package jina
 
 import (
 	"context"
@@ -10,11 +11,25 @@ import (
 	"time"
 )
 
-// Variable for local HTTP tests, just like the Serper endpoint.
-var jinaReaderEndpoint = "https://r.jina.ai/"
+// readerEndpoint is a variable so tests can point it at a local server.
+var readerEndpoint = "https://r.jina.ai/"
 
-// jinaFetch retains the existing anonymous Reader path and prompt formatting.
-func jinaFetch(ctx context.Context, args map[string]interface{}) (string, error) {
+// Backend serves web fetch through the anonymous Jina Reader.
+type Backend struct{}
+
+// New builds a Jina Reader backend.
+func New() *Backend { return &Backend{} }
+
+// Name returns the backend name used in selection and readiness.
+func (*Backend) Name() string { return "jina" }
+
+// Search is not served by Jina; selection never routes search here.
+func (*Backend) Search(context.Context, map[string]any) (string, error) {
+	return "", fmt.Errorf("jina backend does not support search")
+}
+
+// Fetch keeps the existing anonymous Reader path and prompt formatting.
+func (*Backend) Fetch(ctx context.Context, args map[string]any) (string, error) {
 	// Extract URL
 	targetURL, ok := args["url"].(string)
 	if !ok || strings.TrimSpace(targetURL) == "" {
@@ -27,7 +42,7 @@ func jinaFetch(ctx context.Context, args map[string]interface{}) (string, error)
 	}
 
 	// Build Jina Reader URL
-	fetchURL := jinaReaderEndpoint + targetURL
+	fetchURL := readerEndpoint + targetURL
 
 	// Add optional prompt parameter
 	prompt := ""

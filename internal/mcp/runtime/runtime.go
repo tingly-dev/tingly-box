@@ -18,6 +18,7 @@ import (
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
+	"github.com/tingly-dev/tingly-box/internal/webtools"
 )
 
 type configProvider func() *typ.MCPRuntimeConfig
@@ -382,7 +383,7 @@ func (r *Runtime) CallTool(ctx context.Context, normalizedName string, arguments
 		// (on-demand), still gated by backend readiness. Both are resolved here
 		// so a rule can execute a tool it selected without the global switch.
 		if !r.serverWebtoolAvailable(ctx, sourceID, toolName) {
-			return coretool.ToolResult{}, fmt.Errorf("Server Tool %s is disabled or not configured; Search requires SERPER_API_KEY or an enabled DeepSeek provider", normalizedName)
+			return coretool.ToolResult{}, fmt.Errorf("Server Tool %s is disabled or not configured; enter a DeepSeek token or set SERPER_API_KEY in the web tool settings", normalizedName)
 		}
 	} else if cfg := r.GetConfig(); cfg != nil {
 		policyID := sourceID
@@ -410,10 +411,6 @@ func (r *Runtime) CallTool(ctx context.Context, normalizedName string, arguments
 		if tool, ok := r.virtualRegistry.Get(toolName); ok {
 			return r.callVirtualTool(ctx, tool, arguments)
 		}
-	}
-
-	if result, handled, err := r.callDeepSeekWebtool(ctx, sourceID, toolName, arguments); handled {
-		return result, err
 	}
 
 	// 2. Forward to remote tool source (user mode)
@@ -819,7 +816,7 @@ func (r *Runtime) IsBuiltinServerToolAvailable(sourceID, toolName string) bool {
 }
 
 func (r *Runtime) isBuiltinServerToolAvailable(source typ.MCPSourceConfig, toolName string) bool {
-	if _, known := mcptools.WebtoolReadinessCheckers[toolName]; !known {
+	if !webtools.IsTool(toolName) {
 		return false
 	}
 	enabled, usage := EffectiveToolPolicy(source, toolName)
@@ -877,8 +874,8 @@ func (r *Runtime) serverWebtoolAvailable(ctx context.Context, sourceID, toolName
 //  1. Source-level: enabled + IsConfigured() on the ToolSource implementation.
 //     Custom MCP servers (stdio/http/sse) use their transport-specific check
 //     (command non-empty / endpoint non-empty / env refs resolved).
-//  2. Tool-level: for builtin sources, a per-tool ToolReadinessChecker may impose
-//     additional requirements (e.g. Search needs Serper or a DeepSeek provider).
+//  2. Tool-level: for web tools, webtools.Ready applies the backend's
+//     requirement (e.g. Serper needs its key; DeepSeek is the ungated default).
 func (r *Runtime) IsClientToolAvailable(sourceID string, toolName string) bool {
 	if r == nil {
 		return false
@@ -912,17 +909,9 @@ func (r *Runtime) isSourceToolConfigured(source typ.MCPSourceConfig, toolName st
 	if err != nil || !ts.IsConfigured() {
 		return false
 	}
-	if isWebtoolSource(source.ID) {
-		backend, err := r.webBackend(source, toolName)
-		if err != nil {
-			return false
-		}
-		if backend == "deepseek" {
-			return true
-		}
-	}
-	checker, known := mcptools.WebtoolReadinessCheckers[toolName]
-	return !known || checker.IsReady(source.Env)
+	// Web-tool backend readiness (DeepSeek default not gated; Serper needs its
+	// key; Jina always ready). One selection rule, shared with execution.
+	return webtools.Ready(source.Env, toolName)
 }
 
 // expandSourceEnvInPlace expands ${VAR} references in an env map using os.Getenv as fallback.

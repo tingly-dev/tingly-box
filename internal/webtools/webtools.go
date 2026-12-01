@@ -1,0 +1,207 @@
+// Package webtools is the single home for the builtin web-tool backends
+// (DeepSeek, Serper, Jina): backend selection, readiness, tool schemas and
+// text rendering. It is the web-tool analog of internal/vision/visionproxy — a
+// self-contained package with one entry point (Call), consumed by the stdio MCP
+// server (internal/mcp/builtin_server) and the MCP runtime. It imports only
+// internal/client, internal/typ and its own backend subpackages, never
+// internal/mcp, so every layer can depend on it without a cycle.
+package webtools
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
+	"github.com/tingly-dev/tingly-box/internal/webtools/jina"
+	"github.com/tingly-dev/tingly-box/internal/webtools/serper"
+)
+
+// Tool names (canonical, defined in internal/constant). internal/mcp/tools
+// re-exports the same values.
+const (
+	ToolWebSearch = constant.WebSearchToolName
+	ToolWebFetch  = constant.WebFetchToolName
+)
+
+// Backend names.
+const (
+	BackendDeepSeek = "deepseek"
+	BackendSerper   = "serper"
+	BackendJina     = "jina"
+)
+
+// envKeys is the web-tool connection's env contract. Search and Fetch share one
+// DeepSeek token (the same DeepSeek account). EnvFromOS reads exactly these, so
+// the stdio MCP server (configured purely through its env) and the hosted
+// runtime resolve backends the same way.
+var envKeys = []string{
+	"SERPER_API_KEY",
+	"DEEPSEEK_API_KEY",
+	"DEEPSEEK_BASE_URL",
+	"WEB_SEARCH_BACKEND",
+	"WEB_FETCH_BACKEND",
+}
+
+// EnvFromOS collects the web-tool env contract from the process environment.
+func EnvFromOS() map[string]string {
+	env := make(map[string]string, len(envKeys))
+	for _, key := range envKeys {
+		env[key] = os.Getenv(key)
+	}
+	return env
+}
+
+// Backend is one web-tool provider. Serper serves only Search and Jina only
+// Fetch; their unused method returns an error (selection never routes to them
+// for the other tool).
+type Backend interface {
+	Name() string
+	Search(ctx context.Context, args map[string]any) (string, error)
+	Fetch(ctx context.Context, args map[string]any) (string, error)
+}
+
+// IsTool reports whether name is one of the builtin web tools.
+func IsTool(name string) bool {
+	return name == ToolWebSearch || name == ToolWebFetch
+}
+
+// BackendName resolves which backend serves tool under env, without building
+// it. This is the one selection rule shared by discovery, readiness and
+// execution: unset (or obsolete "auto") and an explicit DeepSeek both select
+// DeepSeek for both tools; the legacy explicit Serper/Jina choices are honored.
+// A missing DeepSeek token is deliberately NOT an error here — the tool stays
+// selectable and the call fails with an actionable "enter a token" error on use
+// (see .design/arch/web-server-tools-arch.md); gating it would drop the tool
+// from injection instead.
+func BackendName(env map[string]string, tool string) (string, error) {
+	key, legacy := "WEB_SEARCH_BACKEND", BackendSerper
+	if tool == ToolWebFetch {
+		key, legacy = "WEB_FETCH_BACKEND", BackendJina
+	}
+	backend := strings.ToLower(strings.TrimSpace(env[key]))
+	switch backend {
+	case "", "auto", BackendDeepSeek:
+		return BackendDeepSeek, nil
+	case legacy:
+		return backend, nil
+	default:
+		return "", fmt.Errorf("invalid %s: %s", key, backend)
+	}
+}
+
+// Ready reports whether tool can serve given env. DeepSeek — the default — is
+// deliberately not a readiness gate (a missing token fails with an actionable
+// error on use, keeping the tool injectable); Serper needs its key; Jina has no
+// external key requirement.
+func Ready(env map[string]string, tool string) bool {
+	name, err := BackendName(env, tool)
+	if err != nil {
+		return false
+	}
+	switch name {
+	case BackendDeepSeek:
+		return true
+	case BackendSerper:
+		return env["SERPER_API_KEY"] != ""
+	case BackendJina:
+		return true
+	}
+	return false
+}
+
+// Resolve builds the backend env selects for tool.
+func Resolve(env map[string]string, tool string) (Backend, error) {
+	name, err := BackendName(env, tool)
+	if err != nil {
+		return nil, err
+	}
+	switch name {
+	case BackendDeepSeek:
+		return deepseek.FromEnv(env), nil
+	case BackendSerper:
+		return serper.New(env["SERPER_API_KEY"]), nil
+	case BackendJina:
+		return jina.New(), nil
+	}
+	return nil, fmt.Errorf("unknown web backend %q", name)
+}
+
+// Call selects a backend for tool and executes it. It never sends an
+// empty-token request: an unavailable DeepSeek backend returns its actionable
+// error instead.
+func Call(ctx context.Context, env map[string]string, tool string, args map[string]any) (string, error) {
+	backend, err := Resolve(env, tool)
+	if err != nil {
+		return "", err
+	}
+	switch tool {
+	case ToolWebSearch:
+		return backend.Search(ctx, args)
+	case ToolWebFetch:
+		return backend.Fetch(ctx, args)
+	}
+	return "", fmt.Errorf("unknown web tool %q", tool)
+}
+
+// ToolDefinition is a backend-neutral tool schema. internal/mcp builds MCP
+// tools from it; discovery only needs name/description/schema.
+type ToolDefinition struct {
+	Name        string
+	Description string
+	InputSchema map[string]any
+}
+
+// Definitions returns the static web-tool schemas. Being static lets disabled
+// Server Tools stay discoverable without a process or credentials.
+func Definitions() []ToolDefinition {
+	return []ToolDefinition{
+		{
+			Name:        ToolWebSearch,
+			Description: "Search web pages and return relevant results and summaries.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"count":        map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "description": "Number of results (DeepSeek, default 10)."},
+					"need_content": map[string]any{"type": "boolean", "description": "Include full page content instead of summaries (DeepSeek)."},
+					"ori_question": map[string]any{"type": "string", "description": "Optional original question sent explicitly to DeepSeek."},
+					"query": map[string]any{
+						"type":        "string",
+						"description": "Search query.",
+					},
+					"allowed_domains": map[string]any{
+						"type":        "array",
+						"items":       map[string]string{"type": "string"},
+						"description": "Optional domain allow list.",
+					},
+					"blocked_domains": map[string]any{
+						"type":        "array",
+						"items":       map[string]string{"type": "string"},
+						"description": "Optional domain block list.",
+					},
+				},
+				"required": []string{"query"},
+			},
+		},
+		{
+			Name:        ToolWebFetch,
+			Description: "Fetch a URL and return its content as Markdown.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"url": map[string]any{
+						"type":        "string",
+						"description": "Target URL.",
+					},
+					"prompt": map[string]any{
+						"type":        "string",
+						"description": "Extraction instruction for content focus.",
+					},
+				},
+				"required": []string{"url"},
+			},
+		},
+	}
+}

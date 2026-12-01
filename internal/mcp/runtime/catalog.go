@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	builtinserver "github.com/tingly-dev/tingly-box/internal/mcp/builtin_server"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/typ"
+	"github.com/tingly-dev/tingly-box/internal/webtools"
 )
 
 type CatalogTool struct {
@@ -65,10 +65,7 @@ func (r *Runtime) DiscoverSource(ctx context.Context, id string) (SourceStatus, 
 	// Built-in web tool schemas are static. Credential availability is reported
 	// per tool below, and must not force discovery through a subprocess.
 	if isWebtoolSource(source.ID) {
-		tools, err := builtinserver.ToolDefinitions()
-		if err != nil {
-			return status, err
-		}
+		tools := webtools.Definitions()
 		for _, tool := range tools {
 			schema, _ := json.Marshal(tool.InputSchema)
 			definitions = append(definitions, ToolDefinition{Name: tool.Name, Description: tool.Description, InputSchema: schema})
@@ -121,7 +118,7 @@ func (r *Runtime) DiscoverSource(ctx context.Context, id string) (SourceStatus, 
 		var backend string
 		var ready *bool
 		if isWebtoolSource(id) {
-			if _, known := mcptools.WebtoolReadinessCheckers[def.Name]; known {
+			if webtools.IsTool(def.Name) {
 				backend, _ = r.webBackend(*source, def.Name)
 				ready = typ.BoolPtr(r.isSourceToolConfigured(*source, def.Name))
 			}
