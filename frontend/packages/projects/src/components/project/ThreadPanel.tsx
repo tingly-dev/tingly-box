@@ -493,6 +493,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const nextTurn = t('threadSettings.nextTurn');
     const toolbarRow = !phone && (modelControl || effortControl || composerContext || autoAnswer || quotaRing) ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+            {quotaRing}
             {modelControl && (
                 <ControlTooltip title={nextTurn} disableHoverListener={!running} disableFocusListener={!running}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: '1 1 auto', '& > *': { minWidth: 0 } }}>{modelControl}</Box>
@@ -514,7 +515,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     </MoreControls>
                 )}
             </Box>
-            {quotaRing}
         </Box>
     ) : undefined;
 

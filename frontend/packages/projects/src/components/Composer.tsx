@@ -570,7 +570,7 @@ export function Composer({
             )}
         </Paper>
         {threadLayout && (modelSlot || leftSlot) && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.75, px: 0.5, minWidth: 0 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 0.75, px: 1.75, minWidth: 0 }}>
                 {modelSlot}
                 {leftSlot}
             </Box>

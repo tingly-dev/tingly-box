@@ -16,9 +16,10 @@
 > Screenshots: `scheme-a.png`, `scheme-b.png`, `scheme-c.png` (wide + narrow),
 > `ring-detail.png` (the existing quota ring's states + the click-through
 > detail), `naming.png` (length-based truncation), `impl-desktop.png`,
-> `impl-desktop-multiline.png`, `impl-desktop-menu.png` and
-> `impl-desktop-profiles.png` (the implementation in the mock app: single-line,
-> wrapped, the model menu with the profile second level, and that level). The
+> `impl-desktop-multiline.png`, `impl-desktop-narrow.png`,
+> `impl-desktop-menu.png` and `impl-desktop-profiles.png` (the implementation in
+> the mock app: single-line, wrapped, the mid bucket, the model menu with the
+> profile second level, and that level). The
 > HTML is the source of each design image.
 
 ## 0. Recommendation in one paragraph
@@ -27,7 +28,7 @@ Keep the message in its **own bordered box** and put **one quiet toolbar
 outside it, below**: a **model selector** on the left (the profile is a
 second level inside its menu), the **behaviour** on the right
 (`effort · permission · auto-answer`), and the **quota ring** pinned at the
-far right. The input box holds only the message, the `+` attach at its left,
+far left, immediately before the model selector (the `+` column below it). The input box holds only the message, the `+` attach at its left,
 and the send / mode / stop group at its right; when the text wraps, the `+`
 and the send group move to their own bottom row inside the box, while the
 text keeps one left edge (the `+` column stays reserved). The toolbar adapts
@@ -178,7 +179,7 @@ the same existing `QuotaRing` in every option.
 ┌──────────────────────────────────────────────┐
 │ +  Steer this thread…          ↑  ⌄  ■       │   input box (message only)
 └──────────────────────────────────────────────┘
-   ✦ claude-sonnet-4-5 ⌄     Default effort ⌄  Auto ⌄  No auto-answer ⌄   ◔
+   ◔   ✦ claude-sonnet-4-5 ⌄     Default effort ⌄  Auto ⌄  No auto-answer ⌄
 
 wrapped (the text column does not move):
 ┌──────────────────────────────────────────────┐
@@ -187,7 +188,7 @@ wrapped (the text column does not move):
 │ +                                  ↑ ⌄ ■      │   independent bottom row
 └──────────────────────────────────────────────┘
 
-narrow:  ✦ …v4p1-flash-1017 ⌄   Auto ⌄  更多 ⌄   ◔
+narrow:  ◔   ✦ …v4p1-flash-1017 ⌄   Auto ⌄  更多 ⌄
 ```
 
 - The input box holds the message, the `+` attach (far left) and the
@@ -200,7 +201,8 @@ narrow:  ✦ …v4p1-flash-1017 ⌄   Auto ⌄  更多 ⌄   ◔
   Picking a profile starts from that profile's default model.
 - The **behaviour group** is effort / permission / auto-answer;
   `auto-answer` folds into **更多** below ~560 px, then `effort` below
-  ~440 px; `permission` stays. The **quota ring** is pinned at the far right.
+  ~440 px; `permission` stays. The **quota ring** leads at the far left, before
+  the model selector, in the same column as the input's `+`.
 - **Pro:** one quiet toolbar, not two rows of settings; the model is one
   selector; wide panels show every control; narrow panels fold in a clear
   order; the ring and the send group never move.
@@ -218,7 +220,7 @@ narrow:  ✦ …v4p1-flash-1017 ⌄   Auto ⌄  更多 ⌄   ◔
 | Auto-answer | control row | control row | toolbar, right → 更多 < 560 px (first) |
 | Attach | control row, left | control row, left | inside the input, far left `+` |
 | Send / Stop | control row, right | control row, right | inside the input, right |
-| Quota ring | control row, before Send | identity row, right | toolbar, far right |
+| Quota ring | control row, before Send | identity row, right | toolbar, far left (before the model); shares the `+` column |
 | Message detail | above the card (unchanged) | above (or 更多) | above the card (unchanged) |
 | Links strip | above the card (unchanged) | above (unchanged) | above the card (unchanged) |
 
@@ -240,7 +242,7 @@ Rules that do not change with width:
 
 - The toolbar is one row; it never wraps. Overflow **moves controls into
   更多**, in this order: auto-answer first, then effort. Permission and the
-  model selector always stay; the ring is pinned at the far right.
+  model selector always stay; the ring leads at the far left.
 - The model selector truncates its label by the length budget; the profile is
   inside its menu, so the menu item can show the full profile name.
 - The attach `+` and the send group are inside the message box; they move to
@@ -345,9 +347,10 @@ non-balance window of the route the status line already fetches:
 remaining = limit_reached ? 0 : clamp(100 - max(used_percent), 0, 100)
 ```
 
-- **Placement:** far right of the composer toolbar, vertically centred, 8 px from
-  the edge; 28 px hit target on desktop, 44 px on coarse pointers. It is a
-  sibling of the model pickers, not inside one.
+- **Placement:** far left of the composer toolbar, immediately before the
+  model selector; its centre sits in the same left column as the input's `+`.
+  Vertically centred in the row; 28 px hit target on desktop, 44 px on coarse
+  pointers. It is a sibling of the model selector, not inside one.
 - **Hover:** the same content as `ServiceNodeQuota`: each quota window with
   its remaining share and reset time; on an alarm the tightest window is
   emphasised. Plus “点击查看会话状态”.
@@ -408,8 +411,8 @@ no new endpoint.
   pointers. The ring is the only thing in its slot; no `%` label.
 - If option A is chosen (ring in the control row), align it to the row's
   vertical centre, 8 px before Send, with the same hit target and the same
-  `QuotaRing`; it is its own button, not inside a picker's hover pill. C pins
-  it at the far right of the one toolbar row.
+  `QuotaRing`; it is its own button, not inside a picker's hover pill. C puts
+  it at the far left of the one toolbar row, before the model.
 - The popover anchors above the ring; it must not cover more of the input
   than necessary.
 
@@ -589,10 +592,11 @@ inside-the-card options; this revision supersedes the C board's container.
 
 This supersedes the two-row notes above:
 
-- **One outside toolbar row** (borderless, below the input): **model selector
-  left**, **effort / permission / auto-answer right**, **quota ring pinned at
-  the far right**. The visible "Changes apply next turn" caption is removed;
-  the hover tooltip and the send chevron still explain the timing.
+- **One outside toolbar row** (borderless, below the input), in this order:
+  **quota ring** (far left, in the `+` column), **model selector**, then
+  **effort / permission / auto-answer** on the right. The visible
+  "Changes apply next turn" caption is removed; the hover tooltip and the
+  send chevron still explain the timing.
 - **The model is one selector** (`frontend/src/components/claudeCode/ModelProfileSelect.tsx`):
   the trigger names the model (length-truncated); the menu's first row opens
   the **profile** level (Default / project profile / profiles), and a back row
@@ -607,8 +611,9 @@ This supersedes the two-row notes above:
   wrap, the `+` and the send group move to an independent bottom row (grid
   row 2), not into the last text line.
 - Screenshots: `impl-desktop.png` (single), `impl-desktop-multiline.png`
-  (wrapped; the text column does not move), `impl-desktop-menu.png` (the model
-  menu with the profile row), `impl-desktop-profiles.png` (the profile level).
+  (wrapped; the text column does not move), `impl-desktop-narrow.png` (the
+  mid bucket with More), `impl-desktop-menu.png` (the model menu with the
+  profile row), `impl-desktop-profiles.png` (the profile level).
 - Verification: `tsc --noEmit` in `frontend` and `frontend/packages/projects`;
   `oxlint`, `check-style-literals`, `check-api-arrays`; projects vitest
   100 files / 1013 tests; host session + picker tests 3 files / 9 tests. No
