@@ -216,9 +216,6 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
     const providerConnected = isLoading ? null : providers.some((p: any) => p.enabled && isCredentialProvider(p));
     const access = useAccessExpanded(scenario, launched !== true);
     const accessUrl = `${baseUrl}/tingly/${scenario}`;
-    // Whether any plugin is on, read independently of the connection card's
-    // fold state, so the folded card can surface the row only when it matters.
-    const pluginsActive = usePluginsActive(scenario);
     // The profile's MCP connection rides in the Plugins panel — a chip next to
     // the scenario plugins and a row in the popover — instead of its own header
     // row. It is a per-profile choice loaded from its own endpoints, so it is
@@ -236,6 +233,10 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
               control: <ClaudeCodeMCPControl state={mcp} />,
           }
         : null;
+    // Whether any plugin is on, read independently of the connection card's
+    // fold state, so the folded card can surface the row only when it matters.
+    // A configured MCP choice counts too — its chip lives in this same strip.
+    const pluginsActive = usePluginsActive(scenario, Boolean(mcpExtra?.chip?.active));
     const pluginsRow = <PluginFeatures scenario={scenario} extra={mcpExtra} />;
 
     return (
