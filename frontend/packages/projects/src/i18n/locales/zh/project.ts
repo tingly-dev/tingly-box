@@ -179,6 +179,8 @@ export const project: Dict<typeof projectEn> = {
         previousImage: '上一张', nextImage: '下一张', scratch: '线程临时文件',
         sort: '文件排序', sortTimeDesc: '最新优先', sortTimeAsc: '最早优先', sortNameAsc: '名称 A–Z', sortNameDesc: '名称 Z–A',
         search: '搜索文件', noResults: '没有匹配的文件。',
+        searchScope: '搜索范围', searchWholeTree: '整棵树', searchThisFolder: '当前目录',
+        searching: '搜索中…', searchResults: '搜索结果', searchTruncated: '仅显示前 {{count}} 条匹配，缩小搜索范围可查看更多。',
     },
     projectSettings: {
         maxRunning: '同时运行的线程数',

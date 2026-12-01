@@ -176,6 +176,8 @@ export const project = {
         previousImage: 'Previous image', nextImage: 'Next image', scratch: 'Scratch (TMPDIR)',
         sort: 'Sort files', sortTimeDesc: 'Newest first', sortTimeAsc: 'Oldest first', sortNameAsc: 'Name A–Z', sortNameDesc: 'Name Z–A',
         search: 'Search files', noResults: 'No files match your search.',
+        searchScope: 'Search range', searchWholeTree: 'Whole tree', searchThisFolder: 'This folder',
+        searching: 'Searching…', searchResults: 'Search results', searchTruncated: 'Showing the first {{count}} matches. Refine your search to narrow it down.',
     },
     projectSettings: {
         maxRunning: 'Threads running at once',

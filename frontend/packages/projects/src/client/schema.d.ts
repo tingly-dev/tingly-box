@@ -520,6 +520,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/library/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing.
+         * @description Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing.
+         */
+        get: operations["apiV1ProjectsIdLibrarySearchGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/library/tree": {
         parameters: {
             query?: never;
@@ -1897,6 +1917,18 @@ export interface components {
             dir: string;
             /** @description Field files */
             files: components["schemas"]["LibraryFile"][];
+        };
+        LibrarySearchResponse: {
+            /** @description Field entries */
+            entries: components["schemas"]["LibraryEntry"][];
+            /** @description Field next_cursor */
+            next_cursor?: string;
+            /** @description Field path */
+            path: string;
+            /** @description Field query */
+            query: string;
+            /** @description Field truncated */
+            truncated: boolean;
         };
         LibraryTreeResponse: {
             /** @description Field dir */
@@ -3752,6 +3784,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibrarySearchGet: {
+        parameters: {
+            query?: {
+                /** @description Name substring to look for; empty finds nothing */
+                q?: string;
+                /** @description Library-relative folder to search below; empty is the whole library */
+                path?: string;
+                /** @description Hits per page (default 200, max 500) */
+                limit?: number;
+                /** @description Opaque cursor from a previous page's next_cursor */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySearchResponse"];
                 };
             };
         };

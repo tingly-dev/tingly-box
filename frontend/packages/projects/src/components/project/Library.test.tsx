@@ -203,6 +203,8 @@ it('filters by name (case-insensitive, CJK) and shows a no-results state', async
     render(<Library projectId="p1" refreshKey={0} />);
     await screen.findByText('notes.md');
     const search = screen.getByPlaceholderText('library.search');
+    // Search the loaded folders (browser-side); whole-tree (server) is the default.
+    fireEvent.click(screen.getByRole('button', { name: 'library.searchThisFolder' }));
 
     fireEvent.change(search, { target: { value: 'REPORT' } });
     await waitFor(() => expect(rowNames()).toEqual(['Report.txt']));
@@ -219,6 +221,8 @@ it('keeps expanded folders while filtering and reveals their matches', async () 
     await screen.findByText('notes.md');
     fireEvent.click(screen.getByRole('treeitem', { name: 'outputs' }));
     await screen.findByText('a.txt');
+    // Keep filtering what is on screen rather than asking the server.
+    fireEvent.click(screen.getByRole('button', { name: 'library.searchThisFolder' }));
 
     fireEvent.change(screen.getByPlaceholderText('library.search'), { target: { value: 'a.txt' } });
     await waitFor(() => expect(rowNames()).toEqual(['outputs', 'a.txt']));
@@ -227,6 +231,60 @@ it('keeps expanded folders while filtering and reveals their matches', async () 
     await screen.findByText('notes.md');
     // The folder is still open, so its files come back with it.
     expect(screen.getByText('a.txt')).toBeInTheDocument();
+});
+
+// Whole-tree is the default: the box asks the server, so a file in a folder
+// nobody expanded is found. Clicking the hit opens the folders and shows it.
+it('searches the whole tree on the server and reveals a hit in an unexpanded folder', async () => {
+    m.fetch.mockImplementation((url: string) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/search')) {
+            return Promise.resolve(json({ query: 'report', path: '', truncated: false, entries: [
+                { name: 'report.md', path: 'outputs/run/report.md', kind: 'file', size: 5, updated_at: '2026-10-22T00:00:00Z', origin: 'output' },
+            ] }));
+        }
+        if (u.pathname.endsWith('/library/tree')) {
+            const path = u.searchParams.get('path') ?? '';
+            return Promise.resolve(path in tree ? json({ dir: '/lib', path, entries: tree[path] }) : new Response('{"error":"folder not found"}', { status: 404 }));
+        }
+        return Promise.resolve(new Response('data'));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    fireEvent.change(screen.getByPlaceholderText('library.search'), { target: { value: 'report' } });
+
+    // The hit sits in outputs/run, which was never opened; its folder is shown.
+    await screen.findByText('outputs/run');
+    const searchCalls = m.fetch.mock.calls.filter((c) => String(c[0]).includes('/library/search'));
+    expect(searchCalls.length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByText('report.md'));
+    await waitFor(() => expect(requestedPaths()).toEqual(expect.arrayContaining(['outputs', 'outputs/run'])));
+    expect(JSON.parse(localStorage.getItem('tingly-project.library.expanded.p1')!)).toEqual(expect.arrayContaining(['outputs', 'outputs/run']));
+    await screen.findByRole('treeitem', { name: 'report.md' });
+});
+
+it('says when the whole-tree search found nothing or was truncated', async () => {
+    let truncated = false;
+    m.fetch.mockImplementation((url: string) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/search')) {
+            return Promise.resolve(json({ query: 'x', path: '', truncated, entries: truncated ? [
+                { name: 'a.txt', path: 'a.txt', kind: 'file', size: 1, updated_at: '2026-10-22T00:00:00Z', origin: 'upload' },
+            ] : [] }));
+        }
+        return Promise.resolve(json({ dir: '/lib', path: '', entries: tree[''] }));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    const search = screen.getByPlaceholderText('library.search');
+
+    fireEvent.change(search, { target: { value: 'nothing-matches' } });
+    await screen.findByText('library.noResults');
+
+    truncated = true;
+    fireEvent.change(search, { target: { value: 'x' } });
+    await screen.findByText('library.searchTruncated');
 });
 
 // Only name/size are read, so a real 200 MB File is not needed.

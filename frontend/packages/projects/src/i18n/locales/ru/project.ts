@@ -179,6 +179,8 @@ export const project: PluralDict<typeof en> = {
         previousImage: 'Предыдущее изображение', nextImage: 'Следующее изображение', scratch: 'Временные файлы (TMPDIR)',
         sort: 'Сортировка файлов', sortTimeDesc: 'Сначала новые', sortTimeAsc: 'Сначала старые', sortNameAsc: 'Имя А–Я', sortNameDesc: 'Имя Я–А',
         search: 'Поиск файлов', noResults: 'Нет файлов, подходящих под запрос.',
+        searchScope: 'Область поиска', searchWholeTree: 'Всё дерево', searchThisFolder: 'Эта папка',
+        searching: 'Поиск…', searchResults: 'Результаты поиска', searchTruncated: 'Показаны первые {{count}} совпадений. Уточните запрос, чтобы сузить поиск.',
     },
     projectSettings: {
         maxRunning: 'Одновременно работающих потоков',
