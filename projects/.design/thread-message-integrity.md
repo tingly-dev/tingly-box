@@ -76,4 +76,4 @@ The chosen option is the smallest change that guarantees "any cut is recoverable
 
 ## Verified
 
-`go test ./internal/project ./internal/db ./internal/server/module/...` — the message and history tests pass. Five directory-inspection tests (`TestInspectDirectoryWithLocalizedGitError`, `TestResolveReposAcceptsNonGitDirectory`, `TestDirectoryModesAndPrimaryThread`, `TestDirectoryInspectionAliasesAndInvalidGit`, `TestThreadRefusesDirectoryThatIsGone`) and four in `internal/server` fail identically on `main` in this environment (a temp-path/home-resolution issue unrelated to messages); see the PR notes.
+`go test ./...` in `projects/` passes. The message and history tests are new; the directory-inspection tests now pass too — their failure was the test environment (`t.TempDir()` under a `TMPDIR` that sits inside a git worktree, here the user's home repo), fixed in `internal/project` and `internal/server` `TestMain` by adding the temp root to `GIT_CEILING_DIRECTORIES` so git does not ascend into the enclosing repo. No production code changed for that.
