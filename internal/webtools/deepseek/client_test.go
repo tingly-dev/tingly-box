@@ -206,3 +206,24 @@ func TestDeepSeekOwnedProxyTransportClosesIdleConnections(t *testing.T) {
 		t.Fatal("owned proxy transport retained idle connection")
 	}
 }
+
+// FromEnv owns the web-tool env contract: the shared DEEPSEEK_API_KEY token and
+// the optional DEEPSEEK_BASE_URL override. An empty token stays unavailable.
+func TestFromEnv(t *testing.T) {
+	t.Run("token and base", func(t *testing.T) {
+		service := FromEnv(map[string]string{"DEEPSEEK_API_KEY": "direct-key", "DEEPSEEK_BASE_URL": "https://proxy.example"})
+		require.True(t, service.Available())
+		p := service.Resolve()
+		require.Equal(t, "direct-key", p.Token)
+		require.Equal(t, "https://proxy.example", p.APIBaseOpenAI)
+	})
+	t.Run("base defaults when unset", func(t *testing.T) {
+		service := FromEnv(map[string]string{"DEEPSEEK_API_KEY": "direct-key"})
+		require.True(t, service.Available())
+		require.Equal(t, DefaultBaseURL, service.Resolve().APIBaseOpenAI)
+	})
+	t.Run("missing token is unavailable", func(t *testing.T) {
+		service := FromEnv(map[string]string{"DEEPSEEK_BASE_URL": "https://proxy.example"})
+		require.False(t, service.Available())
+	})
+}

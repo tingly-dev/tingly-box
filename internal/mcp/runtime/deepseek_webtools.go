@@ -8,28 +8,17 @@ import (
 
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
-	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
 )
 
-func isWebtoolSource(id string) bool {
-	return id == mcptools.BuiltinWebtoolsSourceID || id == mcptools.ServerWebtoolsSourceID
-}
-
-// deepseekService builds the web-tool client from the connection's directly
-// entered DEEPSEEK_API_KEY. Search and Fetch share the one token because they
-// are the same DeepSeek account. An empty token yields an unavailable service
-// whose calls fail with an actionable "enter a token" error; DeepSeek stays the
-// default backend either way. DEEPSEEK_BASE_URL optionally overrides the base.
-func deepseekService(env map[string]string) *deepseek.Service {
-	return deepseek.Direct(env["DEEPSEEK_API_KEY"], env["DEEPSEEK_BASE_URL"])
-}
-
-func (r *Runtime) webBackend(source typ.MCPSourceConfig, tool string) (string, error) {
-	env := maps.Clone(source.Env)
-	expandSourceEnvInPlace(env)
-	return mcptools.WebBackend(env, tool, deepseekService(env).Available())
-}
+// This file is the DeepSeek in-process execution hook for web tools. The
+// backend client, its env contract and model-facing rendering live in
+// internal/webtools/deepseek; generic backend selection lives in web_tools.go.
+// What stays here is genuinely runtime wiring: the per-request tool-call loop,
+// source/tool authorization (server policy or the governing rule's web_tool
+// opt-in), direct-token resolution and the shutdown guard. Serper/Jina run
+// through the spawned mcp-builtin server; DeepSeek is the only backend that
+// executes in-process so it needs this branch.
 
 func (r *Runtime) callDeepSeekWebtool(ctx context.Context, sourceID, toolName, arguments string) (coretool.ToolResult, bool, error) {
 	if !isWebtoolSource(sourceID) || (toolName != mcptools.BuiltinWebSearchToolName && toolName != mcptools.BuiltinWebFetchToolName) {
@@ -79,7 +68,7 @@ func (r *Runtime) callDeepSeekWebtool(ctx context.Context, sourceID, toolName, a
 		}
 		env := maps.Clone(source.Env)
 		expandSourceEnvInPlace(env)
-		text, err := deepseekService(env).Tool(ctx, operation, args)
+		text, err := deepseek.FromEnv(env).Tool(ctx, operation, args)
 		if err != nil {
 			return coretool.ErrorToolResult(err.Error()), true, nil
 		}
@@ -106,7 +95,7 @@ func (r *Runtime) DeepSeekServerService(toolName string) (*deepseek.Service, err
 			}
 			env := maps.Clone(source.Env)
 			expandSourceEnvInPlace(env)
-			service := deepseekService(env)
+			service := deepseek.FromEnv(env)
 			if service.Available() {
 				return service, nil
 			}

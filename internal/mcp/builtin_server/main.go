@@ -398,13 +398,13 @@ func webFetchImpl(ctx context.Context, args map[string]interface{}) (string, err
 // runtime resolves the connection's directly entered token in-process instead.
 func standaloneDeepSeek(tool string) (*deepseek.Service, bool, error) {
 	env := map[string]string{}
-	for _, key := range []string{"SERPER_API_KEY", "DEEPSEEK_API_KEY", "WEB_SEARCH_BACKEND", "WEB_FETCH_BACKEND"} {
+	for _, key := range []string{"SERPER_API_KEY", "DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL", "WEB_SEARCH_BACKEND", "WEB_FETCH_BACKEND"} {
 		env[key] = os.Getenv(key)
 	}
 	// DeepSeek is the default backend even without a key. An empty token leaves
 	// the service unavailable, so the call fails with an actionable "enter a
 	// token" error instead of sending an empty-token request.
-	service := deepseek.Direct(env["DEEPSEEK_API_KEY"], os.Getenv("DEEPSEEK_BASE_URL"))
+	service := deepseek.FromEnv(env)
 	backend, err := mcptools.WebBackend(env, tool, service.Available())
 	return service, backend == "deepseek", err
 }

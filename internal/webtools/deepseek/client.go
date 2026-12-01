@@ -51,6 +51,16 @@ func Direct(token, base string) *Service {
 	return &Service{Resolve: func() *typ.Provider { return p }}
 }
 
+// FromEnv builds a Service from a web-tool connection's environment. The token
+// is the directly entered DEEPSEEK_API_KEY shared by Search and Fetch (they are
+// the same DeepSeek account); DEEPSEEK_BASE_URL optionally overrides the base.
+// This is the one place the env contract lives, so callers never hard-code the
+// variable names. An empty token still yields an unavailable Service (see
+// Direct) so the call fails with an actionable "enter a token" error.
+func FromEnv(env map[string]string) *Service {
+	return Direct(env["DEEPSEEK_API_KEY"], env["DEEPSEEK_BASE_URL"])
+}
+
 // Call preserves the upstream status and JSON body for gateway passthrough.
 func (s *Service) Call(ctx context.Context, operation string, payload []byte) (body []byte, status int, err error) {
 	if operation != "search" && operation != "fetch" {
