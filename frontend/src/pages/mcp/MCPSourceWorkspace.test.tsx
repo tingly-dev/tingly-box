@@ -7,7 +7,6 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_: string, o: { defaultValue: string }) => o.defaultValue }),
 }));
 vi.mock('./AdvisorSettings', () => ({ default: () => <div>Consultation model settings</div> }));
-vi.mock('../../features/webtools/WebToolSettingsForm', () => ({ default: () => <div>Web Tool rows</div> }));
 const save = vi.fn();
 const source: MCPSourceConfig = {
     id: 'docs',
@@ -76,8 +75,10 @@ describe('configuration workspace', () => {
                 },
             ],
         });
-        // The shared Web Tool rows render here, not a transport editor.
-        expect(screen.getByText('Web Tool rows')).toBeInTheDocument();
+        // Web tools settings render here (not a transport editor); DeepSeek is
+        // the default, so the source selects are shown rather than a Serper key.
+        expect(screen.getByLabelText('Search source')).toBeInTheDocument();
+        expect(screen.getByLabelText('Fetch source')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Connection settings' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Remove connection' })).toBeNull();
         expect(screen.queryAllByRole('switch')).toHaveLength(0);
