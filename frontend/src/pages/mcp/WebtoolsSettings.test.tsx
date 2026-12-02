@@ -18,19 +18,36 @@ beforeEach(() => {
 });
 
 describe('Server web tool configuration', () => {
-    it('defaults both sources to DeepSeek with one shared, masked token field', () => {
+    it('lists both credentials, defaults both sources to DeepSeek, and requires only the one in use', () => {
         render(<WebtoolsSettings source={{ id: 'server-webtools' }} onSave={save} />);
         expect(screen.getByRole('combobox', { name: 'Search source' })).toHaveTextContent('DeepSeek');
         expect(screen.getByRole('combobox', { name: 'Fetch source' })).toHaveTextContent('DeepSeek');
-        expect(screen.getAllByLabelText('DeepSeek token')).toHaveLength(1);
         expect(screen.getByLabelText('DeepSeek token')).toHaveAttribute('type', 'password');
-        expect(screen.queryByLabelText('Serper API key')).toBeNull();
-        expect(screen.queryByRole('switch')).toBeNull();
+        // Both credential fields are always on the form.
+        expect(screen.getByLabelText('Serper API key')).toBeInTheDocument();
+        expect(screen.getByText(/Used when Search or Fetch uses DeepSeek/)).toBeInTheDocument();
+        expect(screen.getByText(/Used when Search uses Serper/)).toBeInTheDocument();
+        // DeepSeek is in use (both tools) and has no saved key → required; Serper is unused → not.
+        expect(screen.getByLabelText('DeepSeek token')).toHaveAttribute('required');
+        expect(screen.getByLabelText('Serper API key')).not.toHaveAttribute('required');
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Search source' }));
         expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['DeepSeek', 'Serper']);
         fireEvent.click(screen.getByRole('option', { name: 'Serper' }));
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Fetch source' }));
         expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['DeepSeek', 'Jina Reader']);
+    });
+
+    it('moves the required marker with the chosen sources', () => {
+        render(<WebtoolsSettings source={{ id: 'server-webtools' }} onSave={save} />);
+        choose('Search source', 'Serper');
+        choose('Fetch source', 'Jina Reader');
+        expect(screen.getByLabelText('Serper API key')).toHaveAttribute('required');
+        expect(screen.getByLabelText('DeepSeek token')).not.toHaveAttribute('required');
+    });
+
+    it('keeps the form submittable and does not block Save on an unused, empty credential', () => {
+        render(<WebtoolsSettings source={{ id: 'server-webtools' }} onSave={save} />);
+        expect(screen.getByRole('button', { name: 'Save web tool settings' })).not.toBeDisabled();
     });
 
     it('saves a pasted DeepSeek token and drops obsolete provider selections', async () => {
@@ -45,23 +62,22 @@ describe('Server web tool configuration', () => {
         expect(screen.getByText(/This source is off/)).toBeInTheDocument();
     });
 
-    it('saves Serper Search and DeepSeek Fetch with both keys, keeping one shared token', async () => {
+    it('saves Serper Search and DeepSeek Fetch with both keys', async () => {
         render(<WebtoolsSettings source={{ id: 'server-webtools', env: { OTHER: 'value' } }} onSave={save} />);
         choose('Search source', 'Serper');
         fireEvent.change(screen.getByLabelText('Serper API key'), { target: { value: ' serper-key ' } });
         fireEvent.change(screen.getByLabelText('DeepSeek token'), { target: { value: 'ds-key' } });
-        expect(screen.getAllByLabelText('DeepSeek token')).toHaveLength(1);
         submit();
         await waitFor(() => expect(save).toHaveBeenCalledWith({ id: 'server-webtools', env: {
             OTHER: 'value', WEB_SEARCH_BACKEND: 'serper', WEB_FETCH_BACKEND: 'deepseek', SERPER_API_KEY: 'serper-key', DEEPSEEK_API_KEY: 'ds-key',
         } }));
     });
 
-    it('hides the Serper key for Jina Fetch while preserving it for Search', async () => {
+    it('marks Fetch with Jina as needing no key while keeping the Serper key', async () => {
         render(<WebtoolsSettings source={{ id: 'server-webtools', env: { SERPER_API_KEY: 'keep', DEEPSEEK_API_KEY: 'ds' } }} onSave={save} />);
         choose('Fetch source', 'Jina Reader');
-        expect(screen.queryByLabelText('Serper API key')).toBeNull();
         expect(screen.getByText(/No key needed/)).toBeInTheDocument();
+        expect(screen.getByLabelText('Serper API key')).toHaveValue('keep');
         submit();
         await waitFor(() => expect(save).toHaveBeenCalledWith({ id: 'server-webtools', env: {
             SERPER_API_KEY: 'keep', DEEPSEEK_API_KEY: 'ds', WEB_SEARCH_BACKEND: 'deepseek', WEB_FETCH_BACKEND: 'jina',
@@ -72,6 +88,8 @@ describe('Server web tool configuration', () => {
         render(<WebtoolsSettings source={{ id: 'server-webtools', env: {
             SERPER_API_KEY: 'old', DEEPSEEK_API_KEY: 'old', OTHER: 'kept', WEB_SEARCH_BACKEND: 'serper',
         } }} onSave={save} />);
+        // A saved key is not required, so it can be cleared to remove it.
+        expect(screen.getByLabelText('DeepSeek token')).not.toHaveAttribute('required');
         fireEvent.change(screen.getByLabelText('DeepSeek token'), { target: { value: '' } });
         fireEvent.change(screen.getByLabelText('Serper API key'), { target: { value: '' } });
         submit();
@@ -87,7 +105,9 @@ describe('Server web tool configuration', () => {
         expect(screen.getByText(/Unsaved changes/)).toBeInTheDocument();
         expect(screen.getByText('Not ready')).toBeInTheDocument();
         expect(screen.getByText('Configuration ready')).toBeInTheDocument();
-        expect(screen.getAllByLabelText('DeepSeek token')).toHaveLength(1);
+        // Both credentials stay on the form regardless of the current choice.
+        expect(screen.getByLabelText('DeepSeek token')).toBeInTheDocument();
+        expect(screen.getByLabelText('Serper API key')).toBeInTheDocument();
     });
 
     it('preserves the draft token on save failure and shows unknown saved status', async () => {

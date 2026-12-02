@@ -14,10 +14,12 @@ const savedBackend = (source: MCPSourceConfig, op: Operation) => {
     return !value || value === 'auto' ? 'deepseek' : value;
 };
 
-// One compact grid: a source select + a ready chip per tool, then only the
-// credential rows the chosen sources actually need (DeepSeek token shared by
-// both; Serper key only when Search uses Serper; Jina needs none). Storage keys
-// are unchanged (WEB_*_BACKEND, DEEPSEEK_API_KEY, SERPER_API_KEY).
+// A stable grid: one source select + ready chip per tool, and both credentials
+// always listed with a "used when …" caption (so they can be prepared ahead of
+// a switch, and the form never reflows). It is a plain form: the credential the
+// current sources need is native-required, so the browser blocks an incomplete
+// submit; the backend stays the authority. Storage keys are unchanged
+// (WEB_*_BACKEND, DEEPSEEK_API_KEY, SERPER_API_KEY).
 export default function WebtoolsSettings({ source, tools = emptyTools, onSave }: {
     source: MCPSourceConfig;
     tools?: MCPCatalogTool[];
@@ -42,10 +44,12 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
     };
     const anyDeepSeek = operations.some((op) => backends[op] === 'deepseek');
     const serperSearch = backends.search === 'serper';
+    // Native-required only when the source needs it and no key is saved yet, so a
+    // saved key can still be cleared to remove it.
+    const needDeepseek = anyDeepSeek && !source.env?.DEEPSEEK_API_KEY?.trim();
+    const needSerper = serperSearch && !source.env?.SERPER_API_KEY?.trim();
     const dirty = serperKey !== (source.env?.SERPER_API_KEY || '') || deepseekKey !== (source.env?.DEEPSEEK_API_KEY || '')
         || operations.some((op) => backends[op] !== savedBackend(source, op));
-    // A missing DeepSeek token does not block saving: DeepSeek is the default and
-    // an empty token surfaces an actionable error on use.
     const invalid = operations.some((op) => !['deepseek', op === 'search' ? 'serper' : 'jina'].includes(backends[op]));
     const save = async () => {
         setSaving(true);
@@ -85,7 +89,14 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
         />
     );
     return (
-        <Stack spacing={2}>
+        <Stack
+            spacing={2}
+            component="form"
+            onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+            }}
+        >
             <Typography variant="body2" color="text.secondary">
                 {label(
                     'webtoolsFormHint',
@@ -108,11 +119,6 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
                     const value = backends[op];
                     const choices = op === 'search' ? ['deepseek', 'serper'] : ['deepseek', 'jina'];
                     const tool = tools.find((item) => item.name === `mcp_web_${op}`);
-                    const hint = op === 'search' && value === 'serper'
-                        ? label('searchNeedsSerperKey', 'Needs a Serper key below.')
-                        : op === 'fetch' && value === 'jina'
-                          ? label('fetchJinaNoKey', 'No key needed.')
-                          : undefined;
                     return (
                         <Stack key={op} direction="row" sx={{ alignItems: 'center', gap: 1.5 }}>
                             <Typography variant="body2" sx={{ width: 52 }}>
@@ -127,7 +133,7 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
                                 sx={{ flex: 1, minWidth: 0 }}
                                 label={op === 'search' ? label('webtoolsSearchBackend', 'Search source') : label('webtoolsFetchBackend', 'Fetch source')}
                                 onChange={(e) => setEditedBackends({ ...editedBackends, [op]: e.target.value })}
-                                helperText={hint}
+                                helperText={op === 'fetch' && value === 'jina' ? label('fetchJinaNoKey', 'No key needed.') : undefined}
                             >
                                 {choices.map((choice) => <MenuItem key={choice} value={choice}>{backendNames[choice]}</MenuItem>)}
                                 {!choices.includes(value) && <MenuItem value={value} disabled>{value}</MenuItem>}
@@ -137,43 +143,39 @@ export default function WebtoolsSettings({ source, tools = emptyTools, onSave }:
                     );
                 })}
             </Stack>
-            {anyDeepSeek || serperSearch ? (
-                <Stack spacing={1.5} sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-                    {anyDeepSeek && (
-                        <TextField
-                            id={`${id}-deepseek`}
-                            label={label('deepseekAPIKey', 'DeepSeek token')}
-                            type="password"
-                            autoComplete="off"
-                            value={deepseekKey}
-                            onChange={(e) => setDeepseekKey(e.target.value)}
-                            helperText={label('deepseekTokenShared', 'Shared by Search and Fetch.')}
-                            disabled={saving}
-                            fullWidth
-                        />
-                    )}
-                    {serperSearch && (
-                        <TextField
-                            id={`${id}-serper`}
-                            label={label('serperAPIKey', 'Serper API key')}
-                            type="password"
-                            autoComplete="off"
-                            value={serperKey}
-                            onChange={(e) => setSerperKey(e.target.value)}
-                            helperText={label('serperKeySearchOnly', 'Used by Serper Search only.')}
-                            disabled={saving}
-                            fullWidth
-                        />
-                    )}
-                </Stack>
-            ) : null}
+            <Stack spacing={1.5} sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+                <TextField
+                    id={`${id}-deepseek`}
+                    label={label('deepseekAPIKey', 'DeepSeek token')}
+                    type="password"
+                    autoComplete="off"
+                    value={deepseekKey}
+                    onChange={(e) => setDeepseekKey(e.target.value)}
+                    slotProps={{ htmlInput: { required: needDeepseek } }}
+                    helperText={label('deepseekTokenShared', 'Used when Search or Fetch uses DeepSeek.')}
+                    disabled={saving}
+                    fullWidth
+                />
+                <TextField
+                    id={`${id}-serper`}
+                    label={label('serperAPIKey', 'Serper API key')}
+                    type="password"
+                    autoComplete="off"
+                    value={serperKey}
+                    onChange={(e) => setSerperKey(e.target.value)}
+                    slotProps={{ htmlInput: { required: needSerper } }}
+                    helperText={label('serperKeySearchOnly', 'Used when Search uses Serper.')}
+                    disabled={saving}
+                    fullWidth
+                />
+            </Stack>
             <Typography variant="caption" color="text.secondary">
                 {label(
                     'webtoolsFormNote',
                     'Ready checks configuration, not balance. Queries and URLs go to the chosen backend.'
                 )}
             </Typography>
-            <Button variant="contained" disabled={saving || invalid} onClick={() => void save()}>
+            <Button type="submit" variant="contained" disabled={saving || invalid}>
                 {label('saveWebtools', 'Save web tool settings')}
             </Button>
         </Stack>
