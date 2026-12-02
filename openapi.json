@@ -8144,92 +8144,6 @@
         }
       }
     },
-    "/api/v1/server-tools/web/setup": {
-      "get": {
-        "tags": [
-          "mcp"
-        ],
-        "summary": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
-        "description": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
-        "operationId": "apiV1Server-toolsWebSetupGet",
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebToolSetupResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "mcp"
-        ],
-        "summary": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
-        "description": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
-        "operationId": "apiV1Server-toolsWebSetupPut",
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebToolSetupRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebToolSetupResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/server-tools/web/test": {
-      "post": {
-        "tags": [
-          "mcp"
-        ],
-        "summary": "Run one real Web Tool call with a candidate source/key without saving it",
-        "description": "Run one real Web Tool call with a candidate source/key without saving it",
-        "operationId": "apiV1Server-toolsWebTestPost",
-        "requestBody": {
-          "description": "Request body",
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WebToolTestRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WebToolTestResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/server/restart": {
       "post": {
         "tags": [
@@ -11344,6 +11258,92 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AvailableModelsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/web-tool/setup": {
+      "get": {
+        "tags": [
+          "web-tool"
+        ],
+        "summary": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
+        "description": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
+        "operationId": "apiV1Web-toolSetupGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolSetupResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "web-tool"
+        ],
+        "summary": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
+        "description": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
+        "operationId": "apiV1Web-toolSetupPut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebToolSetupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolSetupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/web-tool/test": {
+      "post": {
+        "tags": [
+          "web-tool"
+        ],
+        "summary": "Run one real Web Tool call with a candidate source/key without saving it",
+        "description": "Run one real Web Tool call with a candidate source/key without saving it",
+        "operationId": "apiV1Web-toolTestPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebToolTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolTestResponse"
                 }
               }
             }
@@ -26594,6 +26594,10 @@
     {
       "name": "vmodel",
       "description": "Operations related to vmodel"
+    },
+    {
+      "name": "web-tool",
+      "description": "Operations related to web-tool"
     },
     {
       "name": "weixin",

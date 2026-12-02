@@ -64,7 +64,7 @@ func TestServerWebtoolsNeedARuleForTheGenericToolCall(t *testing.T) {
 	managementRequest(t, r, "POST", "/sources", string(body), 201)
 	// Web tools have no switch: they run only for a request whose rule selects
 	// them, so the generic tool call (no rule) refuses them. Their settings test
-	// is POST /server-tools/web/test.
+	// is POST /web-tool/test.
 	got := managementRequest(t, r, "POST", "/call", `{"source_id":"server-webtools","tool_name":"mcp_web_fetch"}`, 200)
 	require.Contains(t, got.Body.String(), `"success":false`)
 	require.Contains(t, got.Body.String(), "select it in the rule's Web Tool")

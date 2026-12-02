@@ -66,7 +66,7 @@ toggle (the flag's scenario default), else off; `none` opts a rule out. There is
 no global switch, and the Server Tools page does not list them. Source and key
 are edited in place in the rule's Plugins (and from the agent's Web Tool row).
 Authoritative runtime: **`rule-flags.md` §4.1**; UI:
-`rule-flag-servertool.md`. They do **not** read the `mcp` experimental flag.
+`web-tool.md`. They do **not** read the `mcp` experimental flag.
 
 ## 5. Proposed, not implemented: connected-MCP scope controls
 

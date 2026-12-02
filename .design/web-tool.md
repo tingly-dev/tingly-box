@@ -91,18 +91,19 @@ Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 
 - `serverWebtoolEligible`：rule 选中且后端就绪才提供；不再读 `server-webtools` 的 `enabled`
   和工具 policy。没选（含 `none`）就不注入、不执行；没有 rule 的调用（`POST /mcp/tools/call`）
   被拒绝。
-- `HasBuiltinServerTools` 不再计入网页工具（只 Advisor），请求路径由
-  `serverToolsEnabledForFlags` 按 rule 选择打开。
+- `HasBuiltinServerTools` 不再计入网页工具（只 Advisor）。一次请求是否进入 Server Tool 流程
+  （加入工具定义、由网关执行调用）由 `serverToolsEnabledForFlags` 按 rule 的选择决定；`none`
+  不进入。这和 MCP 开关无关，代码沿用 MCP 模块的命名只是实现细节。
 - `IsBuiltinServerToolAvailable` = 已配置（直连 `/v1/tools/*` 的门槛）。
 - `typ.WebToolNone`（`none`，只能单独出现）：改动只在 `ValidateWebTool`。
 
-### 4.2 Web Tool 设置 API（`internal/server/module/mcp/webtool_setup.go`）
+### 4.2 Web Tool 设置 API（`/api/v1/web-tool/*`，`internal/server/module/mcp/webtool_setup.go`）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/server-tools/web/setup` | 每个工具的 `backend` / `backends` / `state`，每个 key 的 `set` / `hint`；不返回 key |
-| PUT | `/api/v1/server-tools/web/setup` | `{backends, keys}`：缺省不变，key 为 `""` 删除；key trim 后不得含空白、≤ 512 |
-| POST | `/api/v1/server-tools/web/test` | `{tool, backend?, key?}`：用候选配置调用一次，不保存；错误里出现的 key 替换为 `***` |
+| GET | `/api/v1/web-tool/setup` | 每个工具的 `backend` / `backends` / `state`，每个 key 的 `set` / `hint`；不返回 key |
+| PUT | `/api/v1/web-tool/setup` | `{backends, keys}`：缺省不变，key 为 `""` 删除；key trim 后不得含空白、≤ 512 |
+| POST | `/api/v1/web-tool/test` | `{tool, backend?, key?}`：用候选配置调用一次，不保存；错误里出现的 key 替换为 `***` |
 
 - `state` 由 `webtools.KeyState` 计算：DeepSeek 无 token 是 `needs_key`（注入仍用
   `webtools.Ready`，不挡；调用时返回可读错误）。`GET /mcp/catalog` 的展示用 `ready` 同样改为

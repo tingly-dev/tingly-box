@@ -69,8 +69,8 @@ The DeepSeek token is entered directly in Web tool settings and stored in the
 connection's `Env` as `DEEPSEEK_API_KEY` — the same place and pattern as
 `SERPER_API_KEY`. The field is a masked paste input; the token is never
 resolved from a provider credential. The key is write-only: the Web Tool
-settings API (`/server-tools/web/setup`) returns only a hint, and MCP config
-responses mask it as `__set__` (see `rule-flag-servertool.md`). Search and Fetch are the same DeepSeek
+settings API (`/web-tool/setup`) returns only a hint, and MCP config
+responses mask it as `__set__` (see `web-tool.md`). Search and Fetch are the same DeepSeek
 account, so they share the one token. An optional `DEEPSEEK_BASE_URL` overrides
 the base (default `https://api.deepseek.com`).
 

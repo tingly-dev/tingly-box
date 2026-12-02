@@ -231,7 +231,7 @@ func (r *Runtime) HasBuiltinServerTools() bool {
 //
 // selection is the rule's web_tool flag (already resolved with the agent's
 // default): web tools are offered only when it selects them and they are ready.
-// There is no global switch for them (.design/rule-flag-servertool.md).
+// There is no global switch for them (.design/web-tool.md).
 func (r *Runtime) listBuiltinServerToolsForInjection(ctx context.Context, selection []string) []openai.ChatCompletionToolUnionParam {
 	if r == nil {
 		return nil

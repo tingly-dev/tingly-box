@@ -21,7 +21,7 @@ import (
 // The Web Tool settings API: one row per tool (source + the key that source
 // needs + status), shared by the rule Plugins catalog, the agent Plugins panel
 // and the Server Tools drawer. Keys are write-only here and masked in every
-// MCP config response. See .design/rule-flag-servertool.md.
+// MCP config response. See .design/web-tool.md.
 
 // maskedSecret stands in for a stored web-tool credential in config responses.
 // Writing it back keeps the stored value.
