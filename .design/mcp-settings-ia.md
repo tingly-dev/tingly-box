@@ -46,7 +46,9 @@ Server Tools: injected = tool_policies[name].enabled AND ready  (no profile, no 
   Tool on-demand readout. Connected MCP: `Enabled — global` + "Exposed by MCP
   profiles: N".
 - **Connection drawer** (`MCPSourceWorkspace`) — configuration only (settings,
-  status, remove); no switches.
+  status, remove); no switches. For `server-webtools` it renders the shared Web
+  Tool rows (`WebToolSettingsForm`; the rule Plugins catalog uses the same rows,
+  see `rule-flag-servertool.md`).
 - **MCP profile page** — per-profile narrowing (profile on, in-profile switches,
   membership); unchanged in kind.
 - **Claude Code profile** — `mcp_profile` is a *selection* (which MCP profile a

@@ -174,6 +174,9 @@ config-only flag——只在生成 Codex 模型目录时读取，不进请求链
   （就绪）时 `allowDisabled=true`。全局配置与持久化状态都不改动；连接只是运行时缓存，
   后续未选择它的请求会在授权处被拒。
 - 与 vision proxy 同源的"配置即生效"语义：没有独立 on/off，选中即启用，清空即恢复全局。
+- key（`DEEPSEEK_API_KEY` / `SERPER_API_KEY`）不在 rule 上，在全局 `server-webtools` source 的 env 中。
+  rule 的 Plugins 目录里 `web_tool` 渲染为“每个工具一行”（来源 · token · 状态 · Test），可就地填 key，
+  见 [`rule-flag-servertool.md`](./rule-flag-servertool.md)。
 
 行为矩阵：
 
