@@ -1,5 +1,6 @@
 import { Box, ButtonBase, Card, Chip, CircularProgress, Collapse, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
 import {
+    Check as IconCheck,
     CompareArrows as IconMove,
     ContentCopy as IconCopy,
     DeleteOutline as IconDeleteOutline,
@@ -267,18 +268,18 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                                 </Tooltip>
                                                 {actions.onToggleQuota && (
                                                     <Tooltip title={t('sharingKeys.permissions.quotaHint')}>
-                                                        <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center' }}>
-                                                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                                                                {t('sharingKeys.table.quota')}
-                                                            </Typography>
-                                                            <Switch
-                                                                size="small"
-                                                                checked={key.permissions?.includes('fetch_quota') ?? false}
-                                                                disabled={actions.quotaBusy?.has(key.token_id)}
-                                                                onChange={() => actions.onToggleQuota?.(key)}
-                                                                slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.permissions.quota')}` } }}
-                                                            />
-                                                        </Stack>
+                                                        <Chip
+                                                            size="small"
+                                                            label={t('sharingKeys.table.quota')}
+                                                            color={key.permissions?.includes('fetch_quota') ? 'primary' : 'default'}
+                                                            variant={key.permissions?.includes('fetch_quota') ? 'filled' : 'outlined'}
+                                                            icon={key.permissions?.includes('fetch_quota') ? <IconCheck sx={{ fontSize: 14 }} /> : undefined}
+                                                            onClick={() => actions.onToggleQuota?.(key)}
+                                                            disabled={actions.quotaBusy?.has(key.token_id)}
+                                                            aria-pressed={key.permissions?.includes('fetch_quota') ?? false}
+                                                            aria-label={`${key.display_name} ${t('sharingKeys.permissions.quota')}`}
+                                                            sx={{ height: 22, fontSize: fontSizes.micro, cursor: 'pointer', flexShrink: 0 }}
+                                                        />
                                                     </Tooltip>
                                                 )}
                                                 {actions.onLimits && (

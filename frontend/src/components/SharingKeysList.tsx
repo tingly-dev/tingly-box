@@ -2,6 +2,7 @@ import { Box, Chip, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Swit
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+    Check as IconCheck,
     CompareArrows as IconMove,
     ContentCopy as IconCopy,
     DeleteOutline as IconDelete,
@@ -104,17 +105,20 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
             </Box>
             {actions.onToggleQuota && (
                 <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, pt: 0.5 }}>
-                    <Box sx={{ minWidth: 0 }}>
-                        <Typography variant="caption" component="p" sx={{ color: 'text.secondary' }}>
-                            {t('sharingKeys.permissions.quota')}
-                        </Typography>
-                    </Box>
-                    <Switch
+                    <Typography variant="caption" component="p" sx={{ color: 'text.secondary' }}>
+                        {t('sharingKeys.permissions.quota')}
+                    </Typography>
+                    <Chip
                         size="small"
-                        checked={key.permissions?.includes('fetch_quota') ?? false}
+                        label={t('sharingKeys.table.quota')}
+                        color={key.permissions?.includes('fetch_quota') ? 'primary' : 'default'}
+                        variant={key.permissions?.includes('fetch_quota') ? 'filled' : 'outlined'}
+                        icon={key.permissions?.includes('fetch_quota') ? <IconCheck sx={{ fontSize: 14 }} /> : undefined}
+                        onClick={() => actions.onToggleQuota?.(key)}
                         disabled={actions.quotaBusy?.has(key.token_id)}
-                        onChange={() => actions.onToggleQuota?.(key)}
-                        slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.permissions.quota')}` } }}
+                        aria-pressed={key.permissions?.includes('fetch_quota') ?? false}
+                        aria-label={`${key.display_name} ${t('sharingKeys.permissions.quota')}`}
+                        sx={{ height: 22, fontSize: fontSizes.micro }}
                     />
                 </Box>
             )}

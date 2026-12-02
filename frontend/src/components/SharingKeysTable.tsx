@@ -1,6 +1,7 @@
-import { Key as IconKey, DeleteOutline as IconDeleteOutline, ContentCopy as IconCopy, AccessTime as IconClock, Person as IconUser, Visibility as IconEye, VisibilityOff as IconEyeOff, CompareArrows as IconMove, Speed as IconLimits } from '@/components/icons';
+import { Key as IconKey, Check as IconCheck, DeleteOutline as IconDeleteOutline, ContentCopy as IconCopy, AccessTime as IconClock, Person as IconUser, Visibility as IconEye, VisibilityOff as IconEyeOff, CompareArrows as IconMove, Speed as IconLimits } from '@/components/icons';
 import {
     Box,
+    Chip,
     Stack,
     Table,
     TableBody,
@@ -15,7 +16,7 @@ import {
     CircularProgress,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { fontMono } from '@tingly/ui/theme/fonts';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { maskToken } from '@/utils/sharingKey';
 import { radius } from '@tingly/ui/theme/radius';
 import { tableFrameSx } from '@tingly/ui/theme/table';
@@ -39,6 +40,8 @@ const formatDate = (dateStr?: string) => {
     if (!dateStr) return '-';
     return new Date(dateStr).toLocaleString();
 };
+
+const hasQuota = (key: SharingKey) => key.permissions?.includes('fetch_quota') ?? false;
 
 interface SharingKeysTableProps {
     tokens: SharingKey[];
@@ -102,13 +105,13 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                 page (one per Team) line their columns up; minWidth keeps the
                 columns readable and lets narrow screens scroll the table
                 instead of the page. */}
-            <Table sx={{ tableLayout: 'fixed', minWidth: showQuota ? 860 : 760 }}>
+            <Table sx={{ tableLayout: 'fixed', minWidth: showQuota ? 876 : 760 }}>
                 <colgroup>
                     <col style={{ width: '18%' }} />
                     <col style={{ width: '9%' }} />
                     <col style={{ width: '20%' }} />
                     <col style={{ width: 80 }} />
-                    {showQuota && <col style={{ width: 92 }} />}
+                    {showQuota && <col style={{ width: 108 }} />}
                     <col style={{ width: '15%' }} />
                     <col style={{ width: '15%' }} />
                     <col style={{ width: onLimits ? 128 : 96 }} />
@@ -267,12 +270,17 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                 {showQuota && (
                                     <TableCell>
                                         <Tooltip title={t('sharingKeys.permissions.quotaHint')} placement="top">
-                                            <Switch
+                                            <Chip
                                                 size="small"
-                                                checked={key.permissions?.includes('fetch_quota') ?? false}
+                                                label={t('sharingKeys.table.quota')}
+                                                color={hasQuota(key) ? 'primary' : 'default'}
+                                                variant={hasQuota(key) ? 'filled' : 'outlined'}
+                                                icon={hasQuota(key) ? <IconCheck sx={{ fontSize: 14 }} /> : undefined}
+                                                onClick={() => onToggleQuota?.(key)}
                                                 disabled={quotaBusy?.has(key.token_id)}
-                                                onChange={() => onToggleQuota?.(key)}
-                                                slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.permissions.quota')}` } }}
+                                                aria-pressed={hasQuota(key)}
+                                                aria-label={`${key.display_name} ${t('sharingKeys.permissions.quota')}`}
+                                                sx={{ height: 22, fontSize: fontSizes.micro, cursor: 'pointer' }}
                                             />
                                         </Tooltip>
                                     </TableCell>
