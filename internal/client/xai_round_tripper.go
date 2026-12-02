@@ -2,21 +2,13 @@ package client
 
 import (
 	"net/http"
-)
 
-// Grok CLI impersonation headers sent with every inference request against
-// xAI's OAuth-only CLI proxy (cli-chat-proxy.grok.com). Without them the
-// proxy rejects the token even though it is otherwise valid.
-// Reference: reverse-engineered from third-party Grok CLI OAuth clients
-// (e.g. dongguatanglinux/grok-build-auth) — xAI does not publish this API.
-const (
-	xaiTokenAuthHeader       = "xai-grok-cli"
-	xaiClientVersionHeader   = "0.2.93"
-	xaiClientIdentifierValue = "grok-shell"
+	"github.com/tingly-dev/tingly-box/ai/oauth"
 )
 
 // xaiRoundTripper layers Grok CLI impersonation headers on an inner
-// transport. The Authorization Bearer is set by the OpenAI SDK.
+// transport for cli-chat-proxy.grok.com. The Authorization Bearer is set by
+// the OpenAI SDK; inference and billing share oauth.SetXAICLIHeaders.
 type xaiRoundTripper struct {
 	http.RoundTripper
 }
@@ -26,9 +18,7 @@ func newXAIRoundTripper(inner http.RoundTripper) *xaiRoundTripper {
 }
 
 func (t *xaiRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	req.Header.Set("X-XAI-Token-Auth", xaiTokenAuthHeader)
-	req.Header.Set("x-grok-client-version", xaiClientVersionHeader)
-	req.Header.Set("x-grok-client-identifier", xaiClientIdentifierValue)
+	oauth.SetXAICLIHeaders(req.Header)
 
 	return t.RoundTripper.RoundTrip(req)
 }
