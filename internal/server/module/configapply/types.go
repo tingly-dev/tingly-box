@@ -23,6 +23,8 @@ type ApplyClaudeConfigRequest struct {
 	// written; a file that says nothing gets agent.DefaultClaudeCodeCoAuthoredBy
 	// (off).
 	CoAuthoredBy *bool `json:"coAuthoredBy,omitempty"`
+	// Nil leaves the existing setting unchanged.
+	SkipWebFetchPreflight *bool `json:"skipWebFetchPreflight,omitempty"`
 }
 
 const DefaultClaudeCodeDefaultMode = agent.DefaultClaudeCodeDefaultMode
@@ -55,6 +57,7 @@ type ClaudeConfigResponse struct {
 	InstallStatusLine     bool                  `json:"installStatusLine"`
 	ShowThinkingSummaries bool                  `json:"showThinkingSummaries"`
 	CoAuthoredBy          bool                  `json:"coAuthoredBy"`
+	SkipWebFetchPreflight *bool                 `json:"skipWebFetchPreflight,omitempty"`
 }
 
 // CodexConfigResponse returns the typed values currently persisted in the

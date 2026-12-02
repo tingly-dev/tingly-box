@@ -12342,6 +12342,10 @@
           "preferences": {
             "$ref": "#/components/schemas/ClaudeCodePrefs"
           },
+          "skipWebFetchPreflight": {
+            "type": "boolean",
+            "description": "Field skipWebFetchPreflight"
+          },
           "showThinkingSummaries": {
             "type": "boolean",
             "description": "Field showThinkingSummaries"
@@ -13650,6 +13654,10 @@
           },
           "preferences": {
             "$ref": "#/components/schemas/ClaudeCodePrefs"
+          },
+          "skipWebFetchPreflight": {
+            "type": "boolean",
+            "description": "Field skipWebFetchPreflight"
           },
           "showThinkingSummaries": {
             "type": "boolean",

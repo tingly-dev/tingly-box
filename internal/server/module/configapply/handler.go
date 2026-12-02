@@ -64,6 +64,7 @@ func (h *Handler) GetClaudeConfig(c *gin.Context) {
 		InstallStatusLine:     snapshot.StatusLine,
 		ShowThinkingSummaries: agent.NormalizeClaudeCodeShowThinkingSummaries(snapshot.ShowThinkingSummaries),
 		CoAuthoredBy:          agent.NormalizeClaudeCodeCoAuthoredBy(snapshot.CoAuthoredBy),
+		SkipWebFetchPreflight: snapshot.SkipWebFetchPreflight,
 	})
 }
 
@@ -242,6 +243,9 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 	var statusLinePath string
 
 	var opts []config.ApplyOption
+	if req.SkipWebFetchPreflight != nil {
+		opts = append(opts, config.WithExtra("skipWebFetchPreflight", *req.SkipWebFetchPreflight))
+	}
 	opts = append(opts, config.WithDefaultMode(defaultMode))
 	opts = append(opts, config.WithShowThinkingSummaries(agent.NormalizeClaudeCodeShowThinkingSummaries(req.ShowThinkingSummaries)))
 	if snapshot, readErr := agent.ReadMainClaudeCodeSettings(); readErr == nil {

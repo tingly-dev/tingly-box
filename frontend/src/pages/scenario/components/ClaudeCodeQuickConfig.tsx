@@ -1373,7 +1373,15 @@ const AutoModeServerSection: React.FC<{
     );
 };
 
+const WEB_FETCH_PREFLIGHT_TEXT: Record<AppLanguage, ToggleSettingText> = {
+    zh: { title: 'WebFetch 域名安全检查', hint: 'Anthropic 检查服务不可达时可选择跳过；默认不跳过。', label: '跳过安全检查', tooltip: '开启后所有 WebFetch 域名都将跳过 Anthropic 的安全检查；权限规则仍然生效，且不能解决目标网站无法连接的问题。' },
+    en: { title: 'WebFetch domain safety check', hint: 'Skip the check if Anthropic is unreachable; off by default.', label: 'Skip safety check', tooltip: 'All WebFetch domains bypass Anthropic’s safety check when enabled. Permission rules still apply; this does not fix connectivity to the destination.' },
+    ru: { title: 'Проверка доменов WebFetch', hint: 'Пропускать проверку, если Anthropic недоступен; по умолчанию выключено.', label: 'Пропускать проверку', tooltip: 'При включении все домены WebFetch обходят проверку Anthropic. Правила доступа сохраняются; это не устраняет проблемы соединения с сайтом.' },
+};
+
 interface QuickConfigPanelWithBehaviorProps extends QuickConfigPanelProps {
+    skipWebFetchPreflight: boolean;
+    setSkipWebFetchPreflight: (skip: boolean) => void;
     showThinkingSummaries: boolean;
     setShowThinkingSummaries: (show: boolean) => void;
     coAuthoredBy: boolean;
@@ -1385,12 +1393,15 @@ const ClaudeCodeQuickConfig: React.FC<QuickConfigPanelWithBehaviorProps> = ({
     setPrefs,
     defaultMode,
     setDefaultMode,
+    skipWebFetchPreflight,
+    setSkipWebFetchPreflight,
     showThinkingSummaries,
     setShowThinkingSummaries,
     coAuthoredBy,
     setCoAuthoredBy,
 }) => {
     const lang = useAppLanguage();
+    const webFetchText = WEB_FETCH_PREFLIGHT_TEXT[lang];
     // Model slots are derived from routing rules, so only the settings a user
     // typed in by hand count as "customised".
     const customizedCount = CLAUDE_CODE_FIELD_STRUCT.filter(f =>
@@ -1400,6 +1411,11 @@ const ClaudeCodeQuickConfig: React.FC<QuickConfigPanelWithBehaviorProps> = ({
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
             <DefaultModeSection lang={lang} defaultMode={defaultMode} setDefaultMode={setDefaultMode} />
             <AutoModeServerSection lang={lang} prefs={prefs} setPrefs={setPrefs} />
+            <SettingsRowSection
+                title={webFetchText.title} hint={webFetchText.hint} label={webFetchText.label}
+                tooltip={webFetchText.tooltip} settingsKey="skipWebFetchPreflight"
+                control={<Switch size="small" checked={skipWebFetchPreflight} onChange={(_, checked) => setSkipWebFetchPreflight(checked)} slotProps={{ input: { "aria-label": webFetchText.label } }} />}
+            />
             <ShowThinkingSummariesSection lang={lang} checked={showThinkingSummaries} onChange={setShowThinkingSummaries} />
             <CoAuthoredBySection lang={lang} checked={coAuthoredBy} onChange={setCoAuthoredBy} />
             <AdvancedSection customizedCount={customizedCount}>
