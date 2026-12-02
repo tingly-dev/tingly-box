@@ -16,7 +16,6 @@ import {
     Folder as IconFolder,
     Shield as IconShield,
     TestPipe as IconTestPipe,
-    Handyman as IconTools,
     Science as IconFlask,
 } from '@/components/icons';
 import { useState } from 'react';
@@ -73,7 +72,7 @@ interface PowerUpsMenuProps {
 export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, onNavigate, onMouseEnter, onMouseLeave }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { skillIde, enableGuardrails, enableMCP, enableBench, enableProjects, loading, refresh } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableBench, enableProjects, loading, refresh } = useFeatureFlags();
     const [updating, setUpdating] = useState<ExperimentalFeature>();
     const [failed, setFailed] = useState(false);
     const { isHidden, toggleHidden } = useHiddenScenarios();
@@ -136,15 +135,6 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
             status: botTotals.total > 0
                 ? t('bots.activeCount', { defaultValue: 'active {{active}} / {{total}}', active: botTotals.active, total: botTotals.total })
                 : undefined,
-        },
-        {
-            key: 'mcp',
-            feature: 'mcp',
-            icon: <IconTools sx={iconSx} />,
-            name: `${t('system.experimentalFeatures.mcp')} Tools`,
-            description: t('system.experimentalFeatures.enableMCP'),
-            path: '/mcp/sources',
-            enabled: enableMCP,
         },
         {
             key: 'guardrails',
