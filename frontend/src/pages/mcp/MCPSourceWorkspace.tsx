@@ -11,7 +11,7 @@ import {
     Typography,
 } from '@mui/material';
 import { ExpandMore } from '@/components/icons';
-import WebtoolsSettings from './WebtoolsSettings';
+import WebToolSettingsForm from '../../features/webtools/WebToolSettingsForm';
 import AdvisorSettings from './AdvisorSettings';
 import MCPSourceEditor from './MCPSourceEditor';
 import MCPPasteImport from './MCPPasteImport';
@@ -28,12 +28,15 @@ export default function MCPSourceWorkspace({
     saveSource,
     onDelete,
     onRefresh,
+    onReload,
 }: {
     source: MCPSourceConfig;
     route?: MCPRouteSource;
     saveSource: (patch: MCPSourceConfig) => Promise<void>;
     onDelete: () => Promise<void>;
     onRefresh: () => Promise<void>;
+    /** Re-reads config and routes after the Web Tool settings are saved. */
+    onReload?: () => Promise<void>;
 }) {
     const { t } = useTranslation();
     const label = (key: string, fallback: string) => t(`mcp.workspace.${key}`, { defaultValue: fallback });
@@ -43,7 +46,6 @@ export default function MCPSourceWorkspace({
     const advisor = source.transport === 'advisor' || !!source.advisor;
     const webtools = isServerWebtoolsSource(source);
     const serverTool = isServerToolSource(source);
-    const tools = route?.tools || [];
     const [configure, setConfigure] = useState(serverTool || (source.enabled !== false && route?.state !== 'connected'));
     const [confirmDelete, setConfirmDelete] = useState(false);
     const run = async (action: () => Promise<void>) => {
@@ -107,7 +109,7 @@ export default function MCPSourceWorkspace({
                 </AccordionSummary>
                 <AccordionDetails>
                     {webtools ? (
-                        <WebtoolsSettings source={source} tools={tools} onSave={saveSource} />
+                        <WebToolSettingsForm onSaved={() => void onReload?.()} />
                     ) : advisor ? (
                         <AdvisorSettings advisorSource={source} onSave={(patch) => run(() => saveSource(patch))} />
                     ) : (

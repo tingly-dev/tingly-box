@@ -55,6 +55,10 @@ export default function MCPSourceDrawer({
                                 await ws.refreshRoutes();
                                 if (!response.success) throw new Error(response.error || 'Connection check failed');
                             }}
+                            onReload={async () => {
+                                await ws.reload();
+                                await ws.refreshRoutes();
+                            }}
                             onDelete={async () => {
                                 await ws.acceptConfig(await api.deleteMCPSource(selected.id!));
                                 closeSheet();
