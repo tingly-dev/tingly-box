@@ -655,7 +655,7 @@ export function Composer({
                 <Box sx={{
                     display: 'grid',
                     gridTemplateColumns: 'auto minmax(0, 1fr) auto',
-                    gridTemplateAreas: multi ? '". input ." "attach . actions"' : '"attach input actions"',
+                    gridTemplateAreas: multi ? '"input input input" "attach . actions"' : '"attach input actions"',
                     columnGap: 1,
                     rowGap: multi ? 0.75 : 0,
                     alignItems: 'center',
