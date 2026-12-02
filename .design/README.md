@@ -173,6 +173,7 @@
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
 | [ux-principles.md](./ux-principles.md) | UX-First 原则 | 设计说明；局部实施状态见正文 |
+| [mcp-settings-ia.md](./mcp-settings-ia.md) | MCP / Server Tools 设置的信息架构：配置与开关分离（全局为门、MCP Profile 只能收窄）；Web Tool 为 rule > scenario > global 覆盖 | 已实现（PR #2874）；connected-MCP 作用域开关为提案 |
 | [agent-quickstart.md](./agent-quickstart.md) | Agent 页 Quick Start 与安装入口 | 已实施（TEP-2336） |
 | [onboarding-ux.md](./onboarding-ux.md) | Onboarding UX — guidance for first-time users | 设计说明；局部实施状态见正文 |
 | [ui-redesign.md](./ui-redesign.md) | UI 重设计 — 决策、实施状态与后续 | 部分落地；有撤回及后续项 |

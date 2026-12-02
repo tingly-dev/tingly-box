@@ -86,7 +86,7 @@ export default function MCPToolsPage() {
             title={label('toolsTitle', 'MCP Tools')}
             subtitle={label(
                 'toolsHint',
-                'Connect any MCP and manage its tools. A tool switched off here is off in every profile.'
+                'Connect an MCP and configure it. Switch its tools on here; the MCP profile pages decide which profiles expose them.'
             )}
             rightAction={
                 <>
@@ -105,6 +105,12 @@ export default function MCPToolsPage() {
         >
             <Stack spacing={2}>
                 <MCPWorkspaceAlerts ws={ws} />
+                <Typography variant="body2" color="text.secondary">
+                    {label(
+                        'legendConfigVsEnabled',
+                        'Configuration is what a server is and how it connects. Switches decide whether its tools run. A tool is used only when it is on globally here and on in the MCP profile your client picked; a profile can narrow this list but can never turn on a tool that is off here.'
+                    )}
+                </Typography>
                 <MCPToolsPanel
                     sources={sources}
                     routes={(routing?.sources || []).filter((route) => sources.some((source) => source.id === route.id))}
@@ -112,6 +118,8 @@ export default function MCPToolsPage() {
                     enabled={enabled}
                     saveSource={ws.saveSource}
                     onConfigureSource={openSource}
+                    profileRoutes={routing?.profiles}
+                    onOpenProfile={(id) => navigate(`/mcp/profile/${id}`)}
                 />
                 <Button sx={{ alignSelf: 'flex-start' }} onClick={() => navigate('/mcp/profile/default')}>
                     {label('chooseProfileTools', 'Choose which tools each profile exposes')}
