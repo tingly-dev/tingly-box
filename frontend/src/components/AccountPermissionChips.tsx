@@ -13,6 +13,8 @@ interface AccountPermissionChipsProps {
     onToggle: (permission: string) => void;
     /** One request in flight for this account: all its chips are disabled. */
     busy?: boolean;
+    /** Table summary: show state without offering a second edit path. */
+    readOnly?: boolean;
     /** Override the catalog (tests / future grouped rows). */
     descriptors?: readonly AccountPermissionDescriptor[];
 }
@@ -27,6 +29,7 @@ const AccountPermissionChips: React.FC<AccountPermissionChipsProps> = ({
     permissions,
     onToggle,
     busy = false,
+    readOnly = false,
     descriptors = ACCOUNT_PERMISSIONS,
 }) => {
     const { t } = useTranslation();
@@ -46,11 +49,11 @@ const AccountPermissionChips: React.FC<AccountPermissionChipsProps> = ({
                             color={on ? 'primary' : 'default'}
                             variant={on ? 'filled' : 'outlined'}
                             icon={on ? <IconCheck sx={{ fontSize: 14 }} /> : undefined}
-                            onClick={() => onToggle(descriptor.key)}
-                            disabled={busy}
+                            onClick={readOnly ? undefined : () => onToggle(descriptor.key)}
+                            disabled={!readOnly && busy}
                             aria-pressed={on}
                             aria-label={`${accountName} ${t(descriptor.labelKey)}`}
-                            sx={{ height: 22, fontSize: fontSizes.micro, cursor: 'pointer' }}
+                            sx={{ height: 22, fontSize: fontSizes.micro, cursor: readOnly ? 'default' : 'pointer' }}
                         />
                     </Tooltip>
                 );
