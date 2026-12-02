@@ -15,8 +15,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from tingly import Client  # noqa: E402
-from tingly.modes import Action, FuseError, fuse  # noqa: E402
+from tingly import Client, Server  # noqa: E402
+from tingly.modes import Action, AdvisorError, FuseError, advise, fuse  # noqa: E402
+from helpers import post_json, serve_in_background  # noqa: E402
 
 MESSAGES = [{"role": "user", "content": "pick a tool"}]
 
@@ -49,11 +50,13 @@ class StubTB(ThreadingHTTPServer):
         super().__init__(*args, **kwargs)
         self.texts = {}
         self.raw = {}
+        self.sequences = {}
         self.delays = {}
         self.fail_models = set()
         self.judge_model = None
         self.judge_choice = 0
         self.calls = []
+        self.headers = []
         self.lock = threading.Lock()
 
 
@@ -70,12 +73,20 @@ class StubHandler(BaseHTTPRequestHandler):
         server = self.server
         with server.lock:
             server.calls.append(body)
+            server.headers.append({str(k).lower(): v for k, v in self.headers.items()})
+            queued = None
+            sequence = server.sequences.get(body.get("model"))
+            if sequence:
+                queued = sequence.pop(0) if len(sequence) > 1 else sequence[0]
         model = body.get("model")
         delay = server.delays.get(model, 0)
         if delay:
             time.sleep(delay)
         if model in server.fail_models:
             self._json(500, {"error": f"{model} failed"})
+            return
+        if queued is not None:
+            self._json(200, queued)
             return
         if model in server.raw:
             self._json(200, server.raw[model])
@@ -98,7 +109,7 @@ class StubHandler(BaseHTTPRequestHandler):
             pass
 
 
-class FuseTest(unittest.TestCase):
+class StubCase(unittest.TestCase):
     def start(self, **config):
         server = StubTB(("127.0.0.1", 0), StubHandler)
         for key, value in config.items():
@@ -109,6 +120,8 @@ class FuseTest(unittest.TestCase):
         port = server.server_address[1]
         return Client(base_url=f"http://127.0.0.1:{port}", token="t"), server
 
+
+class FuseTest(StubCase):
     def test_first_returns_the_fastest_success(self):
         tb, _ = self.start(texts={"slow": "from slow", "fast": "from fast"},
                            delays={"slow": 0.25})
@@ -187,6 +200,11 @@ class FuseTest(unittest.TestCase):
             body = next(c for c in server.calls if c.get("model") == model)
             self.assertEqual(body["messages"], MESSAGES)
 
+    def test_downstream_calls_carry_the_depth_header(self):
+        tb, server = self.start(texts={"a": "from a"})
+        fuse(MESSAGES, tb=tb, models=["a"], timeout=2, headers={"x-tingly-mode-depth": "0"})
+        self.assertEqual(server.headers[0].get("x-tingly-mode-depth"), "1")
+
     def test_unknown_strategy_is_rejected(self):
         tb, _ = self.start()
         with self.assertRaises(ValueError):
@@ -225,6 +243,131 @@ class ActionTest(unittest.TestCase):
         body = action.to_chat("fuse")
         self.assertEqual(body["choices"][0]["message"], {"role": "assistant", "content": "done"})
         self.assertEqual(body["choices"][0]["finish_reason"], "stop")
+
+
+class AdvisorTest(StubCase):
+    def calls_to(self, server, model):
+        return [c for c in server.calls if c.get("model") == model]
+
+    def test_before_final_escalates_and_refines_with_the_worker(self):
+        tb, server = self.start(
+            sequences={"worker": [chat_body("worker", "draft answer"),
+                                  chat_body("worker", "final after advice")]},
+            texts={"advisor": json.dumps({"assessment": "situation", "recommendation": "do X"})},
+        )
+        action = advise(MESSAGES, tb=tb, worker="worker", advisor="advisor",
+                        trigger="before_final", timeout=2)
+        self.assertEqual(action.text, "final after advice")
+        self.assertEqual(action.source, "worker")
+        self.assertEqual(len(self.calls_to(server, "advisor")), 1)
+        self.assertEqual(len(self.calls_to(server, "worker")), 2)
+
+    def test_before_final_skips_a_tool_call_action(self):
+        tb, server = self.start(sequences={"worker": [chat_body("worker", tool_calls=[TOOL_CALL_A])]})
+        action = advise(MESSAGES, tb=tb, worker="worker", advisor="advisor",
+                        trigger="before_final", timeout=2)
+        self.assertEqual(action.kind, "tool_calls")
+        self.assertEqual(len(self.calls_to(server, "advisor")), 0)
+        self.assertEqual(len(self.calls_to(server, "worker")), 1)
+
+    def test_on_tools_escalates_before_a_tool_call(self):
+        tb, server = self.start(
+            sequences={"worker": [chat_body("worker", tool_calls=[TOOL_CALL_A]),
+                                  chat_body("worker", tool_calls=[TOOL_CALL_A])]},
+            texts={"advisor": json.dumps({"recommendation": "be careful"})},
+        )
+        action = advise(MESSAGES, tb=tb, worker="worker", advisor="advisor",
+                        trigger="on_tools", timeout=2)
+        self.assertEqual(action.kind, "tool_calls")
+        self.assertEqual(len(self.calls_to(server, "advisor")), 1)
+        self.assertEqual(len(self.calls_to(server, "worker")), 2)
+
+    def test_always_escalates_even_for_a_tool_call(self):
+        tb, server = self.start(
+            sequences={"worker": [chat_body("worker", tool_calls=[TOOL_CALL_A])]},
+            texts={"advisor": json.dumps({"recommendation": "reconsider"})},
+        )
+        advise(MESSAGES, tb=tb, worker="worker", advisor="advisor", trigger="always", timeout=2)
+        self.assertEqual(len(self.calls_to(server, "advisor")), 1)
+
+    def test_max_escalations_zero_never_calls_the_advisor(self):
+        tb, server = self.start(
+            sequences={"worker": [chat_body("worker", "draft")]},
+            texts={"advisor": json.dumps({"recommendation": "x"})},
+        )
+        advise(MESSAGES, tb=tb, worker="worker", advisor="advisor", trigger="always",
+               max_escalations=0, timeout=2)
+        self.assertEqual(len(self.calls_to(server, "advisor")), 0)
+
+    def test_advisor_failure_degrades_to_the_worker_action(self):
+        tb, server = self.start(
+            sequences={"worker": [chat_body("worker", "draft")]},
+            fail_models={"advisor"},
+        )
+        action = advise(MESSAGES, tb=tb, worker="worker", advisor="advisor",
+                        trigger="before_final", timeout=2)
+        self.assertEqual(action.text, "draft")
+        self.assertIn("failed", action.notes or "")
+
+    def test_strict_advisor_failure_raises(self):
+        tb, server = self.start(
+            sequences={"worker": [chat_body("worker", "draft")]},
+            fail_models={"advisor"},
+        )
+        with self.assertRaises(AdvisorError):
+            advise(MESSAGES, tb=tb, worker="worker", advisor="advisor",
+                   trigger="before_final", strict=True, timeout=2)
+
+    def test_direct_returns_the_advisor_recommendation(self):
+        tb, server = self.start(
+            sequences={"worker": [chat_body("worker", "draft")]},
+            texts={"advisor": json.dumps({"assessment": "a", "recommendation": "do X"})},
+        )
+        action = advise(MESSAGES, tb=tb, worker="worker", advisor="advisor",
+                        trigger="before_final", mode="direct", timeout=2)
+        self.assertEqual(action.kind, "final")
+        self.assertEqual(action.source, "advisor")
+        self.assertIn("do X", action.text)
+
+    def test_downstream_calls_carry_the_depth_header(self):
+        tb, server = self.start(sequences={"worker": [chat_body("worker", tool_calls=[TOOL_CALL_A])]})
+        advise(MESSAGES, tb=tb, worker="worker", advisor="advisor",
+               trigger="before_final", timeout=2)
+        self.assertEqual(server.headers[0].get("x-tingly-mode-depth"), "1")
+
+    def test_the_depth_header_is_incremented_from_the_incoming_request(self):
+        tb, server = self.start(sequences={"worker": [chat_body("worker", tool_calls=[TOOL_CALL_A])]})
+        advise(MESSAGES, tb=tb, worker="worker", advisor="advisor", trigger="before_final",
+               timeout=2, headers={"X-Tingly-Mode-Depth": "1"})
+        self.assertEqual(server.headers[0].get("x-tingly-mode-depth"), "2")
+
+
+class ServerHeadersTest(unittest.TestCase):
+    """The `headers` opt-in on Server: declared functions get them; `**kw`
+    functions only get the body."""
+
+    def test_headers_reach_only_a_declaring_function(self):
+        srv = Server()
+        seen = {}
+
+        @srv.openai_chat("declares")
+        def declares(messages, headers=None):
+            seen["headers"] = headers
+            return "ok"
+
+        @srv.openai_chat("body-only")
+        def body_only(messages, **kw):
+            seen["keys"] = set(kw)
+            return "ok"
+
+        base = serve_in_background(srv)
+        self.addCleanup(srv._httpd.shutdown)
+        post_json(f"{base}/v1/chat/completions", {"model": "declares", "messages": []},
+                  headers={"X-Tingly-Mode-Depth": "1"})
+        self.assertEqual(seen["headers"].get("x-tingly-mode-depth"), "1")
+        post_json(f"{base}/v1/chat/completions", {"model": "body-only", "messages": []},
+                  headers={"X-Tingly-Mode-Depth": "1"})
+        self.assertNotIn("headers", seen["keys"])
 
 
 if __name__ == "__main__":

@@ -135,9 +135,15 @@ class Server:
     responses = openai_responses
     message = anthropic_message
 
-    def _call(self, path: str, body: dict) -> Any:
+    def _call(self, path: str, body: dict, headers: Any = None) -> Any:
         """Pick the function for this request's model and call it with the
-        body unpacked."""
+        body unpacked.
+
+        ``headers`` is only handed to a function that declares a ``headers``
+        parameter (opt-in); the body contract is unchanged otherwise. It is a
+        plain dict with lower-cased names, for things like a mode-recursion
+        guard.
+        """
         functions = self._functions[path]
         model = body.get("model", "")
         if model in functions:
@@ -150,7 +156,7 @@ class Server:
         args = tuple(body.get(name, default) for name, default in positional)
         unpacked = {name for name, _ in positional}
         rest = {k: v for k, v in body.items() if k not in unpacked}
-        return _call_with_declared(fn, args, rest)
+        return _call_with_declared(fn, args, rest, headers)
 
     def run(self, host: str = "0.0.0.0", port: int = 8765):
         if not self._functions:
@@ -168,14 +174,23 @@ class Server:
             self._httpd.shutdown()
 
 
-def _call_with_declared(fn: Callable[..., Any], args: tuple, rest: dict) -> Any:
+def _call_with_declared(fn: Callable[..., Any], args: tuple, rest: dict,
+                        headers: Any = None) -> Any:
     """Call `fn(*args, ...)` passing only the keyword arguments it declares,
-    or all of `rest` if it takes `**kw`."""
+    or all of `rest` if it takes `**kw`.
+
+    A function that declares a `headers` parameter additionally receives the
+    request headers as a dict with lower-cased names (opt-in; body-only
+    functions, including `**kw` ones, never see it)."""
     params = inspect.signature(fn).parameters.values()
-    if any(p.kind is p.VAR_KEYWORD for p in params):
-        return fn(*args, **rest)
     accepted = {p.name for p in params if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)}
-    return fn(*args, **{k: v for k, v in rest.items() if k in accepted})
+    if any(p.kind is p.VAR_KEYWORD for p in params):
+        kwargs = dict(rest)
+    else:
+        kwargs = {k: v for k, v in rest.items() if k in accepted}
+    if "headers" in accepted:
+        kwargs["headers"] = {str(k).lower(): v for k, v in (headers or {}).items()}
+    return fn(*args, **kwargs)
 
 
 def _strip_v1(path: str) -> str:
@@ -224,7 +239,7 @@ def _make_request_handler(srv: Server):
 
             wrap, stream = _ENDPOINTS[path]
             try:
-                result = srv._call(path, body)
+                result = srv._call(path, body, self.headers)
                 payload = result if isinstance(result, dict) else wrap(body.get("model", ""), result)
                 # Built in full before the first byte goes out, so a function
                 # error is always a plain 500, never a half-written stream.

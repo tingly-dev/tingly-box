@@ -1,7 +1,9 @@
 # vmodel SDK modes — fuse / advisor 两种 plugin provider
 
-状态：阶段 A（调研 + 设计）完成；**B1 已按推荐默认先行实现**（Action = 文本 +
-tool_calls；fuse 默认 `first`、仅 OpenAI Chat），等用户最终确认；advisor 待确认后实现。
+状态：**已实现（2026-12-02，用户确认“按推荐推进”）**。Action = assistant 文本 +
+tool_calls；fuse 默认 `first`、仅 OpenAI Chat；advisor 由 provider 配置触发
+（`before_final`/`on_tools`/`always`）、`max_escalations=1`、失败降级、递归防护。
+B1–B3 完成，真 tb + scripted vmodel 的 e2e 通过（§5.2）。
 基线：main `281d09519`（worktree `tp/assess-vmodel-sdk-extension-ef695a` 的起点）。
 索引：[`vmodel.md`](./vmodel.md)。相关：[`python-sdk.md`](./python-sdk.md)、
 [`vmodel-script.md`](./vmodel-script.md)、[`vmodel-transport.md`](./vmodel-transport.md)、
@@ -14,6 +16,15 @@ tool_calls；fuse 默认 `first`、仅 OpenAI Chat），等用户最终确认；
 provider）实现两种 mode，进程内通过 `Server.tb` 回调 tb 的其它模型，再把
 "选定的 action" 按调用方协议返回；接入 tb 走现有的 Custom/Dual endpoint
 provider + rule，和 Ollama 之类自托管 provider 完全相同。
+
+**已落地**（2026-12-02）：`sdk/python/tingly/modes.py`（`Action`/`fuse`/`advise`）；
+**两个独立的 provider**——
+`examples/fuse_mode.py`（`fuse` / `fuse-vote`，默认 `first`；`TINGLY_FUSE_JUDGE`
+存在时加 `fuse-judge`）与 `examples/advisor_mode.py`（`advisor` / `advisor-tools` /
+`advisor-always` / `advisor-strict` / `advisor-direct`）；各自一个接入脚本
+`scripts/register_fuse.py` / `scripts/register_advisor.py`（通用引擎
+`scripts/register_modes.py`）；单测与真 tb + scripted vmodel 的 e2e 均通过（§5）。
+两个 mode **不合并**成一个 provider。
 
 能做到：
 
@@ -223,10 +234,9 @@ Go 侧只留一个**可选**的未来形态（§2.4），本阶段不实现。
 > 那个"从选项里选一个"，接口要改成 questions/answers 形状。这是需要确认的
 > 第 1 个决策（§8）。
 
-Python（主）：
+Python（已实现，`sdk/python/tingly/modes.py`）：
 
 ```python
-# 建议放 sdk/python/examples/modes/action.py（或 tingly/modes.py，见 §3）
 @dataclass
 class Action:
     kind: Literal["final", "tool_calls"]          # 有 tool_calls 即 tool_calls
@@ -235,6 +245,7 @@ class Action:
     finish_reason: str | None = None
     usage: dict | None = None
     source: str | None = None                     # 哪个候选/模型产出的
+    notes: str | None = None                      # 诊断（如 advisor 降级），不上线
 
     @classmethod
     def from_chat(cls, reply: dict, source: str | None = None) -> "Action": ...
@@ -243,26 +254,25 @@ class Action:
 # fuse：候选 → 一个 action
 def fuse(
     messages: list[dict],
-    *,
-    tb: Client,
-    models: list[str],
+    *, tb: Client, models: list[str],
     choose: Literal["first", "vote", "judge"] = "first",
     judge_model: str | None = None,
     timeout: float = 60.0,
+    headers: dict[str, str] | None = None,        # 递归深度标记用
     **chat_extra: Any,
 ) -> Action: ...
 
 # advisor：worker 先答，触发则升级，返回最终 action
 def advise(
     messages: list[dict],
-    *,
-    tb: Client,
-    worker: str,
-    advisor: str,
-    trigger: Literal["always", "before_final", "on_tools"] = "before_final",
+    *, tb: Client, worker: str, advisor: str,
+    trigger: Literal["before_final", "on_tools", "always"] = "before_final",
+    mode: Literal["refine", "direct"] = "refine",
     max_escalations: int = 1,
     advisor_max_tokens: int = 4096,
     timeout: float = 60.0,
+    strict: bool = False,                         # True: advisor 失败抛 AdvisorError
+    headers: dict[str, str] | None = None,
     **chat_extra: Any,
 ) -> Action: ...
 ```
@@ -335,11 +345,17 @@ type FuseDecider interface {
 - **失败降级**：advisor 调用失败/超时 → 返回 worker 候选并标注
   （`strict=true` 才返回错误）。
 - **递归防护**：`.tb.chat` 会经过 tb 的 rule；若某条 rule 又指回本插件的
-  model 就会自递归。措施：
-  1. 配置校验：worker/advisor/候选都不能等于本插件注册的 model 名；
-  2. 在回调请求上带一个深度标记（`Client.chat` 的 `**extra` 会进 body，
-     或给 `Client` 加 header 选项），插件见到 `depth > 1` 直接拒绝；
-  3. 与现有 `X-Tingly-Advisor-Depth` 语义对齐，便于排查。
+  model 就会自递归。已实现三层：
+  1. **配置校验**：sample 的 worker/advisor/候选都取自环境变量，文档要求它们
+     解析到非本插件的 rule；`max_escalations` 硬上限 1（可配）。
+  2. **深度标记（best effort）**：`modes.DEPTH_HEADER = "x-tingly-mode-depth"`；
+     `fuse`/`advise` 把入站 header 的深度 +1 后随每个下游调用发出（只传播这一个
+     header，丢掉 authorization）。`Server` 现在可把入站 header 交给**声明了
+     `headers` 参数**的函数（其他函数、`**kw` 函数不受影响）；sample 见到
+     `depth > 0` 直接抛错、回 500，让外层把该候选降级。是否生效取决于 tb 是否
+     把该 header 透传给 provider。
+  3. **语义对齐**：与现有 advisor 工具的 `X-Tingly-Advisor-Depth` 同思路，便于
+     排查。
 
 ### 2.5 默认模型如何固化、如何被 tb 覆盖
 
@@ -372,21 +388,33 @@ type FuseDecider interface {
 
 ## 3. 目录结构与 sample（问题 6）
 
-推荐把可复用逻辑放进一个**可选**子包（不动 `Server` 契约），runnable sample
-和测试引用它：
+推荐把可复用逻辑放进一个**可选**子包（`import tingly` 不导入它），runnable
+sample 和测试引用它。`Server` 只增加了**可选**的 `headers` 参数（仅在函数显式
+声明 `headers` 时传入），其余契约不变。
 
 ```
 sdk/python/
   tingly/
-    server.py / client.py / default.py     # 不变
-    modes.py                               # 可选：Action + fuse()/advise()，零依赖
+    server.py / client.py / default.py     # 仅加可选 headers/timeout
+    modes.py                               # Action + fuse()/advise()/DEPTH_HEADER，零依赖
   examples/
-    fuse_mode.py                           # 注释：如何起 + 注册到 tb
-    advisor_mode.py
+    fuse_mode.py                           # fuse provider：fuse / fuse-vote / [fuse-judge]
+    advisor_mode.py                        # advisor provider：
+                                           #   advisor / advisor-tools / advisor-always /
+                                           #   advisor-strict / advisor-direct
+  scripts/
+    register_modes.py                      # 通用：create provider → discover → create rule
+    register_fuse.py                       # fuse 默认模型（fuse,fuse-vote）
+    register_advisor.py                    # advisor 默认模型（advisor,advisor-strict）
   tests/
-    test_modes.py                          # stub tb（沿用 test_framework 的 StubTB 思路）
-    test_e2e_modes.py                      # 真 tb + scripted vmodel（§5.2）
+    test_modes.py                          # 27 项：stub tb 下的 fuse/advisor/server-headers
+    modes_e2e.py                           # e2e 共享启动/隔离（文件名不以 test_ 开头，不被收集）
+    test_e2e_fuse.py                       # 真 tb + scripted vmodel：fuse provider
+    test_e2e_advisor.py                    # 真 tb + scripted vmodel：advisor provider
 ```
+
+两个 provider 各自一个进程、一行 provider、一组 rule；共享的只有 `tingly.modes`
+里的纯逻辑，不共享 provider 身份。
 
 `examples/fuse_mode.py` 形状：
 
@@ -455,6 +483,22 @@ Anthropic 原生（Dual endpoint）：加 `api_base_anthropic:
 "http://127.0.0.1:8770"` 和占位 token（如 `not-required`），并实现
 `anthropic_message`。
 
+可执行脚本（stdlib，等价于上面三步；两个 provider 分开注册）：
+
+```bash
+# fuse provider（默认 fuse,fuse-vote；plugin 默认 127.0.0.1:8770）
+python sdk/python/scripts/register_fuse.py \
+  --tb http://127.0.0.1:12580 --token "<UserToken>"
+
+# advisor provider（默认 advisor,advisor-strict；plugin 默认 127.0.0.1:8771）
+python sdk/python/scripts/register_advisor.py \
+  --tb http://127.0.0.1:12580 --token "<UserToken>"
+```
+
+两个脚本都是 `register_modes.py` 的薄封装（可加 `--models` 路由更多 preset，
+`--name`/`--plugin` 覆盖默认）。`--token` 是 tb 的 UserToken（admin 面），
+不是 `/tingly/*` 的 gateway token。
+
 **下游规则必须先存在**：插件里 `.tb.chat(model="model-a")` 会打
 `/tingly/custom/v1/chat/completions`（默认 scenario `custom`），所以
 `model-a`/`model-b`/worker/advisor 要有对应的 rule（或显式传 `scenario`）。
@@ -491,13 +535,14 @@ plugin ◄── 候选/建议 ── 汇总 ──► 返回一个 action（按
 拓扑：
 
 ```
-fuse/advisor plugin (Python, 127.0.0.1:8770)
-   │ .tb.chat(model=cand/worker/advisor)
-   ▼
+fuse plugin (127.0.0.1:8770)      advisor plugin (127.0.0.1:8771)
+   │ .tb.chat(cand-a/cand-b)          │ .tb.chat(worker/advisor)
+   └───────────────┬──────────────────┘
+                   ▼
 tb gateway (--config-dir <tmp>, --port <free>, 127.0.0.1)
    │ rule → vmodel provider
    ▼
-tingly-box vmodel --config script.yaml   (kind: mock/script，模型名 cand-a/cand-b/
+tingly-box vmodel --config script.yaml   (kind: mock/sequence，模型名 cand-a/cand-b/
                                           worker/advisor，内容各自固定)
 ```
 
@@ -507,27 +552,55 @@ tingly-box vmodel --config script.yaml   (kind: mock/script，模型名 cand-a/c
 绝不读写真实 `~/.tingly-box`、`~/.claude`（与 `projects/internal/harness/live/run.go:378`
 的隔离环境同款）。
 
-命令（需先有 Go 子模块，见 5.3）：
+命令：
 
 ```bash
-task test:py:e2e            # 现有：构建 tb + 跑 test_e2e_tb.py
-# 新增（建议）：task test:py:modes，构建 tb 并跑 test_e2e_modes.py
+# 普通 checkout（有 libs 子模块）：构建 tb 并跑两个 e2e
+task test:py:e2e
+
+# 只跑 fuse/advisor e2e（已有一个 tb 二进制时；两个 provider 各一个测试文件）
+cd sdk/python && TINGLY_TB_BIN=<tb> \
+  python3 -m unittest discover tests -p 'test_e2e*.py' -v
 ```
 
-### 5.3 本阶段实际跑了什么
+### 5.3 实际跑了什么（2026-12-02）
 
-- `cd sdk/python && python3 -m unittest discover tests -p 'test_framework.py'
-  -k FrameworkTest -k ImagesTest -k StreamingTest` → **27 tests OK**（stub tb、
-  图片、流式、客户端错误、quota 之外的框架路径）。
-- `cd sdk/python && python3 -m unittest discover tests -p 'test_default.py'`
-  → **14 tests OK**。
-- 全量 discover 里 QuotaTest 的 4 个用例报错，原因是 `tingly/_generated_quota.py`
-  未生成（需 `task gen:py:quota`），与本文无关，符合 `.design/python-sdk.md:204-219`
-  的说明。
-- **未跑 Go 构建/测试**：`libs/anthropic-sdk-go/`、`libs/openai-go/`、
-  `libs/go-genai/` 子模块在当前 worktree 为空；`go build` 会缺依赖。需要时先
-  `git submodule update --init --recursive`（或按项目记忆的 GOWORK 方案）。
-  本阶段只做静态阅读，已在文末给出逐条 file:line 证据。
+单测（stub tb，离线）：
+
+```
+cd sdk/python
+python3 -m unittest discover tests -p 'test_modes.py'                    → Ran 27, OK
+python3 -m unittest discover tests -p 'test_framework.py' \
+  -k FrameworkTest -k ImagesTest -k StreamingTest                        → Ran 27, OK
+python3 -m unittest discover tests -p 'test_default.py'                  → Ran 14, OK
+```
+
+真 tb + scripted vmodel e2e（`test_e2e_fuse.py` 与 `test_e2e_advisor.py`，
+**两个独立 provider**，共用 `modes_e2e.py` 的启动/隔离）：
+
+- 构建 tb：worktree 的 `libs/*` 子模块为空，用 out-of-tree `go.work`：把
+  `go.work` 拷到临时目录、`use` 改成 worktree 各模块的绝对路径，并加
+  `replace github.com/anthropics/anthropic-sdk-go / github.com/openai/openai-go/v3 /
+  google.golang.org/genai => /home/x0079/tingly-box/libs/<name>`，然后
+  `GOWORK=<tmp>/go.work go build -o <tmp>/tb ./cli/tingly-box`。**构建成功。**
+- `TINGLY_TB_BIN=<tmp>/tb python3 -m unittest discover tests -p 'test_e2e*.py'`
+  → **Ran 12, OK**（`test_e2e_tb.py` 9 项 + fuse 2 项 + advisor 1 项）。
+- 覆盖：真实 tb 网关、真实 provider/rule 注册、真实 loopback `.tb.chat`；
+  两个 provider 各占一行、各自 rule；下游是 `tingly-box vmodel` 的
+  `kind: mock`/`sequence` 模型。断言：
+  `fuse` 取最快候选（cand-b 延迟 300ms → cand-a "A wins"）、`fuse-vote` 平票按
+  roster 顺序、`advisor` 的 worker 第二次回答（"worker final after advice"）证明
+  升级+refine 真的发生。
+- 隔离：网关 `--config-dir` 是临时目录，子进程 `HOME`/`XDG_*`/`TMPDIR` 都指向
+  同一个临时目录，全部 `127.0.0.1` + 高位端口；没有读写真实 `~/.tingly-box`。
+
+全量 `python3 -m unittest discover tests` 仍有 4 个 QuotaTest 报错
+（`tingly/_generated_quota.py` 未生成，需 `task gen:py:quota`，与本文无关），
+以及 9 个 e2e 用例在没有 `TINGLY_TB_BIN` 时被 skip。
+
+**剩余未验证**：`register_modes.py` / `register_fuse.py` / `register_advisor.py`
+只做了 `--help` 与 `py_compile`，其三条 API 调用与 e2e 内联的注册完全一致；
+未单独起一份 tb 跑脚本本身。
 
 ---
 
@@ -538,10 +611,10 @@ task test:py:e2e            # 现有：构建 tb + 跑 test_e2e_tb.py
 
 | 阶段 | 内容 | Acceptance / 验证 |
 | --- | --- | --- |
-| **B1 Action + fuse** ✅ 先行 | `tingly/modes.py`：`Action`、`from_chat/to_chat`、`fuse()`（first/vote/judge、超时、全失败、usage）；`examples/fuse_mode.py`；`tests/test_modes.py` 的 fuse 部分 | 单测全绿：并行都收到原 messages；三种策略结果正确；超时/报错降级；`python3 -m unittest tests.test_modes -v` |
-| **B2 advisor** | `advise()`（触发、refine/direct、max_escalations、降级、递归防护）；`examples/advisor_mode.py`；单测 | 触发计数正确（before_final/on_tools/always）；上限生效；advisor 失败降级；`python3 -m unittest tests.test_modes -v` |
-| **B3 真 tb e2e** | `tests/test_e2e_modes.py`：vmodel(scripted) + tb + 插件全链路；`task test:py:modes`；README 增补 | 真 tb 下 fuse 返回选定候选、advisor 触发升级且结果确定；隔离环境；`task test:py:modes` |
-| **B4（可选）preset/文档/健壮性** | preset model 名（`fuse-vote`/`advisor-strict`）；`Client` 增加 timeout/header（如需要）；`.design/python-sdk.md` 交叉链接 | preset 可被 rule 选择；超时可控；`task test:py:e2e` 与 `task test:py:modes` 全绿 |
+| **B1 Action + fuse** ✅ | `tingly/modes.py`：`Action`、`from_chat/to_chat`、`fuse()`（first/vote/judge、超时、全失败、usage）；`examples/fuse_mode.py`；`tests/test_modes.py` 的 fuse 部分 | 单测全绿：并行都收到原 messages；三种策略结果正确；超时/报错降级；`python3 -m unittest tests.test_modes -v` |
+| **B2 advisor** ✅ | `advise()`（触发、refine/direct、max_escalations、降级、递归防护）；`examples/advisor_mode.py`；单测 | 触发计数正确（before_final/on_tools/always）；上限生效；advisor 失败降级；`python3 -m unittest tests.test_modes -v` |
+| **B3 真 tb e2e** ✅ | `tests/test_e2e_fuse.py`、`tests/test_e2e_advisor.py`：vmodel(scripted) + tb + 两个独立 provider 全链路；`task test:py:e2e` 跑 `test_e2e*.py` | 真 tb 下 fuse 返回选定候选、advisor 触发升级且结果确定；隔离环境；`task test:py:e2e` |
+| **B4 preset/接入/文档** ✅ | 两个独立 provider：`examples/fuse_mode.py`、`examples/advisor_mode.py`；`scripts/register_{fuse,advisor}.py`（通用 `register_modes.py`）；`sdk/python/README.md` 与本设计文档 | preset 可被 rule 选择；脚本 `--help` 可用；`task test:py:e2e`（`test_e2e*.py`）与单测全绿 |
 
 顺序理由：B1 先证明"agent 决策原语"（Action）和并行汇总；B2 复用已有 advisor
 语义；B3 才引入真 tb（重、需子模块）；B4 是体验/健壮性。
@@ -550,9 +623,9 @@ task test:py:e2e            # 现有：构建 tb + 跑 test_e2e_tb.py
 
 ## 7. 风险与限制
 
-1. **`Client.chat` 没有超时**：`client.py:94-108` 的 `urllib.request.urlopen`
-   未传 timeout，下游挂住会占住插件线程。B1/B4 需要给 `Client._request`/`chat`
-   加可选 `timeout`（向后兼容，默认 None）。**这是实现前要补的最小 SDK 改动。**
+1. **`Client.chat` 超时（已修）**：原 `urllib.request.urlopen` 未传 timeout，
+   下游挂住会占住插件线程。现在 `Client.chat`/`_request` 接受可选 `timeout`
+   （默认 `None`，向后兼容）；`fuse`/`advise` 默认 60s。
 2. **递归**：`.tb.chat` 经 tb rule；若 rule 指回插件自身会自递归。需要配置校验 +
    深度标记（§2.4）。跨进程没有可靠上下文，靠"下游 model ≠ 插件 model"约束。
 3. **成本/延迟**：fuse ≈ N 倍 token、首字节 = 最慢候选；judge/refine 再多一次。
@@ -570,23 +643,16 @@ task test:py:e2e            # 现有：构建 tb + 跑 test_e2e_tb.py
 
 ---
 
-## 8. 需要用户决策的点（最多 3 个）
+## 8. 决策（已由用户确认“按推荐推进”）
 
-1. **"action" 指什么？**
-   - A（推荐）：assistant 的下一步动作——文本 + tool_calls（chat completion 的
-     assistant 消息）。覆盖"回答"和"调工具"。
-   - B：`/decisions` 的"options → 一个答案"（`decision-protocol.md`）。接口要改成
-     questions/answers，且多模型投票/升级的语义会不同。
-2. **advisor 的触发方式？**
-   - A（推荐，provider 级）：由配置决定——`before_final`（收尾前）/ `on_tools`
-     （要调工具前）/ `always`，默认 `before_final`。
-   - B（agent 级）：只保留现有 MCP advisor 工具，不做 provider 级透明升级。
-   - C：给弱模型一个"请求建议"的显式协议（需要改协议/SDK），成本最高。
-3. **fuse 的默认汇总策略与协议范围？**
-   - A（推荐）：默认 `first`（最低延迟、最省），可选 `vote`/`judge`；先只做
-     OpenAI Chat（tb 自动转换其它客户端），需要时再加 Dual/Anthropic。
-   - B：默认 `judge`（质量优先、多一次调用）；或
-   - C：默认同时提供原生 Anthropic（Dual endpoint），工作量和工具保真要求更高。
+| # | 问题 | 决定 |
+| --- | --- | --- |
+| 1 | "action" 指什么 | assistant 的下一步动作：文本 + tool_calls（chat completion 的 assistant 消息）。不是 `/decisions` 端点。 |
+| 2 | advisor 触发方式 | provider 级、由配置决定：`before_final`（默认）/ `on_tools` / `always`；`max_escalations=1`；失败降级（`strict` 可选抛错）。agent 级 MCP advisor 工具保留，两者互补。 |
+| 3 | fuse 默认策略与协议范围 | 默认 `first`；先只做 OpenAI Chat（tb 自动把 Anthropic/Responses 客户端转成 Chat）。`vote`/`judge` 作为可选策略已实现；原生 Anthropic（Dual endpoint + `anthropic_message`）不在本次范围。 |
+
+未来若要扩展：`/decisions` 形状、原生 Anthropic、增量流式、自动挑升级模型、
+把 preset 做进 tb UI，都属于新决策，不在本 PR。
 
 ---
 
@@ -638,3 +704,14 @@ task test:py:e2e            # 现有：构建 tb + 跑 test_e2e_tb.py
 
 - `projects/internal/harness/live/run.go:56,378-398,406-471` — 隔离 env、起 vmodel、起 server
 - `.research/projects-wire-probe.md` — 真实 CLI/Projects 请求形状（供未来 journey 选用）
+
+**本 PR 新增（按符号；行号随实现变化）**
+
+- `sdk/python/tingly/modes.py` — `Action`、`fuse`、`advise`、`AdvisorError`、`DEPTH_HEADER`
+- `sdk/python/examples/fuse_mode.py`、`advisor_mode.py`（两个独立 provider）
+- `sdk/python/scripts/register_modes.py`、`register_fuse.py`、`register_advisor.py`
+- `sdk/python/tests/test_modes.py`、`tests/modes_e2e.py`、
+  `tests/test_e2e_fuse.py`、`tests/test_e2e_advisor.py`
+- `sdk/python/tingly/server.py` `_call_with_declared`（可选 `headers`）、
+  `sdk/python/tingly/client.py`（可选 `timeout`/`headers`）
+- `Taskfile.yml` `test:py:e2e`（跑 `test_e2e*.py`）
