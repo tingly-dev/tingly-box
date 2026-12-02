@@ -15,4 +15,15 @@ describe('WebFetch safety check setting', () => {
         fireEvent.click(toggle);
         expect(setSkip).toHaveBeenCalledWith(true);
     });
+
+    it('shows both compaction settings without opening Advanced', () => {
+        render(<ClaudeCodeQuickConfig prefs={{}} setPrefs={vi.fn()} defaultMode="auto" setDefaultMode={vi.fn()}
+            showThinkingSummaries={true} setShowThinkingSummaries={vi.fn()} coAuthoredBy={false} setCoAuthoredBy={vi.fn()}
+            skipWebFetchPreflight={false} setSkipWebFetchPreflight={vi.fn()} />);
+        expect(screen.getByText('Auto-compact window')).toBeVisible();
+        expect(screen.getByText('Auto-compact threshold')).toBeVisible();
+        fireEvent.click(screen.getByText('Advanced'));
+        expect(screen.getAllByText('Auto-compact window')).toHaveLength(1);
+        expect(screen.getAllByText('Auto-compact threshold')).toHaveLength(1);
+    });
 });
