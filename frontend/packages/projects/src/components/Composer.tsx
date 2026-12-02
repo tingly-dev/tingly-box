@@ -400,8 +400,12 @@ export function Composer({
                 </span>
             </ControlTooltip>
             <Menu anchorEl={modeMenu} open={!!modeMenu} onClose={() => setModeMenu(null)} anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
-                <MenuItem disabled={!insertable} onClick={() => { setModeMenu(null); void submit('insert'); }}>
-                    <ListItemText primary={t('composer.sendInsert')} secondary={t(insertable ? 'composer.sendInsertHint' : 'composer.sendInsertUnavailable')} slotProps={{ primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { fontSize: fontSizes.sm } } }} />
+                {/* Both modes stay usable while a turn runs. When the running
+                    turn cannot take a message, Insert still sends it and the
+                    server holds it for the next turn; the hint says so rather
+                    than the frontend locking the choice. */}
+                <MenuItem onClick={() => { setModeMenu(null); void submit('insert'); }}>
+                    <ListItemText primary={t('composer.sendInsert')} secondary={t(insertable ? 'composer.sendInsertHint' : 'composer.sendInsertWillQueue')} slotProps={{ primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { fontSize: fontSizes.sm } } }} />
                 </MenuItem>
                 <MenuItem onClick={() => { setModeMenu(null); void submit('next_turn'); }}>
                     <ListItemText primary={t('composer.sendNextTurnLabel')} secondary={t('composer.sendNextTurnHint')} slotProps={{ primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { fontSize: fontSizes.sm } } }} />

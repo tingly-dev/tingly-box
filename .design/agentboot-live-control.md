@@ -134,9 +134,11 @@ sender inserts by default, not only the web composer.
 - **Fallback is honest.** An insert that cannot join (agent without the
   capability, turn still waiting for a project slot, one-shot turn, failed
   write) is held like next_turn. When the turn runs but the agent reads
-  input only between turns, a transcript note says so. The composer reads
-  `insertable === false`: Enter then sends `next_turn`, the menu shows
-  Insert disabled with the reason.
+  input only between turns, a transcript note says so. `insertable === false`
+  only picks Enter's default (`next_turn`): the menu still offers **Insert**,
+  and choosing it sends `insert`, which the server holds for the next turn —
+  the frontend never disables the choice itself (revised 2026-12-02: the
+  previous design greyed Insert out, which read as "cannot insert at all").
 - A held message is a `queued` thread event (`held`, then `sent` or
   `removed`); it becomes a `user` event only when its turn starts. Chips left
   over from a previous run are marked removed at startup (`Recover`).
@@ -160,12 +162,18 @@ sender inserts by default, not only the web composer.
     that turn ends, when the insert fails, and when our next turn starts (a
     coordinator has no background tools, so it starts no other turn).
   - The page knows whether an insert would land: `coordinator_insertable` in
-    the project detail and `insertable` in the `coordinator` event, published
-    when a turn reaches the engine and when it ends.
+    the project detail and `insertable` in the `coordinator` event. It is
+    republished when the turn starts, when the engine's resident process is
+    actually registered (`Engine.Config.OnLive`, the moment `Inject` can
+    land), and when the turn ends. Without the `OnLive` republish the event
+    carried a stale `insertable=false` for a fresh process's whole first
+    turn, so "Insert" looked impossible until a page reload re-read the
+    live value; worker threads republish the same way.
   - Decision answers (`Choose`) still go through the input queue.
 - Composer: Enter = insert (button tooltip says so while a turn runs); a
-  menu on the send button and Alt+Enter give "send after this turn"; `mode`
-  is only passed when chosen (or forced by `insertable=false`).
+  menu on the send button and Alt+Enter give "send after this turn"; with no
+  choice `mode` is left off (insert), except that `insertable=false` makes
+  Enter send `next_turn` directly. The menu itself always offers both modes.
 
 ## Not done
 
