@@ -130,10 +130,8 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
         return () => { live = false; };
     }, [open, hasWebTool, scenario]);
 
-    // What a rule without its own web_tool gets: the agent toggle, else global.
-    const inherited: Inherited = parseWebTool(agentWebTool).length > 0
-        ? { tools: parseWebTool(agentWebTool), source: 'agent' }
-        : { tools: (webSetup?.tools ?? []).filter((tool) => tool.global_enabled).map((tool) => tool.name), source: 'global' };
+    // What a rule without its own web_tool gets: its agent's Web Tool toggle.
+    const inherited: Inherited = { tools: parseWebTool(agentWebTool) };
 
     const webRequest = webSetup ? draftRequest(webSetup, webDraft) : null;
     const handleSave = async () => {

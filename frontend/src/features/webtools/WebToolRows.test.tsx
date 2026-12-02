@@ -14,15 +14,15 @@ vi.mock('@/services/api', () => ({ api: { testWebTool: (...args: unknown[]) => t
 
 const setup: WebToolSetup = {
     tools: [
-        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper'], state: 'ready', global_enabled: false },
-        { name: 'mcp_web_fetch', backend: 'deepseek', backends: ['deepseek', 'jina'], state: 'ready', global_enabled: false },
+        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper'], state: 'ready' },
+        { name: 'mcp_web_fetch', backend: 'deepseek', backends: ['deepseek', 'jina'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: true, hint: 'sk-…3f9a' }, SERPER_API_KEY: { set: false } },
 };
 
 let lastDraft: WebToolDraft = emptyDraft();
 let lastValue = '';
-const noInherit: Inherited = { tools: [], source: 'global' };
+const noInherit: Inherited = { tools: [] };
 function Harness({ value = '', inherited = noInherit }: { value?: string; inherited?: Inherited }) {
     const [draft, setDraft] = useState<WebToolDraft>(emptyDraft);
     const [v, setV] = useState(value);
@@ -86,28 +86,29 @@ describe('WebToolRows', () => {
         expect(await screen.findByText(/webToolRows.testOk/)).toBeInTheDocument();
     });
 
-    it('follows global when the rule has no selection, and the first change makes it the rule\'s own', () => {
-        render(<Harness inherited={{ tools: ['mcp_web_search', 'mcp_web_fetch'], source: 'global' }} />);
+    it('follows the agent when the rule has no selection, and the first change makes it the rule\'s own', () => {
+        render(<Harness inherited={{ tools: ['mcp_web_search', 'mcp_web_fetch'] }} />);
         expect(screen.getByRole('checkbox', { name: 'Web Search' })).toBeChecked();
         expect(screen.getByRole('checkbox', { name: 'Web Fetch' })).toBeChecked();
         expect(state('mcp_web_fetch')).toBe('webToolRows.state.ready');
-        expect(screen.getByTestId('webtool-scope')).toHaveTextContent('webToolRows.followGlobal');
+        expect(screen.getByTestId('webtool-scope')).toHaveTextContent('webToolRows.followAgent');
         fireEvent.click(screen.getByRole('checkbox', { name: 'Web Fetch' }));
         expect(lastValue).toBe('mcp_web_search');
         expect(screen.getByTestId('webtool-scope')).toHaveTextContent('webToolRows.ruleOnly');
-        // Unticking the last one stores "none": empty would follow global again.
+        // Unticking the last one stores "none": empty would follow the agent again.
         fireEvent.click(screen.getByRole('checkbox', { name: 'Web Search' }));
         expect(lastValue).toBe('none');
         expect(screen.getByRole('checkbox', { name: 'Web Search' })).not.toBeChecked();
         expect(screen.getByTestId('webtool-scope')).toHaveTextContent('webToolRows.ruleNone');
-        fireEvent.click(screen.getByRole('button', { name: 'webToolRows.followGlobalAgain' }));
+        fireEvent.click(screen.getByRole('button', { name: 'webToolRows.followAgentAgain' }));
         expect(lastValue).toBe('');
         expect(screen.getByRole('checkbox', { name: 'Web Search' })).toBeChecked();
     });
 
-    it('names the agent when the rule follows its toggle', () => {
-        render(<Harness inherited={{ tools: ['mcp_web_search', 'mcp_web_fetch'], source: 'agent' }} />);
-        expect(screen.getByTestId('webtool-scope')).toHaveTextContent('webToolRows.followAgent');
+    it('shows no scope line when the agent toggle is off', () => {
+        render(<Harness />);
+        expect(screen.queryByTestId('webtool-scope')).toBeNull();
+        expect(screen.getByRole('checkbox', { name: 'Web Search' })).not.toBeChecked();
     });
 
     it('toggles the rule selection from the checkbox column', () => {

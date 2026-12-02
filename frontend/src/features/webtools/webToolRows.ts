@@ -54,10 +54,9 @@ export const rowState = (setup: WebToolSetup, draft: WebToolDraft, tool: string)
 /** The rule's web_tool value meaning "no web tool for this rule" (typ.WebToolNone). */
 export const WEB_TOOL_NONE = 'none';
 
-/** What a rule with no web_tool of its own gets: the agent toggle, else global. */
+/** What a rule with no web_tool of its own gets: its agent's Web Tool toggle. */
 export interface Inherited {
     tools: string[];
-    source: 'agent' | 'global';
 }
 
 export const parseWebTool = (raw: string | undefined) =>

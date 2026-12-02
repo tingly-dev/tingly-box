@@ -11,8 +11,10 @@ vi.mock('../services/api', () => ({
     api: { getScenarioStringFlag, setScenarioStringFlag, getScenarioConfig, getProviders },
 }));
 
-// The Web Tool row's jump (PluginLabelLink) uses the router; rows render without a Router here.
+// Rows render without a Router here.
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+// The Web Tool row sets its source and token in place through the shared form.
+vi.mock('@/features/webtools/WebToolSettingsForm', () => ({ default: () => <div>web-tool-settings-form</div> }));
 
 // Minimal English string map. The Web Tool keys carry this same English copy in
 // every locale (see localeParity.test.ts), so these are what render in zh/ru too.
@@ -60,6 +62,14 @@ describe('Web Tool quick toggle', () => {
 
         await waitFor(() =>
             expect(setScenarioStringFlag).toHaveBeenCalledWith('claude_code', 'web_tool', 'mcp_web_search,mcp_web_fetch'));
+    });
+
+    it('sets the Web Tool source and token in place', async () => {
+        prime({ webTool: '' });
+        render(<PluginFeatures scenario="claude_code" />);
+        fireEvent.click(await screen.findByText('Web Tool: Off'));
+        fireEvent.click(await screen.findByRole('button', { name: 'webToolRows.setUp' }));
+        expect(await screen.findByText('web-tool-settings-form')).toBeInTheDocument();
     });
 
     it('reflects an already-on scenario toggle', async () => {

@@ -61,28 +61,6 @@ describe('configuration workspace', () => {
         expect(screen.queryByRole('button', { name: 'Remove connection' })).toBeNull();
         expect(screen.queryAllByRole('switch')).toHaveLength(0);
     });
-    it('offers web service settings instead of a transport editor', () => {
-        const webtools = { ...source, id: 'server-webtools', transport: 'stdio' as const, env: {} };
-        open(webtools, {
-            ...route,
-            id: webtools.id,
-            tools: [
-                {
-                    ...route.tools[0],
-                    source_id: webtools.id,
-                    name: 'mcp_web_fetch',
-                    usage: { client: false, gateway: true },
-                },
-            ],
-        });
-        // Web tools settings render here (not a transport editor); DeepSeek is
-        // the default, so the source selects are shown rather than a Serper key.
-        expect(screen.getByLabelText('Search source')).toBeInTheDocument();
-        expect(screen.getByLabelText('Fetch source')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Connection settings' })).toBeNull();
-        expect(screen.queryByRole('button', { name: 'Remove connection' })).toBeNull();
-        expect(screen.queryAllByRole('switch')).toHaveLength(0);
-    });
     it('offers a retry when the connection is not established', () => {
         open(source, { ...route, state: 'error' });
         expect(screen.getByText(/Connection failed/i)).toBeInTheDocument();

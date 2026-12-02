@@ -3,8 +3,8 @@ import { draftRequest, effectiveTools, emptyDraft, keyInvalid, rowState, toggleR
 
 const setup = (over: Partial<WebToolSetup> = {}): WebToolSetup => ({
     tools: [
-        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper'], state: 'needs_key', global_enabled: false },
-        { name: 'mcp_web_fetch', backend: 'jina', backends: ['deepseek', 'jina'], state: 'ready', global_enabled: true },
+        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper'], state: 'needs_key' },
+        { name: 'mcp_web_fetch', backend: 'jina', backends: ['deepseek', 'jina'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: false }, SERPER_API_KEY: { set: false } },
     ...over,
@@ -45,23 +45,23 @@ describe('draftRequest', () => {
 });
 
 describe('rule selection', () => {
-    const global: Inherited = { tools: ['mcp_web_search', 'mcp_web_fetch'], source: 'global' };
-    const off: Inherited = { tools: [], source: 'global' };
+    const agent: Inherited = { tools: ['mcp_web_search', 'mcp_web_fetch'] };
+    const off: Inherited = { tools: [] };
 
     it('shows the inherited set until the rule has its own', () => {
-        expect(effectiveTools('', global)).toEqual(global.tools);
-        expect(effectiveTools('mcp_web_fetch', global)).toEqual(['mcp_web_fetch']);
-        expect(effectiveTools('none', global)).toEqual([]);
+        expect(effectiveTools('', agent)).toEqual(agent.tools);
+        expect(effectiveTools('mcp_web_fetch', agent)).toEqual(['mcp_web_fetch']);
+        expect(effectiveTools('none', agent)).toEqual([]);
     });
 
     it('copies the inherited set on the first change', () => {
-        expect(toggleRuleTool('', global, 'mcp_web_fetch')).toBe('mcp_web_search');
+        expect(toggleRuleTool('', agent, 'mcp_web_fetch')).toBe('mcp_web_search');
         expect(toggleRuleTool('', off, 'mcp_web_fetch')).toBe('mcp_web_fetch');
-        expect(toggleRuleTool('none', global, 'mcp_web_fetch')).toBe('mcp_web_fetch');
+        expect(toggleRuleTool('none', agent, 'mcp_web_fetch')).toBe('mcp_web_fetch');
     });
 
     it('stores none only when empty would turn the inherited tools back on', () => {
-        expect(toggleRuleTool('mcp_web_search', global, 'mcp_web_search')).toBe('none');
+        expect(toggleRuleTool('mcp_web_search', agent, 'mcp_web_search')).toBe('none');
         expect(toggleRuleTool('mcp_web_search', off, 'mcp_web_search')).toBe('');
     });
 });

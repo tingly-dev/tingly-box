@@ -6,7 +6,7 @@ import { PageLayout } from '@tingly/ui/components/PageLayout';
 import MCPSourceDrawer from './MCPSourceDrawer';
 import MCPToolsPanel from './MCPToolsPanel';
 import MCPWorkspaceAlerts from './MCPWorkspaceAlerts';
-import { isServerToolSource } from './toolPresentation';
+import { isServerToolSource, isServerWebtoolsSource } from './toolPresentation';
 import { useMCPWorkspace } from './useMCPWorkspace';
 
 // Tools Tingly Box runs itself: configure, then enable, without an MCP profile.
@@ -16,7 +16,8 @@ export default function MCPServerToolsPage() {
     const [search, setSearch] = useSearchParams();
     const ws = useMCPWorkspace();
     const { config, routing, loading, checking, busy } = ws;
-    const sources = (config.sources || []).filter(isServerToolSource);
+    // Web Tool is set per rule (and per agent) through the web_tool flag, not here.
+    const sources = (config.sources || []).filter((source) => isServerToolSource(source) && !isServerWebtoolsSource(source));
     const selectedId = search.get('source');
     const closeSheet = () => {
         const next = new URLSearchParams(search);

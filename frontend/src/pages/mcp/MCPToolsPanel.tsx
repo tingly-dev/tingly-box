@@ -21,7 +21,6 @@ import {
     connectionSummary,
     isBuiltinSource,
     isServerToolSource,
-    isServerWebtoolsSource,
     isToolRestricted,
     profilesExposingSource,
     toolPolicyPatch,
@@ -170,10 +169,9 @@ export default function MCPToolsPanel({
                 const tools = route?.tools || [];
                 const advisor = source.transport === 'advisor' || !!source.advisor;
                 const serverTool = isServerToolSource(source);
-                const webtools = isServerWebtoolsSource(source);
                 const summary = connectionSummary(source, tools);
                 const failed = route?.state === 'error' || route?.state === 'unconfigured';
-                const builtin = isBuiltinSource(source) && !webtools && !advisor;
+                const builtin = isBuiltinSource(source) && !advisor;
                 const exposed = serverTool ? [] : profilesExposingSource(profileRoutes, source.id || '');
                 // Neutral unless the connection needs the user (amber) or failed (red).
                 const status: { text: string; tone: 'neutral' | 'warning' | 'error' } =
@@ -233,11 +231,6 @@ export default function MCPToolsPanel({
                                 {route.error}
                             </Typography>
                         )}
-                        {webtools && (
-                            <Typography variant="caption" color="text.secondary">
-                                {workspace('webtoolsContext', 'Choose Search and Fetch sources and enter the DeepSeek token or Serper key independently in Web tool settings. MCP has separate settings.')}
-                            </Typography>
-                        )}
                         {advisor && (
                             <Typography variant="caption" color="text.secondary">
                                 {workspace(
@@ -260,14 +253,6 @@ export default function MCPToolsPanel({
                                 ? workspace('enabledZoneServer', 'Enabled · Global')
                                 : workspace('enabledZoneConnected', 'Enabled — global (applies before any MCP profile)')}
                         </Typography>
-                        {serverTool && webtools && (
-                            <Typography variant="caption" color="text.secondary">
-                                {workspace(
-                                    'webToolOnDemand',
-                                    "Agents can also use Web Tool on demand; an agent's or rule's own selection overrides this."
-                                )}
-                            </Typography>
-                        )}
                         {!serverTool && (
                             <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                 <FormControlLabel
@@ -350,13 +335,11 @@ export default function MCPToolsPanel({
                                 sx={failed ? undefined : { color: 'text.secondary', borderColor: 'divider' }}
                                 onClick={() => onConfigureSource(source.id!)}
                             >
-                                {webtools
-                                    ? workspace('webtoolsSettings', 'Web tool settings')
-                                    : failed
-                                      ? workspace('fixConnection', 'Fix connection')
-                                      : advisor
-                                        ? workspace('configureAdvisor', 'Configure Advisor model')
-                                        : workspace('connectionSettingsShort', 'Settings')}
+                                {failed
+                                    ? workspace('fixConnection', 'Fix connection')
+                                    : advisor
+                                      ? workspace('configureAdvisor', 'Configure Advisor model')
+                                      : workspace('connectionSettingsShort', 'Settings')}
                             </Button>
                         }
                         on={eligible.filter((tool) => tool.enabled).length}

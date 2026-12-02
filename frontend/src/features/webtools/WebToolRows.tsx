@@ -40,9 +40,10 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
     const { t } = useTranslation();
     const [testing, setTesting] = useState('');
     const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-    // A rule with no web_tool of its own follows the agent / global setting:
+    // A rule with no web_tool of its own follows its agent's Web Tool toggle:
     // its ticks are shown grey and the first change makes the selection its own.
-    const following = !!rule && rule.value.trim() === '';
+    const following = !!rule && rule.value.trim() === '' && rule.inherited.tools.length > 0;
+    const own = !!rule && rule.value.trim() !== '';
     const selected = rule ? effectiveTools(rule.value, rule.inherited) : undefined;
     const columns = `${selected ? '28px ' : ''}84px 128px minmax(180px, 1fr) 116px 44px`;
 
@@ -175,14 +176,14 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
                     {result.ok ? '✓ ' : '✗ '}{result.text}
                 </Typography>
             )}
-            {rule && (
+            {(following || (own && rule!.inherited.tools.length > 0)) && (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }} data-testid="webtool-scope">
                     {following
-                        ? (rule.inherited.source === 'agent' ? t('webToolRows.followAgent') : t('webToolRows.followGlobal'))
-                        : rule.value.trim() === WEB_TOOL_NONE ? t('webToolRows.ruleNone') : t('webToolRows.ruleOnly')}
-                    {!following && (
-                        <Button size="small" sx={{ ml: 1, py: 0, minWidth: 0 }} disabled={disabled} onClick={() => rule.onChange('')}>
-                            {rule.inherited.source === 'agent' ? t('webToolRows.followAgentAgain') : t('webToolRows.followGlobalAgain')}
+                        ? t('webToolRows.followAgent')
+                        : rule!.value.trim() === WEB_TOOL_NONE ? t('webToolRows.ruleNone') : t('webToolRows.ruleOnly')}
+                    {own && (
+                        <Button size="small" sx={{ ml: 1, py: 0, minWidth: 0 }} disabled={disabled} onClick={() => rule!.onChange('')}>
+                            {t('webToolRows.followAgentAgain')}
                         </Button>
                     )}
                 </Typography>
