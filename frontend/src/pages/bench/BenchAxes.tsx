@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ExpandMore, HelpOutline } from '@/components/icons';
-import { Box, Button, ListItemText, Menu, MenuItem, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Menu, Stack, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { MenuChoiceItem } from '@tingly/ui';
 import type { Provider } from '@/types/provider';
 import type { ProbeProtocol } from '@/types/probe';
 import type { FlagSpec, RuleFlags } from '@/components/RoutingGraphTypes';
@@ -88,13 +89,11 @@ const ContentMenu: React.FC<{
         onSelect(id);
     };
     const item = (id: string, primary: string, secondary: string) => (
-        <MenuItem key={id} selected={id === contentId} onClick={() => pick(id)} sx={{ maxWidth: 380, whiteSpace: 'normal' }}>
-            <ListItemText
-                primary={primary}
-                secondary={secondary}
-                slotProps={{ primary: { sx: { fontSize: fontSizes.md, fontWeight: 600 } }, secondary: { sx: { fontSize: fontSizes.micro } } }}
-            />
-        </MenuItem>
+        <MenuChoiceItem key={id} selected={id === contentId} onClick={() => pick(id)} sx={{ maxWidth: 380 }}
+            label={primary}
+            description={secondary}
+            labelSx={{ fontSize: fontSizes.md, fontWeight: 600, whiteSpace: 'normal' }}
+            descriptionSx={{ fontSize: fontSizes.micro, whiteSpace: 'normal' }} />
     );
     return (
         <>

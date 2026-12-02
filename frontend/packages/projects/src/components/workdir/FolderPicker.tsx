@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Box, ButtonBase, Divider, InputBase, Menu, MenuItem, Typography } from '@mui/material';
+import { Box, ButtonBase, Divider, InputBase, Menu, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { MenuChoiceItem } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { folderName } from '../../utils/format';
 import { composerPickerLabelSx, composerPickerSx } from '../composerPicker';
@@ -60,12 +61,11 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled }
                 slotProps={{ paper: { sx: { minWidth: 300, maxWidth: 440 } } }}
             >
                 {folders.map((path) => (
-                    <MenuItem key={path} selected={path === value} onClick={() => pick(path)}>
-                        <Box sx={{ minWidth: 0 }}>
-                            <Typography variant="body2" noWrap sx={{ color: 'text.primary' }}>{folderName(path)}</Typography>
-                            <Typography noWrap sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, color: 'text.secondary' }}>{path}</Typography>
-                        </Box>
-                    </MenuItem>
+                    <MenuChoiceItem key={path} selected={path === value} onClick={() => pick(path)}
+                        label={folderName(path)}
+                        description={path}
+                        labelSx={{ fontSize: fontSizes.md }}
+                        descriptionSx={{ fontFamily: fontMono, fontSize: fontSizes.micro }} />
                 ))}
                 {folders.length > 0 && <Divider />}
                 {/* Any folder by path: Enter uses it. */}
@@ -83,10 +83,10 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled }
                     />
                 </Box>
                 {onAddFolder && (
-                    <MenuItem onClick={() => { close(); onAddFolder(); }}>
-                        <Add fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} />
-                        <Typography variant="body2" sx={{ color: 'text.primary' }}>{t('workdir.add')}</Typography>
-                    </MenuItem>
+                    <MenuChoiceItem onClick={() => { close(); onAddFolder(); }}
+                        icon={<Add fontSize="small" />}
+                        label={t('workdir.add')}
+                        labelSx={{ fontSize: fontSizes.md }} />
                 )}
             </Menu>
         </>
