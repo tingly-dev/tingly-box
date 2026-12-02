@@ -41,7 +41,9 @@ This is a `ux-principles.md` **§4** (orthogonal axes must be split) and **§3**
 ## 2. The enablement model (the thing the UI must show)
 
 There are two orthogonal scopes for **connected MCP**, and one for **Server
-Tools**. The composition is an AND-gate; a profile never widens.
+Tools**. The composition is an AND-gate; a profile never widens. The `mcp`
+experimental flag's **Global vs Claude Code** scope is detailed in §10 (model A,
+proposed).
 
 ```
 Connected MCP — tool effective in an MCP profile and for a Claude Code profile:
@@ -313,4 +315,93 @@ Deferred (both were optional in §6/§4):
 - Stage 3 `?source=<id>` highlight on the MCP profile page — the exposure link
   opens the profile page without a highlight.
 - Stage 4 "Effective tools: N" readout on the Claude Code profile row.
+
+## 10. Enablement scope: Global vs Claude Code (model A — proposed, not implemented)
+
+> Status: proposal, 2026-12-02. **No backend semantics change** (the `mcp` flag
+> stays an OR) and **not implemented** — the scope controls below are the next
+> step, pending approval. This section is the agreed target for naming and
+> layout.
+
+### The scope is one field, not a verb
+
+"Enabled" is the same word at every scope; the scope is a **label**, not a
+different name. Retire the per-scope verbs (`Connection on`, `MCP execution`,
+`Profile on`, `global gate`).
+
+| Today | Converged |
+| --- | --- |
+| `Connection on` / `MCP execution` / `Profile on` / `Enabled — global` | **Enabled** + scope label |
+| "global (applies before any MCP profile)" | scope: **Global** |
+| — (the `claude_code` flag is not shown) | scope: **Claude Code** |
+| the profile switch | scope: **MCP profile: `<name>`** |
+
+The field stays `enabled` (source / `tool_policies`) and the `mcp` flag; no new
+field, no alias.
+
+### What the scopes mean (reads the existing flags; OR, unchanged)
+
+Backend today: `MCPEnabled = _global.mcp OR claude_code.mcp`
+(`protocol_handler.go:190-196`, `local/transport.go:39-45`). It is an OR:
+
+- **Global on** ⇒ every scenario; the Claude Code flag is redundant.
+- **Global off, Claude Code on** ⇒ Claude Code only.
+- **Claude Code cannot turn OFF what Global turned on.** This is Model A's known
+  limitation, kept deliberately so there is no backend change. Server Tools are
+  not gated by this flag at all (`serverToolsEnabled = mcpEnabled() OR
+  HasBuiltinServerTools()`; `protocol_handler.go:158-160`) — their switch is
+  **Global only**.
+
+### Effective state and greying
+
+The card's Enabled zone keeps one primary `Enabled` switch (the Global flag) and
+adds a `Claude Code` scope row. The right side shows the effective reason:
+
+- `On (global)` — Global on; the Claude Code row is greyed: "On globally".
+- `On (Claude Code only)` — Global off; the Claude Code switch can turn it on for
+  that scenario.
+- `Off` — both off.
+
+```
+ENABLED                                              On (global)
+  [on ] Enabled   scope: Global
+  [off] Enabled   scope: Claude Code   ⤷ on globally (disabled)
+
+ENABLED                                              Off
+  [off] Enabled   scope: Global
+  [off] Enabled   scope: Claude Code   ⤷ turn on for Claude Code only
+```
+
+Per-profile switches on the MCP profile page carry the scope label
+`MCP profile: <name>` so they never read as another global on/off.
+
+### Exact wording (`mcp.workspace.*`; EN + ZH draft)
+
+| Key | EN | ZH |
+| --- | --- | --- |
+| `scopeGlobal` | "Global" | "全局" |
+| `scopeClaudeCode` | "Claude Code" | "Claude Code" |
+| `scopeProfile` | "MCP profile: {{name}}" | "MCP Profile：{{name}}" |
+| `enabledEffectiveGlobal` | "On (global)" | "已开启（全局）" |
+| `enabledEffectiveClaudeCode` | "On (Claude Code only)" | "已开启（仅 Claude Code）" |
+| `enabledEffectiveOff` | "Off" | "关闭" |
+| `enabledByGlobalHint` | "On for every scenario because it is enabled globally." | "因全局已开启，对所有场景生效。" |
+| `claudeCodeOnlyHint` | "Turn on here to use it for Claude Code only while it stays off globally." | "在全局关闭时，于此开启表示仅 Claude Code 可用。" |
+| `legendEnablementScope` | "Enabled is one switch at every scope. Global applies to every scenario; Claude Code applies to Claude Code only, and only matters when Global is off. A scenario cannot turn off what Global turned on." | "「启用」在各作用域是同一个开关。全局对所有场景生效；Claude Code 仅对 Claude Code 生效，且只在全局关闭时有意义。场景无法关闭全局已开启的项。" |
+
+### Naming convergence scope
+
+This also changes the labels already shipped in §9: the card's `Connection on`
+becomes `Enabled · Global`, and the "Enabled — global (…)" zone heading becomes
+`Enabled · scope: Global`. Those label edits are part of the scope-control work,
+not this doc-only step.
+
+### Open (to confirm before implementing)
+
+- The `claude_code` flag is the only scenario read today (`MCPEnabled` is written
+  as `_global || claude_code`). More scenarios (codex, cursor…) need a backend
+  change; out of scope for model A.
+- Server Tools stay Global-only (no scenario flag).
+- Whether the Claude Code row is hidden entirely when Global is on, or shown
+  greyed with "On globally" (recommended: greyed, so the scope is visible).
 
