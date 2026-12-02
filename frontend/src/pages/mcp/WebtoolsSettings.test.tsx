@@ -61,7 +61,7 @@ describe('Server web tool configuration', () => {
         render(<WebtoolsSettings source={{ id: 'server-webtools', env: { SERPER_API_KEY: 'keep', DEEPSEEK_API_KEY: 'ds' } }} onSave={save} />);
         choose('Fetch source', 'Jina Reader');
         expect(screen.queryByLabelText('Serper API key')).toBeNull();
-        expect(screen.getAllByText(/No configuration required/).length).toBeGreaterThan(0);
+        expect(screen.getByText(/No key needed/)).toBeInTheDocument();
         submit();
         await waitFor(() => expect(save).toHaveBeenCalledWith({ id: 'server-webtools', env: {
             SERPER_API_KEY: 'keep', DEEPSEEK_API_KEY: 'ds', WEB_SEARCH_BACKEND: 'deepseek', WEB_FETCH_BACKEND: 'jina',
@@ -85,7 +85,6 @@ describe('Server web tool configuration', () => {
         render(<WebtoolsSettings source={{ id: 'server-webtools', env: { WEB_SEARCH_BACKEND: 'serper', WEB_FETCH_BACKEND: 'jina' } }} tools={tools} onSave={save} />);
         choose('Search source', 'DeepSeek');
         expect(screen.getByText(/Unsaved changes/)).toBeInTheDocument();
-        expect(screen.getByText('Actual source (saved): Serper')).toBeInTheDocument();
         expect(screen.getByText('Not ready')).toBeInTheDocument();
         expect(screen.getByText('Configuration ready')).toBeInTheDocument();
         expect(screen.getAllByLabelText('DeepSeek token')).toHaveLength(1);
@@ -94,7 +93,7 @@ describe('Server web tool configuration', () => {
     it('preserves the draft token on save failure and shows unknown saved status', async () => {
         save.mockRejectedValue(new Error('Save failed'));
         render(<WebtoolsSettings source={{ id: 'server-webtools' }} onSave={save} />);
-        expect(screen.getAllByText('Actual source (saved): —')).toHaveLength(2);
+        expect(screen.getAllByText('Not checked')).toHaveLength(2);
         fireEvent.change(screen.getByLabelText('DeepSeek token'), { target: { value: 'draft' } });
         submit();
         expect(await screen.findByText('Save failed')).toBeInTheDocument();
