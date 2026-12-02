@@ -1,4 +1,5 @@
 import {
+    Alert,
     Box,
     Button,
     Checkbox,
@@ -44,6 +45,10 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
 import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
+import { api } from '@/services/api';
+import WebToolRows from '@/features/webtools/WebToolRows';
+import { WEB_TOOL_FLAG, draftRequest, emptyDraft, keyInvalid, type WebToolSetup } from '@/features/webtools/webToolRows';
+import { saveWebToolSetup } from '@/features/webtools/useWebToolSetup';
 
 export interface FlagCatalogDialogProps {
     open: boolean;
@@ -95,6 +100,45 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     const [pickerKey, setPickerKey] = useState<string | null>(null);
     const flagRefs = useRef<Record<string, HTMLDivElement | null>>({});
     const { t } = useTranslation();
+    // The Web Tool flag edits its shared source/token in place (WebToolRows);
+    // they are saved with this dialog's Save, before the rule.
+    const hasWebTool = !!registry?.some((spec) => spec.key === WEB_TOOL_FLAG);
+    const [webSetup, setWebSetup] = useState<WebToolSetup | null>(null);
+    const [webDraft, setWebDraft] = useState(emptyDraft);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
+
+    useEffect(() => {
+        if (!open) return;
+        setWebDraft(emptyDraft());
+        setSaveError('');
+        if (!hasWebTool) return;
+        let live = true;
+        void api.getWebToolSetup().then((res: { success?: boolean; setup?: WebToolSetup }) => {
+            // Without the setup API the flag falls back to plain checkboxes.
+            if (live) setWebSetup(res?.success && res.setup ? res.setup : null);
+        });
+        return () => { live = false; };
+    }, [open, hasWebTool]);
+
+    const webRequest = webSetup ? draftRequest(webSetup, webDraft) : null;
+    const handleSave = async () => {
+        if (webRequest) {
+            setSaving(true);
+            setSaveError('');
+            try {
+                setWebSetup(await saveWebToolSetup(webRequest));
+                setWebDraft(emptyDraft());
+            } catch (e) {
+                // The shared settings failed: keep the rule unsaved too.
+                setSaveError(e instanceof Error ? e.message : String(e));
+                return;
+            } finally {
+                setSaving(false);
+            }
+        }
+        onSave(draft);
+    };
 
     // The registry drives the flag list; localizeFlagSpec swaps in translated
     // copy where the app ships it (falling back to the backend's English).
@@ -475,7 +519,22 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                         </Select>
                                                     </FormControl>
                                                 )}
-                                                {spec.type === 'multi_enum' && (
+                                                {spec.key === WEB_TOOL_FLAG && webSetup ? (
+                                                    <Box sx={{ mt: 1 }}>
+                                                        <WebToolRows
+                                                            setup={webSetup}
+                                                            draft={webDraft}
+                                                            onDraftChange={setWebDraft}
+                                                            selected={multiEnumValues(draft, spec.key)}
+                                                            onToggle={(tool) => setDraft((d) => setFlagValue(
+                                                                d,
+                                                                spec.key,
+                                                                toggleMultiEnumValue(getFlagValue(d, spec.key) as string | undefined, tool),
+                                                            ))}
+                                                            disabled={saving}
+                                                        />
+                                                    </Box>
+                                                ) : spec.type === 'multi_enum' && (
                                                     <FormGroup sx={{ mt: 0.5 }}>
                                                         {(spec.options || []).map((opt) => {
                                                             const selected = multiEnumValues(draft, spec.key).includes(opt.value);
@@ -533,10 +592,16 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                 )}
             </DialogContent>
             <DialogActions>
+                {saveError && <Alert severity="error" sx={{ flexGrow: 1, py: 0 }}>{saveError}</Alert>}
                 <Button onClick={onClose} color="primary">
                     Cancel
                 </Button>
-                <Button onClick={() => onSave(draft)} color="primary" variant="contained">
+                <Button
+                    onClick={() => void handleSave()}
+                    color="primary"
+                    variant="contained"
+                    disabled={saving || Object.values(webDraft.keys).some(keyInvalid)}
+                >
                     Save
                 </Button>
             </DialogActions>
