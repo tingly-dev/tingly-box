@@ -6139,6 +6139,75 @@
         }
       }
     },
+    "/api/v1/projects/{id}/library/search": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing.",
+        "description": "Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing.",
+        "operationId": "apiV1ProjectsIdLibrarySearchGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Name substring to look for; empty finds nothing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative folder to search below; empty is the whole library",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Hits per page (default 200, max 500)",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor from a previous page's next_cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrarySearchResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/library/tree": {
       "get": {
         "tags": [
@@ -8075,6 +8144,92 @@
         }
       }
     },
+    "/api/v1/server-tools/web/setup": {
+      "get": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
+        "description": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
+        "operationId": "apiV1Server-toolsWebSetupGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolSetupResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
+        "description": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
+        "operationId": "apiV1Server-toolsWebSetupPut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebToolSetupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolSetupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server-tools/web/test": {
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Run one real Web Tool call with a candidate source/key without saving it",
+        "description": "Run one real Web Tool call with a candidate source/key without saving it",
+        "operationId": "apiV1Server-toolsWebTestPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebToolTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolTestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/server/restart": {
       "post": {
         "tags": [
@@ -8811,6 +8966,50 @@
         }
       }
     },
+    "/api/v1/threads/{id}/btw": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "operationId": "apiV1ThreadsIdBtwPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BtwRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BtwResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/cleanup": {
       "get": {
         "tags": [
@@ -8968,6 +9167,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EventsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/events/{eid}/action": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed",
+        "description": "Run an action a proposal card offers: start or dismiss its proposals (empty indexes applies to all), or a custom action its service handles. The card keeps the result, so a dismissed proposal stays dismissed",
+        "operationId": "apiV1ThreadsIdEventsEidActionPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadEvent"
                 }
               }
             }
@@ -10318,7 +10570,7 @@
           {
             "name": "permission",
             "in": "path",
-            "description": "Resource ID",
+            "description": "Path parameter 'permission'",
             "required": true,
             "schema": {
               "type": "string"
@@ -10358,7 +10610,7 @@
           {
             "name": "permission",
             "in": "path",
-            "description": "Resource ID",
+            "description": "Path parameter 'permission'",
             "required": true,
             "schema": {
               "type": "string"
@@ -12432,13 +12684,13 @@
           "preferences": {
             "$ref": "#/components/schemas/ClaudeCodePrefs"
           },
-          "skipWebFetchPreflight": {
-            "type": "boolean",
-            "description": "Field skipWebFetchPreflight"
-          },
           "showThinkingSummaries": {
             "type": "boolean",
             "description": "Field showThinkingSummaries"
+          },
+          "skipWebFetchPreflight": {
+            "type": "boolean",
+            "description": "Field skipWebFetchPreflight"
           }
         },
         "required": [
@@ -13194,6 +13446,34 @@
           "directories"
         ]
       },
+      "BtwRequest": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Field question"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      },
+      "BtwResponse": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "Field answer"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "Field synthetic"
+          }
+        },
+        "required": [
+          "answer"
+        ]
+      },
       "CapabilityListResponse": {
         "type": "object",
         "properties": {
@@ -13247,6 +13527,26 @@
         "required": [
           "capability",
           "bot_running"
+        ]
+      },
+      "CardActionRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "Field action"
+          },
+          "indexes": {
+            "type": "array",
+            "description": "Field indexes",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "required": [
+          "action"
         ]
       },
       "CatalogTool": {
@@ -13745,13 +14045,13 @@
           "preferences": {
             "$ref": "#/components/schemas/ClaudeCodePrefs"
           },
-          "skipWebFetchPreflight": {
-            "type": "boolean",
-            "description": "Field skipWebFetchPreflight"
-          },
           "showThinkingSummaries": {
             "type": "boolean",
             "description": "Field showThinkingSummaries"
+          },
+          "skipWebFetchPreflight": {
+            "type": "boolean",
+            "description": "Field skipWebFetchPreflight"
           },
           "success": {
             "type": "boolean",
@@ -16441,6 +16741,10 @@
             "type": "boolean",
             "description": "Field dirty"
           },
+          "empty": {
+            "type": "boolean",
+            "description": "Field empty"
+          },
           "error": {
             "type": "string",
             "description": "Field error"
@@ -16469,6 +16773,7 @@
           "kind",
           "branch",
           "dirty",
+          "empty",
           "error"
         ]
       },
@@ -16494,6 +16799,10 @@
           "dirty": {
             "type": "boolean",
             "description": "Field dirty"
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "Field empty"
           },
           "error": {
             "type": "string",
@@ -16680,6 +16989,40 @@
         "required": [
           "dir",
           "files"
+        ]
+      },
+      "LibrarySearchResponse": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "description": "Field entries",
+            "items": {
+              "$ref": "#/components/schemas/LibraryEntry"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "description": "Field next_cursor"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "query": {
+            "type": "string",
+            "description": "Field query"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Field truncated"
+          }
+        },
+        "required": [
+          "query",
+          "path",
+          "entries",
+          "truncated"
         ]
       },
       "LibraryTreeResponse": {
@@ -25017,6 +25360,155 @@
         "required": [
           "provider",
           "model"
+        ]
+      },
+      "WebToolKey": {
+        "type": "object",
+        "properties": {
+          "hint": {
+            "type": "string",
+            "description": "Field hint"
+          },
+          "set": {
+            "type": "boolean",
+            "description": "Field set"
+          }
+        },
+        "required": [
+          "set"
+        ]
+      },
+      "WebToolSetup": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "object",
+            "description": "Field keys",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WebToolKey"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "description": "Field tools",
+            "items": {
+              "$ref": "#/components/schemas/WebToolStatus"
+            }
+          }
+        },
+        "required": [
+          "tools",
+          "keys"
+        ]
+      },
+      "WebToolSetupRequest": {
+        "type": "object",
+        "properties": {
+          "backends": {
+            "type": "object",
+            "description": "Field backends",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "keys": {
+            "type": "object",
+            "description": "Field keys",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "WebToolSetupResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/WebToolSetup"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success"
+        ]
+      },
+      "WebToolStatus": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "description": "Field backend"
+          },
+          "backends": {
+            "type": "array",
+            "description": "Field backends",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          }
+        },
+        "required": [
+          "name",
+          "backend",
+          "backends",
+          "state"
+        ]
+      },
+      "WebToolTestRequest": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "description": "Field backend"
+          },
+          "key": {
+            "type": "string",
+            "description": "Field key"
+          },
+          "tool": {
+            "type": "string",
+            "description": "Field tool"
+          }
+        },
+        "required": [
+          "tool"
+        ]
+      },
+      "WebToolTestResponse": {
+        "type": "object",
+        "properties": {
+          "elapsed_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field elapsed_ms"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success",
+          "elapsed_ms"
         ]
       },
       "WorkBuddyConfigPreviewResponse": {

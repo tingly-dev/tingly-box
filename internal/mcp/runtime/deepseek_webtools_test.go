@@ -185,3 +185,20 @@ func TestDeepSeekToolAvailabilityUsesSamePolicy(t *testing.T) {
 		}
 	}
 }
+
+// A DeepSeek backend without a token stays injectable (not gated), but the
+// catalog's display readiness says it is not ready, so the UI can ask for it.
+func TestWebtoolsCatalogReadyReportsMissingToken(t *testing.T) {
+	cfg := deepseekWebtoolsConfig("unused-builtin", "http://127.0.0.1:1", "")
+	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+	defer r.Close()
+
+	require.True(t, r.IsBuiltinServerToolAvailable(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName))
+	status, err := r.DiscoverSource(context.Background(), mcptools.ServerWebtoolsSourceID)
+	require.NoError(t, err)
+	require.Len(t, status.Tools, 2)
+	for _, tool := range status.Tools {
+		require.NotNil(t, tool.Ready)
+		require.False(t, *tool.Ready, tool.Name)
+	}
+}

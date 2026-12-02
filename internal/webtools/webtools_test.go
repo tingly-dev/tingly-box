@@ -68,6 +68,32 @@ func TestReady(t *testing.T) {
 	}
 }
 
+func TestKeyState(t *testing.T) {
+	cases := []struct {
+		name string
+		tool string
+		env  map[string]string
+		want string
+	}{
+		// Unlike Ready, a DeepSeek backend without a token reports the missing key.
+		{"search default no token", ToolWebSearch, nil, StateNeedsKey},
+		{"fetch default no token", ToolWebFetch, map[string]string{"DEEPSEEK_API_KEY": "  "}, StateNeedsKey},
+		{"deepseek with token", ToolWebFetch, map[string]string{"DEEPSEEK_API_KEY": "k"}, StateReady},
+		{"serper no key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper", "DEEPSEEK_API_KEY": "k"}, StateNeedsKey},
+		{"serper with key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper", "SERPER_API_KEY": "k"}, StateReady},
+		{"jina needs nothing", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, StateReady},
+		{"invalid backend", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "serper"}, StateInvalidBackend},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, KeyState(tc.env, tc.tool))
+		})
+	}
+	require.Equal(t, []string{BackendDeepSeek, BackendSerper}, Backends(ToolWebSearch))
+	require.Equal(t, []string{BackendDeepSeek, BackendJina}, Backends(ToolWebFetch))
+	require.Equal(t, "", KeyEnv(BackendJina))
+}
+
 func TestResolveReturnsSelectedBackendName(t *testing.T) {
 	cases := []struct {
 		tool string
