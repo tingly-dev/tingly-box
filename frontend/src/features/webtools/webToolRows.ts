@@ -1,0 +1,64 @@
+// Web Tool rows: one row per builtin web tool (source, the key that source
+// needs, status, Test). The source and keys are shared by every rule and agent
+// (stored once on the server-webtools source); only the rule's own selection
+// (web_tool flag) is per rule. See .design/rule-flag-servertool.md.
+import type { components } from '@/client';
+
+export type WebToolSetup = components['schemas']['WebToolSetup'];
+export type WebToolStatus = components['schemas']['WebToolStatus'];
+
+export const WEB_TOOLS = ['mcp_web_search', 'mcp_web_fetch'] as const;
+
+/** The rule flag that selects web tools for a rule. */
+export const WEB_TOOL_FLAG = 'web_tool';
+
+export const BACKEND_LABELS: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', jina: 'Jina Reader' };
+export const TOOL_LABELS: Record<string, string> = { mcp_web_search: 'Web Search', mcp_web_fetch: 'Web Fetch' };
+
+// The key each backend needs (mirrors webtools.KeyEnv); '' = none.
+const BACKEND_KEY: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY' };
+export const keyEnvFor = (backend: string) => BACKEND_KEY[backend] ?? '';
+
+// Unsaved edits. A key absent from `keys` is unchanged; '' removes it.
+export interface WebToolDraft {
+    backends: Record<string, string>;
+    keys: Record<string, string>;
+}
+
+export const emptyDraft = (): WebToolDraft => ({ backends: {}, keys: {} });
+
+export type RowState = 'ready' | 'needs_key' | 'invalid';
+
+const savedRow = (setup: WebToolSetup, tool: string) => setup.tools?.find((row) => row.name === tool);
+
+export const draftBackend = (setup: WebToolSetup, draft: WebToolDraft, tool: string) =>
+    draft.backends[tool] ?? savedRow(setup, tool)?.backend ?? 'deepseek';
+
+/** Whether the row's key will be present after Save. */
+export const willHaveKey = (setup: WebToolSetup, draft: WebToolDraft, tool: string) => {
+    const keyEnv = keyEnvFor(draftBackend(setup, draft, tool));
+    if (!keyEnv) return true;
+    const edited = draft.keys[keyEnv];
+    return edited === undefined ? !!setup.keys?.[keyEnv]?.set : edited.trim() !== '';
+};
+
+/** A key is a single token: no inner whitespace. */
+export const keyInvalid = (value: string | undefined) => !!value && /\s/.test(value.trim());
+
+/** The row's status with the draft applied: whether its source has what it needs. */
+export const rowState = (setup: WebToolSetup, draft: WebToolDraft, tool: string): RowState => {
+    if (!savedRow(setup, tool)?.backends?.includes(draftBackend(setup, draft, tool))) return 'invalid';
+    return willHaveKey(setup, draft, tool) ? 'ready' : 'needs_key';
+};
+
+/** The PUT body for the draft, or null when nothing changed. */
+export const draftRequest = (setup: WebToolSetup, draft: WebToolDraft): components['schemas']['WebToolSetupRequest'] | null => {
+    const backends: Record<string, string> = {};
+    for (const [tool, backend] of Object.entries(draft.backends)) {
+        if (backend !== savedRow(setup, tool)?.backend) backends[tool] = backend;
+    }
+    const keys: Record<string, string> = {};
+    for (const [env, value] of Object.entries(draft.keys)) keys[env] = value.trim();
+    if (!Object.keys(backends).length && !Object.keys(keys).length) return null;
+    return { backends, keys };
+};

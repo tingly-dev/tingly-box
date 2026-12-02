@@ -460,6 +460,30 @@ export default {
       "comingSoon": "命令管理功能即将推出..."
     }
   },
+  "webToolRows": {
+    "source": "来源",
+    "token": "Token",
+    "status": "状态",
+    "test": "测试",
+    "sourceFor": "{{tool}} 来源",
+    "keyFor": "{{tool}} 密钥",
+    "noKey": "无需密钥",
+    "saved": "已保存",
+    "savedHint": "{{hint}} · 已保存",
+    "remove": "删除已保存的密钥",
+    "removed": "保存时删除",
+    "invalidKey": "密钥应为不含空格的单个字符串",
+    "testOk": "{{tool}} 已响应，耗时 {{ms}} ms",
+    "testFailed": "{{tool}}：{{error}}",
+    "sharedNote": "来源和 Token 由所有规则和 Agent 共用。",
+    "sharedNoteRule": "来源和 Token 由所有规则和 Agent 共用（在 Server Tools 中只存一份）。保存会同时应用两者。",
+    "loadFailed": "无法加载 Web Tool 设置：{{error}}",
+    "state": {
+      "ready": "就绪",
+      "needs_key": "缺少密钥",
+      "invalid": "来源无效"
+    }
+  },
   "mcp": {
     "pageTitle": "MCP 工具",
     "info": "配置 MCP（模型上下文协议）工具以启用网页搜索和网页获取功能。MCP 服务器作为本地 stdio 子进程运行或连接到远程 HTTP 端点。",

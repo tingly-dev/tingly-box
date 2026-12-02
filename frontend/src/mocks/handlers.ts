@@ -2071,6 +2071,26 @@ const mockUiPrefs: Record<string, unknown> = {};
 // Scenario string flags set during this mock session, keyed "scenario/flag".
 const mockScenarioStringFlags = new Map<string, string>()
 
+const mockWebTool: { backends: Record<string, string>; keys: Record<string, string> } = {
+    backends: { mcp_web_search: 'deepseek', mcp_web_fetch: 'deepseek' },
+    keys: {},
+};
+const mockWebToolSetup = () => {
+    const keyEnv: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY' };
+    const backends: Record<string, string[]> = { mcp_web_search: ['deepseek', 'serper'], mcp_web_fetch: ['deepseek', 'jina'] };
+    return {
+        tools: Object.keys(backends).map((name) => {
+            const backend = mockWebTool.backends[name];
+            const env = keyEnv[backend] ?? '';
+            return { name, backend, backends: backends[name], state: env && !mockWebTool.keys[env] ? 'needs_key' : 'ready' };
+        }),
+        keys: Object.fromEntries(['DEEPSEEK_API_KEY', 'SERPER_API_KEY'].map((key) => {
+            const value = mockWebTool.keys[key];
+            return [key, value ? { set: true, hint: value.length >= 12 ? `${value.slice(0, 3)}…${value.slice(-4)}` : undefined } : { set: false }];
+        })),
+    };
+};
+
 export const handlers = [
     ...newcomerHandlers,
     ...systemHandlers,
@@ -3176,6 +3196,16 @@ export const handlers = [
     // ============================================
     // MCP (Model Context Protocol) runtime config
     // ============================================
+    // Web Tool rows (shared source + key per tool). Starts with no DeepSeek
+    // token so the rule Plugins catalog shows "Needs key".
+    http.get('/api/v1/server-tools/web/setup', () => HttpResponse.json({ success: true, setup: mockWebToolSetup() })),
+    http.put('/api/v1/server-tools/web/setup', async ({ request }) => {
+        const body = await request.json() as { backends?: Record<string, string>; keys?: Record<string, string> };
+        Object.assign(mockWebTool.backends, body.backends ?? {});
+        for (const [key, value] of Object.entries(body.keys ?? {})) mockWebTool.keys[key] = value;
+        return HttpResponse.json({ success: true, setup: mockWebToolSetup() });
+    }),
+    http.post('/api/v1/server-tools/web/test', () => HttpResponse.json({ success: true, elapsed_ms: 842 })),
     http.get('/api/v1/mcp/config', () => {
         return HttpResponse.json({
             success: true,
@@ -3183,7 +3213,7 @@ export const handlers = [
                 sources: [
                     { id: 'server-webtools', enabled: true, transport: 'stdio', visibility: 'server',
                         command: 'tingly-box', args: ['mcp-builtin'],
-                        env: { WEB_SEARCH_BACKEND: 'deepseek', WEB_FETCH_BACKEND: 'deepseek', DEEPSEEK_API_KEY: 'sk-configured' } },
+                        env: { WEB_SEARCH_BACKEND: 'deepseek', WEB_FETCH_BACKEND: 'deepseek', DEEPSEEK_API_KEY: '__set__' } },
                     { id: 'advisor', enabled: true, transport: 'advisor', advisor: { model: 'claude-sonnet-5' } },
                     {
                         id: 'filesystem', enabled: true, transport: 'stdio', visibility: 'server',

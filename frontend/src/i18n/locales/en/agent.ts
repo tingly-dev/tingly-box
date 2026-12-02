@@ -484,6 +484,30 @@ export default {
       "comingSoon": "Command management feature coming soon..."
     }
   },
+  "webToolRows": {
+    "source": "Source",
+    "token": "Token",
+    "status": "Status",
+    "test": "Test",
+    "sourceFor": "{{tool}} source",
+    "keyFor": "{{tool}} key",
+    "noKey": "No key needed",
+    "saved": "Saved",
+    "savedHint": "{{hint}} · saved",
+    "remove": "Remove the saved key",
+    "removed": "Removed on Save",
+    "invalidKey": "A key is one token without spaces",
+    "testOk": "{{tool}} answered in {{ms}} ms",
+    "testFailed": "{{tool}}: {{error}}",
+    "sharedNote": "Source and token are shared by every rule and agent.",
+    "sharedNoteRule": "Source and token are shared by every rule and agent (stored once in Server Tools). Save applies both.",
+    "loadFailed": "Could not load Web Tool settings: {{error}}",
+    "state": {
+      "ready": "Ready",
+      "needs_key": "Needs key",
+      "invalid": "Invalid source"
+    }
+  },
   "mcp": {
     "pageTitle": "MCP Tools",
     "info": "Configure MCP (Model Context Protocol) tools to enable web search and web fetch capabilities. The MCP server runs as a local stdio subprocess or connects to a remote HTTP endpoint.",
