@@ -43,7 +43,8 @@ This is a `ux-principles.md` **§4** (orthogonal axes must be split) and **§3**
 There are two orthogonal scopes for **connected MCP**, and one for **Server
 Tools**. The composition is an AND-gate; a profile never widens. The `mcp`
 experimental flag's **Global vs Claude Code** scope is detailed in §10 (model A,
-proposed).
+proposed, connected MCP only); Server Tools / Web Tool use an override-based
+scope model in §11.
 
 ```
 Connected MCP — tool effective in an MCP profile and for a Claude Code profile:
@@ -316,12 +317,14 @@ Deferred (both were optional in §6/§4):
   opens the profile page without a highlight.
 - Stage 4 "Effective tools: N" readout on the Claude Code profile row.
 
-## 10. Enablement scope: Global vs Claude Code (model A — proposed, not implemented)
+## 10. Enablement scope: connected MCP — Global vs Claude Code (model A — proposed, not implemented)
 
-> Status: proposal, 2026-12-02. **No backend semantics change** (the `mcp` flag
-> stays an OR) and **not implemented** — the scope controls below are the next
-> step, pending approval. This section is the agreed target for naming and
-> layout.
+> Status: proposal, 2026-12-02. **Connected MCP only** — this describes the
+> `mcp` experimental flag (`_global OR claude_code`). Server Tools / Web Tool use
+> a different, override-based model: see §11. **No backend semantics change**
+> (the `mcp` flag stays an OR) and **not implemented** — the scope controls below
+> are the next step, pending approval. This section is the agreed target for
+> naming and layout.
 
 ### The scope is one field, not a verb
 
@@ -401,7 +404,64 @@ not this doc-only step.
 - The `claude_code` flag is the only scenario read today (`MCPEnabled` is written
   as `_global || claude_code`). More scenarios (codex, cursor…) need a backend
   change; out of scope for model A.
-- Server Tools stay Global-only (no scenario flag).
+- Server Tools / Web Tool are **not** covered by this OR model: their scenario
+  and rule scopes are the override model in §11.
 - Whether the Claude Code row is hidden entirely when Global is on, or shown
   greyed with "On globally" (recommended: greyed, so the scope is visible).
+
+## 11. Web Tool availability: rule > scenario > global (override, not OR)
+
+> Status: proposal, 2026-12-02, doc-only. Authoritative runtime design is
+> `.design/rule-flags.md` §4.1 (and §4.1.1 for the scenario toggle). Builtin web
+> tools / Server Tools do **not** read the `mcp` experimental flag; §10 is
+> connected MCP only.
+
+Builtin web tools (`mcp_web_search`, `mcp_web_fetch`; source `server-webtools`)
+are a **proxy / on-demand** capability — "config as effect": selecting enables,
+clearing falls back — not a plain on/off. Availability is three scopes with
+**override inheritance**, resolved per request:
+
+| Priority | Scope | Stored as | Effect |
+| --- | --- | --- | --- |
+| 1 (wins) | **Rule** `web_tool` (multi-enum subset) | `RuleFlags.WebTool` | That rule's requests get exactly the selected, ready tools; can narrow what global enables |
+| 2 | **Scenario** "Web Tool" quick toggle | `ScenarioFlags.WebTool` (string flag) | All rules of that scenario use all builtin web tools on demand; applies only when the rule's own `web_tool` is empty |
+| 3 (default) | **Global** Server Tools switch | `server-webtools` `enabled` + `tool_policies` | Default behaviour, lowest |
+
+- It is **override, not OR**: a rule/scenario can turn on tools that are off
+  globally, and a rule can narrow tools that are on globally. Empty = inherit.
+- It **ignores the `mcp` flag**: works with the experimental MCP flag off.
+- All scopes are still constrained by **backend readiness** (Search needs a key /
+  DeepSeek provider; Fetch none); not-ready tools are neither injected nor run.
+- Execution uses a request-scoped connection (`getOrCreateSourceAllow`) for a
+  globally-disabled source; persistent config is unchanged.
+
+### UI placement (decided)
+
+- **Global default** on the Server Tools card (`Enabled · Global`): the two tool
+  switches. It is the default, not a master.
+- **Scenario toggle only in the Agent top-bar Plugins strip** (already there;
+  label `Web Tool`, scope `Scenario`). It is **not** duplicated on the Server
+  Tools card.
+- **Rule subset** stays in the rule's own Plugins / `web_tool` editor (scope
+  `Rule`).
+
+### Server Tools card readout (copy/spec)
+
+Under the global switches the card adds one line so a global "On" is not read as
+"on everywhere", mirroring "Exposed by MCP profiles":
+
+| Key | EN | ZH |
+| --- | --- | --- |
+| `webToolOnDemand` | "Agents can also use Web Tool on demand; an agent's or rule's own selection overrides this." | "Agent 也可按需使用 Web Tool；Agent 或规则自身的设置会覆盖此项。" |
+| `webToolOnDemandCount` | "On demand for {{count}} agent(s) or rule(s)." | "按需用于 {{count}} 个 Agent 或规则。" |
+| `webToolReadiness` | "Search needs a key or DeepSeek provider; Fetch needs none." | "Search 需要密钥或 DeepSeek provider；Fetch 无需。" |
+
+The exact count source (agents vs rules) and whether to show the count at all are
+part of the UI step, not this doc.
+
+### Naming
+
+The same word `Enabled` at every scope; the scope is a label: `Global` /
+`Scenario` / `Rule`. `Web Tool` / `web_tool` stays a literal product term (not
+translated), as in `PluginFeatures.tsx`.
 
