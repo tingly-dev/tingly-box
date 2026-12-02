@@ -1,12 +1,12 @@
 # MCP / Server Tools settings IA: configuration vs enablement
 
-> Status: **proposal, waiting for approval — not implemented** (2026-12-01).
-> Fork chosen by the coordinator: per-card **Configuration** vs **Enabled** zones
-> (the earlier "Option B"). Server Tools stay **global-only**; connected MCP keeps
-> **profile narrowing**. No product code, no PR yet. Related: `mcp-profiles.md`
-> (the model), `mcp-tool-groups.md` (the group layout), `claude-profile-mcp.md`
-> (`mcp_profile`), `arch/web-server-tools-arch.md` (Server Tool semantics),
-> `ux-principles.md` §1/§3/§4.
+> Status: **implemented** (2026-12-02, stages 1–5; see §9 for what shipped
+> and the two optional items deferred). Fork chosen by the coordinator: per-card
+> **Configuration** vs **Enabled** zones (the earlier "Option B"). Server Tools
+> stay **global-only**; connected MCP keeps **profile narrowing**. Related:
+> `mcp-profiles.md` (the model), `mcp-tool-groups.md` (the group layout),
+> `claude-profile-mcp.md` (`mcp_profile`), `arch/web-server-tools-arch.md`
+> (Server Tool semantics), `ux-principles.md` §1/§3/§4.
 
 ## 1. Problem
 
@@ -287,3 +287,30 @@ feature is not shipped.
    anything.)
 5. **Built-in auto-enable**: remove the `source.enabled` coupling once the
    backend confirms Server Tools do not require it; otherwise keep and document.
+
+## 9. Implementation notes (2026-12-02)
+
+Shipped on `tp/design-server-tool-config-vs-swi-4b8da2`:
+
+- **Drawer** (`MCPSourceWorkspace` → `MCPSourceDrawer`) is configuration-only:
+  the connection switch and the tool list + test left it; it shows a hint that
+  switches are on the card. `enabled` left both components.
+- **Card** (`MCPToolsPanel`) has a `CONFIGURATION` zone (target, details, missing
+  chips, context) and an `ENABLED` zone (connection switch, "Exposed by MCP
+  profiles: N" / "Not exposed…", master-gate caption, then the group switch and
+  tool rows). Server Tools render the global-only variant (no connection switch,
+  no exposure).
+- **Legends** on both pages, plus updated subtitles and `globallyOff`.
+- **i18n** keys added in en/zh/ru (parity + coverage tests pass).
+- **Mock**: added a `/api/v1/mcp/routing` handler in `src/mocks/handlers.ts`
+  so the pages populate in mock mode (also used for the before/after shots).
+- Tests: `MCPToolsPanel.test` (zones, connection gate, exposure) and a rewritten
+  `MCPSourceWorkspace.test` (config-only); `toolPresentation.test` covers
+  `profilesExposingSource`.
+
+Deferred (both were optional in §6/§4):
+
+- Stage 3 `?source=<id>` highlight on the MCP profile page — the exposure link
+  opens the profile page without a highlight.
+- Stage 4 "Effective tools: N" readout on the Claude Code profile row.
+

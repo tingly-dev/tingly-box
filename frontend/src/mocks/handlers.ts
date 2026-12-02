@@ -3211,6 +3211,52 @@ export const handlers = [
         return HttpResponse.json({ success: true, config: body })
     }),
 
+    // Applied MCP routing snapshot: the MCP Tools / Server Tools / profile pages
+    // read tool state from here, so mock mode needs it for the pages to populate.
+    http.get('/api/v1/mcp/routing', () => {
+        const tool = (sourceId: string, name: string, description: string, implementation = 'mcp', usage = { client: true, gateway: false }) => ({
+            source_id: sourceId,
+            name,
+            normalized_name: `tingly_box_mcp__${sourceId}__${name}`,
+            enabled: true,
+            implementation,
+            description,
+            usage,
+            input_schema: { type: 'object', properties: {} },
+        })
+        const filesystem = {
+            id: 'filesystem', name: 'Filesystem', origin: 'builtin', transport: 'stdio',
+            address: 'npx -y @modelcontextprotocol/server-filesystem', state: 'connected', processing: 'standard',
+            tools: [tool('filesystem', 'read_file', 'Read a file'), tool('filesystem', 'write_file', 'Write a file'), tool('filesystem', 'list_directory', 'List a directory')],
+        }
+        const github = {
+            id: 'github', name: 'GitHub', origin: 'external', transport: 'http',
+            address: 'https://api.githubcopilot.com/mcp', state: 'connected', processing: 'standard',
+            tools: [tool('github', 'search_repositories', 'Search repositories'), tool('github', 'create_issue', 'Create an issue'), tool('github', 'get_pull_request', 'Get a pull request')],
+        }
+        const postgres = {
+            id: 'postgres', name: 'Postgres', origin: 'external', transport: 'stdio',
+            address: 'npx -y @modelcontextprotocol/server-postgres', state: 'connected', processing: 'standard',
+            tools: [tool('postgres', 'query', 'Run a query')],
+        }
+        const webtools = {
+            id: 'webtools', name: 'Web tools', origin: 'builtin', transport: 'advisor',
+            address: '', state: 'connected', processing: 'standard',
+            tools: [tool('webtools', 'advisor', 'Consult a second model', 'virtual', { client: false, gateway: true })],
+        }
+        return HttpResponse.json({
+            success: true,
+            enabled: true,
+            routing: {
+                sources: [filesystem, github, postgres, webtools],
+                profiles: [
+                    { id: 'default', name: 'MCP Integration', endpoint: '/api/v1/mcp/default', enabled: true, default: true, sources: [filesystem, github] },
+                    { id: 'prof-1a2b3c4d', name: 'Work repos', endpoint: '/api/v1/mcp/prof-1a2b3c4d', enabled: true, default: false, sources: [github] },
+                ],
+            },
+        })
+    }),
+
     http.get('/api/v1/mcp/clients', () => {
         return HttpResponse.json({ success: true, data: [] })
     }),

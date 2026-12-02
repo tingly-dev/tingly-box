@@ -323,7 +323,7 @@ export default function MCPProfilesPage() {
                                                     caption={
                                                         globallyOff
                                                             ? row.tool
-                                                                ? label('globallyOff', 'Off on the MCP Tools page, so it is unavailable here')
+                                                                ? label('globallyOff', 'Off globally on the MCP Tools page; a profile cannot turn it on.')
                                                                 : label('toolGone', 'This tool no longer exists')
                                                             : undefined
                                                     }
