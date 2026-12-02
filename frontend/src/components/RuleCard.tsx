@@ -433,6 +433,7 @@ export const RuleCard: React.FC<RuleCardProps> = ({
                 registry={flagRegistry}
                 loading={registryLoading}
                 providers={providers}
+                scenario={rule.scenario}
                 onClose={() => setCatalogOpen(false)}
                 onSave={handleSaveCatalogFlags}
             />

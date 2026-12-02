@@ -47,7 +47,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
 import { api } from '@/services/api';
 import WebToolRows from '@/features/webtools/WebToolRows';
-import { WEB_TOOL_FLAG, draftRequest, emptyDraft, keyInvalid, type WebToolSetup } from '@/features/webtools/webToolRows';
+import { WEB_TOOL_FLAG, draftRequest, emptyDraft, keyInvalid, parseWebTool, type Inherited, type WebToolSetup } from '@/features/webtools/webToolRows';
 import { saveWebToolSetup } from '@/features/webtools/useWebToolSetup';
 
 export interface FlagCatalogDialogProps {
@@ -58,6 +58,8 @@ export interface FlagCatalogDialogProps {
     loading?: boolean;
     /** Providers for service_ref flags (e.g. vision_proxy_service model picker). */
     providers?: Provider[];
+    /** The rule's scenario, whose Web Tool toggle a rule without its own web_tool follows. */
+    scenario?: string;
     onClose: () => void;
     onSave: (next: RuleFlags) => void;
 }
@@ -90,6 +92,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     registry,
     loading,
     providers,
+    scenario,
     onClose,
     onSave,
 }) => {
@@ -104,6 +107,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     // they are saved with this dialog's Save, before the rule.
     const hasWebTool = !!registry?.some((spec) => spec.key === WEB_TOOL_FLAG);
     const [webSetup, setWebSetup] = useState<WebToolSetup | null>(null);
+    const [agentWebTool, setAgentWebTool] = useState('');
     const [webDraft, setWebDraft] = useState(emptyDraft);
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState('');
@@ -118,8 +122,18 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
             // Without the setup API the flag falls back to plain checkboxes.
             if (live) setWebSetup(res?.success && res.setup ? res.setup : null);
         });
+        if (scenario) {
+            void api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG).then((res: { success?: boolean; data?: { value?: string } }) => {
+                if (live) setAgentWebTool(res?.success ? res.data?.value ?? '' : '');
+            });
+        }
         return () => { live = false; };
-    }, [open, hasWebTool]);
+    }, [open, hasWebTool, scenario]);
+
+    // What a rule without its own web_tool gets: the agent toggle, else global.
+    const inherited: Inherited = parseWebTool(agentWebTool).length > 0
+        ? { tools: parseWebTool(agentWebTool), source: 'agent' }
+        : { tools: (webSetup?.tools ?? []).filter((tool) => tool.global_enabled).map((tool) => tool.name), source: 'global' };
 
     const webRequest = webSetup ? draftRequest(webSetup, webDraft) : null;
     const handleSave = async () => {
@@ -525,12 +539,11 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                             setup={webSetup}
                                                             draft={webDraft}
                                                             onDraftChange={setWebDraft}
-                                                            selected={multiEnumValues(draft, spec.key)}
-                                                            onToggle={(tool) => setDraft((d) => setFlagValue(
-                                                                d,
-                                                                spec.key,
-                                                                toggleMultiEnumValue(getFlagValue(d, spec.key) as string | undefined, tool),
-                                                            ))}
+                                                            rule={{
+                                                                value: flagToString(draft, spec.key),
+                                                                inherited,
+                                                                onChange: (value) => setDraft((d) => setFlagValue(d, spec.key, value)),
+                                                            }}
                                                             disabled={saving}
                                                         />
                                                     </Box>

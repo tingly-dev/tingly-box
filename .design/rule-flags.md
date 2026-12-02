@@ -162,6 +162,8 @@ config-only flag——只在生成 Codex 模型目录时读取，不进请求链
 - **空（默认）**：完全沿用全局 Server Tools 行为，零成本 no-op —— 满足"未设置时不改变全局"。
 - **非空**：本 rule 的请求只向模型提供所选且**就绪**的网页工具，即使全局 Server Tools
   source 关闭、MCP 实验开关关闭也生效（这就是"按需开启"）。后端未就绪的工具不会被注入/执行。
+- 另有一个取值 `none`（`typ.WebToolNone`，只能单独出现）：本 rule 不用任何网页工具，即使
+  scenario 快捷开关或全局开着。运行时把它当作“选中了一个不存在的工具”，无需特殊分支。
 - 选择域固定为注册的内置网页工具（`typ.WebToolFlagOptions()`，来自
   `internal/mcp/tools`），`config.AddRule/UpdateRule` 经 `typ.RuleFlags.ValidateWebTool`
   拒绝未知名字。
@@ -186,6 +188,7 @@ config-only flag——只在生成 Codex 模型目录时读取，不进请求链
 | 关 | 勾 Fetch/Search | **所选且就绪的工具**（按需开启；不改全局） |
 | 开 | 空 | 全部已启用且就绪的工具 |
 | 开 | 勾子集 | 该子集（其余被收窄掉） |
+| 任意 | `none` | 无（rule 主动退出；空值会继承 scenario / 全局，所以需要这个取值） |
 
 两种全局状态都要求后端就绪：Search 需密钥 / DeepSeek provider，Fetch 无需密钥；未就绪时
 不注入、不执行（调用会得到可读错误）。

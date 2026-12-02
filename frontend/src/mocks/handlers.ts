@@ -2082,7 +2082,7 @@ const mockWebToolSetup = () => {
         tools: Object.keys(backends).map((name) => {
             const backend = mockWebTool.backends[name];
             const env = keyEnv[backend] ?? '';
-            return { name, backend, backends: backends[name], state: env && !mockWebTool.keys[env] ? 'needs_key' : 'ready' };
+            return { name, backend, backends: backends[name], global_enabled: true, state: env && !mockWebTool.keys[env] ? 'needs_key' : 'ready' };
         }),
         keys: Object.fromEntries(['DEEPSEEK_API_KEY', 'SERPER_API_KEY'].map((key) => {
             const value = mockWebTool.keys[key];

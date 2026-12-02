@@ -67,7 +67,7 @@ They do **not** read the `mcp` experimental flag.
 
 | Priority | Scope | Stored as | Effect |
 | --- | --- | --- | --- |
-| 1 (wins) | Rule `web_tool` (multi-enum) | `RuleFlags.WebTool` | That rule's requests get exactly the selected, ready tools; may narrow what global enables |
+| 1 (wins) | Rule `web_tool` (multi-enum) | `RuleFlags.WebTool` | That rule's requests get exactly the selected, ready tools; may narrow what global enables; `none` opts the rule out entirely |
 | 2 | Scenario "Web Tool" toggle | `ScenarioFlags.WebTool` | All rules of that scenario use all builtin web tools on demand; applies only when the rule's own `web_tool` is empty |
 | 3 (default) | Global Server Tools switch | `server-webtools` `enabled` + `tool_policies` | Default behaviour, lowest |
 

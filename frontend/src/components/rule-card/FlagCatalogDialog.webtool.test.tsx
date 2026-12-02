@@ -6,9 +6,11 @@ import type { FlagSpec } from '@/components/RoutingGraphTypes';
 
 const getWebToolSetup = vi.fn();
 const updateWebToolSetup = vi.fn();
+const getScenarioStringFlag = vi.fn();
 vi.mock('@/services/api', () => ({
     api: {
         getWebToolSetup: () => getWebToolSetup(),
+        getScenarioStringFlag: (...args: unknown[]) => getScenarioStringFlag(...args),
         updateWebToolSetup: (body: unknown) => updateWebToolSetup(body),
         testWebTool: vi.fn(),
     },
@@ -20,8 +22,8 @@ const registry: FlagSpec[] = [{
 }];
 const setup = {
     tools: [
-        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper'], state: 'needs_key' },
-        { name: 'mcp_web_fetch', backend: 'deepseek', backends: ['deepseek', 'jina'], state: 'needs_key' },
+        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper'], state: 'needs_key', global_enabled: false },
+        { name: 'mcp_web_fetch', backend: 'deepseek', backends: ['deepseek', 'jina'], state: 'needs_key', global_enabled: false },
     ],
     keys: { DEEPSEEK_API_KEY: { set: false }, SERPER_API_KEY: { set: false } },
 };
@@ -31,6 +33,7 @@ afterEach(cleanup);
 beforeEach(() => {
     vi.clearAllMocks();
     getWebToolSetup.mockResolvedValue({ success: true, setup });
+    getScenarioStringFlag.mockResolvedValue({ success: true, data: { value: '' } });
 });
 
 describe('Web Tool rule flag', () => {
@@ -78,5 +81,18 @@ describe('Web Tool rule flag', () => {
         await waitFor(() => expect(onSave).toHaveBeenCalled());
         expect(updateWebToolSetup).not.toHaveBeenCalled();
         expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ web_tool: 'mcp_web_fetch' });
+    });
+
+    it('follows the agent toggle and opts the rule out with none', async () => {
+        getScenarioStringFlag.mockResolvedValue({ success: true, data: { value: 'mcp_web_search,mcp_web_fetch' } });
+        const onSave = vi.fn();
+        render(<FlagCatalogDialog open scenario="claude_code" registry={registry} onClose={() => {}} onSave={onSave} />);
+        await waitFor(() => expect(screen.getByTestId('webtool-scope')).toHaveTextContent('webToolRows.followAgent'));
+        expect(getScenarioStringFlag).toHaveBeenCalledWith('claude_code', 'web_tool');
+        fireEvent.click(searchRow().getByRole('checkbox'));
+        fireEvent.click(within(screen.getByTestId('webtool-row-mcp_web_fetch')).getByRole('checkbox'));
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(onSave).toHaveBeenCalled());
+        expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ web_tool: 'none' });
     });
 });

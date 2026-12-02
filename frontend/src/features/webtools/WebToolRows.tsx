@@ -7,10 +7,14 @@ import {
     BACKEND_LABELS,
     TOOL_LABELS,
     WEB_TOOLS,
+    WEB_TOOL_NONE,
     draftBackend,
+    effectiveTools,
     keyEnvFor,
     keyInvalid,
     rowState,
+    toggleRuleTool,
+    type Inherited,
     type RowState,
     type WebToolDraft,
     type WebToolSetup,
@@ -22,9 +26,8 @@ export interface WebToolRowsProps {
     setup: WebToolSetup;
     draft: WebToolDraft;
     onDraftChange: (draft: WebToolDraft) => void;
-    /** The rule's selection; when given, a checkbox column picks the tools for this rule. */
-    selected?: string[];
-    onToggle?: (tool: string) => void;
+    /** The rule's web_tool; when given, a checkbox column picks the tools for this rule. */
+    rule?: { value: string; inherited: Inherited; onChange: (value: string) => void };
     disabled?: boolean;
 }
 
@@ -33,10 +36,14 @@ export interface WebToolRowsProps {
  * token are shared by every rule; when both rows use DeepSeek they edit the
  * same token. Saved keys are never shown, only their hint.
  */
-export default function WebToolRows({ setup, draft, onDraftChange, selected, onToggle, disabled }: WebToolRowsProps) {
+export default function WebToolRows({ setup, draft, onDraftChange, rule, disabled }: WebToolRowsProps) {
     const { t } = useTranslation();
     const [testing, setTesting] = useState('');
     const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+    // A rule with no web_tool of its own follows the agent / global setting:
+    // its ticks are shown grey and the first change makes the selection its own.
+    const following = !!rule && rule.value.trim() === '';
+    const selected = rule ? effectiveTools(rule.value, rule.inherited) : undefined;
     const columns = `${selected ? '28px ' : ''}84px 128px minmax(180px, 1fr) 116px 44px`;
 
     const keyPlaceholder = (keyEnv: string) => {
@@ -89,8 +96,9 @@ export default function WebToolRows({ setup, draft, onDraftChange, selected, onT
                                 size="small"
                                 sx={{ p: 0.25 }}
                                 checked={selected.includes(tool)}
+                                color={following ? 'default' : 'primary'}
                                 disabled={disabled}
-                                onChange={() => onToggle?.(tool)}
+                                onChange={() => rule?.onChange(toggleRuleTool(rule.value, rule.inherited, tool))}
                                 slotProps={{ input: { 'aria-label': TOOL_LABELS[tool] } }}
                             />
                         )}
@@ -167,8 +175,20 @@ export default function WebToolRows({ setup, draft, onDraftChange, selected, onT
                     {result.ok ? '✓ ' : '✗ '}{result.text}
                 </Typography>
             )}
+            {rule && (
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }} data-testid="webtool-scope">
+                    {following
+                        ? (rule.inherited.source === 'agent' ? t('webToolRows.followAgent') : t('webToolRows.followGlobal'))
+                        : rule.value.trim() === WEB_TOOL_NONE ? t('webToolRows.ruleNone') : t('webToolRows.ruleOnly')}
+                    {!following && (
+                        <Button size="small" sx={{ ml: 1, py: 0, minWidth: 0 }} disabled={disabled} onClick={() => rule.onChange('')}>
+                            {rule.inherited.source === 'agent' ? t('webToolRows.followAgentAgain') : t('webToolRows.followGlobalAgain')}
+                        </Button>
+                    )}
+                </Typography>
+            )}
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                {selected ? t('webToolRows.sharedNoteRule') : t('webToolRows.sharedNote')}
+                {rule ? t('webToolRows.sharedNoteRule') : t('webToolRows.sharedNote')}
             </Typography>
         </Box>
     );

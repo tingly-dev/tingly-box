@@ -501,6 +501,12 @@ export default {
     "testFailed": "{{tool}}: {{error}}",
     "sharedNote": "Source and token are shared by every rule and agent.",
     "sharedNoteRule": "Source and token are shared by every rule and agent (stored once in Server Tools). Save applies both.",
+    "followGlobal": "Following the global Server Tools switches. Change a box to choose for this rule only.",
+    "followAgent": "Following this agent's Web Tool switch. Change a box to choose for this rule only.",
+    "ruleOnly": "Chosen for this rule only.",
+    "ruleNone": "This rule uses no web tool.",
+    "followGlobalAgain": "Follow global again",
+    "followAgentAgain": "Follow the agent again",
     "loadFailed": "Could not load Web Tool settings: {{error}}",
     "state": {
       "ready": "Ready",

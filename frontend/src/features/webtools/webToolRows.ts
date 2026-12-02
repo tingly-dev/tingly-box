@@ -51,6 +51,37 @@ export const rowState = (setup: WebToolSetup, draft: WebToolDraft, tool: string)
     return willHaveKey(setup, draft, tool) ? 'ready' : 'needs_key';
 };
 
+/** The rule's web_tool value meaning "no web tool for this rule" (typ.WebToolNone). */
+export const WEB_TOOL_NONE = 'none';
+
+/** What a rule with no web_tool of its own gets: the agent toggle, else global. */
+export interface Inherited {
+    tools: string[];
+    source: 'agent' | 'global';
+}
+
+export const parseWebTool = (raw: string | undefined) =>
+    (raw ?? '').split(',').map((part) => part.trim()).filter(Boolean);
+
+/** The tools a rule actually gets: its own selection, none, or the inherited set. */
+export const effectiveTools = (raw: string | undefined, inherited: Inherited): string[] => {
+    const own = parseWebTool(raw);
+    if (own.length === 0) return inherited.tools;
+    return own[0] === WEB_TOOL_NONE ? [] : own;
+};
+
+/**
+ * The web_tool value after toggling tool. The first change copies what the
+ * rule inherited into its own selection, so what is shown is what is saved;
+ * unticking the last tool stores "none" when that is needed to keep it off.
+ */
+export const toggleRuleTool = (raw: string | undefined, inherited: Inherited, tool: string): string => {
+    const current = effectiveTools(raw, inherited);
+    const next = WEB_TOOLS.filter((name) => (name === tool ? !current.includes(name) : current.includes(name)));
+    if (next.length === 0) return inherited.tools.length > 0 ? WEB_TOOL_NONE : '';
+    return next.join(',');
+};
+
 /** The PUT body for the draft, or null when nothing changed. */
 export const draftRequest = (setup: WebToolSetup, draft: WebToolDraft): components['schemas']['WebToolSetupRequest'] | null => {
     const backends: Record<string, string> = {};

@@ -477,6 +477,12 @@ export default {
     "testFailed": "{{tool}}：{{error}}",
     "sharedNote": "来源和 Token 由所有规则和 Agent 共用。",
     "sharedNoteRule": "来源和 Token 由所有规则和 Agent 共用（在 Server Tools 中只存一份）。保存会同时应用两者。",
+    "followGlobal": "跟随全局 Server Tools 开关。改动勾选即只对这条规则生效。",
+    "followAgent": "跟随这个 Agent 的 Web Tool 开关。改动勾选即只对这条规则生效。",
+    "ruleOnly": "仅对这条规则生效。",
+    "ruleNone": "这条规则不使用 Web Tool。",
+    "followGlobalAgain": "恢复跟随全局",
+    "followAgentAgain": "恢复跟随 Agent",
     "loadFailed": "无法加载 Web Tool 设置：{{error}}",
     "state": {
       "ready": "就绪",
