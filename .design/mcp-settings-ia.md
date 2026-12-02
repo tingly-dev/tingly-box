@@ -28,6 +28,7 @@ exposed(tool, mcpProfile) =
  AND (GitHub) repo scope allows the call
 
 Server Tools: injected = tool_policies[name].enabled AND ready  (no profile, no mcp flag)
+Web Tool:     injected = selected by the rule's web_tool flag AND ready  (§4)
 ```
 
 - **Global is a gate; a profile narrows.** Off globally is un-enableable in a
@@ -42,44 +43,30 @@ Server Tools: injected = tool_policies[name].enabled AND ready  (no profile, no 
 
 - **Server Tools / MCP Tools cards** — two zones: `CONFIGURATION` (target,
   details/missing chips) and `ENABLED` (connection gate, a ready chip per tool,
-  tool switches, exposure readout). Server Tools: `Enabled · Global` + the Web
-  Tool on-demand readout. Connected MCP: `Enabled — global` + "Exposed by MCP
+  tool switches, exposure readout). Server Tools: `Enabled · Global` (Web
+  Tool is not listed, §4). Connected MCP: `Enabled — global` + "Exposed by MCP
   profiles: N".
 - **Connection drawer** (`MCPSourceWorkspace`) — configuration only (settings,
-  status, remove); no switches. For `server-webtools` it renders the shared Web
-  Tool rows (`WebToolSettingsForm`; the rule Plugins catalog uses the same rows,
-  see `rule-flag-servertool.md`).
+  status, remove); no switches.
 - **MCP profile page** — per-profile narrowing (profile on, in-profile switches,
   membership); unchanged in kind.
 - **Claude Code profile** — `mcp_profile` is a *selection* (which MCP profile a
   launch uses), not a switch.
 
 i18n keys: `mcp.workspace.{configurationZone, enabledZoneServer,
-enabledZoneConnected, connectionOn, exposedByProfiles, webToolOnDemand,
+enabledZoneConnected, connectionOn, exposedByProfiles,
 legendConfigVsEnabled, legendServerTools, …}`.
 
-## 4. Web Tool availability: rule > scenario > global (override, not OR)
+## 4. Web Tool is not a Server Tools setting (TEP #2889)
 
 Builtin web tools (`mcp_web_search`, `mcp_web_fetch`; source `server-webtools`)
-are a proxy / on-demand capability ("config as effect": selecting enables,
-clearing falls back). Authoritative runtime: **`rule-flags.md` §4.1** (+ §4.1.1).
-They do **not** read the `mcp` experimental flag.
-
-| Priority | Scope | Stored as | Effect |
-| --- | --- | --- | --- |
-| 1 (wins) | Rule `web_tool` (multi-enum) | `RuleFlags.WebTool` | That rule's requests get exactly the selected, ready tools; may narrow what global enables; `none` opts the rule out entirely |
-| 2 | Scenario "Web Tool" toggle | `ScenarioFlags.WebTool` | All rules of that scenario use all builtin web tools on demand; applies only when the rule's own `web_tool` is empty |
-| 3 (default) | Global Server Tools switch | `server-webtools` `enabled` + `tool_policies` | Default behaviour, lowest |
-
-- **Override, not OR**: a rule/scenario can turn on tools that are off globally,
-  and a rule can narrow tools that are on globally. Empty = inherit.
-- **Readiness always applies** (Search needs a key / DeepSeek provider; Fetch
-  none); not-ready tools are neither injected nor run.
-- **UI placement:** the scenario toggle lives only in the Agent Plugins strip; the
-  rule subset only in the rule editor; the Server Tools card shows the global
-  default plus a `webToolOnDemand` readout ("Agents can also use Web Tool on
-  demand; an agent's or rule's own selection overrides this.") — never a
-  duplicate toggle.
+are still implemented as Server Tools, but they are enabled only through the
+`web_tool` rule flag: the rule's own selection, else the agent's Web Tool
+toggle (the flag's scenario default), else off; `none` opts a rule out. There is
+no global switch, and the Server Tools page does not list them. Source and key
+are edited in place in the rule's Plugins (and from the agent's Web Tool row).
+Authoritative runtime: **`rule-flags.md` §4.1**; UI:
+`rule-flag-servertool.md`. They do **not** read the `mcp` experimental flag.
 
 ## 5. Proposed, not implemented: connected-MCP scope controls
 
@@ -91,6 +78,4 @@ off what global turned on. Not built.
 
 ## 6. Open
 
-- Web Tool scenario scope beyond `claude_code`: needs a backend change; today
-  `MCPEnabled` reads only `_global` and `claude_code`.
 - Whether the connected-MCP scope controls (§5) are wanted.

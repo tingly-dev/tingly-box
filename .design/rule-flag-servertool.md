@@ -1,16 +1,16 @@
-# 在 rule flag 上直接选择并配置 Web Tool
+# Web Tool 只在 rule flag 上：选择与就地配置
 
-> 状态：已实现（PR #2885，2026-12-02）。相关：`rule-flags.md` §4.1（`web_tool` 运行时语义，
-> 权威）、`mcp-settings-ia.md`、`arch/web-server-tools-arch.md`、`deepseek.md`、
-> `ux-principles.md` §2/§11/§12。截图在 `pr-assets` 分支的 `pr2885/`。
+> 状态：已实现（PR #2885，2026-12-02；决定见 TEP #2889）。运行时语义权威：
+> `rule-flags.md` §4.1。相关：`mcp-settings-ia.md` §4、`arch/web-server-tools-arch.md`、
+> `deepseek.md`、`ux-principles.md` §2/§11/§12。截图在 `pr-assets` 分支的 `pr2885/`。
 
 ## 1. 问题
 
-`web_tool` rule flag 能按 rule 按需开启内置 Search / Fetch，但它要的 key 只能在另一个页面
-（Power-ups → Server Tools → Web tool settings 抽屉）里填。rule 弹窗里只有两个复选框，
-不说需要 key，也不显示 key 是否已配。没有 token 的 DeepSeek 在抽屉里还显示
-`Configuration ready`（`webtools.Ready` 有意不把它当作注入门槛），用户只能等模型调用工具
-失败时才发现缺 key。另外 `GET /mcp/config` 会把 key 明文下发，旧表单把它预填进输入框。
+内置网页工具（`mcp_web_search` / `mcp_web_fetch`）是否可用曾由三处决定：Server Tools 页的
+全局开关、Agent 的 Web Tool 开关、rule 的 `web_tool` flag。用户要回答“Web Tool 开没开”
+得看三个地方，违背 SSOT。另外它要的 key 只能在 Server Tools 页的抽屉里填：rule 弹窗只有两个
+复选框，不提示需要 key；没有 token 的 DeepSeek 还显示 `Configuration ready`，用户只能等模型
+调用失败才发现。`GET /mcp/config` 还会把 key 明文下发。
 
 旧路径（约 10 步，跨 2 个页面）：rule `⋯` → Plugins → Tools → 勾选 → Save → 离开到
 Power-ups → Server Tools → Web tool settings → 选来源、粘贴 token → Save → 回 Agent 页。
@@ -19,106 +19,116 @@ Power-ups → Server Tools → Web tool settings → 选来源、粘贴 token �
 
 ![旧：key 在另一个页面的抽屉里填，没 token 也显示 ready](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/before-server-tools.png)
 
-## 2. 方案取舍
+## 2. 决定（TEP #2889）
 
-| 方案 | 结论 |
-|---|---|
-| **A. 就地配置，key 全局一份**（采用） | 无迁移、运行时零改动；rule 上不存 secret；与 #2862 “直接粘贴一个 token，Search/Fetch 共用”一致 |
-| B. key 跟着 rule 存 | secret 进 rule JSON（导出、Probe overlay 都要脱敏）；stdio 子进程按 source env 启动，按 rule 换 key 要改运行时；同一账号复制 N 份。没有人提出按 rule 分账号的需求 |
-| C. rule 上选一个 DeepSeek provider 的 key | #2862 刚因“confusing”删掉这条路；Serper 没有对应 provider |
+**Web Tool 是一个 rule flag**；实现上仍是 Server Tool（`server-webtools` source，stdio 子进程），
+但界面和启用入口统一到 flag：
 
-初版设计是“勾选后展开设置面板 + 独立保存 token + 从 provider 填入 + rule 头部警告”，
-用户认为太复杂，收敛为下面的“每个工具一行”。
+- **启用**只看 flag：rule 自己的 `web_tool`，否则 Agent 的 Web Tool 开关（该 flag 的 scenario
+  默认值），否则不提供；`none` 让 rule 退出。
+- **去掉全局开关**，不做迁移（破坏性；原全局开关属实验功能）。升级后，没选的 rule 在 Agent
+  开关关着时不再得到网页工具。
+- **Server Tools 页不再列出 Web Tool**（只剩 Advisor）。来源和 key 在 rule 的 Web Tool 行里
+  就地编辑，Agent 的 Web Tool 行也能打开同一组行。
+- **直连 `/v1/tools/*`** 不属于任何 rule：所选后端是 DeepSeek 且 token 已配置即可用。
+- Advisor 不变。
 
-## 3. 实现
+key 的存放：**全局一份**（`server-webtools` 的 env），不按 rule 存（secret 会进 rule JSON、
+运行时要按 rule 换 stdio 子进程、同一账号复制 N 份），也不从模型 provider 取（#2862 刚因
+“confusing”删掉，且 Serper 没有对应 provider）。
 
-### 3.1 每个工具一行
+## 3. 界面
+
+### 3.1 rule 的 Web Tool：每个工具一行
 
 ```
 [✓] Web Search  [DeepSeek ▾]  [sk-…3f9a · saved   ×]  Ready      Test
 [ ] Web Fetch   [DeepSeek ▾]  [sk-…3f9a · saved   ×]             Test
-    Source and token are shared by every rule and agent (stored once in Server Tools). Save applies both.
+    Chosen for this rule only.  Follow the agent again
+    Source and token are shared by every rule and agent. Save applies both.
 ```
 
-- **勾选**：始终显示这条 rule 实际拿到的工具。rule 自己没选时，勾选是灰色的，表示跟随
-  agent 的 Web Tool 开关（开着时）或全局 Server Tools 开关，说明文字写明跟随谁。第一次改动
-  先把继承来的集合复制成 rule 自己的选择再应用这次点击（看到什么存什么）；之后出现“仅对这条
-  规则生效 · 恢复跟随全局/Agent”。取消最后一个勾：继承集合非空时存 `none`（rule 主动退出），
-  否则存空（跟随，本来就没有）。
+- **勾选**：始终显示这条 rule 实际拿到的工具。rule 没选且 Agent 开关开着时，勾选是灰色的，
+  说明“跟随这个 Agent 的 Web Tool 开关”。第一次改动先把继承来的集合复制成 rule 自己的选择
+  再应用这次点击（看到什么存什么），之后出现“仅对这条规则生效 · 恢复跟随 Agent”。取消最后一个
+  勾：Agent 开着时存 `none`（rule 退出），否则存空。
 - **来源**：Search `DeepSeek / Serper`，Fetch `DeepSeek / Jina Reader`；全局一份。
 - **Token**：绑定所选来源需要的 key（DeepSeek → `DEEPSEEK_API_KEY`，Serper →
   `SERPER_API_KEY`，Jina 不需要）。已存的 key 只显示 hint；两行都用 DeepSeek 时是同一个
   token。输入即替换；清空输入 = 不变；`×` = 保存时删除。
-- **状态**：按草稿计算，`Ready` / `Needs key` / `Invalid source`；只对 rule 实际用到的工具
-  （包括继承来的）显示。
-- **Test**：用这一行当前（可未保存）的来源和 key 真实调用一次，结果显示在下方。保存时不自动
+- **状态**：按草稿计算，`Ready` / `Needs key` / `Invalid source`；只对 rule 实际用到的工具显示。
+- **Test**：用这一行当前（可未保存）的来源和 key 真实调用一次，结果显示在下方；保存时不自动
   调用（会计费）。
-- **保存**：弹窗的一个 Save。先写共享的来源 / key，成功后再写 rule；共享设置失败则 rule
-  也不写。Cancel 什么都不写。
+- **保存**：弹窗的一个 Save。先写共享的来源 / key，成功后再写 rule；共享设置失败则 rule 也
+  不写。Cancel 什么都不写。
 
-同一组行（不带勾选列）替换了 Server Tools 抽屉里的旧表单。agent Plugins 面板不变，仍是
-Off/On 加跳转到 Server Tools。
+![rule 没选时跟随 Agent：灰色勾，缺 key 照样提示](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-10-rule-follows-agent.png)
 
-![rule 没选时跟随全局：灰色勾，缺 key 照样提示](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-5-follow-global.png)
-
-![取消一个勾后变成仅此 rule，可恢复跟随全局](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-6-rule-only.png)
-
-![取消最后一个勾：这条规则不使用 Web Tool（存为 none）](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-7-rule-none.png)
-
-![勾选后同一行显示 Needs key](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-1-needs-key.png)
+![取消一个勾后变成仅此 rule，可恢复跟随 Agent](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-11-rule-only.png)
 
 ![粘贴 token 后 Ready，Test 结果就地显示](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-2-typed-tested.png)
 
 ![另一条 rule：已存 token 只显示 hint](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-3-saved-hint.png)
 
-![Server Tools 抽屉用同一组行](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-4-server-tools.png)
-
 新路径：rule `⋯` → Plugins → Tools → 勾选 → 粘贴 token（可 Test）→ Save，5 步、一个弹窗。
-之后的 rule 已带出 hint，勾上即 `Ready`。
 
-### 3.2 后端 API（`internal/server/module/mcp/webtool_setup.go`）
+### 3.2 Agent 的 Web Tool 行与 Server Tools 页
+
+Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 Server Tools）改为就地打开同一组
+行（不带勾选列）。Server Tools 页只剩 Advisor。
+
+![Agent 的 Web Tool 行](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-8-agent-toggle.png)
+
+![Agent 行就地打开来源与 token](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-9-agent-setup.png)
+
+![Server Tools 页不再列出 Web Tool](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-12-server-tools.png)
+
+## 4. 后端
+
+### 4.1 运行时（`internal/mcp/runtime`）
+
+- `serverWebtoolEligible`：rule 选中且后端就绪才提供；不再读 `server-webtools` 的 `enabled`
+  和工具 policy。没选（含 `none`）就不注入、不执行；没有 rule 的调用（`POST /mcp/tools/call`）
+  被拒绝。
+- `HasBuiltinServerTools` 不再计入网页工具（只 Advisor），请求路径由
+  `serverToolsEnabledForFlags` 按 rule 选择打开。
+- `IsBuiltinServerToolAvailable` = 已配置（直连 `/v1/tools/*` 的门槛）。
+- `typ.WebToolNone`（`none`，只能单独出现）：改动只在 `ValidateWebTool`。
+
+### 4.2 Web Tool 设置 API（`internal/server/module/mcp/webtool_setup.go`）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/server-tools/web/setup` | 每个工具的 `backend` / `backends` / `state` / `global_enabled`（全局开关，用于跟随显示），每个 key 的 `set` / `hint`；不返回 key |
+| GET | `/api/v1/server-tools/web/setup` | 每个工具的 `backend` / `backends` / `state`，每个 key 的 `set` / `hint`；不返回 key |
 | PUT | `/api/v1/server-tools/web/setup` | `{backends, keys}`：缺省不变，key 为 `""` 删除；key trim 后不得含空白、≤ 512 |
 | POST | `/api/v1/server-tools/web/test` | `{tool, backend?, key?}`：用候选配置调用一次，不保存；错误里出现的 key 替换为 `***` |
 
-- `state` 由 `webtools.KeyState` 计算：与 `webtools.Ready` 不同，DeepSeek 无 token 是
-  `needs_key`。注入仍用 `Ready`（不变，沿用 #2860/#2862）；`GET /mcp/catalog` 的展示用
-  `ready` 改为两者都满足，修掉抽屉里的假 ready。
-- hint = 前 3 + `…` + 后 4，key 短于 12 字符或是 `${VAR}` 引用时不给 hint。
-- 写入走 `UpdateMCPRuntimeConfig`，之后照常 `configChanged → Reconcile`（stdio 子进程按新
-  env 重连）。
+- `state` 由 `webtools.KeyState` 计算：DeepSeek 无 token 是 `needs_key`（注入仍用
+  `webtools.Ready`，不挡；调用时返回可读错误）。`GET /mcp/catalog` 的展示用 `ready` 同样改为
+  两者都满足。
+- hint = 前 3 + `…` + 后 4；key 短于 12 字符或是 `${VAR}` 引用时不给。
+- 写入走 `UpdateMCPRuntimeConfig`，之后照常 `configChanged → Reconcile`。
 
-### 3.3 脱敏与兼容
+### 4.3 脱敏
 
 - `GET /mcp/config` 及所有 `MCPRuntimeConfigResponse` 把 `server-webtools` 的
   `DEEPSEEK_API_KEY` / `SERPER_API_KEY` 换成 `__set__`（`${VAR}` 引用原样保留）。
-- `PATCH /mcp/sources/server-webtools`、`PUT /mcp/config` 收到 `__set__` 时保留原值（原来
-  没有就丢弃）；其余写语义不变。
-- 只有直接从 `GET /mcp/config` 读明文 key 的脚本受影响。rule 上没有 secret，rule 导出、
-  Probe overlay 不受影响。无数据迁移。
+- `PATCH /mcp/sources/server-webtools`、`PUT /mcp/config` 收到 `__set__` 时保留原值（原来没有
+  就丢弃）。rule 上没有 secret，rule 导出、Probe overlay 不受影响。
 
-### 3.4 `none`
+## 5. 验证
 
-`web_tool` 新增取值 `none`（`typ.WebToolNone`，只能单独出现），让 rule 在 agent / 全局开着时
-也能退出。改动只在 `ValidateWebTool`：运行时把任何非空选择当作“只用这些”，`none` 不匹配任何
-工具，所以既不注入也不允许执行；scenario 继承只在 rule 为空时发生，`none` 不会被覆盖。
+- Go：rule 选择是唯一入口（没选 / `none` / 子集，source 关着也能用，开着也不会多给）；
+  直连接口只看配置；setup API（不回显 key、三态 key、非法输入 400、`${VAR}`、Test 不保存、
+  错误脱敏）；config 脱敏与 `__set__` 回写；端到端（真实 stdio 子进程 + fixture 后端）与
+  harness `webtools` 段。
+- 前端：行状态、跟随 Agent / 仅此 rule / `none`、共用 token、一次 Save 的顺序与失败、
+  Server Tools 页不列 Web Tool、Agent 行就地设置。
+- 变异检查：关键分支逐个改坏，测试全部报错。
 
-## 4. 验证
-
-- Go：`KeyState` 表驱动；catalog 缺 token 时 `ready=false` 但仍可注入；setup 三个接口（不回显
-  key、三态 key、非法输入 400、`${VAR}`、Test 用候选 key 且不保存、错误脱敏）；config 脱敏与
-  `__set__` 回写保留。8 个变异全部被杀死。
-- 前端：`webToolRows` 纯函数；`WebToolRows`（hint、共用 token、清空 / 删除、Test 用未保存
-  输入、未勾选不显示状态）；`FlagCatalogDialog`（一次 Save、先 setup 后 rule、失败不写 rule、
-  无改动不调 setup）。6 个变异全部被杀死。
-- 隔离 HOME 下新二进制启动正常；用该实例的登录 token 做浏览器端到端被 auto-mode 拦截，未做。
-
-## 5. 以后
+## 6. 以后
 
 - 按 rule / team 分账号：具名 key + rule 引用 key 名，rule 上仍只存引用。
-- `none` 不在 registry 的 Options 里，所以 Probe 的 flag overlay 不接受它。
-- 第二个 Server Tool 进入 rule flag 时，把前端常量 `WEB_TOOL_FLAG` 提升为 registry 字段。
+- Advisor 是否也收进 rule flag。
+- `none` 不在 registry 的 Options 里，Probe 的 flag overlay 不接受它。
 - 所有 MCP source env 的脱敏、MCP runtime 配置的静态加密。
