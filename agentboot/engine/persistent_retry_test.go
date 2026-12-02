@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -159,6 +161,31 @@ func newPersistentRetryEngine(t *testing.T, agent *fakePersistentAgent) (*Engine
 	})
 	t.Cleanup(func() { e.Shutdown(context.Background()) })
 	return e, endCh
+}
+
+// A profile edit rewrites the settings file between turns. The resident
+// process must relaunch so the new env (output tokens, timeouts, ...) is used;
+// otherwise a thread keeps running on the value it started with.
+func TestRunPersistentTurn_RelaunchesWhenTheSettingsFileChanges(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"env":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"32000"}}`), 0o600))
+	agent := &fakePersistentAgent{scripts: []fakePersistentScript{{}, {}}}
+	e, endCh := newPersistentRetryEngine(t, agent)
+	opts := agentboot.ExecutionOptions{SettingsPath: path}
+	launch := func(context.Context) agentboot.ExecutionOptions { return opts }
+
+	require.True(t, e.Start("s1", dir, "one", false, launch))
+	require.NoError(t, (<-endCh).Err)
+	require.Equal(t, 1, agent.opens)
+
+	// The user edits the profile mid-thread (between turns).
+	require.NoError(t, os.WriteFile(path, []byte(`{"env":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000"}}`), 0o600))
+
+	require.True(t, e.Start("s1", dir, "two", true, launch))
+	require.NoError(t, (<-endCh).Err)
+	assert.Equal(t, 2, agent.opens, "the resident process must relaunch after the settings changed")
+	assert.True(t, agent.openOpts[1].Resume, "the relaunch resumes the same Claude session")
 }
 
 func TestRunPersistentTurn_RetriesPreOutputCrash(t *testing.T) {

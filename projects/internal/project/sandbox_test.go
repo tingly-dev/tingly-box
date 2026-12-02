@@ -112,6 +112,11 @@ func TestSandboxedThreadGetsItsWorkAndNothingElseWritable(t *testing.T) {
 	keep := s.Policy.Credentials.Env
 	assert.Contains(t, keep, "TMPDIR", "what the launch sets is kept")
 	assert.Contains(t, keep, "GIT_CONFIG_GLOBAL")
+	// The launch env is a sandboxed thread's only carrier for the resolved
+	// agent config: its names (including the CLAUDE_CODE_* settings env) must
+	// survive the env filter.
+	assert.Contains(t, keep, "CLAUDE_CODE_*", "the CLAUDE_CODE_* settings env survives the filter")
+	assert.Contains(t, keep, "ANTHROPIC_BASE_URL")
 	assert.NotContains(t, keep, "GH_TOKEN")
 	assert.NotContains(t, keep, "SSH_AUTH_SOCK")
 }

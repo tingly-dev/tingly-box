@@ -132,20 +132,28 @@ func ClaudeCodeSlotModels(cfg *serverconfig.Config, scenarioPath string, isProfi
 }
 
 // GenerateCCEnv builds the env map for Claude Code settings.json; the model
-// slots come from ClaudeCodeSlotModels.
+// slots come from ClaudeCodeSlotModels, plus the historical canonical defaults
+// for the synthetic main profile.
 func GenerateCCEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, isProfile bool) map[string]string {
+	env := GenerateRoutingEnv(cfg, baseURL, apiKey, scenarioPath, isProfile)
+	// Named profiles inherit tunables from the main settings file. The main
+	// synthetic profile keeps the historical canonical defaults.
+	if !isProfile {
+		applyLegacyDefaultEnv(env)
+	}
+	return env
+}
+
+// GenerateRoutingEnv builds only the parts of the env tingly-box owns: the
+// scenario-aware gateway URL, the model slot, and the 1M-context auto-compact
+// window. It never adds the canonical preference defaults, so a caller that
+// layers the user's own settings (the resolver) can do so without the
+// defaults overriding them.
+func GenerateRoutingEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, isProfile bool) map[string]string {
 	env := map[string]string{
 		"ANTHROPIC_BASE_URL":   baseURL + "/tingly/" + scenarioPath,
 		"ANTHROPIC_AUTH_TOKEN": apiKey,
 		"TINGLY_API_URL":       baseURL,
-	}
-	// Named profiles inherit tunables from the main settings file. The main
-	// synthetic profile keeps the historical canonical defaults.
-	if !isProfile {
-		env["DISABLE_TELEMETRY"] = "1"
-		env["DISABLE_ERROR_REPORTING"] = "1"
-		env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
-		env["API_TIMEOUT_MS"] = "3000000"
 	}
 
 	models, context1M := ClaudeCodeSlotModels(cfg, scenarioPath, isProfile)
@@ -160,6 +168,16 @@ func GenerateCCEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath strin
 	}
 
 	return env
+}
+
+// applyLegacyDefaultEnv adds the canonical defaults the synthetic main profile
+// has always carried. They are also in DefaultClaudeCodePrefs; this exists for
+// paths (the CLI default) that do not seed those preferences.
+func applyLegacyDefaultEnv(env map[string]string) {
+	env["DISABLE_TELEMETRY"] = "1"
+	env["DISABLE_ERROR_REPORTING"] = "1"
+	env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
+	env["API_TIMEOUT_MS"] = "3000000"
 }
 
 // ClaudeCodeSettingsSnapshot is the relevant subset of a Claude Code settings
@@ -299,94 +317,35 @@ var ccProfilePreferenceKeys = func() map[string]bool {
 
 // ResolveCCProfileSettings composes main settings, rule-derived profile model
 // slots, stored runtime overrides, and protected connection values in that
-// order. Legacy stored model-slot overrides are ignored.
+// order. Legacy stored model-slot overrides are ignored. It is a thin view over
+// ResolveAgentConfig (AgentConfigProfile), the single resolution pipeline.
 func ResolveCCProfileSettings(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, profile typ.ProfileMeta) (CCProfileSettingsResolution, error) {
-	snapshot, err := ReadMainClaudeCodeSettings()
+	resolved, err := ResolveAgentConfig(cfg, AgentConfigRequest{
+		Preset:       AgentConfigProfile,
+		ScenarioPath: scenarioPath,
+		Profile:      &profile,
+		BaseURL:      baseURL,
+		APIKey:       apiKey,
+	})
 	if err != nil {
 		return CCProfileSettingsResolution{}, err
 	}
-
-	baseEnv := map[string]string{}
-	if snapshot.Exists {
-		baseEnv = maps.Clone(snapshot.Env)
-	} else {
-		defaults := DefaultClaudeCodePrefs()
-		defaultValues, valuesErr := defaults.Values()
-		if valuesErr != nil {
-			return CCProfileSettingsResolution{}, valuesErr
-		}
-		maps.Copy(baseEnv, defaultValues)
-	}
-
-	baseEnv = upgradeLegacyCCEnv(baseEnv)
-	// A main settings file written before this default existed lacks it.
-	withAutoModeServerDefault(baseEnv)
-
-	generated := GenerateCCEnv(cfg, baseURL, apiKey, scenarioPath, true)
-	maps.Copy(baseEnv, generated)
-	if _, ok := generated["ANTHROPIC_MODEL"]; !ok {
-		// An earlier apply may have left it in the main settings file.
-		delete(baseEnv, "ANTHROPIC_MODEL")
-	}
-	basePreferences, err := ClaudeCodePrefsFromEnv(baseEnv)
+	basePreferences, err := ClaudeCodePrefsFromEnv(resolved.BaseEnv)
 	if err != nil {
 		return CCProfileSettingsResolution{}, err
 	}
-
-	effectiveEnv := maps.Clone(baseEnv)
-	overrideKeys := []string{}
-	if profile.ClaudeCode != nil {
-		for key, value := range upgradeLegacyCCEnv(profile.ClaudeCode.Env) {
-			if isCCProfileRuleOwnedEnvKey(key) {
-				continue
-			}
-			effectiveEnv[key] = value
-			overrideKeys = append(overrideKeys, key)
-		}
-		for _, key := range profile.ClaudeCode.UnsetEnv {
-			if current, legacy := legacyCCEnvKeys[key]; legacy {
-				key = current // the stored unset predates the rename
-			}
-			if isCCProfileRuleOwnedEnvKey(key) {
-				continue
-			}
-			delete(effectiveEnv, key)
-			overrideKeys = append(overrideKeys, key)
-		}
-	}
-	effectivePreferences, err := ClaudeCodePrefsFromEnv(effectiveEnv)
+	effectivePreferences, err := ClaudeCodePrefsFromEnv(resolved.PreferencesEnv)
 	if err != nil {
 		return CCProfileSettingsResolution{}, err
 	}
-
-	// Connection values are owned by the current server context and always win,
-	// including for configs written by older versions or edited by hand.
-	for _, key := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "TINGLY_API_URL"} {
-		effectiveEnv[key] = generated[key]
-	}
-	effectiveEnv["NO_PROXY"] = appendNoProxy(effectiveEnv["NO_PROXY"], "localhost", "127.0.0.1", "::1")
-	inheritedDefaultMode, ok := NormalizeClaudeCodeDefaultMode(snapshot.DefaultMode)
-	if !ok {
-		inheritedDefaultMode = DefaultClaudeCodeDefaultMode
-	}
-	effectiveDefaultMode := inheritedDefaultMode
-	if profile.ClaudeCode != nil && profile.ClaudeCode.DefaultMode != "" {
-		if normalized, valid := NormalizeClaudeCodeDefaultMode(profile.ClaudeCode.DefaultMode); valid {
-			effectiveDefaultMode = normalized
-			overrideKeys = append(overrideKeys, "defaultMode")
-		}
-	}
-	slices.Sort(overrideKeys)
-	overrideKeys = slices.Compact(overrideKeys)
-
 	return CCProfileSettingsResolution{
 		BasePreferences:      basePreferences,
 		EffectivePreferences: effectivePreferences,
-		InheritedDefaultMode: inheritedDefaultMode,
-		EffectiveDefaultMode: effectiveDefaultMode,
-		Env:                  effectiveEnv,
-		OverrideKeys:         overrideKeys,
-		HasOverrides:         len(overrideKeys) > 0,
+		InheritedDefaultMode: resolved.InheritedDefaultMode,
+		EffectiveDefaultMode: resolved.DefaultMode,
+		Env:                  resolved.Env,
+		OverrideKeys:         resolved.OverrideKeys,
+		HasOverrides:         resolved.HasOverrides,
 	}, nil
 }
 
@@ -468,12 +427,14 @@ func DiffCCProfileConfig(base ClaudeCodePrefs, inheritedDefaultMode string, desi
 // persisted override delta. It is the shared path for HTTP mutations and CLI
 // launch, preventing either surface from generating a different artifact.
 func MaterializeCCProfileSettings(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, profile typ.ProfileMeta) (string, error) {
-	resolved, err := ResolveCCProfileSettings(cfg, baseURL, apiKey, scenarioPath, profile)
-	if err != nil {
-		return "", err
-	}
-	return BuildCCProfileSettings(profile.ID, scenarioPath, profile.Name, resolved.Env,
-		serverconfig.WithDefaultMode(resolved.EffectiveDefaultMode))
+	_, path, err := MaterializeAgentConfig(cfg, AgentConfigRequest{
+		Preset:       AgentConfigProfile,
+		ScenarioPath: scenarioPath,
+		Profile:      &profile,
+		BaseURL:      baseURL,
+		APIKey:       apiKey,
+	})
+	return path, err
 }
 
 // BuildCCProfileSettings materializes one derived Claude Code profile under
