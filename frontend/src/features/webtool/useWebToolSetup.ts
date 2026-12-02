@@ -1,0 +1,29 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '@/services/api';
+import type { WebToolSetup } from './webToolRows';
+
+/** Loads the shared Web Tool setup (sources, key states, global switches). */
+export function useWebToolSetup() {
+    const [setup, setSetup] = useState<WebToolSetup | null>(null);
+    const [error, setError] = useState('');
+    const reload = useCallback(async () => {
+        const result = await api.getWebToolSetup();
+        if (result?.success && result.setup) {
+            setSetup(result.setup);
+            setError('');
+        } else {
+            setError(result?.error || 'Request failed');
+        }
+    }, []);
+    useEffect(() => {
+        void reload();
+    }, [reload]);
+    return { setup, setSetup, error, reload };
+}
+
+/** Saves a setup draft; resolves to the new setup or throws the server error. */
+export async function saveWebToolSetup(body: Parameters<typeof api.updateWebToolSetup>[0]): Promise<WebToolSetup> {
+    const result = await api.updateWebToolSetup(body);
+    if (!result?.success || !result.setup) throw new Error(result?.error || 'Request failed');
+    return result.setup;
+}

@@ -28,32 +28,24 @@ func TestServerWebtoolsRequireIndependentOptInAndStayOutOfProfiles(t *testing.T)
 	require.NoError(t, err)
 	require.Equal(t, "disabled", status.State)
 	require.Len(t, status.Tools, 2, "disabled tools must remain discoverable without launching stdio")
+	// No global switch: nothing is offered unless a rule selects it, and then
+	// even with the source disabled.
 	require.Empty(t, r.ListBuiltinServerToolsForInjection(context.Background()))
 	require.False(t, r.HasBuiltinServerTools())
-	source.Enabled = typ.BoolPtr(true)
-	require.False(t, r.HasBuiltinServerTools(), "source enablement alone must not enable its tools")
-	source.ToolPolicies[mcptools.BuiltinWebFetchToolName] = typ.MCPToolPolicy{Enabled: typ.BoolPtr(true)}
-	require.True(t, r.HasBuiltinServerTools())
-	injected := r.ListBuiltinServerToolsForInjection(context.Background())
+	fetch := typ.RuleFlags{WebTool: mcptools.BuiltinWebFetchToolName}
+	injected := r.ListServerToolsForInjectionForFlags(context.Background(), fetch)
 	require.Len(t, injected, 1)
 	require.Equal(t, NormalizeToolName(source.ID, mcptools.BuiltinWebFetchToolName), injected[0].GetFunction().Name)
-	require.Contains(t, r.ListCallableServerToolNames(context.Background()), injected[0].GetFunction().Name)
+	require.Contains(t, r.ListCallableServerToolNamesForFlags(context.Background(), fetch), injected[0].GetFunction().Name)
 	require.False(t, SourceUsage(*source).Client)
 	for _, profile := range r.Routing(context.Background()).Profiles {
 		for _, route := range profile.Sources {
 			require.NotEqual(t, source.ID, route.ID)
 		}
 	}
-	source.ToolPolicies[mcptools.BuiltinWebSearchToolName] = typ.MCPToolPolicy{Enabled: typ.BoolPtr(true)}
-	// DeepSeek is the default backend, so enabling the search policy alone makes
-	// it injectable even when no DeepSeek credential is configured.
-	require.Len(t, r.ListBuiltinServerToolsForInjection(context.Background()), 2)
+	// DeepSeek is the default backend, so Search is injectable for a rule that
+	// selects it even when no DeepSeek credential is configured.
 	require.True(t, r.IsBuiltinServerToolAvailable(source.ID, mcptools.BuiltinWebSearchToolName))
-	status, err = r.DiscoverSource(context.Background(), source.ID)
-	require.NoError(t, err)
-	for _, tool := range status.Tools {
-		require.True(t, tool.Enabled, "policy enablement must not conflate readiness")
-	}
 	// An explicit Serper source still selects the Serper path; readiness resolves
 	// a ${SERPER_API_KEY} reference without mutating the stored configuration.
 	t.Setenv("SERPER_API_KEY", "process-key-is-not-configuration")
@@ -65,8 +57,7 @@ func TestServerWebtoolsRequireIndependentOptInAndStayOutOfProfiles(t *testing.T)
 	require.NoError(t, RegisterBuiltinTools(func() *typ.MCPRuntimeConfig { return cfg }, save))
 	for _, s := range cfg.Sources {
 		if s.ID == "server-webtools" {
-			require.True(t, *s.ToolPolicies[mcptools.BuiltinWebFetchToolName].Enabled)
-			require.Equal(t, "configured-key", s.Env["SERPER_API_KEY"])
+			require.Equal(t, "configured-key", s.Env["SERPER_API_KEY"], "re-registering keeps the configured key")
 		}
 	}
 }

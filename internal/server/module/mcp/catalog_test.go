@@ -51,7 +51,7 @@ func managementRequest(t *testing.T, r http.Handler, method, path, body string, 
 	return w
 }
 
-func TestServerWebtoolsTestEndpointRunsWithMCPFlagOff(t *testing.T) {
+func TestServerWebtoolsNeedARuleForTheGenericToolCall(t *testing.T) {
 	h, r, _ := managementFixture(t)
 	require.False(t, h.IsMCPEnabled())
 	upstream := sdk.NewServer(&sdk.Implementation{Name: "webtools", Version: "1"}, nil)
@@ -62,11 +62,12 @@ func TestServerWebtoolsTestEndpointRunsWithMCPFlagOff(t *testing.T) {
 	defer remote.Close()
 	body, _ := json.Marshal(typ.MCPSourceConfig{ID: "server-webtools", Transport: "http", Endpoint: remote.URL, Enabled: typ.BoolPtr(true), Tools: []string{"mcp_web_fetch"}})
 	managementRequest(t, r, "POST", "/sources", string(body), 201)
+	// Web tools have no switch: they run only for a request whose rule selects
+	// them, so the generic tool call (no rule) refuses them. Their settings test
+	// is POST /web-tool/test.
 	got := managementRequest(t, r, "POST", "/call", `{"source_id":"server-webtools","tool_name":"mcp_web_fetch"}`, 200)
-	require.Contains(t, got.Body.String(), `"success":true`)
-	require.Contains(t, got.Body.String(), "fetched")
-	managementRequest(t, r, "PATCH", "/sources/server-webtools", `{"tool_policies":{"mcp_web_fetch":{"enabled":false}}}`, 200)
-	managementRequest(t, r, "POST", "/call", `{"source_id":"server-webtools","tool_name":"mcp_web_fetch"}`, 403)
+	require.Contains(t, got.Body.String(), `"success":false`)
+	require.Contains(t, got.Body.String(), "select it in the rule's Web Tool")
 }
 
 func TestManagementCRUDPersistsAndPreservesOmittedFields(t *testing.T) {

@@ -120,7 +120,10 @@ func (r *Runtime) DiscoverSource(ctx context.Context, id string) (SourceStatus, 
 		if isWebtoolSource(id) {
 			if webtools.IsTool(def.Name) {
 				backend, _ = r.webBackend(*source, def.Name)
-				ready = typ.BoolPtr(r.isSourceToolConfigured(*source, def.Name))
+				// Display readiness is honest about a missing key (KeyState);
+				// injection still uses the ungated isSourceToolConfigured.
+				ready = typ.BoolPtr(r.isSourceToolConfigured(*source, def.Name) &&
+					webtools.KeyState(ExpandedSourceEnv(*source), def.Name) == webtools.StateReady)
 			}
 		}
 		status.Tools = append(status.Tools, CatalogTool{Backend: backend, Ready: ready, SourceID: id, Name: def.Name, NormalizedName: normalized, Description: def.Description,

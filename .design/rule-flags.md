@@ -132,7 +132,7 @@ func RuleFlagRegistry() []FlagSpec { … }
 | `skip_usage` | bool | response | **yes** | or | 剥离回给 **OpenAI Chat 客户端**的 `usage`（流式 + 非流式；Chat / Responses / Anthropic provider，Google provider 暂未接）；为处理不了 usage chunk 的 Chat 客户端准备，Responses / Anthropic 客户端保留 usage | `shouldStripChatUsage` → `ShouldStripUsage(ctx.Extra)`（Type 3）|
 | `thinking_effort` | enum `""` / `off` / `low` / `medium` / `high` / `xhigh` / `max` | reasoning | **yes** | override | 控制上游 thinking effort。预算型模型使用约 4K / 10K / 20K / 24K / 32K token，受模型和请求限额约束。原生 effort 由 vendor 阶段按实际模型、协议映射。空值优先继承 Scenario 默认值，其次使用客户端设置。 | `RuleThinkingTransform` → `ApplyThinkingEffort` → `VendorTransform` |
 | `vision_proxy_service` | service_ref | vision | — | — | 通过视觉代理模型描述图片，让纯文本下游模型能处理图片输入。rule 级优先于 scenario 级。| VisionProxy 中间件（Type 1b-pre）|
-| `web_tool` | multi_enum（网页工具多选） | tools | — | — | 按需为单条 rule 开启 Tingly Box 的**内置网页工具**（`mcp_web_search` / `mcp_web_fetch`）——本质是网络搜索/抓取的**代理**（对应 `vision_proxy_service` 对图像的代理），所以按它实际做的事命名。非空选择在**本 rule 的请求**内替代全局 Server Tools 开关（无需全局开启），但仍受后端就绪约束（搜索需密钥 / DeepSeek provider；抓取无需密钥）。空 = 不改动全局行为（见 §4.1）。 | `serverToolsEnabledForFlags` 开启 MCP 请求路径；`Runtime.ListServerToolsForInjectionForFlags` 注入；`serverWebtoolEligible` / `serverWebtoolAvailable` 统一注入与执行授权（Type 2 + 注入点）；`getOrCreateSourceAllow` 按需连接 disabled source |
+| `web_tool` | multi_enum（网页工具多选） | tools | — | — | 按需为单条 rule 开启 Tingly Box 的**内置网页工具**（`mcp_web_search` / `mcp_web_fetch`）——本质是网络搜索/抓取的**代理**（对应 `vision_proxy_service` 对图像的代理），所以按它实际做的事命名。**唯一的启用入口**（没有全局开关，TEP #2889）：非空 = 本 rule 的请求提供所选且就绪的工具；空 = 继承 scenario 快捷开关；`none` = 不提供（见 §4.1）。 | `serverToolsEnabledForFlags` 让本请求进入 Server Tool 流程（加入工具定义、由网关执行调用；与 MCP 开关无关）；`Runtime.ListServerToolsForInjectionForFlags` 注入；`serverWebtoolEligible` / `serverWebtoolAvailable` 统一注入与执行授权（Type 2 + 注入点）；`getOrCreateSourceAllow` 按需连接 source |
 | `recording` | multi_enum（采集点多选） | observability | **yes** | override | 按选中的采集点录制该 rule 的流量：`client_request`（入站请求）/ `upstream_request`（出站请求）。响应侧点位（`upstream_response` 服务返回、`final_response` 最终返回）在值域内但**暂停**——无采集实现 / 质量不达标，选项与 emit 已注释（见 `.design/recording.md` §3.5）。逗号分隔存储；旧三档枚举值解析层兼容。rule 值覆盖 scenario 级 `recording_v2` 默认。| handler prologue 读 `typ.EffectiveRecording(rule, scenario)` 建 recorder；chain 的 StagePre/StagePost 按点位挂载；emit 按 `Has(point)` 过滤（详见 `.design/recording.md`）|
 | `session_affinity` | int (seconds) | routing | — | — | 会话亲和 TTL（秒），0=禁用，>0=启用。Pin 会话到服务以提升缓存命中率。Session ID 解析优先级：Anthropic metadata.user_id > X-Tingly-Session-ID header > 客户端 IP。**rule-only**（已从 scenario plugin 移除——无 scenario 级继承）。**built-in CC / Desktop / Codex rule 默认 1800s**（`init.go` 种子 + `migrate20260610` 存量），新建 Team rule 创建时默认 1800s，其余 rule 不设即禁用，可在 Plugins 卡片按 rule 调整。| `ProviderResolver.PostProcess()` → `Config.GetEffectiveAffinity(rule)`（Type 5，仅读 `rule.Flags.SessionAffinity`）|
 | `cursor_compat` | bool | app | — | — | Cursor IDE 内容归一化 + usage 抑制（同 `skip_usage`，仅 Chat 客户端）| `transform.OpenAICursorCompatTransform` → `ops.ApplyCursorCompatContentNormalization`（Type 1b-pre）|
@@ -152,47 +152,50 @@ config-only flag——只在生成 Codex 模型目录时读取，不进请求链
 
 `xhigh` 沿用现有出站映射。上游拒绝所收到的档位时，按正常请求错误处理。
 
-### 4.1 `web_tool`：按需开放内置网页工具（网络搜索代理，类似图像代理）
+### 4.1 `web_tool`：内置网页工具只由 rule flag 决定（TEP #2889）
 
 `web_tool` 本质是网络搜索/抓取行为的**代理**（对应 `vision_proxy_service` 对图像的代理），
-因此按它实际做的事命名。它目前**只承载内置 Server 网页工具**（`mcp_web_search` /
-`mcp_web_fetch`）；如果将来要扩展更多 Server Tool，那属于另一项单独扩展，不复用本 flag。
-这些内置网页工具过去只有**全局**开关（MCP Tools 页的 Server Tools source 是否启用 +
-每个工具的 gateway policy）。`web_tool` 把它们下放到 rule：
+它承载内置 Server 网页工具（`mcp_web_search` / `mcp_web_fetch`）。实现上它们仍是 Server
+Tool（`server-webtools` source，stdio 子进程），但**是否启用只看这个 flag**：
 
-- **空（默认）**：完全沿用全局 Server Tools 行为，零成本 no-op —— 满足"未设置时不改变全局"。
-- **非空**：本 rule 的请求只向模型提供所选且**就绪**的网页工具，即使全局 Server Tools
-  source 关闭、MCP 实验开关关闭也生效（这就是"按需开启"）。后端未就绪的工具不会被注入/执行。
+- **没有全局开关**。`server-webtools` 的 `enabled` 与每个工具的 policy 不再参与网页工具的
+  注入与执行（TEP #2889，破坏性变更，原全局开关属实验功能，不做迁移）；Server Tools 页面不再
+  展示网页工具。
+- **非空**：本 rule 的请求只向模型提供所选且**就绪**的网页工具。MCP 实验开关关着也生效。
+- **空**：继承 scenario 的 Web Tool 快捷开关（§4.1.1）；scenario 也没开则不提供。
+- **`none`**（`typ.WebToolNone`，只能单独出现）：本 rule 不用任何网页工具，即使 scenario
+  快捷开关开着。运行时把它当作“选中了一个不存在的工具”，无需特殊分支。
 - 选择域固定为注册的内置网页工具（`typ.WebToolFlagOptions()`，来自
   `internal/mcp/tools`），`config.AddRule/UpdateRule` 经 `typ.RuleFlags.ValidateWebTool`
   拒绝未知名字。
-- 注入与执行共用同一授权口径（`Runtime.serverWebtoolEligible`）：全局可用 **或** 本 rule
-  选中且就绪。执行侧（`CallTool` / `ListCallableServerToolNames`）
-  从请求 ctx 的 `typ.GetRuleFlags` 读取选择，因此无需把 flags 再穿进 toolengine。
-- **执行门（request-scoped connect）**：`getOrCreateSource` 原本拒绝 disabled 的 source。
-  为让"按需"真正可执行（而不只是注入），`getOrCreateSourceAllow(allowDisabled)` 允许
-  **本请求**连接一个全局 disabled 的 source——仅当 ctx 里的 rule 选择了该工具、且授权已通过
-  （就绪）时 `allowDisabled=true`。全局配置与持久化状态都不改动；连接只是运行时缓存，
-  后续未选择它的请求会在授权处被拒。
-- 与 vision proxy 同源的"配置即生效"语义：没有独立 on/off，选中即启用，清空即恢复全局。
+- 注入与执行共用同一授权口径（`Runtime.serverWebtoolEligible`）：本 rule 选中且后端就绪。
+  执行侧（`CallTool` / `ListCallableServerToolNames`）从请求 ctx 的 `typ.GetRuleFlags`
+  读取选择；没有 rule 的调用（如 `POST /mcp/tools/call`）会被拒绝。
+- **执行门（request-scoped connect）**：`getOrCreateSourceAllow(allowDisabled)` 允许本请求
+  连接 `server-webtools`（无论其 `enabled`），仅当 ctx 里的 rule 选中了该工具且已就绪。
+- 来源与 key（`DEEPSEEK_API_KEY` / `SERPER_API_KEY`）全局一份，存在 `server-webtools`
+  source 的 env 中，在 rule 的 Plugins 目录里以“每个工具一行”（来源 · token · 状态 · Test）
+  就地编辑，见 [`webtool.md`](./webtool.md)。
+- 直连接口 `/v1/tools/search|fetch` 不属于任何 rule：只要所选后端是 DeepSeek 且 token 已配置
+  即可用（`IsBuiltinServerToolAvailable` = 已配置）。
 
 行为矩阵：
 
-| 全局 Server Tools | rule `web_tool` | 该 rule 请求提供的网页工具 |
+| rule `web_tool` | scenario 快捷开关 | 该 rule 请求提供的网页工具 |
 |---|---|---|
-| 关 | 空 | 无（全局行为） |
-| 关 | 勾 Fetch/Search | **所选且就绪的工具**（按需开启；不改全局） |
-| 开 | 空 | 全部已启用且就绪的工具 |
-| 开 | 勾子集 | 该子集（其余被收窄掉） |
+| 勾 Fetch/Search | 任意 | 所选且就绪的工具 |
+| 空 | 开 | 全部就绪的网页工具 |
+| 空 | 关 | 无 |
+| `none` | 任意 | 无 |
 
-两种全局状态都要求后端就绪：Search 需密钥 / DeepSeek provider，Fetch 无需密钥；未就绪时
-不注入、不执行（调用会得到可读错误）。
+就绪：Search 用 Serper 时需要 key；DeepSeek 无 token 不挡注入（调用时返回可读错误，见
+`deepseek.md`）；Jina 无需 key。
 
 #### 4.1.1 Scenario 级 "Web Tool" 快捷开关（Agent 顶栏 Plugins 条目）
 
 除了单条 rule 的 `web_tool`，Agent 页顶栏的 Plugins 条目（与 Thinking、Vision Proxy 同排）
-提供 scenario 级的 **Web Tool 快捷开关**：开 = 该 scenario 下所有 rule 的请求都按需启用
-全部内置网页工具，关 = 交回全局 Server Tools。它复用同一套运行时，不新增协议路径：
+提供 scenario 级的 **Web Tool 快捷开关**：开 = 该 scenario 下所有 rule 的请求都启用
+全部内置网页工具，关 = 不提供（rule 自己选的除外）。它复用同一套运行时，不新增协议路径：
 
 - 状态存放在 **scenario 的 string flag**（`ScenarioFlags.WebTool`，键 `web_tool`，经
   `/scenario/:scenario/string-flag/web_tool` 读写，`SetScenarioStringFlag` 用
@@ -204,9 +207,9 @@ config-only flag——只在生成 Codex 模型目录时读取，不进请求链
 
 优先级（对某条 rule 的某个请求）：
 
-1. 该 rule 自己设置了 `web_tool` → 用它（可收窄为子集），**压过** scenario 快捷开关与全局。
-2. 否则，scenario 快捷开关开 → 启用全部内置网页工具（按需，不改全局开关）。
-3. 否则，沿用全局 Server Tools 开关。
+1. 该 rule 自己设置了 `web_tool`（含 `none`）→ 用它，**压过** scenario 快捷开关。
+2. 否则，scenario 快捷开关开 → 启用全部内置网页工具。
+3. 否则，不提供。
 
 换言之：rule 级 = 精确子集覆盖，scenario 级 = 便捷全量按需，全局 = 默认。三者都仍受“后端就绪”
 约束。UI 面板底部已注明 "a rule's own Plugins override them"，与此一致。

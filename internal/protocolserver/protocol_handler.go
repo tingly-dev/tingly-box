@@ -166,15 +166,15 @@ func (ph *ProtocolHandler) serverToolsEnabled() bool {
 }
 
 // serverToolsEnabledForFlags extends serverToolsEnabled with the rule's
-// web_tool opt-in: a rule that selects builtin web tools turns the MCP request
-// path on for its requests even when neither the global MCP flag nor the global
-// Server Tools switch is on (.design/rule-flags.md). Readiness is enforced later,
-// when the selected tools are actually injected.
+// web_tool selection: a rule that selects builtin web tools turns the MCP
+// request path on for its requests even with the MCP flag off
+// (.design/rule-flags.md §4.1); "none" selects nothing. Readiness is enforced
+// later, when the selected tools are actually injected.
 func (ph *ProtocolHandler) serverToolsEnabledForFlags(flags typ.RuleFlags) bool {
 	if ph.serverToolsEnabled() {
 		return true
 	}
-	return ph.deps.MCPRuntime != nil && len(flags.WebToolSelection()) > 0
+	return ph.deps.MCPRuntime != nil && flags.SelectsAnyWebTool()
 }
 
 // mcpStripDisabledToolsEnabled returns whether dangerous disabled MCP strip

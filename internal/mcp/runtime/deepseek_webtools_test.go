@@ -67,7 +67,7 @@ func deepseekFixture(t *testing.T, auths *[]string) *httptest.Server {
 
 // TestWebtoolsExecuteThroughBuiltinSubprocess proves web-tool calls are uniform:
 // they run in the mcp-builtin stdio subprocess (not in-process), share the one
-// direct token, and honor source/tool policy.
+// direct token, and run only for a request whose rule selects them.
 func TestWebtoolsExecuteThroughBuiltinSubprocess(t *testing.T) {
 	t.Setenv("SERPER_API_KEY", "")
 	bin := buildBuiltinWebtools(t)
@@ -79,7 +79,9 @@ func TestWebtoolsExecuteThroughBuiltinSubprocess(t *testing.T) {
 
 	// Readiness/discovery are static and must not depend on the subprocess.
 	require.True(t, r.IsBuiltinServerToolAvailable(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName))
-	require.Len(t, r.ListBuiltinServerToolsForInjection(context.Background()), 2)
+	require.Empty(t, r.ListBuiltinServerToolsForInjection(context.Background()), "no global switch: a rule must select them")
+	require.Len(t, r.ListServerToolsForInjectionForFlags(context.Background(), bothWebTools), 2)
+	ctx := typ.WithRuleFlags(context.Background(), bothWebTools)
 	status, err := r.DiscoverSource(context.Background(), mcptools.ServerWebtoolsSourceID)
 	require.NoError(t, err)
 	require.Len(t, status.Tools, 2)
@@ -90,17 +92,16 @@ func TestWebtoolsExecuteThroughBuiltinSubprocess(t *testing.T) {
 	}
 
 	// Execution crosses the real subprocess and the real DeepSeek client.
-	out, err := r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
+	out, err := r.CallTool(ctx, NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
 	require.NoError(t, err)
 	require.False(t, out.IsError)
 	require.Contains(t, out.FirstText(), "model text")
-	out, err = r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName), `{"url":"https://example.com"}`)
+	out, err = r.CallTool(ctx, NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName), `{"url":"https://example.com"}`)
 	require.NoError(t, err)
 	require.Contains(t, out.FirstText(), "page markdown")
 	require.Equal(t, []string{"Bearer direct-key", "Bearer direct-key"}, auths, "Search and Fetch share the one direct token")
 
-	// A disabled tool policy errors before any subprocess call.
-	cfg.Sources[0].ToolPolicies = map[string]typ.MCPToolPolicy{mcptools.BuiltinWebSearchToolName: {Enabled: typ.BoolPtr(false)}}
+	// A request whose rule does not select the tool errors before any subprocess call.
 	_, err = r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
 	require.Error(t, err)
 	require.Len(t, auths, 2)
@@ -117,14 +118,15 @@ func TestWebtoolsTokenRotationThroughReconcile(t *testing.T) {
 	cfg := deepseekWebtoolsConfig(bin, upstream.URL, "first-key")
 	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	defer r.Close()
+	ctx := typ.WithRuleFlags(context.Background(), bothWebTools)
 
-	_, err := r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
+	_, err := r.CallTool(ctx, NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
 	require.NoError(t, err)
 
 	// Rotate the token and reconcile the way a settings save does.
 	cfg.Sources[0].Env["DEEPSEEK_API_KEY"] = "rotated-key"
 	r.Reconcile(context.Background())
-	_, err = r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName), `{"url":"https://go.dev"}`)
+	_, err = r.CallTool(ctx, NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName), `{"url":"https://go.dev"}`)
 	require.NoError(t, err)
 	require.Equal(t, []string{"Bearer first-key", "Bearer rotated-key"}, auths, "reconcile must reconnect the subprocess with the rotated token")
 
@@ -135,7 +137,7 @@ func TestWebtoolsTokenRotationThroughReconcile(t *testing.T) {
 	delete(cfg.Sources[0].Env, "WEB_SEARCH_BACKEND")
 	r.Reconcile(context.Background())
 	require.True(t, r.IsBuiltinServerToolAvailable(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName))
-	out, callErr := r.CallTool(context.Background(), NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
+	out, callErr := r.CallTool(ctx, NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
 	require.NoError(t, callErr)
 	require.True(t, out.IsError)
 	require.Contains(t, out.FirstText(), "token")
@@ -161,6 +163,8 @@ func TestExplicitDeepSeekNoTokenStaysInjectable(t *testing.T) {
 	}
 }
 
+// The MCP web tools follow source/tool policy; the Server web tools have no
+// switch, so their availability is configuration only.
 func TestDeepSeekToolAvailabilityUsesSamePolicy(t *testing.T) {
 	for _, tools := range [][]string{nil, {"*"}, {" mcp_web_search "}, {"mcp_web_fetch"}} {
 		for _, sourceID := range []string{mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebtoolsSourceID} {
@@ -169,19 +173,60 @@ func TestDeepSeekToolAvailabilityUsesSamePolicy(t *testing.T) {
 				Env: map[string]string{"WEB_SEARCH_BACKEND": "deepseek", "DEEPSEEK_API_KEY": "key"},
 			}}}
 			r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+			server := sourceID == mcptools.ServerWebtoolsSourceID
 			enabled, _ := EffectiveToolPolicy(cfg.Sources[0], "mcp_web_search")
 			require.Equal(t, enabled, r.IsClientToolAvailable(sourceID, "mcp_web_search"))
-			if sourceID == mcptools.ServerWebtoolsSourceID {
-				require.Equal(t, enabled, r.IsBuiltinServerToolAvailable(sourceID, "mcp_web_search"))
-			}
+			require.Equal(t, server, r.IsBuiltinServerToolAvailable(sourceID, "mcp_web_search"))
 			cfg.Sources[0].Enabled = typ.BoolPtr(false)
 			require.False(t, r.IsClientToolAvailable(sourceID, "mcp_web_search"))
-			require.False(t, r.IsBuiltinServerToolAvailable(sourceID, "mcp_web_search"))
+			require.Equal(t, server, r.IsBuiltinServerToolAvailable(sourceID, "mcp_web_search"))
 			cfg.Sources[0].Enabled = typ.BoolPtr(true)
 			cfg.Sources[0].ToolPolicies = map[string]typ.MCPToolPolicy{"mcp_web_search": {Enabled: typ.BoolPtr(false)}}
 			require.False(t, r.IsClientToolAvailable(sourceID, "mcp_web_search"))
-			require.False(t, r.IsBuiltinServerToolAvailable(sourceID, "mcp_web_search"))
+			require.Equal(t, server, r.IsBuiltinServerToolAvailable(sourceID, "mcp_web_search"))
 			r.Close()
 		}
+	}
+}
+
+// A DeepSeek backend without a token stays injectable (not gated), but the
+// catalog's display readiness says it is not ready, so the UI can ask for it.
+func TestWebtoolsCatalogReadyReportsMissingToken(t *testing.T) {
+	cfg := deepseekWebtoolsConfig("unused-builtin", "http://127.0.0.1:1", "")
+	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+	defer r.Close()
+
+	require.True(t, r.IsBuiltinServerToolAvailable(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName))
+	status, err := r.DiscoverSource(context.Background(), mcptools.ServerWebtoolsSourceID)
+	require.NoError(t, err)
+	require.Len(t, status.Tools, 2)
+	for _, tool := range status.Tools {
+		require.NotNil(t, tool.Ready)
+		require.False(t, *tool.Ready, tool.Name)
+	}
+}
+
+var bothWebTools = typ.RuleFlags{WebTool: mcptools.BuiltinWebSearchToolName + "," + mcptools.BuiltinWebFetchToolName}
+
+// Web tools follow the rule's web_tool flag only: a rule that selects nothing
+// or "none" gets none, even with the source and tool policies on.
+func TestWebtoolsFollowTheRuleFlagOnly(t *testing.T) {
+	cfg := deepseekWebtoolsConfig("unused-builtin", "http://127.0.0.1:1", "direct-key")
+	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+	defer r.Close()
+
+	require.False(t, r.HasBuiltinServerTools())
+	require.Empty(t, r.ListServerToolsForInjectionForFlags(context.Background(), typ.RuleFlags{}))
+	require.Len(t, r.ListServerToolsForInjectionForFlags(context.Background(), bothWebTools), 2)
+	fetch := typ.RuleFlags{WebTool: mcptools.BuiltinWebFetchToolName}
+	injected := r.ListServerToolsForInjectionForFlags(context.Background(), fetch)
+	require.Len(t, injected, 1)
+	require.Equal(t, NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName), injected[0].GetFunction().Name)
+	none := typ.RuleFlags{WebTool: typ.WebToolNone}
+	require.Empty(t, r.ListServerToolsForInjectionForFlags(context.Background(), none))
+	for _, flags := range []typ.RuleFlags{{}, none, fetch} {
+		_, err := r.CallTool(typ.WithRuleFlags(context.Background(), flags),
+			NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
+		require.ErrorContains(t, err, "disabled or not configured", flags.WebTool)
 	}
 }

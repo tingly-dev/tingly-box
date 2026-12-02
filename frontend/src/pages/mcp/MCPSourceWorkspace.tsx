@@ -11,12 +11,11 @@ import {
     Typography,
 } from '@mui/material';
 import { ExpandMore } from '@/components/icons';
-import WebtoolsSettings from './WebtoolsSettings';
 import AdvisorSettings from './AdvisorSettings';
 import MCPSourceEditor from './MCPSourceEditor';
 import MCPPasteImport from './MCPPasteImport';
 import { connectionPatch } from './workspaceState';
-import { isBuiltinSource, isServerToolSource, isServerWebtoolsSource } from './toolPresentation';
+import { isBuiltinSource, isServerToolSource } from './toolPresentation';
 import { sourceToFormValue, type MCPRouteSource, type MCPSourceConfig } from '../../features/mcp/types';
 
 // Configuration only: how this server is set up. Whether it runs — the connection
@@ -41,9 +40,7 @@ export default function MCPSourceWorkspace({
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const advisor = source.transport === 'advisor' || !!source.advisor;
-    const webtools = isServerWebtoolsSource(source);
     const serverTool = isServerToolSource(source);
-    const tools = route?.tools || [];
     const [configure, setConfigure] = useState(serverTool || (source.enabled !== false && route?.state !== 'connected'));
     const [confirmDelete, setConfirmDelete] = useState(false);
     const run = async (action: () => Promise<void>) => {
@@ -98,17 +95,13 @@ export default function MCPSourceWorkspace({
             >
                 <AccordionSummary expandIcon={<ExpandMore />}>
                     <Typography style={{ fontWeight: 600 }}>
-                        {webtools
-                            ? label('webtoolsSettings', 'Web tool settings')
-                            : advisor
-                              ? label('consultationSetup', 'Consultation model')
-                              : label('connectionSettings', 'Connection settings')}
+                        {advisor
+                            ? label('consultationSetup', 'Consultation model')
+                            : label('connectionSettings', 'Connection settings')}
                     </Typography>
                 </AccordionSummary>
                 <AccordionDetails>
-                    {webtools ? (
-                        <WebtoolsSettings source={source} tools={tools} onSave={saveSource} />
-                    ) : advisor ? (
+                    {advisor ? (
                         <AdvisorSettings advisorSource={source} onSave={(patch) => run(() => saveSource(patch))} />
                     ) : (
                         <Stack spacing={2}>

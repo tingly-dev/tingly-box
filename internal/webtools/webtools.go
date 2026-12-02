@@ -112,6 +112,50 @@ func Ready(env map[string]string, tool string) bool {
 	return false
 }
 
+// Display states of a web tool's configuration (KeyState).
+const (
+	StateReady          = "ready"
+	StateNeedsKey       = "needs_key"
+	StateInvalidBackend = "invalid_backend"
+)
+
+// SecretEnvKeys are the env keys holding credentials. They are write-only in
+// the settings API and masked wherever the source config is returned.
+func SecretEnvKeys() []string { return []string{"DEEPSEEK_API_KEY", "SERPER_API_KEY"} }
+
+// Backends lists the backends tool can be served by, default first.
+func Backends(tool string) []string {
+	if tool == ToolWebFetch {
+		return []string{BackendDeepSeek, BackendJina}
+	}
+	return []string{BackendDeepSeek, BackendSerper}
+}
+
+// KeyEnv names the env key backend needs, or "" when it needs none.
+func KeyEnv(backend string) string {
+	switch backend {
+	case BackendDeepSeek:
+		return "DEEPSEEK_API_KEY"
+	case BackendSerper:
+		return "SERPER_API_KEY"
+	}
+	return ""
+}
+
+// KeyState is the honest display state of tool under env: unlike Ready, a
+// DeepSeek backend without a token is "needs_key". Ready stays the injection
+// gate; KeyState is only for telling the user what is missing.
+func KeyState(env map[string]string, tool string) string {
+	name, err := BackendName(env, tool)
+	if err != nil {
+		return StateInvalidBackend
+	}
+	if key := KeyEnv(name); key != "" && strings.TrimSpace(env[key]) == "" {
+		return StateNeedsKey
+	}
+	return StateReady
+}
+
 // Resolve builds the backend env selects for tool.
 func Resolve(env map[string]string, tool string) (Backend, error) {
 	name, err := BackendName(env, tool)

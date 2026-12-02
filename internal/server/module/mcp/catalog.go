@@ -168,6 +168,7 @@ func (h *Handler) mutate(c *gin.Context, change func(*typ.MCPRuntimeConfig) erro
 		if err := change(cfg); err != nil {
 			return err
 		}
+		keepMaskedSecrets(&prev, cfg)
 		return validateConfigChange(&prev, cfg)
 	})
 	if err != nil {
@@ -183,7 +184,7 @@ func (h *Handler) mutate(c *gin.Context, change func(*typ.MCPRuntimeConfig) erro
 		return
 	}
 	h.configChanged(c)
-	c.JSON(status, MCPRuntimeConfigResponse{Success: true, Config: next, Enabled: h.IsMCPEnabled()})
+	c.JSON(status, MCPRuntimeConfigResponse{Success: true, Config: maskConfig(next), Enabled: h.IsMCPEnabled()})
 }
 
 func (h *Handler) CreateSource(c *gin.Context) {

@@ -200,21 +200,15 @@ describe('tool list', () => {
         render(<MCPToolsPanel {...props} profileRoutes={[]} onOpenProfile={vi.fn()} />);
         expect(screen.getByText('Not exposed by any MCP profile yet')).toBeInTheDocument();
     });
-    it('labels the Server Tools global scope and adds the Web Tool on-demand readout', () => {
-        const webtools: MCPSourceConfig = { id: 'server-webtools', name: 'Web tools', transport: 'stdio', enabled: true };
-        const webtoolsRoute: MCPRouteSource = {
+    it('labels the Server Tools global scope', () => {
+        const advisor: MCPSourceConfig = { id: 'advisor', name: 'Advisor', transport: 'advisor', enabled: true };
+        const advisorRoute: MCPRouteSource = {
             ...route,
-            id: 'server-webtools',
-            name: 'Web tools',
-            tools: [
-                { ...tool, source_id: 'server-webtools', name: 'mcp_web_search', normalized_name: 'w1', usage: { client: false, gateway: true } },
-                { ...tool, source_id: 'server-webtools', name: 'mcp_web_fetch', normalized_name: 'w2', usage: { client: false, gateway: true } },
-            ],
+            id: 'advisor',
+            name: 'Advisor',
+            tools: [{ ...tool, source_id: 'advisor', name: 'advisor', normalized_name: 'a1', usage: { client: false, gateway: true } }],
         };
-        render(<MCPToolsPanel {...props} sources={[webtools]} routes={[webtoolsRoute]} />);
+        render(<MCPToolsPanel {...props} sources={[advisor]} routes={[advisorRoute]} />);
         expect(screen.getByText('Enabled · Global')).toBeInTheDocument();
-        expect(screen.getByText(/use Web Tool on demand/i)).toBeInTheDocument();
-        // The scenario toggle lives in the Agent Plugins strip, never duplicated here.
-        expect(screen.queryByRole('switch', { name: 'Web Tool' })).toBeNull();
     });
 });

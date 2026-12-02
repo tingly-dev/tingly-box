@@ -1175,9 +1175,9 @@ func baseRuleFlagCases() []flagCase {
 
 		// ── web_tool ────────────────────────────────────────────────────────
 		// A rule that selects a builtin web tool offers exactly that tool to
-		// the model for its requests, on demand — with neither the global MCP
-		// feature flag nor the global Server Tools switch on. The default test
-		// env registers the builtin Server web tools source disabled; Fetch
+		// the model for its requests, with the MCP feature flag off (web tools
+		// have no other switch). The default test env registers the builtin
+		// Server web tools source disabled, which does not matter; Fetch
 		// needs no credential so it is ready on demand, and the unselected
 		// Search tool must not appear.
 		{key: "web_tool", run: func(t flagTB, env *TestEnv) {

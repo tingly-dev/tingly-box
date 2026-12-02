@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
-import { PluginLabelLink, PluginSelect, VisionProxyControl } from './flags';
+import { PluginSelect, VisionProxyControl } from './flags';
+import WebToolSetupButton from '@/features/webtool/WebToolSetupButton';
 import type { VisionService } from './flags';
 import { normalizePoints, RECORDING_POINTS } from './flags/RecordingV2Control';
 import { EFFORT_LEVELS } from './flags/ThinkingEffortControl';
@@ -353,8 +354,8 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                             ariaLabel={t('agentPlugins.webTool.label')}
                                         />
                                     ), t('agentPlugins.webTool.hint'), (
-                                        // Web Tool is configured on the Server Tools page; jump there, like MCP does.
-                                        <PluginLabelLink to="/mcp/server-tools" label={t('mcp.workspace.serverToolsNav', { defaultValue: 'Server Tools' })} />
+                                        // Source and token are set in place (the same rows a rule's Plugins shows).
+                                        <WebToolSetupButton />
                                     ))}
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Apply to every rule of this agent; a rule's own Plugins override them.

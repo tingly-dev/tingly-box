@@ -11265,6 +11265,92 @@
         }
       }
     },
+    "/api/v1/webtool/setup": {
+      "get": {
+        "tags": [
+          "webtool"
+        ],
+        "summary": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
+        "description": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
+        "operationId": "apiV1WebtoolSetupGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolSetupResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "webtool"
+        ],
+        "summary": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
+        "description": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
+        "operationId": "apiV1WebtoolSetupPut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebToolSetupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolSetupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/webtool/test": {
+      "post": {
+        "tags": [
+          "webtool"
+        ],
+        "summary": "Run one real Web Tool call with a candidate source/key without saving it",
+        "description": "Run one real Web Tool call with a candidate source/key without saving it",
+        "operationId": "apiV1WebtoolTestPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebToolTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolTestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/probe": {
       "post": {
         "tags": [
@@ -25280,6 +25366,155 @@
           "model"
         ]
       },
+      "WebToolKey": {
+        "type": "object",
+        "properties": {
+          "hint": {
+            "type": "string",
+            "description": "Field hint"
+          },
+          "set": {
+            "type": "boolean",
+            "description": "Field set"
+          }
+        },
+        "required": [
+          "set"
+        ]
+      },
+      "WebToolSetup": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "object",
+            "description": "Field keys",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WebToolKey"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "description": "Field tools",
+            "items": {
+              "$ref": "#/components/schemas/WebToolStatus"
+            }
+          }
+        },
+        "required": [
+          "tools",
+          "keys"
+        ]
+      },
+      "WebToolSetupRequest": {
+        "type": "object",
+        "properties": {
+          "backends": {
+            "type": "object",
+            "description": "Field backends",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "keys": {
+            "type": "object",
+            "description": "Field keys",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "WebToolSetupResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/WebToolSetup"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success"
+        ]
+      },
+      "WebToolStatus": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "description": "Field backend"
+          },
+          "backends": {
+            "type": "array",
+            "description": "Field backends",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          }
+        },
+        "required": [
+          "name",
+          "backend",
+          "backends",
+          "state"
+        ]
+      },
+      "WebToolTestRequest": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "description": "Field backend"
+          },
+          "key": {
+            "type": "string",
+            "description": "Field key"
+          },
+          "tool": {
+            "type": "string",
+            "description": "Field tool"
+          }
+        },
+        "required": [
+          "tool"
+        ]
+      },
+      "WebToolTestResponse": {
+        "type": "object",
+        "properties": {
+          "elapsed_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field elapsed_ms"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success",
+          "elapsed_ms"
+        ]
+      },
       "WorkBuddyConfigPreviewResponse": {
         "type": "object",
         "properties": {
@@ -26363,6 +26598,10 @@
     {
       "name": "vmodel",
       "description": "Operations related to vmodel"
+    },
+    {
+      "name": "webtool",
+      "description": "Operations related to webtool"
     },
     {
       "name": "weixin",

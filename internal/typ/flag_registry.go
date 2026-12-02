@@ -129,11 +129,17 @@ func WebToolFlagOptions() []FlagOption {
 	}
 }
 
+// WebToolNone is the web_tool value that turns every web tool off for one
+// rule. An empty value instead inherits the agent / global setting, so this is
+// how a rule opts out while those are on.
+const WebToolNone = "none"
+
 // ValidateWebTool rejects a web_tool selection naming a tool that is not a
-// registered builtin web tool. An empty selection (flag off) is always valid.
+// registered builtin web tool. An empty selection (inherit) and WebToolNone on
+// its own are always valid.
 func (f RuleFlags) ValidateWebTool() error {
 	selection := f.WebToolSelection()
-	if len(selection) == 0 {
+	if len(selection) == 0 || len(selection) == 1 && selection[0] == WebToolNone {
 		return nil
 	}
 	allowed := make(map[string]struct{}, len(WebToolFlagOptions()))

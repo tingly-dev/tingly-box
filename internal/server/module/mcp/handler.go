@@ -121,7 +121,7 @@ func (h *Handler) GetMCPRuntimeConfig(c *gin.Context) {
 
 	c.JSON(http.StatusOK, MCPRuntimeConfigResponse{
 		Success: true,
-		Config:  &cfg,
+		Config:  maskConfig(&cfg),
 		Enabled: h.IsMCPEnabled(),
 	})
 }
@@ -139,7 +139,9 @@ func (h *Handler) SetMCPRuntimeConfig(c *gin.Context) {
 	}
 	next, err := h.cfg.UpdateMCPRuntimeConfig(func(cfg *typ.MCPRuntimeConfig) error {
 		if req.Sources != nil {
+			prev := &typ.MCPRuntimeConfig{Sources: cfg.Sources}
 			cfg.Sources = req.Sources
+			keepMaskedSecrets(prev, cfg)
 		}
 		if req.RequestTimeout != nil {
 			cfg.RequestTimeout = *req.RequestTimeout
@@ -159,5 +161,5 @@ func (h *Handler) SetMCPRuntimeConfig(c *gin.Context) {
 		return
 	}
 	h.configChanged(c)
-	c.JSON(http.StatusOK, MCPRuntimeConfigResponse{Success: true, Config: next, Enabled: h.IsMCPEnabled()})
+	c.JSON(http.StatusOK, MCPRuntimeConfigResponse{Success: true, Config: maskConfig(next), Enabled: h.IsMCPEnabled()})
 }

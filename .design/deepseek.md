@@ -59,16 +59,18 @@ The first-party built-in tools `mcp_web_search` and `mcp_web_fetch` can use
 third-party backends — DeepSeek's `POST /v1/tools/search` and
 `POST /v1/tools/fetch` APIs, alongside Serper/Jina. "First-party" describes
 the tool layer (shipped inside tingly-box, no external MCP server); the
-search/fetch services themselves are third-party. Enable the desired
-MCP/Server Tools as before; backend selection does not enable a disabled tool
-or change `native_websearch_strip` semantics.
+search/fetch services themselves are third-party. Whether a request gets
+them is the rule's `web_tool` flag (`rule-flags.md` §4.1); backend selection
+does not select a tool or change `native_websearch_strip` semantics.
 
 ### Credentials and default selection
 
 The DeepSeek token is entered directly in Web tool settings and stored in the
 connection's `Env` as `DEEPSEEK_API_KEY` — the same place and pattern as
 `SERPER_API_KEY`. The field is a masked paste input; the token is never
-resolved from a provider credential. Search and Fetch are the same DeepSeek
+resolved from a provider credential. The key is write-only: the Web Tool
+settings API (`/webtool/setup`) returns only a hint, and MCP config
+responses mask it as `__set__` (see `webtool.md`). Search and Fetch are the same DeepSeek
 account, so they share the one token. An optional `DEEPSEEK_BASE_URL` overrides
 the base (default `https://api.deepseek.com`).
 
@@ -110,8 +112,8 @@ directly, or append `/tools/search` and `/tools/fetch` to their existing
 through without chat/protocol conversion. Only the resolved provider's Bearer
 key is sent upstream. Team-scoped sharing keys cannot use these direct APIs
 to bypass their assigned model/provider routing; delegated enterprise contexts
-are also refused. The corresponding Server Tool must be enabled and explicitly
-select DeepSeek. Root and all scenario aliases share a 30/minute, burst-5
+are also refused. The tool's source must be DeepSeek with a token configured
+(there is no enable switch, TEP #2889). Root and all scenario aliases share a 30/minute, burst-5
 limiter across both operations (a rate limit, not a monetary budget).
 
 HTTP 408, 429 and 5xx responses are retried at most twice with cancellable
