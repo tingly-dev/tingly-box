@@ -69,3 +69,38 @@ func TestXAIClientCompatibilityHeaders(t *testing.T) {
 	require.NoError(t, stream.Err())
 	require.Equal(t, []string{"/v1/models", "/v1/chat/completions", "/v1/chat/completions"}, paths)
 }
+
+// A version flag must recover an outdated-version rejection without changing
+// a pooled client's default or other rules using that client.
+func TestXAIClientRuleVersionOverride(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		version := r.Header.Get("x-grok-client-version")
+		if ua := r.Header.Get("User-Agent"); ua != "grok-shell/"+version {
+			t.Errorf("UA = %q for version %s", ua, version)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if version != "2.0.0" {
+			w.WriteHeader(http.StatusUpgradeRequired)
+			_, _ = w.Write([]byte(`{"error":{"message":"CLI version outdated"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"ok","object":"chat.completion","choices":[]}`))
+	}))
+	defer s.Close()
+	p := &typ.Provider{UUID: "xai-rule-version", APIBase: s.URL + "/v1", APIStyle: protocol.APIStyleOpenAI,
+		AuthType: ai.AuthTypeOAuth, OAuthDetail: &ai.OAuthDetail{Issuer: ai.IssuerXAI, AccessToken: "token"}}
+	c, err := NewXAIClient(p, "grok-build", typ.SessionID{})
+	require.NoError(t, err)
+	defer c.Close()
+	for _, version := range []string{"", "2.0.0", "", "bad\r\nversion", "2.0.0"} {
+		ctx := typ.WithRuleFlags(context.Background(), typ.RuleFlags{GrokCLIVersion: version, CustomUserAgent: "unrelated-UA"})
+		_, err := c.ChatCompletionsNew(ctx, openai.ChatCompletionNewParams{
+			Model: "grok-build", Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("Hi")},
+		})
+		if version == "2.0.0" {
+			require.NoError(t, err)
+		} else {
+			require.ErrorContains(t, err, "426")
+		}
+	}
+}

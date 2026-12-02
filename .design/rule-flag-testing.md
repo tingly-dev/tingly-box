@@ -109,6 +109,7 @@ or the chosen **endpoint**.
 | `recording` | gateway request with per-rule recording | request-point selection | selected request points recorded; paused response points stay disabled | recording sink |
 | `claude_org_id` | real Claude OAuth client path | unset / auto / UUID | no org header / login organization / explicit organization | upstream header |
 | `claude_code_version` | real Claude OAuth client path | default / 2.1.86 / 2.1.280 | selected identity, beta and billing profile applied | upstream wire |
+| `grok_cli_version` | real Grok OAuth client path | two rules, different versions, stream/nonstream | version header and UA agree; pooled client does not leak rule values | upstream headers |
 | `context_1m` | Anthropic path, including `[1m]` routing | true | context beta injected; routing suffix normalized | upstream header + routing |
 
 The matrix summarizes `internal/protocoltest/flags.go`; all 21 registry keys

@@ -342,6 +342,10 @@ export default {
     }
   },
   "flags": {
+    "grokCliVersion": {
+      "label": "Grok CLI version",
+      "description": "Override the CLI version and matching User-Agent for Grok OAuth requests on this rule. Set a version such as 1.0.98 when Grok reports HTTP 426 (CLI version outdated). Empty uses the built-in version. API-key providers and background quota reads are unaffected."
+    },
     "maxOutputTokens": {
       "label": "Max output tokens",
       "description": "Rule-level output-token limit (0 = unset, max 1000000). When set, outgoing requests are capped at this value, overriding the provider catalog limit and the global unknown-model fallback. An Anthropic request that arrives without max_tokens (required by the protocol) is filled with this value instead of the server default."
