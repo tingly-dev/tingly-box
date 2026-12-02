@@ -9,8 +9,8 @@ import QuotaCard from './QuotaCard';
 import SessionQuotaRing from './SessionQuotaRing';
 
 export const sessionSlots: SessionSlots = {
-    launchPickers: ({value, onChange, disabled}) => (
-        <ModelProfileSelect disabled={disabled} profile={value.profile} model={value.model}
+    launchPickers: ({value, onChange, disabled, variant}) => (
+        <ModelProfileSelect disabled={disabled} outlined={variant === 'field'} profile={value.profile} model={value.model}
             onProfileChange={(profile) => onChange({profile, model: ''})}
             onModelChange={(model) => onChange({...value, model})}/>
     ),

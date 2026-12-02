@@ -118,7 +118,11 @@ export interface SessionLaunch {
 export interface SessionSlots {
     /** Pickers for how a session launches, in the message box strip of a new session and of an open one. */
     workerLaunchPickers?: (p: { profileOverride: string | null; projectProfile: string; model: string; onChange: (profile: string | null, model: string) => void; disabled?: boolean }) => ReactNode;
-    launchPickers?: (p: { value: SessionLaunch; onChange: (next: SessionLaunch) => void; disabled?: boolean }) => ReactNode;
+    /**
+     * The launch picker. `toolbar` (default) is the quiet composer-strip form;
+     * `field` is the bordered form control to sit among settings fields.
+     */
+    launchPickers?: (p: { value: SessionLaunch; onChange: (next: SessionLaunch) => void; disabled?: boolean; variant?: 'toolbar' | 'field' }) => ReactNode;
     /** In a session's or the coordinator's composer toolbar: its quota ring. */
     quotaRing?: (p: { session: Thread; events: ThreadEvent[] }) => ReactNode;
     /**
