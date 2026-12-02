@@ -136,8 +136,8 @@ tasks:
         #   - test_e2e_tb.py:    a real tb between a client and in-process plugins
         #                        (see .design/python-sdk.md)
         #   - test_e2e_fuse.py / test_e2e_advisor.py: the two providers against
-        #     a real tb + a scripted `tingly-box vmodel` downstream
-        #     (see .design/vmodel-sdk-modes.md)
+        #     a real tb + the config-driven Python mock provider
+        #     (examples/test_vmodel.py; see .design/vmodel-sdk-modes.md)
         # Stdlib only — no pip install needed.
         BIN_DIR="$(mktemp -d)"
         trap 'rm -rf "$BIN_DIR"' EXIT

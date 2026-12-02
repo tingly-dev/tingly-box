@@ -68,6 +68,7 @@ cd sdk/python
 TINGLY_BASE_URL=http://localhost:12580 TINGLY_TOKEN=<gateway token> python examples/relay.py   # all three text protocols
 TINGLY_BASE_URL=http://localhost:12580 TINGLY_TOKEN=<gateway token> python examples/fanout.py  # ask several models, merge
 python examples/image.py
+python examples/test_vmodel.py --config examples/test_vmodel.json  # scripted mock: message / ls tool call / thinking+ls
 ```
 
 ### Provider modes: fuse / advisor
@@ -84,7 +85,8 @@ through `Server.tb`:
 - **advisor** — `examples/advisor_mode.py` (default port 8771): a weak worker
   answers, then (by trigger `before_final` / `on_tools` / `always`) asks a
   stronger model for advice and produces the final action. Presets: `advisor`,
-  `advisor-tools`, `advisor-always`, `advisor-strict`, `advisor-direct`.
+  `advisor-tools`, `advisor-always`, `advisor-strict`, `advisor-direct`, and
+  the direct variants `advisor-tools-direct` / `advisor-always-direct`.
   `max_escalations=1`; graceful degradation by default, `strict` raises.
 
 Defaults are fixed in each sample; override with `TINGLY_FUSE_MODELS`,

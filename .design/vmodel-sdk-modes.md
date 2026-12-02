@@ -530,23 +530,30 @@ plugin ◄── 候选/建议 ── 汇总 ──► 返回一个 action（按
 
 命令：`cd sdk/python && python3 -m unittest tests.test_modes -v`（或 discover）。
 
-### 5.2 集成（真 tb + scripted vmodel，确定性，不碰真实环境）
+### 5.2 集成（真 tb + scripted provider，确定性，不碰真实环境）
 
 拓扑：
 
 ```
 fuse plugin (127.0.0.1:8770)      advisor plugin (127.0.0.1:8771)
-   │ .tb.chat(cand-a/cand-b)          │ .tb.chat(worker/advisor)
+   │ .tb.chat(rand-*/judge/…)         │ .tb.chat(worker/advisor)
    └───────────────┬──────────────────┘
                    ▼
 tb gateway (--config-dir <tmp>, --port <free>, 127.0.0.1)
-   │ rule → vmodel provider
+   │ rule → downstream provider
    ▼
-tingly-box vmodel --config script.yaml   (kind: mock/sequence，模型名 cand-a/cand-b/
-                                          worker/advisor，内容各自固定)
+examples/test_vmodel.py（Python SDK 写的配置驱动 provider：
+                         message / ls tool call / thinking+ls）
 ```
 
-步骤对齐 `test_e2e_tb.py:101-152`：起 vmodel → 起 tb → 注册 vmodel provider +
+下游用 Python provider 而不是 `tingly-box vmodel`：纯 Go 的 `kind: mock/sequence`
+只能产出文本，无法在一次回复里同时给出 `reasoning_content` + `tool_calls`，
+而 fuse/advisor 的保真测试正需要这种形状。`test_vmodel.py` 是一个普通
+`tingly.Server` provider，配置很小：`responses` 是响应池，`models` 给每个模型一个
+按序循环的步骤列表（步骤可为类型名或内联 `{"type":…}`），无权重/无随机；步骤上的
+`delay_ms` 让 fuse `first` 确定。改变内容只改列表顺序，天然可复现。
+
+步骤对齐 `test_e2e_tb.py:101-152`：起 test_vmodel → 起 tb → 注册下游 provider +
 给下游模型建 rule → 起插件 → 注册插件 provider + rule → 调用并断言返回的 action。
 全部隔离：临时 `HOME`/`XDG_*`/`TMPDIR`/data dir、高位空闲端口、只连 127.0.0.1，
 绝不读写真实 `~/.tingly-box`、`~/.claude`（与 `projects/internal/harness/live/run.go:378`
@@ -601,6 +608,30 @@ python3 -m unittest discover tests -p 'test_default.py'                  → Ran
 **剩余未验证**：`register_modes.py` / `register_fuse.py` / `register_advisor.py`
 只做了 `--help` 与 `py_compile`，其三条 API 调用与 e2e 内联的注册完全一致；
 未单独起一份 tb 跑脚本本身。
+
+### 5.4 后续：reasoning 保真 + Python test provider（2026-12-02）
+
+第一轮 e2e 只验证了文本选择。第二轮把"模型思考（reasoning_content）与 tool_call
+在 fuse/advisor 的挑选、投票、refine 中原样保留"也纳入：
+
+- `tingly.modes.Action` 新增 `thinking`：`from_chat` 读 `reasoning_content`（并兼容
+  `reasoning`），`to_chat` 写出 `reasoning_content`；fuse 的 `first` 与 advisor 的
+  refine 都把完整 action 带过去，`_action_brief` 也带 `thinking`。单测新增 5 项。
+- 纯 Go vmodel 的 `mock/sequence` 不能在一次回复里同时给 reasoning + tool_calls，
+  因此 e2e 下游换成 `examples/test_vmodel.py`：普通 `tingly.Server` provider，
+  配置只有 `responses` 池 + 每模型一个按序循环的步骤列表（`delay_ms` 控制快慢），
+  无权重/无 seed，固定顺序即可复现。`test_vmodel.py`/`.json` 也作为 SDK 示例。
+- e2e 断言：`fuse` 取 0ms 的 message；`fuse-vote` 2:1 保留 thinking+ls 整段；
+  `fuse-judge` 按 judge 选项保留；advisor 三种触发各自在该/不该升级时正确，
+  refine 返回 worker 第二次作答。
+
+验证（out-of-tree `go.work` 构建的 tb，命令同 §5.2）：
+
+```
+python3 -m pytest tests/test_test_vmodel.py -q                  → 5 passed
+TINGLY_TB_BIN=<tb> python3 -m pytest tests/test_e2e_fuse.py \
+  tests/test_e2e_advisor.py -q                                  → 11 passed
+```
 
 ---
 
@@ -709,9 +740,12 @@ python3 -m unittest discover tests -p 'test_default.py'                  → Ran
 
 - `sdk/python/tingly/modes.py` — `Action`、`fuse`、`advise`、`AdvisorError`、`DEPTH_HEADER`
 - `sdk/python/examples/fuse_mode.py`、`advisor_mode.py`（两个独立 provider）
+- `sdk/python/examples/test_vmodel.py`、`test_vmodel.json`（e2e 用的配置驱动
+  mock provider：message / ls tool call / thinking+ls）
 - `sdk/python/scripts/register_modes.py`、`register_fuse.py`、`register_advisor.py`
-- `sdk/python/tests/test_modes.py`、`tests/modes_e2e.py`、
+- `sdk/python/tests/test_modes.py`、`tests/test_test_vmodel.py`、`tests/modes_e2e.py`、
   `tests/test_e2e_fuse.py`、`tests/test_e2e_advisor.py`
+- `sdk/python/tingly/modes.py` `Action.thinking`（reasoning 保真）
 - `sdk/python/tingly/server.py` `_call_with_declared`（可选 `headers`）、
   `sdk/python/tingly/client.py`（可选 `timeout`/`headers`）
 - `Taskfile.yml` `test:py:e2e`（跑 `test_e2e*.py`）

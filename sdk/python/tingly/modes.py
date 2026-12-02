@@ -47,6 +47,10 @@ class Action:
     finish_reason: str | None = None
     usage: dict | None = None
     source: str | None = None
+    # thinking is the model's reasoning text. OpenAI-compatible providers put
+    # it in message.reasoning_content (the DeepSeek spelling tb preserves),
+    # which is what to_chat emits; from_chat also accepts "reasoning".
+    thinking: str | None = None
     # notes carries diagnostics that must not change the wire reply, e.g.
     # "advisor failed: ..." after a non-strict degradation.
     notes: str | None = None
@@ -64,11 +68,14 @@ class Action:
             finish_reason=(choices[0].get("finish_reason") if choices else None),
             usage=reply.get("usage"),
             source=source,
+            thinking=message.get("reasoning_content") or message.get("reasoning"),
         )
 
     def to_chat(self, model: str) -> dict:
         """Wrap this action in a minimal OpenAI ChatCompletion envelope."""
         message: dict[str, Any] = {"role": "assistant", "content": self.text}
+        if self.thinking:
+            message["reasoning_content"] = self.thinking
         if self.tool_calls:
             message["tool_calls"] = self.tool_calls
         payload: dict[str, Any] = {
@@ -347,6 +354,7 @@ def _action_brief(action: Action) -> dict:
         "kind": action.kind,
         "text": _truncate(action.text),
         "tool_calls": _brief_calls(action.tool_calls),
+        "thinking": _truncate(action.thinking),
     }
 
 

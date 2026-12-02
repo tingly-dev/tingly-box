@@ -25,10 +25,12 @@ TOOL_CALL_A = {"id": "call_a", "type": "function",
                "function": {"name": "read", "arguments": '{"path": "a"}'}}
 
 
-def chat_body(model, content=None, tool_calls=None):
+def chat_body(model, content=None, tool_calls=None, thinking=None):
     message = {"role": "assistant", "content": content}
     if tool_calls:
         message["tool_calls"] = tool_calls
+    if thinking:
+        message["reasoning_content"] = thinking
     return {
         "id": "chatcmpl-stub",
         "object": "chat.completion",
@@ -167,6 +169,16 @@ class FuseTest(StubCase):
         self.assertEqual(action.kind, "tool_calls")
         self.assertEqual(action.tool_calls[0]["function"]["name"], "read")
 
+    def test_first_preserves_thinking_and_the_whole_tool_call(self):
+        tb, _ = self.start(raw={
+            "think": chat_body("think", tool_calls=[TOOL_CALL_A], thinking="list first"),
+        })
+        action = fuse(MESSAGES, tb=tb, models=["think"], timeout=2)
+        self.assertEqual(action.thinking, "list first")
+        self.assertEqual(action.tool_calls, [TOOL_CALL_A])
+        body = action.to_chat("fuse")
+        self.assertEqual(body["choices"][0]["message"]["reasoning_content"], "list first")
+
     def test_judge_asks_the_judge_model_and_uses_its_choice(self):
         tools = [{"type": "function", "function": {"name": "read", "parameters": {}}}]
         tb, server = self.start(texts={"a": "from a", "b": "from b"},
@@ -243,6 +255,20 @@ class ActionTest(unittest.TestCase):
         body = action.to_chat("fuse")
         self.assertEqual(body["choices"][0]["message"], {"role": "assistant", "content": "done"})
         self.assertEqual(body["choices"][0]["finish_reason"], "stop")
+
+    def test_from_chat_reads_reasoning_content(self):
+        action = Action.from_chat(chat_body("m", tool_calls=[TOOL_CALL_A], thinking="plan"))
+        self.assertEqual(action.thinking, "plan")
+
+    def test_from_chat_also_accepts_the_reasoning_spelling(self):
+        reply = chat_body("m", "hello")
+        reply["choices"][0]["message"]["reasoning"] = "alternate spelling"
+        self.assertEqual(Action.from_chat(reply).thinking, "alternate spelling")
+
+    def test_to_chat_emits_reasoning_content(self):
+        action = Action(kind="tool_calls", tool_calls=[TOOL_CALL_A], thinking="plan")
+        body = action.to_chat("fuse")
+        self.assertEqual(body["choices"][0]["message"]["reasoning_content"], "plan")
 
 
 class AdvisorTest(StubCase):

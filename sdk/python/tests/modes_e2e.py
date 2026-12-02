@@ -10,16 +10,19 @@ Topology (everything on 127.0.0.1, in a throwaway directory):
                         │                 ▼
                         │            tb gateway (scenario `custom`)
                         │                 │
-                        │                 ▼
-                        │            rules: cand-a, cand-b, worker, advisor
-                        │                 │
                         ▼                 ▼
-                 rule: <preset>      `tingly-box vmodel --config` (mock/sequence)
+                 rule: <preset>      rules: rand-message, rand-tool,
+                                     rand-thinking, judge, worker, advisor
+                                          │
+                                          ▼
+                         examples/test_vmodel.py (a config-driven
+                         Python provider; message / ls tool call / thinking+ls)
 
-The vmodel side is fully scripted, so no real model or credential is used and
-no request leaves loopback. The gateway runs with its own `--config-dir` and a
-throwaway `HOME`/XDG/TMPDIR; the user's ~/.tingly-box and ~/.claude are never
-read or written.
+The downstream is a Python provider, not `tingly-box vmodel`, so this test
+needs only the tb binary (``TINGLY_TB_BIN``). No real model or credential is
+used, no request leaves loopback, and the gateway runs with its own
+`--config-dir` and a throwaway `HOME`/XDG/TMPDIR; the user's ~/.tingly-box and
+~/.claude are never read or written.
 """
 
 import importlib.util
@@ -30,8 +33,8 @@ import socket
 import subprocess
 import sys
 import tempfile
-import unittest
 import time
+import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -39,27 +42,35 @@ from helpers import post_json, serve_in_background  # noqa: E402
 
 TB_BIN = os.environ.get("TINGLY_TB_BIN")
 
-VMODEL_YAML = """\
-- id: cand-a
-  kind: mock
-  mock: {content: "A wins"}
-- id: cand-b
-  kind: mock
-  mock: {content: "B wins", delay: 300ms}
-- id: worker
-  kind: sequence
-  sequence:
-    steps:
-      - {status: 200, content: "worker draft"}
-      - {status: 200, content: "worker final after advice"}
-    on_exhaust: clamp
-- id: advisor
-  kind: mock
-  mock:
-    content: '{"assessment": "ok", "recommendation": "do X"}'
-"""
+# The config the Python test vmodel is started with. Each model pins one
+# response shape (or a two-step program); the delays make fuse `first`
+# deterministic. reasoning is the `reasoning_content` spelling.
+TEST_VMODEL_CONFIG = {
+    "responses": {
+        "message": {"content": "Random assistant message."},
+        "tool_call": {"tool": {"name": "ls", "arguments": {"command": "ls"}}},
+        "thinking_tool_call": {
+            "thinking": "list the directory first",
+            "tool": {"name": "ls", "arguments": {"command": "ls"}},
+        },
+    },
+    "models": {
+        "rand-message": ["message"],
+        "rand-tool": [{"type": "tool_call", "delay_ms": 300}],
+        "rand-thinking": [{"type": "thinking_tool_call", "delay_ms": 600}],
+        "judge": [{"type": "message", "content": '{"choice": 0}'}],
+        "worker": [
+            {"type": "message", "content": "worker draft"},
+            {"type": "message", "content": "worker final after advice"},
+        ],
+        "advisor": [{
+            "type": "message",
+            "content": '{"assessment": "ok", "recommendation": "do X"}',
+        }],
+    },
+}
 
-DOWNSTREAM = ("cand-a", "cand-b", "worker", "advisor")
+DOWNSTREAM = tuple(TEST_VMODEL_CONFIG["models"])
 
 
 def free_port() -> int:
@@ -109,10 +120,10 @@ class ModesE2E(unittest.TestCase):
             "NO_PROXY": "*", "no_proxy": "*",
         }
         cls.tb = None
-        cls.vmodel = None
+        cls.test_vmodel = None
         cls.plugin = None
         try:
-            cls.start_vmodel()
+            cls.start_test_vmodel()
             cls.start_gateway()
             cls.register_downstream()
             cls.start_plugin()
@@ -123,15 +134,15 @@ class ModesE2E(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        if cls.plugin is not None and getattr(cls.plugin, "_httpd", None) is not None:
-            cls.plugin._httpd.shutdown()
-        for proc in (cls.tb, cls.vmodel):
-            if proc is not None and proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
+        for srv in (cls.plugin, cls.test_vmodel):
+            if srv is not None and getattr(srv, "_httpd", None) is not None:
+                srv._httpd.shutdown()
+        if cls.tb is not None and cls.tb.poll() is None:
+            cls.tb.terminate()
+            try:
+                cls.tb.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                cls.tb.kill()
         log = getattr(cls, "tb_log", None)
         if log is not None:
             log.close()
@@ -143,20 +154,16 @@ class ModesE2E(unittest.TestCase):
     # --- setup -------------------------------------------------------------
 
     @classmethod
-    def start_vmodel(cls):
-        path = os.path.join(cls.dir, "models.yaml")
+    def start_test_vmodel(cls):
+        """Start the config-driven Python provider from examples/test_vmodel.py."""
+        path = os.path.join(cls.dir, "test_vmodel.json")
         with open(path, "w") as f:
-            f.write(VMODEL_YAML)
-        port = free_port()
-        cls.vmodel = subprocess.Popen(
-            [TB_BIN, "vmodel", "--config", path, "--host", "127.0.0.1",
-             "--port", str(port), "--json"],
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=cls.env, cwd=cls.dir,
-        )
-        line = cls.vmodel.stdout.readline().decode()
-        if cls.vmodel.poll() is not None:
-            raise RuntimeError(f"tingly-box vmodel exited: {line}")
-        cls.vmodel_base = json.loads(line)["openai_base_url"]
+            json.dump(TEST_VMODEL_CONFIG, f)
+        spec = importlib.util.spec_from_file_location("modes_e2e_test_vmodel", plugin_path("test_vmodel.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        cls.test_vmodel = module.build_server(module.load_config(path))
+        cls.test_vmodel_base = serve_in_background(cls.test_vmodel)
 
     @classmethod
     def start_gateway(cls):
@@ -189,7 +196,7 @@ class ModesE2E(unittest.TestCase):
     @classmethod
     def register_downstream(cls):
         provider = post_json(f"{cls.tb_base}/api/v2/providers", {
-            "name": f"{cls.PLUGIN_NAME}-vmodel", "api_base": cls.vmodel_base,
+            "name": f"{cls.PLUGIN_NAME}-test-vmodel", "api_base": cls.test_vmodel_base + "/v1",
             "api_style": "openai", "no_key_required": True, "token": "",
         }, cls.admin)
         cls.vmodel_uuid = provider["data"]["uuid"]
@@ -242,7 +249,7 @@ class ModesE2E(unittest.TestCase):
         )
 
     def content(self, body: dict) -> str:
-        return body["choices"][0]["message"]["content"]
+        return body["choices"][0]["message"].get("content") or ""
 
 
 def plugin_path(name: str) -> str:

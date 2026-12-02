@@ -13,6 +13,8 @@ This provider exposes only the advisor presets:
     advisor-always   always
     advisor-strict   before_final, raise on advisor failure
     advisor-direct   before_final, the advisor's recommendation is the final text
+    advisor-tools-direct  on_tools, direct
+    advisor-always-direct always, direct
 
 Register it with tb (or use ``scripts/register_advisor.py``):
 
@@ -74,6 +76,10 @@ _register("advisor-tools", "on_tools")
 _register("advisor-always", "always")
 _register("advisor-strict", "before_final", strict=True)
 _register("advisor-direct", "before_final", mode="direct")
+# Direct variants of the tool/always triggers: the response is the advisor's
+# recommendation, so an escalation is observable without inspecting tb's calls.
+_register("advisor-tools-direct", "on_tools", mode="direct")
+_register("advisor-always-direct", "always", mode="direct")
 
 
 if __name__ == "__main__":
