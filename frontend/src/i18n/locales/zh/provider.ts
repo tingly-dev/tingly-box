@@ -373,6 +373,14 @@ export default {
     }
   },
   "teams": {
+    "permissions": {
+      "title": "权限",
+      "fetchQuota": "读取额度",
+      "fetchQuotaHint": "允许此 Team 的密钥读取 /tingly/team/quota 额度中继（供下游盒子使用）。默认关闭。",
+      "granted": "已授予权限",
+      "revoked": "已撤销权限",
+      "saveFailed": "更新权限失败"
+    },
     "accessTitle": "Team 访问",
     "keyScopeSummary": "{{team}}（{{slug}}）的 Team 密钥仅可访问 /tingly/team 与 /tingly/team/v1，不能访问其他 Team、场景端点或管理 API。",
     "allKeysScopeSummary": "每个 Team 密钥只对其所属 Team 生效，通过 /tingly/team 与 /tingly/team/v1 访问。移动到其他 Team 会立即生效，密钥本身不变。",

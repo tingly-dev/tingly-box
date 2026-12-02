@@ -3,6 +3,7 @@ package db
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -28,6 +29,33 @@ const MaxTeamNameBytes = 128
 
 var legacyDefaultTeamNames = []string{"Default Team", "default"}
 
+// TeamPermission names one capability granted to a Team (a "team account").
+// Permissions are additive and default-deny: an empty set is the pre-permission
+// behavior. They are stored as one JSON list on the team row, so adding a
+// permission needs no schema change — add a constant, register it in
+// knownTeamPermissions, and check it where it applies. Unknown keys written by
+// a newer version are preserved verbatim on every grant/revoke.
+type TeamPermission string
+
+const (
+	// TeamPermissionFetchQuota lets the Team's sharing keys read the quota
+	// relay (GET /tingly/team[/v1]/quota), e.g. a downstream box pointed at
+	// this one.
+	TeamPermissionFetchQuota TeamPermission = "fetch_quota"
+)
+
+var knownTeamPermissions = map[TeamPermission]struct{}{
+	TeamPermissionFetchQuota: {},
+}
+
+// Valid reports whether this version knows the permission. Stored values that
+// are not known (written by a newer version) are still preserved; they are
+// simply never granted or checked here.
+func (p TeamPermission) Valid() bool {
+	_, ok := knownTeamPermissions[p]
+	return ok
+}
+
 // TeamScenario is the routing scope a team's rules live under. The default
 // team keeps the legacy bare "team" scope so existing rules stay usable
 // without a migration; every other team is isolated as "team:<id>".
@@ -48,6 +76,17 @@ type TeamRecord struct {
 	Enabled   bool      `gorm:"column:enabled;not null;default:true" json:"enabled"`
 	CreatedAt time.Time `gorm:"column:created_at" json:"created_at"`
 	UpdatedAt time.Time `gorm:"column:updated_at" json:"updated_at"`
+
+	// Permissions is the team account's granted capability set. Nil/empty
+	// denies everything, which keeps existing teams at their current
+	// behavior. serializer:json keeps the extensible list in one text column.
+	Permissions []TeamPermission `gorm:"column:permissions;type:text;serializer:json" json:"permissions,omitempty"`
+}
+
+// HasPermission reports whether the team holds the given permission. A nil
+// record or an unknown/future permission is denied.
+func (r *TeamRecord) HasPermission(permission TeamPermission) bool {
+	return r != nil && slices.Contains(r.Permissions, permission)
 }
 
 func (TeamRecord) TableName() string { return "teams" }
@@ -126,6 +165,9 @@ func cloneTeam(record *TeamRecord) *TeamRecord {
 		return nil
 	}
 	clone := *record
+	if record.Permissions != nil {
+		clone.Permissions = append([]TeamPermission(nil), record.Permissions...)
+	}
 	return &clone
 }
 
@@ -219,6 +261,66 @@ func (s *TeamStore) SetEnabled(id string, enabled bool) error {
 	record.Enabled = enabled
 	record.UpdatedAt = time.Now()
 	return nil
+}
+
+// HasPermission reports whether one team currently holds permission. A missing
+// team is an error; an unknown permission is simply absent.
+func (s *TeamStore) HasPermission(id string, permission TeamPermission) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	record, ok := s.cache[id]
+	if !ok {
+		return false, fmt.Errorf("team '%s' not found", id)
+	}
+	return record.HasPermission(permission), nil
+}
+
+// SetPermission grants or revokes one known permission on a team while
+// preserving every other stored key, including values written by a newer
+// version that this one does not understand. It is the single write path for
+// the permissions column.
+func (s *TeamStore) SetPermission(id string, permission TeamPermission, granted bool) (*TeamRecord, error) {
+	if !permission.Valid() {
+		return nil, fmt.Errorf("unknown team permission '%s'", permission)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, ok := s.cache[id]
+	if !ok {
+		return nil, fmt.Errorf("team '%s' not found", id)
+	}
+
+	next := make([]TeamPermission, 0, len(record.Permissions)+1)
+	present := false
+	for _, existing := range record.Permissions {
+		if existing == permission {
+			present = true
+			if !granted {
+				continue
+			}
+		}
+		next = append(next, existing)
+	}
+	if granted && !present {
+		next = append(next, permission)
+	}
+	if slices.Equal(next, record.Permissions) {
+		return cloneTeam(record), nil
+	}
+
+	now := time.Now()
+	// Update a copy through the struct (not a map) so the serializer:json
+	// column is encoded by GORM, then mirror it into the cache.
+	updated := *record
+	updated.Permissions = next
+	updated.UpdatedAt = now
+	if err := s.db.Model(&updated).Select("permissions", "updated_at").Updates(&updated).Error; err != nil {
+		return nil, fmt.Errorf("failed to update team permissions: %w", err)
+	}
+	record.Permissions = next
+	record.UpdatedAt = now
+	return cloneTeam(record), nil
 }
 
 func (s *TeamStore) Delete(id string) error {

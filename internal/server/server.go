@@ -531,6 +531,7 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 		GetOrCreateScenarioSink: server.GetOrCreateScenarioSink,
 		GuardrailsState:         server.guardrailsState,
 		QuotaReader:             server.quotaManager,
+		TeamPermissions:         teamPermissions(server.config),
 	})
 
 	// Setup middleware
@@ -694,4 +695,21 @@ func initQuotaManager(cfg *config.Config) (*quota.Manager, error) {
 // .design/vision-proxy.md for the design.
 func (s *Server) applyVisionProxy(c *gin.Context, scenarioType typ.RuleScenario, rule *typ.Rule, typedRequest any) {
 	s.visionProxyService.Apply(c.Request.Context(), s.config, scenarioType, rule, typedRequest)
+}
+
+// teamPermissions exposes the team store's permission checks to the model
+// handler. nil means every permission is denied, which is what a config
+// without a store manager (tests, schema-only runs) should get.
+func teamPermissions(cfg *config.Config) protocolserver.TeamPermissionReader {
+	if cfg == nil {
+		return nil
+	}
+	sm := cfg.StoreManager()
+	if sm == nil {
+		return nil
+	}
+	if store := sm.Team(); store != nil {
+		return store
+	}
+	return nil
 }

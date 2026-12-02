@@ -129,4 +129,18 @@ export const tokenApi = {
             headers,
             params: {path: {team_id: teamId}},
         })),
+
+    // Team account permissions. Keys are stable strings; unknown ones are
+    // preserved server-side, so only the UI's known set is toggled here.
+    grantTeamPermission: async (teamId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.PUT('/api/v1/teams/{team_id}/permissions/{permission}', {
+            headers,
+            params: {path: {team_id: teamId, permission}},
+        })),
+
+    revokeTeamPermission: async (teamId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.DELETE('/api/v1/teams/{team_id}/permissions/{permission}', {
+            headers,
+            params: {path: {team_id: teamId, permission}},
+        })),
 };

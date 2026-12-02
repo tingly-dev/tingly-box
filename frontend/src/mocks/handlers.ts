@@ -2034,8 +2034,8 @@ let probeRequestCount = 0
 
 const defaultMockTeamID = '00000000-0000-0000-0000-000000000001'
 let mockTeams = [
-    { id: defaultMockTeamID, name: 'Default', slug: 'default', enabled: true, is_default: true, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
-    { id: '00000000-0000-0000-0000-000000000002', name: 'Platform', slug: 't1', enabled: true, is_default: false, created_at: '2026-08-01T00:00:00Z', updated_at: '2026-08-01T00:00:00Z' },
+    { id: defaultMockTeamID, name: 'Default', slug: 'default', enabled: true, is_default: true, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', permissions: [] as string[] },
+    { id: '00000000-0000-0000-0000-000000000002', name: 'Platform', slug: 't1', enabled: true, is_default: false, created_at: '2026-08-01T00:00:00Z', updated_at: '2026-08-01T00:00:00Z', permissions: ['fetch_quota'] as string[] },
 ]
 let mockLimitPolicies: Array<{ kind: string; ref: string; limits: Record<string, number>; overflow?: string; queue_timeout_seconds?: number }> = [
     { kind: 'team', ref: '00000000-0000-0000-0000-000000000002', limits: { max_concurrent: 6, max_tokens: 5000000, window_seconds: 18000 }, overflow: 'queue' },
@@ -3397,7 +3397,7 @@ export const handlers = [
         const used = new Set(mockTeams.map((team) => /^t(\d+)$/.exec(team.slug)?.[1]).filter(Boolean).map(Number))
         let number = 1
         while (used.has(number)) number++
-        const team = {id: crypto.randomUUID(), name: body.name, slug: `t${number}`, enabled: true, is_default: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString()}
+        const team = {id: crypto.randomUUID(), name: body.name, slug: `t${number}`, enabled: true, is_default: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), permissions: [] as string[]}
         mockTeams = [...mockTeams, team]
         return HttpResponse.json(team, {status: 201})
     }),
@@ -3413,7 +3413,7 @@ export const handlers = [
         const used = new Set(mockTeams.map((team) => /^t(\d+)$/.exec(team.slug)?.[1]).filter(Boolean).map(Number))
         let number = 1
         while (used.has(number)) number++
-        const team = {id: crypto.randomUUID(), name, slug: `t${number}`, enabled: true, is_default: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString()}
+        const team = {id: crypto.randomUUID(), name, slug: `t${number}`, enabled: true, is_default: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), permissions: [] as string[]}
         mockTeams = [...mockTeams, team]
         return HttpResponse.json(team, {status: 201})
     }),
@@ -3427,6 +3427,21 @@ export const handlers = [
     http.put('/api/v1/teams/:teamId/:action', ({params}) => {
         const enabled = params.action === 'enable'
         mockTeams = mockTeams.map((team) => team.id === params.teamId ? {...team, enabled} : team)
+        return HttpResponse.json(mockTeams.find((team) => team.id === params.teamId))
+    }),
+
+    http.put('/api/v1/teams/:teamId/permissions/:permission', ({params}) => {
+        const permission = params.permission as string
+        mockTeams = mockTeams.map((team) => team.id === params.teamId
+            ? {...team, permissions: Array.from(new Set([...(team.permissions ?? []), permission]))}
+            : team)
+        return HttpResponse.json(mockTeams.find((team) => team.id === params.teamId))
+    }),
+
+    http.delete('/api/v1/teams/:teamId/permissions/:permission', ({params}) => {
+        mockTeams = mockTeams.map((team) => team.id === params.teamId
+            ? {...team, permissions: (team.permissions ?? []).filter((key) => key !== params.permission)}
+            : team)
         return HttpResponse.json(mockTeams.find((team) => team.id === params.teamId))
     }),
 

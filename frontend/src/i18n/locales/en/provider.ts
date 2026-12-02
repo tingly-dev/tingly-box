@@ -375,6 +375,14 @@ export default {
     }
   },
   "teams": {
+    "permissions": {
+      "title": "Permissions",
+      "fetchQuota": "Read quota",
+      "fetchQuotaHint": "Let this Team's keys read the quota relay at /tingly/team/quota, for a downstream box. Off by default.",
+      "granted": "Permission granted",
+      "revoked": "Permission revoked",
+      "saveFailed": "Failed to update permission"
+    },
     "accessTitle": "Team Access",
     "keyScopeSummary": "Sharing keys for {{team}} ({{slug}}) work only with /tingly/team and /tingly/team/v1. They cannot access other Teams, scenario endpoints, or management APIs.",
     "allKeysScopeSummary": "Each Team Key works only for the Team it belongs to, via /tingly/team and /tingly/team/v1. Moving a key to another Team takes effect immediately, without rotating it.",

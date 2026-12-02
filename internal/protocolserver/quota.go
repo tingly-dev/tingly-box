@@ -8,6 +8,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/ai/quota"
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -17,14 +18,21 @@ type QuotaReader interface {
 	GetQuota(ctx context.Context, providerUUID string) (*quota.ProviderUsage, error)
 }
 
+// TeamPermissionReader reports the permissions granted to a team account.
+type TeamPermissionReader interface {
+	HasPermission(teamID string, permission db.TeamPermission) (bool, error)
+}
+
 // HandleScenarioQuota serves GET /tingly/:scenario[/v1]/quota: the quota of
 // the providers behind the scenario's rules, relayed as one
 // ProviderUsage for a downstream tingly-box to display
-// (.design/quota-relay.md). Only the owner's model token reads it; sharing
-// keys are refused until a team can opt in.
+// (.design/quota-relay.md). The owner's model token always reads it; a
+// sharing key reads it only when its team has been granted
+// TeamPermissionFetchQuota (default deny).
 func (ph *ProtocolHandler) HandleScenarioQuota(c *gin.Context) {
-	if c.GetString(constant.CtxKeyAuthKind) == constant.AuthKindSharingKey {
-		writeErrorResponse(c, http.StatusForbidden, ErrorResponse{Error: ErrorDetail{Message: "Quota is not shared with sharing keys", Type: "forbidden_error"}})
+	if c.GetString(constant.CtxKeyAuthKind) == constant.AuthKindSharingKey &&
+		!ph.teamHasPermission(c, db.TeamPermissionFetchQuota) {
+		writeErrorResponse(c, http.StatusForbidden, ErrorResponse{Error: ErrorDetail{Message: "Quota is not shared with this sharing key", Type: "forbidden_error"}})
 		return
 	}
 	if ph.deps.QuotaReader == nil {
@@ -50,4 +58,18 @@ func (ph *ProtocolHandler) HandleScenarioQuota(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, quota.RelayUsage(upstreams))
+}
+
+// teamHasPermission checks the permission of the team account authenticated by
+// the current sharing key. No reader, no team ID or a lookup error all deny.
+func (ph *ProtocolHandler) teamHasPermission(c *gin.Context, permission db.TeamPermission) bool {
+	if ph.deps.TeamPermissions == nil {
+		return false
+	}
+	teamID := c.GetString(constant.CtxKeyTeamID)
+	if teamID == "" {
+		return false
+	}
+	granted, err := ph.deps.TeamPermissions.HasPermission(teamID, permission)
+	return err == nil && granted
 }
