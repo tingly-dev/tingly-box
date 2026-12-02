@@ -10,9 +10,12 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/ai"
-	"github.com/tingly-dev/tingly-box/ai/oauth"
 	"github.com/tingly-dev/tingly-box/ai/quota"
 )
+
+// Billing owns its HTTP identity; it does not depend on the inference client
+// or the OAuth handshake package.
+const xaiBillingClientVersion = "1.0.98"
 
 // XAIFetcher reads Grok Build's subscription allowance, not paid API usage.
 // Wire reference: xai-org/grok-build,
@@ -71,7 +74,10 @@ func (f *XAIFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*quota.P
 	}
 	req.Header.Set("Authorization", "Bearer "+provider.GetAccessToken())
 	req.Header.Set("Accept", "application/json")
-	oauth.SetXAICLIHeaders(req.Header)
+	req.Header.Set("X-XAI-Token-Auth", "xai-grok-cli")
+	req.Header.Set("x-grok-client-version", xaiBillingClientVersion)
+	req.Header.Set("x-grok-client-identifier", "grok-shell")
+	req.Header.Set("User-Agent", "grok-shell/"+xaiBillingClientVersion)
 	client := quota.NewHTTPClient(provider.ProxyURL, 30*time.Second)
 	resp, err := client.Do(req)
 	if err != nil {

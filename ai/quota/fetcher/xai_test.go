@@ -41,6 +41,7 @@ func TestXAIFetcher(t *testing.T) {
 				for key, want := range map[string]string{
 					"Authorization": "Bearer test-token", "X-XAI-Token-Auth": "xai-grok-cli",
 					"x-grok-client-version": "1.0.98", "x-grok-client-identifier": "grok-shell",
+					"User-Agent": "grok-shell/1.0.98",
 				} {
 					if got := r.Header.Get(key); got != want {
 						t.Errorf("%s = %q, want %q", key, got, want)

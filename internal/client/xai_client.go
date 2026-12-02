@@ -37,7 +37,7 @@ func NewXAIClient(provider *typ.Provider, model string, sessionID typ.SessionID)
 	transport := newXAIRoundTripper(createSessionBoundTransport(provider, sessionID))
 	// ListModels uses OpenAIClient.HttpClient directly, while inference uses
 	// the SDK. Both must retain the CLI headers, so assemble one shared chain.
-	base, err := newOpenAIClientWithTransport(provider, provider.APIBase, providerTransportChain(transport, provider))
+	base, err := newOpenAIClientWithTransport(provider, provider.APIBase, wrapWithLogging(transport, provider))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create base OpenAI client: %w", err)
 	}

@@ -23,6 +23,7 @@ func TestXAIClientCompatibilityHeaders(t *testing.T) {
 		for key, want := range map[string]string{
 			"Authorization": "Bearer oauth-token", "X-XAI-Token-Auth": "xai-grok-cli",
 			"x-grok-client-version": "1.0.98", "x-grok-client-identifier": "grok-shell",
+			"x-authenticateresponse": "authenticate-response", "User-Agent": "grok-shell/1.0.98",
 		} {
 			if got := r.Header.Get(key); got != want {
 				t.Errorf("%s = %q, want %q", key, got, want)
@@ -50,13 +51,15 @@ func TestXAIClientCompatibilityHeaders(t *testing.T) {
 	c, err := NewXAIClient(p, "grok-build", typ.SessionID{})
 	require.NoError(t, err)
 	defer c.Close()
-	_, err = c.ListModels(context.Background())
+	ctx := typ.WithClientUserAgent(context.Background(), "codex/1.0")
+	ctx = typ.WithRuleFlags(ctx, typ.RuleFlags{CustomUserAgent: "RuleUA/1.0"})
+	_, err = c.ListModels(ctx)
 	require.NoError(t, err)
-	_, err = c.ChatCompletionsNew(context.Background(), openai.ChatCompletionNewParams{
+	_, err = c.ChatCompletionsNew(ctx, openai.ChatCompletionNewParams{
 		Model: "grok-build", Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("Hello")},
 	})
 	require.NoError(t, err)
-	stream := c.ChatCompletionsNewStreaming(context.Background(), openai.ChatCompletionNewParams{
+	stream := c.ChatCompletionsNewStreaming(ctx, openai.ChatCompletionNewParams{
 		Model: "grok-build", Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("Hello")},
 	})
 	defer stream.Close()
