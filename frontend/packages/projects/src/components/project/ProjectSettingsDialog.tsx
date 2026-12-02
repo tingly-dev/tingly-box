@@ -284,17 +284,27 @@ function TabPage({ children, footer }: { children: ReactNode; footer: ReactNode 
     );
 }
 
-function ModelEffort({ label, hint, value, onChange, effort, onEffort, launch }: { label: string; hint: string; value: string; onChange: (v: string) => void; effort: Effort; onEffort: (v: Effort) => void; launch?: ReactNode }) {
+// One scope's model and thinking effort, side by side: the model takes the
+// width, the effort sits at a fixed narrower width to its right. They share a
+// row (and bottom-aligned controls) from `sm` up; below it the two stack.
+function ModelEffort({ label, hint, effortLabel, value, onChange, effort, onEffort, launch }: {
+    label: string; hint: string; effortLabel: string; value: string; onChange: (v: string) => void;
+    effort: Effort; onEffort: (v: Effort) => void; launch?: ReactNode;
+}) {
     const { t } = useTranslation('projects');
     return (
-        <Stack spacing={2} sx={{ minWidth: 0 }}>
-            <Field label={label} hint={hint}>
-                {launch ? <Stack sx={pickerStackSx} title={value || undefined}>{launch}</Stack> : <ModelField label={label} value={value} onChange={onChange} />}
-            </Field>
-            <Field label={t('projectSettings.effort')} hint={t('projectSettings.effortHelp')}>
-                <Control><EffortPicker value={effort} onChange={(v) => onEffort(v as Effort)} /></Control>
-            </Field>
-        </Stack>
+        <Box role="group" aria-label={label} sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { sm: 'flex-end' }, gap: 2, minWidth: 0 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Field label={label} hint={hint}>
+                    {launch ? <Stack sx={pickerStackSx} title={value || undefined}>{launch}</Stack> : <ModelField label={label} value={value} onChange={onChange} />}
+                </Field>
+            </Box>
+            <Box sx={{ width: { xs: '100%', sm: NUMERIC_WIDTH }, flexShrink: 0 }}>
+                <Field label={effortLabel} hint={t('projectSettings.effortHelp')}>
+                    <Control><EffortPicker value={effort} onChange={(v) => onEffort(v as Effort)} /></Control>
+                </Field>
+            </Box>
+        </Box>
     );
 }
 
@@ -397,12 +407,18 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                     </Field>
                     {mode === 'bypassPermissions' && <Alert severity="warning">{t('projectSettings.bypassWarning')}</Alert>}
                     <FormGrid>
-                        <ModelEffort label={t('projectSettings.coordinatorModel')} hint={t('projectSettings.coordinatorModelHelp')}
-                            value={coord} onChange={setCoord} effort={coordEffort} onEffort={setCoordEffort}
-                            launch={launch({ profile: coordProfile, model: coord }, (next) => { setCoordProfile(next.profile); setCoord(next.model); })} />
-                        <ModelEffort label={t('projectSettings.threadModel')} hint={t('projectSettings.threadModelHelp')}
-                            value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
-                            launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
+                        <Span>
+                            <ModelEffort label={t('projectSettings.coordinatorModel')} hint={t('projectSettings.coordinatorModelHelp')}
+                                effortLabel={t('projectSettings.coordinatorEffort')}
+                                value={coord} onChange={setCoord} effort={coordEffort} onEffort={setCoordEffort}
+                                launch={launch({ profile: coordProfile, model: coord }, (next) => { setCoordProfile(next.profile); setCoord(next.model); })} />
+                        </Span>
+                        <Span>
+                            <ModelEffort label={t('projectSettings.threadModel')} hint={t('projectSettings.threadModelHelp')}
+                                effortLabel={t('projectSettings.threadEffort')}
+                                value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
+                                launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
+                        </Span>
                         <NumericField label={t('projectSettings.maxRunning')} hint={t('projectSettings.maxRunningHelp')} value={maxRunning} onChange={setMaxRunning}
                             inputMode="numeric" error={runningInvalid}
                             helperText={runningInvalid ? t('projectSettings.maxRunningInvalid', { max: maxLimit }) : undefined} />
