@@ -162,8 +162,13 @@ sender inserts by default, not only the web composer.
     that turn ends, when the insert fails, and when our next turn starts (a
     coordinator has no background tools, so it starts no other turn).
   - The page knows whether an insert would land: `coordinator_insertable` in
-    the project detail and `insertable` in the `coordinator` event, published
-    when a turn reaches the engine and when it ends.
+    the project detail and `insertable` in the `coordinator` event. It is
+    republished when the turn starts, when the engine's resident process is
+    actually registered (`Engine.Config.OnLive`, the moment `Inject` can
+    land), and when the turn ends. Without the `OnLive` republish the event
+    carried a stale `insertable=false` for a fresh process's whole first
+    turn, so "Insert" looked impossible until a page reload re-read the
+    live value; worker threads republish the same way.
   - Decision answers (`Choose`) still go through the input queue.
 - Composer: Enter = insert (button tooltip says so while a turn runs); a
   menu on the send button and Alt+Enter give "send after this turn"; with no
