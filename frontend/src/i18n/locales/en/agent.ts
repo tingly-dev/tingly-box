@@ -11,6 +11,9 @@ export default {
       "hint": "Save requests and/or upstream responses so you can inspect them later."
     },
     "webTool": {
+      "label": "Web Tool",
+      "on": "On",
+      "off": "Off",
       "hint": "Gateway's built-in web search and fetch, on demand — handy for Claude Code and more."
     }
   },
