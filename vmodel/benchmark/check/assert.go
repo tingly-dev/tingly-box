@@ -11,6 +11,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 )
 
 // AssertContentEquals returns an Assertion that the response content equals expected.
@@ -315,6 +316,29 @@ func AssertStreamEventsContain(markers ...string) Assertion {
 	}
 }
 
+// AssertStreamEventTypes checks the ordered subsequence of top-level JSON
+// event types. Unlike raw substring matching, content cannot impersonate a
+// lifecycle frame. Extra events and repeated content blocks are allowed.
+func AssertStreamEventTypes(types ...string) Assertion {
+	types = append([]string(nil), types...)
+	return Assertion{Name: "stream_event_types", Check: func(r *RoundTripResult) error {
+		next := 0
+		for _, line := range r.StreamEvents {
+			if next == len(types) {
+				break
+			}
+			event, ok := sse.DecodeEventJSON(line)
+			if ok && str(event["type"]) == types[next] {
+				next++
+			}
+		}
+		if next != len(types) {
+			return fmt.Errorf("stream missing ordered event types %v after %v", types[next:], types[:next])
+		}
+		return nil
+	}}
+}
+
 // AssertFinishReasonNonEmpty returns an Assertion that a finish/stop reason was
 // extracted at all — upstream-independent, unlike AssertFinishReason which pins
 // an exact value.
@@ -389,9 +413,8 @@ func FinalResponsesBody(r *RoundTripResult) (map[string]any, error) {
 		return resp, nil
 	}
 	for _, line := range r.StreamEvents {
-		payload := strings.TrimPrefix(line, "data: ")
-		var ev map[string]any
-		if json.Unmarshal([]byte(payload), &ev) != nil {
+		ev, ok := sse.DecodeEventJSON(line)
+		if !ok {
 			continue
 		}
 		if ev["type"] == "response.completed" || ev["type"] == "response.incomplete" {
@@ -447,9 +470,8 @@ func AssertResponsesItemIDsCanonical() Assertion {
 			done := map[string]string{}
 			sawStreamContent := false
 			for _, line := range r.StreamEvents {
-				payload := strings.TrimPrefix(line, "data: ")
-				var ev map[string]any
-				if json.Unmarshal([]byte(payload), &ev) != nil {
+				ev, ok := sse.DecodeEventJSON(line)
+				if !ok {
 					continue
 				}
 				sawStreamContent = true
