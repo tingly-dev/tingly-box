@@ -3198,14 +3198,14 @@ export const handlers = [
     // ============================================
     // Web Tool rows (shared source + key per tool). Starts with no DeepSeek
     // token so the rule Plugins catalog shows "Needs key".
-    http.get('/api/v1/web-tool/setup', () => HttpResponse.json({ success: true, setup: mockWebToolSetup() })),
-    http.put('/api/v1/web-tool/setup', async ({ request }) => {
+    http.get('/api/v1/webtool/setup', () => HttpResponse.json({ success: true, setup: mockWebToolSetup() })),
+    http.put('/api/v1/webtool/setup', async ({ request }) => {
         const body = await request.json() as { backends?: Record<string, string>; keys?: Record<string, string> };
         Object.assign(mockWebTool.backends, body.backends ?? {});
         for (const [key, value] of Object.entries(body.keys ?? {})) mockWebTool.keys[key] = value;
         return HttpResponse.json({ success: true, setup: mockWebToolSetup() });
     }),
-    http.post('/api/v1/web-tool/test', () => HttpResponse.json({ success: true, elapsed_ms: 842 })),
+    http.post('/api/v1/webtool/test', () => HttpResponse.json({ success: true, elapsed_ms: 842 })),
     http.get('/api/v1/mcp/config', () => {
         return HttpResponse.json({
             success: true,

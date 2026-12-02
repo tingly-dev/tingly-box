@@ -97,13 +97,13 @@ Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 
 - `IsBuiltinServerToolAvailable` = 已配置（直连 `/v1/tools/*` 的门槛）。
 - `typ.WebToolNone`（`none`，只能单独出现）：改动只在 `ValidateWebTool`。
 
-### 4.2 Web Tool 设置 API（`/api/v1/web-tool/*`，`internal/server/module/mcp/webtool_setup.go`）
+### 4.2 Web Tool 设置 API（`/api/v1/webtool/*`，`internal/server/module/mcp/webtool_setup.go`）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/web-tool/setup` | 每个工具的 `backend` / `backends` / `state`，每个 key 的 `set` / `hint`；不返回 key |
-| PUT | `/api/v1/web-tool/setup` | `{backends, keys}`：缺省不变，key 为 `""` 删除；key trim 后不得含空白、≤ 512 |
-| POST | `/api/v1/web-tool/test` | `{tool, backend?, key?}`：用候选配置调用一次，不保存；错误里出现的 key 替换为 `***` |
+| GET | `/api/v1/webtool/setup` | 每个工具的 `backend` / `backends` / `state`，每个 key 的 `set` / `hint`；不返回 key |
+| PUT | `/api/v1/webtool/setup` | `{backends, keys}`：缺省不变，key 为 `""` 删除；key trim 后不得含空白、≤ 512 |
+| POST | `/api/v1/webtool/test` | `{tool, backend?, key?}`：用候选配置调用一次，不保存；错误里出现的 key 替换为 `***` |
 
 - `state` 由 `webtools.KeyState` 计算：DeepSeek 无 token 是 `needs_key`（注入仍用
   `webtools.Ready`，不挡；调用时返回可读错误）。`GET /mcp/catalog` 的展示用 `ready` 同样改为

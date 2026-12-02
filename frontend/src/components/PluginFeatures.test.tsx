@@ -14,7 +14,7 @@ vi.mock('../services/api', () => ({
 // Rows render without a Router here.
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 // The Web Tool row sets its source and token in place through the shared form.
-vi.mock('@/features/webtools/WebToolSettingsForm', () => ({ default: () => <div>web-tool-settings-form</div> }));
+vi.mock('@/features/webtool/WebToolSettingsForm', () => ({ default: () => <div>web-tool-settings-form</div> }));
 
 // Minimal English string map. The Web Tool keys carry this same English copy in
 // every locale (see localeParity.test.ts), so these are what render in zh/ru too.

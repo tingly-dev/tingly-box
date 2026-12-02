@@ -174,7 +174,7 @@ Tool（`server-webtools` source，stdio 子进程），但**是否启用只看�
   连接 `server-webtools`（无论其 `enabled`），仅当 ctx 里的 rule 选中了该工具且已就绪。
 - 来源与 key（`DEEPSEEK_API_KEY` / `SERPER_API_KEY`）全局一份，存在 `server-webtools`
   source 的 env 中，在 rule 的 Plugins 目录里以“每个工具一行”（来源 · token · 状态 · Test）
-  就地编辑，见 [`web-tool.md`](./web-tool.md)。
+  就地编辑，见 [`webtool.md`](./webtool.md)。
 - 直连接口 `/v1/tools/search|fetch` 不属于任何 rule：只要所选后端是 DeepSeek 且 token 已配置
   即可用（`IsBuiltinServerToolAvailable` = 已配置）。
 

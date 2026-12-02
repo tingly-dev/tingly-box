@@ -11265,14 +11265,14 @@
         }
       }
     },
-    "/api/v1/web-tool/setup": {
+    "/api/v1/webtool/setup": {
       "get": {
         "tags": [
-          "web-tool"
+          "webtool"
         ],
         "summary": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
         "description": "Web Tool rows (source, key state, status) shared by every rule; keys are never returned",
-        "operationId": "apiV1Web-toolSetupGet",
+        "operationId": "apiV1WebtoolSetupGet",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -11288,11 +11288,11 @@
       },
       "put": {
         "tags": [
-          "web-tool"
+          "webtool"
         ],
         "summary": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
         "description": "Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it",
-        "operationId": "apiV1Web-toolSetupPut",
+        "operationId": "apiV1WebtoolSetupPut",
         "requestBody": {
           "description": "Request body",
           "required": true,
@@ -11318,14 +11318,14 @@
         }
       }
     },
-    "/api/v1/web-tool/test": {
+    "/api/v1/webtool/test": {
       "post": {
         "tags": [
-          "web-tool"
+          "webtool"
         ],
         "summary": "Run one real Web Tool call with a candidate source/key without saving it",
         "description": "Run one real Web Tool call with a candidate source/key without saving it",
-        "operationId": "apiV1Web-toolTestPost",
+        "operationId": "apiV1WebtoolTestPost",
         "requestBody": {
           "description": "Request body",
           "required": true,
@@ -26596,8 +26596,8 @@
       "description": "Operations related to vmodel"
     },
     {
-      "name": "web-tool",
-      "description": "Operations related to web-tool"
+      "name": "webtool",
+      "description": "Operations related to webtool"
     },
     {
       "name": "weixin",

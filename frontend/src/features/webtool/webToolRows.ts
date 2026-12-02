@@ -1,7 +1,7 @@
 // Web Tool rows: one row per builtin web tool (source, the key that source
 // needs, status, Test). The source and keys are shared by every rule and agent
 // (stored once on the server-webtools source); only the rule's own selection
-// (web_tool flag) is per rule. See .design/web-tool.md.
+// (web_tool flag) is per rule. See .design/webtool.md.
 import type { components } from '@/client';
 
 export type WebToolSetup = components['schemas']['WebToolSetup'];

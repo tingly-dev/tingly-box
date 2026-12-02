@@ -228,10 +228,10 @@ export const systemApi = {
     deleteMCPProfile: (id: string) => controlApi((client,headers) => client.DELETE('/api/v1/mcp/profiles/{profile_id}',{headers,params:{path:{profile_id:id}}})),
 
     // Web Tool rows (source + key per tool), shared by every rule; keys are write-only.
-    getWebToolSetup: () => controlApi((client, headers) => client.GET('/api/v1/web-tool/setup', {headers})),
+    getWebToolSetup: () => controlApi((client, headers) => client.GET('/api/v1/webtool/setup', {headers})),
     updateWebToolSetup: (body: components['schemas']['WebToolSetupRequest']) =>
-        controlApi((client, headers) => client.PUT('/api/v1/web-tool/setup', {headers, body})),
+        controlApi((client, headers) => client.PUT('/api/v1/webtool/setup', {headers, body})),
     testWebTool: (body: components['schemas']['WebToolTestRequest']) =>
-        controlApi((client, headers) => client.POST('/api/v1/web-tool/test', {headers, body})),
+        controlApi((client, headers) => client.POST('/api/v1/webtool/test', {headers, body})),
 
 };

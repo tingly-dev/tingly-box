@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
 import { PluginSelect, VisionProxyControl } from './flags';
-import WebToolSetupButton from '@/features/webtools/WebToolSetupButton';
+import WebToolSetupButton from '@/features/webtool/WebToolSetupButton';
 import type { VisionService } from './flags';
 import { normalizePoints, RECORDING_POINTS } from './flags/RecordingV2Control';
 import { EFFORT_LEVELS } from './flags/ThinkingEffortControl';
