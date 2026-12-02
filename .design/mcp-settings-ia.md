@@ -306,10 +306,19 @@ Shipped on `tp/design-server-tool-config-vs-swi-4b8da2`:
 - **Legends** on both pages, plus updated subtitles and `globallyOff`.
 - **i18n** keys added in en/zh/ru (parity + coverage tests pass).
 - **Mock**: added a `/api/v1/mcp/routing` handler in `src/mocks/handlers.ts`
-  so the pages populate in mock mode (also used for the before/after shots).
-- Tests: `MCPToolsPanel.test` (zones, connection gate, exposure) and a rewritten
-  `MCPSourceWorkspace.test` (config-only); `toolPresentation.test` covers
-  `profilesExposingSource`.
+  so the pages populate in mock mode (also used for the before/after shots). The
+  config + routing fixtures now model a configured `server-webtools` (DeepSeek)
+  and `advisor` (model) so the Server Tools page is real in mock mode.
+- Tests: `MCPToolsPanel.test` (zones, connection gate, exposure, Server Tools
+  scope label + Web Tool readout) and a rewritten `MCPSourceWorkspace.test`
+  (config-only); `toolPresentation.test` covers `profilesExposingSource`.
+- **Web Tool readout (§11 UI)**: the Server Tools `server-webtools` card now
+  shows the `Enabled · Global` scope label and one `webToolOnDemand` line
+  ("Agents can also use Web Tool on demand; an agent's or rule's own selection
+  overrides this."). No scenario toggle is added to the card — it stays in the
+  Agent Plugins strip, and the rule subset stays in the rule editor.
+  `webToolOnDemandCount` / `webToolReadiness` remain spec-only for now (no count
+  source; readiness already surfaces as the missing-value chip).
 
 Deferred (both were optional in §6/§4):
 

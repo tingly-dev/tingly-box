@@ -257,9 +257,17 @@ export default function MCPToolsPanel({
                     <>
                         <Typography variant="caption" sx={zoneHeadingSx}>
                             {serverTool
-                                ? workspace('enabledZoneServer', 'Enabled — global (every model request)')
+                                ? workspace('enabledZoneServer', 'Enabled · Global')
                                 : workspace('enabledZoneConnected', 'Enabled — global (applies before any MCP profile)')}
                         </Typography>
+                        {serverTool && webtools && (
+                            <Typography variant="caption" color="text.secondary">
+                                {workspace(
+                                    'webToolOnDemand',
+                                    "Agents can also use Web Tool on demand; an agent's or rule's own selection overrides this."
+                                )}
+                            </Typography>
+                        )}
                         {!serverTool && (
                             <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                 <FormControlLabel
