@@ -10297,6 +10297,88 @@
         }
       }
     },
+    "/api/v1/tokens/{token_id}/permissions/{permission}": {
+      "put": {
+        "tags": [
+          "tokens"
+        ],
+        "summary": "Grant a permission to one sharing-key account",
+        "description": "Grant a permission to one sharing-key account",
+        "operationId": "apiV1TokensToken_idPermissionsPermissionPut",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permission",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APITokenInfo"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tokens"
+        ],
+        "summary": "Revoke a permission from one sharing-key account",
+        "description": "Revoke a permission from one sharing-key account",
+        "operationId": "apiV1TokensToken_idPermissionsPermissionDelete",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permission",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APITokenInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tokens/{token_id}/regenerate": {
       "post": {
         "tags": [
@@ -11952,6 +12034,13 @@
             "format": "date-time",
             "description": "Field last_used_at"
           },
+          "permissions": {
+            "type": "array",
+            "description": "Field permissions",
+            "items": {
+              "type": "string"
+            }
+          },
           "team_id": {
             "type": "string",
             "description": "Field team_id"
@@ -11971,7 +12060,8 @@
           "team_id",
           "display_name",
           "enabled",
-          "created_at"
+          "created_at",
+          "permissions"
         ]
       },
       "ActionHistoryEntry": {

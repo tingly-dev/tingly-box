@@ -314,6 +314,15 @@ export default {
     "copyButton": "Copy Token"
   },
   "sharingKeys": {
+    "permission": {
+      "column": "Permission",
+      "quotaRead": "Read quota",
+      "quotaReadHint": "Allow this account to read the quota relay at /tingly/team/quota. Per account, off by default.",
+      "unknownHint": "Granted by a newer version; not editable here.",
+      "granted": "Permission granted",
+      "revoked": "Permission revoked",
+      "updateFailed": "Failed to update permission"
+    },
     "phone": {
       "keyActions": "Actions for {{name}}"
     },

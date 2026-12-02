@@ -24,7 +24,7 @@ import PolicyLimitsDialog from '@/components/limits/PolicyLimitsDialog';
 
 export type SharingKeyTableActions = Pick<
     ComponentProps<typeof SharingKeysTable>,
-    'visibleTokens' | 'onToggleVisibility' | 'onCopy' | 'onToggleEnabled' | 'onDelete' | 'onMove' | 'onLimits' | 'limitedUserIds'
+    'visibleTokens' | 'onToggleVisibility' | 'onCopy' | 'onToggleEnabled' | 'onDelete' | 'onMove' | 'onLimits' | 'limitedUserIds' | 'onTogglePermission' | 'permissionBusy'
 >;
 
 interface UseSharingKeyActionsOptions {
@@ -59,6 +59,8 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
     const [limitedUserIds, setLimitedUserIds] = useState<ReadonlySet<string>>(new Set());
     const [keyForLimits, setKeyForLimits] = useState<SharingKey | null>(null);
     const [limitsOpen, setLimitsOpen] = useState(false);
+    // Accounts whose permission toggle is in flight (all their chips disable).
+    const [permissionBusy, setPermissionBusy] = useState<ReadonlySet<string>>(new Set());
 
     const loadLimitedUsers = useCallback(async () => {
         try {
@@ -161,6 +163,25 @@ export function useSharingKeyActions({ teams, onChanged }: UseSharingKeyActionsO
             setKeyForLimits(key);
             setLimitsOpen(true);
         },
+        onTogglePermission: async (key, permission) => {
+            const granted = key.permissions?.includes(permission) ?? false;
+            setPermissionBusy((prev) => new Set(prev).add(key.token_id));
+            const result = granted
+                ? await api.revokeAPITokenPermission(key.token_id, permission)
+                : await api.grantAPITokenPermission(key.token_id, permission);
+            setPermissionBusy((prev) => {
+                const next = new Set(prev);
+                next.delete(key.token_id);
+                return next;
+            });
+            if (result.success) {
+                notify.success(t(granted ? 'sharingKeys.permission.revoked' : 'sharingKeys.permission.granted'));
+                onChanged();
+            } else {
+                notify.error(result.error?.message || t('sharingKeys.permission.updateFailed'));
+            }
+        },
+        permissionBusy,
         limitedUserIds,
     };
 

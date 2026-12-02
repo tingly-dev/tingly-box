@@ -313,6 +313,15 @@ export default {
     "copyButton": "复制令牌"
   },
   "sharingKeys": {
+    "permission": {
+      "column": "权限",
+      "quotaRead": "读取额度",
+      "quotaReadHint": "允许此账号读取 /tingly/team/quota 额度中继。按账号独立，默认关闭。",
+      "unknownHint": "由更新版本授予；此处不可编辑。",
+      "granted": "已授予权限",
+      "revoked": "已撤销权限",
+      "updateFailed": "更新权限失败"
+    },
     "phone": {
       "keyActions": "{{name}} 的操作"
     },

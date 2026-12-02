@@ -114,6 +114,12 @@ type ProtocolHandlerDeps struct {
 
 	// QuotaReader serves GET /tingly/:scenario/quota (may be nil — 503).
 	QuotaReader QuotaReader
+
+	// AccountPermissions answers whether a sharing-key account holds a
+	// permission. Only sharing-key requests consult it (the global model token
+	// is unrestricted). A nil reader denies every permission, preserving the
+	// previous behavior where quota was never shared with sharing keys.
+	AccountPermissions AccountPermissionReader
 }
 
 // ProtocolHandler is the aggregate handler for the AI Model API. Individual method
