@@ -27,7 +27,8 @@ const props = (messages: ThreadEvent[] = []): ComponentProps<typeof Conversation
     projectId: 'p', threadId: 'coordinator', messages, threads: new Map(), busy: false, disabled: false,
     onSend: vi.fn().mockResolvedValue(true), onOpenThread: vi.fn(), onCardAction: vi.fn().mockResolvedValue(undefined), onChooseDecision: vi.fn().mockResolvedValue(undefined),
 });
-const show = (p: ComponentProps<typeof ConversationPane>) => render(<MemoryRouter><ProjectsHostProvider host={{ paths: { list: '/projects', project: (id) => `/projects/${id}`, folder: () => '/folders' } }}><ConversationPane {...p} /></ProjectsHostProvider></MemoryRouter>);
+const wrap = (p: ComponentProps<typeof ConversationPane>) => <MemoryRouter><ProjectsHostProvider host={{ paths: { list: '/projects', project: (id) => `/projects/${id}`, folder: () => '/folders' } }}><ConversationPane {...p} /></ProjectsHostProvider></MemoryRouter>;
+const show = (p: ComponentProps<typeof ConversationPane>) => render(wrap(p));
 
 describe('conversation presentation', () => {
     it.each(['light', 'dark', 'claude', 'ds'] as const)('matches Thread message and Markdown styles in %s', (mode) => {
@@ -386,3 +387,98 @@ describe('proposal cards', () => {
         expect(getComputedStyle(screen.getByTestId('proposal-card-actions')).flexWrap).toBe('wrap');
     });
 });
+
+describe('conversation scroll position', () => {
+    // jsdom has no layout: give every element a transcript-sized scroller so
+    // the "at the bottom" maths behaves, and let a test grow the content.
+    const layout = { scrollHeight: 1000, clientHeight: 300 };
+    let restoreLayout: (() => void) | null = null;
+
+    beforeEach(() => {
+        layout.scrollHeight = 1000;
+        layout.clientHeight = 300;
+        const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+        const keys = ['scrollHeight', 'clientHeight', 'scrollTop'] as const;
+        const saved = new Map<string, PropertyDescriptor | undefined>();
+        for (const k of keys) saved.set(k, Object.getOwnPropertyDescriptor(proto, k));
+        Object.defineProperty(proto, 'scrollHeight', { configurable: true, get: () => layout.scrollHeight });
+        Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => layout.clientHeight });
+        Object.defineProperty(proto, 'scrollTop', { configurable: true, writable: true, value: 0 });
+        restoreLayout = () => {
+            for (const k of keys) {
+                const d = saved.get(k);
+                if (d) Object.defineProperty(proto, k, d);
+                else delete proto[k];
+            }
+        };
+    });
+    afterEach(() => { restoreLayout?.(); restoreLayout = null; });
+
+    it('opens at the latest entry', () => {
+        show(props([event('assistant', 'one'), event('user', 'two')]));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1000);
+        expect(screen.queryByRole('button', { name: /conversation.latest/ })).toBeNull();
+    });
+
+    it('keeps the position the user scrolled to when the chat is opened again', () => {
+        const p = props([event('assistant', 'one'), event('user', 'two')]);
+        const first = show(p);
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        // Leaving records the position (the throttled write flushes on unmount).
+        first.unmount();
+        show(p);
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(400);
+        expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
+    });
+
+    it('follows a new entry when the view is at the bottom', () => {
+        const first = event('assistant', 'one', { id: 'a1' });
+        const view = show(props([first]));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1000);
+        layout.scrollHeight = 1600;
+        view.rerender(wrap(props([first, event('user', 'two', { id: 'u2' })])));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1600);
+    });
+
+    it('leaves a reader who scrolled up where they are when a new entry arrives', () => {
+        const view = show(props([event('assistant', 'one', { id: 'a1' })]));
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        layout.scrollHeight = 1600;
+        view.rerender(wrap(props([event('assistant', 'one', { id: 'a1' }), event('user', 'two', { id: 'u2' })])));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(400);
+    });
+
+    it('returns to the latest when the user sends a message', async () => {
+        show(props([event('assistant', 'one', { id: 'a1' })]));
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        const configured = composer.mock.lastCall![0] as { onSend: (text: string, attachments: []) => Promise<boolean> };
+        await act(async () => { await configured.onSend('hello', []); });
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1000);
+    });
+
+    it('keeps a follower at the bottom when content grows without a new message', () => {
+        const triggers: (() => void)[] = [];
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(cb: ResizeObserverCallback) {
+                // useElementWidth reads the entry's width; the scroll hook only needs the signal.
+                triggers.push(() => cb([{ contentRect: { width: 0, height: layout.scrollHeight } } as ResizeObserverEntry], this as unknown as ResizeObserver));
+            }
+            observe() { /* observed */ }
+            unobserve() { /* noop */ }
+            disconnect() { /* noop */ }
+        });
+        show(props([event('assistant', 'one', { id: 'a1' })]));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1000);
+        // An image finishes loading, say: the content box grows, no event changes.
+        layout.scrollHeight = 1800;
+        act(() => triggers.forEach((run) => run()));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1800);
+    });
+});
+
