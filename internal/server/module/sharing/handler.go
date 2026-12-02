@@ -17,6 +17,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/paginate"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // --- handler ----------------------------------------------------------------
@@ -211,7 +212,7 @@ func (h *Handler) setPermission(c *gin.Context, granted bool) {
 		apierr.Send(c, http.StatusBadRequest, errors.New("token_id is required"), "invalid_request_error")
 		return
 	}
-	permission := db.AccountPermission(c.Param("permission"))
+	permission := typ.AccountPermission(c.Param("permission"))
 	record, err := h.store.SetPermission(tokenID, permission, granted)
 	if err != nil {
 		sendStoreError(c, err)

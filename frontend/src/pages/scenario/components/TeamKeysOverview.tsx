@@ -1,6 +1,5 @@
 import { Box, ButtonBase, Card, Chip, CircularProgress, Collapse, IconButton, Stack, Switch, Tooltip, Typography } from '@mui/material';
 import {
-    Check as IconCheck,
     CompareArrows as IconMove,
     ContentCopy as IconCopy,
     DeleteOutline as IconDeleteOutline,
@@ -22,6 +21,7 @@ import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import SharingKeysList from '@/components/SharingKeysList';
+import AccountPermissionChips from '@/components/AccountPermissionChips';
 
 const PREF_KEY = 'team-keys-overview-expanded';
 
@@ -266,21 +266,18 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                                         slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.table.status')}` } }}
                                                     />
                                                 </Tooltip>
-                                                {actions.onToggleQuota && (
-                                                    <Tooltip title={t('sharingKeys.permissions.quotaHint')}>
-                                                        <Chip
-                                                            size="small"
-                                                            label={t('sharingKeys.table.quota')}
-                                                            color={key.permissions?.includes('fetch_quota') ? 'primary' : 'default'}
-                                                            variant={key.permissions?.includes('fetch_quota') ? 'filled' : 'outlined'}
-                                                            icon={key.permissions?.includes('fetch_quota') ? <IconCheck sx={{ fontSize: 14 }} /> : undefined}
-                                                            onClick={() => actions.onToggleQuota?.(key)}
-                                                            disabled={actions.quotaBusy?.has(key.token_id)}
-                                                            aria-pressed={key.permissions?.includes('fetch_quota') ?? false}
-                                                            aria-label={`${key.display_name} ${t('sharingKeys.permissions.quota')}`}
-                                                            sx={{ height: 22, fontSize: fontSizes.micro, cursor: 'pointer', flexShrink: 0 }}
+                                                {actions.onTogglePermission && (
+                                                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                                                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                                                            {t('sharingKeys.permission.column')}
+                                                        </Typography>
+                                                        <AccountPermissionChips
+                                                            accountName={key.display_name}
+                                                            permissions={key.permissions}
+                                                            onToggle={(permission) => actions.onTogglePermission?.(key, permission)}
+                                                            busy={actions.permissionBusy?.has(key.token_id)}
                                                         />
-                                                    </Tooltip>
+                                                    </Stack>
                                                 )}
                                                 {actions.onLimits && (
                                                     // Same control as the all-keys table: blue once this person has a limit.

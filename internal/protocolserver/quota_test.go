@@ -13,7 +13,6 @@ import (
 	"github.com/tingly-dev/tingly-box/ai/quota"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/constant"
-	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -27,9 +26,9 @@ func (f fakeQuotaReader) GetQuota(_ context.Context, uuid string) (*quota.Provid
 	return nil, quota.ErrProviderUnsupported
 }
 
-type fakeAccountPermissions map[string][]db.AccountPermission
+type fakeAccountPermissions map[string][]typ.AccountPermission
 
-func (f fakeAccountPermissions) HasPermission(tokenID string, permission db.AccountPermission) (bool, error) {
+func (f fakeAccountPermissions) HasPermission(tokenID string, permission typ.AccountPermission) (bool, error) {
 	return slices.Contains(f[tokenID], permission), nil
 }
 
@@ -54,8 +53,8 @@ func TestHandleScenarioQuota(t *testing.T) {
 		"anthropic":  {ProviderName: "Anthropic Max", Windows: []*quota.UsageWindow{window}},
 		"openrouter": {Windows: []*quota.UsageWindow{window}},
 	}, AccountPermissions: fakeAccountPermissions{
-		"account-granted":          {db.AccountPermissionFetchQuota},
-		"account-other-permission": {db.AccountPermission("something_else")},
+		"account-granted":          {typ.PermissionQuotaRead},
+		"account-other-permission": {typ.AccountPermission("something_else")},
 	}})
 	call := func(authKind, accountID string) *httptest.ResponseRecorder {
 		router := gin.New()

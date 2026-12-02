@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/db"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 func sharingRequest(router http.Handler, method, path, body string) *httptest.ResponseRecorder {
@@ -120,7 +121,7 @@ func TestHandler_PermissionsArePerAccount(t *testing.T) {
 	first := create("First")
 	second := create("Second")
 
-	granted := sharingRequest(router, http.MethodPut, "/tokens/"+first.TokenID+"/permissions/fetch_quota", "")
+	granted := sharingRequest(router, http.MethodPut, "/tokens/"+first.TokenID+"/permissions/quota.read", "")
 	if granted.Code != http.StatusOK {
 		t.Fatalf("grant status = %d: %s", granted.Code, granted.Body.String())
 	}
@@ -128,7 +129,7 @@ func TestHandler_PermissionsArePerAccount(t *testing.T) {
 	if err := json.Unmarshal(granted.Body.Bytes(), &afterGrant); err != nil {
 		t.Fatal(err)
 	}
-	if len(afterGrant.Permissions) != 1 || afterGrant.Permissions[0] != string(db.AccountPermissionFetchQuota) {
+	if len(afterGrant.Permissions) != 1 || afterGrant.Permissions[0] != string(typ.PermissionQuotaRead) {
 		t.Fatalf("permissions after grant = %v", afterGrant.Permissions)
 	}
 
@@ -147,7 +148,7 @@ func TestHandler_PermissionsArePerAccount(t *testing.T) {
 		t.Fatalf("permission leaked to the other account: %v", byID[second.TokenID].Permissions)
 	}
 
-	revoked := sharingRequest(router, http.MethodDelete, "/tokens/"+first.TokenID+"/permissions/fetch_quota", "")
+	revoked := sharingRequest(router, http.MethodDelete, "/tokens/"+first.TokenID+"/permissions/quota.read", "")
 	if revoked.Code != http.StatusOK {
 		t.Fatalf("revoke status = %d: %s", revoked.Code, revoked.Body.String())
 	}
@@ -162,7 +163,7 @@ func TestHandler_PermissionsArePerAccount(t *testing.T) {
 	if got := sharingRequest(router, http.MethodPut, "/tokens/"+first.TokenID+"/permissions/not_a_permission", "").Code; got != http.StatusBadRequest {
 		t.Fatalf("unknown permission status = %d, want 400", got)
 	}
-	if got := sharingRequest(router, http.MethodPut, "/tokens/missing/permissions/fetch_quota", "").Code; got != http.StatusNotFound {
+	if got := sharingRequest(router, http.MethodPut, "/tokens/missing/permissions/quota.read", "").Code; got != http.StatusNotFound {
 		t.Fatalf("unknown account status = %d, want 404", got)
 	}
 }

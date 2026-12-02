@@ -8,7 +8,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/ai/quota"
 	"github.com/tingly-dev/tingly-box/internal/constant"
-	"github.com/tingly-dev/tingly-box/internal/db"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -21,7 +20,7 @@ type QuotaReader interface {
 // AccountPermissionReader reports the permissions granted to a sharing-key
 // account.
 type AccountPermissionReader interface {
-	HasPermission(tokenID string, permission db.AccountPermission) (bool, error)
+	HasPermission(tokenID string, permission typ.AccountPermission) (bool, error)
 }
 
 // HandleScenarioQuota serves GET /tingly/:scenario[/v1]/quota: the quota of
@@ -29,10 +28,10 @@ type AccountPermissionReader interface {
 // ProviderUsage for a downstream tingly-box to display
 // (.design/quota-relay.md). The owner's model token always reads it; a
 // sharing key reads it only when that account has been granted
-// AccountPermissionFetchQuota (default deny).
+// typ.PermissionQuotaRead (default deny).
 func (ph *ProtocolHandler) HandleScenarioQuota(c *gin.Context) {
 	if c.GetString(constant.CtxKeyAuthKind) == constant.AuthKindSharingKey &&
-		!ph.accountHasPermission(c, db.AccountPermissionFetchQuota) {
+		!ph.accountHasPermission(c, typ.PermissionQuotaRead) {
 		writeErrorResponse(c, http.StatusForbidden, ErrorResponse{Error: ErrorDetail{Message: "Quota is not shared with this account", Type: "forbidden_error"}})
 		return
 	}
@@ -64,7 +63,7 @@ func (ph *ProtocolHandler) HandleScenarioQuota(c *gin.Context) {
 // accountHasPermission checks the permission of the account authenticated by
 // the current sharing key. No reader, no account ID or a lookup error all
 // deny.
-func (ph *ProtocolHandler) accountHasPermission(c *gin.Context, permission db.AccountPermission) bool {
+func (ph *ProtocolHandler) accountHasPermission(c *gin.Context, permission typ.AccountPermission) bool {
 	if ph.deps.AccountPermissions == nil {
 		return false
 	}

@@ -313,9 +313,11 @@ export default {
     "copyButton": "复制令牌"
   },
   "sharingKeys": {
-    "permissions": {
-      "quota": "读取额度",
-      "quotaHint": "允许此账号读取 /tingly/team/quota 额度中继。按账号独立，默认关闭。",
+    "permission": {
+      "column": "权限",
+      "quotaRead": "读取额度",
+      "quotaReadHint": "允许此账号读取 /tingly/team/quota 额度中继。按账号独立，默认关闭。",
+      "unknownHint": "由更新版本授予；此处不可编辑。",
       "granted": "已授予权限",
       "revoked": "已撤销权限",
       "updateFailed": "更新权限失败"
@@ -365,7 +367,6 @@ export default {
       "user": "用户",
       "token": "密钥",
       "status": "状态",
-      "quota": "额度",
       "created": "创建时间",
       "lastUsed": "最近使用",
       "actions": "操作",

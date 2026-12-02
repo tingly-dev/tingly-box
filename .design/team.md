@@ -234,12 +234,14 @@ Sharing Key 就是这里的 **account**：一个 `api_tokens` 行、一把 `tb-s
 
 | Permission | Grants | Checked at |
 |---|---|---|
-| `fetch_quota` | 该 account 可读 quota relay `GET /tingly/team[/v1]/quota` | `internal/protocolserver/quota.go` (`HandleScenarioQuota`) |
+| `quota.read` | 该 account 可读 quota relay `GET /tingly/team[/v1]/quota` | `internal/protocolserver/quota.go` (`HandleScenarioQuota`) |
 
 模型遵循三条规则：
 
-1. **Typed constants + default deny。** `db.AccountPermission` 是字符串类型；当前已知
-   值登记在 `db.knownAccountPermissions`，`Valid()` 只认这些值。未授予权限的 account
+1. **Typed constants + default deny。** `typ.AccountPermission` 是字符串类型；目录在
+   `internal/typ/account_permission.go`，`Valid()` 只认目录里的 key。key 采用与 remote bot
+   动作一致的 `<group>.<verb>` 命名（`quota.read`），但 account 权限是扁平的 presence grant，
+   不复用 `remote/access` 的 capability×action×effect 资源策略模型。未授予权限的 account
    （包括所有升级前的存量 Key）行为不变：仍然 403。全局 model token 不受影响。
 2. **存储可扩展。** 权限存在 `api_tokens.permissions` 一列（`type:text;serializer:json`
    的 JSON 数组），不新建表。授予/撤销只增删目标 key，其余 key（包括更新版本写入、
@@ -252,18 +254,22 @@ Sharing Key 就是这里的 **account**：一个 `api_tokens` 行、一把 `tb-s
 
 ```text
 PUT    /api/v1/tokens/:token_id/permissions/:permission   # grant
+#   (permission = quota.read)
 DELETE /api/v1/tokens/:token_id/permissions/:permission   # revoke
 ```
 
 两者都返回更新后的 `APITokenInfo`（含 `permissions` 数组）；`GET /api/v1/tokens` 也逐
-account 返回。未知权限名返回 400；不存在的 Key 返回 404。UI 位于每一条 Team Key 行上
-（桌面表格的 Quota 列、手机列表的 Read quota 行）。
+account 返回。未知权限名返回 400；不存在的 Key 返回 404。UI 位于每一条 Team Key 行上：一个 **Permission** 区域，按 catalog 为每个权限渲染一个 chip——
+未授予是灰色描边（点击授予），已授予是填充 + ✓（点击撤销）；未知/未来 key 只读显示。
+桌面表格、Team 页 key 行、手机列表表现一致。
 
-**新增一个权限**：在 `internal/db/api_token_store.go` 加一个 `AccountPermission` 常量并
-登记到 `knownAccountPermissions`，在接受它的服务端路径用
+**新增一个权限**：在 `internal/typ/account_permission.go` 的 catalog 加一个
+`AccountPermission` 常量和 descriptor，在接受它的服务端路径用
 `APITokenStore.HasPermission(tokenID, p)` / `APITokenRecord.HasPermission(p)` 做
-check（或经窄接口传入，例如 `protocolserver.AccountPermissionReader`），最后在 Team Key
-行加一个开关和 i18n 文案。不需要 schema migration，也不需要改 grant/revoke API。
+check（或经窄接口传入，例如 `protocolserver.AccountPermissionReader`），再在前端
+`constants/accountPermissions.ts` 补 labelKey/hintKey 与 i18n 文案。UI 的 chip 组自动多一个。
+不需要 schema migration，也不需要改 grant/revoke API。
 
-回归覆盖：`internal/db/api_token_store_test.go`、`internal/protocolserver/quota_test.go`、
-`internal/server/module/sharing/team_handler_test.go`。
+回归覆盖：`internal/typ/account_permission_test.go`、`internal/db/api_token_store_test.go`、
+`internal/protocolserver/quota_test.go`、`internal/server/module/sharing/team_handler_test.go`、
+`frontend/src/components/AccountPermissionChips.test.tsx`。

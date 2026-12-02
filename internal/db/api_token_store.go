@@ -9,35 +9,14 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
+
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
-// AccountPermission names one capability granted to a sharing-key account
-// (one api_tokens row). Permissions are per account, additive and
-// default-deny: an empty set is the pre-permission behavior. They are stored
-// as one JSON list on the token row, so adding a permission needs no schema
-// change — add a constant, register it in knownAccountPermissions, and check
-// it where it applies. Unknown keys written by a newer version are preserved
-// verbatim on every grant/revoke.
-type AccountPermission string
-
-const (
-	// AccountPermissionFetchQuota lets this account read the quota relay
-	// (GET /tingly/team[/v1]/quota), e.g. a downstream box pointed at this
-	// one.
-	AccountPermissionFetchQuota AccountPermission = "fetch_quota"
-)
-
-var knownAccountPermissions = map[AccountPermission]struct{}{
-	AccountPermissionFetchQuota: {},
-}
-
-// Valid reports whether this version knows the permission. Stored values that
-// are not known (written by a newer version) are still preserved; they are
-// simply never granted or checked here.
-func (p AccountPermission) Valid() bool {
-	_, ok := knownAccountPermissions[p]
-	return ok
-}
+// AccountPermission is the typed account-permission key. The catalog lives in
+// internal/typ (shared with the control plane); this alias keeps persistence
+// call sites short.
+type AccountPermission = typ.AccountPermission
 
 // APITokenRecord represents a user API token for multi-tenant authentication
 type APITokenRecord struct {
@@ -56,7 +35,8 @@ type APITokenRecord struct {
 
 	// Permissions is this account's granted capability set. Nil/empty denies
 	// everything, which keeps existing keys at their current behavior.
-	// serializer:json keeps the extensible list in one text column.
+	// serializer:json keeps the extensible list in one text column. Stored
+	// keys are never filtered, so unknown future values round-trip intact.
 	Permissions []AccountPermission `gorm:"column:permissions;type:text;serializer:json" json:"permissions,omitempty"`
 }
 

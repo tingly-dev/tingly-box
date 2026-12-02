@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 func setupTestAPITokenStore(t *testing.T) (*APITokenStore, string) {
@@ -103,33 +105,33 @@ func TestAPITokenStore_PermissionGrantRevoke(t *testing.T) {
 	}
 
 	// Existing keys hold no permissions: default deny.
-	if granted, err := store.HasPermission("token-1", AccountPermissionFetchQuota); err != nil || granted {
-		t.Fatalf("new key fetch_quota = %v, %v", granted, err)
+	if granted, err := store.HasPermission("token-1", typ.PermissionQuotaRead); err != nil || granted {
+		t.Fatalf("new key quota.read = %v, %v", granted, err)
 	}
 
-	updated, err := store.SetPermission("token-1", AccountPermissionFetchQuota, true)
+	updated, err := store.SetPermission("token-1", typ.PermissionQuotaRead, true)
 	if err != nil {
 		t.Fatalf("grant: %v", err)
 	}
-	if !updated.HasPermission(AccountPermissionFetchQuota) {
+	if !updated.HasPermission(typ.PermissionQuotaRead) {
 		t.Fatalf("grant did not return the permission: %#v", updated.Permissions)
 	}
-	if granted, _ := store.HasPermission("token-1", AccountPermissionFetchQuota); !granted {
+	if granted, _ := store.HasPermission("token-1", typ.PermissionQuotaRead); !granted {
 		t.Fatal("permission not visible after grant")
 	}
 
 	// Granting twice is idempotent.
-	if _, err := store.SetPermission("token-1", AccountPermissionFetchQuota, true); err != nil {
+	if _, err := store.SetPermission("token-1", typ.PermissionQuotaRead, true); err != nil {
 		t.Fatalf("re-grant: %v", err)
 	}
 	if current, _ := store.GetToken("token-1"); len(current.Permissions) != 1 {
 		t.Fatalf("re-grant duplicated the key: %#v", current.Permissions)
 	}
 
-	if _, err := store.SetPermission("token-1", AccountPermissionFetchQuota, false); err != nil {
+	if _, err := store.SetPermission("token-1", typ.PermissionQuotaRead, false); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
-	if granted, _ := store.HasPermission("token-1", AccountPermissionFetchQuota); granted {
+	if granted, _ := store.HasPermission("token-1", typ.PermissionQuotaRead); granted {
 		t.Fatal("permission still granted after revoke")
 	}
 }
@@ -144,15 +146,15 @@ func TestAPITokenStore_PermissionsArePerAccount(t *testing.T) {
 		}
 	}
 
-	if _, err := store.SetPermission("token-a", AccountPermissionFetchQuota, true); err != nil {
+	if _, err := store.SetPermission("token-a", typ.PermissionQuotaRead, true); err != nil {
 		t.Fatal(err)
 	}
 
-	a, err := store.HasPermission("token-a", AccountPermissionFetchQuota)
+	a, err := store.HasPermission("token-a", typ.PermissionQuotaRead)
 	if err != nil || !a {
 		t.Fatalf("granted account = %v, %v", a, err)
 	}
-	b, err := store.HasPermission("token-b", AccountPermissionFetchQuota)
+	b, err := store.HasPermission("token-b", typ.PermissionQuotaRead)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +166,7 @@ func TestAPITokenStore_PermissionsArePerAccount(t *testing.T) {
 	if err := store.MoveTokenToTeam("token-b", DefaultTeamID); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := store.HasPermission("token-b", AccountPermissionFetchQuota); b {
+	if b, _ := store.HasPermission("token-b", typ.PermissionQuotaRead); b {
 		t.Fatal("permission appeared after moving the key")
 	}
 }
@@ -201,7 +203,7 @@ func TestAPITokenStore_PermissionsRejectUnknownAndPreserveFutureKeys(t *testing.
 	if granted, _ := store.HasPermission("token-1", future); !granted {
 		t.Fatal("future key was lost on load")
 	}
-	if _, err := store.SetPermission("token-1", AccountPermissionFetchQuota, true); err != nil {
+	if _, err := store.SetPermission("token-1", typ.PermissionQuotaRead, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
@@ -219,7 +221,7 @@ func TestAPITokenStore_PermissionsRejectUnknownAndPreserveFutureKeys(t *testing.
 	if !current.HasPermission(future) {
 		t.Fatalf("future key dropped on write: %#v", current.Permissions)
 	}
-	if !current.HasPermission(AccountPermissionFetchQuota) {
+	if !current.HasPermission(typ.PermissionQuotaRead) {
 		t.Fatalf("granted permission missing: %#v", current.Permissions)
 	}
 	if len(current.Permissions) != 2 {

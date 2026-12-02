@@ -314,9 +314,11 @@ export default {
     "copyButton": "Copy Token"
   },
   "sharingKeys": {
-    "permissions": {
-      "quota": "Read quota",
-      "quotaHint": "Allow this account to read the quota relay at /tingly/team/quota. Per account, off by default.",
+    "permission": {
+      "column": "Permission",
+      "quotaRead": "Read quota",
+      "quotaReadHint": "Allow this account to read the quota relay at /tingly/team/quota. Per account, off by default.",
+      "unknownHint": "Granted by a newer version; not editable here.",
       "granted": "Permission granted",
       "revoked": "Permission revoked",
       "updateFailed": "Failed to update permission"
@@ -367,7 +369,6 @@ export default {
       "user": "User",
       "token": "Token",
       "status": "Status",
-      "quota": "Quota",
       "created": "Created",
       "lastUsed": "Last Used",
       "actions": "Actions",

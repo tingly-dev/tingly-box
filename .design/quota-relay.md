@@ -18,8 +18,8 @@
 ## 权限
 
 - 只有 owner 的 model token 可读。
-- Sharing Key 默认 403；该 **account** 被授予 `fetch_quota` 权限后可读（`PUT
-  /api/v1/tokens/:token_id/permissions/fetch_quota`，见 `.design/team.md` §13）。
+- Sharing Key 默认 403；该 **account** 被授予 `quota.read` 权限后可读（`PUT
+  /api/v1/tokens/:token_id/permissions/quota.read`，见 `.design/team.md` §13）。
   权限按 Key 独立，通过内存 cache 立即生效。
 
 ## 暂不做
