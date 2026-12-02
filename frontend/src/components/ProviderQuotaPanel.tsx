@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Box, Button, ButtonBase, CircularProgress, Divider, IconButton, Menu, MenuItem, Paper, Stack, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, CircularProgress, Divider, IconButton, Menu, Paper, Stack, Typography } from '@mui/material';
+import { MenuChoiceItem } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Refresh, Sort } from '@/components/icons';
 import { useProviderQuota } from '@/hooks/useProviderQuota';
@@ -124,7 +125,7 @@ export function ProviderQuotaPanel({ onNavigate }: { onNavigate: (path: string) 
                         slotProps={{ list: { dense: true } }}
                     >
                         {SORT_MODES.map((mode) => (
-                            <MenuItem
+                            <MenuChoiceItem
                                 key={mode}
                                 selected={mode === sortMode}
                                 onClick={() => {
@@ -132,9 +133,8 @@ export function ProviderQuotaPanel({ onNavigate }: { onNavigate: (path: string) 
                                     try { localStorage.setItem(SORT_STORAGE_KEY, mode); } catch { /* not remembered */ }
                                     setSortAnchor(null);
                                 }}
-                            >
-                                {t(`hub.quota.sort.${mode}`)}
-                            </MenuItem>
+                                label={t(`hub.quota.sort.${mode}`)}
+                            />
                         ))}
                     </Menu>
                     <IconButton

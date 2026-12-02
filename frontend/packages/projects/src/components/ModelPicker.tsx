@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Box, Button, Divider, ListItemText, Menu, MenuItem, TextField, Typography } from '@mui/material';
+import { Box, Button, Divider, Menu, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { MenuChoiceItem } from '@tingly/ui';
 import type { Model } from '../client';
-import { Check, ExpandMore } from './icons';
+import { ExpandMore } from './icons';
 import { useModels, type ModelSource } from '../hooks/useModels';
 import { TailText } from './TailText';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
@@ -73,22 +74,17 @@ export function ModelPicker({ value, onChange, disabled, label, defaultLabel, de
                 transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                 slotProps={{ paper: { sx: { maxHeight: 420, minWidth: 280 } } }}
             >
-                {(defaultLabel !== undefined || source === 'projects') && <MenuItem selected={value === ''} onClick={() => { if (!disabled) onChange(''); close(); }}>
-                    <ListItemText primary={inheritedLabel || t('model.auto')} />
-                    {value === '' && <Check fontSize="small" color="primary" sx={{ ml: 1 }} />}
-                </MenuItem>}
+                {(defaultLabel !== undefined || source === 'projects') && <MenuChoiceItem selected={value === ''} onClick={() => { if (!disabled) onChange(''); close(); }}
+                    label={inheritedLabel || t('model.auto')} />}
                 {models.map((m) => {
                     const routed = routedTo(m);
                     const real = routed && [routed, m.provider_name].filter(Boolean).join(' @ ');
                     return (
-                        <MenuItem key={m.id} selected={m.id === value} onClick={() => { if (!disabled) { onChange(m.id); close(); } }}>
-                            <ListItemText
-                                primary={m.id}
-                                secondary={real ?? (m.display_name && m.display_name !== m.id ? m.display_name : undefined)}
-                                slotProps={{ primary: { sx: { fontFamily: fontMono, fontSize: fontSizes.base } }, secondary: { sx: { fontFamily: real ? fontMono : undefined, fontSize: fontSizes.sm } } }}
-                            />
-                            {m.id === value && <Check fontSize="small" color="primary" sx={{ ml: 1 }} />}
-                        </MenuItem>
+                        <MenuChoiceItem key={m.id} selected={m.id === value} onClick={() => { if (!disabled) { onChange(m.id); close(); } }}
+                            label={m.id}
+                            description={real ?? (m.display_name && m.display_name !== m.id ? m.display_name : undefined)}
+                            labelSx={{ fontFamily: fontMono, fontSize: fontSizes.base }}
+                            descriptionSx={{ fontFamily: real ? fontMono : undefined, fontSize: fontSizes.sm }} />
                     );
                 })}
                 {error && (

@@ -1,9 +1,10 @@
 import {
-    Divider, FormControl, InputLabel, ListItemText, MenuItem, Select, type SelectProps,
+    Divider, FormControl, InputLabel, MenuItem, Select, type SelectProps,
 } from '@mui/material';
 import { type ReactNode, useState } from 'react';
 import { fontSizes } from '../theme/fonts';
 import CustomValueDialog from './CustomValueDialog';
+import { MenuChoiceContent } from './MenuChoiceItem';
 
 export interface SelectOption<V extends string | number> {
     value: V;
@@ -58,25 +59,24 @@ export default function SelectWithCustom<V extends string | number>({
 }: SelectWithCustomProps<V>) {
     const [open, setOpen] = useState(false);
     const isPreset = options.some((o) => o.value === value);
-    const text = { primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { whiteSpace: 'normal' as const, fontSize: fontSizes.sm } } };
+    const labelSx = { fontSize: fontSizes.base };
+    const descriptionSx = { whiteSpace: 'normal' as const, fontSize: fontSizes.sm };
 
     const items = [
         menuHeader,
         ...options.map((o) => (
-            <MenuItem key={String(o.value)} value={o.value} sx={{ alignItems: 'flex-start' }}>
-                {o.secondary
-                    ? <ListItemText primary={o.label} secondary={o.secondary} slotProps={text} />
-                    : <ListItemText primary={o.label} slotProps={{ primary: text.primary }} />}
+            <MenuItem key={String(o.value)} value={o.value}>
+                <MenuChoiceContent selected={o.value === value} label={o.label} description={o.secondary} labelSx={labelSx} descriptionSx={descriptionSx} />
             </MenuItem>
         )),
         isPreset ? null : (
             <MenuItem key="current-custom" value={value}>
-                <ListItemText primary={custom.format(value)} slotProps={{ primary: text.primary }} />
+                <MenuChoiceContent selected label={custom.format(value)} labelSx={labelSx} />
             </MenuItem>
         ),
         <Divider key="custom-divider" component="li" />,
         <MenuItem key={CUSTOM} value={CUSTOM}>
-            <ListItemText primary={custom.label} slotProps={{ primary: text.primary }} />
+            <MenuChoiceContent label={custom.label} labelSx={labelSx} />
         </MenuItem>,
     ];
 

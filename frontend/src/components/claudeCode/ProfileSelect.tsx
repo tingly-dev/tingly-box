@@ -1,7 +1,8 @@
 import {Route, ExpandMore} from '@/components/icons';
 import {useProfileContext} from '@/contexts/ProfileContext';
-import {MenuItem, Select, Stack, Typography} from '@mui/material';
+import {MenuItem, Select, Stack} from '@mui/material';
 import {useTranslation} from 'react-i18next';
+import {MenuChoiceContent} from '@tingly/ui';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import {composerPickerMenuProps, composerPickerSx, TailText} from '@tingly/projects';
 
@@ -49,12 +50,17 @@ const ProfileSelect = ({value, onChange, disabled, allowInherit, inherited, onIn
             sx={{ ...composerPickerSx, maxWidth: 160 }}
             MenuProps={composerPickerMenuProps}
         >
-            {allowInherit && <MenuItem value="__project_inherit__">{t("claudeSession.projectProfile", {defaultValue: "Project profile"})}</MenuItem>}
-            <MenuItem value="">{defaultLabel}</MenuItem>
+            {allowInherit && (
+                <MenuItem value="__project_inherit__">
+                    <MenuChoiceContent selected={inherited} label={t("claudeSession.projectProfile", {defaultValue: "Project profile"})} />
+                </MenuItem>
+            )}
+            <MenuItem value="">
+                <MenuChoiceContent selected={!inherited && value === ''} label={defaultLabel} />
+            </MenuItem>
             {profiles.map((p) => (
                 <MenuItem key={p.id} value={p.id}>
-                    {p.name}
-                    <Typography component="span" variant="caption" sx={{ml: 1, color: 'text.secondary', fontFamily: fontMono}}>{p.id}</Typography>
+                    <MenuChoiceContent selected={!inherited && p.id === value} label={p.name} description={p.id} descriptionSx={{fontFamily: fontMono}} />
                 </MenuItem>
             ))}
         </Select>

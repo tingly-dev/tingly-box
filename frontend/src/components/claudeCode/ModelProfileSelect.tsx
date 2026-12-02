@@ -1,7 +1,8 @@
 import {useEffect, useState} from 'react';
-import {Box, Button, Divider, ListItemText, Menu, MenuItem, Typography} from '@mui/material';
+import {Box, Button, Divider, Menu, Typography} from '@mui/material';
 import {useTranslation} from 'react-i18next';
-import {ArrowBack, AutoAwesome, Check, ChevronRight, ExpandMore, Route} from '@/components/icons';
+import {MenuChoiceItem} from '@tingly/ui';
+import {ArrowBack, AutoAwesome, ChevronRight, ExpandMore, Route} from '@/components/icons';
 import {profileApi, type ClaudeCodeModels as ModelChoice, type ClaudeCodeModelTier as ModelTier} from '@/services/profileApi';
 import {useProfileContext} from '@/contexts/ProfileContext';
 import {composerPickerMenuProps, TailText} from '@tingly/projects';
@@ -106,40 +107,31 @@ const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, 
                     <>
                         {showProfileLevelEntry && (
                             <>
-                                <MenuItem onClick={() => setLevel('profile')}>
-                                    <Route sx={{fontSize: 16, color: 'text.secondary', mr: 1, flexShrink: 0}} />
-                                    <ListItemText
-                                        primary={t('claudeSession.profile', {defaultValue: 'Configuration profile'})}
-                                        secondary={profileName}
-                                        slotProps={{primary: {sx: {fontSize: fontSizes.base}}, secondary: {sx: {fontSize: fontSizes.sm}}}}
-                                    />
-                                    <ChevronRight sx={{fontSize: 16, color: 'text.disabled', ml: 1}} />
-                                </MenuItem>
+                                <MenuChoiceItem onClick={() => setLevel('profile')}
+                                    icon={<Route sx={{fontSize: 16}} />}
+                                    label={t('claudeSession.profile', {defaultValue: 'Configuration profile'})}
+                                    description={profileName}
+                                    trailing={<ChevronRight sx={{fontSize: 16}} />}
+                                    labelSx={{fontSize: fontSizes.base}}
+                                    descriptionSx={{fontSize: fontSizes.sm}} />
                                 <Divider />
                             </>
                         )}
                         {data ? (
                             <>
                                 {!!model && !tiers.some((tier) => tier.alias === model) && (
-                                    <MenuItem selected onClick={() => { onModelChange(model); setAnchor(null); }}>
-                                        <ListItemText primary={model} slotProps={{primary: {sx: {fontFamily: fontMono, fontSize: fontSizes.base}}}} />
-                                        <Check fontSize="small" color="primary" sx={{ml: 1}} />
-                                    </MenuItem>
+                                    <MenuChoiceItem selected onClick={() => { onModelChange(model); setAnchor(null); }}
+                                        label={model}
+                                        labelSx={{fontFamily: fontMono, fontSize: fontSizes.base}} />
                                 )}
                                 {tiers.map((tier) => {
                                     const route = tier.provider_name ? `${concrete(tier)} @ ${tier.provider_name}` : tier.model;
                                     return (
-                                        <MenuItem key={tier.alias} selected={tier.alias === model} onClick={() => { onModelChange(tier.alias); setAnchor(null); }}>
-                                            <ListItemText
-                                                primary={data.unified ? concrete(tier) : tierLabel(tier.alias)}
-                                                secondary={route}
-                                                slotProps={{
-                                                    primary: {sx: {fontSize: fontSizes.base}},
-                                                    secondary: {sx: {fontFamily: fontMono, fontSize: fontSizes.sm}},
-                                                }}
-                                            />
-                                            {tier.alias === model && <Check fontSize="small" color="primary" sx={{ml: 1}} />}
-                                        </MenuItem>
+                                        <MenuChoiceItem key={tier.alias} selected={tier.alias === model} onClick={() => { onModelChange(tier.alias); setAnchor(null); }}
+                                            label={data.unified ? concrete(tier) : tierLabel(tier.alias)}
+                                            description={route}
+                                            labelSx={{fontSize: fontSizes.base}}
+                                            descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
                                     );
                                 })}
                                 {data.unified && (
@@ -156,34 +148,25 @@ const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, 
                     </>
                 ) : (
                     <>
-                        <MenuItem onClick={() => setLevel('model')}>
-                            <ArrowBack sx={{fontSize: 16, color: 'text.secondary', mr: 1, flexShrink: 0}} />
-                            <ListItemText
-                                primary={t('claudeSession.model', {defaultValue: 'Model'})}
-                                secondary={modelLabel}
-                                slotProps={{primary: {sx: {fontSize: fontSizes.base}}, secondary: {sx: {fontSize: fontSizes.sm}}}}
-                            />
-                        </MenuItem>
+                        <MenuChoiceItem onClick={() => setLevel('model')}
+                            icon={<ArrowBack sx={{fontSize: 16}} />}
+                            label={t('claudeSession.model', {defaultValue: 'Model'})}
+                            description={modelLabel}
+                            labelSx={{fontSize: fontSizes.base}}
+                            descriptionSx={{fontSize: fontSizes.sm}} />
                         <Divider />
                         {allowInherit && (
-                            <MenuItem selected={inherited} onClick={() => { onInherit?.(); setLevel('model'); }}>
-                                <ListItemText primary={t('claudeSession.projectProfile', {defaultValue: 'Project profile'})} />
-                                {inherited && <Check fontSize="small" color="primary" sx={{ml: 1}} />}
-                            </MenuItem>
+                            <MenuChoiceItem selected={inherited} onClick={() => { onInherit?.(); setLevel('model'); }}
+                                label={t('claudeSession.projectProfile', {defaultValue: 'Project profile'})} />
                         )}
-                        <MenuItem selected={!inherited && !profile} onClick={() => { onProfileChange(''); setLevel('model'); }}>
-                            <ListItemText primary={defaultLabel} />
-                            {!inherited && !profile && <Check fontSize="small" color="primary" sx={{ml: 1}} />}
-                        </MenuItem>
+                        <MenuChoiceItem selected={!inherited && !profile} onClick={() => { onProfileChange(''); setLevel('model'); }}
+                            label={defaultLabel} />
                         {profiles.map((p) => (
-                            <MenuItem key={p.id} selected={!inherited && p.id === profile} onClick={() => { onProfileChange(p.id); setLevel('model'); }}>
-                                <ListItemText
-                                    primary={p.name}
-                                    secondary={p.id}
-                                    slotProps={{primary: {sx: {fontSize: fontSizes.base}}, secondary: {sx: {fontFamily: fontMono, fontSize: fontSizes.sm}}}}
-                                />
-                                {!inherited && p.id === profile && <Check fontSize="small" color="primary" sx={{ml: 1}} />}
-                            </MenuItem>
+                            <MenuChoiceItem key={p.id} selected={!inherited && p.id === profile} onClick={() => { onProfileChange(p.id); setLevel('model'); }}
+                                label={p.name}
+                                description={p.id}
+                                labelSx={{fontSize: fontSizes.base}}
+                                descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
                         ))}
                     </>
                 )}

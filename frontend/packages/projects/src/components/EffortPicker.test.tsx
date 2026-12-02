@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Composer } from './Composer';
 import { EffortPicker } from './EffortPicker';
@@ -51,4 +51,14 @@ it('displays the inherited level and can restore project inheritance', () => {
     fireEvent.click(screen.getByRole('button', { name: 'effort.high' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Project default · Medium/ }));
     expect(choose).toHaveBeenLastCalledWith('');
+});
+
+it('keeps the selection check in the left slot', () => {
+    render(<EffortPicker value="medium" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'effort.medium' }));
+    const row = screen.getByRole('menuitem', { name: item('effort.medium') });
+    const mark = row.querySelector<HTMLElement>('[data-menu-choice-mark]')!;
+    expect(mark).toHaveAttribute('data-menu-choice-mark', 'filled');
+    expect(mark.querySelector('svg')).toBeInTheDocument();
+    expect(mark.compareDocumentPosition(within(row).getByText('effort.medium')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

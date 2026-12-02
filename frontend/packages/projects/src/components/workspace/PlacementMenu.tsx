@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Box, Divider, IconButton, ListSubheader, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
+import { Divider, IconButton, ListSubheader, Menu, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { MenuChoiceItem } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { Check, LayoutIcon } from '../icons';
+import { LayoutIcon } from '../icons';
 import type { OverviewPlacement, ThreadPlacement } from '../../hooks/usePlacement';
 
 interface Props {
@@ -20,13 +21,10 @@ export function PlacementMenu({ overview, thread, onOverview, onThread, overview
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     // An option that is off says why, under its own name, rather than in a note at the foot of the menu.
     const item = (selected: boolean, label: string, onClick: () => void, disabled = false, reason?: string) => (
-        <MenuItem key={label} selected={selected} disabled={disabled} onClick={() => { onClick(); setAnchor(null); }} sx={{ minWidth: 220 }}>
-            <Box sx={{ flex: 1 }}>
-                {label}
-                {disabled && reason && <Typography component="div" sx={{ fontSize: fontSizes.sm, color: 'text.disabled', whiteSpace: 'normal' }}>{reason}</Typography>}
-            </Box>
-            {selected && <Check fontSize="small" color="primary" />}
-        </MenuItem>
+        <MenuChoiceItem key={label} selected={selected} disabled={disabled} onClick={() => { onClick(); setAnchor(null); }} sx={{ minWidth: 220 }}
+            label={label}
+            description={disabled ? reason : undefined}
+            descriptionSx={{ fontSize: fontSizes.sm, color: 'text.disabled', whiteSpace: 'normal' }} />
     );
     const locked = overview === 'top';
     return (
