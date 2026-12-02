@@ -202,3 +202,19 @@ func TestWebtoolsCatalogReadyReportsMissingToken(t *testing.T) {
 		require.False(t, *tool.Ready, tool.Name)
 	}
 }
+
+// A rule's web_tool "none" opts its requests out of web tools that are on
+// globally: nothing is injected and execution is refused, while a rule that
+// selects nothing still gets the global set.
+func TestWebtoolsRuleNoneOptsOutOfGlobal(t *testing.T) {
+	cfg := deepseekWebtoolsConfig("unused-builtin", "http://127.0.0.1:1", "direct-key")
+	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+	defer r.Close()
+
+	require.Len(t, r.ListServerToolsForInjectionForFlags(context.Background(), typ.RuleFlags{}), 2)
+	none := typ.RuleFlags{WebTool: typ.WebToolNone}
+	require.Empty(t, r.ListServerToolsForInjectionForFlags(context.Background(), none))
+	_, err := r.CallTool(typ.WithRuleFlags(context.Background(), none),
+		NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), `{"query":"go"}`)
+	require.ErrorContains(t, err, "disabled or not configured")
+}

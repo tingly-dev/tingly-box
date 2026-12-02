@@ -22,7 +22,8 @@ func webToolSetupFixture(t *testing.T, env map[string]string) (*gin.Engine, *con
 	r.PUT("/setup", h.UpdateWebToolSetup)
 	r.POST("/test", h.TestWebTool)
 	if env != nil {
-		body, _ := json.Marshal(typ.MCPSourceConfig{ID: "server-webtools", Transport: "stdio", Command: "unused", Env: env})
+		body, _ := json.Marshal(typ.MCPSourceConfig{ID: "server-webtools", Transport: "stdio", Command: "unused", Env: env,
+			ToolPolicies: map[string]typ.MCPToolPolicy{"mcp_web_fetch": {Enabled: typ.BoolPtr(false)}}})
 		managementRequest(t, r, "POST", "/sources", string(body), 201)
 	}
 	return r, cfg
@@ -53,7 +54,7 @@ func TestWebToolSetupReportsRowsWithoutRevealingKeys(t *testing.T) {
 	w := managementRequest(t, r, "GET", "/setup", "", 200)
 	require.NotContains(t, w.Body.String(), testDeepSeekKey)
 	setup := decodeSetup(t, w.Body.Bytes())
-	require.Equal(t, WebToolStatus{Name: "mcp_web_search", Backend: "deepseek", Backends: []string{"deepseek", "serper"}, State: "ready"}, setup.Tools[0])
+	require.Equal(t, WebToolStatus{Name: "mcp_web_search", Backend: "deepseek", Backends: []string{"deepseek", "serper"}, State: "ready", GlobalEnabled: true}, setup.Tools[0])
 	require.Equal(t, WebToolStatus{Name: "mcp_web_fetch", Backend: "jina", Backends: []string{"deepseek", "jina"}, State: "ready"}, setup.Tools[1])
 	require.Equal(t, WebToolKey{Set: true, Hint: "sk-…1234"}, setup.Keys["DEEPSEEK_API_KEY"])
 	require.Equal(t, WebToolKey{}, setup.Keys["SERPER_API_KEY"])

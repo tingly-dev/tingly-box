@@ -25453,6 +25453,10 @@
               "type": "string"
             }
           },
+          "global_enabled": {
+            "type": "boolean",
+            "description": "Field global_enabled"
+          },
           "name": {
             "type": "string",
             "description": "Field name"
@@ -25466,7 +25470,8 @@
           "name",
           "backend",
           "backends",
-          "state"
+          "state",
+          "global_enabled"
         ]
       },
       "WebToolTestRequest": {

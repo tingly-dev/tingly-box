@@ -469,6 +469,12 @@ func TestResolveRuleFlagsWithScenario_WebTool(t *testing.T) {
 			want:          "mcp_web_fetch",
 		},
 		{
+			name:          "Rule opt-out (none) wins over scenario toggle",
+			ruleWebTool:   typ.WebToolNone,
+			scenarioFlags: typ.ScenarioFlags{WebTool: "mcp_web_search,mcp_web_fetch"},
+			want:          typ.WebToolNone,
+		},
+		{
 			name:          "Rule selection preserved when scenario is empty",
 			ruleWebTool:   "mcp_web_search",
 			scenarioFlags: typ.ScenarioFlags{},

@@ -290,14 +290,14 @@ func TestRuleFlags_SelectsWebTool(t *testing.T) {
 // TestRuleFlags_ValidateWebTool rejects unknown names and accepts an empty or
 // registered selection.
 func TestRuleFlags_ValidateWebTool(t *testing.T) {
-	valid := []string{"", "   ", mcptools.BuiltinWebSearchToolName,
+	valid := []string{"", "   ", WebToolNone, mcptools.BuiltinWebSearchToolName,
 		mcptools.BuiltinWebSearchToolName + "," + mcptools.BuiltinWebFetchToolName}
 	for _, raw := range valid {
 		if err := (RuleFlags{WebTool: raw}).ValidateWebTool(); err != nil {
 			t.Errorf("ValidateWebTool(%q) = %v, want nil", raw, err)
 		}
 	}
-	invalid := []string{"web_search", mcptools.BuiltinWebSearchToolName + ",bogus"}
+	invalid := []string{"web_search", mcptools.BuiltinWebSearchToolName + ",bogus", WebToolNone + "," + mcptools.BuiltinWebSearchToolName}
 	for _, raw := range invalid {
 		if err := (RuleFlags{WebTool: raw}).ValidateWebTool(); err == nil {
 			t.Errorf("ValidateWebTool(%q) = nil, want error", raw)

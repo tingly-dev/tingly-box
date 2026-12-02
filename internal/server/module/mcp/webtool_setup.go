@@ -38,6 +38,9 @@ type WebToolStatus struct {
 	Backends []string `json:"backends"`
 	// State is ready | needs_key | invalid_backend (webtools.KeyState).
 	State string `json:"state"`
+	// GlobalEnabled is the global Server Tools switch for this tool: what a
+	// rule that selects nothing (and whose agent toggle is off) gets.
+	GlobalEnabled bool `json:"global_enabled"`
 }
 
 // WebToolKey describes a stored key without revealing it.
@@ -116,6 +119,8 @@ func buildWebToolSetup(source typ.MCPSourceConfig) *WebToolSetup {
 		} else {
 			status.Backend = strings.ToLower(strings.TrimSpace(env[backendEnvKey(tool)]))
 		}
+		enabled, usage := mcpruntime.EffectiveToolPolicy(source, tool)
+		status.GlobalEnabled = enabled && usage.Gateway
 		out.Tools = append(out.Tools, status)
 	}
 	for _, key := range webtools.SecretEnvKeys() {
