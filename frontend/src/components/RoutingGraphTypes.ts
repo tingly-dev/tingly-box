@@ -62,6 +62,8 @@ export interface VisionProxyServiceRef {
 }
 
 export interface RuleFlags {
+    /** Grok OAuth CLI compatibility version; empty uses the built-in version. */
+    grokCliVersion?: string;
     cursorCompat?: boolean;
     cursorCompatAuto?: boolean;
     skipUsage?: boolean;
@@ -107,6 +109,7 @@ export interface RuleFlagsApi {
     codex_compact_percent?: number;
     claude_org_id?: string;
     claude_code_version?: string;
+    grok_cli_version?: string;
     extra_headers?: Record<string, string>;
     recording?: string;
     web_tool?: string;

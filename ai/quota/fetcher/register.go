@@ -23,6 +23,7 @@ func RegisterAll(r quota.FetcherRegistrar, logger *logrus.Logger) {
 		NewMiniMaxFetcher(),
 		NewMiniMaxCNFetcher(),
 		NewCodexFetcher(),
+		NewXAIFetcher(),
 		NewOpenCodeFetcher(),
 		NewWorkBuddyFetcher(),
 		NewTinglyBoxFetcher(),

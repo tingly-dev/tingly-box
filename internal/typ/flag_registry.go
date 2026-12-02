@@ -392,6 +392,14 @@ func RuleFlagRegistry() []FlagSpec {
 			},
 		},
 		{
+			Key:         "grok_cli_version",
+			Label:       "Grok CLI version",
+			Description: "Override the Grok CLI compatibility version sent in x-grok-client-version and the matching User-Agent for this rule. Use this when Grok rejects an older CLI version with HTTP 426. Enter a numeric release such as 1.0.98; leave empty to use the built-in version. Grok OAuth providers only; API-key providers and background quota reads are unaffected.",
+			Type:        FlagTypeString,
+			Category:    FlagCategoryRequestOpenAI,
+			Placeholder: "e.g. 1.0.98",
+		},
+		{
 			Key:         "context_1m",
 			Label:       "1M Context Window",
 			Description: "When enabled, always request Anthropic's 1M token context window for supported models by adding the context-1m-2025-08-07 beta flag upstream. When unset, leave requests unchanged; clients that request 1M themselves are still honored. The model name sent to the provider is unchanged.",

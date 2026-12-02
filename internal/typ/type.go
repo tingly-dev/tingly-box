@@ -351,6 +351,10 @@ type RuleFlags struct {
 	// "2.1.86" keeps the legacy emulation. See .design/claude-code-oauth-compat.md.
 	ClaudeCodeVersion string `json:"claude_code_version,omitempty" yaml:"claude_code_version,omitempty"`
 
+	// GrokCLIVersion overrides the CLI compatibility version and matching
+	// User-Agent on Grok OAuth requests. Empty uses the client's built-in version.
+	GrokCLIVersion string `json:"grok_cli_version,omitempty" yaml:"grok_cli_version,omitempty"`
+
 	// WebTool selects which builtin web tools this rule offers the model on
 	// demand — a proxy for web search/fetch, like the Vision Proxy: a
 	// comma-separated subset of the supported tools (mcp_web_search /
