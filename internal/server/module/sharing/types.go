@@ -39,6 +39,9 @@ type APITokenInfo struct {
 	LastUsedAt  *time.Time `json:"last_used_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
 	CreatedBy   string     `json:"created_by,omitempty"`
+	// Permissions is this account's granted capability set. Empty means none;
+	// unknown future keys are returned verbatim.
+	Permissions []string `json:"permissions"`
 }
 
 // TokenMoveRequest moves an existing sharing key to another team. The raw key

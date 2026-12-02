@@ -2034,8 +2034,8 @@ let probeRequestCount = 0
 
 const defaultMockTeamID = '00000000-0000-0000-0000-000000000001'
 let mockTeams = [
-    { id: defaultMockTeamID, name: 'Default', slug: 'default', enabled: true, is_default: true, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', permissions: [] as string[] },
-    { id: '00000000-0000-0000-0000-000000000002', name: 'Platform', slug: 't1', enabled: true, is_default: false, created_at: '2026-08-01T00:00:00Z', updated_at: '2026-08-01T00:00:00Z', permissions: ['fetch_quota'] as string[] },
+    { id: defaultMockTeamID, name: 'Default', slug: 'default', enabled: true, is_default: true, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+    { id: '00000000-0000-0000-0000-000000000002', name: 'Platform', slug: 't1', enabled: true, is_default: false, created_at: '2026-08-01T00:00:00Z', updated_at: '2026-08-01T00:00:00Z' },
 ]
 let mockLimitPolicies: Array<{ kind: string; ref: string; limits: Record<string, number>; overflow?: string; queue_timeout_seconds?: number }> = [
     { kind: 'team', ref: '00000000-0000-0000-0000-000000000002', limits: { max_concurrent: 6, max_tokens: 5000000, window_seconds: 18000 }, overflow: 'queue' },
@@ -2043,8 +2043,8 @@ let mockLimitPolicies: Array<{ kind: string; ref: string; limits: Record<string,
     { kind: 'user', ref: 'user-design', limits: { max_concurrent: 1, max_requests: 200, window_seconds: 3600 }, overflow: 'reject' },
 ]
 let mockSharingKeys = [
-    { token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z' },
-    { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z' },
+    { token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z', permissions: [] as string[] },
+    { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z', permissions: ['fetch_quota'] as string[] },
 ]
 
 // Shared by the imagegen fixtures below: SVG source -> data URL.
@@ -3397,7 +3397,7 @@ export const handlers = [
         const used = new Set(mockTeams.map((team) => /^t(\d+)$/.exec(team.slug)?.[1]).filter(Boolean).map(Number))
         let number = 1
         while (used.has(number)) number++
-        const team = {id: crypto.randomUUID(), name: body.name, slug: `t${number}`, enabled: true, is_default: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), permissions: [] as string[]}
+        const team = {id: crypto.randomUUID(), name: body.name, slug: `t${number}`, enabled: true, is_default: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString()}
         mockTeams = [...mockTeams, team]
         return HttpResponse.json(team, {status: 201})
     }),
@@ -3413,7 +3413,7 @@ export const handlers = [
         const used = new Set(mockTeams.map((team) => /^t(\d+)$/.exec(team.slug)?.[1]).filter(Boolean).map(Number))
         let number = 1
         while (used.has(number)) number++
-        const team = {id: crypto.randomUUID(), name, slug: `t${number}`, enabled: true, is_default: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), permissions: [] as string[]}
+        const team = {id: crypto.randomUUID(), name, slug: `t${number}`, enabled: true, is_default: false, created_at: new Date().toISOString(), updated_at: new Date().toISOString()}
         mockTeams = [...mockTeams, team]
         return HttpResponse.json(team, {status: 201})
     }),
@@ -3427,21 +3427,6 @@ export const handlers = [
     http.put('/api/v1/teams/:teamId/:action', ({params}) => {
         const enabled = params.action === 'enable'
         mockTeams = mockTeams.map((team) => team.id === params.teamId ? {...team, enabled} : team)
-        return HttpResponse.json(mockTeams.find((team) => team.id === params.teamId))
-    }),
-
-    http.put('/api/v1/teams/:teamId/permissions/:permission', ({params}) => {
-        const permission = params.permission as string
-        mockTeams = mockTeams.map((team) => team.id === params.teamId
-            ? {...team, permissions: Array.from(new Set([...(team.permissions ?? []), permission]))}
-            : team)
-        return HttpResponse.json(mockTeams.find((team) => team.id === params.teamId))
-    }),
-
-    http.delete('/api/v1/teams/:teamId/permissions/:permission', ({params}) => {
-        mockTeams = mockTeams.map((team) => team.id === params.teamId
-            ? {...team, permissions: (team.permissions ?? []).filter((key) => key !== params.permission)}
-            : team)
         return HttpResponse.json(mockTeams.find((team) => team.id === params.teamId))
     }),
 
@@ -3461,7 +3446,7 @@ export const handlers = [
 
     http.post('/api/v1/tokens', async ({request}) => {
         const body = await request.json() as any
-        const token = {token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString()}
+        const token = {token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString(), permissions: [] as string[]}
         mockSharingKeys = [token, ...mockSharingKeys]
         return HttpResponse.json({...token, token: token.token_id}, {status: 201})
     }),
@@ -3470,6 +3455,21 @@ export const handlers = [
         const body = await request.json() as any
         mockSharingKeys = mockSharingKeys.map((token) => token.token_id === params.tokenId ? {...token, team_id: body.team_id} : token)
         return HttpResponse.json(mockSharingKeys.find((token) => token.token_id === params.tokenId))
+    }),
+
+    http.put('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
+        const permission = params.permission as string
+        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+            ? {...key, permissions: Array.from(new Set([...(key.permissions ?? []), permission]))}
+            : key)
+        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
+    }),
+
+    http.delete('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
+        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+            ? {...key, permissions: (key.permissions ?? []).filter((value) => value !== params.permission)}
+            : key)
+        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
     }),
 
     http.put('/api/v1/tokens/:tokenId/:action', ({params}) => {

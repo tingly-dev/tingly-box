@@ -265,6 +265,22 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                                         slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.table.status')}` } }}
                                                     />
                                                 </Tooltip>
+                                                {actions.onToggleQuota && (
+                                                    <Tooltip title={t('sharingKeys.permissions.quotaHint')}>
+                                                        <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center' }}>
+                                                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                                                                {t('sharingKeys.table.quota')}
+                                                            </Typography>
+                                                            <Switch
+                                                                size="small"
+                                                                checked={key.permissions?.includes('fetch_quota') ?? false}
+                                                                disabled={actions.quotaBusy?.has(key.token_id)}
+                                                                onChange={() => actions.onToggleQuota?.(key)}
+                                                                slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.permissions.quota')}` } }}
+                                                            />
+                                                        </Stack>
+                                                    </Tooltip>
+                                                )}
                                                 {actions.onLimits && (
                                                     // Same control as the all-keys table: blue once this person has a limit.
                                                     <Tooltip title={t('sharingKeys.table.limitsTooltip')}>

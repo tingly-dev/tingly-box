@@ -27,6 +27,8 @@ export interface SharingKeyActions {
     onMove: (token: SharingKey) => void;
     onLimits?: (token: SharingKey) => void;
     limitedUserIds?: ReadonlySet<string>;
+    onToggleQuota?: (token: SharingKey) => void;
+    quotaBusy?: ReadonlySet<string>;
 }
 
 /**
@@ -100,6 +102,22 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
                     <IconCopy fontSize="small" />
                 </IconButton>
             </Box>
+            {actions.onToggleQuota && (
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, pt: 0.5 }}>
+                    <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="caption" component="p" sx={{ color: 'text.secondary' }}>
+                            {t('sharingKeys.permissions.quota')}
+                        </Typography>
+                    </Box>
+                    <Switch
+                        size="small"
+                        checked={key.permissions?.includes('fetch_quota') ?? false}
+                        disabled={actions.quotaBusy?.has(key.token_id)}
+                        onChange={() => actions.onToggleQuota?.(key)}
+                        slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.permissions.quota')}` } }}
+                    />
+                </Box>
+            )}
             <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={close}>
                 {actions.onLimits && (
                     <MenuItem onClick={then(() => actions.onLimits?.(key))}>

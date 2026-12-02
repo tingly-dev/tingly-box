@@ -8562,88 +8562,6 @@
         }
       }
     },
-    "/api/v1/teams/{team_id}/permissions/{permission}": {
-      "put": {
-        "tags": [
-          "teams"
-        ],
-        "summary": "Grant a permission to a team account",
-        "description": "Grant a permission to a team account",
-        "operationId": "apiV1TeamsTeam_idPermissionsPermissionPut",
-        "parameters": [
-          {
-            "name": "team_id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "permission",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamInfo"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "teams"
-        ],
-        "summary": "Revoke a permission from a team account",
-        "description": "Revoke a permission from a team account",
-        "operationId": "apiV1TeamsTeam_idPermissionsPermissionDelete",
-        "parameters": [
-          {
-            "name": "team_id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "permission",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TeamInfo"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/threads/permission-modes": {
       "get": {
         "tags": [
@@ -10379,6 +10297,88 @@
         }
       }
     },
+    "/api/v1/tokens/{token_id}/permissions/{permission}": {
+      "put": {
+        "tags": [
+          "tokens"
+        ],
+        "summary": "Grant a permission to one sharing-key account",
+        "description": "Grant a permission to one sharing-key account",
+        "operationId": "apiV1TokensToken_idPermissionsPermissionPut",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permission",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APITokenInfo"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "tokens"
+        ],
+        "summary": "Revoke a permission from one sharing-key account",
+        "description": "Revoke a permission from one sharing-key account",
+        "operationId": "apiV1TokensToken_idPermissionsPermissionDelete",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permission",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APITokenInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tokens/{token_id}/regenerate": {
       "post": {
         "tags": [
@@ -12034,6 +12034,13 @@
             "format": "date-time",
             "description": "Field last_used_at"
           },
+          "permissions": {
+            "type": "array",
+            "description": "Field permissions",
+            "items": {
+              "type": "string"
+            }
+          },
           "team_id": {
             "type": "string",
             "description": "Field team_id"
@@ -12053,7 +12060,8 @@
           "team_id",
           "display_name",
           "enabled",
-          "created_at"
+          "created_at",
+          "permissions"
         ]
       },
       "ActionHistoryEntry": {
@@ -22820,13 +22828,6 @@
             "type": "string",
             "description": "Field name"
           },
-          "permissions": {
-            "type": "array",
-            "description": "Field permissions",
-            "items": {
-              "type": "string"
-            }
-          },
           "slug": {
             "type": "string",
             "description": "Field slug"
@@ -22844,8 +22845,7 @@
           "enabled",
           "is_default",
           "created_at",
-          "updated_at",
-          "permissions"
+          "updated_at"
         ]
       },
       "Thread": {

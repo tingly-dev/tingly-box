@@ -227,41 +227,43 @@ Primary regression coverage:
 `TestAddRule_TeamScopesSeedAffinity`）、`internal/config/team_test.go`
 （`TestDuplicateTeam_CopiesAffinitySetting`、`TestMigrate_LeavesExistingTeamRuleAffinityAlone`）。
 
-## 13. Team account permissions
+## 13. Per-account permissions
 
-Team（team account）持有一组可扩展的显式权限。首批只有一个权限：
+Sharing Key 就是这里的 **account**：一个 `api_tokens` 行、一把 `tb-share-*` 凭证。
+权限按 account 独立授予，第一批只有一个权限：
 
 | Permission | Grants | Checked at |
 |---|---|---|
-| `fetch_quota` | Team 的 Sharing Key 可读 quota relay `GET /tingly/team[/v1]/quota` | `internal/protocolserver/quota.go` (`HandleScenarioQuota`) |
+| `fetch_quota` | 该 account 可读 quota relay `GET /tingly/team[/v1]/quota` | `internal/protocolserver/quota.go` (`HandleScenarioQuota`) |
 
 模型遵循三条规则：
 
-1. **Typed constants + default deny。** `db.TeamPermission` 是字符串类型；当前已知
-   值登记在 `db.knownTeamPermissions`，`Valid()` 只认这些值。未授予权限的 Team
-   （包括所有升级前的存量 Team）行为不变：Sharing Key 仍然 403。全局 model token
-   不受影响，继续可读。
-2. **存储可扩展。** 权限存在 `teams.permissions` 一列（`type:text;serializer:json`
+1. **Typed constants + default deny。** `db.AccountPermission` 是字符串类型；当前已知
+   值登记在 `db.knownAccountPermissions`，`Valid()` 只认这些值。未授予权限的 account
+   （包括所有升级前的存量 Key）行为不变：仍然 403。全局 model token 不受影响。
+2. **存储可扩展。** 权限存在 `api_tokens.permissions` 一列（`type:text;serializer:json`
    的 JSON 数组），不新建表。授予/撤销只增删目标 key，其余 key（包括更新版本写入、
    本版本不认识的未来 key）原样保留；未知 key 不会被当成已授予。
-3. **服务端强制。** 鉴权中间件只确认 Sharing Key 属于哪个 Team；quota handler 再按
-   已认证的 `team_id` 查权限。UI 只是开关，不是权限来源。
+3. **服务端强制。** 鉴权中间件把该 Key 的 `token_id` 写入请求上下文
+   (`CtxKeyAccountID`)；quota handler 再按已认证的 account 查权限。UI 只是开关，
+   不是权限来源。同一 Team 的两把 Key 权限互不影响。
 
-管理 API（控制面，按 Team）：
+管理 API（控制面，按 account）：
 
 ```text
-PUT    /api/v1/teams/:team_id/permissions/:permission   # grant
-DELETE /api/v1/teams/:team_id/permissions/:permission   # revoke
+PUT    /api/v1/tokens/:token_id/permissions/:permission   # grant
+DELETE /api/v1/tokens/:token_id/permissions/:permission   # revoke
 ```
 
-两者都返回更新后的 `TeamInfo`（含 `permissions` 数组）。未知权限名返回 400；
-不存在的 Team 返回 404。UI 位于 Team 页的 Permissions 卡片，只需展示已知权限。
+两者都返回更新后的 `APITokenInfo`（含 `permissions` 数组）；`GET /api/v1/tokens` 也逐
+account 返回。未知权限名返回 400；不存在的 Key 返回 404。UI 位于每一条 Team Key 行上
+（桌面表格的 Quota 列、手机列表的 Read quota 行）。
 
-**新增一个权限**：在 `internal/db/team_store.go` 加一个 `TeamPermission` 常量并登记到
-`knownTeamPermissions`，在接受它的服务端路径用 `TeamStore.HasPermission(teamID, p)` /
-`TeamRecord.HasPermission(p)` 做 check（或经窄接口传入，例如
-`protocolserver.TeamPermissionReader`），最后在 Team 页加一个开关和 i18n 文案。
-不需要 schema migration，也不需要改 grant/revoke API。
+**新增一个权限**：在 `internal/db/api_token_store.go` 加一个 `AccountPermission` 常量并
+登记到 `knownAccountPermissions`，在接受它的服务端路径用
+`APITokenStore.HasPermission(tokenID, p)` / `APITokenRecord.HasPermission(p)` 做
+check（或经窄接口传入，例如 `protocolserver.AccountPermissionReader`），最后在 Team Key
+行加一个开关和 i18n 文案。不需要 schema migration，也不需要改 grant/revoke API。
 
-回归覆盖：`internal/db/team_store_test.go`、`internal/protocolserver/quota_test.go`、
-`internal/server/module/team/handler_test.go`。
+回归覆盖：`internal/db/api_token_store_test.go`、`internal/protocolserver/quota_test.go`、
+`internal/server/module/sharing/team_handler_test.go`。

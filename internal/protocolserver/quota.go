@@ -18,21 +18,22 @@ type QuotaReader interface {
 	GetQuota(ctx context.Context, providerUUID string) (*quota.ProviderUsage, error)
 }
 
-// TeamPermissionReader reports the permissions granted to a team account.
-type TeamPermissionReader interface {
-	HasPermission(teamID string, permission db.TeamPermission) (bool, error)
+// AccountPermissionReader reports the permissions granted to a sharing-key
+// account.
+type AccountPermissionReader interface {
+	HasPermission(tokenID string, permission db.AccountPermission) (bool, error)
 }
 
 // HandleScenarioQuota serves GET /tingly/:scenario[/v1]/quota: the quota of
 // the providers behind the scenario's rules, relayed as one
 // ProviderUsage for a downstream tingly-box to display
 // (.design/quota-relay.md). The owner's model token always reads it; a
-// sharing key reads it only when its team has been granted
-// TeamPermissionFetchQuota (default deny).
+// sharing key reads it only when that account has been granted
+// AccountPermissionFetchQuota (default deny).
 func (ph *ProtocolHandler) HandleScenarioQuota(c *gin.Context) {
 	if c.GetString(constant.CtxKeyAuthKind) == constant.AuthKindSharingKey &&
-		!ph.teamHasPermission(c, db.TeamPermissionFetchQuota) {
-		writeErrorResponse(c, http.StatusForbidden, ErrorResponse{Error: ErrorDetail{Message: "Quota is not shared with this sharing key", Type: "forbidden_error"}})
+		!ph.accountHasPermission(c, db.AccountPermissionFetchQuota) {
+		writeErrorResponse(c, http.StatusForbidden, ErrorResponse{Error: ErrorDetail{Message: "Quota is not shared with this account", Type: "forbidden_error"}})
 		return
 	}
 	if ph.deps.QuotaReader == nil {
@@ -60,16 +61,17 @@ func (ph *ProtocolHandler) HandleScenarioQuota(c *gin.Context) {
 	c.JSON(http.StatusOK, quota.RelayUsage(upstreams))
 }
 
-// teamHasPermission checks the permission of the team account authenticated by
-// the current sharing key. No reader, no team ID or a lookup error all deny.
-func (ph *ProtocolHandler) teamHasPermission(c *gin.Context, permission db.TeamPermission) bool {
-	if ph.deps.TeamPermissions == nil {
+// accountHasPermission checks the permission of the account authenticated by
+// the current sharing key. No reader, no account ID or a lookup error all
+// deny.
+func (ph *ProtocolHandler) accountHasPermission(c *gin.Context, permission db.AccountPermission) bool {
+	if ph.deps.AccountPermissions == nil {
 		return false
 	}
-	teamID := c.GetString(constant.CtxKeyTeamID)
-	if teamID == "" {
+	tokenID := c.GetString(constant.CtxKeyAccountID)
+	if tokenID == "" {
 		return false
 	}
-	granted, err := ph.deps.TeamPermissions.HasPermission(teamID, permission)
+	granted, err := ph.deps.AccountPermissions.HasPermission(tokenID, permission)
 	return err == nil && granted
 }

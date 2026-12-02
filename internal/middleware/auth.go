@@ -363,6 +363,9 @@ func (am *AuthMiddleware) ModelAuthMiddleware() gin.HandlerFunc {
 					c.Set(constant.CtxKeyAuthKind, constant.AuthKindSharingKey)
 					c.Set(constant.CtxKeyUserID, tokenRecord.UserID)
 					c.Set(constant.CtxKeyTeamID, tokenRecord.TeamID)
+					// The sharing key itself is the account whose per-account
+					// permissions (e.g. quota relay) are checked later.
+					c.Set(constant.CtxKeyAccountID, tokenRecord.TokenID)
 
 					// Update last used asynchronously
 					go am.apiTokenStore.UpdateLastUsed(tokenRecord.TokenID)

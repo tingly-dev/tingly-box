@@ -40,15 +40,10 @@ func sendStoreError(c *gin.Context, err error, defaultStatus int, errType string
 }
 
 func recordToInfo(record *db.TeamRecord) TeamInfo {
-	permissions := make([]string, len(record.Permissions))
-	for i, permission := range record.Permissions {
-		permissions[i] = string(permission)
-	}
 	return TeamInfo{
 		ID: record.ID, Name: record.Name, Slug: record.Slug,
 		Enabled: record.Enabled, IsDefault: record.ID == db.DefaultTeamID,
 		CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
-		Permissions: permissions,
 	}
 }
 
@@ -116,22 +111,6 @@ func (h *Handler) Update(c *gin.Context) {
 
 func (h *Handler) Enable(c *gin.Context)  { h.setEnabled(c, true) }
 func (h *Handler) Disable(c *gin.Context) { h.setEnabled(c, false) }
-
-func (h *Handler) GrantPermission(c *gin.Context)  { h.setPermission(c, true) }
-func (h *Handler) RevokePermission(c *gin.Context) { h.setPermission(c, false) }
-
-// setPermission grants or revokes one permission on the team account. Unknown
-// permission names are rejected so a typo cannot silently persist.
-func (h *Handler) setPermission(c *gin.Context, granted bool) {
-	id := c.Param("team_id")
-	permission := db.TeamPermission(c.Param("permission"))
-	record, err := h.store.SetPermission(id, permission, granted)
-	if err != nil {
-		sendStoreError(c, err, http.StatusBadRequest, "invalid_request_error")
-		return
-	}
-	c.JSON(http.StatusOK, recordToInfo(record))
-}
 
 func (h *Handler) setEnabled(c *gin.Context, enabled bool) {
 	id := c.Param("team_id")

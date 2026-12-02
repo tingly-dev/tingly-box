@@ -46,14 +46,4 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithTags("teams"),
 		swagger.WithDescription("Delete an empty, non-default team"),
 	)
-	group.PUT("/teams/:team_id/permissions/:permission", h.GrantPermission,
-		swagger.WithTags("teams"),
-		swagger.WithDescription("Grant a permission to a team account"),
-		swagger.WithResponseModel(TeamInfo{}),
-	)
-	group.DELETE("/teams/:team_id/permissions/:permission", h.RevokePermission,
-		swagger.WithTags("teams"),
-		swagger.WithDescription("Revoke a permission from a team account"),
-		swagger.WithResponseModel(TeamInfo{}),
-	)
 }

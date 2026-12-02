@@ -531,7 +531,7 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 		GetOrCreateScenarioSink: server.GetOrCreateScenarioSink,
 		GuardrailsState:         server.guardrailsState,
 		QuotaReader:             server.quotaManager,
-		TeamPermissions:         teamPermissions(server.config),
+		AccountPermissions:      accountPermissions(server.config),
 	})
 
 	// Setup middleware
@@ -697,10 +697,10 @@ func (s *Server) applyVisionProxy(c *gin.Context, scenarioType typ.RuleScenario,
 	s.visionProxyService.Apply(c.Request.Context(), s.config, scenarioType, rule, typedRequest)
 }
 
-// teamPermissions exposes the team store's permission checks to the model
-// handler. nil means every permission is denied, which is what a config
+// accountPermissions exposes the API token store's permission checks to the
+// model handler. nil means every permission is denied, which is what a config
 // without a store manager (tests, schema-only runs) should get.
-func teamPermissions(cfg *config.Config) protocolserver.TeamPermissionReader {
+func accountPermissions(cfg *config.Config) protocolserver.AccountPermissionReader {
 	if cfg == nil {
 		return nil
 	}
@@ -708,7 +708,7 @@ func teamPermissions(cfg *config.Config) protocolserver.TeamPermissionReader {
 	if sm == nil {
 		return nil
 	}
-	if store := sm.Team(); store != nil {
+	if store := sm.APIToken(); store != nil {
 		return store
 	}
 	return nil

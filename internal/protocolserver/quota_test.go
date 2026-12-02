@@ -27,10 +27,10 @@ func (f fakeQuotaReader) GetQuota(_ context.Context, uuid string) (*quota.Provid
 	return nil, quota.ErrProviderUnsupported
 }
 
-type fakeTeamPermissions map[string][]db.TeamPermission
+type fakeAccountPermissions map[string][]db.AccountPermission
 
-func (f fakeTeamPermissions) HasPermission(teamID string, permission db.TeamPermission) (bool, error) {
-	return slices.Contains(f[teamID], permission), nil
+func (f fakeAccountPermissions) HasPermission(tokenID string, permission db.AccountPermission) (bool, error) {
+	return slices.Contains(f[tokenID], permission), nil
 }
 
 func TestHandleScenarioQuota(t *testing.T) {
@@ -53,16 +53,16 @@ func TestHandleScenarioQuota(t *testing.T) {
 	h := NewHandler(ProtocolHandlerDeps{Config: cfg, QuotaReader: fakeQuotaReader{
 		"anthropic":  {ProviderName: "Anthropic Max", Windows: []*quota.UsageWindow{window}},
 		"openrouter": {Windows: []*quota.UsageWindow{window}},
-	}, TeamPermissions: fakeTeamPermissions{
-		"team-granted":          {db.TeamPermissionFetchQuota},
-		"team-other-permission": {db.TeamPermission("something_else")},
+	}, AccountPermissions: fakeAccountPermissions{
+		"account-granted":          {db.AccountPermissionFetchQuota},
+		"account-other-permission": {db.AccountPermission("something_else")},
 	}})
-	call := func(authKind, teamID string) *httptest.ResponseRecorder {
+	call := func(authKind, accountID string) *httptest.ResponseRecorder {
 		router := gin.New()
 		router.GET("/tingly/:scenario/quota", func(c *gin.Context) {
 			c.Set(constant.CtxKeyAuthKind, authKind)
-			if teamID != "" {
-				c.Set(constant.CtxKeyTeamID, teamID)
+			if accountID != "" {
+				c.Set(constant.CtxKeyAccountID, accountID)
 			}
 		}, h.HandleScenarioQuota)
 		rec := httptest.NewRecorder()
@@ -70,15 +70,15 @@ func TestHandleScenarioQuota(t *testing.T) {
 		return rec
 	}
 
-	// Sharing keys are denied by default, including a team with some other
-	// permission and one the reader does not know.
-	for _, teamID := range []string{"", "team-no-permission", "team-other-permission"} {
-		if rec := call(constant.AuthKindSharingKey, teamID); rec.Code != http.StatusForbidden {
-			t.Fatalf("sharing key %q: status = %d, want 403", teamID, rec.Code)
+	// Sharing keys are denied by default, including an account with some
+	// other permission and one the reader does not know.
+	for _, accountID := range []string{"", "account-no-permission", "account-other-permission"} {
+		if rec := call(constant.AuthKindSharingKey, accountID); rec.Code != http.StatusForbidden {
+			t.Fatalf("sharing key %q: status = %d, want 403", accountID, rec.Code)
 		}
 	}
-	// Granted team accounts may read the same relayed view.
-	if rec := call(constant.AuthKindSharingKey, "team-granted"); rec.Code != http.StatusOK {
+	// A granted account may read the same relayed view.
+	if rec := call(constant.AuthKindSharingKey, "account-granted"); rec.Code != http.StatusOK {
 		t.Fatalf("granted sharing key: status = %d: %s", rec.Code, rec.Body.String())
 	}
 	rec := call(constant.AuthKindGlobalModelToken, "")

@@ -48,6 +48,10 @@ func sendStoreError(c *gin.Context, err error) {
 }
 
 func recordToInfo(r *db.APITokenRecord) APITokenInfo {
+	permissions := make([]string, len(r.Permissions))
+	for i, permission := range r.Permissions {
+		permissions[i] = string(permission)
+	}
 	return APITokenInfo{
 		TokenID:     r.TokenID,
 		UserID:      r.UserID,
@@ -57,6 +61,7 @@ func recordToInfo(r *db.APITokenRecord) APITokenInfo {
 		LastUsedAt:  r.LastUsedAt,
 		CreatedAt:   r.CreatedAt,
 		CreatedBy:   r.CreatedBy,
+		Permissions: permissions,
 	}
 }
 
@@ -190,6 +195,29 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// GrantPermission handles PUT /tokens/:token_id/permissions/:permission.
+func (h *Handler) GrantPermission(c *gin.Context) { h.setPermission(c, true) }
+
+// RevokePermission handles DELETE /tokens/:token_id/permissions/:permission.
+func (h *Handler) RevokePermission(c *gin.Context) { h.setPermission(c, false) }
+
+// setPermission grants or revokes one permission on a single sharing-key
+// account. Unknown permission names are rejected so a typo cannot persist.
+func (h *Handler) setPermission(c *gin.Context, granted bool) {
+	tokenID := c.Param("token_id")
+	if tokenID == "" {
+		apierr.Send(c, http.StatusBadRequest, errors.New("token_id is required"), "invalid_request_error")
+		return
+	}
+	permission := db.AccountPermission(c.Param("permission"))
+	record, err := h.store.SetPermission(tokenID, permission, granted)
+	if err != nil {
+		sendStoreError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, recordToInfo(record))
 }
 
 // Enable handles PUT /tokens/:token_id/enable.

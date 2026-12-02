@@ -25,7 +25,6 @@ import { usePluginsActive } from '@/hooks/usePluginsActive';
 import PluginFeatures from '@/components/PluginFeatures';
 import TemplatePage from './components/TemplatePage.tsx';
 import TeamKeysOverview, {useTeamKeysOverviewExpanded} from './components/TeamKeysOverview';
-import TeamPermissionsCard from './components/TeamPermissionsCard';
 import {useSharingKeyActions} from '@/pages/scenario/hooks/useSharingKeyActions';
 import {useTeamSharingKeys} from '@/pages/scenario/hooks/useTeamSharingKeys';
 import TeamGuideDialog from '@/components/TeamGuideDialog';
@@ -276,7 +275,6 @@ const UseTeamPageContent: React.FC = () => {
                         actions={keyActions.tableProps}
                         onCreate={() => keyActions.openCreate(currentTeam)}
                     />
-                    <TeamPermissionsCard team={currentTeam} onChanged={refresh} />
                     {!currentTeam.enabled && <Alert severity="warning">{t('teams.disabledHint')}</Alert>}
                     {/* Folds to one Base URL line, like the Agent pages; open until the first request. */}
                     <AgentAccessSection expanded={access.expanded} onToggle={access.toggle} url={`${baseUrl}/tingly/team`}

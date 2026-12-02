@@ -31,6 +31,8 @@ export interface SharingKey {
     last_used_at?: string;
     created_at: string;
     created_by?: string;
+    /** Per-account granted permissions; absent on older responses. */
+    permissions?: string[];
 }
 
 const formatDate = (dateStr?: string) => {
@@ -51,6 +53,10 @@ interface SharingKeysTableProps {
     onLimits?: (token: SharingKey) => void;
     /** user_ids that currently have a limit policy (icon turns primary). */
     limitedUserIds?: ReadonlySet<string>;
+    /** Toggles the account's quota-read permission. Hidden when omitted. */
+    onToggleQuota?: (token: SharingKey) => void;
+    /** Accounts whose quota toggle is in flight. */
+    quotaBusy?: ReadonlySet<string>;
 }
 
 const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
@@ -64,9 +70,12 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
     onMove,
     onLimits,
     limitedUserIds,
+    onToggleQuota,
+    quotaBusy,
 }) => {
     const { t } = useTranslation();
-    const colSpan = 7;
+    const showQuota = Boolean(onToggleQuota);
+    const colSpan = showQuota ? 8 : 7;
     // Phone shell: a grouped list instead of a table wider than the screen.
     const phone = usePhoneShell();
     if (phone && !loading) {
@@ -81,6 +90,8 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                 onMove={onMove}
                 onLimits={onLimits}
                 limitedUserIds={limitedUserIds}
+                onToggleQuota={onToggleQuota}
+                quotaBusy={quotaBusy}
             />
         );
     }
@@ -91,14 +102,15 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                 page (one per Team) line their columns up; minWidth keeps the
                 columns readable and lets narrow screens scroll the table
                 instead of the page. */}
-            <Table sx={{ tableLayout: 'fixed', minWidth: 760 }}>
+            <Table sx={{ tableLayout: 'fixed', minWidth: showQuota ? 860 : 760 }}>
                 <colgroup>
+                    <col style={{ width: '18%' }} />
+                    <col style={{ width: '9%' }} />
                     <col style={{ width: '20%' }} />
-                    <col style={{ width: '10%' }} />
-                    <col style={{ width: '22%' }} />
-                    <col style={{ width: 88 }} />
-                    <col style={{ width: '18%' }} />
-                    <col style={{ width: '18%' }} />
+                    <col style={{ width: 80 }} />
+                    {showQuota && <col style={{ width: 92 }} />}
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '15%' }} />
                     <col style={{ width: onLimits ? 128 : 96 }} />
                 </colgroup>
                 <TableHead>
@@ -107,6 +119,7 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                         <TableCell>{t('sharingKeys.table.user')}</TableCell>
                         <TableCell>{t('sharingKeys.table.token')}</TableCell>
                         <TableCell>{t('sharingKeys.table.status')}</TableCell>
+                        {showQuota && <TableCell>{t('sharingKeys.table.quota')}</TableCell>}
                         <TableCell>{t('sharingKeys.table.created')}</TableCell>
                         <TableCell>{t('sharingKeys.table.lastUsed')}</TableCell>
                         <TableCell align="right">{t('sharingKeys.table.actions')}</TableCell>
@@ -251,6 +264,19 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                         />
                                     </Tooltip>
                                 </TableCell>
+                                {showQuota && (
+                                    <TableCell>
+                                        <Tooltip title={t('sharingKeys.permissions.quotaHint')} placement="top">
+                                            <Switch
+                                                size="small"
+                                                checked={key.permissions?.includes('fetch_quota') ?? false}
+                                                disabled={quotaBusy?.has(key.token_id)}
+                                                onChange={() => onToggleQuota?.(key)}
+                                                slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.permissions.quota')}` } }}
+                                            />
+                                        </Tooltip>
+                                    </TableCell>
+                                )}
                                 <TableCell>
                                     <Stack direction="row" spacing={0.5} sx={{
                                         alignItems: "center"

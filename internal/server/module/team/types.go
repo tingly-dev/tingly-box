@@ -23,9 +23,6 @@ type TeamInfo struct {
 	IsDefault bool      `json:"is_default"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
-	// Permissions is the team account's granted capability set. Empty means
-	// none; unknown future keys are returned verbatim.
-	Permissions []string `json:"permissions"`
 }
 
 type ListResponse struct {
