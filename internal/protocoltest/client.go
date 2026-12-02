@@ -80,7 +80,7 @@ func classifyStreamEvents(result *RoundTripResult) {
 			continue
 		}
 
-		event, ok := sse.DecodeEventJSON(payload)
+		event, ok := sse.DecodeEventJSON(line)
 		if !ok {
 			continue
 		}

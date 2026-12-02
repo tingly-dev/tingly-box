@@ -392,3 +392,22 @@ expect:
 		t.Fatal("nested argument matched top-level expectation")
 	}
 }
+
+func TestStreamExpectations(t *testing.T) {
+	r := compile(t, `id: stream-check
+kind: mock
+mock: {content: hello}
+expect:
+  stream_event_types: [message_start, message_stop]
+  finish_reason_non_empty: true
+  usage_propagated: true
+`)
+	result := &check.RoundTripResult{IsStreaming: true, FinishReason: "end_turn", Usage: &check.TokenUsage{InputTokens: 1, OutputTokens: 1}, StreamEvents: []string{`data:{"type":"message_start"}`, `data: {"type":"message_stop"}`}}
+	if err := r.Check("stream-check", result); err != nil {
+		t.Fatal(err)
+	}
+	result.StreamEvents[1] = `data:{"type":"content_block_delta","text":"message_stop"}`
+	if err := r.Check("stream-check", result); err == nil {
+		t.Fatal("content impersonated terminal event")
+	}
+}

@@ -41,6 +41,9 @@ type Expect struct {
 	ToolCallCount             *int                       `json:"tool_call_count,omitempty"`
 	ContentNonEmpty           bool                       `json:"content_non_empty,omitempty"`
 	StreamEvents              []string                   `json:"stream_events,omitempty"`
+	StreamEventTypes          []string                   `json:"stream_event_types,omitempty"`
+	FinishReasonNonEmpty      bool                       `json:"finish_reason_non_empty,omitempty"`
+	UsagePropagated           bool                       `json:"usage_propagated,omitempty"`
 }
 
 // ToolCallExpect checks the tool at the corresponding position. Arguments are
@@ -88,6 +91,15 @@ func (e *Expect) Assertions() []check.Assertion {
 	}
 	if len(e.StreamEvents) > 0 {
 		out = append(out, check.AssertStreamEventsContain(e.StreamEvents...))
+	}
+	if len(e.StreamEventTypes) > 0 {
+		out = append(out, check.AssertStreamEventTypes(e.StreamEventTypes...))
+	}
+	if e.FinishReasonNonEmpty {
+		out = append(out, check.AssertFinishReasonNonEmpty())
+	}
+	if e.UsagePropagated {
+		out = append(out, check.AssertUsagePropagated())
 	}
 	if e.Role != nil {
 		out = append(out, check.AssertRoleEquals(*e.Role))

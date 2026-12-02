@@ -294,9 +294,8 @@ func AssertModelContains(substring string) Assertion {
 }
 
 // AssertStreamEventsContain returns an Assertion that every marker appears
-// somewhere in the raw SSE event lines. Use it to pin a streaming response's
-// event shape (e.g. the Anthropic message_start…message_stop frame sequence)
-// independently of its content.
+// somewhere in the raw SSE event lines. Use AssertStreamEventTypes to check
+// actual lifecycle frames rather than raw text markers.
 func AssertStreamEventsContain(markers ...string) Assertion {
 	return Assertion{
 		Name: "stream_events_contain",

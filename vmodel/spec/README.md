@@ -177,3 +177,8 @@ match top-level string values. Existing `json_fields` uses structural JSON
 comparison for native response bodies. The embedded built-in contracts use the
 same Expect type and are exported with the canonical definitions. Golden
 snapshots and their exact wire comparison are unchanged.
+
+For typed SSE lifecycle checks, use `stream_event_types` (ordered event type
+subsequence; extra frames are allowed). `stream_events` retains its original
+raw text marker behavior. `finish_reason_non_empty` and `usage_propagated`
+reuse the same checks as the Duo functional harness, including streaming usage.
