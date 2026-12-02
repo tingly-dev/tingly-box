@@ -376,7 +376,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     };
 
     const launch = (value: { profile: string; model: string }, onChange: (next: { profile: string; model: string }) => void) =>
-        session?.launchPickers?.({ value, onChange });
+        session?.launchPickers?.({ value, onChange, variant: 'field' });
 
     return (
         <TabPage footer={<SaveBar dirty={dirty} canSave={canSave} onSave={save} onDiscard={discard} />}>

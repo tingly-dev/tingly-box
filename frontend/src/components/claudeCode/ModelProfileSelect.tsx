@@ -14,6 +14,8 @@ interface Props {
     /** The chosen tier alias ('' is the profile's default model). */
     model: string;
     disabled?: boolean;
+    /** Render as a bordered form control (settings fields) instead of the quiet toolbar button. */
+    outlined?: boolean;
     /** The project's profile inherited by a thread: a first option in the profile level. */
     allowInherit?: boolean;
     inherited?: boolean;
@@ -31,7 +33,7 @@ const concrete = (tier: ModelTier) => tier.provider_model || tier.model;
  * profile's default model, as the two separate pickers did. No border of its
  * own: it is one quiet item in the composer toolbar.
  */
-const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, onInherit, onProfileChange, onModelChange}: Props) => {
+const ModelProfileSelect = ({profile, model, disabled, outlined, allowInherit, inherited, onInherit, onProfileChange, onModelChange}: Props) => {
     const {t} = useTranslation();
     const profiles = useProfileContext().getProfiles('claude_code');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -83,7 +85,16 @@ const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, 
                 endIcon={<ExpandMore fontSize="small" />}
                 aria-haspopup="menu"
                 aria-expanded={!!anchor}
-                sx={{
+                sx={outlined ? {
+                    // A normal form control: full width, bordered, aligned with
+                    // the settings fields around it.
+                    width: '100%', maxWidth: 'none', minWidth: 0, height: 40, boxSizing: 'border-box',
+                    border: 1, borderColor: 'divider', borderRadius: radius.row, px: 1.5,
+                    color: 'text.primary', fontWeight: 400, fontSize: fontSizes.base, textAlign: 'left',
+                    textTransform: 'none', justifyContent: 'space-between',
+                    '& .MuiButton-endIcon': {ml: 1},
+                    '&:hover': {borderColor: 'text.disabled'},
+                } : {
                     color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm,
                     maxWidth: 320, minWidth: 0, px: 0.75, borderRadius: radius.row,
                     textTransform: 'none', justifyContent: 'flex-start',
@@ -91,7 +102,7 @@ const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, 
                 }}
             >
                 <Box component="span" sx={{display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1}}>
-                    <AutoAwesome sx={{fontSize: 14, flexShrink: 0}} />
+                    {!outlined && <AutoAwesome sx={{fontSize: 14, flexShrink: 0}} />}
                     <TailText mono value={modelLabel} />
                 </Box>
             </Button>
