@@ -15,7 +15,7 @@ import (
 // which sources participate. This is the single pipeline behind the CLI
 // (`tingly-box cc`), Projects threads, folder sessions and the coordinator.
 //
-// See .design/request-defaults-and-profile-resolution.md (SSOT section).
+// See .design/agent-config-ssot.md.
 type AgentConfigPreset int
 
 const (
