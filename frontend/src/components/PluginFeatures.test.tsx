@@ -14,21 +14,19 @@ vi.mock('../services/api', () => ({
 // The Web Tool row's jump (PluginLabelLink) uses the router; rows render without a Router here.
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 
-// Minimal English strings. `strings` is mutable so a test can simulate another
-// locale — including a translated Web Tool label — to prove the panel ignores it.
-const i18n = vi.hoisted(() => {
-    const en: Record<string, string> = {
-        'agentPlugins.webTool.on': 'On',
-        'agentPlugins.webTool.off': 'Off',
-        'agentPlugins.webTool.hint': 'Gateway built-in web search and fetch, on demand.',
-        'agentPlugins.thinking.hint': 'How hard the model reasons before answering.',
-        'agentPlugins.visionProxy.hint': 'Describe images with a vision model.',
-        'agentPlugins.record.hint': 'Save requests and/or upstream responses.',
-    };
-    return { en, strings: { ...en } as Record<string, string> };
-});
+// Minimal English string map. The Web Tool keys carry this same English copy in
+// every locale (see localeParity.test.ts), so these are what render in zh/ru too.
+const STRINGS: Record<string, string> = {
+    'agentPlugins.webTool.label': 'Web Tool',
+    'agentPlugins.webTool.on': 'On',
+    'agentPlugins.webTool.off': 'Off',
+    'agentPlugins.webTool.hint': 'Gateway built-in web search and fetch, on demand.',
+    'agentPlugins.thinking.hint': 'How hard the model reasons before answering.',
+    'agentPlugins.visionProxy.hint': 'Describe images with a vision model.',
+    'agentPlugins.record.hint': 'Save requests and/or upstream responses.',
+};
 vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (key: string) => i18n.strings[key] ?? key }),
+    useTranslation: () => ({ t: (key: string) => STRINGS[key] ?? key }),
 }));
 
 function prime(opts: { webTool?: string } = {}) {
@@ -39,7 +37,6 @@ function prime(opts: { webTool?: string } = {}) {
 }
 
 beforeEach(() => {
-    i18n.strings = { ...i18n.en };
     getScenarioStringFlag.mockReset();
     setScenarioStringFlag.mockReset();
     getScenarioConfig.mockReset();
@@ -57,9 +54,9 @@ describe('Web Tool quick toggle', () => {
         const chip = await screen.findByText('Web Tool: Off');
         fireEvent.click(chip);
 
-        // Panel row's On button flips the scenario string flag to the full set.
-        const onButton = await screen.findByRole('button', { name: 'On' });
-        fireEvent.click(onButton);
+        // The row is a dropdown (aligned with Vision Proxy): open it, then pick On.
+        fireEvent.click(await screen.findByRole('button', { name: 'Web Tool' }));
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'On' }));
 
         await waitFor(() =>
             expect(setScenarioStringFlag).toHaveBeenCalledWith('claude_code', 'web_tool', 'mcp_web_search,mcp_web_fetch'));
@@ -71,35 +68,6 @@ describe('Web Tool quick toggle', () => {
         render(<PluginFeatures scenario="claude_code" />);
 
         expect(await screen.findByText('Web Tool: On')).toBeInTheDocument();
-    });
-});
-
-describe('Web Tool label is not translated', () => {
-    // The label is a product term kept literal in every locale; the value still
-    // localizes. A translated label in the bundle must never reach the UI.
-    it.each([
-        ['zh', '开启', '关闭', '网页工具'],
-        ['ru', 'Вкл', 'Выкл', 'Веб-инструмент'],
-    ])('keeps the chip and row label literal under %s', async (_locale, on, off, translatedLabel) => {
-        i18n.strings = {
-            ...i18n.en,
-            'agentPlugins.webTool.label': translatedLabel,
-            'agentPlugins.webTool.on': on,
-            'agentPlugins.webTool.off': off,
-        };
-        prime({ webTool: '' });
-
-        render(<PluginFeatures scenario="claude_code" />);
-
-        // Chip: literal label + localized value.
-        const chip = await screen.findByText(`Web Tool: ${off}`);
-        // The translated label must not appear anywhere.
-        expect(screen.queryByText(translatedLabel)).not.toBeInTheDocument();
-
-        // Open the panel; its row label is the literal "Web Tool", not the locale string.
-        fireEvent.click(chip);
-        expect(await screen.findByText('Web Tool')).toBeInTheDocument();
-        expect(screen.queryByText(translatedLabel)).not.toBeInTheDocument();
     });
 });
 
@@ -166,15 +134,15 @@ describe('row label hints', () => {
         fireEvent.click(await screen.findByText('Thinking: By Client'));
 
         fireEvent.mouseOver(screen.getByText('Thinking'));
-        expect(await screen.findByText(i18n.en['agentPlugins.thinking.hint'])).toBeInTheDocument();
+        expect(await screen.findByText(STRINGS['agentPlugins.thinking.hint'])).toBeInTheDocument();
 
         fireEvent.mouseOver(screen.getByText('Vision Proxy'));
-        expect(await screen.findByText(i18n.en['agentPlugins.visionProxy.hint'])).toBeInTheDocument();
+        expect(await screen.findByText(STRINGS['agentPlugins.visionProxy.hint'])).toBeInTheDocument();
 
         fireEvent.mouseOver(screen.getByText('Web Tool'));
-        expect(await screen.findByText(i18n.en['agentPlugins.webTool.hint'])).toBeInTheDocument();
+        expect(await screen.findByText(STRINGS['agentPlugins.webTool.hint'])).toBeInTheDocument();
 
         fireEvent.mouseOver(screen.getByText('Record'));
-        expect(await screen.findByText(i18n.en['agentPlugins.record.hint'])).toBeInTheDocument();
+        expect(await screen.findByText(STRINGS['agentPlugins.record.hint'])).toBeInTheDocument();
     });
 });
