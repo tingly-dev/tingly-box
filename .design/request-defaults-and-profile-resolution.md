@@ -1,6 +1,6 @@
 # Request defaults and Profile resolution audit
 
-Status: audit complete; this round lands two low-risk fixes, the rest is a design proposal
+Status: audit complete; explicit-zero/Responses validation and S2 cross-protocol mapping implemented; further refactor is a proposal
 Date: 2026-11-29
 
 This document audits three things:
@@ -345,11 +345,11 @@ only intentional exclusion is the provider-specific ChatGPT/Codex wire (item 3 a
 
 ## 10. Verification
 
-- `go test ./internal/protocol/request/ ./internal/protocol/transform/` passes.
-- `go test ./internal/protocol/... ./internal/protocolserver/...` passes except two failures that
-  reproduce on a clean checkout of `main` (`39f1161de`):
-  - `TestRuleModelInfo_MatchesByProviderAndUpstreamModel` (catalog template matching);
-  - `TestAnthropicNonStreamRequest` (a manual test with a hardcoded localhost:12580 base URL).
+- Rebased onto `main` at `cb3c74013`.
+- `go build ./internal/...` passes.
+- `go test ./internal/protocol/... ./internal/protocolserver/...` passes except
+  `TestAnthropicNonStreamRequest`, a manual test with a hardcoded key and `localhost:12580` base URL
+  that always runs without a server; it is unrelated and pre-existing.
 - Build and tests used an out-of-tree `go.work` pointing at the populated `libs/*` of the main
   checkout (this worktree's submodules are empty).
 
