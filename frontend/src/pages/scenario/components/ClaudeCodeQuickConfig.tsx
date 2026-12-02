@@ -1088,14 +1088,26 @@ interface SectionProps {
     lang: AppLanguage;
     prefs: ClaudeCodePrefs;
     setPrefs: (p: ClaudeCodePrefs) => void;
+    compaction?: boolean;
 }
 
-const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs }) => {
+const COMPACTION_KEYS: ReadonlySet<keyof ClaudeCodePrefs> = new Set([
+    'CLAUDE_CODE_AUTO_COMPACT_WINDOW',
+    'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE',
+]);
+
+const COMPACTION_TEXT: Record<AppLanguage, SectionText> = {
+    zh: { title: '上下文压缩', hint: '设置自动压缩的窗口和触发阈值。' },
+    en: { title: 'Context compaction', hint: 'Set the auto-compaction window and trigger threshold.' },
+    ru: { title: 'Сжатие контекста', hint: 'Настройте окно и порог автоматического сжатия.' },
+};
+
+const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compaction = false }) => {
     const [expanded, setExpanded] = React.useState(group === 'model'); // Only model group expanded by default
-    const meta = SECTION_TEXT[lang][group];
+    const meta = compaction ? COMPACTION_TEXT[lang] : SECTION_TEXT[lang][group];
     const fieldsText = CLAUDE_CODE_FIELDS_TEXT[lang];
     const oneMTooltip = UI_TEXT[lang].oneMTooltip;
-    const fields = CLAUDE_CODE_FIELD_STRUCT.filter(f => f.group === group);
+    const fields = CLAUDE_CODE_FIELD_STRUCT.filter(f => f.group === group && COMPACTION_KEYS.has(f.envName) === compaction);
     const hasAdvancedFields = fields.some(f => f.advanced);
 
     const toggleExpanded = () => setExpanded(!expanded);
@@ -1373,7 +1385,15 @@ const AutoModeServerSection: React.FC<{
     );
 };
 
+const WEB_FETCH_PREFLIGHT_TEXT: Record<AppLanguage, ToggleSettingText> = {
+    zh: { title: 'WebFetch 域名安全检查', hint: '开启后所有 WebFetch 域名跳过 Anthropic 安全检查；默认关闭。', label: '跳过安全检查', tooltip: '开启后所有 WebFetch 域名都将跳过 Anthropic 的安全检查；权限规则仍然生效，且不能解决目标网站无法连接的问题。' },
+    en: { title: 'WebFetch domain safety check', hint: 'When enabled, all WebFetch domains skip Anthropic’s safety check; off by default.', label: 'Skip safety check', tooltip: 'All WebFetch domains bypass Anthropic’s safety check when enabled. Permission rules still apply; this does not fix connectivity to the destination.' },
+    ru: { title: 'Проверка доменов WebFetch', hint: 'При включении все домены WebFetch обходят проверку Anthropic; по умолчанию выключено.', label: 'Пропускать проверку', tooltip: 'При включении все домены WebFetch обходят проверку Anthropic. Правила доступа сохраняются; это не устраняет проблемы соединения с сайтом.' },
+};
+
 interface QuickConfigPanelWithBehaviorProps extends QuickConfigPanelProps {
+    skipWebFetchPreflight: boolean;
+    setSkipWebFetchPreflight: (skip: boolean) => void;
     showThinkingSummaries: boolean;
     setShowThinkingSummaries: (show: boolean) => void;
     coAuthoredBy: boolean;
@@ -1385,21 +1405,30 @@ const ClaudeCodeQuickConfig: React.FC<QuickConfigPanelWithBehaviorProps> = ({
     setPrefs,
     defaultMode,
     setDefaultMode,
+    skipWebFetchPreflight,
+    setSkipWebFetchPreflight,
     showThinkingSummaries,
     setShowThinkingSummaries,
     coAuthoredBy,
     setCoAuthoredBy,
 }) => {
     const lang = useAppLanguage();
+    const webFetchText = WEB_FETCH_PREFLIGHT_TEXT[lang];
     // Model slots are derived from routing rules, so only the settings a user
     // typed in by hand count as "customised".
     const customizedCount = CLAUDE_CODE_FIELD_STRUCT.filter(f =>
-        f.kind !== 'model' && f.group !== 'behavior' && String((prefs as Record<string, unknown>)[f.envName] ?? '') !== '').length;
+        f.kind !== 'model' && f.group !== 'behavior' && !COMPACTION_KEYS.has(f.envName) && String((prefs as Record<string, unknown>)[f.envName] ?? '') !== '').length;
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+            <Section group="model" lang={lang} prefs={prefs} setPrefs={setPrefs} compaction />
             <DefaultModeSection lang={lang} defaultMode={defaultMode} setDefaultMode={setDefaultMode} />
             <AutoModeServerSection lang={lang} prefs={prefs} setPrefs={setPrefs} />
+            <SettingsRowSection
+                title={webFetchText.title} hint={webFetchText.hint} label={webFetchText.label}
+                tooltip={webFetchText.tooltip} settingsKey="skipWebFetchPreflight"
+                control={<Switch size="small" checked={skipWebFetchPreflight} onChange={(_, checked) => setSkipWebFetchPreflight(checked)} slotProps={{ input: { "aria-label": webFetchText.label } }} />}
+            />
             <ShowThinkingSummariesSection lang={lang} checked={showThinkingSummaries} onChange={setShowThinkingSummaries} />
             <CoAuthoredBySection lang={lang} checked={coAuthoredBy} onChange={setCoAuthoredBy} />
             <AdvancedSection customizedCount={customizedCount}>

@@ -171,6 +171,7 @@ type ClaudeCodeSettingsSnapshot struct {
 	DefaultMode           string
 	StatusLine            bool
 	ShowThinkingSummaries *bool
+	SkipWebFetchPreflight *bool
 	// CoAuthoredBy is whether Claude credits itself in commits; nil when the
 	// file sets neither attribution nor includeCoAuthoredBy.
 	CoAuthoredBy *bool
@@ -201,6 +202,7 @@ func readClaudeCodeSettings(path string) (ClaudeCodeSettingsSnapshot, error) {
 		Permissions           json.RawMessage `json:"permissions"`
 		StatusLine            json.RawMessage `json:"statusLine"`
 		ShowThinkingSummaries *bool           `json:"showThinkingSummaries"`
+		SkipWebFetchPreflight *bool           `json:"skipWebFetchPreflight"`
 		IncludeCoAuthoredBy   *bool           `json:"includeCoAuthoredBy"`
 		Attribution           json.RawMessage `json:"attribution"`
 	}
@@ -230,6 +232,7 @@ func readClaudeCodeSettings(path string) (ClaudeCodeSettingsSnapshot, error) {
 	}
 	snapshot.StatusLine = len(raw.StatusLine) > 0 && string(raw.StatusLine) != "null"
 	snapshot.ShowThinkingSummaries = raw.ShowThinkingSummaries
+	snapshot.SkipWebFetchPreflight = raw.SkipWebFetchPreflight
 	snapshot.CoAuthoredBy = readCoAuthoredBy(raw.IncludeCoAuthoredBy, raw.Attribution)
 	return snapshot, nil
 }
