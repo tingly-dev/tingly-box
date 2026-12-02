@@ -67,8 +67,14 @@ More examples:
 cd sdk/python
 TINGLY_BASE_URL=http://localhost:12580 TINGLY_TOKEN=<gateway token> python examples/relay.py   # all three text protocols
 TINGLY_BASE_URL=http://localhost:12580 TINGLY_TOKEN=<gateway token> python examples/fanout.py  # ask several models, merge
+TINGLY_BASE_URL=http://localhost:12580 TINGLY_TOKEN=<gateway token> \
+  TINGLY_FUSE_MODELS=model-a,model-b python examples/fuse_mode.py                              # fuse: parallel models → one action
 python examples/image.py
 ```
+
+`examples/fuse_mode.py` is a provider-level *fuse*: it fans each request out
+to several tb models and returns one action (`tingly.modes.fuse`). Design and
+the (pending) advisor mode: [`.design/vmodel-sdk-modes.md`](../../.design/vmodel-sdk-modes.md).
 
 ## Call tb
 

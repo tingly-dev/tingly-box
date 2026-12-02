@@ -1,6 +1,7 @@
 # vmodel SDK modes — fuse / advisor 两种 plugin provider
 
-状态：**阶段 A（调研 + 设计）完成，等待用户确认后进入实现**。本文只写设计，不含实现代码。
+状态：阶段 A（调研 + 设计）完成；**B1 已按推荐默认先行实现**（Action = 文本 +
+tool_calls；fuse 默认 `first`、仅 OpenAI Chat），等用户最终确认；advisor 待确认后实现。
 基线：main `281d09519`（worktree `tp/assess-vmodel-sdk-extension-ef695a` 的起点）。
 索引：[`vmodel.md`](./vmodel.md)。相关：[`python-sdk.md`](./python-sdk.md)、
 [`vmodel-script.md`](./vmodel-script.md)、[`vmodel-transport.md`](./vmodel-transport.md)、
@@ -537,7 +538,7 @@ task test:py:e2e            # 现有：构建 tb + 跑 test_e2e_tb.py
 
 | 阶段 | 内容 | Acceptance / 验证 |
 | --- | --- | --- |
-| **B1 Action + fuse** | `tingly/modes.py`：`Action`、`from_chat/to_chat`、`fuse()`（first/vote/judge、超时、全失败、usage）；`examples/fuse_mode.py`；`tests/test_modes.py` 的 fuse 部分 | 单测全绿：并行都收到原 messages；三种策略结果正确；超时/报错降级；`python3 -m unittest tests.test_modes -v` |
+| **B1 Action + fuse** ✅ 先行 | `tingly/modes.py`：`Action`、`from_chat/to_chat`、`fuse()`（first/vote/judge、超时、全失败、usage）；`examples/fuse_mode.py`；`tests/test_modes.py` 的 fuse 部分 | 单测全绿：并行都收到原 messages；三种策略结果正确；超时/报错降级；`python3 -m unittest tests.test_modes -v` |
 | **B2 advisor** | `advise()`（触发、refine/direct、max_escalations、降级、递归防护）；`examples/advisor_mode.py`；单测 | 触发计数正确（before_final/on_tools/always）；上限生效；advisor 失败降级；`python3 -m unittest tests.test_modes -v` |
 | **B3 真 tb e2e** | `tests/test_e2e_modes.py`：vmodel(scripted) + tb + 插件全链路；`task test:py:modes`；README 增补 | 真 tb 下 fuse 返回选定候选、advisor 触发升级且结果确定；隔离环境；`task test:py:modes` |
 | **B4（可选）preset/文档/健壮性** | preset model 名（`fuse-vote`/`advisor-strict`）；`Client` 增加 timeout/header（如需要）；`.design/python-sdk.md` 交叉链接 | preset 可被 rule 选择；超时可控；`task test:py:e2e` 与 `task test:py:modes` 全绿 |

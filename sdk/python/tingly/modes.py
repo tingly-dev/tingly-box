@@ -1,0 +1,317 @@
+"""Optional provider-composition helpers: ``Action`` and ``fuse``.
+
+A provider built on these helpers fans each incoming request out to several
+tb models and returns one *action* — an assistant message, plain text and/or
+tool calls. It is a plain HTTP provider: register it with tb as a Custom
+endpoint, and it calls the other models back through tb via ``Server.tb``.
+See ``.design/vmodel-sdk-modes.md``.
+
+This module is optional: ``import tingly`` does not import it. The fused
+provider models (which tb model names to call) are the caller's choice; this
+module only does the fan-out and the aggregation.
+
+Scope (v1-B1): OpenAI Chat bodies only, non-streaming. ``action`` means the
+assistant's next step as it appears in a ChatCompletion — text plus
+``tool_calls`` — which covers both "answer" and "call a tool".
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FuturesTimeoutError
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from .client import Client
+
+ActionKind = Literal["final", "tool_calls"]
+
+
+@dataclass
+class Action:
+    """One assistant action: text and/or tool calls, plus where it came from."""
+
+    kind: ActionKind
+    text: str | None = None
+    tool_calls: list[dict] = field(default_factory=list)
+    finish_reason: str | None = None
+    usage: dict | None = None
+    source: str | None = None
+
+    @classmethod
+    def from_chat(cls, reply: dict, source: str | None = None) -> "Action":
+        """Build an Action from an OpenAI ChatCompletion response body."""
+        choices = reply.get("choices") or []
+        message = (choices[0].get("message") if choices else None) or {}
+        tool_calls = list(message.get("tool_calls") or [])
+        return cls(
+            kind="tool_calls" if tool_calls else "final",
+            text=_content_text(message.get("content")),
+            tool_calls=tool_calls,
+            finish_reason=(choices[0].get("finish_reason") if choices else None),
+            usage=reply.get("usage"),
+            source=source,
+        )
+
+    def to_chat(self, model: str) -> dict:
+        """Wrap this action in a minimal OpenAI ChatCompletion envelope."""
+        message: dict[str, Any] = {"role": "assistant", "content": self.text}
+        if self.tool_calls:
+            message["tool_calls"] = self.tool_calls
+        payload: dict[str, Any] = {
+            "id": f"chatcmpl-{uuid.uuid4().hex[:24]}",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": model,
+            "choices": [{
+                "index": 0,
+                "message": message,
+                "finish_reason": self.finish_reason or ("tool_calls" if self.tool_calls else "stop"),
+            }],
+        }
+        if self.usage is not None:
+            payload["usage"] = self.usage
+        return payload
+
+
+class FuseError(RuntimeError):
+    """Every fused model failed (or timed out) for one request."""
+
+    def __init__(self, errors: list[tuple[int, str, BaseException]]):
+        self.errors = errors
+        detail = "; ".join(f"{model}: {exc}" for _, model, exc in errors) or "no models"
+        super().__init__(f"every fused model failed: {detail}")
+
+
+def fuse(
+    messages: list[dict],
+    *,
+    tb: Client,
+    models: list[str],
+    choose: str = "first",
+    judge_model: str | None = None,
+    timeout: float = 60.0,
+    **chat_extra: Any,
+) -> Action:
+    """Call every model in parallel and return one action.
+
+    Args:
+        messages: the conversation, forwarded unchanged to every model.
+        tb: a ``Client`` back into tb (``Server.tb``).
+        models: tb model names to call. Each is routed by tb's own rules.
+        choose: ``first`` (lowest latency, the default), ``vote`` (majority
+            signature among the successful actions) or ``judge`` (ask
+            ``judge_model`` to pick one).
+        judge_model: the tb model that picks a candidate, for ``choose="judge"``.
+        timeout: per-call timeout in seconds.
+        **chat_extra: forwarded to every call (``tools``, ``tool_choice``,
+            ``temperature``, ...). Control fields (``model``/``messages``/
+            ``stream``/``timeout``) are dropped so a provider's own request
+            body cannot override the fan-out.
+
+    A failed or timed-out model is dropped; only when every model fails does
+    this raise :class:`FuseError`. Tool calls are never spliced across
+    candidates: the winning action is returned whole, so its tool-call ids
+    stay consistent with what the client sends back.
+    """
+    models = [m for m in models if m]
+    if not models:
+        raise ValueError("fuse needs at least one model")
+    if choose not in ("first", "vote", "judge"):
+        raise ValueError(f"unknown choose {choose!r}: use first, vote or judge")
+    if choose == "judge" and not judge_model:
+        raise ValueError("choose='judge' needs judge_model")
+
+    extra = {k: v for k, v in chat_extra.items() if k not in ("model", "messages", "stream", "timeout")}
+    successes, errors = _fan_out(tb, models, messages, timeout, extra)
+    if not successes:
+        raise FuseError(errors)
+
+    # Model order makes vote/judge and the first-strategy tie-break reproducible.
+    ordered = [action for _, _, action in sorted(successes, key=lambda s: s[1])]
+
+    if choose == "first":
+        # Earliest completion; ties fall back to the order in `models`.
+        return min(successes, key=lambda s: (s[0], s[1]))[2]
+    if choose == "vote":
+        return _vote(ordered)
+    return _judge(tb, messages, ordered, judge_model, timeout, extra)
+
+
+def _fan_out(
+    tb: Client,
+    models: list[str],
+    messages: list[dict],
+    timeout: float,
+    extra: dict,
+) -> tuple[list[tuple[float, int, Action]], list[tuple[int, str, BaseException]]]:
+    successes: list[tuple[float, int, Action]] = []
+    errors: list[tuple[int, str, BaseException]] = []
+    pool = ThreadPoolExecutor(max_workers=len(models))
+    futures = {
+        pool.submit(_call_one, tb, messages, model, timeout, extra): (index, model)
+        for index, model in enumerate(models)
+    }
+    try:
+        for future in as_completed(futures, timeout=timeout):
+            index, model = futures[future]
+            try:
+                reply, done_at = future.result()
+            except BaseException as exc:  # noqa: BLE001 - one bad model must not sink the rest
+                errors.append((index, model, exc))
+                continue
+            successes.append((done_at, index, Action.from_chat(reply, source=model)))
+    except FuturesTimeoutError:
+        for future, (index, model) in futures.items():
+            if not future.done():
+                errors.append((index, model, TimeoutError(f"no answer within {timeout}s")))
+    finally:
+        # Do not block on a still-running call; its own socket timeout bounds it.
+        pool.shutdown(wait=False, cancel_futures=True)
+    return successes, errors
+
+
+def _call_one(tb: Client, messages: list[dict], model: str, timeout: float, extra: dict) -> tuple[dict, float]:
+    reply = tb.chat(messages=messages, model=model, timeout=timeout, **extra)
+    return reply, time.monotonic()
+
+
+def _vote(actions: list[Action]) -> Action:
+    counts: dict[str, int] = {}
+    signatures: list[str] = [_signature(a) for a in actions]
+    for signature in signatures:
+        counts[signature] = counts.get(signature, 0) + 1
+    best = max(counts.values())
+    for action, signature in zip(actions, signatures):
+        if counts[signature] == best:
+            return action
+    return actions[0]  # unreachable
+
+
+def _judge(
+    tb: Client,
+    messages: list[dict],
+    actions: list[Action],
+    judge_model: str,
+    timeout: float,
+    extra: dict,
+) -> Action:
+    candidates = [
+        {
+            "index": index,
+            "source": action.source,
+            "text": _truncate(action.text),
+            "tool_calls": _brief_calls(action.tool_calls),
+        }
+        for index, action in enumerate(actions)
+    ]
+    system = (
+        "You are choosing the best next action for an AI agent. "
+        "You see the conversation and candidate actions. Reply with JSON only: "
+        '{"choice": <zero-based candidate index>, "reason": "<short reason>"}'
+    )
+    user = json.dumps({"conversation": messages, "candidates": candidates}, ensure_ascii=False)
+    # Never hand the judge the caller's tool list: it must answer with JSON,
+    # not try to call a tool.
+    judge_extra = {k: v for k, v in extra.items()
+                   if k not in ("tools", "tool_choice", "parallel_tool_calls")}
+    reply = tb.chat(
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+        model=judge_model,
+        timeout=timeout,
+        **judge_extra,
+    )
+    choices = reply.get("choices") or []
+    text = _content_text(((choices[0].get("message") if choices else None) or {}).get("content"))
+    index = _parse_choice(text, len(actions))
+    return actions[index] if index is not None else actions[0]
+
+
+def _signature(action: Action) -> str:
+    """A canonical string for vote: tool calls by (name, args), else the text."""
+    if action.tool_calls:
+        calls = []
+        for call in action.tool_calls:
+            function = call.get("function") or {}
+            name = function.get("name") or call.get("name")
+            arguments = function.get("arguments", call.get("arguments"))
+            if isinstance(arguments, str):
+                try:
+                    arguments = json.loads(arguments)
+                except ValueError:
+                    pass
+            calls.append((name, _canonical_json(arguments)))
+        return "tool_calls:" + json.dumps(sorted(calls, key=lambda c: json.dumps(c, sort_keys=True)))
+    return "final:" + (action.text or "").strip()
+
+
+def _canonical_json(value: Any) -> str:
+    try:
+        return json.dumps(value, sort_keys=True, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return repr(value)
+
+
+def _parse_choice(text: str, count: int) -> int | None:
+    """Read {"choice": n} from a judge reply; fall back to a bare number."""
+    if not text:
+        return None
+    candidate_text = text.strip()
+    if candidate_text.startswith("```"):
+        candidate_text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", candidate_text).strip()
+    try:
+        value = json.loads(candidate_text)
+        choice = value.get("choice") if isinstance(value, dict) else value
+        if isinstance(choice, bool):
+            return None
+        if isinstance(choice, (int, float)) and 0 <= int(choice) < count:
+            return int(choice)
+        if isinstance(choice, str) and choice.isdigit() and int(choice) < count:
+            return int(choice)
+    except (ValueError, AttributeError):
+        pass
+    match = re.search(r'"choice"\s*:\s*(\d+)', candidate_text) or re.search(r"\b(\d+)\b", candidate_text)
+    if match and int(match.group(1)) < count:
+        return int(match.group(1))
+    return None
+
+
+def _content_text(content: Any) -> str | None:
+    """Normalize a message's content (str, None, or a list of parts)."""
+    if content is None:
+        return None
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict) and part.get("type") == "text":
+                parts.append(part.get("text", ""))
+        return "".join(parts)
+    return str(content)
+
+
+def _brief_calls(tool_calls: list[dict]) -> list[dict]:
+    out = []
+    for call in tool_calls:
+        function = call.get("function") or {}
+        arguments = function.get("arguments", call.get("arguments"))
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except ValueError:
+                pass
+        out.append({"name": function.get("name") or call.get("name"), "arguments": arguments})
+    return out
+
+
+def _truncate(text: str | None, limit: int = 2000) -> str | None:
+    if text is None or len(text) <= limit:
+        return text
+    return text[:limit] + "…"

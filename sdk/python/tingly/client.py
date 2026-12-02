@@ -63,13 +63,15 @@ class Client:
         messages: list[dict],
         model: str,
         scenario: str | None = None,
+        timeout: float | None = None,
         **extra,
     ) -> dict:
         """POST an OpenAI-shaped chat request through tb; returns the parsed
-        OpenAI-shaped response as-is (no streaming in v1)."""
+        OpenAI-shaped response as-is (no streaming in v1). ``timeout`` is the
+        socket timeout in seconds (``None`` waits indefinitely)."""
         path = f"/tingly/{scenario or self.scenario}/v1/chat/completions"
         payload = {"model": model, "messages": messages, **extra}
-        return self._request(path, self.token, method="POST", body=payload)
+        return self._request(path, self.token, method="POST", body=payload, timeout=timeout)
 
     def list_quota(self):
         """`GET /api/v1/provider-quota` — cached quota for every provider
@@ -91,7 +93,8 @@ class Client:
         models = _quota_models()
         return models.Summary.model_validate(self._request("/api/v1/provider-quota/summary", self.admin_token))
 
-    def _request(self, path: str, token: str, method: str = "GET", body: dict | None = None) -> dict:
+    def _request(self, path: str, token: str, method: str = "GET", body: dict | None = None,
+                 timeout: float | None = None) -> dict:
         request = urllib.request.Request(
             f"{self.base_url}{path}",
             data=json.dumps(body).encode("utf-8") if body is not None else None,
@@ -102,10 +105,13 @@ class Client:
             },
         )
         try:
-            with urllib.request.urlopen(request) as resp:
+            with urllib.request.urlopen(request, timeout=timeout) as resp:
                 return json.load(resp)
         except urllib.error.HTTPError as exc:
-            raise TinglyError(exc.code, exc.read().decode("utf-8", "replace")) from exc
+            code = exc.code
+            body = exc.read().decode("utf-8", "replace")
+            exc.close()
+            raise TinglyError(code, body) from exc
 
 
 def _quota_models():
