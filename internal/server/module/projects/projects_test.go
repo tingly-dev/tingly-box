@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,6 +25,30 @@ func newConfig(t *testing.T) *config.Config {
 	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
 	return cfg
+}
+
+// A project or thread with no named profile runs on the connection default.
+// It must still honour the user's main Claude Code settings, or a preference
+// set there (output tokens above all) never reaches the running process —
+// a sandboxed thread cannot read ~/.claude/settings.json itself (#2841).
+func TestThreadEnvHonorsMainClaudeSettings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".claude"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".claude", "settings.json"),
+		[]byte(`{"env":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000","SOME_USER_KEY":"kept"}}`), 0o644))
+
+	h := NewHost(newConfig(t))
+	env, _ := h.ThreadEnv(context.Background())
+	got := map[string]string{}
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			got[k] = v
+		}
+	}
+	assert.Equal(t, "64000", got["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+	assert.Equal(t, "kept", got["SOME_USER_KEY"])
 }
 
 // realTempDir is t.TempDir with its symlinks resolved, the way Projects

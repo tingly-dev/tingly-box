@@ -38,6 +38,7 @@
 | [protocol-client-boundary.md](./protocol-client-boundary.md) | internal/protocol 与 internal/client 的边界 | 设计说明；局部实施状态见正文 |
 | [protocol-transform.md](./protocol-transform.md) | protocol/transform 架构设计 | 设计说明；局部实施状态见正文 |
 | [usecase-layer.md](./usecase-layer.md) | internal/usecase | 设计说明；局部实施状态见正文 |
+| [agent-config-ssot.md](./agent-config-ssot.md) | Agent 配置单一来源：解析管线、优先级、生效时机与各 consumer 的迁移 | Phase 1（resolver + CLI/Projects 迁移）已实现；后续阶段为提案 |
 | [db.md](./db.md) | Database Layer (internal/db) | 设计说明；局部实施状态见正文 |
 | [config-migration.md](./config-migration.md) | Config Migration Pipeline | 设计说明；局部实施状态见正文 |
 | [rule-storage.md](./rule-storage.md) | Rule 存储迁移：config.json → SQLite | 设计说明；局部实施状态见正文 |
