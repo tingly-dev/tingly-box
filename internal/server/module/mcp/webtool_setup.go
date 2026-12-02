@@ -230,6 +230,9 @@ func (h *Handler) UpdateWebToolSetup(c *gin.Context) {
 			}
 			value = strings.TrimSpace(value)
 			switch {
+			case value == maskedSecret:
+				// An echoed mask means "unchanged", never the key itself.
+				continue
 			case value == "":
 				delete(env, key)
 			case len(value) > maxWebToolKeyLen || strings.ContainsAny(value, " \t\r\n"):

@@ -116,6 +116,8 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
         if (!open) return;
         setWebDraft(emptyDraft());
         setSaveError('');
+        // Never show the previous rule's agent toggle while this one loads.
+        setAgentWebTool('');
         if (!hasWebTool) return;
         let live = true;
         void api.getWebToolSetup().then((res: { success?: boolean; setup?: WebToolSetup }) => {

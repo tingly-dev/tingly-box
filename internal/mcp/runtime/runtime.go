@@ -188,11 +188,9 @@ func (r *Runtime) ListServerToolsForInjection(ctx context.Context) []openai.Chat
 	return r.listServerToolsForInjection(ctx, typ.RuleFlags{})
 }
 
-// ListServerToolsForInjectionForFlags is the per-request variant. A non-empty
-// rule web_tool selection replaces the globally enabled web-tool set for this
-// request (on-demand opt-in, see .design/rule-flags.md) — a rule can offer web
-// tools without the global Server Tools switch — while still gated by backend
-// readiness. An empty selection keeps the global behavior exactly.
+// ListServerToolsForInjectionForFlags is the per-request variant: web tools are
+// offered exactly as the rule's web_tool selection names them, gated by backend
+// readiness (.design/rule-flags.md §4.1).
 func (r *Runtime) ListServerToolsForInjectionForFlags(ctx context.Context, flags typ.RuleFlags) []openai.ChatCompletionToolUnionParam {
 	return r.listServerToolsForInjection(ctx, flags)
 }
@@ -712,7 +710,7 @@ func (r *Runtime) ListClientVisibleMCPToolNames(ctx context.Context) map[string]
 // ListInjectableServerToolNames returns the injected server tool names for this
 // request, honoring a rule's web_tool opt-in carried on ctx
 // (typ.GetRuleFlags). The executor's callable guard uses this so a rule-selected
-// web tool is recognized as callable without the global Server Tools switch.
+// web tool is recognized as callable.
 func (r *Runtime) ListInjectableServerToolNames(ctx context.Context) map[string]struct{} {
 	return r.listInjectableServerToolNames(ctx, typ.GetRuleFlags(ctx))
 }

@@ -287,6 +287,14 @@ func TestRuleFlags_SelectsWebTool(t *testing.T) {
 	}
 }
 
+func TestRuleFlags_SelectsAnyWebTool(t *testing.T) {
+	for raw, want := range map[string]bool{"": false, WebToolNone: false, mcptools.BuiltinWebFetchToolName: true} {
+		if got := (RuleFlags{WebTool: raw}).SelectsAnyWebTool(); got != want {
+			t.Errorf("SelectsAnyWebTool(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
 // TestRuleFlags_ValidateWebTool rejects unknown names and accepts an empty or
 // registered selection.
 func TestRuleFlags_ValidateWebTool(t *testing.T) {

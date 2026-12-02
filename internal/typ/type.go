@@ -354,12 +354,10 @@ type RuleFlags struct {
 	// WebTool selects which builtin web tools this rule offers the model on
 	// demand — a proxy for web search/fetch, like the Vision Proxy: a
 	// comma-separated subset of the supported tools (mcp_web_search /
-	// mcp_web_fetch). A non-empty selection makes those tools available to this
-	// rule's requests even when global Server Tools is off, without changing the
-	// global setting; readiness still gates each tool (Search needs a key or a
-	// DeepSeek provider; Fetch needs none). Empty (default) leaves the global
-	// Server Tools behavior untouched. If more Server Tools are added later,
-	// that is a separate extension. See .design/rule-flags.md.
+	// mcp_web_fetch), or "none" (WebToolNone). This flag is the only switch for
+	// them: a selection makes those tools available to this rule's requests,
+	// gated by readiness; empty inherits the scenario's Web Tool toggle, else
+	// none; "none" opts out. See .design/rule-flags.md §4.1.
 	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
 }
 
@@ -403,6 +401,13 @@ func (f RuleFlags) WebToolSelection() []string {
 		out = append(out, name)
 	}
 	return out
+}
+
+// SelectsAnyWebTool reports whether the selection names at least one tool
+// ("none" names none).
+func (f RuleFlags) SelectsAnyWebTool() bool {
+	selection := f.WebToolSelection()
+	return len(selection) > 0 && !(len(selection) == 1 && selection[0] == WebToolNone)
 }
 
 // SelectsWebTool reports whether the web_tool flag names toolName.

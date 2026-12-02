@@ -30,7 +30,8 @@ Power-ups → Server Tools → Web tool settings → 选来源、粘贴 token �
   开关关着时不再得到网页工具。
 - **Server Tools 页不再列出 Web Tool**（只剩 Advisor）。来源和 key 在 rule 的 Web Tool 行里
   就地编辑，Agent 的 Web Tool 行也能打开同一组行。
-- **直连 `/v1/tools/*`** 不属于任何 rule：所选后端是 DeepSeek 且 token 已配置即可用。
+- **直连 `/v1/tools/*`** 不属于任何 rule：所选后端是 DeepSeek 且 token 已配置即可用（仍只接受
+  owner key、共享限流）。也就是说，为某条 rule 保存的 DeepSeek token 也能被直连接口使用。
 - Advisor 不变。
 
 key 的存放：**全局一份**（`server-webtools` 的 env），不按 rule 存（secret 会进 rule JSON、
@@ -66,9 +67,9 @@ key 的存放：**全局一份**（`server-webtools` 的 env），不按 rule �
 
 ![取消一个勾后变成仅此 rule，可恢复跟随 Agent](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-11-rule-only.png)
 
-![粘贴 token 后 Ready，Test 结果就地显示](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-2-typed-tested.png)
+![粘贴 token 后 Ready，Test 结果就地显示](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-14-typed-tested.png)
 
-![另一条 rule：已存 token 只显示 hint](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-3-saved-hint.png)
+![另一条 rule：已存 token 只显示 hint](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-15-saved-hint.png)
 
 新路径：rule `⋯` → Plugins → Tools → 勾选 → 粘贴 token（可 Test）→ Save，5 步、一个弹窗。
 

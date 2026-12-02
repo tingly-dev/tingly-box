@@ -72,6 +72,10 @@ func TestWebToolSetupUpdatesSourcesAndKeys(t *testing.T) {
 	require.Equal(t, "serper-key-abcdef", env["SERPER_API_KEY"])
 	require.NotContains(t, env, "DEEPSEEK_API_KEY")
 
+	// An echoed mask is "unchanged", never stored as the key.
+	managementRequest(t, r, "PUT", "/setup", `{"keys":{"SERPER_API_KEY":"__set__"}}`, 200)
+	require.Equal(t, "serper-key-abcdef", storedWebtoolsEnv(t, cfg)["SERPER_API_KEY"])
+
 	// Omitted keys and tools are unchanged.
 	managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_fetch":"jina"}}`, 200)
 	env = storedWebtoolsEnv(t, cfg)
