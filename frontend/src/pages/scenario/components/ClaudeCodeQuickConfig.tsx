@@ -1374,9 +1374,9 @@ const AutoModeServerSection: React.FC<{
 };
 
 const WEB_FETCH_PREFLIGHT_TEXT: Record<AppLanguage, ToggleSettingText> = {
-    zh: { title: 'WebFetch 域名安全检查', hint: 'Anthropic 检查服务不可达时可选择跳过；默认不跳过。', label: '跳过安全检查', tooltip: '开启后所有 WebFetch 域名都将跳过 Anthropic 的安全检查；权限规则仍然生效，且不能解决目标网站无法连接的问题。' },
-    en: { title: 'WebFetch domain safety check', hint: 'Skip the check if Anthropic is unreachable; off by default.', label: 'Skip safety check', tooltip: 'All WebFetch domains bypass Anthropic’s safety check when enabled. Permission rules still apply; this does not fix connectivity to the destination.' },
-    ru: { title: 'Проверка доменов WebFetch', hint: 'Пропускать проверку, если Anthropic недоступен; по умолчанию выключено.', label: 'Пропускать проверку', tooltip: 'При включении все домены WebFetch обходят проверку Anthropic. Правила доступа сохраняются; это не устраняет проблемы соединения с сайтом.' },
+    zh: { title: 'WebFetch 域名安全检查', hint: '开启后所有 WebFetch 域名跳过 Anthropic 安全检查；默认关闭。', label: '跳过安全检查', tooltip: '开启后所有 WebFetch 域名都将跳过 Anthropic 的安全检查；权限规则仍然生效，且不能解决目标网站无法连接的问题。' },
+    en: { title: 'WebFetch domain safety check', hint: 'When enabled, all WebFetch domains skip Anthropic’s safety check; off by default.', label: 'Skip safety check', tooltip: 'All WebFetch domains bypass Anthropic’s safety check when enabled. Permission rules still apply; this does not fix connectivity to the destination.' },
+    ru: { title: 'Проверка доменов WebFetch', hint: 'При включении все домены WebFetch обходят проверку Anthropic; по умолчанию выключено.', label: 'Пропускать проверку', tooltip: 'При включении все домены WebFetch обходят проверку Anthropic. Правила доступа сохраняются; это не устраняет проблемы соединения с сайтом.' },
 };
 
 interface QuickConfigPanelWithBehaviorProps extends QuickConfigPanelProps {
