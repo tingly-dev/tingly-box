@@ -18,8 +18,6 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
 // locale — including a translated Web Tool label — to prove the panel ignores it.
 const i18n = vi.hoisted(() => {
     const en: Record<string, string> = {
-        'agentPlugins.webTool.on': 'On',
-        'agentPlugins.webTool.off': 'Off',
         'agentPlugins.webTool.hint': 'Gateway built-in web search and fetch, on demand.',
         'agentPlugins.thinking.hint': 'How hard the model reasons before answering.',
         'agentPlugins.visionProxy.hint': 'Describe images with a vision model.',
@@ -57,9 +55,9 @@ describe('Web Tool quick toggle', () => {
         const chip = await screen.findByText('Web Tool: Off');
         fireEvent.click(chip);
 
-        // Panel row's On button flips the scenario string flag to the full set.
-        const onButton = await screen.findByRole('button', { name: 'On' });
-        fireEvent.click(onButton);
+        // The row is a dropdown (aligned with Vision Proxy): open it, then pick On.
+        fireEvent.click(await screen.findByRole('button', { name: 'Web Tool' }));
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'On' }));
 
         await waitFor(() =>
             expect(setScenarioStringFlag).toHaveBeenCalledWith('claude_code', 'web_tool', 'mcp_web_search,mcp_web_fetch'));
@@ -74,32 +72,37 @@ describe('Web Tool quick toggle', () => {
     });
 });
 
-describe('Web Tool label is not translated', () => {
-    // The label is a product term kept literal in every locale; the value still
-    // localizes. A translated label in the bundle must never reach the UI.
+describe('Web Tool label and Off/On values are not translated', () => {
+    // The label and its Off/On values are kept literal in every locale; a
+    // translated bundle entry for them must never reach the UI.
     it.each([
         ['zh', '开启', '关闭', '网页工具'],
         ['ru', 'Вкл', 'Выкл', 'Веб-инструмент'],
-    ])('keeps the chip and row label literal under %s', async (_locale, on, off, translatedLabel) => {
+    ])('keeps the label and Off/On literal under %s', async (_locale, translatedOn, translatedOff, translatedLabel) => {
         i18n.strings = {
             ...i18n.en,
             'agentPlugins.webTool.label': translatedLabel,
-            'agentPlugins.webTool.on': on,
-            'agentPlugins.webTool.off': off,
+            'agentPlugins.webTool.on': translatedOn,
+            'agentPlugins.webTool.off': translatedOff,
         };
         prime({ webTool: '' });
 
         render(<PluginFeatures scenario="claude_code" />);
 
-        // Chip: literal label + localized value.
-        const chip = await screen.findByText(`Web Tool: ${off}`);
-        // The translated label must not appear anywhere.
-        expect(screen.queryByText(translatedLabel)).not.toBeInTheDocument();
-
-        // Open the panel; its row label is the literal "Web Tool", not the locale string.
+        // Chip: literal label + literal value, despite the bundle's translations.
+        const chip = await screen.findByText('Web Tool: Off');
         fireEvent.click(chip);
+
+        // Row label is literal; the dropdown offers literal Off/On.
         expect(await screen.findByText('Web Tool')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Web Tool' }));
+        expect(await screen.findByRole('menuitem', { name: 'On' })).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', { name: 'Off' })).toBeInTheDocument();
+
+        // None of the locale's translations reach the UI.
         expect(screen.queryByText(translatedLabel)).not.toBeInTheDocument();
+        expect(screen.queryByText(translatedOn)).not.toBeInTheDocument();
+        expect(screen.queryByText(translatedOff)).not.toBeInTheDocument();
     });
 });
 

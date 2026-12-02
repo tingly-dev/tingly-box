@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
-import { PluginLabelLink, VisionProxyControl } from './flags';
+import { PluginLabelLink, PluginSelect, VisionProxyControl } from './flags';
 import type { VisionService } from './flags';
 import { normalizePoints, RECORDING_POINTS } from './flags/RecordingV2Control';
 import { EFFORT_LEVELS } from './flags/ThinkingEffortControl';
@@ -67,8 +67,10 @@ const WEB_TOOL_FLAG = 'web_tool';
 const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
 // "Web Tool" is a product term: keep it literal in every locale rather than
 // translating it, so the chip and the row label read "Web Tool" in en/zh/ru.
-// Only the On/Off value and the hover hint are localized.
+// Its Off/On values stay literal too for now; only the hover hint is localized.
 const WEB_TOOL_LABEL = 'Web Tool';
+const WEB_TOOL_ON = 'On';
+const WEB_TOOL_OFF = 'Off';
 
 // Endpoints that don't speak the chat/completion shape. Thinking effort and
 // Vision Proxy have no meaning
@@ -217,7 +219,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
     if (isChatShaped) {
         summary.push({
             key: 'webTool', label: WEB_TOOL_LABEL,
-            value: webToolOn ? t('agentPlugins.webTool.on') : t('agentPlugins.webTool.off'),
+            value: webToolOn ? WEB_TOOL_ON : WEB_TOOL_OFF,
             active: webToolOn,
         });
     }
@@ -339,22 +341,20 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                         </ToggleButtonGroup>
                                     ), t('agentPlugins.record.hint'))}
                                     {isChatShaped && panelRow(WEB_TOOL_LABEL, (
-                                        <Tooltip arrow title={t('agentPlugins.webTool.hint')}>
-                                            <ToggleButtonGroup
-                                                exclusive
-                                                size="small"
-                                                value={webToolOn ? 'on' : 'off'}
-                                                disabled={updating[WEB_TOOL_FLAG]}
-                                                onChange={(_, v: string | null) => v !== null && toggleWebTool(v === 'on')}
-                                            >
-                                                <ToggleButton value="off" sx={(theme) => pluginToggleSx(theme)}>
-                                                    {t('agentPlugins.webTool.off')}
-                                                </ToggleButton>
-                                                <ToggleButton value="on" sx={(theme) => pluginToggleSx(theme)}>
-                                                    {t('agentPlugins.webTool.on')}
-                                                </ToggleButton>
-                                            </ToggleButtonGroup>
-                                        </Tooltip>
+                                        // A boolean reads fine as a dropdown too, and this
+                                        // keeps Web Tool aligned with the Vision Proxy and
+                                        // MCP rows (the same outlined button + menu).
+                                        <PluginSelect
+                                            value={webToolOn ? 'on' : 'off'}
+                                            options={[
+                                                { value: 'off', label: WEB_TOOL_OFF },
+                                                { value: 'on', label: WEB_TOOL_ON },
+                                            ]}
+                                            onChange={(v) => toggleWebTool(v === 'on')}
+                                            active={webToolOn}
+                                            disabled={updating[WEB_TOOL_FLAG]}
+                                            ariaLabel={WEB_TOOL_LABEL}
+                                        />
                                     ), t('agentPlugins.webTool.hint'), (
                                         // Web Tool is configured on the Server Tools page; jump there, like MCP does.
                                         <PluginLabelLink to="/mcp/server-tools" label={t('mcp.workspace.serverToolsNav', { defaultValue: 'Server Tools' })} />

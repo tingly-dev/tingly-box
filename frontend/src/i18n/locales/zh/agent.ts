@@ -11,8 +11,6 @@ export default {
       "hint": "保存请求和/或上游响应，便于之后查看。"
     },
     "webTool": {
-      "on": "开启",
-      "off": "关闭",
       "hint": "按需使用网关内置的网页搜索与抓取，适合 Claude Code 等场景。"
     }
   },
