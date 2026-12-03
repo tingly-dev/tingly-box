@@ -221,24 +221,52 @@ export function Composer({
     const [stopping, setStopping] = useState(false);
     const stoppingRef = useRef(false);
     const inputRef = useRef<HTMLTextAreaElement>(null);
-    // Whether the text has grown past one line: the attach (+) and send group
-    // sit on the line while it is short, and drop to the bottom row when it
-    // wraps. Measured from the rendered textarea so a wrapped long line counts.
+    // Whether the text needs more than one line. The attach (+) and send group
+    // sit on the line while it is short and drop to a bottom row when it grows;
+    // the input is wider there, so measuring the rendered textarea would flip
+    // back as soon as the wider input fits the text on one line (a flicker on
+    // every keystroke). Decide from the text against the width the input has
+    // in the one-line layout instead, which does not depend on the mode.
     const [multi, setMulti] = useState(false);
-    const measureInput = useCallback(() => {
+    const gridRef = useRef<HTMLDivElement>(null);
+    const attachRef = useRef<HTMLDivElement>(null);
+    const actionsRef = useRef<HTMLDivElement>(null);
+    const oneLine = useRef({ width: 0, font: '' });
+    const canvasCtx = useRef<CanvasRenderingContext2D | null>(null);
+    const measureLayout = useCallback(() => {
+        const grid = gridRef.current;
         const el = inputRef.current;
-        if (!el) return;
-        const line = parseFloat(getComputedStyle(el).lineHeight) || 23;
-        setMulti(el.getBoundingClientRect().height > line * 1.5);
+        if (!grid || !el) return;
+        const cs = getComputedStyle(el);
+        const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+        oneLine.current = {
+            width: grid.clientWidth - (attachRef.current?.offsetWidth ?? 0) - (actionsRef.current?.offsetWidth ?? 0) - 2 * gap,
+            font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
+        };
     }, []);
-    useLayoutEffect(() => { measureInput(); }, [text, measureInput]);
+    const decideMulti = useCallback((value: string) => {
+        if (value.includes('\n')) return true;
+        const { width, font } = oneLine.current;
+        if (width <= 0 || value === '') return false;
+        canvasCtx.current ??= (() => { try { return document.createElement('canvas').getContext('2d'); } catch { return null; } })();
+        const ctx = canvasCtx.current;
+        if (!ctx) return false;
+        ctx.font = font;
+        return ctx.measureText(value).width > width;
+    }, []);
+    useLayoutEffect(() => {
+        if (oneLine.current.width === 0) measureLayout();
+        setMulti(decideMulti(text));
+    }, [text, measureLayout, decideMulti]);
     useEffect(() => {
-        const el = inputRef.current;
-        if (!el || typeof ResizeObserver === 'undefined') return;
-        const ro = new ResizeObserver(measureInput);
-        ro.observe(el);
+        const grid = gridRef.current;
+        if (!grid || typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(() => { measureLayout(); setMulti(decideMulti(inputRef.current?.value ?? '')); });
+        ro.observe(grid);
+        if (attachRef.current) ro.observe(attachRef.current);
+        if (actionsRef.current) ro.observe(actionsRef.current);
         return () => ro.disconnect();
-    }, [measureInput]);
+    }, [measureLayout, decideMulti]);
 
     useEffect(() => {
         if (autoFocus) inputRef.current?.focus();
@@ -656,7 +684,7 @@ export function Composer({
                     {stopButton}
                 </Box>
             ) : threadLayout ? (
-                <Box sx={{
+                <Box ref={gridRef} sx={{
                     display: 'grid',
                     gridTemplateColumns: 'auto minmax(0, 1fr) auto',
                     gridTemplateAreas: multi ? '"input input input" "attach . actions"' : '"attach input actions"',
@@ -665,9 +693,9 @@ export function Composer({
                     alignItems: 'center',
                     minWidth: 0,
                 }}>
-                    <Box sx={{ gridArea: 'attach', display: 'inline-flex', justifySelf: 'start' }}>{attachButton}</Box>
+                    <Box ref={attachRef} sx={{ gridArea: 'attach', display: 'inline-flex', justifySelf: 'start' }}>{attachButton}</Box>
                     <Box sx={{ gridArea: 'input', minWidth: 0 }}>{input}</Box>
-                    <Box sx={{ gridArea: 'actions', display: 'flex', alignItems: 'center', gap: 0.5, justifySelf: 'end' }}>
+                    <Box ref={actionsRef} sx={{ gridArea: 'actions', display: 'flex', alignItems: 'center', gap: 0.5, justifySelf: 'end' }}>
                         {sendButton}
                         {modeButton}
                         {stopButton}
