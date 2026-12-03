@@ -179,3 +179,12 @@ Phase one configures the existing built-in assertions and shares structural
 JSON comparison; existing runners and script routing are unchanged. Later,
 reuse the check package for overlapping peripheral harness assertions and
 Golden structural comparison, retaining the exact-wire snapshot mode.
+
+Golden wire snapshots use the existing JSON comparison implementation for
+request bodies, JSON responses and single-line JSON SSE payloads. JSON object
+key order and insignificant JSON whitespace may differ; ID references are
+renumbered after sorting fields within each case. HTTP status, method/path,
+SSE frame boundaries and event order, arrays, and opaque payloads still match.
+The existing files remain the independent reference. `-golden-strict` retains
+the normalized byte-for-byte comparison; `-update` still writes the original
+snapshot format and requires intentional diff review.
