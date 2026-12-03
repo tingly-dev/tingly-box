@@ -162,25 +162,6 @@ func (r *Runtime) Close() {
 	}
 }
 
-type mcpTool struct {
-	Name         string          `json:"name"`
-	Description  string          `json:"description,omitempty"`
-	InputSchema  json.RawMessage `json:"inputSchema,omitempty"`
-	InputSchema2 json.RawMessage `json:"input_schema,omitempty"`
-	OutputSchema json.RawMessage
-	Annotations  json.RawMessage
-}
-
-func (t mcpTool) schema() json.RawMessage {
-	if len(t.InputSchema) > 0 {
-		return t.InputSchema
-	}
-	if len(t.InputSchema2) > 0 {
-		return t.InputSchema2
-	}
-	return nil
-}
-
 // ListServerToolsForInjection returns the tools injected into upstream model
 // requests: Tingly Box's own Server Tools only. A connected MCP is never
 // injected; agents reach it as an ordinary MCP server through a profile.
