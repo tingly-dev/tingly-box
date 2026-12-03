@@ -1,7 +1,7 @@
 # Web Tool 只在 rule flag 上：选择与就地配置
 
 > 状态：已实现（PR #2885，2026-12-02；决定见 TEP #2889）。运行时语义权威：
-> `rule-flags.md` §4.1。相关：`mcp-settings-ia.md` §4、`arch/web-server-tools-arch.md`、
+> `rule-flags.md` §4.1。相关：`mcp.md` §6、`arch/web-server-tools-arch.md`、
 > `deepseek.md`、`ux-principles.md` §2/§11/§12。截图在 `pr-assets` 分支的 `pr2885/`。
 
 ## 1. 问题

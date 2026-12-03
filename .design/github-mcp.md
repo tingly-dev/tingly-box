@@ -1,6 +1,6 @@
 # GitHub MCP: a fixed subset of the official server
 
-Tracking issue: TEP #2308. Builds on `mcp-profiles.md`.
+Tracking issue: TEP #2308. Builds on `mcp.md`.
 
 ## Decision
 
@@ -46,7 +46,7 @@ takes both arguments, which is why account-wide search is excluded rather than
 rewritten.
 
 There is no unscoped path: a connected MCP is never injected into model
-requests (`mcp-profiles.md`), so every GitHub call comes through a profile.
+requests (`mcp.md` §3), so every GitHub call comes through a profile.
 
 ## UI
 

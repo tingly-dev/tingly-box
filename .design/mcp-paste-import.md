@@ -1,7 +1,6 @@
 # MCP: paste a command or config
 
-Companion to `mcp-profiles.md` (the model) and `mcp-tool-groups.md` (tool
-lists). This document is about how a connection's settings get into the form.
+Companion to `mcp.md` (the model and tool lists). This document is about how a connection's settings get into the form.
 
 ## Problem
 
