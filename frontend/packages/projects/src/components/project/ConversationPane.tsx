@@ -14,6 +14,7 @@ import { EffortPicker } from '../EffortPicker';
 import { ControlTooltip } from '../ControlTooltip';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { useCustomCommands } from '../../hooks/useCustomCommands';
+import { CustomCommandsDialog } from './CustomCommandsDialog';
 import { useConversationScroll } from '../../hooks/useConversationScroll';
 import { MoreControls } from './MoreControls';
 import { CodeBlock, Markdown } from '../Markdown';
@@ -491,6 +492,7 @@ interface Props {
 export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
+    const [manageCommands, setManageCommands] = useState(false);
     const [seed, setSeed] = useState('');
     const [detail, setDetail] = useMessageDetail('conversation');
     // The conversation's scroll: the latest entry by default, a position the
@@ -670,12 +672,20 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     sendModes
                     insertable={insertable}
                     onBtw={onBtw}
-                    commands={customCommands}
+                    commands={customCommands.commands}
+                    onManageCommands={customCommands.editable && customCommands.ready ? () => setManageCommands(true) : undefined}
                     onSend={async (text, attachments, mode) => {
                         // Sending puts the user back at the conversation's end.
                         toLatest();
                         return mode ? onSend(text, attachments, mode) : onSend(text, attachments);
                     }}
+                />
+                <CustomCommandsDialog
+                    open={manageCommands}
+                    onClose={() => setManageCommands(false)}
+                    commands={customCommands.commands}
+                    ready={customCommands.ready}
+                    onSave={customCommands.save}
                 />
                 </Box>
             </Box>

@@ -29,6 +29,7 @@ export type LibraryEntry = S['LibraryEntry'];
 export type LibraryTree = S['LibraryTreeResponse'];
 export type Attachment = S['Attachment'];
 export type CustomCommandInfo = S['CustomCommandInfo'];
+export type CustomCommand = S['CustomCommand'];
 export type Usage = S['UsageResponse'];
 export type Conversation = S['Conversation'];
 export type ConversationDetail = S['ConversationDetailResponse'];

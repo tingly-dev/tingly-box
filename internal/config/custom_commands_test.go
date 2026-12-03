@@ -11,10 +11,10 @@ import (
 func TestValidateCustomCommands(t *testing.T) {
 	valid, problems := ValidateCustomCommands([]CustomCommand{
 		{Name: "Review", Description: "  Review the diff  ", Prompt: "Review: $ARGUMENTS"},
-		{Name: "review", Description: "dup", Prompt: "x"},                  // duplicate after lowercasing
-		{Name: "Bad Name", Description: "d", Prompt: "x"},                  // bad name
-		{Name: "empty-desc", Description: "   ", Prompt: "x"},              // no description
-		{Name: "empty-prompt", Description: "d", Prompt: " \n "},           // no prompt
+		{Name: "review", Description: "dup", Prompt: "x"},        // duplicate after lowercasing
+		{Name: "Bad Name", Description: "d", Prompt: "x"},        // bad name
+		{Name: "empty-desc", Description: "   ", Prompt: "x"},    // no description
+		{Name: "empty-prompt", Description: "d", Prompt: " \n "}, // no prompt
 		{Name: "long-desc", Description: strings.Repeat("d", 121), Prompt: "x"},
 		{Name: "explain", Description: "Explain something", Prompt: "Explain it."},
 	})

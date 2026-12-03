@@ -908,11 +908,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview
-         * @description The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview
+         * The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
+         * @description The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
          */
         get: operations["apiV1ThreadsIdCommandsGet"];
-        put?: never;
+        /**
+         * Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
+         * @description Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
+         */
+        put: operations["apiV1ThreadsIdCommandsPut"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1648,6 +1652,8 @@ export interface components {
         CommandsResponse: {
             /** @description Field commands */
             commands: components["schemas"]["CustomCommandInfo"][];
+            /** @description Field editable */
+            editable: boolean;
         };
         ConnectionDraft: {
             /** @description Field api_key */
@@ -1735,6 +1741,16 @@ export interface components {
             /** @description Field title */
             title?: string;
         };
+        CustomCommand: {
+            /** @description Field arguments */
+            arguments: boolean;
+            /** @description Field description */
+            description: string;
+            /** @description Field name */
+            name: string;
+            /** @description Field prompt */
+            prompt: string;
+        };
         CustomCommandInfo: {
             /** @description Field arguments */
             arguments: boolean;
@@ -1744,6 +1760,8 @@ export interface components {
             name: string;
             /** @description Field prompt */
             prompt?: string;
+            /** @description Field source */
+            source: string;
         };
         DeleteThreadRequest: {
             /** @description Field confirm_branch */
@@ -2442,6 +2460,10 @@ export interface components {
             content: string;
             /** @description Field mode */
             mode?: string;
+        };
+        SetCommandsRequest: {
+            /** @description Field commands */
+            commands: components["schemas"]["CustomCommand"][];
         };
         SettingsResponse: {
             /**
@@ -4408,6 +4430,34 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdCommandsPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCommandsRequest"];
+            };
+        };
         responses: {
             /** @description Successful response */
             200: {
