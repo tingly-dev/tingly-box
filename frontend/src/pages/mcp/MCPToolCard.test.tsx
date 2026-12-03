@@ -12,13 +12,13 @@ const search: MCPCatalogTool = {
 describe('DeepSeek search readiness', () => {
     it('allows testing without a separate Serper key', () => {
         render(<MCPToolCard tool={search} source={{ id: 'server-webtools' }}
-            enabled={true} busy={false} onChange={vi.fn()} onTest={vi.fn()} />);
+            busy={false} onChange={vi.fn()} onTest={vi.fn()} />);
         expect(screen.getByRole('button', { name: 'Test tool' })).toBeEnabled();
         expect(screen.queryByText(/Search needs/)).not.toBeInTheDocument();
     });
     it('respects unavailable backend readiness', () => {
         render(<MCPToolCard tool={{ ...search, ready: false }} source={{ id: 'server-webtools' }}
-            enabled={true} busy={false} onChange={vi.fn()} onTest={vi.fn()} />);
+            busy={false} onChange={vi.fn()} onTest={vi.fn()} />);
         expect(screen.getByRole('button', { name: 'Test tool' })).toBeDisabled();
     });
 });

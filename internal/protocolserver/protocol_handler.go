@@ -153,28 +153,16 @@ func (ph *ProtocolHandler) guardrailsEnabledForScenario(scenario string) bool {
 	return GuardrailsEnabledForScenario(ph.deps.Config, ph.currentGuardrailsRuntime(), scenario)
 }
 
-func (ph *ProtocolHandler) mcpEnabled() bool {
-	return MCPEnabled(ph.deps.Config)
-}
-
-// serverToolsEnabled reports whether the MCP request path runs: with the
-// experimental MCP flag on, or because a Tingly Box Server Tool (Advisor) is on
-// by itself. Server Tools need no MCP connection, so the flag, which governs
-// connected MCP tools, must not gate them.
-func (ph *ProtocolHandler) serverToolsEnabled() bool {
-	return ph.mcpEnabled() || (ph.deps.MCPRuntime != nil && ph.deps.MCPRuntime.HasBuiltinServerTools())
-}
-
-// serverToolsEnabledForFlags extends serverToolsEnabled with the rule's
-// web_tool selection: a rule that selects builtin web tools turns the MCP
-// request path on for its requests even with the MCP flag off
-// (.design/rule-flags.md §4.1); "none" selects nothing. Readiness is enforced
-// later, when the selected tools are actually injected.
-func (ph *ProtocolHandler) serverToolsEnabledForFlags(flags typ.RuleFlags) bool {
-	if ph.serverToolsEnabled() {
-		return true
+// mcpActive reports whether the MCP request path runs for a request. MCP is
+// always on; the path engages when there is something for it to do: a ready
+// Tingly Box Server Tool or the rule's web_tool selection (.design/rule-flags.md).
+// Readiness is enforced later, when the selected tools are actually injected.
+func (ph *ProtocolHandler) mcpActive(flags typ.RuleFlags) bool {
+	rt := ph.deps.MCPRuntime
+	if rt == nil {
+		return false
 	}
-	return ph.deps.MCPRuntime != nil && flags.SelectsAnyWebTool()
+	return rt.HasBuiltinServerTools() || flags.SelectsAnyWebTool()
 }
 
 // mcpStripDisabledToolsEnabled returns whether dangerous disabled MCP strip
@@ -189,16 +177,6 @@ func (ph *ProtocolHandler) mcpStripDisabledToolsEnabled() bool {
 		return false
 	}
 	return cfg.StripDisabledMCPTools
-}
-
-// MCPEnabled centralizes the MCP feature-flag check so gateway handlers do
-// not repeat scenario-flag lookups. Mirrors GuardrailsEnabledForScenario.
-func MCPEnabled(cfg *config.Config) bool {
-	if cfg == nil {
-		return false
-	}
-	return cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) ||
-		cfg.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionMCP)
 }
 
 // applyVisionProxy is the single entry point for the vision proxy plugin,

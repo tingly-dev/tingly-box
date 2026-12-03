@@ -342,7 +342,6 @@ func newMCPDisabledTestServer(t *testing.T) *Server {
 
 	conf, err := serverconfig.NewConfig(serverconfig.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
-	require.NoError(t, conf.SetScenarioFlag(typ.ScenarioGlobal, "mcp", false))
 
 	s := &Server{clientPool: cp, mcpRuntime: rt, config: conf}
 	s.aiHandler = protocolserver.NewHandler(protocolserver.ProtocolHandlerDeps{

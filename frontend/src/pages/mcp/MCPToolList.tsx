@@ -15,7 +15,6 @@ const FILTERABLE = 8;
 export default function MCPToolList({
     tools,
     source,
-    enabled,
     busy,
     onChange,
     onBulk,
@@ -23,7 +22,6 @@ export default function MCPToolList({
 }: {
     tools: MCPCatalogTool[];
     source: MCPSourceConfig;
-    enabled: boolean;
     busy: boolean;
     onChange: (tool: MCPCatalogTool, patch: MCPToolPatch) => void;
     onBulk: (tools: MCPCatalogTool[], enabled: boolean) => void;
@@ -103,7 +101,6 @@ export default function MCPToolList({
                     key={tool.normalized_name}
                     tool={tool}
                     source={source}
-                    enabled={enabled}
                     busy={busy}
                     onChange={(patch) => onChange(tool, patch)}
                     onTest={() => onTest(tool)}

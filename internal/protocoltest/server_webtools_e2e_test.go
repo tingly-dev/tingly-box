@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -102,9 +101,7 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 	if !notSelected {
 		flags.WebTool = tool
 	}
-	// Seed config without enabling MCP: this is the central regression contract.
-	env := NewTestEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
-	require.False(t, env.appConfig.GetGlobalConfig().GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP))
+		env := NewTestEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
 	wire := runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, tool)
 	args := `{"query":"gateway-query","allowed_domains":["example.test"],"blocked_domains":["blocked.test"]}`
 	marker := "fixture-search-snippet"

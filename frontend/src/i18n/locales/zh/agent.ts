@@ -782,8 +782,6 @@ export default {
       "connectTools": "接入工具",
       "retry": "重试连接",
       "statusUnavailable": "连接状态暂时无法刷新，已保存的配置仍可查看和修改。",
-      "enableMCP": "启用 MCP",
-      "executionOff": "MCP 执行尚未开启。配置已保存，启用后即可使用。",
       "stepConnect": "接入工具",
       "stepConnectHint": "使用内置工具，或添加服务地址、本地启动命令。",
       "stepChoose": "选择给谁使用",

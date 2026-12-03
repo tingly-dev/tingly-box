@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -34,13 +33,7 @@ func TestMaterializeCCProfileMCPConfig(t *testing.T) {
 	require.Empty(t, path)
 	requirePathMissing(t, file)
 
-	// A choice does nothing while MCP is off: the endpoint would refuse it.
 	profile.MCPProfile = typ.MCPDefaultProfileID
-	path, err = MaterializeCCProfileMCPConfig(cfg, base, profile)
-	require.NoError(t, err)
-	require.Empty(t, path)
-
-	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP, true))
 	path, err = MaterializeCCProfileMCPConfig(cfg, base, profile)
 	require.NoError(t, err)
 	require.Equal(t, file, path)

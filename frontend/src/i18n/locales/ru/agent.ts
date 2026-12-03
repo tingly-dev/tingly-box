@@ -812,8 +812,6 @@ export default {
       "connectTools": "Подключить инструменты",
       "retry": "Retry connection",
       "statusUnavailable": "Connection status could not be refreshed. Saved settings remain available.",
-      "enableMCP": "Enable MCP",
-      "executionOff": "MCP execution is off. Your configuration is saved; enable execution in the workspace to use it.",
       "stepConnect": "Подключите инструменты",
       "stepConnectHint": "Use built-in tools or add a service URL / local command.",
       "stepChoose": "Выберите пользователей",

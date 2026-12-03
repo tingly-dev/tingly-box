@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -186,9 +185,6 @@ func runWebtoolsExecutionCase(t flagTB, pair ProtocolPair, streaming bool, tool,
 
 	env := newCaseEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
 	var failures []string
-	if env.appConfig.GetGlobalConfig().GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) {
-		failures = append(failures, "MCP feature flag must stay off for the web-tool contract")
-	}
 
 	wire := runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, tool)
 	args := `{"query":"gateway-query","allowed_domains":["example.test"],"blocked_domains":["blocked.test"]}`

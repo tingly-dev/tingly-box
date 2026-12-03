@@ -20,7 +20,6 @@ vi.mock('./useMCPWorkspace', () => ({
         ...mocks,
         config: { sources: mocks.sources },
         routing: { sources: [] },
-        enabled: true,
     }),
 }));
 vi.mock('./MCPSourceDrawer', () => ({ default: () => null }));

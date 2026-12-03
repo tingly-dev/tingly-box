@@ -39,7 +39,6 @@ const props = {
     sources: [source],
     routes: [route],
     loading: false,
-    enabled: true,
     saveSource: mocks.save,
     onConfigureSource: vi.fn(),
 };
