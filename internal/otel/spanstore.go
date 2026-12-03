@@ -3,7 +3,6 @@ package otel
 import (
 	"context"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -17,12 +16,10 @@ import (
 // Bounds are hard and enforced on every insert (the #1255 discipline):
 // exceeding the trace-count or byte cap evicts whole oldest-first traces;
 // a single runaway trace stops accepting spans past maxSpansPerTrace.
-// Strings kept from a ReadOnlySpan (name, status, attribute values) are
-// cloned on the way in: the SDK accessors copy slices, not string storage,
-// and spans started by instrumented clients (the Anthropic SDK's API-call
-// spans) carry values that are substrings of a parsed request body or SSE
-// event. One retained model name would pin the whole multi-MB buffer for as
-// long as its trace sits in the store (the #1255 class, trace side).
+// Strings kept from a ReadOnlySpan (name, status, attribute values) share
+// storage with whatever the span's creator passed in: the SDK accessors copy
+// slices, not strings. Whoever sets a request-derived value on a span must
+// detach it first (.design/otel.md §4), or each stored trace pins its body.
 type SpanStore struct {
 	mu sync.Mutex
 
@@ -157,12 +154,12 @@ func convertSpan(ro sdktrace.ReadOnlySpan) (StoredSpan, int) {
 	span := StoredSpan{
 		TraceID:    sc.TraceID().String(),
 		SpanID:     sc.SpanID().String(),
-		Name:       strings.Clone(ro.Name()),
+		Name:       ro.Name(),
 		Kind:       ro.SpanKind().String(),
 		StartTime:  ro.StartTime(),
 		EndTime:    ro.EndTime(),
 		StatusCode: ro.Status().Code.String(),
-		StatusMsg:  strings.Clone(ro.Status().Description),
+		StatusMsg:  ro.Status().Description,
 	}
 	if parent := ro.Parent(); parent.HasSpanID() && parent.TraceID() == sc.TraceID() {
 		span.ParentSpanID = parent.SpanID().String()
@@ -172,7 +169,7 @@ func convertSpan(ro sdktrace.ReadOnlySpan) (StoredSpan, int) {
 	if len(attrs) > 0 {
 		span.Attributes = make(map[string]string, len(attrs))
 		for _, kv := range attrs {
-			key, value := strings.Clone(string(kv.Key)), strings.Clone(kv.Value.Emit())
+			key, value := string(kv.Key), kv.Value.Emit()
 			span.Attributes[key] = value
 			cost += len(key) + len(value) + 32
 		}

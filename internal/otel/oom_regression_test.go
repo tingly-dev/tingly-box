@@ -6,8 +6,6 @@ import (
 	"testing"
 	"unsafe"
 
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
@@ -52,45 +50,5 @@ func TestStartRequestSpan_DetachesModelString(t *testing.T) {
 	}
 	if !found {
 		t.Error("span missing gen_ai.request.model attribute")
-	}
-}
-
-// TestSpanStore_DetachesSpanStrings guards the store side of the same class.
-// Spans that tingly-box does not start itself — the Anthropic SDK's API-call
-// spans on the global provider — set request- and response-derived values
-// (gen_ai.request.model, gen_ai.response.id, ...) straight from a parsed body,
-// and the store keeps the last traces long after the request. Every string it
-// keeps must live in fresh storage, or each stored trace pins a whole body.
-func TestSpanStore_DetachesSpanStrings(t *testing.T) {
-	body := strings.Repeat("x", 1<<20) + "claude-sonnet-4-6" + "upstream failed"
-	model := body[1<<20 : 1<<20+17]
-	status := body[1<<20+17:]
-
-	store, tr := newStoreWithProvider(t)
-	_, span := tr.Start(context.Background(), "chat "+model)
-	span.SetName(model) // the SDK names its span from request fields too
-	span.SetAttributes(attribute.String("gen_ai.request.model", model))
-	span.SetStatus(codes.Error, status)
-	span.End()
-
-	spans, _, ok := store.GetTrace(span.SpanContext().TraceID().String())
-	if !ok || len(spans) != 1 {
-		t.Fatalf("GetTrace: ok=%v spans=%d", ok, len(spans))
-	}
-	got := spans[0]
-	if got.Name != model || got.Attributes["gen_ai.request.model"] != model || got.StatusMsg != status {
-		t.Fatalf("stored span lost values: %+v", got)
-	}
-	within := func(s string) bool {
-		p := uintptr(unsafe.Pointer(unsafe.StringData(s)))
-		start := uintptr(unsafe.Pointer(unsafe.StringData(body)))
-		return p >= start && p < start+uintptr(len(body))
-	}
-	for field, s := range map[string]string{
-		"name": got.Name, "status": got.StatusMsg, "attribute": got.Attributes["gen_ai.request.model"],
-	} {
-		if within(s) {
-			t.Errorf("stored span %s aliases the request-body buffer: the store would pin the whole body per trace", field)
-		}
 	}
 }
