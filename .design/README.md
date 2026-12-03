@@ -174,7 +174,9 @@
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
 | [ux-principles.md](./ux-principles.md) | UX-First 原则 | 设计说明；局部实施状态见正文 |
-| [mcp-settings-ia.md](./mcp-settings-ia.md) | MCP / Server Tools 设置的信息架构：配置与开关分离（全局为门、MCP Profile 只能收窄）；Web Tool 为 rule > scenario > global 覆盖 | 已实现（PR #2874）；connected-MCP 作用域开关为提案 |
+| [mcp.md](./mcp.md) | **MCP / Server Tool / Web Tool 总览（SSOT）**：来源、MCP profile、Server Tool、Advisor、Web Tool 的关系；各自在哪里启用；网关请求路径与 profile 端点路径；列表/分组 UI；被推翻的决定（历史） | 已实现（#2874 #2885 #2894）；合并了原 mcp-profiles / mcp-settings-ia / mcp-tool-groups |
+| [github-mcp.md](./github-mcp.md) | GitHub MCP 预设：固定工具子集 + 每个 MCP profile 的仓库范围（TEP #2308） | 已实现 |
+| [mcp-paste-import.md](./mcp-paste-import.md) | 连接表单里粘贴命令/配置自动填字段（纯前端） | 已实现 |
 | [webtool.md](./webtool.md) | Web Tool 只在 rule flag 上（TEP #2889，无全局开关）：每个工具一行就地选来源、填 key；key 全局一份、只写，MCP 配置响应脱敏 | 已实现（#2885） |
 | [agent-quickstart.md](./agent-quickstart.md) | Agent 页 Quick Start 与安装入口 | 已实施（TEP-2336） |
 | [onboarding-ux.md](./onboarding-ux.md) | Onboarding UX — guidance for first-time users | 设计说明；局部实施状态见正文 |
