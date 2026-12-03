@@ -2014,6 +2014,39 @@
         }
       }
     },
+    "/api/v1/threads/{id}/commands": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included and prompts stay on the server",
+        "description": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included and prompts stay on the server",
+        "operationId": "apiV1ThreadsIdCommandsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/effort": {
       "put": {
         "tags": [
@@ -3624,6 +3657,21 @@
           "report"
         ]
       },
+      "CommandsResponse": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Field commands",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommandInfo"
+            }
+          }
+        },
+        "required": [
+          "commands"
+        ]
+      },
       "ConnectionDraft": {
         "type": "object",
         "properties": {
@@ -3827,6 +3875,28 @@
         },
         "required": [
           "content"
+        ]
+      },
+      "CustomCommandInfo": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "boolean",
+            "description": "Field arguments"
+          },
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "arguments"
         ]
       },
       "DeleteThreadRequest": {

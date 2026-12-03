@@ -1,8 +1,8 @@
 # Custom composer commands (config-defined `/commands`)
 
-> Status: **proposal / design only** (2026-12-03). No product code; TEP filed for
-> the composer UX. Builds on [slash-commands.md](./slash-commands.md) (`/compact`,
-> `/clear`, `/btw`) and [projects-sessions.md](./projects-sessions.md).
+> Status: **v1 implemented** (2026-12-03) on `tp/design-custom-composer-commands-cd7336`
+> (PR pending; TEP #2907). Builds on [slash-commands.md](./slash-commands.md)
+> (`/compact`, `/clear`, `/btw`) and [projects-sessions.md](./projects-sessions.md).
 > Related: skills (`afk/skill`, `/api/v2/skill-*`, `.claude/commands/*.md`).
 
 ## Problem
@@ -71,18 +71,20 @@ is what the user asked for. A **new top-level key** `custom_commands`:
 | `description` | yes | One line, ≤ 120 chars. Shown in the `/` and `+` menus. User-authored (not translated). |
 | `prompt` | yes | Non-empty, ≤ 50 000 chars. `$ARGUMENTS` is the one placeholder (optional); any other `$word` is literal. |
 
-**Validation** happens when the config loads (`internal/config`), not at request
-time:
+**Validation is split by what each side knows.**
 
-- An entry that fails any rule is **skipped with a `logrus.Warn`** naming the
-  entry and the reason; the rest of the file still loads. One typo must not
-  brick startup, and must never silently change a command's meaning.
-- Duplicate names: first entry wins, later ones warn and are skipped.
-- Reserved-name collision (built-in or `unsupportedCommands`): warn and skip.
-  This keeps resolution unambiguous — a custom name can never shadow
-  `/compact`, and can never turn a Claude Code name we deliberately refuse into
-  a different action.
-- The parsed, validated list is cached on `Config` and returned as a copy.
+- **Structure** (`internal/config`, at load): name shape, duplicates,
+  description/prompt presence and length. An entry that fails is skipped with
+  a `logrus.Warn` naming it and the reason; the file keeps it, so a typo is
+  reported and fixed rather than silently rewritten. One typo must not brick
+  startup.
+- **Reserved names** (`projects/internal/project`, when the host's commands
+  are read at `NewService`): a name that equals a built-in (`compact`, `clear`,
+  `btw`) or a name in `unsupportedCommands` (`model`, `help`, `init`, …) is
+  dropped with a warning. Projects owns both lists, so the knowledge stays in
+  one place. Duplicate names are checked here too, defensively.
+- The commands are read **once per Projects start**; a `config.json` change
+  applies on the next restart. (The host reopens Projects then.)
 
 **Why snake_case** `custom_commands`: matches the surrounding JSON keys
 (`default_max_tokens`, `ui_prefs`, `multi_tenant`).
@@ -128,13 +130,15 @@ It also lets expansion live in one place rather than in the client.
    supplied by the service from the host. Resolution order in `parseCommand`:
 
    ```
-   compact | clear | btw  →  custom registry  →  unsupportedCommands  →  text
+   compact | clear | btw  →  unsupportedCommands  →  custom registry  →  text
    ```
 
-   Since config validation forbids name collisions with the first and third
-   groups, this order is unambiguous. The regex is unchanged (whole message,
-   case-insensitive, optional argument). `personCommand` still refuses a
-   message that carries attachments.
+   Config validation forbids a custom name from colliding with the first or
+   third groups, so the last two never both match; unsupported is checked
+   first anyway, so a stray reserved name can never be run as a custom
+   command. The regex is unchanged (whole message, case-insensitive, optional
+   argument). `personCommand` still refuses a message that carries
+   attachments.
 
 ## Expansion semantics (the core decision)
 
@@ -310,6 +314,46 @@ seam is visible and the config format is not confused with skills.
   slashCommands-off surfaces unchanged, en/zh/ru key parity.
 - Regression: `/btw` and `/compact`/`/clear` unchanged; unknown `/foo` still
   sent as literal text (unless it matches a configured name).
+
+## As built (v1)
+
+- **Config** (`internal/config/custom_commands.go`): `CustomCommand`
+  (`name`, `description`, `prompt`) on `Config.CustomCommands`
+  (`json:"custom_commands,omitempty"`), `ValidateCustomCommands`, and
+  `Config.GetCustomCommands` (validated copy). Structural problems are logged
+  at load; the file is not rewritten.
+- **Projects runtime** (`projects/internal/project/commands.go`): `cmdCustom`,
+  `CustomCommand`/`CommandSource`/`CustomCommandInfo`, `ValidateCustomCommands`
+  (reserved + duplicate filtering), `expandCustomCommand`, and
+  `parseCommandWith`/`personCommandWith`. `Service` reads the host's commands
+  once at `NewService` and exposes `Service.CustomCommands()`.
+  `SendWith` was split so a custom command's expanded text goes through the
+  same `deliver` path as any message (it does not re-enter command parsing, so
+  a prompt that starts with `/` cannot loop).
+- **Host** (`projects/projects.go`, `internal/server/module/projects/host.go`):
+  optional `CommandSource` alias, implemented by Tingly Box's `Host` from
+  `cfg.GetCustomCommands()`. The standalone binary has no source → built-ins
+  only.
+- **API** (`projects/internal/server/module/thread`): `GET
+  /api/v1/threads/:id/commands` → `CommandsResponse{commands:
+  CustomCommandInfo[]}` (custom only, **no prompt**); `projects/openapi.json`
+  and the projects client `schema.d.ts` regenerated. The empty-workspace
+  no-null test covers it.
+- **Composer** (`frontend/packages/projects`): `useCustomCommands(threadId)`
+  reads the list once per page (module cache; a failed read leaves built-ins
+  only). `Composer` merges built-ins then custom (sorted by name), accepts
+  digits in the `/` filter, renders a literal description for custom commands,
+  and adds a `/` button beside `+` that inserts `/` and focuses the box on an
+  empty draft (otherwise it only focuses, since a command must be the whole
+  message). `+` stays attach. i18n `composer.commandsButton` and
+  `composer.commandsArgsHint` in en/zh/ru.
+- **Transcript**: the expanded prompt, as proposed; no badge.
+- **Tests**: config validation; parser recognition; reserved/duplicate drop;
+  `$ARGUMENTS` replace vs append; a service-level send that asserts the agent
+  receives the expanded text; composer menu composition, digit filtering,
+  insert-on-pick and the `/` button; the two existing assertions that counted
+  every `api.GET` in `ModelPicker.test.tsx` now count the model-list calls
+  specifically (the commands read is a second, unrelated GET).
 
 ## Open questions
 

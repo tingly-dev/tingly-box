@@ -274,6 +274,41 @@ describe('Composer slash menu', () => {
         expect(screen.queryByRole('option')).not.toBeInTheDocument();
     });
 
+    describe('custom commands', () => {
+        const custom = [
+            { name: 'review', description: 'Review the working diff', arguments: true },
+            { name: 'a2b', description: 'A name with a digit' },
+        ];
+
+        it('lists config-defined commands after the built-ins and inserts /name', async () => {
+            const { send, input } = setup({ commands: custom });
+            fireEvent.change(input, { target: { value: '/' } });
+            const options = screen.getAllByRole('option');
+            expect(options[0]).toHaveTextContent('/compact');
+            expect(screen.getByRole('option', { name: /review/ })).toHaveTextContent('Review the working diff');
+            expect(screen.getByRole('option', { name: /review/ })).toHaveTextContent('composer.commandsArgsHint');
+
+            fireEvent.change(input, { target: { value: '/rev' } });
+            fireEvent.keyDown(input, { key: 'Tab' });
+            expect(input).toHaveValue('/review ');
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(send).toHaveBeenCalledExactlyOnceWith('/review', []);
+        });
+
+        it('filters names that contain digits', () => {
+            const { input } = setup({ commands: custom });
+            fireEvent.change(input, { target: { value: '/a2' } });
+            expect(screen.getByRole('option', { name: /a2b/ })).toHaveTextContent('A name with a digit');
+        });
+
+        it('opens the menu from the / button on an empty box', () => {
+            const { input } = setup({ commands: custom });
+            fireEvent.click(screen.getByRole('button', { name: 'composer.commandsButton' }));
+            expect(input).toHaveValue('/');
+            expect(screen.getByRole('option', { name: /review/ })).toBeInTheDocument();
+        });
+    });
+
     describe('/btw', () => {
         it('asks beside the conversation, never sends, and shows the answer in a card', async () => {
             const send = vi.fn();

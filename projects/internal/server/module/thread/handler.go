@@ -112,6 +112,13 @@ type BtwResponse struct {
 	Synthetic bool `json:"synthetic,omitempty"`
 }
 
+// CommandsResponse lists the config-defined composer commands a thread's
+// composer offers. Built-ins (/compact, /clear, /btw) are not included; their
+// strings live in the frontend. The prompts stay on the server.
+type CommandsResponse struct {
+	Commands []rt.CustomCommandInfo `json:"commands"`
+}
+
 // StartSuggestionsRequest starts proposed threads; empty indexes start all.
 type StartSuggestionsRequest struct {
 	Indexes []int `json:"indexes,omitempty"`
@@ -266,6 +273,9 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question"),
 		swagger.WithRequestModel(BtwRequest{}),
 		swagger.WithResponseModel(BtwResponse{}))
+	api.GET("/threads/:id/commands", h.commands, tag,
+		swagger.WithDescription("The config-defined composer commands (custom slash commands) for this thread; built-ins are not included and prompts stay on the server"),
+		swagger.WithResponseModel(CommandsResponse{}))
 	api.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
 		swagger.WithDescription("Take back a message held for after the running turn"),
 		swagger.WithResponseModel(db.Thread{}))
@@ -618,6 +628,16 @@ func (h *Handler) btw(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, BtwResponse{Answer: ans.Answer, Synthetic: ans.Synthetic})
+}
+
+// commands lists the config-defined composer commands for the thread's
+// composer. The thread only scopes the call (a future per-project source can
+// filter here); today the commands are global.
+func (h *Handler) commands(c *gin.Context) {
+	if _, ok := h.thread(c); !ok {
+		return
+	}
+	c.JSON(http.StatusOK, CommandsResponse{Commands: h.svc.CustomCommands()})
 }
 
 func (h *Handler) unqueue(c *gin.Context) {

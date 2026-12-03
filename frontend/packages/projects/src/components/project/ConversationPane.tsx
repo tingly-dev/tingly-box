@@ -13,6 +13,7 @@ import { ModelPicker } from '../ModelPicker';
 import { EffortPicker } from '../EffortPicker';
 import { ControlTooltip } from '../ControlTooltip';
 import { useElementWidth } from '../../hooks/useElementWidth';
+import { useCustomCommands } from '../../hooks/useCustomCommands';
 import { MoreControls } from './MoreControls';
 import { CodeBlock, Markdown } from '../Markdown';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
@@ -488,6 +489,7 @@ interface Props {
 
 export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
+    const customCommands = useCustomCommands(threadId);
     const scrollRef = useRef<HTMLDivElement>(null);
     const stick = useRef(true);
     const [awayFromBottom, setAwayFromBottom] = useState(false);
@@ -678,6 +680,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     sendModes
                     insertable={insertable}
                     onBtw={onBtw}
+                    commands={customCommands}
                     onSend={async (text, attachments, mode) => {
                         stick.current = true;
                         return mode ? onSend(text, attachments, mode) : onSend(text, attachments);
