@@ -90,6 +90,12 @@ type Config struct {
 	// config, so clearing the map must serialize as null to stick.
 	UIPrefs map[string]json.RawMessage `json:"ui_prefs"`
 
+	// CustomCommands are user-defined slash commands for the Projects
+	// composer (.design/custom-composer-commands.md): a name, a one-line
+	// description and a prompt. Structural problems are logged at load and
+	// the bad entries are skipped; the file keeps them.
+	CustomCommands []CustomCommand `json:"custom_commands,omitempty" yaml:"custom_commands,omitempty"`
+
 	// Generic tool configs map for all tool types
 	// Key is tool_type (e.g., "tool_interceptor", "code_execution")
 	// Value is the JSON-encoded config for that tool type
@@ -481,6 +487,14 @@ func (c *Config) load() error {
 
 	// Restore the config file path after unmarshaling
 	c.ConfigFile = configFile
+
+	// Report malformed custom composer commands once, at load; the accessor
+	// returns only the valid ones.
+	if _, problems := ValidateCustomCommands(c.CustomCommands); len(problems) > 0 {
+		for _, p := range problems {
+			logrus.Warn("Ignoring custom composer command: " + p)
+		}
+	}
 
 	// After the one-time hydration, the database is authoritative for rules
 	// and Save() writes the file's "rules" key as null. A non-empty array

@@ -13,6 +13,7 @@ import { ModelPicker } from '../ModelPicker';
 import { EffortPicker } from '../EffortPicker';
 import { ControlTooltip } from '../ControlTooltip';
 import { useElementWidth } from '../../hooks/useElementWidth';
+import { useCustomCommands } from '../../hooks/useCustomCommands';
 import { useConversationScroll } from '../../hooks/useConversationScroll';
 import { MoreControls } from './MoreControls';
 import { CodeBlock, Markdown } from '../Markdown';
@@ -489,6 +490,7 @@ interface Props {
 
 export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
+    const customCommands = useCustomCommands(threadId);
     const [seed, setSeed] = useState('');
     const [detail, setDetail] = useMessageDetail('conversation');
     // The conversation's scroll: the latest entry by default, a position the
@@ -668,6 +670,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     sendModes
                     insertable={insertable}
                     onBtw={onBtw}
+                    commands={customCommands}
                     onSend={async (text, attachments, mode) => {
                         // Sending puts the user back at the conversation's end.
                         toLatest();

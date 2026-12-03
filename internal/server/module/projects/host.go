@@ -31,6 +31,7 @@ type Host struct {
 }
 
 var _ projectsapp.Host = (*Host)(nil)
+var _ projectsapp.CommandSource = (*Host)(nil)
 
 func NewHost(cfg *config.Config) *Host {
 	return &Host{cfg: cfg, cc: tbclient.NewTBClient(cfg)}
@@ -88,4 +89,16 @@ func (h *Host) ThreadEnv(ctx context.Context) ([]string, string) {
 		return nil, ""
 	}
 	return resolved.EnvList(), resolved.DefaultModel
+}
+
+// CustomCommands returns the user's config-defined composer commands
+// ("custom_commands" in config.json). Projects validates names against its
+// built-ins and computes whether each takes arguments.
+func (h *Host) CustomCommands(context.Context) ([]projectsapp.CustomCommand, error) {
+	cmds := h.cfg.GetCustomCommands()
+	out := make([]projectsapp.CustomCommand, 0, len(cmds))
+	for _, c := range cmds {
+		out = append(out, projectsapp.CustomCommand{Name: c.Name, Description: c.Description, Prompt: c.Prompt})
+	}
+	return out, nil
 }

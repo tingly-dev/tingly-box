@@ -900,6 +900,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/threads/{id}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview
+         * @description The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview
+         */
+        get: operations["apiV1ThreadsIdCommandsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/threads/{id}/effort": {
         parameters: {
             query?: never;
@@ -1625,6 +1645,10 @@ export interface components {
         CleanupResponse: {
             report: components["schemas"]["CleanupReport"];
         };
+        CommandsResponse: {
+            /** @description Field commands */
+            commands: components["schemas"]["CustomCommandInfo"][];
+        };
         ConnectionDraft: {
             /** @description Field api_key */
             api_key?: string;
@@ -1710,6 +1734,16 @@ export interface components {
             profile?: string;
             /** @description Field title */
             title?: string;
+        };
+        CustomCommandInfo: {
+            /** @description Field arguments */
+            arguments: boolean;
+            /** @description Field description */
+            description: string;
+            /** @description Field name */
+            name: string;
+            /** @description Field prompt */
+            prompt?: string;
         };
         DeleteThreadRequest: {
             /** @description Field confirm_branch */
@@ -4359,6 +4393,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CleanupResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdCommandsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandsResponse"];
                 };
             };
         };

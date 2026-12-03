@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../client';
 import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, type Respond, type TrajectoryAnchor } from '../../transcript';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
+import { useCustomCommands } from '../../hooks/useCustomCommands';
 import { ControlTooltip } from '../ControlTooltip';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages, heldMessages } from './HeldMessages';
@@ -197,6 +198,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const owner = useMemo<AttachOwner>(() => (session ? { threadId } : { projectId }), [session, projectId, threadId]);
     const Attachments = useMemo(() => ({ items, align, captions }: { items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string> }) => <AttachmentChips owner={owner} items={items} align={align} captions={captions} />, [owner]);
     const ops = useMemo(() => threadOps(threadId), [threadId]);
+    const customCommands = useCustomCommands(threadId);
     const composer = useRef<ThreadComposerHandle>(null);
     // The composer's usable width decides which controls stay inline. 0 means
     // "no layout yet" (or jsdom): keep them all, then measure before paint.
@@ -769,6 +771,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
                         return { answer: r.answer, synthetic: r.synthetic };
                     }}
+                    commands={customCommands}
                     onSend={async (text, attachments, mode) => {
                         if (settingsSaving || (canSend && !canSend())) return false;
                         try {

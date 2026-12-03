@@ -241,7 +241,7 @@ Tests with a fake `sessionControl`: parser table (every example above, leading s
 - Compaction tokens count toward the thread's usage if the backend reports them; the Claude backend does not today, which is documented above.
 - No real-model capture now. Unverified until then: what `post_tokens` counts, the auto-compaction success events.
 
-Not covered: skills and custom commands, `/rewind`, PreCompact/PostCompact hooks, a user-facing auto-compact setting, any second backend. (`/btw` was listed here; it is built below, 2026-11-30.)
+Not covered: skills and custom commands, `/rewind`, PreCompact/PostCompact hooks, a user-facing auto-compact setting, any second backend. (`/btw` was listed here; it is built below, 2026-11-30. Custom commands now have a proposal: [custom-composer-commands.md](./custom-composer-commands.md).)
 
 ## Workspace `/clear` (2026-11-12)
 

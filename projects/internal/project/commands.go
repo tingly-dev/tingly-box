@@ -1,12 +1,14 @@
 package project
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -36,6 +38,10 @@ const (
 	// cmdBtw is /btw: a side question answered beside the conversation,
 	// never sent on as a message.
 	cmdBtw
+	// cmdCustom is a config-defined composer command
+	// (.design/custom-composer-commands.md): its prompt is sent as the
+	// message, with the typed arguments folded in.
+	cmdCustom
 	// cmdUnsupported is the name of a command people know from Claude Code
 	// that Projects does not run: it is refused, not sent on as text.
 	cmdUnsupported
@@ -65,23 +71,149 @@ var unsupportedCommands = map[string]bool{
 	"status": true, "recap": true, "insights": true, "security-review": true,
 }
 
-// parseCommand reads text as a slash command. Only the whole message counts:
+// Custom composer commands (.design/custom-composer-commands.md): a
+// config-defined name + description + prompt, typed as /name in the composer.
+// The prompt is sent as the message; it never goes to the browser.
+
+// CustomCommandArgumentsToken is the one placeholder a prompt may use for the
+// text typed after the command.
+const CustomCommandArgumentsToken = "$ARGUMENTS"
+
+const (
+	maxCustomCommandDescription = 120
+	maxCustomCommandPrompt      = 50000
+)
+
+var customCommandNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// CustomCommand is a config-defined composer command. Prompt stays on the
+// server; the composer only needs the name, the description and whether the
+// prompt takes arguments.
+type CustomCommand struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Prompt      string `json:"-"`
+	Arguments   bool   `json:"arguments"`
+}
+
+// CommandSource lets an embedding host supply config-defined commands.
+type CommandSource interface {
+	CustomCommands(ctx context.Context) ([]CustomCommand, error)
+}
+
+// CustomCommandInfo is a custom command as the composer sees it. The prompt is
+// included so the picker can show what a command will send on hover; the
+// server still does the expansion.
+type CustomCommandInfo struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Arguments   bool   `json:"arguments"`
+	Prompt      string `json:"prompt,omitempty"`
+}
+
+// builtInCommandNames are the commands Projects runs itself; a custom command
+// may not take one of their names.
+var builtInCommandNames = map[string]bool{"compact": true, "clear": true, "btw": true}
+
+// ValidateCustomCommands drops entries a custom command may not use: a
+// malformed or duplicate name, an empty prompt or description, or a name that
+// shadows a built-in or a Claude Code command Projects refuses. It recomputes
+// Arguments from the prompt.
+func ValidateCustomCommands(cmds []CustomCommand) []CustomCommand {
+	valid := make([]CustomCommand, 0, len(cmds))
+	seen := make(map[string]bool, len(cmds))
+	for _, c := range cmds {
+		name := strings.ToLower(strings.TrimSpace(c.Name))
+		description := strings.TrimSpace(c.Description)
+		where := fmt.Sprintf("custom command %q", c.Name)
+		switch {
+		case !customCommandNameRe.MatchString(name):
+			logrus.Warnf("Ignoring %s: name must match %s", where, customCommandNameRe)
+			continue
+		case builtInCommandNames[name] || unsupportedCommands[name]:
+			logrus.Warnf("Ignoring %s: the name is reserved by Projects or Claude Code", where)
+			continue
+		case seen[name]:
+			logrus.Warnf("Ignoring %s: duplicate name", where)
+			continue
+		case description == "" || utf8.RuneCountInString(description) > maxCustomCommandDescription:
+			logrus.Warnf("Ignoring %s: description is required and at most %d characters", where, maxCustomCommandDescription)
+			continue
+		case strings.TrimSpace(c.Prompt) == "" || utf8.RuneCountInString(c.Prompt) > maxCustomCommandPrompt:
+			logrus.Warnf("Ignoring %s: prompt is required and at most %d characters", where, maxCustomCommandPrompt)
+			continue
+		}
+		seen[name] = true
+		valid = append(valid, CustomCommand{
+			Name: name, Description: description, Prompt: c.Prompt,
+			Arguments: strings.Contains(c.Prompt, CustomCommandArgumentsToken),
+		})
+	}
+	return valid
+}
+
+// expandCustomCommand builds the message a custom command sends: the prompt
+// with every $ARGUMENTS replaced by args, or (no placeholder) the prompt with
+// args appended after a blank line.
+func expandCustomCommand(c CustomCommand, args string) string {
+	args = strings.TrimSpace(args)
+	if strings.Contains(c.Prompt, CustomCommandArgumentsToken) {
+		return strings.TrimRight(strings.ReplaceAll(c.Prompt, CustomCommandArgumentsToken, args), " \t\n")
+	}
+	prompt := strings.TrimRight(c.Prompt, " \t\n")
+	if args == "" {
+		return prompt
+	}
+	return prompt + "\n\n" + args
+}
+
+// CustomCommands returns the config-defined composer commands as the composer
+// sees them: names, descriptions, whether each takes arguments, and the prompt
+// (for the picker's hover preview). The prompt still expands on the server.
+func (s *Service) CustomCommands() []CustomCommandInfo {
+	out := make([]CustomCommandInfo, 0, len(s.customCommands))
+	for _, c := range s.customCommands {
+		out = append(out, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt})
+	}
+	return out
+}
+
+// customCommand finds a validated config-defined command by name.
+func (s *Service) customCommand(name string) (CustomCommand, bool) {
+	for _, c := range s.customCommands {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	return CustomCommand{}, false
+}
+
+// parseCommand reads text as a slash command the built-in set knows.
+func parseCommand(text string) command { return parseCommandWith(text, nil) }
+
+// parseCommandWith reads text as a slash command, also recognising the
+// names in customs. Only the whole message counts:
 // "/compact keep the API notes" is one, "please /compact" is not. The name is
 // lower-cased, so /BTW, /Btw and /btw are the same command.
-func parseCommand(text string) command {
+func parseCommandWith(text string, customs map[string]bool) command {
 	m := commandRe.FindStringSubmatch(strings.TrimSpace(text))
 	if m == nil {
 		return command{}
 	}
-	switch name := strings.ToLower(m[1]); {
+	name, args := strings.ToLower(m[1]), strings.TrimSpace(m[2])
+	switch {
 	case name == "compact":
-		return command{kind: cmdCompact, name: name, args: strings.TrimSpace(m[2])}
+		return command{kind: cmdCompact, name: name, args: args}
 	case name == "clear":
-		return command{kind: cmdClear, name: name, args: strings.TrimSpace(m[2])}
+		return command{kind: cmdClear, name: name, args: args}
 	case name == "btw":
-		return command{kind: cmdBtw, name: name, args: strings.TrimSpace(m[2])}
+		return command{kind: cmdBtw, name: name, args: args}
+	// A Claude Code name Projects refuses stays refused even if config
+	// somehow holds it; ValidateCustomCommands should have dropped it.
 	case unsupportedCommands[name]:
 		return command{kind: cmdUnsupported, name: name}
+	case customs[name]:
+		return command{kind: cmdCustom, name: name, args: args}
 	}
 	return command{}
 }
@@ -89,10 +221,15 @@ func parseCommand(text string) command {
 // personCommand reads a message as a slash command. Only a person's text
 // counts (see byPerson), and a message with files is never one.
 func personCommand(text string, src Source, attachments int) (command, bool) {
+	return personCommandWith(text, src, attachments, nil)
+}
+
+// personCommandWith is personCommand, also recognising custom command names.
+func personCommandWith(text string, src Source, attachments int, customs map[string]bool) (command, bool) {
 	if !byPerson(src) || attachments > 0 {
 		return command{}, false
 	}
-	cmd := parseCommand(text)
+	cmd := parseCommandWith(text, customs)
 	return cmd, cmd.kind != notCommand
 }
 

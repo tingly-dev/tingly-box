@@ -31,7 +31,8 @@ it('uses the host model list in project composers and worker pickers', async () 
     const choose = vi.fn();
     const view = render(<ConversationPane projectId="p1" threadId="main" messages={[]} threads={new Map()} busy={false}
         disabled={false} model="" onModelChange={choose} effort="" onEffortChange={choose} onSend={vi.fn()} onOpenThread={vi.fn()} onCardAction={vi.fn()} onChooseDecision={vi.fn()} />);
-    await waitFor(() => expect(fetchModels).toHaveBeenCalledOnce());
+    const modelCalls = () => fetchModels.mock.calls.filter(([p]) => p === '/api/v1/projects/models').length;
+    await waitFor(() => expect(modelCalls()).toBe(1));
     fireEvent.click(screen.getByRole('button', { name: /model\.auto/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'host-model' }));
     expect(choose).toHaveBeenCalledWith('host-model');
@@ -44,7 +45,7 @@ it('uses the host model list in project composers and worker pickers', async () 
     fireEvent.click(screen.getByRole('button', { name: 'Project default · host-model' }));
     expect(await screen.findByRole('menuitem', { name: 'Project default · host-model' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'host-model' })).toBeInTheDocument();
-    expect(fetchModels).toHaveBeenCalledOnce();
+    expect(modelCalls()).toBe(1);
 });
 
 it('can restore the inherited model without confusing an explicit matching model', async () => {

@@ -76,6 +76,7 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 		"/threads/permission-modes", "/conversations", "/settings",
 		"/threads/" + th.ID, "/threads/" + fth.ID, "/threads/" + p.MainThreadID,
 		"/threads/" + th.ID + "/events", "/threads/" + th.ID + "/requests", "/threads/" + th.ID + "/subagents", "/threads/" + th.ID + "/cleanup",
+		"/threads/" + th.ID + "/commands",
 	} {
 		read("GET", path)
 	}
