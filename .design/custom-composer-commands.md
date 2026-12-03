@@ -105,11 +105,13 @@ It also lets expansion live in one place rather than in the client.
    }
 
    // CustomCommand is one config-defined command as the composer sees it.
-   // The prompt stays on the server; see expansion.
+   // The prompt is included for the picker's hover preview; the server still
+   // expands it on send.
    type CustomCommand struct {
        Name        string `json:"name"`
        Description string `json:"description"`
        Arguments   bool   `json:"arguments"` // prompt has $ARGUMENTS
+       Prompt      string `json:"prompt,omitempty"`
    }
    ```
 
@@ -196,62 +198,60 @@ load, so it can never bypass `/clear`/`/compact` handling.
 
 ## Composer UX
 
-Three entry points, one list:
+Two entry points, one list:
 
-1. **Typing `/`** at the start of the message opens the menu (today's
+1. **Typing `/`** at the start of the message opens the floating menu (today's
    behaviour); custom commands join it, sorted by name after the built-ins.
-2. **A `/` button** in the composer's left cluster, next to `+`, inserts `/`
-   and focuses the input, so the same menu opens. It is the discoverable
-   affordance for "there is more than typing"; it does not build a second menu.
-   **`+` stays "attach files"** (one click preserved). The `+`-menu variant is
-   listed as an alternative below.
-3. **Arrow keys / Enter / Escape** work as today; the filter is the text after
-   `/` (widen the existing regex from `^/[a-z-]*$` to `^/[a-z0-9-]*$` so names
-   with digits filter too). If nothing matches, the menu simply closes (no
-   extra "no results" noise for a 1–10 item list).
+   The filter is the text after `/` (widened from `^/[a-z-]*$` to
+   `^/[a-z0-9-]*$` so digits filter too). If nothing matches, the menu closes
+   (no "no results" noise for a 1–10 item list).
+2. **A command button** in the composer's left cluster, beside `+`: a small
+   **Terminal icon** (not a text `/`). Clicking it opens a proper dropdown menu
+   of the same list. Clicking a command in the menu inserts `/name ` into the
+   box (so arguments can be added) and closes the menu; the user sends as
+   usual. Hovering a custom command shows its full prompt in a tooltip.
+   **`+` stays "attach files"** (one click preserved).
 
-Wireframe — the `/` menu with custom commands (built-ins pinned, custom below):
-
-```
-┌──────────────────────────────────────────────────────────────┐
-│ /comp  optional instructions        Summarise the conversation│
-│ /btw                                Ask a question beside …   │
-│ /clear                              Start a new session …     │
-│ ──────────────────────────────────────────────────────────── │
-│ /review                             Review the working diff … │
-│ /explain                            Explain a file or symbol  │
-└──────────────────────────────────────────────────────────────┘
-  ┌───────────────────────────────────────────────────────────┐
-  │  +   /   Write a message…                            ⬆     │
-  └───────────────────────────────────────────────────────────┘
-```
-
-Wireframe — after picking `/review`:
+Both buttons are `IconButton size="small"` in the same cluster, so they align.
+The command button shows in every `ThreadComposer` (project conversation,
+threads, folder sessions) — the same surfaces where typing `/` works today;
+standalone Chats / new-session composers do not pass `slashCommands` and keep
+no command button.
 
 ```
-  ┌───────────────────────────────────────────────────────────┐
-  │  +   /   /review fix the flaky test                   ⬆    │
-  └───────────────────────────────────────────────────────────┘
+       ┌───────────────────────────────────────────────────────┐
+menu → │ /compact  optional instructions   Summarise …         │
+from   │ /btw                              Ask beside …         │
+⌘      │ /review  optional arguments       Review the diff …   │
+       └───────────────────────────────────────────────────────┘
+         ┌───────────────────────────────────────────────────┐
+         │  +   ⌘   Write a message…                     ⬆   │
+         └───────────────────────────────────────────────────┘
 ```
 
-- **`/` button only when the feature applies.** It shows in every
-  `ThreadComposer` (project conversation, threads, folder sessions) — the same
-  surfaces where typing `/` works today. Standalone Chats / new-session
-  composers do not pass `slashCommands` and keep no `/` button.
-- Mobile: the `/` button stays in the inline row (it is a 24 px icon next to
-  `+`); the menu is the same floating list as today.
-- Accessibility: the button is an `IconButton` with `aria-label`; the menu is
-  the existing `role="listbox"`/`role="option"` list.
-- i18n: new keys in `en|zh|ru/session.ts` under `composer` —
-  `commandsButton` ("Commands"), `commandsMenuLabel` ("Commands") and a
-  `customCommandsHint` if a divider caption is wanted. Built-in descriptions
-  already exist (`compactDescription`, `btwDescription`, `clearDescription`);
-  custom descriptions are shown verbatim (user language).
+- **Picking a command** inserts `/name ` in the box; the user adds arguments
+  and sends. The transcript shows the expanded prompt the model received.
+- **Hover** on a custom command row shows its configured prompt (the exact
+  template that will be sent), so the user knows what the command does before
+  picking it. The endpoint therefore returns the prompt; expansion still
+  happens on the server.
+- **Accessibility**: both buttons are `IconButton`s with `aria-label`s; the
+  command menu is a standard `role="menu"` / `MenuItem` list; the typing menu
+  is the existing `role="listbox"`/`role="option"` list.
+- **i18n**: `composer.commands` (the button's label and the menu title),
+  `composer.commandsArgsHint` ("optional arguments"). Built-in descriptions
+  already exist; custom descriptions and prompts are user text (not
+  translated).
 
-**Alternative considered:** turn `+` into a menu ("Attach files" / "Commands").
-It is the familiar chat-app pattern and works on phones, but it taxes the most
-frequent action (attaching) to advertise a less frequent one. Recommendation:
-ship the `/` button; revisit `+` if discoverability in testing is poor.
+**Alternative considered and rejected by the design owner:** turn `+` into a
+menu with "Attach files" / "Commands" entries (one button, two-step). It is a
+familiar chat-app pattern but taxes the most frequent action (attaching) and
+the owner found one extra button in the header acceptable. Two aligned icon
+buttons were chosen.
+
+> Earlier iteration used a text `/` glyph as the second button; it looked
+> misaligned beside the `+` icon and inserted a literal `/` before the user
+> picked anything. Replaced by the Terminal icon + dropdown menu.
 
 ## Transcript
 
@@ -295,10 +295,11 @@ seam is visible and the config format is not confused with skills.
    names never reach the custom branch, attachments gate.
 4. **Composer** (`frontend/packages/projects`): fetch the list once per page
    (`GET /threads/:id/commands`; a small `useCustomCommands(threadId)` hook,
-   cached), merge into the menu, widen the filter regex, `/` button, i18n
-   en/zh/ru. Component tests: built-ins + custom listed; digits filter; picking
-   inserts `/name `; `/` button inserts `/` and opens; send still hits the
-   normal endpoint; no `/` button when `slashCommands` is off.
+   cached), merge into the menu, widen the filter regex, add the command icon
+   button + dropdown, i18n en/zh/ru. Component tests: built-ins + custom
+   listed; digits filter; picking inserts `/name `; the command button opens
+   the menu; send still hits the normal endpoint; no command button when
+   `slashCommands` is off.
 5. **Docs/rollout**: this doc stays the contract; `slash-commands.md`'s "Not
    built" list points here. No feature flag: commands appear only if the user
    adds them to config, so an empty config is a no-op.
@@ -307,11 +308,11 @@ seam is visible and the config format is not confused with skills.
 
 - Config: every validation rule, one bad entry among good ones, round-trip
   through `Save()`.
-- API: custom-only payload, no prompt, `arguments` flag derived from
-  `$ARGUMENTS`, thread not found.
+- API: custom-only payload with the prompt for the hover preview, `arguments`
+  flag derived from `$ARGUMENTS`, thread not found.
 - Parser/expansion: the table above plus argument substitution.
-- UI: menu composition, filtering with digits, insert-on-pick, `/` button,
-  slashCommands-off surfaces unchanged, en/zh/ru key parity.
+- UI: menu composition, filtering with digits, insert-on-pick, the command
+  button menu, slashCommands-off surfaces unchanged, en/zh/ru key parity.
 - Regression: `/btw` and `/compact`/`/clear` unchanged; unknown `/foo` still
   sent as literal text (unless it matches a configured name).
 
@@ -336,24 +337,25 @@ seam is visible and the config format is not confused with skills.
   only.
 - **API** (`projects/internal/server/module/thread`): `GET
   /api/v1/threads/:id/commands` → `CommandsResponse{commands:
-  CustomCommandInfo[]}` (custom only, **no prompt**); `projects/openapi.json`
-  and the projects client `schema.d.ts` regenerated. The empty-workspace
-  no-null test covers it.
+  CustomCommandInfo[]}` (custom only; includes the prompt for the hover
+  preview); `projects/openapi.json` and the projects client `schema.d.ts`
+  regenerated. The empty-workspace no-null test covers it.
 - **Composer** (`frontend/packages/projects`): `useCustomCommands(threadId)`
   reads the list once per page (module cache; a failed read leaves built-ins
   only). `Composer` merges built-ins then custom (sorted by name), accepts
   digits in the `/` filter, renders a literal description for custom commands,
-  and adds a `/` button beside `+` that inserts `/` and focuses the box on an
-  empty draft (otherwise it only focuses, since a command must be the whole
-  message). `+` stays attach. i18n `composer.commandsButton` and
-  `composer.commandsArgsHint` in en/zh/ru.
+  and adds a **Terminal icon button** beside `+`. It opens a dropdown menu of
+  commands; picking one inserts `/name `, and hovering a custom command shows
+  its prompt. Typing `/` still opens the floating list. `+` stays attach.
+  i18n `composer.commands` (button/menu label) and `composer.commandsArgsHint`
+  in en/zh/ru.
 - **Transcript**: the expanded prompt, as proposed; no badge.
 - **Tests**: config validation; parser recognition; reserved/duplicate drop;
   `$ARGUMENTS` replace vs append; a service-level send that asserts the agent
   receives the expanded text; composer menu composition, digit filtering,
-  insert-on-pick and the `/` button; the two existing assertions that counted
-  every `api.GET` in `ModelPicker.test.tsx` now count the model-list calls
-  specifically (the commands read is a second, unrelated GET).
+  insert-on-pick and the command button menu; the two existing assertions that
+  counted every `api.GET` in `ModelPicker.test.tsx` now count the model-list
+  calls specifically (the commands read is a second, unrelated GET).
 
 ## Open questions
 

@@ -2019,8 +2019,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included and prompts stay on the server",
-        "description": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included and prompts stay on the server",
+        "summary": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview",
+        "description": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview",
         "operationId": "apiV1ThreadsIdCommandsGet",
         "parameters": [
           {
@@ -3891,6 +3891,10 @@
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
           }
         },
         "required": [

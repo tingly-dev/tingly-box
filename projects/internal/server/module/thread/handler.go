@@ -114,7 +114,8 @@ type BtwResponse struct {
 
 // CommandsResponse lists the config-defined composer commands a thread's
 // composer offers. Built-ins (/compact, /clear, /btw) are not included; their
-// strings live in the frontend. The prompts stay on the server.
+// strings live in the frontend. A custom command's prompt is included for the
+// picker's hover preview; the server expands it on send.
 type CommandsResponse struct {
 	Commands []rt.CustomCommandInfo `json:"commands"`
 }
@@ -274,7 +275,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(BtwRequest{}),
 		swagger.WithResponseModel(BtwResponse{}))
 	api.GET("/threads/:id/commands", h.commands, tag,
-		swagger.WithDescription("The config-defined composer commands (custom slash commands) for this thread; built-ins are not included and prompts stay on the server"),
+		swagger.WithDescription("The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview"),
 		swagger.WithResponseModel(CommandsResponse{}))
 	api.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
 		swagger.WithDescription("Take back a message held for after the running turn"),

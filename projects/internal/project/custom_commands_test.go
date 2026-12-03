@@ -76,8 +76,8 @@ func TestServiceSendsExpandedCustomCommandAndListsIt(t *testing.T) {
 
 	info := svc.CustomCommands()
 	require.Len(t, info, 2)
-	assert.Equal(t, CustomCommandInfo{Name: "review", Description: "Review the diff", Arguments: true}, info[0])
-	assert.Equal(t, CustomCommandInfo{Name: "plain", Description: "Small talk"}, info[1])
+	assert.Equal(t, CustomCommandInfo{Name: "review", Description: "Review the diff", Arguments: true, Prompt: "Review this: $ARGUMENTS"}, info[0])
+	assert.Equal(t, CustomCommandInfo{Name: "plain", Description: "Small talk", Prompt: "Say hello."}, info[1])
 
 	_, err := svc.Send(context.Background(), th.ID, "/review the diff", nil, Source{})
 	require.NoError(t, err)

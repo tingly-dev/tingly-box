@@ -908,8 +908,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The config-defined composer commands (custom slash commands) for this thread; built-ins are not included and prompts stay on the server
-         * @description The config-defined composer commands (custom slash commands) for this thread; built-ins are not included and prompts stay on the server
+         * The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview
+         * @description The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview
          */
         get: operations["apiV1ThreadsIdCommandsGet"];
         put?: never;
@@ -1742,6 +1742,8 @@ export interface components {
             description: string;
             /** @description Field name */
             name: string;
+            /** @description Field prompt */
+            prompt?: string;
         };
         DeleteThreadRequest: {
             /** @description Field confirm_branch */

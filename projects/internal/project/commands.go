@@ -101,11 +101,14 @@ type CommandSource interface {
 	CustomCommands(ctx context.Context) ([]CustomCommand, error)
 }
 
-// CustomCommandInfo is a custom command as the composer sees it: no prompt.
+// CustomCommandInfo is a custom command as the composer sees it. The prompt is
+// included so the picker can show what a command will send on hover; the
+// server still does the expansion.
 type CustomCommandInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Arguments   bool   `json:"arguments"`
+	Prompt      string `json:"prompt,omitempty"`
 }
 
 // builtInCommandNames are the commands Projects runs itself; a custom command
@@ -165,12 +168,12 @@ func expandCustomCommand(c CustomCommand, args string) string {
 }
 
 // CustomCommands returns the config-defined composer commands as the composer
-// sees them: names, descriptions and whether each takes arguments. The
-// prompts stay on the server.
+// sees them: names, descriptions, whether each takes arguments, and the prompt
+// (for the picker's hover preview). The prompt still expands on the server.
 func (s *Service) CustomCommands() []CustomCommandInfo {
 	out := make([]CustomCommandInfo, 0, len(s.customCommands))
 	for _, c := range s.customCommands {
-		out = append(out, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments})
+		out = append(out, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt})
 	}
 	return out
 }

@@ -321,11 +321,13 @@ describe('Composer slash menu', () => {
             expect(screen.getByRole('option', { name: /a2b/ })).toHaveTextContent('A name with a digit');
         });
 
-        it('opens the menu from the / button on an empty box', () => {
+        it('opens the command list from the command button and inserts /name', () => {
             const { input } = setup({ commands: custom });
-            fireEvent.click(screen.getByRole('button', { name: 'composer.commandsButton' }));
-            expect(input).toHaveValue('/');
-            expect(screen.getByRole('option', { name: /review/ })).toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'composer.commands' }));
+            const row = screen.getByRole('menuitem', { name: /review/ });
+            expect(row).toHaveTextContent('Review the working diff');
+            fireEvent.click(row);
+            expect(input).toHaveValue('/review ');
         });
     });
 

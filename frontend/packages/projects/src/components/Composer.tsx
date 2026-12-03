@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
 import { isLongText, lineCount, pastedTextFile } from './attachments';
 import { DisclosureChevron } from './common/Disclosure';
-import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Stop } from './icons';
+import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Stop, Terminal } from './icons';
 import { ControlTooltip } from './ControlTooltip';
 import { ModelPicker } from './ModelPicker';
 import { EffortPicker } from './EffortPicker';
@@ -24,6 +24,8 @@ interface SlashCommand {
     /** i18n key, or the user's description when literal */
     description: string;
     literal?: boolean;
+    /** The prompt a custom command expands to, shown on hover. */
+    prompt?: string;
 }
 
 /** The commands the slash menu offers; the host runs them (Projects intercepts the text). */
@@ -150,7 +152,7 @@ export interface ComposerProps {
      * GET /threads/{id}/commands. Selecting one inserts "/name "; the host
      * expands it to its prompt.
      */
-    commands?: Array<{ name: string; description: string; arguments?: boolean }>;
+    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string }>;
     /**
      * Answers a "/btw question" beside the conversation. The answer shows in
      * a dismissible card above the box and is never sent as a message; the
@@ -415,7 +417,7 @@ export function Composer({
         ...(commands ?? [])
             .slice()
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((c) => ({ name: c.name, hint: c.arguments ? 'composer.commandsArgsHint' : '', description: c.description, literal: true })),
+            .map((c) => ({ name: c.name, hint: c.arguments ? 'composer.commandsArgsHint' : '', description: c.description, literal: true, prompt: c.prompt })),
     ];
     const slash = slashCommands ? allCommands.filter((c) => /^\/[a-z0-9-]*$/.test(text) && c.name.startsWith(text.slice(1)) && c.name !== text.slice(1)) : [];
     const [slashPick, setSlashPick] = useState(0);
@@ -548,29 +550,54 @@ export function Composer({
             fileInput={fileInput}
         />
     );
-    // A command only counts as the whole message, so the button opens the
-    // menu on an empty box; with text already there it just focuses the input.
+    // A command icon beside +: opens a menu of commands; picking one inserts
+    // "/name " into the box, so arguments can be added before sending. Hover
+    // shows a custom command's full prompt.
+    const [commandsMenu, setCommandsMenu] = useState<HTMLElement | null>(null);
     const slashButton = slashCommands && (
-        <ControlTooltip title={t('composer.commandsButton')}>
+        <ControlTooltip title={t('composer.commands')}>
             <span>
                 <IconButton
                     size="small"
                     disabled={disabled}
-                    onClick={() => {
-                        if (text.trim() === '') {
-                            setText('/');
-                            setSlashClosed('');
-                        }
-                        inputRef.current?.focus();
-                    }}
-                    aria-label={t('composer.commandsButton')}
-                    aria-haspopup="listbox"
+                    onClick={(e) => setCommandsMenu(e.currentTarget)}
+                    aria-label={t('composer.commands')}
+                    aria-haspopup="menu"
                     sx={{ color: 'text.secondary' }}
                 >
-                    <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base, lineHeight: 1 }}>/</Box>
+                    <Terminal fontSize="small" />
                 </IconButton>
             </span>
         </ControlTooltip>
+    );
+    const commandsMenuNode = slashCommands && (
+        <Menu
+            anchorEl={commandsMenu}
+            open={!!commandsMenu}
+            onClose={() => setCommandsMenu(null)}
+            anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+            transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            slotProps={{ paper: { sx: { minWidth: 320, maxWidth: 460, maxHeight: '60vh' } } }}
+        >
+            {allCommands.map((c) => (
+                <Tooltip
+                    key={c.name}
+                    placement="right"
+                    enterDelay={400}
+                    title={(
+                        <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontFamily: c.prompt ? fontMono : undefined, fontSize: fontSizes.sm }}>
+                            {c.prompt ?? (c.literal ? c.description : t(c.description))}
+                        </Box>
+                    )}
+                >
+                    <MenuItem onClick={() => { setCommandsMenu(null); pickSlash(c.name); }} sx={{ gap: 1 }}>
+                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base }}>/{c.name}</Box>
+                        {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
+                        <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220 }}>{c.literal ? c.description : t(c.description)}</Typography>
+                    </MenuItem>
+                </Tooltip>
+            ))}
+        </Menu>
     );
     const chips = (files.length > 0 || attachError !== '') && (
         <Box sx={{ mb: 1 }}>
@@ -667,6 +694,7 @@ export function Composer({
                     key={c.name}
                     role="option"
                     aria-selected={i === slashActive}
+                    title={c.prompt}
                     onMouseDown={(e) => { e.preventDefault(); pickSlash(c.name); }}
                     onMouseEnter={() => setSlashPick(i)}
                     sx={{ display: 'flex', alignItems: 'baseline', gap: 1, px: 1.5, py: 0.75, cursor: 'pointer', bgcolor: i === slashActive ? 'action.selected' : 'transparent' }}
@@ -724,6 +752,7 @@ export function Composer({
     return (
         <Box sx={{ position: 'relative' }}>
         {slashMenu}
+        {commandsMenuNode}
         {btwCard}
         <Paper
             variant="outlined"
