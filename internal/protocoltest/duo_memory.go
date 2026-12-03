@@ -10,8 +10,14 @@ package protocoltest
 import (
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	debugmodule "github.com/tingly-dev/tingly-box/internal/server/module/debug"
 )
 
 // DuoDefaultMaxSlopeKB is the default per-instance retention-slope failure
@@ -35,7 +41,10 @@ type DuoMemoryConfig struct {
 	// building real TCP backpressure against tb2. 0 = read at full speed.
 	ReadDelay  time.Duration
 	ProfileDir string // write pprof heap profiles here ("" = skip)
-	Progress   func(format string, args ...any)
+	// SampleInterval is the timeline sampling period (default 250ms): live
+	// heap and RSS of both instances, recorded for the whole phase.
+	SampleInterval time.Duration
+	Progress       func(format string, args ...any)
 }
 
 func (c *DuoMemoryConfig) withDefaults() {
@@ -58,6 +67,9 @@ func (c *DuoMemoryConfig) withDefaults() {
 	if c.PerWorker <= 0 {
 		c.PerWorker = 5
 	}
+	if c.SampleInterval <= 0 {
+		c.SampleInterval = 250 * time.Millisecond
+	}
 	if c.Progress == nil {
 		c.Progress = func(string, ...any) {}
 	}
@@ -73,6 +85,9 @@ type DuoInstanceMemory struct {
 	ChurnMBPerRequest  float64 `json:"alloc_churn_mb_per_request"`
 	PeakHeapMB         float64 `json:"concurrent_peak_heap_mb"`
 	PostBurstDeltaMB   float64 `json:"post_burst_delta_mb"`
+	BaselineRSSMB      float64 `json:"baseline_rss_mb"`
+	PeakRSSMB          float64 `json:"peak_rss_mb"`
+	FinalRSSMB         float64 `json:"final_rss_mb"`
 	BaselineGoroutines int     `json:"baseline_goroutines"`
 	FinalGoroutines    int     `json:"final_goroutines"`
 	BaselineProfile    string  `json:"baseline_profile,omitempty"`
@@ -89,6 +104,36 @@ type DuoMemoryReport struct {
 	ConcurrentTotal   int               `json:"concurrent_requests"`
 	TB1               DuoInstanceMemory `json:"tb1"`
 	TB2               DuoInstanceMemory `json:"tb2"`
+	// Timeline is heap and RSS over the whole phase, both instances.
+	Timeline []DuoMemSample `json:"timeline,omitempty"`
+}
+
+// DuoMemSample is one timeline point. Periodic samples read the live heap
+// (in-flight requests included); checkpoint samples (PostGC) read the
+// post-GC retained set — the retention signal. RSS is read from /proc by the
+// parent (0 where /proc is unavailable); TB2ChildRSSMB sums tb2's child
+// processes, e.g. the mcp-builtin subprocess of the Web Tool routes.
+type DuoMemSample struct {
+	ElapsedMS     int64   `json:"elapsed_ms"`
+	Phase         string  `json:"phase"`
+	Requests      int64   `json:"requests"`
+	PostGC        bool    `json:"post_gc"`
+	TB1HeapMB     float64 `json:"tb1_heap_mb"`
+	TB2HeapMB     float64 `json:"tb2_heap_mb"`
+	TB1RSSMB      float64 `json:"tb1_rss_mb"`
+	TB2RSSMB      float64 `json:"tb2_rss_mb"`
+	TB2ChildRSSMB float64 `json:"tb2_child_rss_mb"`
+}
+
+// TimelineCSV renders the timeline as CSV, one row per sample.
+func (r *DuoMemoryReport) TimelineCSV() string {
+	var sb strings.Builder
+	sb.WriteString("elapsed_s,phase,requests,post_gc,tb1_heap_mb,tb2_heap_mb,tb1_rss_mb,tb2_rss_mb,tb2_child_rss_mb\n")
+	for _, s := range r.Timeline {
+		fmt.Fprintf(&sb, "%.2f,%s,%d,%v,%.2f,%.2f,%.2f,%.2f,%.2f\n", float64(s.ElapsedMS)/1000, s.Phase, s.Requests, s.PostGC,
+			s.TB1HeapMB, s.TB2HeapMB, s.TB1RSSMB, s.TB2RSSMB, s.TB2ChildRSSMB)
+	}
+	return sb.String()
 }
 
 // Instances returns both per-instance results, tb1 first.
@@ -109,6 +154,101 @@ type duoMemProbe struct {
 	after1      uint64
 	totalAlloc0 uint64
 	peak        uint64
+	peakRSS     float64
+}
+
+// pid returns the instance's process id (0 when not running).
+func (inst *DuoInstance) pid() int {
+	if inst == nil || inst.cmd == nil || inst.cmd.Process == nil {
+		return 0
+	}
+	return inst.cmd.Process.Pid
+}
+
+// procRSSMB reads a process's resident set size from /proc (0 if unknown).
+func procRSSMB(pid int) float64 {
+	if pid <= 0 {
+		return 0
+	}
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		return 0
+	}
+	for line := range strings.SplitSeq(string(raw), "\n") {
+		if rest, ok := strings.CutPrefix(line, "VmRSS:"); ok {
+			kb, _ := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(rest), " kB"), 64)
+			return kb / 1024
+		}
+	}
+	return 0
+}
+
+// childRSSMB sums the RSS of a process's direct children (0 if unknown).
+// /proc lists children per spawning thread, and Go forks from any thread, so
+// every task's list is read.
+func childRSSMB(pid int) float64 {
+	if pid <= 0 {
+		return 0
+	}
+	tasks, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
+	if err != nil {
+		return 0
+	}
+	total := 0.0
+	for _, task := range tasks {
+		raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/task/%s/children", pid, task.Name()))
+		if err != nil {
+			continue
+		}
+		for _, f := range strings.Fields(string(raw)) {
+			if child, err := strconv.Atoi(f); err == nil {
+				total += procRSSMB(child)
+			}
+		}
+	}
+	return total
+}
+
+// duoTimeline records DuoMemSamples for one memory phase.
+type duoTimeline struct {
+	start    time.Time
+	requests atomic.Int64
+	mu       sync.Mutex
+	phase    string
+	samples  []DuoMemSample
+}
+
+func (t *duoTimeline) setPhase(phase string) {
+	t.mu.Lock()
+	t.phase = phase
+	t.mu.Unlock()
+}
+
+func (t *duoTimeline) currentPhase() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.phase
+}
+
+// record appends one sample; heap values are per probe (tb1, tb2).
+func (t *duoTimeline) record(probes []*duoMemProbe, heap [2]uint64, postGC bool) {
+	s := DuoMemSample{
+		ElapsedMS:     time.Since(t.start).Milliseconds(),
+		Requests:      t.requests.Load(),
+		PostGC:        postGC,
+		TB1HeapMB:     float64(heap[0]) / 1024 / 1024,
+		TB2HeapMB:     float64(heap[1]) / 1024 / 1024,
+		TB1RSSMB:      procRSSMB(probes[0].inst.pid()),
+		TB2RSSMB:      procRSSMB(probes[1].inst.pid()),
+		TB2ChildRSSMB: childRSSMB(probes[1].inst.pid()),
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for i, rss := range []float64{s.TB1RSSMB, s.TB2RSSMB} {
+		probes[i].peakRSS = max(probes[i].peakRSS, rss)
+	}
+	s.Phase = t.phase
+	t.samples = append(t.samples, s)
 }
 
 // forEachProbe runs fn against both probes concurrently. The instances are
@@ -131,8 +271,9 @@ func forEachProbe(probes []*duoMemProbe, fn func(p *duoMemProbe) error) error {
 
 // RunMemoryPhase measures allocation churn, post-GC retention slope, and
 // concurrent-burst peak heap on one conversion route — separately for tb1
-// and tb2. A near-zero slope means no per-request leak on that instance
-// (reference numbers live with duo_test.go's threshold).
+// and tb2 — and records both instances' heap and RSS over the whole phase
+// (report.Timeline). A near-zero slope means no per-request leak on that
+// instance (reference numbers live with duo_test.go's threshold).
 func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error) {
 	cfg.withDefaults()
 	route := *cfg.Route
@@ -149,23 +290,90 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 		{inst: env.TB1, result: DuoInstanceMemory{Instance: "tb1"}},
 		{inst: env.TB2, result: DuoInstanceMemory{Instance: "tb2"}},
 	}
+	tl := &duoTimeline{start: time.Now(), phase: "warmup"}
 
+	// The sampler runs for the whole phase: live heap (no GC) and RSS of both
+	// instances every SampleInterval. ReadMemStats on the target is a
+	// stop-the-world operation; 250ms still catches a burst peak without
+	// perturbing the workload. The burst peak heap is read from these samples.
+	stop := make(chan struct{})
+	samplerDone := make(chan struct{})
+	go func() {
+		defer close(samplerDone)
+		tick := time.NewTicker(cfg.SampleInterval)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				var heap [2]uint64
+				for i, p := range probes {
+					if m, err := p.inst.MemStats(false); err == nil {
+						heap[i] = m.HeapAllocBytes
+					}
+				}
+				if tl.currentPhase() == "burst" {
+					for i, p := range probes {
+						p.peak = max(p.peak, heap[i])
+					}
+				}
+				tl.record(probes, heap, false)
+			}
+		}
+	}()
+	stopSampler := func() {
+		select {
+		case <-stop:
+		default:
+			close(stop)
+			<-samplerDone
+		}
+	}
+	defer stopSampler()
+
+	drain := func() error {
+		_, err := env.DrainStreaming(route, body, cfg.ReadDelay)
+		if err == nil {
+			tl.requests.Add(1)
+		}
+		return err
+	}
+	// checkpoint takes a post-GC sample of both instances, hands each to fn,
+	// and records it on the timeline.
+	checkpoint := func(phase string, fn func(p *duoMemProbe, m *debugmodule.MemStatsResponse, rss float64) error) error {
+		tl.setPhase(phase)
+		var heap [2]uint64
+		err := forEachProbe(probes, func(p *duoMemProbe) error {
+			m, err := p.inst.MemStats(true)
+			if err != nil {
+				return err
+			}
+			i := 0
+			if p == probes[1] {
+				i = 1
+			}
+			heap[i] = m.HeapAllocBytes
+			return fn(p, m, procRSSMB(p.inst.pid()))
+		})
+		if err == nil {
+			tl.record(probes, heap, true)
+		}
+		return err
+	}
 	cfg.Progress("route %s: warmup %d requests, body %.2f MB, read delay %s",
 		route.Name, cfg.Warmup, float64(len(body))/1024/1024, cfg.ReadDelay)
 	for i := 0; i < cfg.Warmup; i++ {
-		if _, err := env.DrainStreaming(route, body, cfg.ReadDelay); err != nil {
+		if err := drain(); err != nil {
 			return nil, fmt.Errorf("warmup request %d: %w", i, err)
 		}
 	}
 
-	if err := forEachProbe(probes, func(p *duoMemProbe) error {
-		m, err := p.inst.MemStats(true)
-		if err != nil {
-			return err
-		}
+	if err := checkpoint("baseline", func(p *duoMemProbe, m *debugmodule.MemStatsResponse, rss float64) error {
 		p.baseline = m.HeapAllocBytes
 		p.totalAlloc0 = m.TotalAllocBytes
 		p.result.BaselineHeapMB = float64(m.HeapAllocBytes) / 1024 / 1024
+		p.result.BaselineRSSMB = rss
 		p.result.BaselineGoroutines = m.NumGoroutine
 		if cfg.ProfileDir != "" {
 			path, err := p.inst.WriteHeapProfile(cfg.ProfileDir,
@@ -180,68 +388,41 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 		return nil, err
 	}
 
-	runBatch := func() error {
+	runBatch := func(phase string) error {
+		tl.setPhase(phase)
 		for i := 0; i < cfg.Batch; i++ {
-			if _, err := env.DrainStreaming(route, body, cfg.ReadDelay); err != nil {
+			if err := drain(); err != nil {
 				return fmt.Errorf("sequential request: %w", err)
 			}
 		}
 		return nil
 	}
 	cfg.Progress("route %s: sequential 2 batches × %d requests", route.Name, cfg.Batch)
-	if err := runBatch(); err != nil {
+	if err := runBatch("batch1"); err != nil {
 		return nil, err
 	}
-	if err := forEachProbe(probes, func(p *duoMemProbe) error {
-		m, err := p.inst.MemStats(true)
-		if err != nil {
-			return err
-		}
+	if err := checkpoint("after-batch1", func(p *duoMemProbe, m *debugmodule.MemStatsResponse, _ float64) error {
 		p.after1 = m.HeapAllocBytes
 		p.result.AfterBatch1MB = float64(int64(m.HeapAllocBytes)-int64(p.baseline)) / 1024 / 1024
 		return nil
 	}); err != nil {
 		return nil, err
 	}
-	if err := runBatch(); err != nil {
+	if err := runBatch("batch2"); err != nil {
 		return nil, err
 	}
-	if err := forEachProbe(probes, func(p *duoMemProbe) error {
-		m, err := p.inst.MemStats(true)
-		if err != nil {
-			return err
-		}
+	if err := checkpoint("after-batch2", func(p *duoMemProbe, m *debugmodule.MemStatsResponse, _ float64) error {
 		p.result.AfterBatch2MB = float64(int64(m.HeapAllocBytes)-int64(p.baseline)) / 1024 / 1024
-		p.result.SlopeKBPerRequest = (float64(int64(m.HeapAllocBytes)) - float64(int64(p.after1))) / float64(cfg.Batch) / 1024
+		p.result.SlopeKBPerRequest = (float64(m.HeapAllocBytes) - float64(p.after1)) / float64(cfg.Batch) / 1024
 		p.result.ChurnMBPerRequest = float64(m.TotalAllocBytes-p.totalAlloc0) / float64(2*cfg.Batch) / 1024 / 1024
 		return nil
 	}); err != nil {
 		return nil, err
 	}
 
-	// Concurrent burst with per-instance live-heap sampling over HTTP.
+	// Concurrent burst; the sampler tracks each instance's live-heap peak.
 	cfg.Progress("route %s: concurrent burst %d workers × %d requests", route.Name, cfg.Workers, cfg.PerWorker)
-	stop := make(chan struct{})
-	samplerDone := make(chan struct{})
-	go func() {
-		defer close(samplerDone)
-		// ReadMemStats on the target is a stop-the-world operation; 100ms
-		// still catches a burst peak without perturbing the workload.
-		tick := time.NewTicker(100 * time.Millisecond)
-		defer tick.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-tick.C:
-				for _, p := range probes {
-					if m, err := p.inst.MemStats(false); err == nil && m.HeapAllocBytes > p.peak {
-						p.peak = m.HeapAllocBytes
-					}
-				}
-			}
-		}
-	}()
+	tl.setPhase("burst")
 	var wg sync.WaitGroup
 	errCh := make(chan error, cfg.Workers)
 	for g := 0; g < cfg.Workers; g++ {
@@ -249,7 +430,7 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 		go func() {
 			defer wg.Done()
 			for i := 0; i < cfg.PerWorker; i++ {
-				if _, err := env.DrainStreaming(route, body, cfg.ReadDelay); err != nil {
+				if err := drain(); err != nil {
 					errCh <- err
 					return
 				}
@@ -257,21 +438,15 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 		}()
 	}
 	wg.Wait()
-	close(stop)
-	<-samplerDone
 	select {
 	case err := <-errCh:
 		return nil, fmt.Errorf("concurrent request: %w", err)
 	default:
 	}
 
-	if err := forEachProbe(probes, func(p *duoMemProbe) error {
-		p.result.PeakHeapMB = float64(p.peak) / 1024 / 1024
-		m, err := p.inst.MemStats(true)
-		if err != nil {
-			return err
-		}
+	if err := checkpoint("idle", func(p *duoMemProbe, m *debugmodule.MemStatsResponse, rss float64) error {
 		p.result.PostBurstDeltaMB = float64(int64(m.HeapAllocBytes)-int64(p.baseline)) / 1024 / 1024
+		p.result.FinalRSSMB = rss
 		p.result.FinalGoroutines = m.NumGoroutine
 		if cfg.ProfileDir != "" {
 			path, err := p.inst.WriteHeapProfile(cfg.ProfileDir,
@@ -285,8 +460,14 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 	}); err != nil {
 		return nil, err
 	}
+	stopSampler()
 
+	for _, p := range probes {
+		p.result.PeakHeapMB = float64(p.peak) / 1024 / 1024
+		p.result.PeakRSSMB = p.peakRSS
+	}
 	report.TB1 = probes[0].result
 	report.TB2 = probes[1].result
+	report.Timeline = tl.samples
 	return report, nil
 }

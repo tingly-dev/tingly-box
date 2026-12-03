@@ -18,8 +18,9 @@ package protocoltest
 //
 // Every anthropic-source conversion route the production vmodel endpoint can
 // back is wired (see AllDuoRoutes): {v1, beta} × {anthropic passthrough,
-// OpenAI Chat, OpenAI Responses}. Each route also has a "-slow" backpressure
-// variant where tb1 streams a large response slowly (see DuoSlowOpenAIModel)
+// OpenAI Chat, OpenAI Responses}, plus {v1, beta} Anthropic-provider routes
+// with a Web Tool (Server Tool) round (see duo_webtool.go). Each conversion
+// route also has a "-slow" backpressure variant where tb1 streams a large response slowly (see DuoSlowOpenAIModel)
 // and the client can read slowly (DuoMemoryConfig.ReadDelay), exercising the
 // buffering/pinning behaviour that instant mock responses hide. The Google
 // target is not covered — the vmodel surface deliberately skips it for now.
@@ -69,6 +70,11 @@ type DuoRoute struct {
 	// Slow selects the backpressure variant: tb1 answers with the slow/large
 	// duo stream vmodel instead of the tiny instant builtin.
 	Slow bool
+	// Web selects the Web Tool variant: the tb2 rule carries the web_tool
+	// flag and tb1 answers the injected tool with a tool_use, so each client
+	// request runs a Server Tool round and two upstream calls. Web routes have
+	// no slow variant.
+	Web bool
 }
 
 // RequestModel returns the tb2 request model wired for this route.
@@ -76,14 +82,15 @@ func (r DuoRoute) RequestModel() string { return "duo-e2e-" + r.Name }
 
 // SlowVariant returns the backpressure variant of the route.
 func (r DuoRoute) SlowVariant() DuoRoute {
-	if r.Slow {
+	if r.Slow || r.Web {
 		return r
 	}
 	return DuoRoute{Name: r.Name + "-slow", Beta: r.Beta, Target: r.Target, Slow: true}
 }
 
 // AllDuoRoutes lists every fast anthropic-source route the production vmodel
-// endpoint can back: {v1, beta} × {anthropic, openai chat, openai responses}.
+// endpoint can back — {v1, beta} × {anthropic, openai chat, openai responses}
+// — followed by the Web Tool routes over the Anthropic provider.
 func AllDuoRoutes() []DuoRoute {
 	var routes []DuoRoute
 	for _, src := range []struct {
@@ -93,6 +100,13 @@ func AllDuoRoutes() []DuoRoute {
 		for _, target := range []string{"chat", "responses", "anthropic"} {
 			routes = append(routes, DuoRoute{Name: src.prefix + "-" + target, Beta: src.beta, Target: target})
 		}
+	}
+	for _, beta := range []bool{true, false} {
+		prefix := "v1"
+		if beta {
+			prefix = "beta"
+		}
+		routes = append(routes, DuoRoute{Name: prefix + "-anthropic-web", Beta: beta, Target: "anthropic", Web: true})
 	}
 	return routes
 }
@@ -104,7 +118,9 @@ func allDuoRoutesWithSlow() []DuoRoute {
 	all := make([]DuoRoute, 0, 2*len(fast))
 	all = append(all, fast...)
 	for _, r := range fast {
-		all = append(all, r.SlowVariant())
+		if !r.Web {
+			all = append(all, r.SlowVariant())
+		}
 	}
 	return all
 }
@@ -126,6 +142,8 @@ var DuoDefaultRoute = DuoRoute{Name: "beta-chat", Beta: true, Target: "chat"}
 // duoTargetVModel maps a route to the tb1 vmodel that serves it.
 func duoTargetVModel(route DuoRoute) string {
 	switch {
+	case route.Web:
+		return DuoWebToolModel
 	case route.Slow && route.Target == "anthropic":
 		return DuoSlowAnthropicModel
 	case route.Slow:
@@ -312,6 +330,7 @@ type DuoEnv struct {
 
 	client *http.Client
 	dirs   []string
+	web    *duoWebFixture
 }
 
 // NewDuoEnv boots tb1 (vmodel upstream) and tb2 (gateway under test) as two
@@ -320,7 +339,7 @@ type DuoEnv struct {
 // returned env.
 func NewDuoEnv(cfg DuoEnvConfig) (*DuoEnv, error) {
 	cfg.withDefaults()
-	env := &DuoEnv{client: &http.Client{Timeout: 120 * time.Second}}
+	env := &DuoEnv{client: &http.Client{Timeout: 120 * time.Second}, web: newDuoWebFixture()}
 
 	tb1, err := env.startInstance(duoInstanceSpec{
 		Name:   "tb1",
@@ -338,6 +357,7 @@ func NewDuoEnv(cfg DuoEnvConfig) (*DuoEnv, error) {
 		Role:          duoRoleGateway,
 		UpstreamURL:   tb1.BaseURL,
 		UpstreamToken: tb1.ModelToken,
+		WebFixtureURL: env.web.URL(),
 		HTTPTimeouts:  cfg.Gateway.HTTPTimeouts,
 	}, cfg)
 	if err != nil {
@@ -390,8 +410,15 @@ func (env *DuoEnv) startInstance(spec duoInstanceSpec, cfg DuoEnvConfig) (*DuoIn
 		hc:        &http.Client{Timeout: 60 * time.Second},
 	}
 
+	// An isolated HOME keeps the child (and the subprocesses it spawns, e.g.
+	// mcp-builtin) off the developer's real ~/.tingly-box and other dotfiles.
+	home := filepath.Join(dir, "home")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return nil, err
+	}
+
 	cmd := exec.Command(exe)
-	cmd.Env = append(os.Environ(), specEnv)
+	cmd.Env = append(os.Environ(), specEnv, "HOME="+home)
 	var sink io.Writer = inst.out
 	if cfg.ChildLog != nil {
 		sink = io.MultiWriter(inst.out, cfg.ChildLog)
@@ -481,7 +508,14 @@ func (env *DuoEnv) Close() {
 	for _, d := range env.dirs {
 		os.RemoveAll(d)
 	}
+	if env.web != nil {
+		env.web.Close()
+	}
 }
+
+// WebToolCalls returns how many web-tool backend calls reached the parent's
+// fixture — one per completed Web Tool round.
+func (env *DuoEnv) WebToolCalls() int64 { return env.web.Calls() }
 
 // pickFreePort reserves an ephemeral localhost port and releases it for the
 // child to bind. (Small race window; boot failure surfaces via waitReady.)
@@ -531,6 +565,9 @@ func BuildConversationBody(route DuoRoute, totalBytes int, streaming bool) []byt
 	if msgs < 1 {
 		msgs = 1
 	}
+	if route.Web && msgs%2 == 0 {
+		msgs++ // end on a user turn, so tb1 answers it with the tool_use
+	}
 	fb, _ := json.Marshal(duoFiller(msgBytes))
 
 	var sb strings.Builder
@@ -545,7 +582,13 @@ func BuildConversationBody(route DuoRoute, totalBytes int, streaming bool) []byt
 		}
 		fmt.Fprintf(&sb, `{"role":%q,"content":[{"type":"text","text":%s}]}`, role, string(fb))
 	}
-	sb.WriteString(`]}`)
+	sb.WriteString(`]`)
+	if route.Web {
+		// Claude Code declares the native web tool; the rule's web_tool flag
+		// replaces it with the gateway-owned Server Tool.
+		sb.WriteString(`,"tools":[{"type":"web_search_20250305","name":"web_search"}]`)
+	}
+	sb.WriteString(`}`)
 	return []byte(sb.String())
 }
 

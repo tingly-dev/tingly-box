@@ -21,6 +21,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/appconfig"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
+	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/obs"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/server"
@@ -75,7 +76,7 @@ func runDuoServe(spec duoInstanceSpec) error {
 
 	// Gateway role: wire providers + one rule per duo route to the upstream.
 	if spec.Role == duoRoleGateway {
-		if err := seedDuoGateway(appCfg, spec.UpstreamURL, spec.UpstreamToken); err != nil {
+		if err := seedDuoGateway(appCfg, spec.UpstreamURL, spec.UpstreamToken, spec.WebFixtureURL); err != nil {
 			return fmt.Errorf("seed gateway wiring: %w", err)
 		}
 		// Pipeline health scenarios need a non-zero recovery window so a 429
@@ -116,15 +117,19 @@ func runDuoServe(spec duoInstanceSpec) error {
 		if err := registerDuoServiceModels(srv.GetVirtualModelService()); err != nil {
 			return fmt.Errorf("register duo service models: %w", err)
 		}
+		if err := srv.GetVirtualModelService().GetAnthropicRegistry().Register(newDuoWebToolModel()); err != nil {
+			return fmt.Errorf("register duo web-tool model: %w", err)
+		}
 	}
 
 	return srv.Start(spec.Port)
 }
 
 // seedDuoGateway persists the tb2 wiring into the child's own config dir:
-// one provider per target protocol pointing at tb1's /virtual endpoints, and
-// one anthropic-scenario rule per duo route (fast and slow variants).
-func seedDuoGateway(appCfg *appconfig.AppConfig, tb1URL, tb1Token string) error {
+// one provider per target protocol pointing at tb1's /virtual endpoints, one
+// anthropic-scenario rule per duo route (fast and slow variants; "-web" rules
+// carry the web_tool flag), and the web-tool source routed at webFixtureURL.
+func seedDuoGateway(appCfg *appconfig.AppConfig, tb1URL, tb1Token, webFixtureURL string) error {
 	providers := map[string]*typ.Provider{
 		"chat": {
 			UUID:               DuoProviderChat,
@@ -159,9 +164,44 @@ func seedDuoGateway(appCfg *appconfig.AppConfig, tb1URL, tb1Token string) error 
 	for _, route := range allDuoRoutesWithSlow() {
 		rule := newHarnessRule(route.RequestModel(), typ.ScenarioAnthropic, route.RequestModel(), duoTargetVModel(route),
 			harnessService(providers[route.Target].UUID, duoTargetVModel(route)))
+		if route.Web {
+			rule.Flags.WebTool = mcptools.BuiltinWebSearchToolName
+		}
 		if err := appCfg.GetGlobalConfig().AddRequestConfig(rule); err != nil {
 			return fmt.Errorf("add rule %s: %w", route.Name, err)
 		}
+	}
+	return seedDuoWebSource(appCfg, webFixtureURL)
+}
+
+// seedDuoWebSource sets the web-tool source the way the Web Tool setup API
+// does (DeepSeek for both tools, a direct token), plus the fixture URL the
+// re-executed mcp-builtin subprocess redirects api.deepseek.com to. The
+// source stays disabled: the "-web" rules select the tool per request, as a
+// user's rule would. Transport wiring is filled in at boot by the builtin
+// registration, which keeps this Env.
+func seedDuoWebSource(appCfg *appconfig.AppConfig, webFixtureURL string) error {
+	_, err := appCfg.GetGlobalConfig().UpdateMCPRuntimeConfig(func(cfg *typ.MCPRuntimeConfig) error {
+		env := map[string]string{
+			"WEB_SEARCH_BACKEND": "deepseek",
+			"WEB_FETCH_BACKEND":  "deepseek",
+			"DEEPSEEK_API_KEY":   "duo-fixture-key-not-a-secret",
+			webtoolsFixtureEnv:   webFixtureURL,
+		}
+		for i := range cfg.Sources {
+			if cfg.Sources[i].ID == mcptools.ServerWebtoolsSourceID {
+				cfg.Sources[i].Env = env
+				return nil
+			}
+		}
+		cfg.Sources = append(cfg.Sources, typ.MCPSourceConfig{
+			ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(false),
+			Tools: mcptools.DefaultBuiltinWebtoolNames(), Env: env,
+		})
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("seed web-tool source: %w", err)
 	}
 	return nil
 }

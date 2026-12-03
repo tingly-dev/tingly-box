@@ -96,6 +96,45 @@ func TestDuoMemoryRegression(t *testing.T) {
 	assertDuoSlopes(t, report)
 }
 
+// TestDuoAnthropicMemoryRegression guards the #2899 class: a store kept past
+// the request (the OTel SpanStore) holding strings that alias the request
+// body the Anthropic SDK upstream parsed. The plain route pins one body per
+// request, the Web Tool route one per upstream call (two per request), and
+// neither touches the OpenAI routes TestDuoMemoryRegression drives.
+func TestDuoAnthropicMemoryRegression(t *testing.T) {
+	if testing.Short() {
+		t.Skip("duo e2e is not a -short test")
+	}
+	env, err := NewDuoEnv(DuoEnvConfig{})
+	if err != nil {
+		t.Fatalf("boot duo env: %v", err)
+	}
+	defer env.Close()
+
+	for _, name := range []string{"v1-anthropic", "v1-anthropic-web"} {
+		t.Run(name, func(t *testing.T) {
+			route, _ := FindDuoRoute(name)
+			webCalls := env.WebToolCalls()
+			report, err := env.RunMemoryPhase(DuoMemoryConfig{
+				Route:      &route,
+				BodyBytes:  512 * 1024,
+				Batch:      8,
+				Workers:    3,
+				PerWorker:  3,
+				ProfileDir: os.Getenv("OOM_PROFILE_DIR"),
+				Progress:   t.Logf,
+			})
+			if err != nil {
+				t.Fatalf("memory phase: %v", err)
+			}
+			if route.Web && env.WebToolCalls() == webCalls {
+				t.Fatal("no Web Tool round reached the backend fixture")
+			}
+			assertDuoSlopes(t, report)
+		})
+	}
+}
+
 // TestDuoRouting drives every built-in smart-routing scenario end-to-end:
 // rules created through tb2's production rule API, decisions asserted at
 // wire level (which tb1 service-identity vmodel answered) and via the
