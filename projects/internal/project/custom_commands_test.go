@@ -2,6 +2,8 @@ package project
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,12 +12,14 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 )
 
+// commandHost supplies config.json (global) commands as a read-only fallback;
+// a project's own .claude/commands files override them.
 type commandHost struct {
 	testHost
 	cmds []CustomCommand
 }
 
-func (h commandHost) CustomCommands(context.Context) ([]CustomCommand, error) { return h.cmds, nil }
+func (h *commandHost) CustomCommands(context.Context) ([]CustomCommand, error) { return h.cmds, nil }
 
 func TestParseCommandRecognisesCustomNames(t *testing.T) {
 	customs := map[string]bool{"review": true, "explain": true}
@@ -68,16 +72,16 @@ func TestServiceSendsExpandedCustomCommandAndListsIt(t *testing.T) {
 		{Name: "review", Description: "Review the diff", Prompt: "Review this: $ARGUMENTS"},
 		{Name: "plain", Description: "Small talk", Prompt: "Say hello."},
 	}
-	f, svc := newServiceFixture(t, commandHost{cmds: cmds}, ca.script, func(c *coordtest.Turn) error {
+	f, svc := newServiceFixture(t, &commandHost{cmds: cmds}, ca.script, func(c *coordtest.Turn) error {
 		c.Reply("ok")
 		return nil
 	})
 	th := folderChat(t, f, svc, FolderThreadSpec{})
 
-	info := svc.CustomCommands()
+	info := svc.CommandsForThread(th)
 	require.Len(t, info, 2)
-	assert.Equal(t, CustomCommandInfo{Name: "review", Description: "Review the diff", Arguments: true, Prompt: "Review this: $ARGUMENTS"}, info[0])
-	assert.Equal(t, CustomCommandInfo{Name: "plain", Description: "Small talk", Prompt: "Say hello."}, info[1])
+	assert.Equal(t, CustomCommandInfo{Name: "plain", Description: "Small talk", Prompt: "Say hello.", Source: "global"}, info[0])
+	assert.Equal(t, CustomCommandInfo{Name: "review", Description: "Review the diff", Arguments: true, Prompt: "Review this: $ARGUMENTS", Source: "global"}, info[1], "the list is sorted by name")
 
 	_, err := svc.Send(context.Background(), th.ID, "/review the diff", nil, Source{})
 	require.NoError(t, err)
@@ -92,4 +96,66 @@ func TestServiceSendsExpandedCustomCommandAndListsIt(t *testing.T) {
 		sent := ca.sent()
 		return len(sent) > 0 && sent[len(sent)-1] == "Say hello."
 	}, 5*time.Second, 5*time.Millisecond)
+}
+
+func TestServiceSavesProjectCommandsAsFiles(t *testing.T) {
+	host := &commandHost{cmds: []CustomCommand{{Name: "review", Description: "global review", Prompt: "global review"}}}
+	f, svc := newServiceFixture(t, host, (&commandAgent{}).script, func(c *coordtest.Turn) error {
+		c.Reply("ok")
+		return nil
+	})
+	th := folderChat(t, f, svc, FolderThreadSpec{})
+
+	got, err := svc.SetProjectCommands(th, []CustomCommand{
+		{Name: "Deploy", Description: "  Ship it  ", Prompt: "Do $ARGUMENTS"},
+		{Name: "note", Description: "Write a note", Prompt: "Take a note."},
+		{Name: "review", Description: "project review", Prompt: "Review it."},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []CustomCommandInfo{
+		{Name: "deploy", Description: "Ship it", Arguments: true, Prompt: "Do $ARGUMENTS", Source: "project"},
+		{Name: "note", Description: "Write a note", Prompt: "Take a note.", Source: "project"},
+		{Name: "review", Description: "project review", Prompt: "Review it.", Source: "project"},
+	}, got, "the project's files override the global command and are marked project")
+
+	// The commands are .claude/commands/<name>.md files in the project's dir.
+	path := filepath.Join(svc.Layout.CommandsDir(th.ProjectID), "deploy.md")
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `description: "Ship it"`)
+	assert.Contains(t, string(raw), "Do $ARGUMENTS")
+	assert.Equal(t, cmdCustom, parseCommandWith("/deploy now", commandNames(got)).kind,
+		"a saved command is usable without a restart")
+	_, err = svc.Send(context.Background(), th.ID, "/note hello", nil, Source{})
+	require.NoError(t, err)
+
+	// Saving a smaller set removes the files it no longer names.
+	_, err = svc.SetProjectCommands(th, []CustomCommand{{Name: "note", Description: "Write a note", Prompt: "Take a note."}})
+	require.NoError(t, err)
+	_, err = os.Stat(path)
+	assert.True(t, os.IsNotExist(err), "deploy.md is removed")
+}
+
+func TestSetProjectCommandsRejectsReservedNames(t *testing.T) {
+	f, svc := newServiceFixture(t, testHost{}, (&commandAgent{}).script, func(c *coordtest.Turn) error {
+		c.Reply("ok")
+		return nil
+	})
+	th := folderChat(t, f, svc, FolderThreadSpec{})
+
+	_, err := svc.SetProjectCommands(th, []CustomCommand{{Name: "compact", Description: "d", Prompt: "p"}})
+	var invalid *CommandInvalidError
+	require.ErrorAs(t, err, &invalid)
+	assert.Contains(t, invalid.Error(), "reserved")
+	_, err = os.Stat(filepath.Join(svc.Layout.CommandsDir(th.ProjectID), "compact.md"))
+	assert.True(t, os.IsNotExist(err), "a refused save writes nothing")
+}
+
+// commandNames is the parser's view of a command list.
+func commandNames(info []CustomCommandInfo) map[string]bool {
+	out := make(map[string]bool, len(info))
+	for _, c := range info {
+		out[c.Name] = true
+	}
+	return out
 }

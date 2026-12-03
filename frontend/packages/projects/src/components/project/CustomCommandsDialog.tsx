@@ -1,0 +1,187 @@
+import { useEffect, useState } from 'react';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, IconButton, TextField, Typography } from '@mui/material';
+import { DialogHeader } from '@tingly/ui';
+import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { radius } from '@tingly/ui/theme/radius';
+import { useTranslation } from 'react-i18next';
+import type { CustomCommand, CustomCommandInfo } from '../../client';
+import { Add, Close, Delete, Pencil } from '../icons';
+
+const NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
+const MAX_DESCRIPTION = 120;
+const ARGUMENTS_TOKEN = '$ARGUMENTS';
+
+interface Form {
+    name: string;
+    description: string;
+    prompt: string;
+}
+
+const blank: Form = { name: '', description: '', prompt: '' };
+
+/**
+ * Edits a project's own composer commands (its .claude/commands files). Global
+ * config.json commands are not shown: they are read-only here, and a project
+ * command with the same name overrides them. The whole set is saved at once.
+ */
+export function CustomCommandsDialog({ open, onClose, commands, onSave }: {
+    open: boolean;
+    onClose: () => void;
+    /** The project's own commands (source "project"), without the globals. */
+    commands: CustomCommandInfo[];
+    onSave: (commands: CustomCommand[]) => Promise<void>;
+}) {
+    const { t } = useTranslation('projects');
+    const [draft, setDraft] = useState<CustomCommandInfo[]>([]);
+    /** null shows the list; otherwise the form, with the index being edited (-1 for a new command). */
+    const [editing, setEditing] = useState<{ index: number; form: Form } | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        if (!open) return;
+        // Each open starts from what is saved now.
+        setDraft(commands.filter((c) => c.source === 'project'));
+        setEditing(null);
+        setError(null);
+    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const close = () => { if (!saving) onClose(); };
+    const startNew = () => { setError(null); setEditing({ index: -1, form: blank }); };
+    const startEdit = (index: number) => {
+        const c = draft[index];
+        setError(null);
+        setEditing({ index, form: { name: c.name, description: c.description, prompt: c.prompt ?? '' } });
+    };
+    const remove = (index: number) => setDraft((prev) => prev.filter((_, i) => i !== index));
+
+    const apply = () => {
+        if (!editing) return;
+        const name = editing.form.name.trim().toLowerCase();
+        const description = editing.form.description.trim();
+        const prompt = editing.form.prompt.trim();
+        if (!NAME_RE.test(name)) {
+            setError(t('project.commands.badName'));
+            return;
+        }
+        if (!description || description.length > MAX_DESCRIPTION) {
+            setError(t('project.commands.badDescription', { limit: MAX_DESCRIPTION }));
+            return;
+        }
+        if (!prompt) {
+            setError(t('project.commands.badPrompt'));
+            return;
+        }
+        if (draft.some((c, i) => c.name === name && i !== editing.index)) {
+            setError(t('project.commands.duplicate', { name }));
+            return;
+        }
+        const next: CustomCommandInfo = { name, description, prompt, arguments: prompt.includes(ARGUMENTS_TOKEN), source: 'project' };
+        setDraft((prev) => {
+            const out = [...prev];
+            if (editing.index < 0) out.push(next);
+            else out[editing.index] = next;
+            return out.sort((a, b) => a.name.localeCompare(b.name));
+        });
+        setEditing(null);
+        setError(null);
+    };
+
+    const save = async () => {
+        setSaving(true);
+        setError(null);
+        try {
+            await onSave(draft.map(({ name, description, prompt, arguments: hasArgs }) => ({
+                name, description, prompt: prompt ?? '', arguments: hasArgs,
+            })));
+            onClose();
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <Dialog open={open} onClose={saving ? undefined : close} maxWidth="sm" fullWidth aria-labelledby="commands-title">
+            <DialogHeader
+                titleId="commands-title"
+                title={t(editing ? (editing.index < 0 ? 'project.commands.newTitle' : 'project.commands.editTitle') : 'project.commands.title')}
+                closeLabel={t('common.close')}
+                onClose={close}
+                closeDisabled={saving}
+            />
+            <DialogContent sx={{ pt: 0.5 }}>
+                {editing ? (
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                        <TextField
+                            label={t('project.commands.name')}
+                            value={editing.form.name}
+                            onChange={(e) => setEditing({ ...editing, form: { ...editing.form, name: e.target.value } })}
+                            helperText={t('project.commands.nameHelp')}
+                            size="small"
+                            fullWidth
+                            autoFocus
+                            slotProps={{ input: { sx: { fontFamily: fontMono } }, htmlInput: { maxLength: 32 } }}
+                        />
+                        <TextField
+                            label={t('project.commands.description')}
+                            value={editing.form.description}
+                            onChange={(e) => setEditing({ ...editing, form: { ...editing.form, description: e.target.value } })}
+                            helperText={t('project.commands.descriptionHelp', { limit: MAX_DESCRIPTION })}
+                            size="small"
+                            fullWidth
+                            slotProps={{ htmlInput: { maxLength: MAX_DESCRIPTION } }}
+                        />
+                        <TextField
+                            label={t('project.commands.prompt')}
+                            value={editing.form.prompt}
+                            onChange={(e) => setEditing({ ...editing, form: { ...editing.form, prompt: e.target.value } })}
+                            helperText={t('project.commands.promptHelp')}
+                            multiline
+                            minRows={6}
+                            maxRows={14}
+                            size="small"
+                            fullWidth
+                            slotProps={{ input: { sx: { fontFamily: fontMono, fontSize: fontSizes.sm } } }}
+                        />
+                    </Box>
+                ) : (
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <Typography variant="caption" color="text.secondary">{t('project.commands.help')}</Typography>
+                        {draft.length === 0 && (
+                            <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>{t('project.commands.empty')}</Typography>
+                        )}
+                        {draft.map((c, i) => (
+                            <Box key={c.name} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, py: 0.75, border: 1, borderColor: 'divider', borderRadius: radius.row }}>
+                                <Box sx={{ minWidth: 0, flex: 1 }}>
+                                    <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base }}>/{c.name}</Box>
+                                    <Typography variant="caption" color="text.secondary" noWrap component="div">{c.description}</Typography>
+                                </Box>
+                                <IconButton size="small" aria-label={t('common.edit')} onClick={() => startEdit(i)}><Pencil fontSize="small" /></IconButton>
+                                <IconButton size="small" aria-label={t('common.delete')} onClick={() => remove(i)}><Delete fontSize="small" /></IconButton>
+                            </Box>
+                        ))}
+                        <Box>
+                            <Button size="small" startIcon={<Add />} onClick={startNew}>{t('project.commands.add')}</Button>
+                        </Box>
+                    </Box>
+                )}
+                {error && <Alert severity="error" sx={{ mt: 2 }} onClose={() => setError(null)}>{error}</Alert>}
+            </DialogContent>
+            <DialogActions sx={{ px: 3, pb: 2 }}>
+                {editing ? (
+                    <>
+                        <Button color="inherit" startIcon={<Close />} onClick={() => { setEditing(null); setError(null); }}>{t('common.cancel')}</Button>
+                        <Button variant="contained" onClick={apply}>{editing.index < 0 ? t('project.commands.add') : t('common.save')}</Button>
+                    </>
+                ) : (
+                    <>
+                        <Button color="inherit" onClick={close} disabled={saving}>{t('common.cancel')}</Button>
+                        <Button variant="contained" onClick={() => void save()} disabled={saving}>{t('common.save')}</Button>
+                    </>
+                )}
+            </DialogActions>
+        </Dialog>
+    );
+}

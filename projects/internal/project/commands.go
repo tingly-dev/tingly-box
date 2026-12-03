@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -71,9 +72,11 @@ var unsupportedCommands = map[string]bool{
 	"status": true, "recap": true, "insights": true, "security-review": true,
 }
 
-// Custom composer commands (.design/custom-composer-commands.md): a
-// config-defined name + description + prompt, typed as /name in the composer.
-// The prompt is sent as the message; it never goes to the browser.
+// Custom composer commands (.design/custom-composer-commands.md): a name +
+// description + prompt, typed as /name in the composer. A project's entries
+// are its .claude/commands files; config.json supplies global fallbacks. The
+// prompt is sent as the message; it also goes to the browser so the picker can
+// preview it on hover and the editor can edit it.
 
 // CustomCommandArgumentsToken is the one placeholder a prompt may use for the
 // text typed after the command.
@@ -86,14 +89,48 @@ const (
 
 var customCommandNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
-// CustomCommand is a config-defined composer command. Prompt stays on the
-// server; the composer only needs the name, the description and whether the
-// prompt takes arguments.
+// CustomCommand is a composer command from a project's .claude/commands file
+// or from config.json. Prompt is included in the API so the picker can preview
+// it and the editor can edit it.
 type CustomCommand struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	Prompt      string `json:"-"`
+	Prompt      string `json:"prompt"`
 	Arguments   bool   `json:"arguments"`
+}
+
+// CommandInvalidError is a save with a problem the editor must correct.
+type CommandInvalidError struct{ Problem string }
+
+func (e *CommandInvalidError) Error() string { return e.Problem }
+
+// CheckCustomCommands returns why a set of commands cannot be saved, or nil.
+// It is the strict counterpart of ValidateCustomCommands: the editor shows the
+// problem instead of silently dropping the entry.
+func CheckCustomCommands(cmds []CustomCommand) error {
+	seen := make(map[string]bool, len(cmds))
+	for _, c := range cmds {
+		name := strings.ToLower(strings.TrimSpace(c.Name))
+		description := strings.TrimSpace(c.Description)
+		switch {
+		case !customCommandNameRe.MatchString(name):
+			return &CommandInvalidError{Problem: fmt.Sprintf("name %q must be lowercase letters, digits and dashes, starting with a letter", c.Name)}
+		case builtInCommandNames[name] || unsupportedCommands[name]:
+			return &CommandInvalidError{Problem: fmt.Sprintf("the name %q is reserved by Projects or Claude Code", name)}
+		case seen[name]:
+			return &CommandInvalidError{Problem: fmt.Sprintf("the name %q is used twice", name)}
+		case description == "":
+			return &CommandInvalidError{Problem: fmt.Sprintf("command %q needs a description", name)}
+		case utf8.RuneCountInString(description) > maxCustomCommandDescription:
+			return &CommandInvalidError{Problem: fmt.Sprintf("command %q's description is longer than %d characters", name, maxCustomCommandDescription)}
+		case strings.TrimSpace(c.Prompt) == "":
+			return &CommandInvalidError{Problem: fmt.Sprintf("command %q needs a prompt", name)}
+		case utf8.RuneCountInString(c.Prompt) > maxCustomCommandPrompt:
+			return &CommandInvalidError{Problem: fmt.Sprintf("command %q's prompt is longer than %d characters", name, maxCustomCommandPrompt)}
+		}
+		seen[name] = true
+	}
+	return nil
 }
 
 // CommandSource lets an embedding host supply config-defined commands.
@@ -103,12 +140,14 @@ type CommandSource interface {
 
 // CustomCommandInfo is a custom command as the composer sees it. The prompt is
 // included so the picker can show what a command will send on hover; the
-// server still does the expansion.
+// server still does the expansion. Source is "project" (the project's
+// .claude/commands files, editable) or "global" (config.json, read-only here).
 type CustomCommandInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Arguments   bool   `json:"arguments"`
 	Prompt      string `json:"prompt,omitempty"`
+	Source      string `json:"source"`
 }
 
 // builtInCommandNames are the commands Projects runs itself; a custom command
@@ -167,25 +206,61 @@ func expandCustomCommand(c CustomCommand, args string) string {
 	return prompt + "\n\n" + args
 }
 
-// CustomCommands returns the config-defined composer commands as the composer
-// sees them: names, descriptions, whether each takes arguments, and the prompt
-// (for the picker's hover preview). The prompt still expands on the server.
-func (s *Service) CustomCommands() []CustomCommandInfo {
-	out := make([]CustomCommandInfo, 0, len(s.customCommands))
-	for _, c := range s.customCommands {
-		out = append(out, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt})
+// commandSet returns the commands in effect for thread t: the project's own
+// .claude/commands files override same-named global (config.json) commands.
+// info is what the composer shows (sorted by name); byName is for the parser.
+func (s *Service) commandSet(t *db.Thread) (info []CustomCommandInfo, byName map[string]CustomCommand) {
+	merged := make(map[string]CustomCommand)
+	source := make(map[string]string)
+	for _, c := range s.globalCommands {
+		merged[c.Name] = c
+		source[c.Name] = "global"
 	}
-	return out
+	project, err := s.Layout.ListProjectCommands(t.ProjectID)
+	if err != nil {
+		logrus.WithError(err).Warn("read project commands")
+	}
+	for _, c := range project {
+		merged[c.Name] = c
+		source[c.Name] = "project"
+	}
+	names := make([]string, 0, len(merged))
+	for name := range merged {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	info = make([]CustomCommandInfo, 0, len(names))
+	for _, name := range names {
+		c := merged[name]
+		info = append(info, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt, Source: source[name]})
+	}
+	return info, merged
 }
 
-// customCommand finds a validated config-defined command by name.
-func (s *Service) customCommand(name string) (CustomCommand, bool) {
-	for _, c := range s.customCommands {
-		if c.Name == name {
-			return c, true
-		}
+// CommandsForThread returns the composer commands for thread t.
+func (s *Service) CommandsForThread(t *db.Thread) []CustomCommandInfo {
+	info, _ := s.commandSet(t)
+	return info
+}
+
+// SetProjectCommands replaces the project's own commands (the editable scope),
+// writing <project>/.claude/commands/*.md, and returns the thread's effective
+// list. It returns why a set cannot be saved as a *CommandInvalidError.
+func (s *Service) SetProjectCommands(t *db.Thread, cmds []CustomCommand) ([]CustomCommandInfo, error) {
+	normalized := make([]CustomCommand, 0, len(cmds))
+	for _, c := range cmds {
+		c.Name = strings.ToLower(strings.TrimSpace(c.Name))
+		c.Description = strings.TrimSpace(c.Description)
+		c.Arguments = strings.Contains(c.Prompt, CustomCommandArgumentsToken)
+		normalized = append(normalized, c)
 	}
-	return CustomCommand{}, false
+	if err := CheckCustomCommands(normalized); err != nil {
+		return nil, err
+	}
+	if err := s.Layout.SaveProjectCommands(t.ProjectID, normalized); err != nil {
+		return nil, err
+	}
+	return s.CommandsForThread(t), nil
 }
 
 // parseCommand reads text as a slash command the built-in set knows.

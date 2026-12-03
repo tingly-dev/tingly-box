@@ -92,8 +92,9 @@ func (h *Host) ThreadEnv(ctx context.Context) ([]string, string) {
 }
 
 // CustomCommands returns the user's config-defined composer commands
-// ("custom_commands" in config.json). Projects validates names against its
-// built-ins and computes whether each takes arguments.
+// ("custom_commands" in config.json). They are the global fallback; a project's
+// own .claude/commands files override them by name. Projects validates names
+// against its built-ins and computes whether each takes arguments.
 func (h *Host) CustomCommands(context.Context) ([]projectsapp.CustomCommand, error) {
 	cmds := h.cfg.GetCustomCommands()
 	out := make([]projectsapp.CustomCommand, 0, len(cmds))

@@ -36,6 +36,13 @@ func (l Layout) LibraryDir(projectID string) string {
 	return filepath.Join(l.Dir(projectID), "library")
 }
 
+// CommandsDir holds a project's composer commands as .claude/commands/*.md,
+// editable from the composer's command manager. Skills will join it under
+// .claude/skills (.design/custom-composer-commands.md).
+func (l Layout) CommandsDir(projectID string) string {
+	return filepath.Join(l.Dir(projectID), ".claude", "commands")
+}
+
 // OutputDir is where a thread writes deliverables that are not code.
 func (l Layout) OutputDir(projectID, slug string) string {
 	return filepath.Join(l.LibraryDir(projectID), "outputs", slug)

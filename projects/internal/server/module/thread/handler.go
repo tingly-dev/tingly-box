@@ -112,12 +112,20 @@ type BtwResponse struct {
 	Synthetic bool `json:"synthetic,omitempty"`
 }
 
-// CommandsResponse lists the config-defined composer commands a thread's
-// composer offers. Built-ins (/compact, /clear, /btw) are not included; their
-// strings live in the frontend. A custom command's prompt is included for the
-// picker's hover preview; the server expands it on send.
+// CommandsResponse lists the composer commands a thread's composer offers.
+// Built-ins (/compact, /clear, /btw) are not included; their strings live in
+// the frontend. A custom command's prompt is included for the picker's hover
+// preview and the editor. Source says where a command comes from: "project"
+// (the project's .claude/commands files, editable) or "global" (config.json,
+// a read-only fallback).
 type CommandsResponse struct {
 	Commands []rt.CustomCommandInfo `json:"commands"`
+	Editable bool                   `json:"editable"`
+}
+
+// SetCommandsRequest replaces the project's own composer commands.
+type SetCommandsRequest struct {
+	Commands []rt.CustomCommand `json:"commands"`
 }
 
 // StartSuggestionsRequest starts proposed threads; empty indexes start all.
@@ -275,7 +283,11 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(BtwRequest{}),
 		swagger.WithResponseModel(BtwResponse{}))
 	api.GET("/threads/:id/commands", h.commands, tag,
-		swagger.WithDescription("The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview"),
+		swagger.WithDescription("The composer commands (custom slash commands) for this thread: the project's .claude/commands files, with config.json commands as a fallback. Built-ins are not included; a custom command's prompt is included for the picker's hover preview and the editor"),
+		swagger.WithResponseModel(CommandsResponse{}))
+	api.PUT("/threads/:id/commands", h.setCommands, tag,
+		swagger.WithDescription("Replace the project's own composer commands, writing its .claude/commands files; effective at once. config.json commands remain a fallback and are overridden by name"),
+		swagger.WithRequestModel(SetCommandsRequest{}),
 		swagger.WithResponseModel(CommandsResponse{}))
 	api.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
 		swagger.WithDescription("Take back a message held for after the running turn"),
@@ -631,14 +643,39 @@ func (h *Handler) btw(c *gin.Context) {
 	c.JSON(http.StatusOK, BtwResponse{Answer: ans.Answer, Synthetic: ans.Synthetic})
 }
 
-// commands lists the config-defined composer commands for the thread's
-// composer. The thread only scopes the call (a future per-project source can
-// filter here); today the commands are global.
+// commands lists the composer commands for the thread's composer: the
+// project's own .claude/commands files, with config.json commands as a
+// read-only fallback (the project's files override them by name).
 func (h *Handler) commands(c *gin.Context) {
-	if _, ok := h.thread(c); !ok {
+	t, ok := h.thread(c)
+	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, CommandsResponse{Commands: h.svc.CustomCommands()})
+	c.JSON(http.StatusOK, CommandsResponse{Commands: h.svc.CommandsForThread(t), Editable: true})
+}
+
+// setCommands replaces the project's own composer commands, writing its
+// .claude/commands files. A validation problem is a 400 with the reason.
+func (h *Handler) setCommands(c *gin.Context) {
+	var req SetCommandsRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	t, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	cmds, err := h.svc.SetProjectCommands(t, req.Commands)
+	if err != nil {
+		var invalid *rt.CommandInvalidError
+		if errors.As(err, &invalid) {
+			apierr.BadRequest(c, err.Error())
+			return
+		}
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, CommandsResponse{Commands: cmds, Editable: true})
 }
 
 func (h *Handler) unqueue(c *gin.Context) {

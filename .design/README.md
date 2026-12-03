@@ -121,7 +121,7 @@
 | [projects-im.md](./projects-im.md) | IM 聊天并入 Projects：chat 绑定到线程、IM 里审批、点名线程（TEP-2143；旧路径保留的决定见下一行） | 部分实施 |
 | [remote-into-projects.md](./remote-into-projects.md) | Remote 的聊天控制（`@cc`、`@tb`、`/cd` 等）逐项迁到 Projects 的文件夹或项目，Remote 只留接入层 | 已实施；`@tb`/`@cc` 已下线 |
 | [projects-sessions.md](./projects-sessions.md) | Projects 的统一模型：一切会话都是 Thread（项目对话、线程、文件夹会话、IM 聊天同构），Claude 调研、命名收拾、迁移与交付 | 提案 |
-| [custom-composer-commands.md](./custom-composer-commands.md) | 自定义 composer 斜杠命令：`config.json` 的 `custom_commands`（name+description+prompt）、校验、发现接口、服务端展开、`/` 菜单与 `/` 按钮、与 skill / `.claude/commands` 的边界 | 提案，未实施；UX 待 TEP 讨论 |
+| [custom-composer-commands.md](./custom-composer-commands.md) | 自定义 composer 斜杠命令：项目库 `.claude/commands/*.md`（name+description+prompt）为默认来源，`config.json` 的 `custom_commands` 为只读兜底；服务端展开、composer 里的管理对话框、与 skill / 原生 `.claude` 的边界 | 已实施（v2：按项目、可编辑） |
 | [thread-cleanup.md](./thread-cleanup.md) | Projects 线程清理与 worktree 回收：Archive（释放 worktree、保留分支、可 Restore）、Delete、安全检查、批量清理与自动策略；含本机积压实测 | 提案，等待决定；未实施 |
 | [projects-ui.md](./projects-ui.md) | Projects 面板的 UI 对齐：对照 TB 页面和官方 Projects 的审查与分批计划 | 进行中 |
 | [sandbox.md](./sandbox.md) | 沙箱（`sandbox/` 模块）：安全模型 G1–G7、五轴行为模型与级别（含网络四个可达面、Expose）、原语接口、运行时映射、Projects 默认值、推进步骤 | 权威；bwrap/microvm/allowlist/limited 已实施，internet/Expose/记账为决定待实施 |

@@ -2019,8 +2019,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview",
-        "description": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview",
+        "summary": "The composer commands (custom slash commands) for this thread: the project's .claude/commands files, with config.json commands as a fallback. Built-ins are not included; a custom command's prompt is included for the picker's hover preview and the editor",
+        "description": "The composer commands (custom slash commands) for this thread: the project's .claude/commands files, with config.json commands as a fallback. Built-ins are not included; a custom command's prompt is included for the picker's hover preview and the editor",
         "operationId": "apiV1ThreadsIdCommandsGet",
         "parameters": [
           {
@@ -2033,6 +2033,48 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Replace the project's own composer commands, writing its .claude/commands files; effective at once. config.json commands remain a fallback and are overridden by name",
+        "description": "Replace the project's own composer commands, writing its .claude/commands files; effective at once. config.json commands remain a fallback and are overridden by name",
+        "operationId": "apiV1ThreadsIdCommandsPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCommandsRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful response",
@@ -3666,10 +3708,15 @@
             "items": {
               "$ref": "#/components/schemas/CustomCommandInfo"
             }
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Field editable"
           }
         },
         "required": [
-          "commands"
+          "commands",
+          "editable"
         ]
       },
       "ConnectionDraft": {
@@ -3877,7 +3924,7 @@
           "content"
         ]
       },
-      "CustomCommandInfo": {
+      "CustomCommand": {
         "type": "object",
         "properties": {
           "arguments": {
@@ -3900,7 +3947,39 @@
         "required": [
           "name",
           "description",
+          "prompt",
           "arguments"
+        ]
+      },
+      "CustomCommandInfo": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "boolean",
+            "description": "Field arguments"
+          },
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "source": {
+            "type": "string",
+            "description": "Field source"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "arguments",
+          "source"
         ]
       },
       "DeleteThreadRequest": {
@@ -5434,6 +5513,21 @@
         },
         "required": [
           "content"
+        ]
+      },
+      "SetCommandsRequest": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Field commands",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommand"
+            }
+          }
+        },
+        "required": [
+          "commands"
         ]
       },
       "SettingsResponse": {

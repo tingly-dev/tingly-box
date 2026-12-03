@@ -48,12 +48,11 @@ type Service struct {
 	// Links runs the thread's issue and PR tools; nil offers none.
 	Links *Links
 	Host  Host
-	// customCommands are the config-defined composer commands the host
-	// supplied, validated; customCommandNames are their names, for the parser.
-	customCommands     []CustomCommand
-	customCommandNames map[string]bool
-	sessionToolsMCP    *sessionToolsMCP
-	stopOnce           sync.Once
+	// globalCommands are the config.json commands the host supplied; the
+	// project's own .claude/commands files override them (see commandSet).
+	globalCommands  []CustomCommand
+	sessionToolsMCP *sessionToolsMCP
+	stopOnce        sync.Once
 }
 
 // NewService wires the runtime. Call Start once the server is up.
@@ -87,18 +86,13 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 		Coordinator: coord, Relay: relay,
 		Host: host,
 	}
-	// Config-defined composer commands come from the embedding host. They are
-	// read once: a config change applies on the next start (the host reopens
-	// Projects).
+	// Global composer commands come from the embedding host (config.json);
+	// a project's own .claude/commands files override them by name.
 	if cs, ok := host.(CommandSource); ok {
 		if cmds, err := cs.CustomCommands(context.Background()); err != nil {
 			logrus.WithError(err).Warn("read custom composer commands")
 		} else {
-			svc.customCommands = ValidateCustomCommands(cmds)
-			svc.customCommandNames = make(map[string]bool, len(svc.customCommands))
-			for _, c := range svc.customCommands {
-				svc.customCommandNames[c.Name] = true
-			}
+			svc.globalCommands = ValidateCustomCommands(cmds)
 		}
 	}
 	svc.SetGitHub(nil)

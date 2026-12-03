@@ -1,9 +1,13 @@
 # Custom composer commands (config-defined `/commands`)
 
-> Status: **v1 implemented** (2026-12-03) on `tp/design-custom-composer-commands-cd7336`
-> (PR pending; TEP #2907). Builds on [slash-commands.md](./slash-commands.md)
-> (`/compact`, `/clear`, `/btw`) and [projects-sessions.md](./projects-sessions.md).
-> Related: skills (`afk/skill`, `/api/v2/skill-*`, `.claude/commands/*.md`).
+> Status: **implemented**, now **per-project** (v2, 2026-12-03). v1 (global
+> `config.json` only) shipped in PR #2908; v2 stores a project's commands as
+> `.claude/commands/*.md` in the project's data directory and edits them from
+> the composer. Builds on [slash-commands.md](./slash-commands.md)
+> (`/compact`, `/clear`, `/btw`) and
+> [projects-sessions.md](./projects-sessions.md). Related: skills
+> (`afk/skill`, `/api/v2/skill-*`, `.claude/commands/*.md`) — see
+> "[v2](#v2--per-project-claudecommands-files-and-the-command-editor)".
 
 ## Problem
 
@@ -32,11 +36,12 @@ The gap this design closes is: *a user-defined `name → prompt` pair, usable as
 - Built-ins keep working and cannot be shadowed; a bad config entry never
   breaks the app or silently turns into a different command.
 
-## Non-goals (v1)
+## Non-goals (v1; some superseded by v2)
 
-- No command management UI (config file is the editor); no per-project scope
-  (see open questions).
-- No `.claude/commands` filesystem auto-discovery; no skill merge.
+- ~~No command management UI; no per-project scope~~ — **v2 adds both**: a
+  per-project command editor opened from the composer, stored as project files.
+- No skill merge or skill editing in v2 (skills stay a later step; the same
+  directory layout leaves room for `.claude/skills`).
 - No IM command-menu integration (the session is web-only in this proposal).
 - No positional arguments (`$1…$9`), no default/required-argument metadata.
 - No new transcript card/badge; the expanded prompt is the transcript.
@@ -45,8 +50,15 @@ The gap this design closes is: *a user-defined `name → prompt` pair, usable as
 
 **Location.** Tingly Box's config file, `~/.tingly-box/config.json` — the same
 file that already holds `ui_prefs`, `default_max_tokens`, etc. It is
-human-editable, backed up and synced with the rest of the config, and "config"
-is what the user asked for. A **new top-level key** `custom_commands`:
+human-editable, backed up and synced with the rest of the config. A **new
+top-level key** `custom_commands`:
+
+> **v2 change.** `custom_commands` in `config.json` is now a **global,
+> read-only fallback**: it still loads (and keeps the same rules below), but a
+> project's own `.claude/commands` files override it by name, and the composer
+> editor does not write to `config.json`. See
+> "[v2](#v2--per-project-claudecommands-files-and-the-command-editor)" for the
+> per-project model that is the default now.
 
 ```json
 {
@@ -316,6 +328,107 @@ seam is visible and the config format is not confused with skills.
 - Regression: `/btw` and `/compact`/`/clear` unchanged; unknown `/foo` still
   sent as literal text (unless it matches a configured name).
 
+## v2 — per-project `.claude/commands` files and the command editor
+
+Decision (owner): commands belong to a project, not to a global config file —
+"全局 config 会很蛋疼", and managing one `.claude` directory per project keeps
+the mental model simple. v2 edits **commands only**; skills follow the same
+layout later.
+
+### Where the files live
+
+`<data dir>/<projectID>/.claude/commands/<name>.md`, i.e.
+`Layout.CommandsDir(projectID)` beside `memory/`, `library/` and `threads/`
+(`projects/internal/project/layout.go`).
+
+- **Project data dir, not the worktree.** Every thread runs in its own
+  worktree (or a scratch dir), so a `.claude` folder in a repository checkout
+  would be absent for exactly the threads that need it, differ per branch, and
+  need committing. The project's data directory is the same for all of its
+  threads and is where the rest of the project's state already lives.
+- **Claude Code's own shape.** `<name>.md` with a YAML frontmatter
+  `description:` and the prompt as the body is what `.claude/commands` means
+  upstream. If a later version executes these natively (or adds
+  `.claude/skills`), the data migrates by moving the directory, not by
+  rewriting entries.
+- **v1 reads them server-side** (expansion unchanged: the prompt is sent as a
+  message). The files are not copied into a thread's worktree.
+
+### File format
+
+```markdown
+---
+description: "Review the working diff"
+---
+
+Review the working-tree diff. Report correctness bugs and missing tests only.
+
+$ARGUMENTS
+```
+
+The file stem is the command name; `description` is one line; the body is the
+prompt; `$ARGUMENTS` keeps its meaning. Reading tolerates a file without
+frontmatter (first non-empty line is the description) and skips file names the
+name rule rejects, so hand-added files behave sensibly. A missing directory is
+"no commands".
+
+### Merge and precedence
+
+`commandSet(t)` merges two sources, last one winning by name:
+
+| Source | Where | Editable |
+| --- | --- | --- |
+| `global` | `config.json` `custom_commands`, loaded at `NewService` | no (file is the editor) |
+| `project` | `<project>/.claude/commands/*.md` | yes (composer editor) |
+
+The list is sorted by name. `CustomCommandInfo` gained `source`
+(`"project"` / `"global"`) so the editor knows what it owns.
+
+### Saving
+
+`PUT /api/v1/threads/:id/commands` replaces the **project's own** set:
+
+- every entry is normalized, checked with the strict `CheckCustomCommands`
+  (same name rule, reserved built-ins/`unsupportedCommands`, duplicates,
+  description ≤ 120, prompt ≤ 50 000) and only then written — a refused save
+  writes nothing;
+- each command becomes/updates `<name>.md` atomically (`writeFileIfChanged`,
+  temp + rename); `.md` files not in the set are removed;
+- the response is the thread's fresh merged list, so the client updates at once.
+
+A bad entry is a **400** with `CommandInvalidError`'s message, which the dialog
+shows. The endpoint is thread-scoped only to resolve the project; the file set
+belongs to the project.
+
+### The editor
+
+The ⌘ command menu gets a divider and **“Manage commands…”** at the bottom
+(`Composer` prop `onManageCommands`; shown when the host says commands are
+editable). It opens `CustomCommandsDialog`:
+
+- lists the project's own commands (`source === 'project'`); global ones are
+  not listed, and the dialog's help says a project command overrides one;
+- **New command** / pencil / delete per row; a form with name, description and
+  prompt (client checks name shape, length and duplicate before the server);
+- **Save** sends the whole set (`useCustomCommands().save`), closes on success
+  and shows the server's message on failure; Cancel discards.
+
+`useCustomCommands(threadId)` now returns `{commands, editable, save}` and
+publishes saves to every mounted composer through a module-level listener set,
+so the other pane's menu updates without a reload.
+
+### Code map
+
+- `projects/internal/project/command_files.go` — `ListProjectCommands`,
+  `SaveProjectCommands`, `parseCommandFile` (`Layout.CommandsDir`).
+- `projects/internal/project/commands.go` — `commandSet`, `CommandsForThread`,
+  `SetProjectCommands`, `CheckCustomCommands`; `Service.globalCommands`.
+- `projects/internal/server/module/thread/handler.go` — GET returns the merged
+  list with `source` and `editable: true`; PUT calls `SetProjectCommands`.
+- `frontend/packages/projects/src/hooks/useCustomCommands.ts`,
+  `components/project/CustomCommandsDialog.tsx`, `components/Composer.tsx`
+  (menu entry + `onManageCommands`).
+
 ## As built (v1)
 
 - **Config** (`internal/config/custom_commands.go`): `CustomCommand`
@@ -359,21 +472,25 @@ seam is visible and the config format is not confused with skills.
 
 ## Open questions
 
-1. **Scope.** Global config only (recommended for v1) vs. per-project. Per
-   project would need a `Project.custom_commands` JSON column, a Project
-   Settings tab, and the endpoint filtering by `thread.ProjectID`. The
-   thread-scoped endpoint above leaves room for it.
-2. **Storage.** `config.json` `custom_commands` (recommended; matches "config")
-   vs. a sibling file `custom_commands.json` next to `skill_locations.json`
-   (cleaner for machine-generated/imported commands, invisible in config).
-3. **Expansion location.** Server (recommended) vs. browser-side insert-and-send.
+Most were settled by v2; kept with their resolution so the reasoning is not
+lost.
+
+1. **Scope.** ~~Global config only vs. per-project~~ → **per project** (v2):
+   project `.claude/commands` files, with global config as a read-only
+   fallback. Per-project was the owner's call; a global file was "蛋疼".
+2. **Storage.** ~~`config.json` vs. a sibling file~~ → **`.claude/commands/*.md`
+   in the project's data directory** (v2), matching Claude Code's shape so
+   skills/native execution can follow without a data migration.
+3. **Expansion location.** Server (recommended, still) vs. browser-side
+   insert-and-send.
 4. **Arguments.** `$ARGUMENTS` only (recommended) vs. positional `$1…$9` and/or
    `{{args}}`.
 5. **Transcript.** Expanded prompt only (recommended) vs. a `⚡ /name` badge
    (needs a message-event field).
-6. **Sources.** Config-only (recommended) vs. also auto-discover
-   `.claude/commands/*.md` and/or skills as command sources.
+6. **Sources.** Project files + global config (v2). Skills are a later
+   source/step, not merged here.
 7. **IM.** Should a typed `/review` in a bound chat run it too? Out of scope
    here; it would extend `remote/agent.Commands()` and `ChannelCommand`.
-8. **Editing.** Config file only (recommended) vs. a management UI (the Skill
-   page pattern) that writes `custom_commands`.
+8. **Editing.** ~~Config file only vs. a management UI~~ → **a management
+   dialog** (v2) that writes the project's command files; skills get the same
+   editor later, under `.claude/skills`.

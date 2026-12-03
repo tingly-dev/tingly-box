@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, CircularProgress, Divider, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
 import { isLongText, lineCount, pastedTextFile } from './attachments';
 import { DisclosureChevron } from './common/Disclosure';
-import { Add, ArrowUpward, Attach, Close, Command, Description, ExpandMore, Stop } from './icons';
+import { Add, ArrowUpward, Attach, Close, Command, Description, ExpandMore, Settings, Stop } from './icons';
 import { ControlTooltip } from './ControlTooltip';
 import { ModelPicker } from './ModelPicker';
 import { EffortPicker } from './EffortPicker';
@@ -152,7 +152,12 @@ export interface ComposerProps {
      * GET /threads/{id}/commands. Selecting one inserts "/name "; the host
      * expands it to its prompt.
      */
-    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string }>;
+    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string; source?: string }>;
+    /**
+     * Opens the project's command editor from the command icon's menu.
+     * Without it the menu lists the commands but offers no editing.
+     */
+    onManageCommands?: () => void;
     /**
      * Answers a "/btw question" beside the conversation. The answer shows in
      * a dismissible card above the box and is never sent as a message; the
@@ -229,7 +234,7 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onBtw,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -597,6 +602,13 @@ export function Composer({
                     </MenuItem>
                 </Tooltip>
             ))}
+            {onManageCommands && [
+                <Divider key="manage-divider" sx={{ my: 0.5 }} />,
+                <MenuItem key="manage" onClick={() => { setCommandsMenu(null); onManageCommands(); }} sx={{ gap: 1 }}>
+                    <Settings sx={{ fontSize: 18, color: 'text.secondary' }} />
+                    <Typography component="span" variant="body2">{t('project.commands.manage')}</Typography>
+                </MenuItem>,
+            ]}
         </Menu>
     );
     const chips = (files.length > 0 || attachError !== '') && (
