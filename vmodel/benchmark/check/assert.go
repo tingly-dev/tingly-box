@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -553,22 +552,69 @@ func str(v any) string {
 	return s
 }
 
-// EqualJSON compares valid JSON values structurally, preserving array order,
-// string whitespace and number precision. Invalid JSON never compares equal.
+// CanonicalJSON re-encodes a single valid JSON value with sorted object keys,
+// preserving number lexemes, array order and the contents of strings.
+func CanonicalJSON(raw []byte) ([]byte, error) {
+	if !json.Valid(raw) {
+		return nil, fmt.Errorf("invalid JSON")
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	value, err := decodeUniqueJSON(d)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(value)
+}
+
+// decodeUniqueJSON refuses duplicate object members rather than silently
+// accepting whichever value happens to occur last in a wire response.
+func decodeUniqueJSON(d *json.Decoder) (any, error) {
+	token, err := d.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch token {
+	case json.Delim('{'):
+		fields := map[string]any{}
+		for d.More() {
+			key, err := d.Token()
+			if err != nil {
+				return nil, err
+			}
+			name := key.(string)
+			if _, exists := fields[name]; exists {
+				return nil, fmt.Errorf("duplicate JSON member %q", name)
+			}
+			v, err := decodeUniqueJSON(d)
+			if err != nil {
+				return nil, err
+			}
+			fields[name] = v
+		}
+		_, err = d.Token()
+		return fields, err
+	case json.Delim('['):
+		items := []any{}
+		for d.More() {
+			v, err := decodeUniqueJSON(d)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, v)
+		}
+		_, err = d.Token()
+		return items, err
+	default:
+		return token, nil
+	}
+}
+
+// EqualJSON compares valid JSON values structurally. Invalid JSON never compares equal.
 func EqualJSON(actual, expected []byte) bool {
-	if !json.Valid(actual) || !json.Valid(expected) {
-		return false
-	}
-	decode := func(raw []byte) (any, error) {
-		var value any
-		d := json.NewDecoder(bytes.NewReader(raw))
-		d.UseNumber()
-		err := d.Decode(&value)
-		return value, err
-	}
-	got, e1 := decode(actual)
-	want, e2 := decode(expected)
-	return e1 == nil && e2 == nil && reflect.DeepEqual(got, want)
+	got, e1 := CanonicalJSON(actual)
+	want, e2 := CanonicalJSON(expected)
+	return e1 == nil && e2 == nil && bytes.Equal(got, want)
 }
 
 // AssertJSONField checks a native response body using the existing GJSON path syntax.

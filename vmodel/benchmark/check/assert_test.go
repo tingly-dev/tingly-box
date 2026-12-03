@@ -132,3 +132,16 @@ func TestFinalResponsesBodyCompactSSE(t *testing.T) {
 		t.Fatalf("body=%v err=%v", body, err)
 	}
 }
+
+func TestCanonicalJSON(t *testing.T) {
+	got, err := CanonicalJSON([]byte(`{"z":9007199254740993,"a":["New York",1.0]}`))
+	if err != nil || string(got) != `{"a":["New York",1.0],"z":9007199254740993}` {
+		t.Fatalf("%s: %v", got, err)
+	}
+	if EqualJSON([]byte(`{"id":1,"id":2}`), []byte(`{"id":2}`)) {
+		t.Fatal("duplicate member ignored")
+	}
+	if EqualJSON([]byte(`{"id":9007199254740993}`), []byte(`{"id":9007199254740992}`)) {
+		t.Fatal("number precision lost")
+	}
+}
