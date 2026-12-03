@@ -57,6 +57,11 @@ func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *
 	})
 	e.residents[sessionID] = r
 	e.mu.Unlock()
+	// The session can take a mid-turn message from now on: tell the host, so
+	// pages don't keep a stale "cannot insert" until the turn ends.
+	if e.onLive != nil {
+		e.onLive(sessionID)
+	}
 	return r
 }
 

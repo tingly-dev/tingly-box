@@ -1151,6 +1151,75 @@
         }
       }
     },
+    "/api/v1/projects/{id}/library/search": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing.",
+        "description": "Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing.",
+        "operationId": "apiV1ProjectsIdLibrarySearchGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Name substring to look for; empty finds nothing",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "Library-relative folder to search below; empty is the whole library",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Hits per page (default 200, max 500)",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor from a previous page's next_cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrarySearchResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/library/tree": {
       "get": {
         "tags": [
@@ -1868,6 +1937,50 @@
         }
       }
     },
+    "/api/v1/threads/{id}/btw": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "description": "Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question",
+        "operationId": "apiV1ThreadsIdBtwPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BtwRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BtwResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/cleanup": {
       "get": {
         "tags": [
@@ -1894,6 +2007,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CleanupResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/commands": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview",
+        "description": "The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview",
+        "operationId": "apiV1ThreadsIdCommandsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
                 }
               }
             }
@@ -3287,6 +3433,34 @@
           "directories"
         ]
       },
+      "BtwRequest": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "Field question"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      },
+      "BtwResponse": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "Field answer"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "description": "Field synthetic"
+          }
+        },
+        "required": [
+          "answer"
+        ]
+      },
       "CardActionRequest": {
         "type": "object",
         "properties": {
@@ -3481,6 +3655,21 @@
         },
         "required": [
           "report"
+        ]
+      },
+      "CommandsResponse": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Field commands",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommandInfo"
+            }
+          }
+        },
+        "required": [
+          "commands"
         ]
       },
       "ConnectionDraft": {
@@ -3686,6 +3875,32 @@
         },
         "required": [
           "content"
+        ]
+      },
+      "CustomCommandInfo": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "boolean",
+            "description": "Field arguments"
+          },
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "arguments"
         ]
       },
       "DeleteThreadRequest": {
@@ -4134,6 +4349,40 @@
         "required": [
           "dir",
           "files"
+        ]
+      },
+      "LibrarySearchResponse": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "description": "Field entries",
+            "items": {
+              "$ref": "#/components/schemas/LibraryEntry"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "description": "Field next_cursor"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "query": {
+            "type": "string",
+            "description": "Field query"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Field truncated"
+          }
+        },
+        "required": [
+          "query",
+          "path",
+          "entries",
+          "truncated"
         ]
       },
       "LibraryTreeResponse": {

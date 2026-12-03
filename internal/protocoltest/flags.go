@@ -19,6 +19,8 @@ import (
 
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
+	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -328,6 +330,49 @@ func ruleFlagCases() []flagCase {
 
 func baseRuleFlagCases() []flagCase {
 	return []flagCase{
+		{key: "grok_cli_version", run: func(t flagTB, env *TestEnv) {
+			s := flagScenario()
+			env.virtual.RegisterScenario(s)
+			const providerName = "flag-grok-version"
+			if err := env.appConfig.AddProvider(&typ.Provider{
+				UUID: providerName, Name: providerName, APIBase: env.virtual.URL() + "/v1",
+				APIStyle: protocol.APIStyleOpenAI, AuthType: ai.AuthTypeOAuth,
+				OAuthDetail: &ai.OAuthDetail{Issuer: ai.IssuerXAI, AccessToken: "virtual-token"},
+				Enabled:     true, Timeout: int64(constant.DefaultRequestTimeout),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			providerModel := "virtual-model-" + s.Name
+			for _, version := range []string{"2.0.0", "3.1.2"} {
+				reqModel := "pv-grok-" + version
+				rule := newHarnessRule(reqModel, typ.ScenarioOpenAI, reqModel, providerModel, harnessService(providerName, providerModel))
+				rule.Flags = typ.RuleFlags{GrokCLIVersion: version, CustomUserAgent: "unrelated-UA"}
+				if err := env.appConfig.GetGlobalConfig().AddRequestConfig(rule); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, streaming := range []bool{false, true} {
+				for _, version := range []string{"2.0.0", "3.1.2", "2.0.0"} {
+					sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, "pv-grok-"+version, streaming, nil, nil)
+					up := env.virtual.LastRequest(EndpointChat)
+					if up == nil {
+						t.Fatal("no upstream request captured")
+					}
+					if got := up.Headers.Get("x-grok-client-version"); got != version {
+						t.Errorf("version = %q, want %q", got, version)
+					}
+					if got := up.Headers.Get("User-Agent"); got != "grok-shell/"+version {
+						t.Errorf("UA = %q for version %s", got, version)
+					}
+				}
+			}
+			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, s,
+				typ.RuleFlags{GrokCLIVersion: "2.0.0", CustomUserAgent: "GenericUA/1"})
+			sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, model, false, nil, nil)
+			if up := env.virtual.LastRequest(EndpointChat); up == nil || up.Headers.Get("x-grok-client-version") != "" || up.Headers.Get("User-Agent") != "GenericUA/1" {
+				t.Error("Grok version flag affected an API-key provider")
+			}
+		}},
 		// ── custom_user_agent ────────────────────────────────────────────────
 		{key: "custom_user_agent", run: func(t flagTB, env *TestEnv) {
 			const ua = "HarnessFlagUA/9.9"
@@ -1125,6 +1170,31 @@ func baseRuleFlagCases() []flagCase {
 			}
 			if !strings.Contains(up, "red bicycle") {
 				t.Errorf("describer output not spliced into the upstream text; body=%s", truncate(up, 400))
+			}
+		}},
+
+		// ── web_tool ────────────────────────────────────────────────────────
+		// A rule that selects a builtin web tool offers exactly that tool to
+		// the model for its requests, with the MCP feature flag off (web tools
+		// have no other switch). The default test env registers the builtin
+		// Server web tools source disabled, which does not matter; Fetch
+		// needs no credential so it is ready on demand, and the unselected
+		// Search tool must not appear.
+		{key: "web_tool", run: func(t flagTB, env *TestEnv) {
+			wireFetch := mcpruntime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName)
+			wireSearch := mcpruntime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName)
+			model := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(),
+				typ.RuleFlags{WebTool: mcptools.BuiltinWebFetchToolName})
+			res := sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, model, false, nil, nil)
+			if res.HTTPStatus != 200 {
+				t.Fatalf("request failed: status=%d body=%s", res.HTTPStatus, truncate(string(res.RawBody), 300))
+			}
+			up := string(env.virtual.LastRequest(EndpointChat).Body)
+			if !strings.Contains(up, wireFetch) {
+				t.Errorf("rule-selected web tool not offered upstream; body=%s", truncate(up, 400))
+			}
+			if strings.Contains(up, wireSearch) {
+				t.Errorf("unselected web tool leaked upstream; body=%s", truncate(up, 400))
 			}
 		}},
 	}

@@ -520,6 +520,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/library/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing.
+         * @description Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing.
+         */
+        get: operations["apiV1ProjectsIdLibrarySearchGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/library/tree": {
         parameters: {
             query?: never;
@@ -840,6 +860,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/threads/{id}/btw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
+         * @description Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question
+         */
+        post: operations["apiV1ThreadsIdBtwPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/threads/{id}/cleanup": {
         parameters: {
             query?: never;
@@ -852,6 +892,26 @@ export interface paths {
          * @description What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept
          */
         get: operations["apiV1ThreadsIdCleanupGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview
+         * @description The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview
+         */
+        get: operations["apiV1ThreadsIdCommandsGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1483,6 +1543,16 @@ export interface components {
             /** @description Field path */
             path: string;
         };
+        BtwRequest: {
+            /** @description Field question */
+            question: string;
+        };
+        BtwResponse: {
+            /** @description Field answer */
+            answer: string;
+            /** @description Field synthetic */
+            synthetic?: boolean;
+        };
         CardActionRequest: {
             /** @description Field action */
             action: string;
@@ -1575,6 +1645,10 @@ export interface components {
         CleanupResponse: {
             report: components["schemas"]["CleanupReport"];
         };
+        CommandsResponse: {
+            /** @description Field commands */
+            commands: components["schemas"]["CustomCommandInfo"][];
+        };
         ConnectionDraft: {
             /** @description Field api_key */
             api_key?: string;
@@ -1660,6 +1734,16 @@ export interface components {
             profile?: string;
             /** @description Field title */
             title?: string;
+        };
+        CustomCommandInfo: {
+            /** @description Field arguments */
+            arguments: boolean;
+            /** @description Field description */
+            description: string;
+            /** @description Field name */
+            name: string;
+            /** @description Field prompt */
+            prompt?: string;
         };
         DeleteThreadRequest: {
             /** @description Field confirm_branch */
@@ -1867,6 +1951,18 @@ export interface components {
             dir: string;
             /** @description Field files */
             files: components["schemas"]["LibraryFile"][];
+        };
+        LibrarySearchResponse: {
+            /** @description Field entries */
+            entries: components["schemas"]["LibraryEntry"][];
+            /** @description Field next_cursor */
+            next_cursor?: string;
+            /** @description Field path */
+            path: string;
+            /** @description Field query */
+            query: string;
+            /** @description Field truncated */
+            truncated: boolean;
         };
         LibraryTreeResponse: {
             /** @description Field dir */
@@ -3726,6 +3822,38 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsIdLibrarySearchGet: {
+        parameters: {
+            query?: {
+                /** @description Name substring to look for; empty finds nothing */
+                q?: string;
+                /** @description Library-relative folder to search below; empty is the whole library */
+                path?: string;
+                /** @description Hits per page (default 200, max 500) */
+                limit?: number;
+                /** @description Opaque cursor from a previous page's next_cursor */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrarySearchResponse"];
+                };
+            };
+        };
+    };
     apiV1ProjectsIdLibraryTreeGet: {
         parameters: {
             query?: {
@@ -4218,6 +4346,34 @@ export interface operations {
             };
         };
     };
+    apiV1ThreadsIdBtwPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BtwRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BtwResponse"];
+                };
+            };
+        };
+    };
     apiV1ThreadsIdCleanupGet: {
         parameters: {
             query?: never;
@@ -4237,6 +4393,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CleanupResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdCommandsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandsResponse"];
                 };
             };
         };

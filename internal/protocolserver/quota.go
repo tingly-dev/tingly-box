@@ -17,14 +17,22 @@ type QuotaReader interface {
 	GetQuota(ctx context.Context, providerUUID string) (*quota.ProviderUsage, error)
 }
 
+// AccountPermissionReader reports the permissions granted to a sharing-key
+// account.
+type AccountPermissionReader interface {
+	HasPermission(tokenID string, permission typ.AccountPermission) (bool, error)
+}
+
 // HandleScenarioQuota serves GET /tingly/:scenario[/v1]/quota: the quota of
 // the providers behind the scenario's rules, relayed as one
 // ProviderUsage for a downstream tingly-box to display
-// (.design/quota-relay.md). Only the owner's model token reads it; sharing
-// keys are refused until a team can opt in.
+// (.design/quota-relay.md). The owner's model token always reads it; a
+// sharing key reads it only when that account has been granted
+// typ.PermissionQuotaRead (default deny).
 func (ph *ProtocolHandler) HandleScenarioQuota(c *gin.Context) {
-	if c.GetString(constant.CtxKeyAuthKind) == constant.AuthKindSharingKey {
-		writeErrorResponse(c, http.StatusForbidden, ErrorResponse{Error: ErrorDetail{Message: "Quota is not shared with sharing keys", Type: "forbidden_error"}})
+	if c.GetString(constant.CtxKeyAuthKind) == constant.AuthKindSharingKey &&
+		!ph.accountHasPermission(c, typ.PermissionQuotaRead) {
+		writeErrorResponse(c, http.StatusForbidden, ErrorResponse{Error: ErrorDetail{Message: "Quota is not shared with this account", Type: "forbidden_error"}})
 		return
 	}
 	if ph.deps.QuotaReader == nil {
@@ -50,4 +58,19 @@ func (ph *ProtocolHandler) HandleScenarioQuota(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, quota.RelayUsage(upstreams))
+}
+
+// accountHasPermission checks the permission of the account authenticated by
+// the current sharing key. No reader, no account ID or a lookup error all
+// deny.
+func (ph *ProtocolHandler) accountHasPermission(c *gin.Context, permission typ.AccountPermission) bool {
+	if ph.deps.AccountPermissions == nil {
+		return false
+	}
+	tokenID := c.GetString(constant.CtxKeyAccountID)
+	if tokenID == "" {
+		return false
+	}
+	granted, err := ph.deps.AccountPermissions.HasPermission(tokenID, permission)
+	return err == nil && granted
 }

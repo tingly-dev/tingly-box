@@ -176,6 +176,15 @@ func ResolveRuleFlagsWithScenario(
 			flags.ClaudeCodeVersion = scenarioConfig.Flags.ClaudeCodeVersion
 		}
 
+		// Web Tool quick toggle: the scenario-wide on-demand enable fills in
+		// only when the rule sets no web_tool of its own, so a rule's explicit
+		// subset still wins (override inheritance, like thinking_effort). The
+		// scenario value is the full builtin set; an unset scenario leaves the
+		// rule without web tools.
+		if flags.WebTool == "" && scenarioConfig.Flags.WebTool != "" {
+			flags.WebTool = scenarioConfig.Flags.WebTool
+		}
+
 		// SessionAffinity is rule-only — no scenario-level inheritance. The
 		// built-in Claude Code / Desktop / Codex rules seed it directly (init +
 		// migrate20260610), so there is nothing to inject here.

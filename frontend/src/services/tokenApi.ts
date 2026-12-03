@@ -129,4 +129,19 @@ export const tokenApi = {
             headers,
             params: {path: {team_id: teamId}},
         })),
+
+    // Account permissions. A sharing key is one account; keys are stable
+    // strings and unknown ones are preserved server-side, so only the UI's
+    // known set is toggled here.
+    grantAPITokenPermission: async (tokenId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.PUT('/api/v1/tokens/{token_id}/permissions/{permission}', {
+            headers,
+            params: {path: {token_id: tokenId, permission}},
+        })),
+
+    revokeAPITokenPermission: async (tokenId: string, permission: string): Promise<any> =>
+        teamApiCall((client, headers) => client.DELETE('/api/v1/tokens/{token_id}/permissions/{permission}', {
+            headers,
+            params: {path: {token_id: tokenId, permission}},
+        })),
 };

@@ -28,13 +28,12 @@ type MatrixCmd struct {
 	Targets     []string `kong:"name='target',sep=',',help='Filter by target protocol (can repeat or comma-separate)'"`
 	Streaming   bool     `kong:"name='streaming',help='Run only streaming tests'"`
 	NonStream   bool     `kong:"name='non-streaming',help='Run only non-streaming tests'"`
-	Mode        string   `kong:"name='mode',default='default',enum='default,all,single,transitive,idempotent,flags,content_shapes,cache_controls,cache_prefix,vendor,servertool,thinking_limits,flag_paths,response_retention',help='Section selection: default (single + idempotent round-trip; two-hop OFF), all (every section), single (A→B only), transitive (A→B→C only), idempotent (round-trip g(f(A))==A only), flags (per-rule flag behavior only), content_shapes (request content-shape regression only), cache_controls (single-hop + ABA cache/no-cache requests), cache_prefix (cross-request prompt-cache prefix stability, per client shape), vendor (ApplyProviderTransforms dispatch against real vendor APIBase discriminators), servertool (server-tool loop and Guardrails x MCP through the real gateway; known gaps reported as KNOWN_GAP), thinking_limits (client thinking level x rule thinking_effort x max_tokens x source/target combinations), flag_paths (every rule flag x applicable source/target pair x streaming), response_retention (Anthropic output fidelity through the gateway)'"`
+	Mode        string   `kong:"name='mode',default='default',enum='default,all,single,transitive,idempotent,flags,content_shapes,cache_controls,cache_prefix,vendor,servertool,webtools,thinking_limits,flag_paths,response_retention',help='Section selection: default (single + idempotent round-trip; two-hop OFF), all (every section), single (A→B only), transitive (A→B→C only), idempotent (round-trip g(f(A))==A only), flags (per-rule flag behavior only), content_shapes (request content-shape regression only), cache_controls (single-hop + ABA cache/no-cache requests), cache_prefix (cross-request prompt-cache prefix stability, per client shape), vendor (ApplyProviderTransforms dispatch against real vendor APIBase discriminators), servertool (server-tool loop and Guardrails x MCP through the real gateway; known gaps reported as KNOWN_GAP), webtools (builtin web search/fetch execution through a real mcp-builtin stdio subprocess + loopback fixture; ready and on-demand/global-off), thinking_limits (client thinking level x rule thinking_effort x max_tokens x source/target combinations), flag_paths (every rule flag x applicable source/target pair x streaming), response_retention (Anthropic output fidelity through the gateway)'"`
 	Client      string   `kong:"name='client',default='http',enum='http,gosdk,python,node,aisdk',help='Client driver: http (raw JSON over net/http, default), gosdk (official anthropic-sdk-go / openai-go), python (real Python SDKs via subprocess driver), node (real Node SDKs via subprocess driver), aisdk (AI SDK by Vercel via subprocess driver)'"`
 	JsonOutput  bool     `kong:"name='json',help='Output results as JSON'"`
 	Verbose     int      `kong:"name='verbose',short='v',type='counter',help='Verbose output (repeat for more detail)'"`
 	RecordDir   string   `kong:"name='record-dir',env='HARNESS_RECORD_DIR',help='Directory for recording requests/responses (default: disabled)'"`
 	BatchCount  int      `kong:"name='batch',default='1',help='Number of times to run each test (for stability/performance testing)'"`
-	MCPEnabled  bool     `kong:"name='mcp',help='Enable MCP feature flag in test env'"`
 }
 
 // matrixSection describes one runnable section of the validation matrix and
@@ -61,6 +60,7 @@ var matrixSections = []matrixSection{
 	{name: "cache_prefix", modes: []string{"all", "cache_prefix"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllCachePrefix},
 	{name: "vendor", modes: []string{"all", "vendor"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllVendorTransforms},
 	{name: "servertool", modes: []string{"all", "servertool"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllServerTool},
+	{name: "webtools", modes: []string{"all", "webtools"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllWebtools},
 	{name: "thinking_limits", modes: []string{"all", "thinking_limits"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllThinkingLimits},
 	{name: "flag_paths", modes: []string{"all", "flag_paths"}, httpOnly: true, exec: (*protocoltest.Matrix).ExecuteAllFlagPaths},
 }
@@ -99,6 +99,10 @@ func (*MatrixCmd) Help() string {
   # Run server-tool (MCP) loop and Guardrails x MCP cases through the real
   # gateway; registered known gaps show as KNOWN_GAP and do not fail the run
   harness matrix --mode=servertool
+
+  # Run builtin web search/fetch execution (ready + on-demand/global-off)
+  # through a real mcp-builtin stdio subprocess and a loopback Serper/Jina fixture
+  harness matrix --mode=webtools
 
   # Verify Anthropic tool argument precision, initial text and truncation
   harness matrix --mode=response_retention
@@ -205,9 +209,6 @@ func (m *MatrixCmd) Run() error {
 	}
 	if m.BatchCount > 1 {
 		matrix = matrix.WithBatchCount(m.BatchCount)
-	}
-	if m.MCPEnabled {
-		matrix = matrix.WithMCPEnabled()
 	}
 
 	// Collect results for the sections the selected --mode includes (see

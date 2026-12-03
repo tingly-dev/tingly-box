@@ -4,6 +4,7 @@
 package project
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -156,6 +157,18 @@ type LibraryTreeResponse struct {
 	Dir     string            `json:"dir"`
 	Path    string            `json:"path"`
 	Entries []rt.LibraryEntry `json:"entries"`
+}
+
+// LibrarySearchResponse is one page of library search hits.
+type LibrarySearchResponse struct {
+	Query   string            `json:"query"`
+	Path    string            `json:"path"`
+	Entries []rt.LibraryEntry `json:"entries"`
+	// Truncated is true when a cap or the deadline cut the walk short, so the
+	// list may be missing hits.
+	Truncated bool `json:"truncated"`
+	// NextCursor, when set, asks for the next page.
+	NextCursor string `json:"next_cursor,omitempty"`
 }
 
 // UsageResponse is token use by model and by thread.
@@ -338,6 +351,13 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("List one directory level of the library (folders first, then files by name); expand a folder by asking for its path. The threads' scratch (.tmp/) is listed too"),
 		swagger.WithQuery("path", "string", "Library-relative directory; empty is the library root"),
 		swagger.WithResponseModel(LibraryTreeResponse{}))
+	api.GET("/projects/:id/library/search", h.searchLibrary, tag,
+		swagger.WithDescription("Search file and folder names across the whole library tree (or below path). Names match as a case-insensitive substring (CJK as typed); results are exact-name first, then prefix, then substring, each by path. A depth/entry cap and a timeout bound the walk; truncated says the list may be incomplete. An empty q finds nothing."),
+		swagger.WithQuery("q", "string", "Name substring to look for; empty finds nothing"),
+		swagger.WithQuery("path", "string", "Library-relative folder to search below; empty is the whole library"),
+		swagger.WithQuery("limit", "integer", "Hits per page (default 200, max 500)"),
+		swagger.WithQuery("cursor", "string", "Opaque cursor from a previous page's next_cursor"),
+		swagger.WithResponseModel(LibrarySearchResponse{}))
 	api.GET("/projects/:id/library/archive", h.archiveLibrary, tag,
 		swagger.WithDescription("Download a library folder as a zip (at most 200 files and 40 MB uncompressed; over that is 413 with the reason). Hidden entries — the scratch subtree excepted — and symlinks are left out."),
 		swagger.WithQuery("path", "string", "Library-relative folder; empty is the library root"))
@@ -1012,6 +1032,67 @@ func (h *Handler) libraryTree(c *gin.Context) {
 
 // maxUpload caps one uploaded library file; the limit lives once, in the project package.
 const maxUpload = rt.MaxUploadBytes
+
+// librarySearchTimeout bounds one search request's walk, so a pathological
+// library answers with a truncated list rather than hanging the handler.
+const librarySearchTimeout = 3 * time.Second
+
+// searchLibrary searches file and folder names across the library tree (or
+// below path). cursor is an offset into the ordered hits, taken from a previous
+// page's next_cursor.
+func (h *Handler) searchLibrary(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	q := c.Query("q")
+	scope := c.Query("path")
+	limit := queryInt(c, "limit", rt.MaxSearchResults)
+	offset := queryInt(c, "cursor", 0)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), librarySearchTimeout)
+	defer cancel()
+	res, err := h.svc.Layout.SearchLibrary(ctx, p.ID, scope, q, limit, offset)
+	switch {
+	case errors.Is(err, rt.ErrInvalidLibraryPath), errors.Is(err, rt.ErrNotDirectory):
+		apierr.BadRequest(c, err.Error())
+		return
+	case errors.Is(err, fs.ErrNotExist):
+		apierr.Message(c, http.StatusNotFound, "folder not found")
+		return
+	case err != nil:
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	// A scratch folder (.tmp/<thread>) is named after its thread, like the tree.
+	for i := range res.Entries {
+		e := &res.Entries[i]
+		if e.Kind != "dir" {
+			continue
+		}
+		id, ok := strings.CutPrefix(e.Path, rt.ScratchDir+"/")
+		if !ok || strings.Contains(id, "/") {
+			continue
+		}
+		if t, err := h.svc.Store.GetThread(id); err == nil && t.Title != "" {
+			e.Name = t.Title
+		}
+	}
+	resp := LibrarySearchResponse{Query: strings.TrimSpace(q), Path: strings.Trim(scope, "/"), Entries: res.Entries, Truncated: res.Truncated}
+	if res.Truncated && len(res.Entries) > 0 {
+		resp.NextCursor = strconv.Itoa(offset + len(res.Entries))
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// queryInt reads an integer query parameter, falling back to def when it is
+// missing or not a number.
+func queryInt(c *gin.Context, key string, def int) int {
+	n, err := strconv.Atoi(strings.TrimSpace(c.Query(key)))
+	if err != nil {
+		return def
+	}
+	return n
+}
 
 func (h *Handler) uploadLibrary(c *gin.Context) {
 	p, ok := h.project(c)

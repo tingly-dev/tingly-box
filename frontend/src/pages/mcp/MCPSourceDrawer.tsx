@@ -18,7 +18,7 @@ export default function MCPSourceDrawer({
 }) {
     const { t } = useTranslation();
     const label = (key: string, fallback: string) => t(`mcp.workspace.${key}`, { defaultValue: fallback });
-    const { config, routing, enabled } = ws;
+    const { config, routing } = ws;
     const selected = selectedId ? (config.sources || []).find((source) => source.id === selectedId) : undefined;
     const closeSheet = onClose;
     return (
@@ -49,7 +49,6 @@ export default function MCPSourceDrawer({
                             key={selected.id}
                             source={selected}
                             route={routing?.sources.find((source) => source.id === selected.id)}
-                            enabled={enabled}
                             saveSource={ws.saveSource}
                             onRefresh={async () => {
                                 const response = await api.reconnectMCPSource(selected.id!);

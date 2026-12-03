@@ -179,6 +179,8 @@ export const project: PluralDict<typeof en> = {
         previousImage: 'Предыдущее изображение', nextImage: 'Следующее изображение', scratch: 'Временные файлы (TMPDIR)',
         sort: 'Сортировка файлов', sortTimeDesc: 'Сначала новые', sortTimeAsc: 'Сначала старые', sortNameAsc: 'Имя А–Я', sortNameDesc: 'Имя Я–А',
         search: 'Поиск файлов', noResults: 'Нет файлов, подходящих под запрос.',
+        searchScope: 'Область поиска', searchWholeTree: 'Всё дерево', searchThisFolder: 'Эта папка',
+        searching: 'Поиск…', searchResults: 'Результаты поиска', searchTruncated: 'Показаны первые {{count}} совпадений. Уточните запрос, чтобы сузить поиск.',
     },
     projectSettings: {
         maxRunning: 'Одновременно работающих потоков',
@@ -191,6 +193,8 @@ export const project: PluralDict<typeof en> = {
         threadDefaultsHelp: 'Копируются в каждый новый поток при запуске; уже запущенные сохраняют свои значения.',
         effort: 'Усилие мышления',
         effortHelp: 'Насколько модель рассуждает перед ответом. Выше — медленнее и больше токенов.',
+        coordinatorEffort: 'Усилие координатора',
+        threadEffort: 'Усилие потока по умолчанию',
         coordinatorModel: 'Модель координатора', coordinatorModelHelp: 'Ведёт разговор проекта: маршрутизация, обновления. Если пусто — модель подключения по умолчанию.',
         threadModel: 'Модель потока по умолчанию', threadModelHelp: 'Копируется в каждый новый поток при запуске (Claude Code --model); уже запущенные потоки сохраняют свою. Если пусто — значение хоста по умолчанию.',
         modelDefault: 'По умолчанию подключения',

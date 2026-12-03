@@ -42,10 +42,6 @@ func (h *Handler) ProbeClient(c *gin.Context) {
 		c.JSON(503, MCPClientProbeResponse{Error: "MCP runtime unavailable"})
 		return
 	}
-	if !h.IsMCPEnabled() {
-		c.JSON(403, MCPClientProbeResponse{Error: "MCP execution is disabled"})
-		return
-	}
 	id := c.Param("profile_id")
 	if !h.runtime.ProfileExists(id) {
 		c.JSON(404, MCPClientProbeResponse{Error: "unknown MCP client profile"})

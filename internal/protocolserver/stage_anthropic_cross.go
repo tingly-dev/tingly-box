@@ -77,6 +77,7 @@ func (ph *ProtocolHandler) serveAnthropicOnOpenAI(c *gin.Context, plan *attemptP
 	route := anthropicRoute{
 		Client: client, Request: req, Rule: rule, Provider: provider,
 		ActualModel: requestModel, ResponseModel: responseModel, Streaming: isStreaming,
+		RuleFlags: source.RuleFlags,
 	}
 	if client == protocol.TypeAnthropicV1 && target == protocol.TypeOpenAIChat {
 		route.Finish = func(message *anthropic.BetaMessage) (*anthropic.BetaMessage, error) {
@@ -92,7 +93,7 @@ func (ph *ProtocolHandler) serveAnthropicOnOpenAI(c *gin.Context, plan *attemptP
 // offerServerTools runs the MCP transforms (tool injection, native web
 // search strip, strip guard) on a Beta request when MCP is on.
 func (ph *ProtocolHandler) offerServerTools(source *transform.TransformContext, req *anthropic.BetaMessageNewParams) (*anthropic.BetaMessageNewParams, error) {
-	if !ph.serverToolsEnabled() {
+	if !ph.serverToolsActive(source.RuleFlags) {
 		return req, nil
 	}
 	tctx := *source

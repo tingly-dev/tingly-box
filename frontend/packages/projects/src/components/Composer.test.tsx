@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Composer } from './Composer';
 import { en } from '../i18n/en';
@@ -116,6 +116,21 @@ describe('Composer send modes', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'next_turn');
     });
 
+    it('sends for the next turn from the menu', async () => {
+        const send = running();
+        fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
+        await act(async () => fireEvent.click(screen.getByText('composer.sendNextTurnLabel')));
+        expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'next_turn');
+    });
+
+    it('while idle, sends with no mode so the host starts a turn', async () => {
+        const send = vi.fn().mockResolvedValue(true);
+        render(<Composer placeholder="Reply" onSend={send} />);
+        fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'start' } });
+        await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
+        expect(send).toHaveBeenCalledExactlyOnceWith('start', []);
+    });
+
     it('offers exactly insert and next turn in the menu, and no way to stop-and-send', async () => {
         const send = running();
         fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
@@ -126,16 +141,21 @@ describe('Composer send modes', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'insert');
     });
 
-    it('falls back to the next turn, and says so, when the running turn cannot take input', async () => {
+    it('defaults to the next turn, but keeps Insert usable, when the running turn cannot take input', async () => {
         const send = vi.fn().mockResolvedValue(true);
         render(<Composer placeholder="Reply" streaming sendWhileStreaming sendModes insertable={false} onStop={vi.fn()} onSend={send} />);
         fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'later' } });
+        // Enter follows the real capability: with no insert possible, it sends for the next turn.
         await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
         expect(send).toHaveBeenCalledExactlyOnceWith('later', [], 'next_turn');
+        // Insert is still offered and usable — the server holds it for the next turn rather than the frontend locking it.
         fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'again' } });
         fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
-        expect(screen.getByRole('menuitem', { name: /composer.sendInsert/ })).toHaveAttribute('aria-disabled', 'true');
-        expect(screen.getByText('composer.sendInsertUnavailable')).toBeInTheDocument();
+        const insert = screen.getByRole('menuitem', { name: /composer.sendInsert/ });
+        expect(insert).not.toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByText('composer.sendInsertWillQueue')).toBeInTheDocument();
+        await act(async () => fireEvent.click(insert));
+        expect(send).toHaveBeenLastCalledWith('again', [], 'insert');
     });
 
     it('shows no menu, and ignores Alt+Enter, when no turn runs or the host did not opt in', async () => {
@@ -272,5 +292,120 @@ describe('Composer slash menu', () => {
         const off = setup({ slashCommands: false });
         fireEvent.change(off.input, { target: { value: '/' } });
         expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    });
+
+    describe('custom commands', () => {
+        const custom = [
+            { name: 'review', description: 'Review the working diff', arguments: true },
+            { name: 'a2b', description: 'A name with a digit' },
+        ];
+
+        it('lists config-defined commands after the built-ins and inserts /name', async () => {
+            const { send, input } = setup({ commands: custom });
+            fireEvent.change(input, { target: { value: '/' } });
+            const options = screen.getAllByRole('option');
+            expect(options[0]).toHaveTextContent('/compact');
+            expect(screen.getByRole('option', { name: /review/ })).toHaveTextContent('Review the working diff');
+            expect(screen.getByRole('option', { name: /review/ })).toHaveTextContent('composer.commandsArgsHint');
+
+            fireEvent.change(input, { target: { value: '/rev' } });
+            fireEvent.keyDown(input, { key: 'Tab' });
+            expect(input).toHaveValue('/review ');
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(send).toHaveBeenCalledExactlyOnceWith('/review', []);
+        });
+
+        it('filters names that contain digits', () => {
+            const { input } = setup({ commands: custom });
+            fireEvent.change(input, { target: { value: '/a2' } });
+            expect(screen.getByRole('option', { name: /a2b/ })).toHaveTextContent('A name with a digit');
+        });
+
+        it('opens the command list from the command button and inserts /name', () => {
+            const { input } = setup({ commands: custom });
+            fireEvent.click(screen.getByRole('button', { name: 'composer.commands' }));
+            const row = screen.getByRole('menuitem', { name: /review/ });
+            expect(row).toHaveTextContent('Review the working diff');
+            fireEvent.click(row);
+            expect(input).toHaveValue('/review ');
+        });
+    });
+
+    describe('/btw', () => {
+        it('asks beside the conversation, never sends, and shows the answer in a card', async () => {
+            const send = vi.fn();
+            const btw = vi.fn().mockResolvedValue({ answer: 'because of Rayleigh scattering' });
+            render(<Composer placeholder="Reply" onSend={send} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/BTW why is the sky blue?' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+
+            expect(send).not.toHaveBeenCalled();
+            expect(btw).toHaveBeenCalledTimes(1);
+            expect(btw.mock.calls[0][0]).toBe('why is the sky blue?');
+            expect(input).toHaveValue('');
+            const card = await screen.findByRole('status');
+            expect(card).toHaveTextContent('because of Rayleigh scattering');
+            expect(card).toHaveTextContent('composer.btwLabel');
+        });
+
+        it('asks while a turn is running, without waiting for it', async () => {
+            const btw = vi.fn().mockResolvedValue({ answer: 'ok' });
+            render(<Composer placeholder="Reply" streaming onStop={vi.fn()} onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw are you there?' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(btw).toHaveBeenCalledExactlyOnceWith('are you there?', expect.any(AbortSignal));
+        });
+
+        it('prompts for a question instead of asking an empty one', async () => {
+            const btw = vi.fn();
+            render(<Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(btw).not.toHaveBeenCalled();
+            expect(input).toHaveValue('/btw');
+            expect(screen.getByRole('status')).toHaveTextContent('composer.btwEmpty');
+        });
+
+        it('closing the card cancels the question', async () => {
+            let signal!: AbortSignal;
+            const btw = vi.fn((_q: string, s: AbortSignal) => {
+                signal = s;
+                return new Promise<{ answer: string }>((resolve) => {
+                    s.addEventListener('abort', () => resolve({ answer: 'too late' }));
+                });
+            });
+            render(<Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw slow' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(screen.getByRole('status')).toHaveTextContent('composer.btwAsking');
+            fireEvent.click(screen.getByRole('button', { name: 'composer.btwClose' }));
+            expect(signal.aborted).toBe(true);
+            await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+        });
+
+        it('shows an error when the question fails', async () => {
+            const btw = vi.fn().mockRejectedValue(new Error('no live session'));
+            render(<Composer placeholder="Reply" onSend={vi.fn()} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: '/btw anything' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            const card = await screen.findByRole('status');
+            await waitFor(() => expect(card).toHaveTextContent('no live session'));
+        });
+
+        it('only treats a whole message as /btw', async () => {
+            const send = vi.fn().mockResolvedValue(true);
+            const btw = vi.fn();
+            render(<Composer placeholder="Reply" onSend={send} onBtw={btw} />);
+            const input = screen.getByPlaceholderText('Reply');
+            fireEvent.change(input, { target: { value: 'please /btw this' } });
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(btw).not.toHaveBeenCalled();
+            expect(send).toHaveBeenCalledWith('please /btw this', []);
+        });
     });
 });

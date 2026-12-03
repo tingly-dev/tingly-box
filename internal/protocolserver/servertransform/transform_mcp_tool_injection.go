@@ -38,7 +38,7 @@ func (t *MCPToolInjectionTransform) Apply(ctx *protocoltransform.TransformContex
 		return nil
 	}
 
-	mcpTools := t.runtime.ListServerToolsForInjection(ctx.Context)
+	mcpTools := t.runtime.ListServerToolsForInjectionForFlags(ctx.Context, ctx.RuleFlags)
 	if len(mcpTools) == 0 {
 		return nil
 	}

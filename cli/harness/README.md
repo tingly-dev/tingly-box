@@ -107,6 +107,25 @@ hermetic remote-MCP cases run in the existing `matrix-servertool` CI leg.
 Configuration persistence, lifecycle and client grants are covered by the MCP
 package integration tests.
 
+The `webtools` matrix (`--mode=webtools`) proves the builtin Server web tools
+(`mcp_web_search` / `mcp_web_fetch`) actually **execute** end-to-end. Unlike the
+`flags` case (which only proves injection), each row crosses a real `mcp-builtin`
+stdio subprocess — the harness binary re-executes itself as the builtin server
+(`MaybeRunWebtoolsFixture`) — with only the outbound HTTP boundary redirected at
+a loopback Serper/Jina fixture, so request building, the tool round and result
+formatting all run through real code. It covers two states:
+
+- **ready** — the Server Tools source is globally enabled; and
+- **on-demand** — Server Tools is globally **off** (MCP feature flag off too) but
+  the rule's `web_tool` flag selects the tool. This is the #2859 on-demand
+  contract: the tool is injected **and** executed despite the disabled source.
+
+Each row asserts the model got the server replacement (native tool stripped, the
+other native tool kept), the fixture service was called exactly once, and its
+result was spliced into the second model round without the server-owned call
+leaking to the client. The go-test gold standard is
+`TestServerWebtoolsGatewayE2E`; the two share `webtools_fixture.go`.
+
 ### CI
 
 Every hermetic mode runs in
@@ -114,7 +133,7 @@ Every hermetic mode runs in
 (the single leg definition, called by `daily.yml` and by `release.yml` /
 `release-cli.yml` to gate releases): matrix (single / transitive / idempotent
 / flags / content_shapes / cache_controls / cache_prefix / vendor /
-servertool / thinking_limits / flag_paths), one
+servertool / webtools / thinking_limits / flag_paths), one
 matrix leg per client driver (gosdk / python / node / aisdk), `replay batch`
 on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory`, and
 `routing` — gated by a single required `Harness result` status check.
@@ -560,20 +579,25 @@ deployment for incident diagnosis.)
 
 Every anthropic-source route the vmodel can back is wired:
 
-| route            | source          | target                      | tb1 endpoint                       |
-|------------------|-----------------|-----------------------------|------------------------------------|
-| `beta-chat`      | Anthropic beta  | OpenAI Chat                 | `/virtual/openai/v1/chat/completions` |
-| `beta-responses` | Anthropic beta  | OpenAI Responses            | `/virtual/openai/v1/responses`     |
-| `beta-anthropic` | Anthropic beta  | Anthropic (passthrough)     | `/virtual/anthropic/v1/messages`   |
-| `v1-chat`        | Anthropic v1    | OpenAI Chat                 | `/virtual/openai/v1/chat/completions` |
-| `v1-responses`   | Anthropic v1    | OpenAI Responses            | `/virtual/openai/v1/responses`     |
-| `v1-anthropic`   | Anthropic v1    | Anthropic (passthrough)     | `/virtual/anthropic/v1/messages`   |
+| route                 | client protocol         | upstream protocol         | Web Tool round | tb1 endpoint                          |
+|-----------------------|-------------------------|---------------------------|----------------|---------------------------------------|
+| `beta-to-chat`        | Anthropic Beta Messages | OpenAI Chat Completions   | no             | `/virtual/openai/v1/chat/completions` |
+| `beta-to-responses`   | Anthropic Beta Messages | OpenAI Responses          | no             | `/virtual/openai/v1/responses`        |
+| `beta-to-anthropic`   | Anthropic Beta Messages | Anthropic Messages        | no             | `/virtual/anthropic/v1/messages`      |
+| `v1-to-chat`          | Anthropic v1 Messages   | OpenAI Chat Completions   | no             | `/virtual/openai/v1/chat/completions` |
+| `v1-to-responses`     | Anthropic v1 Messages   | OpenAI Responses          | no             | `/virtual/openai/v1/responses`        |
+| `v1-to-anthropic`     | Anthropic v1 Messages   | Anthropic Messages        | no             | `/virtual/anthropic/v1/messages`      |
+| `beta-to-anthropic-web` | Anthropic Beta Messages | Anthropic Messages      | yes            | `/virtual/anthropic/v1/messages`      |
+| `v1-to-anthropic-web` | Anthropic v1 Messages   | Anthropic Messages        | yes            | `/virtual/anthropic/v1/messages`      |
+
+Route names read `<client>-to-<upstream>`. The `-web` routes run a Server
+Tool round per request (see `.design/harness-duo.md` §5a).
 
 (The Google target is deliberately not covered — the vmodel surface skips it
 for now.)
 
-Every route also has a **`-slow` backpressure variant** (e.g.
-`beta-chat-slow`): tb1 answers from a slow/large stream vmodel
+Every non-web route also has a **`-slow` backpressure variant** (e.g.
+`beta-to-chat-slow`): tb1 answers from a slow/large stream vmodel
 (`--stream-kb` KB over roughly 2×`--stream-ms` wall time) while the harness
 reads the SSE body slowly (`--read-delay-ms` between reads), so buffering
 and pinning under real TCP backpressure — invisible with instant mock
@@ -590,17 +614,19 @@ Two phases, both on by default:
   concurrent burst, and goroutine counts. This is the setup that pinned down
   #1255: 823 KB/request retained on the gateway before the fix, ~0.5 KB
   after. The run fails if **either instance's** slope exceeds
-  `--max-slope-kb` (default 32). Default routes: `beta-chat` (fast) +
-  `beta-chat-slow` (backpressure).
+  `--max-slope-kb` (default 32). Default routes: `beta-to-chat` (fast) +
+  `beta-to-chat-slow` (backpressure), `v1-to-anthropic` and
+  `v1-to-anthropic-web` (the Anthropic SDK upstream, plain and with a Web
+  Tool round). `--timeline-dir` writes each route's heap/RSS timeline as CSV.
 
 ```bash
-./harness duo                                   # functional: all routes; memory: beta-chat fast + backpressure
+./harness duo                                   # functional: all routes; memory: the four default routes
 ./harness duo --mem-routes all                  # memory slope on every fast route
-./harness duo --mem-routes beta-chat-slow --stream-kb 1024 --stream-ms 2000 --read-delay-ms 50   # heavy backpressure
-./harness duo --routes beta-responses,v1-responses --skip-memory
+./harness duo --mem-routes beta-to-chat-slow --stream-kb 1024 --stream-ms 2000 --read-delay-ms 50   # heavy backpressure
+./harness duo --routes beta-to-responses,v1-to-responses --skip-memory
 ./harness duo --body-mb 4 --batch 30            # heavier sweep
 ./harness duo --skip-func --profile-dir /tmp    # memory only, write per-instance pprof heap profiles
-go tool pprof -top -inuse_space /tmp/duo-beta-chat-tb2-final.pb.gz
+go tool pprof -top -inuse_space /tmp/duo-beta-to-chat-tb2-final.pb.gz
 ./harness duo --json                            # machine-readable report
 ./harness duo -v                                # relay both children's server logs
 ```

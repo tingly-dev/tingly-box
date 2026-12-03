@@ -98,6 +98,13 @@ type Config struct {
 	// its status is recorded and the session is free for the next Start.
 	// Optional.
 	OnTurnEnd func(id string, end TurnEnd)
+	// OnLive is called once a session's resident process is registered, the
+	// moment Inject can start landing on its running turn. A host uses it to
+	// republish whether a message sent now would join the turn, instead of
+	// learning it only from a later poll. Optional; also fired when a
+	// resident is opened without a turn (a side question), so it must be
+	// tolerant of no turn in flight.
+	OnLive func(id string)
 }
 
 // TurnEnd is how a turn ended.
@@ -124,6 +131,7 @@ type Engine struct {
 	permissionMode func(id string) string
 	hostPrompter   func(id string) agentboot.Prompter
 	onTurnEnd      func(id string, end TurnEnd)
+	onLive         func(id string)
 
 	mu   sync.Mutex
 	runs map[string]*run // session id -> live turn, while one is in flight
@@ -139,6 +147,12 @@ type Engine struct {
 	lastTurn map[string]lastTurn
 	// residents holds the Conductor of each pooled process (resident.go).
 	residents map[string]*resident
+	// opening marks a session whose process is being opened for a side
+	// question (no turn). begin waits for it so a message and a side question
+	// never open two processes on one session.
+	opening map[string]bool
+	// sideMu serializes side-question opens; they are rare and short.
+	sideMu sync.Mutex
 	// live is each session's running background tasks (tasks.go).
 	live          map[string][]TaskBrief
 	stopKeepAlive chan struct{}
@@ -186,6 +200,7 @@ func New(cfg Config) *Engine {
 		permissionMode: cfg.PermissionMode,
 		hostPrompter:   cfg.Prompter,
 		onTurnEnd:      cfg.OnTurnEnd,
+		onLive:         cfg.OnLive,
 		runs:           map[string]*run{},
 		settling:       map[string]int{},
 		settled:        map[string]chan struct{}{},
@@ -193,6 +208,7 @@ func New(cfg Config) *Engine {
 		launch:         map[string]launchState{},
 		lastTurn:       map[string]lastTurn{},
 		residents:      map[string]*resident{},
+		opening:        map[string]bool{},
 		live:           map[string][]TaskBrief{},
 		stopKeepAlive:  make(chan struct{}),
 	}

@@ -1,32 +1,137 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Box, Button, Chip, CircularProgress, Stack, Typography } from '@mui/material';
+import {
+    Alert,
+    Box,
+    Button,
+    Chip,
+    CircularProgress,
+    FormControlLabel,
+    Menu,
+    MenuItem,
+    Stack,
+    Switch,
+    Typography,
+} from '@mui/material';
 import { triStateOf } from '@tingly/ui/components/TriStateSwitch';
 import MCPToolGroup from './MCPToolGroup';
 import MCPToolList from './MCPToolList';
 import MCPToolTestDialog from './MCPToolTestDialog';
-import { connectionSummary, isBuiltinSource, isServerToolSource, isServerWebtoolsSource, isToolRestricted, toolPolicyPatch, toolsPolicyPatch, type MCPToolPatch } from './toolPresentation';
-import type { MCPCatalogTool, MCPRouteSource, MCPSourceConfig } from '../../features/mcp/types';
+import {
+    connectionSummary,
+    isBuiltinSource,
+    isServerToolSource,
+    isToolRestricted,
+    profilesExposingSource,
+    toolPolicyPatch,
+    toolsPolicyPatch,
+    type MCPToolPatch,
+} from './toolPresentation';
+import type { MCPCatalogTool, MCPProfileRoute, MCPRouteSource, MCPSourceConfig } from '../../features/mcp/types';
 
-// Every connection and Server Tool in one list. The applied routing snapshot is
-// the source of tool state, so what is shown is what the gateway will do.
+// Quiet uppercase heading for the card's two zones (configuration vs enablement).
+const zoneHeadingSx = {
+    display: 'block',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    fontWeight: 600,
+    color: 'text.secondary',
+} as const;
+
+// "Exposed by MCP profiles: N" — a plain count when navigation is unavailable,
+// a direct link for one profile, a menu when several expose the source.
+function ExposedByProfiles({
+    exposed,
+    onOpenProfile,
+    noneLabel,
+    countLabel,
+}: {
+    exposed: Array<{ id: string; name: string }>;
+    onOpenProfile?: (profileId: string) => void;
+    noneLabel: string;
+    countLabel: string;
+}) {
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    if (exposed.length === 0) {
+        return (
+            <Typography variant="caption" color="text.secondary">
+                {noneLabel}
+            </Typography>
+        );
+    }
+    if (!onOpenProfile) {
+        return (
+            <Typography variant="caption" color="text.secondary">
+                {countLabel}
+            </Typography>
+        );
+    }
+    if (exposed.length === 1) {
+        return (
+            <Button
+                size="small"
+                color="inherit"
+                sx={{ color: 'text.secondary', alignSelf: 'flex-start' }}
+                onClick={() => onOpenProfile(exposed[0].id)}
+            >
+                {countLabel}
+            </Button>
+        );
+    }
+    return (
+        <>
+            <Button
+                size="small"
+                color="inherit"
+                sx={{ color: 'text.secondary', alignSelf: 'flex-start' }}
+                onClick={(event) => setAnchor(event.currentTarget)}
+            >
+                {countLabel}
+            </Button>
+            <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+                {exposed.map((profile) => (
+                    <MenuItem
+                        key={profile.id}
+                        onClick={() => {
+                            setAnchor(null);
+                            onOpenProfile(profile.id);
+                        }}
+                    >
+                        {profile.name}
+                    </MenuItem>
+                ))}
+            </Menu>
+        </>
+    );
+}
+
+// Every connection and Server Tool in one list. Each card separates what the
+// server is and how it is configured (the Configuration zone) from whether it
+// runs (the Enabled zone): the connection gate, the tool switches, and which MCP
+// profiles expose it. The applied routing snapshot is the source of tool state,
+// so what is shown is what the gateway will do.
 export default function MCPToolsPanel({
     sources,
     routes,
     loading,
-    enabled,
     saveSource,
     onConfigureSource,
+    profileRoutes,
+    onOpenProfile,
 }: {
     sources: MCPSourceConfig[];
     routes: MCPRouteSource[];
     loading: boolean;
-    enabled: boolean;
     saveSource: (patch: MCPSourceConfig) => Promise<void>;
     onConfigureSource: (id: string) => void;
+    // Applied MCP-profile routes, used for the "Exposed by MCP profiles" readout.
+    // Omitted on the Server Tools page (Server Tools are never in a profile).
+    profileRoutes?: MCPProfileRoute[];
+    onOpenProfile?: (profileId: string) => void;
 }) {
     const { t } = useTranslation();
-    const workspace = (key: string, fallback: string) => t(`mcp.workspace.${key}`, { defaultValue: fallback });
+    const workspace = (key: string, fallback: string, options?: Record<string, unknown>) =>
+        t(`mcp.workspace.${key}`, { defaultValue: fallback, ...options });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [testing, setTesting] = useState<MCPCatalogTool | null>(null);
@@ -62,10 +167,10 @@ export default function MCPToolsPanel({
                 const tools = route?.tools || [];
                 const advisor = source.transport === 'advisor' || !!source.advisor;
                 const serverTool = isServerToolSource(source);
-                const webtools = isServerWebtoolsSource(source);
-                const summary = connectionSummary(source);
+                const summary = connectionSummary(source, tools);
                 const failed = route?.state === 'error' || route?.state === 'unconfigured';
-                const builtin = isBuiltinSource(source) && !webtools && !advisor;
+                const builtin = isBuiltinSource(source) && !advisor;
+                const exposed = serverTool ? [] : profilesExposingSource(profileRoutes, source.id || '');
                 // Neutral unless the connection needs the user (amber) or failed (red).
                 const status: { text: string; tone: 'neutral' | 'warning' | 'error' } =
                     source.enabled === false
@@ -79,6 +184,111 @@ export default function MCPToolsPanel({
                               : { text: workspace('needsAttention', 'Needs attention'), tone: 'warning' };
                 const toneColor = { neutral: 'text.secondary', warning: 'warning.main', error: 'error.main' }[status.tone];
                 const eligible = tools.filter((tool) => !isToolRestricted(tool, source));
+                const configuration = (
+                    <>
+                        <Typography variant="caption" sx={zoneHeadingSx}>
+                            {workspace('configurationZone', 'Configuration')}
+                        </Typography>
+                        {builtin ? (
+                            <Typography variant="caption" color="text.secondary">
+                                {workspace('builtinRuns', 'Runs inside Tingly Box.')}
+                            </Typography>
+                        ) : (
+                            <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                <Typography
+                                    color="text.secondary"
+                                    sx={{ fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all' }}
+                                >
+                                    {summary.target || workspace('notSet', 'Not set')}
+                                </Typography>
+                                {summary.details.map(({ key, count }) => (
+                                    <Chip
+                                        key={key}
+                                        size="small"
+                                        variant="outlined"
+                                        sx={{ fontSize: 11.5, height: 22 }}
+                                        label={`${workspace(`detail_${key}`, key)}${key === 'proxy' ? '' : ` · ${count}`}`}
+                                    />
+                                ))}
+                                {summary.missing.map((key) => (
+                                    <Chip
+                                        key={key}
+                                        size="small"
+                                        color="warning"
+                                        variant="outlined"
+                                        clickable
+                                        sx={{ fontSize: 11.5, height: 22 }}
+                                        onClick={() => onConfigureSource(source.id!)}
+                                        label={workspace(`missing_${key}`, `Needs ${key}`)}
+                                    />
+                                ))}
+                            </Stack>
+                        )}
+                        {route && route.state !== 'connected' && !!route.error && (
+                            <Typography variant="caption" color={failed ? 'error.main' : 'text.secondary'}>
+                                {route.error}
+                            </Typography>
+                        )}
+                        {advisor && (
+                            <Typography variant="caption" color="text.secondary">
+                                {workspace(
+                                    'advisorContext',
+                                    'Advisor is run by the gateway during model requests, so it has a switch and a consultation model but is not offered through profiles.'
+                                )}
+                            </Typography>
+                        )}
+                        {!loading && source.enabled !== false && route?.state === 'connected' && tools.length === 0 && (
+                            <Typography variant="body2" color="text.secondary">
+                                {workspace('emptyDiscovery', 'The connection returned no tools.')}
+                            </Typography>
+                        )}
+                    </>
+                );
+                const enablement = (
+                    <>
+                        <Typography variant="caption" sx={zoneHeadingSx}>
+                            {serverTool
+                                ? workspace('enabledZoneServer', 'Enabled · Global')
+                                : workspace('enabledZoneConnected', 'Enabled — global (applies before any MCP profile)')}
+                        </Typography>
+                        {!serverTool && (
+                            <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                <FormControlLabel
+                                    sx={{ m: 0 }}
+                                    control={
+                                        <Switch
+                                            size="small"
+                                            disabled={busy || loading}
+                                            checked={source.enabled !== false}
+                                            onChange={(e) => void save({ id: source.id, enabled: e.target.checked })}
+                                        />
+                                    }
+                                    label={
+                                        <Typography variant="body2">
+                                            {workspace('connectionOn', 'Connection on')}
+                                        </Typography>
+                                    }
+                                />
+                                <Typography variant="caption" color="text.secondary">
+                                    {workspace(
+                                        'connectionOnHint',
+                                        'Off turns every tool of this server off in every MCP profile.'
+                                    )}
+                                </Typography>
+                            </Stack>
+                        )}
+                        {!serverTool && profileRoutes !== undefined && (
+                            <ExposedByProfiles
+                                exposed={exposed}
+                                onOpenProfile={onOpenProfile}
+                                noneLabel={workspace('exposedByProfilesNone', 'Not exposed by any MCP profile yet')}
+                                countLabel={workspace('exposedByProfiles', 'Exposed by MCP profiles: {{total}}', {
+                                    total: exposed.length,
+                                })}
+                            />
+                        )}
+                    </>
+                );
                 return (
                     <MCPToolGroup
                         key={source.id}
@@ -115,13 +325,11 @@ export default function MCPToolsPanel({
                                 sx={failed ? undefined : { color: 'text.secondary', borderColor: 'divider' }}
                                 onClick={() => onConfigureSource(source.id!)}
                             >
-                                {webtools
-                                    ? workspace('webtoolsSettings', 'Web tool settings')
-                                    : failed
-                                      ? workspace('fixConnection', 'Fix connection')
-                                      : advisor
-                                        ? workspace('configureAdvisor', 'Configure Advisor model')
-                                        : workspace('connectionSettingsShort', 'Settings')}
+                                {failed
+                                    ? workspace('fixConnection', 'Fix connection')
+                                    : advisor
+                                      ? workspace('configureAdvisor', 'Configure Advisor model')
+                                      : workspace('connectionSettingsShort', 'Settings')}
                             </Button>
                         }
                         on={eligible.filter((tool) => tool.enabled).length}
@@ -134,64 +342,8 @@ export default function MCPToolsPanel({
                         foldKey={`tools-${source.id}`}
                         summary={
                             <>
-                                {builtin ? (
-                                    <Typography variant="caption" color="text.secondary">
-                                        {workspace('builtinRuns', 'Runs inside Tingly Box.')}
-                                    </Typography>
-                                ) : (
-                                    <Stack direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                                        <Typography
-                                            color="text.secondary"
-                                            sx={{ fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all' }}
-                                        >
-                                            {summary.target || workspace('notSet', 'Not set')}
-                                        </Typography>
-                                        {summary.details.map(({ key, count }) => (
-                                            <Chip
-                                                key={key}
-                                                size="small"
-                                                variant="outlined"
-                                                sx={{ fontSize: 11.5, height: 22 }}
-                                                label={`${workspace(`detail_${key}`, key)}${key === 'proxy' ? '' : ` · ${count}`}`}
-                                            />
-                                        ))}
-                                        {summary.missing.map((key) => (
-                                            <Chip
-                                                key={key}
-                                                size="small"
-                                                color="warning"
-                                                variant="outlined"
-                                                clickable
-                                                sx={{ fontSize: 11.5, height: 22 }}
-                                                onClick={() => onConfigureSource(source.id!)}
-                                                label={workspace(`missing_${key}`, `Needs ${key}`)}
-                                            />
-                                        ))}
-                                    </Stack>
-                                )}
-                                {route && route.state !== 'connected' && !!route.error && (
-                                    <Typography variant="caption" color={failed ? 'error.main' : 'text.secondary'}>
-                                        {route.error}
-                                    </Typography>
-                                )}
-                                {webtools && (
-                                    <Typography variant="caption" color="text.secondary">
-                                        {workspace('webtoolsContext', 'Configure Search with a Serper API key and enable Search / Fetch separately. Ready tools replace native web tools on supported model routes. The MCP version has independent settings.')}
-                                    </Typography>
-                                )}
-                                {advisor && (
-                                    <Typography variant="caption" color="text.secondary">
-                                        {workspace(
-                                            'advisorContext',
-                                            'Advisor is run by the gateway during model requests, so it has a switch and a consultation model but is not offered through profiles.'
-                                        )}
-                                    </Typography>
-                                )}
-                                {!loading && source.enabled !== false && route?.state === 'connected' && tools.length === 0 && (
-                                    <Typography variant="body2" color="text.secondary">
-                                        {workspace('emptyDiscovery', 'The connection returned no tools.')}
-                                    </Typography>
-                                )}
+                                {configuration}
+                                {enablement}
                             </>
                         }
                     >
@@ -199,7 +351,6 @@ export default function MCPToolsPanel({
                             <MCPToolList
                                 tools={tools}
                                 source={source}
-                                enabled={enabled}
                                 busy={busy || loading}
                                 onChange={(tool, patch) => void policy(tool, patch)}
                                 onBulk={(list, on) => void save(toolsPolicyPatch(source, list, on))}
@@ -220,7 +371,6 @@ export default function MCPToolsPanel({
                             enabled: false,
                         }
                     }
-                    enabled={enabled}
                     onClose={() => setTesting(null)}
                 />
             )}

@@ -9,7 +9,6 @@ import (
 
 type MCPRoutingResponse struct {
 	Success bool                       `json:"success"`
-	Enabled bool                       `json:"enabled"`
 	Routing mcpruntime.RoutingSnapshot `json:"routing"`
 	Error   string                     `json:"error,omitempty"`
 }
@@ -28,5 +27,5 @@ func (h *Handler) GetRouting(c *gin.Context) {
 			}
 		}
 	}
-	c.JSON(http.StatusOK, MCPRoutingResponse{Success: true, Enabled: h.IsMCPEnabled(), Routing: routing})
+	c.JSON(http.StatusOK, MCPRoutingResponse{Success: true, Routing: routing})
 }

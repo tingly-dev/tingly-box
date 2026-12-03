@@ -5,9 +5,17 @@ import type { FlagSpec, RuleFlags, RuleFlagsApi, VisionProxyServiceRef } from '@
 // English-only; flags listed here render localized copy instead, falling back
 // to the backend text for any locale that lacks a key.
 const FLAG_I18N_KEYS: Record<string, { label: string; description: string }> = {
+    grok_cli_version: {
+        label: 'flags.grokCliVersion.label',
+        description: 'flags.grokCliVersion.description',
+    },
     max_output_tokens: {
         label: 'flags.maxOutputTokens.label',
         description: 'flags.maxOutputTokens.description',
+    },
+    web_tool: {
+        label: 'flags.webTool.label',
+        description: 'flags.webTool.description',
     },
 };
 

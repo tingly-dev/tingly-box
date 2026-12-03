@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Composer } from './Composer';
 import { ModelPicker } from './ModelPicker';
@@ -31,7 +31,8 @@ it('uses the host model list in project composers and worker pickers', async () 
     const choose = vi.fn();
     const view = render(<ConversationPane projectId="p1" threadId="main" messages={[]} threads={new Map()} busy={false}
         disabled={false} model="" onModelChange={choose} effort="" onEffortChange={choose} onSend={vi.fn()} onOpenThread={vi.fn()} onCardAction={vi.fn()} onChooseDecision={vi.fn()} />);
-    await waitFor(() => expect(fetchModels).toHaveBeenCalledOnce());
+    const modelCalls = () => fetchModels.mock.calls.filter(([p]) => p === '/api/v1/projects/models').length;
+    await waitFor(() => expect(modelCalls()).toBe(1));
     fireEvent.click(screen.getByRole('button', { name: /model\.auto/ }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'host-model' }));
     expect(choose).toHaveBeenCalledWith('host-model');
@@ -44,7 +45,7 @@ it('uses the host model list in project composers and worker pickers', async () 
     fireEvent.click(screen.getByRole('button', { name: 'Project default · host-model' }));
     expect(await screen.findByRole('menuitem', { name: 'Project default · host-model' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'host-model' })).toBeInTheDocument();
-    expect(fetchModels).toHaveBeenCalledOnce();
+    expect(modelCalls()).toBe(1);
 });
 
 it('can restore the inherited model without confusing an explicit matching model', async () => {
@@ -94,4 +95,15 @@ it('shows the provider route for an inherited project model without changing the
     expect(screen.getByRole('menuitem', { name: 'Project default · sonnet → claude-sonnet-4-5' })).toHaveClass('Mui-selected');
     fireEvent.click(screen.getByRole('menuitem', { name: 'claude-opus-4-6' }));
     expect(choose).toHaveBeenCalledWith('claude-opus-4-6');
+});
+
+it('marks the selected model with a check in the left slot, before its label', async () => {
+    render(<ModelPicker source="projects" value="host-model" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'host-model' }));
+    const row = await screen.findByRole('menuitem', { name: 'host-model' });
+    const mark = row.querySelector<HTMLElement>('[data-menu-choice-mark]')!;
+    expect(mark).toHaveAttribute('data-menu-choice-mark', 'filled');
+    expect(mark.querySelector('svg')).toBeInTheDocument();
+    // The mark precedes the label, so the check is on the left, not the right.
+    expect(mark.compareDocumentPosition(within(row).getByText('host-model')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

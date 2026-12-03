@@ -4,17 +4,16 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
 import { api } from '@/services/api';
 import type { components } from '@/client';
 import MCPToolParameters from './MCPToolParameters';
-import { isServerWebtoolsSource } from './toolPresentation';
 import type { MCPCatalogTool } from '../../features/mcp/types';
 
 export default function MCPToolTestDialog({
     tool,
-    enabled,
     profileId,
+    enabled = true,
     onClose,
 }: {
     tool: MCPCatalogTool;
-    enabled: boolean;
+    enabled?: boolean;
     profileId?: string;
     onClose: () => void;
 }) {
@@ -79,7 +78,7 @@ export default function MCPToolTestDialog({
                 <Button disabled={busy} onClick={onClose}>
                     {t('mcp.center.close', { defaultValue: 'Close' })}
                 </Button>
-                <Button variant="contained" disabled={busy || (!enabled && !isServerWebtoolsSource({ id: tool.source_id })) || !tool.enabled} onClick={() => void run()}>
+                <Button variant="contained" disabled={busy || !enabled || !tool.enabled} onClick={() => void run()}>
                     {label('runTest', 'Run test')}
                 </Button>
             </DialogActions>

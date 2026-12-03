@@ -243,7 +243,7 @@ it('sends scratch and ordinary-directory projects without a worktree notice', as
             : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
         m.post.mockResolvedValue({ data: {}, response: new Response() });
         render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
-        await screen.findByText('threadSettings.defaults');
+        await screen.findByTestId('defaults');
         expect(screen.queryByRole('combobox', { name: 'threadSettings.worktreeMode' })).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'send message' }));
         await waitFor(() => expect(m.post).toHaveBeenCalled());

@@ -1,5 +1,22 @@
 // Agent / scenario pages and per-client config
 export default {
+  "agentPlugins": {
+    "thinking": {
+      "hint": "模型回答前推理的深度——越高消耗的思考 token 越多。"
+    },
+    "visionProxy": {
+      "hint": "用视觉模型转述图片，让不支持视觉的模型也能用上图片。"
+    },
+    "record": {
+      "hint": "保存请求和/或上游响应，便于之后查看。"
+    },
+    "webTool": {
+      "label": "Web Tool",
+      "on": "On",
+      "off": "Off",
+      "hint": "按需使用网关内置的网页搜索与抓取，适合 Claude Code 等场景。"
+    }
+  },
   "agentStatus": {
     "connected": "已接入",
     "lastRequest": "最近请求 {{ago}}",
@@ -292,6 +309,7 @@ export default {
       "mcpNone": "不接入",
       "mcpHint": "此方案启动的 Claude Code 以普通 MCP 服务接入的 MCP Profile。每次调用由 Claude Code 自己的权限决定。下次启动生效。",
       "mcpOpen": "打开 MCP Profile",
+      "mcpSettings": "MCP 设置",
       "mcpMissing": "找不到该 MCP Profile",
       "duplicateProfile": "复制方案",
       "duplicateTitle": "复制方案",
@@ -442,6 +460,36 @@ export default {
       "comingSoon": "命令管理功能即将推出..."
     }
   },
+  "webToolRows": {
+    "source": "来源",
+    "token": "Token",
+    "status": "状态",
+    "test": "测试",
+    "sourceFor": "{{tool}} 来源",
+    "keyFor": "{{tool}} 密钥",
+    "noKey": "无需密钥",
+    "saved": "已保存",
+    "savedHint": "{{hint}} · 已保存",
+    "remove": "删除已保存的密钥",
+    "removed": "保存时删除",
+    "invalidKey": "密钥应为不含空格的单个字符串",
+    "testOk": "{{tool}} 已响应，耗时 {{ms}} ms",
+    "testFailed": "{{tool}}：{{error}}",
+    "sharedNote": "来源和 Token 由所有规则和 Agent 共用。",
+    "sharedNoteRule": "来源和 Token 由所有规则和 Agent 共用。保存会同时应用两者。",
+    "followAgent": "跟随这个 Agent 的 Web Tool 开关。改动勾选即只对这条规则生效。",
+    "ruleOnly": "仅对这条规则生效。",
+    "ruleNone": "这条规则不使用 Web Tool。",
+    "followAgentAgain": "恢复跟随 Agent",
+    "loadFailed": "无法加载 Web Tool 设置：{{error}}",
+    "setUp": "Web Tool 来源和 Token",
+    "dialogTitle": "Web Tool",
+    "state": {
+      "ready": "就绪",
+      "needs_key": "缺少密钥",
+      "invalid": "来源无效"
+    }
+  },
   "mcp": {
     "pageTitle": "MCP 工具",
     "info": "配置 MCP（模型上下文协议）工具以启用网页搜索和网页获取功能。MCP 服务器作为本地 stdio 子进程运行或连接到远程 HTTP 端点。",
@@ -466,9 +514,9 @@ export default {
       "title": "工具配置",
       "description": "选择要启用的 MCP 工具：",
       "webSearch": "网页搜索",
-      "webSearchDesc": "使用 Serper API 搜索网页。需要 SERPER_API_KEY 环境变量。",
+      "webSearchDesc": "通过 DeepSeek 或 Serper 搜索网页。未设置 Serper 密钥时自动复用已配置的 DeepSeek 凭据。",
       "webFetch": "网页获取",
-      "webFetchDesc": "通过 Jina Reader 获取 URL 并转换为 markdown。可选 JINA_API_KEY。"
+      "webFetchDesc": "通过 DeepSeek 或 Jina Reader 将网页抓取为 Markdown。"
     },
     "proxy": {
       "title": "代理设置",
@@ -734,8 +782,6 @@ export default {
       "connectTools": "接入工具",
       "retry": "重试连接",
       "statusUnavailable": "连接状态暂时无法刷新，已保存的配置仍可查看和修改。",
-      "enableMCP": "启用 MCP",
-      "executionOff": "MCP 执行尚未开启。配置已保存，启用后即可使用。",
       "stepConnect": "接入工具",
       "stepConnectHint": "使用内置工具，或添加服务地址、本地启动命令。",
       "stepChoose": "选择给谁使用",
@@ -887,7 +933,8 @@ export default {
       "closeModel": "关闭",
       "renameProfile": "重命名 MCP Profile",
       "defaultNavCaption": "默认 MCP Profile",
-      "defaultProfileName": "MCP Integration",
+      "defaultChipLabel": "默认",
+      "defaultProfileName": "Default MCP Server",
       "defaultCaption": "默认 MCP Profile · 包含所有工具,新接入的也自动加入",
       "profileOnStatus": "已开启",
       "profileToolsAvailable": "可用工具",
@@ -898,21 +945,27 @@ export default {
       "customHint": "只有你加到这里的工具才会通过这个 MCP Profile 提供，新接入的工具不会自动加入。关掉某个工具会保留在列表里，但不可用。",
       "serverToolsNav": "Server Tools",
       "serverToolsTitle": "Server Tools",
-      "serverToolsHint": "由 Tingly Box 在服务端提供并执行。请先配置服务，再开启所需工具；无需连接 MCP 或设置 MCP Profile。",
-      "webtoolsSettings": "联网工具设置",
-      "webtoolsSetupHint": "Search 使用 Serper，需要配置 API key。Fetch 使用 Jina Reader，不依赖搜索密钥。保存设置后，请分别开启所需工具；这里的设置不会影响 MCP 版本。",
-      "webtoolsPrivacyHint": "搜索词会发送给 Serper，抓取的网址会发送给 Jina Reader。请仅开启希望由网关执行的工具。",
+      "serverToolsHint": "由 Tingly Box 提供并执行。请先配置服务，再开启其工具。服务端工具是全局的，不通过 MCP Profile 提供。",
+      "legendConfigVsEnabled": "「配置」说明服务器是什么、如何连接；「开关」决定其工具是否运行。工具只有在「此处全局开启」且「客户端所选 MCP Profile 内开启」时才可用；Profile 只能收窄，无法开启此处已关闭的工具。",
+      "legendServerTools": "服务端工具在模型请求中执行，不通过 MCP Profile 提供。先配置服务，再在此开启各工具；这些开关是全局的。",
+      "configurationZone": "配置",
+      "enabledZoneConnected": "已启用 — 全局（先于任何 MCP Profile 生效）",
+      "enabledZoneServer": "已启用 · 全局",
+      "connectionOn": "连接已开启",
+      "connectionOnHint": "关闭后，该服务器的所有工具在所有 MCP Profile 中都不可用。",
+      "exposedByProfiles": "被 MCP Profile 使用：{{total}}",
+      "exposedByProfilesNone": "尚未被任何 MCP Profile 使用",
+      "drawerConfigOnly": "此面板仅编辑配置；工具开关位于服务器卡片上。",
       "serperAPIKey": "Serper API key",
-      "serperAPIKeyHint": "SERPER_API_KEY — 仅 Search 需要；留空保存可移除已保存的密钥。",
+      "deepseekAPIKey": "DeepSeek token",
       "saveWebtools": "保存联网工具设置",
-      "missing_searchKey": "Search 需要 Serper API key；Fetch 不受影响。",
-      "serverToolWorkspaceHint": "在此配置服务，再分别开启下方工具。服务端工具在模型请求中执行，不通过 MCP Profile 提供。",
-      "webtoolsContext": "为 Search 配置 Serper API key，并分别开启 Search / Fetch。工具就绪后，可在已支持的模型链路中替代原生联网工具。MCP 版本使用独立设置。",
+      "missing_searchKey": "所选 Search 来源未就绪，请在联网工具设置中检查凭据。",
+      "serverToolWorkspaceHint": "在此配置服务。工具开关位于 Server Tools 卡片上；服务端工具在模型请求中执行，不通过 MCP Profile 提供。",
       "toolsNav": "MCP Tools",
       "profileCaption": "MCP Profile",
       "profilesNav": "MCP Profile",
       "toolsTitle": "MCP Tools",
-      "toolsHint": "接入任意 MCP，并管理它的工具。在这里关掉的工具在任何地方都不可用。",
+      "toolsHint": "接入 MCP 并配置它。在此开启工具；由各 MCP Profile 页决定哪些 Profile 开放它们。",
       "serverToolLabel": "Server Tool",
       "chooseProfileTools": "选择每个 MCP Profile 开放哪些工具",
       "profilesTitle": "MCP Profile",
@@ -937,7 +990,7 @@ export default {
       "defaultHint": "Default 始终包含所有工具，包括之后接入的。关掉某个工具只会在此 MCP Profile 里隐藏它。",
       "noToolsYet": "还没有工具。请先在“MCP Tools”页接入。",
       "emptyProfile": "此 MCP Profile 还没有工具。请添加这个 agent 要用的工具。",
-      "globallyOff": "在“MCP Tools”页已关闭，所以这里也不可用",
+      "globallyOff": "在「MCP Tools」页已全局关闭，Profile 内无法开启。",
       "toolGone": "此工具已不存在",
       "removeFromProfile": "从 MCP Profile 移除",
       "copyProfileCommand": "把 agent 接入此 MCP Profile",

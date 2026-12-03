@@ -102,6 +102,10 @@ jobs:
             tier: matrix
             focus: servertool
             cmd: matrix --mode=servertool --json
+          - name: matrix-webtools
+            tier: matrix
+            focus: webtools
+            cmd: matrix --mode=webtools --json
           - name: matrix-thinking-limits
             tier: matrix
             focus: thinking_limits

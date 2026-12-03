@@ -1,11 +1,10 @@
 # Claude Code profiles and Tingly Box's MCP
 
-> Status: **partly built** (2026-11-20): MCP token, short client tool names, no
+> Status: **partly built** (2026-11-20; §1–§2 refreshed 2026-12-03): MCP token, short client tool names, no
 > injection of connected MCP, Claude Code profile → `--mcp-config` for
 > `tingly-box profile`/`cc` (§4). Projects launches and the Default (no-profile)
-> path are next (§5). §2 is the investigation on `main` at `a7c593425`;
-> `file:line` references there are from that commit.
-> Builds on `mcp-profiles.md` (gateway tools, MCP profiles), `github-mcp.md`,
+> path are next (§5).
+> Builds on `mcp.md` (the MCP / Server Tool map, MCP profiles), `github-mcp.md`,
 > `remote-cc-profile.md` (how a Claude Code profile reaches the CLI),
 > `projects/.design/mcp-tools.md` and `projects/.design/github-tools.md`
 > (the `tingly-projects` server and its default-allow rule, PR #2579).
@@ -17,8 +16,8 @@ two different ways:
 
 | Kind | What | Where | How a client reaches it |
 |---|---|---|---|
-| **Server Tools** | Advisor, Search, Fetch (Tingly Box runs them) | `internal/mcp/runtime/builtin_registry.go`, `internal/mcp/tools/`, source `server-webtools` | Only by **gateway injection** into model requests. Never on an MCP endpoint (`Usage.Client=false`, `runtime/policy.go:11-23`). |
-| **MCP tools** | Tools of MCP connections the user added (any MCP, the GitHub preset) | `internal/mcp/runtime`, `typ.MCPSourceConfig` | Through an **MCP profile endpoint** `/api/v1/mcp/{profileId}` (`Usage.Client`), and optionally also by gateway injection when a tool has `usage.gateway`. |
+| **Server Tools** | Advisor and the web tools Search / Fetch (Tingly Box runs them) | `internal/mcp/runtime/builtin_registry.go`, `internal/mcp/tools/`, source `server-webtools` | Only by **gateway injection** into model requests: Advisor when ready, web tools when a rule's `web_tool` selects them. Never on an MCP endpoint (`SourceUsage`: Server Tools are `Gateway` only). |
+| **MCP tools** | Tools of MCP connections the user added (any MCP, the GitHub preset) | `internal/mcp/runtime`, `typ.MCPSourceConfig` | Only through an **MCP profile endpoint** `/api/v1/mcp/{profileId}` (`Usage.Client`); never injected (§4.3). |
 
 `tingly-projects` (the Projects thread/coordinator server) is **not** Tingly
 Box's MCP in this sense: it is Projects' own, per-thread, and already wired
@@ -43,72 +42,30 @@ coordinator (`Project.CoordinatorProfile`), folder sessions and IM chats
 whitelist: `default` (every tool, minus exceptions) or a custom `prof-xxxx`
 (only the tools added). Not to be confused with the Claude Code profile.
 
-## 2. Today
+## 2. Starting point (history)
 
-### 2.1 Gateway injection: on, global, invisible to Claude Code
+Investigated on `main` at `a7c593425` (2026-11-20); what it found and where it
+went:
 
-- `ProtocolHandler.targetTransforms` adds the MCP chain when
-  `serverToolsEnabled()` (`internal/protocolserver/protocol_transform.go:268`,
-  `protocol_handler.go:154`); `MCPToolInjectionTransform.Apply`
-  (`internal/protocolserver/transform/transform_mcp_tool_injection.go:36`)
-  appends `Runtime.ListServerToolsForInjection` (`runtime.go:188`): the
-  Server Tools that are on and ready, plus connected tools with
-  `usage.gateway` when the experimental `mcp` flag is on (scenario `global`
-  or `claude_code`).
-- The Anthropic Tool Round Stage (`toolround.decide`) runs the owned calls
-  on the server (up to 3 rounds) and strips their `tool_use` blocks from the
-  stream, so **Claude Code never sees them and never asks permission**.
-- **Scope is global**: every request on every scenario once enabled. Not per
-  rule, scenario, Claude Code profile or MCP profile.
-- Injected tools are appended after the client's tools; the Advisor also
-  edits the system prompt. Toggling a tool or the remote-tool cache TTL
-  changes the request prefix (prompt cache). `ListVirtualTools` iterates a
-  Go map (`internal/tool/virtual.go`), so order is non-deterministic once
-  there is more than one virtual tool.
-
-So every Claude Code that routes through Tingly Box (any profile, any
-launcher, Projects included) already gets the Server Tools that are on.
-
-### 2.2 Client-side MCP: nothing is wired automatically
-
-| Path | Writes Tingly Box MCP into Claude Code? | Code |
-|---|---|---|
-| Quick Config / `agent apply claude` | No. Writes `~/.claude/settings.json` env + hooks and `hasCompletedOnboarding` in `~/.claude.json`. | `internal/config/apply_config_claude.go`, `ai/agent/claude_code.go:112` |
-| `tingly-box profile <id>` / `cc` | No. `exec claude --settings <artifact>`, no `--mcp-config`. | `internal/command/cc_command.go:120-125` |
-| Projects worker thread, folder session, IM chat | No. Only `--mcp-config <tingly-projects tmp file>`, not strict, so the user's own `~/.claude.json` / `.mcp.json` servers also load. | `projects/internal/project/threads.go:922`, `session_tools_mcp.go:35` |
-| Projects coordinator | No. `tingly-projects` only, `--strict-mcp-config`, `AllowedTools: mcp__tingly-projects`. | `projects/internal/project/coordinator_session.go:225` |
-| Embedded host `Launcher` | Returns env + settings path only; no MCP in the interface. | `internal/server/module/projects/launch.go:29`, `projects/internal/project/launch.go:19` |
-| MCP profile page | **Manual**: shows `claude mcp add --transport http tb "<base>/api/v1/mcp/<id>" --header "Authorization: Bearer <token>"` for the user to run. | `frontend/src/pages/mcp/ProfileConnect.tsx:29-33` |
-
-agentboot can already pass MCP: `CommonOptions.MCPServers` (inline JSON) and
-one `MCPConfigPath`, both emitted as `--mcp-config` (variadic), plus
-`--strict-mcp-config` (`agentboot/claude/cli_builder.go:137-166`).
-
-### 2.3 Gaps found
-
-1. **No automatic client-side wiring** on any path (2.2).
-2. **The copy command does not authenticate.** `/api/v1/mcp/:id` is under
-   the V1 group with `UserAuthMiddleware` (`internal/middleware/auth.go:252`):
-   only the UI user (admin) token is accepted. The copy command
-   (`ProfileConnect.tsx`) writes `api.getToken()`, which is `GET /api/v1/token`
-   = the **model** token, so a client registered with it gets 401. The
-   only token that works is the admin one, which must not be handed to an
-   agent (a prompt-injected model with Bash could read it from
-   `~/.claude.json` and call every management API).
-3. **Endpoint needs the experimental flag** (`mcp` on `global` or
-   `claude_code`; `internal/mcp/local/transport.go:38`), otherwise 403.
-4. **Doubled namespace.** The endpoint names tools
-   `tingly_box_mcp__<source>__<tool>` (`internal/tool/name.go`); Claude Code
-   adds `mcp__<server>__`, giving
-   `mcp__tb__tingly_box_mcp__src-3f2a9c1e__pull_request_review_write`
-   (64 chars) and, for the GitHub subset's
-   `add_reply_to_pull_request_comment`, 72 chars: past the 64-char
-   tool-name limit that `mcp-profiles.md` sized the source id for. What
-   Claude Code does with an over-long name (truncate, drop) is not verified.
-5. **Gateway injection cannot be scoped** to a profile (2.1).
-6. **No permission story** for Tingly Box MCP tools in Claude Code: in
-   `default` they prompt, and in `auto` the classifier may deny an unlisted
-   MCP tool (probe in `github-tools.md`).
+- Gateway injection was global and invisible to Claude Code (the tool round
+  strips owned `tool_use` blocks, so the client never sees or approves them).
+  That stays true for Server Tools only (`mcp.md` §3); connected MCP is no
+  longer injected (§4.3).
+- No path wrote Tingly Box's MCP into Claude Code automatically: Quick Config
+  / `agent apply claude`, `tingly-box profile <id>` / `cc`, Projects threads
+  and the coordinator all launched without `--mcp-config` for it; the MCP
+  profile page only showed a copy command. agentboot could already pass MCP
+  (`CommonOptions.MCPServers`, `MCPConfigPath`, `--strict-mcp-config`). Fixed
+  by §4.4 / §4.5, except the Default case (§5).
+- The copy command did not authenticate (it wrote the model token; the endpoint
+  accepted only the admin token): fixed by the MCP token (§4.1).
+- The endpoint needed the experimental `mcp` flag: the flag no longer exists
+  (`mcp.md` §9).
+- Doubled namespace (`mcp__tb__tingly_box_mcp__<source>__<tool>`, past the
+  64-character limit): fixed by short client names (§4.2).
+- No permission story for Tingly Box MCP tools in Claude Code (`default`
+  prompts; `auto` may deny an unlisted MCP tool): left to Claude Code's own
+  permissions by decision (§3.2).
 
 ## 3. Decisions (user, 2026-11-20)
 
@@ -222,7 +179,7 @@ Tingly Box ships it:
 | Tool | Injected (Server Tool) | Ordinary MCP (through a profile) |
 |---|---|---|
 | Advisor | Only this way: it reads the whole conversation, which only the gateway sees | Never on an endpoint (`advisor_context_required`) |
-| Search / Fetch | `server-webtools`, off by default (Server Tools page) | `webtools`, off by default (MCP Tools page, then a profile) |
+| Search / Fetch | `server-webtools`, only when a rule's `web_tool` selects them (no global switch since #2885; `webtool.md`) | `webtools`, off by default (MCP Tools page, then a profile) |
 
 Both webtools sources run the same `tingly-box mcp-builtin` binary and keep
 their own switches and credentials. Injection is for model capability that
@@ -235,7 +192,8 @@ go through MCP and the agent's permissions.
 
 Behaviour change: a `webtools` source saved with `visibility: server` used to
 be injected; it is now offered only through MCP profiles. To keep web search
-inside model requests, turn on Search / Fetch under Server Tools.
+inside model requests, select the web tools in a rule's `web_tool` (or the
+agent's Web Tool toggle).
 
 ### 4.4 Claude Code profile → MCP profile
 
@@ -253,9 +211,14 @@ inside model requests, turn on Search / Fetch under Server Tools.
   passes `--mcp-config <file>` **before** `--settings`: the flag is variadic,
   and next to the passthrough it would swallow a prompt (`ccExecArgs`). Not
   strict: the user's own servers keep loading.
-- UI: an "MCP" row in the Claude Code profile page's connection card (None /
-  MCP Integration / custom MCP profiles, a link to the chosen one, a warning
-  when it is gone), shown while MCP is on.
+- UI: folded into the profile page's **Plugins panel** instead of a separate
+  connection-card row — an "MCP" chip beside the scenario plugins (the current
+  choice, or "None") and an MCP row in the same popover (None / MCP
+  Integration / custom MCP profiles, a link to the chosen one, a warning when
+  it is gone). The choice is per-profile and
+  multi-option, so `PluginFeatures` takes it as page-supplied data + control
+  (`extra`) rather than through its scenario string-flag setters; nothing is
+  connected by default.
 
 ### 4.5 Projects launches
 

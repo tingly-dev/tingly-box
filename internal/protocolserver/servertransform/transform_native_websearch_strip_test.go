@@ -27,24 +27,36 @@ func TestNativeWebToolsAreStrippedOnlyAfterServerReplacementInjection(t *testing
 	}
 	strip := NewNativeWebSearchStripTransform(rt)
 	ctx := protocoltransform.NewTransformContext(native())
+	// Web tools are offered only to a request whose rule selects them.
+	ctx.RuleFlags = bothWebTools
 	require.NoError(t, strip.Apply(ctx))
 	require.Len(t, ctx.Request.(*openai.ChatCompletionNewParams).Tools, 2, "availability alone is not injection")
 	inject := NewMCPToolInjectionTransform(rt)
 	require.NoError(t, inject.Apply(ctx))
 	require.NoError(t, strip.Apply(ctx))
-	require.Equal(t, []string{"web_search", "tingly_box_mcp__server-webtools__mcp_web_fetch"}, extractOpenAIToolNames(ctx.Request.(*openai.ChatCompletionNewParams).Tools))
+	// Since #2860 an unset backend resolves to DeepSeek, which is injectable
+	// without a credential, so both server replacements are injected and both
+	// native tools are stripped — the remaining set is no longer fetch-only.
+	require.Equal(t, []string{
+		"tingly_box_mcp__server-webtools__mcp_web_fetch",
+		"tingly_box_mcp__server-webtools__mcp_web_search",
+	}, extractOpenAIToolNames(ctx.Request.(*openai.ChatCompletionNewParams).Tools))
 	selected := native()
 	selected.ToolChoice.OfFunctionToolChoice = &openai.ChatCompletionNamedToolChoiceParam{Function: openai.ChatCompletionNamedToolChoiceFunctionParam{Name: "web_fetch"}}
 	selectedCtx := protocoltransform.NewTransformContext(selected)
+	selectedCtx.RuleFlags = bothWebTools
 	require.NoError(t, inject.Apply(selectedCtx))
 	require.NoError(t, strip.Apply(selectedCtx))
 	require.Contains(t, extractOpenAIToolNames(selected.Tools), "web_fetch", "explicit native choice must remain valid")
 	advisorCtx := protocoltransform.NewTransformContext(native())
 	advisorCtx.IsAdvisorRequest = true
+	advisorCtx.RuleFlags = bothWebTools
 	require.NoError(t, inject.Apply(advisorCtx))
 	require.NoError(t, strip.Apply(advisorCtx))
 	require.Len(t, advisorCtx.Request.(*openai.ChatCompletionNewParams).Tools, 2)
 }
+
+var bothWebTools = typ.RuleFlags{WebTool: "mcp_web_search,mcp_web_fetch"}
 
 func TestIsNativeWebToolName_Search(t *testing.T) {
 	cases := []struct {
@@ -84,4 +96,19 @@ func TestIsNativeWebToolName_Fetch(t *testing.T) {
 			t.Errorf("isNativeWebToolName(%q, stripFetch=true): got %v, want %v", tc.name, got, tc.expect)
 		}
 	}
+}
+
+func TestDeepSeekReplacementKeepsNativeStrippingSemantics(t *testing.T) {
+	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{ID: "server-webtools", Env: map[string]string{"WEB_SEARCH_BACKEND": "deepseek", "WEB_FETCH_BACKEND": "deepseek", "DEEPSEEK_API_KEY": "configured"}, Command: "unused", Enabled: typ.BoolPtr(true), Tools: []string{"mcp_web_search", "mcp_web_fetch"}}}}
+	rt := runtime.NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+	defer rt.Close()
+	req := &openai.ChatCompletionNewParams{Tools: []openai.ChatCompletionToolUnionParam{
+		openai.ChatCompletionFunctionTool(shared.FunctionDefinitionParam{Name: "web_search"}),
+		openai.ChatCompletionFunctionTool(shared.FunctionDefinitionParam{Name: "web_fetch"}),
+	}}
+	ctx := protocoltransform.NewTransformContext(req)
+	ctx.RuleFlags = bothWebTools
+	require.NoError(t, NewMCPToolInjectionTransform(rt).Apply(ctx))
+	require.NoError(t, NewNativeWebSearchStripTransform(rt).Apply(ctx))
+	require.Equal(t, []string{"tingly_box_mcp__server-webtools__mcp_web_fetch", "tingly_box_mcp__server-webtools__mcp_web_search"}, extractOpenAIToolNames(req.Tools))
 }

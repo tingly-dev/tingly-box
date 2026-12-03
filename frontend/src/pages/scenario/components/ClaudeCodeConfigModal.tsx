@@ -38,7 +38,7 @@ interface ClaudeCodeConfigModalProps {
     // this callback is what writes them to ~/.claude/settings.json. The
     // returned AgentApplyResult is rendered in-modal so the user sees
     // which files were touched and where the backup landed.
-    onApplyWithPrefs?: (prefs: ClaudeCodePrefs, installStatusLine: boolean, defaultMode: ClaudeCodeDefaultMode, showThinkingSummaries: boolean, coAuthoredBy: boolean) => Promise<AgentApplyResult>;
+    onApplyWithPrefs?: (prefs: ClaudeCodePrefs, installStatusLine: boolean, defaultMode: ClaudeCodeDefaultMode, showThinkingSummaries: boolean, coAuthoredBy: boolean, skipWebFetchPreflight?: boolean) => Promise<AgentApplyResult>;
     // A successful apply is handed here (the page closes the modal and toasts
     // the files); without it, success is shown in-modal like a failure.
     onApplied?: (result: AgentApplyResult) => void;
@@ -143,6 +143,7 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
     const [installStatusLine, setInstallStatusLine] = React.useState(true);
     const [defaultMode, setDefaultMode] = React.useState<ClaudeCodeDefaultMode>('auto');
     const [showThinkingSummaries, setShowThinkingSummaries] = React.useState(CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
+    const [skipWebFetchPreflight, setSkipWebFetchPreflight] = React.useState<boolean | undefined>(undefined);
     const [coAuthoredBy, setCoAuthoredBy] = React.useState(CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
     const [isConfigLoading, setIsConfigLoading] = React.useState(false);
 
@@ -158,6 +159,7 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
             setDefaultMode('auto');
             setShowThinkingSummaries(CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
             setCoAuthoredBy(CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
+            setSkipWebFetchPreflight(undefined);
             setInstallStatusLine(true);
             setApplyResult(null);
             setIsConfigLoading(false);
@@ -197,12 +199,14 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
                 setDefaultMode((result.defaultMode || 'auto') as ClaudeCodeDefaultMode);
                 setShowThinkingSummaries(result.showThinkingSummaries ?? CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
                 setCoAuthoredBy(result.coAuthoredBy ?? CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
+                setSkipWebFetchPreflight(result.skipWebFetchPreflight ?? undefined);
                 setInstallStatusLine(!!result.installStatusLine);
             } else {
                 setPrefs(generated);
                 setDefaultMode('auto');
                 setShowThinkingSummaries(CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
                 setCoAuthoredBy(CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
+                setSkipWebFetchPreflight(undefined);
                 setInstallStatusLine(true);
                 if (result?.success === false) {
                     setApplyResult({ success: false, error: result.error || 'Failed to load the applied Claude Code configuration' });
@@ -249,8 +253,8 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
     );
 
     const settingsConfig = React.useMemo(
-        () => ({ env: envConfig, defaultMode, showThinkingSummaries, ...coAuthoredBySettings(coAuthoredBy) }),
-        [envConfig, defaultMode, showThinkingSummaries, coAuthoredBy],
+        () => ({ env: envConfig, defaultMode, showThinkingSummaries, ...(skipWebFetchPreflight === undefined ? {} : { skipWebFetchPreflight }), ...coAuthoredBySettings(coAuthoredBy) }),
+        [envConfig, defaultMode, showThinkingSummaries, coAuthoredBy, skipWebFetchPreflight],
     );
 
     const generateSettingsConfig = React.useCallback(() => {
@@ -362,7 +366,7 @@ node -e '${nodeCode.replace(/'/g, "'\\''")}'`;
 
     const handleApply = async (installStatusLine: boolean) => {
         if (!onApplyWithPrefs) return;
-        const result = await onApplyWithPrefs(prefs, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy);
+        const result = await onApplyWithPrefs(prefs, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy, skipWebFetchPreflight);
         if (result.success && onApplied) {
             onApplied(result);
             return;
@@ -375,6 +379,7 @@ node -e '${nodeCode.replace(/'/g, "'\\''")}'`;
         setDefaultModeAndClearResult('auto');
         setShowThinkingSummariesAndClearResult(CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
         setCoAuthoredByAndClearResult(CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
+        setSkipWebFetchPreflight(false);
     }, [rules, slots, setCoAuthoredByAndClearResult, setDefaultModeAndClearResult, setPrefsAndClearResult, setShowThinkingSummariesAndClearResult]);
 
     const canApply = !!onApplyWithPrefs;
@@ -576,6 +581,8 @@ node -e '${nodeCode.replace(/'/g, "'\\''")}'`;
                             setDefaultMode={setDefaultModeAndClearResult}
                             showThinkingSummaries={showThinkingSummaries}
                             setShowThinkingSummaries={setShowThinkingSummariesAndClearResult}
+                            skipWebFetchPreflight={skipWebFetchPreflight ?? false}
+                            setSkipWebFetchPreflight={value => { setSkipWebFetchPreflight(value); setApplyResult(null); }}
                             coAuthoredBy={coAuthoredBy}
                             setCoAuthoredBy={setCoAuthoredByAndClearResult}
                         />

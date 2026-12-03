@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 )
 
 // TestRuleFlagRegistry_NotEmpty guards against accidentally clearing the
@@ -220,6 +222,120 @@ func TestRuleFlagRegistry_VisionProxyServiceRef(t *testing.T) {
 	}
 	if found.Type != FlagTypeServiceRef {
 		t.Fatalf("vision_proxy_service type = %q, want %q", found.Type, FlagTypeServiceRef)
+	}
+}
+
+// TestRuleFlagRegistry_WebToolOptions pins the web_tool flag to the
+// multi_enum type and its options to the registered builtin web tools, so the
+// registry, the runtime and the UI share one value domain.
+func TestRuleFlagRegistry_WebToolOptions(t *testing.T) {
+	var found *FlagSpec
+	for i, s := range RuleFlagRegistry() {
+		if s.Key == "web_tool" {
+			found = &RuleFlagRegistry()[i]
+			break
+		}
+	}
+	if found == nil {
+		t.Fatal("web_tool missing from registry")
+	}
+	if found.Type != FlagTypeMultiEnum {
+		t.Fatalf("web_tool type = %q, want %q", found.Type, FlagTypeMultiEnum)
+	}
+	got := map[string]bool{}
+	for _, opt := range found.Options {
+		got[opt.Value] = true
+	}
+	for _, name := range mcptools.DefaultBuiltinWebtoolNames() {
+		if !got[name] {
+			t.Errorf("web_tool options missing builtin tool %q", name)
+		}
+	}
+}
+
+// TestRuleFlags_WebToolSelection covers the comma-separated selection parser:
+// empty/whitespace = unset, trimming, de-duplication and order preservation.
+func TestRuleFlags_WebToolSelection(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want []string
+	}{
+		{"", nil},
+		{"   ", nil},
+		{"mcp_web_search", []string{"mcp_web_search"}},
+		{"mcp_web_search, mcp_web_fetch", []string{"mcp_web_search", "mcp_web_fetch"}},
+		{" mcp_web_fetch ,, mcp_web_fetch ", []string{"mcp_web_fetch"}},
+	}
+	for _, c := range cases {
+		if got := (RuleFlags{WebTool: c.raw}).WebToolSelection(); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("WebToolSelection(%q) = %v, want %v", c.raw, got, c.want)
+		}
+	}
+}
+
+// TestRuleFlags_SelectsWebTool covers the membership check used by the runtime.
+func TestRuleFlags_SelectsWebTool(t *testing.T) {
+	flags := RuleFlags{WebTool: mcptools.BuiltinWebSearchToolName}
+	if !flags.SelectsWebTool(mcptools.BuiltinWebSearchToolName) {
+		t.Error("SelectsWebTool(search) = false, want true")
+	}
+	if flags.SelectsWebTool(mcptools.BuiltinWebFetchToolName) {
+		t.Error("SelectsWebTool(fetch) = true, want false")
+	}
+	if (RuleFlags{}).SelectsWebTool(mcptools.BuiltinWebSearchToolName) {
+		t.Error("empty selection must select nothing")
+	}
+}
+
+func TestRuleFlags_SelectsAnyWebTool(t *testing.T) {
+	for raw, want := range map[string]bool{"": false, WebToolNone: false, mcptools.BuiltinWebFetchToolName: true} {
+		if got := (RuleFlags{WebTool: raw}).SelectsAnyWebTool(); got != want {
+			t.Errorf("SelectsAnyWebTool(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+// TestRuleFlags_ValidateWebTool rejects unknown names and accepts an empty or
+// registered selection.
+func TestRuleFlags_ValidateWebTool(t *testing.T) {
+	valid := []string{"", "   ", WebToolNone, mcptools.BuiltinWebSearchToolName,
+		mcptools.BuiltinWebSearchToolName + "," + mcptools.BuiltinWebFetchToolName}
+	for _, raw := range valid {
+		if err := (RuleFlags{WebTool: raw}).ValidateWebTool(); err != nil {
+			t.Errorf("ValidateWebTool(%q) = %v, want nil", raw, err)
+		}
+	}
+	invalid := []string{"web_search", mcptools.BuiltinWebSearchToolName + ",bogus", WebToolNone + "," + mcptools.BuiltinWebSearchToolName}
+	for _, raw := range invalid {
+		if err := (RuleFlags{WebTool: raw}).ValidateWebTool(); err == nil {
+			t.Errorf("ValidateWebTool(%q) = nil, want error", raw)
+		}
+	}
+}
+
+// TestRuleFlags_WebTool_JSONRoundTrip guards the wire shape: a set selection
+// survives marshal/unmarshal, and an unset one stays omitted (omitempty).
+func TestRuleFlags_WebTool_JSONRoundTrip(t *testing.T) {
+	raw, err := json.Marshal(RuleFlags{WebTool: mcptools.BuiltinWebFetchToolName})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(raw), `"web_tool"`) || !strings.Contains(string(raw), mcptools.BuiltinWebFetchToolName) {
+		t.Fatalf("marshaled flags missing web_tool: %s", raw)
+	}
+	var back RuleFlags
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if back.WebTool != mcptools.BuiltinWebFetchToolName {
+		t.Fatalf("web_tool lost on round-trip: %q", back.WebTool)
+	}
+	empty, err := json.Marshal(RuleFlags{})
+	if err != nil {
+		t.Fatalf("marshal empty: %v", err)
+	}
+	if strings.Contains(string(empty), "web_tool") {
+		t.Fatalf("unset web_tool should be omitted, got: %s", empty)
 	}
 }
 

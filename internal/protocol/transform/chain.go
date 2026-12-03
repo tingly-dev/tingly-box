@@ -137,6 +137,12 @@ type TransformContext struct {
 	// ScenarioFlags contains configuration flags for the scenario
 	ScenarioFlags *typ.ScenarioFlags
 
+	// RuleFlags is the request's resolved rule flags (rule + scenario
+	// inheritance). Carried for transforms that need a rule-level decision the
+	// scenario flags cannot express, e.g. the MCP injection transform's
+	// web_tool opt-in. Zero when no rule is bound.
+	RuleFlags typ.RuleFlags
+
 	// IsStreaming indicates if this is a streaming request
 	IsStreaming bool
 

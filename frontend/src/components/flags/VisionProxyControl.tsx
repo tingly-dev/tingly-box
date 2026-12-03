@@ -1,18 +1,15 @@
-import { Check as IconCheck, KeyboardArrowDown as IconChevronDown } from '@/components/icons';
 import {
-    Box,
-    Button,
-    ListItemText,
     Menu,
-    MenuItem,
     Tooltip,
     Typography,
 } from '@mui/material';
 import React, { useState } from 'react';
+import { MenuChoiceItem } from '@tingly/ui';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import ModelSelectDialog from '../ModelSelectDialog';
 import type { ProviderSelectTabOption } from '../ModelSelectDialog';
 import type { Provider } from '@/types/provider';
-import {pluginControlStateStyles} from './pluginControlStyles';
+import PluginButton from './PluginButton';
 import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
 
 export interface VisionService {
@@ -43,26 +40,13 @@ const VisionProxyControl: React.FC<VisionProxyControlProps> = ({ value, provider
     return (
         <>
             <Tooltip title={tooltip} placement="right" arrow>
-                <Button
-                    size="small"
-                    variant="outlined"
-                    onClick={(e) => !disabled && setAnchor(e.currentTarget)}
+                <PluginButton
+                    active={isEnabled}
                     disabled={disabled}
-                    endIcon={<IconChevronDown sx={{ fontSize: 18 }} />}
-                    sx={(theme) => ({
-                        minWidth: 100,
-                        maxWidth: 260,
-                        textTransform: 'none',
-                        whiteSpace: 'nowrap',
-                        '& .MuiButton-endIcon': { flexShrink: 0 },
-                        ...pluginControlStateStyles(theme, isEnabled),
-                        opacity: disabled ? 0.6 : 1,
-                    })}
+                    onClick={(e) => !disabled && setAnchor(e.currentTarget)}
                 >
-                    <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {hideName ? label : `Vision Proxy: ${label}`}
-                    </Box>
-                </Button>
+                    {hideName ? label : `Vision Proxy: ${label}`}
+                </PluginButton>
             </Tooltip>
             <Menu
                 anchorEl={anchor}
@@ -71,24 +55,20 @@ const VisionProxyControl: React.FC<VisionProxyControlProps> = ({ value, provider
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                 transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             >
-                <MenuItem
+                <MenuChoiceItem
                     selected={!isEnabled}
                     onClick={() => { setAnchor(null); if (isEnabled) onChange(null); }}
-                >
-                    <ListItemText primary="Off" slotProps={{ primary: { variant: 'body2' } }} />
-                    {!isEnabled && <IconCheck sx={{ fontSize: 16 }} />}
-                </MenuItem>
-                <MenuItem
+                    label="Off"
+                    labelSx={{ fontSize: fontSizes.md }}
+                />
+                <MenuChoiceItem
                     selected={isEnabled}
                     onClick={() => { setAnchor(null); setPickerOpen(true); }}
-                >
-                    <ListItemText
-                        primary={isEnabled ? `On — ${value!.model}` : 'On — pick a model…'}
-                        secondary={isEnabled ? providerName(value!.provider) : 'Choose a vision-capable model'}
-                        slotProps={{ primary: { variant: 'body2' }, secondary: { variant: 'caption' } }}
-                    />
-                    {isEnabled && <IconCheck sx={{ fontSize: 16 }} />}
-                </MenuItem>
+                    label={isEnabled ? `On — ${value!.model}` : 'On — pick a model…'}
+                    description={isEnabled ? providerName(value!.provider) : 'Choose a vision-capable model'}
+                    labelSx={{ fontSize: fontSizes.md }}
+                    descriptionSx={{ fontSize: fontSizes.sm }}
+                />
             </Menu>
             <ModelPickerDialog
                 open={pickerOpen}

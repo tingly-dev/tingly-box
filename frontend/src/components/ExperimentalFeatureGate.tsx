@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { armWorkspaceImHint } from '@tingly/projects/workspace-im-hint';
 
-export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'mcp' | 'bench' | 'projects';
+export type ExperimentalFeature = 'skill_ide' | 'guardrails' | 'bench' | 'projects';
 
 export const buildExperimentalFeatureRedirect = (
     feature: ExperimentalFeature,
@@ -18,7 +18,7 @@ export const buildExperimentalFeatureRedirect = (
 };
 
 export const parseExperimentalFeature = (value: string | null): ExperimentalFeature | undefined => {
-    if (value === 'skill_ide' || value === 'guardrails' || value === 'mcp' || value === 'bench' || value === 'projects') {
+    if (value === 'skill_ide' || value === 'guardrails' || value === 'bench' || value === 'projects') {
         return value;
     }
     return undefined;
@@ -53,7 +53,6 @@ const ExperimentalFeatureGate = ({ feature, children }: ExperimentalFeatureGateP
     const enabled = {
         skill_ide: flags.skillIde,
         guardrails: flags.enableGuardrails,
-        mcp: flags.enableMCP,
         bench: flags.enableBench,
         projects: flags.enableProjects,
     }[feature];

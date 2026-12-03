@@ -22,7 +22,6 @@ import {
     Cable as IconPlug,
     Users as IconUsers,
     Science as IconFlask,
-    Server as IconServer,
     AiAgents as IconAiAgents,
     CircleOutlined as IconCustom,
     Code as IconCode,
@@ -231,12 +230,11 @@ export function useActivityItems(): ActivityItem[] {
         }
         // Tools are always available; their existing routes and profiles live together.
         powerUpGroups.push([
-            { path: '/mcp/server-tools', label: t('mcp.workspace.serverToolsNav', { defaultValue: 'Server Tools' }), icon: <IconServer sx={{ fontSize: 20 }} />, match: (path: string) => ['/mcp/server-tools', '/tools/servertool'].includes(path) },
             { path: '/mcp/tools', label: t('mcp.workspace.toolsNav', { defaultValue: 'MCP Tools' }), icon: <IconTerminal sx={{ fontSize: 20 }} />, match: (path: string) => ['/mcp/tools', '/mcp/sources'].includes(path) },
             ...mcpProfiles.map((p): NavItem => ({
                 path: `/mcp/profile/${p.id}`,
                 // The profile is the subject of its row (ux-principles #9).
-                label: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultProfileName', { defaultValue: 'MCP Integration' }) : p.name || p.id,
+                label: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultProfileName', { defaultValue: 'Default MCP Server' }) : p.name || p.id,
                 subtitle: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultNavCaption', { defaultValue: 'Default profile' }) : t('mcp.workspace.profileCaption', { defaultValue: 'MCP profile' }),
                 icon: <SettingsApplications sx={{ fontSize: 20 }} />,
             })),

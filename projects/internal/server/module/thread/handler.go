@@ -97,6 +97,29 @@ type SendRequest struct {
 	Mode string `json:"mode,omitempty" enums:"insert,next_turn"`
 }
 
+// BtwRequest asks a side question beside the conversation.
+type BtwRequest struct {
+	// Question is what to ask; it may not be empty.
+	Question string `json:"question"`
+}
+
+// BtwResponse is the side question's answer. It is not part of the thread's
+// transcript.
+type BtwResponse struct {
+	Answer string `json:"answer"`
+	// Synthetic is set when the agent could not answer directly (it tried to
+	// call a tool, say).
+	Synthetic bool `json:"synthetic,omitempty"`
+}
+
+// CommandsResponse lists the config-defined composer commands a thread's
+// composer offers. Built-ins (/compact, /clear, /btw) are not included; their
+// strings live in the frontend. A custom command's prompt is included for the
+// picker's hover preview; the server expands it on send.
+type CommandsResponse struct {
+	Commands []rt.CustomCommandInfo `json:"commands"`
+}
+
 // StartSuggestionsRequest starts proposed threads; empty indexes start all.
 type StartSuggestionsRequest struct {
 	Indexes []int `json:"indexes,omitempty"`
@@ -247,6 +270,13 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream"),
 		swagger.WithRequestModel(SendRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
+	api.POST("/threads/:id/btw", h.btw, tag,
+		swagger.WithDescription("Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question"),
+		swagger.WithRequestModel(BtwRequest{}),
+		swagger.WithResponseModel(BtwResponse{}))
+	api.GET("/threads/:id/commands", h.commands, tag,
+		swagger.WithDescription("The config-defined composer commands (custom slash commands) for this thread; built-ins are not included. A custom command's prompt is included for the picker's hover preview"),
+		swagger.WithResponseModel(CommandsResponse{}))
 	api.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
 		swagger.WithDescription("Take back a message held for after the running turn"),
 		swagger.WithResponseModel(db.Thread{}))
@@ -391,7 +421,8 @@ func fail(c *gin.Context, err error) {
 	case errors.Is(err, db.ErrNotFound):
 		apierr.Store(c, err, "thread")
 	case errors.Is(err, rt.ErrPaused), errors.Is(err, rt.ErrArchived), errors.Is(err, rt.ErrThreadArchived), errors.Is(err, rt.ErrResolved), errors.Is(err, rt.ErrNoPrompt), errors.Is(err, rt.ErrRestarting),
-		errors.Is(err, rt.ErrTaskNotRunning), errors.Is(err, rt.ErrBusy), errors.Is(err, rt.ErrNoFailedTurn):
+		errors.Is(err, rt.ErrTaskNotRunning), errors.Is(err, rt.ErrBusy), errors.Is(err, rt.ErrNoFailedTurn),
+		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported):
 		apierr.Message(c, http.StatusConflict, err.Error())
 	case errors.Is(err, rt.ErrTaskOutputUnset), errors.Is(err, os.ErrNotExist):
 		// The output file may be gone; never echo its path.
@@ -574,6 +605,40 @@ func (h *Handler) send(c *gin.Context) {
 	}
 	h.svc.Threads.AnnotateOne(t)
 	c.JSON(http.StatusOK, t)
+}
+
+// btw answers a side question beside the conversation. It writes nothing to
+// the thread: the answer is returned to this caller only. Canceling the HTTP
+// request withdraws the question from the agent.
+func (h *Handler) btw(c *gin.Context) {
+	var req BtwRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Question) == "" {
+		apierr.BadRequest(c, rt.ErrBtwEmpty.Error())
+		return
+	}
+	cur, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	ans, err := h.svc.SideQuestion(c.Request.Context(), cur.ID, req.Question, rt.Source{})
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, BtwResponse{Answer: ans.Answer, Synthetic: ans.Synthetic})
+}
+
+// commands lists the config-defined composer commands for the thread's
+// composer. The thread only scopes the call (a future per-project source can
+// filter here); today the commands are global.
+func (h *Handler) commands(c *gin.Context) {
+	if _, ok := h.thread(c); !ok {
+		return
+	}
+	c.JSON(http.StatusOK, CommandsResponse{Commands: h.svc.CustomCommands()})
 }
 
 func (h *Handler) unqueue(c *gin.Context) {

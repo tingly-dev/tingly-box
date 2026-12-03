@@ -1,9 +1,11 @@
 import { Box, Chip, CircularProgress, Popover, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
-import { VisionProxyControl } from './flags';
+import { PluginSelect, VisionProxyControl } from './flags';
+import WebToolSetupButton from '@/features/webtool/WebToolSetupButton';
 import type { VisionService } from './flags';
 import { normalizePoints, RECORDING_POINTS } from './flags/RecordingV2Control';
 import { EFFORT_LEVELS } from './flags/ThinkingEffortControl';
@@ -11,6 +13,28 @@ import type { Provider } from '@/types/provider';
 
 interface PluginFeaturesProps {
     scenario: string;
+    /**
+     * A page-supplied setting folded into the same strip and panel. For values
+     * that are not scenario string flags and are scoped differently — Claude
+     * Code's per-profile MCP connection. The chip sits alongside the scenario
+     * plugins; the control is the extra row at the bottom of the panel.
+     */
+    extra?: PluginPanelExtra | null;
+}
+
+export interface PluginPanelExtra {
+    /** Summary chip, in the same style as the scenario plugins. */
+    chip?: { key: string; label: string; value: string; active: boolean };
+    /** Label shown in the panel's label column. */
+    label: string;
+    /** The control rendered in the panel row. */
+    control: React.ReactNode;
+    /** Explanation shown on hovering the label (no separate info icon — the
+     *  other rows hint on hover too). */
+    hint?: React.ReactNode;
+    /** Optional action (e.g. a jump to the setting's own page) shown right
+     *  beside the label, so any row can offer one in the same place. */
+    action?: React.ReactNode;
 }
 
 // The panel's toggle buttons mark a selection with the theme's primary color
@@ -36,6 +60,16 @@ const pluginToggleSx = (theme: Theme, nowrap = false) => ({
 
 const VISION_PROXY_SERVICE_KEY = 'vision_proxy_service';
 
+// The Web Tool quick toggle is a scenario-wide on-demand enable of the gateway's
+// builtin web tools. On stores the full builtin set (same names the per-rule
+// web_tool flag uses); off is empty. A rule's own web_tool flag still wins when
+// set (subset narrowing) — see ResolveRuleFlagsWithScenario.
+const WEB_TOOL_FLAG = 'web_tool';
+const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
+// "Web Tool" and its Off/On values are product terms: the en/zh/ru locale
+// files all store the same English copy, so they render in English everywhere
+// (only the hover hint is actually translated).
+
 // Endpoints that don't speak the chat/completion shape. Thinking effort and
 // Vision Proxy have no meaning
 // for an embedding or image-generation endpoint, so we hide them there instead
@@ -44,12 +78,14 @@ const VISION_PROXY_SERVICE_KEY = 'vision_proxy_service';
 // visual noise) / #1 (organize around the user's real question).
 const NON_CHAT_SCENARIOS = new Set(['embed', 'imagegen', 'decisions']);
 
-const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
+const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
+    const { t } = useTranslation();
     const baseScenario = scenario.includes(':') ? scenario.split(':')[0] : scenario;
     const isChatShaped = !NON_CHAT_SCENARIOS.has(baseScenario);
 
     const [effort, setEffort] = useState<string>('');
     const [recordV2Mode, setRecordV2Mode] = useState<string>('');
+    const [webTool, setWebTool] = useState<string>('');
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState<Record<string, boolean>>({});
 
@@ -61,10 +97,11 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
         try {
             setLoading(true);
 
-            const [effortResult, recordV2Result, cfgResult, providersResult] =
+            const [effortResult, recordV2Result, webToolResult, cfgResult, providersResult] =
                 await Promise.all([
                     api.getScenarioStringFlag(scenario, 'thinking_effort'),
                     api.getScenarioStringFlag(scenario, 'recording_v2'),
+                    api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG),
                     api.getScenarioConfig(scenario),
                     api.getProviders(),
                 ]);
@@ -74,6 +111,9 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
             }
             if (recordV2Result?.success && recordV2Result?.data?.value !== undefined) {
                 setRecordV2Mode(recordV2Result.data.value);
+            }
+            if (webToolResult?.success && webToolResult?.data?.value !== undefined) {
+                setWebTool(webToolResult.data.value);
             }
 
             const ext = cfgResult?.data?.extensions || cfgResult?.data?.Extensions;
@@ -107,6 +147,12 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
 
     const setEffortLevel = makeStringFlagSetter('thinking_effort', effort, setEffort);
     const setRecordV2 = makeStringFlagSetter('recording_v2', recordV2Mode, setRecordV2Mode);
+    const setWebToolFlag = makeStringFlagSetter(WEB_TOOL_FLAG, webTool, setWebTool);
+
+    // Quick toggle: on stores the full builtin web tool set, off clears it.
+    // A rule's own web_tool selection still narrows this on that rule's requests.
+    const webToolOn = webTool !== '';
+    const toggleWebTool = (on: boolean) => setWebToolFlag(on ? WEB_TOOL_ALL : '');
 
     const handleVisionChange = async (next: VisionService | null) => {
         setUpdating(prev => ({ ...prev, vision_proxy_service: true }));
@@ -166,6 +212,20 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
             active: offeredRecordPoints.length > 0,
         });
     }
+    // Web Tool sits just above the page-supplied MCP row: both jump out to their
+    // own config, so they stay together at the end of the strip and panel.
+    if (isChatShaped) {
+        summary.push({
+            key: 'webTool', label: t('agentPlugins.webTool.label'),
+            value: webToolOn ? t('agentPlugins.webTool.on') : t('agentPlugins.webTool.off'),
+            active: webToolOn,
+        });
+    }
+    // A page-supplied setting (Claude Code's MCP connection) rides in the same
+    // strip so the header keeps one row instead of one per setting.
+    if (extra?.chip) {
+        summary.push(extra.chip);
+    }
 
     // Toggling a capture point keeps stored points this UI doesn't offer yet.
     const toggleRecordPoint = (point: string) => {
@@ -173,12 +233,31 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
         setRecordV2(normalizePoints(next.join(',')).join(','));
     };
 
-    const panelRow = (label: string, control: React.ReactNode) => (
-        <Box sx={{ display: 'grid', gridTemplateColumns: '104px 1fr', alignItems: 'center', columnGap: 1.5 }}>
-            <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>{label}</Typography>
-            <Box sx={{ minWidth: 0 }}>{control}</Box>
-        </Box>
-    );
+    const panelRow = (label: string, control: React.ReactNode, hint?: React.ReactNode, action?: React.ReactNode) => {
+        const labelNode = (
+            <Typography
+                variant="body2"
+                // A dotted underline (and help cursor) says the label carries a
+                // hint on hover, instead of a separate info button per row.
+                sx={hint
+                    ? { color: 'text.secondary', fontWeight: 500, cursor: 'help', textDecoration: 'underline dotted', textUnderlineOffset: 3 }
+                    : { color: 'text.secondary', fontWeight: 500 }}
+            >
+                {label}
+            </Typography>
+        );
+        return (
+            <Box sx={{ display: 'grid', gridTemplateColumns: '104px 1fr', alignItems: 'center', columnGap: 1.5 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                    {hint ? <Tooltip arrow title={hint}>{labelNode}</Tooltip> : labelNode}
+                    {/* Optional jump/action, right beside the label so it sits in
+                        the same place for every row that offers one. */}
+                    {action}
+                </Box>
+                <Box sx={{ minWidth: 0 }}>{control}</Box>
+            </Box>
+        );
+    };
 
     return (
         <ConfigRow
@@ -201,7 +280,10 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                     <Tooltip key={item.key} arrow title={`${item.label}: ${item.value}`}>
                                         <Chip
                                             size="small"
-                                            label={`${item.label} ${item.value}`}
+                                            // A colon keeps the plugin name distinct from its value
+                                            // ("Vision Proxy: Off"), which a bare space blurs once the
+                                            // value is more than one word ("Thinking By Client").
+                                            label={`${item.label}: ${item.value}`}
                                             color={item.active ? 'primary' : 'default'}
                                             variant={item.active ? 'filled' : 'outlined'}
                                             // A plugin at its default is quiet: a light hairline, not the dark default outline.
@@ -216,7 +298,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                 anchorEl={panelAnchor}
                                 onClose={() => setPanelAnchor(null)}
                                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-                                slotProps={{ paper: { sx: { mt: 0.5, p: 2, width: 480, maxWidth: 'calc(100vw - 32px)' } } }}
+                                slotProps={{ paper: { sx: { mt: 0.5, p: 2, width: 600, maxWidth: 'calc(100vw - 32px)' } } }}
                             >
                                 <Stack spacing={1.75}>
                                     {isChatShaped && panelRow('Thinking', (
@@ -235,7 +317,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                                 </ToggleButton>
                                             ))}
                                         </ToggleButtonGroup>
-                                    ))}
+                                    ), t('agentPlugins.thinking.hint'))}
                                     {isChatShaped && panelRow('Vision Proxy', (
                                         <VisionProxyControl
                                             value={visionService}
@@ -244,7 +326,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                             onChange={handleVisionChange}
                                             hideName
                                         />
-                                    ))}
+                                    ), t('agentPlugins.visionProxy.hint'))}
                                     {panelRow('Record', (
                                         <ToggleButtonGroup size="small" value={offeredRecordPoints} disabled={updating.recording_v2}>
                                             {RECORDING_POINTS.map(point => (
@@ -255,10 +337,44 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                                 </ToggleButton>
                                             ))}
                                         </ToggleButtonGroup>
+                                    ), t('agentPlugins.record.hint'))}
+                                    {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
+                                        // A boolean reads fine as a dropdown too, and this
+                                        // keeps Web Tool aligned with the Vision Proxy and
+                                        // MCP rows (the same outlined button + menu).
+                                        <PluginSelect
+                                            value={webToolOn ? 'on' : 'off'}
+                                            options={[
+                                                { value: 'off', label: t('agentPlugins.webTool.off') },
+                                                { value: 'on', label: t('agentPlugins.webTool.on') },
+                                            ]}
+                                            onChange={(v) => toggleWebTool(v === 'on')}
+                                            active={webToolOn}
+                                            disabled={updating[WEB_TOOL_FLAG]}
+                                            ariaLabel={t('agentPlugins.webTool.label')}
+                                        />
+                                    ), t('agentPlugins.webTool.hint'), (
+                                        // Source and token are set in place (the same rows a rule's Plugins shows).
+                                        <WebToolSetupButton />
                                     ))}
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Apply to every rule of this agent; a rule's own Plugins override them.
                                     </Typography>
+                                    {/* Page-supplied setting with a different scope
+                                        (Claude Code's per-profile MCP), set apart
+                                        by a divider so the caption above doesn't
+                                        claim it and MCP reads as its own group. */}
+                                    {extra && (
+                                        <>
+                                            <Box
+                                                role="separator"
+                                                aria-orientation="horizontal"
+                                                data-testid="plugin-extra-divider"
+                                                sx={{ borderTop: 1, borderColor: 'divider' }}
+                                            />
+                                            {panelRow(extra.label, extra.control, extra.hint, extra.action)}
+                                        </>
+                                    )}
                                 </Stack>
                             </Popover>
                         </>

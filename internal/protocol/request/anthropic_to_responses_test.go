@@ -253,3 +253,36 @@ func TestConvertAnthropicV1ToolChoiceToResponses(t *testing.T) {
 		})
 	}
 }
+
+// TestConvertAnthropicV1ToResponsesRequest_ExplicitZeroSampling guards the
+// "explicit 0 vs unset" rule: temperature/top_p sent as 0 are meaningful and
+// must survive the conversion, while omitted fields stay omitted.
+func TestConvertAnthropicV1ToResponsesRequest_ExplicitZeroSampling(t *testing.T) {
+	t.Run("explicit zeros are preserved", func(t *testing.T) {
+		req := &anthropic.MessageNewParams{
+			Model:       anthropic.Model("claude-3-5-sonnet-20241022"),
+			Messages:    []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock("Test"))},
+			Temperature: anthropic.Opt(0.0),
+			TopP:        anthropic.Opt(0.0),
+		}
+
+		result := ConvertAnthropicV1ToResponsesRequest(req)
+
+		assert.True(t, result.Temperature.Valid(), "explicit temperature 0 must be kept")
+		assert.Equal(t, 0.0, result.Temperature.Value)
+		assert.True(t, result.TopP.Valid(), "explicit top_p 0 must be kept")
+		assert.Equal(t, 0.0, result.TopP.Value)
+	})
+
+	t.Run("omitted fields stay omitted", func(t *testing.T) {
+		req := &anthropic.MessageNewParams{
+			Model:    anthropic.Model("claude-3-5-sonnet-20241022"),
+			Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock("Test"))},
+		}
+
+		result := ConvertAnthropicV1ToResponsesRequest(req)
+
+		assert.False(t, result.Temperature.Valid())
+		assert.False(t, result.TopP.Valid())
+	})
+}

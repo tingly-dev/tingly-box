@@ -5,6 +5,7 @@ import MCPServerToolsPage from './MCPServerToolsPage';
 import MCPToolsPage from './MCPToolsPage';
 
 const mocks = vi.hoisted(() => ({
+    sources: [] as Array<Record<string, unknown>>,
     reload: vi.fn(),
     run: vi.fn(),
     loading: false,
@@ -17,9 +18,8 @@ vi.mock('react-i18next', () => ({
 vi.mock('./useMCPWorkspace', () => ({
     useMCPWorkspace: () => ({
         ...mocks,
-        config: { sources: [] },
+        config: { sources: mocks.sources },
         routing: { sources: [] },
-        enabled: true,
     }),
 }));
 vi.mock('./MCPSourceDrawer', () => ({ default: () => null }));
@@ -31,6 +31,7 @@ beforeEach(() => {
     mocks.loading = false;
     mocks.checking = false;
     mocks.busy = false;
+    mocks.sources = [];
 });
 
 describe.each([
@@ -62,4 +63,14 @@ it('still opens and validates the MCP connection dialog', () => {
     expect(within(dialog).getByRole('textbox', { name: 'Connection name' })).toBeRequired();
     expect(within(dialog).getByRole('button', { name: 'Connect and inspect tools' })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+});
+
+it('leaves Web Tool off the Server Tools page: it is set in the rule flag', () => {
+    mocks.sources = [
+        { id: 'server-webtools', name: 'Server Web Tools', transport: 'stdio', enabled: true },
+        { id: 'advisor', name: 'Advisor', transport: 'advisor', enabled: true },
+    ];
+    render(<MemoryRouter><MCPServerToolsPage /></MemoryRouter>);
+    expect(screen.getAllByText(/Advisor/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Web Tools/)).not.toBeInTheDocument();
 });

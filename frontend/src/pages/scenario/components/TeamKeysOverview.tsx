@@ -21,6 +21,7 @@ import { SCENARIO_HEADER_CONTENT_MAX_WIDTH } from './ScenarioCardHeader';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import SharingKeysList from '@/components/SharingKeysList';
+import AccountPermissionsButton from '@/components/AccountPermissionsButton';
 
 const PREF_KEY = 'team-keys-overview-expanded';
 
@@ -265,6 +266,14 @@ export const TeamKeysOverview: React.FC<TeamKeysOverviewProps> = ({
                                                         slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.table.status')}` } }}
                                                     />
                                                 </Tooltip>
+                                                {actions.onTogglePermission && (
+                                                    <AccountPermissionsButton
+                                                        accountName={key.display_name}
+                                                        permissions={key.permissions}
+                                                        onToggle={(permission) => actions.onTogglePermission?.(key, permission)}
+                                                        busy={actions.permissionBusy?.has(key.token_id)}
+                                                    />
+                                                )}
                                                 {actions.onLimits && (
                                                     // Same control as the all-keys table: blue once this person has a limit.
                                                     <Tooltip title={t('sharingKeys.table.limitsTooltip')}>

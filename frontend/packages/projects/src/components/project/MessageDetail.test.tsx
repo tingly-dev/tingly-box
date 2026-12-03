@@ -9,7 +9,8 @@ import { readLocal, writeLocal } from '../../utils/storage';
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../Markdown', () => ({ Markdown: ({ text }: { text: string }) => <div>{text}</div>, CodeBlock: () => null }));
 vi.mock('../attachments', () => ({ AttachmentChips: ({ items }: { items: { name: string }[] }) => <div>{items.map((item) => <button key={item.name}>{item.name}</button>)}</div>, AttachmentGallery: ({ children }: { children: unknown }) => <>{children}</>, uploadAttachments: vi.fn() }));
-vi.mock('../ThreadComposer', () => ({ ThreadComposer: ({ onSend, context, onModelChange }: { onSend: (text: string, files: []) => Promise<boolean>; context?: React.ReactNode; onModelChange?: (model: string) => void }) => <div>{context}<button onClick={() => onModelChange?.('next-model')}>Switch model</button><button onClick={() => void onSend('New message', [])}>Send message</button></div> }));
+vi.mock('../ThreadComposer', () => ({ ThreadComposer: ({ modelSlot, onSend }: { modelSlot?: React.ReactNode; onSend: (text: string, files: []) => Promise<boolean> }) => <div>{modelSlot}<button onClick={() => void onSend('New message', [])}>Send message</button></div> }));
+vi.mock('../ModelPicker', () => ({ ModelPicker: ({ onChange }: { onChange: (model: string) => void }) => <button onClick={() => onChange('next-model')}>Switch model</button> }));
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -104,7 +105,7 @@ describe('manager message detail', () => {
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'conversation.start: Proposed task' })));
         expect(p.onCardAction).toHaveBeenCalledWith('suggest', 'start', [0]);
         expect(screen.getByRole('button', { name: 'evidence.png' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'threadSettings.settings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'projectSettings.threadDefaults' }));
         expect(screen.getByRole('button', { name: 'Switch control' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Switch model' }));
         expect(p.onModelChange).toHaveBeenCalledWith('next-model');

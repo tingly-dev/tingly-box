@@ -30,6 +30,27 @@ describe('profileRuntimePreferences', () => {
 });
 
 describe('ClaudeCodeProfileOverrides', () => {
+    it('places both compaction settings first in the override picker and selected rows', async () => {
+        await i18n.changeLanguage('en');
+        vi.mocked(api.getClaudeCodeProfileConfig).mockResolvedValue({
+            success: true,
+            data: { overrideKeys: [], inheritedDefaultMode: 'auto', defaultMode: 'auto', hasOverrides: false },
+        });
+        const { container } = render(createElement(ClaudeCodeProfileOverrides, { profileId: 'p1' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled());
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+        const windowKey = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW';
+        const thresholdKey = 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE';
+        const pickerText = document.body.textContent ?? '';
+        expect(pickerText.indexOf(windowKey)).toBeLessThan(pickerText.indexOf(thresholdKey));
+        expect(pickerText.indexOf(thresholdKey)).toBeLessThan(pickerText.indexOf('permissions.defaultMode'));
+        fireEvent.click(screen.getByText(thresholdKey));
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+        fireEvent.click(screen.getByText(windowKey));
+        const rowsText = container.textContent ?? '';
+        expect(rowsText.indexOf(windowKey)).toBeLessThan(rowsText.indexOf(thresholdKey));
+    }, 20_000);
+
     it('saves and removes an override equal to the inherited value', async () => {
         await i18n.changeLanguage('en');
         const response = (overrideKeys: string[]) => ({

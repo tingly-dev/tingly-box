@@ -60,11 +60,6 @@ func (ph *ProtocolHandler) mcpChainTransforms(stripEnabled bool) []transform.Tra
 		ph.mcpTC.guardOn = servertransform.NewMCPToolStripGuardTransform(rt, true)
 		ph.mcpTC.guardOff = servertransform.NewMCPToolStripGuardTransform(rt, false)
 	})
-	// Native replacement still runs for flag-off Server Tools. It only strips
-	// definitions whose replacement was actually injected on this request.
-	if !ph.mcpEnabled() {
-		return []transform.Transform{ph.mcpTC.injection, ph.mcpTC.strip}
-	}
 	guard := ph.mcpTC.guardOff
 	if stripEnabled {
 		guard = ph.mcpTC.guardOn
@@ -147,6 +142,9 @@ func transformRequest[T transform.RequestUnionConstraint](ph *ProtocolHandler, c
 	transformCtx.HasNativeAdvisor = src.hasNativeAdvisor
 	transformCtx.SourceAPI = src.source
 	transformCtx.TargetAPI = target
+	// Resolved rule flags for rule-aware transforms (e.g. the MCP injection
+	// transform's web_tool opt-in). Derived target contexts copy this.
+	transformCtx.RuleFlags = plan.Flags
 
 	finalCtx, execErr := chain.Execute(transformCtx)
 
@@ -234,7 +232,7 @@ func conversionFillMaxTokens(plan *attemptPlan) int {
 //	StagePre-record    (if enabled)
 //	Base               (protocol conversion)
 //	output_limit       : model output limit on the upstream-bound shape
-//	MCP                (inject / native-websearch-strip / strip-guard) [if mcpEnabled]
+//	MCP                (inject / native-websearch-strip / strip-guard)
 //	Consistency        (cross-provider normalization, param clamping)
 //	preVendor slot     : preVendor rule transforms (act on the converted, upstream-bound shape)
 //	Vendor             (provider-specific finalize)
@@ -296,7 +294,7 @@ func (ph *ProtocolHandler) targetTransforms(c *gin.Context, plan *attemptPlan) [
 	// through (#2842).
 	transforms = append(transforms, servertransform.NewOutputLimitTransform(plan.MaxAllowed))
 
-	if ph.serverToolsEnabled() {
+	if ph.serverToolsActive(plan.Flags) {
 		if mcpServesPair(plan.Source, plan.Target) {
 			transforms = append(transforms, ph.mcpChainTransforms(ph.mcpStripDisabledToolsEnabled())...)
 		} else {

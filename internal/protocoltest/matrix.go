@@ -35,7 +35,6 @@ type Matrix struct {
 	Streaming  []bool
 	RecordDir  string // Optional directory for recording requests/responses
 	BatchCount int    // Number of times to run each test
-	MCPEnabled bool   // Enable MCP feature flag in test env
 	Client     Client // Client driver (nil = raw HTTP default)
 }
 
@@ -177,13 +176,6 @@ func (m *Matrix) WithBatchCount(count int) *Matrix {
 	return out
 }
 
-// WithMCPEnabled returns a copy of the Matrix with the MCP feature flag enabled.
-func (m *Matrix) WithMCPEnabled() *Matrix {
-	out := m.clone()
-	out.MCPEnabled = true
-	return out
-}
-
 // WithClient returns a copy of the Matrix that drives requests through the
 // given client driver (official SDKs, subprocess drivers) instead of the
 // default raw HTTP client.
@@ -197,9 +189,6 @@ func (m *Matrix) WithClient(c Client) *Matrix {
 func (m *Matrix) testEnvOpts() []TestEnvOption {
 	var opts []TestEnvOption
 	opts = append(opts, NewTestEnvOptionWithRecordDir(m.RecordDir))
-	if m.MCPEnabled {
-		opts = append(opts, NewTestEnvOptionWithMCP())
-	}
 	if m.Client != nil {
 		opts = append(opts, NewTestEnvOptionWithClient(m.Client))
 	}

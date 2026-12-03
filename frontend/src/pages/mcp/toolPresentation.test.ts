@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { connectionSummary, isServerToolSource, isToolRestricted, toolPolicyPatch } from './toolPresentation';
+import {
+    connectionSummary,
+    isServerToolSource,
+    isToolRestricted,
+    profilesExposingSource,
+    toolPolicyPatch,
+} from './toolPresentation';
 
 const tool = { source_id: 'advisor', name: 'advisor', normalized_name: 'x', enabled: false, usage: { client: false, gateway: true }, implementation: 'virtual', input_schema: {} } as never;
 
@@ -32,8 +38,8 @@ describe('built-in sources', () => {
         expect(isServerToolSource({ id: 'server-webtools', transport: 'stdio' })).toBe(true);
         expect(isServerToolSource({ id: 'webtools', transport: 'stdio' })).toBe(false);
         expect(connectionSummary({ id: 'server-webtools', transport: 'stdio', command: '/app/tingly-box' })).toMatchObject({
-            target: 'Serper / Jina Reader',
-            missing: ['searchKey'],
+            target: 'Search → — / Fetch → —',
+            missing: [],
         });
         expect(connectionSummary({ id: 'server-webtools', env: { SERPER_API_KEY: 'configured' } }).missing).toEqual([]);
     });
@@ -56,5 +62,66 @@ describe('built-in sources', () => {
         expect(toolPolicyPatch(advisor, tool, { enabled: true })).toMatchObject({ id: 'advisor', enabled: true });
         expect(toolPolicyPatch(advisor, tool, { enabled: false })).not.toHaveProperty('enabled');
         expect(toolPolicyPatch({ id: 'remote' }, tool, { enabled: true })).not.toHaveProperty('enabled');
+    });
+});
+
+describe('resolved web tool backends', () => {
+    it('does not claim a Serper key is missing when DeepSeek is ready', () => {
+        const source = { id: 'server-webtools' };
+        const tools = [
+            { name: 'mcp_web_search', backend: 'deepseek', ready: true },
+            { name: 'mcp_web_fetch', backend: 'deepseek', ready: true },
+        ] as never;
+        expect(connectionSummary(source, tools)).toMatchObject({ target: 'Search → DeepSeek / Fetch → DeepSeek', missing: [] });
+    });
+    it('uses runtime readiness rather than a saved but unresolved Serper reference', () => {
+        const source = { id: 'server-webtools', env: { SERPER_API_KEY: '${MISSING}' } };
+        const tools = [{ name: 'mcp_web_search', backend: 'serper', ready: false }] as never;
+        expect(connectionSummary(source, tools).missing).toContain('searchKey');
+    });
+});
+
+describe('unknown web tool readiness', () => {
+    it('does not report a missing key before discovery or after discovery fails', () => {
+        for (const backend of ['deepseek', 'serper']) {
+            expect(connectionSummary({ id: 'server-webtools', env: { WEB_SEARCH_BACKEND: backend } }, []).missing).toEqual([]);
+        }
+    });
+});
+
+describe('profilesExposingSource', () => {
+    const route = {
+        id: 'src-a',
+        name: 'A',
+        origin: 'external',
+        address: '',
+        transport: 'http',
+        state: 'connected',
+        processing: 'standard',
+        tools: [tool],
+    };
+    const profile = (id: string, name: string, enabled: boolean, sources: unknown[]) => ({
+        id,
+        name,
+        enabled,
+        default: false,
+        endpoint: '',
+        sources,
+    });
+    it('lists enabled profiles that expose a tool of the source', () => {
+        const profiles = [
+            profile('default', 'MCP Integration', true, [route]),
+            profile('review', 'Review', true, [{ ...route, id: 'other' }]),
+            profile('off', 'Off', false, [route]),
+        ];
+        expect(profilesExposingSource(profiles as never, 'src-a')).toEqual([
+            { id: 'default', name: 'MCP Integration' },
+        ]);
+    });
+    it('ignores profiles with no tools from the source', () => {
+        expect(profilesExposingSource([profile('p', 'P', true, [{ ...route, tools: [] }])] as never, 'src-a')).toEqual([]);
+    });
+    it('is empty without a routing snapshot', () => {
+        expect(profilesExposingSource(undefined, 'src-a')).toEqual([]);
     });
 });

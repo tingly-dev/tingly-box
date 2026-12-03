@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../client';
 import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, type Respond, type TrajectoryAnchor } from '../../transcript';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
+import { useCustomCommands } from '../../hooks/useCustomCommands';
 import { ControlTooltip } from '../ControlTooltip';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages, heldMessages } from './HeldMessages';
@@ -19,6 +20,7 @@ import { formatBytes } from '../../utils/format';
 import { ComposerStrip } from './ComposerStrip';
 import { AutoAnswerSelect } from './AutoAnswerSelect';
 import { ThreadInfoRail } from './ThreadInfoRail';
+import { MoreControls } from './MoreControls';
 import { RAIL_MIN_PANEL, useInfoRail } from './infoRail';
 import { LoadEarlier } from './LoadEarlier';
 import { needsUser, ThreadBadges, ThreadState, ThreadStateMark } from './threadStatus';
@@ -32,6 +34,7 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
+import { useElementWidth } from '../../hooks/useElementWidth';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { MessageDetailControl } from '../MessageDetailControl';
 import { ImSourceBadge } from '../im/ImSourceBadge';
@@ -92,6 +95,8 @@ interface Props {
     permissionLabel?: string;
     /** Under the message box (a host's status line). */
     belowComposer?: React.ReactNode;
+    /** The quota ring at the end of the model row (a host's). */
+    quotaRing?: React.ReactNode;
     /** What a folder session's process runs in the background now. */
     liveTasks?: BackgroundTask[];
     /** Re-reads the session, e.g. after a task was stopped. */
@@ -116,7 +121,7 @@ const anchorSelector = (anchor: TrajectoryAnchor): string => {
 
 const EMPTY_TASKS: BackgroundTask[] = [];
 
-export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply }: Props) {
+export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply }: Props) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -193,7 +198,13 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const owner = useMemo<AttachOwner>(() => (session ? { threadId } : { projectId }), [session, projectId, threadId]);
     const Attachments = useMemo(() => ({ items, align, captions }: { items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string> }) => <AttachmentChips owner={owner} items={items} align={align} captions={captions} />, [owner]);
     const ops = useMemo(() => threadOps(threadId), [threadId]);
+    const customCommands = useCustomCommands(threadId);
     const composer = useRef<ThreadComposerHandle>(null);
+    // The composer's usable width decides which controls stay inline. 0 means
+    // "no layout yet" (or jsdom): keep them all, then measure before paint.
+    const composerBox = useElementWidth<HTMLDivElement>();
+    const composerInner = composerBox.width > 0 ? composerBox.width - 28 : 800;
+    const controlBucket = composerInner >= 560 ? 'wide' : composerInner >= 440 ? 'mid' : 'narrow';
     // Messages held for after the running turn.
     const held = useMemo(() => heldMessages(events), [events]);
     // Taking a held message back puts its text in the box to edit; the draft
@@ -440,6 +451,51 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const responseRecovery = canRestart && (
         <Button size="small" color="inherit" disabled={acting} onClick={offerRestart}>{t('session.restart')}</Button>
     );
+
+    // The composer's desktop toolbar: one quiet row outside the input. Left is
+    // the model identity (profile + model, tail-truncated); right is the
+    // behaviour (effort / permission / auto-answer, folding into More by
+    // width); the quota ring is pinned at the far right. The next-turn timing
+    // lives in the hover tooltip and the send chevron, not a visible caption.
+    const autoAnswer = thread.status !== 'resolved' ? (
+        <AutoAnswerSelect thread={thread} folder={session} disabled={acting}
+            onChange={(mode) => { void act(() => ops.setAutoAnswer(mode)).then((ok) => ok && onRefresh?.()); }} />
+    ) : null;
+    // Fold auto-answer first, then effort; permission and the model always stay.
+    const showEffort = !!effortControl && controlBucket !== 'narrow';
+    const showAutoAnswer = !!autoAnswer && controlBucket === 'wide';
+    const foldedControls = [
+        ...(effortControl && controlBucket === 'narrow' ? [{ key: 'effort', node: effortControl }] : []),
+        ...(autoAnswer && controlBucket !== 'wide' ? [{ key: 'auto', node: autoAnswer }] : []),
+    ];
+    const nextTurn = t('threadSettings.nextTurn');
+    const toolbarRow = !phone && (modelControl || effortControl || composerContext || autoAnswer || quotaRing) ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+            {quotaRing}
+            {modelControl && (
+                <ControlTooltip title={nextTurn} disableHoverListener={!running} disableFocusListener={!running}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: '1 1 auto', '& > *': { minWidth: 0 } }}>{modelControl}</Box>
+                </ControlTooltip>
+            )}
+            {!modelControl && <Box sx={{ flex: 1 }} />}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, minWidth: 0 }}>
+                <ControlTooltip title={nextTurn} disableHoverListener={!running} disableFocusListener={!running}>
+                    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+                        {showEffort && effortControl}
+                        {composerContext}
+                    </Box>
+                </ControlTooltip>
+                {/* Outside the next-turn hint: a question already waiting is re-timed at once. */}
+                {showAutoAnswer && autoAnswer}
+                {foldedControls.length > 0 && (
+                    <MoreControls>
+                        {foldedControls.map((f) => <Box key={f.key} sx={{ display: 'inline-flex' }}>{f.node}</Box>)}
+                    </MoreControls>
+                )}
+            </Box>
+        </Box>
+    ) : undefined;
+
     const railNode = (
         <ThreadInfoRail
             sheet
@@ -662,7 +718,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         setAwayFromBottom(false);
                     }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
-                <Box sx={{ maxWidth: 800, mx: 'auto' }}>
+                <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
                 {handoff && (
                     <Alert severity="info" variant="outlined" icon={<Terminal fontSize="small" />} onClose={() => setHandoff(null)}
                         sx={{ mb: 1, '& .MuiAlert-message': { minWidth: 0, flex: 1 } }}>
@@ -689,31 +745,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     ref={composer}
                     draftKey={threadId}
                     inlineRow={phone}
+                    modelSlot={toolbarRow}
                     leftSlot={phone ? (
                         <IconButton size="small" onClick={() => setSettingsOpen(true)} aria-label={t('phone.settings')} sx={{ color: 'text.secondary' }}>
                             <Settings fontSize="small" />
                         </IconButton>
-                    ) : (modelControl || effortControl || composerContext || thread.status !== 'resolved') && (
-
-                        <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
-                            {(modelControl || effortControl || composerContext) && (
-                                <ControlTooltip title={t('threadSettings.nextTurn')} disableHoverListener={!running} disableFocusListener={!running}>
-                                    <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, flexWrap: 'wrap' }}>
-                                        {modelControl}
-                                        {effortControl}
-                                        {composerContext}
-                                    </Box>
-                                </ControlTooltip>
-                            )}
-                            {/* Beside the permission mode, outside the next-turn hint: a question already waiting is re-timed at once. */}
-                            {thread.status !== 'resolved' && (
-                                <AutoAnswerSelect thread={thread} folder={session} disabled={acting}
-                                    onChange={(mode) => { void act(() => ops.setAutoAnswer(mode)).then((ok) => ok && onRefresh?.()); }} />
-                            )}
-                            {running && (modelControl || effortControl || composerContext) && <Typography variant="caption" color="text.secondary">{t('threadSettings.modelNextTurn')}</Typography>}
-                        </Box>
-                    
-                    )}
+                    ) : undefined}
                     streaming={running}
                     sendModes
                     insertable={thread.insertable !== false}
@@ -730,6 +767,11 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     disabled={disabled || thread.status === 'resolved' || (acting && confirm === 'restart')}
                     placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : thread.archived_at ? t('session.archivedPlaceholder') : thread.status === 'resolved' ? t(session ? 'session.resolvedPlaceholder' : 'thread.resolvedPlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}
                     attach={(files) => uploadAttachments(owner, files)}
+                    onBtw={async (question, signal) => {
+                        const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
+                        return { answer: r.answer, synthetic: r.synthetic };
+                    }}
+                    commands={customCommands}
                     onSend={async (text, attachments, mode) => {
                         if (settingsSaving || (canSend && !canSend())) return false;
                         try {

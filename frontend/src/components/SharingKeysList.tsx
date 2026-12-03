@@ -11,6 +11,7 @@ import {
     VisibilityOff as IconEyeOff,
 } from '@/components/icons';
 import type { SharingKey } from '@/components/SharingKeysTable';
+import AccountPermissionsButton from '@/components/AccountPermissionsButton';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { maskToken } from '@/utils/sharingKey';
 import { mobile } from '@tingly/ui/theme/mobile';
@@ -27,6 +28,8 @@ export interface SharingKeyActions {
     onMove: (token: SharingKey) => void;
     onLimits?: (token: SharingKey) => void;
     limitedUserIds?: ReadonlySet<string>;
+    onTogglePermission?: (token: SharingKey, permission: string) => void;
+    permissionBusy?: ReadonlySet<string>;
 }
 
 /**
@@ -79,6 +82,14 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
                     onChange={() => actions.onToggleEnabled(key)}
                     slotProps={{ input: { 'aria-label': `${key.display_name} ${t('sharingKeys.table.status')}` } }}
                 />
+                {actions.onTogglePermission && (
+                    <AccountPermissionsButton
+                        accountName={key.display_name}
+                        permissions={key.permissions}
+                        onToggle={(permission) => actions.onTogglePermission?.(key, permission)}
+                        busy={actions.permissionBusy?.has(key.token_id)}
+                    />
+                )}
                 <IconButton aria-label={t('sharingKeys.phone.keyActions', { name: key.display_name })} onClick={(e) => setMenuAnchor(e.currentTarget)}>
                     <MoreHoriz />
                 </IconButton>
@@ -100,6 +111,7 @@ function KeyRow({ sharingKey: key, actions }: { sharingKey: SharingKey; actions:
                     <IconCopy fontSize="small" />
                 </IconButton>
             </Box>
+
             <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={close}>
                 {actions.onLimits && (
                     <MenuItem onClick={then(() => actions.onLimits?.(key))}>

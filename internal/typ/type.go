@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/ai"
@@ -191,6 +192,15 @@ type ScenarioFlags struct {
 	// ClaudeCodeVersion is the scenario-wide default for
 	// RuleFlags.ClaudeCodeVersion (the rule value wins when non-empty).
 	ClaudeCodeVersion string `json:"claude_code_version,omitempty" yaml:"claude_code_version,omitempty"`
+
+	// WebTool is the scenario-wide default for RuleFlags.WebTool: a
+	// comma-separated set of builtin web tool names (mcp_web_search /
+	// mcp_web_fetch). It is the "Web Tool" quick toggle in the agent's Plugins
+	// strip — a global/composer-level on-demand enable of the gateway's builtin
+	// web tools for every rule of this scenario. A rule's own web_tool flag wins
+	// when non-empty (subset narrowing); empty here leaves the global Server
+	// Tools switch in charge. See .design/rule-flags.md §4.1.
+	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
 }
 
 // RuleFlags represents per-rule feature flags.
@@ -340,6 +350,19 @@ type RuleFlags struct {
 	// impersonates. Empty follows the default (ClaudeCodeVersionLatest);
 	// "2.1.86" keeps the legacy emulation. See .design/claude-code-oauth-compat.md.
 	ClaudeCodeVersion string `json:"claude_code_version,omitempty" yaml:"claude_code_version,omitempty"`
+
+	// GrokCLIVersion overrides the CLI compatibility version and matching
+	// User-Agent on Grok OAuth requests. Empty uses the client's built-in version.
+	GrokCLIVersion string `json:"grok_cli_version,omitempty" yaml:"grok_cli_version,omitempty"`
+
+	// WebTool selects which builtin web tools this rule offers the model on
+	// demand — a proxy for web search/fetch, like the Vision Proxy: a
+	// comma-separated subset of the supported tools (mcp_web_search /
+	// mcp_web_fetch), or "none" (WebToolNone). This flag is the only switch for
+	// them: a selection makes those tools available to this rule's requests,
+	// gated by readiness; empty inherits the scenario's Web Tool toggle, else
+	// none; "none" opts out. See .design/rule-flags.md §4.1.
+	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
 }
 
 // MaxOutputTokensCeiling is the largest max_output_tokens value a rule may
@@ -358,6 +381,47 @@ func (f RuleFlags) ValidateMaxOutputTokens() error {
 		return fmt.Errorf("max_output_tokens must be <= %d, got %d", MaxOutputTokensCeiling, f.MaxOutputTokens)
 	}
 	return nil
+}
+
+// WebToolSelection returns the builtin web tool names selected by the web_tool
+// flag, trimmed and de-duplicated, in the configured order. Returns nil when the
+// flag is unset, so callers can loop over it directly. An unknown name is kept
+// here and rejected by ValidateWebTool at the rule-save choke point.
+func (f RuleFlags) WebToolSelection() []string {
+	if strings.TrimSpace(f.WebTool) == "" {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	var out []string
+	for _, part := range strings.Split(f.WebTool, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	return out
+}
+
+// SelectsAnyWebTool reports whether the selection names at least one tool
+// ("none" names none).
+func (f RuleFlags) SelectsAnyWebTool() bool {
+	selection := f.WebToolSelection()
+	return len(selection) > 0 && !(len(selection) == 1 && selection[0] == WebToolNone)
+}
+
+// SelectsWebTool reports whether the web_tool flag names toolName.
+func (f RuleFlags) SelectsWebTool(toolName string) bool {
+	for _, name := range f.WebToolSelection() {
+		if name == toolName {
+			return true
+		}
+	}
+	return false
 }
 
 // Values of the claude_code_version flag.

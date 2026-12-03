@@ -18,9 +18,10 @@ const applyClaudeConfig = async (
     defaultMode: ClaudeCodeDefaultMode = 'auto',
     showThinkingSummaries: boolean = true,
     coAuthoredBy?: boolean,
+    skipWebFetchPreflight?: boolean,
 ): Promise<AgentApplyResult> => {
     try {
-        const result = await api.applyClaudeConfig(prefs, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy);
+        const result = await api.applyClaudeConfig(prefs, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy, skipWebFetchPreflight);
         if (result?.success) {
             const created = result.createdFiles || [];
             const updated = result.updatedFiles || [];
@@ -86,8 +87,8 @@ const ClaudeCodeSetupDialog: React.FC<{ slot: AgentPageSlot }> = ({ slot }) => {
             baseUrl={slot.baseUrl}
             rules={slot.rules}
             copyToClipboard={slot.copyToClipboard}
-            onApplyWithPrefs={(prefs, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy) =>
-                slot.runApply(() => applyClaudeConfig(t, prefs as Record<string, string>, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy))
+            onApplyWithPrefs={(prefs, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy, skipWebFetchPreflight) =>
+                slot.runApply(() => applyClaudeConfig(t, prefs as Record<string, string>, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy, skipWebFetchPreflight))
             }
             onApplied={slot.closeApplied}
             isApplyLoading={slot.isApplyLoading}

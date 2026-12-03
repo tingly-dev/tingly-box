@@ -32,6 +32,17 @@ export const matchesQuery = (name: string, query: string): boolean => {
 };
 
 /**
+ * The folders leading to a node, outermost first: ancestorsOf('a/b/c.txt') is
+ * ['a', 'a/b']; a top-level entry has none. Expanding exactly these reveals the
+ * node without opening unrelated folders.
+ */
+export const ancestorsOf = (path: string): string[] => {
+    const parts = path.split('/');
+    parts.pop();
+    return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+};
+
+/**
  * Folders first, then files, in the chosen order. Folders stay by name
  * unless names are being ordered (a folder's mtime moves whenever anything
  * inside it does, so it is a poor key); the same name falls back to path, so

@@ -1,4 +1,5 @@
 import {
+    Alert,
     Box,
     Button,
     Checkbox,
@@ -44,6 +45,10 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { alpha } from '@mui/material/styles';
 import { radius } from '@tingly/ui/theme/radius';
 import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
+import { api } from '@/services/api';
+import WebToolRows from '@/features/webtool/WebToolRows';
+import { WEB_TOOL_FLAG, draftRequest, emptyDraft, keyInvalid, parseWebTool, type Inherited, type WebToolSetup } from '@/features/webtool/webToolRows';
+import { saveWebToolSetup } from '@/features/webtool/useWebToolSetup';
 
 export interface FlagCatalogDialogProps {
     open: boolean;
@@ -53,18 +58,21 @@ export interface FlagCatalogDialogProps {
     loading?: boolean;
     /** Providers for service_ref flags (e.g. vision_proxy_service model picker). */
     providers?: Provider[];
+    /** The rule's scenario, whose Web Tool toggle a rule without its own web_tool follows. */
+    scenario?: string;
     onClose: () => void;
     onSave: (next: RuleFlags) => void;
 }
 
 // Display order for the category sidebar. Unknown categories are appended.
-const CATEGORY_ORDER = ['app', 'request', 'request_openai', 'request_anthropic', 'response', 'reasoning', 'vision', 'observability', 'routing'];
+const CATEGORY_ORDER = ['app', 'request', 'request_openai', 'request_anthropic', 'tools', 'response', 'reasoning', 'vision', 'observability', 'routing'];
 
 const CATEGORY_META: Record<string, CategoryMeta> = {
     app:               { label: 'App',         icon: <TerminalIcon   fontSize="small" /> },
     request:           { label: 'Request',     icon: <InputIcon      fontSize="small" /> },
     request_openai:    { label: 'Request (O)', icon: <InputIcon      fontSize="small" /> },
     request_anthropic: { label: 'Request (A)', icon: <InputIcon      fontSize="small" /> },
+    tools:             { label: 'Tools',       icon: <ExtensionIcon  fontSize="small" /> },
     response:          { label: 'Response',    icon: <OutputIcon     fontSize="small" /> },
     reasoning:         { label: 'Reasoning',   icon: <PsychologyIcon fontSize="small" /> },
     vision:            { label: 'Vision',      icon: <VisibilityIcon fontSize="small" /> },
@@ -84,6 +92,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     registry,
     loading,
     providers,
+    scenario,
     onClose,
     onSave,
 }) => {
@@ -94,6 +103,56 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
     const [pickerKey, setPickerKey] = useState<string | null>(null);
     const flagRefs = useRef<Record<string, HTMLDivElement | null>>({});
     const { t } = useTranslation();
+    // The Web Tool flag edits its shared source/token in place (WebToolRows);
+    // they are saved with this dialog's Save, before the rule.
+    const hasWebTool = !!registry?.some((spec) => spec.key === WEB_TOOL_FLAG);
+    const [webSetup, setWebSetup] = useState<WebToolSetup | null>(null);
+    const [agentWebTool, setAgentWebTool] = useState('');
+    const [webDraft, setWebDraft] = useState(emptyDraft);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
+
+    useEffect(() => {
+        if (!open) return;
+        setWebDraft(emptyDraft());
+        setSaveError('');
+        // Never show the previous rule's agent toggle while this one loads.
+        setAgentWebTool('');
+        if (!hasWebTool) return;
+        let live = true;
+        void api.getWebToolSetup().then((res: { success?: boolean; setup?: WebToolSetup }) => {
+            // Without the setup API the flag falls back to plain checkboxes.
+            if (live) setWebSetup(res?.success && res.setup ? res.setup : null);
+        });
+        if (scenario) {
+            void api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG).then((res: { success?: boolean; data?: { value?: string } }) => {
+                if (live) setAgentWebTool(res?.success ? res.data?.value ?? '' : '');
+            });
+        }
+        return () => { live = false; };
+    }, [open, hasWebTool, scenario]);
+
+    // What a rule without its own web_tool gets: its agent's Web Tool toggle.
+    const inherited: Inherited = { tools: parseWebTool(agentWebTool) };
+
+    const webRequest = webSetup ? draftRequest(webSetup, webDraft) : null;
+    const handleSave = async () => {
+        if (webRequest) {
+            setSaving(true);
+            setSaveError('');
+            try {
+                setWebSetup(await saveWebToolSetup(webRequest));
+                setWebDraft(emptyDraft());
+            } catch (e) {
+                // The shared settings failed: keep the rule unsaved too.
+                setSaveError(e instanceof Error ? e.message : String(e));
+                return;
+            } finally {
+                setSaving(false);
+            }
+        }
+        onSave(draft);
+    };
 
     // The registry drives the flag list; localizeFlagSpec swaps in translated
     // copy where the app ships it (falling back to the backend's English).
@@ -474,7 +533,21 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                                                         </Select>
                                                     </FormControl>
                                                 )}
-                                                {spec.type === 'multi_enum' && (
+                                                {spec.key === WEB_TOOL_FLAG && webSetup ? (
+                                                    <Box sx={{ mt: 1 }}>
+                                                        <WebToolRows
+                                                            setup={webSetup}
+                                                            draft={webDraft}
+                                                            onDraftChange={setWebDraft}
+                                                            rule={{
+                                                                value: flagToString(draft, spec.key),
+                                                                inherited,
+                                                                onChange: (value) => setDraft((d) => setFlagValue(d, spec.key, value)),
+                                                            }}
+                                                            disabled={saving}
+                                                        />
+                                                    </Box>
+                                                ) : spec.type === 'multi_enum' && (
                                                     <FormGroup sx={{ mt: 0.5 }}>
                                                         {(spec.options || []).map((opt) => {
                                                             const selected = multiEnumValues(draft, spec.key).includes(opt.value);
@@ -532,10 +605,16 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                 )}
             </DialogContent>
             <DialogActions>
+                {saveError && <Alert severity="error" sx={{ flexGrow: 1, py: 0 }}>{saveError}</Alert>}
                 <Button onClick={onClose} color="primary">
                     Cancel
                 </Button>
-                <Button onClick={() => onSave(draft)} color="primary" variant="contained">
+                <Button
+                    onClick={() => void handleSave()}
+                    color="primary"
+                    variant="contained"
+                    disabled={saving || Object.values(webDraft.keys).some(keyInvalid)}
+                >
                     Save
                 </Button>
             </DialogActions>

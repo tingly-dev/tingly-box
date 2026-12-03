@@ -13,7 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -44,8 +43,6 @@ func TestRoutingAndClientProbeTraverseTheAuthenticatedGateway(t *testing.T) {
 	managementRequest(t, r, "POST", "/sources", string(body), 201)
 	managementRequest(t, r, "PUT", "/profiles/reader", `{"id":"reader","tools":[{"name":"tingly_box_mcp__remote__echo"}]}`, 200)
 	managementRequest(t, r, "GET", "/routing", "", 200)
-	managementRequest(t, r, "POST", "/probe/reader", `{}`, 403)
-	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP, true))
 	gateway := httptest.NewServer(r)
 	defer gateway.Close()
 	u, _ := url.Parse(gateway.URL)

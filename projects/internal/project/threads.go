@@ -338,6 +338,10 @@ func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env Thr
 		Store:     threadStore{m},
 		Prompter:  func(sid string) agentboot.Prompter { return m.prompter(m.threadOf(sid)) },
 		OnTurnEnd: func(sid string, end engine.TurnEnd) { m.turnEnded(m.threadOf(sid), end) },
+		// A thread's process becoming resident is what makes its running turn
+		// insertable; republish so an open page stops showing a stale "cannot
+		// insert" without a reload.
+		OnLive: func(sid string) { m.republish(m.threadOf(sid)) },
 		PermissionMode: func(sid string) string {
 			t, err := store.GetThread(m.threadOf(sid))
 			if err != nil {
@@ -845,6 +849,45 @@ func (m *Threads) Send(ctx context.Context, threadID, text string, src Source, a
 		return nil, err
 	}
 	return m.store.GetThread(threadID)
+}
+
+// SideQuestion asks a thread's conversation a /btw question. Nothing is
+// recorded and no turn is claimed: asking while a turn runs does not disturb
+// it. If the thread's process is gone (idle-evicted or after a host restart)
+// it is opened again for the question and left resident. A thread that has
+// never run has no context to ask beside.
+func (m *Threads) SideQuestion(ctx context.Context, threadID, question string) (SideAnswer, error) {
+	question, err := checkBtwQuestion(question)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	t, err := m.sendable(threadID)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	sid := m.sessionOf(threadID)
+	if sid == "" {
+		return SideAnswer{}, ErrBtwNoSession
+	}
+	p, err := m.store.GetProject(t.ProjectID)
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	_, opts, err := m.turnLaunch(ctx, threadID, t, p, m.isFolder(p.ID))
+	if err != nil {
+		return SideAnswer{}, err
+	}
+	launch := func(context.Context) agentboot.ExecutionOptions { return opts }
+	ans, err := m.engine.SideQuestion(ctx, sid, t.Cwd, question, t.Turns > 0, launch)
+	switch {
+	case errors.Is(err, agentboot.ErrNoProcess):
+		return SideAnswer{}, ErrBtwNoSession
+	case errors.Is(err, agentboot.ErrSideQuestionUnsupported), errors.Is(err, agentboot.ErrControlUnsupported):
+		return SideAnswer{}, ErrBtwUnsupported
+	case err != nil:
+		return SideAnswer{}, err
+	}
+	return SideAnswer{Answer: ans.Response, Synthetic: ans.Synthetic}, nil
 }
 
 // sendable is the thread if a message may be sent to it now.

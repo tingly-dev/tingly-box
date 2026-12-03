@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -14,8 +16,8 @@ import (
 // /api/v1/debug endpoints — the topology, route matrix, and #1255 background
 // live on the engine, see internal/protocoltest/duo.go.
 type DuoCmd struct {
-	Routes      string  `kong:"name='routes',default='all',help='Comma-separated route names for the functional phase, or \"all\" (routes: beta-chat, beta-responses, beta-anthropic, v1-chat, v1-responses, v1-anthropic)'"`
-	MemRoutes   string  `kong:"name='mem-routes',default='beta-chat,beta-chat-slow',help='Comma-separated route names for the memory phase, or \"all\" (any route also has a \"-slow\" backpressure variant; default: the Claude Code hot path, fast + backpressure)'"`
+	Routes      string  `kong:"name='routes',default='all',help='Comma-separated route names for the functional phase, or \"all\" (routes: beta-to-chat, beta-to-responses, beta-to-anthropic, v1-to-chat, v1-to-responses, v1-to-anthropic, beta-to-anthropic-web, v1-to-anthropic-web)'"`
+	MemRoutes   string  `kong:"name='mem-routes',default='beta-to-chat,beta-to-chat-slow,v1-to-anthropic,v1-to-anthropic-web',help='Comma-separated route names for the memory phase, or \"all\" (conversion routes also have a \"-slow\" backpressure variant; default: the Claude Code hot path fast + backpressure, the Anthropic SDK upstream, and its Web Tool round)'"`
 	BodyMB      float64 `kong:"name='body-mb',default='2',help='Conversation size per request in MB (mimics agentic full-context turns)'"`
 	Batch       int     `kong:"name='batch',default='15',help='Requests per sequential batch (two batches measure the retention slope)'"`
 	Workers     int     `kong:"name='workers',default='4',help='Concurrent workers in the burst phase'"`
@@ -27,6 +29,7 @@ type DuoCmd struct {
 	SkipMemory  bool    `kong:"name='skip-memory',help='Run only the functional checks'"`
 	SkipFunc    bool    `kong:"name='skip-func',help='Run only the memory phase'"`
 	ProfileDir  string  `kong:"name='profile-dir',help='Write per-instance pprof heap profiles (duo-<route>-<tb>-{baseline,final}.pb.gz) to this directory'"`
+	TimelineDir string  `kong:"name='timeline-dir',help='Write the heap/RSS timeline of each memory route (duo-<route>-timeline.csv) to this directory'"`
 	JSON        bool    `kong:"name='json',help='Emit results as JSON'"`
 	Verbose     bool    `kong:"name='verbose',short='v',help='Relay child instance logs (default: quiet)'"`
 }
@@ -148,6 +151,13 @@ func (cmd *DuoCmd) Run() error {
 				return fmt.Errorf("memory phase (%s): %w", route.Name, err)
 			}
 			result.Memory = append(result.Memory, report)
+			if cmd.TimelineDir != "" {
+				path := filepath.Join(cmd.TimelineDir, fmt.Sprintf("duo-%s-timeline.csv", route.Name))
+				if err := os.WriteFile(path, []byte(report.TimelineCSV()), 0o644); err != nil {
+					return fmt.Errorf("write timeline (%s): %w", route.Name, err)
+				}
+				progress("timeline: %s", path)
+			}
 
 			if report.MaxSlopeKB() > cmd.MaxSlopeKB {
 				result.Pass = false
@@ -190,6 +200,9 @@ func printMemoryReport(report *protocoltest.DuoMemoryReport, maxSlopeKB float64)
 	fmt.Printf("    %-26s %14s %14s\n", fmt.Sprintf("burst peak heap (%d×%d)", report.ConcurrentWorkers, report.ConcurrentTotal/report.ConcurrentWorkers),
 		fmt.Sprintf("%.2f MB", tb1.PeakHeapMB), fmt.Sprintf("%.2f MB", tb2.PeakHeapMB))
 	row("post-burst delta", "%+.2f MB", tb1.PostBurstDeltaMB, tb2.PostBurstDeltaMB)
+	fmt.Printf("    %-26s %14s %14s\n", "RSS base→peak→idle",
+		fmt.Sprintf("%.0f→%.0f→%.0f MB", tb1.BaselineRSSMB, tb1.PeakRSSMB, tb1.FinalRSSMB),
+		fmt.Sprintf("%.0f→%.0f→%.0f MB", tb2.BaselineRSSMB, tb2.PeakRSSMB, tb2.FinalRSSMB))
 	fmt.Printf("    %-26s %14s %14s\n", "goroutines (base→final)",
 		fmt.Sprintf("%d→%d", tb1.BaselineGoroutines, tb1.FinalGoroutines),
 		fmt.Sprintf("%d→%d", tb2.BaselineGoroutines, tb2.FinalGoroutines))

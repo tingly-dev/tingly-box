@@ -168,6 +168,19 @@ func TestInferProviderTypeWorkBuddyOAuth(t *testing.T) {
 	}
 }
 
+func TestInferProviderTypeXAIOAuth(t *testing.T) {
+	provider := &typ.Provider{APIBase: "https://cli-chat-proxy.grok.com/v1", AuthType: typ.AuthTypeOAuth,
+		OAuthDetail: &typ.OAuthDetail{Issuer: typ.IssuerXAI}}
+	if got := inferProviderType(provider); got != ProviderTypeXAI {
+		t.Errorf("inferProviderType() = %q, want %q", got, ProviderTypeXAI)
+	}
+	provider.AuthType, provider.OAuthDetail = typ.AuthTypeAPIKey, nil
+	provider.APIBase = "https://api.x.ai/v1"
+	if got := inferProviderType(provider); got == ProviderTypeXAI {
+		t.Error("paid API key must not use subscription billing")
+	}
+}
+
 func BenchmarkInferProviderType(b *testing.B) {
 	provider := &typ.Provider{APIBase: "https://gateway.example.com/proxy/OPENROUTER.AI/api/v1"}
 	b.ReportAllocs()

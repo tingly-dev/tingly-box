@@ -57,6 +57,25 @@ func NormalizeClaudeCodeCoAuthoredBy(v *bool) bool {
 	return *v
 }
 
+// EnvClaudeCodeAutoModeServer asks Claude Code to have the server review
+// auto-mode actions inside its own model requests. tb's gateway can't pass
+// that review through (see .design/claude-code.md), so "0" is the default:
+// classifier calls then go through the gateway like any other request and the
+// "session isn't eligible" notice stays away. The user's choice (the
+// ClaudeCodePrefs field, Extra, a profile) wins; "1" turns the review back on.
+const (
+	EnvClaudeCodeAutoModeServer     = "CLAUDE_CODE_AUTO_MODE_SERVER"
+	DefaultClaudeCodeAutoModeServer = "0"
+)
+
+// withAutoModeServerDefault adds the auto-mode server default to env unless
+// env already carries the variable.
+func withAutoModeServerDefault(env map[string]string) {
+	if _, ok := env[EnvClaudeCodeAutoModeServer]; !ok {
+		env[EnvClaudeCodeAutoModeServer] = DefaultClaudeCodeAutoModeServer
+	}
+}
+
 // ClaudeCodePrefs is the user-tunable surface of Claude Code's env config.
 // JSON tags map 1:1 to the env var names Claude Code reads, so marshaling
 // produces exactly what should go under "env" in ~/.claude/settings.json.
@@ -101,6 +120,10 @@ type ClaudeCodePrefs struct {
 	DisableAutoupdater                   string `json:"DISABLE_AUTOUPDATER,omitempty"`
 	UseBuiltinRipgrep                    string `json:"USE_BUILTIN_RIPGREP,omitempty"`
 
+	// Auto mode's server-side classifier review — "1" to ask the server,
+	// "0" (tb's default, see EnvClaudeCodeAutoModeServer) to keep it off.
+	// Empty is filled with the default by ToEnv, not omitted.
+	ClaudeCodeAutoModeServer string `json:"CLAUDE_CODE_AUTO_MODE_SERVER,omitempty"`
 	// Network proxy. Backend accepts these; the current UI does not surface
 	// them (too niche for the form, and they overlap with system-level proxy
 	// settings managed elsewhere). Wire them up if/when a user asks.
@@ -151,6 +174,18 @@ func (p ClaudeCodePrefs) ToEnv(baseURL, apiKey string) (map[string]string, error
 	if err != nil {
 		return nil, err
 	}
+	ApplyConnectionEnv(env, baseURL, apiKey)
+	withAutoModeServerDefault(env)
+	return env, nil
+}
+
+// ApplyConnectionEnv sets the server-owned connection values on an already
+// resolved env map, in place: the gateway base URL and model token (the
+// claude_code scenario), and the loopback hosts added to NO_PROXY. It is the
+// one place a Claude Code launch env gets its routing, shared by the typed
+// preference path (ToEnv), the connection-default launch and the profile
+// resolver, so the same rules apply however the env was assembled.
+func ApplyConnectionEnv(env map[string]string, baseURL, apiKey string) {
 	env["ANTHROPIC_BASE_URL"] = strings.TrimRight(baseURL, "/") + "/tingly/claude_code"
 	env["ANTHROPIC_AUTH_TOKEN"] = apiKey
 
@@ -158,11 +193,7 @@ func (p ClaudeCodePrefs) ToEnv(baseURL, apiKey string) (map[string]string, error
 	// intercept those calls — a proxy cannot reach loopback and will 502 every
 	// request. Append localhost/127.0.0.1 to NO_PROXY (preserving any existing
 	// entries the user may have set via the Extra or typed field).
-	noProxy := env["NO_PROXY"]
-	noProxy = appendNoProxy(noProxy, "localhost", "127.0.0.1", "::1")
-	env["NO_PROXY"] = noProxy
-
-	return env, nil
+	env["NO_PROXY"] = appendNoProxy(env["NO_PROXY"], "localhost", "127.0.0.1", "::1")
 }
 
 // appendNoProxy adds hosts to a NO_PROXY value, skipping duplicates.
@@ -204,6 +235,7 @@ func DefaultClaudeCodePrefs() ClaudeCodePrefs {
 	p.AnthropicDefaultOpusModel = "cc"
 	p.AnthropicDefaultFableModel = "cc"
 	p.ClaudeCodeSubagentModel = "cc"
+	p.ClaudeCodeAutoModeServer = DefaultClaudeCodeAutoModeServer
 	return p
 }
 

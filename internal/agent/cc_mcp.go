@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -60,12 +59,9 @@ func MaterializeCCProfileMCPConfig(cfg *serverconfig.Config, baseURL string, pro
 }
 
 // ccProfileMCPProfile resolves the MCP profile a Claude Code profile names,
-// when it can serve: MCP on, the profile present and not switched off.
+// when it can serve: the profile present and not switched off.
 func ccProfileMCPProfile(cfg *serverconfig.Config, id string) (typ.MCPProfile, bool) {
 	if cfg == nil || id == "" {
-		return typ.MCPProfile{}, false
-	}
-	if !cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) && !cfg.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionMCP) {
 		return typ.MCPProfile{}, false
 	}
 	var profiles []typ.MCPProfile

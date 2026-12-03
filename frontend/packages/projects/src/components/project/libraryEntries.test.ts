@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { displayName, matchesQuery, sortLibraryEntries } from './libraryEntries';
+import { ancestorsOf, displayName, matchesQuery, sortLibraryEntries } from './libraryEntries';
+
+it('lists the folders leading to a node, outermost first', () => {
+    expect(ancestorsOf('outputs/run/report.md')).toEqual(['outputs', 'outputs/run']);
+    expect(ancestorsOf('.tmp/t1/scratch.log')).toEqual(['.tmp', '.tmp/t1']);
+    expect(ancestorsOf('notes.md')).toEqual([]);
+});
 
 it('shows an upload under the name it was given, stripping exactly one stored id', () => {
     expect(displayName('uploads/0123456789ab-report final.pdf')).toBe('report final.pdf');

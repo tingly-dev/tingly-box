@@ -1,5 +1,22 @@
 // Agent / scenario pages and per-client config
 export default {
+  "agentPlugins": {
+    "thinking": {
+      "hint": "Насколько глубоко модель рассуждает перед ответом — выше тратит больше токенов на размышление."
+    },
+    "visionProxy": {
+      "hint": "Описывать изображения моделью зрения, чтобы модель без зрения могла их использовать."
+    },
+    "record": {
+      "hint": "Сохранять запросы и/или ответы вышестоящей модели для последующего просмотра."
+    },
+    "webTool": {
+      "label": "Web Tool",
+      "on": "On",
+      "off": "Off",
+      "hint": "Встроенный веб-поиск и загрузка шлюза по запросу — удобно для Claude Code и других клиентов."
+    }
+  },
   "agentStatus": {
     "connected": "Подключено",
     "lastRequest": "Последний запрос: {{ago}}",
@@ -322,6 +339,7 @@ export default {
       "mcpNone": "Нет",
       "mcpHint": "Профиль MCP, к которому Claude Code этого профиля подключается как к обычному MCP-серверу. Каждый вызов решают собственные разрешения Claude Code. Действует со следующего запуска.",
       "mcpOpen": "Открыть профиль MCP",
+      "mcpSettings": "Настройки MCP",
       "mcpMissing": "Профиль MCP не найден",
       "duplicateProfile": "Дублировать профиль",
       "duplicateTitle": "Дублировать профиль",
@@ -472,6 +490,36 @@ export default {
       "comingSoon": "Управление командами появится в ближайшее время..."
     }
   },
+  "webToolRows": {
+    "source": "Источник",
+    "token": "Токен",
+    "status": "Статус",
+    "test": "Проверить",
+    "sourceFor": "Источник: {{tool}}",
+    "keyFor": "Ключ: {{tool}}",
+    "noKey": "Ключ не нужен",
+    "saved": "Сохранён",
+    "savedHint": "{{hint}} · сохранён",
+    "remove": "Удалить сохранённый ключ",
+    "removed": "Будет удалён при сохранении",
+    "invalidKey": "Ключ — одна строка без пробелов",
+    "testOk": "{{tool}} ответил за {{ms}} мс",
+    "testFailed": "{{tool}}: {{error}}",
+    "sharedNote": "Источник и токен общие для всех правил и агентов.",
+    "sharedNoteRule": "Источник и токен общие для всех правил и агентов. «Сохранить» применяет оба.",
+    "followAgent": "Следует переключателю Web Tool этого агента. Измените отметку, чтобы выбрать только для этого правила.",
+    "ruleOnly": "Выбрано только для этого правила.",
+    "ruleNone": "Это правило не использует Web Tool.",
+    "followAgentAgain": "Снова следовать агенту",
+    "loadFailed": "Не удалось загрузить настройки Web Tool: {{error}}",
+    "setUp": "Источник и токен Web Tool",
+    "dialogTitle": "Web Tool",
+    "state": {
+      "ready": "Готов",
+      "needs_key": "Нужен ключ",
+      "invalid": "Неверный источник"
+    }
+  },
   "mcp": {
     "pageTitle": "Инструменты MCP",
     "info": "Настройте инструменты MCP (Model Context Protocol), чтобы включить веб-поиск и загрузку веб-страниц. Сервер MCP запускается как локальный stdio-подпроцесс или подключается к удалённому HTTP-эндпоинту.",
@@ -496,9 +544,9 @@ export default {
       "title": "Настройка инструментов",
       "description": "Выберите, какие инструменты MCP включить:",
       "webSearch": "Веб-поиск",
-      "webSearchDesc": "Поиск по веб-страницам через Serper API. Требуется переменная окружения SERPER_API_KEY.",
+      "webSearchDesc": "Поиск через DeepSeek или Serper. Без ключа Serper используется настроенный ключ DeepSeek.",
       "webFetch": "Загрузка страниц",
-      "webFetchDesc": "Загрузка URL и преобразование в markdown через Jina Reader. JINA_API_KEY — по желанию."
+      "webFetchDesc": "Загрузка страниц в Markdown через DeepSeek или Jina Reader."
     },
     "proxy": {
       "title": "Настройки прокси",
@@ -764,8 +812,6 @@ export default {
       "connectTools": "Подключить инструменты",
       "retry": "Retry connection",
       "statusUnavailable": "Connection status could not be refreshed. Saved settings remain available.",
-      "enableMCP": "Enable MCP",
-      "executionOff": "MCP execution is off. Your configuration is saved; enable execution in the workspace to use it.",
       "stepConnect": "Подключите инструменты",
       "stepConnectHint": "Use built-in tools or add a service URL / local command.",
       "stepChoose": "Выберите пользователей",
@@ -920,7 +966,8 @@ export default {
       "closeModel": "Закрыть",
       "renameProfile": "Переименовать профиль",
       "defaultNavCaption": "Профиль по умолчанию",
-      "defaultProfileName": "MCP Integration",
+      "defaultChipLabel": "По умолчанию",
+      "defaultProfileName": "Default MCP Server",
       "defaultCaption": "Профиль по умолчанию · все инструменты, включая будущие",
       "profileOnStatus": "Включён",
       "profileToolsAvailable": "Доступно инструментов",
@@ -931,21 +978,27 @@ export default {
       "customHint": "Через этот профиль доступны только добавленные сюда инструменты; новые не добавляются автоматически. Выключенный инструмент остаётся в списке, но недоступен.",
       "serverToolsNav": "Server Tools",
       "serverToolsTitle": "Server Tools",
-      "serverToolsHint": "Предоставляются и выполняются Tingly Box на сервере. Настройте сервис и включите нужные инструменты; подключение или профиль MCP не нужны.",
-      "webtoolsSettings": "Настройки веб-инструментов",
-      "webtoolsSetupHint": "Для Search нужен API-ключ Serper. Fetch использует Jina Reader без ключа поиска. Сохраните настройки и включите каждый инструмент отдельно. Версия MCP настраивается независимо.",
-      "webtoolsPrivacyHint": "Поисковые запросы отправляются в Serper, адреса страниц — в Jina Reader. Включайте только нужные инструменты.",
+      "serverToolsHint": "Предоставляются и выполняются Tingly Box. Настройте сервис и включите его инструменты. Server Tools глобальны и не доступны через профили MCP.",
+      "legendConfigVsEnabled": "«Конфигурация» — это что представляет собой сервер и как он подключается. «Переключатели» решают, работают ли его инструменты. Инструмент доступен, только если он включён здесь глобально и включён в профиле MCP, выбранном клиентом; профиль может сузить список, но не может включить инструмент, выключенный здесь.",
+      "legendServerTools": "Server Tools выполняются внутри запросов к модели, а не через профиль MCP. Сначала настройте сервис, затем включите каждый инструмент здесь; эти переключатели глобальны.",
+      "configurationZone": "Конфигурация",
+      "enabledZoneConnected": "Включено — глобально (до любого профиля MCP)",
+      "enabledZoneServer": "Включено · Глобально",
+      "connectionOn": "Подключение включено",
+      "connectionOnHint": "Выключение отключает все инструменты этого сервера во всех профилях MCP.",
+      "exposedByProfiles": "Используется профилями MCP: {{total}}",
+      "exposedByProfilesNone": "Пока не используется ни одним профилем MCP",
+      "drawerConfigOnly": "Эта панель редактирует только конфигурацию. Переключатели инструментов — на карточке сервера.",
       "serperAPIKey": "API-ключ Serper",
-      "serperAPIKeyHint": "SERPER_API_KEY — только для Search. Сохраните пустое поле, чтобы удалить ключ.",
+      "deepseekAPIKey": "Токен DeepSeek",
       "saveWebtools": "Сохранить настройки",
-      "missing_searchKey": "Для Search нужен ключ Serper; Fetch работает без него.",
-      "serverToolWorkspaceHint": "Настройте сервис и включите инструменты ниже. Server Tools выполняются в запросах к модели и недоступны через профили MCP.",
-      "webtoolsContext": "Задайте ключ Serper и включите Search / Fetch отдельно. Готовые инструменты заменяют нативные веб-инструменты на поддерживаемых маршрутах. Версия MCP имеет независимые настройки.",
+      "missing_searchKey": "Выбранный источник Search не готов. Проверьте учётные данные в настройках веб-инструментов.",
+      "serverToolWorkspaceHint": "Настройте сервис здесь. Переключатели его инструментов — на карточке Server Tools; Server Tools выполняются в запросах к модели и недоступны через профили MCP.",
       "toolsNav": "MCP Tools",
       "profileCaption": "Профиль MCP",
       "profilesNav": "Профили",
       "toolsTitle": "MCP Tools",
-      "toolsHint": "Подключайте любой MCP и управляйте его инструментами. Выключенный здесь инструмент выключен везде.",
+      "toolsHint": "Подключите MCP и настройте его. Включайте инструменты здесь; какие профили MCP их предоставляют, решают страницы профилей MCP.",
       "serverToolLabel": "Server Tool",
       "chooseProfileTools": "Выберите, какие инструменты открывает каждый профиль",
       "profilesTitle": "Профили",
@@ -970,7 +1023,7 @@ export default {
       "defaultHint": "Default всегда содержит все инструменты, в том числе подключённые позже. Выключите инструмент, чтобы скрыть его только в этом профиле.",
       "noToolsYet": "Инструментов пока нет. Подключите их на странице «MCP Tools».",
       "emptyProfile": "В этом профиле нет инструментов. Добавьте те, которые нужны агенту.",
-      "globallyOff": "Выключен на странице «MCP Tools», поэтому здесь недоступен",
+      "globallyOff": "Выключен глобально на странице «MCP Tools»; профиль не может его включить.",
       "toolGone": "Этот инструмент больше не существует",
       "removeFromProfile": "Убрать из профиля",
       "copyProfileCommand": "Подключите агента к этому профилю",

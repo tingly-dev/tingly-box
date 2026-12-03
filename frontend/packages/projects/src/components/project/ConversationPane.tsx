@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Box, Button, Chip, Collapse, Paper, TextField, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ConfirmDialog } from '@tingly/ui';
@@ -8,7 +8,14 @@ import type { Attachment, Thread, ThreadEvent } from '../../client';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer } from '../ThreadComposer';
-import type { SendMode } from '../Composer';
+import type { BtwAnswer, SendMode } from '../Composer';
+import { ModelPicker } from '../ModelPicker';
+import { EffortPicker } from '../EffortPicker';
+import { ControlTooltip } from '../ControlTooltip';
+import { useElementWidth } from '../../hooks/useElementWidth';
+import { useCustomCommands } from '../../hooks/useCustomCommands';
+import { useConversationScroll } from '../../hooks/useConversationScroll';
+import { MoreControls } from './MoreControls';
 import { CodeBlock, Markdown } from '../Markdown';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
 import { MessageDetailControl } from '../MessageDetailControl';
@@ -452,12 +459,16 @@ interface Props {
     disabledReason?: React.ReactNode;
     /** mode is only set when the user chose one: the default inserts into the coordinator's running turn. */
     onSend: (text: string, attachments: Attachment[], mode?: SendMode) => Promise<boolean>;
+    /** Answers a "/btw question" beside the conversation; not sent, never in the transcript. */
+    onBtw?: (question: string, signal: AbortSignal) => Promise<BtwAnswer>;
     /** The conversation's own thread: its draft is kept under this id. */
     threadId: string;
     /** The coordinator's model, switched from the message box; the picker is left out without onModelChange. */
     model?: string;
     onModelChange?: (model: string) => void;
     modelControl?: React.ReactNode;
+    /** The coordinator's quota ring, when the route reports one. */
+    quotaRing?: React.ReactNode;
     /** The coordinator's thinking effort, beside its model picker. */
     effort?: string;
     onEffortChange?: (effort: string) => void;
@@ -477,18 +488,51 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, threadId, model, onModelChange, modelControl, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
-    const scrollRef = useRef<HTMLDivElement>(null);
-    const stick = useRef(true);
-    const [awayFromBottom, setAwayFromBottom] = useState(false);
+    const customCommands = useCustomCommands(threadId);
     const [seed, setSeed] = useState('');
     const [detail, setDetail] = useMessageDetail('conversation');
+    // The conversation's scroll: the latest entry by default, a position the
+    // user scrolled to kept per conversation (it survives opening the chat
+    // again), and new entries followed only while the view is at the bottom.
+    const { scroller: scrollRef, contentRef, onScroll, awayFromBottom, toLatest, pause } = useConversationScroll({ conversationId: threadId, messages, busy, detail });
     const [settingsOpen, setSettingsOpen] = useState(() => readLocal('conversation.threadDefaultsOpen') === '1');
     const toggleSettings = () => {
         writeLocal('conversation.threadDefaultsOpen', settingsOpen ? '0' : '1');
         setSettingsOpen(!settingsOpen);
     };
+
+    // The coordinator's own model and effort in the same one-row toolbar a
+    // thread uses; the project's thread defaults stay in the labelled fold
+    // above the box (they configure new threads, not this conversation).
+    const composerBox = useElementWidth<HTMLDivElement>();
+    const composerInner = composerBox.width > 0 ? composerBox.width - 28 : 800;
+    const bucket = composerInner >= 560 ? 'wide' : composerInner >= 440 ? 'mid' : 'narrow';
+    const effortControl = onEffortChange ? <EffortPicker value={effort ?? ''} onChange={onEffortChange} disabled={disabled} /> : null;
+    const modelNode = modelControl ?? (onModelChange ? <ModelPicker value={model ?? ''} onChange={onModelChange} disabled={disabled} source="projects" /> : undefined);
+    const showEffort = !!effortControl && bucket !== 'narrow';
+    const foldedEffort = !!effortControl && bucket === 'narrow';
+    const nextTurn = t('threadSettings.nextTurn');
+    const toolbarRow = (quotaRing || modelNode || effortControl) ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+            {quotaRing}
+            {modelNode && (
+                <ControlTooltip title={nextTurn} disableHoverListener={!busy} disableFocusListener={!busy}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: '1 1 auto', '& > *': { minWidth: 0 } }}>{modelNode}</Box>
+                </ControlTooltip>
+            )}
+            {!modelNode && <Box sx={{ flex: 1 }} />}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+                {showEffort && (
+                    <ControlTooltip title={nextTurn} disableHoverListener={!busy} disableFocusListener={!busy}>
+                        <Box sx={{ display: 'inline-flex', minWidth: 0 }}>{effortControl}</Box>
+                    </ControlTooltip>
+                )}
+                {foldedEffort && <MoreControls><Box sx={{ display: 'inline-flex' }}>{effortControl}</Box></MoreControls>}
+            </Box>
+        </Box>
+    ) : undefined;
 
     // The conversation IS a thread's transcript: the same adapter and the
     // same shared renderer a thread's panel uses. Only its own cards differ,
@@ -532,10 +576,6 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     // A user message's files, fetched against the project like a thread's.
     const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
 
-    useEffect(() => {
-        const el = scrollRef.current;
-        if (el && stick.current) el.scrollTop = el.scrollHeight;
-    }, [messages, busy, detail]);
     // A thread asked to show the coordinator's answer to one of its events:
     // the input it was told as comes into view, marked for a moment, with the
     // reply under it. One not loaded (older than the page) is left alone.
@@ -543,29 +583,25 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
         if (!focusEventId) return;
         const row = scrollRef.current?.querySelector<HTMLElement>(`[data-event-id="${CSS.escape(focusEventId)}"]`);
         if (!row) return;
-        stick.current = false;
+        // Jumping to one entry stops following the latest; new entries must not
+        // pull the reader away from what was brought into view.
+        pause();
         row.scrollIntoView({ block: 'start', behavior: 'smooth' });
         row.setAttribute('data-focused', '');
         // Not cleared with the effect: onFocused ends it at once, the mark stays its moment.
         setTimeout(() => row.removeAttribute('data-focused'), 2000);
         onFocused?.();
-    }, [focusEventId, messages, onFocused]);
+    }, [focusEventId, messages, onFocused, pause, scrollRef]);
 
     return (
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
             <Box
                 ref={scrollRef}
                 data-testid="conversation-scroll"
-                onScroll={() => {
-                    const el = scrollRef.current;
-                    if (el) {
-                        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-                        setAwayFromBottom(!stick.current);
-                    }
-                }}
+                onScroll={onScroll}
                 sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: 2, py: 2, overscrollBehavior: 'contain' }}
             >
-                <Box sx={{ maxWidth: 800, mx: 'auto', width: '100%' }}>
+                <Box ref={contentRef} sx={{ maxWidth: 800, mx: 'auto', width: '100%' }}>
                     {more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                     {messages.length === 0 && (
                         <Box sx={{ py: { xs: 3, md: 6 }, maxWidth: 650 }}>
@@ -603,20 +639,16 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
             </Box>
             <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
                 {awayFromBottom && (
-                    <Button size="small" variant="contained" onClick={() => {
-                        stick.current = true;
-                        scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-                        setAwayFromBottom(false);
-                    }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
+                    <Button size="small" variant="contained" onClick={() => toLatest('smooth')} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
-                <Box sx={{ maxWidth: 800, mx: 'auto' }}>
+                <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
                 {disabledReason}
                 <MessageDetailControl detail={detail} onChange={setDetail} surface="conversation" />
                 {composerContext && (
                     <Box sx={{ mb: 0.75, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, color: 'text.secondary', overflow: 'hidden' }}>
                         <DisclosureRow open={settingsOpen} onToggle={toggleSettings} sx={{ minHeight: 30, px: 1.25, py: 0, gap: 1 }}>
                             <Settings sx={{ fontSize: 15 }} />
-                            <Box component="span" sx={{ flex: 1 }}>{t('threadSettings.settings')}</Box>
+                            <Box component="span" title={t('projectSettings.threadDefaultsHelp')} sx={{ flex: 1 }}>{t('projectSettings.threadDefaults')}</Box>
                         </DisclosureRow>
                         <Collapse in={settingsOpen} unmountOnExit>
                             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 1.25, pb: 1 }}>{composerContext}</Box>
@@ -632,18 +664,16 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     seed={seed}
                     streaming={busy}
                     onStop={onStop}
-                    leftSlot={modelControl}
-                    model={model}
-                    onModelChange={onModelChange}
-                    effort={effort}
-                    onEffortChange={onEffortChange}
-                    modelSource="projects"
+                    modelSlot={toolbarRow}
                     placeholder={t(busy ? 'conversation.queuePlaceholder' : 'conversation.placeholder')}
                     attach={(files) => uploadAttachments({ projectId }, files)}
                     sendModes
                     insertable={insertable}
+                    onBtw={onBtw}
+                    commands={customCommands}
                     onSend={async (text, attachments, mode) => {
-                        stick.current = true;
+                        // Sending puts the user back at the conversation's end.
+                        toLatest();
                         return mode ? onSend(text, attachments, mode) : onSend(text, attachments);
                     }}
                 />

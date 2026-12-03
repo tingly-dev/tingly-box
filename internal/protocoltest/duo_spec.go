@@ -47,6 +47,9 @@ type duoInstanceSpec struct {
 	// Gateway (tb2) wiring: where the upstream instance (tb1) lives.
 	UpstreamURL   string `json:"upstream_url,omitempty"`
 	UpstreamToken string `json:"upstream_token,omitempty"`
+	// WebFixtureURL is the parent's loopback stand-in for the public web-tool
+	// backends; the gateway's web-tool source routes to it (see duo_webtool.go).
+	WebFixtureURL string `json:"web_fixture_url,omitempty"`
 
 	// HTTPTimeouts overrides the child's real http.Server timeouts — the
 	// server's own packaged type (server.WithHTTPTimeouts), so all four
@@ -89,6 +92,9 @@ func (s *duoInstanceSpec) validate() error {
 		}
 		if s.UpstreamToken == "" {
 			missing = append(missing, "upstream_token")
+		}
+		if s.WebFixtureURL == "" {
+			missing = append(missing, "web_fixture_url")
 		}
 	case duoRoleUpstream:
 	default:

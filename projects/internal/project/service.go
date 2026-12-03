@@ -46,10 +46,14 @@ type Service struct {
 	Coordinator *Coordinator
 	Relay       *Relay
 	// Links runs the thread's issue and PR tools; nil offers none.
-	Links           *Links
-	Host            Host
-	sessionToolsMCP *sessionToolsMCP
-	stopOnce        sync.Once
+	Links *Links
+	Host  Host
+	// customCommands are the config-defined composer commands the host
+	// supplied, validated; customCommandNames are their names, for the parser.
+	customCommands     []CustomCommand
+	customCommandNames map[string]bool
+	sessionToolsMCP    *sessionToolsMCP
+	stopOnce           sync.Once
 }
 
 // NewService wires the runtime. Call Start once the server is up.
@@ -82,6 +86,20 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 		Store: store, Layout: layout, Hub: hub, Threads: threads,
 		Coordinator: coord, Relay: relay,
 		Host: host,
+	}
+	// Config-defined composer commands come from the embedding host. They are
+	// read once: a config change applies on the next start (the host reopens
+	// Projects).
+	if cs, ok := host.(CommandSource); ok {
+		if cmds, err := cs.CustomCommands(context.Background()); err != nil {
+			logrus.WithError(err).Warn("read custom composer commands")
+		} else {
+			svc.customCommands = ValidateCustomCommands(cmds)
+			svc.customCommandNames = make(map[string]bool, len(svc.customCommands))
+			for _, c := range svc.customCommands {
+				svc.customCommandNames[c.Name] = true
+			}
+		}
 	}
 	svc.SetGitHub(nil)
 	threads.links = func() *Links { return svc.Links }

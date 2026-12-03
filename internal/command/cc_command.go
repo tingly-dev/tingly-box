@@ -103,15 +103,17 @@ func runCC(appManager *app.AppManager, profile string, portOverride int, claudeA
 
 	// Build settings file. Profile mode uses the profileID; default mode uses
 	// "default" as a stable, predictable name so the file is reused across runs.
+	// Both go through the one resolver/materializer.
 	var settingsPath string
 	var err error
+	agentReq := agent.AgentConfigRequest{ScenarioPath: scenarioPath, BaseURL: baseURL, APIKey: apiKey}
 	if profileMeta != nil {
-		settingsPath, err = agent.MaterializeCCProfileSettings(globalConfig, baseURL, apiKey, scenarioPath, *profileMeta)
+		agentReq.Preset = agent.AgentConfigProfile
+		agentReq.Profile = profileMeta
 	} else {
-		env := agent.GenerateCCEnv(globalConfig, baseURL, apiKey, scenarioPath, false)
-		settingsPath, err = agent.BuildCCProfileSettings("default", scenarioPath, "", env)
+		agentReq.Preset = agent.AgentConfigCLIDefault
 	}
-	if err != nil {
+	if _, settingsPath, err = agent.MaterializeAgentConfig(globalConfig, agentReq); err != nil {
 		return err
 	}
 

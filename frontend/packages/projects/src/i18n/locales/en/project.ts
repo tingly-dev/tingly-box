@@ -176,6 +176,8 @@ export const project = {
         previousImage: 'Previous image', nextImage: 'Next image', scratch: 'Scratch (TMPDIR)',
         sort: 'Sort files', sortTimeDesc: 'Newest first', sortTimeAsc: 'Oldest first', sortNameAsc: 'Name A–Z', sortNameDesc: 'Name Z–A',
         search: 'Search files', noResults: 'No files match your search.',
+        searchScope: 'Search range', searchWholeTree: 'Whole tree', searchThisFolder: 'This folder',
+        searching: 'Searching…', searchResults: 'Search results', searchTruncated: 'Showing the first {{count}} matches. Refine your search to narrow it down.',
     },
     projectSettings: {
         maxRunning: 'Threads running at once',
@@ -188,6 +190,8 @@ export const project = {
         threadDefaultsHelp: 'Copied to each new thread when it starts; threads already started keep their own values.',
         effort: 'Thinking effort',
         effortHelp: 'How much the model reasons before answering. Higher is slower and uses more tokens.',
+        coordinatorEffort: 'Coordinator effort',
+        threadEffort: 'Default thread effort',
         coordinatorModel: 'Coordinator model', coordinatorModelHelp: 'Runs the project conversation: routing, updates. Empty uses the connection default.',
         threadModel: 'Default thread model', threadModelHelp: 'Copied to each new thread when it starts (Claude Code --model); threads already started keep their own. Empty uses the host default.',
         modelDefault: 'Connection default',

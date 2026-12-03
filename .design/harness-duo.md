@@ -145,6 +145,26 @@ Per route, per instance (`DuoMemoryReport{TB1, TB2}`):
   is a memory leak with a different unit.
 - **Heap profiles** — `duo-<route>-<tb>-{baseline,final}.pb.gz` fetched per
   instance when `--profile-dir` is set.
+- **Timeline** — a sampler runs for the whole phase: every 250 ms the live
+  heap (no GC) of both instances, plus RSS read by the parent from `/proc`
+  (tb1, tb2, and tb2's child processes, e.g. `mcp-builtin`). Checkpoint
+  samples are the post-GC values above. `report.Timeline` in JSON,
+  `duo-<route>-timeline.csv` with `--timeline-dir`; the burst peak heap is
+  read from it. A leak reads as a post-GC staircase and a climbing RSS; a
+  healthy route stays flat.
+
+**Case study — the SpanStore body pin (#2899).** Duo's default memory routes
+used to be OpenAI targets only, so the Anthropic SDK upstream never ran under
+the slope check, although `v1-to-anthropic` existed. The SDK fork's OTel spans
+set `gen_ai.request.model` from the V1 request that
+`ConvertAnthropicBetaToV1Request` parses out of a full-body copy, and the
+in-memory SpanStore (200 traces) kept that substring. On `c222c8bad`, 2 MB
+bodies: `v1-to-anthropic` tb2 slope 2052 KB/request (one body per request),
+`v1-to-anthropic-web` 4118 KB/request (two upstream calls per request), RSS
+188 → 479 MB and 402 → 898 MB; `beta-to-chat` stays at ~4 KB/request. With the
+SpanStore clone (#2900) both drop under 10 KB/request and RSS stays near
+270 MB. The default memory routes now include both Anthropic routes, and
+`TestDuoAnthropicMemoryRegression` guards them.
 
 **Case study — the memory-sink body pin.** The moment duo children gained
 production-faithful `WithMultiLogger` boot, tb2's slope jumped from ~0.5 to
@@ -174,8 +194,42 @@ has a `-slow` variant that changes both ends:
   (8 KB read window + `--read-delay-ms` pause), building real TCP
   backpressure against tb2 the way a slow consumer does.
 
-Default memory routes are `beta-chat,beta-chat-slow`: the Claude Code hot
-path fast *and* under backpressure, in one run.
+Default memory routes are `beta-to-chat,beta-to-chat-slow,v1-to-anthropic,v1-to-anthropic-web`:
+the Claude Code hot path fast *and* under backpressure, then the Anthropic SDK
+upstream plain and with a Web Tool round (§5a).
+
+## 5a. Web Tool routes (`-web`)
+
+Route names read `<client>-to-<upstream>`: the client side is `beta`
+(Anthropic Beta Messages) or `v1` (Anthropic v1 Messages); the upstream side
+is `chat` (OpenAI Chat Completions), `responses` (OpenAI Responses) or
+`anthropic` (Anthropic Messages). One name never fuses two protocols into one
+word.
+
+`beta-to-anthropic-web` / `v1-to-anthropic-web` drive the Server Tool round over the
+Anthropic provider:
+
+- The client declares Claude Code's native `web_search`; tb2's rule carries
+  `web_tool: mcp_web_search`, so the gateway swaps in its own Server Tool.
+- tb1's `duo-web-claude` (`duo_webtool.go`) answers by request shape: a
+  request declaring a `web_search` tool gets a `tool_use` for it (the
+  injected one preferred), a request ending in a `tool_result` gets
+  `DuoWebFinalText`. Shape, not a cursor, so concurrent requests never mix
+  rounds.
+- tb2 runs the tool for real: the `mcp-builtin` stdio subprocess (the
+  re-executed harness / test binary, `MaybeRunWebtoolsFixture`) and the real
+  DeepSeek client. Only `api.deepseek.com` is a fixture, served by the parent
+  (`duoWebFixture`, never measured); the subprocess transport rewrites it
+  onto that loopback server, as it already did for Serper and Jina.
+- The web-tool source is seeded like the setup API leaves it (DeepSeek for
+  both tools, direct token, source disabled), so selection comes only from
+  the rule flag.
+- The functional phase adds `web-round`: the backend fixture was called and
+  the client got the final text with no tool call leaking out.
+
+Web routes have no `-slow` variant. Every child also gets an isolated `HOME`
+under its config dir, so neither tb nor its subprocesses touch the
+developer's `~/.tingly-box`.
 
 ## 6. Routing scenarios (`harness routing`)
 
@@ -257,7 +311,8 @@ What matches production, and what still doesn't:
 | Process isolation / per-role memory | ✅ separate processes |
 | Slow upstream / slow client | ✅ `-slow` routes |
 | TLS to upstream | ❌ loopback HTTP (production upstreams are HTTPS; TLS record buffers not exercised) |
-| Request shape variety | ⚠️ alternating text messages only — no tool_use/thinking/image blocks in the conversation body |
+| Request shape variety | ⚠️ alternating text messages only — no tool_use/thinking/image blocks in the conversation body (the `-web` routes add one tool_use/tool_result round per request) |
+| Server Tool round | ✅ `-web` routes: real `mcp-builtin` subprocess and DeepSeek client; only the public endpoint is a fixture |
 | Real provider latency/response distribution | ❌ vmodel responses are deterministic |
 
 Extend the request-shape axis in `BuildConversationBody` if a leak is ever
@@ -266,15 +321,17 @@ suspected in a block-type-specific conversion branch.
 ## 8. Entry points
 
 ```bash
-./harness duo                          # functional all routes; memory fast + backpressure
+./harness duo                          # functional all routes; memory beta-to-chat (+slow), v1-to-anthropic, v1-to-anthropic-web
+./harness duo --skip-func --timeline-dir /tmp   # heap/RSS curves per route as CSV
 ./harness duo --mem-routes all         # slope on every fast route
 ./harness duo --skip-func --profile-dir /tmp -v
-go test ./internal/protocoltest/ -run 'TestDuoFunctional|TestDuoMemoryRegression|TestDuoBackpressure' -v
+go test ./internal/protocoltest/ -run 'TestDuoFunctional|TestDuoMemoryRegression|TestDuoAnthropicMemoryRegression|TestDuoBackpressure' -v
 ```
 
 Code map: `internal/protocoltest/duo.go` (parent: routes, spawning, request
 driving) · `duo_spec.go` (parent↔child boot contract) · `duo_serve.go`
 (child: boot + seeding) ·
+`duo_webtool.go` (tb1 web-tool vmodel + DeepSeek fixture) ·
 `duo_checks.go` (functional phase — parses responses into the shared
 `RoundTripResult` and runs the `vmodel/benchmark/check` assertion library,
 same vocabulary as matrix/replay) · `duo_memory.go` (per-instance memory

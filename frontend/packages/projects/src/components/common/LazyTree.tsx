@@ -23,7 +23,7 @@ const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'),
  * move, Right/Left to open and close, Enter or Space to toggle or activate.
  * `load('')` lists the root.
  */
-export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, empty, sortItems, filter, noResults }: {
+export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, empty, sortItems, filter, noResults, revealPath, onRevealed }: {
     ariaLabel: string;
     load: (dir: string) => Promise<N[]>;
     expanded: string[];
@@ -42,6 +42,10 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     filter?: (node: N) => boolean;
     /** Shown when the filter leaves nothing. */
     noResults?: ReactNode;
+    /** A node to focus and scroll to once it appears; the caller expands its ancestors first. */
+    revealPath?: string | null;
+    /** Called after revealPath has been focused, so the caller can clear it. */
+    onRevealed?: (path: string) => void;
 }) {
     const { t } = useTranslation('projects');
     const [dirs, setDirs] = useState<Record<string, Dir<N>>>({});
@@ -161,6 +165,21 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     }, [dirs, filter, dirHasMatch]);
     const nodes = flat.filter((r): r is Row => 'node' in r);
     const current = nodes.some((r) => r.node.path === focused) ? focused : nodes[0]?.node.path ?? '';
+
+    // Focus and scroll to a node a search asked for, once its folders have
+    // loaded. The caller expands its ancestors; this waits for the row to exist.
+    const revealed = useRef<string | null>(null);
+    useEffect(() => { if (!revealPath) revealed.current = null; }, [revealPath]);
+    useEffect(() => {
+        if (!revealPath || revealed.current === revealPath) return;
+        const el = rows.current.get(revealPath);
+        if (!el) return;
+        revealed.current = revealPath;
+        setFocused(revealPath);
+        el.focus();
+        el.scrollIntoView?.({ block: 'center' });
+        onRevealed?.(revealPath);
+    }, [revealPath, flat, onRevealed]);
 
     const focusRow = (path: string) => { setFocused(path); rows.current.get(path)?.focus(); };
     const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {

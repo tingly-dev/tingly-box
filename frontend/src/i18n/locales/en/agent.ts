@@ -1,5 +1,22 @@
 // Agent / scenario pages and per-client config
 export default {
+  "agentPlugins": {
+    "thinking": {
+      "hint": "How hard the model reasons before answering — higher spends more thinking tokens."
+    },
+    "visionProxy": {
+      "hint": "Describe images with a vision model, so a model without vision can still use them."
+    },
+    "record": {
+      "hint": "Save requests and/or upstream responses so you can inspect them later."
+    },
+    "webTool": {
+      "label": "Web Tool",
+      "on": "On",
+      "off": "Off",
+      "hint": "Gateway's built-in web search and fetch, on demand — handy for Claude Code and more."
+    }
+  },
   "agentStatus": {
     "connected": "Connected",
     "lastRequest": "Last request {{ago}}",
@@ -316,6 +333,7 @@ export default {
       "mcpNone": "None",
       "mcpHint": "The MCP profile this profile's Claude Code connects to, as an ordinary MCP server. Claude Code's own permissions decide each call. Takes effect on the next launch.",
       "mcpOpen": "Open MCP profile",
+      "mcpSettings": "MCP settings",
       "mcpMissing": "MCP profile not found",
       "duplicateProfile": "Duplicate profile",
       "duplicateTitle": "Duplicate Profile",
@@ -466,6 +484,36 @@ export default {
       "comingSoon": "Command management feature coming soon..."
     }
   },
+  "webToolRows": {
+    "source": "Source",
+    "token": "Token",
+    "status": "Status",
+    "test": "Test",
+    "sourceFor": "{{tool}} source",
+    "keyFor": "{{tool}} key",
+    "noKey": "No key needed",
+    "saved": "Saved",
+    "savedHint": "{{hint}} · saved",
+    "remove": "Remove the saved key",
+    "removed": "Removed on Save",
+    "invalidKey": "A key is one token without spaces",
+    "testOk": "{{tool}} answered in {{ms}} ms",
+    "testFailed": "{{tool}}: {{error}}",
+    "sharedNote": "Source and token are shared by every rule and agent.",
+    "sharedNoteRule": "Source and token are shared by every rule and agent. Save applies both.",
+    "followAgent": "Following this agent's Web Tool switch. Change a box to choose for this rule only.",
+    "ruleOnly": "Chosen for this rule only.",
+    "ruleNone": "This rule uses no web tool.",
+    "followAgentAgain": "Follow the agent again",
+    "loadFailed": "Could not load Web Tool settings: {{error}}",
+    "setUp": "Web Tool source and token",
+    "dialogTitle": "Web Tool",
+    "state": {
+      "ready": "Ready",
+      "needs_key": "Needs key",
+      "invalid": "Invalid source"
+    }
+  },
   "mcp": {
     "pageTitle": "MCP Tools",
     "info": "Configure MCP (Model Context Protocol) tools to enable web search and web fetch capabilities. The MCP server runs as a local stdio subprocess or connects to a remote HTTP endpoint.",
@@ -490,9 +538,9 @@ export default {
       "title": "Tool Configuration",
       "description": "Select which MCP tools to enable:",
       "webSearch": "Web Search",
-      "webSearchDesc": "Search web pages with Serper API. Requires SERPER_API_KEY environment variable.",
+      "webSearchDesc": "Search web pages using DeepSeek or Serper. Reuses your configured DeepSeek credential when no Serper key is set.",
       "webFetch": "Web Fetch",
-      "webFetchDesc": "Fetch and convert URLs to markdown via Jina Reader. Optional JINA_API_KEY."
+      "webFetchDesc": "Fetch URLs as Markdown using DeepSeek or Jina Reader."
     },
     "proxy": {
       "title": "Proxy Settings",
@@ -758,8 +806,6 @@ export default {
       "connectTools": "Connect tools",
       "retry": "Retry connection",
       "statusUnavailable": "Connection status could not be refreshed. Saved settings remain available.",
-      "enableMCP": "Enable MCP",
-      "executionOff": "MCP execution is off. Your configuration is saved; enable execution in the workspace to use it.",
       "stepConnect": "Connect a tool service",
       "stepConnectHint": "Use built-in tools or add a service URL / local command.",
       "stepChoose": "Choose who uses it",
@@ -914,7 +960,8 @@ export default {
       "closeModel": "Close",
       "renameProfile": "Rename MCP profile",
       "defaultNavCaption": "Default MCP profile",
-      "defaultProfileName": "MCP Integration",
+      "defaultChipLabel": "Default",
+      "defaultProfileName": "Default MCP Server",
       "defaultCaption": "Default MCP profile · every tool, including future ones",
       "profileOnStatus": "On",
       "profileToolsAvailable": "Tools available",
@@ -925,21 +972,27 @@ export default {
       "customHint": "Only the tools you add here are offered through this MCP profile; new tools are never added automatically. Switch a tool off to keep it listed but unavailable.",
       "serverToolsNav": "Server Tools",
       "serverToolsTitle": "Server Tools",
-      "serverToolsHint": "Provided and run by Tingly Box on the server. Configure each service and enable its tools; no MCP connection or profile is needed.",
-      "webtoolsSettings": "Web tool settings",
-      "webtoolsSetupHint": "Search uses Serper and needs its API key. Fetch uses Jina Reader without a search key. Save the settings, then enable each tool separately. These settings do not change the MCP version.",
-      "webtoolsPrivacyHint": "Search queries are sent to Serper; fetched URLs are sent to Jina Reader. Enable only the tools you want the gateway to run.",
+      "serverToolsHint": "Provided and run by Tingly Box. Configure a service, then switch its tools on. Server Tools are global and are not offered through MCP profiles.",
+      "legendConfigVsEnabled": "Configuration is what a server is and how it connects. Switches decide whether its tools run. A tool is used only when it is on globally here and on in the MCP profile your client picked; a profile can narrow this list but can never turn on a tool that is off here.",
+      "legendServerTools": "Server Tools run inside model requests, not through an MCP profile. Configure the service first, then switch each tool on here; these switches are global.",
+      "configurationZone": "Configuration",
+      "enabledZoneConnected": "Enabled — global (applies before any MCP profile)",
+      "enabledZoneServer": "Enabled · Global",
+      "connectionOn": "Connection on",
+      "connectionOnHint": "Off turns every tool of this server off in every MCP profile.",
+      "exposedByProfiles": "Exposed by MCP profiles: {{total}}",
+      "exposedByProfilesNone": "Not exposed by any MCP profile yet",
+      "drawerConfigOnly": "This panel edits configuration only. Tool switches are on the server's card.",
       "serperAPIKey": "Serper API key",
-      "serperAPIKeyHint": "SERPER_API_KEY — required only for Search. Leave blank to remove the saved key.",
+      "deepseekAPIKey": "DeepSeek token",
       "saveWebtools": "Save web tool settings",
-      "missing_searchKey": "Search needs a Serper API key; Fetch does not.",
-      "serverToolWorkspaceHint": "Configure the service here, then enable each tool below. Server Tools run inside model requests and are not offered through MCP profiles.",
-      "webtoolsContext": "Configure Search with a Serper API key and enable Search / Fetch separately. Ready tools replace native web tools on supported model routes. The MCP version has independent settings.",
+      "missing_searchKey": "The selected Search source is not ready. Check its credentials in Web tool settings.",
+      "serverToolWorkspaceHint": "Configure the service here. Its tool switches are on the Server Tools card; Server Tools run inside model requests and are not offered through MCP profiles.",
       "toolsNav": "MCP Tools",
       "profileCaption": "MCP profile",
       "profilesNav": "MCP Profiles",
       "toolsTitle": "MCP Tools",
-      "toolsHint": "Connect any MCP and manage its tools. A tool switched off here is off everywhere.",
+      "toolsHint": "Connect an MCP and configure it. Switch its tools on here; the MCP profile pages decide which profiles expose them.",
       "serverToolLabel": "Server Tool",
       "chooseProfileTools": "Choose which tools each MCP profile exposes",
       "profilesTitle": "MCP Profiles",
@@ -964,7 +1017,7 @@ export default {
       "defaultHint": "Default always contains every tool, including ones you connect later. Switch a tool off to hide it from this MCP profile only.",
       "noToolsYet": "No tools yet. Connect one on the MCP Tools page.",
       "emptyProfile": "This MCP profile has no tools. Add the ones this agent should use.",
-      "globallyOff": "Off on the MCP Tools page, so it is unavailable here",
+      "globallyOff": "Off globally on the MCP Tools page; a profile cannot turn it on.",
       "toolGone": "This tool no longer exists",
       "removeFromProfile": "Remove from MCP profile",
       "copyProfileCommand": "Connect an agent to this MCP profile",
