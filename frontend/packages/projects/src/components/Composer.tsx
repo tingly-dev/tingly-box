@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
 import { isLongText, lineCount, pastedTextFile } from './attachments';
 import { DisclosureChevron } from './common/Disclosure';
-import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Stop, Terminal } from './icons';
+import { Add, ArrowUpward, Attach, Close, Command, Description, ExpandMore, Stop } from './icons';
 import { ControlTooltip } from './ControlTooltip';
 import { ModelPicker } from './ModelPicker';
 import { EffortPicker } from './EffortPicker';
@@ -565,7 +565,7 @@ export function Composer({
                     aria-haspopup="menu"
                     sx={{ color: 'text.secondary' }}
                 >
-                    <Terminal fontSize="small" />
+                    <Command fontSize="small" />
                 </IconButton>
             </span>
         </ControlTooltip>

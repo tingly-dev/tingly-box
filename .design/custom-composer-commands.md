@@ -206,7 +206,7 @@ Two entry points, one list:
    `^/[a-z0-9-]*$` so digits filter too). If nothing matches, the menu closes
    (no "no results" noise for a 1–10 item list).
 2. **A command button** in the composer's left cluster, beside `+`: a small
-   **Terminal icon** (not a text `/`). Clicking it opens a proper dropdown menu
+   **Command (⌘) icon** (not a text `/`). Clicking it opens a proper dropdown menu
    of the same list. Clicking a command in the menu inserts `/name ` into the
    box (so arguments can be added) and closes the menu; the user sends as
    usual. Hovering a custom command shows its full prompt in a tooltip.
@@ -251,7 +251,7 @@ buttons were chosen.
 
 > Earlier iteration used a text `/` glyph as the second button; it looked
 > misaligned beside the `+` icon and inserted a literal `/` before the user
-> picked anything. Replaced by the Terminal icon + dropdown menu.
+> picked anything. Replaced by the Command (⌘) icon + dropdown menu.
 
 ## Transcript
 
@@ -344,7 +344,7 @@ seam is visible and the config format is not confused with skills.
   reads the list once per page (module cache; a failed read leaves built-ins
   only). `Composer` merges built-ins then custom (sorted by name), accepts
   digits in the `/` filter, renders a literal description for custom commands,
-  and adds a **Terminal icon button** beside `+`. It opens a dropdown menu of
+  and adds a **Command (⌘) icon button** beside `+`. It opens a dropdown menu of
   commands; picking one inserts `/name `, and hovering a custom command shows
   its prompt. Typing `/` still opens the floating list. `+` stays attach.
   i18n `composer.commands` (button/menu label) and `composer.commandsArgsHint`
