@@ -16,8 +16,8 @@ import (
 // /api/v1/debug endpoints — the topology, route matrix, and #1255 background
 // live on the engine, see internal/protocoltest/duo.go.
 type DuoCmd struct {
-	Routes      string  `kong:"name='routes',default='all',help='Comma-separated route names for the functional phase, or \"all\" (routes: beta-chat, beta-responses, beta-anthropic, v1-chat, v1-responses, v1-anthropic, beta-anthropic-web, v1-anthropic-web)'"`
-	MemRoutes   string  `kong:"name='mem-routes',default='beta-chat,beta-chat-slow,v1-anthropic,v1-anthropic-web',help='Comma-separated route names for the memory phase, or \"all\" (conversion routes also have a \"-slow\" backpressure variant; default: the Claude Code hot path fast + backpressure, the Anthropic SDK upstream, and its Web Tool round)'"`
+	Routes      string  `kong:"name='routes',default='all',help='Comma-separated route names for the functional phase, or \"all\" (routes: beta-to-chat, beta-to-responses, beta-to-anthropic, v1-to-chat, v1-to-responses, v1-to-anthropic, beta-to-anthropic-web, v1-to-anthropic-web)'"`
+	MemRoutes   string  `kong:"name='mem-routes',default='beta-to-chat,beta-to-chat-slow,v1-to-anthropic,v1-to-anthropic-web',help='Comma-separated route names for the memory phase, or \"all\" (conversion routes also have a \"-slow\" backpressure variant; default: the Claude Code hot path fast + backpressure, the Anthropic SDK upstream, and its Web Tool round)'"`
 	BodyMB      float64 `kong:"name='body-mb',default='2',help='Conversation size per request in MB (mimics agentic full-context turns)'"`
 	Batch       int     `kong:"name='batch',default='15',help='Requests per sequential batch (two batches measure the retention slope)'"`
 	Workers     int     `kong:"name='workers',default='4',help='Concurrent workers in the burst phase'"`

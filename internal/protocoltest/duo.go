@@ -60,7 +60,7 @@ import (
 // DuoRoute is one anthropic-source conversion route through tb2.
 type DuoRoute struct {
 	// Name identifies the route in flags, check names, and reports,
-	// e.g. "beta-chat", "v1-responses", "beta-chat-slow".
+	// e.g. "beta-to-chat", "v1-to-responses", "beta-to-chat-slow".
 	Name string
 	// Beta selects the Anthropic beta source surface (?beta=true) over v1.
 	Beta bool
@@ -98,7 +98,7 @@ func AllDuoRoutes() []DuoRoute {
 		beta   bool
 	}{{"beta", true}, {"v1", false}} {
 		for _, target := range []string{"chat", "responses", "anthropic"} {
-			routes = append(routes, DuoRoute{Name: src.prefix + "-" + target, Beta: src.beta, Target: target})
+			routes = append(routes, DuoRoute{Name: src.prefix + "-to-" + target, Beta: src.beta, Target: target})
 		}
 	}
 	for _, beta := range []bool{true, false} {
@@ -106,7 +106,7 @@ func AllDuoRoutes() []DuoRoute {
 		if beta {
 			prefix = "beta"
 		}
-		routes = append(routes, DuoRoute{Name: prefix + "-anthropic-web", Beta: beta, Target: "anthropic", Web: true})
+		routes = append(routes, DuoRoute{Name: prefix + "-to-anthropic-web", Beta: beta, Target: "anthropic", Web: true})
 	}
 	return routes
 }
@@ -137,7 +137,7 @@ func FindDuoRoute(name string) (DuoRoute, bool) {
 
 // DuoDefaultRoute is the memory-phase default: the Claude Code hot path
 // (Anthropic beta client → OpenAI Chat provider) where #1255 was reported.
-var DuoDefaultRoute = DuoRoute{Name: "beta-chat", Beta: true, Target: "chat"}
+var DuoDefaultRoute = DuoRoute{Name: "beta-to-chat", Beta: true, Target: "chat"}
 
 // duoTargetVModel maps a route to the tb1 vmodel that serves it.
 func duoTargetVModel(route DuoRoute) string {

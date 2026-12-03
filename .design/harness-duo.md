@@ -155,13 +155,13 @@ Per route, per instance (`DuoMemoryReport{TB1, TB2}`):
 
 **Case study — the SpanStore body pin (#2899).** Duo's default memory routes
 used to be OpenAI targets only, so the Anthropic SDK upstream never ran under
-the slope check, although `v1-anthropic` existed. The SDK fork's OTel spans
+the slope check, although `v1-to-anthropic` existed. The SDK fork's OTel spans
 set `gen_ai.request.model` from the V1 request that
 `ConvertAnthropicBetaToV1Request` parses out of a full-body copy, and the
 in-memory SpanStore (200 traces) kept that substring. On `c222c8bad`, 2 MB
-bodies: `v1-anthropic` tb2 slope 2052 KB/request (one body per request),
-`v1-anthropic-web` 4118 KB/request (two upstream calls per request), RSS
-188 → 479 MB and 402 → 898 MB; `beta-chat` stays at ~4 KB/request. With the
+bodies: `v1-to-anthropic` tb2 slope 2052 KB/request (one body per request),
+`v1-to-anthropic-web` 4118 KB/request (two upstream calls per request), RSS
+188 → 479 MB and 402 → 898 MB; `beta-to-chat` stays at ~4 KB/request. With the
 SpanStore clone (#2900) both drop under 10 KB/request and RSS stays near
 270 MB. The default memory routes now include both Anthropic routes, and
 `TestDuoAnthropicMemoryRegression` guards them.
@@ -194,13 +194,19 @@ has a `-slow` variant that changes both ends:
   (8 KB read window + `--read-delay-ms` pause), building real TCP
   backpressure against tb2 the way a slow consumer does.
 
-Default memory routes are `beta-chat,beta-chat-slow,v1-anthropic,v1-anthropic-web`:
+Default memory routes are `beta-to-chat,beta-to-chat-slow,v1-to-anthropic,v1-to-anthropic-web`:
 the Claude Code hot path fast *and* under backpressure, then the Anthropic SDK
 upstream plain and with a Web Tool round (§5a).
 
 ## 5a. Web Tool routes (`-web`)
 
-`beta-anthropic-web` / `v1-anthropic-web` drive the Server Tool round over the
+Route names read `<client>-to-<upstream>`: the client side is `beta`
+(Anthropic Beta Messages) or `v1` (Anthropic v1 Messages); the upstream side
+is `chat` (OpenAI Chat Completions), `responses` (OpenAI Responses) or
+`anthropic` (Anthropic Messages). One name never fuses two protocols into one
+word.
+
+`beta-to-anthropic-web` / `v1-to-anthropic-web` drive the Server Tool round over the
 Anthropic provider:
 
 - The client declares Claude Code's native `web_search`; tb2's rule carries
@@ -315,7 +321,7 @@ suspected in a block-type-specific conversion branch.
 ## 8. Entry points
 
 ```bash
-./harness duo                          # functional all routes; memory beta-chat (+slow), v1-anthropic, v1-anthropic-web
+./harness duo                          # functional all routes; memory beta-to-chat (+slow), v1-to-anthropic, v1-to-anthropic-web
 ./harness duo --skip-func --timeline-dir /tmp   # heap/RSS curves per route as CSV
 ./harness duo --mem-routes all         # slope on every fast route
 ./harness duo --skip-func --profile-dir /tmp -v

@@ -111,7 +111,7 @@ func TestDuoAnthropicMemoryRegression(t *testing.T) {
 	}
 	defer env.Close()
 
-	for _, name := range []string{"v1-anthropic", "v1-anthropic-web"} {
+	for _, name := range []string{"v1-to-anthropic", "v1-to-anthropic-web"} {
 		t.Run(name, func(t *testing.T) {
 			route, _ := FindDuoRoute(name)
 			webCalls := env.WebToolCalls()
