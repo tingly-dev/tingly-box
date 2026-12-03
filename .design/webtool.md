@@ -53,9 +53,9 @@ key 的存放：**全局一份**（`server-webtools` 的 env），不按 rule �
   说明“跟随这个 Agent 的 Web Tool 开关”。第一次改动先把继承来的集合复制成 rule 自己的选择
   再应用这次点击（看到什么存什么），之后出现“仅对这条规则生效 · 恢复跟随 Agent”。取消最后一个
   勾：Agent 开着时存 `none`（rule 退出），否则存空。
-- **来源**：Search `DeepSeek / Serper`，Fetch `DeepSeek / Jina Reader`；全局一份。
+- **来源**：Search `DeepSeek / Serper / Keenable`，Fetch `DeepSeek / Jina Reader`；全局一份。
 - **Token**：绑定所选来源需要的 key（DeepSeek → `DEEPSEEK_API_KEY`，Serper →
-  `SERPER_API_KEY`，Jina 不需要）。已存的 key 只显示 hint；两行都用 DeepSeek 时是同一个
+  `SERPER_API_KEY`，Keenable → `KEENABLE_API_KEY`，Jina 不需要）。已存的 key 只显示 hint；两行都用 DeepSeek 时是同一个
   token。输入即替换；清空输入 = 不变；`×` = 保存时删除。
 - **状态**：按草稿计算，`Ready` / `Needs key` / `Invalid source`；只对 rule 实际用到的工具显示。
 - **Test**：用这一行当前（可未保存）的来源和 key 真实调用一次，结果显示在下方；保存时不自动

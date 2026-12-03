@@ -52,7 +52,9 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
         if (draft.keys[keyEnv] === '') return t('webToolRows.removed');
         const saved = setup.keys?.[keyEnv];
         if (saved?.set) return saved.hint ? t('webToolRows.savedHint', { hint: saved.hint }) : t('webToolRows.saved');
-        return keyEnv === 'SERPER_API_KEY' ? t('mcp.workspace.serperAPIKey') : t('mcp.workspace.deepseekAPIKey');
+        if (keyEnv === 'SERPER_API_KEY') return t('mcp.workspace.serperAPIKey');
+        if (keyEnv === 'KEENABLE_API_KEY') return t('mcp.workspace.keenableAPIKey');
+        return t('mcp.workspace.deepseekAPIKey');
     };
 
     const runTest = async (tool: string) => {

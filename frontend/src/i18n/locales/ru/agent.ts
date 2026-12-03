@@ -990,6 +990,7 @@ export default {
       "exposedByProfilesNone": "Пока не используется ни одним профилем MCP",
       "drawerConfigOnly": "Эта панель редактирует только конфигурацию. Переключатели инструментов — на карточке сервера.",
       "serperAPIKey": "API-ключ Serper",
+      "keenableAPIKey": "API-ключ Keenable",
       "deepseekAPIKey": "Токен DeepSeek",
       "saveWebtools": "Сохранить настройки",
       "missing_searchKey": "Выбранный источник Search не готов. Проверьте учётные данные в настройках веб-инструментов.",
