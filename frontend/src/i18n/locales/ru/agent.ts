@@ -989,7 +989,6 @@ export default {
       "exposedByProfiles": "Используется профилями MCP: {{total}}",
       "exposedByProfilesNone": "Пока не используется ни одним профилем MCP",
       "drawerConfigOnly": "Эта панель редактирует только конфигурацию. Переключатели инструментов — на карточке сервера.",
-      "masterGateOff": "Выполнение MCP выключено. Эти переключатели заработают после включения.",
       "serperAPIKey": "API-ключ Serper",
       "deepseekAPIKey": "Токен DeepSeek",
       "saveWebtools": "Сохранить настройки",

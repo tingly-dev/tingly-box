@@ -983,7 +983,6 @@ export default {
       "exposedByProfiles": "Exposed by MCP profiles: {{total}}",
       "exposedByProfilesNone": "Not exposed by any MCP profile yet",
       "drawerConfigOnly": "This panel edits configuration only. Tool switches are on the server's card.",
-      "masterGateOff": "MCP execution is off. These switches take effect after you enable it.",
       "serperAPIKey": "Serper API key",
       "deepseekAPIKey": "DeepSeek token",
       "saveWebtools": "Save web tool settings",

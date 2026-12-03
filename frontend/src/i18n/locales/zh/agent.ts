@@ -956,7 +956,6 @@ export default {
       "exposedByProfiles": "被 MCP Profile 使用：{{total}}",
       "exposedByProfilesNone": "尚未被任何 MCP Profile 使用",
       "drawerConfigOnly": "此面板仅编辑配置；工具开关位于服务器卡片上。",
-      "masterGateOff": "MCP 执行尚未开启；启用后这些开关才会生效。",
       "serperAPIKey": "Serper API key",
       "deepseekAPIKey": "DeepSeek token",
       "saveWebtools": "保存联网工具设置",

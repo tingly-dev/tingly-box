@@ -287,14 +287,6 @@ export default function MCPToolsPanel({
                                 })}
                             />
                         )}
-                        {!serverTool && !enabled && (
-                            <Typography variant="caption" color="text.secondary">
-                                {workspace(
-                                    'masterGateOff',
-                                    'MCP execution is off. These switches take effect after you enable it.'
-                                )}
-                            </Typography>
-                        )}
                     </>
                 );
                 return (
