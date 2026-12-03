@@ -21,11 +21,18 @@ Issue: #2899. Harness: `tests/stress/` (soak against the real `tb` binary) and
 - **Not introduced by the MCP commits.** The MCP / Web Tool rebuild amplifies it:
   every Server Tool round is one more upstream SDK call, so one more pinned body
   in the same trace (up to `DefaultMaxRounds` = 3).
-- **Fix (this branch):** `convertSpan` clones the few strings a stored span keeps
-  (name, status message, attribute keys/values), the same field-level
-  detach used for #1255 (`memorylog.Fire`, `StartRequestSpan`). No request copy.
-  Guarded by `TestSpanStore_DetachesSpanStrings` (fails on all three fields without
-  the fix).
+- **Fix (this branch), copy fields, never the request:**
+  1. *Source:* before every SDK Messages call (`internal/client`, `AnthropicClient` and
+     the native `ClaudeClient` path), the three fields the SDK puts on its span
+     (`Model`, `ServiceTier`, `OutputConfig.Effort`) get their own storage. A few
+     short strings are copied; the request is untouched. This covers every egress
+     (SpanStore and the OTLP batch queue). Guarded by
+     `TestMessagesSpanDoesNotPinRequestBody` (real SDK call, v1 and beta; fails
+     without the copy).
+  2. *Store boundary (defense):* `SpanStore.convertSpan` clones the name, status and
+     attribute strings it keeps, so instrumented code we don't own (SDK response
+     attributes from SSE events, other SDKs) cannot pin through the store either.
+     Guarded by `TestSpanStore_DetachesSpanStrings`.
 
 ## Setup
 
@@ -57,10 +64,13 @@ Soak, idle post-GC heap after traffic stops (the retention signal):
 | mixed (all kinds + dashboard), 10 min | 15 570 | 0 | 264 → 294 MB, heap_sys 632 → 736 MB | **237 MB** | 479 MB |
 | plain only, build of `b20553e43` (#2617, 11-17) + same libs | 8 694 | 0 | 238 → 233 MB | **190 MB** | 327 MB |
 
-With the fix (same commit plus this branch):
+With the fix (same commit plus this branch). "source only" is a build with just the
+field copy in `internal/client`, the SpanStore change reverted:
 
 | run | requests | errors | heap under load | **idle heap** | idle RSS |
 |---|---|---|---|---|---|
+| plain only, 3 min, source only | 6 488 | 0 | 55 → 51 MB | **11.8 MB** | 128 MB |
+| Web Tool round only, 3 min, source only | 3 356 | 0 | 57 → 54 MB | **12.3 MB** | 132 MB |
 | plain only, 3 min | 6 486 | 0 | 38 → 56 MB | **11.2 MB** | 123 MB |
 | Web Tool round only, 3 min | 3 359 | 0 | 28 → 63 MB | **10.9 MB** | 131 MB |
 | mixed, 10 min | 10 723 | 0 | 49 → 59 MB, heap_sys flat 201 MB from 3 min on | **11.3 MB** | 272 MB |
@@ -97,8 +107,8 @@ idle heap still 10.3 MB. The cost underneath is allocation churn per request (be
 
 ## Follow-ups (not in this change)
 
-1. **Full-request JSON round trips (churn, GC CPU).** The user asked whether we can
-   copy only the fields we need instead of rebuilding the whole request. On the
+1. **Full-request JSON round trips (churn, GC CPU).** The same rule (copy fields, not
+   the request) applies to allocation. On the
    Anthropic V1 path, allocation is ~45 MB per 1 MB request, and
    `ConvertAnthropicBetaToV1Request` alone is 48% of it (~22 MB/request): it marshals
    the Beta params, gjson-parses them into V1, marshals V1 again and diffs the top-level
@@ -107,11 +117,12 @@ idle heap still 10.3 MB. The cost underneath is allocation churn per request (be
    Beta-only fields by checking the known top-level fields instead of a second full
    marshal; or convert only the top-level fields that differ. Retention is fixed;
    this is about peak memory and the ~20% throughput that GC now costs.
-2. **OTLP on:** the batch span processor holds the raw `ReadOnlySpan`s (up to 2048)
-   until export, so SDK span attributes still alias bodies there. Bounded by export
-   latency, but a slow collector brings the pin back. A source-side fix belongs in the
-   SDK fork (clone in `telemetry.*Attributes`), or tb could give the SDK clients an
-   explicit tracer that drops these attributes.
+2. **SDK fork:** the source copy in tb covers the request fields. Response attributes
+   (`gen_ai.response.id` / `.model` / stop reason) are still gjson substrings of the
+   response body or SSE event. They are small and the SpanStore detaches them, but with
+   OTLP on the batch queue (up to 2048 spans) holds them as they are. Cloning in
+   `libs/anthropic-sdk-go` `messagetelemetry.go` / `internal/telemetry/response.go`
+   would close it at the source for every user of the fork.
 3. **Not exercised here:** Advisor, connected MCP sources, and mixed rounds (server tool
    and client tool in one response). `internal/toolengine/continuation_store.go` keeps
    one entry per session×provider with a 10-minute TTL that is only checked on pop
@@ -119,6 +130,10 @@ idle heap still 10.3 MB. The cost underneath is allocation churn per request (be
    ends. Bounded by the number of sessions, but worth a sweeper.
 4. `harness duo` could add an Anthropic-provider route and a `web_tool` route, so its
    slope check covers the SDK upstream and the Server Tool round.
+
+Unrelated, pre-existing on main: `TestNewGeminiClient_AppliesRoundTripper` and
+`TestNewAntigravityClient_AppliesRoundTripper` fail (they expect `loggingRoundTripper`,
+get the `probeErrorBodyTransport` added by #2763).
 
 ## Reproduce
 

@@ -293,6 +293,7 @@ func (c *ClaudeClient) GuardBeta(ctx context.Context, req *anthropic.BetaMessage
 
 // MessagesNew creates a new message request.
 func (c *ClaudeClient) MessagesNew(ctx context.Context, req *anthropic.MessageNewParams) (*anthropic.Message, error) {
+	detachMessageSpanFields(req)
 	guard, reverseMap := c.Guard(ctx, req)
 	var msg *anthropic.Message
 	var err error
@@ -310,6 +311,7 @@ func (c *ClaudeClient) MessagesNew(ctx context.Context, req *anthropic.MessageNe
 
 // MessagesNewStreaming creates a new streaming message request.
 func (c *ClaudeClient) MessagesNewStreaming(ctx context.Context, req *anthropic.MessageNewParams) *anthropicstream.Stream[anthropic.MessageStreamEventUnion] {
+	detachMessageSpanFields(req)
 	guard, _ := c.Guard(ctx, req)
 	if c.native {
 		return guard.client.Messages.NewStreaming(ctx, *req)
@@ -319,6 +321,7 @@ func (c *ClaudeClient) MessagesNewStreaming(ctx context.Context, req *anthropic.
 
 // BetaMessagesNew creates a new beta message request.
 func (c *ClaudeClient) BetaMessagesNew(ctx context.Context, req *anthropic.BetaMessageNewParams) (*anthropic.BetaMessage, error) {
+	detachBetaMessageSpanFields(req)
 	guard, reverseMap := c.GuardBeta(ctx, req)
 	var msg *anthropic.BetaMessage
 	var err error
@@ -336,6 +339,7 @@ func (c *ClaudeClient) BetaMessagesNew(ctx context.Context, req *anthropic.BetaM
 
 // BetaMessagesNewStreaming creates a new beta streaming message request.
 func (c *ClaudeClient) BetaMessagesNewStreaming(ctx context.Context, req *anthropic.BetaMessageNewParams) *anthropicstream.Stream[anthropic.BetaRawMessageStreamEventUnion] {
+	detachBetaMessageSpanFields(req)
 	guard, _ := c.GuardBeta(ctx, req)
 	if c.native {
 		return guard.client.Beta.Messages.NewStreaming(ctx, *req)

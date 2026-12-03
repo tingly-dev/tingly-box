@@ -196,11 +196,13 @@ func context1MHeaderOpts(ctx context.Context) []anthropicOption.RequestOption {
 
 // MessagesNew creates a new message request
 func (c *AnthropicClient) MessagesNew(ctx context.Context, req *anthropic.MessageNewParams) (*anthropic.Message, error) {
+	detachMessageSpanFields(req)
 	return c.client.Messages.New(ctx, *req, context1MHeaderOpts(ctx)...)
 }
 
 // MessagesNewStreaming creates a new streaming message request
 func (c *AnthropicClient) MessagesNewStreaming(ctx context.Context, req *anthropic.MessageNewParams) *anthropicstream.Stream[anthropic.MessageStreamEventUnion] {
+	detachMessageSpanFields(req)
 	return c.client.Messages.NewStreaming(ctx, *req, context1MHeaderOpts(ctx)...)
 }
 
@@ -216,12 +218,14 @@ func (c *AnthropicClient) BetaMessagesCountTokens(ctx context.Context, req *anth
 
 // BetaMessagesNew creates a new beta message request
 func (c *AnthropicClient) BetaMessagesNew(ctx context.Context, req *anthropic.BetaMessageNewParams) (*anthropic.BetaMessage, error) {
+	detachBetaMessageSpanFields(req)
 	req.Betas = withContext1MBeta(ctx, req.Betas)
 	return c.client.Beta.Messages.New(ctx, *req)
 }
 
 // BetaMessagesNewStreaming creates a new beta streaming message request
 func (c *AnthropicClient) BetaMessagesNewStreaming(ctx context.Context, req *anthropic.BetaMessageNewParams) *anthropicstream.Stream[anthropic.BetaRawMessageStreamEventUnion] {
+	detachBetaMessageSpanFields(req)
 	req.Betas = withContext1MBeta(ctx, req.Betas)
 	return c.client.Beta.Messages.NewStreaming(ctx, *req)
 }
