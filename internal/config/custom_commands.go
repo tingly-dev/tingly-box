@@ -78,7 +78,8 @@ func ValidateCustomCommands(cmds []CustomCommand) (valid []CustomCommand, proble
 
 // GetCustomCommands returns the well-formed custom commands. An entry that
 // fails validation is left out of this list but kept in the file, so a typo
-// is reported and fixed rather than silently rewritten.
+// is reported and fixed rather than silently rewritten. These are the global
+// fallback: a project's own .claude/commands files override them by name.
 func (c *Config) GetCustomCommands() []CustomCommand {
 	c.mu.RLock()
 	cmds := append([]CustomCommand(nil), c.CustomCommands...)

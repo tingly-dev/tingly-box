@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
 import { isLongText, lineCount, pastedTextFile } from './attachments';
 import { DisclosureChevron } from './common/Disclosure';
-import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Stop } from './icons';
+import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Settings, Stop } from './icons';
 import { ControlTooltip } from './ControlTooltip';
 import { ModelPicker } from './ModelPicker';
 import { EffortPicker } from './EffortPicker';
@@ -148,11 +148,17 @@ export interface ComposerProps {
     /** Typing "/" at the start offers the slash commands the host runs. */
     slashCommands?: boolean;
     /**
-     * Config-defined commands to offer beside the built-ins, from
-     * GET /threads/{id}/commands. Selecting one inserts "/name "; the host
-     * expands it to its prompt.
+     * Skills to offer beside the built-ins, from GET /threads/{id}/commands.
+     * They come from the project's .agents/skills (Agent Skills), with Claude
+     * Code's files and config.json as read-compatible fallbacks. Selecting one
+     * inserts "/name "; the host expands it to its instructions.
      */
-    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string }>;
+    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string; source?: string }>;
+    /**
+     * Opens the project's skill editor from the + menu's bottom area.
+     * Without it the menu lists the skills but offers no editing.
+     */
+    onManageCommands?: () => void;
     /**
      * Answers a "/btw question" beside the conversation. The answer shows in
      * a dismissible card above the box and is never sent as a message; the
@@ -237,7 +243,7 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onBtw,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -610,7 +616,7 @@ export function Composer({
             {/* The bottom action area: commands are the list's content, the
                 actions that are not one of them stay fixed below it, so the
                 first row is always a command whether or not files can attach. */}
-            {attach && <Divider sx={{ my: 0.5 }} />}
+            {(attach || onManageCommands) && <Divider sx={{ my: 0.5 }} />}
             {attach && (
                 <MenuItem
                     disabled={!!disabled || !!attachBlocked}
@@ -620,6 +626,12 @@ export function Composer({
                 >
                     <Attach fontSize="small" sx={{ color: 'text.secondary' }} />
                     <Box component="span">{t('composer.attach')}</Box>
+                </MenuItem>
+            )}
+            {onManageCommands && (
+                <MenuItem onClick={() => { setPlusMenu(null); onManageCommands(); }} sx={{ gap: 1 }}>
+                    <Settings fontSize="small" sx={{ color: 'text.secondary' }} />
+                    <Box component="span">{t('project.commands.manage')}</Box>
                 </MenuItem>
             )}
         </Menu>

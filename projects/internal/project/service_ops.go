@@ -258,8 +258,16 @@ func (s *Service) SendWith(ctx context.Context, threadID, text string, atts []At
 	if err != nil {
 		return nil, err
 	}
-	if cmd, ok := personCommandWith(text, src, len(atts), s.customCommandNames); ok {
-		return s.runCommand(ctx, t, cmd, src, mode)
+	// Only a leading slash can be a command; the project's files are read then.
+	if strings.HasPrefix(strings.TrimSpace(text), "/") {
+		_, cmds := s.commandSet(t)
+		names := make(map[string]bool, len(cmds))
+		for name := range cmds {
+			names[name] = true
+		}
+		if cmd, ok := personCommandWith(text, src, len(atts), names); ok {
+			return s.runCommand(ctx, t, cmd, src, mode, cmds)
+		}
 	}
 	return s.deliver(ctx, t, text, atts, src, mode)
 }
@@ -301,11 +309,11 @@ func (s *Service) SideQuestion(ctx context.Context, threadID, question string, s
 
 // runCommand runs a slash command a person typed to thread t. Unsupported
 // ones are refused with a reason; none is ever sent on to the agent as text.
-func (s *Service) runCommand(ctx context.Context, t *db.Thread, cmd command, src Source, mode SendMode) (*db.Thread, error) {
+func (s *Service) runCommand(ctx context.Context, t *db.Thread, cmd command, src Source, mode SendMode, cmds map[string]CustomCommand) (*db.Thread, error) {
 	if cmd.kind == cmdCustom {
-		// A config-defined command: send its prompt as the message, with the
+		// A project/config command: send its prompt as the message, with the
 		// typed arguments folded in (.design/custom-composer-commands.md).
-		cc, ok := s.customCommand(cmd.name)
+		cc, ok := cmds[cmd.name]
 		if !ok {
 			return nil, &ErrCommandUnsupported{Name: cmd.name}
 		}

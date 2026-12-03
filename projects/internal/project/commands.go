@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentskills"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -71,29 +73,63 @@ var unsupportedCommands = map[string]bool{
 	"status": true, "recap": true, "insights": true, "security-review": true,
 }
 
-// Custom composer commands (.design/custom-composer-commands.md): a
-// config-defined name + description + prompt, typed as /name in the composer.
-// The prompt is sent as the message; it never goes to the browser.
+// Custom composer commands (.design/custom-composer-commands.md): a name +
+// description + prompt, typed as /name in the composer. A project's entries
+// are its .claude/commands files; config.json supplies global fallbacks. The
+// prompt is sent as the message; it also goes to the browser so the picker can
+// preview it on hover and the editor can edit it.
 
-// CustomCommandArgumentsToken is the one placeholder a prompt may use for the
-// text typed after the command.
-const CustomCommandArgumentsToken = "$ARGUMENTS"
+// CustomCommandArgumentsToken is the one placeholder a skill body may use for
+// the text typed after the command. It is the activation convention this
+// project adds on top of the Agent Skills standard (which leaves activation to
+// the client).
+const CustomCommandArgumentsToken = agentskills.ArgumentsToken
 
-const (
-	maxCustomCommandDescription = 120
-	maxCustomCommandPrompt      = 50000
-)
-
-var customCommandNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
-
-// CustomCommand is a config-defined composer command. Prompt stays on the
-// server; the composer only needs the name, the description and whether the
-// prompt takes arguments.
+// CustomCommand is a composer command as the API carries it. A project's
+// skill files (SKILL.md) and config.json's global commands are both read into
+// this shape. Prompt is included in the API so the picker can preview it and
+// the editor can edit it.
 type CustomCommand struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	Prompt      string `json:"-"`
+	Prompt      string `json:"prompt"`
 	Arguments   bool   `json:"arguments"`
+}
+
+// CommandInvalidError is a save with a problem the editor must correct.
+type CommandInvalidError struct{ Problem string }
+
+func (e *CommandInvalidError) Error() string { return e.Problem }
+
+// CheckCustomCommands returns why a set of commands cannot be saved, or nil.
+// It is the strict counterpart of ValidateCustomCommands: the editor shows the
+// problem instead of silently dropping the entry. Naming follows the Agent
+// Skills spec (agentskills.CheckName); the reserved-name policy is Project's.
+func CheckCustomCommands(cmds []CustomCommand) error {
+	seen := make(map[string]bool, len(cmds))
+	for _, c := range cmds {
+		name := strings.ToLower(strings.TrimSpace(c.Name))
+		if err := agentskills.CheckName(name); err != nil {
+			return &CommandInvalidError{Problem: fmt.Sprintf("name %q: %v", c.Name, err)}
+		}
+		if builtInCommandNames[name] || unsupportedCommands[name] {
+			return &CommandInvalidError{Problem: fmt.Sprintf("the name %q is reserved by Projects or Claude Code", name)}
+		}
+		if seen[name] {
+			return &CommandInvalidError{Problem: fmt.Sprintf("the name %q is used twice", name)}
+		}
+		if err := agentskills.CheckDescription(strings.TrimSpace(c.Description)); err != nil {
+			return &CommandInvalidError{Problem: fmt.Sprintf("command %q: %v", name, err)}
+		}
+		if strings.TrimSpace(c.Prompt) == "" {
+			return &CommandInvalidError{Problem: fmt.Sprintf("command %q needs instructions", name)}
+		}
+		if utf8.RuneCountInString(c.Prompt) > agentskills.MaxPrompt {
+			return &CommandInvalidError{Problem: fmt.Sprintf("command %q's instructions are longer than %d characters", name, agentskills.MaxPrompt)}
+		}
+		seen[name] = true
+	}
+	return nil
 }
 
 // CommandSource lets an embedding host supply config-defined commands.
@@ -103,12 +139,16 @@ type CommandSource interface {
 
 // CustomCommandInfo is a custom command as the composer sees it. The prompt is
 // included so the picker can show what a command will send on hover; the
-// server still does the expansion.
+// server still does the expansion. Source says where it came from:
+// "skill" (the project's .agents/skills, editable), "claude-skill" or
+// "claude-command" (Claude Code's own files, read for compatibility), or
+// "global" (config.json, a read-only fallback).
 type CustomCommandInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Arguments   bool   `json:"arguments"`
 	Prompt      string `json:"prompt,omitempty"`
+	Source      string `json:"source"`
 }
 
 // builtInCommandNames are the commands Projects runs itself; a custom command
@@ -118,7 +158,8 @@ var builtInCommandNames = map[string]bool{"compact": true, "clear": true, "btw":
 // ValidateCustomCommands drops entries a custom command may not use: a
 // malformed or duplicate name, an empty prompt or description, or a name that
 // shadows a built-in or a Claude Code command Projects refuses. It recomputes
-// Arguments from the prompt.
+// Arguments from the prompt. This is the lenient pass over config.json
+// commands; a file-based skill is already validated by agentskills.ParseSkill.
 func ValidateCustomCommands(cmds []CustomCommand) []CustomCommand {
 	valid := make([]CustomCommand, 0, len(cmds))
 	seen := make(map[string]bool, len(cmds))
@@ -126,27 +167,30 @@ func ValidateCustomCommands(cmds []CustomCommand) []CustomCommand {
 		name := strings.ToLower(strings.TrimSpace(c.Name))
 		description := strings.TrimSpace(c.Description)
 		where := fmt.Sprintf("custom command %q", c.Name)
-		switch {
-		case !customCommandNameRe.MatchString(name):
-			logrus.Warnf("Ignoring %s: name must match %s", where, customCommandNameRe)
+		if err := agentskills.CheckName(name); err != nil {
+			logrus.Warnf("Ignoring %s: %v", where, err)
 			continue
-		case builtInCommandNames[name] || unsupportedCommands[name]:
+		}
+		if builtInCommandNames[name] || unsupportedCommands[name] {
 			logrus.Warnf("Ignoring %s: the name is reserved by Projects or Claude Code", where)
 			continue
-		case seen[name]:
+		}
+		if seen[name] {
 			logrus.Warnf("Ignoring %s: duplicate name", where)
 			continue
-		case description == "" || utf8.RuneCountInString(description) > maxCustomCommandDescription:
-			logrus.Warnf("Ignoring %s: description is required and at most %d characters", where, maxCustomCommandDescription)
+		}
+		if err := agentskills.CheckDescription(description); err != nil {
+			logrus.Warnf("Ignoring %s: %v", where, err)
 			continue
-		case strings.TrimSpace(c.Prompt) == "" || utf8.RuneCountInString(c.Prompt) > maxCustomCommandPrompt:
-			logrus.Warnf("Ignoring %s: prompt is required and at most %d characters", where, maxCustomCommandPrompt)
+		}
+		if strings.TrimSpace(c.Prompt) == "" || utf8.RuneCountInString(c.Prompt) > agentskills.MaxPrompt {
+			logrus.Warnf("Ignoring %s: instructions are required and at most %d characters", where, agentskills.MaxPrompt)
 			continue
 		}
 		seen[name] = true
 		valid = append(valid, CustomCommand{
 			Name: name, Description: description, Prompt: c.Prompt,
-			Arguments: strings.Contains(c.Prompt, CustomCommandArgumentsToken),
+			Arguments: agentskills.TakesArguments(c.Prompt),
 		})
 	}
 	return valid
@@ -167,25 +211,100 @@ func expandCustomCommand(c CustomCommand, args string) string {
 	return prompt + "\n\n" + args
 }
 
-// CustomCommands returns the config-defined composer commands as the composer
-// sees them: names, descriptions, whether each takes arguments, and the prompt
-// (for the picker's hover preview). The prompt still expands on the server.
-func (s *Service) CustomCommands() []CustomCommandInfo {
-	out := make([]CustomCommandInfo, 0, len(s.customCommands))
-	for _, c := range s.customCommands {
-		out = append(out, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt})
+// skillLoader returns the project's loader. The order is the precedence: the
+// neutral .agents/skills first, then Claude Code's own files for compatibility.
+func (s *Service) skillLoader(projectID string) *agentskills.Loader {
+	if v, ok := s.skillLoaders.Load(projectID); ok {
+		return v.(*agentskills.Loader)
 	}
-	return out
+	l := agentskills.NewLoader(
+		agentskills.Dir{Path: s.Layout.SkillsDir(projectID), Source: agentskills.SourceSkill},
+		agentskills.Dir{Path: s.Layout.ClaudeSkillsDir(projectID), Source: agentskills.SourceClaudeSkill},
+		agentskills.Dir{Path: s.Layout.CommandsDir(projectID), Source: agentskills.SourceClaudeCommand, Flat: true},
+	)
+	actual, _ := s.skillLoaders.LoadOrStore(projectID, l)
+	return actual.(*agentskills.Loader)
 }
 
-// customCommand finds a validated config-defined command by name.
-func (s *Service) customCommand(name string) (CustomCommand, bool) {
-	for _, c := range s.customCommands {
-		if c.Name == name {
-			return c, true
+// commandSet returns the commands in effect for thread t. The sources, highest
+// precedence first, are: the project's canonical .agents/skills, its Claude
+// Code .claude/skills, its legacy .claude/commands files, and finally the
+// global config.json commands (the lowest). A higher source overrides a lower
+// one by name; the Loader also deduplicates within the file sources.
+// info is what the composer shows (sorted by name); byName is for the parser.
+func (s *Service) commandSet(t *db.Thread) (info []CustomCommandInfo, byName map[string]CustomCommand) {
+	merged := make(map[string]CustomCommand)
+	source := make(map[string]string)
+	for _, c := range s.globalCommands {
+		merged[c.Name] = c
+		source[c.Name] = "global"
+	}
+	list, problems := s.skillLoader(t.ProjectID).List()
+	for _, p := range problems {
+		logrus.WithError(p).Warn("read project skills")
+	}
+	for _, sk := range list {
+		if builtInCommandNames[sk.Name] || unsupportedCommands[sk.Name] {
+			logrus.Warnf("Ignoring skill %q: the name is reserved by Projects or Claude Code", sk.Name)
+			continue
+		}
+		merged[sk.Name] = CustomCommand{Name: sk.Name, Description: sk.Description, Prompt: sk.Prompt, Arguments: sk.Arguments}
+		source[sk.Name] = string(sk.Source)
+	}
+	names := make([]string, 0, len(merged))
+	for name := range merged {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	info = make([]CustomCommandInfo, 0, len(names))
+	for _, name := range names {
+		c := merged[name]
+		info = append(info, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt, Source: source[name]})
+	}
+	return info, merged
+}
+
+// CommandsForThread returns the composer commands for thread t.
+func (s *Service) CommandsForThread(t *db.Thread) []CustomCommandInfo {
+	info, _ := s.commandSet(t)
+	return info
+}
+
+// SetProjectCommands replaces the project's own skills (the editable scope),
+// writing <project>/.agents/skills/<name>/SKILL.md, and returns the thread's
+// effective list. It returns why a set cannot be saved as a
+// *CommandInvalidError. Optional frontmatter fields (license, compatibility,
+// allowed-tools, metadata) of a skill being edited are kept, since the editor
+// only changes name, description and instructions.
+func (s *Service) SetProjectCommands(t *db.Thread, cmds []CustomCommand) ([]CustomCommandInfo, error) {
+	normalized := make([]CustomCommand, 0, len(cmds))
+	for _, c := range cmds {
+		c.Name = strings.ToLower(strings.TrimSpace(c.Name))
+		c.Description = strings.TrimSpace(c.Description)
+		c.Arguments = agentskills.TakesArguments(c.Prompt)
+		normalized = append(normalized, c)
+	}
+	if err := CheckCustomCommands(normalized); err != nil {
+		return nil, err
+	}
+	existing := make(map[string]agentskills.Skill)
+	if current, _ := agentskills.NewLoader(agentskills.Dir{Path: s.Layout.SkillsDir(t.ProjectID), Source: agentskills.SourceSkill}).List(); len(current) > 0 {
+		for _, sk := range current {
+			existing[sk.Name] = sk
 		}
 	}
-	return CustomCommand{}, false
+	toWrite := make([]agentskills.Skill, 0, len(normalized))
+	for _, c := range normalized {
+		sk := agentskills.Skill{Name: c.Name, Description: c.Description, Prompt: c.Prompt, Source: agentskills.SourceSkill}
+		if prev, ok := existing[c.Name]; ok {
+			sk.License, sk.Compatibility, sk.AllowedTools, sk.Metadata = prev.License, prev.Compatibility, prev.AllowedTools, prev.Metadata
+		}
+		toWrite = append(toWrite, sk)
+	}
+	if err := s.Layout.SaveProjectSkills(t.ProjectID, toWrite); err != nil {
+		return nil, err
+	}
+	return s.CommandsForThread(t), nil
 }
 
 // parseCommand reads text as a slash command the built-in set knows.

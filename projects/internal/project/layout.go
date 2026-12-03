@@ -36,6 +36,26 @@ func (l Layout) LibraryDir(projectID string) string {
 	return filepath.Join(l.Dir(projectID), "library")
 }
 
+// SkillsDir holds a project's composer skills as .agents/skills/<name>/SKILL.md.
+// This is the canonical, neutral location the composer editor writes
+// (Agent Skills standard; .design/custom-composer-commands.md).
+func (l Layout) SkillsDir(projectID string) string {
+	return filepath.Join(l.Dir(projectID), ".agents", "skills")
+}
+
+// ClaudeSkillsDir is Claude Code's own skill directory inside a project. It is
+// read for compatibility, never written by the composer editor.
+func (l Layout) ClaudeSkillsDir(projectID string) string {
+	return filepath.Join(l.Dir(projectID), ".claude", "skills")
+}
+
+// CommandsDir is Claude Code's legacy command directory, .claude/commands/*.md.
+// It is read for compatibility (an existing /name keeps working), never written
+// by the composer editor; new skills go to SkillsDir.
+func (l Layout) CommandsDir(projectID string) string {
+	return filepath.Join(l.Dir(projectID), ".claude", "commands")
+}
+
 // OutputDir is where a thread writes deliverables that are not code.
 func (l Layout) OutputDir(projectID, slug string) string {
 	return filepath.Join(l.LibraryDir(projectID), "outputs", slug)
