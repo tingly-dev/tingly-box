@@ -16,12 +16,14 @@ import {
     Delete,
     ListAlt,
     MoreVert,
+    Refresh as RefreshIcon,
     Visibility,
 } from '@/components/icons';
 import ConfirmPopover from "@tingly/ui/components/ConfirmPopover";
 import {
     Box,
     Button,
+    CircularProgress,
     Divider,
     IconButton,
     Menu,
@@ -39,6 +41,7 @@ import {
     Typography,
 } from "@mui/material";
 import type {ProviderQuota} from "@/types/quota";
+import {useTranslation} from "react-i18next";
 import React, {useCallback, useState} from "react";
 import {useCopyFeedback} from "@tingly/ui/hooks/useCopyFeedback";
 import {useDeleteConfirm} from "@/hooks/useDeleteConfirm";
@@ -104,6 +107,7 @@ const ApiKeyTable = ({
                          onQuotaRefresh,
                          onQuotaRedeem,
                      }: ApiKeyTableProps) => {
+    const {t} = useTranslation();
     const [tokenModal, setTokenModal] = useState<TokenModalState>({
         open: false,
         providerName: "",
@@ -456,6 +460,23 @@ const ApiKeyTable = ({
                                 }}
                             >
                                 <Visibility fontSize="small" sx={{mr: 1}}/> View Token
+                            </MenuItem>
+                        ),
+                        onQuotaRefresh && (
+                            <MenuItem
+                                key="refresh-quota"
+                                onClick={() => {
+                                    handleMoreClose();
+                                    onQuotaRefresh(p.uuid);
+                                }}
+                                disabled={refreshingQuotas?.has(p.uuid) ?? false}
+                            >
+                                {refreshingQuotas?.has(p.uuid) ? (
+                                    <CircularProgress size={14} sx={{mr: 1}}/>
+                                ) : (
+                                    <RefreshIcon fontSize="small" sx={{mr: 1}}/>
+                                )}
+                                {t("providerTable.quota.refreshAction")}
                             </MenuItem>
                         ),
                         <MenuItem

@@ -39,7 +39,6 @@ const props = {
     sources: [source],
     routes: [route],
     loading: false,
-    enabled: true,
     saveSource: mocks.save,
     onConfigureSource: vi.fn(),
 };
@@ -111,7 +110,9 @@ describe('tool list', () => {
     it('has no per-purpose usage controls', () => {
         render(<MCPToolsPanel {...props} />);
         expect(screen.queryByRole('checkbox')).toBeNull();
-        expect(screen.getAllByRole('switch')).toHaveLength(1);
+        // Enablement is exactly two switches: the connection gate and the tool switch.
+        expect(screen.getByRole('switch', { name: 'Connection on' })).toBeInTheDocument();
+        expect(screen.getAllByRole('switch')).toHaveLength(2);
     });
     it('lists Advisor with its model action and blocks a standalone test', () => {
         const advisor = { ...source, id: 'advisor', transport: 'advisor' as const };
@@ -168,5 +169,45 @@ describe('tool list', () => {
         expect(localStorage.getItem('mcp-group-folded-tools-remote')).toBe('true');
         fireEvent.click(screen.getByRole('button', { name: 'Show tools' }));
         expect(screen.getByText('echo')).toBeInTheDocument();
+    });
+    it('separates configuration from enablement on each card', () => {
+        render(<MCPToolsPanel {...props} />);
+        const card = screen.getByRole('article', { name: 'Remote docs' });
+        expect(within(card).getByText('Configuration')).toBeInTheDocument();
+        expect(within(card).getByText('Enabled — global (applies before any MCP profile)')).toBeInTheDocument();
+    });
+    it('puts the connection gate on the card and saves it', async () => {
+        render(<MCPToolsPanel {...props} />);
+        fireEvent.click(screen.getByRole('switch', { name: 'Connection on' }));
+        await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ id: 'remote', enabled: false }));
+    });
+    it('shows which MCP profiles expose a source', () => {
+        const profileRoutes = [
+            {
+                id: 'default',
+                name: 'MCP Integration',
+                enabled: true,
+                default: true,
+                endpoint: '',
+                sources: [route],
+            },
+        ];
+        render(<MCPToolsPanel {...props} profileRoutes={profileRoutes} onOpenProfile={vi.fn()} />);
+        expect(screen.getByRole('button', { name: 'Exposed by MCP profiles: 1' })).toBeInTheDocument();
+    });
+    it('says so when no MCP profile exposes a source', () => {
+        render(<MCPToolsPanel {...props} profileRoutes={[]} onOpenProfile={vi.fn()} />);
+        expect(screen.getByText('Not exposed by any MCP profile yet')).toBeInTheDocument();
+    });
+    it('labels the Server Tools global scope', () => {
+        const advisor: MCPSourceConfig = { id: 'advisor', name: 'Advisor', transport: 'advisor', enabled: true };
+        const advisorRoute: MCPRouteSource = {
+            ...route,
+            id: 'advisor',
+            name: 'Advisor',
+            tools: [{ ...tool, source_id: 'advisor', name: 'advisor', normalized_name: 'a1', usage: { client: false, gateway: true } }],
+        };
+        render(<MCPToolsPanel {...props} sources={[advisor]} routes={[advisorRoute]} />);
+        expect(screen.getByText('Enabled · Global')).toBeInTheDocument();
     });
 });

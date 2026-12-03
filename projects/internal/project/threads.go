@@ -338,6 +338,10 @@ func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env Thr
 		Store:     threadStore{m},
 		Prompter:  func(sid string) agentboot.Prompter { return m.prompter(m.threadOf(sid)) },
 		OnTurnEnd: func(sid string, end engine.TurnEnd) { m.turnEnded(m.threadOf(sid), end) },
+		// A thread's process becoming resident is what makes its running turn
+		// insertable; republish so an open page stops showing a stale "cannot
+		// insert" without a reload.
+		OnLive: func(sid string) { m.republish(m.threadOf(sid)) },
 		PermissionMode: func(sid string) string {
 			t, err := store.GetThread(m.threadOf(sid))
 			if err != nil {

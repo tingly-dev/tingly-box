@@ -1,9 +1,10 @@
 import {AutoAwesome, ExpandMore} from '@/components/icons';
 import {profileApi} from '@/services/profileApi';
 import type {ClaudeCodeModels as ModelChoice, ClaudeCodeModelTier as ModelTier} from '@/services/profileApi';
-import {Box, MenuItem, Select, Stack, Typography} from '@mui/material';
+import {MenuItem, Select, Stack, Typography} from '@mui/material';
 import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {MenuChoiceContent} from '@tingly/ui';
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
 import {composerPickerMenuProps, composerPickerSx, TailText} from '@tingly/projects';
 
@@ -74,13 +75,20 @@ const ModelSelect = ({profile, value, onChange, disabled}: ModelSelectProps) => 
             sx={composerPickerSx}
             MenuProps={composerPickerMenuProps}
         >
-            {!tiers.some((tier) => tier.alias === value) && <MenuItem value={value}>{value}</MenuItem>}
+            {!tiers.some((tier) => tier.alias === value) && (
+                <MenuItem value={value}>
+                    <MenuChoiceContent selected label={value} labelSx={{fontFamily: fontMono, fontSize: fontSizes.base}} />
+                </MenuItem>
+            )}
             {tiers.map((tier) => (
                 <MenuItem key={tier.alias} value={tier.alias}>
-                    <Box>
-                        <Typography variant="body2" sx={{color: 'text.primary'}}>{data.unified ? concrete(tier) : tierLabel(tier.alias)}</Typography>
-                        <Typography sx={{color: 'text.secondary', fontFamily: fontMono, fontSize: fontSizes.micro}}>{route(tier)}</Typography>
-                    </Box>
+                    <MenuChoiceContent
+                        selected={tier.alias === value}
+                        label={data.unified ? concrete(tier) : tierLabel(tier.alias)}
+                        description={route(tier)}
+                        labelSx={{fontSize: fontSizes.base}}
+                        descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.micro}}
+                    />
                 </MenuItem>
             ))}
             {data.unified && (

@@ -3,12 +3,20 @@ package db
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
+
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
+
+// AccountPermission is the typed account-permission key. The catalog lives in
+// internal/typ (shared with the control plane); this alias keeps persistence
+// call sites short.
+type AccountPermission = typ.AccountPermission
 
 // APITokenRecord represents a user API token for multi-tenant authentication
 type APITokenRecord struct {
@@ -24,6 +32,29 @@ type APITokenRecord struct {
 	CreatedBy    string     `gorm:"column:created_by;size:64"`
 	RevokedAt    *time.Time `gorm:"column:revoked_at"`
 	RevokeReason string     `gorm:"column:revoke_reason;size:512"`
+
+	// Permissions is this account's granted capability set. Nil/empty denies
+	// everything, which keeps existing keys at their current behavior.
+	// serializer:json keeps the extensible list in one text column. Stored
+	// keys are never filtered, so unknown future values round-trip intact.
+	Permissions []AccountPermission `gorm:"column:permissions;type:text;serializer:json" json:"permissions,omitempty"`
+}
+
+// HasPermission reports whether the account holds the given permission. A nil
+// record or an unknown/future permission is denied.
+func (r *APITokenRecord) HasPermission(permission AccountPermission) bool {
+	return r != nil && slices.Contains(r.Permissions, permission)
+}
+
+func cloneTokenRecord(r *APITokenRecord) *APITokenRecord {
+	if r == nil {
+		return nil
+	}
+	clone := *r
+	if r.Permissions != nil {
+		clone.Permissions = append([]AccountPermission(nil), r.Permissions...)
+	}
+	return &clone
 }
 
 // TableName specifies the table name for GORM
@@ -233,8 +264,7 @@ func (s *APITokenStore) ValidateToken(tokenID string) (*APITokenRecord, error) {
 		return nil, fmt.Errorf("token team not found or disabled")
 	}
 
-	clone := *record
-	return &clone, nil
+	return cloneTokenRecord(record), nil
 }
 
 // MoveTokenToTeam rebinds a sharing key without changing its raw token. The
@@ -358,8 +388,7 @@ func (s *APITokenStore) GetToken(tokenID string) (*APITokenRecord, error) {
 		return nil, fmt.Errorf("token with ID '%s' not found", tokenID)
 	}
 
-	clone := *record
-	return &clone, nil
+	return cloneTokenRecord(record), nil
 }
 
 // debounceWindow returns lastUsedDebounce, falling back to the package
@@ -433,6 +462,63 @@ func (s *APITokenStore) SetTokenEnabled(tokenID string, enabled bool) error {
 
 	logrus.Debugf("Token %s enabled state set to: %v", tokenID, enabled)
 	return nil
+}
+
+// HasPermission reports whether one account (sharing key) holds permission. A
+// missing key is an error; an unknown permission is simply absent.
+func (s *APITokenStore) HasPermission(tokenID string, permission AccountPermission) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	record, ok := s.cache[tokenID]
+	if !ok {
+		return false, fmt.Errorf("token with ID '%s' not found", tokenID)
+	}
+	return record.HasPermission(permission), nil
+}
+
+// SetPermission grants or revokes one known permission on a single account
+// while preserving every other stored key, including values written by a
+// newer version that this one does not understand. It is the single write
+// path for the permissions column.
+func (s *APITokenStore) SetPermission(tokenID string, permission AccountPermission, granted bool) (*APITokenRecord, error) {
+	if !permission.Valid() {
+		return nil, fmt.Errorf("unknown account permission '%s'", permission)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, ok := s.cache[tokenID]
+	if !ok {
+		return nil, fmt.Errorf("token with ID '%s' not found", tokenID)
+	}
+
+	next := make([]AccountPermission, 0, len(record.Permissions)+1)
+	present := false
+	for _, existing := range record.Permissions {
+		if existing == permission {
+			present = true
+			if !granted {
+				continue
+			}
+		}
+		next = append(next, existing)
+	}
+	if granted && !present {
+		next = append(next, permission)
+	}
+	if slices.Equal(next, record.Permissions) {
+		return cloneTokenRecord(record), nil
+	}
+
+	// Update a copy through the struct (not a map) so the serializer:json
+	// column is encoded by GORM, then mirror it into the cache.
+	updated := *record
+	updated.Permissions = next
+	if err := s.db.Model(&updated).Select("permissions").Updates(&updated).Error; err != nil {
+		return nil, fmt.Errorf("failed to update account permissions: %w", err)
+	}
+	record.Permissions = next
+	return cloneTokenRecord(record), nil
 }
 
 // UpdateTokenString updates the token string for a token (for regeneration)

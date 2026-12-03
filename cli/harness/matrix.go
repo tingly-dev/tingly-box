@@ -34,7 +34,6 @@ type MatrixCmd struct {
 	Verbose     int      `kong:"name='verbose',short='v',type='counter',help='Verbose output (repeat for more detail)'"`
 	RecordDir   string   `kong:"name='record-dir',env='HARNESS_RECORD_DIR',help='Directory for recording requests/responses (default: disabled)'"`
 	BatchCount  int      `kong:"name='batch',default='1',help='Number of times to run each test (for stability/performance testing)'"`
-	MCPEnabled  bool     `kong:"name='mcp',help='Enable MCP feature flag in test env'"`
 }
 
 // matrixSection describes one runnable section of the validation matrix and
@@ -210,9 +209,6 @@ func (m *MatrixCmd) Run() error {
 	}
 	if m.BatchCount > 1 {
 		matrix = matrix.WithBatchCount(m.BatchCount)
-	}
-	if m.MCPEnabled {
-		matrix = matrix.WithMCPEnabled()
 	}
 
 	// Collect results for the sections the selected --mode includes (see

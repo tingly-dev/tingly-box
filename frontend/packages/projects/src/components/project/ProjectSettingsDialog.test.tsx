@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
@@ -165,6 +165,33 @@ it('explains a missing working directory instead of showing dead GitHub toggles'
     expect(screen.getByText('projectSettings.githubNoReposTitle')).toBeTruthy();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'projectSettings.githubOpenBasic' })).toBeTruthy();
+});
+
+it('pairs each scope’s model and effort on one row, with a distinct effort label per scope', () => {
+    open();
+    for (const name of ['projectSettings.coordinatorModel', 'projectSettings.threadModel']) {
+        const group = screen.getByRole('group', { name });
+        // The model picker and its own scope's effort picker share this row container.
+        expect(within(group).getByRole('combobox', { name })).toBeTruthy();
+        expect(within(group).getByRole('button', { name: 'effort.default' })).toBeTruthy();
+    }
+    // Each effort label names its scope, so the two are no longer identical.
+    expect(screen.getByText('projectSettings.coordinatorEffort')).toBeTruthy();
+    expect(screen.getByText('projectSettings.threadEffort')).toBeTruthy();
+    expect(screen.queryByText('projectSettings.effort')).not.toBeInTheDocument();
+});
+
+it('saves each scope’s model and effort as before', async () => {
+    open();
+    const group = screen.getByRole('group', { name: 'projectSettings.coordinatorModel' });
+    fireEvent.change(within(group).getByRole('combobox', { name: 'projectSettings.coordinatorModel' }), { target: { value: 'cc[1m]' } });
+    fireEvent.click(within(group).getByRole('button', { name: 'effort.default' }));
+    fireEvent.click(await screen.findByText('effort.high'));
+    fireEvent.click(save());
+    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', expect.objectContaining({
+        params: { path: { id: 'p' } },
+        body: expect.objectContaining({ coordinator_model: 'cc[1m]', coordinator_effort: 'high', thread_model: '', thread_effort: '' }),
+    })));
 });
 
 it('puts each thread-default detail behind a labelled info icon', () => {

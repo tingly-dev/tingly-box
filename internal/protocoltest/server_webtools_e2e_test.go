@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -42,25 +41,17 @@ func TestServerWebtoolsGatewayE2E(t *testing.T) {
 			}
 		}
 	}
-	for _, state := range []string{"source-disabled", "tool-disabled", "unconfigured"} {
-		t.Run(state, func(t *testing.T) {
-			runServerWebtoolsGateway(t, pairs[1], false, mcptools.BuiltinWebSearchToolName, state)
+	// Web tools follow the rule's web_tool flag only: a rule that does not
+	// select them gets none even with the source and its policies on, and a
+	// selected tool without a configured backend is not offered either.
+	for _, tool := range mcptools.DefaultBuiltinWebtoolNames() {
+		t.Run("not-selected/"+tool, func(t *testing.T) {
+			runServerWebtoolsGateway(t, pairs[1], false, tool, "not-selected")
 		})
 	}
-	t.Run("fetch-disabled", func(t *testing.T) {
-		runServerWebtoolsGateway(t, pairs[1], false, mcptools.BuiltinWebFetchToolName, "tool-disabled")
+	t.Run("unconfigured", func(t *testing.T) {
+		runServerWebtoolsGateway(t, pairs[1], false, mcptools.BuiltinWebSearchToolName, "unconfigured")
 	})
-	// On-demand: Server Tools globally off, but the rule's web_tool selects the
-	// tool. The request must inject AND execute it end-to-end (real stdio
-	// subprocess + fixture backend), proving the execution gate opens for the
-	// otherwise-disabled source per request.
-	for _, pair := range []ProtocolPair{pairs[3], pairs[0]} {
-		for _, tool := range mcptools.DefaultBuiltinWebtoolNames() {
-			t.Run(fmt.Sprintf("on-demand-global-off/%s->%s/%s", pair.Source, pair.Target, tool), func(t *testing.T) {
-				runServerWebtoolsGateway(t, pair, false, tool, "on-demand")
-			})
-		}
-	}
 }
 
 func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, tool, state string) {
@@ -91,28 +82,26 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 	if state == "unconfigured" {
 		key = ""
 	}
-	// On-demand: Server Tools is globally disabled, but the ruling rule selects
-	// the tool via web_tool — it must still be injected and executed.
-	onDemand := state == "on-demand"
-	sourceEnabled := state != "source-disabled" && !onDemand
+	// The rule's web_tool selects the tool except in "not-selected", which
+	// turns the old global source switch and policies on to show they no longer
+	// offer anything; elsewhere the source stays disabled to show they are not needed.
+	notSelected := state == "not-selected"
 	// The fixture transport only intercepts serper/jina HTTP, so pin those
 	// backends; the product default (DeepSeek) would target api.deepseek.com,
 	// which this fixture does not serve.
 	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{
 		{ID: mcptools.BuiltinWebtoolsSourceID, Enabled: typ.BoolPtr(false)},
-		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(sourceEnabled),
+		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(notSelected),
 			Tools: []string{tool}, Env: map[string]string{
 				"SERPER_API_KEY": key, "WEB_SEARCH_BACKEND": "serper", "WEB_FETCH_BACKEND": "jina",
 				webtoolsFixtureEnv: fixture.URL},
-			ToolPolicies: map[string]typ.MCPToolPolicy{tool: {Enabled: typ.BoolPtr(state != "tool-disabled")}}},
+			ToolPolicies: map[string]typ.MCPToolPolicy{tool: {Enabled: typ.BoolPtr(true)}}},
 	}}
 	var flags typ.RuleFlags
-	if onDemand {
+	if !notSelected {
 		flags.WebTool = tool
 	}
-	// Seed config without enabling MCP: this is the central regression contract.
-	env := NewTestEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
-	require.False(t, env.appConfig.GetGlobalConfig().GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP))
+		env := NewTestEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
 	wire := runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, tool)
 	args := `{"query":"gateway-query","allowed_domains":["example.test"],"blocked_domains":["blocked.test"]}`
 	marker := "fixture-search-snippet"
@@ -185,9 +174,9 @@ func runServerWebtoolsGateway(t *testing.T, pair ProtocolPair, streaming bool, t
 	if tool == mcptools.BuiltinWebFetchToolName {
 		native, otherNative = otherNative, native
 	}
-	if state != "ready" && !onDemand {
-		require.Len(t, captured, 1, "disabled/unconfigured tools must not start a model continuation")
-		require.Zero(t, calls.Load(), "disabled/unconfigured tools must not contact services")
+	if state != "ready" {
+		require.Len(t, captured, 1, "unselected/unconfigured tools must not start a model continuation")
+		require.Zero(t, calls.Load(), "unselected/unconfigured tools must not contact services")
 		require.NotContains(t, string(toolsJSON), wire)
 		require.Contains(t, string(toolsJSON), `"name":"`+native+`"`, "native tool must survive without a ready replacement")
 		return

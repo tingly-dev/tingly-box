@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -33,15 +32,6 @@ func NewHandler(cfg *config.Config, registry *Registry, baseURL string) *Handler
 	}
 }
 
-// isMCPEnabled checks if MCP feature is enabled via scenario flag
-func (h *Handler) isMCPEnabled() bool {
-	if h.cfg == nil {
-		return false
-	}
-	return h.cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) ||
-		h.cfg.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionMCP)
-}
-
 // MCPModeResponse is the API response for MCP mode
 type MCPModeResponse struct {
 	Success bool        `json:"success"`
@@ -51,15 +41,6 @@ type MCPModeResponse struct {
 
 // GetMCPMode returns the current MCP runtime mode
 func (h *Handler) GetMCPMode(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, MCPModeResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	if h.cfg == nil {
 		c.JSON(http.StatusInternalServerError, MCPModeResponse{
 			Success: false,
@@ -89,15 +70,6 @@ type SetMCPModeRequest struct {
 
 // SetMCPMode sets the MCP runtime mode
 func (h *Handler) SetMCPMode(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, MCPModeResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	if h.cfg == nil {
 		c.JSON(http.StatusInternalServerError, MCPModeResponse{
 			Success: false,
@@ -151,15 +123,6 @@ type ClientListResponse struct {
 
 // ListClients returns all registered MCP clients
 func (h *Handler) ListClients(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, ClientListResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	clients := h.registry.List()
 	c.JSON(http.StatusOK, ClientListResponse{
 		Success: true,
@@ -176,15 +139,6 @@ type ClientResponse struct {
 
 // GetClient returns a specific client by ID
 func (h *Handler) GetClient(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, ClientResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	id := c.Param("id")
 
 	client, err := h.registry.Get(id)
@@ -224,15 +178,6 @@ type CreateClientRequest struct {
 
 // CreateClient registers a new MCP client
 func (h *Handler) CreateClient(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, ClientResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	var req CreateClientRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, ClientResponse{
@@ -329,15 +274,6 @@ type UpdateClientRequest struct {
 
 // UpdateClient updates an existing MCP client
 func (h *Handler) UpdateClient(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, ClientResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	id := c.Param("id")
 
 	var req UpdateClientRequest
@@ -440,15 +376,6 @@ func (h *Handler) UpdateClient(c *gin.Context) {
 
 // DeleteClient removes an MCP client
 func (h *Handler) DeleteClient(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, ClientResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	id := c.Param("id")
 
 	if err := h.registry.Unregister(id); err != nil {
@@ -466,15 +393,6 @@ func (h *Handler) DeleteClient(c *gin.Context) {
 
 // ReconnectClient triggers a reconnection for a client
 func (h *Handler) ReconnectClient(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, ClientResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	id := c.Param("id")
 
 	client, err := h.registry.Get(id)
@@ -516,15 +434,6 @@ type InstallCommandResponse struct {
 
 // GetInstallCommand returns the MCP install command for a client
 func (h *Handler) GetInstallCommand(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusNotFound, InstallCommandResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	name := c.Param("name")
 
 	client, err := h.registry.GetByName(name)
@@ -580,15 +489,6 @@ type ExecuteToolResponse struct {
 
 // ExecuteTool executes an MCP tool for testing purposes
 func (h *Handler) ExecuteTool(c *gin.Context) {
-	// Check if MCP is enabled
-	if !h.isMCPEnabled() {
-		c.JSON(http.StatusForbidden, ExecuteToolResponse{
-			Success: false,
-			Error:   "MCP feature is disabled",
-		})
-		return
-	}
-
 	if h.runtime == nil {
 		c.JSON(http.StatusServiceUnavailable, ExecuteToolResponse{
 			Success: false,

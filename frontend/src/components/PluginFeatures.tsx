@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
-import { PluginLabelLink, VisionProxyControl } from './flags';
+import { PluginSelect, VisionProxyControl } from './flags';
+import WebToolSetupButton from '@/features/webtool/WebToolSetupButton';
 import type { VisionService } from './flags';
 import { normalizePoints, RECORDING_POINTS } from './flags/RecordingV2Control';
 import { EFFORT_LEVELS } from './flags/ThinkingEffortControl';
@@ -65,10 +66,9 @@ const VISION_PROXY_SERVICE_KEY = 'vision_proxy_service';
 // set (subset narrowing) — see ResolveRuleFlagsWithScenario.
 const WEB_TOOL_FLAG = 'web_tool';
 const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
-// "Web Tool" is a product term: keep it literal in every locale rather than
-// translating it, so the chip and the row label read "Web Tool" in en/zh/ru.
-// Only the On/Off value and the hover hint are localized.
-const WEB_TOOL_LABEL = 'Web Tool';
+// "Web Tool" and its Off/On values are product terms: the en/zh/ru locale
+// files all store the same English copy, so they render in English everywhere
+// (only the hover hint is actually translated).
 
 // Endpoints that don't speak the chat/completion shape. Thinking effort and
 // Vision Proxy have no meaning
@@ -216,7 +216,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
     // own config, so they stay together at the end of the strip and panel.
     if (isChatShaped) {
         summary.push({
-            key: 'webTool', label: WEB_TOOL_LABEL,
+            key: 'webTool', label: t('agentPlugins.webTool.label'),
             value: webToolOn ? t('agentPlugins.webTool.on') : t('agentPlugins.webTool.off'),
             active: webToolOn,
         });
@@ -338,26 +338,24 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                             ))}
                                         </ToggleButtonGroup>
                                     ), t('agentPlugins.record.hint'))}
-                                    {isChatShaped && panelRow(WEB_TOOL_LABEL, (
-                                        <Tooltip arrow title={t('agentPlugins.webTool.hint')}>
-                                            <ToggleButtonGroup
-                                                exclusive
-                                                size="small"
-                                                value={webToolOn ? 'on' : 'off'}
-                                                disabled={updating[WEB_TOOL_FLAG]}
-                                                onChange={(_, v: string | null) => v !== null && toggleWebTool(v === 'on')}
-                                            >
-                                                <ToggleButton value="off" sx={(theme) => pluginToggleSx(theme)}>
-                                                    {t('agentPlugins.webTool.off')}
-                                                </ToggleButton>
-                                                <ToggleButton value="on" sx={(theme) => pluginToggleSx(theme)}>
-                                                    {t('agentPlugins.webTool.on')}
-                                                </ToggleButton>
-                                            </ToggleButtonGroup>
-                                        </Tooltip>
+                                    {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
+                                        // A boolean reads fine as a dropdown too, and this
+                                        // keeps Web Tool aligned with the Vision Proxy and
+                                        // MCP rows (the same outlined button + menu).
+                                        <PluginSelect
+                                            value={webToolOn ? 'on' : 'off'}
+                                            options={[
+                                                { value: 'off', label: t('agentPlugins.webTool.off') },
+                                                { value: 'on', label: t('agentPlugins.webTool.on') },
+                                            ]}
+                                            onChange={(v) => toggleWebTool(v === 'on')}
+                                            active={webToolOn}
+                                            disabled={updating[WEB_TOOL_FLAG]}
+                                            ariaLabel={t('agentPlugins.webTool.label')}
+                                        />
                                     ), t('agentPlugins.webTool.hint'), (
-                                        // Web Tool is configured on the Server Tools page; jump there, like MCP does.
-                                        <PluginLabelLink to="/mcp/server-tools" label={t('mcp.workspace.serverToolsNav', { defaultValue: 'Server Tools' })} />
+                                        // Source and token are set in place (the same rows a rule's Plugins shows).
+                                        <WebToolSetupButton />
                                     ))}
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Apply to every rule of this agent; a rule's own Plugins override them.

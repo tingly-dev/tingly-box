@@ -1,12 +1,11 @@
-import { Check as IconCheck } from '@/components/icons';
 import {
-    ListItemText,
     Menu,
-    MenuItem,
     Tooltip,
     Typography,
 } from '@mui/material';
 import React, { useState } from 'react';
+import { MenuChoiceItem } from '@tingly/ui';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import ModelSelectDialog from '../ModelSelectDialog';
 import type { ProviderSelectTabOption } from '../ModelSelectDialog';
 import type { Provider } from '@/types/provider';
@@ -56,24 +55,20 @@ const VisionProxyControl: React.FC<VisionProxyControlProps> = ({ value, provider
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                 transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             >
-                <MenuItem
+                <MenuChoiceItem
                     selected={!isEnabled}
                     onClick={() => { setAnchor(null); if (isEnabled) onChange(null); }}
-                >
-                    <ListItemText primary="Off" slotProps={{ primary: { variant: 'body2' } }} />
-                    {!isEnabled && <IconCheck sx={{ fontSize: 16 }} />}
-                </MenuItem>
-                <MenuItem
+                    label="Off"
+                    labelSx={{ fontSize: fontSizes.md }}
+                />
+                <MenuChoiceItem
                     selected={isEnabled}
                     onClick={() => { setAnchor(null); setPickerOpen(true); }}
-                >
-                    <ListItemText
-                        primary={isEnabled ? `On — ${value!.model}` : 'On — pick a model…'}
-                        secondary={isEnabled ? providerName(value!.provider) : 'Choose a vision-capable model'}
-                        slotProps={{ primary: { variant: 'body2' }, secondary: { variant: 'caption' } }}
-                    />
-                    {isEnabled && <IconCheck sx={{ fontSize: 16 }} />}
-                </MenuItem>
+                    label={isEnabled ? `On — ${value!.model}` : 'On — pick a model…'}
+                    description={isEnabled ? providerName(value!.provider) : 'Choose a vision-capable model'}
+                    labelSx={{ fontSize: fontSizes.md }}
+                    descriptionSx={{ fontSize: fontSizes.sm }}
+                />
             </Menu>
             <ModelPickerDialog
                 open={pickerOpen}

@@ -90,13 +90,14 @@ func ConvertChatToOpenAIResponses(params *openai.ChatCompletionNewParams, defaul
 		result.MaxOutputTokens = param.NewOpt(defaultMaxTokens)
 	}
 
-	// Copy temperature
-	if params.Temperature.Value > 0 {
+	// Copy temperature. Validity (not Value > 0) distinguishes an explicit 0,
+	// which is a meaningful sampling setting, from an unset field.
+	if params.Temperature.Valid() {
 		result.Temperature = param.NewOpt(params.Temperature.Value)
 	}
 
-	// Copy top_p
-	if params.TopP.Value > 0 {
+	// Copy top_p (same explicit-0 rule as temperature).
+	if params.TopP.Valid() {
 		result.TopP = param.NewOpt(params.TopP.Value)
 	}
 

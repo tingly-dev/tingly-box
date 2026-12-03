@@ -114,6 +114,12 @@ type ProtocolHandlerDeps struct {
 
 	// QuotaReader serves GET /tingly/:scenario/quota (may be nil — 503).
 	QuotaReader QuotaReader
+
+	// AccountPermissions answers whether a sharing-key account holds a
+	// permission. Only sharing-key requests consult it (the global model token
+	// is unrestricted). A nil reader denies every permission, preserving the
+	// previous behavior where quota was never shared with sharing keys.
+	AccountPermissions AccountPermissionReader
 }
 
 // ProtocolHandler is the aggregate handler for the AI Model API. Individual method
@@ -147,28 +153,19 @@ func (ph *ProtocolHandler) guardrailsEnabledForScenario(scenario string) bool {
 	return GuardrailsEnabledForScenario(ph.deps.Config, ph.currentGuardrailsRuntime(), scenario)
 }
 
-func (ph *ProtocolHandler) mcpEnabled() bool {
-	return MCPEnabled(ph.deps.Config)
-}
-
-// serverToolsEnabled reports whether the MCP request path runs: with the
-// experimental MCP flag on, or because a Tingly Box Server Tool (Advisor) is on
-// by itself. Server Tools need no MCP connection, so the flag, which governs
-// connected MCP tools, must not gate them.
-func (ph *ProtocolHandler) serverToolsEnabled() bool {
-	return ph.mcpEnabled() || (ph.deps.MCPRuntime != nil && ph.deps.MCPRuntime.HasBuiltinServerTools())
-}
-
-// serverToolsEnabledForFlags extends serverToolsEnabled with the rule's
-// web_tool opt-in: a rule that selects builtin web tools turns the MCP request
-// path on for its requests even when neither the global MCP flag nor the global
-// Server Tools switch is on (.design/rule-flags.md). Readiness is enforced later,
-// when the selected tools are actually injected.
-func (ph *ProtocolHandler) serverToolsEnabledForFlags(flags typ.RuleFlags) bool {
-	if ph.serverToolsEnabled() {
-		return true
+// serverToolsActive reports whether the request-path Server Tool logic
+// (injection, native-tool replacement, the strip guard and the tool round)
+// runs for a request. There is no feature flag: it runs only when Tingly Box has a Server
+// Tool to offer, i.e. a ready one (Advisor) or the rule's web_tool selection
+// (.design/rule-flags.md). Connected MCP sources are never injected into model
+// requests; agents reach them through a profile endpoint, which needs no gate.
+// Readiness is enforced later, when the selected tools are actually injected.
+func (ph *ProtocolHandler) serverToolsActive(flags typ.RuleFlags) bool {
+	rt := ph.deps.MCPRuntime
+	if rt == nil {
+		return false
 	}
-	return ph.deps.MCPRuntime != nil && len(flags.WebToolSelection()) > 0
+	return rt.HasBuiltinServerTools() || flags.SelectsAnyWebTool()
 }
 
 // mcpStripDisabledToolsEnabled returns whether dangerous disabled MCP strip
@@ -183,16 +180,6 @@ func (ph *ProtocolHandler) mcpStripDisabledToolsEnabled() bool {
 		return false
 	}
 	return cfg.StripDisabledMCPTools
-}
-
-// MCPEnabled centralizes the MCP feature-flag check so gateway handlers do
-// not repeat scenario-flag lookups. Mirrors GuardrailsEnabledForScenario.
-func MCPEnabled(cfg *config.Config) bool {
-	if cfg == nil {
-		return false
-	}
-	return cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) ||
-		cfg.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionMCP)
 }
 
 // applyVisionProxy is the single entry point for the vision proxy plugin,

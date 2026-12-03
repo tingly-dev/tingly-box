@@ -2043,8 +2043,8 @@ let mockLimitPolicies: Array<{ kind: string; ref: string; limits: Record<string,
     { kind: 'user', ref: 'user-design', limits: { max_concurrent: 1, max_requests: 200, window_seconds: 3600 }, overflow: 'reject' },
 ]
 let mockSharingKeys = [
-    { token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z' },
-    { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z' },
+    { token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z', permissions: [] as string[] },
+    { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z', permissions: ['quota.read'] as string[] },
 ]
 
 // Shared by the imagegen fixtures below: SVG source -> data URL.
@@ -2070,6 +2070,26 @@ const mockUiPrefs: Record<string, unknown> = {};
 
 // Scenario string flags set during this mock session, keyed "scenario/flag".
 const mockScenarioStringFlags = new Map<string, string>()
+
+const mockWebTool: { backends: Record<string, string>; keys: Record<string, string> } = {
+    backends: { mcp_web_search: 'deepseek', mcp_web_fetch: 'deepseek' },
+    keys: {},
+};
+const mockWebToolSetup = () => {
+    const keyEnv: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY' };
+    const backends: Record<string, string[]> = { mcp_web_search: ['deepseek', 'serper'], mcp_web_fetch: ['deepseek', 'jina'] };
+    return {
+        tools: Object.keys(backends).map((name) => {
+            const backend = mockWebTool.backends[name];
+            const env = keyEnv[backend] ?? '';
+            return { name, backend, backends: backends[name], state: env && !mockWebTool.keys[env] ? 'needs_key' : 'ready' };
+        }),
+        keys: Object.fromEntries(['DEEPSEEK_API_KEY', 'SERPER_API_KEY'].map((key) => {
+            const value = mockWebTool.keys[key];
+            return [key, value ? { set: true, hint: value.length >= 12 ? `${value.slice(0, 3)}…${value.slice(-4)}` : undefined } : { set: false }];
+        })),
+    };
+};
 
 export const handlers = [
     ...newcomerHandlers,
@@ -2892,7 +2912,7 @@ export const handlers = [
         return HttpResponse.json({ success: true, data: { scenario, ...body } })
     }),
 
-    // Experimental feature flags (guardrails, mcp, skill_ide) —
+    // Experimental feature flags (guardrails, skill_ide) —
     // enable them all in mock mode so their gated pages are screenshot-able.
     http.get('/api/v1/scenario/:scenario/flag/:flag', ({ params }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
@@ -3020,6 +3040,7 @@ export const handlers = [
             success: true,
             data: [
                 { key: 'extra_headers', label: 'Custom Headers', description: 'Append custom HTTP headers to the outbound upstream request for this rule. API-key providers only.', type: 'headers', category: 'request' },
+                { key: 'grok_cli_version', label: 'Grok CLI version', description: 'Override the Grok OAuth CLI version and matching User-Agent. Empty uses the built-in version.', type: 'string', category: 'request_openai', placeholder: 'e.g. 1.0.98' },
                 { key: 'max_output_tokens', label: 'Max output tokens', description: 'Rule-level output-token limit (0 = unset, max 1000000). Caps outgoing requests at this value and fills a missing Anthropic max_tokens.', type: 'int', category: 'request', placeholder: 'e.g. 8192 (0 = unset, max 1000000)' },
                 { key: 'custom_user_agent', label: 'Custom User-Agent', description: 'Override the outbound User-Agent header.', type: 'string', category: 'request_openai', placeholder: 'e.g. MyApp/1.0', suggestions: [{ value: 'claude-cli/2.1.86 (external, cli)', label: 'Claude Code (CLI)' }], shared: true, inheritance_mode: 'override' },
                 { key: 'openai_endpoint_override', label: 'OpenAI endpoint override', description: 'Auto follows the model Catalog, then the provider setting, and defaults to Chat. Force Chat or Responses overrides those defaults.', type: 'enum', category: 'request_openai', options: [{ value: 'auto', label: 'Auto (Catalog, then provider default)' }, { value: 'chat', label: 'Force Chat' }, { value: 'responses', label: 'Force Responses' }] },
@@ -3176,12 +3197,25 @@ export const handlers = [
     // ============================================
     // MCP (Model Context Protocol) runtime config
     // ============================================
+    // Web Tool rows (shared source + key per tool). Starts with no DeepSeek
+    // token so the rule Plugins catalog shows "Needs key".
+    http.get('/api/v1/webtool/setup', () => HttpResponse.json({ success: true, setup: mockWebToolSetup() })),
+    http.put('/api/v1/webtool/setup', async ({ request }) => {
+        const body = await request.json() as { backends?: Record<string, string>; keys?: Record<string, string> };
+        Object.assign(mockWebTool.backends, body.backends ?? {});
+        for (const [key, value] of Object.entries(body.keys ?? {})) mockWebTool.keys[key] = value;
+        return HttpResponse.json({ success: true, setup: mockWebToolSetup() });
+    }),
+    http.post('/api/v1/webtool/test', () => HttpResponse.json({ success: true, elapsed_ms: 842 })),
     http.get('/api/v1/mcp/config', () => {
         return HttpResponse.json({
             success: true,
             config: {
                 sources: [
-                    { id: 'webtools', enabled: true, transport: 'advisor', visibility: 'client' },
+                    { id: 'server-webtools', enabled: true, transport: 'stdio', visibility: 'server',
+                        command: 'tingly-box', args: ['mcp-builtin'],
+                        env: { WEB_SEARCH_BACKEND: 'deepseek', WEB_FETCH_BACKEND: 'deepseek', DEEPSEEK_API_KEY: '__set__' } },
+                    { id: 'advisor', enabled: true, transport: 'advisor', advisor: { model: 'claude-sonnet-5' } },
                     {
                         id: 'filesystem', enabled: true, transport: 'stdio', visibility: 'server',
                         command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/home/user/projects'],
@@ -3209,6 +3243,60 @@ export const handlers = [
     http.put('/api/v1/mcp/config', async ({ request }) => {
         const body = await request.json() as any
         return HttpResponse.json({ success: true, config: body })
+    }),
+
+    // Applied MCP routing snapshot: the MCP Tools / Server Tools / profile pages
+    // read tool state from here, so mock mode needs it for the pages to populate.
+    http.get('/api/v1/mcp/routing', () => {
+        const tool = (sourceId: string, name: string, description: string, implementation = 'mcp', usage = { client: true, gateway: false }) => ({
+            source_id: sourceId,
+            name,
+            normalized_name: `tingly_box_mcp__${sourceId}__${name}`,
+            enabled: true,
+            implementation,
+            description,
+            usage,
+            input_schema: { type: 'object', properties: {} },
+        })
+        const filesystem = {
+            id: 'filesystem', name: 'Filesystem', origin: 'builtin', transport: 'stdio',
+            address: 'npx -y @modelcontextprotocol/server-filesystem', state: 'connected', processing: 'standard',
+            tools: [tool('filesystem', 'read_file', 'Read a file'), tool('filesystem', 'write_file', 'Write a file'), tool('filesystem', 'list_directory', 'List a directory')],
+        }
+        const github = {
+            id: 'github', name: 'GitHub', origin: 'external', transport: 'http',
+            address: 'https://api.githubcopilot.com/mcp', state: 'connected', processing: 'standard',
+            tools: [tool('github', 'search_repositories', 'Search repositories'), tool('github', 'create_issue', 'Create an issue'), tool('github', 'get_pull_request', 'Get a pull request')],
+        }
+        const postgres = {
+            id: 'postgres', name: 'Postgres', origin: 'external', transport: 'stdio',
+            address: 'npx -y @modelcontextprotocol/server-postgres', state: 'connected', processing: 'standard',
+            tools: [tool('postgres', 'query', 'Run a query')],
+        }
+        const serverWebtools = {
+            id: 'server-webtools', name: 'Web tools', origin: 'builtin', transport: 'stdio',
+            address: 'Runs inside Tingly Box', state: 'connected', processing: 'standard',
+            tools: [
+                { ...tool('server-webtools', 'mcp_web_search', 'Web search via DeepSeek', 'mcp', { client: false, gateway: true }), backend: 'deepseek', ready: true },
+                { ...tool('server-webtools', 'mcp_web_fetch', 'Fetch a URL via DeepSeek', 'mcp', { client: false, gateway: true }), backend: 'deepseek', ready: true },
+            ],
+        }
+        const advisor = {
+            id: 'advisor', name: 'Advisor', origin: 'builtin', transport: 'advisor',
+            address: '', state: 'connected', processing: 'standard',
+            tools: [tool('advisor', 'advisor', 'Consult a second model', 'virtual', { client: false, gateway: true })],
+        }
+        return HttpResponse.json({
+            success: true,
+            enabled: true,
+            routing: {
+                sources: [filesystem, github, postgres, serverWebtools, advisor],
+                profiles: [
+                    { id: 'default', name: 'MCP Integration', endpoint: '/api/v1/mcp/default', enabled: true, default: true, sources: [filesystem, github] },
+                    { id: 'prof-1a2b3c4d', name: 'Work repos', endpoint: '/api/v1/mcp/prof-1a2b3c4d', enabled: true, default: false, sources: [github] },
+                ],
+            },
+        })
     }),
 
     http.get('/api/v1/mcp/clients', () => {
@@ -3446,7 +3534,7 @@ export const handlers = [
 
     http.post('/api/v1/tokens', async ({request}) => {
         const body = await request.json() as any
-        const token = {token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString()}
+        const token = {token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString(), permissions: [] as string[]}
         mockSharingKeys = [token, ...mockSharingKeys]
         return HttpResponse.json({...token, token: token.token_id}, {status: 201})
     }),
@@ -3455,6 +3543,21 @@ export const handlers = [
         const body = await request.json() as any
         mockSharingKeys = mockSharingKeys.map((token) => token.token_id === params.tokenId ? {...token, team_id: body.team_id} : token)
         return HttpResponse.json(mockSharingKeys.find((token) => token.token_id === params.tokenId))
+    }),
+
+    http.put('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
+        const permission = params.permission as string
+        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+            ? {...key, permissions: Array.from(new Set([...(key.permissions ?? []), permission]))}
+            : key)
+        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
+    }),
+
+    http.delete('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
+        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+            ? {...key, permissions: (key.permissions ?? []).filter((value) => value !== params.permission)}
+            : key)
+        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
     }),
 
     http.put('/api/v1/tokens/:tokenId/:action', ({params}) => {

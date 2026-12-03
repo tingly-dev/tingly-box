@@ -197,6 +197,7 @@ export default {
   },
   "providerTable": {
     "quota": {
+      "refreshAction": "Обновить квоту",
       "used": "израсходовано {{value}}",
       "balance": "Баланс",
       "leftOf": "осталось {{value}} из {{limit}}",
@@ -316,6 +317,15 @@ export default {
     "copyButton": "Копировать токен"
   },
   "sharingKeys": {
+    "permission": {
+      "column": "Разрешение",
+      "quotaRead": "Читать квоту",
+      "quotaReadHint": "Разрешить этому аккаунту читать ретрансляцию квоты /tingly/team/quota. Для каждого аккаунта отдельно, по умолчанию выключено.",
+      "unknownHint": "Выдано более новой версией; здесь не редактируется.",
+      "granted": "Разрешение выдано",
+      "revoked": "Разрешение отозвано",
+      "updateFailed": "Не удалось обновить разрешение"
+    },
     "phone": {
       "keyActions": "Действия для {{name}}"
     },

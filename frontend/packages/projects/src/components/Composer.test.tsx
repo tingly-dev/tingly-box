@@ -116,6 +116,21 @@ describe('Composer send modes', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'next_turn');
     });
 
+    it('sends for the next turn from the menu', async () => {
+        const send = running();
+        fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
+        await act(async () => fireEvent.click(screen.getByText('composer.sendNextTurnLabel')));
+        expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'next_turn');
+    });
+
+    it('while idle, sends with no mode so the host starts a turn', async () => {
+        const send = vi.fn().mockResolvedValue(true);
+        render(<Composer placeholder="Reply" onSend={send} />);
+        fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'start' } });
+        await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
+        expect(send).toHaveBeenCalledExactlyOnceWith('start', []);
+    });
+
     it('offers exactly insert and next turn in the menu, and no way to stop-and-send', async () => {
         const send = running();
         fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
@@ -126,16 +141,21 @@ describe('Composer send modes', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'insert');
     });
 
-    it('falls back to the next turn, and says so, when the running turn cannot take input', async () => {
+    it('defaults to the next turn, but keeps Insert usable, when the running turn cannot take input', async () => {
         const send = vi.fn().mockResolvedValue(true);
         render(<Composer placeholder="Reply" streaming sendWhileStreaming sendModes insertable={false} onStop={vi.fn()} onSend={send} />);
         fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'later' } });
+        // Enter follows the real capability: with no insert possible, it sends for the next turn.
         await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
         expect(send).toHaveBeenCalledExactlyOnceWith('later', [], 'next_turn');
+        // Insert is still offered and usable — the server holds it for the next turn rather than the frontend locking it.
         fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'again' } });
         fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
-        expect(screen.getByRole('menuitem', { name: /composer.sendInsert/ })).toHaveAttribute('aria-disabled', 'true');
-        expect(screen.getByText('composer.sendInsertUnavailable')).toBeInTheDocument();
+        const insert = screen.getByRole('menuitem', { name: /composer.sendInsert/ });
+        expect(insert).not.toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByText('composer.sendInsertWillQueue')).toBeInTheDocument();
+        await act(async () => fireEvent.click(insert));
+        expect(send).toHaveBeenLastCalledWith('again', [], 'insert');
     });
 
     it('shows no menu, and ignores Alt+Enter, when no turn runs or the host did not opt in', async () => {

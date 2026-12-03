@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/db"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 func sharingRequest(router http.Handler, method, path, body string) *httptest.ResponseRecorder {
@@ -91,5 +92,78 @@ func TestHandler_CreateListAndMoveTeamToken(t *testing.T) {
 	rejected := sharingRequest(router, http.MethodPut, "/tokens/"+createResponse.TokenID+"/team", `{"team_id":"`+teamA.ID+`"}`)
 	if rejected.Code != http.StatusConflict {
 		t.Fatalf("move to disabled team status = %d: %s", rejected.Code, rejected.Body.String())
+	}
+}
+
+func TestHandler_PermissionsArePerAccount(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	manager, err := db.NewStoreManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	h := NewHandler(manager.APIToken())
+	router := gin.New()
+	router.POST("/tokens", h.Create)
+	router.GET("/tokens", h.List)
+	router.PUT("/tokens/:token_id/permissions/:permission", h.GrantPermission)
+	router.DELETE("/tokens/:token_id/permissions/:permission", h.RevokePermission)
+
+	create := func(name string) TokenCreateResponse {
+		rec := sharingRequest(router, http.MethodPost, "/tokens", `{"display_name":"`+name+`"}`)
+		var resp TokenCreateResponse
+		if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &resp) != nil {
+			t.Fatalf("create %s: %d %s", name, rec.Code, rec.Body.String())
+		}
+		return resp
+	}
+	first := create("First")
+	second := create("Second")
+
+	granted := sharingRequest(router, http.MethodPut, "/tokens/"+first.TokenID+"/permissions/quota.read", "")
+	if granted.Code != http.StatusOK {
+		t.Fatalf("grant status = %d: %s", granted.Code, granted.Body.String())
+	}
+	var afterGrant APITokenInfo
+	if err := json.Unmarshal(granted.Body.Bytes(), &afterGrant); err != nil {
+		t.Fatal(err)
+	}
+	if len(afterGrant.Permissions) != 1 || afterGrant.Permissions[0] != string(typ.PermissionQuotaRead) {
+		t.Fatalf("permissions after grant = %v", afterGrant.Permissions)
+	}
+
+	var list TokenListResponse
+	if rec := sharingRequest(router, http.MethodGet, "/tokens", ""); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+	}
+	byID := map[string]APITokenInfo{}
+	for _, token := range list.Tokens {
+		byID[token.TokenID] = token
+	}
+	if len(byID[first.TokenID].Permissions) != 1 {
+		t.Fatalf("granted account permissions = %v", byID[first.TokenID].Permissions)
+	}
+	if len(byID[second.TokenID].Permissions) != 0 {
+		t.Fatalf("permission leaked to the other account: %v", byID[second.TokenID].Permissions)
+	}
+
+	revoked := sharingRequest(router, http.MethodDelete, "/tokens/"+first.TokenID+"/permissions/quota.read", "")
+	if revoked.Code != http.StatusOK {
+		t.Fatalf("revoke status = %d: %s", revoked.Code, revoked.Body.String())
+	}
+	var afterRevoke APITokenInfo
+	if err := json.Unmarshal(revoked.Body.Bytes(), &afterRevoke); err != nil {
+		t.Fatal(err)
+	}
+	if len(afterRevoke.Permissions) != 0 {
+		t.Fatalf("permissions after revoke = %v", afterRevoke.Permissions)
+	}
+
+	if got := sharingRequest(router, http.MethodPut, "/tokens/"+first.TokenID+"/permissions/not_a_permission", "").Code; got != http.StatusBadRequest {
+		t.Fatalf("unknown permission status = %d, want 400", got)
+	}
+	if got := sharingRequest(router, http.MethodPut, "/tokens/missing/permissions/quota.read", "").Code; got != http.StatusNotFound {
+		t.Fatalf("unknown account status = %d, want 404", got)
 	}
 }

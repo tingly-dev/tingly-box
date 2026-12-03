@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -25,12 +24,9 @@ import (
 // uses the in-process echo tool): here the request crosses a real `mcp-builtin`
 // stdio subprocess whose outbound HTTP is redirected at a loopback fixture, so
 // Serper/Jina request building, the tool round, and result formatting all run
-// through the real gateway. Two states are covered:
-//
-//   - ready: the Server Tools source is globally enabled.
-//   - on-demand: Server Tools is globally OFF (and the MCP feature flag is off),
-//     but the rule's web_tool flag selects the tool — it must still be injected
-//     AND executed end-to-end. This is the #2859 on-demand contract.
+// through the real gateway. Web tools have no global switch: the rule's
+// web_tool flag selects the tool (the source and the MCP feature flag stay
+// off) and it must be injected AND executed end-to-end.
 //
 // The go-test gold standard is TestServerWebtoolsGatewayE2E; this section is the
 // CLI-visible equivalent so the harness reports web-tool execution too. The two
@@ -69,9 +65,7 @@ func webtoolsSectionCases() []webtoolsCase {
 	}
 	for _, pair := range pairs {
 		for _, tool := range tools {
-			for _, state := range []string{"ready", "on-demand"} {
-				add(pair, false, tool, state)
-			}
+			add(pair, false, tool, "ready")
 		}
 	}
 	// One streaming row proves the streamed tool-continuation path too.
@@ -179,26 +173,18 @@ func runWebtoolsExecutionCase(t flagTB, pair ProtocolPair, streaming bool, tool,
 	}))
 	defer fixture.Close()
 
-	onDemand := state == "on-demand"
-	sourceEnabled := !onDemand
 	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{
 		{ID: mcptools.BuiltinWebtoolsSourceID, Enabled: typ.BoolPtr(false)},
-		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(sourceEnabled),
+		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(false),
 			Tools: []string{tool}, Env: map[string]string{
 				"SERPER_API_KEY": "fixture-key-not-a-secret", "WEB_SEARCH_BACKEND": "serper", "WEB_FETCH_BACKEND": "jina",
 				webtoolsFixtureEnv: fixture.URL},
 			ToolPolicies: map[string]typ.MCPToolPolicy{tool: {Enabled: typ.BoolPtr(true)}}},
 	}}
-	var flags typ.RuleFlags
-	if onDemand {
-		flags.WebTool = tool
-	}
+	flags := typ.RuleFlags{WebTool: tool}
 
 	env := newCaseEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
 	var failures []string
-	if env.appConfig.GetGlobalConfig().GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) {
-		failures = append(failures, "MCP feature flag must stay off for the on-demand/ready web-tool contract")
-	}
 
 	wire := runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, tool)
 	args := `{"query":"gateway-query","allowed_domains":["example.test"],"blocked_domains":["blocked.test"]}`

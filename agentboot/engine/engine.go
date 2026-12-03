@@ -98,6 +98,13 @@ type Config struct {
 	// its status is recorded and the session is free for the next Start.
 	// Optional.
 	OnTurnEnd func(id string, end TurnEnd)
+	// OnLive is called once a session's resident process is registered, the
+	// moment Inject can start landing on its running turn. A host uses it to
+	// republish whether a message sent now would join the turn, instead of
+	// learning it only from a later poll. Optional; also fired when a
+	// resident is opened without a turn (a side question), so it must be
+	// tolerant of no turn in flight.
+	OnLive func(id string)
 }
 
 // TurnEnd is how a turn ended.
@@ -124,6 +131,7 @@ type Engine struct {
 	permissionMode func(id string) string
 	hostPrompter   func(id string) agentboot.Prompter
 	onTurnEnd      func(id string, end TurnEnd)
+	onLive         func(id string)
 
 	mu   sync.Mutex
 	runs map[string]*run // session id -> live turn, while one is in flight
@@ -192,6 +200,7 @@ func New(cfg Config) *Engine {
 		permissionMode: cfg.PermissionMode,
 		hostPrompter:   cfg.Prompter,
 		onTurnEnd:      cfg.OnTurnEnd,
+		onLive:         cfg.OnLive,
 		runs:           map[string]*run{},
 		settling:       map[string]int{},
 		settled:        map[string]chan struct{}{},

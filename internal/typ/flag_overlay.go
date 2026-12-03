@@ -73,6 +73,9 @@ func validateFlagValue(spec FlagSpec, raw json.RawMessage) error {
 		if err := json.Unmarshal(raw, &s); err != nil {
 			return fmt.Errorf("expected a string")
 		}
+		if spec.Key == "grok_cli_version" {
+			return ValidateGrokCLIVersion(s)
+		}
 	case FlagTypeInt:
 		var n int
 		if err := json.Unmarshal(raw, &n); err != nil || n < 0 {

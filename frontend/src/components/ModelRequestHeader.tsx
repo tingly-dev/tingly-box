@@ -6,12 +6,11 @@ import {
     Button,
     IconButton,
     Menu,
-    MenuItem,
-    ListItemText,
     Tooltip,
     TextField,
 } from '@mui/material';
 import { alpha, styled, type Theme } from '@mui/material/styles';
+import { MenuChoiceItem } from '@tingly/ui';
 import React, { useState } from 'react';
 import {
     Edit as EditIcon,
@@ -364,26 +363,26 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                             onClick={(e) => e.stopPropagation()}
                             slotProps={{paper: {sx: {maxWidth: 320}}}}
                         >
-                            <MenuItem
+                            <MenuChoiceItem
                                 selected={!context1M}
                                 onClick={() => {
                                     setContextMenuAnchor(null);
                                     if (context1M) onContext1MToggle();
                                 }}
-                                sx={{whiteSpace: 'normal', alignItems: 'flex-start', py: 0.75}}
-                            >
-                                <ListItemText primary="Off" secondary="Do not add 1M for this rule. Client-requested 1M still works where supported." slotProps={{secondary: {sx: {whiteSpace: 'normal', lineHeight: 1.3}}}} />
-                            </MenuItem>
-                            <MenuItem
+                                label="Off"
+                                description="Do not add 1M for this rule. Client-requested 1M still works where supported."
+                                descriptionSx={{whiteSpace: 'normal', lineHeight: 1.3}}
+                            />
+                            <MenuChoiceItem
                                 selected={context1M}
                                 onClick={() => {
                                     setContextMenuAnchor(null);
                                     if (!context1M) onContext1MToggle();
                                 }}
-                                sx={{whiteSpace: 'normal', alignItems: 'flex-start', py: 0.75}}
-                            >
-                                <ListItemText primary="On" secondary="Add 1M for this rule. The upstream model must support it." slotProps={{secondary: {sx: {whiteSpace: 'normal', lineHeight: 1.3}}}} />
-                            </MenuItem>
+                                label="On"
+                                description="Add 1M for this rule. The upstream model must support it."
+                                descriptionSx={{whiteSpace: 'normal', lineHeight: 1.3}}
+                            />
                         </Menu>
                     </Box>
                 )}
@@ -421,21 +420,17 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                                 ['responses', 'Responses', 'Always send Responses to the upstream provider. Support is checked before saving.'],
                                 ['anthropic', 'Anthropic', 'Always send Anthropic Messages to the upstream provider, converting OpenAI clients. Providers without an Anthropic endpoint fall back to Auto.'],
                             ] as const).map(([value, label, description]) => (
-                                <MenuItem
+                                <MenuChoiceItem
                                     key={value}
                                     selected={endpointSelection === value}
                                     onClick={() => {
                                         setEndpointMenuAnchor(null);
                                         onEndpointSelect(value);
                                     }}
-                                    sx={{whiteSpace: 'normal', alignItems: 'flex-start', py: 0.75}}
-                                >
-                                    <ListItemText
-                                        primary={label}
-                                        secondary={description}
-                                        slotProps={{secondary: {sx: {whiteSpace: 'normal', lineHeight: 1.3}}}}
-                                    />
-                                </MenuItem>
+                                    label={label}
+                                    description={description}
+                                    descriptionSx={{whiteSpace: 'normal', lineHeight: 1.3}}
+                                />
                             ))}
                         </Menu>
                     </Box>

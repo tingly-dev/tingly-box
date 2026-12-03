@@ -1,6 +1,8 @@
-import { Check as IconCheck, KeyboardArrowDown as IconChevronDown } from '@/components/icons';
-import { Box, Button, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material';
+import { KeyboardArrowDown as IconChevronDown } from '@/components/icons';
+import { Button, Menu, Tooltip } from '@mui/material';
 import React, { useState } from 'react';
+import { MenuChoiceItem } from '@tingly/ui';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import {pluginControlStateStyles} from './pluginControlStyles';
 
 export const EFFORT_LEVELS = [
@@ -56,17 +58,14 @@ const ThinkingEffortControl: React.FC<ThinkingEffortControlProps> = ({ value, di
                 transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             >
                 {EFFORT_LEVELS.map((level) => (
-                    <MenuItem
+                    <MenuChoiceItem
                         key={level.value}
                         selected={level.value === value}
                         onClick={() => { onChange(level.value); setAnchor(null); }}
                         title={level.description}
-                    >
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
-                            <ListItemText primary={level.label} slotProps={{ primary: { variant: 'body2' } }} />
-                            {level.value === value && <IconCheck sx={{ fontSize: 16 }} />}
-                        </Box>
-                    </MenuItem>
+                        label={level.label}
+                        labelSx={{ fontSize: fontSizes.md }}
+                    />
                 ))}
             </Menu>
         </>

@@ -8,6 +8,7 @@ const (
 	CtxKeyAuthKind                  = "auth_kind"                   // string (see AuthKind* constants)
 	CtxKeyUserID                    = "user_id"                     // string
 	CtxKeyTeamID                    = "team_id"                     // string (authorized team identity)
+	CtxKeyAccountID                 = "account_id"                  // string (authenticated sharing-key/account ID, i.e. api_tokens.token_id)
 	CtxKeyEnterpriseUserID          = "enterprise_user_id"          // string
 	CtxKeyEnterpriseDepartmentID    = "enterprise_department_id"    // string
 	CtxKeyEnterpriseKeyPrefix       = "enterprise_key_prefix"       // string

@@ -1,7 +1,8 @@
 import {useEffect, useState} from 'react';
-import {Box, Button, Divider, ListItemText, Menu, MenuItem, Typography} from '@mui/material';
+import {Box, Button, Divider, Menu, Typography} from '@mui/material';
 import {useTranslation} from 'react-i18next';
-import {ArrowBack, AutoAwesome, Check, ChevronRight, ExpandMore, Route} from '@/components/icons';
+import {MenuChoiceItem} from '@tingly/ui';
+import {ArrowBack, AutoAwesome, ChevronRight, ExpandMore, Route} from '@/components/icons';
 import {profileApi, type ClaudeCodeModels as ModelChoice, type ClaudeCodeModelTier as ModelTier} from '@/services/profileApi';
 import {useProfileContext} from '@/contexts/ProfileContext';
 import {composerPickerMenuProps, TailText} from '@tingly/projects';
@@ -14,6 +15,8 @@ interface Props {
     /** The chosen tier alias ('' is the profile's default model). */
     model: string;
     disabled?: boolean;
+    /** Render as a bordered form control (settings fields) instead of the quiet toolbar button. */
+    outlined?: boolean;
     /** The project's profile inherited by a thread: a first option in the profile level. */
     allowInherit?: boolean;
     inherited?: boolean;
@@ -31,7 +34,7 @@ const concrete = (tier: ModelTier) => tier.provider_model || tier.model;
  * profile's default model, as the two separate pickers did. No border of its
  * own: it is one quiet item in the composer toolbar.
  */
-const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, onInherit, onProfileChange, onModelChange}: Props) => {
+const ModelProfileSelect = ({profile, model, disabled, outlined, allowInherit, inherited, onInherit, onProfileChange, onModelChange}: Props) => {
     const {t} = useTranslation();
     const profiles = useProfileContext().getProfiles('claude_code');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -83,7 +86,16 @@ const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, 
                 endIcon={<ExpandMore fontSize="small" />}
                 aria-haspopup="menu"
                 aria-expanded={!!anchor}
-                sx={{
+                sx={outlined ? {
+                    // A normal form control: full width, bordered, aligned with
+                    // the settings fields around it.
+                    width: '100%', maxWidth: 'none', minWidth: 0, height: 40, boxSizing: 'border-box',
+                    border: 1, borderColor: 'divider', borderRadius: radius.row, px: 1.5,
+                    color: 'text.primary', fontWeight: 400, fontSize: fontSizes.base, textAlign: 'left',
+                    textTransform: 'none', justifyContent: 'space-between',
+                    '& .MuiButton-endIcon': {ml: 1},
+                    '&:hover': {borderColor: 'text.disabled'},
+                } : {
                     color: 'text.secondary', fontWeight: 500, fontSize: fontSizes.sm,
                     maxWidth: 320, minWidth: 0, px: 0.75, borderRadius: radius.row,
                     textTransform: 'none', justifyContent: 'flex-start',
@@ -91,7 +103,7 @@ const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, 
                 }}
             >
                 <Box component="span" sx={{display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1}}>
-                    <AutoAwesome sx={{fontSize: 14, flexShrink: 0}} />
+                    {!outlined && <AutoAwesome sx={{fontSize: 14, flexShrink: 0}} />}
                     <TailText mono value={modelLabel} />
                 </Box>
             </Button>
@@ -106,40 +118,31 @@ const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, 
                     <>
                         {showProfileLevelEntry && (
                             <>
-                                <MenuItem onClick={() => setLevel('profile')}>
-                                    <Route sx={{fontSize: 16, color: 'text.secondary', mr: 1, flexShrink: 0}} />
-                                    <ListItemText
-                                        primary={t('claudeSession.profile', {defaultValue: 'Configuration profile'})}
-                                        secondary={profileName}
-                                        slotProps={{primary: {sx: {fontSize: fontSizes.base}}, secondary: {sx: {fontSize: fontSizes.sm}}}}
-                                    />
-                                    <ChevronRight sx={{fontSize: 16, color: 'text.disabled', ml: 1}} />
-                                </MenuItem>
+                                <MenuChoiceItem onClick={() => setLevel('profile')}
+                                    icon={<Route sx={{fontSize: 16}} />}
+                                    label={t('claudeSession.profile', {defaultValue: 'Configuration profile'})}
+                                    description={profileName}
+                                    trailing={<ChevronRight sx={{fontSize: 16}} />}
+                                    labelSx={{fontSize: fontSizes.base}}
+                                    descriptionSx={{fontSize: fontSizes.sm}} />
                                 <Divider />
                             </>
                         )}
                         {data ? (
                             <>
                                 {!!model && !tiers.some((tier) => tier.alias === model) && (
-                                    <MenuItem selected onClick={() => { onModelChange(model); setAnchor(null); }}>
-                                        <ListItemText primary={model} slotProps={{primary: {sx: {fontFamily: fontMono, fontSize: fontSizes.base}}}} />
-                                        <Check fontSize="small" color="primary" sx={{ml: 1}} />
-                                    </MenuItem>
+                                    <MenuChoiceItem selected onClick={() => { onModelChange(model); setAnchor(null); }}
+                                        label={model}
+                                        labelSx={{fontFamily: fontMono, fontSize: fontSizes.base}} />
                                 )}
                                 {tiers.map((tier) => {
                                     const route = tier.provider_name ? `${concrete(tier)} @ ${tier.provider_name}` : tier.model;
                                     return (
-                                        <MenuItem key={tier.alias} selected={tier.alias === model} onClick={() => { onModelChange(tier.alias); setAnchor(null); }}>
-                                            <ListItemText
-                                                primary={data.unified ? concrete(tier) : tierLabel(tier.alias)}
-                                                secondary={route}
-                                                slotProps={{
-                                                    primary: {sx: {fontSize: fontSizes.base}},
-                                                    secondary: {sx: {fontFamily: fontMono, fontSize: fontSizes.sm}},
-                                                }}
-                                            />
-                                            {tier.alias === model && <Check fontSize="small" color="primary" sx={{ml: 1}} />}
-                                        </MenuItem>
+                                        <MenuChoiceItem key={tier.alias} selected={tier.alias === model} onClick={() => { onModelChange(tier.alias); setAnchor(null); }}
+                                            label={data.unified ? concrete(tier) : tierLabel(tier.alias)}
+                                            description={route}
+                                            labelSx={{fontSize: fontSizes.base}}
+                                            descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
                                     );
                                 })}
                                 {data.unified && (
@@ -156,34 +159,25 @@ const ModelProfileSelect = ({profile, model, disabled, allowInherit, inherited, 
                     </>
                 ) : (
                     <>
-                        <MenuItem onClick={() => setLevel('model')}>
-                            <ArrowBack sx={{fontSize: 16, color: 'text.secondary', mr: 1, flexShrink: 0}} />
-                            <ListItemText
-                                primary={t('claudeSession.model', {defaultValue: 'Model'})}
-                                secondary={modelLabel}
-                                slotProps={{primary: {sx: {fontSize: fontSizes.base}}, secondary: {sx: {fontSize: fontSizes.sm}}}}
-                            />
-                        </MenuItem>
+                        <MenuChoiceItem onClick={() => setLevel('model')}
+                            icon={<ArrowBack sx={{fontSize: 16}} />}
+                            label={t('claudeSession.model', {defaultValue: 'Model'})}
+                            description={modelLabel}
+                            labelSx={{fontSize: fontSizes.base}}
+                            descriptionSx={{fontSize: fontSizes.sm}} />
                         <Divider />
                         {allowInherit && (
-                            <MenuItem selected={inherited} onClick={() => { onInherit?.(); setLevel('model'); }}>
-                                <ListItemText primary={t('claudeSession.projectProfile', {defaultValue: 'Project profile'})} />
-                                {inherited && <Check fontSize="small" color="primary" sx={{ml: 1}} />}
-                            </MenuItem>
+                            <MenuChoiceItem selected={inherited} onClick={() => { onInherit?.(); setLevel('model'); }}
+                                label={t('claudeSession.projectProfile', {defaultValue: 'Project profile'})} />
                         )}
-                        <MenuItem selected={!inherited && !profile} onClick={() => { onProfileChange(''); setLevel('model'); }}>
-                            <ListItemText primary={defaultLabel} />
-                            {!inherited && !profile && <Check fontSize="small" color="primary" sx={{ml: 1}} />}
-                        </MenuItem>
+                        <MenuChoiceItem selected={!inherited && !profile} onClick={() => { onProfileChange(''); setLevel('model'); }}
+                            label={defaultLabel} />
                         {profiles.map((p) => (
-                            <MenuItem key={p.id} selected={!inherited && p.id === profile} onClick={() => { onProfileChange(p.id); setLevel('model'); }}>
-                                <ListItemText
-                                    primary={p.name}
-                                    secondary={p.id}
-                                    slotProps={{primary: {sx: {fontSize: fontSizes.base}}, secondary: {sx: {fontFamily: fontMono, fontSize: fontSizes.sm}}}}
-                                />
-                                {!inherited && p.id === profile && <Check fontSize="small" color="primary" sx={{ml: 1}} />}
-                            </MenuItem>
+                            <MenuChoiceItem key={p.id} selected={!inherited && p.id === profile} onClick={() => { onProfileChange(p.id); setLevel('model'); }}
+                                label={p.name}
+                                description={p.id}
+                                labelSx={{fontSize: fontSizes.base}}
+                                descriptionSx={{fontFamily: fontMono, fontSize: fontSizes.sm}} />
                         ))}
                     </>
                 )}

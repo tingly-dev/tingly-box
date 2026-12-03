@@ -22,6 +22,8 @@ export { entityText, shortId, bareId, aliasOrName } from './utils/entityLabel';
 export type { EntityKind, EntityParts, ShortId, EntityTextOptions } from './utils/entityLabel';
 export { default as SelectWithCustom } from './components/SelectWithCustom';
 export type { SelectOption, CustomSpec, SelectWithCustomProps } from './components/SelectWithCustom';
+export { default as MenuChoiceItem, MenuChoiceContent } from './components/MenuChoiceItem';
+export type { MenuChoiceItemProps, MenuChoiceContentProps } from './components/MenuChoiceItem';
 export { default as CustomValueDialog } from './components/CustomValueDialog';
 export type { CustomValueDialogProps } from './components/CustomValueDialog';
 export { formatDurationShort } from './utils/duration';

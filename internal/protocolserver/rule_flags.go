@@ -180,7 +180,7 @@ func ResolveRuleFlagsWithScenario(
 		// only when the rule sets no web_tool of its own, so a rule's explicit
 		// subset still wins (override inheritance, like thinking_effort). The
 		// scenario value is the full builtin set; an unset scenario leaves the
-		// global Server Tools switch in charge.
+		// rule without web tools.
 		if flags.WebTool == "" && scenarioConfig.Flags.WebTool != "" {
 			flags.WebTool = scenarioConfig.Flags.WebTool
 		}

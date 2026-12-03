@@ -196,6 +196,16 @@ func newCoordinatorSessions(c *Coordinator, host Host, tools *sessionToolsMCP, a
 		if run != nil {
 			run.end <- end
 		}
+	}, OnLive: func(id string) {
+		// The coordinator's process is now resident, so a message sent now
+		// joins its running turn: republish instead of leaving the page's
+		// insertable stale until the turn ends (a reload used to be needed).
+		s.mu.Lock()
+		run := s.runs[id]
+		s.mu.Unlock()
+		if run != nil {
+			s.c.publishState(run.projectID)
+		}
 	}})
 	return s
 }

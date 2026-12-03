@@ -129,11 +129,17 @@ func WebToolFlagOptions() []FlagOption {
 	}
 }
 
+// WebToolNone is the web_tool value that turns every web tool off for one
+// rule. An empty value instead inherits the agent / global setting, so this is
+// how a rule opts out while those are on.
+const WebToolNone = "none"
+
 // ValidateWebTool rejects a web_tool selection naming a tool that is not a
-// registered builtin web tool. An empty selection (flag off) is always valid.
+// registered builtin web tool. An empty selection (inherit) and WebToolNone on
+// its own are always valid.
 func (f RuleFlags) ValidateWebTool() error {
 	selection := f.WebToolSelection()
-	if len(selection) == 0 {
+	if len(selection) == 0 || len(selection) == 1 && selection[0] == WebToolNone {
 		return nil
 	}
 	allowed := make(map[string]struct{}, len(WebToolFlagOptions()))
@@ -390,6 +396,14 @@ func RuleFlagRegistry() []FlagSpec {
 				{Value: ClaudeCodeVersion2_1_280, Label: "2.1.280 (native client)"},
 				{Value: ClaudeCodeVersionLegacy, Label: "2.1.86 (legacy emulation)"},
 			},
+		},
+		{
+			Key:         "grok_cli_version",
+			Label:       "Grok CLI version",
+			Description: "Override the Grok CLI compatibility version sent in x-grok-client-version and the matching User-Agent for this rule. Use this when Grok rejects an older CLI version with HTTP 426. Enter a numeric release such as 1.0.98; leave empty to use the built-in version. Grok OAuth providers only; API-key providers and background quota reads are unaffected.",
+			Type:        FlagTypeString,
+			Category:    FlagCategoryRequestOpenAI,
+			Placeholder: "e.g. 1.0.98",
 		},
 		{
 			Key:         "context_1m",

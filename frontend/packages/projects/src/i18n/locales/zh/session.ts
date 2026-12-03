@@ -59,7 +59,7 @@ export const session: Dict<typeof sessionEn> = {
     },
     composer: { settings: '会话设置', placeholder: '输入消息…', send: '发送（Enter）', sendShort: '发送', stop: '停止', stopTurn: '停止当前轮次', attach: '添加附件', attachHint: '添加附件（每个最大 {{limit}}）', uploadTooLarge: '{{name}} 为 {{size}}，超出单文件上限 {{limit}} 共 {{over}}', pastedText: '粘贴的文本 · {{count}} 行', removeAttachment: '移除 {{name}}', attachFailed: '附件上传失败', keys: 'Enter 发送 · Shift+Enter 换行', more: '更多', moreTitle: '更多设置',
         sendOptions: '发送方式', insert: '插入当前轮次（Enter）', sendNextTurn: '本轮结束后发送（Enter）',
-        sendInsert: '立即插入', sendInsertHint: 'Claude 会在下一步读到，不会中断（Enter）', sendInsertUnavailable: '此智能体只在轮次之间读取消息',
+        sendInsert: '立即插入', sendInsertHint: 'Claude 会在下一步读到，不会中断（Enter）', sendInsertWillQueue: '此智能体只在轮次之间读取消息——将在此轮结束后发送',
         sendNextTurnLabel: '本轮结束后发送', sendNextTurnHint: '等 Claude 做完再发（Alt+Enter）',
         commands: '命令', compactHint: '可选的说明', compactDescription: '总结当前对话，腾出上下文空间', clearDescription: '开始新会话，不自动继承之前的对话上下文；仍可查看之前的消息',
         btwDescription: '在对话旁路提问', btwLabel: 'btw · 不计入会话', btwEmpty: '在 /btw 后输入问题。', btwAsking: '正在旁路提问…', btwCancel: '取消', btwClose: '关闭旁路回答', btwFailed: '旁路提问失败。', btwSynthetic: '智能体无法直接回答。', btwSend: '旁路提问（Enter）', commandsButton: '命令（/）', commandsArgsHint: '可选参数' },

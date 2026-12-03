@@ -58,3 +58,24 @@ describe('Team keys in the phone shell', () => {
         expect(screen.getByRole('table')).toBeInTheDocument();
     });
 });
+
+describe('Team keys in the desktop table', () => {
+    it('shows permission per account and moves the enable switch into Actions', () => {
+        const a = actions();
+        const rows: SharingKey[] = [
+            { ...keys[0], permissions: ['quota.read'] },
+            { ...keys[1], permissions: [] },
+        ];
+        render(<SharingKeysTable tokens={rows} {...a} onTogglePermission={vi.fn()} permissionBusy={new Set()} />);
+
+        // Permission has its own column header now; Status no longer does.
+        expect(screen.getByText('sharingKeys.permission.column')).toBeInTheDocument();
+        expect(screen.queryByText('sharingKeys.table.status')).not.toBeInTheDocument();
+        // One read-only chip per row (granted or not) makes state visible inline.
+        expect(screen.getAllByText('sharingKeys.permission.quotaRead')).toHaveLength(2);
+
+        const row = screen.getByText('Design team').closest('tr') as HTMLElement;
+        fireEvent.click(within(row).getByRole('switch'));
+        expect(a.onToggleEnabled).toHaveBeenCalledWith(rows[0]);
+    });
+});

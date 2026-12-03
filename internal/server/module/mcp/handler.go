@@ -7,7 +7,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/mcp/local"
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -71,19 +70,9 @@ func (h *Handler) GetTransportHandler() *local.TransportHandler {
 	return h.transportHandler
 }
 
-// IsMCPEnabled checks if MCP feature is enabled via scenario flag
-func (h *Handler) IsMCPEnabled() bool {
-	if h.cfg == nil {
-		return false
-	}
-	return h.cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) ||
-		h.cfg.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionMCP)
-}
-
 // MCPRuntimeConfigResponse is the API response for MCP runtime config
 type MCPRuntimeConfigResponse struct {
 	Success bool                  `json:"success"`
-	Enabled bool                  `json:"enabled"`
 	Config  *typ.MCPRuntimeConfig `json:"config,omitempty"`
 	Error   string                `json:"error,omitempty"`
 }
@@ -112,7 +101,6 @@ func (h *Handler) GetMCPRuntimeConfig(c *gin.Context) {
 		c.JSON(http.StatusOK, MCPRuntimeConfigResponse{
 			Success: true,
 			Config:  &typ.MCPRuntimeConfig{RequestTimeout: 30},
-			Enabled: h.IsMCPEnabled(),
 		})
 		return
 	}
@@ -121,8 +109,7 @@ func (h *Handler) GetMCPRuntimeConfig(c *gin.Context) {
 
 	c.JSON(http.StatusOK, MCPRuntimeConfigResponse{
 		Success: true,
-		Config:  &cfg,
-		Enabled: h.IsMCPEnabled(),
+		Config:  maskConfig(&cfg),
 	})
 }
 
@@ -139,7 +126,9 @@ func (h *Handler) SetMCPRuntimeConfig(c *gin.Context) {
 	}
 	next, err := h.cfg.UpdateMCPRuntimeConfig(func(cfg *typ.MCPRuntimeConfig) error {
 		if req.Sources != nil {
+			prev := &typ.MCPRuntimeConfig{Sources: cfg.Sources}
 			cfg.Sources = req.Sources
+			keepMaskedSecrets(prev, cfg)
 		}
 		if req.RequestTimeout != nil {
 			cfg.RequestTimeout = *req.RequestTimeout
@@ -159,5 +148,5 @@ func (h *Handler) SetMCPRuntimeConfig(c *gin.Context) {
 		return
 	}
 	h.configChanged(c)
-	c.JSON(http.StatusOK, MCPRuntimeConfigResponse{Success: true, Config: next, Enabled: h.IsMCPEnabled()})
+	c.JSON(http.StatusOK, MCPRuntimeConfigResponse{Success: true, Config: maskConfig(next)})
 }

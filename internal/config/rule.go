@@ -109,6 +109,9 @@ func (c *Config) AddRule(rule typ.Rule) error {
 	if err := validateSmartRoutingRules(rule); err != nil {
 		return err
 	}
+	if err := typ.ValidateGrokCLIVersion(rule.Flags.GrokCLIVersion); err != nil {
+		return err
+	}
 	if err := validateRuleExtraHeaders(&rule); err != nil {
 		return err
 	}
@@ -159,6 +162,9 @@ func (c *Config) UpdateRule(uid string, rule typ.Rule) error {
 		return err
 	}
 	if err := validateSmartRoutingRules(rule); err != nil {
+		return err
+	}
+	if err := typ.ValidateGrokCLIVersion(rule.Flags.GrokCLIVersion); err != nil {
 		return err
 	}
 	if err := validateRuleExtraHeaders(&rule); err != nil {
