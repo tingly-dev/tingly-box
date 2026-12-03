@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, CircularProgress, Divider, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
 import { isLongText, lineCount, pastedTextFile } from './attachments';
 import { DisclosureChevron } from './common/Disclosure';
-import { Add, ArrowUpward, Attach, Close, Command, Description, ExpandMore, Stop } from './icons';
+import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Stop } from './icons';
 import { ControlTooltip } from './ControlTooltip';
 import { ModelPicker } from './ModelPicker';
 import { EffortPicker } from './EffortPicker';
@@ -168,9 +168,27 @@ function useEvent<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) =
     return useCallback((...args: A) => latest.current(...args), []);
 }
 
-// Typing re-renders the Composer on every key; these two buttons carry a
+// Typing re-renders the Composer on every key; these buttons carry a
 // Tooltip + Popper each and do not depend on the text, so they are memoized
 // (the dev-build profile put them at about a third of a keystroke's render).
+const FileInput = memo(function FileInput({ onFiles, fileInput }: {
+    onFiles: (files: File[]) => void; fileInput: React.RefObject<HTMLInputElement | null>;
+}) {
+    return (
+        <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            data-testid="composer-file-input"
+            onChange={(e) => {
+                onFiles(Array.from(e.target.files ?? []));
+                e.target.value = '';
+            }}
+        />
+    );
+});
+
 const AttachButton = memo(function AttachButton({ title, label, disabled, thread, onPick, onFiles, fileInput }: {
     title: string; label: string; disabled: boolean; thread: boolean;
     onPick: () => void; onFiles: (files: File[]) => void; fileInput: React.RefObject<HTMLInputElement | null>;
@@ -181,17 +199,7 @@ const AttachButton = memo(function AttachButton({ title, label, disabled, thread
                 <IconButton size="small" disabled={disabled} onClick={onPick} aria-label={label} sx={{ color: 'text.secondary' }}>
                     {thread ? <Add fontSize="small" /> : <Attach fontSize="small" />}
                 </IconButton>
-                <input
-                    ref={fileInput}
-                    type="file"
-                    multiple
-                    hidden
-                    data-testid="composer-file-input"
-                    onChange={(e) => {
-                        onFiles(Array.from(e.target.files ?? []));
-                        e.target.value = '';
-                    }}
-                />
+                <FileInput onFiles={onFiles} fileInput={fileInput} />
             </span>
         </ControlTooltip>
     );
@@ -550,31 +558,33 @@ export function Composer({
             fileInput={fileInput}
         />
     );
-    // A command icon beside +: opens a menu of commands; picking one inserts
-    // "/name " into the box, so arguments can be added before sending. Hover
-    // shows a custom command's full prompt.
-    const [commandsMenu, setCommandsMenu] = useState<HTMLElement | null>(null);
-    const slashButton = slashCommands && (
-        <ControlTooltip title={t('composer.commands')}>
+    // One "+" beside the box: it opens a menu with files and, when the host
+    // runs slash commands, the commands; picking one inserts "/name " into the
+    // box, so arguments can be added before sending. Hover shows a custom
+    // command's full prompt. Without commands it stays a direct attach button.
+    const [plusMenu, setPlusMenu] = useState<HTMLElement | null>(null);
+    const plusButton = slashCommands ? (
+        <ControlTooltip title={t('composer.add')}>
             <span>
                 <IconButton
                     size="small"
                     disabled={disabled}
-                    onClick={(e) => setCommandsMenu(e.currentTarget)}
-                    aria-label={t('composer.commands')}
+                    onClick={(e) => setPlusMenu(e.currentTarget)}
+                    aria-label={t('composer.add')}
                     aria-haspopup="menu"
                     sx={{ color: 'text.secondary' }}
                 >
-                    <Command fontSize="small" />
+                    <Add fontSize="small" />
                 </IconButton>
+                {attach && <FileInput onFiles={onAttachFiles} fileInput={fileInput} />}
             </span>
         </ControlTooltip>
-    );
-    const commandsMenuNode = slashCommands && (
+    ) : attachButton;
+    const plusMenuNode = slashCommands && (
         <Menu
-            anchorEl={commandsMenu}
-            open={!!commandsMenu}
-            onClose={() => setCommandsMenu(null)}
+            anchorEl={plusMenu}
+            open={!!plusMenu}
+            onClose={() => setPlusMenu(null)}
             anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
             transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             slotProps={{ paper: { sx: { minWidth: 320, maxWidth: 460, maxHeight: '60vh' } } }}
@@ -590,13 +600,28 @@ export function Composer({
                         </Box>
                     )}
                 >
-                    <MenuItem onClick={() => { setCommandsMenu(null); pickSlash(c.name); }} sx={{ gap: 1 }}>
+                    <MenuItem onClick={() => { setPlusMenu(null); pickSlash(c.name); }} sx={{ gap: 1 }}>
                         <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base }}>/{c.name}</Box>
                         {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
                         <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220 }}>{c.literal ? c.description : t(c.description)}</Typography>
                     </MenuItem>
                 </Tooltip>
             ))}
+            {/* The bottom action area: commands are the list's content, the
+                actions that are not one of them stay fixed below it, so the
+                first row is always a command whether or not files can attach. */}
+            {attach && <Divider sx={{ my: 0.5 }} />}
+            {attach && (
+                <MenuItem
+                    disabled={!!disabled || !!attachBlocked}
+                    title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}
+                    onClick={() => { setPlusMenu(null); onAttachPick(); }}
+                    sx={{ gap: 1 }}
+                >
+                    <Attach fontSize="small" sx={{ color: 'text.secondary' }} />
+                    <Box component="span">{t('composer.attach')}</Box>
+                </MenuItem>
+            )}
         </Menu>
     );
     const chips = (files.length > 0 || attachError !== '') && (
@@ -752,7 +777,7 @@ export function Composer({
     return (
         <Box sx={{ position: 'relative' }}>
         {slashMenu}
-        {commandsMenuNode}
+        {plusMenuNode}
         {btwCard}
         <Paper
             variant="outlined"
@@ -792,8 +817,7 @@ export function Composer({
             {chips}
             {inline ? (
                 <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
-                    {attachButton}
-                    {slashButton}
+                    {plusButton}
                     {leftSlot}
                     {input}
                     {sendButton}
@@ -810,7 +834,7 @@ export function Composer({
                     alignItems: 'center',
                     minWidth: 0,
                 }}>
-                    <Box ref={attachRef} sx={{ gridArea: 'attach', display: 'inline-flex', justifySelf: 'start', gap: 0.25 }}>{attachButton}{slashButton}</Box>
+                    <Box ref={attachRef} sx={{ gridArea: 'attach', display: 'inline-flex', justifySelf: 'start', gap: 0.25 }}>{plusButton}</Box>
                     <Box sx={{ gridArea: 'input', minWidth: 0 }}>{input}</Box>
                     <Box ref={actionsRef} sx={{ gridArea: 'actions', display: 'flex', alignItems: 'center', gap: 0.5, justifySelf: 'end' }}>
                         {sendButton}
@@ -823,8 +847,7 @@ export function Composer({
                     {input}
                     <Box sx={{ display: 'flex', alignItems: compactToolbar ? 'flex-end' : 'center', gap: compactToolbar ? 0.5 : 1, mt: 0.75 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: compactToolbar ? 0.25 : 1, flex: 1, minWidth: 0, flexWrap: 'wrap' }}>
-                            {attachButton}
-                            {slashButton}
+                            {plusButton}
                             {leftSlot}
                             {hint && <Typography variant="caption" color="text.secondary">{t('composer.keys')}</Typography>}
                         </Box>
