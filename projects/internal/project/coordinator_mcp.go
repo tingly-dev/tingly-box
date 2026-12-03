@@ -80,6 +80,9 @@ func (t *coordinatorToolTurn) run(store *db.Store, tool string, editsProject boo
 		return textResult("project is paused or archived", true), nil
 	}
 	if len(configurationChanges(snapshot, current)) > 0 {
+		// Refuse once: the turn now holds the settings it was just told about, so
+		// the retry with the current settings goes through.
+		t.snapshot = cloneProject(current)
 		return textResult("Project settings changed while this response was running. Re-evaluate using the current settings.", true), nil
 	}
 	if tool == toolNoUpdate && userTriggered {
