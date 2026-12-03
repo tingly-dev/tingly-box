@@ -12,6 +12,7 @@ describe('Claude Code max output tokens chip', () => {
         const onChange = vi.fn();
         const onClick = vi.fn();
         render(<ModelRequestHeader modelName="tingly/cc" onMaxOutputTokensChange={onChange} onClick={onClick} />);
+        expect(screen.getByText('Max output: Auto')).toBeVisible();
         openChip();
         fireEvent.click(screen.getByRole('button', { name: '256K' }));
         expect(screen.getByRole('textbox')).toHaveValue('256000');

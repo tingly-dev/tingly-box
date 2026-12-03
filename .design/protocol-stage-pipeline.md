@@ -153,7 +153,7 @@ run*Attempt（每个 failover attempt）
 
 ## 规则级 max_output_tokens
 
-`RuleFlags.MaxOutputTokens`（int，0 = 未设置）是单条 rule 的输出预算覆盖值，入口是规则编辑器的 Request 分类及 Claude Code 标题栏 Max tokens 胶囊。
+`RuleFlags.MaxOutputTokens`（int，0 = 未设置）是单条 rule 的输出预算覆盖值，入口是规则编辑器的 Request 分类及 Claude Code 标题栏 Max output 胶囊。
 校验在 `config.AddRule`/`UpdateRule`（`typ.RuleFlags.ValidateMaxOutputTokens`）：0..1,000,000。
 
 优先级（同一请求的 `max_tokens` / `max_output_tokens`）：

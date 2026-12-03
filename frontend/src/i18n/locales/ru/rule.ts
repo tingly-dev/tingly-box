@@ -323,7 +323,7 @@ export default {
     "smartConditionAdd": "Добавить умное условие",
     "ruleActions": "Действия с правилом",
     "maxTokens": {
-      "chip": "Макс. токенов: {{value}}",
+      "chip": "Макс. вывод: {{value}}",
       "auto": "Авто",
       "aria": "Максимум выходных токенов: {{value}}",
       "tooltip": "Задать лимит выходных токенов для правила",

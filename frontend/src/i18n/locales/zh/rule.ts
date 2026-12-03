@@ -323,7 +323,7 @@ export default {
     "smartConditionAdd": "添加智能条件",
     "ruleActions": "规则操作",
     "maxTokens": {
-      "chip": "Max tokens：{{value}}",
+      "chip": "最大输出：{{value}}",
       "auto": "自动",
       "aria": "最大输出 tokens：{{value}}",
       "tooltip": "设置此规则的最大输出 token 数",

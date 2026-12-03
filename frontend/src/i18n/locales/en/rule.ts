@@ -323,7 +323,7 @@ export default {
     "smartConditionAdd": "Add smart condition",
     "ruleActions": "Rule actions",
     "maxTokens": {
-      "chip": "Max tokens: {{value}}",
+      "chip": "Max output: {{value}}",
       "auto": "Auto",
       "aria": "Max output tokens: {{value}}",
       "tooltip": "Set the output token limit for this rule",
