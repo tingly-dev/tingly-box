@@ -2,11 +2,14 @@ package local
 
 import (
 	"context"
-	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 )
 
 // stubHandler is a minimal MCPConnectionHandler for lifecycle tests.
@@ -135,4 +138,47 @@ func TestMCPServer_ServeHTTP_PersistsAcrossRequests(t *testing.T) {
 	}
 
 	_ = s.Stop()
+}
+
+// TestMCPServer_NegotiatesStatelessCore verifies the upgraded gateway serves the
+// 2026-07-28 stateless protocol (server/discover, per-request _meta) and still
+// lists and calls tools. The client is the official Go SDK, so this also guards
+// cross-SDK interop across the mcp-go v1.7.0 / go-sdk v1.9.0 upgrade.
+func TestMCPServer_NegotiatesStatelessCore(t *testing.T) {
+	h := &stubHandler{}
+	s := NewMCPServer("test", h, nil)
+	defer func() { _ = s.Stop() }()
+
+	ts := httptest.NewServer(s)
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	client := sdk.NewClient(&sdk.Implementation{Name: "negotiation-test", Version: "1"}, nil)
+	session, err := client.Connect(ctx, &sdk.StreamableClientTransport{Endpoint: ts.URL}, nil)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer session.Close()
+
+	if got := session.InitializeResult().ProtocolVersion; got != "2026-07-28" {
+		t.Fatalf("negotiated protocol version = %q, want 2026-07-28", got)
+	}
+
+	listed, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("list tools: %v", err)
+	}
+	if len(listed.Tools) != 1 || listed.Tools[0].Name != "stub_tool" {
+		t.Fatalf("tools = %+v, want exactly stub_tool", listed.Tools)
+	}
+
+	result, err := session.CallTool(ctx, &sdk.CallToolParams{Name: "stub_tool", Arguments: map[string]any{}})
+	if err != nil {
+		t.Fatalf("call tool: %v", err)
+	}
+	if len(result.Content) == 0 {
+		t.Fatal("tool call returned no content")
+	}
 }
