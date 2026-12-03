@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
@@ -141,6 +141,67 @@ export interface ComposerProps {
      */
     onBtw?: (question: string, signal: AbortSignal) => Promise<BtwAnswer>;
 }
+
+/** A callback with a stable identity that always runs the latest closure, so memoized children are not re-rendered by it. */
+function useEvent<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+    const latest = useRef(fn);
+    useLayoutEffect(() => { latest.current = fn; });
+    return useCallback((...args: A) => latest.current(...args), []);
+}
+
+// Typing re-renders the Composer on every key; these two buttons carry a
+// Tooltip + Popper each and do not depend on the text, so they are memoized
+// (the dev-build profile put them at about a third of a keystroke's render).
+const AttachButton = memo(function AttachButton({ title, label, disabled, thread, onPick, onFiles, fileInput }: {
+    title: string; label: string; disabled: boolean; thread: boolean;
+    onPick: () => void; onFiles: (files: File[]) => void; fileInput: React.RefObject<HTMLInputElement | null>;
+}) {
+    return (
+        <ControlTooltip title={title}>
+            <span>
+                <IconButton size="small" disabled={disabled} onClick={onPick} aria-label={label} sx={{ color: 'text.secondary' }}>
+                    {thread ? <Add fontSize="small" /> : <Attach fontSize="small" />}
+                </IconButton>
+                <input
+                    ref={fileInput}
+                    type="file"
+                    multiple
+                    hidden
+                    data-testid="composer-file-input"
+                    onChange={(e) => {
+                        onFiles(Array.from(e.target.files ?? []));
+                        e.target.value = '';
+                    }}
+                />
+            </span>
+        </ControlTooltip>
+    );
+});
+
+const SendButton = memo(function SendButton({ title, label, disabled, sending, onClick }: {
+    title: string; label: string; disabled: boolean; sending: boolean; onClick: () => void;
+}) {
+    return (
+        <ControlTooltip title={title}>
+            <span>
+                <IconButton
+                    onClick={onClick}
+                    disabled={disabled}
+                    size="small"
+                    aria-label={label}
+                    sx={{
+                        bgcolor: 'primary.main',
+                        color: 'primary.contrastText',
+                        '&:hover': { bgcolor: 'primary.dark' },
+                        '&.Mui-disabled': { bgcolor: 'action.selected', color: 'text.disabled' },
+                    }}
+                >
+                    {sending ? <CircularProgress size={18} color="inherit" /> : <ArrowUpward fontSize="small" />}
+                </IconButton>
+            </span>
+        </ControlTooltip>
+    );
+});
 
 /**
  * The message box every Projects surface writes in. Enter sends on
@@ -391,25 +452,9 @@ export function Composer({
     // A turn is running and the host offers modes: the button says what Enter does.
     const modesAvailable = sendModes && streaming && sendWhileStreaming && showSend;
     const sendTitle = isBtw ? t('composer.btwSend') : !modesAvailable ? t('composer.send') : insertable ? t('composer.insert') : t('composer.sendNextTurn');
+    const onSendClick = useEvent(() => void submit(modesAvailable && !insertable ? 'next_turn' : undefined));
     const sendButton = showSend && (
-        <ControlTooltip title={sendTitle}>
-            <span>
-                <IconButton
-                    onClick={() => void submit(modesAvailable && !insertable ? 'next_turn' : undefined)}
-                    disabled={!canSubmitNow}
-                    size="small"
-                    aria-label={t('composer.sendShort')}
-                    sx={{
-                        bgcolor: 'primary.main',
-                        color: 'primary.contrastText',
-                        '&:hover': { bgcolor: 'primary.dark' },
-                        '&.Mui-disabled': { bgcolor: 'action.selected', color: 'text.disabled' },
-                    }}
-                >
-                    {sending ? <CircularProgress size={18} color="inherit" /> : <ArrowUpward fontSize="small" />}
-                </IconButton>
-            </span>
-        </ControlTooltip>
+        <SendButton title={sendTitle} label={t('composer.sendShort')} disabled={!canSubmitNow} sending={sending} onClick={onSendClick} />
     );
     const modeButton = modesAvailable && (
         <>
@@ -465,25 +510,18 @@ export function Composer({
     // the model/mode rows sit outside it as a quiet toolbar.
     const threadLayout = !!modelSlot;
 
+    const onAttachPick = useEvent(() => fileInput.current?.click());
+    const onAttachFiles = useEvent((list: File[]) => { void addFiles(list); });
     const attachButton = attach && (
-        <ControlTooltip title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}>
-            <span>
-                <IconButton size="small" disabled={disabled || !!attachBlocked} onClick={() => fileInput.current?.click()} aria-label={t('composer.attach')} sx={{ color: 'text.secondary' }}>
-                    {threadLayout ? <Add fontSize="small" /> : <Attach fontSize="small" />}
-                </IconButton>
-                <input
-                    ref={fileInput}
-                    type="file"
-                    multiple
-                    hidden
-                    data-testid="composer-file-input"
-                    onChange={(e) => {
-                        void addFiles(Array.from(e.target.files ?? []));
-                        e.target.value = '';
-                    }}
-                />
-            </span>
-        </ControlTooltip>
+        <AttachButton
+            title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}
+            label={t('composer.attach')}
+            disabled={!!disabled || !!attachBlocked}
+            thread={threadLayout}
+            onPick={onAttachPick}
+            onFiles={onAttachFiles}
+            fileInput={fileInput}
+        />
     );
     const chips = (files.length > 0 || attachError !== '') && (
         <Box sx={{ mb: 1 }}>
