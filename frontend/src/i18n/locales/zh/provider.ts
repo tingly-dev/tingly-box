@@ -197,6 +197,7 @@ export default {
   },
   "providerTable": {
     "quota": {
+      "refreshAction": "刷新额度",
       "used": "已用 {{value}}",
       "balance": "余额",
       "leftOf": "剩余 {{value}} / {{limit}}",
