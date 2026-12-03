@@ -48,13 +48,11 @@ whitelist: `default` (every tool, minus exceptions) or a custom `prof-xxxx`
 ### 2.1 Gateway injection: on, global, invisible to Claude Code
 
 - `ProtocolHandler.targetTransforms` adds the MCP chain when
-  `serverToolsEnabled()` (`internal/protocolserver/protocol_transform.go:268`,
-  `protocol_handler.go:154`); `MCPToolInjectionTransform.Apply`
+  `mcpActive()` (`internal/protocolserver/protocol_handler.go`); `MCPToolInjectionTransform.Apply`
   (`internal/protocolserver/transform/transform_mcp_tool_injection.go:36`)
-  appends `Runtime.ListServerToolsForInjection` (`runtime.go:188`): the
-  Server Tools that are on and ready, plus connected tools with
-  `usage.gateway` when the experimental `mcp` flag is on (scenario `global`
-  or `claude_code`).
+  appends `Runtime.ListServerToolsForInjection`: the Server Tools that are
+  on and ready (and a rule's `web_tool` selection). Connected MCP tools are
+  never injected; there is no `mcp` feature flag.
 - The Anthropic Tool Round Stage (`toolround.decide`) runs the owned calls
   on the server (up to 3 rounds) and strips their `tool_use` blocks from the
   stream, so **Claude Code never sees them and never asks permission**.

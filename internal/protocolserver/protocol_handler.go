@@ -153,17 +153,19 @@ func (ph *ProtocolHandler) guardrailsEnabledForScenario(scenario string) bool {
 	return GuardrailsEnabledForScenario(ph.deps.Config, ph.currentGuardrailsRuntime(), scenario)
 }
 
-// mcpActive reports whether the MCP request path runs for a request. MCP is
-// always on; the path engages when there is something for it to do: a ready
-// Tingly Box Server Tool, a connected gateway-visible MCP source or the rule's
-// web_tool selection (.design/rule-flags.md).
+// mcpActive reports whether the request-path MCP logic (Server Tool injection,
+// native-tool replacement, the strip guard and the tool round) runs for a
+// request. There is no feature flag: it runs only when Tingly Box has a Server
+// Tool to offer, i.e. a ready one (Advisor) or the rule's web_tool selection
+// (.design/rule-flags.md). Connected MCP sources are never injected into model
+// requests; agents reach them through a profile endpoint, which needs no gate.
 // Readiness is enforced later, when the selected tools are actually injected.
 func (ph *ProtocolHandler) mcpActive(flags typ.RuleFlags) bool {
 	rt := ph.deps.MCPRuntime
 	if rt == nil {
 		return false
 	}
-	return rt.HasBuiltinServerTools() || rt.HasConnectedGatewayTools() || flags.SelectsAnyWebTool()
+	return rt.HasBuiltinServerTools() || flags.SelectsAnyWebTool()
 }
 
 // mcpStripDisabledToolsEnabled returns whether dangerous disabled MCP strip
