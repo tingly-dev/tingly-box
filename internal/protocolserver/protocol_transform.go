@@ -294,7 +294,7 @@ func (ph *ProtocolHandler) targetTransforms(c *gin.Context, plan *attemptPlan) [
 	// through (#2842).
 	transforms = append(transforms, servertransform.NewOutputLimitTransform(plan.MaxAllowed))
 
-	if ph.mcpActive(plan.Flags) {
+	if ph.serverToolsActive(plan.Flags) {
 		if mcpServesPair(plan.Source, plan.Target) {
 			transforms = append(transforms, ph.mcpChainTransforms(ph.mcpStripDisabledToolsEnabled())...)
 		} else {

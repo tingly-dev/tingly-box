@@ -48,7 +48,7 @@ whitelist: `default` (every tool, minus exceptions) or a custom `prof-xxxx`
 ### 2.1 Gateway injection: on, global, invisible to Claude Code
 
 - `ProtocolHandler.targetTransforms` adds the MCP chain when
-  `mcpActive()` (`internal/protocolserver/protocol_handler.go`); `MCPToolInjectionTransform.Apply`
+  `serverToolsActive()` (`internal/protocolserver/protocol_handler.go`); `MCPToolInjectionTransform.Apply`
   (`internal/protocolserver/transform/transform_mcp_tool_injection.go:36`)
   appends `Runtime.ListServerToolsForInjection`: the Server Tools that are
   on and ready (and a rule's `web_tool` selection). Connected MCP tools are

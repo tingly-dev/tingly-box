@@ -215,7 +215,7 @@ func (r *Runtime) HasBuiltinServerTools() bool {
 		return false
 	}
 	// Web tools are not counted: they are offered only to a request whose
-	// rule selects them (ProtocolHandler.mcpActive).
+	// rule selects them (ProtocolHandler.serverToolsActive).
 	if r.virtualRegistry != nil {
 		for _, vt := range r.virtualRegistry.ListVirtualTools() {
 			if r.isVirtualServerToolInjectable(vt) {

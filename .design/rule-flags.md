@@ -132,7 +132,7 @@ func RuleFlagRegistry() []FlagSpec { … }
 | `skip_usage` | bool | response | **yes** | or | 剥离回给 **OpenAI Chat 客户端**的 `usage`（流式 + 非流式；Chat / Responses / Anthropic provider，Google provider 暂未接）；为处理不了 usage chunk 的 Chat 客户端准备，Responses / Anthropic 客户端保留 usage | `shouldStripChatUsage` → `ShouldStripUsage(ctx.Extra)`（Type 3）|
 | `thinking_effort` | enum `""` / `off` / `low` / `medium` / `high` / `xhigh` / `max` | reasoning | **yes** | override | 控制上游 thinking effort。预算型模型使用约 4K / 10K / 20K / 24K / 32K token，受模型和请求限额约束。原生 effort 由 vendor 阶段按实际模型、协议映射。空值优先继承 Scenario 默认值，其次使用客户端设置。 | `RuleThinkingTransform` → `ApplyThinkingEffort` → `VendorTransform` |
 | `vision_proxy_service` | service_ref | vision | — | — | 通过视觉代理模型描述图片，让纯文本下游模型能处理图片输入。rule 级优先于 scenario 级。| VisionProxy 中间件（Type 1b-pre）|
-| `web_tool` | multi_enum（网页工具多选） | tools | — | — | 按需为单条 rule 开启 Tingly Box 的**内置网页工具**（`mcp_web_search` / `mcp_web_fetch`）——本质是网络搜索/抓取的**代理**（对应 `vision_proxy_service` 对图像的代理），所以按它实际做的事命名。**唯一的启用入口**（没有全局开关，TEP #2889）：非空 = 本 rule 的请求提供所选且就绪的工具；空 = 继承 scenario 快捷开关；`none` = 不提供（见 §4.1）。 | `ProtocolHandler.mcpActive` 让本请求进入 Server Tool 流程（加入工具定义、由网关执行调用；与 MCP 开关无关）；`Runtime.ListServerToolsForInjectionForFlags` 注入；`serverWebtoolEligible` / `serverWebtoolAvailable` 统一注入与执行授权（Type 2 + 注入点）；`getOrCreateSourceAllow` 按需连接 source |
+| `web_tool` | multi_enum（网页工具多选） | tools | — | — | 按需为单条 rule 开启 Tingly Box 的**内置网页工具**（`mcp_web_search` / `mcp_web_fetch`）——本质是网络搜索/抓取的**代理**（对应 `vision_proxy_service` 对图像的代理），所以按它实际做的事命名。**唯一的启用入口**（没有全局开关，TEP #2889）：非空 = 本 rule 的请求提供所选且就绪的工具；空 = 继承 scenario 快捷开关；`none` = 不提供（见 §4.1）。 | `ProtocolHandler.serverToolsActive` 让本请求进入 Server Tool 流程（加入工具定义、由网关执行调用；与 MCP 开关无关）；`Runtime.ListServerToolsForInjectionForFlags` 注入；`serverWebtoolEligible` / `serverWebtoolAvailable` 统一注入与执行授权（Type 2 + 注入点）；`getOrCreateSourceAllow` 按需连接 source |
 | `recording` | multi_enum（采集点多选） | observability | **yes** | override | 按选中的采集点录制该 rule 的流量：`client_request`（入站请求）/ `upstream_request`（出站请求）。响应侧点位（`upstream_response` 服务返回、`final_response` 最终返回）在值域内但**暂停**——无采集实现 / 质量不达标，选项与 emit 已注释（见 `.design/recording.md` §3.5）。逗号分隔存储；旧三档枚举值解析层兼容。rule 值覆盖 scenario 级 `recording_v2` 默认。| handler prologue 读 `typ.EffectiveRecording(rule, scenario)` 建 recorder；chain 的 StagePre/StagePost 按点位挂载；emit 按 `Has(point)` 过滤（详见 `.design/recording.md`）|
 | `session_affinity` | int (seconds) | routing | — | — | 会话亲和 TTL（秒），0=禁用，>0=启用。Pin 会话到服务以提升缓存命中率。Session ID 解析优先级：Anthropic metadata.user_id > X-Tingly-Session-ID header > 客户端 IP。**rule-only**（已从 scenario plugin 移除——无 scenario 级继承）。**built-in CC / Desktop / Codex rule 默认 1800s**（`init.go` 种子 + `migrate20260610` 存量），新建 Team rule 创建时默认 1800s，其余 rule 不设即禁用，可在 Plugins 卡片按 rule 调整。| `ProviderResolver.PostProcess()` → `Config.GetEffectiveAffinity(rule)`（Type 5，仅读 `rule.Flags.SessionAffinity`）|
 | `cursor_compat` | bool | app | — | — | Cursor IDE 内容归一化 + usage 抑制（同 `skip_usage`，仅 Chat 客户端）| `transform.OpenAICursorCompatTransform` → `ops.ApplyCursorCompatContentNormalization`（Type 1b-pre）|
@@ -202,7 +202,7 @@ Tool（`server-webtools` source，stdio 子进程），但**是否启用只看�
   `RuleFlags.ValidateWebTool` 校验）。开时写入 `mcp_web_search,mcp_web_fetch`，关时写空串。
 - 合并点仍在唯一入口 `ResolveRuleFlagsWithScenario`：**仅当 rule 自己的 `web_tool` 为空**时，
   才把 scenario 的 `WebTool` 填进 `RuleFlags.WebTool`（override inheritance，与
-  `thinking_effort` 一致）。因此下游 `ProtocolHandler.mcpActive` / 注入 / 执行逻辑完全复用
+  `thinking_effort` 一致）。因此下游 `ProtocolHandler.serverToolsActive` / 注入 / 执行逻辑完全复用
   §4.1，无需改动。
 
 优先级（对某条 rule 的某个请求）：

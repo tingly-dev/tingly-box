@@ -105,7 +105,7 @@ func (ph *ProtocolHandler) serveAnthropicPipeline(c *gin.Context, route anthropi
 // guardrails before the transform chain, so the gate does not screen it again.
 func (ph *ProtocolHandler) toolRoundConfig(c *gin.Context, provider *typ.Provider, actualModel string, requestScreened bool, flags typ.RuleFlags) toolround.Config {
 	var config toolround.Config
-	if ph.mcpActive(flags) {
+	if ph.serverToolsActive(flags) {
 		executor := mcp.NewServerToolExecutor(newServerOpsAdapter(ph, recording.FromGin(c)))
 		config.Owner = mcp.NewAnthropicBetaOwner(ph.deps.MCPRuntime.VirtualRegistry(), executor, provider.UUID)
 	}
