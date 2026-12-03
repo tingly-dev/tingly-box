@@ -39,6 +39,7 @@ import {
     Typography,
 } from "@mui/material";
 import type {ProviderQuota} from "@/types/quota";
+import {useTranslation} from "react-i18next";
 import React, {useCallback, useState} from "react";
 import {useDeleteConfirm} from "@/hooks/useDeleteConfirm";
 import {useRowOverflowMenu} from "@/hooks/useRowOverflowMenu";
@@ -105,6 +106,7 @@ const OAuthTable = ({
                         onQuotaRefresh,
                         onQuotaRedeem,
                     }: OAuthTableProps) => {
+    const {t} = useTranslation();
     const {state: deleteModal, open: handleDeleteClick, close: handleCloseDeleteModal, confirm: handleConfirmDelete} =
         useDeleteConfirm(
             onDelete,
@@ -466,6 +468,23 @@ const OAuthTable = ({
                                 sx={{color: expired ? "warning.main" : undefined}}
                             >
                                 <VpnKey fontSize="small" sx={{mr: 1}}/> Reauthorize
+                            </MenuItem>
+                        ),
+                        onQuotaRefresh && (
+                            <MenuItem
+                                key="refresh-quota"
+                                onClick={() => {
+                                    handleMoreClose();
+                                    onQuotaRefresh(p.uuid);
+                                }}
+                                disabled={refreshingQuotas?.has(p.uuid) ?? false}
+                            >
+                                {refreshingQuotas?.has(p.uuid) ? (
+                                    <CircularProgress size={14} sx={{mr: 1}}/>
+                                ) : (
+                                    <RefreshIcon fontSize="small" sx={{mr: 1}}/>
+                                )}
+                                {t("providerTable.quota.refreshAction")}
                             </MenuItem>
                         ),
                         <Divider key="div1"/>,

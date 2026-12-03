@@ -197,6 +197,7 @@ export default {
   },
   "providerTable": {
     "quota": {
+      "refreshAction": "Refresh quota",
       "used": "{{value}} used",
       "balance": "Balance",
       "leftOf": "{{value}} left of {{limit}}",

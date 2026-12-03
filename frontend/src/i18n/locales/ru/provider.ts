@@ -197,6 +197,7 @@ export default {
   },
   "providerTable": {
     "quota": {
+      "refreshAction": "Обновить квоту",
       "used": "израсходовано {{value}}",
       "balance": "Баланс",
       "leftOf": "осталось {{value}} из {{limit}}",
