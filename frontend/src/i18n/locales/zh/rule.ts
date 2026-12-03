@@ -322,6 +322,17 @@ export default {
     "smartConditionOff": "开启智能条件",
     "smartConditionAdd": "添加智能条件",
     "ruleActions": "规则操作",
+    "maxTokens": {
+      "chip": "Max tokens：{{value}}",
+      "auto": "自动",
+      "aria": "最大输出 tokens：{{value}}",
+      "tooltip": "设置此规则的最大输出 token 数",
+      "title": "最大输出 tokens",
+      "description": "手动设置直接决定上游输出预算，可提高或降低客户端请求值。自动模式跟随 Catalog，再使用可选的全局兜底；均未设置时，网关不额外限制。请选择上游模型支持的值。",
+      "invalid": "请输入 1 至 1,000,000 的整数。",
+      "range": "1–1,000,000 tokens",
+      "reset": "恢复自动"
+    },
     "compact": {
       "chip": "压缩：{{value}}",
       "auto": "跟随默认",
@@ -365,7 +376,7 @@ export default {
     },
     "maxOutputTokens": {
       "label": "最大输出 token",
-      "description": "规则级输出 token 上限（0 = 未设置，上限 1000000）。设置后，出站请求会被限制在该值以内，优先于 provider catalog 的上限和全局未知模型兜底。到达 Anthropic 兼容目标且未携带 max_tokens（该协议必填）时，用此值填充，而不是服务端默认值。"
+      "description": "规则级输出 token 覆盖值（0 = 未设置，最大 1000000）。可提高或降低出站请求预算，优先于 Catalog 和全局兜底。缺少 Anthropic 必填 max_tokens 时用此值补齐；未提供的可选字段保持省略。"
     },
     "webTool": {
       "label": "网页工具",

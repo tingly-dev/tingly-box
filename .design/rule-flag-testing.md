@@ -93,7 +93,7 @@ or the chosen **endpoint**.
 | `custom_user_agent` | openai_chat→openai_chat *(stream)* | `"HarnessFlagUA/9.9"` | `User-Agent` header overridden | upstream header |
 | `use_max_completion_tokens` | openai_chat→openai_chat | `true` | `max_tokens` rewritten to `max_completion_tokens` | upstream body |
 | `use_max_tokens` | openai_chat→openai_chat | `true` | `max_completion_tokens` rewritten to `max_tokens` | upstream body |
-| `max_output_tokens` | anthropic_v1→anthropic_beta (omitted) + openai_chat→openai_chat | `1234` / `32` | omitted required `max_tokens` filled; explicit 64 clamped to 32 | upstream body |
+| `max_output_tokens` | anthropic_v1→anthropic_beta (omitted) + openai_chat→openai_chat | `1234` / `32` | omitted required `max_tokens` filled; explicit 64 overridden to 32; larger rule raises smaller client budget | upstream body |
 | `block_tools` | openai_chat→openai_chat | `"web_search"` | `web_search` removed, `keep_me` kept | upstream body |
 | `skip_usage` | openai_chat→openai_chat | `true` | no `usage` block in response | client response |
 | `thinking_effort` | anthropic_v1→anthropic_beta | `high` | `thinking.type == "enabled"` | upstream body |

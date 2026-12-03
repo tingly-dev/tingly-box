@@ -33,14 +33,15 @@ type attemptPlan struct {
 	PreBase   []transform.Transform
 	PreVendor []transform.Transform
 
-	// MaxAllowed is the model's output-token limit on this provider, applied
+	// MaxAllowed is the effective rule override or model output-token limit, applied
 	// to the upstream-bound request (OutputLimitTransform). It is 0 when the
 	// catalog does not know the limit and no fallback cap applies; 0 caps
 	// nothing, so the client's value passes through (the transform still
 	// repairs Anthropic's budget wire rule) (#2842).
 	MaxAllowed int
 	// MaxOutputTokens is the rule's configured output limit (0 = unset). When
-	// set it becomes MaxAllowed and the fill for a missing Anthropic max_tokens.
+	// set it becomes MaxAllowed, overrides the request budget in either direction,
+	// and fills a missing Anthropic max_tokens.
 	MaxOutputTokens int
 	// DefaultMaxTokens fills an Anthropic client's missing max_tokens
 	// (MaxTokensDefaultTransform).

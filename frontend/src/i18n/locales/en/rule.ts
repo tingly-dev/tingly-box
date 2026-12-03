@@ -322,6 +322,17 @@ export default {
     "smartConditionOff": "Turn on smart condition",
     "smartConditionAdd": "Add smart condition",
     "ruleActions": "Rule actions",
+    "maxTokens": {
+      "chip": "Max tokens: {{value}}",
+      "auto": "Auto",
+      "aria": "Max output tokens: {{value}}",
+      "tooltip": "Set the output token limit for this rule",
+      "title": "Max output tokens",
+      "description": "An explicit rule value sets the upstream output budget, raising or lowering the client request. Auto follows the model catalog, then the optional global fallback; without either, the gateway does not cap the request. Choose a value supported by your upstream.",
+      "invalid": "Enter a whole number from 1 to 1,000,000.",
+      "range": "1–1,000,000 tokens",
+      "reset": "Use Auto"
+    },
     "compact": {
       "chip": "Compact: {{value}}",
       "auto": "Auto",
@@ -348,7 +359,7 @@ export default {
     },
     "maxOutputTokens": {
       "label": "Max output tokens",
-      "description": "Rule-level output-token limit (0 = unset, max 1000000). When set, outgoing requests are capped at this value, overriding the provider catalog limit and the global unknown-model fallback. An Anthropic request that arrives without max_tokens (required by the protocol) is filled with this value instead of the server default."
+      "description": "Rule-level output-token override (0 = unset, max 1000000). Sets the outgoing output budget to this value, raising or lowering it, instead of the catalog or global fallback. Fills a missing required Anthropic max_tokens; optional omitted fields remain omitted."
     },
     "webTool": {
       "label": "Web Tool",

@@ -486,15 +486,22 @@ func baseRuleFlagCases() []flagCase {
 				t.Errorf("filled max_tokens = %v, want the rule value 1234", body["max_tokens"])
 			}
 
-			// Cap: the rule value is the effective ceiling, so the unified
-			// request's explicit max_tokens 64 is clamped to 32 (the harness
-			// provider is not in the catalog).
+			// Override: the explicit rule value wins in both directions.
 			chat := env.SetupRouteWithFlags(protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, flagScenario(),
 				typ.RuleFlags{MaxOutputTokens: 32})
 			sendFlag(t, env, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, chat, false, nil, nil)
 			chatBody := env.virtual.LastRequest(EndpointChat).JSON()
 			if got, ok := chatBody["max_tokens"].(float64); !ok || got != 32 {
 				t.Errorf("max_tokens = %v, want the rule cap 32", chatBody["max_tokens"])
+			}
+			larger := env.SetupRouteWithFlags(protocol.TypeAnthropicBeta, protocol.TypeAnthropicBeta, flagScenario(),
+				typ.RuleFlags{MaxOutputTokens: 256000})
+			sendFlag(t, env, protocol.TypeAnthropicBeta, protocol.TypeAnthropicBeta, larger, false, func(m map[string]any) {
+				m["max_tokens"] = 128000
+			}, nil)
+			upstream := env.virtual.LastRequest(EndpointAnthropic).JSON()
+			if got, ok := upstream["max_tokens"].(float64); !ok || got != 256000 {
+				t.Errorf("max_tokens = %v, want the rule override 256000", upstream["max_tokens"])
 			}
 		}},
 

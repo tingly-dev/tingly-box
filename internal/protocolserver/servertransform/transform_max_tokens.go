@@ -46,8 +46,9 @@ func (t *MaxTokensDefaultTransform) Apply(ctx *protocoltransform.TransformContex
 // chain, so it sees the provider's own shape and each rule applies only where
 // that shape has the field:
 //
-//   - Every shape: cap the output-token field(s) at MaxAllowed when MaxAllowed
-//     is known (> 0).
+//   - Every shape: an explicit rule overrides the output-token field(s) with
+//     MaxAllowed; otherwise cap them at MaxAllowed when known (> 0). Optional
+//     fields that were omitted stay omitted.
 //   - Anthropic: a thinking budget over the limit shrinks to
 //     max(limit/10, 1024), and a budget that reaches max_tokens is capped to
 //     max_tokens-1 (Anthropic requires 1024 <= budget_tokens < max_tokens;
@@ -66,11 +67,13 @@ func (t *MaxTokensDefaultTransform) Apply(ctx *protocoltransform.TransformContex
 // budget repair above still applies.
 type OutputLimitTransform struct {
 	MaxAllowed int
+	// Override indicates MaxAllowed comes from an explicit rule, not the catalog.
+	Override bool
 }
 
 // NewOutputLimitTransform creates an OutputLimitTransform.
-func NewOutputLimitTransform(maxAllowed int) *OutputLimitTransform {
-	return &OutputLimitTransform{MaxAllowed: maxAllowed}
+func NewOutputLimitTransform(maxAllowed int, override bool) *OutputLimitTransform {
+	return &OutputLimitTransform{MaxAllowed: maxAllowed, Override: override}
 }
 
 func (t *OutputLimitTransform) Name() string { return "output_limit" }
@@ -103,7 +106,7 @@ func (t *OutputLimitTransform) anthropicLimit(maxTokens int64) (cap int64, limit
 
 func (t *OutputLimitTransform) applyAnthropicV1(req *anthropic.MessageNewParams) {
 	cap, limit := t.anthropicLimit(req.MaxTokens)
-	if cap > 0 && req.MaxTokens > cap {
+	if cap > 0 && (t.Override || req.MaxTokens > cap) {
 		req.MaxTokens = cap
 	}
 	if req.Thinking.OfEnabled == nil {
@@ -118,7 +121,7 @@ func (t *OutputLimitTransform) applyAnthropicV1(req *anthropic.MessageNewParams)
 
 func (t *OutputLimitTransform) applyAnthropicBeta(req *anthropic.BetaMessageNewParams) {
 	cap, limit := t.anthropicLimit(req.MaxTokens)
-	if cap > 0 && req.MaxTokens > cap {
+	if cap > 0 && (t.Override || req.MaxTokens > cap) {
 		req.MaxTokens = cap
 		limit = cap
 	}
@@ -144,7 +147,7 @@ func fitThinkingBudget(budget, maxTokens, maxAllowed int64) (fitted int64, ok bo
 	return ops.FitAnthropicThinkingBudget(budget, maxTokens)
 }
 
-// applyOpenAIChat caps both of Chat Completions' competing limit fields:
+// applyOpenAIChat limits both of Chat Completions' competing limit fields:
 // max_completion_tokens (the modern one) and the deprecated max_tokens. An
 // absent field stays absent — Chat has no required limit to fill.
 func (t *OutputLimitTransform) applyOpenAIChat(req *openai.ChatCompletionNewParams) {
@@ -152,10 +155,10 @@ func (t *OutputLimitTransform) applyOpenAIChat(req *openai.ChatCompletionNewPara
 		return
 	}
 	maxAllowed := int64(t.MaxAllowed)
-	if req.MaxCompletionTokens.Valid() && req.MaxCompletionTokens.Value > maxAllowed {
+	if req.MaxCompletionTokens.Valid() && (t.Override || req.MaxCompletionTokens.Value > maxAllowed) {
 		req.MaxCompletionTokens = param.NewOpt(maxAllowed)
 	}
-	if req.MaxTokens.Valid() && req.MaxTokens.Value > maxAllowed {
+	if req.MaxTokens.Valid() && (t.Override || req.MaxTokens.Value > maxAllowed) {
 		req.MaxTokens = param.NewOpt(maxAllowed)
 	}
 }
@@ -165,7 +168,7 @@ func (t *OutputLimitTransform) applyOpenAIResponses(req *responses.ResponseNewPa
 		return
 	}
 	maxAllowed := int64(t.MaxAllowed)
-	if req.MaxOutputTokens.Valid() && req.MaxOutputTokens.Value > maxAllowed {
+	if req.MaxOutputTokens.Valid() && (t.Override || req.MaxOutputTokens.Value > maxAllowed) {
 		req.MaxOutputTokens = param.NewOpt(maxAllowed)
 	}
 }
@@ -174,7 +177,7 @@ func (t *OutputLimitTransform) applyGoogle(req *protocol.GoogleRequest) {
 	if t.MaxAllowed <= 0 {
 		return
 	}
-	if req.Config != nil && int64(req.Config.MaxOutputTokens) > int64(t.MaxAllowed) {
+	if req.Config != nil && req.Config.MaxOutputTokens > 0 && (t.Override || int64(req.Config.MaxOutputTokens) > int64(t.MaxAllowed)) {
 		req.Config.MaxOutputTokens = int32(t.MaxAllowed)
 	}
 }

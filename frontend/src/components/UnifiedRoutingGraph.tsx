@@ -609,6 +609,11 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                     onUpdateRecord?.('flags', { ...record.flags, codexCompactPercent: percent || undefined });
                 } : undefined}
                 compactPercent={record.flags?.codexCompactPercent || 0}
+                onMaxOutputTokensChange={record.scenario?.split(':')[0] === 'claude_code' && onUpdateRecord && !guideMode ? (value) => {
+                    onUpdateRecord('flags', { ...record.flags, maxOutputTokens: value || undefined });
+                } : undefined}
+                maxOutputTokens={record.flags?.maxOutputTokens || 0}
+                maxOutputTokensSaving={saving}
                 endpointApplicable={endpointApplicable}
                 pluginsCount={pluginsCount}
                 onPluginsClick={onPluginsClick}

@@ -171,7 +171,7 @@ func RuleFlagRegistry() []FlagSpec {
 		{
 			Key:         "max_output_tokens",
 			Label:       "Max output tokens",
-			Description: "Rule-level output-token limit (0 = unset, maximum 1000000). When set, the outgoing request is capped at this value — it overrides the provider catalog's limit and the global unknown-model fallback. An Anthropic-compatible request that arrives without max_tokens (the protocol requires it) is filled with this value instead of the server default.",
+			Description: "Rule-level output-token limit (0 = unset, maximum 1000000). When set, the outgoing output-token budget is set to this value (raised or lowered), overriding the provider catalog limit and the global unknown-model fallback. Optional omitted fields remain omitted. An Anthropic-compatible request that arrives without max_tokens (the protocol requires it) is filled with this value instead of the server default.",
 			Type:        FlagTypeInt,
 			Category:    FlagCategoryRequest,
 			Placeholder: "e.g. 8192 (0 = unset, max 1000000)",

@@ -227,7 +227,7 @@ type RuleFlags struct {
 	UseMaxTokens bool `json:"use_max_tokens,omitempty" yaml:"use_max_tokens,omitempty"`
 
 	// MaxOutputTokens is the rule-scoped output-token limit (0 = unset). When
-	// set it is the effective output cap for the rule's requests, overriding
+	// set it overrides the request output budget in either direction, overriding
 	// both the provider catalog's limit and the global unknown_model_max_tokens
 	// fallback. It also fills Anthropic's required max_tokens when the client
 	// omitted it. See .design/protocol-stage-pipeline.md.

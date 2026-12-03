@@ -26,6 +26,7 @@ import { writeToClipboard } from '@tingly/ui/utils/clipboard';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import type {OpenAIEndpointSelection} from '@/hooks/useResponsesToggle';
 import {CodexCompactChip} from '@/components/rule-card/CodexCompactChip';
+import {MaxOutputTokensChip} from '@/components/rule-card/MaxOutputTokensChip';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
@@ -145,6 +146,10 @@ export interface ModelRequestHeaderProps {
     // this rule's model (0 = follow Auto Config). Config-only, see CodexCompactChip.
     onCompactChange?: (percent: number) => void;
     compactPercent?: number;
+    // Claude Code only: the existing rule output-token override, 0 = Auto.
+    maxOutputTokens?: number;
+    onMaxOutputTokensChange?: (value: number) => void;
+    maxOutputTokensSaving?: boolean;
     // False when none of the rule's services is OpenAI-compatible: the chip stays
     // (and works) but its tooltip says it has no effect there.
     endpointApplicable?: boolean;
@@ -173,6 +178,9 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
     onEndpointSelect,
     onCompactChange,
     compactPercent = 0,
+    maxOutputTokens = 0,
+    onMaxOutputTokensChange,
+    maxOutputTokensSaving = false,
     endpointApplicable = true,
     pluginsCount = 0,
     onPluginsClick,
@@ -442,6 +450,16 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                         context1M={context1M}
                         disabled={!active}
                         onChange={onCompactChange}
+                        buttonSx={strategyButtonSx}
+                        highlightedButtonSx={highlightedStrategyButtonSx}
+                    />
+                )}
+
+                {onMaxOutputTokensChange && (
+                    <MaxOutputTokensChip
+                        value={maxOutputTokens}
+                        disabled={!active || maxOutputTokensSaving}
+                        onChange={onMaxOutputTokensChange}
                         buttonSx={strategyButtonSx}
                         highlightedButtonSx={highlightedStrategyButtonSx}
                     />
