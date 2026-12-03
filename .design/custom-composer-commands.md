@@ -631,10 +631,11 @@ to the client, so this is not incompatible with it.
   `editable` stays true (there is always the neutral location). PUT writes
   `.agents/skills` only; optional frontmatter fields of a skill being edited
   (license, compatibility, allowed-tools, metadata) are preserved.
-- **UI**: the ⌘ menu lists every source (so legacy/global keep working);
-  "Manage skills…" opens the editor, which lists **only** `source: "skill"`
-  and saves the whole neutral set. Copy moved from “commands” to “skills”
-  (en/zh/ru), and the name/description validation follows the standard.
+- **UI**: the single `+` menu (#2919) lists every source (so legacy/global
+  keep working); "Manage skills…" sits in its bottom action area and opens the
+  editor, which lists **only** `source: "skill"` and saves the whole neutral
+  set. Copy moved from “commands” to “skills” (en/zh/ru), and the
+  name/description validation follows the standard.
 - **Code map**:
   - `agentskills/` — the public, stdlib-only module:
     `skills.go` (types, validation, rendering), `parse.go` (SKILL.md / legacy
