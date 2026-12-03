@@ -205,27 +205,24 @@ Two entry points, one list:
    The filter is the text after `/` (widened from `^/[a-z-]*$` to
    `^/[a-z0-9-]*$` so digits filter too). If nothing matches, the menu closes
    (no "no results" noise for a 1–10 item list).
-2. **A command button** in the composer's left cluster, beside `+`: a small
-   **Command (⌘) icon** (not a text `/`). Clicking it opens a proper dropdown menu
-   of the same list. Clicking a command in the menu inserts `/name ` into the
-   box (so arguments can be added) and closes the menu; the user sends as
-   usual. Hovering a custom command shows its full prompt in a tooltip.
-   **`+` stays "attach files"** (one click preserved).
-
-Both buttons are `IconButton size="small"` in the same cluster, so they align.
-The command button shows in every `ThreadComposer` (project conversation,
-threads, folder sessions) — the same surfaces where typing `/` works today;
-standalone Chats / new-session composers do not pass `slashCommands` and keep
-no command button.
+2. **One `+` button** in the composer's left cluster opens a dropdown:
+   **Attach files** (when the host takes files), then the commands — built-ins
+   and custom, sorted by name. Picking a command inserts `/name ` into the box
+   (so arguments can be added) and closes the menu; hovering a custom command
+   shows its full prompt in a tooltip. A composer without slash commands keeps
+   `+` as a direct attach button (one click); standalone Chats and new-session
+   surfaces are unchanged.
 
 ```
        ┌───────────────────────────────────────────────────────┐
-menu → │ /compact  optional instructions   Summarise …         │
-from   │ /btw                              Ask beside …         │
-⌘      │ /review  optional arguments       Review the diff …   │
+menu → │ 📎 Attach files                                        │
+from   │ ───────────────────────────────────────────────────── │
++      │ /compact  optional instructions   Summarise …         │
+       │ /btw                              Ask beside …         │
+       │ /review  optional arguments       Review the diff …   │
        └───────────────────────────────────────────────────────┘
          ┌───────────────────────────────────────────────────┐
-         │  +   ⌘   Write a message…                     ⬆   │
+         │  +   Write a message…                         ⬆   │
          └───────────────────────────────────────────────────┘
 ```
 
@@ -235,23 +232,19 @@ from   │ /btw                              Ask beside …         │
   template that will be sent), so the user knows what the command does before
   picking it. The endpoint therefore returns the prompt; expansion still
   happens on the server.
-- **Accessibility**: both buttons are `IconButton`s with `aria-label`s; the
-  command menu is a standard `role="menu"` / `MenuItem` list; the typing menu
-  is the existing `role="listbox"`/`role="option"` list.
-- **i18n**: `composer.commands` (the button's label and the menu title),
-  `composer.commandsArgsHint` ("optional arguments"). Built-in descriptions
-  already exist; custom descriptions and prompts are user text (not
-  translated).
+- **Accessibility**: the button is an `IconButton` with `aria-label`; the
+  dropdown is a standard `role="menu"` / `MenuItem` list; the typing menu is
+  the existing `role="listbox"`/`role="option"` list.
+- **i18n**: `composer.add` (the button's label), `composer.attach` (the file
+  row), `composer.commandsArgsHint` ("optional arguments"). Built-in
+  descriptions already exist; custom descriptions and prompts are user text
+  (not translated).
 
-**Alternative considered and rejected by the design owner:** turn `+` into a
-menu with "Attach files" / "Commands" entries (one button, two-step). It is a
-familiar chat-app pattern but taxes the most frequent action (attaching) and
-the owner found one extra button in the header acceptable. Two aligned icon
-buttons were chosen.
-
-> Earlier iteration used a text `/` glyph as the second button; it looked
-> misaligned beside the `+` icon and inserted a literal `/` before the user
-> picked anything. Replaced by the Command (⌘) icon + dropdown menu.
+> **History.** The first iteration used a text `/` button; it looked
+> misaligned beside `+` and inserted a literal `/`. That became a Command (⌘)
+> icon button beside `+`, with `+` kept as a one-click attach. After using it,
+> the design owner chose the single `+` menu above (2026-12-03): two buttons
+> crowded the box, and "只有一个加号在 composer 才更合理". The ⌘ button is gone.
 
 ## Transcript
 
@@ -344,11 +337,11 @@ seam is visible and the config format is not confused with skills.
   reads the list once per page (module cache; a failed read leaves built-ins
   only). `Composer` merges built-ins then custom (sorted by name), accepts
   digits in the `/` filter, renders a literal description for custom commands,
-  and adds a **Command (⌘) icon button** beside `+`. It opens a dropdown menu of
-  commands; picking one inserts `/name `, and hovering a custom command shows
-  its prompt. Typing `/` still opens the floating list. `+` stays attach.
-  i18n `composer.commands` (button/menu label) and `composer.commandsArgsHint`
-  in en/zh/ru.
+  and puts the commands in the **one `+` menu** with Attach files (the ⌘
+  button was removed after use; see Composer UX). Picking a command inserts
+  `/name `, and hovering a custom command shows its prompt. Typing `/` still
+  opens the floating list. i18n `composer.add` and
+  `composer.commandsArgsHint` in en/zh/ru.
 - **Transcript**: the expanded prompt, as proposed; no badge.
 - **Tests**: config validation; parser recognition; reserved/duplicate drop;
   `$ARGUMENTS` replace vs append; a service-level send that asserts the agent
