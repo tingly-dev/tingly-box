@@ -75,6 +75,7 @@ endpoint, _ := stage.Compose(beta, betaStages...)                       // 工�
 
 - **V1 不进入链**：客户端边缘把 V1 请求升级为 Beta（无损，V1/Beta 等价语料钉住）；provider 需要 V1 wire 时，终端 Endpoint 在转发前才降级。`Compose`、`Adapt` 遇到 `anthropic_v1` 直接拒绝。
 - **降级不静默丢字段**：`request.ConvertAnthropicBetaToV1Request` 遇到 `anthropic-beta` 头或 V1 无法表达的 Beta 字段时返回错误，而不是丢掉。
+- **降级按字段复制，不走 JSON**：Beta 与 V1 的 param 类型字段名、JSON 名、叶子类型一致，降级用反射逐字段复制（`anthropic_beta_v1_copy.go`，字符串与 `any` 里的 JSON 叶子共享，结构体与切片新建）。原先整请求 JSON 往返三次，1 MB 请求约 20–30 MB 分配、占全部分配近一半（#2899）。复制路径只接收能逐字节复现 wire 的请求；遇到 param 元数据（Omit 以外的 extra fields、override、显式 null）、V1 没有的非零 Beta 字段、多变体 union、空非 nil 切片/map、`any` 里的非 JSON 值、NaN/Inf 时，退回原 JSON 往返，边角行为与报错不变。测试以 JSON 往返为基准逐字节比对。
 
 ### 2. 协议转换只发生在 Bridge，且逐次调用
 
