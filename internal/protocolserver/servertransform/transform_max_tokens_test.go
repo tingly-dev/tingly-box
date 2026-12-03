@@ -291,4 +291,37 @@ func TestOutputLimitTransform_RuleOverride(t *testing.T) {
 	if chat.MaxTokens.Valid() || chat.MaxCompletionTokens.Valid() || resp.MaxOutputTokens.Valid() || google.Config != nil {
 		t.Fatal("optional omitted limits must stay omitted")
 	}
+	null := param.Null[int64]()
+	chat.MaxTokens, resp.MaxOutputTokens = null, null
+	apply(t, tr, chat)
+	apply(t, tr, resp)
+	if chat.MaxTokens != null || resp.MaxOutputTokens != null {
+		t.Fatal("explicit null limits must stay null")
+	}
+}
+
+func TestOutputLimitTransform_RuleOverrideThinking(t *testing.T) {
+	for _, tc := range []struct {
+		limit      int
+		budget     int64
+		wantBudget int64
+	}{
+		{256000, 127999, 127999},
+		{64000, 127999, 6400},
+		{1024, 127999, 0},
+	} {
+		tr := NewOutputLimitTransform(tc.limit, true)
+		req := &anthropic.BetaMessageNewParams{MaxTokens: 128000, Thinking: anthropic.BetaThinkingConfigParamOfEnabled(tc.budget)}
+		apply(t, tr, req)
+		if req.MaxTokens != int64(tc.limit) {
+			t.Fatalf("max_tokens = %d, want %d", req.MaxTokens, tc.limit)
+		}
+		if tc.wantBudget == 0 {
+			if req.Thinking.OfDisabled == nil {
+				t.Fatal("thinking must be disabled when budget cannot fit")
+			}
+		} else if got := req.Thinking.GetBudgetTokens(); got == nil || *got != tc.wantBudget {
+			t.Fatalf("thinking budget = %v, want %d", got, tc.wantBudget)
+		}
+	}
 }

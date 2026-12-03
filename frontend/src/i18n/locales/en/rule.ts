@@ -330,7 +330,7 @@ export default {
     },
     "maxTokens": {
       "title": "Max output tokens",
-      "description": "An explicit rule value sets the upstream output budget, raising or lowering the client request. Auto follows the model catalog, then the optional global fallback; without either, the gateway does not cap the request. Choose a value supported by your upstream.",
+      "description": "Overrides the client’s output budget, including thinking. Auto caps by the catalog or optional global fallback; otherwise it passes through. Choose a value your upstream supports.",
       "invalid": "Enter a whole number from 1 to 1,000,000.",
       "range": "1–1,000,000 tokens",
       "reset": "Use Auto"

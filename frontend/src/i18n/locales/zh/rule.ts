@@ -330,7 +330,7 @@ export default {
     },
     "maxTokens": {
       "title": "最大输出 tokens",
-      "description": "手动设置直接决定上游输出预算，可提高或降低客户端请求值。自动模式跟随 Catalog，再使用可选的全局兜底；均未设置时，网关不额外限制。请选择上游模型支持的值。",
+      "description": "覆盖客户端输出预算（含思考 tokens）。自动模式按 Catalog 或可选全局兜底限制，均未设置则透传。请选择上游支持的值。",
       "invalid": "请输入 1 至 1,000,000 的整数。",
       "range": "1–1,000,000 tokens",
       "reset": "恢复自动"

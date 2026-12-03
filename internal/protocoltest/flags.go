@@ -494,14 +494,27 @@ func baseRuleFlagCases() []flagCase {
 			if got, ok := chatBody["max_tokens"].(float64); !ok || got != 32 {
 				t.Errorf("max_tokens = %v, want the rule cap 32", chatBody["max_tokens"])
 			}
-			larger := env.SetupRouteWithFlags(protocol.TypeAnthropicBeta, protocol.TypeAnthropicBeta, flagScenario(),
-				typ.RuleFlags{MaxOutputTokens: 256000})
-			sendFlag(t, env, protocol.TypeAnthropicBeta, protocol.TypeAnthropicBeta, larger, false, func(m map[string]any) {
-				m["max_tokens"] = 128000
-			}, nil)
-			upstream := env.virtual.LastRequest(EndpointAnthropic).JSON()
-			if got, ok := upstream["max_tokens"].(float64); !ok || got != 256000 {
-				t.Errorf("max_tokens = %v, want the rule override 256000", upstream["max_tokens"])
+			// Claude Code-shaped requests must preserve the upward override after
+			// conversion as well as on native Anthropic routes.
+			for _, tc := range []struct {
+				target protocol.APIType
+				field  string
+			}{
+				{protocol.TypeAnthropicBeta, "max_tokens"},
+				{protocol.TypeOpenAIChat, "max_tokens"},
+				{protocol.TypeOpenAIResponses, "max_output_tokens"},
+			} {
+				larger := env.SetupRouteWithFlags(protocol.TypeAnthropicBeta, tc.target, flagScenario(),
+					typ.RuleFlags{MaxOutputTokens: 256000})
+				sendFlag(t, env, protocol.TypeAnthropicBeta, tc.target, larger, false, func(m map[string]any) {
+					m["max_tokens"] = 128000
+					m["thinking"] = map[string]any{"type": "adaptive"}
+					m["output_config"] = map[string]any{"effort": "high"}
+				}, nil)
+				upstream := requireLastRequest(t, env, tc.target, "max output override").JSON()
+				if got, ok := upstream[tc.field].(float64); !ok || got != 256000 {
+					t.Errorf("%s %s = %v, want the rule override 256000", tc.target, tc.field, upstream[tc.field])
+				}
 			}
 		}},
 

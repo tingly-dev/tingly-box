@@ -80,7 +80,7 @@ export const LimitsChip: React.FC<LimitsChipProps> = ({
                                 value={field.value}
                                 disabled={disabled}
                                 onChange={field.onChange}
-                                onSaved={fields.length === 1 ? close : () => {}}
+                                onSaved={fields.length === 1 ? close : undefined}
                             />
                         ) : (
                             <CodexCompactLimit

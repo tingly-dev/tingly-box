@@ -11,7 +11,7 @@ interface MaxOutputTokensLimitProps {
     value: number;
     disabled?: boolean;
     onChange: (value: number) => void;
-    onSaved: () => void;
+    onSaved?: () => void;
 }
 
 export const compactTokens = (value: number) => value % 1000 === 0
@@ -30,7 +30,7 @@ export const MaxOutputTokensLimit: React.FC<MaxOutputTokensLimitProps> = ({
     const save = (next: number) => {
         if (next !== value) onChange(next);
         setDraft(next > 0 ? String(next) : '');
-        onSaved();
+        onSaved?.();
     };
 
     return (
