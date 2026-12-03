@@ -138,3 +138,25 @@ func TestCoordinatorToolListStaysSmall(t *testing.T) {
 	t.Logf("coordinator tool list: %d bytes", len(b))
 	assert.Less(t, len(b), 12000)
 }
+
+// A settings change refuses the coordinator's next tool call once; the retry
+// runs against the new settings instead of being refused for the rest of the turn.
+func TestSettingsChangeRefusesOnlyOnce(t *testing.T) {
+	f := newToolsFixture(t)
+	cs, _ := f.client(t, f.p.MainThreadID)
+	call := func() *mcp.CallToolResult {
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "remember", Arguments: map[string]any{"topic": "t", "content": "c", "summary": "s"}})
+		require.NoError(t, err)
+		return res
+	}
+	require.False(t, call().IsError)
+
+	cur, err := f.store.GetProject(f.p.ID)
+	require.NoError(t, err)
+	cur.Instructions = "Changed elsewhere."
+	require.NoError(t, f.store.SaveProject(cur))
+
+	assert.True(t, call().IsError, "the call straddling the change is refused")
+	assert.False(t, call().IsError, "the retry uses the current settings")
+	assert.False(t, call().IsError)
+}
