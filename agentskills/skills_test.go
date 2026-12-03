@@ -5,67 +5,93 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestCheckName(t *testing.T) {
 	valid := []string{"review", "code-review", "a", "a2b", "pdf-processing", strings.Repeat("a", 64), "1password"}
 	for _, name := range valid {
-		assert.NoError(t, CheckName(name), name)
+		if err := CheckName(name); err != nil {
+			t.Errorf("CheckName(%q) = %v, want nil", name, err)
+		}
 	}
 	invalid := []string{"", "Review", "a_b", "-lead", "trail-", "double--hyphen", "with space", strings.Repeat("a", 65)}
 	for _, name := range invalid {
-		assert.Error(t, CheckName(name), name)
+		if err := CheckName(name); err == nil {
+			t.Errorf("CheckName(%q) = nil, want an error", name)
+		}
 	}
 }
 
 func TestParseSkill(t *testing.T) {
 	s, err := ParseSkill("---\nname: review\ndescription: Review the diff\nlicense: MIT\nallowed-tools: Read Bash\nmetadata:\n  author: me\n---\n\nReview $ARGUMENTS\n", "fallback")
-	require.NoError(t, err)
-	assert.Equal(t, "review", s.Name)
-	assert.Equal(t, "Review the diff", s.Description)
-	assert.Equal(t, "Review $ARGUMENTS", s.Prompt)
-	assert.Equal(t, "MIT", s.License)
-	assert.Equal(t, "Read Bash", s.AllowedTools)
-	assert.Equal(t, map[string]string{"author": "me"}, s.Metadata)
-	assert.True(t, s.Arguments)
+	if err != nil {
+		t.Fatalf("ParseSkill: %v", err)
+	}
+	if s.Name != "review" || s.Description != "Review the diff" || s.Prompt != "Review $ARGUMENTS" {
+		t.Errorf("parsed = %+v", s)
+	}
+	if s.License != "MIT" || s.AllowedTools != "Read Bash" {
+		t.Errorf("optional fields = %q / %q", s.License, s.AllowedTools)
+	}
+	if len(s.Metadata) != 1 || s.Metadata["author"] != "me" {
+		t.Errorf("metadata = %v", s.Metadata)
+	}
+	if !s.Arguments {
+		t.Error("a $ARGUMENTS body takes arguments")
+	}
 }
 
 func TestParseSkillUsesDirectoryNameAndToleratesMissingFrontmatter(t *testing.T) {
 	s, err := ParseSkill("# Do the thing\n\nMore detail.\n", "do-thing")
-	require.NoError(t, err)
-	assert.Equal(t, "do-thing", s.Name)
-	assert.Equal(t, "Do the thing", s.Description, "the first non-empty line is the description")
-	assert.Equal(t, "# Do the thing\n\nMore detail.", s.Prompt)
-	assert.False(t, s.Arguments)
+	if err != nil {
+		t.Fatalf("ParseSkill: %v", err)
+	}
+	if s.Name != "do-thing" {
+		t.Errorf("name = %q, want the directory name", s.Name)
+	}
+	if s.Description != "Do the thing" {
+		t.Errorf("description = %q, want the first non-empty line", s.Description)
+	}
+	if s.Prompt != "# Do the thing\n\nMore detail." {
+		t.Errorf("prompt = %q", s.Prompt)
+	}
+	if s.Arguments {
+		t.Error("no $ARGUMENTS in the body")
+	}
 }
 
 func TestParseSkillRequiresDescription(t *testing.T) {
-	_, err := ParseSkill("---\nname: review\n---\nbody", "review")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "description is required")
+	if _, err := ParseSkill("---\nname: review\n---\nbody", "review"); err == nil || !strings.Contains(err.Error(), "description is required") {
+		t.Fatalf("err = %v, want a missing-description error", err)
+	}
 }
 
 func TestParseSkillLooseFrontmatterForColonIdiom(t *testing.T) {
 	s, err := ParseSkill("---\nname: review\ndescription: Use when: reviewing a diff\n---\nbody", "review")
-	require.NoError(t, err, "the common `description: Use when: ...` idiom still reads")
-	assert.Equal(t, "Use when: reviewing a diff", s.Description)
+	if err != nil {
+		t.Fatalf("the common `description: Use when: ...` idiom must read: %v", err)
+	}
+	if s.Description != "Use when: reviewing a diff" {
+		t.Errorf("description = %q", s.Description)
+	}
 }
 
 func TestParseCommandFile(t *testing.T) {
 	s, err := ParseCommandFile("---\ndescription: \"Ship it\"\n---\n\nDo $ARGUMENTS\n", "deploy")
-	require.NoError(t, err)
-	assert.Equal(t, "deploy", s.Name)
-	assert.Equal(t, "Ship it", s.Description)
-	assert.Equal(t, "Do $ARGUMENTS", s.Prompt)
-	assert.True(t, s.Arguments)
+	if err != nil {
+		t.Fatalf("ParseCommandFile: %v", err)
+	}
+	if s.Name != "deploy" || s.Description != "Ship it" || s.Prompt != "Do $ARGUMENTS" || !s.Arguments {
+		t.Errorf("parsed = %+v", s)
+	}
 
 	s, err = ParseCommandFile("Just explain it.\nSecond line.\n", "explain")
-	require.NoError(t, err)
-	assert.Equal(t, "Just explain it.", s.Description)
-	assert.Equal(t, "Just explain it.\nSecond line.", s.Prompt)
+	if err != nil {
+		t.Fatalf("ParseCommandFile: %v", err)
+	}
+	if s.Description != "Just explain it." || s.Prompt != "Just explain it.\nSecond line." {
+		t.Errorf("parsed = %+v", s)
+	}
 }
 
 func TestMarkdownRoundTripKeepsOptionalFields(t *testing.T) {
@@ -75,22 +101,30 @@ func TestMarkdownRoundTripKeepsOptionalFields(t *testing.T) {
 		Metadata: map[string]string{"version": "1.0"},
 	}
 	got, err := ParseSkill(want.Markdown(), "review")
-	require.NoError(t, err)
-	assert.Equal(t, want.Name, got.Name)
-	assert.Equal(t, want.Description, got.Description)
-	assert.Equal(t, want.Prompt, got.Prompt)
-	assert.Equal(t, want.License, got.License)
-	assert.Equal(t, want.Compatibility, got.Compatibility)
-	assert.Equal(t, want.AllowedTools, got.AllowedTools)
-	assert.Equal(t, want.Metadata, got.Metadata)
+	if err != nil {
+		t.Fatalf("round trip: %v", err)
+	}
+	if got.Name != want.Name || got.Description != want.Description || got.Prompt != want.Prompt {
+		t.Errorf("core fields = %+v", got)
+	}
+	if got.License != want.License || got.Compatibility != want.Compatibility || got.AllowedTools != want.AllowedTools {
+		t.Errorf("optional fields = %+v", got)
+	}
+	if len(got.Metadata) != 1 || got.Metadata["version"] != "1.0" {
+		t.Errorf("metadata = %v", got.Metadata)
+	}
 }
 
 func writeSkill(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	sub := filepath.Join(dir, name)
-	require.NoError(t, os.MkdirAll(sub, 0o755))
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(sub, SkillFile)
-	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	return path
 }
 
@@ -99,7 +133,9 @@ func TestLoaderPrecedenceAndDeduplication(t *testing.T) {
 	writeSkill(t, neutral, "review", "---\nname: review\ndescription: neutral review\n---\nneutral")
 	writeSkill(t, claudeSkills, "review", "---\nname: review\ndescription: claude review\n---\nclaude")
 	writeSkill(t, claudeSkills, "explain", "---\nname: explain\ndescription: claude explain\n---\nexplain")
-	require.NoError(t, os.WriteFile(filepath.Join(claudeCommands, "legacy.md"), []byte("---\ndescription: old\n---\nold body"), 0o644))
+	if err := os.WriteFile(filepath.Join(claudeCommands, "legacy.md"), []byte("---\ndescription: old\n---\nold body"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	l := NewLoader(
 		Dir{Path: neutral, Source: SourceSkill},
@@ -107,27 +143,30 @@ func TestLoaderPrecedenceAndDeduplication(t *testing.T) {
 		Dir{Path: claudeCommands, Source: SourceClaudeCommand, Flat: true},
 	)
 	list, problems := l.List()
-	require.Len(t, list, 3)
-	assert.Equal(t, []string{"explain", "legacy", "review"}, []string{list[0].Name, list[1].Name, list[2].Name})
-
+	got := make([]string, len(list))
 	byName := map[string]Skill{}
-	for _, s := range list {
+	for i, s := range list {
+		got[i] = s.Name
 		byName[s.Name] = s
 	}
-	assert.Equal(t, SourceSkill, byName["review"].Source, "the neutral source wins")
-	assert.Equal(t, "neutral review", byName["review"].Description)
-	assert.Equal(t, SourceClaudeSkill, byName["explain"].Source)
-	assert.Equal(t, SourceClaudeCommand, byName["legacy"].Source)
-
-	// A duplicate lower in the order is reported, not silently used.
-	require.NotEmpty(t, problems)
-	assert.Contains(t, problems[len(problems)-1].Error(), "review")
-
-	got, ok := l.Get("explain")
-	require.True(t, ok)
-	assert.Equal(t, SourceClaudeSkill, got.Source)
-	_, ok = l.Get("missing")
-	assert.False(t, ok)
+	if want := []string{"explain", "legacy", "review"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("names = %v, want %v", got, want)
+	}
+	if byName["review"].Source != SourceSkill || byName["review"].Description != "neutral review" {
+		t.Errorf("the neutral source must win: %+v", byName["review"])
+	}
+	if byName["explain"].Source != SourceClaudeSkill || byName["legacy"].Source != SourceClaudeCommand {
+		t.Errorf("sources = %+v", byName)
+	}
+	if len(problems) == 0 || !strings.Contains(problems[len(problems)-1].Error(), "review") {
+		t.Errorf("the duplicate must be reported: %v", problems)
+	}
+	if got, ok := l.Get("explain"); !ok || got.Source != SourceClaudeSkill {
+		t.Errorf("Get(explain) = %+v, %v", got, ok)
+	}
+	if _, ok := l.Get("missing"); ok {
+		t.Error("Get(missing) found a skill")
+	}
 }
 
 func TestLoaderSkipsBadFilesAndWatchesEdits(t *testing.T) {
@@ -137,22 +176,24 @@ func TestLoaderSkipsBadFilesAndWatchesEdits(t *testing.T) {
 
 	l := NewLoader(Dir{Path: dir, Source: SourceSkill})
 	list, problems := l.List()
-	require.Len(t, list, 1)
-	assert.Equal(t, "good", list[0].Name)
-	require.Len(t, problems, 1)
-	assert.Contains(t, problems[0].Error(), "description")
+	if len(list) != 1 || list[0].Name != "good" {
+		t.Fatalf("list = %+v", list)
+	}
+	if len(problems) != 1 || !strings.Contains(problems[0].Error(), "description") {
+		t.Fatalf("problems = %v", problems)
+	}
 
 	// An edit on disk is seen by the next List without a new Loader.
-	path := writeSkill(t, dir, "good", "---\nname: good\ndescription: fine\n---\nnew body with $ARGUMENTS")
+	writeSkill(t, dir, "good", "---\nname: good\ndescription: fine\n---\nnew body with $ARGUMENTS")
 	list, _ = l.List()
-	require.Len(t, list, 1)
-	assert.Equal(t, "new body with $ARGUMENTS", list[0].Prompt)
-	assert.True(t, list[0].Arguments, "the cached parse is refreshed: %s", path)
+	if len(list) != 1 || list[0].Prompt != "new body with $ARGUMENTS" || !list[0].Arguments {
+		t.Fatalf("the cached parse must refresh: %+v", list)
+	}
 }
 
 func TestLoaderMissingDirectoryIsEmpty(t *testing.T) {
 	l := NewLoader(Dir{Path: filepath.Join(t.TempDir(), "nope"), Source: SourceSkill})
-	list, problems := l.List()
-	assert.Empty(t, list)
-	assert.Empty(t, problems)
+	if list, problems := l.List(); len(list) != 0 || len(problems) != 0 {
+		t.Errorf("missing dir = %v / %v, want empty", list, problems)
+	}
 }
