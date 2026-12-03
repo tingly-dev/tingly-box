@@ -66,12 +66,11 @@ cumulative 指标的每个不同属性组合都是一条**进程生命周期内�
    （span 不受此限：span 导出后即释放，每请求值就该放 span 上。）
 2. **属性字符串必须与请求缓冲区解绑**：model / request model / error code 可能是 gjson 解析出的整个请求体的子串切片，保留属性会 pin 住整个 multi-MB 缓冲区。`RecordUsage` 对这些值 `strings.Clone`。
 3. **span 属性同样要解绑（trace 侧变体）**：span 结束后会在 batch 导出队列里滞留（collector 慢时最多囤 2048 个），别名请求体的属性会造成瞬时数 GB 的 pin。`StartRequestSpan` 对 model `strings.Clone`；调用方经 `SetSpanAttributes` 传入请求来源字符串时须遵守同样纪律。
-4. **交给第三方埋点的请求字段先拷贝，只拷字段不拷请求**：Anthropic SDK（libs fork，10-21 起）为每次 Messages 调用在全局 provider 上开 span，把 params 的 `Model` / `ServiceTier` / `OutputConfig.Effort` 直接放进属性。params 由请求体（或 Beta→V1 的 JSON 往返）解析而来，这些串是整个对话缓冲区的子串，span 保留多久就 pin 整份请求多久。`internal/client` 在每次 SDK Messages 调用前给这三个字段换上独立存储（`span_fields.go`），对所有出口（SpanStore、OTLP batch 队列）都生效。实测 1 MB 请求体下停流量后驻留从 190–377 MB 降到 ~12 MB（`.research/oom-stress-2026-12.md`）。
+4. **常驻 SpanStore 在入口解绑，不信任 span 的来源**：全局 provider 上的 span 不全是 tb 自己开的——Anthropic SDK（libs fork，10-21 起）为每次 Messages 调用开 span，`gen_ai.request.model` 等属性直接取自请求参数，而参数由请求体（或 Beta→V1 的 JSON 往返）解析而来，是整个对话缓冲区的子串。SpanStore 保留最近 200 个 trace，字节上限只按属性串长度估算，挡不住别名 pin，因此每个 trace 会 pin 住整份请求体。`convertSpan` 对保留的 name / status / 属性值 `strings.Clone`：只拷几个短串，不拷请求。解绑放在存储入口而不是 client 层：保留发生在存储，client 不该为 SDK 的埋点细节改请求字段。实测 1 MB 请求体下停流量后驻留从 190–377 MB 降到 ~11 MB（`.research/oom-stress-2026-12.md`）。局限：开启 OTLP 时 batch 导出队列持有原始 ReadOnlySpan，直到导出前仍别名请求体，根治在 SDK fork。
 
 守护测试（指针级断言，比对 `unsafe.StringData` 确认属性值不与源缓冲区共享存储）：
 - `tracker/token_tracker_test.go`：`TestRecordUsage_NoHighCardinalityAttributes`（latency 不上属性 + error.type 截断）、`TestRecordUsage_DetachesRequestBufferStrings`（clone 解绑）
-- `internal/otel/oom_regression_test.go`：`TestStartRequestSpan_DetachesModelString`（span 侧解绑）
-- `internal/client/span_fields_test.go`：`TestMessagesSpanDoesNotPinRequestBody`（经真实 SDK 调用，v1 + beta，SDK span 上的请求字段不与请求共享存储）
+- `internal/otel/oom_regression_test.go`：`TestStartRequestSpan_DetachesModelString`（span 侧解绑）、`TestSpanStore_DetachesSpanStrings`（SpanStore 入口解绑）
 - `internal/obs/memorylog_test.go`：`TestFireDetachesValues`（内存日志 detach，另一条 OOM 战线，见 `.design/logging.md`）
 
 ## 5. Trace 管道的具体接线

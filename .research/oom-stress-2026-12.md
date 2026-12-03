@@ -21,14 +21,15 @@ Issue: #2899. Harness: `tests/stress/` (soak against the real `tb` binary) and
 - **Not introduced by the MCP commits.** The MCP / Web Tool rebuild amplifies it:
   every Server Tool round is one more upstream SDK call, so one more pinned body
   in the same trace (up to `DefaultMaxRounds` = 3).
-- **Fix (this branch), copy fields, never the request:** before every SDK Messages
-  call (`internal/client`, `AnthropicClient` and the native `ClaudeClient` path), the
-  three fields the SDK puts on its span (`Model`, `ServiceTier`, `OutputConfig.Effort`)
-  get their own storage. A few short strings are copied and the request is untouched.
-  This covers every egress (SpanStore and the OTLP batch queue). Guarded by
-  `TestMessagesSpanDoesNotPinRequestBody` (real SDK call, v1 and beta; fails without
-  the copy). A second clone at the SpanStore boundary was tried and dropped: it changed
-  the idle heap by ~1 MB (noise; table below).
+- **Fix (this branch):** `SpanStore.convertSpan` clones the few strings a stored span
+  keeps (name, status message, attribute keys/values), the same field-level detach
+  used for #1255 (`memorylog.Fire`, `StartRequestSpan`). No request copy. Guarded by
+  `TestSpanStore_DetachesSpanStrings` (fails on all three fields without the fix).
+  The detach sits where the retention happens, not in `internal/client`: copying
+  request fields in the client wrapper for the SDK's telemetry would make the client
+  depend on SDK instrumentation internals. That alternative was built and soaked
+  (same result, table below) and not kept. Limit: with OTLP on, the batch queue
+  still holds the SDK's raw spans until export (follow-up 2).
 
 ## Setup
 
@@ -60,8 +61,9 @@ Soak, idle post-GC heap after traffic stops (the retention signal):
 | mixed (all kinds + dashboard), 10 min | 15 570 | 0 | 264 → 294 MB, heap_sys 632 → 736 MB | **237 MB** | 479 MB |
 | plain only, build of `b20553e43` (#2617, 11-17) + same libs | 8 694 | 0 | 238 → 233 MB | **190 MB** | 327 MB |
 
-With the fix. "field copy" is this branch. "store clone" is the dropped alternative
-(SpanStore clones what it keeps, no field copy), kept here for the comparison:
+With the fix. "store clone" is this branch. "field copy" is the alternative that was
+not kept (the client copies `Model` / `ServiceTier` / `OutputConfig.Effort` before each
+SDK call, no store clone):
 
 | run | requests | errors | heap under load | **idle heap** | idle RSS |
 |---|---|---|---|---|---|
@@ -84,7 +86,7 @@ inuse_space 199 MB total
    ← apijson.UnmarshalRoot ← anthropic.(*MessageNewParams).UnmarshalJSON
    ← encoding/json.Unmarshal ← request.ConvertAnthropicBetaToV1Request (181 MB, 98.9%)
    ← upstream.(*anthropicEndpoint).Complete (97 MB) / .Stream (90 MB)
-  48 MB  ssestream.Next ← MessageStreamEventUnion.UnmarshalJSON (also gone with the field copy alone)
+  48 MB  ssestream.Next ← MessageStreamEventUnion.UnmarshalJSON (gone with either fix)
 ```
 
 On the web run, 362 of 377 MB sit under the toolround/servertool stacks, two upstream
@@ -95,10 +97,8 @@ calls per trace. The holder chain is `libs/anthropic-sdk-go/internal/requestconf
 
 ## Fix and its cost
 
-The copy covers three short strings per call. A sequential A/B (plain only, 120 s,
-same machine; measured on the store-clone build, which retains the same ~11 MB as the
-field-copy build and ran at the same rate in the 3-minute runs above) shows lower
-throughput with the fix: 4 369 / 4 374 vs 5 611 / 5 584
+The clone covers a handful of short strings per span. A sequential A/B (plain only, 120 s,
+same machine, this branch's build) shows lower throughput with the fix: 4 369 / 4 374 vs 5 611 / 5 584
 requests. That is **GC frequency, not the clone**. The pinned ~250 MB had acted as GC
 ballast (GOGC target ~500 MB). The fixed build with `GOGC=600` does **5 833** requests,
 idle heap still 10.3 MB. The cost underneath is allocation churn per request (below).
@@ -115,12 +115,12 @@ idle heap still 10.3 MB. The cost underneath is allocation churn per request (be
    Beta-only fields by checking the known top-level fields instead of a second full
    marshal; or convert only the top-level fields that differ. Retention is fixed;
    this is about peak memory and the ~20% throughput that GC now costs.
-2. **SDK fork:** the source copy in tb covers the request fields. Response attributes
-   (`gen_ai.response.id` / `.model` / stop reason) are still gjson substrings of the
-   response body or SSE event. They pin only that response or event (KBs), so they
-   are left to the fork rather than a store-side clone in tb. Cloning in
-   `libs/anthropic-sdk-go` `messagetelemetry.go` / `internal/telemetry/response.go`
-   would close it at the source for every user of the fork.
+2. **OTLP on / SDK fork:** the store clone covers the default egress. With OTLP
+   configured, the batch span processor holds the SDK's raw `ReadOnlySpan`s (up to 2048)
+   until export, and their request attributes still alias bodies. That pin is bounded by
+   export latency, but a slow collector brings it back. The source-side fix belongs in
+   `libs/anthropic-sdk-go` (clone in `messagetelemetry.go` / `internal/telemetry/*.go`),
+   which fixes it for every user of the fork.
 3. **Not exercised here:** Advisor, connected MCP sources, and mixed rounds (server tool
    and client tool in one response). `internal/toolengine/continuation_store.go` keeps
    one entry per session×provider with a 10-minute TTL that is only checked on pop
