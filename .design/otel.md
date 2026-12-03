@@ -66,10 +66,11 @@ cumulative 指标的每个不同属性组合都是一条**进程生命周期内�
    （span 不受此限：span 导出后即释放，每请求值就该放 span 上。）
 2. **属性字符串必须与请求缓冲区解绑**：model / request model / error code 可能是 gjson 解析出的整个请求体的子串切片，保留属性会 pin 住整个 multi-MB 缓冲区。`RecordUsage` 对这些值 `strings.Clone`。
 3. **span 属性同样要解绑（trace 侧变体）**：span 结束后会在 batch 导出队列里滞留（collector 慢时最多囤 2048 个），别名请求体的属性会造成瞬时数 GB 的 pin。`StartRequestSpan` 对 model `strings.Clone`；调用方经 `SetSpanAttributes` 传入请求来源字符串时须遵守同样纪律。
+4. **常驻 SpanStore 在入口解绑，不信任 span 的来源**：全局 provider 上的 span 不全是 tb 自己开的——Anthropic SDK（libs fork，10-21 起）为每次 API 调用开 span，`gen_ai.request.model` / `gen_ai.response.id` 等直接取自 gjson 解析的请求体或 SSE 事件，不做 clone。SpanStore 保留最近 200 个 trace，且字节上限只按属性串长度估算，因此每个 trace 会 pin 住整份请求体（每次上游调用一份，web tool 轮次再翻倍）。`convertSpan` 对保留的 name / status / 属性值 `strings.Clone`：只拷几个短串，不拷请求。实测（`.research/oom-stress-2026-12.md`）1 MB 请求体下停流量后驻留从 190–376 MB 降到 ~11 MB。OTLP 开启时 batch 导出队列仍持有原始 ReadOnlySpan，这一路未解绑。
 
 守护测试（指针级断言，比对 `unsafe.StringData` 确认属性值不与源缓冲区共享存储）：
 - `tracker/token_tracker_test.go`：`TestRecordUsage_NoHighCardinalityAttributes`（latency 不上属性 + error.type 截断）、`TestRecordUsage_DetachesRequestBufferStrings`（clone 解绑）
-- `internal/otel/oom_regression_test.go`：`TestStartRequestSpan_DetachesModelString`（span 侧解绑）
+- `internal/otel/oom_regression_test.go`：`TestStartRequestSpan_DetachesModelString`（span 侧解绑）、`TestSpanStore_DetachesSpanStrings`（SpanStore 入口解绑）
 - `internal/obs/memorylog_test.go`：`TestFireDetachesValues`（内存日志 detach，另一条 OOM 战线，见 `.design/logging.md`）
 
 ## 5. Trace 管道的具体接线
