@@ -644,9 +644,10 @@ func (h *Handler) btw(c *gin.Context) {
 	c.JSON(http.StatusOK, BtwResponse{Answer: ans.Answer, Synthetic: ans.Synthetic})
 }
 
-// commands lists the composer commands for the thread's composer: the
-// project's own .claude/commands files, with config.json commands as a
-// read-only fallback (the project's files override them by name).
+// commands lists the composer skills for the thread's composer: the project's
+// own .agents/skills, then its .claude/skills and .claude/commands for
+// compatibility, with config.json commands as the lowest fallback (a higher
+// source overrides by name).
 func (h *Handler) commands(c *gin.Context) {
 	t, ok := h.thread(c)
 	if !ok {
@@ -655,8 +656,8 @@ func (h *Handler) commands(c *gin.Context) {
 	c.JSON(http.StatusOK, CommandsResponse{Commands: h.svc.CommandsForThread(t), Editable: true})
 }
 
-// setCommands replaces the project's own composer commands, writing its
-// .claude/commands files. A validation problem is a 400 with the reason.
+// setCommands replaces the project's own composer skills, writing its
+// .agents/skills/<name>/SKILL.md. A validation problem is a 400 with the reason.
 func (h *Handler) setCommands(c *gin.Context) {
 	var req SetCommandsRequest
 	if !apierr.Bind(c, &req) {

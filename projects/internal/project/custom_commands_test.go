@@ -22,12 +22,13 @@ type commandHost struct {
 func (h *commandHost) CustomCommands(context.Context) ([]CustomCommand, error) { return h.cmds, nil }
 
 func TestParseCommandRecognisesCustomNames(t *testing.T) {
-	customs := map[string]bool{"review": true, "explain": true}
+	customs := map[string]bool{"review": true, "explain": true, "2fa": true}
 	for text, want := range map[string]command{
 		"/review":                 {kind: cmdCustom, name: "review"},
 		"/review the diff":        {kind: cmdCustom, name: "review", args: "the diff"},
 		"/Review":                 {kind: cmdCustom, name: "review"},
 		"  /explain  x  ":         {kind: cmdCustom, name: "explain", args: "x"},
+		"/2fa now":                {kind: cmdCustom, name: "2fa", args: "now"},
 		"/reviewfoo":              {},
 		"please /review the diff": {},
 		"/compact":                {kind: cmdCompact, name: "compact"},

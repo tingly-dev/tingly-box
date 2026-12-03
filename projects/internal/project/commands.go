@@ -56,8 +56,9 @@ type command struct {
 }
 
 // commandRe matches a whole-message slash command. The name is matched
-// case-insensitively, like IM's slash commands: "/BTW why?" is /btw.
-var commandRe = regexp.MustCompile(`(?i)^/([a-z][a-z0-9-]*)(?:\s+([\s\S]*))?$`)
+// case-insensitively, like IM's slash commands: "/BTW why?" is /btw. A skill
+// name may start with a digit (the Agent Skills rule), so the name does too.
+var commandRe = regexp.MustCompile(`(?i)^/([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$`)
 
 // unsupportedCommands are the commands people know from Claude Code (and the
 // ones Projects has its own control for) that are refused with a one-line

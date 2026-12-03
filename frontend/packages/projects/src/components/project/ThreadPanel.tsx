@@ -774,7 +774,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         return { answer: r.answer, synthetic: r.synthetic };
                     }}
                     commands={customCommands.commands}
-                    onManageCommands={customCommands.editable ? () => setManageCommands(true) : undefined}
+                    onManageCommands={customCommands.editable && customCommands.ready ? () => setManageCommands(true) : undefined}
                     onSend={async (text, attachments, mode) => {
                         if (settingsSaving || (canSend && !canSend())) return false;
                         try {
@@ -791,6 +791,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     open={manageCommands}
                     onClose={() => setManageCommands(false)}
                     commands={customCommands.commands}
+                    ready={customCommands.ready}
                     onSave={customCommands.save}
                 />
                 {!phone && belowComposer}

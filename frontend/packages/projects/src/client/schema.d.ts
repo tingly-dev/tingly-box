@@ -908,13 +908,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The composer commands (custom slash commands) for this thread: the project's .claude/commands files, with config.json commands as a fallback. Built-ins are not included; a custom command's prompt is included for the picker's hover preview and the editor
-         * @description The composer commands (custom slash commands) for this thread: the project's .claude/commands files, with config.json commands as a fallback. Built-ins are not included; a custom command's prompt is included for the picker's hover preview and the editor
+         * The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
+         * @description The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
          */
         get: operations["apiV1ThreadsIdCommandsGet"];
         /**
-         * Replace the project's own composer commands, writing its .claude/commands files; effective at once. config.json commands remain a fallback and are overridden by name
-         * @description Replace the project's own composer commands, writing its .claude/commands files; effective at once. config.json commands remain a fallback and are overridden by name
+         * Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
+         * @description Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
          */
         put: operations["apiV1ThreadsIdCommandsPut"];
         post?: never;

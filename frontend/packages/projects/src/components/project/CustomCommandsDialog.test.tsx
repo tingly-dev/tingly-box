@@ -53,4 +53,16 @@ describe('CustomCommandsDialog', () => {
         expect(screen.getByText('/review')).toBeVisible();
         expect(screen.queryByText('/legacy')).not.toBeInTheDocument();
     });
+
+    it('follows the skills when they arrive after the dialog opens', () => {
+        const { rerender } = render(<CustomCommandsDialog open onClose={vi.fn()} commands={[]} onSave={vi.fn()} />);
+        expect(screen.queryByText('/review')).not.toBeInTheDocument();
+        rerender(<CustomCommandsDialog open onClose={vi.fn()} commands={[projectCommand]} onSave={vi.fn()} />);
+        expect(screen.getByText('/review')).toBeVisible();
+    });
+
+    it('keeps Save disabled until the skills have been read', () => {
+        render(<CustomCommandsDialog open onClose={vi.fn()} commands={[]} onSave={vi.fn()} ready={false} />);
+        expect(screen.getByRole('button', { name: 'common.save' })).toBeDisabled();
+    });
 });

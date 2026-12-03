@@ -28,12 +28,14 @@ const blank: Form = { name: '', description: '', prompt: '' };
  * project skill with the same name overrides them, but they are not shown. The
  * whole set is saved at once.
  */
-export function CustomCommandsDialog({ open, onClose, commands, onSave }: {
+export function CustomCommandsDialog({ open, onClose, commands, onSave, ready = true }: {
     open: boolean;
     onClose: () => void;
     /** The thread's commands; only the editable (source "skill") ones are listed. */
     commands: CustomCommandInfo[];
     onSave: (commands: CustomCommand[]) => Promise<void>;
+    /** False until the thread's skills have been read; Save stays disabled. */
+    ready?: boolean;
 }) {
     const { t } = useTranslation('projects');
     const [draft, setDraft] = useState<CustomCommandInfo[]>([]);
@@ -44,11 +46,16 @@ export function CustomCommandsDialog({ open, onClose, commands, onSave }: {
 
     useEffect(() => {
         if (!open) return;
-        // Each open starts from what is saved now (only the canonical skills).
-        setDraft(commands.filter((c) => c.source === 'skill'));
         setEditing(null);
         setError(null);
-    }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [open]);
+
+    // The first read may finish after the dialog opens; follow it. Edits live in
+    // the form, so refreshing the list does not disturb them.
+    useEffect(() => {
+        if (!open) return;
+        setDraft(commands.filter((c) => c.source === 'skill'));
+    }, [open, commands]);
 
     const close = () => { if (!saving) onClose(); };
     const startNew = () => { setError(null); setEditing({ index: -1, form: blank }); };
@@ -182,7 +189,7 @@ export function CustomCommandsDialog({ open, onClose, commands, onSave }: {
                 ) : (
                     <>
                         <Button color="inherit" onClick={close} disabled={saving}>{t('common.cancel')}</Button>
-                        <Button variant="contained" onClick={() => void save()} disabled={saving}>{t('common.save')}</Button>
+                        <Button variant="contained" onClick={() => void save()} disabled={saving || !ready}>{t('common.save')}</Button>
                     </>
                 )}
             </DialogActions>

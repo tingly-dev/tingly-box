@@ -673,7 +673,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     insertable={insertable}
                     onBtw={onBtw}
                     commands={customCommands.commands}
-                    onManageCommands={customCommands.editable ? () => setManageCommands(true) : undefined}
+                    onManageCommands={customCommands.editable && customCommands.ready ? () => setManageCommands(true) : undefined}
                     onSend={async (text, attachments, mode) => {
                         // Sending puts the user back at the conversation's end.
                         toLatest();
@@ -684,6 +684,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     open={manageCommands}
                     onClose={() => setManageCommands(false)}
                     commands={customCommands.commands}
+                    ready={customCommands.ready}
                     onSave={customCommands.save}
                 />
                 </Box>
