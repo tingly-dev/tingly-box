@@ -3,7 +3,6 @@ package protocolserver
 import (
 	"testing"
 
-	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/stretchr/testify/require"
 
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
@@ -23,7 +22,7 @@ func TestServerToolsActiveFollowsServerToolsNotAFlag(t *testing.T) {
 	rt := mcpruntime.NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	t.Cleanup(rt.Close)
 	rt.VirtualRegistry().Register(coretool.VirtualTool{
-		Name: "advisor", Description: "advisor", InputSchema: mcp.ToolInputSchema{Type: "object"}, Visibility: typ.ToolVisibilityServer,
+		Name: "advisor", Description: "advisor", InputSchema: map[string]any{"type": "object"}, Visibility: typ.ToolVisibilityServer,
 	})
 	ph := NewHandler(ProtocolHandlerDeps{MCPRuntime: rt})
 

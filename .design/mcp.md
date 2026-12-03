@@ -248,3 +248,22 @@ Kept short so the reasoning is not lost; the current behaviour is above.
 - **One admin token for MCP endpoints**: the copy command wrote the model token
   and 401'd; the admin token must not be handed to an agent. Replaced by the MCP
   token.
+
+## 10. MCP SDK role split
+
+The two libraries are assigned by role, and the split is deliberate:
+
+- **Serve — `mark3labs/mcp-go`.** The local gateway (`internal/mcp/local`) and
+  the builtin stdio server (`internal/mcp/builtin_server`, `tingly-box
+  mcp-builtin`).
+- **Consume — `modelcontextprotocol/go-sdk`.** The client runtime
+  (`internal/mcp/runtime`), the profile probe (`internal/server/module/mcp`), and
+  the protocol harness (`internal/protocoltest`).
+- **Named exception — Projects.** `projects/internal/project` serves its
+  per-thread and coordinator MCP tools on go-sdk: a separate module that cannot
+  import the root and is already on go-sdk.
+
+Revisit consolidating on one SDK when the official go-sdk has closed its
+dual-era/gateway issues — #1188 (version-aware schema projection for legacy
+clients), #1092 (host-invokable `server/discover`), #1513/#1516 (version-era
+request handling) — and ships a server-stable release.
