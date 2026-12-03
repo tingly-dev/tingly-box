@@ -322,11 +322,13 @@ export default {
     "smartConditionOff": "Turn on smart condition",
     "smartConditionAdd": "Add smart condition",
     "ruleActions": "Rule actions",
-    "maxTokens": {
-      "chip": "Max output: {{value}}",
+    "limits": {
+      "chip": "Limits: {{value}}",
       "auto": "Auto",
-      "aria": "Max output tokens: {{value}}",
-      "tooltip": "Set the output token limit for this rule",
+      "tooltip": "Configure this rule’s token limits",
+      "title": "Limits"
+    },
+    "maxTokens": {
       "title": "Max output tokens",
       "description": "An explicit rule value sets the upstream output budget, raising or lowering the client request. Auto follows the model catalog, then the optional global fallback; without either, the gateway does not cap the request. Choose a value supported by your upstream.",
       "invalid": "Enter a whole number from 1 to 1,000,000.",
@@ -334,10 +336,6 @@ export default {
       "reset": "Use Auto"
     },
     "compact": {
-      "chip": "Compact: {{value}}",
-      "auto": "Auto",
-      "aria": "Auto-compact for this model: {{value}}",
-      "tooltip": "Choose when Codex compacts this model's context",
       "title": "Auto-compact trigger",
       "description": "Codex compacts the conversation once the context reaches this share of the window. It only goes into the Codex config; requests are not affected.",
       "following": "Following Auto Config ({{percent}}%). Drag to set a value for this model only.",

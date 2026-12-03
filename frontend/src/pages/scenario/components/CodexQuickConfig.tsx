@@ -141,7 +141,7 @@ const FIELDS_TEXT_ZH: FieldTextMap = {
     auto_compact_percent: {
         label: '自动压缩阈值 (%)',
         purpose: '上下文用到窗口的这个比例时触发自动压缩',
-        tooltip: '写入模型目录的 auto_compact_token_limit（窗口 × 比例），范围 50–100，且不会高于可用窗口比例。留空用 tb 默认（75）。这是所有模型的默认值，单个模型可在规则行的“压缩”芯片里覆盖。',
+        tooltip: '写入模型目录的 auto_compact_token_limit（窗口 × 比例），范围 50–100，且不会高于可用窗口比例。留空用 tb 默认（75）。这是所有模型的默认值，单个模型可在规则行的“限制”芯片里覆盖。',
     },
 };
 
@@ -174,7 +174,7 @@ const FIELDS_TEXT_EN: FieldTextMap = {
     auto_compact_percent: {
         label: 'Auto-compact at (%)',
         purpose: 'Compact the conversation once context reaches this share of the window',
-        tooltip: 'Written to the catalog as auto_compact_token_limit (window × percent), range 50–100, never above the usable window Empty = tb default (75). This is the default for every model; a single model can override it with the Compact chip on its rule row.',
+        tooltip: 'Written to the catalog as auto_compact_token_limit (window × percent), range 50–100, never above the usable window Empty = tb default (75). This is the default for every model; a single model can override it with the Limits chip on its rule row.',
     },
 };
 
@@ -207,7 +207,7 @@ const FIELDS_TEXT_RU: FieldTextMap = {
     auto_compact_percent: {
         label: 'Автосжатие при (%)',
         purpose: 'Сжимать диалог, когда контекст достигает этой доли окна',
-        tooltip: 'Записывается в каталог как auto_compact_token_limit (окно × доля), диапазон 50–100, не выше доступного окна Пусто — значение tb по умолчанию (75). Это значение по умолчанию для всех моделей; для отдельной модели его можно переопределить чипом «Сжатие» в строке правила.',
+        tooltip: 'Записывается в каталог как auto_compact_token_limit (окно × доля), диапазон 50–100, не выше доступного окна Пусто — значение tb по умолчанию (75). Это значение по умолчанию для всех моделей; для отдельной модели его можно переопределить чипом «Лимиты» в строке правила.',
     },
 };
 
@@ -237,7 +237,7 @@ const UI_TEXT: Record<AppLanguage, { panelHeader: string; sectionTitle: string; 
 
 // ── Auto-compact warnings ──────────────────────────────────────────────
 // The shared default is judged against the default 200K window; a rule that
-// sets the 1M flag has far more room (the Compact chip on its header judges it
+// sets the 1M flag has far more room (the Limits chip on its header judges it
 // against its own window).
 
 const COMPACT_WARN_TEXT: Record<AppLanguage, { low: string; limited: string }> = {

@@ -322,11 +322,13 @@ export default {
     "smartConditionOff": "开启智能条件",
     "smartConditionAdd": "添加智能条件",
     "ruleActions": "规则操作",
-    "maxTokens": {
-      "chip": "最大输出：{{value}}",
+    "limits": {
+      "chip": "限制：{{value}}",
       "auto": "自动",
-      "aria": "最大输出 tokens：{{value}}",
-      "tooltip": "设置此规则的最大输出 token 数",
+      "tooltip": "配置此规则的 token 限制",
+      "title": "限制"
+    },
+    "maxTokens": {
       "title": "最大输出 tokens",
       "description": "手动设置直接决定上游输出预算，可提高或降低客户端请求值。自动模式跟随 Catalog，再使用可选的全局兜底；均未设置时，网关不额外限制。请选择上游模型支持的值。",
       "invalid": "请输入 1 至 1,000,000 的整数。",
@@ -334,10 +336,6 @@ export default {
       "reset": "恢复自动"
     },
     "compact": {
-      "chip": "压缩：{{value}}",
-      "auto": "跟随默认",
-      "aria": "此模型的自动压缩：{{value}}",
-      "tooltip": "设置 Codex 在上下文用到多少时压缩这个模型的对话",
       "title": "自动压缩触发点",
       "description": "上下文用到窗口的这个比例时，Codex 会先压缩历史对话。只写入 Codex 配置，不影响请求转发。",
       "following": "当前跟随 Auto Config（{{percent}}%）。拖动即只为这个模型单独设置。",
