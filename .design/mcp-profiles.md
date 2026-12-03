@@ -51,7 +51,7 @@ same sidebar. The page where MCPs are connected stays **MCP Tools**.
 
 - **Server Tools** (`/mcp/server-tools`): the tools Tingly Box runs itself
   (Advisor, Search and Fetch). Their own page because they are a different kind of thing: no MCP
-  connection, not in profiles, and they work with the experimental MCP flag off.
+  connection, not in profiles, and the page is no longer linked from the sidebar.
   Switch, test, and the consultation model (`?source=` opens the same drawer).
 - **MCP Tools** (`/mcp/tools`): connect any MCP, see its tools, global switch,
   test a tool. Server Tool sources are filtered out of this list. Each connection card shows what
@@ -153,8 +153,11 @@ by the stdio binary, so their configuration and test actions stay discoverable
 without launching a subprocess. Catalog `enabled` remains policy state, not key
 readiness. Server versions never appear in MCP profiles or client tool lists.
 
-The experimental MCP flag governs connected MCP tools only. Server Tools can be
-injected, called and tested with the flag off once enabled and ready. Injection
+MCP is always on: there is no MCP feature flag (the `mcp` scenario flag, its
+Experimental switch and the "Enable MCP" notice are gone). The gateway request
+path engages only when there is something to do (a ready Server Tool or a rule's
+`web_tool`); connected MCP tools are served to clients through profiles. Server
+Tools can be injected, called and tested once enabled and ready. Injection
 continues to support only existing Chat and Anthropic paths; no Responses or
 other protocol support is added. Native Search/Fetch definitions are removed only
 when the corresponding server replacement was actually injected and remains in

@@ -308,8 +308,8 @@ The `webtools` section proves the builtin Server web tools
 builtin server via `protocoltest.MaybeRunWebtoolsFixture` — with only outbound
 HTTP redirected at a loopback Serper/Jina fixture, so request building, the tool
 round and result formatting run through real code. It covers **ready** (server
-source enabled) and **on-demand / global-off** (Server Tools off and MCP flag
-off, but the rule's `web_tool` selects the tool), asserting the replacement was
+source enabled) and **on-demand / global-off** (Server Tools off,
+but the rule's `web_tool` selects the tool), asserting the replacement was
 injected, the fixture was called once, and the result reached the second model
 round without leaking to the client. The go-test gold standard is
 `TestServerWebtoolsGatewayE2E`; both share `webtools_fixture.go`. `ExecuteAllWebtools`

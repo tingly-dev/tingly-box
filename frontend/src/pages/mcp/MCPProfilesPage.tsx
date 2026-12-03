@@ -73,7 +73,7 @@ export default function MCPProfilesPage() {
     const { profileId } = useParams();
     const navigate = useNavigate();
     const ws = useMCPWorkspace();
-    const { config, routing, enabled, busy, checking } = ws;
+    const { config, routing, busy, checking } = ws;
     const saved = config.profiles || [];
     const profiles: MCPProfile[] = useMemo(
         () => [saved.find((p) => p.id === MCP_DEFAULT_PROFILE_ID) || defaultProfile(), ...saved.filter((p) => p.id !== MCP_DEFAULT_PROFILE_ID)],
@@ -100,7 +100,7 @@ export default function MCPProfilesPage() {
     const rows = profileRows(profile, routing);
     const testTool = test?.profileId === profile.id ? rows.find((row) => row.name === test.name && row.on)?.tool : undefined;
     const route = routing?.profiles.find((p) => p.id === profile.id);
-    const exposed = enabled && route?.enabled ? route.sources.reduce((sum, source) => sum + source.tools.length, 0) : 0;
+    const exposed = route?.enabled ? route.sources.reduce((sum, source) => sum + source.tools.length, 0) : 0;
     const save = (next: MCPProfile) =>
         ws.run(async () => {
             await ws.acceptConfig(await api.saveMCPProfile(next));
@@ -204,7 +204,7 @@ export default function MCPProfilesPage() {
                             <Button
                                 variant="outlined"
                                 size="small"
-                                disabled={busy || !enabled || profile.enabled === false}
+                                disabled={busy || profile.enabled === false}
                                 onClick={() =>
                                     void ws.run(async () => {
                                         setProbe(null);
@@ -331,7 +331,7 @@ export default function MCPProfilesPage() {
                                                     ariaLabel={`${row.sourceName} / ${row.tool?.name || row.name}`}
                                                     onToggle={(on) => void save(setProfileToolOn(profile, row.name, on))}
                                                     onTest={row.tool ? () => setTest({ profileId: profile.id, name: row.name }) : undefined}
-                                                    testDisabled={busy || !enabled || profile.enabled === false || !row.on || globallyOff}
+                                                    testDisabled={busy || profile.enabled === false || !row.on || globallyOff}
                                                     onRemove={custom ? () => void save(removeProfileTool(profile, row.name)) : undefined}
                                                     removeDisabled={busy}
                                                 />
@@ -364,7 +364,7 @@ export default function MCPProfilesPage() {
                 }
             />
             {testTool && <MCPToolTestDialog key={`${profile.id}/${testTool.normalized_name}`} tool={testTool}
-                enabled={enabled && profile.enabled !== false} profileId={profile.id} onClose={() => setTest(null)} />}
+                enabled={profile.enabled !== false} profileId={profile.id} onClose={() => setTest(null)} />}
             <Dialog open={renaming !== null} onClose={() => setRenaming(null)} maxWidth="xs" fullWidth>
                 <DialogTitle>{label('renameProfile', 'Rename profile')}</DialogTitle>
                 <DialogContent>

@@ -70,11 +70,9 @@ Authoritative runtime: **`rule-flags.md` §4.1**; UI:
 
 ## 5. Proposed, not implemented: connected-MCP scope controls
 
-Give the connected-MCP gate an explicit scope: `Enabled · Global` plus `Enabled ·
-Claude Code`. The backend today is `MCPEnabled = _global.mcp OR claude_code.mcp`
-(`protocol_handler.go:190`, `local/transport.go:39`), an OR: global on ⇒ every
-scenario; global off + Claude Code on ⇒ Claude Code only; a scenario cannot turn
-off what global turned on. Not built.
+Superseded: the connected-MCP gate (`_global.mcp OR claude_code.mcp`) no longer
+exists. MCP is always on; a connected source is reached through a profile
+endpoint and needs no scope switch.
 
 ## 6. Open
 

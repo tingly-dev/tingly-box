@@ -43,7 +43,7 @@ export default function MCPServerToolsPage() {
             }
         >
             <Stack spacing={2}>
-                <MCPWorkspaceAlerts ws={ws} serverTools />
+                <MCPWorkspaceAlerts ws={ws} />
                 <Typography variant="body2" color="text.secondary">
                     {label(
                         'legendServerTools',
@@ -54,7 +54,6 @@ export default function MCPServerToolsPage() {
                     sources={sources}
                     routes={(routing?.sources || []).filter((route) => sources.some((source) => source.id === route.id))}
                     loading={checking}
-                    enabled
                     saveSource={ws.saveSource}
                     onConfigureSource={(id) => setSearch({ source: id })}
                 />

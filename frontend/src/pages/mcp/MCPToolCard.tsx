@@ -1,20 +1,18 @@
 import { useTranslation } from 'react-i18next';
 import MCPToolRow from './MCPToolRow';
-import { isAdvisorTool, isServerToolSource, needsSearchKey, isToolRestricted, type MCPToolPatch } from './toolPresentation';
+import { isAdvisorTool, needsSearchKey, isToolRestricted, type MCPToolPatch } from './toolPresentation';
 import type { MCPCatalogTool, MCPSourceConfig } from '../../features/mcp/types';
 
 // One tool of a connection with its global switch. Off here means off in every profile.
 export default function MCPToolCard({
     tool,
     source,
-    enabled,
     busy,
     onChange,
     onTest,
 }: {
     tool: MCPCatalogTool;
     source?: MCPSourceConfig;
-    enabled: boolean;
     busy: boolean;
     onChange: (patch: MCPToolPatch) => void;
     onTest?: () => void;
@@ -22,7 +20,6 @@ export default function MCPToolCard({
     const { t } = useTranslation();
     const label = (key: string, fallback: string) => t(`mcp.workspace.${key}`, { defaultValue: fallback });
     const advisor = isAdvisorTool(tool, source);
-    const serverTool = isServerToolSource(source);
     const missingSearchKey = tool.name === 'mcp_web_search' && needsSearchKey(source, tool);
     const restricted = isToolRestricted(tool, source);
     const note = missingSearchKey
@@ -43,7 +40,7 @@ export default function MCPToolCard({
             ariaLabel={`${source?.name || tool.source_id} / ${tool.name}`}
             onToggle={(on) => onChange({ enabled: on })}
             onTest={onTest}
-            testDisabled={busy || (!enabled && !serverTool) || !tool.enabled || restricted || advisor || missingSearchKey || tool.ready === false}
+            testDisabled={busy || !tool.enabled || restricted || advisor || missingSearchKey || tool.ready === false}
         />
     );
 }

@@ -92,8 +92,8 @@ Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 
   和工具 policy。没选（含 `none`）就不注入、不执行；没有 rule 的调用（`POST /mcp/tools/call`）
   被拒绝。
 - `HasBuiltinServerTools` 不再计入网页工具（只 Advisor）。一次请求是否进入 Server Tool 流程
-  （加入工具定义、由网关执行调用）由 `serverToolsEnabledForFlags` 按 rule 的选择决定；`none`
-  不进入。这和 MCP 开关无关，代码沿用 MCP 模块的命名只是实现细节。
+  （加入工具定义、由网关执行调用）由 `ProtocolHandler.serverToolsActive` 按 rule 的选择（或已就绪的 Advisor）决定；`none`
+  不进入。MCP 已不存在任何功能开关，代码沿用 MCP 模块的命名只是实现细节。
 - `IsBuiltinServerToolAvailable` = 已配置（直连 `/v1/tools/*` 的门槛）。
 - `typ.WebToolNone`（`none`，只能单独出现）：改动只在 `ValidateWebTool`。
 

@@ -114,7 +114,6 @@ export default function MCPToolsPanel({
     sources,
     routes,
     loading,
-    enabled,
     saveSource,
     onConfigureSource,
     profileRoutes,
@@ -123,7 +122,6 @@ export default function MCPToolsPanel({
     sources: MCPSourceConfig[];
     routes: MCPRouteSource[];
     loading: boolean;
-    enabled: boolean;
     saveSource: (patch: MCPSourceConfig) => Promise<void>;
     onConfigureSource: (id: string) => void;
     // Applied MCP-profile routes, used for the "Exposed by MCP profiles" readout.
@@ -289,14 +287,6 @@ export default function MCPToolsPanel({
                                 })}
                             />
                         )}
-                        {!serverTool && !enabled && (
-                            <Typography variant="caption" color="text.secondary">
-                                {workspace(
-                                    'masterGateOff',
-                                    'MCP execution is off. These switches take effect after you enable it.'
-                                )}
-                            </Typography>
-                        )}
                     </>
                 );
                 return (
@@ -361,7 +351,6 @@ export default function MCPToolsPanel({
                             <MCPToolList
                                 tools={tools}
                                 source={source}
-                                enabled={enabled}
                                 busy={busy || loading}
                                 onChange={(tool, patch) => void policy(tool, patch)}
                                 onBulk={(list, on) => void save(toolsPolicyPatch(source, list, on))}
@@ -382,7 +371,6 @@ export default function MCPToolsPanel({
                             enabled: false,
                         }
                     }
-                    enabled={enabled}
                     onClose={() => setTesting(null)}
                 />
             )}

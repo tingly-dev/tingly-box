@@ -42,7 +42,6 @@ func newMCPEnabledTestServer(t *testing.T, cfg *typ.MCPRuntimeConfig) *Server {
 
 	conf, err := serverconfig.NewConfig(serverconfig.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
-	require.NoError(t, conf.SetScenarioFlag(typ.ScenarioGlobal, "mcp", true))
 	for _, source := range cfg.Sources {
 		if source.Advisor == nil {
 			continue

@@ -33,7 +33,6 @@ const (
 const (
 	ExtensionVisionProxyService = "vision_proxy_service"
 	ExtensionGuardrails         = "guardrails"
-	ExtensionMCP                = "mcp"
 	ExtensionSkillIDE           = "skill_ide"
 	ExtensionBench              = "bench"
 	ExtensionProjects           = "projects"
@@ -63,7 +62,6 @@ const (
 // ScenarioConfig.Extensions rather than through Get/SetScenarioFlag.
 var KnownExtensionBoolFlags = map[string]bool{
 	ExtensionGuardrails: true,
-	ExtensionMCP:        true,
 	ExtensionSkillIDE:   true,
 	ExtensionBench:      true,
 	ExtensionProjects:   true,

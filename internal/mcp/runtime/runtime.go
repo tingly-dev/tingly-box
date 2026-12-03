@@ -209,13 +209,13 @@ func (r *Runtime) ListBuiltinServerToolsForInjection(ctx context.Context) []open
 
 // HasBuiltinServerTools reports whether any Tingly Box Server Tool would be
 // offered to a model right now. It lets the request path serve Server Tools
-// without the experimental MCP flag, which only governs connected MCP tools.
+// without any connected MCP tool.
 func (r *Runtime) HasBuiltinServerTools() bool {
 	if r == nil {
 		return false
 	}
 	// Web tools are not counted: they are offered only to a request whose
-	// rule selects them (serverToolsEnabledForFlags).
+	// rule selects them (ProtocolHandler.serverToolsActive).
 	if r.virtualRegistry != nil {
 		for _, vt := range r.virtualRegistry.ListVirtualTools() {
 			if r.isVirtualServerToolInjectable(vt) {

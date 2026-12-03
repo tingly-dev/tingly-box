@@ -37,7 +37,7 @@ export default function MCPToolsPage() {
     const navigate = useNavigate();
     const [search, setSearch] = useSearchParams();
     const ws = useMCPWorkspace();
-    const { config, routing, enabled, loading, checking, busy } = ws;
+    const { config, routing, loading, checking, busy } = ws;
     const sources = (config.sources || []).filter((source) => !isServerToolSource(source));
     const [adding, setAdding] = useState(false);
     const [form, setForm] = useState(defaultMCPSourceFormValue);
@@ -115,7 +115,6 @@ export default function MCPToolsPage() {
                     sources={sources}
                     routes={(routing?.sources || []).filter((route) => sources.some((source) => source.id === route.id))}
                     loading={checking}
-                    enabled={enabled}
                     saveSource={ws.saveSource}
                     onConfigureSource={openSource}
                     profileRoutes={routing?.profiles}

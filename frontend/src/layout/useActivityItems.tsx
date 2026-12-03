@@ -22,7 +22,6 @@ import {
     Cable as IconPlug,
     Users as IconUsers,
     Science as IconFlask,
-    Server as IconServer,
     AiAgents as IconAiAgents,
     CircleOutlined as IconCustom,
     Code as IconCode,
@@ -231,7 +230,6 @@ export function useActivityItems(): ActivityItem[] {
         }
         // Tools are always available; their existing routes and profiles live together.
         powerUpGroups.push([
-            { path: '/mcp/server-tools', label: t('mcp.workspace.serverToolsNav', { defaultValue: 'Server Tools' }), icon: <IconServer sx={{ fontSize: 20 }} />, match: (path: string) => ['/mcp/server-tools', '/tools/servertool'].includes(path) },
             { path: '/mcp/tools', label: t('mcp.workspace.toolsNav', { defaultValue: 'MCP Tools' }), icon: <IconTerminal sx={{ fontSize: 20 }} />, match: (path: string) => ['/mcp/tools', '/mcp/sources'].includes(path) },
             ...mcpProfiles.map((p): NavItem => ({
                 path: `/mcp/profile/${p.id}`,

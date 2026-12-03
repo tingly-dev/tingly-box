@@ -17633,10 +17633,6 @@
       "MCPCatalogResponse": {
         "type": "object",
         "properties": {
-          "enabled": {
-            "type": "boolean",
-            "description": "Field enabled"
-          },
           "error": {
             "type": "string",
             "description": "Field error"
@@ -17655,7 +17651,6 @@
         },
         "required": [
           "success",
-          "enabled",
           "sources"
         ]
       },
@@ -17852,10 +17847,6 @@
       "MCPRoutingResponse": {
         "type": "object",
         "properties": {
-          "enabled": {
-            "type": "boolean",
-            "description": "Field enabled"
-          },
           "error": {
             "type": "string",
             "description": "Field error"
@@ -17870,7 +17861,6 @@
         },
         "required": [
           "success",
-          "enabled",
           "routing"
         ]
       },
@@ -17933,10 +17923,6 @@
           "config": {
             "$ref": "#/components/schemas/MCPRuntimeConfig"
           },
-          "enabled": {
-            "type": "boolean",
-            "description": "Field enabled"
-          },
           "error": {
             "type": "string",
             "description": "Field error"
@@ -17947,8 +17933,7 @@
           }
         },
         "required": [
-          "success",
-          "enabled"
+          "success"
         ]
       },
       "MCPSourceConfig": {

@@ -10,7 +10,6 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/guardrails"
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsevaluate "github.com/tingly-dev/tingly-box/internal/guardrails/evaluate"
-	"github.com/tingly-dev/tingly-box/internal/protocolserver"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -20,11 +19,6 @@ func (s *Server) guardrailsEnabled() bool {
 	}
 	return s.config.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionGuardrails) ||
 		s.config.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionGuardrails)
-}
-
-// mcpEnabled checks if MCP feature is enabled via scenario flag
-func (s *Server) mcpEnabled() bool {
-	return protocolserver.MCPEnabled(s.config)
 }
 
 // projectsEnabled reports whether Projects (a coordinator conversation
