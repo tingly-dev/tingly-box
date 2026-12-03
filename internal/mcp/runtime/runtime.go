@@ -670,6 +670,24 @@ func (r *Runtime) GetAdvisorMaxUses() int {
 	return 0
 }
 
+// HasConnectedGatewayTools reports whether a user-connected MCP source (not one
+// of Tingly Box's own Server Tools) is enabled and visible to the gateway.
+func (r *Runtime) HasConnectedGatewayTools() bool {
+	if r == nil {
+		return false
+	}
+	cfg := r.getConfigOrDefault()
+	if cfg == nil {
+		return false
+	}
+	for _, source := range cfg.Sources {
+		if typ.IsMCPSourceEnabled(source) && !IsServerToolSource(source) && IsServerVisibleSource(source) {
+			return true
+		}
+	}
+	return false
+}
+
 // HasServerTools returns true if there are any server tools configured
 func (r *Runtime) HasServerTools() bool {
 	cfg := r.getConfigOrDefault()

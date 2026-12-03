@@ -155,14 +155,15 @@ func (ph *ProtocolHandler) guardrailsEnabledForScenario(scenario string) bool {
 
 // mcpActive reports whether the MCP request path runs for a request. MCP is
 // always on; the path engages when there is something for it to do: a ready
-// Tingly Box Server Tool or the rule's web_tool selection (.design/rule-flags.md).
+// Tingly Box Server Tool, a connected gateway-visible MCP source or the rule's
+// web_tool selection (.design/rule-flags.md).
 // Readiness is enforced later, when the selected tools are actually injected.
 func (ph *ProtocolHandler) mcpActive(flags typ.RuleFlags) bool {
 	rt := ph.deps.MCPRuntime
 	if rt == nil {
 		return false
 	}
-	return rt.HasBuiltinServerTools() || flags.SelectsAnyWebTool()
+	return rt.HasBuiltinServerTools() || rt.HasConnectedGatewayTools() || flags.SelectsAnyWebTool()
 }
 
 // mcpStripDisabledToolsEnabled returns whether dangerous disabled MCP strip
