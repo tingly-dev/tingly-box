@@ -984,6 +984,7 @@ export default {
       "exposedByProfilesNone": "Not exposed by any MCP profile yet",
       "drawerConfigOnly": "This panel edits configuration only. Tool switches are on the server's card.",
       "serperAPIKey": "Serper API key",
+      "keenableAPIKey": "Keenable API key",
       "deepseekAPIKey": "DeepSeek token",
       "saveWebtools": "Save web tool settings",
       "missing_searchKey": "The selected Search source is not ready. Check its credentials in Web tool settings.",

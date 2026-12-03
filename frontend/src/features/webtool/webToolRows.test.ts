@@ -3,7 +3,7 @@ import { draftRequest, effectiveTools, emptyDraft, keyInvalid, rowState, toggleR
 
 const setup = (over: Partial<WebToolSetup> = {}): WebToolSetup => ({
     tools: [
-        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper'], state: 'needs_key' },
+        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'keenable'], state: 'needs_key' },
         { name: 'mcp_web_fetch', backend: 'jina', backends: ['deepseek', 'jina'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: false }, SERPER_API_KEY: { set: false } },
@@ -25,6 +25,9 @@ describe('rowState', () => {
         // Switching Search to Serper needs the (unset) Serper key.
         expect(rowState(s, { backends: { mcp_web_search: 'serper' }, keys: {} }, 'mcp_web_search')).toBe('needs_key');
         expect(rowState(s, { backends: { mcp_web_search: 'jina' }, keys: {} }, 'mcp_web_search')).toBe('invalid');
+        // Keenable (opt-in) needs its own key.
+        expect(rowState(s, { backends: { mcp_web_search: 'keenable' }, keys: {} }, 'mcp_web_search')).toBe('needs_key');
+        expect(rowState(s, { backends: { mcp_web_search: 'keenable' }, keys: { KEENABLE_API_KEY: 'k' } }, 'mcp_web_search')).toBe('ready');
     });
 });
 

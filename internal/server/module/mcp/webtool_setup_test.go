@@ -53,7 +53,7 @@ func TestWebToolSetupReportsRowsWithoutRevealingKeys(t *testing.T) {
 	w := managementRequest(t, r, "GET", "/setup", "", 200)
 	require.NotContains(t, w.Body.String(), testDeepSeekKey)
 	setup := decodeSetup(t, w.Body.Bytes())
-	require.Equal(t, WebToolStatus{Name: "mcp_web_search", Backend: "deepseek", Backends: []string{"deepseek", "serper"}, State: "ready"}, setup.Tools[0])
+	require.Equal(t, WebToolStatus{Name: "mcp_web_search", Backend: "deepseek", Backends: []string{"deepseek", "serper", "keenable"}, State: "ready"}, setup.Tools[0])
 	require.Equal(t, WebToolStatus{Name: "mcp_web_fetch", Backend: "jina", Backends: []string{"deepseek", "jina"}, State: "ready"}, setup.Tools[1])
 	require.Equal(t, WebToolKey{Set: true, Hint: "sk-…1234"}, setup.Keys["DEEPSEEK_API_KEY"])
 	require.Equal(t, WebToolKey{}, setup.Keys["SERPER_API_KEY"])
@@ -161,4 +161,25 @@ func TestWebToolTestUsesCandidateWithoutSaving(t *testing.T) {
 	require.NotContains(t, storedWebtoolsEnv(t, cfg), "SERPER_API_KEY", "a test never saves")
 	managementRequest(t, r, "POST", "/test", `{"tool":"other"}`, 400)
 	managementRequest(t, r, "POST", "/test", `{"tool":"mcp_web_fetch","backend":"serper"}`, 400)
+}
+
+func TestWebToolSetupKeenableSearch(t *testing.T) {
+	r, cfg := webToolSetupFixture(t, map[string]string{"DEEPSEEK_API_KEY": testDeepSeekKey})
+
+	// Picking Keenable without its key reports the missing key.
+	setup := decodeSetup(t, managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_search":"keenable"}}`, 200).Body.Bytes())
+	require.Equal(t, "keenable", setup.Tools[0].Backend)
+	require.Equal(t, "needs_key", setup.Tools[0].State)
+
+	w := managementRequest(t, r, "PUT", "/setup", `{"keys":{"KEENABLE_API_KEY":" keenable-key-abcdef "}}`, 200)
+	require.NotContains(t, w.Body.String(), "keenable-key-abcdef")
+	setup = decodeSetup(t, w.Body.Bytes())
+	require.Equal(t, "ready", setup.Tools[0].State)
+	require.Equal(t, "ready", setup.Tools[1].State, "fetch keeps DeepSeek")
+	env := storedWebtoolsEnv(t, cfg)
+	require.Equal(t, "keenable-key-abcdef", env["KEENABLE_API_KEY"])
+	require.Equal(t, "keenable", env["WEB_SEARCH_BACKEND"])
+
+	// Keenable serves search only.
+	managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_fetch":"keenable"}}`, 400)
 }
