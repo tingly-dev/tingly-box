@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'agentboot/**'
+      - 'agentskills/**'
       - 'imbot/**'
       - 'remote/**'
       - 'sandbox/**'

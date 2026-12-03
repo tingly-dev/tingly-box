@@ -7,6 +7,7 @@ run-name: 🌙 Daily (${{ github.event_name }}) ${{ github.sha }}
 #
 #   compile-cli       go build/vet of ./cli/... (the tingly-box binary)
 #   compile-gui       go build/vet of the Wails3 GUI (Linux, GTK4 + WebKitGTK via cgo)
+#   test-agentskills  go vet and go test -race of agentskills/
 #   test-projects     boundary check, go vet and go test -race of projects/
 #   test-remote       boundary check, go vet and go test -race of remote/
 #   test-sandbox      boundary check, go vet and go test -race of sandbox/, with
@@ -115,6 +116,32 @@ jobs:
 
       - name: Vet GUI package
         run: go vet ./gui/wails3/...
+
+  test-agentskills:
+    name: Test agentskills
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./agentskills
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...
 
   test-projects:
     name: Test projects
