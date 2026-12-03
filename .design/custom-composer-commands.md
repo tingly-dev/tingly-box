@@ -205,21 +205,22 @@ Two entry points, one list:
    The filter is the text after `/` (widened from `^/[a-z-]*$` to
    `^/[a-z0-9-]*$` so digits filter too). If nothing matches, the menu closes
    (no "no results" noise for a 1–10 item list).
-2. **One `+` button** in the composer's left cluster opens a dropdown:
-   **Attach files** (when the host takes files), then the commands — built-ins
-   and custom, sorted by name. Picking a command inserts `/name ` into the box
-   (so arguments can be added) and closes the menu; hovering a custom command
-   shows its full prompt in a tooltip. A composer without slash commands keeps
-   `+` as a direct attach button (one click); standalone Chats and new-session
-   surfaces are unchanged.
+2. **One `+` button** in the composer's left cluster opens a dropdown. The
+   commands — built-ins and custom, sorted by name — come first, because they
+   are the list's content; below a divider sits a fixed **action area** with
+   **Attach files** (when the host takes files). Picking a command inserts
+   `/name ` into the box (so arguments can be added) and closes the menu;
+   hovering a custom command shows its full prompt in a tooltip. A composer
+   without slash commands keeps `+` as a direct attach button (one click);
+   standalone Chats and new-session surfaces are unchanged.
 
 ```
        ┌───────────────────────────────────────────────────────┐
-menu → │ 📎 Attach files                                        │
-from   │ ───────────────────────────────────────────────────── │
-+      │ /compact  optional instructions   Summarise …         │
-       │ /btw                              Ask beside …         │
-       │ /review  optional arguments       Review the diff …   │
+menu → │ /compact  optional instructions   Summarise …         │
+from   │ /btw                              Ask beside …         │
++      │ /review  optional arguments       Review the diff …   │
+       │ ───────────────────────────────────────────────────── │
+       │ 📎 Attach files                                        │
        └───────────────────────────────────────────────────────┘
          ┌───────────────────────────────────────────────────┐
          │  +   Write a message…                         ⬆   │
@@ -235,6 +236,11 @@ from   │ ───────────────────────
 - **Accessibility**: the button is an `IconButton` with `aria-label`; the
   dropdown is a standard `role="menu"` / `MenuItem` list; the typing menu is
   the existing `role="listbox"`/`role="option"` list.
+- **Flat, one level**: no "Commands ▸" submenu. The commands are the menu's
+  main content, so a submenu would add a hover/click to reach it, has no
+  hover on the phone composer, and buys nothing at this list size; if the list
+  grows, add type-to-filter in the menu (the `/` floating list already does
+  it) rather than nesting.
 - **i18n**: `composer.add` (the button's label), `composer.attach` (the file
   row), `composer.commandsArgsHint` ("optional arguments"). Built-in
   descriptions already exist; custom descriptions and prompts are user text

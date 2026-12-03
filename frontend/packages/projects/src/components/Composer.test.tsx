@@ -330,13 +330,15 @@ describe('Composer slash menu', () => {
             expect(input).toHaveValue('/review ');
         });
 
-        it('offers files and commands from the same add button', () => {
+        it('offers files and commands from the same add button, files in the bottom action area', () => {
             const attach = vi.fn().mockResolvedValue([]);
             const click = vi.spyOn(HTMLInputElement.prototype, 'click');
             setup({ commands: custom, attach });
             expect(screen.queryByRole('button', { name: 'composer.attach' })).not.toBeInTheDocument();
             fireEvent.click(screen.getByRole('button', { name: 'composer.add' }));
-            expect(screen.getByRole('menuitem', { name: /compact/ })).toBeInTheDocument();
+            const items = screen.getAllByRole('menuitem');
+            expect(items[0]).toHaveTextContent('/compact', { normalizeWhitespace: false });
+            expect(items.at(-1)).toHaveTextContent('composer.attach');
             fireEvent.click(screen.getByRole('menuitem', { name: 'composer.attach' }));
             expect(click).toHaveBeenCalled();
             click.mockRestore();

@@ -589,18 +589,6 @@ export function Composer({
             transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
             slotProps={{ paper: { sx: { minWidth: 320, maxWidth: 460, maxHeight: '60vh' } } }}
         >
-            {attach && (
-                <MenuItem
-                    disabled={!!disabled || !!attachBlocked}
-                    title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}
-                    onClick={() => { setPlusMenu(null); onAttachPick(); }}
-                    sx={{ gap: 1 }}
-                >
-                    <Attach fontSize="small" sx={{ color: 'text.secondary' }} />
-                    <Box component="span">{t('composer.attach')}</Box>
-                </MenuItem>
-            )}
-            {attach && <Divider sx={{ my: 0.5 }} />}
             {allCommands.map((c) => (
                 <Tooltip
                     key={c.name}
@@ -619,6 +607,21 @@ export function Composer({
                     </MenuItem>
                 </Tooltip>
             ))}
+            {/* The bottom action area: commands are the list's content, the
+                actions that are not one of them stay fixed below it, so the
+                first row is always a command whether or not files can attach. */}
+            {attach && <Divider sx={{ my: 0.5 }} />}
+            {attach && (
+                <MenuItem
+                    disabled={!!disabled || !!attachBlocked}
+                    title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}
+                    onClick={() => { setPlusMenu(null); onAttachPick(); }}
+                    sx={{ gap: 1 }}
+                >
+                    <Attach fontSize="small" sx={{ color: 'text.secondary' }} />
+                    <Box component="span">{t('composer.attach')}</Box>
+                </MenuItem>
+            )}
         </Menu>
     );
     const chips = (files.length > 0 || attachError !== '') && (
