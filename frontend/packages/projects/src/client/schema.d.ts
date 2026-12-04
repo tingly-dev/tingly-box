@@ -2965,12 +2965,18 @@ export interface components {
             request_id?: string;
             /** @description Field source */
             source?: string;
+            /** @description Field source_actor */
+            source_actor?: string;
             /** @description Field source_chat_id */
             source_chat_id?: string;
+            /** @description Field source_group */
+            source_group?: boolean;
             /** @description Field source_platform */
             source_platform?: string;
             /** @description Field source_ref */
             source_ref?: string;
+            /** @description Field source_role */
+            source_role?: string;
             /** @description Field thread_id */
             thread_id: string;
             /**

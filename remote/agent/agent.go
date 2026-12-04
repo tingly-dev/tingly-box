@@ -28,6 +28,15 @@ type ChatRef struct {
 	// AuthorizeStart prevents a message admitted as a possible answer from
 	// starting or continuing a session if its request has settled meanwhile.
 	AuthorizeStart func() bool
+	// AuthorizePrivileged reports whether the current sender may use privileged
+	// actions (the same check a privileged command passes). Nil means the role
+	// cannot be determined; a schedule write from a group then fails closed.
+	AuthorizePrivileged func() bool
+	// Group says the message came from a group chat, and ActorID / ActorName
+	// identify the sender for audit.
+	Group     bool
+	ActorID   string
+	ActorName string
 }
 
 // ChatPlace says where a chat is. The zero value is a chat with no place yet.

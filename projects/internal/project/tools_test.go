@@ -53,6 +53,13 @@ func (f *toolsFixture) client(t *testing.T, threadID string) (*mcp.ClientSession
 // client to it.
 func connectTools(t *testing.T, svc *Service, threadID string, userTriggered bool) (*mcp.ClientSession, *coordinatorToolTurn) {
 	t.Helper()
+	return connectToolsFrom(t, svc, threadID, userTriggered, ToolOrigin{})
+}
+
+// connectToolsFrom is connectTools with the origin the turn came from, for
+// permission and audit tests.
+func connectToolsFrom(t *testing.T, svc *Service, threadID string, userTriggered bool, origin ToolOrigin) (*mcp.ClientSession, *coordinatorToolTurn) {
+	t.Helper()
 	srv, turn, err := (&sessionToolsMCP{service: svc}).buildFor(threadID)
 	require.NoError(t, err)
 	if turn != nil {
@@ -60,7 +67,7 @@ func connectTools(t *testing.T, svc *Service, threadID string, userTriggered boo
 		require.NoError(t, err)
 		p, err := svc.Store.GetProject(th.ProjectID)
 		require.NoError(t, err)
-		turn.begin(p, userTriggered)
+		turn.begin(p, userTriggered, origin)
 	}
 	st, ct := mcp.NewInMemoryTransports()
 	ss, err := srv.Connect(context.Background(), st, nil)
@@ -93,8 +100,8 @@ func toolNames(tools []*mcp.Tool) []string {
 func TestToolsOfEachScope(t *testing.T) {
 	f := newToolsFixture(t)
 	coordinator := []string{"forget", "get_thread", "list_shared_files", "list_threads", "message_thread", "no_update", "propose_threads",
-		"read_conversation", "read_shared_file", "remember", "rename_thread", "request_decision", "resolve_thread", "send_file",
-		"start_thread", "stop_thread", "update_instructions"}
+		"read_conversation", "read_shared_file", "remember", "rename_thread", "request_decision", "resolve_thread",
+		"schedule_create", "schedule_list", "schedule_update", "send_file", "start_thread", "stop_thread", "update_instructions"}
 	// The GitHub tools are the thread's own: they act on its checkout, which the
 	// coordinator does not have.
 	// notify_coordinator is how a thread reaches the coordinator mid-turn.
@@ -137,7 +144,10 @@ func TestCoordinatorToolListStaysSmall(t *testing.T) {
 	b, err := json.Marshal(listTools(t, cs))
 	require.NoError(t, err)
 	t.Logf("coordinator tool list: %d bytes", len(b))
-	assert.Less(t, len(b), 12500)
+	// Raised to 12500 when start_thread gained an output schema for its seq;
+	// raised to 15000 when the three schedule tools (list/create/update) were
+	// added at the user's request. Raise again on purpose, not by accident.
+	assert.Less(t, len(b), 15000)
 }
 
 // A settings change refuses the coordinator's next tool call once; the retry

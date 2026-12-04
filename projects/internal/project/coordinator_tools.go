@@ -38,7 +38,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 		"base":   strProp("Optional. Existing local branch the thread's branch starts from, and that its work is merged back into. Default: the directory's base branch. Worktree-mode Git directories only. Use it for work that builds on a release or feature branch."),
 		"branch": strProp("Optional. Name for the thread's new branch; it must not exist yet. Default: generated from the title."),
 	}
-	return []Tool{
+	tools := []Tool{
 		{Name: "start_thread", CoordinatorOnly: true, Description: "Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.", Properties: threadSpec, Required: []string{"title", "task"}, Output: startThreadOutput, Handle: c.startThreadTool},
 		{Name: "propose_threads", CoordinatorOnly: true, Description: "Propose threads for the user to start, instead of starting them. Use when the user wants to review a plan first.",
 			Properties: map[string]any{"threads": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": threadSpec, "required": []string{"title", "task"}}}},
@@ -94,6 +94,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 		c.sharedFileTool("read_shared_file", "Read a UTF-8 text file or image in this project's library or memory. Accepts the absolute path shown for an attachment, or a path beginning library/ or memory/.", false),
 		c.sharedFileTool("list_shared_files", "List a directory in this project's library or memory. Use library or memory as the root path.", true),
 	}
+	return append(tools, c.scheduleTools()...)
 }
 
 // sharedFileTool is read_shared_file or list_shared_files: they answer with

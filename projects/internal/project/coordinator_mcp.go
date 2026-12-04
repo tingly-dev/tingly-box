@@ -15,6 +15,7 @@ type coordinatorToolTurn struct {
 	mu            sync.Mutex
 	snapshot      *db.Project
 	userTriggered bool
+	origin        ToolOrigin
 	quiet         atomic.Bool
 }
 
@@ -24,11 +25,18 @@ func cloneProject(p *db.Project) *db.Project {
 	return &c
 }
 
-func (t *coordinatorToolTurn) begin(p *db.Project, userTriggered bool) {
+func (t *coordinatorToolTurn) begin(p *db.Project, userTriggered bool, origin ToolOrigin) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.snapshot, t.userTriggered = cloneProject(p), userTriggered
+	t.snapshot, t.userTriggered, t.origin = cloneProject(p), userTriggered, origin
 	t.quiet.Store(false)
+}
+
+// toolOrigin is where the active turn came from, for a tool that audits it.
+func (t *coordinatorToolTurn) toolOrigin() ToolOrigin {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.origin
 }
 
 // adoptUser makes the turn one that must answer the user: a message of
@@ -43,6 +51,29 @@ func (t *coordinatorToolTurn) adoptUser() bool {
 	}
 	t.userTriggered = true
 	return true
+}
+
+// noteSource tightens the turn's origin when a less privileged IM group
+// message is inserted into it: the model reads that message at its next step,
+// so a schedule write after it must not ride on the turn's original sender.
+func (t *coordinatorToolTurn) noteSource(e *db.ThreadEvent) {
+	if e == nil || e.Source != db.SourceIM || !e.SourceGroup || e.SourceRole == db.SourceRolePrivileged {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.snapshot == nil {
+		return
+	}
+	// Already tainted by a group message: keep the first such origin.
+	if t.origin.Kind == db.SourceIM && t.origin.Group && t.origin.Role != db.SourceRolePrivileged {
+		return
+	}
+	t.origin = ToolOrigin{
+		Kind: e.Source, Platform: e.SourcePlatform, ChatID: e.SourceChatID,
+		Actor: e.SourceActor, Group: true, Role: e.SourceRole,
+		EventKind: e.Kind, EventID: e.ID, SessionID: t.origin.SessionID,
+	}
 }
 
 func (t *coordinatorToolTurn) end() {

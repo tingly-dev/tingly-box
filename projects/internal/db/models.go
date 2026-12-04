@@ -156,6 +156,14 @@ const (
 	SourceSchedule = "schedule" // a project schedule (SourceRef is the schedule id)
 )
 
+// Source roles: how far an IM sender may go. A group chat that cannot be
+// classified is unknown, and schedule writes fail closed rather than guess.
+const (
+	SourceRolePrivileged = "privileged"
+	SourceRoleMember     = "member"
+	SourceRoleUnknown    = "unknown"
+)
+
 // Thread agents: who runs a thread.
 const (
 	AgentLLM        = "llm"         // a project's main thread: the coordinator's loop
@@ -334,6 +342,12 @@ type ThreadEvent struct {
 	SourceRef      string `gorm:"size:36" json:"source_ref,omitempty"`
 	SourcePlatform string `gorm:"size:40" json:"source_platform,omitempty"`
 	SourceChatID   string `gorm:"size:200" json:"source_chat_id,omitempty"`
+	// SourceRole, SourceGroup and SourceActor audit an IM message: the sender's
+	// role at delivery time (privileged, member or unknown), whether the chat is
+	// a group, and who sent it. They are empty for the web.
+	SourceRole  string `gorm:"size:20" json:"source_role,omitempty"`
+	SourceGroup bool   `json:"source_group,omitempty"`
+	SourceActor string `gorm:"size:300" json:"source_actor,omitempty"`
 	// RequestID ties a tool call to its result and task events.
 	RequestID string `gorm:"size:100" json:"request_id,omitempty"`
 	// Parent is the Agent call whose subagent produced this event; empty for

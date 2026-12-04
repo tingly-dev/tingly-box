@@ -362,7 +362,11 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 		return fmt.Errorf("coordinator tools unavailable")
 	}
 	user := event.Kind == db.EvUser
-	toolTurn.begin(p, user)
+	toolTurn.begin(p, user, ToolOrigin{
+		Kind: event.Source, Platform: event.SourcePlatform, ChatID: event.SourceChatID,
+		Actor: event.SourceActor, Group: event.SourceGroup, Role: event.SourceRole,
+		EventKind: event.Kind, EventID: event.ID, SessionID: main.SessionID,
+	})
 	defer toolTurn.end()
 
 	settingsText := coordinatorCurrentSettings(p)

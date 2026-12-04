@@ -37,6 +37,15 @@
 [coordinator] resolve_thread
   description: Mark a thread resolved (done). Only when the user asks for it: a merged PR alone does not mean the thread is done.
   schema: {"properties":{"thread_id":{"description":"The thread: its number (#3), or its id or prefix.","type":"string"}},"required":["thread_id"],"type":"object"}
+[coordinator] schedule_create
+  description: Create a scheduled prompt sent to this coordinator at the cron times, in the given timezone. Only when the user asks. No tool deletes one; the user does that in project settings.
+  schema: {"additionalProperties":false,"properties":{"cron":{"description":"Standard 5-field cron: minute hour day-of-month month day-of-week.","type":"string"},"enabled":{"description":"Optional; default true.","type":"boolean"},"prompt":{"description":"Message sent to the coordinator at the scheduled time (max 8000 characters).","type":"string"},"timezone":{"description":"IANA zone the cron is read in, e.g. Asia/Shanghai. Required; never guess.","type":"string"}},"required":["prompt","cron","timezone"],"type":"object"}
+[coordinator] schedule_list
+  description: List this project's scheduled prompts: id, cron, timezone, prompt summary, enabled and next run.
+  schema: {"additionalProperties":false,"properties":{},"type":"object"}
+[coordinator] schedule_update
+  description: Change a scheduled prompt's message, cron, timezone or enabled switch. Pass the id and version from schedule_list. There is no delete.
+  schema: {"additionalProperties":false,"properties":{"cron":{"description":"Optional. New 5-field cron.","type":"string"},"enabled":{"description":"Optional. The on/off switch.","type":"boolean"},"id":{"description":"Schedule id (full, or its 8-character prefix) from schedule_list.","type":"string"},"prompt":{"description":"Optional. New message.","type":"string"},"timezone":{"description":"Optional. New IANA zone; never empty.","type":"string"},"version":{"description":"The version from schedule_list; a stale one is refused.","type":"integer"}},"required":["id","version"],"type":"object"}
 [coordinator] send_file
   description: Publish a file to this conversation so the user can see it. <guidance>
   schema: {"additionalProperties":false,"properties":{"caption":{"description":"Optional description shown with the file","type":"string"},"path":{"description":"Path to the file to publish in this conversation","type":"string"}},"required":["path"],"type":"object"}

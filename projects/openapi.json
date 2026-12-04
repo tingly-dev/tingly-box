@@ -6576,9 +6576,17 @@
             "type": "string",
             "description": "Field source"
           },
+          "source_actor": {
+            "type": "string",
+            "description": "Field source_actor"
+          },
           "source_chat_id": {
             "type": "string",
             "description": "Field source_chat_id"
+          },
+          "source_group": {
+            "type": "boolean",
+            "description": "Field source_group"
           },
           "source_platform": {
             "type": "string",
@@ -6587,6 +6595,10 @@
           "source_ref": {
             "type": "string",
             "description": "Field source_ref"
+          },
+          "source_role": {
+            "type": "string",
+            "description": "Field source_role"
           },
           "thread_id": {
             "type": "string",
