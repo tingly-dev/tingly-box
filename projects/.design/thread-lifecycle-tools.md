@@ -90,7 +90,7 @@
 | 不允许的切换 | `to` 的枚举要么暴露 working / waiting / failed（谁都不该手动设，因为它们是一轮的事实，`thread-lifecycle.md` 原则 1），要么得说明哪些值不可选 | 不存在就不能调；archive / delete 不给协调者是“没有这个工具”，最硬的禁止 |
 | 出错提示 | 一个工具要为每个 (from, to) 组合写提示 | 每个工具只管自己的前置条件，提示固定且短，并能指向下一个工具（“已 resolved：用 reopen_thread”） |
 | 与网页一致 | 网页是 resolve / reopen / archive / restore 各一个路由；U 需要再造一层映射 | 一对一：`resolve_thread` ↔ `POST /resolve`，`reopen_thread` ↔ `POST /reopen`，都落到同一个 `Threads` 方法，沿用 `mcp-tools.md` 的“动作是 Threads 方法，handler 和工具只解析输入”，并已有“同一夹具经服务、HTTP、MCP 状态和事件一致”的对等测试要求 |
-| 工具列表成本 | 少一个工具 | 多一个工具；协调者工具列表的字节预算（`TestCoordinatorToolListStaysSmall`）原为 12000；`reopen_thread` 加 `resolve_thread` 的 `cite` 实际用了约 0.8 KB，上限有意调到 13000（现 12.8 KB） |
+| 工具列表成本 | 少一个工具 | 多一个工具；协调者工具列表的字节预算（`TestCoordinatorToolListStaysSmall`）先是 12000，三个 schedule 工具让它升到 15000（main），`reopen_thread` 加 `resolve_thread` 的 `cite` 约 0.8 KB，落在同一上限内（现在 14677 字节），上限不再上调 |
 | 审计 | 事件文本要带 `to` | 事件天然区分：“Stopped / Reopened by the coordinator.” |
 
 `mcp-tools.md` 在 Step 1 已经比较过 `set_thread_state` 并否决，这次多出来的理由是上表“条件必填 + 枚举暴露自动状态”两条。**推荐 S。** U 的唯一优势是少一个工具，但状态只有 resolved⇄open 一对可以由协调者切换，不值得为一对开关造枚举。
