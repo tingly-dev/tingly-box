@@ -22,6 +22,8 @@ replace github.com/tingly-dev/tingly-box/swagger => ../../swagger
 
 replace github.com/tingly-dev/tingly-box/afk => ../../afk
 
+replace github.com/tingly-dev/tingly-box/agentskills => ../../agentskills
+
 replace github.com/tingly-dev/tingly-box/projects => ../../projects
 
 replace github.com/tingly-dev/tingly-box/remote => ../../remote
@@ -223,5 +225,3 @@ require (
 	gvisor.dev/gvisor v0.0.0-20260413194555-9680d69bf798 // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
-
-replace github.com/tingly-dev/tingly-box/agentskills => ../../agentskills
