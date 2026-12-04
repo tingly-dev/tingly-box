@@ -21,6 +21,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // Errors returned to callers (mapped to HTTP statuses by the module).
@@ -2614,7 +2615,7 @@ func describeTool(tool string, input map[string]any) string {
 	switch tool {
 	case "Bash":
 		if c := pick("command"); c != "" {
-			return "Run `" + firstLine(c, 200) + "`"
+			return msgcat.Text(msgcat.KeyRelayToolRun, firstLine(c, 200))
 		}
 	case "Write", "Edit", "MultiEdit", "NotebookEdit":
 		if f := pick("file_path", "notebook_path"); f != "" {
@@ -2622,13 +2623,13 @@ func describeTool(tool string, input map[string]any) string {
 		}
 	case "WebFetch":
 		if u := pick("url"); u != "" {
-			return "Fetch " + u
+			return msgcat.Text(msgcat.KeyRelayToolFetch, u)
 		}
 	}
 	if v := pick("command", "file_path", "path", "url", "pattern", "query"); v != "" {
 		return tool + ": " + firstLine(v, 200)
 	}
-	return "Use " + tool
+	return msgcat.Text(msgcat.KeyRelayToolUse, tool)
 }
 
 func describeQuestion(input map[string]any) string {
@@ -2639,5 +2640,5 @@ func describeQuestion(input map[string]any) string {
 			}
 		}
 	}
-	return "The thread has a question for you."
+	return msgcat.Text(msgcat.KeyRelayQuestionFallback)
 }

@@ -8,7 +8,6 @@ package core
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 )
 
@@ -248,63 +247,6 @@ func sortByPriority(cmds []*Command) {
 			return 0
 		}
 	})
-}
-
-// BuildHelpText generates help text for a chat type.
-func (r *CommandRegistry) BuildHelpText(isDirectMessage bool) string {
-	commands := r.All()
-
-	var text strings.Builder
-	if isDirectMessage {
-		text.WriteString("Bot Commands:\n")
-	} else {
-		text.WriteString("Group Chat Commands:\n")
-	}
-
-	// Group by category
-	categories := make(map[string][]*Command)
-	for _, cmd := range commands {
-		if cmd.Hidden {
-			continue
-		}
-		cat := cmd.Category
-		if cat == "" {
-			cat = "other"
-		}
-		categories[cat] = append(categories[cat], cmd)
-	}
-
-	// Define category order
-	order := []string{"session", "project", "system", "advanced", "other"}
-
-	for _, cat := range order {
-		cmds, ok := categories[cat]
-		if !ok || len(cmds) == 0 {
-			continue
-		}
-
-		// Add category header if not first
-		if cat != "session" {
-			text.WriteString("\n")
-		}
-
-		for _, cmd := range cmds {
-			aliases := ""
-			if len(cmd.Aliases) > 0 {
-				aliasStr := ""
-				for i, a := range cmd.Aliases {
-					if i > 0 {
-						aliasStr += ", "
-					}
-					aliasStr += "/" + a
-				}
-				aliases = " (" + aliasStr + ")"
-			}
-			text.WriteString(fmt.Sprintf("/%s%s - %s\n", cmd.Name, aliases, cmd.Description))
-		}
-	}
-
-	return text.String()
 }
 
 // BuildPlatformCommands returns commands formatted as []map[string]string

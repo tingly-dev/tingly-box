@@ -111,7 +111,7 @@ func TestBuiltinCommandMenu(t *testing.T) {
 		"compact|session|73|hidden=false|Shrink the conversation to free up context",
 		"btw|session|72|hidden=false|Ask beside the session without adding to it",
 		"mute|project|71|hidden=false|Unbind this chat and stop it receiving replies",
-		"join|system|30|hidden=true|Add group to whitelist (Telegram only)",
+		"join|system|30|hidden=true|Enable this group for the bot (Telegram only)",
 	}, got)
 }
 

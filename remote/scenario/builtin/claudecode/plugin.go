@@ -17,7 +17,6 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"strings"
 	"time"
@@ -25,6 +24,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/remote/channel"
 	"github.com/tingly-dev/tingly-box/remote/interaction"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/scenario"
 )
 
@@ -99,7 +99,7 @@ func (p *Plugin) Trigger(ctx context.Context, ev scenario.Event, rt scenario.Run
 			pCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			_ = rt.Notify(pCtx, ch, target, interaction.Notification{
-				Title: "Claude Code · " + shortenPath(input.Cwd, 2),
+				Title: msgcat.Text(msgcat.KeyHookTitle, shortenPath(input.Cwd, 2)),
 				Body:  text,
 				Meta:  map[string]any{"session_id": input.SessionID},
 			})
@@ -294,7 +294,7 @@ func buildInteraction(id string, input HookInput, timeout time.Duration) interac
 			"tool_input":   parseToolInput(input),
 			"session_id":   input.SessionID,
 			"agent_type":   string(agentboot.AgentTypeClaude),
-			"reason":       fmt.Sprintf("Claude Code hook: %s", input.HookEventName),
+			"reason":       msgcat.Text(msgcat.KeyHookReason, input.HookEventName),
 		},
 	}
 }
@@ -326,7 +326,7 @@ func parseToolInput(input HookInput) map[string]interface{} {
 }
 
 func buildPromptTitle(input HookInput) string {
-	return "Claude Code · " + shortenPath(input.Cwd, 2)
+	return msgcat.Text(msgcat.KeyHookTitle, shortenPath(input.Cwd, 2))
 }
 
 func buildPromptBody(input HookInput) string {
@@ -336,17 +336,17 @@ func buildPromptBody(input HookInput) string {
 			if input.LastAssistantMessage != "" {
 				return input.LastAssistantMessage
 			}
-			return "Claude is asking a question"
+			return msgcat.Text(msgcat.KeyHookQuestionBody)
 		}
 		if input.ToolName != "" {
-			return fmt.Sprintf("Claude wants to run `%s`", input.ToolName)
+			return msgcat.Text(msgcat.KeyHookRunToolBody, input.ToolName)
 		}
-		return "Claude needs your approval"
+		return msgcat.Text(msgcat.KeyHookApprovalGeneric)
 	case "Notification":
 		if input.NotificationMessage != "" {
 			return input.NotificationMessage
 		}
-		return "Claude needs your attention"
+		return msgcat.Text(msgcat.KeyHookAttentionBody)
 	default:
 		return input.HookEventName
 	}
@@ -359,17 +359,17 @@ func buildPushText(input HookInput) string {
 		if input.LastAssistantMessage != "" {
 			return truncate(input.LastAssistantMessage, 240)
 		}
-		return "Task completed"
+		return msgcat.Text(msgcat.KeyHookTaskCompleted)
 	case "PostToolUse":
 		if input.ToolName != "" {
-			return "Tool call finished: " + input.ToolName
+			return msgcat.Text(msgcat.KeyHookToolFinished, input.ToolName)
 		}
-		return "Tool call finished"
+		return msgcat.Text(msgcat.KeyHookToolFinishedGeneric)
 	case "Notification":
 		if input.NotificationMessage != "" {
 			return input.NotificationMessage
 		}
-		return "Needs attention"
+		return msgcat.Text(msgcat.KeyHookNeedsAttention)
 	default:
 		return input.HookEventName
 	}

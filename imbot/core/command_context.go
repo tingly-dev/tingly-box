@@ -72,7 +72,8 @@ func (c *HandlerContext) Reply(text string) error {
 	return c.SendText(text)
 }
 
-// SendError sends an error message.
+// SendError sends an error message. imbot is a generic transport library:
+// this is an English fallback, not part of the host's localized catalog.
 func (c *HandlerContext) SendError(err error) error {
 	return c.SendText("❌ Error: " + err.Error())
 }

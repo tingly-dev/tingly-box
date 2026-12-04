@@ -2,13 +2,13 @@ package chat
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // cmdJoinPrimary is the join command name (used in HandleMessage for group whitelist message)
@@ -44,22 +44,22 @@ func (h *BotHandler) handleSlashCommand(hCtx HandlerContext, text string) bool {
 func buildDirText(currentPath string, paths []string) string {
 	var buf strings.Builder
 	if currentPath != "" {
-		buf.WriteString(fmt.Sprintf("Current folder:\n📁 %s\n\n", currentPath))
+		buf.WriteString(msgcat.Text(msgcat.KeyFoldersListCurrent, currentPath))
 	} else {
-		buf.WriteString("This chat has not picked a folder.\n\n")
+		buf.WriteString(msgcat.Text(msgcat.KeyFoldersListNotPicked))
 	}
 	if len(paths) > 0 {
-		buf.WriteString("Registered folders:\n")
+		buf.WriteString(msgcat.Text(msgcat.KeyFoldersListHeader))
 		for i, path := range paths {
 			marker := ""
 			if path == currentPath {
 				marker = " ✓"
 			}
-			buf.WriteString(fmt.Sprintf("  %d. %s%s\n", i+1, path, marker))
+			buf.WriteString(msgcat.Text(msgcat.KeyFoldersListEntry, i+1, path, marker))
 		}
-		buf.WriteString("\n/dir <number> or /cd <path> switches.")
+		buf.WriteString(msgcat.Text(msgcat.KeyFoldersListSwitchHint))
 	} else {
-		buf.WriteString("/cd <path> picks one.")
+		buf.WriteString(msgcat.Text(msgcat.KeyFoldersListPickHint))
 	}
 	return buf.String()
 }
@@ -74,12 +74,12 @@ func buildDirKeyboard(currentPath string, paths []string) imbot.InlineKeyboardMa
 			marker = " ✓"
 		}
 		rows = append(rows, []imbot.InlineKeyboardButton{{
-			Text:    fmt.Sprintf("%d. 📁 %s%s", i+1, filepath.Base(path), marker),
+			Text:    msgcat.Text(msgcat.KeyFoldersButtonEntry, i+1, filepath.Base(path), marker),
 			Payload: imbot.NewPayload("project", "switch", path),
 		}})
 	}
 	rows = append(rows, []imbot.InlineKeyboardButton{{
-		Text:    "📁 Another folder",
+		Text:    msgcat.Text(msgcat.KeyFoldersButtonAnother),
 		Payload: imbot.NewPayload("action", "bind"),
 	}})
 	return imbot.InlineKeyboardMarkup{InlineKeyboard: rows}
@@ -92,7 +92,7 @@ func (h *BotHandler) handleDirMenu(hCtx HandlerContext) {
 	currentPath, _ := adapter.GetProjectPath(hCtx.ChatID)
 	paths, err := adapter.ListChatProjectPaths(hCtx.ChatID)
 	if err != nil {
-		h.SendText(hCtx, "Could not list folders: "+err.Error())
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersListFailed, err))
 		return
 	}
 	adapter.RememberFolderList(hCtx.ChatID, paths)

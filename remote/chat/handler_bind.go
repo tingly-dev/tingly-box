@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,17 +8,18 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/remote/chat/feature"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // handleProjectSwitch moves the chat to a folder it picked from /dir.
 func (h *BotHandler) handleProjectSwitch(hCtx HandlerContext, projectPath string) {
 	paths, err := NewBotHandlerAdapter(h).ListChatProjectPaths(hCtx.ChatID)
 	if err != nil {
-		h.SendText(hCtx, fmt.Sprintf("Failed to list folders: %v", err))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersListFailed, err))
 		return
 	}
 	if !slices.Contains(paths, projectPath) {
-		h.SendText(hCtx, "That folder is no longer available. Use /dir to refresh the list.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersStale))
 		return
 	}
 	h.completeBind(hCtx, projectPath)
@@ -33,7 +33,7 @@ func (h *BotHandler) handleBindInteractive(hCtx HandlerContext) {
 	_, err := h.directoryBrowser.StartAt(hCtx.ChatID, currentPath)
 	if err != nil {
 		logrus.WithError(err).Error("Failed to start directory browser")
-		h.SendText(hCtx, fmt.Sprintf("Failed to start directory browser: %v", err))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersStartBrowserFailed, err))
 		return
 
 	}
@@ -44,7 +44,7 @@ func (h *BotHandler) handleBindInteractive(hCtx HandlerContext) {
 	_, err = feature.SendDirectoryBrowser(h.ctx, hCtx.Bot, h.directoryBrowser, hCtx.ChatID, "")
 	if err != nil {
 		logrus.WithError(err).Error("Failed to send directory browser")
-		h.SendText(hCtx, fmt.Sprintf("Failed to send directory browser: %v", err))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersSendBrowserFailed, err))
 		return
 
 	}
@@ -55,7 +55,7 @@ func (h *BotHandler) completeBind(hCtx HandlerContext, projectPath string) {
 	// Expand path (handles ~, etc.)
 	expandedPath, err := ExpandPath(projectPath)
 	if err != nil {
-		h.SendText(hCtx, fmt.Sprintf("Invalid path: %v", err))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersInvalidPath, err))
 		return
 
 	}
@@ -63,7 +63,7 @@ func (h *BotHandler) completeBind(hCtx HandlerContext, projectPath string) {
 	// Only validate if the path should already exist
 	if _, err := os.Stat(expandedPath); err == nil {
 		if err := ValidateProjectPath(expandedPath); err != nil {
-			h.SendText(hCtx, fmt.Sprintf("Path validation failed: %v", err))
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersValidationFailed, err))
 			return
 		}
 	}
@@ -76,7 +76,7 @@ func (h *BotHandler) completeBind(hCtx HandlerContext, projectPath string) {
 		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to remember the chat's folder")
 	}
 	logrus.Infof("Chat moved to a folder: chat=%s path=%s", hCtx.ChatID, expandedPath)
-	h.SendText(hCtx, fmt.Sprintf("📁 %s\nYour next message starts a new session here.", expandedPath))
+	h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersMoved, expandedPath))
 }
 
 // handleCustomPathInput handles the user's custom path input
@@ -96,7 +96,7 @@ func (h *BotHandler) handleCustomPathInput(hCtx HandlerContext) {
 		var err error
 		expandedPath, err = ExpandPath(input)
 		if err != nil {
-			h.SendText(hCtx, fmt.Sprintf("Invalid path: %v", err))
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersInvalidPath, err))
 			return
 
 		}
@@ -108,7 +108,7 @@ func (h *BotHandler) handleCustomPathInput(hCtx HandlerContext) {
 		var err error
 		expandedPath, err = ExpandPath(hCtx.Text())
 		if err != nil {
-			h.SendText(hCtx, fmt.Sprintf("Invalid path: %v", err))
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersInvalidPath, err))
 			return
 
 		}
@@ -126,12 +126,12 @@ func (h *BotHandler) handleCustomPathInput(hCtx HandlerContext) {
 			return
 
 		}
-		h.SendText(hCtx, fmt.Sprintf("Cannot access path: %v", err))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersCannotAccess, err))
 		return
 	}
 
 	if !info.IsDir() {
-		h.SendText(hCtx, "The path is not a directory. Please provide a directory path.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersNotDirectory))
 		return
 	}
 

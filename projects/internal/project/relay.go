@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/remote/agent"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // Relay sends a thread's finished replies and folded thread reports to the
@@ -114,7 +114,7 @@ func (r *Relay) Message(e db.ThreadEvent) {
 		text = strings.TrimSpace(e.Content)
 	case db.EvError:
 		if c := strings.TrimSpace(e.Content); c != "" {
-			text = "Error: " + c
+			text = msgcat.Text(msgcat.KeyRelayErrorPrefix, c)
 		}
 	case db.EvThreadUpdate:
 		tag, text = foldThreadUpdate(e)
@@ -158,7 +158,7 @@ func (r *Relay) decision(e db.ThreadEvent) {
 		threadIDs:        []string{e.ThreadID},
 		requestProjectID: t.ProjectID,
 		text:             d.chatText() + "\n" + d.replyHint(),
-		quote:            "Re: " + oneLine(d.Question),
+		quote:            msgcat.Text(msgcat.KeyRelayQuote, oneLine(d.Question)),
 		request:          &pendingRequest{threadID: e.ThreadID, requestID: e.ID},
 		prompt:           &agent.Prompt{ThreadID: e.ThreadID, RequestID: e.ID, Text: d.chatText(), Choices: choices},
 	})
@@ -176,9 +176,9 @@ func (r *Relay) Decided(e db.ThreadEvent, src Source) {
 		return
 	}
 	r.forget(e.ID)
-	where := " on the web"
+	where := msgcat.Text(msgcat.KeyRelayWhereWeb)
 	if src.Kind == db.SourceIM {
-		where = " in a chat"
+		where = msgcat.Text(msgcat.KeyRelayWhereChat)
 	}
 	pick := d.Custom
 	if d.Chosen != nil {
@@ -187,7 +187,7 @@ func (r *Relay) Decided(e db.ThreadEvent, src Source) {
 	if a := d.about(); a != "" {
 		pick = a + " — " + pick
 	}
-	r.enqueueJob(relayJob{settle: e.ID, text: join("Answered"+where, pick)})
+	r.enqueueJob(relayJob{settle: e.ID, text: msgcat.Text(msgcat.KeyRelayAnswered, where, pick)})
 }
 
 // ThreadReply relays the end of a turn of a non-main thread (a worker or a
@@ -206,7 +206,7 @@ func (r *Relay) ThreadReply(rep Report) {
 		return
 	}
 	if rep.Kind == ReportFailed {
-		text = "Error: " + text
+		text = msgcat.Text(msgcat.KeyRelayErrorPrefix, text)
 	}
 	r.enqueue([]string{rep.Thread.ID}, threadTag(rep.Thread.Seq, rep.Thread.Title), text)
 }
@@ -260,7 +260,7 @@ func (r *Relay) NeedsUser(t db.Thread, request db.ThreadEvent) {
 	_ = json.Unmarshal([]byte(request.Payload), &p)
 	if p.RequestID == "" {
 		// Nothing a chat could answer.
-		job.text = join("Needs you", oneLine(request.Content)) + ". Open Projects in the web UI to answer."
+		job.text = msgcat.Text(msgcat.KeyRelayNeedsYouWeb, oneLine(request.Content))
 		r.enqueueJob(job)
 		return
 	}
@@ -268,9 +268,9 @@ func (r *Relay) NeedsUser(t db.Thread, request db.ThreadEvent) {
 	job.request = &pendingRequest{threadID: t.ID, requestID: p.RequestID}
 	if request.Kind == db.EvApproval {
 		job.prompt = &agent.Prompt{ThreadID: t.ID, RequestID: p.RequestID, Text: approvalBody(request, p), Choices: []agent.Choice{
-			{Value: ChoiceAllow, Label: "Allow"},
+			{Value: ChoiceAllow, Label: msgcat.Text(msgcat.KeyRelayChoiceAllow)},
 			{Value: ChoiceAllowThread, Label: allowThreadLabel(p.Tool)},
-			{Value: ChoiceDeny, Label: "Deny"},
+			{Value: ChoiceDeny, Label: msgcat.Text(msgcat.KeyRelayChoiceDeny)},
 		}}
 	}
 	r.enqueueJob(job)
@@ -280,9 +280,9 @@ func (r *Relay) NeedsUser(t db.Thread, request db.ThreadEvent) {
 // Bash approval is remembered for that command only (allowKey).
 func allowThreadLabel(tool string) string {
 	if tool == "Bash" {
-		return "Allow this command for this thread"
+		return msgcat.Text(msgcat.KeyRelayAllowThreadCommand)
 	}
-	return "Allow for this thread"
+	return msgcat.Text(msgcat.KeyRelayAllowThread)
 }
 
 // Settled restates the prompts a request was sent as with how it ended, so a
@@ -348,25 +348,25 @@ func (r *Relay) forget(requestID string) {
 
 // settledLine says how a request ended, and where it was answered.
 func settledLine(p requestPayload) string {
-	where := " on the web"
+	where := msgcat.Text(msgcat.KeyRelayWhereWeb)
 	if p.Via == db.SourceIM {
-		where = " in a chat"
+		where = msgcat.Text(msgcat.KeyRelayWhereChat)
 	}
 	switch p.State {
 	case "allowed":
 		if p.Scope == "thread" {
-			return "Allowed for this thread" + where + "."
+			return msgcat.Text(msgcat.KeyRelayAllowedThread, where)
 		}
-		return "Allowed" + where + "."
+		return msgcat.Text(msgcat.KeyRelayAllowed, where)
 	case "denied":
-		return "Denied" + where + "."
+		return msgcat.Text(msgcat.KeyRelayDenied, where)
 	case "answered":
 		if p.Auto {
-			return join("Answered with its suggestion", oneLine(p.Answer))
+			return msgcat.Text(msgcat.KeyRelayAnsweredSuggestion, oneLine(p.Answer))
 		}
-		return join("Answered"+where, oneLine(p.Answer))
+		return msgcat.Text(msgcat.KeyRelayAnswered, where, oneLine(p.Answer))
 	default:
-		return "No longer waiting: the turn ended."
+		return msgcat.Text(msgcat.KeyRelayTurnEnded)
 	}
 }
 
@@ -376,13 +376,13 @@ func threadTag(seq int, title string) string {
 	title = strings.TrimSpace(title)
 	switch {
 	case seq > 0 && title != "":
-		return fmt.Sprintf("#%d %s", seq, title)
+		return msgcat.Text(msgcat.KeyRelayThreadTagSeqTitle, seq, title)
 	case seq > 0:
-		return fmt.Sprintf("#%d", seq)
+		return msgcat.Text(msgcat.KeyRelayThreadTagSeq, seq)
 	case title != "":
 		return title
 	}
-	return "Thread"
+	return msgcat.Text(msgcat.KeyRelayThreadFallback)
 }
 
 // foldThreadUpdate is a thread's report as the one line a chat gets, and the
@@ -398,28 +398,21 @@ func foldThreadUpdate(m db.ThreadEvent) (tag, text string) {
 	tag = threadTag(p.Seq, p.Title)
 	switch p.Kind {
 	case ReportFailed:
-		return tag, join("Failed", body)
+		return tag, msgcat.Text(msgcat.KeyRelayFoldFailed, body)
 	case ReportNeedsInput:
 		if p.Seq > 0 {
-			return tag, join("Needs you", body) + fmt.Sprintf(". Reply with #%d and your answer.", p.Seq)
+			return tag, msgcat.Text(msgcat.KeyRelayFoldNeedsYouReply, body, p.Seq)
 		}
-		return tag, join("Needs you", body) + ". Open Projects in the web UI to answer."
+		return tag, msgcat.Text(msgcat.KeyRelayFoldNeedsYouWeb, body)
 	case ReportGitHub:
 		// Only the fallback for a PR the user decides about gets here.
 		if p.Seq > 0 {
-			return tag, body + fmt.Sprintf(" Reply with #%d to tell the thread what to do.", p.Seq)
+			return tag, msgcat.Text(msgcat.KeyRelayFoldGitHubReply, body, p.Seq)
 		}
-		return tag, body + " Open Projects in the web UI to decide."
+		return tag, msgcat.Text(msgcat.KeyRelayFoldGitHubWeb, body)
 	default:
-		return tag, join("Finished", body)
+		return tag, msgcat.Text(msgcat.KeyRelayFoldFinished, body)
 	}
-}
-
-func join(head, body string) string {
-	if body == "" {
-		return head
-	}
-	return head + ": " + body
 }
 
 // oneLine is the first non-empty line of s, cut to relayLineMax runes.
@@ -514,7 +507,7 @@ func (r *Relay) deliver(job relayJob) {
 		tag = p.Name
 	}
 	for _, b := range bindings {
-		text := job.text + "\n\n[" + tag + "]"
+		text := job.text + msgcat.Text(msgcat.KeyRelayTagSuffix, tag)
 		ctx, cancel := context.WithTimeout(context.Background(), relaySendTimeout)
 		to := agent.ChatRef{Platform: b.Platform, ChatID: b.ChatID, BotUUID: b.BotUUID}
 		if job.file != nil {
@@ -540,7 +533,7 @@ func (r *Relay) deliver(job relayJob) {
 		}
 		promptSent, promptFailed := false, false
 		if job.prompt != nil {
-			promptSent, promptFailed = r.sendPrompt(ctx, b, "["+tag+"] ", *job.prompt)
+			promptSent, promptFailed = r.sendPrompt(ctx, b, msgcat.Text(msgcat.KeyRelayTagPrefix, tag), *job.prompt)
 		}
 		if promptFailed && job.request != nil {
 			r.unawait(b, *job.request)
@@ -562,7 +555,7 @@ func (r *Relay) deliver(job relayJob) {
 				}
 			} else if job.request != nil && job.quote != "" {
 				r.mu.Lock()
-				r.sent[job.request.requestID] = append(r.sent[job.request.requestID], sentPrompt{platform: b.Platform, chatID: b.ChatID, text: "[" + tag + "] " + job.quote, bot: b.BotUUID})
+				r.sent[job.request.requestID] = append(r.sent[job.request.requestID], sentPrompt{platform: b.Platform, chatID: b.ChatID, text: msgcat.Text(msgcat.KeyRelayTagPrefix, tag) + job.quote, bot: b.BotUUID})
 				r.mu.Unlock()
 			}
 		}

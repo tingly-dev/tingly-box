@@ -9,6 +9,7 @@ import (
 	feature2 "github.com/tingly-dev/tingly-box/remote/chat/feature"
 
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // handleCallbackQuery handles callback queries from inline keyboards
@@ -88,7 +89,7 @@ func (h *BotHandler) handleCallbackQuery(bot imbot.Bot, botUUID, chatID string, 
 			h.directoryBrowser.Clear(chatID)
 			// Edit message to show success and remove keyboard
 			if msgID != "" {
-				editDirectoryBrowserMessage(h.ctx, bot, chatID, msgID, fmt.Sprintf("✅ Bound to: `%s`", currentPath))
+				editDirectoryBrowserMessage(h.ctx, bot, chatID, msgID, msgcat.Text(msgcat.KeyFoldersBound, currentPath))
 			}
 
 		case "custom":
@@ -103,7 +104,7 @@ func (h *BotHandler) handleCallbackQuery(bot imbot.Bot, botUUID, chatID string, 
 			}
 			if err := os.MkdirAll(path, 0755); err != nil {
 				logrus.WithError(err).Error("Failed to create directory")
-				h.SendText(hCtx, fmt.Sprintf("Failed to create directory: %v", err))
+				h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersCreateFailed, err))
 				return
 			}
 			// Creating the directory was only half of what the button offered.
@@ -115,12 +116,12 @@ func (h *BotHandler) handleCallbackQuery(bot imbot.Bot, botUUID, chatID string, 
 			// Take the confirmation down, as the select path does, so the
 			// button cannot be tapped a second time against cleared state.
 			editDirectoryBrowserMessage(h.ctx, bot, chatID, browserMessageID(msg),
-				fmt.Sprintf("✅ Created and bound: `%s`", path))
+				msgcat.Text(msgcat.KeyFoldersCreatedAndBound, path))
 
 		case "cancel":
 			h.directoryBrowser.Clear(chatID)
-			editDirectoryBrowserMessage(h.ctx, bot, chatID, browserMessageID(msg), "❌ Bind cancelled.")
-			h.SendText(hCtx, "Bind cancelled.")
+			editDirectoryBrowserMessage(h.ctx, bot, chatID, browserMessageID(msg), msgcat.Text(msgcat.KeyFoldersBindCancelled))
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersBindCancelled))
 		}
 	}
 }
@@ -164,7 +165,7 @@ func (h *BotHandler) handleCustomPathPrompt(hCtx HandlerContext) {
 		var err error
 		state, err = h.directoryBrowser.StartAt(hCtx.ChatID, currentPath)
 		if err != nil {
-			h.SendText(hCtx, fmt.Sprintf("Failed to start bind flow: %v", err))
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersStartBindFailed, err))
 			return
 
 		}

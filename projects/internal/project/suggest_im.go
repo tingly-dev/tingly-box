@@ -2,12 +2,12 @@ package project
 
 import (
 	"encoding/json"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/remote/agent"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // Threads the coordinator proposes (a suggestions card) are offered to the
@@ -115,30 +115,30 @@ func (r *Relay) suggestions(e db.ThreadEvent) {
 		return
 	}
 	var lines []string
-	choices := []agent.Choice{{Value: choiceStartAll, Label: "Start all"}}
+	choices := []agent.Choice{{Value: choiceStartAll, Label: msgcat.Text(msgcat.KeyRelayStartAll)}}
 	for i, s := range pl.Suggestions {
 		if s.ThreadID != "" || s.Dismissed || s.Superseded {
 			continue
 		}
-		line := fmt.Sprintf("%d. %s", i+1, s.Title)
+		line := msgcat.Text(msgcat.KeyRelaySuggestionsLine, i+1, s.Title)
 		if task := oneLine(s.Task); task != "" && task != s.Title {
 			line += ": " + task
 		}
 		lines = append(lines, line)
 		if len(pl.Suggestions) <= maxSuggestionButtons {
-			choices = append(choices, agent.Choice{Value: choiceStart(i), Label: fmt.Sprintf("Start %d: %s", i+1, s.Title)})
+			choices = append(choices, agent.Choice{Value: choiceStart(i), Label: msgcat.Text(msgcat.KeyRelayStartOption, i+1, s.Title)})
 		}
 	}
 	if len(lines) == 0 {
 		return
 	}
-	choices = append(choices, agent.Choice{Value: choiceDismissAll, Label: "Dismiss all"})
-	body := "Proposed threads:\n" + strings.Join(lines, "\n")
+	choices = append(choices, agent.Choice{Value: choiceDismissAll, Label: msgcat.Text(msgcat.KeyRelayDismissAll)})
+	body := msgcat.Text(msgcat.KeyRelaySuggestionsBody, strings.Join(lines, "\n"))
 	r.enqueueJob(relayJob{
 		threadIDs:        []string{e.ThreadID},
 		requestProjectID: t.ProjectID,
-		text:             body + "\nReply \"start 1,3\" or \"start all\" to start them, or \"dismiss 1,3\" to decline.",
-		quote:            "Re: Proposed threads",
+		text:             body + "\n" + msgcat.Text(msgcat.KeyRelaySuggestionsHint),
+		quote:            msgcat.Text(msgcat.KeyRelaySuggestionsQuote),
 		request:          &pendingRequest{threadID: e.ThreadID, requestID: e.ID},
 		prompt:           &agent.Prompt{ThreadID: e.ThreadID, RequestID: e.ID, Text: body, Choices: choices},
 	})
@@ -173,24 +173,24 @@ func (r *Relay) CardSettled(e db.ThreadEvent, src Source) {
 			left = append(left, s.Title)
 		}
 	}
-	where := " on the web"
+	where := msgcat.Text(msgcat.KeyRelayWhereWeb)
 	if src.Kind == db.SourceIM {
-		where = " in a chat"
+		where = msgcat.Text(msgcat.KeyRelayWhereChat)
 	}
 	var lines []string
 	if len(started) > 0 {
-		lines = append(lines, "Started"+where+": "+strings.Join(started, ", "))
+		lines = append(lines, msgcat.Text(msgcat.KeyRelayCardStarted, where, strings.Join(started, ", ")))
 	}
 	if len(dismissed) > 0 {
-		lines = append(lines, "Dismissed"+where+": "+strings.Join(dismissed, ", "))
+		lines = append(lines, msgcat.Text(msgcat.KeyRelayCardDismissed, where, strings.Join(dismissed, ", ")))
 	}
 	if len(expired) > 0 {
-		lines = append(lines, "Expired"+where+": "+strings.Join(expired, ", "))
+		lines = append(lines, msgcat.Text(msgcat.KeyRelayCardExpired, where, strings.Join(expired, ", ")))
 	}
 	if len(left) > 0 {
 		// The buttons are gone from the chat copy; the web card still
 		// offers what is left.
-		lines = append(lines, "Still proposed: "+strings.Join(left, ", ")+" (start it in the web UI).")
+		lines = append(lines, msgcat.Text(msgcat.KeyRelayCardStillProposed, strings.Join(left, ", ")))
 	}
 	if len(lines) == 0 {
 		return
