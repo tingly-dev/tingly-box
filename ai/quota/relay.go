@@ -13,11 +13,11 @@ import (
 // only. See .design/quota-relay.md.
 
 // RelayUsage merges upstream providers into one ProviderUsage, labelling each
-// window with its provider's name and keeping only its percentage and reset
-// time — no account identity, absolute amount or balance.
+// window with its quota type and the last UUID segment of its provider — never
+// the provider's name, which is the owner's own wording — and keeping only its
+// percentage and reset time: no account identity, absolute amount or balance.
 func RelayUsage(upstreams []*ProviderUsage) *ProviderUsage {
 	out := &ProviderUsage{ProviderType: ProviderTypeTinglyBox}
-	n := 0
 	for _, up := range upstreams {
 		var windows []*UsageWindow
 		for _, w := range up.Windows {
@@ -35,11 +35,11 @@ func RelayUsage(upstreams []*ProviderUsage) *ProviderUsage {
 		if len(windows) == 0 {
 			continue
 		}
-		n++
+		kind := cmp.Or(string(up.ProviderType), "upstream")
+		short := up.ProviderUUID[strings.LastIndex(up.ProviderUUID, "-")+1:]
 		for _, w := range windows {
-			name := cmp.Or(up.ProviderName, fmt.Sprintf("upstream %d", n))
-			w.Label = name + " · " + cmp.Or(w.Label, string(w.Type))
-			w.Key = fmt.Sprintf("upstream_%d/%s", n, w.Key)
+			w.Label = strings.TrimSpace(kind+" "+short) + " · " + cmp.Or(w.Label, string(w.Type))
+			w.Key = kind + "/" + short + "/" + w.Key
 		}
 		out.Windows = append(out.Windows, windows...)
 		if out.FetchedAt.IsZero() || up.FetchedAt.Before(out.FetchedAt) {
