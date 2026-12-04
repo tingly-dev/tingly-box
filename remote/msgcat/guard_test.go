@@ -11,32 +11,32 @@ import (
 )
 
 // TestNoScatteredUserCopy is the guard that keeps user-visible copy in this
-// catalog. It scans Remote, imbot and the Projects relay for the places that
-// hand text to a user — SendText, prompt/notification/button literals, and the
+// catalog. It scans Remote and the Projects relay for the places that hand
+// text to a user — SendText, prompt/notification/button literals, and the
 // strings.Builder calls that assemble those prompts — and fails when one is
 // built from a literal or fmt.Sprintf instead of msgcat.Text.
 //
-// Logs, audit fields, internal errors and the coordinator's model prompts are
-// not user-visible and are not scanned.
+// imbot is a generic transport library: its own English runtime defaults are
+// not product copy and are not scanned. Logs, audit fields, internal errors
+// and the coordinator's model prompts are likewise not scanned.
 func TestNoScatteredUserCopy(t *testing.T) {
 	root := repoRoot(t)
 	dirs := []string{
 		filepath.Join(root, "remote"),
-		filepath.Join(root, "imbot"),
 		filepath.Join(root, "projects", "internal", "project"),
 	}
 	// These files assemble a chat-facing message by hand; their WriteString
 	// and Fprintf arguments are held to the same rule. Other Projects files
 	// build prompts for the model, not for a person in a chat.
 	builderFiles := map[string]bool{
-		filepath.Join(root, "remote", "chat", "command_dispatch.go"):              true,
-		filepath.Join(root, "remote", "chat", "project_route.go"):                 true,
-		filepath.Join(root, "remote", "ask", "tool_handlers.go"):                  true,
-		filepath.Join(root, "projects", "internal", "project", "relay.go"):        true,
-		filepath.Join(root, "projects", "internal", "project", "suggest_im.go"):   true,
-		filepath.Join(root, "projects", "internal", "project", "chat_answer.go"):  true,
-		filepath.Join(root, "projects", "internal", "project", "decision.go"):     true,
-		filepath.Join(root, "projects", "internal", "project", "threads.go"):      true,
+		filepath.Join(root, "remote", "chat", "command_dispatch.go"):             true,
+		filepath.Join(root, "remote", "chat", "project_route.go"):                true,
+		filepath.Join(root, "remote", "ask", "tool_handlers.go"):                 true,
+		filepath.Join(root, "projects", "internal", "project", "relay.go"):       true,
+		filepath.Join(root, "projects", "internal", "project", "suggest_im.go"):  true,
+		filepath.Join(root, "projects", "internal", "project", "chat_answer.go"): true,
+		filepath.Join(root, "projects", "internal", "project", "decision.go"):    true,
+		filepath.Join(root, "projects", "internal", "project", "threads.go"):     true,
 	}
 	var violations []string
 	for _, dir := range dirs {

@@ -7,8 +7,8 @@ import (
 
 	"github.com/sirupsen/logrus"
 
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/interaction"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // AskUserQuestionHandler handles the AskUserQuestion tool which presents

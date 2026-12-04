@@ -2,9 +2,23 @@
 
 > Status: implemented (2026-12-04)
 
-Remote 通过 IM 发给用户的**系统文案**（命令回执、错误、审批/问题卡、绑定/解绑、
-notify、hook 通知、Projects relay），以及 imbot 自己产生的运行时提示，全部收敛到
-`imbot/msgcat`。日志、审计字段、模型 prompt 不属于用户可见文案，不在此列。
+Remote（IM 应用层）发给用户的**系统文案**（命令回执、错误、审批/问题卡、绑定/解绑、
+notify、hook 通知、Projects relay），全部收敛到 **`remote/msgcat`**。日志、审计字段、
+模型 prompt 不属于用户可见文案，不在此列。
+
+## 为什么放在 Remote 而不是 imbot
+
+`imbot` 是通用 IM 传输库：它不知道 Projects、Claude Code、文件夹权限或产品里的
+“Any folder and files”。把产品文案放进 `imbot` 会让每个外部使用者也背上我们的
+产品词汇，并让 `imbot` 的公共 API 承担产品 i18n。
+
+因此：
+
+- 产品文案目录属于应用层 **`remote/msgcat`**；Projects 通过 `remote/msgcat` 使用它
+  （Projects 本来就依赖 `remote`）。
+- `imbot` 只保留它自己的**通用运行时默认文案**（如 Telegram 失效按钮提示、
+  `HandlerContext.SendError` 前缀），保持英文、可被宿主覆盖或忽略，不进入产品 catalog。
+  这是有意的例外，不是遗漏。
 
 ## 为什么
 
@@ -24,12 +38,12 @@ Telegram-only 的 `/join`），旧流程的文案（群聊 whitelist、`/join` �
 
 ## 守卫
 
-`imbot/msgcat` 的测试就是 lint：
+`remote/msgcat` 的测试就是 lint：
 
 - `TestTranslationsComplete`：每个 key 三语非空，占位符序列一致。
 - `TestCatalogCoversKeys`：常量与 catalog 一一对应。
-- `TestKeysAreUsed`：生产代码（`remote/`、`imbot/`、`projects/internal/project/`）
-  未引用的 key 直接失败 —— 死文案必须删。
+- `TestKeysAreUsed`：生产代码（`remote/`、`projects/internal/project/`）未引用的
+  key 直接失败 —— 死文案必须删。
 - `TestNoScatteredUserCopy`：扫描 `SendText`/prompt/notification/button 字面量、
   `ActionButton`/`NewCommand` 标签，以及拼装提示的 `WriteString`/`Fprintf`；
   用户可见位置出现字面量或 `fmt.Sprintf` 即失败。符号型 glue（`"📁 .."`、`" · "`）

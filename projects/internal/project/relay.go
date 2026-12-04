@@ -8,9 +8,9 @@ import (
 	"sync"
 
 	"github.com/sirupsen/logrus"
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/remote/agent"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // Relay sends a thread's finished replies and folded thread reports to the

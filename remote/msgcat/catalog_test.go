@@ -13,7 +13,7 @@ import (
 )
 
 // repoRoot is the repository root, found from this file's location
-// (imbot/msgcat/catalog_test.go).
+// (remote/msgcat/catalog_test.go).
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
@@ -26,7 +26,7 @@ func repoRoot(t *testing.T) string {
 // keyConstants parses keys.go and returns constant name → value.
 func keyConstants(t *testing.T) map[string]Key {
 	t.Helper()
-	path := filepath.Join(repoRoot(t), "imbot", "msgcat", "keys.go")
+	path := filepath.Join(repoRoot(t), "remote", "msgcat", "keys.go")
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, path, nil, 0)
 	if err != nil {
@@ -103,12 +103,13 @@ func TestTranslationsComplete(t *testing.T) {
 }
 
 // TestKeysAreUsed checks that every key constant is referenced by production
-// code under remote/, imbot/ or projects/. A key nobody uses is dead copy.
+// code under remote/ or projects/. A key nobody uses is dead copy. imbot is
+// a generic library and deliberately outside this catalog.
 func TestKeysAreUsed(t *testing.T) {
 	consts := keyConstants(t)
 	used := map[string]bool{}
 	root := repoRoot(t)
-	for _, dir := range []string{"remote", "imbot", "projects/internal/project"} {
+	for _, dir := range []string{"remote", "projects/internal/project"} {
 		scanGoFiles(t, filepath.Join(root, dir), func(_ string, f *ast.File, _ *token.FileSet) {
 			ast.Inspect(f, func(n ast.Node) bool {
 				sel, ok := n.(*ast.SelectorExpr)
@@ -175,7 +176,7 @@ func scanGoFiles(t *testing.T, dir string, fn func(path string, f *ast.File, fse
 			return err
 		}
 		if d.IsDir() {
-			if path == filepath.Join(repoRoot(t), "imbot", "msgcat") {
+			if path == filepath.Join(repoRoot(t), "remote", "msgcat") {
 				return filepath.SkipDir
 			}
 			if d.Name() == "node_modules" || d.Name() == "testdata" || d.Name() == "examples" {

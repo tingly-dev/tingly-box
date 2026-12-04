@@ -9,10 +9,10 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/imbot"
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 	"github.com/tingly-dev/tingly-box/remote/bot"
 	shortcuts "github.com/tingly-dev/tingly-box/remote/commands"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // RegisterBuiltinCommands registers the chat commands

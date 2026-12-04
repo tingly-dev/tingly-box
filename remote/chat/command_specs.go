@@ -3,8 +3,8 @@ package chat
 import (
 	"slices"
 
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/agent"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // accessTier says who is offered a command in /help (and may run it).

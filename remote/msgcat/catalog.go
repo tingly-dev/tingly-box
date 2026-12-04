@@ -864,18 +864,6 @@ var catalog = map[Key]translation{
 		ru: "Хук Claude Code: %s",
 	},
 
-	// imbot runtime.
-	KeyImbotErrorPrefix: {
-		en: "❌ Error: %s",
-		zh: "❌ 错误：%s",
-		ru: "❌ Ошибка: %s",
-	},
-	KeyImbotExpiredButton: {
-		en: "This button is no longer active. Send the command again.",
-		zh: "此按钮已失效。请重新发送命令。",
-		ru: "Эта кнопка больше не активна. Отправьте команду снова.",
-	},
-
 	// Projects relay.
 	KeyRelayErrorPrefix: {
 		en: "Error: %s",

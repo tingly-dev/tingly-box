@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/imbot"
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // BindFlowState represents the state of an ongoing bind flow.

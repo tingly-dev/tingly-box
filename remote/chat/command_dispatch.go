@@ -8,7 +8,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/imbot"
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // cmdJoinPrimary is the join command name (used in HandleMessage for group whitelist message)

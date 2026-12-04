@@ -12,8 +12,8 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/imbot"
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/ask"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // IMPrompter implements ask.Prompter using IM (Telegram, etc.) for user interaction

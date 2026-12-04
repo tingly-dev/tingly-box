@@ -6,8 +6,6 @@ package core
 
 import (
 	"context"
-
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 )
 
 // HandlerContext provides context for command execution.
@@ -74,9 +72,10 @@ func (c *HandlerContext) Reply(text string) error {
 	return c.SendText(text)
 }
 
-// SendError sends an error message.
+// SendError sends an error message. imbot is a generic transport library:
+// this is an English fallback, not part of the host's localized catalog.
 func (c *HandlerContext) SendError(err error) error {
-	return c.SendText(msgcat.Text(msgcat.KeyImbotErrorPrefix, err))
+	return c.SendText("❌ Error: " + err.Error())
 }
 
 // IsPlatform checks if the message is from a specific platform.

@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/sirupsen/logrus"
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/chat/feature"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // handleProjectSwitch moves the chat to a folder it picked from /dir.

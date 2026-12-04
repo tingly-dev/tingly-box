@@ -3,8 +3,8 @@ package chat
 import (
 	"strings"
 
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/commands"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // helpText is /help: the commands this chat can run

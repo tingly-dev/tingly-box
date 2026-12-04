@@ -9,7 +9,7 @@ package agent
 import (
 	"slices"
 
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // ChatRef identifies the IM chat an inbound call comes from, and the bot it

@@ -9,7 +9,7 @@ import (
 	feature2 "github.com/tingly-dev/tingly-box/remote/chat/feature"
 
 	"github.com/tingly-dev/tingly-box/imbot"
-	"github.com/tingly-dev/tingly-box/imbot/msgcat"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // handleCallbackQuery handles callback queries from inline keyboards

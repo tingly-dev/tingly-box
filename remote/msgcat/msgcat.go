@@ -1,7 +1,11 @@
 // Package msgcat is the single source of every user-visible message the IM
-// side sends: Remote's chat handler, approval prompts, scenario hooks, the
-// imbot command runtime, and the Projects relay. One key names one message;
-// its English, Chinese and Russian text live together in catalog.go.
+// product layer sends: Remote's chat handler, approval prompts, scenario
+// hooks, and the Projects relay. One key names one message; its English,
+// Chinese and Russian text live together in catalog.go.
+//
+// It lives in Remote, not imbot: imbot is a generic transport library, and
+// product copy (folders, projects, approvals, bot access) must not be part of
+// it. imbot keeps only its own generic runtime defaults.
 //
 // Callers must not build user-visible text with their own literals or
 // fmt.Sprintf: take the key and pass its arguments here. Logs and audit

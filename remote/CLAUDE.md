@@ -18,9 +18,10 @@ module) and by Projects.
   embedders that do not need chats to survive a restart.
 - The approval words a human answers with live in `interaction`
   (`ApprovalChoice`), one vocabulary for every host.
-- Every user-visible IM message is a key in `imbot/msgcat` (text and its
+- Every user-visible IM message is a key in `remote/msgcat` (text and its
   en/zh/ru translations); call `msgcat.Text`, never build the string locally.
-  Logs and audit fields are not user-visible and stay out of it.
+  It lives here, not in imbot: imbot is a generic transport library. Logs and
+  audit fields are not user-visible and stay out of it.
 
 Design: `../.design/remote-layering.pencil.md`, `../.design/remote-refactor.md`,
 `../.design/im-message-catalog.md`.
