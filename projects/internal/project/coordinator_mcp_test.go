@@ -2,10 +2,12 @@ package project
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -37,4 +39,55 @@ func TestCoordinatorMCPValidatesAndScopesTools(t *testing.T) {
 	changed.Goal = "changed"
 	require.NoError(t, store.SaveProject(changed))
 	require.True(t, call("list_threads", map[string]any{}).IsError)
+}
+
+// TestStartThreadReturnsSeq checks that start_thread answers with the number the
+// database just assigned, both in its text (#N) and as structured content (seq),
+// so a client need not list threads or parse the sentence.
+func TestStartThreadReturnsSeq(t *testing.T) {
+	ctx := context.Background()
+	f, svc := newServiceFixture(t, testHost{}, func(turn *enginetest.Turn) error {
+		turn.Say("ok", 1, 1)
+		return nil
+	}, nil)
+	cs, _ := connectTools(t, svc, f.project.MainThreadID, false)
+
+	start := func(title string) (map[string]any, string) {
+		t.Helper()
+		result, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "start_thread", Arguments: map[string]any{
+			"title": title, "task": "do " + title, "repo": "none",
+		}})
+		require.NoError(t, err)
+		require.False(t, result.IsError, "start_thread: %v", result.Content)
+		structured, ok := result.StructuredContent.(map[string]any)
+		require.True(t, ok, "start_thread answers with structured content")
+		text, ok := result.Content[0].(*mcp.TextContent)
+		require.True(t, ok)
+		return structured, text.Text
+	}
+
+	first, firstText := start("First")
+	firstID, ok := first["thread_id"].(string)
+	require.True(t, ok)
+	require.NotEmpty(t, firstID)
+	// The returned number is the row's own number, and the text names that thread.
+	th, err := f.store.GetThread(firstID)
+	require.NoError(t, err)
+	require.Positive(t, th.Seq)
+	require.Equal(t, float64(th.Seq), first["seq"], "structured seq is the DB's number")
+	require.Contains(t, firstText, fmt.Sprintf("#%d ", th.Seq))
+	require.Contains(t, firstText, th.ID[:8])
+
+	// The next start gets the next number, never the same one.
+	second, _ := start("Second")
+	secondID, _ := second["thread_id"].(string)
+	th2, err := f.store.GetThread(secondID)
+	require.NoError(t, err)
+	require.Equal(t, th.Seq+1, th2.Seq)
+	require.Equal(t, float64(th2.Seq), second["seq"])
+
+	// A main thread is #0 and never takes a number.
+	main, err := f.store.GetThread(f.project.MainThreadID)
+	require.NoError(t, err)
+	require.Zero(t, main.Seq)
 }

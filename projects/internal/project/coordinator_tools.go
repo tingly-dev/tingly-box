@@ -39,7 +39,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 		"branch": strProp("Optional. Name for the thread's new branch; it must not exist yet. Default: generated from the title."),
 	}
 	return []Tool{
-		{Name: "start_thread", CoordinatorOnly: true, Description: "Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.", Properties: threadSpec, Required: []string{"title", "task"}, Handle: textTool(c.startThread)},
+		{Name: "start_thread", CoordinatorOnly: true, Description: "Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.", Properties: threadSpec, Required: []string{"title", "task"}, Output: startThreadOutput, Handle: c.startThreadTool},
 		{Name: "propose_threads", CoordinatorOnly: true, Description: "Propose threads for the user to start, instead of starting them. Use when the user wants to review a plan first.",
 			Properties: map[string]any{"threads": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": threadSpec, "required": []string{"title", "task"}}}},
 			Required:   []string{"threads"}, Handle: textTool(c.proposeThreads)},
@@ -114,18 +114,54 @@ func (c *Coordinator) sharedFileTool(name, description string, list bool) Tool {
 		}}
 }
 
-func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in struct {
+// startThreadInput is start_thread's arguments.
+type startThreadInput struct {
 	Title, Task, Repo, Base, Branch string
-}) (string, error) {
+}
+
+// startThreadResult is start_thread's structured result: the new thread's id
+// and the number its project assigned it, so a client reads seq instead of
+// parsing the text.
+type startThreadResult struct {
+	ThreadID string `json:"thread_id"`
+	Seq      int    `json:"seq"`
+}
+
+// startThreadOutput is the JSON Schema of startThreadResult.
+var startThreadOutput = map[string]any{
+	"type": "object", "additionalProperties": false, "required": []string{"thread_id", "seq"},
+	"properties": map[string]any{
+		"thread_id": map[string]any{"type": "string"},
+		"seq":       map[string]any{"type": "integer"},
+	},
+}
+
+// startThreadTool runs start_thread, answering with the started thread's number
+// both in the text (#N) and in structured content (seq).
+func (c *Coordinator) startThreadTool(ctx context.Context, call ToolCall) (*mcp.CallToolResult, error) {
+	var in startThreadInput
+	if err := json.Unmarshal(call.Input, &in); err != nil {
+		return textResult("invalid input: "+err.Error(), true), nil
+	}
+	t, err := c.startThread(ctx, call.Project, in)
+	if err != nil {
+		return textResult(err.Error(), true), nil
+	}
+	out := textResult(fmt.Sprintf("started thread %s %q (branch %s, base %s)", threadName(t), t.Title, orNone(t.Branch), orNone(t.BaseBranch)), false)
+	out.StructuredContent = startThreadResult{ThreadID: t.ID, Seq: t.Seq}
+	return out, nil
+}
+
+func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in startThreadInput) (*db.Thread, error) {
 	if strings.TrimSpace(in.Task) == "" {
-		return "", errors.New("task is required")
+		return nil, errors.New("task is required")
 	}
 	t, err := c.threads.Start(ctx, p, StartSpec{Title: in.Title, Task: in.Task, Repo: in.Repo, Base: in.Base, Branch: in.Branch, Origin: "coordinator"})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvThreadStarted, Payload: jsonString(map[string]any{"thread_ids": []string{t.ID}})})
-	return fmt.Sprintf("started thread %s %q (branch %s, base %s)", threadName(t), t.Title, orNone(t.Branch), orNone(t.BaseBranch)), nil
+	return t, nil
 }
 
 func (c *Coordinator) proposeThreads(ctx context.Context, p *db.Project, in struct{ Threads []Suggestion }) (string, error) {

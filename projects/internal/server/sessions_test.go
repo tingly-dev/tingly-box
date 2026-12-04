@@ -42,6 +42,9 @@ func TestFolderThreadEndToEnd(t *testing.T) {
 	require.Equal(t, 201, c.do("POST", "/projects/"+f.ID+"/threads", map[string]any{"content": "explain this folder", "permission_mode": "plan", "effort": "high"}, &s))
 	assert.Equal(t, f.ID, s.ProjectID)
 	assert.Equal(t, folder, s.Cwd)
+	// The response carries the number the database assigned, in the same JSON
+	// body, so the client shows #N without fetching the thread again.
+	assert.Positive(t, s.Seq)
 
 	var detail struct {
 		Thread          db.Thread `json:"thread"`
@@ -54,6 +57,7 @@ func TestFolderThreadEndToEnd(t *testing.T) {
 	}, 5*time.Second, 20*time.Millisecond)
 	assert.Equal(t, "plan", detail.Thread.PermissionMode)
 	assert.Equal(t, "high", detail.Thread.EffortOverride)
+	assert.Equal(t, s.Seq, detail.Thread.Seq, "the create response's number matches the stored thread")
 	assert.Equal(t, "high", a.Launches()[0].Effort)
 	assert.NotNil(t, detail.BackgroundTasks)
 	var evs struct {
