@@ -1,6 +1,6 @@
 # Projects 消息通道：线程、Coordinator 与用户（IM / Web）
 
-> 状态：提案。**P1 已由用户确认并实现**（见“分阶段计划”里 P1 一节），其余阶段仍是提案、待决定。相关：[coordinator-session.md](./coordinator-session.md)、[../../.design/projects-im.md](../../.design/projects-im.md)（M3 审批进 IM、M4 点名线程）、
+> 状态：提案。**P1 已由用户确认并实现**（见“分阶段计划”里 P1 一节），其余阶段仍是提案、待决定。相关：[coordinator-session.md](./coordinator-session.md)、[list-order-and-numbering.md](./list-order-and-numbering.md)（`#N` 是项目内不可变创建序，删除后不复用）、[../../.design/projects-im.md](../../.design/projects-im.md)（M3 审批进 IM、M4 点名线程）、
 > TEP #2412（引用回复直达线程，分支 `tp/file-tep-for-reply-routing-to-th-364d02`，未合并）、[../../agentboot/claude/ref/live-control.md](../../agentboot/claude/ref/live-control.md)。
 > 代码引用基于 main `586611a5a`。
 
