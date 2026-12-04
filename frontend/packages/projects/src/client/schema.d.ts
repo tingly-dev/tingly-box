@@ -628,6 +628,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a project's scheduled prompts with their next and last run
+         * @description List a project's scheduled prompts with their next and last run
+         */
+        get: operations["apiV1ProjectsIdSchedulesGet"];
+        put?: never;
+        /**
+         * Add a scheduled prompt: at the times the cron expression names (in its timezone), the prompt is sent to the project's coordinator as a user message
+         * @description Add a scheduled prompt: at the times the cron expression names (in its timezone), the prompt is sent to the project's coordinator as a user message
+         */
+        post: operations["apiV1ProjectsIdSchedulesPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/schedules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a cron expression and list its next runs in its timezone; an invalid expression answers with error and no runs
+         * @description Check a cron expression and list its next runs in its timezone; an invalid expression answers with error and no runs
+         */
+        post: operations["apiV1ProjectsIdSchedulesPreviewPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/schedules/{scheduleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a scheduled prompt
+         * @description Delete a scheduled prompt
+         */
+        delete: operations["apiV1ProjectsIdSchedulesScheduleIdDelete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed
+         * @description Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed
+         */
+        patch: operations["apiV1ProjectsIdSchedulesScheduleIdPatch"];
+        trace?: never;
+    };
     "/api/v1/projects/{id}/threads": {
         parameters: {
             query?: never;
@@ -1742,6 +1810,16 @@ export interface components {
              */
             type?: "project" | "folder";
         };
+        CreateScheduleRequest: {
+            /** @description Field cron */
+            cron: string;
+            /** @description Field enabled */
+            enabled?: boolean;
+            /** @description Field prompt */
+            prompt: string;
+            /** @description Field timezone */
+            timezone: string;
+        };
         CreateThreadRequest: {
             /** @description Field attachments */
             attachments?: string[];
@@ -2174,6 +2252,18 @@ export interface components {
             /** @description Field modes */
             modes: string[];
         };
+        PreviewScheduleRequest: {
+            /** @description Field cron */
+            cron: string;
+            /** @description Field timezone */
+            timezone?: string;
+        };
+        PreviewScheduleResponse: {
+            /** @description Field error */
+            error?: string;
+            /** @description Field next_runs */
+            next_runs: string[];
+        };
         ProfileRequest: {
             /** @description Field inherit */
             inherit?: boolean;
@@ -2466,6 +2556,62 @@ export interface components {
             name: string;
             /** @description Field reason */
             reason?: string;
+        };
+        Schedule: {
+            /**
+             * Format: date-time
+             * @description Field created_at
+             */
+            created_at: string;
+            /** @description Field created_by */
+            created_by?: string;
+            /** @description Field cron */
+            cron: string;
+            /** @description Field enabled */
+            enabled: boolean;
+            /** @description Field id */
+            id: string;
+            /** @description Field last_error */
+            last_error?: string;
+            /**
+             * Format: date-time
+             * @description Field last_run_at
+             */
+            last_run_at?: string;
+            /**
+             * Format: int64
+             * @description Field last_skipped
+             */
+            last_skipped: number;
+            /** @description Field last_status */
+            last_status?: string;
+            /**
+             * Format: date-time
+             * @description Field next_run_at
+             */
+            next_run_at?: string;
+            /** @description Field project_id */
+            project_id: string;
+            /** @description Field prompt */
+            prompt: string;
+            /** @description Field timezone */
+            timezone: string;
+            /**
+             * Format: date-time
+             * @description Field updated_at
+             */
+            updated_at: string;
+            /** @description Field updated_by */
+            updated_by?: string;
+            /**
+             * Format: int64
+             * @description Field version
+             */
+            version: number;
+        };
+        ScheduleListResponse: {
+            /** @description Field schedules */
+            schedules: components["schemas"]["Schedule"][];
         };
         SendMessageRequest: {
             /** @description Field content */
@@ -3043,6 +3189,21 @@ export interface components {
              * @description Field thread_tasks
              */
             thread_tasks?: number;
+        };
+        UpdateScheduleRequest: {
+            /** @description Field cron */
+            cron?: string;
+            /** @description Field enabled */
+            enabled?: boolean;
+            /** @description Field prompt */
+            prompt?: string;
+            /** @description Field timezone */
+            timezone?: string;
+            /**
+             * Format: int64
+             * @description Field version
+             */
+            version?: number;
         };
         UsageResponse: {
             /** @description Field by_model */
@@ -4049,6 +4210,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdSchedulesGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleListResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdSchedulesPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdSchedulesPreviewPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewScheduleResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdSchedulesScheduleIdDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdSchedulesScheduleIdPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
                 };
             };
         };
