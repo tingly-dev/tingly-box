@@ -277,6 +277,15 @@ const messages = [
     msg('m15', 'suggestions', '', 1.2, { suggestions: [{ title: 'Tune the pool for 8 cores', task: 'Size the pool from the current peak, as asked before the plan changed.', superseded: true }, { title: 'Add a latency SLO dashboard', task: 'One Grafana row per route with the p99 target.', superseded: true }] }),
 ]
 
+// The Docs refresh conversation: its coordinator turn is running with d3
+// queued behind it, so the page offers d3 a force-insert (d3 is already in the
+// transcript; the queue says it has not been read yet).
+const docsMessages = [
+    { id: 'd1', thread_id: 'main-p-docs', kind: 'user', content: 'Document /charge and /refunds with runnable examples.', created_at: ago(12) },
+    { id: 'd2', thread_id: 'main-p-docs', kind: 'assistant', content: 'The /charge page is started; next I will cover /refunds and the error codes.', created_at: ago(6) },
+    { id: 'd3', thread_id: 'main-p-docs', kind: 'user', content: 'Also add a curl example for the idempotency header.', created_at: ago(1) },
+]
+
 const library = [
     { path: 'load-test-2026-10-14.md', origin: 'thread', size: 4_812, updated_at: ago(18) },
     { path: 'charge-flamegraph.svg', origin: 'user', size: 182_330, updated_at: ago(60 * 22) },
@@ -471,7 +480,7 @@ export const projectsHandlers = [
     http.get('/api/v1/threads/:tid/events', ({ params }) => {
         const id = params.tid as string
         const main = projects.find((p) => p.main_thread_id === id)
-        if (main) return HttpResponse.json({ events: main.id === 'p-latency' ? messages : [] })
+        if (main) return HttpResponse.json({ events: main.id === 'p-latency' ? messages : main.id === 'p-docs' ? docsMessages : [] })
         const th = findThread(id)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         return HttpResponse.json({ events: th.id.startsWith('t-') ? threadEvents(th as (typeof threads)[number]) : sessionEvents(th as (typeof sessions)[number]) })
@@ -665,7 +674,14 @@ export const projectsHandlers = [
     http.get('/api/v1/projects/:id', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
-        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : p.type === 'folder' ? sessions.filter((x) => x.project_id === p.id) : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: p.id === 'p-docs' ? 1 : 0, coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : p.type === 'folder' ? sessions.filter((x) => x.project_id === p.id) : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: p.id === 'p-docs' ? 1 : 0, coordinator_queue: p.id === 'p-docs' ? ['d3'] : [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+    }),
+    // A queued message forced into the running turn: the mock answers with an
+    // empty queue, so the chip goes.
+    http.post('/api/v1/projects/:id/coordinator/queue/:eid/insert', ({ params }) => {
+        const p = find(params.id as string)
+        if (!p) return notFound()
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
     }),
     http.patch('/api/v1/projects/:id', async ({ params, request }) => {
         const p = find(params.id as string)

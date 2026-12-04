@@ -181,6 +181,18 @@ sender inserts by default, not only the web composer.
     turn, so "Insert" looked impossible until a page reload re-read the
     live value; worker threads republish the same way.
   - Decision answers (`Choose`) still go through the input queue.
+  - **Forcing a queued coordinator input in now.**
+    `POST /projects/{id}/coordinator/queue/{eid}/insert` writes a waiting
+    user message into the running turn with the same `insertEvent` a send-now
+    insert uses, marks its `coordinator_input` done so the queue does not run
+    it again, and republishes `coordinator` with the remaining queued event
+    ids. It is idempotent (a second click is 409 `ErrNotQueued`) and honest
+    when the turn cannot take it (409 `ErrNotInsertable`; the message stays
+    queued). A per-project lock serialises it with the queue's claim, so a
+    message is never delivered twice. The page lists the queued user messages
+    above the composer (from `coordinator_queue` on the project and `queued`
+    on the `coordinator` event), each with Insert now while the turn is
+    `insertable`.
 - Composer: Enter = insert (button tooltip says so while a turn runs); a
   menu on the send button and Alt+Enter give "send after this turn"; with no
   choice `mode` is left off (insert), except that `insertable=false` makes

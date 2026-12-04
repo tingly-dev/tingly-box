@@ -809,6 +809,58 @@
         }
       }
     },
+    "/api/v1/projects/{id}/coordinator/queue/{eid}/insert": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.",
+        "description": "Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.",
+        "operationId": "apiV1ProjectsIdCoordinatorQueueEidInsertPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting, or the running turn cannot take it now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/coordinator/recover": {
       "post": {
         "tags": [
@@ -5476,6 +5528,13 @@
             "type": "boolean",
             "description": "Field coordinator_insertable"
           },
+          "coordinator_queue": {
+            "type": "array",
+            "description": "Field coordinator_queue",
+            "items": {
+              "type": "string"
+            }
+          },
           "coordinator_queued": {
             "type": "integer",
             "format": "int64",
@@ -5505,7 +5564,8 @@
           "counts",
           "coordinator_busy",
           "coordinator_insertable",
-          "coordinator_queued"
+          "coordinator_queued",
+          "coordinator_queue"
         ]
       },
       "ProjectListResponse": {

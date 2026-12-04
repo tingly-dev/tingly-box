@@ -26,8 +26,8 @@ interface Props {
     /** Adds a held message to the running turn now; rejects with the reason to show. */
     onInsert?: (e: ThreadEvent) => Promise<void>;
     /** Takes a message back into the message box to edit. */
-    onEdit: (e: ThreadEvent) => void;
-    onRemove: (e: ThreadEvent) => void;
+    onEdit?: (e: ThreadEvent) => void;
+    onRemove?: (e: ThreadEvent) => void;
 }
 
 /**
@@ -78,12 +78,16 @@ export function HeldMessages({ held, canInsert = false, onInsert, onEdit, onRemo
                                         </span>
                                     </Tooltip>
                                 )}
-                                <Tooltip title={t('queue.edit')}>
-                                    <IconButton size="small" onClick={() => onEdit(h)} aria-label={t('queue.edit')}><Pencil sx={{ fontSize: 16 }} /></IconButton>
-                                </Tooltip>
-                                <Tooltip title={t('queue.remove')}>
-                                    <IconButton size="small" onClick={() => onRemove(h)} aria-label={t('queue.remove')}><Close sx={{ fontSize: 16 }} /></IconButton>
-                                </Tooltip>
+                                {onEdit && (
+                                    <Tooltip title={t('queue.edit')}>
+                                        <IconButton size="small" onClick={() => onEdit(h)} aria-label={t('queue.edit')}><Pencil sx={{ fontSize: 16 }} /></IconButton>
+                                    </Tooltip>
+                                )}
+                                {onRemove && (
+                                    <Tooltip title={t('queue.remove')}>
+                                        <IconButton size="small" onClick={() => onRemove(h)} aria-label={t('queue.remove')}><Close sx={{ fontSize: 16 }} /></IconButton>
+                                    </Tooltip>
+                                )}
                             </Box>
                         )}
                     />

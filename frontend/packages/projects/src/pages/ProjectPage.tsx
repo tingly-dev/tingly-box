@@ -79,6 +79,9 @@ export default function ProjectPage() {
     // The coordinator's own status, for the Overview's Status tab.
     const [coordinator, setCoordinator] = useState<Thread | undefined>(undefined);
     const [queued, setQueued] = useState(0);
+    // Event ids of the messages waiting behind the coordinator's running turn,
+    // oldest first: each is offered a force-insert above the message box.
+    const [queuedIds, setQueuedIds] = useState<string[]>([]);
     const [recovery, setRecovery] = useState('');
     const [recoveryAction, setRecoveryAction] = useState<'retry' | 'skip' | null>(null);
     const [recovering, setRecovering] = useState(false);
@@ -128,6 +131,15 @@ export default function ProjectPage() {
     const conversation = useTranscript(mainThreadId);
     const { apply: applyMain, edit: editMain } = conversation;
     const messages = conversation.events;
+    // The messages waiting behind the running coordinator turn, as the
+    // conversation already has them (each offered a force-insert).
+    const queuedEvents = useMemo(() => {
+        const byId = new Map((messages ?? []).map((m) => [m.id, m]));
+        return queuedIds.flatMap((id) => {
+            const m = byId.get(id);
+            return m && m.kind === 'user' ? [m] : [];
+        });
+    }, [messages, queuedIds]);
     const opened = useTranscript(threadId);
     const { apply: applyOpened } = opened;
     const threadEvents = opened.events;
@@ -152,6 +164,7 @@ export default function ProjectPage() {
             setInsertable(d.coordinator_insertable ?? true);
             setCoordinator(d.coordinator);
             setQueued(d.coordinator_queued ?? 0);
+            setQueuedIds(d.coordinator_queue ?? []);
             setRecovery(d.coordinator_recovery ?? '');
             setError(null);
             const mid = d.project?.main_thread_id;
@@ -223,9 +236,10 @@ export default function ProjectPage() {
                 break;
             }
             case 'coordinator': {
-                const state = ev.data as { busy: boolean; insertable?: boolean };
+                const state = ev.data as { busy: boolean; insertable?: boolean; queued?: string[] };
                 setBusy(state.busy);
                 setInsertable(state.insertable ?? true);
+                if (state.queued) setQueuedIds(state.queued);
                 if (!state.busy) void load();
                 break;
             }
@@ -250,6 +264,15 @@ export default function ProjectPage() {
         } catch (e) {
             notify((e as Error).message, 'error');
         } finally { setRecovering(false); }
+    };
+
+    // A waiting message forced into the coordinator's running turn: the reply
+    // answers it at the model's next step, and its chip goes.
+    const insertQueued = async (event: ThreadEvent) => {
+        const d = await unwrap(api.POST('/api/v1/projects/{id}/coordinator/queue/{eid}/insert', { params: { path: { id, eid: event.id } } }));
+        setQueuedIds(d.coordinator_queue ?? []);
+        setQueued(d.coordinator_queued ?? 0);
+        setBusy(d.coordinator_busy);
     };
 
     // Stopping the coordinator's turn ends it without recovery: the reply it
@@ -536,6 +559,9 @@ export default function ProjectPage() {
                         threads={threadMap}
                         busy={busy}
                         insertable={insertable}
+                        queued={queuedEvents}
+                        canInsertQueued={busy && insertable}
+                        onInsertQueued={insertQueued}
                         disabled={blocked || !project || savingDefaults || !!recovery}
                         disabledReason={<>
                             {banner}

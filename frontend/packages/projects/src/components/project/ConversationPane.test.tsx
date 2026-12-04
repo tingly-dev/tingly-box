@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import createAppTheme from '@tingly/ui/theme';
 import { MemoryRouter } from 'react-router-dom';
@@ -62,6 +62,18 @@ describe('conversation presentation', () => {
         show(props([event('user', 'Earlier message'), event('command', 'clear', { payload: JSON.stringify({ name: 'clear', state: 'ok' }) })]));
         expect(screen.getByText('Earlier message')).toBeInTheDocument();
         expect(screen.getByText('projects.transcript.newStarted')).toBeInTheDocument();
+    });
+
+    it('offers a force-insert on each message waiting behind the coordinator turn', async () => {
+        const waiting = event('user', 'waiting behind the turn');
+        const onInsertQueued = vi.fn().mockResolvedValue(undefined);
+        show({ ...props([waiting]), busy: true, insertable: true, queued: [waiting], canInsertQueued: true, onInsertQueued });
+        expect(screen.getByText('queue.heading')).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('queue.insertNow'));
+        await waitFor(() => expect(onInsertQueued).toHaveBeenCalledWith(waiting));
+        // The coordinator's queued message is not edited or removed here.
+        expect(screen.queryByLabelText('queue.edit')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('queue.remove')).not.toBeInTheDocument();
     });
 
     it('offers a way back to the latest messages after scrolling up', () => {

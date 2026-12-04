@@ -56,6 +56,15 @@ describe('HeldMessages', () => {
         expect(screen.getByLabelText('Insert now')).toBeInTheDocument();
     });
 
+    it('offers only Insert now when Edit and Remove do not apply (the coordinator queue)', () => {
+        const held = [ev('1', 'user', 'a message waiting behind the turn')];
+        render(<HeldMessages held={held} canInsert onInsert={vi.fn()} />);
+        expect(screen.getByLabelText('Insert now')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Edit')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Remove')).not.toBeInTheDocument();
+        expect(screen.getByText('a message waiting behind the turn')).toBeInTheDocument();
+    });
+
     it('adds the held message to the running turn and shows a failure to retry', async () => {
         const held = [ev('1', 'queued', 'run the tests after this')];
         const onInsert = vi.fn()

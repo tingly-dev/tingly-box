@@ -2,6 +2,7 @@ package project
 
 import (
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -54,10 +55,97 @@ func (c *Coordinator) insertableMain(main *db.Thread) bool {
 	return c.live() && c.sessions.joinable(main.SessionID) && c.sessions.engine.Injectable(main.SessionID)
 }
 
-// publishState tells open pages whether the coordinator works and whether a
-// message sent now would join its turn.
+// publishState tells open pages whether the coordinator works, whether a
+// message sent now would join its turn, and which inputs are still waiting
+// behind that turn (so each can be forced in without a reload).
 func (c *Coordinator) publishState(projectID string) {
-	c.hub.Publish(Event{Type: EventCoordinator, ProjectID: projectID, Data: map[string]bool{"busy": c.Busy(projectID), "insertable": c.Insertable(projectID)}})
+	queued, err := c.store.PendingCoordinatorInputEventIDs(projectID)
+	if err != nil || queued == nil {
+		queued = []string{}
+	}
+	c.hub.Publish(Event{Type: EventCoordinator, ProjectID: projectID, Data: map[string]any{"busy": c.Busy(projectID), "insertable": c.Insertable(projectID), "queued": queued}})
+}
+
+// insertLock serialises a forced insert with the queue's claim of the next
+// input, per project.
+func (c *Coordinator) insertLock(projectID string) *sync.Mutex {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.insertLocks == nil {
+		c.insertLocks = map[string]*sync.Mutex{}
+	}
+	l := c.insertLocks[projectID]
+	if l == nil {
+		l = &sync.Mutex{}
+		c.insertLocks[projectID] = l
+	}
+	return l
+}
+
+// InsertQueued forces a queued coordinator input (a message waiting behind the
+// running turn) into that turn now, like a message sent mid-turn: the model
+// reads it at its next step, and the input counts as handled so the queue does
+// not run it again. inserted is false only when the turn could not take it; the
+// message stays queued and runs as its turn when the current one ends.
+//
+// ErrNotQueued means it is no longer waiting (already claimed or handled), so a
+// repeated click does nothing. ErrNotInsertable means the turn cannot take it
+// now (no running turn, a quiet or compacting one, an agent that reads only
+// between turns): the message stays queued.
+func (c *Coordinator) InsertQueued(projectID, eventID string) (bool, error) {
+	if !c.live() {
+		return false, errNoSessions
+	}
+	lock := c.insertLock(projectID)
+	lock.Lock()
+	defer lock.Unlock()
+	p, err := c.store.GetProject(projectID)
+	if err != nil {
+		return false, err
+	}
+	if p.ArchivedAt != nil {
+		return false, ErrArchived
+	}
+	if p.Paused {
+		return false, ErrPaused
+	}
+	if _, err := c.store.PendingCoordinatorInputByEvent(projectID, eventID); err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return false, ErrNotQueued
+		}
+		return false, err
+	}
+	ev, err := c.store.GetThreadEvent(eventID)
+	if err != nil {
+		return false, err
+	}
+	// Only a person's message is forced: a thread report or a settings notice
+	// has no one to ask and is left to the queue.
+	if ev.ThreadID != p.MainThreadID || ev.Kind != db.EvUser || isSettingsNotice(ev) {
+		return false, ErrNotInsertable
+	}
+	if !c.sessions.insertEvent(p, ev) {
+		// The message stays queued. If no worker is left to run it (the turn
+		// just ended), wake one.
+		if !c.Busy(projectID) {
+			c.wake(projectID)
+		}
+		return false, ErrNotInsertable
+	}
+	done, err := c.store.CompletePendingCoordinatorInput(projectID, eventID)
+	if err != nil {
+		return false, err
+	}
+	if !done {
+		return false, ErrNotQueued
+	}
+	// The transcript now shows it as a message that joined the turn.
+	ev.Payload = messagePayload(ParseAttachments(ev.Payload), true)
+	if err := c.store.UpdateThreadEvent(ev); err == nil {
+		c.publishEvent(projectID, ev)
+	}
+	c.publishState(projectID)
+	return true, nil
 }
 
 // joinable is whether the session's run is one a message may be added to: a
@@ -74,42 +162,39 @@ func (s *coordinatorSessions) joinable(sid string) bool {
 	return run != nil && !run.compact && (run.tools == nil || !run.tools.quiet.Load())
 }
 
-// insert adds a person's message to the coordinator turn in flight and
-// records it in the conversation as one that joined a running turn. It
-// returns nil when the message could not join; nothing is recorded then.
-func (s *coordinatorSessions) insert(p *db.Project, text string, atts []Attachment, src Source) *db.ThreadEvent {
+// insertEvent joins ev's message to the coordinator turn in flight. False when
+// it cannot (no joinable turn, a command, nothing renderable, an agent that
+// reads only between turns, or a failed write). Nothing is recorded here; the
+// caller owns ev.
+func (s *coordinatorSessions) insertEvent(p *db.Project, ev *db.ThreadEvent) bool {
 	main, err := s.c.store.GetThread(p.MainThreadID)
 	if err != nil || !s.joinable(main.SessionID) {
-		return nil
+		return false
 	}
-	ev := &db.ThreadEvent{Kind: db.EvUser, Content: text, Payload: messagePayload(atts, true)}
-	src.stamp(ev)
 	if _, isCommand := coordinatorCommand(ev); isCommand {
-		return nil
+		return false
 	}
-	if cmd, ok := personCommand(text, src, len(atts)); ok && cmd.kind != notCommand {
-		return nil
+	src := Source{Kind: ev.Source, Ref: ev.SourceRef, Platform: ev.SourcePlatform, ChatID: ev.SourceChatID}
+	if cmd, ok := personCommand(ev.Content, src, len(ParseAttachments(ev.Payload))); ok && cmd.kind != notCommand {
+		return false
 	}
-	ev.ID, ev.CreatedAt = s.c.store.NewEventID(), time.Now()
-	ev.ThreadID = p.MainThreadID
 	msgs := renderHistory([]db.ThreadEvent{*ev}, s.c.layout.LibraryDir(p.ID))
 	if len(msgs) == 0 {
-		return nil
+		return false
 	}
 	// The turn now has a user message to answer: no_update is refused and its
-	// reply streams, as for a turn the user started. One that already ended
-	// itself with no_update cannot answer, so the message is queued.
+	// reply streams, as for a turn the user started.
 	s.mu.Lock()
 	run := s.runs[main.SessionID]
 	s.mu.Unlock()
 	if run == nil || run.tools == nil || !run.tools.adoptUser() {
-		return nil
+		return false
 	}
 	// A less privileged group sender joining the turn tightens its origin for
 	// later writes such as schedule_create.
 	run.tools.noteSource(ev)
 	// The message is on its way as soon as Inject writes it, so the turn may
-	// answer it before this function records it: say so first.
+	// answer it before this returns: say so first.
 	s.mu.Lock()
 	run.userTriggered = true
 	s.answerOutsideRun[main.SessionID] = true
@@ -121,8 +206,20 @@ func (s *coordinatorSessions) insert(p *db.Project, text string, atts []Attachme
 		if !isNotInjectable(err) {
 			logrus.WithError(err).Warn("insert into the coordinator's turn")
 		}
-		// The turn stays a user turn: the message is queued behind it and
-		// will be answered, so a reply now does no harm.
+		return false
+	}
+	return true
+}
+
+// insert adds a person's message to the coordinator turn in flight and
+// records it in the conversation as one that joined a running turn. It
+// returns nil when the message could not join; nothing is recorded then.
+func (s *coordinatorSessions) insert(p *db.Project, text string, atts []Attachment, src Source) *db.ThreadEvent {
+	ev := &db.ThreadEvent{Kind: db.EvUser, Content: text, Payload: messagePayload(atts, true)}
+	src.stamp(ev)
+	ev.ID, ev.CreatedAt = s.c.store.NewEventID(), time.Now()
+	ev.ThreadID = p.MainThreadID
+	if !s.insertEvent(p, ev) {
 		return nil
 	}
 	if err := s.c.store.AddThreadEventAs(ev); err != nil {
