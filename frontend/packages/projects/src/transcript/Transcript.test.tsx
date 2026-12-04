@@ -324,14 +324,14 @@ describe('a message sent into the running turn', () => {
     it('says it is read next step and offers stopping the turn while it looks unread', () => {
         const onStopPending = vi.fn();
         render(<Transcript blocks={buildTranscript([msg({role: 'user', content: 'and then?', pending: true})])} working onRespond={respondNever} drafts={drafts} onStopPending={onStopPending}/>);
-        expect(screen.getByText('Sent into this turn — read at its next step (cannot be withdrawn)')).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', {name: 'Stop and send'}));
+        expect(screen.getByText('In the current turn — read at its next step (cannot be withdrawn)')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', {name: 'Send now'}));
         expect(onStopPending).toHaveBeenCalledTimes(1);
     });
 
     it('offers no action when the host does not (the coordinator)', () => {
         renderEntries([msg({role: 'user', content: 'and then?', pending: true})]);
-        expect(screen.queryByRole('button', {name: 'Stop and send'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Send now'})).not.toBeInTheDocument();
     });
 });
 

@@ -118,48 +118,67 @@ dropped as a send mode (interrupting is the Stop button, which also hands
 held messages back to the box). Decided by the user the same day: every
 sender inserts by default, not only the web composer.
 
-### User-visible states of a message
+### Two axes: the message and the session
 
-A message is in one of three states; the mechanics of "written but not read
-yet" is a transient note, not a state of its own.
+A message's state and the session's state are separate. "Stop and send" is not
+a message state: it changes both axes at once.
 
-| | Waiting | Sent | Removed |
-| --- | --- | --- | --- |
-| Where it is | a chip above the composer (worker); a queue row above the composer, the event already in the transcript (coordinator) | in the conversation, as the turn's user message | worker only; the chip is marked removed and the text returns to the box |
-| Actions | Insert into this turn; Stop this turn and send; Edit and Remove (worker) | none by default; on a worker, Stop and send while the "read next step" note still shows | — |
-| Can it be undone | yes | no | terminal |
+**Message axis — which turn the message belongs to**
 
-A message inserted into the running turn keeps a note "Sent into this turn —
-read at its next step (cannot be withdrawn)" until a later tool result or reply
-appears. The note is deliberately not called a state: the user has nothing to
-do with it, and it disappears on its own.
+| Message state | Where it is | Actions |
+| --- | --- | --- |
+| Waiting | a chip above the composer (worker); a queue row above the composer, the event already in the transcript (coordinator) | Insert into this turn; Stop the current turn and send in a new turn; Edit and Remove (worker) |
+| Current turn | written into the running turn (`injected: true`); a note "In the current turn — read at its next step (cannot be withdrawn)" until it is read | Send now (worker, only while the note shows) |
+| New turn | starts a new turn of its own (stop-and-send, the turn ended before it was read, or a queued message's delivery) | — |
+| Removed | worker only; the chip is marked removed and the text returns to the box | — |
+
+"Unread/read" is the note, not a state: it disappears when a later tool result
+or reply appears, and the user has nothing to do with it.
+
+**Session axis — the current turn**
+
+| Session state | Meaning |
+| --- | --- |
+| running | a turn is in flight |
+| stopping | Stop requested; the turn ends keeping its partial reply and completed tool results |
+| new turn / idle | the queue or the CLI carries on |
+
+**Actions across the two axes**
+
+| Action | Message axis | Session axis |
+| --- | --- | --- |
+| Insert into this turn | Waiting → Current turn | unchanged (running) |
+| Stop the current turn and send in a new turn | Waiting → New turn | running → stopping → new turn |
+| Send now | Current turn → New turn | running → stopping (Stop only; the message is not resent) |
+| Remove | Waiting → Removed | unchanged |
+| Stop button | Waiting → Removed / back to the box | running → stopping |
 
 ### Two actions on a Waiting message
 
 They are not two speeds of one thing: one writes into the turn, the other ends
 it. Both are a single click, with the consequence in the button and tooltip.
 
-| | Insert into this turn | Stop this turn and send |
+| | Insert into this turn | Stop the current turn and send in a new turn |
 | --- | --- | --- |
 | What it does | writes the message into the running turn (`injected: true`) | stops the turn the way Stop does, then starts a new turn with the message |
 | Interrupts? | no; an in-flight request is never cut | yes; the stopped turn keeps its partial reply and completed tool results, nothing is re-run |
 | When read | the model's next step in the current turn | as the new turn starts, right after the stop |
-| Undo | none: once written it cannot be withdrawn, and it cannot be turned into a stop-and-send | n/a |
+| Undo | none: once written it cannot be withdrawn, and it cannot be moved to a new turn | n/a |
 | If the turn ends first | 409 `ErrNotInsertable`; the message stays Waiting | the message still starts a turn of its own (there is nothing left to stop) |
 | A second click | 409 `ErrNotQueued` | 409 `ErrNotQueued` once the chip was taken |
 | UI | primary up arrow; tooltip says it does not interrupt and cannot be withdrawn | red stop; tooltip says it interrupts and that output and tool results are kept |
 
-### Turning an inserted message into a stop-and-send (worker)
+### Sending a current-turn message now (worker)
 
-A Sent message whose note still shows offers "Stop and send". It is the plain
-Stop, with no resend: Claude Code ends the interrupted turn and starts a new
-one with the queued message itself, so the message is read exactly once. The
-note is an approximation — it may have been read in a request that has not
-reached the page yet — so the tooltip says so. Measured with CLI 2.1.259
-(`.research/mid-turn-injection.md`, `stop` scenario): the message was written
-at t=3.0 during a tool call, the turn was interrupted at t=4.0, the CLI ended
-that turn and a new `system/init` at 4.05 led to a model request at 4.08 that
-carried the message once (no duplicate). The host side is covered by
+A Current turn message whose note still shows offers "Send now". It
+is the plain Stop, with no resend: Claude Code ends the interrupted turn and
+starts a new one with the queued message itself, so the message is read exactly
+once. The note is an approximation — it may have been read in a request that
+has not reached the page yet — so the tooltip says so. Measured with CLI
+2.1.259 (`.research/mid-turn-injection.md`, `stop` scenario): the message was
+written at t=3.0 during a tool call, the turn was interrupted at t=4.0, the CLI
+ended that turn and a new `system/init` at 4.05 led to a model request at 4.08
+that carried the message once (no duplicate). The host side is covered by
 `TestStopAfterAnInsertLetsTheMessageBeReadInTheNewTurn`.
 
 ### As built
@@ -198,11 +217,11 @@ carried the message once (no duplicate). The host side is covered by
   "now" is still the model's next step, and only Stop cuts a running request
   short.
 - A message that joined a running turn is a `user` event with
-  `injected: true`; the page shows "Sent into this turn — read at its next
+  `injected: true`; the page shows "In the current turn — read at its next
   step (cannot be withdrawn)" until a later tool result or reply of the main
-  conversation appears. On a worker thread that note also offers **Stop and
-  send** (below); the coordinator does not yet.
-- **Interrupting for a held message.** `POST /threads/{id}/queue/{qid}/interrupt`
+  conversation appears. On a worker thread that note also offers **Move to a
+  new turn** (below); the coordinator does not yet.
+- **Stopping the current turn and sending in a new turn.** `POST /threads/{id}/queue/{qid}/interrupt`
   takes the chip out of the queue, stops the running turn with the same Stop
   path (the partial reply and completed tool results stay), and enqueues the
   message as an ordinary new turn, so it is answered right away; the chip
@@ -212,8 +231,8 @@ carried the message once (no duplicate). The host side is covered by
   message is taken before the stop, and the others are dropped as the Stop
   button drops them (the page hands those back to the composer). Both chip
   actions are a single click; the tooltips carry the consequence.
-- **Turning a just-inserted worker message into a stop-and-send.** While its
-  "read at its next step" note still shows, the page offers **Stop and send**.
+- **Sending a current-turn worker message now.** While its "read at its
+  next step" note still shows, the page offers **Send now**.
   It calls the ordinary Stop and does not resend: Claude Code ends the
   interrupted turn and starts a new one with the queued message, which was
   measured to be read once (`.research/mid-turn-injection.md`, `stop`, CLI

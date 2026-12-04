@@ -128,6 +128,33 @@ func TestStopAfterAnInsertLetsTheMessageBeReadInTheNewTurn(t *testing.T) {
 	assert.Contains(t, assistantTexts(t, f, th.ID), "after stop")
 }
 
+// A message already taken back (or otherwise no longer Waiting) cannot be
+// stopped for: the interrupt finds nothing and the turn keeps running.
+func TestInterruptQueuedAfterTheMessageWasTakenBackDoesNothing(t *testing.T) {
+	release := make(chan struct{})
+	f := newFixture(t, func(turn *enginetest.Turn) error {
+		if turn.Prompt == "long" {
+			<-release
+			<-turn.Ctx.Done()
+			return turn.Ctx.Err()
+		}
+		turn.Say("did "+turn.Prompt, 1, 1)
+		return nil
+	})
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "long"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, th.ID, db.ThreadWorking)
+	_, err = f.threads.SendWith(context.Background(), th.ID, "later", nil, Source{}, SendNextTurn)
+	require.NoError(t, err)
+	held := chips(t, f, th.ID, "held")
+	require.Len(t, held, 1)
+	require.True(t, f.threads.RemoveQueued(th.ID, held[0].ID))
+
+	_, err = f.threads.InterruptQueued(th.ID, held[0].ID, Source{})
+	require.ErrorIs(t, err, ErrNotQueued)
+	close(release)
+}
+
 // Interrupting for a message that is not waiting is a no-op, whatever its id.
 func TestInterruptQueuedOfAnUnknownMessageDoesNothing(t *testing.T) {
 	f := newFixture(t, func(turn *enginetest.Turn) error {

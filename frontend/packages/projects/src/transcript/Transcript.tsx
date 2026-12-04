@@ -97,12 +97,12 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
             {message.pending && (
                 <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25}}>
                     <Typography sx={{color: 'text.secondary', fontSize: fontSizes.sm}}>
-                        {t('projects.transcript.readsNext', {defaultValue: 'Sent into this turn — read at its next step (cannot be withdrawn)'})}
+                        {t('projects.transcript.readsNext', {defaultValue: 'In the current turn — read at its next step (cannot be withdrawn)'})}
                     </Typography>
                     {stopPending && (
-                        <Tooltip title={t('projects.transcript.stopPendingHint', {defaultValue: 'This may not have been read yet (approximately). Stopping the turn interrupts the current output, but what it already produced and its tool results are kept; this message is not resent and is answered in the new turn.'})}>
-                            <Button size="small" color="error" aria-label={t('projects.transcript.stopPending', {defaultValue: 'Stop and send'})} onClick={() => stopPending(message)} sx={{minWidth: 0, px: 0.5, py: 0, fontSize: fontSizes.sm, lineHeight: 1.4}}>
-                                {t('projects.transcript.stopPending', {defaultValue: 'Stop and send'})}
+                        <Tooltip title={t('projects.transcript.stopPendingHint', {defaultValue: 'Send now: Stop only, no resend — the CLI reads this current-turn message in the new turn it starts afterwards. The current output is interrupted, but what was already produced and its tool results are kept. This is approximate — it depends on this note still showing.'})}>
+                            <Button size="small" color="error" aria-label={t('projects.transcript.stopPending', {defaultValue: 'Send now'})} onClick={() => stopPending(message)} sx={{minWidth: 0, px: 0.5, py: 0, fontSize: fontSizes.sm, lineHeight: 1.4}}>
+                                {t('projects.transcript.stopPending', {defaultValue: 'Send now'})}
                             </Button>
                         </Tooltip>
                     )}

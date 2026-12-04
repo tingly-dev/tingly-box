@@ -25,7 +25,7 @@ interface Props {
     held: ThreadEvent[];
     /** The running turn can take a message now: each chip offers Insert into this turn. */
     canInsert?: boolean;
-    /** A turn is running: each chip offers Stop this turn and send. */
+    /** A turn is running: each chip offers Stop the current turn and send in a new turn. */
     canInterrupt?: boolean;
     /** Writes the message into the running turn (read at the model's next step; it cannot be withdrawn); rejects with the reason to show. */
     onInsert?: (e: ThreadEvent) => Promise<void>;
@@ -45,9 +45,9 @@ interface Props {
  * - Insert into this turn (a primary arrow): the message is written into the
  *   running turn now and Claude reads it at its next step. It does not
  *   interrupt, and it cannot be withdrawn once written.
- * - Stop this turn and send (a red stop): the turn is stopped the way the
- *   Stop button means it (what it already produced stays) and the message is
- *   answered in a new turn right away.
+ * - Stop the current turn and send in a new turn (a red stop): the turn is
+ *   stopped the way the Stop button means it (what it already produced stays)
+ *   and the message is answered in a new turn right away.
  *
  * A failure stays visible on the chip, which can be tried again.
  */
