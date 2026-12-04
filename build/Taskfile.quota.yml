@@ -277,7 +277,7 @@ tasks:
         -H "Accept: application/json" \
         {{ if .PROXY }}--proxy "{{.PROXY}}"{{ end }} | jq
       - |
-        echo "example: GET /v1/accounts/<id>/billing/summary (end date is exclusive; one row per model and category)"
+        echo "example: GET /v1/accounts/<id>/billing/summary (one row per model and category; asks for the month so far)"
         cat << EOF
         {
           "lineItems": [

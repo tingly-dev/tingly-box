@@ -3,6 +3,7 @@ package fetcher
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -46,7 +47,7 @@ func fwProvider() *ai.Provider {
 func TestFireworksFetcher_Success(t *testing.T) {
 	srv := fireworksServer(t, map[string]fwRoute{
 		"/v1/accounts":                      {200, `{"accounts":[{"name":"accounts/acme","suspendState":"UNSUSPENDED","ratelimitTier":2}]}`},
-		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[{"totalCost":{"currencyCode":"USD","units":"3","nanos":500000000}},{"totalCost":{"currencyCode":"USD","units":"1","nanos":500000000}}]}`},
+		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[{"category":"Text","groupingValue":"m1","totalCost":{"currencyCode":"USD","units":"3","nanos":500000000}},{"category":"Text","groupingValue":"m2","totalCost":{"currencyCode":"USD","units":"1","nanos":500000000}}]}`},
 		"/v1/accounts/acme/quotas":          {200, `{"quotas":[{"name":"accounts/acme/quotas/monthly-spend-usd","value":"50","maxValue":"500","usage":5}]}`},
 	})
 	defer srv.Close()
@@ -59,15 +60,20 @@ func TestFireworksFetcher_Success(t *testing.T) {
 	if usage.ProviderType != quota.ProviderTypeFireworks || usage.Account.ID != "acme" || usage.Account.Tier != "2" {
 		t.Errorf("unexpected identity: %+v %+v", usage.ProviderType, usage.Account)
 	}
-	if usage.Cost == nil || usage.Cost.Used != 5 || usage.Cost.Limit != 50 {
-		t.Errorf("cost = %+v", usage.Cost)
-	}
-	if len(usage.Windows) != 1 || usage.Windows[0].UsedPercent != 10 || usage.Windows[0].Limit != 50 {
+	// The headline is the quota's own usage; the summary's items are not added up.
+	if len(usage.Windows) != 1 || usage.Windows[0].Used != 5 || usage.Windows[0].Limit != 50 || usage.Windows[0].UsedPercent != 10 {
 		t.Errorf("windows = %+v", usage.Windows)
+	}
+	if usage.Cost != nil {
+		t.Errorf("cost = %+v, want none", usage.Cost)
+	}
+	if len(usage.Breakdowns) != 2 || usage.Breakdowns[0].Label != "m1" || usage.Breakdowns[0].Windows[0].Used != 3.5 ||
+		usage.Breakdowns[1].Label != "m2" || usage.Breakdowns[1].Windows[0].Used != 1.5 {
+		t.Errorf("breakdowns = %+v", usage.Breakdowns)
 	}
 }
 
-func TestFireworksFetcher_NoLimitQuota(t *testing.T) {
+func TestFireworksFetcher_NoQuotaRead(t *testing.T) {
 	srv := fireworksServer(t, map[string]fwRoute{
 		"/v1/accounts":                      {200, `{"accounts":[{"name":"accounts/acme"}]}`},
 		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[]}`},
@@ -78,9 +84,8 @@ func TestFireworksFetcher_NoLimitQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkInvariants(t, usage)
-	if len(usage.Windows) != 1 || !usage.Windows[0].Unlimited {
-		t.Errorf("windows = %+v", usage.Windows)
+	if len(usage.Windows) != 0 || usage.LastError == "" {
+		t.Errorf("want unreadable usage with no window, got %+v", usage)
 	}
 }
 
@@ -187,8 +192,11 @@ func TestFireworksFetcher_TolerantDecoding(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkInvariants(t, usage)
-	if usage.Cost == nil || usage.Cost.Used != 2.5 || usage.Cost.Limit != 50 {
-		t.Errorf("cost = %+v", usage.Cost)
+	if len(usage.Windows) != 1 || usage.Windows[0].Limit != 50 {
+		t.Errorf("windows = %+v", usage.Windows)
+	}
+	if len(usage.Breakdowns) != 2 || usage.Breakdowns[0].Windows[0].Used != 2.5 || usage.Breakdowns[1].Windows[0].Used != 0 {
+		t.Errorf("breakdowns = %+v", usage.Breakdowns)
 	}
 	if usage.Account.Tier != "gold" {
 		t.Errorf("tier = %q", usage.Account.Tier)
@@ -224,9 +232,9 @@ func TestFireworksFetcher_Breakdowns(t *testing.T) {
 	srv := fireworksServer(t, map[string]fwRoute{
 		"/v1/accounts": {200, `{"accounts":[{"name":"accounts/acme"}]}`},
 		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[
-			{"category":"Text Completion","groupingKey":"model","groupingValue":"accounts/fireworks/models/glm-5p3","totalCost":{"currencyCode":"USD","units":"1","nanos":0}},
-			{"category":"Text Completion","groupingKey":"model","groupingValue":"accounts/fireworks/models/kimi-k3","totalCost":{"currencyCode":"USD","units":"2","nanos":0}},
-			{"category":"Text Completion","groupingKey":"model","groupingValue":"accounts/fireworks/models/kimi-k3","secondaryGroupingKey":"is_batch","totalCost":{"currencyCode":"USD","units":"0","nanos":500000000}},
+			{"category":"Text Completion","groupingKey":"model","groupingValue":"glm-5p3","totalCost":{"currencyCode":"USD","units":"1","nanos":0}},
+			{"category":"Text Completion","groupingKey":"model","groupingValue":"kimi-k3","totalCost":{"currencyCode":"USD","units":"2","nanos":0}},
+			{"category":"Text Completion","groupingKey":"model","groupingValue":"kimi-k3","secondaryGroupingKey":"is_batch","totalCost":{"currencyCode":"USD","units":"0","nanos":500000000}},
 			{"category":"Embeddings","groupingValue":"free-model","totalCost":{"currencyCode":"USD","units":"0","nanos":0}}]}`},
 		"/v1/accounts/acme/quotas": {200, `{"quotas":[
 			{"name":"accounts/acme/quotas/monthly-spend-usd","value":"50","usage":3.5},
@@ -241,22 +249,29 @@ func TestFireworksFetcher_Breakdowns(t *testing.T) {
 	}
 	checkInvariants(t, usage)
 
-	var models, quotas []*quota.UsageBreakdown
+	var billed, quotas []*quota.UsageBreakdown
 	for _, bd := range usage.Breakdowns {
 		switch bd.Group {
-		case "model":
-			models = append(models, bd)
+		case "billing":
+			billed = append(billed, bd)
 		case "quota":
 			quotas = append(quotas, bd)
 		}
 	}
-	if len(models) != 2 || models[0].Label != "kimi-k3" || models[0].Windows[0].Used != 2.5 || models[1].Label != "glm-5p3" {
-		t.Errorf("model breakdowns (want kimi-k3 $2.5 then glm-5p3, zero-cost skipped) = %+v", models)
+	// Every line item stays its own entry, in the order it came: nothing is
+	// merged by model, sorted or dropped for costing nothing.
+	var got []string
+	for _, bd := range billed {
+		got = append(got, fmt.Sprintf("%s=%v", bd.Label, bd.Windows[0].Used))
 	}
-	if len(quotas) != 1 || quotas[0].Key != "h100-us-iowa-1" || quotas[0].Windows[0].UsedPercent != 25 || quotas[0].Windows[0].Unit != quota.UsageUnitPercent || quotas[0].Windows[0].Description != "2 of 8" {
+	if want := "glm-5p3=1,kimi-k3=2,kimi-k3=0.5,free-model=0"; strings.Join(got, ",") != want {
+		t.Errorf("billing entries = %v, want %v", got, want)
+	}
+	if len(quotas) != 2 || quotas[0].Key != "h100-us-iowa-1" || quotas[0].Windows[0].UsedPercent != 25 || quotas[0].Windows[0].Unit != quota.UsageUnitPercent || quotas[0].Windows[0].Description != "2 of 8" ||
+		quotas[1].Key != "unused" || !quotas[1].Windows[0].Unknown {
 		t.Errorf("quota breakdowns = %+v", quotas)
 	}
-	if len(usage.Windows) != 1 || usage.Windows[0].Limit != 50 {
+	if len(usage.Windows) != 1 || usage.Windows[0].Limit != 50 || usage.Windows[0].Used != 3.5 {
 		t.Errorf("top-level windows = %+v", usage.Windows)
 	}
 }
@@ -297,32 +312,45 @@ func TestFireworksFetcher_CapturedSample(t *testing.T) {
 	if usage.Account.ID != "acme" || usage.Account.Tier != "3" {
 		t.Errorf("account = %+v", usage.Account)
 	}
-	// The month's cost is the sum of every line item.
-	if usage.Cost == nil || math.Abs(usage.Cost.Used-4465.0935) > 0.001 || usage.Cost.CurrencyCode != "USD" {
-		t.Errorf("cost = %+v, want ~4465.09 USD", usage.Cost)
+	// The headline is the quota's usage, uncapped here (the 9999999 sentinel).
+	if len(usage.Windows) != 1 || usage.Windows[0].Used != 249118.73 || !usage.Windows[0].Unlimited {
+		t.Errorf("windows = %+v", usage.Windows)
 	}
-	// One entry per model, dearest first. The free models (cost 0) are skipped
-	// and each model's three category rows are one entry.
-	var labels []string
+	if usage.Cost != nil {
+		t.Errorf("cost = %+v, want none", usage.Cost)
+	}
+	// All 19 line items, as sent and in order, each with its own totalCost.
+	var billed []*quota.UsageBreakdown
 	for _, bd := range usage.Breakdowns {
-		if bd.Group == "model" {
-			labels = append(labels, bd.Label)
+		if bd.Group == "billing" {
+			billed = append(billed, bd)
 		}
 	}
-	want := []string{"Kimi K3", "GLM 5.3", "GLM 5.3 Flash", "Kimi K3 (Fast)", "DeepSeek V4.1 Flash"}
-	if strings.Join(labels, "|") != strings.Join(want, "|") {
-		t.Errorf("model breakdowns = %v, want %v", labels, want)
+	if len(billed) != 19 {
+		t.Fatalf("billing entries = %d, want 19", len(billed))
 	}
-	if bd := usage.Breakdowns[0]; math.Abs(bd.Windows[0].Used-4446.6001) > 0.001 ||
-		!strings.Contains(bd.Windows[0].Description, "LLM output tokens $1623.23") {
-		t.Errorf("Kimi K3 = %+v", bd.Windows[0])
+	if billed[0].Label != "DeepSeek V4.1 Flash 1017" || billed[0].Windows[0].Used != 0 {
+		t.Errorf("first entry = %+v %+v", billed[0], billed[0].Windows[0])
+	}
+	if d := billed[1].Windows[0].Description; d != "LLM input tokens (cached) · 54.95M · $14.29" {
+		t.Errorf("GLM 5.3 cached input shows %q, want category, quantity and cost", d)
+	}
+	var found bool
+	for _, bd := range billed {
+		w := bd.Windows[0]
+		if bd.Label == "Kimi K3" && w.Label == "LLM input tokens (uncached)" {
+			found = math.Abs(w.Used-2244.222915) < 1e-6
+		}
+	}
+	if !found {
+		t.Error("Kimi K3 uncached input should be 2244.222915, its own totalCost")
 	}
 }
 
 func TestFireworksFetcher_NoSpendCapSentinel(t *testing.T) {
 	srv := fireworksServer(t, map[string]fwRoute{
 		"/v1/accounts":                      {200, `{"accounts":[{"name":"accounts/acme"}]}`},
-		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[{"totalCost":{"currencyCode":"USD","units":"7","nanos":0}}]}`},
+		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[]}`},
 		"/v1/accounts/acme/quotas":          {200, `{"quotas":[{"name":"accounts/acme/quotas/monthly-spend-usd","value":"9999999","usage":249118.73}]}`},
 	})
 	defer srv.Close()
@@ -333,10 +361,44 @@ func TestFireworksFetcher_NoSpendCapSentinel(t *testing.T) {
 	}
 	checkInvariants(t, usage)
 	w := usage.Windows[0]
-	if !w.Unlimited || w.Limit != 0 || w.Used != 7 || !strings.Contains(w.Description, "no spend limit") {
+	if !w.Unlimited || w.Limit != 0 || w.Used != 249118.73 || !strings.Contains(w.Description, "no spend limit") {
 		t.Errorf("window = %+v", w)
 	}
-	if usage.Cost.Limit != 0 {
-		t.Errorf("cost limit = %v, want none", usage.Cost.Limit)
+}
+
+func TestFireworksFetcher_SummaryAsksForTheMonth(t *testing.T) {
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/accounts":
+			_, _ = w.Write([]byte(`{"accounts":[{"name":"accounts/acme"}]}`))
+		case "/v1/accounts/acme/billing/summary":
+			query = r.URL.RawQuery
+			_, _ = w.Write([]byte(`{"lineItems":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	if _, err := (&FireworksFetcher{baseURL: srv.URL}).Fetch(context.Background(), fwProvider()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(query, "startTime=") || !strings.Contains(query, "endTime=") {
+		t.Errorf("summary query = %q, want a month range", query)
+	}
+}
+
+func TestFwQuantity(t *testing.T) {
+	for in, want := range map[float64]string{
+		42: "42", 999: "999", 1000: "1K", 1500: "1.5K", 54948565: "54.95M",
+		748074305: "748.07M", 3099128080: "3.1B", 1028847673198: "1.03T",
+	} {
+		if got := fwQuantity(map[string]any{"quantity": in}); got != want {
+			t.Errorf("fwQuantity(%v) = %q, want %q", in, got, want)
+		}
+	}
+	if got := fwQuantity(map[string]any{}); got != "" {
+		t.Errorf("a missing quantity should show nothing, got %q", got)
 	}
 }
