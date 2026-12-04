@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/ai"
@@ -45,36 +46,55 @@ func (f *FireworksFetcher) Validate(provider *ai.Provider) error {
 	return nil
 }
 
-type fireworksAccountsResponse struct {
-	Accounts []struct {
-		Name          string `json:"name"` // "accounts/<id>"
-		DisplayName   string `json:"displayName"`
-		SuspendState  string `json:"suspendState"`
-		RatelimitTier string `json:"ratelimitTier"`
-	} `json:"accounts"`
+// Fireworks bodies are read leniently: a field that is missing or has an
+// unexpected type is skipped, and only a body that is not a JSON object at all
+// is an error. int64 fields arrive as strings and enums as numbers or names,
+// so a typed struct would fail a whole reading over one surprise.
+
+func fwObject(body []byte) (map[string]any, error) {
+	var v any
+	if err := json.Unmarshal(body, &v); err != nil {
+		return nil, err
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("expected a JSON object, got %T", v)
+	}
+	return m, nil
 }
 
-type fireworksMoney struct {
-	CurrencyCode string `json:"currencyCode"`
-	Units        string `json:"units"` // int64 as string
-	Nanos        int64  `json:"nanos"`
+func fwList(m map[string]any, key string) []map[string]any {
+	items, _ := m[key].([]any)
+	var out []map[string]any
+	for _, it := range items {
+		if obj, ok := it.(map[string]any); ok {
+			out = append(out, obj)
+		}
+	}
+	return out
 }
 
-func (m fireworksMoney) amount() float64 {
-	units, _ := strconv.ParseFloat(m.Units, 64)
-	return units + float64(m.Nanos)/1e9
+// fwString reads a string, or a number rendered as one.
+func fwString(m map[string]any, key string) string {
+	switch v := m[key].(type) {
+	case string:
+		return v
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	return ""
 }
 
-type fireworksSummaryResponse struct {
-	LineItems []struct {
-		TotalCost fireworksMoney `json:"totalCost"`
-	} `json:"lineItems"`
-}
-
-type fireworksQuotaResponse struct {
-	Value    string  `json:"value"` // int64 as string
-	MaxValue string  `json:"maxValue"`
-	Usage    float64 `json:"usage"`
+// fwNumber reads a number or a numeric string (proto int64 fields).
+func fwNumber(m map[string]any, key string) (float64, bool) {
+	switch v := m[key].(type) {
+	case float64:
+		return v, true
+	case string:
+		n, err := strconv.ParseFloat(v, 64)
+		return n, err == nil
+	}
+	return 0, false
 }
 
 func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*quota.ProviderUsage, error) {
@@ -99,18 +119,19 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("list accounts: status %d%s", status, errorDetail(accountsBody))
 	}
-	var accounts fireworksAccountsResponse
-	if err := json.Unmarshal(accountsBody, &accounts); err != nil {
+	accountsObj, err := fwObject(accountsBody)
+	if err != nil {
 		return nil, fmt.Errorf("decode accounts: %w", err)
 	}
-	if len(accounts.Accounts) == 0 {
+	var acct map[string]any
+	if list := fwList(accountsObj, "accounts"); len(list) > 0 {
+		acct = list[0]
+	}
+	id := strings.TrimPrefix(fwString(acct, "name"), "accounts/")
+	if id == "" {
 		return unreadableUsage(provider, quota.ProviderTypeFireworks, "no account found for this key"), nil
 	}
-	acct := accounts.Accounts[0]
-	id := acct.Name
-	if len(id) > len("accounts/") && id[:len("accounts/")] == "accounts/" {
-		id = id[len("accounts/"):]
-	}
+	suspendState := fwString(acct, "suspendState")
 
 	now := time.Now().UTC()
 	usage := &quota.ProviderUsage{
@@ -119,7 +140,7 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 		ProviderType: quota.ProviderTypeFireworks,
 		FetchedAt:    now,
 		ExpiresAt:    now.Add(5 * time.Minute),
-		Account:      &quota.UsageAccount{ID: id, Tier: acct.RatelimitTier},
+		Account:      &quota.UsageAccount{ID: id, Tier: fwString(acct, "ratelimitTier")},
 	}
 
 	raw := map[string]json.RawMessage{"accounts": accountsBody}
@@ -134,14 +155,16 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 	currency := "USD"
 	body, status, err := fireworksGet(ctx, client, root+"/v1/accounts/"+url.PathEscape(id)+"/billing/summary?"+q.Encode(), token)
 	if err == nil && status == http.StatusOK {
-		var summary fireworksSummaryResponse
-		if json.Unmarshal(body, &summary) == nil {
+		if summary, perr := fwObject(body); perr == nil {
 			haveSpend = true
 			raw["summary"] = body
-			for _, item := range summary.LineItems {
-				spent += item.TotalCost.amount()
-				if item.TotalCost.CurrencyCode != "" {
-					currency = item.TotalCost.CurrencyCode
+			for _, item := range fwList(summary, "lineItems") {
+				cost, _ := item["totalCost"].(map[string]any)
+				units, _ := fwNumber(cost, "units")
+				nanos, _ := fwNumber(cost, "nanos")
+				spent += units + nanos/1e9
+				if code := fwString(cost, "currencyCode"); code != "" {
+					currency = code
 				}
 			}
 		}
@@ -150,12 +173,13 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 	var limit float64
 	body, status, err = fireworksGet(ctx, client, root+"/v1/accounts/"+url.PathEscape(id)+"/quotas/monthly-spend-usd", token)
 	if err == nil && status == http.StatusOK {
-		var qr fireworksQuotaResponse
-		if json.Unmarshal(body, &qr) == nil {
+		if qr, perr := fwObject(body); perr == nil {
 			raw["quota"] = body
-			limit, _ = strconv.ParseFloat(qr.Value, 64)
+			limit, _ = fwNumber(qr, "value")
 			if !haveSpend {
-				spent, haveSpend = qr.Usage, true
+				if used, ok := fwNumber(qr, "usage"); ok {
+					spent, haveSpend = used, true
+				}
 			}
 		}
 	}
@@ -184,7 +208,7 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 		usage.Cost = &quota.UsageCost{Used: spent, Limit: limit, CurrencyCode: currency, Label: "Month to date"}
 	}
 
-	switch acct.SuspendState {
+	switch suspendState {
 	case "CREDIT_DEPLETED":
 		zero := 0.0
 		usage.AddWindow("balance", &quota.UsageWindow{
@@ -193,7 +217,7 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 			Label: "Balance", Description: "Credits depleted",
 		})
 	case "FAILED_PAYMENTS", "BLOCKED_BY_ABUSE_RULE":
-		usage.MarkUnreadable("account suspended: "+acct.SuspendState, now)
+		usage.MarkUnreadable("account suspended: "+suspendState, now)
 	}
 
 	if !haveSpend && usage.Windows == nil && usage.LastError == "" {
