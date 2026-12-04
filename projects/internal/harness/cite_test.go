@@ -47,7 +47,7 @@ func TestCitedApprovalIsQuotedToTheThread(t *testing.T) {
 	follow := w.Prompts()[1]
 	assert.Contains(t, follow, "Go ahead and push.")
 	assert.Contains(t, follow, "quoted by the system")
-	assert.Contains(t, follow, "> Looks good, yes, push it")
+	assert.Contains(t, follow, "] Looks good, yes, push it")
 }
 
 // C2: a citation that is not one of the user's own messages is refused and
