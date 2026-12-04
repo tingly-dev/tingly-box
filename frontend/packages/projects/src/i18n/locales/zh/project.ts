@@ -82,6 +82,7 @@ export const project: Dict<typeof projectEn> = {
         customOption: '其他回答…', customPlaceholder: '用你自己的话回答', customSend: '发送', customCancel: '取消', customAnswer: '你的回答',
         decisionAbout: '关于', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: '回复：{{question}}',
         decisionPending_one: '{{count}} 个决定等你回答', decisionPending_other: '{{count}} 个决定等你回答',
+        showInConversation: '在对话中查看',
         decisionInbox: '等你回答的决定', decisionWholeProject: '整个项目',
     },
     overview: {

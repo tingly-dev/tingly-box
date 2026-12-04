@@ -79,6 +79,7 @@ export const project = {
         customOption: 'Something else…', customPlaceholder: 'Or answer in your own words', customSend: 'Send', customCancel: 'Cancel', customAnswer: 'Your answer',
         decisionAbout: 'About', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Re: {{question}}',
         decisionPending_one: '{{count}} decision waits on you', decisionPending_other: '{{count}} decisions wait on you',
+        showInConversation: 'Show in conversation',
         decisionInbox: 'Decisions waiting on you', decisionWholeProject: 'the whole project',
     },
     overview: {

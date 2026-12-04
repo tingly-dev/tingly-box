@@ -43,15 +43,10 @@ export function decisionAbout(d: DecisionSourceFields, threads: Map<string, Thre
     return [thread, item].filter(Boolean).join(' · ');
 }
 
-/** A decision card still waiting for the user, as the status bar lists it. */
-export interface PendingDecision {
-    id: string;
-    question: string;
-    /** "#12 Fix login · PR #2728", empty for a project-wide question. */
-    about: string;
-    context?: string;
-    /** The recommended option, so the status card can say it without the whole card. */
-    recommended?: string;
+/** A decision card's event, as the conversation and the status bar both render it. */
+export interface DecisionMessage {
+    id?: string;
+    payload?: unknown;
 }
 
 export function isOpenDecision(d: DecisionPayload): boolean {
@@ -59,7 +54,7 @@ export function isOpenDecision(d: DecisionPayload): boolean {
 }
 
 /** Reads a payload that may arrive parsed (transcript adapter) or as a string. */
-function readPayload<T>(payload: unknown): T | null {
+export function parsePayload<T>(payload: unknown): T | null {
     if (!payload) return null;
     if (typeof payload === 'object') return payload as T;
     try {
@@ -71,23 +66,16 @@ function readPayload<T>(payload: unknown): T | null {
 
 /**
  * The conversation's decision cards that still wait for an answer, newest
- * last, for the coordinator status bar's inbox. Cards already picked, custom
- * answered or auto-answered are left out.
+ * last, for the coordinator status bar. Cards already picked, custom answered
+ * or auto-answered are left out. The events themselves go to the same
+ * DecisionCard the conversation renders, so both views answer through one
+ * handler.
  */
-export function pendingDecisions(events: ThreadEvent[] | null | undefined, threads: Map<string, Thread>, t: TFunction): PendingDecision[] {
+export function pendingDecisionMessages(events: ThreadEvent[] | null | undefined): ThreadEvent[] {
     if (!events) return [];
-    const out: PendingDecision[] = [];
-    for (const e of events) {
-        if (e.kind !== 'decision') continue;
-        const d = readPayload<DecisionPayload>(e.payload);
-        if (!d || typeof d.question !== 'string' || !isOpenDecision(d)) continue;
-        out.push({
-            id: e.id,
-            question: d.question,
-            about: decisionAbout(d, threads, t),
-            context: d.context,
-            recommended: d.options?.[d.recommended]?.label,
-        });
-    }
-    return out;
+    return events.filter((e) => {
+        if (e.kind !== 'decision') return false;
+        const d = parsePayload<DecisionPayload>(e.payload);
+        return !!d && typeof d.question === 'string' && isOpenDecision(d);
+    });
 }

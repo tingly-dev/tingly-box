@@ -20,7 +20,7 @@ import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
 import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
-import { pendingDecisions } from '../components/project/decision';
+import { pendingDecisionMessages } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
@@ -267,7 +267,7 @@ export default function ProjectPage() {
     const threadMap = useMemo(() => new Map(threads.map((th) => [th.id, th])), [threads]);
     // The coordinator's cards still waiting for an answer, so the status bar
     // can offer them without scrolling the conversation back.
-    const decisions = useMemo(() => pendingDecisions(messages, threadMap, t), [messages, threadMap, t]);
+    const decisions = useMemo(() => pendingDecisionMessages(messages), [messages]);
     const waiting = threads.filter((th) => needsUser(th.status)).length;
 
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
@@ -318,6 +318,18 @@ export default function ProjectPage() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
+    // One answer path for a decision: the conversation's card and the status
+    // bar's copy of it both call this.
+    const chooseDecision = async (mid: string, index: number, custom?: string) => {
+        try {
+            const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
+            conversation.apply(m);
+            // The pick is the user's next message; the reply streams in after it.
+            await conversation.catchUp().catch(() => undefined);
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
     const patch = async (body: Pick<components['schemas']['UpdateProjectRequest'], 'starred' | 'paused' | 'archived' | 'coordinator_model' | 'thread_model' | 'coordinator_profile' | 'thread_profile' | 'coordinator_effort' | 'thread_effort' | 'coordinator_auto_answer' | 'thread_permission_mode' | 'primary_directory_mode'>) => {
         if (projectSaving.current) return;
         projectSaving.current = true;
@@ -489,7 +501,7 @@ export default function ProjectPage() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} onOpenDecision={showCoordinatorReply} extra={coordinator && session?.railCards?.({ thread: coordinator, launch: { profile: project.coordinator_profile ?? '', model: project.coordinator_model ?? '' } })} />}
+                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults || !!recovery} extra={coordinator && session?.railCards?.({ thread: coordinator, launch: { profile: project.coordinator_profile ?? '', model: project.coordinator_model ?? '' } })} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3 }}><Skeleton variant="rounded" height={80} /></Box>
                 ) : (
@@ -611,16 +623,7 @@ export default function ProjectPage() {
                             const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
                             return { answer: r.answer, synthetic: r.synthetic };
                         }}
-                        onChooseDecision={async (mid, index, custom) => {
-                            try {
-                                const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
-                                conversation.apply(m);
-                                // The pick is the user's next message; the reply streams in after it.
-                                await conversation.catchUp().catch(() => undefined);
-                            } catch (e) {
-                                notify((e as Error).message, 'error');
-                            }
-                        }}
+                        onChooseDecision={chooseDecision}
                         onCardAction={async (mid, action, indexes) => {
                             try {
                                 const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));

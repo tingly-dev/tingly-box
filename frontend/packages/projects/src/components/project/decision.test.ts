@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { Thread, ThreadEvent } from '../../client';
-import { decisionAbout, isOpenDecision, pendingDecisions } from './decision';
+import { decisionAbout, isOpenDecision, pendingDecisionMessages } from './decision';
 
 const t = ((key: string) => key) as unknown as TFunction;
 const threads = new Map<string, Thread>([['t1', { id: 't1', seq: 12, title: 'Fix login' } as Thread]]);
@@ -18,7 +18,7 @@ describe('decision helpers', () => {
         expect(decisionAbout({}, threads, t)).toBe('');
     });
 
-    it('lists only the cards still waiting, newest last, with their source and context', () => {
+    it('lists only the cards still waiting, newest last, as the events the card renders', () => {
         const events = [
             card({ question: 'Merge?', options, recommended: 0, thread_id: 't1', number: 2728, link_kind: 'pr', context: 'PR has conflicts' }, 'a'),
             card({ question: 'Pick a phase', options, recommended: 1 }, 'b'),
@@ -27,16 +27,13 @@ describe('decision helpers', () => {
             { id: 'x', kind: 'user', payload: '{}', created_at: '', updated_at: '' } as ThreadEvent,
             { id: 'bad', kind: 'decision', payload: 'not json', created_at: '', updated_at: '' } as ThreadEvent,
         ];
-        expect(pendingDecisions(events, threads, t)).toEqual([
-            { id: 'a', question: 'Merge?', about: '#12 Fix login · conversation.decisionPR', context: 'PR has conflicts', recommended: 'Merge base and push' },
-            { id: 'b', question: 'Pick a phase', about: '', context: undefined, recommended: "I'll handle it" },
-        ]);
-        expect(pendingDecisions(null, threads, t)).toEqual([]);
+        expect(pendingDecisionMessages(events).map((e) => e.id)).toEqual(['a', 'b']);
+        expect(pendingDecisionMessages(null)).toEqual([]);
     });
 
     it('reads a payload the adapter already parsed', () => {
         const parsed = { id: 'p', kind: 'decision', payload: { question: 'Merge?', options, recommended: 0 }, created_at: '', updated_at: '' } as unknown as ThreadEvent;
-        expect(pendingDecisions([parsed], threads, t).map((d) => d.id)).toEqual(['p']);
+        expect(pendingDecisionMessages([parsed]).map((e) => e.id)).toEqual(['p']);
     });
 
     it('treats a card without a pick or custom words as open', () => {

@@ -82,6 +82,7 @@ export const project: PluralDict<typeof en> = {
         customOption: 'Другое…', customPlaceholder: 'Или ответьте своими словами', customSend: 'Отправить', customCancel: 'Отмена', customAnswer: 'Ваш ответ',
         decisionAbout: 'Касается', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Ответ на: {{question}}',
         decisionPending_one: '{{count}} решение ждёт вас', decisionPending_few: '{{count}} решения ждут вас', decisionPending_many: '{{count}} решений ждут вас', decisionPending_other: '{{count}} решения ждут вас',
+        showInConversation: 'Показать в диалоге',
         decisionInbox: 'Решения, ждущие вас', decisionWholeProject: 'весь проект',
     },
     overview: {
