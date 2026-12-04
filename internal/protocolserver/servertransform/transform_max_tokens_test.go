@@ -67,7 +67,7 @@ func TestOutputLimitTransform_Anthropic(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tr := NewOutputLimitTransform(tt.maxAllowed)
+			tr := NewOutputLimitTransform(tt.maxAllowed, false)
 			v1 := &anthropic.MessageNewParams{MaxTokens: tt.maxTokens}
 			beta := &anthropic.BetaMessageNewParams{MaxTokens: tt.maxTokens}
 			apply(t, tr, v1)
@@ -99,7 +99,7 @@ func TestOutputLimitTransform_ThinkingBudget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tr := NewOutputLimitTransform(8192)
+			tr := NewOutputLimitTransform(8192, false)
 			v1 := &anthropic.MessageNewParams{MaxTokens: tt.maxTokens, Thinking: anthropic.ThinkingConfigParamOfEnabled(tt.budget)}
 			beta := &anthropic.BetaMessageNewParams{MaxTokens: tt.maxTokens, Thinking: anthropic.BetaThinkingConfigParamOfEnabled(tt.budget)}
 			beta.Thinking.OfEnabled.Display = anthropic.BetaThinkingConfigEnabledDisplaySummarized
@@ -142,7 +142,7 @@ func TestOutputLimitTransform_UnknownLimitStillFitsThinkingBudget(t *testing.T) 
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tr := NewOutputLimitTransform(0)
+			tr := NewOutputLimitTransform(0, false)
 			v1 := &anthropic.MessageNewParams{MaxTokens: tt.maxTokens, Thinking: anthropic.ThinkingConfigParamOfEnabled(tt.budget)}
 			beta := &anthropic.BetaMessageNewParams{MaxTokens: tt.maxTokens, Thinking: anthropic.BetaThinkingConfigParamOfEnabled(tt.budget)}
 			apply(t, tr, v1)
@@ -211,7 +211,7 @@ func TestOutputLimitTransform_OpenAIChat(t *testing.T) {
 				MaxCompletionTokens: tt.initMaxCompletionTokens,
 				Model:               openai.ChatModelGPT4o,
 			}
-			apply(t, NewOutputLimitTransform(tt.maxAllowed), req)
+			apply(t, NewOutputLimitTransform(tt.maxAllowed, false), req)
 			if req.MaxTokens != tt.wantMaxTokens {
 				t.Errorf("MaxTokens = %v, want %v", req.MaxTokens, tt.wantMaxTokens)
 			}
@@ -237,7 +237,7 @@ func TestOutputLimitTransform_OpenAIResponses(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := &responses.ResponseNewParams{MaxOutputTokens: tt.initMaxOutputTokens}
-			apply(t, NewOutputLimitTransform(tt.maxAllowed), req)
+			apply(t, NewOutputLimitTransform(tt.maxAllowed, false), req)
 			if req.MaxOutputTokens != tt.wantMaxOutputTokens {
 				t.Errorf("MaxOutputTokens = %v, want %v", req.MaxOutputTokens, tt.wantMaxOutputTokens)
 			}
@@ -247,16 +247,81 @@ func TestOutputLimitTransform_OpenAIResponses(t *testing.T) {
 
 func TestOutputLimitTransform_Google(t *testing.T) {
 	req := &protocol.GoogleRequest{Config: &genai.GenerateContentConfig{MaxOutputTokens: 10000}}
-	apply(t, NewOutputLimitTransform(8192), req)
+	apply(t, NewOutputLimitTransform(8192, false), req)
 	if req.Config.MaxOutputTokens != 8192 {
 		t.Errorf("MaxOutputTokens = %d, want 8192", req.Config.MaxOutputTokens)
 	}
-	apply(t, NewOutputLimitTransform(8192), &protocol.GoogleRequest{}) // nil config must not panic
+	apply(t, NewOutputLimitTransform(8192, false), &protocol.GoogleRequest{}) // nil config must not panic
 }
 
 func TestOutputLimitTransform_UnsupportedShape(t *testing.T) {
-	apply(t, NewOutputLimitTransform(8192), "some unsupported type")
-	if name := NewOutputLimitTransform(8192).Name(); name != "output_limit" {
+	apply(t, NewOutputLimitTransform(8192, false), "some unsupported type")
+	if name := NewOutputLimitTransform(8192, false).Name(); name != "output_limit" {
 		t.Errorf("Name() = %q", name)
+	}
+}
+
+func TestOutputLimitTransform_RuleOverride(t *testing.T) {
+	const want = 256000
+	tr := NewOutputLimitTransform(want, true)
+	for _, initial := range []int64{128000, 512000} {
+		v1 := &anthropic.MessageNewParams{MaxTokens: initial}
+		beta := &anthropic.BetaMessageNewParams{MaxTokens: initial}
+		chat := &openai.ChatCompletionNewParams{MaxTokens: param.NewOpt(initial)}
+		modern := &openai.ChatCompletionNewParams{MaxCompletionTokens: param.NewOpt(initial)}
+		resp := &responses.ResponseNewParams{MaxOutputTokens: param.NewOpt(initial)}
+		google := &protocol.GoogleRequest{Config: &genai.GenerateContentConfig{MaxOutputTokens: int32(initial)}}
+		for _, req := range []any{v1, beta, chat, modern, resp, google} {
+			apply(t, tr, req)
+		}
+		if v1.MaxTokens != want || beta.MaxTokens != want || chat.MaxTokens.Value != want ||
+			modern.MaxCompletionTokens.Value != want || resp.MaxOutputTokens.Value != want || google.Config.MaxOutputTokens != want {
+			t.Fatalf("rule must override both smaller and larger client budgets: initial=%d", initial)
+		}
+		if chat.MaxCompletionTokens.Valid() || modern.MaxTokens.Valid() {
+			t.Fatal("override must not introduce a competing Chat limit field")
+		}
+	}
+	chat := &openai.ChatCompletionNewParams{}
+	resp := &responses.ResponseNewParams{}
+	google := &protocol.GoogleRequest{}
+	for _, req := range []any{chat, resp, google} {
+		apply(t, tr, req)
+	}
+	if chat.MaxTokens.Valid() || chat.MaxCompletionTokens.Valid() || resp.MaxOutputTokens.Valid() || google.Config != nil {
+		t.Fatal("optional omitted limits must stay omitted")
+	}
+	null := param.Null[int64]()
+	chat.MaxTokens, resp.MaxOutputTokens = null, null
+	apply(t, tr, chat)
+	apply(t, tr, resp)
+	if chat.MaxTokens != null || resp.MaxOutputTokens != null {
+		t.Fatal("explicit null limits must stay null")
+	}
+}
+
+func TestOutputLimitTransform_RuleOverrideThinking(t *testing.T) {
+	for _, tc := range []struct {
+		limit      int
+		budget     int64
+		wantBudget int64
+	}{
+		{256000, 127999, 127999},
+		{64000, 127999, 6400},
+		{1024, 127999, 0},
+	} {
+		tr := NewOutputLimitTransform(tc.limit, true)
+		req := &anthropic.BetaMessageNewParams{MaxTokens: 128000, Thinking: anthropic.BetaThinkingConfigParamOfEnabled(tc.budget)}
+		apply(t, tr, req)
+		if req.MaxTokens != int64(tc.limit) {
+			t.Fatalf("max_tokens = %d, want %d", req.MaxTokens, tc.limit)
+		}
+		if tc.wantBudget == 0 {
+			if req.Thinking.OfDisabled == nil {
+				t.Fatal("thinking must be disabled when budget cannot fit")
+			}
+		} else if got := req.Thinking.GetBudgetTokens(); got == nil || *got != tc.wantBudget {
+			t.Fatalf("thinking budget = %v, want %d", got, tc.wantBudget)
+		}
 	}
 }

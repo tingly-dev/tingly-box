@@ -286,13 +286,13 @@ func (ph *ProtocolHandler) targetTransforms(c *gin.Context, plan *attemptPlan) [
 
 	var transforms []transform.Transform
 
-	// Model output limit, first so Consistency validates the bounded request.
+	// Rule override or model output cap, first so Consistency validates the request.
 	// The transform is always present: besides capping a known limit, it
 	// enforces Anthropic's budget_tokens < max_tokens wire rule, which does
 	// not depend on the model limit. With MaxAllowed 0 (unknown model) it caps
 	// nothing and only repairs the budget, so the client's max_tokens passes
 	// through (#2842).
-	transforms = append(transforms, servertransform.NewOutputLimitTransform(plan.MaxAllowed))
+	transforms = append(transforms, servertransform.NewOutputLimitTransform(plan.MaxAllowed, plan.MaxOutputTokens > 0))
 
 	if ph.serverToolsActive(plan.Flags) {
 		if mcpServesPair(plan.Source, plan.Target) {

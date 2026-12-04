@@ -322,11 +322,20 @@ export default {
     "smartConditionOff": "Turn on smart condition",
     "smartConditionAdd": "Add smart condition",
     "ruleActions": "Rule actions",
-    "compact": {
-      "chip": "Compact: {{value}}",
+    "limits": {
+      "chip": "Limits: {{value}}",
       "auto": "Auto",
-      "aria": "Auto-compact for this model: {{value}}",
-      "tooltip": "Choose when Codex compacts this model's context",
+      "tooltip": "Configure this rule’s token limits",
+      "title": "Limits"
+    },
+    "maxTokens": {
+      "title": "Max output tokens",
+      "description": "Overrides the client’s output budget, including thinking. Auto caps by the catalog or optional global fallback; otherwise it passes through. Choose a value your upstream supports.",
+      "invalid": "Enter a whole number from 1 to 1,000,000.",
+      "range": "1–1,000,000 tokens",
+      "reset": "Use Auto"
+    },
+    "compact": {
       "title": "Auto-compact trigger",
       "description": "Codex compacts the conversation once the context reaches this share of the window. It only goes into the Codex config; requests are not affected.",
       "following": "Following Auto Config ({{percent}}%). Drag to set a value for this model only.",
@@ -348,7 +357,7 @@ export default {
     },
     "maxOutputTokens": {
       "label": "Max output tokens",
-      "description": "Rule-level output-token limit (0 = unset, max 1000000). When set, outgoing requests are capped at this value, overriding the provider catalog limit and the global unknown-model fallback. An Anthropic request that arrives without max_tokens (required by the protocol) is filled with this value instead of the server default."
+      "description": "Rule-level output-token override (0 = unset, max 1000000). Sets the outgoing output budget to this value, raising or lowering it, instead of the catalog or global fallback. Fills a missing required Anthropic max_tokens; optional omitted fields remain omitted."
     },
     "webTool": {
       "label": "Web Tool",

@@ -25,7 +25,7 @@ import { notify } from '@/utils/notify';
 import { writeToClipboard } from '@tingly/ui/utils/clipboard';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import type {OpenAIEndpointSelection} from '@/hooks/useResponsesToggle';
-import {CodexCompactChip} from '@/components/rule-card/CodexCompactChip';
+import {LimitsChip, type LimitField} from '@/components/rule-card/LimitsChip';
 import { radius } from '@tingly/ui/theme/radius';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
@@ -141,10 +141,9 @@ export interface ModelRequestHeaderProps {
     endpointSelection?: OpenAIEndpointSelection;
     responsesProbing?: boolean;
     onEndpointSelect?: (selection: OpenAIEndpointSelection) => void;
-    // Codex only: the share of the context window at which Codex auto-compacts
-    // this rule's model (0 = follow Auto Config). Config-only, see CodexCompactChip.
-    onCompactChange?: (percent: number) => void;
-    compactPercent?: number;
+    // Scenario-selected limit fields share one capsule.
+    limits?: readonly LimitField[];
+    limitsSaving?: boolean;
     // False when none of the rule's services is OpenAI-compatible: the chip stays
     // (and works) but its tooltip says it has no effect there.
     endpointApplicable?: boolean;
@@ -171,8 +170,8 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
     endpointSelection = 'auto',
     responsesProbing = false,
     onEndpointSelect,
-    onCompactChange,
-    compactPercent = 0,
+    limits = [],
+    limitsSaving = false,
     endpointApplicable = true,
     pluginsCount = 0,
     onPluginsClick,
@@ -436,12 +435,10 @@ export const ModelRequestHeader: React.FC<ModelRequestHeaderProps> = ({
                     </Box>
                 )}
 
-                {onCompactChange && (
-                    <CodexCompactChip
-                        percent={compactPercent}
-                        context1M={context1M}
-                        disabled={!active}
-                        onChange={onCompactChange}
+                {limits.length > 0 && (
+                    <LimitsChip
+                        fields={limits}
+                        disabled={!active || limitsSaving}
                         buttonSx={strategyButtonSx}
                         highlightedButtonSx={highlightedStrategyButtonSx}
                     />

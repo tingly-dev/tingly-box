@@ -322,11 +322,20 @@ export default {
     "smartConditionOff": "开启智能条件",
     "smartConditionAdd": "添加智能条件",
     "ruleActions": "规则操作",
+    "limits": {
+      "chip": "限制：{{value}}",
+      "auto": "自动",
+      "tooltip": "配置此规则的 token 限制",
+      "title": "限制"
+    },
+    "maxTokens": {
+      "title": "最大输出 tokens",
+      "description": "覆盖客户端输出预算（含思考 tokens）。自动模式按 Catalog 或可选全局兜底限制，均未设置则透传。请选择上游支持的值。",
+      "invalid": "请输入 1 至 1,000,000 的整数。",
+      "range": "1–1,000,000 tokens",
+      "reset": "恢复自动"
+    },
     "compact": {
-      "chip": "压缩：{{value}}",
-      "auto": "跟随默认",
-      "aria": "此模型的自动压缩：{{value}}",
-      "tooltip": "设置 Codex 在上下文用到多少时压缩这个模型的对话",
       "title": "自动压缩触发点",
       "description": "上下文用到窗口的这个比例时，Codex 会先压缩历史对话。只写入 Codex 配置，不影响请求转发。",
       "following": "当前跟随 Auto Config（{{percent}}%）。拖动即只为这个模型单独设置。",
@@ -365,7 +374,7 @@ export default {
     },
     "maxOutputTokens": {
       "label": "最大输出 token",
-      "description": "规则级输出 token 上限（0 = 未设置，上限 1000000）。设置后，出站请求会被限制在该值以内，优先于 provider catalog 的上限和全局未知模型兜底。到达 Anthropic 兼容目标且未携带 max_tokens（该协议必填）时，用此值填充，而不是服务端默认值。"
+      "description": "规则级输出 token 覆盖值（0 = 未设置，最大 1000000）。可提高或降低出站请求预算，优先于 Catalog 和全局兜底。缺少 Anthropic 必填 max_tokens 时用此值补齐；未提供的可选字段保持省略。"
     },
     "webTool": {
       "label": "网页工具",

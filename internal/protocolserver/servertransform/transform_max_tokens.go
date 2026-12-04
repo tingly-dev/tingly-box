@@ -46,8 +46,9 @@ func (t *MaxTokensDefaultTransform) Apply(ctx *protocoltransform.TransformContex
 // chain, so it sees the provider's own shape and each rule applies only where
 // that shape has the field:
 //
-//   - Every shape: cap the output-token field(s) at MaxAllowed when MaxAllowed
-//     is known (> 0).
+//   - Every shape: an explicit rule overrides the output-token field(s) with
+//     MaxAllowed; otherwise cap them at MaxAllowed when known (> 0). Optional
+//     fields that were omitted stay omitted.
 //   - Anthropic: a thinking budget over the limit shrinks to
 //     max(limit/10, 1024), and a budget that reaches max_tokens is capped to
 //     max_tokens-1 (Anthropic requires 1024 <= budget_tokens < max_tokens;
@@ -66,11 +67,13 @@ func (t *MaxTokensDefaultTransform) Apply(ctx *protocoltransform.TransformContex
 // budget repair above still applies.
 type OutputLimitTransform struct {
 	MaxAllowed int
+	// Override indicates MaxAllowed comes from an explicit rule, not the catalog.
+	Override bool
 }
 
 // NewOutputLimitTransform creates an OutputLimitTransform.
-func NewOutputLimitTransform(maxAllowed int) *OutputLimitTransform {
-	return &OutputLimitTransform{MaxAllowed: maxAllowed}
+func NewOutputLimitTransform(maxAllowed int, override bool) *OutputLimitTransform {
+	return &OutputLimitTransform{MaxAllowed: maxAllowed, Override: override}
 }
 
 func (t *OutputLimitTransform) Name() string { return "output_limit" }
@@ -91,25 +94,21 @@ func (t *OutputLimitTransform) Apply(ctx *protocoltransform.TransformContext) er
 	return nil
 }
 
-// anthropicLimit returns the cap to apply and the limit the thinking budget
-// must fit. When MaxAllowed is unknown the cap is disabled and the request's
-// own max_tokens is the only constraint, so the budget wire rule still holds.
-func (t *OutputLimitTransform) anthropicLimit(maxTokens int64) (cap int64, limit int64) {
-	if t.MaxAllowed <= 0 {
-		return 0, maxTokens
+// outputLimit is the single precedence rule for every target protocol.
+func (t *OutputLimitTransform) outputLimit(value int64) int64 {
+	limit := int64(t.MaxAllowed)
+	if limit > 0 && (t.Override || value > limit) {
+		return limit
 	}
-	return int64(t.MaxAllowed), int64(t.MaxAllowed)
+	return value
 }
 
 func (t *OutputLimitTransform) applyAnthropicV1(req *anthropic.MessageNewParams) {
-	cap, limit := t.anthropicLimit(req.MaxTokens)
-	if cap > 0 && req.MaxTokens > cap {
-		req.MaxTokens = cap
-	}
+	req.MaxTokens = t.outputLimit(req.MaxTokens)
 	if req.Thinking.OfEnabled == nil {
 		return
 	}
-	if budget, ok := fitThinkingBudget(req.Thinking.OfEnabled.BudgetTokens, req.MaxTokens, limit); ok {
+	if budget, ok := t.fitThinkingBudget(req.Thinking.OfEnabled.BudgetTokens, req.MaxTokens); ok {
 		req.Thinking.OfEnabled.BudgetTokens = budget
 	} else {
 		req.Thinking = anthropic.ThinkingConfigParamUnion{OfDisabled: &anthropic.ThinkingConfigDisabledParam{}}
@@ -117,15 +116,11 @@ func (t *OutputLimitTransform) applyAnthropicV1(req *anthropic.MessageNewParams)
 }
 
 func (t *OutputLimitTransform) applyAnthropicBeta(req *anthropic.BetaMessageNewParams) {
-	cap, limit := t.anthropicLimit(req.MaxTokens)
-	if cap > 0 && req.MaxTokens > cap {
-		req.MaxTokens = cap
-		limit = cap
-	}
+	req.MaxTokens = t.outputLimit(req.MaxTokens)
 	if req.Thinking.OfEnabled == nil {
 		return
 	}
-	if budget, ok := fitThinkingBudget(req.Thinking.OfEnabled.BudgetTokens, req.MaxTokens, limit); ok {
+	if budget, ok := t.fitThinkingBudget(req.Thinking.OfEnabled.BudgetTokens, req.MaxTokens); ok {
 		req.Thinking.OfEnabled.BudgetTokens = budget
 	} else {
 		req.Thinking = anthropic.BetaThinkingConfigParamUnion{OfDisabled: &anthropic.BetaThinkingConfigDisabledParam{}}
@@ -137,44 +132,39 @@ func (t *OutputLimitTransform) applyAnthropicBeta(req *anthropic.BetaMessageNewP
 // over the model limit first shrinks to max(1024, limit/10). ok is false when
 // max_tokens leaves no room for a valid budget: the output limit is a passive
 // fit, so the caller turns thinking off rather than failing the request.
-func fitThinkingBudget(budget, maxTokens, maxAllowed int64) (fitted int64, ok bool) {
+func (t *OutputLimitTransform) fitThinkingBudget(budget, maxTokens int64) (fitted int64, ok bool) {
+	maxAllowed := int64(t.MaxAllowed)
+	if maxAllowed <= 0 {
+		maxAllowed = maxTokens
+	}
 	if budget > maxAllowed {
 		budget = max(ops.MinAnthropicThinkingBudget, maxAllowed/10)
 	}
 	return ops.FitAnthropicThinkingBudget(budget, maxTokens)
 }
 
-// applyOpenAIChat caps both of Chat Completions' competing limit fields:
-// max_completion_tokens (the modern one) and the deprecated max_tokens. An
-// absent field stays absent — Chat has no required limit to fill.
+// optionalOutputLimit preserves omitted and explicit null values. Only a
+// present budget is rewritten, without introducing competing Chat fields.
+func (t *OutputLimitTransform) optionalOutputLimit(value param.Opt[int64]) param.Opt[int64] {
+	if value.Valid() {
+		if next := t.outputLimit(value.Value); next != value.Value {
+			return param.NewOpt(next)
+		}
+	}
+	return value
+}
+
 func (t *OutputLimitTransform) applyOpenAIChat(req *openai.ChatCompletionNewParams) {
-	if t.MaxAllowed <= 0 {
-		return
-	}
-	maxAllowed := int64(t.MaxAllowed)
-	if req.MaxCompletionTokens.Valid() && req.MaxCompletionTokens.Value > maxAllowed {
-		req.MaxCompletionTokens = param.NewOpt(maxAllowed)
-	}
-	if req.MaxTokens.Valid() && req.MaxTokens.Value > maxAllowed {
-		req.MaxTokens = param.NewOpt(maxAllowed)
-	}
+	req.MaxTokens = t.optionalOutputLimit(req.MaxTokens)
+	req.MaxCompletionTokens = t.optionalOutputLimit(req.MaxCompletionTokens)
 }
 
 func (t *OutputLimitTransform) applyOpenAIResponses(req *responses.ResponseNewParams) {
-	if t.MaxAllowed <= 0 {
-		return
-	}
-	maxAllowed := int64(t.MaxAllowed)
-	if req.MaxOutputTokens.Valid() && req.MaxOutputTokens.Value > maxAllowed {
-		req.MaxOutputTokens = param.NewOpt(maxAllowed)
-	}
+	req.MaxOutputTokens = t.optionalOutputLimit(req.MaxOutputTokens)
 }
 
 func (t *OutputLimitTransform) applyGoogle(req *protocol.GoogleRequest) {
-	if t.MaxAllowed <= 0 {
-		return
-	}
-	if req.Config != nil && int64(req.Config.MaxOutputTokens) > int64(t.MaxAllowed) {
-		req.Config.MaxOutputTokens = int32(t.MaxAllowed)
+	if req.Config != nil && req.Config.MaxOutputTokens > 0 {
+		req.Config.MaxOutputTokens = int32(t.outputLimit(int64(req.Config.MaxOutputTokens)))
 	}
 }
