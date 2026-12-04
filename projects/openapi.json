@@ -5197,6 +5197,10 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "coordinator_auto_answer": {
+            "type": "string",
+            "description": "Field coordinator_auto_answer"
+          },
           "coordinator_effort": {
             "type": "string",
             "description": "Field coordinator_effort"
@@ -5335,6 +5339,7 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "coordinator_auto_answer",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -5467,6 +5472,10 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "coordinator_auto_answer": {
+            "type": "string",
+            "description": "Field coordinator_auto_answer"
+          },
           "coordinator_effort": {
             "type": "string",
             "description": "Field coordinator_effort"
@@ -5608,6 +5617,7 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "coordinator_auto_answer",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -6896,6 +6906,10 @@
           "archived": {
             "type": "boolean",
             "description": "Field archived"
+          },
+          "coordinator_auto_answer": {
+            "type": "string",
+            "description": "Field coordinator_auto_answer"
           },
           "coordinator_effort": {
             "type": "string",

@@ -2276,6 +2276,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
+            /** @description Field coordinator_auto_answer */
+            coordinator_auto_answer: string;
             /** @description Field coordinator_effort */
             coordinator_effort: string;
             /** @description Field coordinator_model */
@@ -2398,6 +2400,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
+            /** @description Field coordinator_auto_answer */
+            coordinator_auto_answer: string;
             /** @description Field coordinator_effort */
             coordinator_effort: string;
             /** @description Field coordinator_model */
@@ -3124,6 +3128,8 @@ export interface components {
         UpdateProjectRequest: {
             /** @description Field archived */
             archived?: boolean;
+            /** @description Field coordinator_auto_answer */
+            coordinator_auto_answer?: string;
             /**
              * @description Field coordinator_effort
              * @enum {string}

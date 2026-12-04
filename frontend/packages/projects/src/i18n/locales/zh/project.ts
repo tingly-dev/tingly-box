@@ -184,6 +184,9 @@ export const project: Dict<typeof projectEn> = {
         customHelp: '整数分钟，1 到 {{max}}。仅对此线程生效。',
         customInvalid: '请输入 1 到 {{max}} 之间的整数分钟。', customApply: '应用', customCancel: '取消',
         delayCustom: '{{duration}}后', delayCustomLabel: '{{duration}}后自动回答',
+        coordinatorOffHelp: '每个决定都等你回答。',
+        coordinatorDelayHelp: '5 分钟内没回答，协调者就按推荐选项继续工作。',
+        coordinatorNowHelp: '协调者立即按推荐选项继续。之后仍可以发消息纠正。',
     },
     tree: { loading: '加载中…', emptyFolder: '空文件夹', retry: '重试', failed: '无法加载此文件夹。' },
     library: {

@@ -66,6 +66,11 @@ type Coordinator struct {
 	actions   map[string]CardActionHandler
 	// notifies are the times of each thread's recent notify_coordinator calls.
 	notifies map[string][]time.Time
+	// autoMu guards autoTimers, the pending auto-answer timers keyed by
+	// decision event id. Each fires the recommended option of a card when the
+	// project's setting says to, unless the user answers first.
+	autoMu     sync.Mutex
+	autoTimers map[string]*time.Timer
 }
 
 // queue is a project's wake-up state. What to work on is the project's
@@ -78,7 +83,7 @@ type queue struct {
 // NewCoordinator wires the coordinator to the thread manager's reports.
 // NewService gives it the sessions its turns run in.
 func NewCoordinator(store *db.Store, layout Layout, hub *Hub, threads *Threads) *Coordinator {
-	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, queues: map[string]*queue{}}
+	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, queues: map[string]*queue{}, autoTimers: map[string]*time.Timer{}}
 	threads.OnReport = c.onReport
 	return c
 }
@@ -238,6 +243,8 @@ func (c *Coordinator) StopTurn(projectID string) error {
 }
 
 func (c *Coordinator) shutdown(ctx context.Context) {
+	// Nothing answers a card after the service is down.
+	c.cancelAllAutoAnswers()
 	if c.sessions == nil {
 		return
 	}
@@ -456,12 +463,18 @@ func renderHistory(history []db.ThreadEvent, libraryDir string) []historyMessage
 			add("user", envelope(trustSystem, m.Content, "source", "system", "kind", "update", "at", stamp(m.CreatedAt)))
 		case db.EvUser:
 			answer := answerOf(m.Payload)
-			attrs := append([]string{"source", userSource(m), "msg", short(m.ID), "at", stamp(m.CreatedAt)}, answer.attrs()...)
+			trust, source := trustPrincipal, userSource(m)
+			if m.Source == db.SourceSystem {
+				// The coordinator answered its own card (auto-answer) or the
+				// harness spoke: system, never the principal's words.
+				trust, source = trustSystem, "system"
+			}
+			attrs := append([]string{"source", source, "msg", short(m.ID), "at", stamp(m.CreatedAt)}, answer.attrs()...)
 			body := withAttachments(m.Content, libraryDir, ParseAttachments(m.Payload))
 			if lead := answer.lead(); lead != "" {
 				body = lead + "\n" + body
 			}
-			add("user", envelope(trustPrincipal, body, attrs...))
+			add("user", envelope(trust, body, attrs...))
 		case db.EvAssistant:
 			add("assistant", m.Content)
 		case db.EvThreadStarted:
@@ -563,6 +576,7 @@ How to route each message:
 - When the user has approved or decided something a thread needs to know (merge, push, which option), pass the msg id of their message in cite when you message the thread; the system quotes it to the thread. Never paraphrase an approval yourself: without cite the thread does not treat it as one.
 - When a choice changes the user's goal, or the next step cannot be undone (merge, push, delete, spend), ask once with request_decision: two to four options, one recommended, and the reason. Do not repeat the question in text. Keep working on the recommended option while you wait, unless that step cannot be undone. Otherwise do not ask: pick the most likely reading, act, and say which you chose. When the question is about a thread or its PR, pass thread_id (and number for the PR or issue).
 - A user event with kind="answer" is the user's pick on your decision card: the system wrote its card, question, thread, id and pr (or issue) attributes from the card, the body is the user's pick. Act on that card, for that thread: message the thread with that id, citing the event's msg. Several answers in a row are each for their own card; never match them by order.
+- An event with kind="answer" and auto="true" is your own decision card answered automatically, because the user turned coordinator auto-answer on and did not answer in time: the recommended option applies. Continue on it, but it is not the user's words and not their approval for anything else: do not cite it as one, and anything irreversible still needs its own card (the thread's, or a fresh request).
 - When the user states how the project should run (how many threads at once, how much to post, when to propose vs start, models, review rules), follow it and save it with remember so it persists. Respect saved preferences from memory.
 - When the user asks you to remember or forget something, use remember / forget. Use update_instructions only when the user asks to change the project instructions.
 - Threads report back as events with source="thread". After an update, tell the user only what matters: what is ready for review, what a thread needs from them (quote its question), what failed and why. Answering a thread's question for the user is not your call unless they told you how; relay it. The user's chat hears nothing else about a finished thread, so when one finishes with a result (a pull request, files, an answer), say so in a line or two; call no_update only when there is nothing to pass on.

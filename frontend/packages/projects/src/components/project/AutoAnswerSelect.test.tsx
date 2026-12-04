@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitForElementToBeRemoved, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../../client';
-import { AutoAnswerSelect, autoAnswerOf, customDelayMinutes } from './AutoAnswerSelect';
+import { AutoAnswerSelect, autoAnswerOf, autoAnswerSetting, customDelayMinutes } from './AutoAnswerSelect';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o?.duration ? `${key} ${o.duration}` : key) }) }));
 
@@ -71,5 +71,27 @@ describe('AutoAnswerSelect', () => {
         fireEvent.change(input, { target: { value: '5' } });
         fireEvent.submit(input);
         expect(onChange).toHaveBeenCalledWith('delay');
+    });
+
+    it('is off by default for the coordinator and says so with the coordinator’s wording', () => {
+        expect(autoAnswerSetting(undefined)).toBe('off');
+        expect(autoAnswerSetting('', 'off')).toBe('off');
+        expect(autoAnswerSetting('bogus', 'off')).toBe('off');
+        expect(autoAnswerSetting('now', 'off')).toBe('now');
+        const onChange = vi.fn();
+        render(<AutoAnswerSelect value={undefined} fallback="off" surface="coordinator" onChange={onChange} />);
+        const picker = screen.getByRole('combobox', { name: 'autoAnswer.title' });
+        expect(picker).toHaveTextContent('autoAnswer.offLabel');
+        fireEvent.mouseDown(picker);
+        const list = screen.getByRole('listbox');
+        expect(within(list).getByText('autoAnswer.coordinatorNowHelp')).toBeInTheDocument();
+        expect(within(list).queryByText('autoAnswer.nowHelp')).not.toBeInTheDocument();
+        fireEvent.click(within(list).getByText('autoAnswer.now'));
+        expect(onChange).toHaveBeenCalledWith('now');
+    });
+
+    it('shows a saved coordinator setting, including a custom wait', () => {
+        render(<AutoAnswerSelect value="delay:45" fallback="off" surface="coordinator" onChange={vi.fn()} />);
+        expect(screen.getByRole('combobox', { name: 'autoAnswer.title' })).toHaveTextContent('autoAnswer.delayCustomLabel 45m');
     });
 });

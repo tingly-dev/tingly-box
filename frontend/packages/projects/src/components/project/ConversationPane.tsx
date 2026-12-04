@@ -484,6 +484,8 @@ interface Props {
     /** The coordinator's thinking effort, beside its model picker. */
     effort?: string;
     onEffortChange?: (effort: string) => void;
+    /** The coordinator's auto-answer picker, beside its effort. */
+    autoAnswerControl?: React.ReactNode;
     /** Pickers above the message box (what the project's threads start with). */
     composerContext?: React.ReactNode;
     onOpenThread: (id: string) => void;
@@ -500,7 +502,7 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -533,8 +535,9 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     const modelNode = modelControl ?? (onModelChange ? <ModelPicker value={model ?? ''} onChange={onModelChange} disabled={disabled} source="projects" /> : undefined);
     const showEffort = !!effortControl && bucket !== 'narrow';
     const foldedEffort = !!effortControl && bucket === 'narrow';
+    const foldedAuto = !!autoAnswerControl && bucket === 'narrow';
     const nextTurn = t('threadSettings.nextTurn');
-    const toolbarRow = (quotaRing || modelNode || effortControl) ? (
+    const toolbarRow = (quotaRing || modelNode || effortControl || autoAnswerControl) ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             {quotaRing}
             {modelNode && (
@@ -549,7 +552,13 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         <Box sx={{ display: 'inline-flex', minWidth: 0 }}>{effortControl}</Box>
                     </ControlTooltip>
                 )}
-                {foldedEffort && <MoreControls><Box sx={{ display: 'inline-flex' }}>{effortControl}</Box></MoreControls>}
+                {autoAnswerControl && !foldedAuto && <Box sx={{ display: 'inline-flex', minWidth: 0 }}>{autoAnswerControl}</Box>}
+                {(foldedEffort || foldedAuto) && (
+                    <MoreControls>
+                        {foldedEffort && <Box sx={{ display: 'inline-flex' }}>{effortControl}</Box>}
+                        {foldedAuto && <Box sx={{ display: 'inline-flex' }}>{autoAnswerControl}</Box>}
+                    </MoreControls>
+                )}
             </Box>
         </Box>
     ) : undefined;

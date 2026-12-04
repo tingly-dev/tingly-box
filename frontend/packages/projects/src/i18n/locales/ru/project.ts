@@ -184,6 +184,9 @@ export const project: PluralDict<typeof en> = {
         customHelp: 'Целое число минут, от 1 до {{max}}. Только для этого потока.',
         customInvalid: 'Введите целое число минут от 1 до {{max}}.', customApply: 'Применить', customCancel: 'Отмена',
         delayCustom: 'Через {{duration}}', delayCustomLabel: 'Автоответ через {{duration}}',
+        coordinatorOffHelp: 'Каждое решение ждёт вас.',
+        coordinatorDelayHelp: 'Если вы не ответите за 5 минут, координатор примет рекомендуемый вариант и продолжит работу.',
+        coordinatorNowHelp: 'Координатор сразу принимает рекомендуемый вариант. Исправить можно сообщением.',
     },
     tree: { loading: 'Загрузка…', emptyFolder: 'Пустая папка', retry: 'Повторить', failed: 'Не удалось загрузить эту папку.' },
     library: {

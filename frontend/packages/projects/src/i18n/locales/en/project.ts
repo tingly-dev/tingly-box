@@ -181,6 +181,9 @@ export const project = {
         customHelp: 'Whole minutes, 1 to {{max}}. Applies to this thread only.',
         customInvalid: 'Enter a whole number of minutes from 1 to {{max}}.', customApply: 'Apply', customCancel: 'Cancel',
         delayCustom: 'After {{duration}}', delayCustomLabel: 'Auto-answer in {{duration}}',
+        coordinatorOffHelp: 'Every decision waits for you.',
+        coordinatorDelayHelp: 'If you don’t answer within 5 minutes, the coordinator goes with the recommended option and keeps working.',
+        coordinatorNowHelp: 'The coordinator goes with the recommended option at once. You can still correct it with a message.',
     },
     tree: { loading: 'Loading…', emptyFolder: 'Empty folder', retry: 'Try again', failed: 'Could not load this folder.' },
     library: {

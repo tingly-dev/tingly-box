@@ -150,6 +150,9 @@ func (s *Service) Start(ctx context.Context) {
 	if s.Scheduler != nil {
 		go s.Scheduler.Run(ctx)
 	}
+	// Auto-answer timers live in memory; start them again from each pending
+	// card's age so a restart does not lose a wait that was already running.
+	s.Coordinator.ReconcileAutoAnswers()
 	go func() {
 		tick := time.NewTicker(time.Minute)
 		defer tick.Stop()

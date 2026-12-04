@@ -19,6 +19,7 @@ import { ProjectImTags, useProjectIm } from '../components/im/ProjectImBindings'
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
 import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
+import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
@@ -313,7 +314,7 @@ export default function ProjectPage() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
-    const patch = async (body: Pick<components['schemas']['UpdateProjectRequest'], 'starred' | 'paused' | 'archived' | 'coordinator_model' | 'thread_model' | 'coordinator_profile' | 'thread_profile' | 'coordinator_effort' | 'thread_effort' | 'thread_permission_mode' | 'primary_directory_mode'>) => {
+    const patch = async (body: Pick<components['schemas']['UpdateProjectRequest'], 'starred' | 'paused' | 'archived' | 'coordinator_model' | 'thread_model' | 'coordinator_profile' | 'thread_profile' | 'coordinator_effort' | 'thread_effort' | 'coordinator_auto_answer' | 'thread_permission_mode' | 'primary_directory_mode'>) => {
         if (projectSaving.current) return;
         projectSaving.current = true;
         setSavingDefaults(true);
@@ -519,6 +520,17 @@ export default function ProjectPage() {
                         quotaRing={coordinator && project && session?.quotaRing ? session.quotaRing({ session: { ...coordinator, profile: project.coordinator_profile || '', model: project.coordinator_model || '' }, events: messages ?? [] }) : undefined}
                         effort={project?.coordinator_effort}
                         onEffortChange={(e) => void patch({ coordinator_effort: e as EffortLevel })}
+                        autoAnswerControl={project && (
+                            // The coordinator's own decision cards, not the project's
+                            // thread defaults: off until the user turns it on.
+                            <AutoAnswerSelect
+                                value={project.coordinator_auto_answer}
+                                fallback="off"
+                                surface="coordinator"
+                                disabled={blocked || savingDefaults}
+                                onChange={(m) => void patch({ coordinator_auto_answer: m })}
+                            />
+                        )}
                         composerContext={project && (
                             // Defaults stay project-scoped; the selected worker's overrides are in its own panel.
                             <>
