@@ -343,7 +343,8 @@ type ThreadEvent struct {
 	// event), in UTC; a page catches up with ?since= on it.
 	UpdatedAt time.Time `gorm:"index" json:"updated_at"`
 	// Clipped says a read cut this event's long tool output or input
-	// (ClipEvents); reading its call (?call=) returns it whole. Never stored.
+	// (project.ClipEvents); reading its call (?call=) returns it whole. Never
+	// stored.
 	Clipped bool `gorm:"-" json:"clipped,omitempty"`
 }
 

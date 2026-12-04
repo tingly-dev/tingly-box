@@ -273,7 +273,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("call", "string", "A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies"),
 		swagger.WithQuery("since", "string", "RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply"),
 		swagger.WithQuery("tools", "string", "Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies"),
-		swagger.WithQuery("clip", "boolean", "Cut long tool output to its first 1 KB, and the long strings of a long tool input, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut"),
+		swagger.WithQuery("clip", "boolean", "Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut"),
 		swagger.WithResponseModel(EventsResponse{}))
 	api.GET("/threads/:id/subagents", h.subagents, tag,
 		swagger.WithDescription("A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it"),
@@ -592,7 +592,7 @@ func (h *Handler) events(c *gin.Context) {
 		events = []db.ThreadEvent{}
 	}
 	if clip, _ := strconv.ParseBool(c.Query("clip")); clip && page.Call == "" && len(page.Tools) == 0 {
-		if err := h.svc.Store.ClipEvents(t.ID, events); err != nil {
+		if err := rt.ClipEvents(h.svc.Store, t.ID, events); err != nil {
 			fail(c, err)
 			return
 		}

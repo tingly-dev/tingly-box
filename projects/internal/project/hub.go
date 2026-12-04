@@ -41,7 +41,7 @@ type Hub struct {
 	// takes transcript entries clipped (SubscribeClipped).
 	subs map[string]map[chan []byte]bool
 	// clip cuts a transcript entry the way a clipped page read does
-	// (db.Store.ClipEvents); nil sends every entry whole.
+	// (ClipEvents); nil sends every entry whole.
 	clip func(e db.ThreadEvent) db.ThreadEvent
 }
 
@@ -111,7 +111,7 @@ func (h *Hub) Publish(ev Event) {
 // same: no transcript entry, nothing to cut, or nobody reading clipped.
 func (h *Hub) clipped(ev Event) []byte {
 	e, ok := ev.Data.(*db.ThreadEvent)
-	if !ok || h.clip == nil || ev.Type != EventThreadEvent || (len(e.Content) <= db.ClipLimit && len(e.Payload) <= db.ClipLimit) {
+	if !ok || h.clip == nil || ev.Type != EventThreadEvent || !clippable(e) {
 		return nil
 	}
 	h.mu.Lock()

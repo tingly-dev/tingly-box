@@ -57,7 +57,7 @@ func TestHubAllProjectsSeesDecisionsOnly(t *testing.T) {
 func TestHubClipsForClippedSubscribers(t *testing.T) {
 	hub := NewHub()
 	hub.clip = func(e db.ThreadEvent) db.ThreadEvent {
-		e.Content, e.Clipped = e.Content[:db.ClipLimit], true
+		e.Content, e.Clipped = e.Content[:clipOutput], true
 		return e
 	}
 	whole, cancelWhole := hub.Subscribe("p1")
@@ -65,7 +65,7 @@ func TestHubClipsForClippedSubscribers(t *testing.T) {
 	clipped, cancelClipped := hub.SubscribeClipped("p1")
 	defer cancelClipped()
 
-	long := string(make([]byte, 3*db.ClipLimit))
+	long := string(make([]byte, 3*clipOutput))
 	hub.Publish(Event{Type: EventThreadEvent, ProjectID: "p1", Data: &db.ThreadEvent{ID: "r", Kind: db.EvToolResult, Content: long}})
 	hub.Publish(Event{Type: EventThreadEvent, ProjectID: "p1", Data: &db.ThreadEvent{ID: "s", Kind: db.EvToolResult, Content: "short"}})
 
@@ -79,7 +79,7 @@ func TestHubClipsForClippedSubscribers(t *testing.T) {
 	if e := read(whole); e.Clipped || len(e.Content) != len(long) {
 		t.Fatalf("whole subscriber: clipped %v, %d bytes", e.Clipped, len(e.Content))
 	}
-	if e := read(clipped); !e.Clipped || len(e.Content) != db.ClipLimit {
+	if e := read(clipped); !e.Clipped || len(e.Content) != clipOutput {
 		t.Fatalf("clipped subscriber: clipped %v, %d bytes", e.Clipped, len(e.Content))
 	}
 	for _, ch := range []<-chan []byte{whole, clipped} {

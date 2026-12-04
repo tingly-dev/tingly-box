@@ -4557,13 +4557,13 @@ export interface operations {
                 before?: string;
                 /** @description An event id: every event from it on (up to `before`), to extend a loaded page back to it in one read; limit does not apply */
                 from?: string;
-                /** @description A tool call's request id: that call's own events on the conversation (the call, its result, its task events); nothing else applies */
+                /** @description A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies */
                 call?: string;
                 /** @description RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply */
                 since?: string;
                 /** @description Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies */
                 tools?: string;
-                /** @description Cut long tool output to its first 1 KB, and the long strings of a long tool input, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut */
+                /** @description Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut */
                 clip?: boolean;
             };
             header?: never;

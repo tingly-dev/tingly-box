@@ -25,6 +25,7 @@ func TestThreadEventsAreClippedCompressedAndRevalidated(t *testing.T) {
 	for _, e := range []db.ThreadEvent{
 		{Kind: db.EvToolUse, Content: "Read", Payload: `{"file_path":"/a.go"}`, RequestID: "r"},
 		{Kind: db.EvToolResult, Content: output, RequestID: "r"},
+		{Kind: db.EvAssistant, Content: strings.Repeat("The reply, never clipped. ", 80)},
 	} {
 		e.ThreadID = th.ID
 		require.NoError(t, store.AddThreadEvent(&e))
@@ -59,9 +60,10 @@ func TestThreadEventsAreClippedCompressedAndRevalidated(t *testing.T) {
 	resp, b := get("/threads/" + th.ID + "/events?limit=50&clip=true")
 	assert.Equal(t, "gzip", resp.Header.Get("Content-Encoding"))
 	page := events(b)
-	require.Len(t, page, 2)
+	require.Len(t, page, 3)
 	assert.True(t, page[1].Clipped)
-	assert.Len(t, page[1].Content, db.ClipLimit)
+	assert.Less(t, len(page[1].Content), len(output))
+	assert.True(t, strings.HasPrefix(output, page[1].Content))
 
 	// Opening the call reads it whole.
 	_, b = get("/threads/" + th.ID + "/events?call=r&clip=true")

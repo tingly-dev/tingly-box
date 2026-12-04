@@ -55,8 +55,8 @@ Unthrottled, before (KB on the wire; every Projects response was uncompressed):
 
 | what | how |
 |---|---|
-| compression + revalidation | `module.Compress` on every Projects route: JSON gzipped over 1 KB, weak ETag + `no-cache` on GET 200 (304 when unchanged), event stream gzipped frame by frame. Provider catalog: the host's existing `middleware.Gzip`. |
-| clipped transcripts (opt-in) | `?clip=true` on `GET /threads/:id/events` and `/projects/:id/events`: tool output > 1 KB cut to 1 KB, long tool inputs' strings to 256 B, `clipped: true`; opening the call reads `?call=` whole. Agent and checklist calls never cut. |
+| compression + revalidation | `module.Compress` on every Projects route: JSON gzipped over 1 KB, weak ETag + `private, no-cache` on GET 200 (304 when unchanged), event stream gzipped frame by frame. Provider catalog: the host's existing `middleware.Gzip`. |
+| clipped transcripts (opt-in) | `?clip=true` on `GET /threads/:id/events` and `/projects/:id/events`: tool output cut to 256 B; a tool input over 512 B keeps its summary fields (path, command, pattern, …) to 512 B and every other string to 64 B; `clipped: true`; opening the call reads `?call=` whole. Agent and checklist calls never cut. Lives in `project.ClipEvents`; the db package only has the `CallsOf` query. |
 | page sizes | first page 50 events (was 200), "show earlier" 100; subagent steps the same |
 | progress panel | `?tools=TodoWrite,TaskCreate,…` instead of the whole transcript |
 | needs-you | one `GET /threads?status=waiting,failed` |
@@ -73,48 +73,87 @@ Same database, same scripts. KB = API bytes on the wire.
 
 | page (phase) | API requests | API KB | data ready (ms) |
 |---|---|---|---|
-| workspace | 38 → 32 | 245 → 45 | 1091 → 1073 |
-| projects | 18 → 18 | 135 → 31 | 938 → 958 |
-| project | 27 → 27 | 225 → 55 | 1493 → 1372 |
-| project + thread | 32 → 32 | 936 → 74 | 1883 → 1579 |
-| folder session | 28 → 28 | 1511 → 53 | 1534 → 1334 |
-| switch session | 5 → 6 | 305 → 18 | 189 → 411 |
-| back to the first | 6 → 6 | 1025 → 3 | 629 → 323 |
+| workspace | 38 → 32 | 245 → 45 | 1091 → 1670 |
+| projects | 18 → 18 | 135 → 31 | 938 → 1438 |
+| project | 27 → 27 | 225 → 55 | 1493 → 2291 |
+| project + thread | 32 → 32 | 936 → 69 | 1883 → 2486 |
+| folder session | 28 → 28 | 1511 → 48 | 1534 → 2036 |
+| switch session | 5 → 6 | 305 → 13 | 189 → 509 |
+| back to the first | 6 → 6 | 1025 → 3 | 629 → 494 |
 
 **Slow 3G, app cached (returning user)**
 
 | page (phase) | API requests | API KB | data ready (ms) |
 |---|---|---|---|
-| workspace | 38 → 32 | 245 → 34 | 7682 → 4652 |
-| projects | 18 → 18 | 135 → 28 | 4112 → 3662 |
-| project | 27 → 27 | 225 → 52 | 7352 → 4742 |
-| project + thread | 33 → 32 | 937 → 72 | 21544 → 5133 |
-| folder session | 32 → 28 | 1523 → 51 | 33501 → 4323 |
-| switch session | 6 → 6 | 306 → 18 | 6901 → 1563 |
-| back to the first | 9 → 6 | 1036 → 3 | 22140 → 828 |
+| workspace | 38 → 32 | 245 → 34 | 7682 → 5111 |
+| projects | 18 → 18 | 135 → 28 | 4112 → 3765 |
+| project | 27 → 27 | 225 → 53 | 7352 → 5012 |
+| project + thread | 33 → 32 | 937 → 67 | 21544 → 5049 |
+| folder session | 32 → 28 | 1523 → 46 | 33501 → 4383 |
+| switch session | 6 → 6 | 306 → 13 | 6901 → 1621 |
+| back to the first | 9 → 6 | 1036 → 3 | 22140 → 929 |
 
 **Slow 3G, cold** (the app's ~680 KB of JS/CSS, already brotli, dominates):
 
-| page | API KB | data ready (ms) |
-|---|---|---|
-| workspace | 244 → 45 | 23732 → 20319 |
-| project + thread | 937 → 74 | 37359 → 20282 |
-| folder session | 1523 → 53 | 49321 → 19323 |
+| page (phase) | API requests | API KB | data ready (ms) |
+|---|---|---|---|
+| workspace | 38 → 32 | 244 → 45 | 23732 → 19775 |
+| projects | 18 → 18 | 135 → 31 | 20311 → 19508 |
+| project | 27 → 27 | 225 → 55 | 23253 → 19863 |
+| project + thread | 34 → 32 | 937 → 69 | 37359 → 22477 |
+| folder session | 32 → 28 | 1523 → 48 | 49321 → 20436 |
+| switch session | 6 → 6 | 306 → 13 | 6862 → 1713 |
+| back to the first | 9 → 6 | 1036 → 3 | 22151 → 944 |
 
-**Flaky link (250 ms, 1.6 Mbit/s), app cached**: folder session 9.8 s → 2.7 s,
-project + thread 6.9 s → 2.8 s, back to a session 9.4 s → 0.55 s.
+**Flaky link (250 ms, 1.6 Mbit/s), app cached**
+
+| page (phase) | API requests | API KB | data ready (ms) |
+|---|---|---|---|
+| workspace | 38 → 32 | 245 → 34 | 3886 → 3962 |
+| projects | 18 → 18 | 135 → 28 | 2582 → 2698 |
+| project | 27 → 27 | 225 → 53 | 3587 → 3244 |
+| project + thread | 32 → 32 | 936 → 67 | 6868 → 3537 |
+| folder session | 28 → 28 | 1511 → 46 | 9813 → 4243 |
+| switch session | 6 → 6 | 306 → 13 | 2101 → 1385 |
+| back to the first | 8 → 6 | 1036 → 3 | 9437 → 1055 |
 
 **Idle (page open, no activity)**: 8 requests/min either way; 23 KB/min →
 3.4 KB/min (the polls now answer 304).
 
-**While a session works** (`TestPerfStreamFrames`: every seeded entry replayed
-as the stream frames the hub sends, per turn): 36 KB raw → 20 KB clipped →
-**6.5 KB** clipped and gzipped (whole but gzipped: 11.8 KB).
+**Choosing the clip limits** (`project.TestPerfClipLimits` on the seeded
+database: the average first page of 50 events, raw, and what the event stream
+carries per turn while a session works, every entry replayed as the frame the
+hub sends and gzipped frame by frame):
 
-Unthrottled timings are noise-level on localhost (the before and after servers
-were measured side by side): "switch session" read 189 → 411 ms here and
-388 → 283 ms in an earlier run of the same scripts. Under throttling the
-difference is the payload (6.9 s → 1.6 s).
+| output / input / summary / other | first page | stream per turn (gzipped) |
+|---|---|---|
+| not clipped | 81.9 KB | 36.1 KB (11.9 KB) |
+| 1024 / 1024 / 1024 / 256 B | 47.1 KB | 20.4 KB (6.6 KB) |
+| **256 / 512 / 512 / 64 B (chosen)** | **32.7 KB** | **13.8 KB (3.9 KB)** |
+| 128 / 256 / 256 / 32 B | 29.9 KB | 12.6 KB (3.4 KB) |
+
+A transcript is rarely re-read in full and a collapsed call is rarely opened, so
+the preview can be short; below the chosen limits the gain is small, while a
+256-byte summary field would cut deep paths on the call's line. What remains of
+the first page is replies, user messages and usage events.
+
+Unthrottled (and the cold Slow 3G rows' JS-bound) timings are noise on
+localhost: the after run here was taken on a busier machine than the before run
+(the Projects list, which did not change, reads 938 → 1438 ms). The bytes, and
+the throttled cached rows where the payload decides, are the comparison.
+
+## Reproduce
+
+1. Build the binary with the UI (`pnpm build`, copy `frontend/dist` into
+   `internal/web/dist`, `go build ./cli/tingly-box`).
+2. Seed an isolated data dir:
+   `cd projects && PERF_SEED_DB=$ISO/cfg-project/tingly-project.db PERF_SEED_SRC=$PWD/../internal go test ./internal/db -run TestSeedPerfWorkspace`
+   (keep a copy of the file to start each run from the same state).
+3. Start it isolated: `HOME=$ISO tingly-box start --no-daemon --ui --port N --config-dir $ISO/cfg`,
+   turn Projects on (`PUT /api/v1/scenario/_global/flag/projects {"value":true}`).
+4. Run `frontend/scripts/measure-workspace-network.mjs` (header lists the
+   env: token, ids, `THROTTLE`, `WARM`, `STEADY`).
+5. The clip-limit table: `PERF_SEED_DB=<copy of the seed> go test ./internal/project -run TestPerfClipLimits -v`.
 
 ## Not done (candidates)
 

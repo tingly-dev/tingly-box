@@ -9202,7 +9202,7 @@
           {
             "name": "clip",
             "in": "query",
-            "description": "Cut long tool output to its first 1 KB, and the long strings of a long tool input, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut",
+            "description": "Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut",
             "required": false,
             "schema": {
               "type": "boolean"

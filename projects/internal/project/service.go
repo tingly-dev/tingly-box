@@ -63,7 +63,7 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 	hub := NewHub()
 	hub.clip = func(e db.ThreadEvent) db.ThreadEvent {
 		one := []db.ThreadEvent{e}
-		if store.ClipEvents(e.ThreadID, one) != nil {
+		if ClipEvents(store, e.ThreadID, one) != nil {
 			return e
 		}
 		return one[0]

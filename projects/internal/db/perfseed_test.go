@@ -1,7 +1,6 @@
 package db
 
 import (
-	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -160,72 +159,4 @@ func TestSeedPerfWorkspace(t *testing.T) {
 			turns(th.ID, n, agentAt, steps)
 		}
 	}
-}
-
-// TestPerfStreamFrames reports what a page's event stream carries while a
-// session works, replaying every entry of the database at $PERF_SEED_DB as
-// the thread_event frames the hub sends: whole, clipped, and each of those
-// gzipped frame by frame (as Compress sends a stream). Skipped unless set.
-func TestPerfStreamFrames(t *testing.T) {
-	path := os.Getenv("PERF_SEED_DB")
-	if path == "" {
-		t.Skip("PERF_SEED_DB not set")
-	}
-	s, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	var threads []Thread
-	if err := s.db.Where("agent <> ?", AgentLLM).Find(&threads).Error; err != nil {
-		t.Fatal(err)
-	}
-	var turns int64
-	sizes := map[string]int{}
-	streams := map[string]*gzipCounter{"whole": newGzipCounter(), "clipped": newGzipCounter()}
-	for _, th := range threads {
-		events, _, err := s.PageThreadEvents(th.ID, EventPage{Since: time.Unix(0, 0)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, e := range events {
-			if e.Kind == EvUsage {
-				turns++
-			}
-			whole, _ := json.Marshal(map[string]any{"type": "thread_event", "project_id": th.ProjectID, "data": e})
-			one := []ThreadEvent{e}
-			if err := s.ClipEvents(th.ID, one); err != nil {
-				t.Fatal(err)
-			}
-			cut, _ := json.Marshal(map[string]any{"type": "thread_event", "project_id": th.ProjectID, "data": one[0]})
-			sizes["whole"] += len(whole) + 8
-			sizes["clipped"] += len(cut) + 8
-			streams["whole"].frame(whole)
-			streams["clipped"].frame(cut)
-		}
-	}
-	for _, k := range []string{"whole", "clipped"} {
-		t.Logf("%s: %d turns, %.1f KB per turn raw, %.1f KB per turn gzipped", k, turns,
-			float64(sizes[k])/1024/float64(turns), float64(streams[k].n)/1024/float64(turns))
-	}
-}
-
-type gzipCounter struct {
-	n  int
-	zw *gzip.Writer
-}
-
-func newGzipCounter() *gzipCounter {
-	c := &gzipCounter{}
-	c.zw, _ = gzip.NewWriterLevel(c, gzip.BestSpeed)
-	return c
-}
-
-func (c *gzipCounter) Write(b []byte) (int, error) { c.n += len(b); return len(b), nil }
-
-func (c *gzipCounter) frame(b []byte) {
-	_, _ = c.zw.Write([]byte("data: "))
-	_, _ = c.zw.Write(b)
-	_, _ = c.zw.Write([]byte("\n\n"))
-	_ = c.zw.Flush()
 }

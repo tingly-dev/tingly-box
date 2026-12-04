@@ -74,13 +74,15 @@ Projects 的项目列表（侧栏、文件夹页、IM 项目目录共用一份�
 
 前面解决的是"请求次数"，这一节解决"每次请求多大"。实测（`.research/workspace-network.md`）：所有 Projects 接口都不压缩；打开一个长会话要传 1.5MB——其中 1.2MB 是线程面板为了"进度"清单把**整段** transcript（含子代理步骤）读了一遍；200 条一页里八成字节是工具输出和 Edit/Write 的输入，而它们默认是折叠的。
 
-1. **Projects 的所有接口经过 `module.Compress`**（`Mount` 里统一挂上）。JSON 完整缓冲：GET 200 带弱 ETag + `Cache-Control: no-cache`，浏览器自己带 `If-None-Match`，没变化就 304 无正文（左栏红点 30 秒一次的 `GET /projects`、IM 绑定 15 秒一次的轮询都变成几百字节）；超过 1KB 且客户端接受时 gzip。事件流按帧 gzip（每次 `Flush` 同时冲刷压缩器），帧照常实时到达。文件、压缩包等非 JSON 原样透传。
-2. **裁剪是请求方选的（`clip=true`），默认不变。** `GET /threads/:id/events?clip=true` 和 `/projects/:id/events?clip=true`：超过 1KB 的工具输出截到前 1KB，超过 1KB 的工具输入把其中每个长字符串截到 256 字节（JSON 仍然合法，一行摘要要的路径、命令开头都在），条目标 `clipped: true`。展开这一行时前端读 `?call=<request id>`（从不裁剪；现在子代理步骤里的调用也能这样读），按 id 替换。"全部展开"不会一次发几十个请求：那时只显示截断内容和"显示全部"按钮。不裁剪的：Agent（卡片直接显示 prompt 和报告）和清单工具（进度面板要解析）；结果的调用不在同一页时服务端查一次库判断。
+1. **Projects 的所有接口经过 `module.Compress`**（`Mount` 里统一挂上）。JSON 完整缓冲：GET 200 带弱 ETag + `Cache-Control: private, no-cache`，浏览器自己带 `If-None-Match`，没变化就 304 无正文（左栏红点 30 秒一次的 `GET /projects`、IM 绑定 15 秒一次的轮询都变成几百字节）；超过 1KB 且客户端接受时 gzip。事件流按帧 gzip（每次 `Flush` 同时冲刷压缩器），帧照常实时到达。文件、压缩包等非 JSON 原样透传。
+2. **裁剪是请求方选的（`clip=true`），默认不变。** `GET /threads/:id/events?clip=true` 和 `/projects/:id/events?clip=true`：工具输出截到前 256 字节；工具输入（JSON）超过 512 字节时，路径、命令、pattern 等摘要字段截到 512 字节（调用那一行和轨迹视图显示的就是它们，深路径也完整），其他字符串截到 64 字节（JSON 仍然合法），条目标 `clipped: true`。截得这么小是因为会话很少被整段重看：折叠着的内容几乎没人打开，打开时再读全文。裁剪在 `project.ClipEvents`（页面读取和事件流共用），数据库层只提供一个查询（`CallsOf`）。展开这一行时前端读 `?call=<request id>`（从不裁剪；现在子代理步骤里的调用也能这样读），按 id 替换。"全部展开"不会一次发几十个请求：那时只显示截断内容和"显示全部"按钮。不裁剪的：Agent（卡片直接显示 prompt 和报告）和清单工具（进度面板要解析）；结果的调用不在同一页时服务端查一次库判断。
 3. **首屏 50 条，更早的每次 100 条**（原来都是 200）。一轮对话就是几十条，50 条够看到最近的上下文；"显示更早的消息"照旧。
 4. **进度面板只读清单调用**：`?tools=TodoWrite,TaskCreate,…` 返回这些调用和它们的结果，不再读整段 transcript。
 5. **Workspace 的"需要你"一次读完**：`GET /threads?status=waiting,failed`（未归档项目里、未归档的线程），不再对每个有等待线程的项目各读一次完整线程列表。
 
-结果（种子工作区，同一数据库，Slow 3G、静态资源已缓存）：打开长会话 1523KB → 51KB、数据就绪 33s → 4s；切回已读过的会话 1036KB → 2KB；空闲时每分钟 23KB → 3.4KB。工作中的会话，事件流每轮约 36KB → 6.5KB（裁剪 + 按帧 gzip）。
+限值按实测选（`project.TestPerfClipLimits`，种子库，首页 50 条的平均原始大小 / 事件流每轮 gzip 后）：不裁剪 81.9KB / 11.9KB；1KB·256B 47.1KB / 6.6KB；**256B·512B·64B 32.7KB / 3.9KB**；再小（128B·256B·32B）29.9KB / 3.4KB，收益已很小，摘要字段却会截断深路径。
+
+结果见 `.research/workspace-network.md`（种子工作区，同一数据库，Slow 3G、静态资源已缓存）：打开长会话 1523KB → 46KB、数据就绪 33.5s → 4.4s；切回已读过的会话 1036KB → 3KB；空闲时每分钟 23KB → 3.4KB。工作中的会话，事件流每轮约 36KB → 3.9KB（裁剪 + 按帧 gzip）。
 
 被否决的：
 
