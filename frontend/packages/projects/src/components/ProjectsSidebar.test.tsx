@@ -72,11 +72,12 @@ describe('ProjectsSidebar', () => {
     });
 
     it('centres the status mark with the icon in short rows and rows with a subtitle', async () => {
+        const toggle = vi.fn();
         const sections: ProjectsSidebarSection[] = [{
             key: 'host', title: 'Host',
             rows: [
-                { key: 'a', label: 'Alpha', subtitle: 'with a second line', to: '/host/a', selected: true, attention: true },
-                { key: 'b', label: 'Beta', to: '/host/b', running: true },
+                { key: 'a', label: 'Alpha', subtitle: 'with a second line', to: '/host/a', selected: true, attention: true, pin: { pinned: true, label: 'sidebar.unpin', onToggle: toggle } },
+                { key: 'b', label: 'Beta', to: '/host/b', running: true, pin: { pinned: false, label: 'sidebar.pin', onToggle: toggle } },
             ],
         }];
         show(host([summary('a', 'Alpha', 0)]), '/p', { showProjects: false, sections });
@@ -85,7 +86,19 @@ describe('ProjectsSidebar', () => {
             const dot = within(region).getByRole('link', { name }).querySelector('.row-status-dot')!;
             expect(getComputedStyle(dot.parentElement!).alignItems).toBe('center');
             expect(getComputedStyle(dot).width).toBe('6px');
+            // The pin sits in the same full-height, row-box-relative slot on a
+            // sub-titled row as on a short one.
+            const pin = pinOf(within(region).getByRole('link', { name }));
+            const slot = pin.parentElement!;
+            expect(slot).toHaveClass('row-pin-slot');
+            expect(getComputedStyle(slot).position).toBe('absolute');
+            expect(getComputedStyle(slot).top).toBe('0px');
+            expect(getComputedStyle(slot).bottom).toBe('0px');
+            expect(getComputedStyle(slot).alignItems).toBe('center');
+            expect(getComputedStyle(pin.parentElement!.parentElement!).marginLeft).toBe('8px');
         }
+        // The button stays in the row whether pinned or not: only its opacity changes.
+        expect(within(region).getAllByRole('button', { name: /sidebar\.(pin|unpin)/ })).toHaveLength(2);
     });
 
     it('pins a project to the top on this device, and unpins it', async () => {
@@ -113,6 +126,16 @@ describe('ProjectsSidebar', () => {
         // A button cannot sit inside the row's link: it is the row's sibling.
         expect(alpha.contains(pin)).toBe(false);
         expect(pin).toHaveStyle({ opacity: '0' });
+        // The slot fills the row's height and centres the button; its right
+        // inset is measured from the row box (the margin moved to the wrapper).
+        const slot = pin.parentElement!;
+        expect(slot).toHaveClass('row-pin-slot');
+        expect(getComputedStyle(slot).display).toBe('flex');
+        expect(getComputedStyle(slot).alignItems).toBe('center');
+        expect(getComputedStyle(slot).top).toBe('0px');
+        expect(getComputedStyle(slot).bottom).toBe('0px');
+        expect(getComputedStyle(slot).right).toBe('4px');
+        expect(getComputedStyle(alpha.parentElement!).marginLeft).toBe('8px');
         // Hidden is not disabled: it stays reachable by keyboard.
         expect(pin).not.toHaveAttribute('tabindex', '-1');
         const css = document.head.textContent ?? '';

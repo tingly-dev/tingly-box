@@ -135,6 +135,9 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                         key={row.key}
                         sx={{
                             position: 'relative',
+                            // The row's margin lives here so the pin's absolute right
+                            // inset is measured from the row box, the same for every row.
+                            mx: 1,
                             ...(row.pin && {
                                 '&:hover .row-pin, &:focus-within .row-pin': { opacity: 1 },
                                 // Touch screens have no hover: the control stays visible there.
@@ -150,6 +153,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                         aria-current={row.selected ? 'page' : undefined}
                         sx={{
                             ...NAV_ROW_COMPACT_SX,
+                            mx: 0,
                             color: 'text.secondary',
                             '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
                             ...(row.selected && navRowSelectedSx),
@@ -186,28 +190,31 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                         {row.end != null && <Box className="row-end" sx={{ ml: 1, flexShrink: 0, display: 'flex', alignItems: 'center' }}>{row.end}</Box>}
                     </ListItemButton>
                     {row.pin && (
-                        <Tooltip title={row.pin.label}>
-                            <IconButton
-                                className="row-pin"
-                                size="small"
-                                aria-label={row.pin.label}
-                                aria-pressed={row.pin.pinned}
-                                onClick={row.pin.onToggle}
-                                sx={{
-                                    position: 'absolute',
-                                    right: 4,
-                                    top: '50%',
-                                    transform: 'translateY(-50%)',
-                                    opacity: 0,
-                                    transition: 'opacity 120ms',
-                                    color: row.selected ? 'inherit' : row.pin.pinned ? 'primary.main' : 'text.secondary',
-                                    '&:focus-visible': { opacity: 1 },
-                                    '& svg': { fontSize: 16 },
-                                }}
-                            >
-                                {row.pin.pinned ? <Star /> : <StarBorder />}
-                            </IconButton>
-                        </Tooltip>
+                        // A full-height slot centres the button on the row line
+                        // whatever the row's height; only its opacity changes.
+                        <Box
+                            className="row-pin-slot"
+                            sx={{ position: 'absolute', top: 0, bottom: 0, right: 4, display: 'flex', alignItems: 'center' }}
+                        >
+                            <Tooltip title={row.pin.label}>
+                                <IconButton
+                                    className="row-pin"
+                                    size="small"
+                                    aria-label={row.pin.label}
+                                    aria-pressed={row.pin.pinned}
+                                    onClick={row.pin.onToggle}
+                                    sx={{
+                                        opacity: 0,
+                                        transition: 'opacity 120ms',
+                                        color: row.selected ? 'inherit' : row.pin.pinned ? 'primary.main' : 'text.secondary',
+                                        '&:focus-visible': { opacity: 1 },
+                                        '& svg': { fontSize: 16 },
+                                    }}
+                                >
+                                    {row.pin.pinned ? <Star /> : <StarBorder />}
+                                </IconButton>
+                            </Tooltip>
+                        </Box>
                     )}
                     </Box>
                     );
