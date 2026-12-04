@@ -36,8 +36,9 @@ func addEvents(t *testing.T, s *Store, threadID string, events ...ThreadEvent) {
 
 func TestClipEventsCutsLongToolOutputAndInput(t *testing.T) {
 	s, id := clipStore(t)
-	long := strings.Repeat("é", 3000) // 6000 bytes, two per character
-	write, _ := json.Marshal(map[string]any{"file_path": "/repo/a.go", "content": long})
+	long := strings.Repeat("é", 3000)                  // 6000 bytes, two per character
+	deep := "/" + strings.Repeat("deep/", 80) + "a.go" // 405 bytes: longer than clipString
+	write, _ := json.Marshal(map[string]any{"file_path": deep, "content": long})
 	agentIn, _ := json.Marshal(map[string]any{"description": "look", "prompt": long})
 	addEvents(t, s, id,
 		ThreadEvent{Kind: EvToolUse, Content: "Agent", Payload: string(agentIn), RequestID: "agent"},
@@ -78,7 +79,7 @@ func TestClipEventsCutsLongToolOutputAndInput(t *testing.T) {
 	if err := json.Unmarshal([]byte(all[1].Payload), &in); err != nil || !all[1].Clipped {
 		t.Fatalf("write input: clipped %v, %v", all[1].Clipped, err)
 	}
-	if in["file_path"] != "/repo/a.go" || len(in["content"]) > clipString || !strings.HasPrefix(long, in["content"]) {
+	if in["file_path"] != deep || len(in["content"]) > clipString || !strings.HasPrefix(long, in["content"]) {
 		t.Fatalf("write input %q / %d bytes", in["file_path"], len(in["content"]))
 	}
 	if all[2].Clipped {

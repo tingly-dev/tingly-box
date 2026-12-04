@@ -150,8 +150,9 @@ func (w *compressWriter) flushBuffered() {
 		etag := `W/"` + hex.EncodeToString(sum.Sum(nil)) + `"`
 		h.Set("ETag", etag)
 		if h.Get("Cache-Control") == "" {
-			// Kept, but asked again every time: never shown stale.
-			h.Set("Cache-Control", "no-cache")
+			// Kept by the browser only, and asked again every time: never
+			// shown stale, never stored by a shared cache.
+			h.Set("Cache-Control", "private, no-cache")
 		}
 		h.Add("Vary", "Accept-Encoding")
 		if matches(w.req.Header.Get("If-None-Match"), etag) {

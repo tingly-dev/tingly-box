@@ -13,6 +13,11 @@ const ClipLimit = 1024
 // for the one-line summary (a path, the start of a command).
 const clipString = 256
 
+// summaryKeys are the input fields a call's one line and the trajectory show
+// unopened (the file, the command, the pattern): cut only at ClipLimit, so a
+// deep path is never shown wrong.
+var summaryKeys = map[string]bool{"command": true, "file_path": true, "notebook_path": true, "path": true, "pattern": true, "url": true, "query": true, "description": true, "subagent_type": true}
+
 // unclippedTools are the calls a page shows or reads without opening them: a
 // subagent's prompt and report, the checklist the progress panel parses.
 var unclippedTools = []string{"Agent", "Task", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"}
@@ -64,7 +69,7 @@ func (s *Store) ClipEvents(threadID string, events []ThreadEvent) error {
 			if len(e.Payload) > ClipLimit {
 				var in any
 				if json.Unmarshal([]byte(e.Payload), &in) == nil {
-					if b, err := json.Marshal(clipStrings(in)); err == nil {
+					if b, err := json.Marshal(clipInput(in)); err == nil {
 						e.Payload, e.Clipped = string(b), true
 					}
 				}
@@ -81,6 +86,23 @@ func isUnclipped(tool string) bool {
 		}
 	}
 	return false
+}
+
+// clipInput cuts a tool input: the summary fields at ClipLimit, every other
+// string at clipString.
+func clipInput(in any) any {
+	m, ok := in.(map[string]any)
+	if !ok {
+		return clipStrings(in)
+	}
+	for k, v := range m {
+		if s, ok := v.(string); ok && summaryKeys[k] {
+			m[k] = cut(s, ClipLimit)
+		} else {
+			m[k] = clipStrings(v)
+		}
+	}
+	return m
 }
 
 // clipStrings cuts every string of a decoded JSON value to clipString bytes.

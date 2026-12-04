@@ -61,7 +61,7 @@ func TestCompressGzipsLargeJSONAndTagsIt(t *testing.T) {
 		t.Fatalf("body %q", body[:40])
 	}
 	etag := w.Header().Get("ETag")
-	if !strings.HasPrefix(etag, `W/"`) || w.Header().Get("Cache-Control") != "no-cache" {
+	if !strings.HasPrefix(etag, `W/"`) || w.Header().Get("Cache-Control") != "private, no-cache" {
 		t.Fatalf("etag %q, cache-control %q", etag, w.Header().Get("Cache-Control"))
 	}
 
