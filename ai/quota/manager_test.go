@@ -117,6 +117,7 @@ func TestInferProviderTypeAPIBaseCaseInsensitive(t *testing.T) {
 		{"https://OPENAI.Azure.com/openai", ""},
 		{"https://generativelanguage.GOOGLEAPIS.COM", ProviderTypeGemini},
 		{"https://openrouter.ai/api/v1", ProviderTypeOpenRouter},
+		{"https://api.fireworks.ai/inference/v1", ProviderTypeFireworks},
 		{"https://api.minimaxi.com/v1", ProviderTypeMiniMaxCN},
 		{"https://api.minimax.chat/v1", ProviderTypeMiniMax},
 		{"https://chatgpt.com/backend-api", ProviderTypeCodex},

@@ -20,6 +20,7 @@ func RegisterAll(r quota.FetcherRegistrar, logger *logrus.Logger) {
 		NewKimiK2Fetcher(),
 		NewKimiCodeFetcher(),
 		NewOpenRouterFetcher(),
+		NewFireworksFetcher(),
 		NewMiniMaxFetcher(),
 		NewMiniMaxCNFetcher(),
 		NewCodexFetcher(),
