@@ -1286,6 +1286,128 @@
         }
       }
     },
+    "/api/v1/bots/{bot}/groups/{group}/invites": {
+      "get": {
+        "tags": [
+          "bot-access"
+        ],
+        "summary": "Reveal the group's active invite code (single-use, short-lived; privileged is never granted by a code).",
+        "description": "Reveal the group's active invite code (single-use, short-lived; privileged is never granted by a code).",
+        "operationId": "apiV1BotsBotGroupsGroupInvitesGet",
+        "parameters": [
+          {
+            "name": "bot",
+            "in": "path",
+            "description": "Path parameter 'bot'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "description": "Path parameter 'group'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupInviteResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "bot-access"
+        ],
+        "summary": "Mint a fresh invite code for the group, replacing any previous one. A member redeems it with /bind CODE in that group.",
+        "description": "Mint a fresh invite code for the group, replacing any previous one. A member redeems it with /bind CODE in that group.",
+        "operationId": "apiV1BotsBotGroupsGroupInvitesPost",
+        "parameters": [
+          {
+            "name": "bot",
+            "in": "path",
+            "description": "Path parameter 'bot'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "description": "Path parameter 'group'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupInviteResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "bot-access"
+        ],
+        "summary": "Revoke the group's invite code.",
+        "description": "Revoke the group's invite code.",
+        "operationId": "apiV1BotsBotGroupsGroupInvitesDelete",
+        "parameters": [
+          {
+            "name": "bot",
+            "in": "path",
+            "description": "Path parameter 'bot'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "description": "Path parameter 'group'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bots/{bot}/interact": {
       "post": {
         "tags": [
@@ -8957,6 +9079,81 @@
         }
       }
     },
+    "/api/v1/threads/{id}/commands": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
+        "description": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
+        "operationId": "apiV1ThreadsIdCommandsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
+        "description": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
+        "operationId": "apiV1ThreadsIdCommandsPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCommandsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/effort": {
       "put": {
         "tags": [
@@ -14327,6 +14524,26 @@
           }
         }
       },
+      "CommandsResponse": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Field commands",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommandInfo"
+            }
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Field editable"
+          }
+        },
+        "required": [
+          "commands",
+          "editable"
+        ]
+      },
       "Config": {
         "type": "object",
         "properties": {
@@ -14808,6 +15025,64 @@
         },
         "required": [
           "success"
+        ]
+      },
+      "CustomCommand": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "boolean",
+            "description": "Field arguments"
+          },
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "prompt",
+          "arguments"
+        ]
+      },
+      "CustomCommandInfo": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "boolean",
+            "description": "Field arguments"
+          },
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "source": {
+            "type": "string",
+            "description": "Field source"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "arguments",
+          "source"
         ]
       },
       "DecisionFacts": {
@@ -16200,6 +16475,63 @@
           "group",
           "capabilities",
           "actors"
+        ]
+      },
+      "GroupInvite": {
+        "type": "object",
+        "properties": {
+          "bot_uuid": {
+            "type": "string",
+            "description": "Field bot_uuid"
+          },
+          "code": {
+            "type": "string",
+            "description": "Field code"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Field created_by"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field expires_at"
+          },
+          "group_id": {
+            "type": "string",
+            "description": "Field group_id"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          }
+        },
+        "required": [
+          "id",
+          "bot_uuid",
+          "group_id",
+          "created_at",
+          "expires_at"
+        ]
+      },
+      "GroupInviteResponse": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Field active"
+          },
+          "invite": {
+            "$ref": "#/components/schemas/GroupInvite"
+          }
+        },
+        "required": [
+          "active"
         ]
       },
       "GroupListResponse": {
@@ -22329,6 +22661,21 @@
           "weight",
           "active",
           "time_window"
+        ]
+      },
+      "SetCommandsRequest": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Field commands",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommand"
+            }
+          }
+        },
+        "required": [
+          "commands"
         ]
       },
       "Settings": {

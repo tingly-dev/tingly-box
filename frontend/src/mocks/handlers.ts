@@ -2091,6 +2091,27 @@ const mockWebToolSetup = () => {
     };
 };
 
+// Group invite codes are in-memory like the backend's; seeded for the mock
+// group so the panel has something to show without a click.
+const mockGroupInvites = new Map<string, {
+    id: string; code: string; bot_uuid: string; group_id: string;
+    created_by: string; created_at: string; expires_at: string;
+}>()
+const mockInviteKey = (bot: string, group: string) => `${bot}:${group}`
+const makeMockInvite = (bot: string, group: string) => {
+    const now = Date.now()
+    return {
+        id: `invite-${mockGroupInvites.size + 1}`,
+        code: 'K7Q2-M9XA',
+        bot_uuid: bot,
+        group_id: group,
+        created_by: 'operator',
+        created_at: new Date(now).toISOString(),
+        expires_at: new Date(now + 15 * 60 * 1000).toISOString(),
+    }
+}
+mockGroupInvites.set(mockInviteKey('mock-bot-001', 'group-1'), makeMockInvite('mock-bot-001', 'group-1'))
+
 export const handlers = [
     ...newcomerHandlers,
     ...systemHandlers,
@@ -4165,6 +4186,19 @@ export const handlers = [
         ],
     })),
     http.put('/api/v1/bots/:bot/groups/:group/actors/:actor/permissions/:capability/:action', () => HttpResponse.json({ok: true})),
+    http.get('/api/v1/bots/:bot/groups/:group/invites', ({ params }) => {
+        const invite = mockGroupInvites.get(mockInviteKey(String(params.bot), String(params.group)))
+        return HttpResponse.json(invite ? {active: true, invite} : {active: false})
+    }),
+    http.post('/api/v1/bots/:bot/groups/:group/invites', ({ params }) => {
+        const invite = makeMockInvite(String(params.bot), String(params.group))
+        mockGroupInvites.set(mockInviteKey(String(params.bot), String(params.group)), invite)
+        return HttpResponse.json({active: true, invite})
+    }),
+    http.delete('/api/v1/bots/:bot/groups/:group/invites', ({ params }) => {
+        mockGroupInvites.delete(mockInviteKey(String(params.bot), String(params.group)))
+        return HttpResponse.json({ok: true})
+    }),
     http.put('/api/v1/bots/:bot/groups/:group/capabilities/:capability', () => HttpResponse.json({ok: true})),
     http.put('/api/v1/bots/:bot/groups/:group/blocked', () => HttpResponse.json({ok: true})),
 

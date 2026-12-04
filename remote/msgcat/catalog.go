@@ -96,6 +96,31 @@ var catalog = map[Key]translation{
 		zh: "本群还没有登记你的身份，所以我不能执行。请把这些 ID 发给机器人所有者，在 Tingly Box（远程 > 谁可以控制此机器人）中添加你，然后再试。",
 		ru: "Я пока не знаю вас в этой группе, поэтому не могу выполнить запрос. Передайте эти ID владельцу бота, чтобы он добавил вас в Tingly Box (Remote > Who can control this bot), и повторите.",
 	},
+	KeyAccessGroupBindUsage: {
+		en: "Send the invite code like this: /bind ABC12-345",
+		zh: "请这样发送邀请码：/bind ABC12-345",
+		ru: "Отправьте код приглашения так: /bind ABC12-345",
+	},
+	KeyAccessGroupBindSuccess: {
+		en: "✅ You're now an authorized member of this group. You can ask this bot here.",
+		zh: "✅ 你已被添加为本群的授权成员，现在可以在这里使用该机器人。",
+		ru: "✅ Теперь вы авторизованный участник этой группы и можете обращаться к боту.",
+	},
+	KeyAccessGroupBindInvalid: {
+		en: "❌ That invite code is invalid or has expired.",
+		zh: "❌ 邀请码无效或已过期。",
+		ru: "❌ Код приглашения недействителен или истёк.",
+	},
+	KeyAccessGroupBindLocked: {
+		en: "⏳ Too many failed attempts. Try again later.",
+		zh: "⏳ 尝试失败次数过多，请稍后再试。",
+		ru: "⏳ Слишком много неудачных попыток. Повторите позже.",
+	},
+	KeyAccessGroupBindFailed: {
+		en: "⚠️ The invite code was accepted, but adding you failed. Ask the bot owner to add you in Tingly Box (Remote > Who can control this bot).",
+		zh: "⚠️ 邀请码已通过，但添加你时出错。请机器人所有者在 Tingly Box（远程 > 谁可以控制此机器人）中手动添加你。",
+		ru: "⚠️ Код принят, но добавить вас не удалось. Попросите владельца бота добавить вас в Tingly Box (Remote > Who can control this bot).",
+	},
 
 	// Message shape and dispatch.
 	KeyChatUnsupportedContent: {

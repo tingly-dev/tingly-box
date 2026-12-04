@@ -33,7 +33,10 @@ trigger, approve or change the shared folder/session — platform admins get no
 automatic trust. An unregistered member's ordinary messages are denied
 silently, but a deliberate command or button in an enabled group gets a
 rate-limited bootstrap with the member's own ID (and the group ID), so the
-operator can add them at all (`bot.UnknownGroupActorText`). High-risk
+operator can add them at all (`bot.UnknownGroupActorText`). The operator can
+also mint a group-scoped invite code in the Web; a member redeems it with
+`/bind CODE` in that group and is added with Start + Approve only
+(`bot.GroupInviteManager`; single-use, 15 minutes, never privileged). High-risk
 actions (privileged, approve) and every allowed group trigger are audited at
 info with bot/action/target/actor. `bot.TriggerRateLimit` bounds a sender's
 authorized triggers per chat. The model and the 2026-12 group audit live in

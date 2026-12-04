@@ -20,6 +20,7 @@ type AccessStore interface {
 	PairDirectChat(context.Context, string, string, string) error
 	DiscoverGroup(context.Context, string, string, string, string) (access.Group, error)
 	UpsertActor(context.Context, access.Actor) (access.Actor, error)
+	AddGroupActor(ctx context.Context, botUUID, groupID, externalActorID, displayName, label string) (access.Actor, error)
 }
 
 func isPairingBootstrap(msg imbot.Message) bool {
@@ -168,6 +169,13 @@ func inboundAction(msg imbot.Message, pendingCapability access.CapabilityName, p
 //     them, and a command looks like the bot is simply broken. Ordinary
 //     messages stay silent so the bot is not advertised to members the
 //     operator did not invite.
+//   - an unregistered member who types /bind CODE (or /pair CODE): the code
+//     was minted by the operator for this group, and tryBindGroupActor
+//     (AuthorizationGateWithLimiter only) redeems it and adds the sender as a
+//     GroupActor with the default start+approve permissions. This is the one
+//     unregistered-member message that changes access; it is reachable only
+//     after the group's capability allowed the request (GateActor), so a group
+//     that is not enabled cannot be joined with a code.
 //
 // notifyDenied is throttled by limiter, keyed by (target, actor, action) and
 // never by the message text: a deliberate command/button or a reply to a
@@ -177,14 +185,15 @@ func inboundAction(msg imbot.Message, pendingCapability access.CapabilityName, p
 // member only needs to read their ID once. limiter also bounds allowed
 // triggers; see TriggerRateLimit.
 func AuthorizationGate(store AccessStore, authorizer access.Authorizer, legacyChats ChatStoreInterface, requirePairing bool, pendingForChat func(string) (access.CapabilityName, access.ActionName), notifyDenied func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool), mayAnswer ...func(imbot.Message, imbot.Platform, string) bool) OnMessage {
-	return AuthorizationGateWithLimiter(store, authorizer, legacyChats, requirePairing, pendingForChat, notifyDenied, nil, nil, mayAnswer...)
+	return AuthorizationGateWithLimiter(store, authorizer, legacyChats, requirePairing, pendingForChat, notifyDenied, nil, nil, nil, mayAnswer...)
 }
 
 // AuthorizationGateWithLimiter is AuthorizationGate plus the per-sender
-// limiter used to throttle denial notices, and the bootstrap reply for a
-// command from an unregistered group member (notifyUnknownActor; nil keeps
-// that silent). A nil limiter is the same as AuthorizationGate.
-func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorizer, legacyChats ChatStoreInterface, requirePairing bool, pendingForChat func(string) (access.CapabilityName, access.ActionName), notifyDenied func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool), notifyUnknownActor func(msg imbot.Message, platform imbot.Platform, botUUID string), limiter *RateLimiter, mayAnswer ...func(imbot.Message, imbot.Platform, string) bool) OnMessage {
+// limiter used to throttle denial notices, the bootstrap reply for a command
+// from an unregistered group member (notifyUnknownActor; nil keeps that
+// silent), and the redemption of a group invite code (tryBindGroupActor; nil
+// refuses codes). A nil limiter is the same as AuthorizationGate.
+func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorizer, legacyChats ChatStoreInterface, requirePairing bool, pendingForChat func(string) (access.CapabilityName, access.ActionName), notifyDenied func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool), notifyUnknownActor func(msg imbot.Message, platform imbot.Platform, botUUID string), tryBindGroupActor func(msg imbot.Message, platform imbot.Platform, botUUID, groupID string), limiter *RateLimiter, mayAnswer ...func(imbot.Message, imbot.Platform, string) bool) OnMessage {
 	return func(msg imbot.Message, platform imbot.Platform, botUUID string) bool {
 		if store == nil || authorizer == nil {
 			return false
@@ -305,21 +314,27 @@ func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorize
 			}
 			notifyDenied(msg, platform, botUUID, action, groupActor)
 		}
-		// A deliberate command or button from a member the operator has not
-		// added to a group whose Remote Control is enabled (GateActor is
-		// reached only after the capability and target checks passed) gets the
-		// member's own IDs and how to be added. This is the only way a member
-		// can discover the ID the operator needs; without it the group is
-		// unusable and a command looks broken. Ordinary chatter (and media)
-		// stays silent, so the bot is not advertised to members the operator
-		// never invited, and a group whose Remote Control is off never answers
-		// here at all.
-		if msg.IsGroupMessage() && decision.FailedGate == access.GateActor && decision.Reason == access.ReasonActorNotRegistered && isExplicitRequest(msg) && notifyUnknownActor != nil {
-			actorKey := botUUID + "\x00" + target.ID + "\x00" + actor.ID
-			if limiter == nil || limiter.NotifyOnce("unknown\x00"+actorKey) {
-				notifyUnknownActor(msg, platform, botUUID)
+		if msg.IsGroupMessage() && decision.FailedGate == access.GateActor && decision.Reason == access.ReasonActorNotRegistered {
+			// /bind CODE redeems an invite the operator minted for this group.
+			// It is handled even when the code is wrong, so the member gets the
+			// uniform refusal instead of silence; the invite manager counts
+			// failures per sender.
+			if tryBindGroupActor != nil && isGroupBindCommand(msg) {
+				logrus.WithFields(fields).Info("bot authorization: group invite code presented")
+				tryBindGroupActor(msg, platform, botUUID, target.ID)
+				return true
 			}
-			logrus.WithFields(fields).Info("bot authorization told an unregistered group actor their ID")
+			// Any other deliberate command/button gets the member's own IDs so
+			// they can be added by hand; ordinary chatter is claimed silently.
+			if isExplicitRequest(msg) && notifyUnknownActor != nil {
+				actorKey := botUUID + "\x00" + target.ID + "\x00" + actor.ID
+				if limiter == nil || limiter.NotifyOnce("unknown\x00"+actorKey) {
+					notifyUnknownActor(msg, platform, botUUID)
+				}
+				logrus.WithFields(fields).Info("bot authorization told an unregistered group actor their ID")
+				return true
+			}
+			logrus.WithFields(fields).Debug("bot authorization decision")
 			return true
 		}
 		if pendingAction != "" || candidateAnswer {
@@ -365,6 +380,29 @@ func UnknownGroupActorText(actorID, chatID string) string {
 		text += "\n" + msgcat.Text(msgcat.KeyHelpChatID, chatID)
 	}
 	return text + "\n\n" + msgcat.Text(msgcat.KeyAccessGroupUnknownActor)
+}
+
+// isGroupBindCommand reports whether a group message is a /bind or /pair
+// invocation (bind is an alias of pair). The gate uses it to route an
+// unregistered member's code to the invite redeemer instead of the ID
+// bootstrap; the code may be missing, in which case the redeemer replies with
+// usage.
+func isGroupBindCommand(msg imbot.Message) bool {
+	if !msg.IsTextContent() {
+		return false
+	}
+	cmd, ok := imbot.ParseSlashCommand(msg.GetText(), true)
+	return ok && (cmd.Name == "pair" || cmd.Name == "bind")
+}
+
+// groupBindCode reads the code argument from /bind CODE or /pair CODE.
+func groupBindCode(text string) (string, bool) {
+	cmd, ok := imbot.ParseSlashCommand(text, true)
+	if !ok || (cmd.Name != "pair" && cmd.Name != "bind") {
+		return "", false
+	}
+	code := strings.ToUpper(strings.TrimSpace(cmd.Args))
+	return code, code != ""
 }
 
 // isExplicitRequest reports whether a message is a deliberate request to the
