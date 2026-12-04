@@ -194,7 +194,7 @@ func TestACitedAnswerTellsTheThreadItsQuestion(t *testing.T) {
 
 	quote, err := c.quoteUser(p, []string{short(ev.ID)})
 	require.NoError(t, err)
-	assert.Contains(t, quote, "> I'll handle it")
+	assert.Contains(t, quote, "] I'll handle it")
 	assert.Contains(t, quote, `the user's pick on the decision card "Resolve the conflicts of PR #2728?"`)
 	assert.Contains(t, quote, fmt.Sprintf("about #%d Fix login · PR #2728", a.Seq))
 

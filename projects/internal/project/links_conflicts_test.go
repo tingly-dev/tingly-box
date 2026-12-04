@@ -382,7 +382,7 @@ func TestAConflictAnswerReachesItsOwnThread(t *testing.T) {
 	require.Eventually(t, func() bool {
 		events, _ := f.store.ListThreadEvents(w.ID)
 		for _, e := range events {
-			if e.Kind == db.EvUser && strings.Contains(e.Content, "> I will handle it") &&
+			if e.Kind == db.EvUser && strings.Contains(e.Content, "] I will handle it") &&
 				strings.Contains(e.Content, `the user's pick on the decision card "Resolve the conflicts with main?"`) {
 				return true
 			}
