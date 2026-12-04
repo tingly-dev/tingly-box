@@ -1285,25 +1285,33 @@ const mockQuotas: Record<string, any> = {
         cost: { used: 4465.09, limit: 10000, currency_code: 'USD', label: 'Month to date' },
         account: { id: 'acme', tier: '3' },
         breakdowns: [
-            {
-                key: 'rpm', label: 'rpm', group: 'quota',
+            ...[
+                ['rpm', 1840, 6000],
+                ['tpm', 410000, 2000000],
+                ['h100-us-iowa-1', 2, 8],
+                ['h100-us-virginia-1', 4, 8],
+                ['h200-us-ohio-1', 1, 4],
+                ['b200-global-1', 0, 8],
+            ].map(([id, used, value]) => ({
+                key: id, label: id, group: 'quota',
                 windows: [{
-                    type: 'custom', kind: 'resource', used: 1840, limit: 6000, used_percent: 30.67,
-                    unit: 'credits', label: 'rpm', description: '1840 of 6000',
+                    type: 'custom', kind: 'resource', used: ((used as number) / (value as number)) * 100, limit: 100,
+                    used_percent: ((used as number) / (value as number)) * 100,
+                    available: 100 - ((used as number) / (value as number)) * 100,
+                    unit: 'percent', label: id, description: `${used} of ${value}`,
                 }],
-            },
-            {
-                key: 'h100-us-iowa-1', label: 'h100-us-iowa-1', group: 'quota',
-                windows: [{
-                    type: 'custom', kind: 'resource', used: 2, limit: 8, used_percent: 25,
-                    unit: 'credits', label: 'h100-us-iowa-1', description: '2 of 8',
-                }],
-            },
+            })),
             ...[
                 ['Kimi K3', 4446.6, 'LLM input tokens (cached) $579.14 · LLM input tokens (uncached) $2244.22 · LLM output tokens $1623.23'],
                 ['GLM 5.3', 18.09, 'LLM input tokens (cached) $14.29 · LLM input tokens (uncached) $2.34 · LLM output tokens $1.46'],
+                ['Qwen3 Coder 480B', 9.71, 'LLM input tokens (uncached) $4.02 · LLM output tokens $5.69'],
+                ['Llama 4 Maverick', 3.18, 'LLM input tokens (uncached) $1.22 · LLM output tokens $1.96'],
                 ['GLM 5.3 Flash', 0.34, 'LLM input tokens (cached) $0.22 · LLM input tokens (uncached) $0.07 · LLM output tokens $0.04'],
                 ['Kimi K3 (Fast)', 0.06, 'LLM input tokens (uncached) $0.06 · LLM output tokens $0.00'],
+                ['Whisper V3 Large', 0.05, 'Audio input $0.05'],
+                ['DeepSeek V4 Pro', 0.04, 'LLM input tokens (uncached) $0.03 · LLM output tokens $0.01'],
+                ['GPT-OSS 120B', 0.02, 'LLM input tokens (uncached) $0.01 · LLM output tokens $0.01'],
+                ['FLUX.1 Schnell', 0.02, 'Image generation $0.02'],
             ].map(([label, cost, description]) => ({
                 key: label, label, group: 'model',
                 windows: [{
