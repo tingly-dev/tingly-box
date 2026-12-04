@@ -16,7 +16,7 @@ const coordinator = (o: Partial<Thread> = {}): Thread => ({
     context_tokens: 57500, context_window: 200000, last_turn_ms: 4200, last_turn_at: new Date().toISOString(), reported_model: 'sonnet-4', session_id: '1c9d5e7a-0000-4000-8000-000000000000', ...o,
 } as Thread);
 const props = {
-    project, queued: 0,
+    project,
     threads: new Map<string, Thread>(),
     onChooseDecision: vi.fn(async () => {}),
     onOpenThread: vi.fn(),
@@ -41,24 +41,26 @@ describe('CoordinatorStatus', () => {
         expect(within(line).getByText('29%')).toBeInTheDocument();
         expect(within(line).getByText('4')).toBeInTheDocument();
         expect(within(line).getByText('sonnet')).toBeInTheDocument();
+        expect(within(line).getByText('1c9d5e7a')).toBeInTheDocument();
         expect(within(line).getByText('96k')).toBeInTheDocument();
         // The cards wait behind the fold.
-        expect(screen.queryByRole('region', { name: 'rail.status' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'rail.context' })).not.toBeInTheDocument();
     });
 
-    it('opens into the same Status card a thread has, and remembers it per browser', () => {
-        render(<CoordinatorStatus {...props} coordinator={coordinator({ status: 'working' })} queued={2} />);
+    it('opens into the context and usage details, and remembers the fold per browser', () => {
+        render(<CoordinatorStatus {...props} coordinator={coordinator({ status: 'working' })} />);
         open();
         expect(localStorage.getItem('tingly-project.coordinator.status')).toBe('1');
-        const status = screen.getByRole('region', { name: 'rail.status' });
-        expect(within(status).getByText('57.5k / 200k · 29%')).toBeInTheDocument();
-        expect(within(status).getByRole('progressbar', { name: 'rail.context' })).toHaveAttribute('aria-valuenow', '29');
-        expect(within(status).getByText('4.2s')).toBeInTheDocument();
-        expect(within(status).getByText('2')).toBeInTheDocument();
+        const context = screen.getByRole('region', { name: 'rail.context' });
+        expect(within(context).getByText('57.5k / 200k · 29%')).toBeInTheDocument();
+        expect(within(context).getByRole('progressbar', { name: 'rail.context' })).toHaveAttribute('aria-valuenow', '29');
+        expect(within(screen.getByRole('region', { name: 'rail.usage' })).getByText('90k / 6k')).toBeInTheDocument();
+        // The state stays on the line; there is no separate Status card.
+        expect(screen.queryByRole('region', { name: 'rail.status' })).not.toBeInTheDocument();
         // A fresh mount reads the fold back.
         cleanup();
         render(<CoordinatorStatus {...props} coordinator={coordinator()} />);
-        expect(screen.getByRole('region', { name: 'rail.status' })).toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'rail.usage' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'rail.coordinatorStatusHide' }));
         expect(localStorage.getItem('tingly-project.coordinator.status')).toBe('0');
     });
@@ -70,14 +72,17 @@ describe('CoordinatorStatus', () => {
         expect(screen.queryByText('rail.queued')).not.toBeInTheDocument();
     });
 
-    it('carries model and session on the line, and keeps only the usage card open', () => {
+    it('carries model and session on the line, and opens only context and usage', () => {
         render(<CoordinatorStatus {...props} coordinator={coordinator()} />);
         expect(within(strip()).getByText('sonnet')).toBeInTheDocument();
         expect(within(strip()).getByText('1c9d5e7a')).toBeInTheDocument();
         open();
         // The model card and the host's quota card are gone: the composer and
-        // the line already have them.
+        // the line already have them. State/context are separate: state on the
+        // line, context as its own card.
         expect(screen.queryByRole('region', { name: 'rail.model' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'rail.status' })).not.toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'rail.context' })).toBeInTheDocument();
         const usage = screen.getByRole('region', { name: 'rail.usage' });
         expect(within(usage).getByText('90k / 6k')).toBeInTheDocument();
         expect(within(usage).getByText('72k / 3k')).toBeInTheDocument();

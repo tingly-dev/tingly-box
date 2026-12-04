@@ -78,7 +78,6 @@ export default function ProjectPage() {
     const openThreadId = useRef(threadId);
     // The coordinator's own status, for the Overview's Status tab.
     const [coordinator, setCoordinator] = useState<Thread | undefined>(undefined);
-    const [queued, setQueued] = useState(0);
     const [recovery, setRecovery] = useState('');
     const [recoveryAction, setRecoveryAction] = useState<'retry' | 'skip' | null>(null);
     const [recovering, setRecovering] = useState(false);
@@ -140,7 +139,6 @@ export default function ProjectPage() {
             setBusy(d.coordinator_busy);
             setInsertable(d.coordinator_insertable ?? true);
             setCoordinator(d.coordinator);
-            setQueued(d.coordinator_queued ?? 0);
             setRecovery(d.coordinator_recovery ?? '');
             setError(null);
         } catch (e) {
@@ -238,7 +236,6 @@ export default function ProjectPage() {
         try {
             const d = await unwrap(api.POST('/api/v1/projects/{id}/coordinator/stop', { params: { path: { id } } }));
             setBusy(d.coordinator_busy);
-            setQueued(d.coordinator_queued ?? 0);
             setRecovery(d.coordinator_recovery ?? '');
             await conversation.catchUp().catch(() => undefined);
         } catch (e) {
@@ -501,7 +498,7 @@ export default function ProjectPage() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults || !!recovery} />}
+                    {project && <CoordinatorStatus project={project} coordinator={coordinator} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults || !!recovery} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3 }}><Skeleton variant="rounded" height={80} /></Box>
                 ) : (

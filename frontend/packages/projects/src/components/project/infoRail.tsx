@@ -175,16 +175,21 @@ export function Fact({ label, title, labelWidth, onClick, children }: { label: s
 }
 
 /** How full the context window is: the numbers, and a bar once the window is known. */
-export function ContextMeter({ thread }: { thread: Thread }) {
+export function ContextMeter({ thread, showLabel = true }: { thread: Thread; showLabel?: boolean }) {
     const { t } = useTranslation('projects');
     const fill = contextFill(thread);
-    if (!fill) return <Fact label={t('rail.context')}>{t('rail.contextEmpty')}</Fact>;
+    if (!fill) {
+        return showLabel
+            ? <Fact label={t('rail.context')}>{t('rail.contextEmpty')}</Fact>
+            : <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('rail.contextEmpty')}</Typography>;
+    }
     const { used, window, pct } = fill;
+    const value = window > 0 ? `${formatTokens(used)} / ${formatTokens(window)} · ${pct}%` : formatTokens(used);
     return (
         <Box sx={{ py: 0.25 }}>
-            <Fact label={t('rail.context')} title={t('rail.contextTitle')}>
-                {window > 0 ? `${formatTokens(used)} / ${formatTokens(window)} · ${pct}%` : formatTokens(used)}
-            </Fact>
+            {showLabel
+                ? <Fact label={t('rail.context')} title={t('rail.contextTitle')}>{value}</Fact>
+                : <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary' }}>{value}</Typography>}
             {pct != null && (
                 <LinearProgress variant="determinate" value={pct} color={pct >= 90 ? 'error' : pct >= 70 ? 'warning' : 'primary'}
                     aria-label={t('rail.context')} sx={{ height: 4, borderRadius: radius.pill, mt: 0.25 }} />
