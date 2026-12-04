@@ -2,7 +2,9 @@ package project
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -41,6 +43,30 @@ func TestCoordinatorMCPValidatesAndScopesTools(t *testing.T) {
 	require.True(t, call("list_threads", map[string]any{}).IsError)
 }
 
+// structuredInt reads an integer out of structured content whichever numeric
+// type the MCP client's JSON decoder produced: go-sdk v1.9 decodes structured
+// content numbers as json.Number to preserve precision, where older versions
+// used float64.
+func structuredInt(t *testing.T, structured map[string]any, key string) int64 {
+	t.Helper()
+	switch v := structured[key].(type) {
+	case json.Number:
+		n, err := v.Int64()
+		require.NoError(t, err, "structured %s is an integer", key)
+		return n
+	case float64:
+		require.Equal(t, v, math.Trunc(v), "structured %s is an integer", key)
+		return int64(v)
+	case int64:
+		return v
+	case int:
+		return int64(v)
+	default:
+		t.Fatalf("structured %s has type %T, want a number", key, structured[key])
+		return 0
+	}
+}
+
 // TestStartThreadReturnsSeq checks that start_thread answers with the number the
 // database just assigned, both in its text (#N) and as structured content (seq),
 // so a client need not list threads or parse the sentence.
@@ -74,7 +100,7 @@ func TestStartThreadReturnsSeq(t *testing.T) {
 	th, err := f.store.GetThread(firstID)
 	require.NoError(t, err)
 	require.Positive(t, th.Seq)
-	require.Equal(t, float64(th.Seq), first["seq"], "structured seq is the DB's number")
+	require.Equal(t, int64(th.Seq), structuredInt(t, first, "seq"), "structured seq is the DB's number")
 	require.Contains(t, firstText, fmt.Sprintf("#%d ", th.Seq))
 	require.Contains(t, firstText, th.ID[:8])
 
@@ -84,7 +110,7 @@ func TestStartThreadReturnsSeq(t *testing.T) {
 	th2, err := f.store.GetThread(secondID)
 	require.NoError(t, err)
 	require.Equal(t, th.Seq+1, th2.Seq)
-	require.Equal(t, float64(th2.Seq), second["seq"])
+	require.Equal(t, int64(th2.Seq), structuredInt(t, second, "seq"))
 
 	// A main thread is #0 and never takes a number.
 	main, err := f.store.GetThread(f.project.MainThreadID)
