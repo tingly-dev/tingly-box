@@ -150,9 +150,10 @@ const (
 
 // Event sources: where an event came from. Empty is the web.
 const (
-	SourceIM     = "im"     // an IM chat (SourcePlatform, SourceChatID)
-	SourceThread = "thread" // another thread (SourceRef is its id)
-	SourceSystem = "system"
+	SourceIM       = "im"     // an IM chat (SourcePlatform, SourceChatID)
+	SourceThread   = "thread" // another thread (SourceRef is its id)
+	SourceSystem   = "system"
+	SourceSchedule = "schedule" // a project schedule (SourceRef is the schedule id)
 )
 
 // Thread agents: who runs a thread.

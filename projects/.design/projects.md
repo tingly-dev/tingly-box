@@ -92,6 +92,7 @@ threads/<thread-id>.settings.json  线程的 Claude Code 设置（additionalDire
   - 模型 / profile 变更与 prompt cache：线程自己改模型仍走 `set_model`，缓存失效是用户显式换模型的代价；现在不会再被项目设置的改动连带触发。
 - `thread_events`: 线程过程。kind(user|assistant|tool_use|tool_result|approval|ask|system|error|report|thread_started|suggestions|thread_update), content, payload, source(空=网页|im|thread|system), source_ref, source_platform, source_chat_id, created_at。
 - 新线程的目录是 `threads/<thread-id>/`（旧线程保留 `cwd` 里记的 `worktrees/...`）。
+- 新增配置项放在文件、`projects` 列还是独立表，按 [config-storage.md](config-storage.md) 的判据决定；不要把每张设置卡片做成一张表。
 
 ### 4.3 线程状态（与官方 Overview 分组一致）
 

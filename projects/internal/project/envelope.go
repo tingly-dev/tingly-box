@@ -73,8 +73,11 @@ func stamp(t time.Time) string {
 
 // userSource is the envelope source of a user event.
 func userSource(e db.ThreadEvent) string {
-	if e.Source == db.SourceIM {
+	switch e.Source {
+	case db.SourceIM:
 		return "im"
+	case db.SourceSchedule:
+		return "schedule"
 	}
 	return "web"
 }

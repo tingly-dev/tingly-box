@@ -223,6 +223,9 @@ func historyWho(e db.ThreadEvent) string {
 	switch {
 	case e.Kind == db.EvUser && (e.Source == db.SourceThread || e.Source == db.SourceSystem):
 		return "system"
+	case e.Kind == db.EvUser && e.Source == db.SourceSchedule:
+		// A scheduled prompt, not the person at the keyboard.
+		return "schedule"
 	case e.Kind == db.EvUser:
 		return "user"
 	case e.Kind == db.EvAssistant:
