@@ -22,10 +22,45 @@ const (
 	fullTotal    = 12000
 	// readScan is how far back a search looks for matches.
 	readScan = 1000
+	// wholeChunk is how many characters of one entry a whole read returns per
+	// call. A longer entry is paged with offset until the end, so no reading
+	// path loses the tail of a long report. It stays under the model's tool
+	// output budget (a few thousand tokens), so a paged read never trips it.
+	wholeChunk = 16000
 )
 
 // readEntry is one line of a history result: an id, who and when, the text.
 type readEntry struct{ id, head, body string }
+
+// wholeEntry returns the chunk of s at rune offset, the offset after it, the
+// total length and whether more remains. It is the one place a single entry is
+// sliced, so every whole read pages to the end rather than cutting silently.
+func wholeEntry(s string, offset int) (chunk string, next, total int, more bool) {
+	r := []rune(s)
+	total = len(r)
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > total {
+		offset = total
+	}
+	end := offset + wholeChunk
+	if end > total {
+		end = total
+	}
+	return string(r[offset:end]), end, total, end < total
+}
+
+// wholeAt is offset clamped into s, so a note can name the range it returned.
+func wholeAt(s string, offset int) int {
+	if offset < 0 {
+		return 0
+	}
+	if n := len([]rune(s)); offset > n {
+		return n
+	}
+	return offset
+}
 
 // fit renders entries (oldest first) within the per-entry and total caps. It
 // keeps the newest entries, since the cursor continues from the oldest shown,
@@ -43,7 +78,9 @@ func fit(entries []readEntry, full bool, whole func(id string) string) (text, ol
 		body := strings.ReplaceAll(strings.TrimSpace(e.body), "\n", " ")
 		if r := []rune(body); len(r) > item {
 			note := fmt.Sprintf(" … [cut, %d more characters", len(r)-item)
-			if !full && whole != nil {
+			// Even full shows at most fullItem; point at the paged whole read
+			// from either mode, so a long entry is never a dead end.
+			if whole != nil {
 				note += "; " + whole(e.id)
 			}
 			body = string(r[:item]) + note + "]"
@@ -86,7 +123,10 @@ const olderNote = "\n\nThe conversation shown is only its latest part; earlier m
 type readArgs struct {
 	Before, Contains, ID string
 	Limit                int
-	Full                 bool
+	// Offset starts a whole read (ID) partway through, for an entry longer
+	// than one call returns; the result says the offset for the rest.
+	Offset int
+	Full   bool
 }
 
 // readConversation returns earlier events of the project's conversation, the
@@ -107,7 +147,16 @@ func (c *Coordinator) readConversation(p *db.Project, a readArgs) (string, error
 		if err != nil {
 			return "", fmt.Errorf("no message %q in this conversation", id)
 		}
-		text, _, _ := fit([]readEntry{{short(e.ID), historyWho(*e) + " " + stamp(e.CreatedAt), historyBody(*e, c.layout.LibraryDir(p.ID))}}, true, nil)
+		body := historyBody(*e, c.layout.LibraryDir(p.ID))
+		start := wholeAt(body, a.Offset)
+		chunk, next, total, more := wholeEntry(body, start)
+		text := fmt.Sprintf("[%s %s] %s", short(e.ID), historyWho(*e)+" "+stamp(e.CreatedAt), chunk)
+		switch {
+		case more:
+			text += fmt.Sprintf("\n… [characters %d–%d of %d; read_conversation id=%s offset=%d for the rest]", start, next, total, short(e.ID), next)
+		case start > 0:
+			text += fmt.Sprintf("\n… [characters %d–%d of %d; end of message]", start, next, total)
+		}
 		return envelope(trustRelay, text, "source", "history", "kind", "read_conversation"), nil
 	}
 	limit := a.Limit

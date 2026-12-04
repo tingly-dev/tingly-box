@@ -598,6 +598,22 @@ func (s *Store) ListRequestEvents(threadID string) ([]ThreadEvent, error) {
 	return out, err
 }
 
+// LastThreadEventOfKind returns the thread's most recent event of kind, if
+// there is one. get_thread uses it to point a clipped report at the entry that
+// holds it whole.
+func (s *Store) LastThreadEventOfKind(threadID, kind string) (ThreadEvent, bool, error) {
+	var e ThreadEvent
+	err := s.db.Where("thread_id = ? AND kind = ?", threadID, kind).
+		Order("created_at DESC, rowid DESC").First(&e).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ThreadEvent{}, false, nil
+	}
+	if err != nil {
+		return ThreadEvent{}, false, err
+	}
+	return e, true, nil
+}
+
 // ListRecentThreadEvents returns the latest limit events of a thread in
 // chronological order (all when limit <= 0).
 func (s *Store) ListRecentThreadEvents(threadID string, limit int) ([]ThreadEvent, error) {
