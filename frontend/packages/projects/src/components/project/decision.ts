@@ -50,6 +50,8 @@ export interface PendingDecision {
     /** "#12 Fix login · PR #2728", empty for a project-wide question. */
     about: string;
     context?: string;
+    /** The recommended option, so the status card can say it without the whole card. */
+    recommended?: string;
 }
 
 export function isOpenDecision(d: DecisionPayload): boolean {
@@ -79,7 +81,13 @@ export function pendingDecisions(events: ThreadEvent[] | null | undefined, threa
         if (e.kind !== 'decision') continue;
         const d = readPayload<DecisionPayload>(e.payload);
         if (!d || typeof d.question !== 'string' || !isOpenDecision(d)) continue;
-        out.push({ id: e.id, question: d.question, about: decisionAbout(d, threads, t), context: d.context });
+        out.push({
+            id: e.id,
+            question: d.question,
+            about: decisionAbout(d, threads, t),
+            context: d.context,
+            recommended: d.options?.[d.recommended]?.label,
+        });
     }
     return out;
 }

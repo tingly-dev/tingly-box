@@ -28,8 +28,8 @@ describe('decision helpers', () => {
             { id: 'bad', kind: 'decision', payload: 'not json', created_at: '', updated_at: '' } as ThreadEvent,
         ];
         expect(pendingDecisions(events, threads, t)).toEqual([
-            { id: 'a', question: 'Merge?', about: '#12 Fix login · conversation.decisionPR', context: 'PR has conflicts' },
-            { id: 'b', question: 'Pick a phase', about: '', context: undefined },
+            { id: 'a', question: 'Merge?', about: '#12 Fix login · conversation.decisionPR', context: 'PR has conflicts', recommended: 'Merge base and push' },
+            { id: 'b', question: 'Pick a phase', about: '', context: undefined, recommended: "I'll handle it" },
         ]);
         expect(pendingDecisions(null, threads, t)).toEqual([]);
     });

@@ -92,48 +92,42 @@ describe('CoordinatorStatus', () => {
         expect(usage.compareDocumentPosition(screen.getByRole('region', { name: 'host card' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it('offers one waiting decision in the status bar and opens it directly', () => {
+    it('shows the waiting count on the folded line as one more fact, and keeps the cards behind the fold', () => {
         const onOpenDecision = vi.fn();
         render(<CoordinatorStatus {...props} coordinator={coordinator()} decisions={[decision({ id: 'd1' })]} onOpenDecision={onOpenDecision} />);
-        fireEvent.click(within(strip()).getByRole('button', { name: 'conversation.decisionPending' }));
-        expect(onOpenDecision).toHaveBeenCalledWith('d1');
-        expect(screen.queryByText('conversation.decisionInbox')).not.toBeInTheDocument();
+        const segment = screen.getByTestId('decision-status');
+        // Part of the line, not a separate control: the row itself opens.
+        expect(segment.tagName).toBe('SPAN');
+        expect(within(segment).getByText('conversation.decisionPending')).toBeInTheDocument();
+        expect(within(segment).getByTestId('decision-count')).toHaveTextContent('1');
+        expect(screen.getByTestId('decision-separator')).toBeInTheDocument();
+        expect(strip().contains(segment)).toBe(true);
+        expect(screen.queryByRole('button', { name: 'conversation.decisionPending' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'conversation.decisionInbox' })).not.toBeInTheDocument();
     });
 
-    it('lists several waiting decisions with their source and context, and opens the picked one', () => {
+    it('lists the waiting decisions in the status expansion, with source, recommended option and context', () => {
         const onOpenDecision = vi.fn();
         render(<CoordinatorStatus {...props} coordinator={coordinator()}
-            decisions={[decision({ id: 'd1', question: 'Merge the PR?', about: '#12 Fix login · PR #2728', context: 'The PR has conflicts.' }), decision({ id: 'd2', question: 'Pick a phase' })]}
+            decisions={[decision({ id: 'd1', question: 'Merge the PR?', about: '#12 Fix login · PR #2728', context: 'The PR has conflicts.', recommended: 'Merge main and push' }), decision({ id: 'd2', question: 'Pick a phase' })]}
             onOpenDecision={onOpenDecision} />);
-        fireEvent.click(within(strip()).getByRole('button', { name: 'conversation.decisionPending' }));
-        expect(screen.getByText('conversation.decisionInbox')).toBeInTheDocument();
-        expect(screen.getByText('Merge the PR?')).toBeInTheDocument();
-        expect(screen.getByText('#12 Fix login · PR #2728')).toBeInTheDocument();
-        expect(screen.getByText('The PR has conflicts.')).toBeInTheDocument();
-        fireEvent.click(screen.getByText('Pick a phase'));
+        open();
+        const card = screen.getByRole('region', { name: 'conversation.decisionInbox' });
+        expect(within(card).getByText('Merge the PR?')).toBeInTheDocument();
+        expect(within(card).getByText('#12 Fix login · PR #2728')).toBeInTheDocument();
+        expect(within(card).getByText('The PR has conflicts.')).toBeInTheDocument();
+        expect(within(card).getByText('conversation.recommended: Merge main and push')).toBeInTheDocument();
+        expect(within(card).getByText('Pick a phase')).toBeInTheDocument();
+        fireEvent.click(within(card).getByText('Pick a phase'));
         expect(onOpenDecision).toHaveBeenCalledWith('d2');
     });
 
-    it('shows no decision button when nothing waits', () => {
+    it('shows no decision segment and no expansion section when nothing waits', () => {
         render(<CoordinatorStatus {...props} coordinator={coordinator()} decisions={[]} />);
-        expect(within(strip()).queryByRole('button', { name: 'conversation.decisionPending' })).not.toBeInTheDocument();
         expect(screen.queryByTestId('decision-status')).not.toBeInTheDocument();
         expect(screen.queryByTestId('decision-separator')).not.toBeInTheDocument();
-    });
-
-    it('renders the decision segment as one more fact: same line, a separator before it, keyboard focusable', () => {
-        render(<CoordinatorStatus {...props} coordinator={coordinator()}
-            decisions={[decision({ id: 'd1' }), decision({ id: 'd2' })]} onOpenDecision={vi.fn()} />);
-        const segment = screen.getByTestId('decision-status');
-        expect(segment.tagName).toBe('BUTTON');
-        expect(segment).toHaveAttribute('type', 'button');
-        expect(segment).toHaveAttribute('aria-label', 'conversation.decisionPending');
-        // The full sentence and the compact count both exist; CSS picks one by width.
-        expect(within(segment).getByText('conversation.decisionPending')).toBeInTheDocument();
-        expect(within(segment).getByTestId('decision-count')).toHaveTextContent('2');
-        expect(screen.getByTestId('decision-separator')).toBeInTheDocument();
-        // It sits inside the one status line, after the facts.
-        expect(strip().contains(segment)).toBe(true);
+        open();
+        expect(screen.queryByRole('region', { name: 'conversation.decisionInbox' })).not.toBeInTheDocument();
     });
 
     it('has no separator when no fact precedes the decision segment', () => {
