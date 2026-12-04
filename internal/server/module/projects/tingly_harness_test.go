@@ -54,6 +54,7 @@ type tinglyProjectsHarness struct {
 	dataDir           string
 	enabled           *atomic.Bool
 	registry          *channel.Registry
+	manager           *bot.Manager
 	call              func(string, string, any, any)
 }
 
@@ -175,7 +176,7 @@ for line in sys.stdin:
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), out))
 		}
 	}
-	return &tinglyProjectsHarness{env: env, bridge: bridge, stores: stores, otherID: otherID, chosenID: chosenID, workdir: workdir, dataDir: dataDir, enabled: enabled, registry: reg, call: call}
+	return &tinglyProjectsHarness{env: env, bridge: bridge, stores: stores, otherID: otherID, chosenID: chosenID, workdir: workdir, dataDir: dataDir, enabled: enabled, registry: reg, manager: manager, call: call}
 }
 
 func TestTinglySessionIMRoundTrip(t *testing.T) {

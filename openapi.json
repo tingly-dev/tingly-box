@@ -1286,6 +1286,128 @@
         }
       }
     },
+    "/api/v1/bots/{bot}/groups/{group}/invites": {
+      "get": {
+        "tags": [
+          "bot-access"
+        ],
+        "summary": "Reveal the group's active invite code (single-use, short-lived; privileged is never granted by a code).",
+        "description": "Reveal the group's active invite code (single-use, short-lived; privileged is never granted by a code).",
+        "operationId": "apiV1BotsBotGroupsGroupInvitesGet",
+        "parameters": [
+          {
+            "name": "bot",
+            "in": "path",
+            "description": "Path parameter 'bot'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "description": "Path parameter 'group'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupInviteResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "bot-access"
+        ],
+        "summary": "Mint a fresh invite code for the group, replacing any previous one. A member redeems it with /bind CODE in that group.",
+        "description": "Mint a fresh invite code for the group, replacing any previous one. A member redeems it with /bind CODE in that group.",
+        "operationId": "apiV1BotsBotGroupsGroupInvitesPost",
+        "parameters": [
+          {
+            "name": "bot",
+            "in": "path",
+            "description": "Path parameter 'bot'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "description": "Path parameter 'group'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupInviteResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "bot-access"
+        ],
+        "summary": "Revoke the group's invite code.",
+        "description": "Revoke the group's invite code.",
+        "operationId": "apiV1BotsBotGroupsGroupInvitesDelete",
+        "parameters": [
+          {
+            "name": "bot",
+            "in": "path",
+            "description": "Path parameter 'bot'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "path",
+            "description": "Path parameter 'group'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bots/{bot}/interact": {
       "post": {
         "tags": [
@@ -16413,6 +16535,63 @@
           "group",
           "capabilities",
           "actors"
+        ]
+      },
+      "GroupInvite": {
+        "type": "object",
+        "properties": {
+          "bot_uuid": {
+            "type": "string",
+            "description": "Field bot_uuid"
+          },
+          "code": {
+            "type": "string",
+            "description": "Field code"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Field created_by"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field expires_at"
+          },
+          "group_id": {
+            "type": "string",
+            "description": "Field group_id"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          }
+        },
+        "required": [
+          "id",
+          "bot_uuid",
+          "group_id",
+          "created_at",
+          "expires_at"
+        ]
+      },
+      "GroupInviteResponse": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Field active"
+          },
+          "invite": {
+            "$ref": "#/components/schemas/GroupInvite"
+          }
+        },
+        "required": [
+          "active"
         ]
       },
       "GroupListResponse": {

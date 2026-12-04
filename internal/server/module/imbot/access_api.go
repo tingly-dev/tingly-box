@@ -6,12 +6,16 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
+	"github.com/sirupsen/logrus"
 
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/db"
+	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/remote/access"
+	"github.com/tingly-dev/tingly-box/remote/bot"
 	"github.com/tingly-dev/tingly-box/remote/channel"
 )
 
@@ -578,3 +582,129 @@ func (h *Handler) putTargetAlias(c *gin.Context, kind, param string) {
 }
 func (h *Handler) PutDirectChatAlias(c *gin.Context) { h.putTargetAlias(c, "chat", "chat") }
 func (h *Handler) PutGroupAlias(c *gin.Context)      { h.putTargetAlias(c, "group", "group") }
+
+// ========== Group invite codes ==========
+//
+// A group invite is the self-service half of adding a GroupActor: the operator
+// mints a code for one group, and a member sends /bind CODE in that group to
+// be added with the default permissions (start + approve; privileged still
+// denied). Codes live in memory, are single-use and expire, so the Web exposes
+// reveal, rotate (mint again) and revoke. They are separate from the DM TOFU
+// pairing code, which binds a whole DirectChat.
+
+type GroupInviteResponse struct {
+	Active bool             `json:"active"`
+	Invite *bot.GroupInvite `json:"invite,omitempty"`
+}
+
+// requireGroup resolves :bot and :group and rejects a group that does not
+// belong to the bot, so an invite can never be minted for another bot's group.
+func (h *Handler) requireGroup(c *gin.Context) (botUUID, groupID string, ok bool) {
+	if !h.requireAccess(c) {
+		return "", "", false
+	}
+	botUUID, groupID = c.Param("bot"), c.Param("group")
+	group, found, err := h.accessStore.GetGroup(c.Request.Context(), botUUID, groupID)
+	if err != nil {
+		accessError(c, err)
+		return "", "", false
+	}
+	if !found {
+		apierr.Message(c, http.StatusNotFound, "group not found")
+		return "", "", false
+	}
+	return botUUID, group.ID, true
+}
+
+func (h *Handler) groupInviteManager(c *gin.Context) (*bot.GroupInviteManager, bool) {
+	if h.botMgr == nil {
+		apierr.Message(c, http.StatusServiceUnavailable, "bot manager unavailable")
+		return nil, false
+	}
+	mgr := h.botMgr.GroupInviteManager()
+	if mgr == nil {
+		apierr.Message(c, http.StatusServiceUnavailable, "group invite manager unavailable")
+		return nil, false
+	}
+	return mgr, true
+}
+
+// GetGroupInvite reveals the group's active code. Every reveal is audited,
+// like the pairing-code reveal; the code is cleartext in memory by design.
+func (h *Handler) GetGroupInvite(c *gin.Context) {
+	botUUID, groupID, ok := h.requireGroup(c)
+	if !ok {
+		return
+	}
+	mgr, ok := h.groupInviteManager(c)
+	if !ok {
+		return
+	}
+	invite, active := mgr.Current(botUUID, groupID)
+	if !active {
+		c.JSON(http.StatusOK, GroupInviteResponse{Active: false})
+		return
+	}
+	logrus.WithFields(logrus.Fields{
+		"action":    "imbot.group.invite.reveal",
+		"user_id":   c.GetString(constant.CtxKeyUserID),
+		"client_ip": c.ClientIP(),
+		"bot_uuid":  botUUID,
+		"group_id":  groupID,
+		"invite_id": invite.ID,
+		"by":        "web",
+	}).Info("group invite code revealed via web UI")
+	c.JSON(http.StatusOK, GroupInviteResponse{Active: true, Invite: &invite})
+}
+
+// MintGroupInvite creates a fresh code for the group, replacing any previous
+// one. The Web's "Rotate" calls it again.
+func (h *Handler) MintGroupInvite(c *gin.Context) {
+	botUUID, groupID, ok := h.requireGroup(c)
+	if !ok {
+		return
+	}
+	mgr, ok := h.groupInviteManager(c)
+	if !ok {
+		return
+	}
+	invite, err := mgr.Mint(botUUID, groupID, c.GetString(constant.CtxKeyUserID))
+	if err != nil {
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	logrus.WithFields(logrus.Fields{
+		"action":     "imbot.group.invite.mint",
+		"user_id":    c.GetString(constant.CtxKeyUserID),
+		"client_ip":  c.ClientIP(),
+		"bot_uuid":   botUUID,
+		"group_id":   groupID,
+		"invite_id":  invite.ID,
+		"expires_at": invite.ExpiresAt.Format(time.RFC3339),
+		"by":         "web",
+	}).Info("group invite code minted via web UI")
+	c.JSON(http.StatusOK, GroupInviteResponse{Active: true, Invite: &invite})
+}
+
+// RevokeGroupInvite discards the group's active code. Idempotent: revoking
+// when there is none still succeeds.
+func (h *Handler) RevokeGroupInvite(c *gin.Context) {
+	botUUID, groupID, ok := h.requireGroup(c)
+	if !ok {
+		return
+	}
+	mgr, ok := h.groupInviteManager(c)
+	if !ok {
+		return
+	}
+	mgr.Revoke(botUUID, groupID)
+	logrus.WithFields(logrus.Fields{
+		"action":    "imbot.group.invite.revoke",
+		"user_id":   c.GetString(constant.CtxKeyUserID),
+		"client_ip": c.ClientIP(),
+		"bot_uuid":  botUUID,
+		"group_id":  groupID,
+		"by":        "web",
+	}).Info("group invite code revoked via web UI")
+	c.JSON(http.StatusOK, OKResponse{OK: true})
+}

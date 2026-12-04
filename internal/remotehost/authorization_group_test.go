@@ -145,7 +145,7 @@ func TestGroupGateDenialNoticeIsThrottled(t *testing.T) {
 	notified := 0
 	limiter := bot.NewRateLimiter(20, time.Hour, time.Hour)
 	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
-		func(imbot.Message, imbot.Platform, string, access.ActionName, bool) { notified++ }, nil, limiter)
+		func(imbot.Message, imbot.Platform, string, access.ActionName, bool) { notified++ }, nil, nil, limiter)
 
 	for i := 0; i < 3; i++ {
 		require.True(t, gate(groupText("alice", "hello"), imbot.PlatformTelegram, setting.UUID))
@@ -162,7 +162,7 @@ func TestGroupGateUnknownActorCommandGetsIDBootstrap(t *testing.T) {
 	var told []imbot.Message
 	limiter := bot.NewRateLimiter(20, time.Hour, time.Hour)
 	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
-		nil, func(msg imbot.Message, _ imbot.Platform, _ string) { told = append(told, msg) }, limiter)
+		nil, func(msg imbot.Message, _ imbot.Platform, _ string) { told = append(told, msg) }, nil, limiter)
 
 	require.True(t, gate(groupText("mallory", "/h"), imbot.PlatformTelegram, setting.UUID),
 		"an unknown member is still denied the command")
@@ -198,7 +198,7 @@ func TestGroupGateUnknownActorNotToldWhenGroupDisabled(t *testing.T) {
 		(groupID(t, sm, setting)), access.CapabilityRemoteControl, access.EffectDeny))
 	notified := 0
 	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
-		nil, func(imbot.Message, imbot.Platform, string) { notified++ }, nil)
+		nil, func(imbot.Message, imbot.Platform, string) { notified++ }, nil, nil)
 
 	require.True(t, gate(groupText("mallory", "/h"), imbot.PlatformTelegram, setting.UUID))
 	require.Equal(t, 0, notified, "a disabled group stays silent")
@@ -210,6 +210,82 @@ func groupID(t *testing.T, sm *db.StoreManager, setting db.Settings) string {
 	require.NoError(t, err)
 	require.Len(t, groups, 1)
 	return groups[0].ID
+}
+
+// A /bind CODE from an unregistered group member is routed to the invite
+// redeemer, not to the ID bootstrap; a /bind without a code is still the
+// redeemer's (it answers with usage).
+func TestGroupGateUnregisteredActorBindGoesToInviteRedeemer(t *testing.T) {
+	sm, setting, group := groupAuthorizationFixture(t)
+	invites := bot.NewGroupInviteManager()
+	invite, err := invites.Mint(setting.UUID, group.ID, "operator")
+	require.NoError(t, err)
+
+	var bound []imbot.Message
+	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
+		func(imbot.Message, imbot.Platform, string, access.ActionName, bool) {
+			t.Fatal("a denial notice must not run for /bind")
+		},
+		func(imbot.Message, imbot.Platform, string) {
+			t.Fatal("the ID bootstrap must not run for /bind")
+		},
+		func(msg imbot.Message, _ imbot.Platform, botUUID, groupID string) {
+			require.Equal(t, setting.UUID, botUUID)
+			require.Equal(t, group.ID, groupID)
+			bound = append(bound, msg)
+		}, nil)
+
+	require.True(t, gate(groupText("mallory", "/bind "+invite.Code), imbot.PlatformTelegram, setting.UUID))
+	require.Len(t, bound, 1)
+	require.Equal(t, "mallory", bound[0].Sender.ID)
+
+	require.True(t, gate(groupText("mallory", "/bind"), imbot.PlatformTelegram, setting.UUID),
+		"a bare /bind is still the redeemer's (usage reply)")
+	require.Len(t, bound, 2)
+
+	// The invite is untouched by the gate; only the manager consumes it.
+	_, ok := invites.Current(setting.UUID, group.ID)
+	require.True(t, ok)
+}
+
+// A group whose Remote Control is disabled never reaches the invite redeemer:
+// a code cannot join a group the operator has not enabled.
+func TestGroupGateInviteNotRedeemedWhenGroupDisabled(t *testing.T) {
+	sm, setting, group := groupAuthorizationFixture(t)
+	require.NoError(t, sm.BotAccess().SetGroupCapability(context.Background(), setting.UUID,
+		group.ID, access.CapabilityRemoteControl, access.EffectDeny))
+	invites := bot.NewGroupInviteManager()
+	invite, err := invites.Mint(setting.UUID, group.ID, "operator")
+	require.NoError(t, err)
+
+	redeemed := false
+	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
+		nil, nil,
+		func(imbot.Message, imbot.Platform, string, string) { redeemed = true }, nil)
+
+	require.True(t, gate(groupText("mallory", "/bind "+invite.Code), imbot.PlatformTelegram, setting.UUID))
+	require.False(t, redeemed, "a disabled group stays silent")
+}
+
+// An actor the operator already added is not routed to the redeemer: /bind is
+// an ordinary (start) command for them, so the gate lets it through to the
+// normal command handler.
+func TestGroupGateRegisteredActorBindIsNotRedeemed(t *testing.T) {
+	sm, setting, group := groupAuthorizationFixture(t)
+	_, err := sm.BotAccess().AddGroupActor(context.Background(), setting.UUID, group.ID, "alice", "Alice", "Controller")
+	require.NoError(t, err)
+	invites := bot.NewGroupInviteManager()
+	invite, err := invites.Mint(setting.UUID, group.ID, "operator")
+	require.NoError(t, err)
+
+	redeemed := false
+	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
+		nil, nil,
+		func(imbot.Message, imbot.Platform, string, string) { redeemed = true }, nil)
+
+	require.False(t, gate(groupText("alice", "/bind "+invite.Code), imbot.PlatformTelegram, setting.UUID),
+		"a registered actor's /bind is not the invite path")
+	require.False(t, redeemed)
 }
 
 // Commands that change the session every member shares are privileged in a

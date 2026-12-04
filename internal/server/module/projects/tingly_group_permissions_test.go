@@ -107,6 +107,131 @@ func TestTinglyGroupUnregisteredMemberGetsIDOnCommand(t *testing.T) {
 	require.Equal(t, before, f.folder(t), "the bootstrap does not run the command")
 }
 
+// A group invite binds the member who redeems it — never a name from the
+// message — with the default Controller permissions: start and approve
+// allowed, privileged still denied (so /cd cannot move the shared folder).
+func TestTinglyGroupInviteBindsSenderWithDefaultPermissions(t *testing.T) {
+	f := newGroupPermFixture(t, false)
+	invite, err := f.h.manager.GroupInviteManager().Mint(f.h.chosenID, f.group.ID, "operator")
+	require.NoError(t, err)
+
+	f.chat.Drain()
+	f.chat.SendTextAs(f.bob, "/bind "+invite.Code)
+	f.chat.WaitText(10*time.Second).AssertContains(t, "authorized member")
+
+	actors, err := f.h.stores.BotAccess().ListGroupActors(context.Background(), f.h.chosenID, f.group.ID)
+	require.NoError(t, err)
+	var bob *access.GroupActor
+	for i := range actors {
+		if actors[i].Actor.ExternalActorID == f.bob.ID {
+			bob = &actors[i]
+		}
+	}
+	require.NotNil(t, bob, "the redeemer is the actor that was added")
+	effect := func(action access.ActionName) access.AccessEffect {
+		for _, p := range bob.Permissions {
+			if p.Action == action {
+				return p.Effect
+			}
+		}
+		return ""
+	}
+	require.Equal(t, access.EffectAllow, effect(access.ActionRemoteControlStart))
+	require.Equal(t, access.EffectAllow, effect(access.ActionRemoteControlApprove))
+	require.Equal(t, access.EffectDeny, effect(access.ActionRemoteControlPrivileged),
+		"an invite never grants the shared folder/session permission")
+
+	f.chat.SendTextAs(f.bob, "hello after invite")
+	f.chat.WaitText(10*time.Second).AssertContains(t, "Harness reply: hello after invite")
+
+	before := f.folder(t)
+	f.chat.SendTextAs(f.bob, "/cd "+realTempDir(t))
+	f.chat.WaitText(10*time.Second).AssertContains(t, needsPermission)
+	require.Equal(t, before, f.folder(t), "privileged stays denied after an invite")
+}
+
+// The invite is single-use and binds only its sender: a code with an extra
+// argument is refused, then the real sender consumes it, and a replay by
+// another member fails without adding them.
+func TestTinglyGroupInviteBindsOnlyTheSenderAndIsSingleUse(t *testing.T) {
+	f := newGroupPermFixture(t, false)
+	invite, err := f.h.manager.GroupInviteManager().Mint(f.h.chosenID, f.group.ID, "operator")
+	require.NoError(t, err)
+
+	f.chat.Drain()
+	// A code followed by someone else's ID is not a code; nothing is bound.
+	f.chat.SendTextAs(f.bob, "/bind "+invite.Code+" "+f.bob.ID)
+	f.chat.WaitText(10*time.Second).AssertContains(t, "invalid or has expired")
+	actors, err := f.h.stores.BotAccess().ListGroupActors(context.Background(), f.h.chosenID, f.group.ID)
+	require.NoError(t, err)
+	for _, a := range actors {
+		require.NotEqual(t, f.bob.ID, a.Actor.ExternalActorID, "the malformed attempt bound nobody")
+	}
+
+	// The code itself still works for its sender.
+	f.chat.SendTextAs(f.bob, "/bind "+invite.Code)
+	f.chat.WaitText(10*time.Second).AssertContains(t, "authorized member")
+
+	// A second member cannot replay the consumed code.
+	carol := f.h.env.NewUser("carol")
+	f.chat.SendTextAs(carol, "/bind "+invite.Code)
+	f.chat.WaitText(10*time.Second).AssertContains(t, "invalid or has expired")
+	actors, err = f.h.stores.BotAccess().ListGroupActors(context.Background(), f.h.chosenID, f.group.ID)
+	require.NoError(t, err)
+	for _, a := range actors {
+		require.NotEqual(t, carol.ID, a.Actor.ExternalActorID, "a consumed code adds nobody else")
+	}
+}
+
+// A code minted for one group does not work in another: the invite is bound to
+// (bot, group), and the other group's members stay unbound.
+func TestTinglyGroupInviteIsBoundToOneGroup(t *testing.T) {
+	f := newGroupPermFixture(t, false)
+	invite, err := f.h.manager.GroupInviteManager().Mint(f.h.chosenID, f.group.ID, "operator")
+	require.NoError(t, err)
+
+	other := f.h.env.NewGroup("other", f.bob).Chat(f.h.chosenID)
+	other.SendTextAs(f.bob, "discover")
+	other.ExpectNoEvent(300*time.Millisecond, tingly.EventSend)
+	groups, err := f.h.stores.BotAccess().ListGroups(context.Background(), f.h.chosenID)
+	require.NoError(t, err)
+	var otherGroup access.Group
+	for _, g := range groups {
+		if g.ExternalGroupID == other.ChatID {
+			otherGroup = g
+		}
+	}
+	require.NotEmpty(t, otherGroup.ID)
+	require.NoError(t, f.h.stores.BotAccess().SetGroupCapability(context.Background(), f.h.chosenID,
+		otherGroup.ID, access.CapabilityRemoteControl, access.EffectAllow))
+	other.Drain()
+
+	other.SendTextAs(f.bob, "/bind "+invite.Code)
+	other.WaitText(10*time.Second).AssertContains(t, "invalid or has expired")
+	actors, err := f.h.stores.BotAccess().ListGroupActors(context.Background(), f.h.chosenID, otherGroup.ID)
+	require.NoError(t, err)
+	require.Empty(t, actors, "the other group gained no actor")
+}
+
+// A group whose Remote Control is off does not redeem a code and says nothing:
+// a code cannot open a group the operator has not enabled.
+func TestTinglyGroupInviteSilentWhenRemoteControlDisabled(t *testing.T) {
+	f := newGroupPermFixture(t, false)
+	invite, err := f.h.manager.GroupInviteManager().Mint(f.h.chosenID, f.group.ID, "operator")
+	require.NoError(t, err)
+	require.NoError(t, f.h.stores.BotAccess().SetGroupCapability(context.Background(), f.h.chosenID,
+		f.group.ID, access.CapabilityRemoteControl, access.EffectDeny))
+
+	f.chat.Drain()
+	f.chat.SendTextAs(f.bob, "/bind "+invite.Code)
+	f.chat.ExpectNoEvent(500*time.Millisecond, tingly.EventSend)
+	actors, err := f.h.stores.BotAccess().ListGroupActors(context.Background(), f.h.chosenID, f.group.ID)
+	require.NoError(t, err)
+	for _, a := range actors {
+		require.NotEqual(t, f.bob.ID, a.Actor.ExternalActorID)
+	}
+}
+
 // A registered controller may talk, but /cd changes the folder every member
 // shares, so it needs privileged and is refused with the missing permission.
 func TestTinglyGroupMemberCannotChangeFolderWithoutPrivileged(t *testing.T) {

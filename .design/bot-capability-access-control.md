@@ -1541,3 +1541,43 @@ Non-goals 排除的需求时才重新评估。
 **后续可做（不在本次范围）**：把「在群里出现过但未绑定」的成员暴露到 Web Actor 列表，需要记录
 group↔actor 的观察关系（新表或列），让运维无需聊天往返即可添加；本次先用聊天内 ID 自举解决可用性。
 
+### 21.8 群邀请码（2026-12-04 补充，最小版）
+
+§21.7 的 ID 自举让成员能把 ID 告诉运维，但仍需一轮聊天往返。邀请码让成员**自助绑定**：运维在 Web
+生成一个只对某个群有效的码，成员在该群发送 `/bind CODE` 即被加入。
+
+**语义（已按产品确认的最小版实现，不做的项列在最后）**：
+
+- **作用域**：`(bot, group)`。A 群的码在 B 群无效；与 DM pairing 码是两套状态（DM 码是 bot 级、
+  绑定整个直聊，见 `imbot/core/pairing.go`），混用会让 DM 码的持有者进入任意群。
+- **生成**：Web 群 Actor 区域「邀请码」：`GET/POST/DELETE /bots/:bot/groups/:group/invites`
+  （展示 / 生成或轮换 / 撤销）。每次 reveal 与 mint 都记审计（`imbot.group.invite.reveal` / `.mint` /
+  `.revoke`，含操作者 user id）。
+- **兑换**：只支持群内 `/bind CODE`（`bind` 是 `pair` 的别名，`/pair CODE` 也接受）；**不支持裸码**。
+  成员必须是未登记 Actor，且群 `remote_control` 已 allow（闸门 `GateActor` 只在能力/目标检查通过后
+  到达），所以未启用的群不兑换、不回应。
+- **绑定对象**：只绑定**发送者本人**（`msg.Sender.ID`），不接受文本里声明的 ID；参数里带多余内容
+  （例如 `/bind CODE someone-else`）视为无效码。
+- **权限**：完全等于 `AddGroupActor` 的默认权限：`start` + `approve` allow，`privileged` deny。
+  共享码**绝不授予 privileged**；需要改群目录/会话的成员仍由运维逐个授予。
+- **生命周期**：单次使用、15 分钟 TTL、内存保存（进程重启即失效）。生成新码会作废旧码并清空该群的
+  失败计数。
+- **防护**：常量时间比较；失败按 `(bot, group, sender)` 计数，5 次后锁 10 分钟（只影响该发送者）；
+  missing / expired / mismatch 统一回「无效或已过期」，不泄露码是否存在；日志只记 invite ID 与
+  reason，不记明文码。
+- **已登记 Actor**：`/bind` 对他们是普通 start 命令，不走向邀请码路径（原 handler 回「pair 只在直聊」）。
+- **审计**：`imbot.group.bind.success` / `.fail`，字段含 bot、group、external actor id、显示名、
+  platform；成功另记 `invite_id` 与 `created_by`；失败记 reason（missing/expired/mismatch/locked/store）。
+
+**实现**：`remote/bot/invites.go`（`GroupInviteManager`，`AuthorizationGateWithLimiter` 的
+`tryBindGroupActor` 回调）；Manager 在成功兑换后调用 `AccessStore.AddGroupActor` 并发送
+`access.group_bind.*` 文案（en/zh/ru）。Web 面板复用 PairingCodePanel 的 reveal/copy/rotate 形态。
+
+**测试**：`remote/bot/invites_test.go`（单次、跨群、过期、按发送者锁定、锁定到期、轮换/撤销、空输入）；
+`internal/remotehost/authorization_group_test.go`（路由到兑换而非 ID 自举、裸 `/bind`、未启用群静默、
+已登记 Actor 不走兑换）；`internal/server/module/projects/tingly_group_permissions_test.go`
+（真实群：成功并校验 start/approve allow + privileged deny、只绑定发送者且单次、跨群无效、未启用群静默）。
+
+**本版不做（后续可增量）**：裸码（直接发码）、多次使用码、邀请码授予 privileged、邀请过期持久化、
+在聊天里由 privileged 成员生成邀请。
+

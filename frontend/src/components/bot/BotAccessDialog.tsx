@@ -10,6 +10,7 @@ import type {ReactNode} from 'react';
 import {useCallback, useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import PairingCodePanel from './PairingCodePanel';
+import GroupInvitePanel from './GroupInvitePanel';
 import type {RemoteAccess} from './useRemoteAccess';
 import { fontMono } from '@tingly/ui/theme/fonts';
 import { EntityLabel } from '@tingly/ui';
@@ -87,6 +88,7 @@ const BotAccessDialog = ({open, bot, onClose, onChanged, scope = 'all', remoteAc
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [actorGroup, setActorGroup] = useState<BotGroupDetail | null>(null);
+    const [inviteGroupID, setInviteGroupID] = useState<string | null>(null);
     const [externalActorID, setExternalActorID] = useState('');
     const [actorName, setActorName] = useState('');
     const [rename, setRename] = useState<{kind: 'chat' | 'group'; id: string; alias: string; label: string} | null>(null);
@@ -357,8 +359,12 @@ const BotAccessDialog = ({open, bot, onClose, onChanged, scope = 'all', remoteAc
                         }}>
                             {t('botAccess.addActor', {defaultValue: 'Add actor'})}
                         </Button>
+                        <Button size="small" onClick={() => setInviteGroupID(inviteGroupID === group.id ? null : group.id)}>
+                            {t('botAccess.inviteByCode', {defaultValue: 'Invite by code'})}
+                        </Button>
                     </Stack>
                 )}
+                {inviteGroupID === group.id && <GroupInvitePanel botUUID={bot!.uuid!} groupID={group.id}/>}
                 {remoteAllowed && actors.length > 0 && (
                     <Box sx={{mt: 0.5}}>
                         {actors.map((member) => (
