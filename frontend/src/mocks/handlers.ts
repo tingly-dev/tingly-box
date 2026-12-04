@@ -284,6 +284,15 @@ const mockStandardProviderCatalog: MockProviderCatalogEntry[] = [
             'google/gemini-3.1-pro-preview',
         ],
     },
+    {
+        provider: {
+            uuid: 'mock-provider-fireworks', name: 'Fireworks',
+            api_base: 'https://api.fireworks.ai/inference/v1', api_style: 'openai', auth_type: 'api_key',
+            token: 'fw_****wxyz', enabled: true, proxy_url: '',
+            api_base_openai: 'https://api.fireworks.ai/inference/v1', api_base_anthropic: 'https://api.fireworks.ai/inference',
+        },
+        models: ['kimi-k3', 'glm-5p3', 'deepseek-v4-flash'],
+    },
 ]
 
 const mockOAuthExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
@@ -1254,6 +1263,56 @@ const mockQuotas: Record<string, any> = {
                 { currency: 'USD', total_balance: '2.50', granted_balance: '1.00', topped_up_balance: '1.50' },
             ],
         },
+    },
+
+    // Month-to-date spend against the monthly-spend-usd quota, the account's
+    // other quotas as resources, and the billing summary's cost per model
+    // (build/Taskfile.quota.yml, ai/quota/fetcher/testdata/fireworks_sample.json).
+    'mock-provider-fireworks': {
+        provider_uuid: 'mock-provider-fireworks',
+        provider_name: 'Fireworks',
+        provider_type: 'fireworks',
+        fetched_at: now.toISOString(),
+        expires_at: inOneHour,
+        windows: [
+            {
+                key: 'monthly', type: 'monthly', kind: 'limit',
+                used: 4465.09, limit: 10000, used_percent: 44.65, available: 5534.91,
+                window_minutes: 43200, unit: 'currency', currency_code: 'USD',
+                label: 'Monthly Spend', description: '$4465.09 of $10000.00 spend limit',
+            },
+        ],
+        cost: { used: 4465.09, limit: 10000, currency_code: 'USD', label: 'Month to date' },
+        account: { id: 'acme', tier: '3' },
+        breakdowns: [
+            {
+                key: 'rpm', label: 'rpm', group: 'quota',
+                windows: [{
+                    type: 'custom', kind: 'resource', used: 1840, limit: 6000, used_percent: 30.67,
+                    unit: 'credits', label: 'rpm', description: '1840 of 6000',
+                }],
+            },
+            {
+                key: 'h100-us-iowa-1', label: 'h100-us-iowa-1', group: 'quota',
+                windows: [{
+                    type: 'custom', kind: 'resource', used: 2, limit: 8, used_percent: 25,
+                    unit: 'credits', label: 'h100-us-iowa-1', description: '2 of 8',
+                }],
+            },
+            ...[
+                ['Kimi K3', 4446.6, 'LLM input tokens (cached) $579.14 · LLM input tokens (uncached) $2244.22 · LLM output tokens $1623.23'],
+                ['GLM 5.3', 18.09, 'LLM input tokens (cached) $14.29 · LLM input tokens (uncached) $2.34 · LLM output tokens $1.46'],
+                ['GLM 5.3 Flash', 0.34, 'LLM input tokens (cached) $0.22 · LLM input tokens (uncached) $0.07 · LLM output tokens $0.04'],
+                ['Kimi K3 (Fast)', 0.06, 'LLM input tokens (uncached) $0.06 · LLM output tokens $0.00'],
+            ].map(([label, cost, description]) => ({
+                key: label, label, group: 'model',
+                windows: [{
+                    type: 'custom', unlimited: true, used: cost, limit: 0, used_percent: 0,
+                    unit: 'currency', currency_code: 'USD', label: 'Cost',
+                    description: `$${(cost as number).toFixed(2)} · ${description}`,
+                }],
+            })),
+        ],
     },
 
     // The balance is the account's credits (/api/v1/credits), not the key's

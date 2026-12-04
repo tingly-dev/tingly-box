@@ -2,8 +2,11 @@ package fetcher
 
 import (
 	"context"
+	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -42,9 +45,9 @@ func fwProvider() *ai.Provider {
 
 func TestFireworksFetcher_Success(t *testing.T) {
 	srv := fireworksServer(t, map[string]fwRoute{
-		"/v1/accounts":                               {200, `{"accounts":[{"name":"accounts/acme","suspendState":"UNSUSPENDED","ratelimitTier":2}]}`},
-		"/v1/accounts/acme/billing/summary":          {200, `{"lineItems":[{"totalCost":{"currencyCode":"USD","units":"3","nanos":500000000}},{"totalCost":{"currencyCode":"USD","units":"1","nanos":500000000}}]}`},
-		"/v1/accounts/acme/quotas/monthly-spend-usd": {200, `{"value":"50","maxValue":"500","usage":5}`},
+		"/v1/accounts":                      {200, `{"accounts":[{"name":"accounts/acme","suspendState":"UNSUSPENDED","ratelimitTier":2}]}`},
+		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[{"totalCost":{"currencyCode":"USD","units":"3","nanos":500000000}},{"totalCost":{"currencyCode":"USD","units":"1","nanos":500000000}}]}`},
+		"/v1/accounts/acme/quotas":          {200, `{"quotas":[{"name":"accounts/acme/quotas/monthly-spend-usd","value":"50","maxValue":"500","usage":5}]}`},
 	})
 	defer srv.Close()
 
@@ -175,7 +178,7 @@ func TestFireworksFetcher_TolerantDecoding(t *testing.T) {
 		// units as a number, nanos as a string, one junk item, one without a cost
 		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[{"totalCost":{"currencyCode":"USD","units":2,"nanos":"500000000"}},"junk",{"category":"x"}],"usageBuckets":"?"}`},
 		// value as a number rather than an int64 string
-		"/v1/accounts/acme/quotas/monthly-spend-usd": {200, `{"value":50,"usage":"n/a"}`},
+		"/v1/accounts/acme/quotas": {200, `{"quotas":[{"name":"accounts/acme/quotas/monthly-spend-usd","value":50,"usage":"n/a"},"junk"]}`},
 	})
 	defer srv.Close()
 
@@ -194,9 +197,9 @@ func TestFireworksFetcher_TolerantDecoding(t *testing.T) {
 
 func TestFireworksFetcher_UnusableOptionalBodies(t *testing.T) {
 	srv := fireworksServer(t, map[string]fwRoute{
-		"/v1/accounts":                               {200, `{"accounts":[{"name":"accounts/acme"}]}`},
-		"/v1/accounts/acme/billing/summary":          {200, `[1,2]`},
-		"/v1/accounts/acme/quotas/monthly-spend-usd": {200, `"nope"`},
+		"/v1/accounts":                      {200, `{"accounts":[{"name":"accounts/acme"}]}`},
+		"/v1/accounts/acme/billing/summary": {200, `[1,2]`},
+		"/v1/accounts/acme/quotas":          {200, `"nope"`},
 	})
 	defer srv.Close()
 
@@ -214,5 +217,104 @@ func TestFireworksFetcher_AccountsWrongType(t *testing.T) {
 	defer srv.Close()
 	if _, err := (&FireworksFetcher{baseURL: srv.URL}).Fetch(context.Background(), fwProvider()); err == nil {
 		t.Error("want an error for a body that is not an object")
+	}
+}
+
+func TestFireworksFetcher_Breakdowns(t *testing.T) {
+	srv := fireworksServer(t, map[string]fwRoute{
+		"/v1/accounts": {200, `{"accounts":[{"name":"accounts/acme"}]}`},
+		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[
+			{"category":"Text Completion","groupingKey":"model","groupingValue":"accounts/fireworks/models/glm-5p3","totalCost":{"currencyCode":"USD","units":"1","nanos":0}},
+			{"category":"Text Completion","groupingKey":"model","groupingValue":"accounts/fireworks/models/kimi-k3","totalCost":{"currencyCode":"USD","units":"2","nanos":0}},
+			{"category":"Text Completion","groupingKey":"model","groupingValue":"accounts/fireworks/models/kimi-k3","secondaryGroupingKey":"is_batch","totalCost":{"currencyCode":"USD","units":"0","nanos":500000000}},
+			{"category":"Embeddings","groupingValue":"free-model","totalCost":{"currencyCode":"USD","units":"0","nanos":0}}]}`},
+		"/v1/accounts/acme/quotas": {200, `{"quotas":[
+			{"name":"accounts/acme/quotas/monthly-spend-usd","value":"50","usage":3.5},
+			{"name":"accounts/acme/quotas/h100-us-iowa-1","value":"8","usage":2},
+			{"name":"accounts/acme/quotas/unused","value":"0","usage":0}]}`},
+	})
+	defer srv.Close()
+
+	usage, err := (&FireworksFetcher{baseURL: srv.URL}).Fetch(context.Background(), fwProvider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkInvariants(t, usage)
+
+	var models, quotas []*quota.UsageBreakdown
+	for _, bd := range usage.Breakdowns {
+		switch bd.Group {
+		case "model":
+			models = append(models, bd)
+		case "quota":
+			quotas = append(quotas, bd)
+		}
+	}
+	if len(models) != 2 || models[0].Label != "kimi-k3" || models[0].Windows[0].Used != 2.5 || models[1].Label != "glm-5p3" {
+		t.Errorf("model breakdowns (want kimi-k3 $2.5 then glm-5p3, zero-cost skipped) = %+v", models)
+	}
+	if len(quotas) != 1 || quotas[0].Key != "h100-us-iowa-1" || quotas[0].Windows[0].UsedPercent != 25 {
+		t.Errorf("quota breakdowns = %+v", quotas)
+	}
+	if len(usage.Windows) != 1 || usage.Windows[0].Limit != 50 {
+		t.Errorf("top-level windows = %+v", usage.Windows)
+	}
+}
+
+// TestFireworksFetcher_CapturedSample replays a capture of a real enterprise
+// account (testdata/fireworks_sample.json, also documented in
+// build/Taskfile.quota.yml). The capture has the account name blanked, so the
+// replay puts one back; the rest is as Fireworks sent it.
+func TestFireworksFetcher_CapturedSample(t *testing.T) {
+	raw, err := os.ReadFile("testdata/fireworks_sample.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sample struct {
+		Accounts map[string]any `json:"accounts"`
+		Quota    map[string]any `json:"quota"`
+		Summary  map[string]any `json:"summary"`
+	}
+	if err := json.Unmarshal(raw, &sample); err != nil {
+		t.Fatal(err)
+	}
+	sample.Accounts["accounts"].([]any)[0].(map[string]any)["name"] = "accounts/acme"
+	sample.Quota["name"] = "accounts/acme/quotas/monthly-spend-usd"
+	enc := func(v any) string { b, _ := json.Marshal(v); return string(b) }
+	srv := fireworksServer(t, map[string]fwRoute{
+		"/v1/accounts":                      {200, enc(sample.Accounts)},
+		"/v1/accounts/acme/billing/summary": {200, enc(sample.Summary)},
+		"/v1/accounts/acme/quotas":          {200, enc(map[string]any{"quotas": []any{sample.Quota}})},
+	})
+	defer srv.Close()
+
+	usage, err := (&FireworksFetcher{baseURL: srv.URL}).Fetch(context.Background(), fwProvider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkInvariants(t, usage)
+
+	if usage.Account.ID != "acme" || usage.Account.Tier != "3" {
+		t.Errorf("account = %+v", usage.Account)
+	}
+	// The month's cost is the sum of every line item.
+	if usage.Cost == nil || math.Abs(usage.Cost.Used-4465.0935) > 0.001 || usage.Cost.CurrencyCode != "USD" {
+		t.Errorf("cost = %+v, want ~4465.09 USD", usage.Cost)
+	}
+	// One entry per model, dearest first. The free models (cost 0) are skipped
+	// and each model's three category rows are one entry.
+	var labels []string
+	for _, bd := range usage.Breakdowns {
+		if bd.Group == "model" {
+			labels = append(labels, bd.Label)
+		}
+	}
+	want := []string{"Kimi K3", "GLM 5.3", "GLM 5.3 Flash", "Kimi K3 (Fast)", "DeepSeek V4.1 Flash"}
+	if strings.Join(labels, "|") != strings.Join(want, "|") {
+		t.Errorf("model breakdowns = %v, want %v", labels, want)
+	}
+	if bd := usage.Breakdowns[0]; math.Abs(bd.Windows[0].Used-4446.6001) > 0.001 ||
+		!strings.Contains(bd.Windows[0].Description, "LLM output tokens $1623.23") {
+		t.Errorf("Kimi K3 = %+v", bd.Windows[0])
 	}
 }
