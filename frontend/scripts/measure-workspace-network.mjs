@@ -9,10 +9,11 @@
 //
 //   CHROME=~/.cache/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell \
 //   TOKEN=tb-user-… PROJECT=<id> THREAD=<id> FOLDER=<path> SESSION=<id> SESSION2=<id> \
-//   [THROTTLE=slow3g|jitter] [STEADY=120] node scripts/measure-workspace-network.mjs http://localhost:27461 [scenario…]
+//   [THROTTLE=slow3g|jitter] [WARM=1] [STEADY=120] node scripts/measure-workspace-network.mjs http://localhost:27461 [scenario…]
 //
 // THROTTLE slow3g is Chrome DevTools' "Slow 3G" (400 ms RTT, 400 kbit/s);
-// jitter is a flaky mobile link (250 ms RTT, 1.6 Mbit/s down).
+// jitter is a flaky mobile link (250 ms RTT, 1.6 Mbit/s down). WARM loads the
+// app once first, so its JS and CSS are cached (a returning visitor).
 import { chromium } from 'playwright';
 
 const base = process.argv[2] ?? 'http://localhost:27461';
@@ -90,15 +91,25 @@ for (const [name, sc] of Object.entries(scenarios)) {
         if (!r) return;
         r.wire = e.encodedDataLength;
         r.done = true;
-        if (r.api) lastAPIDone = Date.now();
+        // The page's own data: Projects reads, not the host's or the polls.
+        if (r.api && /^GET \/api\/v1\/(projects|threads)/.test(r.key) && !r.key.includes('channel-bindings')) lastAPIDone = Date.now();
     });
 
-    // Settled: no API request finished for 2.5 s and none is in flight.
+    cdp.on('Network.loadingFailed', (e) => {
+        const r = reqs.get(e.requestId);
+        if (!r) return;
+        r.done = true;
+        if (!r.sse && !e.canceled) console.log(`  failed: ${r.key} ${e.errorText}`);
+    });
+
+    // Settled: the page's own data arrived, then nothing of it for 5 s and no
+    // request (API or a lazily loaded chunk, which asks for more) in flight.
+    // "data ready" is when the last of the page's own reads finished.
     const settle = async (t0) => {
         for (;;) {
             await page.waitForTimeout(250);
-            const inflight = [...reqs.values()].some((r) => r.api && !r.done && !r.sse);
-            if (!inflight && Date.now() - Math.max(lastAPIDone, t0) > 2500) return (lastAPIDone || t0) - t0;
+            const inflight = [...reqs.values()].some((r) => !r.done && !r.sse);
+            if (lastAPIDone && !inflight && Date.now() - lastAPIDone > 5000) return lastAPIDone - t0;
             if (Date.now() - t0 > 180_000) return -1;
         }
     };
