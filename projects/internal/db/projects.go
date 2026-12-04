@@ -12,7 +12,8 @@ import (
 // ---- Projects ----
 
 // ListProjects returns active or archived projects of every type whose name
-// or goal match q.
+// or goal match q. It is ordered by starred, then creation, so a project's
+// activity never moves it in the sidebar or the IM /project list.
 func (s *Store) ListProjects(q string, archived bool) ([]Project, error) {
 	var out []Project
 	tx := s.db.Model(&Project{})
@@ -25,7 +26,7 @@ func (s *Store) ListProjects(q string, archived bool) ([]Project, error) {
 		p := likePattern(q)
 		tx = tx.Where(`name LIKE ? ESCAPE '\' OR goal LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\'`, p, p, p)
 	}
-	err := tx.Order("starred DESC, updated_at DESC").Find(&out).Error
+	err := tx.Order("starred DESC, created_at ASC, rowid ASC").Find(&out).Error
 	return out, err
 }
 
