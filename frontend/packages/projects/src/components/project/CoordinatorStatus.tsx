@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Box, Button, Collapse, Popover, Typography } from '@mui/material';
+import { Box, Collapse, Popover, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -51,6 +51,8 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
     const total = coordinator.input_tokens + coordinator.output_tokens;
     const model = project.coordinator_model || coordinator.reported_model;
     const state = coordinator.status === 'working' && coordinator.queued ? 'queued' : coordinator.status;
+    const hasFacts = fill?.pct != null || coordinator.turns > 0 || !!model || total > 0;
+    const decisionLabel = t('conversation.decisionPending', { count: decisions.length });
     const fact = (label: string, value: string) => (
         <Typography component="span" noWrap sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, flexShrink: 1 }}>
             {label} <Box component="span" sx={{ color: 'text.primary' }}>{value}</Box>
@@ -58,7 +60,7 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
     );
     return (
         <>
-        <Box component="section" aria-label={t('rail.coordinatorStatus')} sx={{ mx: 2, mt: 1.25, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', overflow: 'hidden' }}>
+        <Box component="section" aria-label={t('rail.coordinatorStatus')} sx={{ mx: 2, mt: 1.25, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', overflow: 'hidden', containerType: 'inline-size' }}>
             <DisclosureRow open={open} onToggle={toggle} aria-label={t(open ? 'rail.coordinatorStatusHide' : 'rail.coordinatorStatusShow')} sx={{ gap: 1.5 }}>
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
                     <ThreadStateMark status={coordinator.status} queued={coordinator.queued} />
@@ -71,19 +73,38 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
                     {total > 0 && fact(t('rail.usage'), formatTokens(total))}
                 </Box>
                 {decisions.length > 0 && (
-                    // The cards below the fold, reachable without scrolling the
-                    // conversation back: one opens at once, several list first.
-                    <Button size="small" color="warning" startIcon={<Question sx={{ fontSize: 16 }} />}
-                        aria-haspopup={decisions.length > 1 ? 'dialog' : undefined}
-                        title={t('conversation.decisionInbox')}
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            if (decisions.length === 1) onOpenDecision?.(decisions[0].id);
-                            else setInbox(e.currentTarget);
-                        }}
-                        sx={{ flexShrink: 0, minWidth: 0, px: 0.75, fontWeight: 600, fontSize: fontSizes.sm }}>
-                        {t('conversation.decisionPending', { count: decisions.length })}
-                    </Button>
+                    <>
+                        {hasFacts && (
+                            // The line's own separator: the segment reads as one
+                            // more fact, not a button stuck on the end.
+                            <Box component="span" aria-hidden data-testid="decision-separator"
+                                sx={{ color: 'text.disabled', flexShrink: 0, userSelect: 'none' }}>·</Box>
+                        )}
+                        <Box component="button" type="button" data-testid="decision-status"
+                            aria-label={decisionLabel}
+                            aria-haspopup={decisions.length > 1 ? 'dialog' : undefined}
+                            title={t('conversation.decisionInbox')}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (decisions.length === 1) onOpenDecision?.(decisions[0].id);
+                                else setInbox(e.currentTarget);
+                            }}
+                            sx={{
+                                display: 'inline-flex', alignItems: 'center', gap: 0.5, flexShrink: 0,
+                                m: 0, p: 0, border: 0, bgcolor: 'transparent', font: 'inherit', lineHeight: 'inherit',
+                                fontSize: fontSizes.sm, color: 'text.secondary', whiteSpace: 'nowrap', cursor: 'pointer',
+                                borderRadius: radius.row,
+                                '&:hover': { color: 'text.primary' },
+                                '&:focus-visible': { outline: 'none', boxShadow: (th) => `inset 0 0 0 2px ${th.palette.primary.main}` },
+                            }}>
+                            <Question sx={{ fontSize: 15, flexShrink: 0, color: 'warning.main' }} />
+                            <Box component="span" sx={{ '@container (max-width: 420px)': { display: 'none' } }}>{decisionLabel}</Box>
+                            <Box component="span" data-testid="decision-count"
+                                sx={{ display: 'none', fontWeight: 600, color: 'warning.main', '@container (max-width: 420px)': { display: 'inline' } }}>
+                                {decisions.length}
+                            </Box>
+                        </Box>
+                    </>
                 )}
             </DisclosureRow>
             <Collapse in={open} unmountOnExit>

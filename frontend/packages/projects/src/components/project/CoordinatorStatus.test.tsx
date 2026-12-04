@@ -117,5 +117,29 @@ describe('CoordinatorStatus', () => {
     it('shows no decision button when nothing waits', () => {
         render(<CoordinatorStatus {...props} coordinator={coordinator()} decisions={[]} />);
         expect(within(strip()).queryByRole('button', { name: 'conversation.decisionPending' })).not.toBeInTheDocument();
+        expect(screen.queryByTestId('decision-status')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('decision-separator')).not.toBeInTheDocument();
+    });
+
+    it('renders the decision segment as one more fact: same line, a separator before it, keyboard focusable', () => {
+        render(<CoordinatorStatus {...props} coordinator={coordinator()}
+            decisions={[decision({ id: 'd1' }), decision({ id: 'd2' })]} onOpenDecision={vi.fn()} />);
+        const segment = screen.getByTestId('decision-status');
+        expect(segment.tagName).toBe('BUTTON');
+        expect(segment).toHaveAttribute('type', 'button');
+        expect(segment).toHaveAttribute('aria-label', 'conversation.decisionPending');
+        // The full sentence and the compact count both exist; CSS picks one by width.
+        expect(within(segment).getByText('conversation.decisionPending')).toBeInTheDocument();
+        expect(within(segment).getByTestId('decision-count')).toHaveTextContent('2');
+        expect(screen.getByTestId('decision-separator')).toBeInTheDocument();
+        // It sits inside the one status line, after the facts.
+        expect(strip().contains(segment)).toBe(true);
+    });
+
+    it('has no separator when no fact precedes the decision segment', () => {
+        render(<CoordinatorStatus {...props} project={{ ...project, coordinator_model: '' }} coordinator={coordinator({ turns: 0, input_tokens: 0, output_tokens: 0, context_tokens: 0, context_window: 0, reported_model: undefined })}
+            decisions={[decision({ id: 'd1' })]} onOpenDecision={vi.fn()} />);
+        expect(screen.getByTestId('decision-status')).toBeInTheDocument();
+        expect(screen.queryByTestId('decision-separator')).not.toBeInTheDocument();
     });
 });
