@@ -17,6 +17,16 @@ export const userBubble = {
     px: 2, py: 1.25, borderRadius: radius.card, borderBottomRightRadius: 4,
 } as const;
 
+/** Cell rules shared by both Markdown renderers (via TableBlock): prose wraps
+ * at word boundaries, unbroken tokens (paths, URLs, hashes) break anywhere, and
+ * min-width keeps short columns (status, numbers) from collapsing to one letter
+ * per line. Only when the minimums can't fit does the table scroll sideways. */
+export const markdownTableSx = {
+    '& th, & td': { minWidth: '7ch', maxWidth: '60ch', overflowWrap: 'anywhere', wordBreak: 'normal', whiteSpace: 'normal', verticalAlign: 'top' },
+    '& th': { whiteSpace: 'nowrap', overflowWrap: 'normal', maxWidth: 'none' },
+    '& code': { overflowWrap: 'anywhere', whiteSpace: 'normal' },
+} as const;
+
 export const conversationMarkdown = {
     color: 'text.primary',
     fontSize: fontSizes.base,

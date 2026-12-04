@@ -114,3 +114,16 @@ describe('code blocks copy the bare code', () => {
         expect(failed.getAttribute('data-copy-state')).toBe('failed');
     });
 });
+
+describe('wide tables', () => {
+    const WIDE = '| a | b |\n| - | - |\n| /very/long/path/without/breaks/anywhere/file.ts | x |\n';
+    it.each([
+        ['thread', () => <ThreadMarkdown content={WIDE} />],
+        ['workspace', () => <Markdown text={WIDE} />],
+    ] as const)('%s table fills its card instead of growing to max-content', async (_n, view) => {
+        const { container } = render(view());
+        await waitFor(() => expect(container.querySelector('table')).not.toBeNull());
+        expect((container.querySelector('table') as HTMLElement).style.width).toBe('100%');
+        expect(getComputedStyle(container.querySelector('td') as HTMLElement).overflowWrap).toBe('anywhere');
+    });
+});
