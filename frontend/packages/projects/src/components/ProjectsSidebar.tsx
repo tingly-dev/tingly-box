@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Badge, Box, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
+import { Box, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
 import { NAV_ROW_COMPACT_SX, navRowSelectedSx, navRowTextSlotProps } from '@tingly/ui/theme/nav';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useProjectList } from '../hooks/useProjectList';
-import { Add, ChatBubble, Folder, Pause, Stack, Star } from './icons';
+import { toggleProjectPin, useProjectPins } from '../hooks/useProjectPins';
+import { Add, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
 
@@ -29,10 +30,12 @@ export interface ProjectsSidebarRow {
     paused?: boolean;
     /** Trailing content: a count, a status mark. */
     end?: ReactNode;
+    /**
+     * A pin control, beside the row rather than in its link (a button cannot
+     * sit inside an anchor). Hidden until the row is hovered or focused.
+     */
+    pin?: { pinned: boolean; label: string; onToggle: () => void };
 }
-
-/** Running is neutral: only what needs the user is coloured (amber). */
-const RUNNING_DOT = { '& .MuiBadge-badge': { backgroundColor: 'text.secondary' } } as const;
 
 /** Paused reads quieter: the whole row dims, hovering wakes it back up. */
 const PAUSED_ROW_SX = {
@@ -121,8 +124,24 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                     const paused = !!row.paused;
                     const attention = !paused && row.attention;
                     const running = !paused && row.running;
+                    const icon = paused ? (
+                        // The tip describes the pause mark; the row keeps its own name.
+                        <Tooltip title={t('sidebar.pausedTip')} describeChild>
+                            <Box component="span" sx={{ display: 'inline-flex' }}>{row.icon ?? <Folder />}</Box>
+                        </Tooltip>
+                    ) : row.icon ?? <Folder />;
                     return (
-                    <Box key={row.key}>
+                    <Box
+                        key={row.key}
+                        sx={{
+                            position: 'relative',
+                            ...(row.pin && {
+                                '&:hover .row-pin, &:focus-within .row-pin': { opacity: 1 },
+                                // Touch screens have no hover: the control stays visible there.
+                                '@media (hover: none)': { '& .row-pin': { opacity: 1 } },
+                            }),
+                        }}
+                    >
                     <ListItemButton
                         component={NavLink}
                         to={row.to}
@@ -135,23 +154,28 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                             '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
                             ...(row.selected && navRowSelectedSx),
                             '& .row-end, & .row-end *': row.selected ? { color: 'inherit' } : {},
+                            ...(row.pin && { pr: 4 }),
                             ...(paused && PAUSED_ROW_SX),
                         }}
                     >
-                        <ListItemIcon sx={{ minWidth: 24, color: 'inherit', '& svg': { fontSize: 16 } }}>
-                            {(() => {
-                                const icon = (
-                                    <Badge color="warning" variant="dot" invisible={!attention && !running} sx={attention ? undefined : RUNNING_DOT}>
-                                        {row.icon ?? <Folder />}
-                                    </Badge>
-                                );
-                                // The tip describes the pause mark; the row keeps its own name.
-                                return paused ? (
-                                    <Tooltip title={t('sidebar.pausedTip')} describeChild>
-                                        <Box component="span" sx={{ display: 'inline-flex' }}>{icon}</Box>
-                                    </Tooltip>
-                                ) : icon;
-                            })()}
+                        <ListItemIcon sx={{ minWidth: 30, color: 'inherit', gap: 0.75, '& svg': { fontSize: 16 } }}>
+                            {/* The status mark has its own slot left of the icon: it
+                                never sits on the icon or shifts with the selected look. */}
+                            <Box
+                                component="span"
+                                className="row-status-dot"
+                                aria-hidden
+                                data-state={attention ? 'attention' : running ? 'running' : 'idle'}
+                                sx={{
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: '50%',
+                                    flexShrink: 0,
+                                    bgcolor: attention ? 'warning.main' : 'text.secondary',
+                                    opacity: attention || running ? 1 : 0,
+                                }}
+                            />
+                            {icon}
                         </ListItemIcon>
                         <ListItemText
                             primary={row.label}
@@ -161,6 +185,30 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                         />
                         {row.end != null && <Box className="row-end" sx={{ ml: 1, flexShrink: 0, display: 'flex', alignItems: 'center' }}>{row.end}</Box>}
                     </ListItemButton>
+                    {row.pin && (
+                        <Tooltip title={row.pin.label}>
+                            <IconButton
+                                className="row-pin"
+                                size="small"
+                                aria-label={row.pin.label}
+                                aria-pressed={row.pin.pinned}
+                                onClick={row.pin.onToggle}
+                                sx={{
+                                    position: 'absolute',
+                                    right: 4,
+                                    top: '50%',
+                                    transform: 'translateY(-50%)',
+                                    opacity: 0,
+                                    transition: 'opacity 120ms',
+                                    color: row.selected ? 'inherit' : row.pin.pinned ? 'primary.main' : 'text.secondary',
+                                    '&:focus-visible': { opacity: 1 },
+                                    '& svg': { fontSize: 16 },
+                                }}
+                            >
+                                {row.pin.pinned ? <Star /> : <StarBorder />}
+                            </IconButton>
+                        </Tooltip>
+                    )}
                     </Box>
                     );
                 })}
@@ -192,6 +240,8 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     const { projects, folders } = useProjectList(showProjects || showWorkdirs, (ev) => {
         if (ev.type === 'thread') setRevisions((r) => ({ ...r, [ev.project_id]: (r[ev.project_id] ?? 0) + 1 }));
     }, () => setReconnect((n) => n + 1));
+    // The device's own pins: the list sorts by them, the rows toggle and show them.
+    const pinnedIds = useProjectPins();
     const [params] = useSearchParams();
     const scope = location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
 
@@ -212,17 +262,25 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
                 onNavigate?.();
             },
         },
-        rows: (projects ?? []).map((p) => ({
-            key: p.id,
-            label: p.name,
-            title: p.name,
-            // A paused project's icon is the pause mark itself — uncolored, like every row icon.
-            icon: p.paused ? <Pause /> : p.starred ? <Star /> : <Stack />,
-            to: paths.project(p.id),
-            selected: location.pathname === paths.project(p.id),
-            paused: p.paused,
-            ...state(p),
-        })),
+        rows: (projects ?? []).map((p) => {
+            const pinned = pinnedIds.has(p.id);
+            return {
+                key: p.id,
+                label: p.name,
+                title: p.name,
+                // A paused project's icon is the pause mark itself — uncolored, like every row icon.
+                icon: p.paused ? <Pause /> : p.starred ? <Star /> : <Stack />,
+                to: paths.project(p.id),
+                selected: location.pathname === paths.project(p.id),
+                paused: p.paused,
+                pin: {
+                    pinned,
+                    label: pinned ? t('sidebar.unpin') : t('sidebar.pin'),
+                    onToggle: () => toggleProjectPin(p.id),
+                },
+                ...state(p),
+            };
+        }),
         empty: projects ? t('sidebar.noProjects') : undefined,
     } : null;
 
