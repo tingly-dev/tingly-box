@@ -793,6 +793,14 @@ func (h *Handler) interruptQueued(c *gin.Context) {
 		return
 	}
 	if _, err := h.svc.Threads.InterruptQueued(cur.ID, c.Param("qid"), rt.Source{}); err != nil {
+		// The turn was stopped, but the message could not start its new turn.
+		// Hand back the text of the other held messages the stop dropped, so
+		// the page can put them in the box instead of losing them.
+		var dropped *rt.InterruptQueuedError
+		if errors.As(err, &dropped) {
+			c.JSON(http.StatusConflict, map[string]any{"error": err.Error(), "held": dropped.Held})
+			return
+		}
 		fail(c, err)
 		return
 	}

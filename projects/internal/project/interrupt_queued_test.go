@@ -155,6 +155,62 @@ func TestInterruptQueuedAfterTheMessageWasTakenBackDoesNothing(t *testing.T) {
 	close(release)
 }
 
+// When the turn is stopped for a held message but the new turn cannot start
+// (the thread starts restarting in between), the message is held again and the
+// text of the other messages the stop dropped comes back with the error, so
+// nothing is lost.
+func TestInterruptQueuedRestoresOtherHeldMessagesWhenTheNewTurnCannotStart(t *testing.T) {
+	release := make(chan struct{})
+	f := newFixture(t, func(turn *enginetest.Turn) error {
+		if turn.Prompt == "long" {
+			// Ignore the stop's cancellation so the turn stays in flight while
+			// the test inspects the state after the failed enqueue.
+			<-release
+			return nil
+		}
+		turn.Say("did "+turn.Prompt, 1, 1)
+		return nil
+	})
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "long"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, th.ID, db.ThreadWorking)
+	_, err = f.threads.SendWith(context.Background(), th.ID, "first held", nil, Source{}, SendNextTurn)
+	require.NoError(t, err)
+	_, err = f.threads.SendWith(context.Background(), th.ID, "second held", nil, Source{}, SendNextTurn)
+	require.NoError(t, err)
+	held := chips(t, f, th.ID, "held")
+	require.Len(t, held, 2)
+
+	// Let the interrupt take the chip and stop the turn, then begin a restart
+	// before it can enqueue the message: the enqueue is refused.
+	f.threads.startMu.Lock()
+	result := make(chan error, 1)
+	go func() {
+		_, err := f.threads.InterruptQueued(th.ID, held[0].ID, Source{})
+		result <- err
+	}()
+	require.Eventually(t, func() bool { return len(chips(t, f, th.ID, "removed")) == 1 }, 5*time.Second, 10*time.Millisecond)
+	f.threads.mu.Lock()
+	f.threads.restarting[th.ID] = true
+	f.threads.mu.Unlock()
+	f.threads.startMu.Unlock()
+	err = <-result
+	f.threads.mu.Lock()
+	delete(f.threads.restarting, th.ID)
+	f.threads.mu.Unlock()
+
+	var dropped *InterruptQueuedError
+	require.ErrorAs(t, err, &dropped)
+	assert.Equal(t, []string{"second held"}, dropped.Held, "the stop dropped the other held message; its text comes back")
+
+	// The clicked message is waiting again, so a retry can act on it.
+	f.threads.mu.Lock()
+	at, _ := f.threads.heldAt(th.ID, held[0].ID)
+	f.threads.mu.Unlock()
+	assert.GreaterOrEqual(t, at, 0)
+	close(release)
+}
+
 // Interrupting for a message that is not waiting is a no-op, whatever its id.
 func TestInterruptQueuedOfAnUnknownMessageDoesNothing(t *testing.T) {
 	f := newFixture(t, func(turn *enginetest.Turn) error {

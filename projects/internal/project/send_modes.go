@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -90,6 +91,18 @@ var (
 	// model yet, or no turn is running. The message stays held for the next turn.
 	ErrNotInsertable = errors.New("the running turn cannot take a message now; it will be sent after this turn")
 )
+
+// InterruptQueuedError is an interrupt whose stop was already applied but whose
+// message could not start the new turn (the thread is restarting). The message
+// itself is held again; Held is the text of the other held messages the Stop
+// dropped, for the page to put back in the box.
+type InterruptQueuedError struct {
+	Err  error
+	Held []string
+}
+
+func (e *InterruptQueuedError) Error() string { return e.Err.Error() }
+func (e *InterruptQueuedError) Unwrap() error { return e.Err }
 
 // InsertQueued moves a message held for after the running turn into that turn
 // now, like an insert sent mid-turn: it is written to the agent without
@@ -187,15 +200,18 @@ func (m *Threads) InterruptQueued(threadID, eventID string, by Source) (*db.Thre
 	}
 	// The same stop the button means: the turn ends with its output and
 	// completed tool results kept, and the message queued behind it runs.
+	others := m.heldContents(threadID, eventID)
 	if m.Running(threadID) {
 		m.stop(threadID, by)
 	}
 	q.held = false
 	if err := m.enqueue(threadID, q); err != nil {
 		// Nothing was sent: hold it again, it is still the compatible chip.
+		// The stop has already dropped the other held chips; hand their text
+		// back so the page can restore it.
 		q.held = true
 		m.requeueHeld(threadID, q)
-		return nil, err
+		return nil, &InterruptQueuedError{Err: err, Held: others}
 	}
 	// If the turn ended between the check above and the enqueue, nothing is
 	// left to pick the message up; next is a no-op while a turn still runs.
@@ -206,6 +222,25 @@ func (m *Threads) InterruptQueued(threadID, eventID string, by Source) (*db.Thre
 	}
 	m.setChip(t, eventID, "sent")
 	return t, nil
+}
+
+// heldContents is the text of the held messages other than eventID, before a
+// Stop drops them. It is what InterruptQueued hands back when its new turn
+// cannot start.
+func (m *Threads) heldContents(threadID, eventID string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.active[threadID]
+	if a == nil {
+		return nil
+	}
+	var out []string
+	for _, q := range a.queue {
+		if q.held && q.eventID != eventID && strings.TrimSpace(q.text) != "" {
+			out = append(out, q.text)
+		}
+	}
+	return out
 }
 
 // heldAt is the held message eventID in the thread's queue, if it is still

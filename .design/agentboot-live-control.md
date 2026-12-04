@@ -163,7 +163,11 @@ or reply appears, and the user has nothing to do with it.
 - **Stop the current turn and send in a new turn**: the same Stop (partial
   reply and completed tool results kept), then the message starts the new
   turn. If the turn already ended it starts one anyway (nothing to stop). A
-  second click is 409 `ErrNotQueued`.
+  second click is 409 `ErrNotQueued`. If the new turn cannot start after the
+  stop (the thread starts restarting in between), the stop stands, the clicked
+  message is held again, and the error carries the text of the other held
+  messages the stop dropped, so the page puts them in the box instead of
+  losing them (`InterruptQueuedError`, 409 with `held`).
 - **Send now** (worker, on a Current turn message while its note still shows):
   the plain Stop, no resend. Claude Code ends the interrupted turn and starts
   a new one with the queued message, which is read exactly once. The note is

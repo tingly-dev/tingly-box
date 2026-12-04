@@ -250,7 +250,19 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // The stop drops the other held messages as the Stop button does, so their
     // text goes back to the box instead of being lost.
     const interruptHeld = async (h: ThreadEvent) => {
-        await ops.interruptQueued(h.id);
+        try {
+            await ops.interruptQueued(h.id);
+        } catch (err) {
+            // The turn may already have been stopped; the server hands back
+            // the other held messages it had to drop, for the box.
+            const dropped = (err as { body?: { held?: string[] } }).body?.held ?? [];
+            const text = dropped.filter((s) => s.trim() !== '').join('\n\n');
+            if (text) {
+                composer.current?.addToDraft(text);
+                notify(t('queue.returned'), 'info');
+            }
+            throw err;
+        }
         notify(t(returnHeld(h.id) ? 'queue.returned' : 'queue.interrupted'), 'info');
     };
 
