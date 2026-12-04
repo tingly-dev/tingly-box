@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The sidebar and the IM /project list read this order; a project's activity
-// must not move it. Starred still pins above the rest.
-func TestListProjectsOrdersByStarredThenCreation(t *testing.T) {
+// The sidebar and the IM /project list read this order; neither a project's
+// activity nor a star may move it.
+func TestListProjectsOrdersByCreation(t *testing.T) {
 	store, err := Open(filepath.Join(t.TempDir(), "projects.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = store.Close() })
@@ -31,12 +31,12 @@ func TestListProjectsOrdersByStarredThenCreation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{made[0].ID, made[1].ID, made[2].ID}, ids(list), "creation order, not updated_at")
 
-	// A star still pins above the rest; within each group creation order holds.
+	// A star does not reorder either: the list stays in creation order.
 	made[2].Starred = true
 	require.NoError(t, store.SaveProject(made[2]))
 	list, err = store.ListProjects("", false)
 	require.NoError(t, err)
-	assert.Equal(t, []string{made[2].ID, made[0].ID, made[1].ID}, ids(list), "starred first, then creation order")
+	assert.Equal(t, []string{made[0].ID, made[1].ID, made[2].ID}, ids(list), "a star does not move a project")
 }
 
 func ids(projects []Project) []string {
