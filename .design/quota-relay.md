@@ -11,7 +11,7 @@
   403 提示「上游不向此 key 共享 quota」，404 提示「上游版本不支持」。
 - **中央**：`GET /tingly/:scenario[/v1]/quota`，与 `/models` 同一条鉴权链。取该
   scenario 下 active rule 的 provider，去重后合成一个 `ProviderUsage`：
-  - 窗口标签为 `<provider 名> · <窗口>`（无名称时退回 `upstream N`）；
+  - 窗口标签为 `<quota 类型> <provider UUID 最后一段> · <窗口>`（如 `anthropic 3f9a1c0b7e2d · 5h`），key 为 `<类型>/<UUID 末段>/<窗口 key>`。**不下发 provider 名**（那是 owner 自己的命名，可能含公司/项目信息），也不下发完整 UUID；类型 + 末段足以区分同类型的多个 provider，且改名不影响归属；
   - 只保留可计量窗口的百分比与重置时间，不下发账号、绝对值、余额、错误；
   - 只读已存的 quota，不触发上游刷新。
 
