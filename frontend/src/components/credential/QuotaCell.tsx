@@ -153,8 +153,7 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                 return { item, kind: 'wallet', remaining: quotaRemainingPercent(window), text: t('rule.service.quota.left', { value: formatMoney(left, window) }) };
             }
             if (window.available != null) return { item, kind: 'balance', text: formatMoney(window.available, window) };
-            if (window.used > 0) return { item, kind: 'spend', text: t('providerTable.quota.used', { value: formatMoney(window.used, window) }) };
-            return undefined;
+            return { item, kind: 'spend', text: t('providerTable.quota.used', { value: formatMoney(window.used, window) }) };
         }
         if (countable) {
             const remaining = quotaRemainingPercent(window);
@@ -289,9 +288,11 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
                                         )
                                         : voucher
                                             ? window.label
-                                            : isCountable(window)
-                                                ? t('rule.service.quota.left', { value: formatQuotaRemaining(window, formatNumber) })
-                                                : formatQuotaAvailable(window, formatNumber)}
+                                            : isMoney(window) && !isCountable(window) && window.available == null
+                                                ? t('providerTable.quota.used', { value: formatMoney(window.used, window) })
+                                                : isCountable(window)
+                                                    ? t('rule.service.quota.left', { value: formatQuotaRemaining(window, formatNumber) })
+                                                    : formatQuotaAvailable(window, formatNumber)}
                                     detail={voucher
                                         ? window.description
                                         : Number.isFinite(resetsAt) && resetsAt > now
