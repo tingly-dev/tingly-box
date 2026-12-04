@@ -1,29 +1,36 @@
 package request
 
 import (
+	"encoding/json"
 	"math"
 	"reflect"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/anthropics/anthropic-sdk-go/packages/param"
 )
 
-// copyBetaToV1 is the fast path of ConvertAnthropicBetaToV1Request. The Beta
-// and V1 param types share Go field names, JSON names and leaf types, so the
-// downgrade can copy field by field instead of encoding the whole request to
-// JSON and decoding it again (on a 1 MB request that round trip allocated
-// ~22 MB, issue #2899). Strings are shared, not copied; structs and slices
-// are rebuilt, and JSON leaves held in `any` (tool inputs, schemas) are
-// shared as they are.
+// copyBetaToV1 is the fast path of ConvertAnthropicBetaToV1Request. The old
+// path encodes the Beta request and decodes it as V1; decoding maps each JSON
+// key to the field of that name, and a union to the variant its "type" names.
+// The copy follows the same map directly: Beta and V1 param types share
+// field names, JSON names and leaf types, so it copies field by field instead
+// (on a 1 MB request the round trip allocated ~30 MB, issue #2899). Strings
+// are shared, not copied; structs and slices are rebuilt, and JSON leaves
+// held in `any` (tool inputs, schemas) are shared as they are.
 //
-// It only takes requests whose wire form it reproduces exactly and reports
-// false for anything else: param metadata (extra fields other than Omit,
-// overrides, explicit null), a non-zero Beta field V1 has no place for, a
-// union with more than one variant set, empty-but-not-nil slices and maps
-// (the SDK's null sentinels look like that), non-JSON values in `any`, and
-// NaN or infinite floats. The caller then takes the JSON round trip, which
-// keeps those edge cases (and their errors) as they were.
+// Where the decoder does more than follow names, the copy defers to it. A
+// union value whose variant is not fixed by its "type" is converted by its
+// own JSON round trip (see buildUnionCopier). Anything else whose wire form
+// the copy would not reproduce byte for byte makes it report false, and the
+// caller takes the whole round trip, edge cases and errors included: param
+// metadata (extra fields other than Omit, overrides, explicit null), a
+// non-zero Beta field V1 has no place for, a union with more than one
+// variant set, empty-but-not-nil slices and maps (the SDK's null sentinels
+// look like that), non-JSON values in `any`, NaN or infinite floats, and
+// strings that are not valid UTF-8 (the encoder writes a bad byte as \ufffd
+// but a decoded U+FFFD as itself).
 func copyBetaToV1(dst, src reflect.Value) bool {
 	return copierFor(dst.Type(), src.Type())(dst, src)
 }
@@ -69,7 +76,18 @@ var (
 
 func buildCopier(dst, src reflect.Type) copier {
 	switch src.Kind() {
-	case reflect.String, reflect.Bool,
+	case reflect.String:
+		if dst.Kind() != reflect.String {
+			return refuse
+		}
+		return func(d, s reflect.Value) bool {
+			if !utf8.ValidString(s.String()) {
+				return false
+			}
+			d.SetString(s.String())
+			return true
+		}
+	case reflect.Bool,
 		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		if dst.Kind() != src.Kind() {
@@ -157,6 +175,9 @@ func buildCopier(dst, src reflect.Type) copier {
 			out := reflect.MakeMapWithSize(dst, s.Len())
 			v := reflect.New(dst.Elem()).Elem()
 			for iter := s.MapRange(); iter.Next(); {
+				if !utf8.ValidString(iter.Key().String()) {
+					return false
+				}
 				v.SetZero()
 				if !elem(v, iter.Value()) {
 					return false
@@ -181,6 +202,8 @@ type fieldCopy struct {
 	src, dst int
 	name     string
 	copy     copier
+	// tag reports the discriminator a union variant encodes, if it is fixed.
+	tag func(reflect.Value) (string, bool)
 }
 
 func buildStructCopier(dst, src reflect.Type) copier {
@@ -216,6 +239,9 @@ func buildStructCopier(dst, src reflect.Type) copier {
 		}
 		fields = append(fields, fc)
 	}
+	if union {
+		return buildUnionCopier(dst, src, fields, meta)
+	}
 	return func(d, s reflect.Value) bool {
 		var omitted map[string]any
 		if meta >= 0 && !s.Field(meta).IsZero() {
@@ -224,13 +250,11 @@ func buildStructCopier(dst, src reflect.Type) copier {
 				return false
 			}
 		}
-		set := 0
 		for _, fc := range fields {
 			sv := s.Field(fc.src)
 			if sv.IsZero() {
 				continue
 			}
-			set++
 			if fc.dst < 0 {
 				return false
 			}
@@ -241,7 +265,150 @@ func buildStructCopier(dst, src reflect.Type) copier {
 				return false
 			}
 		}
-		return !union || set <= 1
+		return true
+	}
+}
+
+// buildUnionCopier copies a union variant to its V1 twin only when the V1
+// decoder would pick that twin from the encoded variant alone: its "type"
+// (or other `default:` tagged key) names exactly that twin. Without such a
+// key the decoder scores every variant against the JSON, and V1 has fewer
+// variants than Beta, so the round trip can land elsewhere (a Beta browser
+// toolset with an unknown type comes back as bash_20250124). Such a value is
+// converted by its own JSON round trip, which is the old path for just that
+// value; the copy stays exact and only the union pays.
+func buildUnionCopier(dst, src reflect.Type, fields []fieldCopy, meta int) copier {
+	key, index := unionDiscriminator(dst)
+	for k := range fields {
+		if fields[k].dst >= 0 && key != "" {
+			fields[k].tag = variantTag(src.Field(fields[k].src).Type, key)
+		}
+	}
+	return func(d, s reflect.Value) bool {
+		if meta >= 0 && !s.Field(meta).IsZero() {
+			return false
+		}
+		var only *fieldCopy
+		for k := range fields {
+			if !s.Field(fields[k].src).IsZero() {
+				if only != nil {
+					return false
+				}
+				only = &fields[k]
+			}
+		}
+		if only == nil {
+			return true
+		}
+		sv := s.Field(only.src)
+		if only.tag != nil {
+			if tag, ok := only.tag(sv); ok {
+				if j, ok := index[tag]; ok && j == only.dst {
+					return only.copy(d.Field(only.dst), sv)
+				}
+			}
+		}
+		return roundTripValue(d, s)
+	}
+}
+
+func roundTripValue(d, s reflect.Value) bool {
+	raw, err := json.Marshal(s.Interface())
+	if err != nil {
+		return false
+	}
+	return json.Unmarshal(raw, d.Addr().Interface()) == nil
+}
+
+// unionDiscriminator mirrors how the SDK decoder picks a struct union
+// variant (apijson deriveDiscriminator; registered unions key on the same
+// "type" constants): the key whose `default:` values name the most variants
+// uniquely, mapped to the field index of each.
+func unionDiscriminator(t reflect.Type) (key string, index map[string]int) {
+	byKey := map[string]map[string]int{}
+	for j := range t.NumField() {
+		f := t.Field(j)
+		if !f.IsExported() {
+			continue
+		}
+		vt := f.Type
+		for vt.Kind() == reflect.Pointer {
+			vt = vt.Elem()
+		}
+		if vt.Kind() != reflect.Struct {
+			continue
+		}
+		for i := range vt.NumField() {
+			vf := vt.Field(i)
+			def, ok := vf.Tag.Lookup("default")
+			if !ok {
+				continue
+			}
+			name, inline := jsonFieldName(vf)
+			if inline || name == "-" {
+				continue
+			}
+			m := byKey[name]
+			if m == nil {
+				m = map[string]int{}
+				byKey[name] = m
+			}
+			if _, dup := m[def]; dup {
+				m[def] = -1
+			} else {
+				m[def] = j
+			}
+		}
+	}
+	for k, m := range byKey {
+		usable := map[string]int{}
+		for v, j := range m {
+			if j >= 0 {
+				usable[v] = j
+			}
+		}
+		if len(usable) > len(index) || (len(usable) == len(index) && k < key) {
+			key, index = k, usable
+		}
+	}
+	return key, index
+}
+
+// variantTag returns how to read the discriminator a Beta union variant
+// encodes under key, for a variant that is a pointer to a struct with a
+// string field of that JSON name. A constant encodes its default when zero;
+// any other empty value with omitzero is left out and fixes nothing.
+func variantTag(t reflect.Type, key string) func(reflect.Value) (string, bool) {
+	if t.Kind() != reflect.Pointer || t.Elem().Kind() != reflect.Struct {
+		return nil
+	}
+	st := t.Elem()
+	field := -1
+	for i := range st.NumField() {
+		if name, inline := jsonFieldName(st.Field(i)); !inline && name == key {
+			field = i
+		}
+	}
+	if field < 0 || st.Field(field).Type.Kind() != reflect.String {
+		return nil
+	}
+	f := st.Field(field)
+	def, constant := "", false
+	if m, ok := f.Type.MethodByName("Default"); ok && m.Type.NumIn() == 1 && m.Type.NumOut() == 1 && m.Type.Out(0) == f.Type {
+		def, constant = reflect.Zero(f.Type).Method(m.Index).Call(nil)[0].String(), true
+	}
+	omitzero := strings.Contains(f.Tag.Get("json"), ",omitzero")
+	return func(v reflect.Value) (string, bool) {
+		if tag := v.Elem().Field(field).String(); tag != "" {
+			return tag, true
+		}
+		switch {
+		case constant:
+			return def, true
+		case omitzero:
+			return "", false
+		}
+		return "", true
 	}
 }
 
@@ -312,16 +479,23 @@ func omittedExtraFields(s reflect.Value) (map[string]any, bool) {
 }
 
 func leafStructCopier(t reflect.Type) copier {
-	var floats []int
+	var floats, strs []int
 	for i := range t.NumField() {
 		switch t.Field(i).Type.Kind() {
 		case reflect.Float32, reflect.Float64:
 			floats = append(floats, i)
+		case reflect.String:
+			strs = append(strs, i)
 		}
 	}
 	return func(d, s reflect.Value) bool {
 		for _, i := range floats {
 			if f := s.Field(i).Float(); math.IsNaN(f) || math.IsInf(f, 0) {
+				return false
+			}
+		}
+		for _, i := range strs {
+			if !utf8.ValidString(s.Field(i).String()) {
 				return false
 			}
 		}
@@ -335,7 +509,8 @@ func leafStructCopier(t reflect.Type) copier {
 const extraFieldsName = "\x00extrafields"
 
 // extraFieldsCopier copies an extra-fields map whose keys are all unknown to
-// the struct; a key naming a modelled field would decode into that field.
+// the struct; a key naming a modelled field would decode into that field,
+// and the SDK fails to encode an empty key.
 func extraFieldsCopier(src reflect.Type) copier {
 	known := map[string]bool{}
 	for i := range src.NumField() {
@@ -348,7 +523,7 @@ func extraFieldsCopier(src reflect.Type) copier {
 			return false
 		}
 		for iter := s.MapRange(); iter.Next(); {
-			if known[iter.Key().String()] {
+			if k := iter.Key().String(); k == "" || known[k] {
 				return false
 			}
 		}
@@ -377,13 +552,15 @@ func jsonFieldName(f reflect.StructField) (name string, inline bool) {
 // decodes into, so sharing it reproduces what the round trip would yield.
 func isJSONValue(v any) bool {
 	switch v := v.(type) {
-	case nil, string, bool:
+	case nil, bool:
 		return true
+	case string:
+		return utf8.ValidString(v)
 	case float64:
 		return !math.IsNaN(v) && !math.IsInf(v, 0)
 	case map[string]any:
-		for _, e := range v {
-			if !isJSONValue(e) {
+		for k, e := range v {
+			if !utf8.ValidString(k) || !isJSONValue(e) {
 				return false
 			}
 		}

@@ -97,7 +97,9 @@ var betaDowngradeCorpus = []struct {
 		"messages":[{"role":"user","content":"hi"}]}`, true},
 
 	// Beta-only content: the round trip refuses what is top level and drops
-	// what is nested; the fast path hands both to it.
+	// or reinterprets what is nested. The fast path hands the request to it,
+	// or for a union value without a fixed discriminator (tools), round-trips
+	// just that value.
 	{"beta_only_mcp_servers", `{"model":"m","max_tokens":64,
 		"messages":[{"role":"user","content":"hi"}],
 		"mcp_servers":[{"type":"url","name":"s","url":"https://example.com/mcp"}]}`, false},
@@ -107,7 +109,11 @@ var betaDowngradeCorpus = []struct {
 		{"role":"assistant","content":[{"type":"mcp_tool_use","id":"m1","name":"n","server_name":"s","input":{}}]},
 		{"role":"user","content":[{"type":"mcp_tool_result","tool_use_id":"m1","content":"ok"}]}]}`, false},
 	{"beta_only_tool", `{"model":"m","max_tokens":64,"tools":[{"type":"computer_20250124","name":"computer","display_width_px":1024,"display_height_px":768}],
-		"messages":[{"role":"user","content":"hi"}]}`, false},
+		"messages":[{"role":"user","content":"hi"}]}`, true},
+	{"beta_only_tool_unknown_type", `{"model":"m","max_tokens":64,"tools":[{"type":"000"}],"messages":[{"role":"user","content":"hi"}]}`, true},
+	{"custom_tool_without_schema", `{"model":"m","max_tokens":64,"tools":[{"name":"0","input_schema":""}],"messages":[{"role":"user","content":"hi"}]}`, true},
+	{"invalid_utf8", "{\"model\":\"m\",\"max_tokens\":64,\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"a\xffb\"}]}]}", false},
+	{"schema_empty_extra_key", `{"model":"m","max_tokens":64,"tools":[{"name":"t","input_schema":{"type":"object","":""}}],"messages":[{"role":"user","content":"hi"}]}`, false},
 }
 
 // assertSameDowngrade checks the public conversion against the JSON round
@@ -220,7 +226,7 @@ func TestAnthropicBetaToV1CopyMatchesRoundTripForBuiltRequests(t *testing.T) {
 					ExtraFields: map[string]any{"required": []any{"a"}, "additionalProperties": false},
 				},
 			}}}
-		}, false},
+		}, true},
 		{"betas_header", func(r *anthropic.BetaMessageNewParams) {
 			r.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaMCPClient2025_04_04}
 		}, false},
@@ -320,5 +326,80 @@ func BenchmarkConvertAnthropicBetaToV1Request(b *testing.B) {
 				b.Fatal(err)
 			}
 		}
+	})
+}
+
+// The union rule rests on unionDiscriminator agreeing with the SDK decoder:
+// for every V1 union a request can hold, each discriminator value it maps
+// must make the real decoder pick that same variant. This walks the types,
+// so an SDK bump that changes how a union decodes fails here.
+func TestUnionDiscriminatorMatchesSDKDecoder(t *testing.T) {
+	seen := map[reflect.Type]bool{}
+	unions := 0
+	var walk func(reflect.Type)
+	walk = func(typ reflect.Type) {
+		for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
+			typ = typ.Elem()
+		}
+		if typ.Kind() != reflect.Struct || seen[typ] {
+			return
+		}
+		seen[typ] = true
+		isUnion := false
+		for i := range typ.NumField() {
+			f := typ.Field(i)
+			if f.Anonymous && f.Type == apiUnionType {
+				isUnion = true
+			}
+			if f.IsExported() {
+				walk(f.Type)
+			}
+		}
+		if !isUnion {
+			return
+		}
+		key, index := unionDiscriminator(typ)
+		if key == "" {
+			return
+		}
+		unions++
+		for value, j := range index {
+			u := reflect.New(typ)
+			raw, err := json.Marshal(map[string]string{key: value})
+			require.NoError(t, err)
+			_ = json.Unmarshal(raw, u.Interface())
+			for i := range typ.NumField() {
+				f := typ.Field(i)
+				if !f.IsExported() {
+					continue
+				}
+				require.Equal(t, i == j, !u.Elem().Field(i).IsZero(),
+					"%s: %s=%q should decode into %s, %s is set", typ.Name(), key, value, typ.Field(j).Name, f.Name)
+			}
+		}
+	}
+	walk(reflect.TypeFor[anthropic.MessageNewParams]())
+	require.Greater(t, unions, 10)
+}
+
+// Any request the Beta SDK decodes must downgrade exactly as the round trip
+// does. testdata/fuzz holds the inputs that once broke this: invalid UTF-8,
+// a custom tool without input_schema, an empty schema key, a Beta tool with
+// an unknown type.
+//
+//	go test -run XXX -fuzz FuzzAnthropicBetaToV1Copy ./internal/protocol/request/
+func FuzzAnthropicBetaToV1Copy(f *testing.F) {
+	for _, tc := range betaDowngradeCorpus {
+		f.Add([]byte(tc.body))
+	}
+	for _, raw := range v1WireCorpus {
+		f.Add([]byte(raw))
+	}
+	f.Fuzz(func(t *testing.T, body []byte) {
+		var beta anthropic.BetaMessageNewParams
+		if json.Unmarshal(body, &beta) != nil {
+			return
+		}
+		assertSameDowngrade(t, &beta)
 	})
 }
