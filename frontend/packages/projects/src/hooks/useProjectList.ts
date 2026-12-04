@@ -7,7 +7,7 @@ import type { ProjectEvent } from './useProjectEvents';
 export interface ProjectList {
     /** Every non-archived project and folder; null until the first answer. */
     all: ProjectSummary[] | null;
-    /** `type=project`, starred first. */
+    /** `type=project`, in the server's order (creation). */
     projects: ProjectSummary[] | null;
     /** `type=folder`, by name. */
     folders: ProjectSummary[] | null;
@@ -42,7 +42,7 @@ export function useProjectList(enabled = true, onEvent?: (ev: ProjectEvent) => v
     );
     const all = useSyncExternalStore(subscribe, () => (enabled ? getProjectList() : null));
 
-    const projects = useMemo(() => all && all.filter((p) => !isFolder(p)).sort((a, b) => Number(b.starred) - Number(a.starred)), [all]);
+    const projects = useMemo(() => all && all.filter((p) => !isFolder(p)), [all]);
     const folders = useMemo(() => all && all.filter(isFolder).sort((a, b) => (a.name || a.path || '').localeCompare(b.name || b.path || '')), [all]);
     return { all, projects, folders, waiting: waitingCount(all), reload: reloadProjectListSoon };
 }
