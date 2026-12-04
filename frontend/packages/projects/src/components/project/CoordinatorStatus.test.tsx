@@ -34,7 +34,7 @@ const decision = (over: { id?: string } & Record<string, unknown> = {}): ThreadE
 };
 
 describe('CoordinatorStatus', () => {
-    it('is one line while folded: the state, the context fill, the turns, the model and the usage', () => {
+    it('is one line while folded: the state, the context fill, the turns, the model, the session and the usage', () => {
         render(<CoordinatorStatus {...props} coordinator={coordinator({ status: 'working' })} />);
         const line = strip();
         expect(within(line).getByText('thread.status.working')).toBeInTheDocument();
@@ -70,13 +70,14 @@ describe('CoordinatorStatus', () => {
         expect(screen.queryByText('rail.queued')).not.toBeInTheDocument();
     });
 
-    it('carries its model and its usage with the cache hit rate', () => {
+    it('carries model and session on the line, and keeps only the usage card open', () => {
         render(<CoordinatorStatus {...props} coordinator={coordinator()} />);
+        expect(within(strip()).getByText('sonnet')).toBeInTheDocument();
+        expect(within(strip()).getByText('1c9d5e7a')).toBeInTheDocument();
         open();
-        const model = screen.getByRole('region', { name: 'rail.model' });
-        expect(within(model).getByText('sonnet')).toBeInTheDocument();
-        expect(within(model).getByText('sonnet-4')).toBeInTheDocument();
-        expect(within(model).getByText('1c9d5e7a')).toBeInTheDocument();
+        // The model card and the host's quota card are gone: the composer and
+        // the line already have them.
+        expect(screen.queryByRole('region', { name: 'rail.model' })).not.toBeInTheDocument();
         const usage = screen.getByRole('region', { name: 'rail.usage' });
         expect(within(usage).getByText('90k / 6k')).toBeInTheDocument();
         expect(within(usage).getByText('72k / 3k')).toBeInTheDocument();
@@ -95,13 +96,6 @@ describe('CoordinatorStatus', () => {
     it('shows nothing until the coordinator is known', () => {
         render(<CoordinatorStatus {...props} />);
         expect(screen.queryByRole('region', { name: 'rail.coordinatorStatus' })).not.toBeInTheDocument();
-    });
-
-    it("shows the host's extra cards after Usage", () => {
-        render(<CoordinatorStatus {...props} coordinator={coordinator()} extra={<section aria-label="host card" />} />);
-        open();
-        const usage = screen.getByRole('region', { name: 'rail.usage' });
-        expect(usage.compareDocumentPosition(screen.getByRole('region', { name: 'host card' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('shows the waiting count on the folded line as one more fact, and keeps the cards behind the fold', () => {
@@ -158,7 +152,7 @@ describe('CoordinatorStatus', () => {
     });
 
     it('has no separator when no fact precedes the decision segment', () => {
-        render(<CoordinatorStatus {...props} project={{ ...project, coordinator_model: '' }} coordinator={coordinator({ turns: 0, input_tokens: 0, output_tokens: 0, context_tokens: 0, context_window: 0, reported_model: undefined })}
+        render(<CoordinatorStatus {...props} project={{ ...project, coordinator_model: '' }} coordinator={coordinator({ turns: 0, input_tokens: 0, output_tokens: 0, context_tokens: 0, context_window: 0, reported_model: undefined, session_id: undefined })}
             decisions={[decision({ id: 'd1' })]} />);
         expect(screen.getByTestId('decision-status')).toBeInTheDocument();
         expect(screen.queryByTestId('decision-separator')).not.toBeInTheDocument();

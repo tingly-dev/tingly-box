@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Box, Collapse, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -8,7 +8,7 @@ import { DisclosureRow } from '../common/Disclosure';
 import { formatTokens } from '../../utils/format';
 import { contextFill } from '../../utils/usage';
 import { readLocal, writeLocal } from '../../utils/storage';
-import { Fact, RailCard, StatusCard, UsageCard, shortSession } from './infoRail';
+import { Fact, StatusCard, UsageCard, shortSession } from './infoRail';
 import { ThreadStateMark } from './threadStatus';
 import { Question } from '../icons';
 import { DecisionCard } from './DecisionCard';
@@ -31,8 +31,6 @@ interface Props {
     onShowDecision: (id: string) => void;
     /** True while the coordinator cannot take an answer (blocked, saving, recovering). */
     disabled?: boolean;
-    /** Cards the host adds (SessionSlots.railCards), after Usage. */
-    extra?: ReactNode;
 }
 
 const KEY = 'coordinator.status';
@@ -41,12 +39,12 @@ const NO_DECISIONS: ThreadEvent[] = [];
 
 /**
  * The coordinator's status, at the top of the coordinator's conversation: one
- * line while folded (its state, how full its context is, its turns, model and
- * usage), the same Status and Usage cards a thread's rail has plus its model
- * once open. It sits with the conversation it describes, not in the
+ * line while folded (its state, how full its context is, its turns, model,
+ * session and usage), the cards that are not already in the composer or the
+ * line once open. It sits with the conversation it describes, not in the
  * Overview, which lists what the project holds (threads, files).
  */
-export function CoordinatorStatus({ project, coordinator, queued, decisions = NO_DECISIONS, threads, onChooseDecision, onOpenThread, onShowDecision, disabled = false, extra }: Props) {
+export function CoordinatorStatus({ project, coordinator, queued, decisions = NO_DECISIONS, threads, onChooseDecision, onOpenThread, onShowDecision, disabled = false }: Props) {
     const { t } = useTranslation('projects');
     const [open, setOpen] = useState(() => readLocal(KEY) === '1');
     const toggle = () => {
@@ -58,10 +56,10 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
     const total = coordinator.input_tokens + coordinator.output_tokens;
     const model = project.coordinator_model || coordinator.reported_model;
     const state = coordinator.status === 'working' && coordinator.queued ? 'queued' : coordinator.status;
-    const hasFacts = fill?.pct != null || coordinator.turns > 0 || !!model || total > 0;
+    const hasFacts = fill?.pct != null || coordinator.turns > 0 || !!model || !!coordinator.session_id || total > 0;
     const decisionLabel = t('conversation.decisionPending', { count: decisions.length });
-    const fact = (label: string, value: string) => (
-        <Typography component="span" noWrap sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, flexShrink: 1 }}>
+    const fact = (label: string, value: string, title?: string) => (
+        <Typography component="span" noWrap title={title} sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, flexShrink: 1 }}>
             {label} <Box component="span" sx={{ color: 'text.primary' }}>{value}</Box>
         </Typography>
     );
@@ -76,6 +74,7 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
                     {fill?.pct != null && fact(t('rail.context'), `${fill.pct}%`)}
                     {coordinator.turns > 0 && fact(t('rail.turns'), String(coordinator.turns))}
                     {model && fact(t('rail.model'), model)}
+                    {coordinator.session_id && fact(t('rail.session'), shortSession(coordinator.session_id), coordinator.session_id)}
                     {total > 0 && fact(t('rail.usage'), formatTokens(total))}
                 </Box>
                 {decisions.length > 0 && (
@@ -105,12 +104,6 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
                     <StatusCard thread={coordinator}>
                         {queued > 0 && <Fact label={t('rail.queued')} title={t('rail.queuedTitle')}>{queued}</Fact>}
                     </StatusCard>
-                    <RailCard id="coordinator" title={t('rail.model')}>
-                        {project.coordinator_model && <Fact label={t('threadSettings.configuredModel')}>{project.coordinator_model}</Fact>}
-                        {coordinator.reported_model && <Fact label={t('threadSettings.lastModel')}>{coordinator.reported_model}</Fact>}
-                        <Fact label={t('rail.effort')}>{project.coordinator_effort ? t(`effort.${project.coordinator_effort}`) : t('effort.default')}</Fact>
-                        {coordinator.session_id && <Fact label={t('rail.session')} title={coordinator.session_id}>{shortSession(coordinator.session_id)}</Fact>}
-                    </RailCard>
                     <UsageCard thread={coordinator} />
                     {decisions.length > 0 && (
                         // The full cards, not a lookalike inbox: the same
@@ -127,7 +120,6 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
                             </Box>
                         </Box>
                     )}
-                    {extra}
                 </Box>
             </Collapse>
         </Box>
