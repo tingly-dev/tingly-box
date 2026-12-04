@@ -59,7 +59,12 @@ type whatsappInboundMessage struct {
 	ID        string `json:"id"`
 	Timestamp string `json:"timestamp"`
 	Type      string `json:"type"`
-	Text      struct {
+	// GroupID is set only when the message was sent in a group (WhatsApp
+	// Groups API). The message arrives through the same messages[] webhook
+	// field as a one-to-one message, and From is then the participant who
+	// sent it, not the group.
+	GroupID string `json:"group_id,omitempty"`
+	Text    struct {
 		Body string `json:"body"`
 	} `json:"text,omitempty"`
 	// Context carries the replied-to message's ID when this message is a
@@ -523,10 +528,22 @@ func (b *Bot) handleWhatsAppMessages(messages []whatsappInboundMessage) {
 			sender.DisplayName = msg.From[:idx]
 		}
 
+		// A group message names the group in group_id; its absence is a
+		// one-to-one chat. Carry the group id as the recipient (the same shape
+		// Telegram and Feishu use for their chat id) so authorization resolves
+		// the group and its GroupActor rules rather than a phantom DirectChat
+		// whose first sender would be auto-paired.
+		chatType := core.ChatTypeDirect
+		target := msg.From
+		if msg.GroupID != "" {
+			chatType = core.ChatTypeGroup
+			target = msg.GroupID
+		}
+
 		// Create recipient
 		recipient := core.Recipient{
-			ID:   msg.From,
-			Type: "direct",
+			ID:   target,
+			Type: string(chatType),
 		}
 
 		// Create content
@@ -543,7 +560,7 @@ func (b *Bot) handleWhatsAppMessages(messages []whatsappInboundMessage) {
 			Sender:    sender,
 			Recipient: recipient,
 			Content:   content,
-			ChatType:  core.ChatTypeDirect,
+			ChatType:  chatType,
 			Metadata:  make(map[string]interface{}),
 		}
 		if msg.Context != nil && msg.Context.ID != "" {

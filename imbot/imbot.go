@@ -131,6 +131,7 @@ const (
 	ChatTypeGroup   = core.ChatTypeGroup
 	ChatTypeChannel = core.ChatTypeChannel
 	ChatTypeThread  = core.ChatTypeThread
+	ChatTypeUnknown = core.ChatTypeUnknown
 
 	// Parse modes
 	ParseModeMarkdown       = core.ParseModeMarkdown       // Default: MarkdownV2 (modern)
