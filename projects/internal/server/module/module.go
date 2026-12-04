@@ -22,8 +22,12 @@ type Module interface {
 	RegisterRoutes(rt *Routes)
 }
 
-// Mount registers each module in order, skipping nil modules.
+// Mount registers each module in order, skipping nil modules. Every route on
+// the API group answers through Compress.
 func Mount(rt *Routes, mods ...Module) {
+	if rt.API != nil {
+		rt.API.Router.Use(Compress())
+	}
 	for _, m := range mods {
 		if m == nil {
 			continue

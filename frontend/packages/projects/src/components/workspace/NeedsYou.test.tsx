@@ -62,7 +62,7 @@ beforeEach(() => {
     post.mockResolvedValue(ok({}));
     vi.spyOn(api, 'GET').mockImplementation((async (path: string, init?: { params?: { path?: { id?: string } } }) => {
         const id = init?.params?.path?.id ?? '';
-        if (path === '/api/v1/projects/{id}/threads') return ok({ threads: threadsOf[id] ?? [] });
+        if (path === '/api/v1/threads') return ok({ threads: Object.values(threadsOf).flat().filter((t) => t.status === 'waiting' || t.status === 'failed') });
         if (path === '/api/v1/threads/{id}/requests') return ok({ requests: requestsOf[id] ?? [] });
         return ok({});
     }) as never);
@@ -83,7 +83,7 @@ describe('NeedsYou', () => {
         expect(api.GET).not.toHaveBeenCalled();
     });
 
-    it('lists waiting and failed threads across projects and folders, reading only the projects that have some', async () => {
+    it('lists waiting and failed threads across projects and folders, in one read', async () => {
         m.all = [project('p1', 'Payments', 1, 1), folder('f1', '/w/app', 1), project('p2', 'Quiet', 0)];
         threadsOf = {
             p1: [thread({ id: 't1', title: 'Pick backoff', updated_at: '2026-11-13T09:00:00Z' }), thread({ id: 't2', title: 'Crashed run', status: 'failed', updated_at: '2026-11-13T11:00:00Z' }), thread({ id: 't3', title: 'Fine', status: 'ready' })],
@@ -96,7 +96,9 @@ describe('NeedsYou', () => {
         const titles = block.getAllByText(/Add toggle|Pick backoff|Crashed run|Fine/).map((e) => e.textContent);
         expect(titles).toEqual(['Add toggle', 'Pick backoff', 'Crashed run']);
         expect(block.getByText('needsYou.failed')).toBeInTheDocument();
-        expect(vi.mocked(api.GET).mock.calls.filter((c) => c[0] === '/api/v1/projects/{id}/threads').map((c) => (c[1] as { params: { path: { id: string } } }).params.path.id).sort()).toEqual(['f1', 'p1']);
+        // One read for all of them, not every such project's whole list.
+        expect(vi.mocked(api.GET).mock.calls.filter((c) => c[0] === '/api/v1/threads')).toHaveLength(1);
+        expect(vi.mocked(api.GET).mock.calls.filter((c) => c[0] === '/api/v1/projects/{id}/threads')).toHaveLength(0);
     });
 
     it('answers an approval in place with the thread page card', async () => {

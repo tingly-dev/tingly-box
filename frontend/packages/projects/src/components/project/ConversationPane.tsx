@@ -5,6 +5,7 @@ import { ConfirmDialog } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { Attachment, Thread, ThreadEvent } from '../../client';
+import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer } from '../ThreadComposer';
@@ -460,6 +461,8 @@ interface Props {
     /** Older messages exist than the loaded ones. */
     more?: boolean;
     onLoadEarlier?: () => Promise<void>;
+    /** Reads a call that was read clipped in full, when it is opened. */
+    onReadWhole?: (call: string) => Promise<void>;
     threads: Map<string, Thread>;
     busy: boolean;
     /** False while the coordinator's turn cannot take a message (waiting, compacting): Enter then sends for the next turn. */
@@ -497,12 +500,19 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
     const [seed, setSeed] = useState('');
     const [detail, setDetail] = useMessageDetail('conversation');
+    // The conversation reads no subagent steps (they come with it); it only
+    // reads a clipped call whole when it is opened.
+    const wholeCalls = useMemo<SubagentSteps | undefined>(() => onReadWhole && ({
+        steps: () => ({ loaded: true, more: false }),
+        load: async () => undefined,
+        whole: onReadWhole,
+    }), [onReadWhole]);
     // The conversation's scroll: the latest entry by default, a position the
     // user scrolled to kept per conversation (it survives opening the chat
     // again), and new entries followed only while the view is at the bottom.
@@ -635,6 +645,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         <Transcript
                             blocks={blocks}
                             detail={detail}
+                            subagents={wholeCalls}
                             working={busy}
                             expandAll={false}
                             onRespond={async () => false}

@@ -51,3 +51,40 @@ func TestHubAllProjectsSeesDecisionsOnly(t *testing.T) {
 		}
 	}
 }
+
+// A page that reads its transcript clipped gets long tool output cut on the
+// stream too; a page that did not ask gets every entry whole.
+func TestHubClipsForClippedSubscribers(t *testing.T) {
+	hub := NewHub()
+	hub.clip = func(e db.ThreadEvent) db.ThreadEvent {
+		e.Content, e.Clipped = e.Content[:clipOutput], true
+		return e
+	}
+	whole, cancelWhole := hub.Subscribe("p1")
+	defer cancelWhole()
+	clipped, cancelClipped := hub.SubscribeClipped("p1")
+	defer cancelClipped()
+
+	long := string(make([]byte, 3*clipOutput))
+	hub.Publish(Event{Type: EventThreadEvent, ProjectID: "p1", Data: &db.ThreadEvent{ID: "r", Kind: db.EvToolResult, Content: long}})
+	hub.Publish(Event{Type: EventThreadEvent, ProjectID: "p1", Data: &db.ThreadEvent{ID: "s", Kind: db.EvToolResult, Content: "short"}})
+
+	read := func(ch <-chan []byte) db.ThreadEvent {
+		var ev struct{ Data db.ThreadEvent }
+		if err := json.Unmarshal(<-ch, &ev); err != nil {
+			t.Fatal(err)
+		}
+		return ev.Data
+	}
+	if e := read(whole); e.Clipped || len(e.Content) != len(long) {
+		t.Fatalf("whole subscriber: clipped %v, %d bytes", e.Clipped, len(e.Content))
+	}
+	if e := read(clipped); !e.Clipped || len(e.Content) != clipOutput {
+		t.Fatalf("clipped subscriber: clipped %v, %d bytes", e.Clipped, len(e.Content))
+	}
+	for _, ch := range []<-chan []byte{whole, clipped} {
+		if e := read(ch); e.Clipped || e.Content != "short" {
+			t.Fatalf("short entry: clipped %v, %q", e.Clipped, e.Content)
+		}
+	}
+}

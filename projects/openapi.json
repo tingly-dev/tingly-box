@@ -903,6 +903,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "clip",
+            "in": "query",
+            "description": "Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -1688,6 +1697,39 @@
         }
       }
     },
+    "/api/v1/threads": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
+        "description": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
+        "operationId": "apiV1ThreadsGet",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated thread statuses, e.g. waiting,failed (required)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/permission-modes": {
       "get": {
         "tags": [
@@ -2190,7 +2232,7 @@
           {
             "name": "call",
             "in": "query",
-            "description": "A tool call's request id: that call's own events on the conversation (the call, its result, its task events); nothing else applies",
+            "description": "A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies",
             "required": false,
             "schema": {
               "type": "string"
@@ -2203,6 +2245,24 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "tools",
+            "in": "query",
+            "description": "Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clip",
+            "in": "query",
+            "description": "Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -6103,6 +6163,10 @@
       "ThreadEvent": {
         "type": "object",
         "properties": {
+          "clipped": {
+            "type": "boolean",
+            "description": "Field clipped"
+          },
           "content": {
             "type": "string",
             "description": "Field content"

@@ -736,6 +736,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first
+         * @description The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first
+         */
+        get: operations["apiV1ThreadsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/threads/permission-modes": {
         parameters: {
             query?: never;
@@ -2778,6 +2798,8 @@ export interface components {
             thread: components["schemas"]["Thread"];
         };
         ThreadEvent: {
+            /** @description Field clipped */
+            clipped?: boolean;
             /** @description Field content */
             content: string;
             /**
@@ -3671,7 +3693,10 @@ export interface operations {
     };
     apiV1ProjectsIdEventsGet: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped */
+                clip?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Resource ID */
@@ -4197,6 +4222,29 @@ export interface operations {
             };
         };
     };
+    apiV1ThreadsGet: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated thread statuses, e.g. waiting,failed (required) */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadsResponse"];
+                };
+            };
+        };
+    };
     "apiV1ThreadsPermission-modesGet": {
         parameters: {
             query?: never;
@@ -4509,10 +4557,14 @@ export interface operations {
                 before?: string;
                 /** @description An event id: every event from it on (up to `before`), to extend a loaded page back to it in one read; limit does not apply */
                 from?: string;
-                /** @description A tool call's request id: that call's own events on the conversation (the call, its result, its task events); nothing else applies */
+                /** @description A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies */
                 call?: string;
                 /** @description RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply */
                 since?: string;
+                /** @description Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies */
+                tools?: string;
+                /** @description Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut */
+                clip?: boolean;
             };
             header?: never;
             path: {

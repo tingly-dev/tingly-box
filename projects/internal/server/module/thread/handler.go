@@ -249,6 +249,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/threads", h.list, tag,
 		swagger.WithDescription("A project's threads, most recently updated first (not its main thread)"),
 		swagger.WithResponseModel(ThreadsResponse{}))
+	api.GET("/threads", h.needing, tag,
+		swagger.WithDescription("The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first"),
+		swagger.WithQuery("status", "string", "Comma-separated thread statuses, e.g. waiting,failed (required)"),
+		swagger.WithResponseModel(ThreadsResponse{}))
 	api.POST("/projects/:id/threads", h.create, tag,
 		swagger.WithDescription("Start a thread in a folder project"),
 		swagger.WithRequestModel(CreateThreadRequest{}),
@@ -266,8 +270,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("limit", "integer", "Latest N events (of those before `before`); on the conversation, every older usage event comes too"),
 		swagger.WithQuery("before", "string", "An event id: only events older than it"),
 		swagger.WithQuery("from", "string", "An event id: every event from it on (up to `before`), to extend a loaded page back to it in one read; limit does not apply"),
-		swagger.WithQuery("call", "string", "A tool call's request id: that call's own events on the conversation (the call, its result, its task events); nothing else applies"),
+		swagger.WithQuery("call", "string", "A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies"),
 		swagger.WithQuery("since", "string", "RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply"),
+		swagger.WithQuery("tools", "string", "Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies"),
+		swagger.WithQuery("clip", "boolean", "Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut"),
 		swagger.WithResponseModel(EventsResponse{}))
 	api.GET("/threads/:id/subagents", h.subagents, tag,
 		swagger.WithDescription("A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it"),
@@ -499,6 +505,29 @@ func (h *Handler) list(c *gin.Context) {
 	c.JSON(http.StatusOK, ThreadsResponse{Threads: threads})
 }
 
+func (h *Handler) needing(c *gin.Context) {
+	var statuses []string
+	for _, st := range strings.Split(c.Query("status"), ",") {
+		if st = strings.TrimSpace(st); st != "" {
+			statuses = append(statuses, st)
+		}
+	}
+	if len(statuses) == 0 {
+		apierr.BadRequest(c, "status is required")
+		return
+	}
+	threads, err := h.svc.Store.ListThreadsNeeding(statuses...)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if threads == nil {
+		threads = []db.Thread{}
+	}
+	h.svc.Threads.Annotate(threads)
+	c.JSON(http.StatusOK, ThreadsResponse{Threads: threads})
+}
+
 func (h *Handler) create(c *gin.Context) {
 	var req CreateThreadRequest
 	if !apierr.Bind(c, &req) {
@@ -539,6 +568,9 @@ func (h *Handler) events(c *gin.Context) {
 	}
 	page := db.EventPage{Parent: c.Query("parent"), Before: c.Query("before"), From: c.Query("from"), Call: c.Query("call")}
 	page.Limit, _ = strconv.Atoi(c.Query("limit"))
+	if v := c.Query("tools"); v != "" {
+		page.Tools = strings.Split(v, ",")
+	}
 	if v := c.Query("since"); v != "" {
 		since, err := time.Parse(time.RFC3339Nano, v)
 		if err != nil {
@@ -558,6 +590,12 @@ func (h *Handler) events(c *gin.Context) {
 	}
 	if events == nil {
 		events = []db.ThreadEvent{}
+	}
+	if clip, _ := strconv.ParseBool(c.Query("clip")); clip && page.Call == "" && len(page.Tools) == 0 {
+		if err := rt.ClipEvents(h.svc.Store, t.ID, events); err != nil {
+			fail(c, err)
+			return
+		}
 	}
 	c.JSON(http.StatusOK, EventsResponse{Events: events, More: more})
 }

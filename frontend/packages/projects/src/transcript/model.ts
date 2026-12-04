@@ -35,6 +35,9 @@ export interface TranscriptEntry {
     autoAt?: string;
     // The suggestion answered it, not the user (ask_response).
     auto?: boolean;
+    // The host cut a long tool input or output (tool_use, tool_result); its
+    // SubagentSteps.whole reads the call in full when the call is opened.
+    clipped?: boolean;
     timestamp: string;
 }
 
@@ -74,6 +77,8 @@ export interface ToolStep {
     request?: RequestBlock;
     // When the call was made.
     timestamp?: string;
+    // Its input or output was cut by the host (TranscriptEntry.clipped).
+    clipped?: boolean;
 }
 
 // TaskEvent is the payload of a "task" transcript entry (agentboot/engine
@@ -282,7 +287,7 @@ const buildBlocks = (messages: TranscriptEntry[], byParent: Map<string, Transcri
                 continue;
             case 'tool_use': {
                 const id = m.request_id ?? '';
-                const tool: ToolStep = {type: 'tool', id, name: m.content, input: m.payload, isError: false, task: tasks.get(id), timestamp: m.timestamp};
+                const tool: ToolStep = {type: 'tool', id, name: m.content, input: m.payload, isError: false, task: tasks.get(id), timestamp: m.timestamp, clipped: m.clipped};
                 if (id) tools.set(id, tool);
                 if (isAgentTool(m.content)) {
                     // A subagent is a unit of work of its own, not one more
@@ -300,8 +305,9 @@ const buildBlocks = (messages: TranscriptEntry[], byParent: Map<string, Transcri
                 if (tool) {
                     tool.result = m.content;
                     tool.isError = isError;
+                    tool.clipped = tool.clipped || m.clipped;
                 } else {
-                    currentActivity().steps.push({type: 'tool', id: m.request_id ?? '', name: '', input: undefined, result: m.content, isError, timestamp: m.timestamp});
+                    currentActivity().steps.push({type: 'tool', id: m.request_id ?? '', name: '', input: undefined, result: m.content, isError, timestamp: m.timestamp, clipped: m.clipped});
                 }
                 continue;
             }

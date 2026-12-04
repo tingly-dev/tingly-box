@@ -220,6 +220,31 @@ describe('tool calls', () => {
         expect(screen.queryByText('package main')).not.toBeInTheDocument();
     });
 
+    it('read a clipped call whole when one is opened, and offer it under expand all', async () => {
+        const entries = [
+            msg({kind: 'tool_use', content: 'Read', request_id: 'r1', payload: {file_path: 'big.go'}}),
+            msg({kind: 'tool_result', content: 'first lines', request_id: 'r1', clipped: true}),
+        ];
+        const whole = vi.fn(() => Promise.resolve());
+        const subagents = {steps: () => ({loaded: true as const, more: false}), load: async () => undefined, whole};
+        const view = render(<Transcript blocks={buildTranscript(entries)} working={false} onRespond={respondNever} drafts={drafts} subagents={subagents}/>);
+        const row = document.querySelector<HTMLElement>('[data-call-ids="r1"]')!;
+        expect(whole).not.toHaveBeenCalled();
+        fireEvent.click(within(row).getByRole('button'));
+        expect(whole).toHaveBeenCalledWith('r1');
+        await waitFor(() => expect(within(row).getByRole('button', {name: 'Show all'})).toBeInTheDocument());
+        view.unmount();
+
+        // Expand all opens every row at once: nothing is read until asked.
+        whole.mockClear();
+        render(<Transcript blocks={buildTranscript(entries)} working={false} expandAll onRespond={respondNever} drafts={drafts} subagents={subagents}/>);
+        const opened = document.querySelector<HTMLElement>('[data-call-ids="r1"]')!;
+        expect(within(opened).getByText('first lines')).toBeInTheDocument();
+        expect(whole).not.toHaveBeenCalled();
+        fireEvent.click(within(opened).getByRole('button', {name: 'Show all'}));
+        expect(whole).toHaveBeenCalledWith('r1');
+    });
+
     it('open to their input and output one at a time', () => {
         renderEntries(run);
         fireEvent.click(screen.getByRole('button', {name: /Read 1 file, ran 1 command/}));

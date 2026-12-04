@@ -54,6 +54,8 @@ export default {
       "outcomeDenied": "Запрещено",
       "outcomeNotAnswered": "Без ответа",
       "output": "Вывод",
+      "loadingWhole": "Загрузка остального…",
+      "showWhole": "Показать всё",
       "pickSeveral": "Можно выбрать несколько",
       "readsNext": "Claude прочитает это на следующем шаге",
       "recommended": "Рекомендуется",

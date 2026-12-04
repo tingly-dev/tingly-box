@@ -54,6 +54,8 @@ export default {
       "outcomeDenied": "已拒绝",
       "outcomeNotAnswered": "未回答",
       "output": "输出",
+      "loadingWhole": "正在加载其余内容…",
+      "showWhole": "显示全部",
       "pickSeveral": "可多选",
       "readsNext": "Claude 会在下一步读到这条消息",
       "recommended": "推荐",

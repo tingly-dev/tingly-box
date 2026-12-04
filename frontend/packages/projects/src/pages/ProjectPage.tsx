@@ -493,6 +493,7 @@ export default function ProjectPage() {
                         messages={messages}
                         more={conversation.more}
                         onLoadEarlier={conversation.loadEarlier}
+                        onReadWhole={conversation.subagents.whole}
                         threads={threadMap}
                         busy={busy}
                         insertable={insertable}

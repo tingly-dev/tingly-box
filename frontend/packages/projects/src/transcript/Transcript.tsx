@@ -247,6 +247,18 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
     // A denied call fails by definition; the tag already says why.
     const failed = step.isError && outcome !== 'denied';
     const input = prettyInput(step.input);
+    // A clipped call reads itself whole when the user opens it (not when
+    // "expand all" opens every row at once: then it waits for "Show all").
+    const {subagents: host} = useTranscriptHost();
+    const [readingWhole, setReadingWhole] = useState(false);
+    const readWhole = useCallback(() => {
+        if (!host?.whole || !step.id) return;
+        setReadingWhole(true);
+        host.whole(step.id).catch(() => undefined).finally(() => setReadingWhole(false));
+    }, [host, step.id]);
+    useEffect(() => {
+        if (open && step.clipped && !expandAll) readWhole();
+    }, [open, step.clipped, expandAll, readWhole]);
 
     return (
         <Box data-call-ids={step.id || undefined} data-request-id={outcome ? requestId : undefined}>
@@ -270,6 +282,9 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
                 <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     {input && <Section label={t('projects.transcript.input', {defaultValue: 'Input'})}>{input}</Section>}
                     {step.result && <Section label={t('projects.transcript.output', {defaultValue: 'Output'})}>{step.result}</Section>}
+                    {step.clipped && host?.whole && (readingWhole
+                        ? <Typography variant="caption" sx={{color: 'text.secondary'}}>{t('projects.transcript.loadingWhole', {defaultValue: 'Loading the rest…'})}</Typography>
+                        : <Button size="small" onClick={readWhole} sx={{alignSelf: 'flex-start'}}>{t('projects.transcript.showWhole', {defaultValue: 'Show all'})}</Button>)}
                 </Stack>
             </Collapse>
         </Box>

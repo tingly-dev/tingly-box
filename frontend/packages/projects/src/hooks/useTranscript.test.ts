@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ThreadEvent } from '../client';
-import { forgetTranscripts, mergeEvents, TAIL, useTranscript } from './useTranscript';
+import { forgetTranscripts, mergeEvents, PAGE, TAIL, useTranscript } from './useTranscript';
 
 const m = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('../client', async (actual) => ({ ...(await actual<typeof import('../client')>()), api: { GET: m.get } }));
@@ -31,13 +31,13 @@ describe('useTranscript', () => {
         const { result, rerender } = renderHook(({ id }) => useTranscript(id), { initialProps: { id: 't1' } });
         await waitFor(() => expect(result.current.events?.map((e) => e.id)).toEqual(['c', 'd']));
         expect(result.current.more).toBe(true);
-        expect(queries()[0]).toEqual({ limit: TAIL });
+        expect(queries()[0]).toEqual({ limit: TAIL, clip: true });
 
         m.get.mockResolvedValueOnce(answer([ev('a', 1), ev('b', 2)], false));
         await act(() => result.current.loadEarlier());
         expect(result.current.events?.map((e) => e.id)).toEqual(['a', 'b', 'c', 'd']);
         expect(result.current.more).toBe(false);
-        expect(queries()[1]).toEqual({ limit: TAIL, before: 'c' });
+        expect(queries()[1]).toEqual({ limit: PAGE, before: 'c', clip: true });
 
         // Away and back: the cached transcript shows at once, then only what changed is read.
         m.get.mockResolvedValueOnce(answer([], false));
@@ -48,7 +48,7 @@ describe('useTranscript', () => {
         expect(result.current.events?.map((e) => e.id)).toEqual(['a', 'b', 'c', 'd']);
         await waitFor(() => expect(result.current.events?.map((e) => e.id)).toEqual(['a', 'b', 'c', 'd', 'e']));
         expect(result.current.events?.[1].content).toBe('answered');
-        expect(queries()[3]).toEqual({ since: ev('d', 4).updated_at });
+        expect(queries()[3]).toEqual({ since: ev('d', 4).updated_at, clip: true });
     });
 
     it('keeps a live entry that arrives before the first read lands', async () => {
@@ -82,17 +82,17 @@ describe('useTranscript', () => {
 
         m.get.mockResolvedValueOnce(answer([usage, ev('b', 2)], false));
         await act(() => result.current.loadEarlier());
-        expect(queries()[1]).toEqual({ limit: TAIL, before: 'c' });
+        expect(queries()[1]).toEqual({ limit: PAGE, before: 'c', clip: true });
         expect(result.current.events?.map((e) => e.id)).toEqual(['u0', 'b', 'c', 'call']);
 
         expect(result.current.subagents.steps('a1')).toEqual({ loaded: false });
         m.get.mockResolvedValueOnce(answer([{ ...ev('s2', 6), parent: 'a1' }], true));
         await act(() => result.current.subagents.load('a1'));
-        expect(queries()[2]).toEqual({ parent: 'a1', limit: TAIL });
+        expect(queries()[2]).toEqual({ parent: 'a1', limit: TAIL, clip: true });
         expect(result.current.subagents.steps('a1')).toEqual({ loaded: true, more: true });
         m.get.mockResolvedValueOnce(answer([{ ...ev('s1', 5), parent: 'a1' }], false));
         await act(() => result.current.subagents.load('a1', true));
-        expect(queries()[3]).toEqual({ parent: 'a1', limit: TAIL, before: 's2' });
+        expect(queries()[3]).toEqual({ parent: 'a1', limit: PAGE, before: 's2', clip: true });
         expect(result.current.events?.map((e) => e.id)).toEqual(['u0', 'b', 'c', 'call', 's1', 's2']);
         expect(result.current.subagents.steps('a1')).toEqual({ loaded: true, more: false });
     });
@@ -106,7 +106,7 @@ describe('useTranscript', () => {
         m.get.mockResolvedValueOnce(answer([call]));
         m.get.mockResolvedValueOnce(answer([call, ev('c', 3)], true));
         await act(() => result.current.subagents.locate('a1'));
-        expect(queries().slice(1)).toEqual([{ call: 'a1' }, { from: 'b', before: 'd' }]);
+        expect(queries().slice(1)).toEqual([{ call: 'a1' }, { from: 'b', before: 'd', clip: true }]);
         expect(result.current.events?.map((e) => e.id)).toEqual(['b', 'c', 'd', 'e']);
         expect(result.current.more).toBe(true);
 
@@ -114,5 +114,22 @@ describe('useTranscript', () => {
         await act(() => result.current.subagents.locate('a1', 'b'));
         expect(m.get).toHaveBeenCalledTimes(3);
     });
-});
 
+    it('reads a clipped call whole, and a clipped copy read again later does not undo it', async () => {
+        const call = { ...ev('call', 1), kind: 'tool_use', content: 'Read', request_id: 'r1' };
+        const cut = { ...ev('out', 2), kind: 'tool_result', content: 'first lines', request_id: 'r1', clipped: true };
+        m.get.mockResolvedValueOnce(answer([call, cut]));
+        const { result } = renderHook(() => useTranscript('t1'));
+        await waitFor(() => expect(result.current.events).not.toBeNull());
+
+        m.get.mockResolvedValueOnce(answer([call, { ...cut, content: 'first lines and the rest', clipped: undefined }]));
+        await act(() => result.current.subagents.whole!('r1'));
+        expect(queries()[1]).toEqual({ call: 'r1' });
+        expect(result.current.events?.[1].content).toBe('first lines and the rest');
+
+        act(() => result.current.apply(cut));
+        expect(result.current.events?.[1].content).toBe('first lines and the rest');
+        act(() => result.current.apply({ ...cut, content: 'changed', updated_at: ev('x', 9).created_at }));
+        expect(result.current.events?.[1].content).toBe('changed');
+    });
+});

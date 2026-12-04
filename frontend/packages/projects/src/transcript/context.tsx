@@ -62,6 +62,9 @@ export interface SubagentSteps {
     // focus opens a subagent on its own, out of the conversation; without
     // it, a card has no way there.
     focus?: (call: string) => void;
+    // whole reads a call the host sent clipped (TranscriptEntry.clipped) in
+    // full; a call row runs it when it is opened.
+    whole?: (call: string) => Promise<void>;
 }
 
 interface TranscriptHost {
