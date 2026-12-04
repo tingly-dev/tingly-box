@@ -58,12 +58,34 @@ describe('ProjectsSidebar', () => {
         expect(within(projects).getByRole('link', { name: /Beta/ }).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'attention');
         expect(within(projects).getByRole('link', { name: 'Alpha' }).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'idle');
         // The mark has its own slot before the icon and cannot be squeezed by
-        // the selected look (the open row is Alpha).
+        // the selected look (the open row is Alpha). The slot is centred with
+        // the icon, and the same width whether or not the mark is shown.
         const dot = within(projects).getByRole('link', { name: 'Alpha' }).querySelector('.row-status-dot')!;
         const slot = dot.parentElement!;
         expect(slot).toHaveClass('MuiListItemIcon-root');
+        expect(getComputedStyle(slot).alignItems).toBe('center');
         expect(dot.compareDocumentPosition(slot.querySelector('svg')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(getComputedStyle(dot).flexShrink).toBe('0');
+        const waitingDot = within(projects).getByRole('link', { name: /Beta/ }).querySelector('.row-status-dot')!;
+        expect(getComputedStyle(dot).width).toBe('6px');
+        expect(getComputedStyle(waitingDot).width).toBe('6px');
+    });
+
+    it('centres the status mark with the icon in short rows and rows with a subtitle', async () => {
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'host', title: 'Host',
+            rows: [
+                { key: 'a', label: 'Alpha', subtitle: 'with a second line', to: '/host/a', selected: true, attention: true },
+                { key: 'b', label: 'Beta', to: '/host/b', running: true },
+            ],
+        }];
+        show(host([summary('a', 'Alpha', 0)]), '/p', { showProjects: false, sections });
+        const region = await screen.findByRole('region', { name: 'Host' });
+        for (const name of [/Alpha/, /Beta/]) {
+            const dot = within(region).getByRole('link', { name }).querySelector('.row-status-dot')!;
+            expect(getComputedStyle(dot.parentElement!).alignItems).toBe('center');
+            expect(getComputedStyle(dot).width).toBe('6px');
+        }
     });
 
     it('pins a project to the top on this device, and unpins it', async () => {

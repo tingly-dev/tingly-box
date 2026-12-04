@@ -158,7 +158,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                             ...(paused && PAUSED_ROW_SX),
                         }}
                     >
-                        <ListItemIcon sx={{ minWidth: 30, color: 'inherit', gap: 0.75, '& svg': { fontSize: 16 } }}>
+                        <ListItemIcon sx={{ minWidth: 30, color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 0.75, '& svg': { fontSize: 16 } }}>
                             {/* The status mark has its own slot left of the icon: it
                                 never sits on the icon or shifts with the selected look. */}
                             <Box
