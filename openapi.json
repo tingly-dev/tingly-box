@@ -5891,6 +5891,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "clip",
+            "in": "query",
+            "description": "Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -8631,6 +8640,39 @@
         }
       }
     },
+    "/api/v1/threads": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
+        "description": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
+        "operationId": "apiV1ThreadsGet",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated thread statuses, e.g. waiting,failed (required)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/permission-modes": {
       "get": {
         "tags": [
@@ -8957,6 +8999,81 @@
         }
       }
     },
+    "/api/v1/threads/{id}/commands": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
+        "description": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
+        "operationId": "apiV1ThreadsIdCommandsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
+        "description": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
+        "operationId": "apiV1ThreadsIdCommandsPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCommandsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/effort": {
       "put": {
         "tags": [
@@ -9058,7 +9175,7 @@
           {
             "name": "call",
             "in": "query",
-            "description": "A tool call's request id: that call's own events on the conversation (the call, its result, its task events); nothing else applies",
+            "description": "A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies",
             "required": false,
             "schema": {
               "type": "string"
@@ -9071,6 +9188,24 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "tools",
+            "in": "query",
+            "description": "Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clip",
+            "in": "query",
+            "description": "Cut long tool output to its first 1 KB, and the long strings of a long tool input, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -14327,6 +14462,26 @@
           }
         }
       },
+      "CommandsResponse": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Field commands",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommandInfo"
+            }
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Field editable"
+          }
+        },
+        "required": [
+          "commands",
+          "editable"
+        ]
+      },
       "Config": {
         "type": "object",
         "properties": {
@@ -14808,6 +14963,64 @@
         },
         "required": [
           "success"
+        ]
+      },
+      "CustomCommand": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "boolean",
+            "description": "Field arguments"
+          },
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "prompt",
+          "arguments"
+        ]
+      },
+      "CustomCommandInfo": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "boolean",
+            "description": "Field arguments"
+          },
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "source": {
+            "type": "string",
+            "description": "Field source"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "arguments",
+          "source"
         ]
       },
       "DecisionFacts": {
@@ -22331,6 +22544,21 @@
           "time_window"
         ]
       },
+      "SetCommandsRequest": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Field commands",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommand"
+            }
+          }
+        },
+        "required": [
+          "commands"
+        ]
+      },
       "Settings": {
         "type": "object",
         "properties": {
@@ -23507,6 +23735,10 @@
       "ThreadEvent": {
         "type": "object",
         "properties": {
+          "clipped": {
+            "type": "boolean",
+            "description": "Field clipped"
+          },
           "content": {
             "type": "string",
             "description": "Field content"

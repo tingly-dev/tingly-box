@@ -54,6 +54,8 @@ export default {
       "outcomeDenied": "Denied",
       "outcomeNotAnswered": "Not answered",
       "output": "Output",
+      "loadingWhole": "Loading the rest…",
+      "showWhole": "Show all",
       "pickSeveral": "Pick any that apply",
       "readsNext": "Claude will read this at its next step",
       "recommended": "Recommended",

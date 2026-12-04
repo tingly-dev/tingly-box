@@ -1,8 +1,8 @@
 // What waits on the user across every project and folder: the threads that
 // wait on an answer or whose turn failed, and the approvals and questions
 // they ask. The shared project list says which projects have any (its counts);
-// those projects' threads are read once and then follow the all-projects
-// stream's thread frames. That stream does not carry transcript entries, so a
+// those threads are read in one request (not every such project's whole list)
+// and then follow the all-projects stream's thread frames. That stream does not carry transcript entries, so a
 // waiting thread's requests are read again whenever its frame arrives.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, unwrap, type ProjectSummary, type Thread } from '../client';
@@ -20,6 +20,9 @@ export interface NeedsYou {
     /** False until the first read of the projects that have something waiting. */
     ready: boolean;
 }
+
+// The statuses needsUser counts.
+const NEEDS_USER = 'waiting,failed';
 
 const order = (a: Thread, b: Thread) =>
     Number(b.status === 'waiting') - Number(a.status === 'waiting') || b.updated_at.localeCompare(a.updated_at);
@@ -67,17 +70,15 @@ export function useNeedsYou(): NeedsYou {
             return;
         }
         let alive = true;
-        void Promise.all(ids.map((id) => unwrap(api.GET('/api/v1/projects/{id}/threads', { params: { path: { id } } })).then((r) => r.threads, () => null)))
-            .then((lists) => {
+        void unwrap(api.GET('/api/v1/threads', { params: { query: { status: NEEDS_USER } } }))
+            .then((r) => {
                 if (!alive) return;
                 const mine = new Set(ids);
-                setThreads((prev) => {
-                    // A project that could not be read keeps what it had.
-                    const kept = prev.filter((th) => mine.has(th.project_id) && lists[ids.indexOf(th.project_id)] === null);
-                    const read = lists.flatMap((l) => (l ?? []).filter((th) => needsUser(th.status) && !th.archived_at));
-                    return [...kept, ...read];
-                });
+                setThreads(r.threads.filter((th) => mine.has(th.project_id) && needsUser(th.status) && !th.archived_at));
                 setReady(true);
+            }, () => {
+                // Unreachable: keep what was shown.
+                if (alive) setReady(true);
             });
         return () => { alive = false; };
         // `all` only gates the first read; the projects it names are `owners`.

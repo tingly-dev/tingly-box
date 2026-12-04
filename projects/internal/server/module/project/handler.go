@@ -328,6 +328,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithResponseModel(rt.Event{}))
 	api.GET("/projects/:id/events", h.events, tag,
 		swagger.WithDescription("Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator"),
+		swagger.WithQuery("clip", "boolean", "Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped"),
 		swagger.WithResponseModel(rt.Event{}))
 
 	api.GET("/projects/:id/memory", h.listMemory, tag,
@@ -904,7 +905,11 @@ func (h *Handler) events(c *gin.Context) {
 func (h *Handler) allEvents(c *gin.Context) { h.stream(c, rt.AllProjects) }
 
 func (h *Handler) stream(c *gin.Context, key string) {
-	ch, cancel := h.svc.Hub.Subscribe(key)
+	subscribe := h.svc.Hub.Subscribe
+	if clip, _ := strconv.ParseBool(c.Query("clip")); clip {
+		subscribe = h.svc.Hub.SubscribeClipped
+	}
+	ch, cancel := subscribe(key)
 	defer cancel()
 	w := c.Writer
 	// A stream outlives the server's WriteTimeout; cut at it, every page

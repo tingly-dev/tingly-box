@@ -361,6 +361,17 @@ func (s *Store) ListThreadsByStatus(statuses ...string) ([]Thread, error) {
 	return out, err
 }
 
+// ListThreadsNeeding returns the threads in one of statuses across every
+// project and folder that is not archived (archived threads left out, main
+// threads too), most recently updated first: what waits on the user, read in
+// one go instead of every project's whole list.
+func (s *Store) ListThreadsNeeding(statuses ...string) ([]Thread, error) {
+	var out []Thread
+	err := s.db.Where("status IN ? AND agent <> ? AND archived_at IS NULL AND project_id IN (?)", statuses, AgentLLM,
+		s.db.Model(&Project{}).Select("id").Where("archived_at IS NULL")).Order("updated_at DESC").Find(&out).Error
+	return out, err
+}
+
 // OtherThreadOnBranch returns a thread other than exceptID that was started on
 // branch in the repository at repoPath (archived ones too: the branch stays
 // theirs until the thread is deleted), or ErrNotFound.
@@ -431,10 +442,11 @@ type EventPage struct {
 	Limit int
 	// Before, an event id, keeps the events older than it.
 	Before string
-	// Call, a tool call's request id, picks that call's own events on the
-	// conversation (the call, its result, its task events), all of them;
-	// nothing else applies. A subagent opened on its own reads them when its
-	// call is not on a loaded page.
+	// Call, a tool call's request id, picks that call's own events (the
+	// call, its result, its task events), all of them, whether on the
+	// conversation or among a subagent's steps; nothing else applies. A
+	// subagent opened on its own reads them when its call is not on a loaded
+	// page, and an opened call that was read clipped reads itself whole.
 	Call string
 	// From, an event id, keeps the events from it on (up to Before);
 	// Limit does not apply. It extends a loaded page back to an event at
@@ -443,12 +455,22 @@ type EventPage struct {
 	// Since keeps the events written (added or changed) at or after it, all
 	// of them and of every line; Parent, Limit, Before and From do not apply.
 	Since time.Time
+	// Tools, tool names, picks the conversation's calls of those tools and
+	// their results, all of them; nothing else applies. The progress panel
+	// reads the checklist calls of a transcript it has only a page of.
+	Tools []string
 }
 
 // PageThreadEvents returns part of a thread's transcript in order, and
 // whether older events were left out.
 func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, bool, error) {
 	var out []ThreadEvent
+	if len(p.Tools) > 0 {
+		calls := s.db.Model(&ThreadEvent{}).Select("request_id").Where("thread_id = ? AND parent = '' AND kind = ? AND content IN ?", threadID, EvToolUse, p.Tools)
+		err := s.db.Where("thread_id = ? AND parent = '' AND ((kind = ? AND content IN ?) OR (kind = ? AND request_id IN (?)))", threadID, EvToolUse, p.Tools, EvToolResult, calls).
+			Order("created_at ASC, rowid ASC").Find(&out).Error
+		return out, false, err
+	}
 	if !p.Since.IsZero() {
 		err := s.db.Where("thread_id = ? AND updated_at >= ?", threadID, p.Since.UTC()).Order("created_at ASC, rowid ASC").Find(&out).Error
 		return out, false, err
@@ -468,7 +490,7 @@ func (s *Store) PageThreadEvents(threadID string, p EventPage) ([]ThreadEvent, b
 		return pos, nil
 	}
 	if p.Call != "" {
-		err := s.db.Where("thread_id = ? AND parent = '' AND request_id = ?", threadID, p.Call).Order("created_at ASC, rowid ASC").Find(&out).Error
+		err := s.db.Where("thread_id = ? AND request_id = ?", threadID, p.Call).Order("created_at ASC, rowid ASC").Find(&out).Error
 		return out, false, err
 	}
 	q := s.db.Where("thread_id = ? AND parent = ?", threadID, p.Parent)

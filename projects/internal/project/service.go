@@ -61,6 +61,13 @@ type Service struct {
 // NewService wires the runtime. Call Start once the server is up.
 func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Service {
 	hub := NewHub()
+	hub.clip = func(e db.ThreadEvent) db.ThreadEvent {
+		one := []db.ThreadEvent{e}
+		if store.ClipEvents(e.ThreadID, one) != nil {
+			return e
+		}
+		return one[0]
+	}
 	threads := NewThreads(store, layout, hub, agents, host)
 	coord := NewCoordinator(store, layout, hub, threads)
 	// The chats bound to a project hear the coordinator when the host can
