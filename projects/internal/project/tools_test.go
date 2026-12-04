@@ -129,14 +129,15 @@ func TestToolsOfEachScope(t *testing.T) {
 }
 
 // What the coordinator sees on every request. Raise the limit on purpose, not
-// by accident: each tool costs tokens on every turn.
+// by accident: each tool costs tokens on every turn. (Raised to 12500 when
+// start_thread gained an output schema for its seq.)
 func TestCoordinatorToolListStaysSmall(t *testing.T) {
 	f := newToolsFixture(t)
 	cs, _ := f.client(t, f.p.MainThreadID)
 	b, err := json.Marshal(listTools(t, cs))
 	require.NoError(t, err)
 	t.Logf("coordinator tool list: %d bytes", len(b))
-	assert.Less(t, len(b), 12000)
+	assert.Less(t, len(b), 12500)
 }
 
 // A settings change refuses the coordinator's next tool call once; the retry
