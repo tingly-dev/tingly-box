@@ -1159,7 +1159,8 @@ Identity issue:      actor_mismatch, actor_not_registered
 消息入站被拒绝时，是否向群里回复取决于拒绝类型：
 
 - 未登记 Actor 的普通消息默认静默，避免群噪声；
-- 显式调用 Bot 命令可返回简短拒绝与下一步；
+- 未登记 Actor 在**已启用**的群里显式调用命令或按按钮时，返回自己的平台 ID（以及群 ID）与「让运维添加你」
+  的下一步，每人每窗口一次（§21.7）；命令本身仍被拒绝；
 - 已登记 Actor 权限不足时返回具体但不泄密的说明；
 - 重复/高频拒绝按 target + actor 限流。
 
@@ -1442,7 +1443,8 @@ Non-goals 排除的需求时才重新评估。
 - 平台角色（群主/管理员）**不**自动成为授权事实（§5.6、§7.4）。adapter 可以把平台角色当诊断信息，
   但授权只来自 `remote_group_actors` + `group_actor_permissions`。
 - 未知平台、未知角色、未观察到的成员：`GroupActor` 不存在 → `ActorRegistered=false` →
-  `actor_not_registered`，**默认拒绝**且普通消息默认静默（不向未知成员泄露 bot 能力）。
+  `actor_not_registered`，**默认拒绝**；普通消息默认静默（不向未知成员泄露 bot 能力），
+  但**已启用群**里显式命令/按钮会得到 ID 自举（§21.7），否则运维无法得知成员 ID，群完全不可用。
 - 缺失 policy 一律 fail closed（`Snapshot` 零值 + `Evaluate`）。群能力 deny 高于 Actor 权限（§7.2）。
 - 已登记 Actor 但缺某个 action 时，直聊/群聊都返回一句具体、不泄密的提示（`DeniedActionText`）；
   隐式拒绝（普通消息）按 (target, actor, action, 请求文本) 限流为每分钟最多一次，显式命令/按钮每次都回答，
@@ -1505,4 +1507,37 @@ Non-goals 排除的需求时才重新评估。
 `chat.group_no_folder`、`chat.group_folder_needs_privileged`。approve 的拒绝文案已按提醒拆成两条：
 群内 Actor 缺 approve 权限（`access.denied.approve_group_actor`）与会话/绑定不允许回答
 （`access.denied.approve`）；权限判定与行为不变。
+
+### 21.7 群成员 ID 自举（2026-12-04 补充）
+
+**问题**：群成员未登记时，闸门在 `actor_not_registered` 处静默丢弃消息，`/h`、`/start`、`/help`
+也不例外。`helpText` 本来会输出 `Your ID` / `Chat ID`，但根本执行不到；Web 的 Actor 列表只显示
+**已绑定**成员（`ListGroupActors` 不列观察到的 `remote_actors`），所以运维既无法从聊天得知 ID，
+也无法从 Web 发现成员——群在绑定任何人之前完全不可用。
+
+**决定**（不需要新的 DB 关系，先解决可用性）：
+
+- 触发条件严格限定为：群消息、消息是**显式请求**（斜杠命令或按钮，非普通聊天/媒体）、
+  `FailedGate=actor` 且 `Reason=actor_not_registered`。该 reason 只在**群能力已 allow** 后才会到达，
+  因此未启用的群不会回应，Bot 不会被「广告」给运维没邀请成员进入的群。
+- 回应内容：成员自己的平台 ID、群 ID（与 `/help` 用同一对文案 key），一段说明「把这些 ID 发给
+  运维，在 Tingly Box（远程 > 谁可以控制此机器人）里添加，然后重试」。命令本身仍被拒绝（fail-closed）。
+- 限流：每个 (bot, 群, 成员) 每 `DefaultDenialNoticeWindow` 最多一次（`RateLimiter.NotifyOnce`，
+  key 不含 action，换命令/按钮也不重复刷屏）。普通聊天维持静默（§21.2），避免群噪声。
+- 为什么不给所有普通消息都回：那会让任何被拉进群的成员都收到营销式提示，放大噪声且暴露 bot 存在；
+  显式命令是「人在向 bot 提问」，回 ID 是恰当的。Telegram 等平台的命令菜单会让 `/help` 可发现。
+- 为什么不用单独的 `/id` 命令：它会和拒绝路径重复；任何显式命令（包括误输入）都会得到同样的
+  ID 自举，且不新增命令面。已登记成员发 `/h` 仍得到完整帮助（含 ID）。
+- 实现：`AuthorizationGateWithLimiter` 新增 `notifyUnknownActor` 回调（`AuthorizationGate` 传 nil，
+  host-less/测试保持原行为）；文案 `access.group_unknown_actor`（en/zh/ru）+ 复用的
+  `help.your_id` / `help.chat_id`；Manager 负责发送。审计日志 `bot authorization told an
+  unregistered group actor their ID`（info，含 bot/群/成员/平台）。
+
+**测试**：`internal/remotehost/authorization_group_test.go`（显式命令/按钮触发、每窗口一次、
+普通消息静默、未启用群静默、按成员隔离）与
+`internal/server/module/projects/tingly_group_permissions_test.go`
+（真实群：未登记成员普通消息无回应、`/h` 收到含自己 ID 的回复且共享目录不变）。
+
+**后续可做（不在本次范围）**：把「在群里出现过但未绑定」的成员暴露到 Web Actor 列表，需要记录
+group↔actor 的观察关系（新表或列），让运维无需聊天往返即可添加；本次先用聊天内 ID 自举解决可用性。
 

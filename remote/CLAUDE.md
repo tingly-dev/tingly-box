@@ -30,7 +30,10 @@ through `bot.AuthorizationGate` before any consumer; `bot.PrivilegeChecker`
 answers `/help` from the same authorizer. Group chats are an explicit
 allow-list: only an operator-added `GroupActor` with the action permission may
 trigger, approve or change the shared folder/session — platform admins get no
-automatic trust, and an unregistered member is denied silently. High-risk
+automatic trust. An unregistered member's ordinary messages are denied
+silently, but a deliberate command or button in an enabled group gets a
+rate-limited bootstrap with the member's own ID (and the group ID), so the
+operator can add them at all (`bot.UnknownGroupActorText`). High-risk
 actions (privileged, approve) and every allowed group trigger are audited at
 info with bot/action/target/actor. `bot.TriggerRateLimit` bounds a sender's
 authorized triggers per chat. The model and the 2026-12 group audit live in

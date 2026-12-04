@@ -91,6 +91,11 @@ var catalog = map[Key]translation{
 		zh: "⚠️ 你的账号在这个群没有“批准”权限。请机器人所有者在 Tingly Box（远程 > 谁可以控制此机器人）中授予。",
 		ru: "⚠️ У вашей учётной записи нет разрешения «Approve» в этой группе. Попросите владельца бота выдать его в Tingly Box (Remote > Who can control this bot).",
 	},
+	KeyAccessGroupUnknownActor: {
+		en: "I don't know you in this group yet, so I can't act on that. Send these IDs to the bot owner so they can add you in Tingly Box (Remote > Who can control this bot), then try again.",
+		zh: "本群还没有登记你的身份，所以我不能执行。请把这些 ID 发给机器人所有者，在 Tingly Box（远程 > 谁可以控制此机器人）中添加你，然后再试。",
+		ru: "Я пока не знаю вас в этой группе, поэтому не могу выполнить запрос. Передайте эти ID владельцу бота, чтобы он добавил вас в Tingly Box (Remote > Who can control this bot), и повторите.",
+	},
 
 	// Message shape and dispatch.
 	KeyChatUnsupportedContent: {
