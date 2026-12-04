@@ -1,12 +1,14 @@
 package fetcher
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +23,7 @@ import (
 //
 //	GET /v1/accounts                          account id, suspendState, tier
 //	GET /v1/accounts/{id}/billing/summary     rated cost since the 1st
-//	GET /v1/accounts/{id}/quotas/monthly-spend-usd   spend limit (best-effort)
+//	GET /v1/accounts/{id}/quotas               every quota; monthly-spend-usd is the spend limit
 //
 // All three take the inference key as a bearer token per the docs; a key the
 // account refuses degrades to an unreadable reading.
@@ -153,6 +155,12 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 	var spent float64
 	var haveSpend bool
 	currency := "USD"
+	type costLine struct {
+		key, label, category string
+		cost                 float64
+	}
+	var lines []*costLine
+	byKey := map[string]*costLine{}
 	body, status, err := fireworksGet(ctx, client, root+"/v1/accounts/"+url.PathEscape(id)+"/billing/summary?"+q.Encode(), token)
 	if err == nil && status == http.StatusOK {
 		if summary, perr := fwObject(body); perr == nil {
@@ -162,23 +170,56 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 				cost, _ := item["totalCost"].(map[string]any)
 				units, _ := fwNumber(cost, "units")
 				nanos, _ := fwNumber(cost, "nanos")
-				spent += units + nanos/1e9
+				amount := units + nanos/1e9
+				spent += amount
 				if code := fwString(cost, "currencyCode"); code != "" {
 					currency = code
 				}
+				if amount <= 0 {
+					continue
+				}
+				// A model's rows (batch and not, serverless and dedicated) share one entry.
+				category, group := fwString(item, "category"), fwString(item, "groupingValue")
+				key := category + "/" + group
+				line := byKey[key]
+				if line == nil {
+					label := group[strings.LastIndex(group, "/")+1:]
+					line = &costLine{key: key, label: cmp.Or(label, category), category: category}
+					byKey[key] = line
+					lines = append(lines, line)
+				}
+				line.cost += amount
 			}
 		}
 	}
 
 	var limit float64
-	body, status, err = fireworksGet(ctx, client, root+"/v1/accounts/"+url.PathEscape(id)+"/quotas/monthly-spend-usd", token)
+	var quotaLines []*quota.UsageWindow
+	body, status, err = fireworksGet(ctx, client, root+"/v1/accounts/"+url.PathEscape(id)+"/quotas?pageSize=200", token)
 	if err == nil && status == http.StatusOK {
-		if qr, perr := fwObject(body); perr == nil {
-			raw["quota"] = body
-			limit, _ = fwNumber(qr, "value")
-			if !haveSpend {
-				if used, ok := fwNumber(qr, "usage"); ok {
-					spent, haveSpend = used, true
+		if list, perr := fwObject(body); perr == nil {
+			raw["quotas"] = body
+			for _, item := range fwList(list, "quotas") {
+				qid := fwString(item, "name")
+				qid = qid[strings.LastIndex(qid, "/")+1:]
+				value, _ := fwNumber(item, "value")
+				used, _ := fwNumber(item, "usage")
+				switch {
+				case qid == "monthly-spend-usd":
+					limit = value
+					if !haveSpend {
+						spent, haveSpend = used, true
+					}
+				case qid != "" && value > 0:
+					// Standing capacity (rate limits, GPUs), not an allowance that
+					// refills: it must not drive the account's tightest window.
+					w := &quota.UsageWindow{
+						Key: qid, Type: quota.WindowTypeCustom, Kind: quota.WindowKindResource,
+						Used: used, Limit: value, UsedPercent: calcPercent(used, value),
+						Unit: quota.UsageUnitCredits, Label: qid,
+						Description: fmt.Sprintf("%g of %g", used, value),
+					}
+					quotaLines = append(quotaLines, w)
 				}
 			}
 		}
@@ -206,6 +247,18 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 		}
 		usage.AddWindow("monthly", w)
 		usage.Cost = &quota.UsageCost{Used: spent, Limit: limit, CurrencyCode: currency, Label: "Month to date"}
+	}
+
+	for _, w := range quotaLines {
+		usage.AddBreakdown(w.Key, w.Label, "quota", w)
+	}
+	slices.SortStableFunc(lines, func(x, y *costLine) int { return cmp.Compare(y.cost, x.cost) })
+	for _, l := range lines {
+		usage.AddBreakdown(l.key, l.label, "model", &quota.UsageWindow{
+			Type: quota.WindowTypeCustom, Used: l.cost, Unlimited: true,
+			Unit: quota.UsageUnitCurrency, CurrencyCode: currency,
+			Label: l.category, Description: fmt.Sprintf("$%.2f", l.cost),
+		})
 	}
 
 	switch suspendState {
