@@ -1466,8 +1466,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "A project's threads, most recently updated first (not its main thread)",
-        "description": "A project's threads, most recently updated first (not its main thread)",
+        "summary": "A project's threads, in creation order (not its main thread)",
+        "description": "A project's threads, in creation order (not its main thread)",
         "operationId": "apiV1ProjectsIdThreadsGet",
         "parameters": [
           {

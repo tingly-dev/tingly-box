@@ -12,7 +12,8 @@ import (
 // ---- Projects ----
 
 // ListProjects returns active or archived projects of every type whose name
-// or goal match q.
+// or goal match q. It is ordered by starred, then creation: an activity bump
+// never moves a project in the list (see .design/list-order-and-numbering.md).
 func (s *Store) ListProjects(q string, archived bool) ([]Project, error) {
 	var out []Project
 	tx := s.db.Model(&Project{})
@@ -25,7 +26,7 @@ func (s *Store) ListProjects(q string, archived bool) ([]Project, error) {
 		p := likePattern(q)
 		tx = tx.Where(`name LIKE ? ESCAPE '\' OR goal LIKE ? ESCAPE '\' OR path LIKE ? ESCAPE '\'`, p, p, p)
 	}
-	err := tx.Order("starred DESC, updated_at DESC").Find(&out).Error
+	err := tx.Order("starred DESC, created_at ASC, rowid ASC").Find(&out).Error
 	return out, err
 }
 
@@ -331,10 +332,23 @@ func (s *Store) SetThreadTitle(id, title string) error {
 }
 
 // ListThreads returns a project's threads, most recently updated first. The
-// main thread is the project's conversation and is not listed.
+// main thread is the project's conversation and is not listed. It is the
+// order the coordinator reads them in (newest activity first); the UI lists
+// them by creation instead, see ListThreadsByCreation.
 func (s *Store) ListThreads(projectID string) ([]Thread, error) {
 	var out []Thread
 	err := s.db.Where("project_id = ? AND agent <> ?", projectID, AgentLLM).Order("updated_at DESC").Find(&out).Error
+	return out, err
+}
+
+// ListThreadsByCreation returns a project's threads in creation order (the
+// `seq` numbering), so the list does not move when a thread is updated. The
+// main thread is not listed. This is the order the project and thread list
+// endpoints return; a client that wants "recent activity" sorts the rows it
+// already has by UpdatedAt.
+func (s *Store) ListThreadsByCreation(projectID string) ([]Thread, error) {
+	var out []Thread
+	err := s.db.Where("project_id = ? AND agent <> ?", projectID, AgentLLM).Order("seq ASC, created_at ASC, rowid ASC").Find(&out).Error
 	return out, err
 }
 

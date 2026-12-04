@@ -1,5 +1,6 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Box, Collapse, Typography, useMediaQuery } from '@mui/material';
+import type { Theme } from '@mui/material/styles';
 import { useTranslation } from 'react-i18next';
 import { DisclosureRow } from '../common/Disclosure';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -7,6 +8,7 @@ import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
 import { ListRow } from '../ListRow';
 import { ThreadStateMark } from '../project/threadStatus';
+import { DragIndicator } from '../icons';
 
 /** One group of the list: what needs the user comes first. */
 export interface StatusGroup {
@@ -99,18 +101,36 @@ export function GroupHeader({ label, status, count, needsYou = 0, open, onToggle
 /** Rows sit one step in from their group heading, so the group → row level reads at a glance. */
 export const GROUP_INDENT = 2;
 
-function Row({ row, onOpen }: { row: StatusRow; onOpen: (id: string) => void }) {
-    return <ListRow title={row.title} subtitle={row.subtitle} badges={row.badges} meta={row.meta} footer={row.footer} trail={row.trail} end={row.end} selected={row.selected} unseen={row.unseen} onClick={row.onClick ?? (() => onOpen(row.id))} />;
+/** Drag handlers a row gets while its view is on a custom order. */
+export interface DragHandlers {
+    onDragStart?: (e: DragEvent<HTMLDivElement>) => void;
+    onDragOver?: (e: DragEvent<HTMLDivElement>) => void;
+    onDragLeave?: (e: DragEvent<HTMLDivElement>) => void;
+    onDrop?: (e: DragEvent<HTMLDivElement>) => void;
+    onDragEnd?: (e: DragEvent<HTMLDivElement>) => void;
+}
+
+function Row({ row, onOpen, dnd, dragging, over }: { row: StatusRow; onOpen: (id: string) => void; dnd?: DragHandlers; dragging?: boolean; over?: boolean }) {
+    return <ListRow title={row.title} subtitle={row.subtitle} badges={row.badges} meta={row.meta} footer={row.footer} trail={row.trail} end={row.end} selected={row.selected} unseen={row.unseen} onClick={row.onClick ?? (() => onOpen(row.id))}
+        mark={dnd ? <Box component="span" aria-hidden sx={{ display: 'flex', color: 'text.disabled', cursor: 'grab' }}><DragIndicator sx={{ fontSize: 16 }} /></Box> : undefined}
+        draggable={dnd != null}
+        {...dnd}
+        sx={{ ...(dragging && { opacity: 0.5 }), ...(over && { boxShadow: (t: Theme) => `inset 0 2px 0 ${t.palette.primary.main}` }) }} />;
 }
 
 /**
  * Work grouped by status, most urgent first: a project's threads, a working
  * directory's sessions. Groups with no rows are left out. Every group folds
  * from its heading; `fold` says which are open and records the user's choice.
+ * Given `dnd`, a row is draggable and dropping it on another row of the same
+ * group moves it there; the order it writes is a view overlay, not the backend.
  */
-export function StatusGroups({ groups, rows, onOpen, fold, empty }: { groups: StatusGroup[]; rows: StatusRow[]; onOpen: (id: string) => void; fold: GroupFold; empty?: ReactNode }) {
+export function StatusGroups({ groups, rows, onOpen, fold, empty, dnd }: { groups: StatusGroup[]; rows: StatusRow[]; onOpen: (id: string) => void; fold: GroupFold; empty?: ReactNode; dnd?: { onMove: (fromId: string, toId: string) => void } }) {
     const base = useId();
     const timeout = useFoldTimeout();
+    const dragged = useRef<{ id: string; group: string } | null>(null);
+    const [dragId, setDragId] = useState<string | null>(null);
+    const [overId, setOverId] = useState<string | null>(null);
     if (rows.length === 0) {
         return <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{empty}</Typography>;
     }
@@ -126,7 +146,39 @@ export function StatusGroups({ groups, rows, onOpen, fold, empty }: { groups: St
                         <GroupHeader label={g.label} status={g.key} count={list.length} needsYou={list.filter((r) => r.needsYou).length}
                             open={open} onToggle={() => fold.onToggle(g.key, !open)} controls={bodyId} />
                         <Collapse in={open} timeout={timeout} id={bodyId} sx={{ pl: GROUP_INDENT }}>
-                            {list.map((r) => <Row key={r.id} row={r} onOpen={onOpen} />)}
+                            {list.map((r) => {
+                                const handlers: DragHandlers | undefined = dnd == null ? undefined : {
+                                    onDragStart: (e) => {
+                                        dragged.current = { id: r.id, group: g.key };
+                                        setDragId(r.id);
+                                        if (e.dataTransfer) {
+                                            e.dataTransfer.effectAllowed = 'move';
+                                            try { e.dataTransfer.setData('text/plain', r.id); } catch { /* older browsers */ }
+                                        }
+                                    },
+                                    onDragOver: (e) => {
+                                        const d = dragged.current;
+                                        if (d && d.group === g.key && d.id !== r.id) {
+                                            e.preventDefault();
+                                            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                                            if (overId !== r.id) setOverId(r.id);
+                                        }
+                                    },
+                                    onDragLeave: () => { if (overId === r.id) setOverId(null); },
+                                    onDrop: (e) => {
+                                        const d = dragged.current;
+                                        if (d && d.group === g.key && d.id !== r.id) {
+                                            e.preventDefault();
+                                            dnd.onMove(d.id, r.id);
+                                        }
+                                        dragged.current = null;
+                                        setDragId(null);
+                                        setOverId(null);
+                                    },
+                                    onDragEnd: () => { dragged.current = null; setDragId(null); setOverId(null); },
+                                };
+                                return <Row key={r.id} row={r} onOpen={onOpen} dnd={handlers} dragging={dragId === r.id} over={overId === r.id && dragId !== r.id} />;
+                            })}
                         </Collapse>
                     </Box>
                 );

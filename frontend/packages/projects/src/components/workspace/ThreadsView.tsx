@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { Box, Button, ButtonBase, Checkbox, Typography } from '@mui/material';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Box, Button, ButtonBase, Checkbox, IconButton, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
@@ -7,8 +7,10 @@ import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../client';
 import { useGroupFolds } from '../../hooks/useGroupFolds';
 import { usePinnedThreads } from '../../hooks/usePinnedThreads';
+import { useViewOrder } from '../../hooks/useViewOrder';
+import { orderFor, type OrderMode } from '../../utils/viewOrder';
 import { timeAgo } from '../../utils/format';
-import { Checklist, CollapseAll, ExpandAll } from '../icons';
+import { Checklist, CollapseAll, DragIndicator, ExpandAll, Sort } from '../icons';
 import { needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ThreadLinkRows } from '../project/ThreadLinks';
@@ -43,7 +45,7 @@ interface Props {
 
 /** What the toolbar says about the list: how many, and the tasks they run — or,
  * in the select mode, what is picked and what the picked ones can do. */
-function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, folding, selecting, picked, onToggleSelecting, onPick, onResolve, onArchive }: Pick<Props, 'threads' | 'countLabel' | 'onTasks'> & { folding: { allFolded: boolean; toggleAll: () => void } | null; view: ReturnType<typeof useThreadsView>[0]; onView: ReturnType<typeof useThreadsView>[1]; canSelect: boolean; selecting: boolean; picked: number; onToggleSelecting: () => void; onPick: (all: boolean) => void; onResolve: () => void; onArchive: () => void }) {
+function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, folding, selecting, picked, onToggleSelecting, onPick, onResolve, onArchive, sort }: Pick<Props, 'threads' | 'countLabel' | 'onTasks'> & { folding: { allFolded: boolean; toggleAll: () => void } | null; view: ReturnType<typeof useThreadsView>[0]; onView: ReturnType<typeof useThreadsView>[1]; canSelect: boolean; selecting: boolean; picked: number; onToggleSelecting: () => void; onPick: (all: boolean) => void; onResolve: () => void; onArchive: () => void; sort: { mode: OrderMode; onMode: (m: OrderMode) => void } }) {
     const { t } = useTranslation('projects');
     const busy = threads.filter((th) => th.running_tasks > 0);
     const running = busy.reduce((n, th) => n + th.running_tasks, 0);
@@ -80,9 +82,47 @@ function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, foldin
                         <ButtonBase aria-label={t('overview.select')} title={t('overview.select')} onClick={onToggleSelecting}
                             sx={{ width: 28, height: 28, borderRadius: radius.chip, color: 'text.secondary', '&:hover': { bgcolor: 'action.hover' } }}><Checklist fontSize="small" /></ButtonBase>
                     )}
+                    <Box sx={{ flexShrink: 0 }}><SortControl mode={sort.mode} onMode={sort.onMode} /></Box>
                     <Box sx={{ flexShrink: 0 }}><ViewSwitch view={view} onChange={onView} /></Box>
                 </>
             )}
+        </Box>
+    );
+}
+
+/** Created (default) / recent activity / the user's own order. */
+function SortControl({ mode, onMode }: { mode: OrderMode; onMode: (m: OrderMode) => void }) {
+    const { t } = useTranslation('projects');
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const choose = (m: OrderMode) => {
+        setAnchor(null);
+        onMode(m);
+    };
+    return (
+        <>
+            <Tooltip title={t('overview.sort.label')}>
+                <IconButton size="small" aria-label={t('overview.sort.label')} onClick={(e) => setAnchor(e.currentTarget)}
+                    sx={{ color: mode === 'created' ? 'text.disabled' : 'text.primary' }}>
+                    <Sort fontSize="small" />
+                </IconButton>
+            </Tooltip>
+            <Menu anchorEl={anchor} open={anchor != null} onClose={() => setAnchor(null)}>
+                {(['created', 'recent', 'custom'] as OrderMode[]).map((m) => (
+                    <MenuItem key={m} selected={m === mode} onClick={() => choose(m)}>{t(`overview.sort.${m}`)}</MenuItem>
+                ))}
+            </Menu>
+        </>
+    );
+}
+
+/** Says the order is the user's and stays on this device, with a way back. */
+function OrderHint({ onReset }: { onReset: () => void }) {
+    const { t } = useTranslation('projects');
+    return (
+        <Box data-order-hint sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.5, borderBottom: 1, borderColor: 'divider', bgcolor: 'action.hover' }}>
+            <DragIndicator sx={{ fontSize: 14, color: 'text.disabled' }} />
+            <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('overview.sort.hint')}</Typography>
+            <ButtonBase onClick={onReset} sx={{ flexShrink: 0, px: 0.75, py: 0.25, borderRadius: radius.chip, fontSize: fontSizes.sm, color: 'text.secondary', '&:hover': { bgcolor: 'action.selected' } }}>{t('overview.sort.reset')}</ButtonBase>
         </Box>
     );
 }
@@ -97,6 +137,10 @@ function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, foldin
 export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty, bulk }: Props) {
     const { t, i18n } = useTranslation('projects');
     const [view, setView] = useThreadsView();
+    // The view's order: creation by default, "recent" on request, or the user's
+    // own drag order from this browser. None of it reaches the backend.
+    const order = useViewOrder(scope);
+    const ordered = useMemo(() => orderFor(threads, order.mode, order.ids), [threads, order.mode, order.ids]);
     const [pinnedIds, togglePin] = usePinnedThreads(scope);
     // The select mode and the picked threads. Archived ones are not pickable:
     // resolving or archiving them again says nothing.
@@ -129,7 +173,7 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
     const pinnedShown = view === 'board' && pinnedIds.some((id) => threads.some((th) => th.id === id));
     const shownKeys = [...(pinnedShown ? ['pinned'] : []), ...new Set(threads.filter((th) => !(view === 'board' && pinnedIds.includes(th.id))).map(groupOf))].filter((k) => k === 'pinned' || lanes.some((g) => g.key === k));
     const allFolded = shownKeys.every((k) => !fold.isOpen(k, false));
-    const rows = threads.map((th) => ({
+    const rows = ordered.map((th) => ({
         id: th.id, group: groupOf(th), title: <NumberedTitle thread={th} />, selected: th.id === selectedId, needsYou: needsUser(th.status) && !th.archived_at,
         subtitle: subtitle ? subtitle(th) : <ThreadRequestSubtitle thread={th} />,
         // The list shows the thread's issues and PRs in full, under the row.
@@ -142,14 +186,17 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
             <Toolbar threads={threads} countLabel={countLabel} onTasks={onTasks} view={view} onView={setView} canSelect={!!bulk}
                 folding={shownKeys.length > 0 ? { allFolded, toggleAll: () => setFolds(shownKeys, !allFolded) } : null}
                 selecting={selecting} picked={picked.size} onToggleSelecting={() => (selecting ? exit() : setSelecting(true))}
-                onPick={pick} onResolve={() => act(bulk!.resolve)} onArchive={() => act(bulk!.archive)} />
+                onPick={pick} onResolve={() => act(bulk!.resolve)} onArchive={() => act(bulk!.archive)}
+                sort={{ mode: order.mode, onMode: order.setMode }} />
+            {order.mode === 'custom' && <OrderHint onReset={order.reset} />}
             <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
                 {view === 'list'
-                    ? <StatusGroups groups={lanes} rows={rows} onOpen={onOpen} fold={fold} empty={empty} />
+                    ? <StatusGroups groups={lanes} rows={rows} onOpen={onOpen} fold={fold} empty={empty}
+                        dnd={view === 'list' && order.mode === 'custom' ? { onMove: (fromId, toId) => order.move(ordered.map((th) => th.id), fromId, toId) } : undefined} />
                     // The board takes the pane's width and grows downward: the pane scrolls vertically, never sideways.
                     : threads.length === 0
                         ? <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{empty}</Typography>
-                        : <StatusBoard threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks} groups={lanes} groupOf={groupOf} subtitle={subtitle}
+                        : <StatusBoard threads={ordered} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks} groups={lanes} groupOf={groupOf} subtitle={subtitle}
                             fold={fold} pinnedIds={pinnedIds} onTogglePin={togglePin}
                             selecting={selecting} picked={picked} onTogglePick={togglePick} />}
             </Box>

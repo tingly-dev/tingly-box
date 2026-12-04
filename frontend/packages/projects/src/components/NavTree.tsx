@@ -25,9 +25,9 @@ const ROW_SX = {
 
 const rank = (th: Thread) => (needsUser(th.status) ? 0 : th.status === 'working' ? 1 : th.status === 'resolved' ? 3 : 2);
 
-/** Needs-you first, then running, then the latest; archived ones last. */
+/** Needs-you first, then running, then creation order; archived ones last. Activity does not move a session. */
 export const sortSessions = (threads: Thread[]) =>
-    [...threads].sort((a, b) => rank(a) - rank(b) || b.updated_at.localeCompare(a.updated_at));
+    [...threads].sort((a, b) => rank(a) - rank(b) || (a.seq ?? 0) - (b.seq ?? 0) || a.id.localeCompare(b.id));
 
 /** A folder's sessions, read again when its counts change. Only while the folder is open. */
 function useFolderSessions(folder: ProjectSummary, open: boolean, revision: number): Thread[] {

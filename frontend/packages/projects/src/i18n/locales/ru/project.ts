@@ -96,6 +96,7 @@ export const project: PluralDict<typeof en> = {
         bulkResolved: 'Решено потоков: {{ok}}{{failed}}', bulkArchived: 'В архиве потоков: {{ok}}{{failed}}',
         bulkFailedSuffix: ' · отказано: {{count}}',
         group: { waiting: 'Ждут вас', failed: 'С ошибкой', ready: 'Готовы к проверке', working: 'В работе', idle: 'Простаивают', resolved: 'Решены', archived: 'В архиве' },
+        sort: { label: 'Порядок списка', created: 'По порядку создания', recent: 'По недавней активности', custom: 'Свой порядок', hint: 'Свой порядок · сохранён только на этом устройстве. Номера и IM не меняются.', reset: 'Сбросить порядок по умолчанию' },
     },
     phone: { settings: 'Настройки сеанса', messagePlaceholder: 'Написать в поток…', sessionPlaceholder: 'Написать в сеанс…', checklist: 'Прогресс', desktopNote: 'Полная трассировка и diff — на компьютере.', expandCode: 'Показать код', collapseCode: 'Свернуть код', copyFailed: 'Не удалось скопировать' },
     thread: {

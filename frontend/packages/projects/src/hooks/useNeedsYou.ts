@@ -21,6 +21,9 @@ export interface NeedsYou {
     ready: boolean;
 }
 
+// Waiting first, then the most recently updated: this is a queue of what needs
+// the user now, so recent activity leads. It is its own panel; it never
+// reorders the project or thread lists.
 const order = (a: Thread, b: Thread) =>
     Number(b.status === 'waiting') - Number(a.status === 'waiting') || b.updated_at.localeCompare(a.updated_at);
 

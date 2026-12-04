@@ -3,6 +3,7 @@
 > 状态：草案，对应 TEP（见 PR 描述）。**2026-11 更新**：本文件的“默认用 worktree、不提供设置”和无仓库项目 cwd 决定已被下方「项目目录与逐目录模式」取代；旧线程 cwd 不变。取代 [projects.md](./projects.md) §4.1 里“每个线程一个 worktree，放在 Projects 数据目录”的做法，
 > 并回应 [#2084](https://github.com/tingly-dev/tingly-box/issues/2084)（每个线程都开 worktree 未必合适）。
 > 相关：[../../.design/projects-sessions.md](../../.design/projects-sessions.md)（统一 Thread 模型）、
+> [list-order-and-numbering.md](./list-order-and-numbering.md)（Overview 列表/看板的默认顺序：`seq` 升序，拖拽只改视图）、
 > [../../.design/projects-attachments.md](../../.design/projects-attachments.md)（上传）。
 > 验证：2026-10-25，Claude Code 2.1.310，`claude -p`。
 
