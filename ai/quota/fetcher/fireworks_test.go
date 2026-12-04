@@ -267,7 +267,8 @@ func TestFireworksFetcher_Breakdowns(t *testing.T) {
 	if want := "glm-5p3=1,kimi-k3=2,kimi-k3=0.5,free-model=0"; strings.Join(got, ",") != want {
 		t.Errorf("billing entries = %v, want %v", got, want)
 	}
-	if len(quotas) != 1 || quotas[0].Key != "h100-us-iowa-1" || quotas[0].Windows[0].UsedPercent != 25 || quotas[0].Windows[0].Unit != quota.UsageUnitPercent || quotas[0].Windows[0].Description != "2 of 8" {
+	if len(quotas) != 2 || quotas[0].Key != "h100-us-iowa-1" || quotas[0].Windows[0].UsedPercent != 25 || quotas[0].Windows[0].Unit != quota.UsageUnitPercent || quotas[0].Windows[0].Description != "2 of 8" ||
+		quotas[1].Key != "unused" || !quotas[1].Windows[0].Unknown {
 		t.Errorf("quota breakdowns = %+v", quotas)
 	}
 	if len(usage.Windows) != 1 || usage.Windows[0].Limit != 50 || usage.Windows[0].Used != 3.5 {
@@ -331,7 +332,7 @@ func TestFireworksFetcher_CapturedSample(t *testing.T) {
 	if billed[0].Label != "DeepSeek V4.1 Flash 1017" || billed[0].Windows[0].Used != 0 {
 		t.Errorf("first entry = %+v %+v", billed[0], billed[0].Windows[0])
 	}
-	if d := billed[1].Windows[0].Description; d != "LLM input tokens (cached) · 54948565 · $14.29" {
+	if d := billed[1].Windows[0].Description; d != "LLM input tokens (cached) · 54.95M · $14.29" {
 		t.Errorf("GLM 5.3 cached input shows %q, want category, quantity and cost", d)
 	}
 	var found bool
@@ -385,5 +386,19 @@ func TestFireworksFetcher_SummaryAsksForTheMonth(t *testing.T) {
 	}
 	if !strings.Contains(query, "startTime=") || !strings.Contains(query, "endTime=") {
 		t.Errorf("summary query = %q, want a month range", query)
+	}
+}
+
+func TestFwQuantity(t *testing.T) {
+	for in, want := range map[float64]string{
+		42: "42", 999: "999", 1000: "1K", 1500: "1.5K", 54948565: "54.95M",
+		748074305: "748.07M", 3099128080: "3.1B", 1028847673198: "1.03T",
+	} {
+		if got := fwQuantity(map[string]any{"quantity": in}); got != want {
+			t.Errorf("fwQuantity(%v) = %q, want %q", in, got, want)
+		}
+	}
+	if got := fwQuantity(map[string]any{}); got != "" {
+		t.Errorf("a missing quantity should show nothing, got %q", got)
 	}
 }

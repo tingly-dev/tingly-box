@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +57,24 @@ func (f *FireworksFetcher) Validate(provider *ai.Provider) error {
 // unexpected type is skipped, and only a body that is not a JSON object at all
 // is an error. int64 fields arrive as strings and enums as numbers or names,
 // so a typed struct would fail a whole reading over one surprise.
+
+// fwQuantity renders a line item's quantity compactly (54.95M, 1.03T), as a
+// raw token count is too long to read.
+func fwQuantity(item map[string]any) string {
+	n, ok := fwNumber(item, "quantity")
+	if !ok {
+		return ""
+	}
+	for _, u := range []struct {
+		size   float64
+		suffix string
+	}{{1e12, "T"}, {1e9, "B"}, {1e6, "M"}, {1e3, "K"}} {
+		if math.Abs(n) >= u.size {
+			return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", n/u.size), "0"), ".") + u.suffix
+		}
+	}
+	return strconv.FormatFloat(n, 'f', -1, 64)
+}
 
 func fwObject(body []byte) (map[string]any, error) {
 	var v any
@@ -174,7 +194,7 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 				billed = append(billed, billedItem{
 					label:    cmp.Or(fwString(item, "groupingValue"), category),
 					category: category,
-					quantity: fwString(item, "quantity"),
+					quantity: fwQuantity(item),
 					amount:   units + nanos/1e9,
 					currency: cmp.Or(fwString(cost, "currencyCode"), "USD"),
 				})
@@ -248,7 +268,7 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 		usage.AddBreakdown(key, b.label, "billing", &quota.UsageWindow{
 			Type: quota.WindowTypeCustom, Used: b.amount, Unlimited: true,
 			Unit: quota.UsageUnitCurrency, CurrencyCode: b.currency,
-			Label: b.category, Description: strings.Join([]string{b.category, b.quantity, fmt.Sprintf("$%.2f", b.amount)}, " · "),
+			Label: b.category, Description: strings.Join(slices.DeleteFunc([]string{b.category, b.quantity, fmt.Sprintf("$%.2f", b.amount)}, func(p string) bool { return p == "" }), " · "),
 		})
 	}
 

@@ -1318,7 +1318,7 @@ const mockQuotas: Record<string, any> = {
                 windows: [{
                     type: 'custom', unlimited: true, used: cost, limit: 0, used_percent: 0,
                     unit: 'currency', currency_code: 'USD', label: category,
-                    description: `${category} · ${quantity} · $${(cost as number).toFixed(2)}`,
+                    description: `${category} · ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(quantity as number)} · $${(cost as number).toFixed(2)}`,
                 }],
             })),
         ],
