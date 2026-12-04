@@ -88,9 +88,12 @@ func (h *BotHandler) moveChatToFolder(hCtx HandlerContext, folder string) bool {
 
 func (h *BotHandler) chatRef(hCtx HandlerContext) agent.ChatRef {
 	return agent.ChatRef{
-		Platform: string(hCtx.Platform),
-		BotUUID:  hCtx.BotUUID,
-		ChatID:   hCtx.ChatID,
+		Platform:  string(hCtx.Platform),
+		BotUUID:   hCtx.BotUUID,
+		ChatID:    hCtx.ChatID,
+		Group:     hCtx.Group || hCtx.Message.IsGroupMessage(),
+		ActorID:   hCtx.SenderID,
+		ActorName: hCtx.Message.Sender.DisplayName,
 	}
 }
 
@@ -148,6 +151,11 @@ func (h *BotHandler) deliverToProject(hCtx HandlerContext, text string, files []
 		ref.AuthorizeStart = func() bool {
 			return h.startAllowed(hCtx.Platform, hCtx.BotUUID, hCtx.ChatID, hCtx.SenderID, hCtx.Message.IsGroupMessage())
 		}
+	}
+	// Without a privilege checker the role is unknown; Projects fails schedule
+	// writes from a group closed rather than treating silence as permission.
+	if h.privileged != nil {
+		ref.AuthorizePrivileged = func() bool { return h.privilegedAllowed(hCtx) }
 	}
 	handled, err := h.projectRouter.Post(ref, text, files)
 	switch {

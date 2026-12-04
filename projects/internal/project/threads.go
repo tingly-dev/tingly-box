@@ -221,13 +221,21 @@ type compactRequest struct{ instructions string }
 // Source says where a message to a thread came from. The zero value is the
 // web. It is stored on the user event the message becomes.
 type Source struct {
-	// Kind is db.SourceIM, db.SourceThread or db.SourceSystem; empty for the web.
+	// Kind is db.SourceIM, db.SourceThread, db.SourceSystem or
+	// db.SourceSchedule; empty for the web.
 	Kind string
-	// Ref is the sending thread's id for db.SourceThread.
+	// Ref is the sending thread's id for db.SourceThread and the schedule id
+	// for db.SourceSchedule.
 	Ref string
 	// Platform and ChatID name the IM chat for db.SourceIM.
 	Platform string
 	ChatID   string
+	// Role, Group and Actor audit an IM sender (db.SourceRole*): the role the
+	// chat had when the message arrived, whether it is a group, and who sent
+	// it. Empty for the web, which is the local owner.
+	Role  string
+	Group bool
+	Actor string
 }
 
 // coordinatorNote opens a message the coordinator sent to a thread, so the
@@ -277,6 +285,7 @@ func (s Source) actor() string {
 
 func (s Source) stamp(e *db.ThreadEvent) {
 	e.Source, e.SourceRef, e.SourcePlatform, e.SourceChatID = s.Kind, s.Ref, s.Platform, s.ChatID
+	e.SourceRole, e.SourceGroup, e.SourceActor = s.Role, s.Group, s.Actor
 }
 
 // isFolder reports whether a project is a folder.

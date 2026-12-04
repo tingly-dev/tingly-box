@@ -85,7 +85,11 @@ func (f *sessionToolsMCP) buildFor(threadID string) (*mcp.Server, *coordinatorTo
 // inputSchema is the schema the model sees for tool, and its resolved form for
 // validating a call.
 func inputSchema(tool Tool) (map[string]any, *jsonschema.Resolved, error) {
-	schema := map[string]any{"type": "object", "properties": tool.Properties}
+	props := tool.Properties
+	if props == nil {
+		props = map[string]any{}
+	}
+	schema := map[string]any{"type": "object", "properties": props}
 	if len(tool.Required) != 0 {
 		schema["required"] = tool.Required
 	}
@@ -137,8 +141,12 @@ func (f *sessionToolsMCP) register(srv *mcp.Server, tool Tool, threadID string, 
 		if turn == nil {
 			return finish(tool.Handle(ctx, call))
 		}
+		// Read the origin before run takes the turn's lock: the handler inside
+		// run must not lock it again.
+		origin := turn.toolOrigin()
 		return turn.run(f.service.Store, tool.Name, tool.EditsProject, func(current *db.Project) (*mcp.CallToolResult, error) {
 			call.Project = current
+			call.Origin = origin
 			return finish(tool.Handle(ctx, call))
 		})
 	})

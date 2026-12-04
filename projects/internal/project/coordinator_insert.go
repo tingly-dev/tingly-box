@@ -105,6 +105,9 @@ func (s *coordinatorSessions) insert(p *db.Project, text string, atts []Attachme
 	if run == nil || run.tools == nil || !run.tools.adoptUser() {
 		return nil
 	}
+	// A less privileged group sender joining the turn tightens its origin for
+	// later writes such as schedule_create.
+	run.tools.noteSource(ev)
 	// The message is on its way as soon as Inject writes it, so the turn may
 	// answer it before this function records it: say so first.
 	s.mu.Lock()

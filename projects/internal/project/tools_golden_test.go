@@ -266,7 +266,7 @@ func TestCoordinatorToolOutputsGolden(t *testing.T) {
 	// starts here). This pins that as it is today.
 	current, err := f.store.GetProject(f.project.ID)
 	require.NoError(t, err)
-	turn.begin(current, false)
+	turn.begin(current, false, ToolOrigin{})
 	call("update_instructions", map[string]any{"instructions": "Be brief."})
 	call("list_threads", map[string]any{})
 
