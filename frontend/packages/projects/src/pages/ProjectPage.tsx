@@ -275,6 +275,16 @@ export default function ProjectPage() {
         setBusy(d.coordinator_busy);
     };
 
+    // A waiting message answered by stopping the coordinator's turn: the reply
+    // so far stays, and the message is answered in a new turn right away.
+    const interruptQueued = async (event: ThreadEvent) => {
+        const d = await unwrap(api.POST('/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt', { params: { path: { id, eid: event.id } } }));
+        setQueuedIds(d.coordinator_queue ?? []);
+        setQueued(d.coordinator_queued ?? 0);
+        setBusy(d.coordinator_busy);
+        notify(t('queue.interrupted'), 'info');
+    };
+
     // Stopping the coordinator's turn ends it without recovery: the reply it
     // got to stays, and the refreshed detail says whether it is busy still.
     const stopCoordinator = async () => {
@@ -562,6 +572,8 @@ export default function ProjectPage() {
                         queued={queuedEvents}
                         canInsertQueued={busy && insertable}
                         onInsertQueued={insertQueued}
+                        canInterruptQueued={busy}
+                        onInterruptQueued={interruptQueued}
                         disabled={blocked || !project || savingDefaults || !!recovery}
                         disabledReason={<>
                             {banner}

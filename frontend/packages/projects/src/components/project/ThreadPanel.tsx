@@ -227,6 +227,17 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const insertHeld = async (h: ThreadEvent) => {
         await ops.insertQueued(h.id);
     };
+    // Stopping the running turn for a held message: what the turn already
+    // produced stays, and the message is answered in a new turn right away.
+    // The stop drops the other held messages as the Stop button does, so their
+    // text goes back to the box instead of being lost.
+    const interruptHeld = async (h: ThreadEvent) => {
+        const others = held.filter((x) => x.id !== h.id);
+        await ops.interruptQueued(h.id);
+        const text = others.map((x) => x.content).filter((c) => c.trim() !== '').join('\n\n');
+        if (text) composer.current?.addToDraft(text);
+        notify(t(others.length > 0 ? 'queue.returned' : 'queue.interrupted'), 'info');
+    };
 
     useEffect(() => {
         const el = scrollRef.current;
@@ -749,7 +760,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 )}
                 {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
                 {!phone && <ComposerStrip thread={thread} />}
-                <HeldMessages held={held} canInsert={running && thread.insertable !== false} onInsert={insertHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} />
+                <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} />
                 <ThreadComposer
                     ref={composer}
                     draftKey={threadId}

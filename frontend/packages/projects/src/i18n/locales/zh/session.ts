@@ -63,7 +63,7 @@ export const session: Dict<typeof sessionEn> = {
         sendNextTurnLabel: '本轮结束后发送', sendNextTurnHint: '等 Claude 做完再发（Alt+Enter）',
         commands: '命令', compactHint: '可选的说明', compactDescription: '总结当前对话，腾出上下文空间', clearDescription: '开始新会话，不自动继承之前的对话上下文；仍可查看之前的消息',
         btwDescription: '在对话旁路提问', btwLabel: 'btw · 不计入会话', btwEmpty: '在 /btw 后输入问题。', btwAsking: '正在旁路提问…', btwCancel: '取消', btwClose: '关闭旁路回答', btwFailed: '旁路提问失败。', btwSynthetic: '智能体无法直接回答。', btwSend: '旁路提问（Enter）', commandsArgsHint: '可选参数' },
-    queue: { heading: '本轮结束后发送', insertNow: '立即插入', insertNowHint: '立即加入本轮——Claude 会在下一步读到', insertFailed: '无法插入这条消息，请重试。', edit: '编辑', remove: '移除', attachmentsOnly: '附件', returned: '排队的消息已放回输入框。' },
+    queue: { heading: '本轮结束后发送', insertNow: '加入本轮', insertNowHint: '加入正在运行的本轮——Claude 会在下一步读到；不打断当前请求', insertFailed: '无法插入这条消息，请重试。', interruptNow: '打断并立即响应', interruptNowHint: '停止当前 turn，并用这条消息开启新 turn 立即处理——已产生的输出与工具结果保留', interruptTitle: '打断当前 turn？', interruptBody: 'Claude 将停止当前请求。已产生的回复和已完成的工具结果会保留；这条消息会在新的 turn 中立即处理。', interruptConfirm: '打断并立即响应', interruptFailed: '无法打断当前 turn，请重试。', interrupted: '已打断当前 turn，这条消息正在新的 turn 中处理。', edit: '编辑', remove: '移除', attachmentsOnly: '附件', returned: '排队的消息已放回输入框。' },
     model: { auto: '默认模型', listFailed: '无法从端点获取模型列表，请直接输入模型 ID。', customPlaceholder: '模型 ID，例如 claude-sonnet-4-5' },
     effort: { default: '默认推理力度', defaultHint: '跟随模型自身的默认值', low: '低', lowHint: '轻量推理——更快、更省', medium: '中', mediumHint: '均衡的推理力度', high: '高', highHint: '为难题进行深入推理', max: '最高', maxHint: '模型所能提供的最充分的推理' },
     connection: { open: '去设置' },

@@ -314,6 +314,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back"),
 		swagger.WithResponseModel(db.Thread{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting, or the running turn cannot take it now"}))
+	api.POST("/threads/:id/queue/:qid/interrupt", h.interruptQueued, tag,
+		swagger.WithDescription("Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting"),
+		swagger.WithResponseModel(db.Thread{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting"}))
 	api.POST("/threads/:id/events/:eid/start", h.startSuggestions, tag,
 		swagger.WithDescription("Start threads the coordinator proposed in a suggestions event of a main thread"),
 		swagger.WithRequestModel(StartSuggestionsRequest{}),
@@ -775,6 +779,20 @@ func (h *Handler) insertQueued(c *gin.Context) {
 		return
 	}
 	if _, _, err := h.svc.Threads.InsertQueued(cur.ID, c.Param("qid")); err != nil {
+		fail(c, err)
+		return
+	}
+	h.reply(c, cur.ID)
+}
+
+// interruptQueued stops the running turn and answers a held message in a new
+// turn right away.
+func (h *Handler) interruptQueued(c *gin.Context) {
+	cur, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	if _, err := h.svc.Threads.InterruptQueued(cur.ID, c.Param("qid"), rt.Source{}); err != nil {
 		fail(c, err)
 		return
 	}

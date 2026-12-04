@@ -106,6 +106,13 @@ const threads = [
     threadWithUsage({ id: 't-build', seq: 8, title: 'Fix the flaky export test', status: 'failed', task: 'Make the export test stop flaking under the race detector.', wait_reason: 'Failed: agentboot: claude-code process exited with code 1: No conversation found with session ID 4c1f9a2e', turns: 2, input_tokens: 18_000, output_tokens: 900, updated_at: ago(3) }),
 ]
 
+// A worker thread whose held chip was joined to its running turn (the demo's
+// t-sdk): the chip becomes an injected user event on the next read.
+const forcedWorkerInserts = new Set<string>()
+// A worker thread whose turn was interrupted for its held chip: the chip goes
+// and the message is a plain user turn.
+const interruptedWorker = new Set<string>()
+
 // A thread's transcript: the coordinator's brief, then what the thread did.
 // t-pool waits on an approval, t-backoff on a question, t-sdk is running
 // its tests; t-cache finished with a report.
@@ -159,9 +166,13 @@ const threadEvents = (th: (typeof threads)[number]) => {
             ev('assistant', 'Adding a token bucket in front of the retry loop; refills at 10% of the request rate.', 2),
             ...call('Edit', { file_path: 'client/budget.go' }, 'Created budget.go', 2),
             ev('tool_use', 'Bash', 1, { payload: JSON.stringify({ command: 'go test ./client/...' }) }),
-            // Sent while the turn runs: Claude reads it at its next step. The next one is held for after the turn.
+            // Sent while the turn runs: Claude reads it at its next step. The next one is held for after the turn, until the user joins it to this one.
             ev('user', 'Also log each dropped retry at debug level.', 1, { payload: JSON.stringify({ injected: true }) }),
-            ev('queued', 'When it passes, write the rollout notes into docs/retries.md.', 1, { payload: JSON.stringify({ state: 'held' }) }),
+            ...(interruptedWorker.has(th.id)
+                ? [ev('user', 'When it passes, write the rollout notes into docs/retries.md.', 1)]
+                : forcedWorkerInserts.has(th.id)
+                    ? [ev('user', 'When it passes, write the rollout notes into docs/retries.md.', 1, { payload: JSON.stringify({ injected: true }) })]
+                    : [ev('queued', 'When it passes, write the rollout notes into docs/retries.md.', 1, { payload: JSON.stringify({ state: 'held' }) })]),
         ]
     }
     if (th.id === 't-long') {
@@ -285,6 +296,9 @@ const docsMessages = [
     { id: 'd2', thread_id: 'main-p-docs', kind: 'assistant', content: 'The /charge page is started; next I will cover /refunds and the error codes.', created_at: ago(6) },
     { id: 'd3', thread_id: 'main-p-docs', kind: 'user', content: 'Also add a curl example for the idempotency header.', created_at: ago(1) },
 ]
+// What the Docs refresh coordinator still has waiting behind its turn. A
+// forced insert or an interrupt takes d3, so the page's next read agrees.
+let docsQueue: string[] = ['d3']
 
 const library = [
     { path: 'load-test-2026-10-14.md', origin: 'thread', size: 4_812, updated_at: ago(18) },
@@ -485,6 +499,22 @@ export const projectsHandlers = [
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         return HttpResponse.json({ events: th.id.startsWith('t-') ? threadEvents(th as (typeof threads)[number]) : sessionEvents(th as (typeof sessions)[number]) })
     }),
+    // A held message joined to the running turn: the demo's chip becomes an
+    // injected user event on the next read (the page reloads after the call).
+    http.post('/api/v1/threads/:tid/queue/:qid/insert', ({ params }) => {
+        const th = findThread(params.tid as string)
+        if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        forcedWorkerInserts.add(th.id)
+        return HttpResponse.json(th)
+    }),
+    // The turn was stopped for the held chip: the chip goes and the message is
+    // answered in a new turn, so it reads as a plain user turn.
+    http.post('/api/v1/threads/:tid/queue/:qid/interrupt', ({ params }) => {
+        const th = findThread(params.tid as string)
+        if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        interruptedWorker.add(th.id)
+        return HttpResponse.json(th)
+    }),
     // What a thread waits on right now: its transcript's pending approvals and questions that were not answered since.
     http.get('/api/v1/threads/:tid/requests', ({ params }) => {
         const th = findThread(params.tid as string)
@@ -674,14 +704,23 @@ export const projectsHandlers = [
     http.get('/api/v1/projects/:id', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
-        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : p.type === 'folder' ? sessions.filter((x) => x.project_id === p.id) : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: p.id === 'p-docs' ? 1 : 0, coordinator_queue: p.id === 'p-docs' ? ['d3'] : [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : p.type === 'folder' ? sessions.filter((x) => x.project_id === p.id) : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: p.id === 'p-docs' ? docsQueue.length : 0, coordinator_queue: p.id === 'p-docs' ? docsQueue : [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
     }),
     // A queued message forced into the running turn: the mock answers with an
     // empty queue, so the chip goes.
     http.post('/api/v1/projects/:id/coordinator/queue/:eid/insert', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
+        docsQueue = []
         return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+    }),
+    // The running turn was stopped for the queued message: the queue is empty
+    // and the message is answered in the new turn that follows.
+    http.post('/api/v1/projects/:id/coordinator/queue/:eid/interrupt', ({ params }) => {
+        const p = find(params.id as string)
+        if (!p) return notFound()
+        docsQueue = []
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: true, coordinator_insertable: false, coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
     }),
     http.patch('/api/v1/projects/:id', async ({ params, request }) => {
         const p = find(params.id as string)

@@ -148,6 +148,68 @@ func (c *Coordinator) InsertQueued(projectID, eventID string) (bool, error) {
 	return true, nil
 }
 
+// InterruptQueued stops the coordinator's running turn and makes a queued
+// message the next one the queue runs, so the model answers it in a fresh turn
+// right away instead of waiting. This is the deliberate, interrupting action:
+// the stopped turn keeps what it already produced (its partial reply and the
+// tool results it completed), and the run moves on to the message.
+//
+// ErrNotQueued means the message is no longer waiting (already claimed or
+// handled), so a repeated click does nothing. The input stays in the queue if
+// it cannot be stopped for, so nothing is lost.
+func (c *Coordinator) InterruptQueued(projectID, eventID string) error {
+	if !c.live() {
+		return errNoSessions
+	}
+	lock := c.insertLock(projectID)
+	lock.Lock()
+	defer lock.Unlock()
+	p, err := c.store.GetProject(projectID)
+	if err != nil {
+		return err
+	}
+	if p.ArchivedAt != nil {
+		return ErrArchived
+	}
+	if p.Paused {
+		return ErrPaused
+	}
+	if _, err := c.store.PendingCoordinatorInputByEvent(projectID, eventID); err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return ErrNotQueued
+		}
+		return err
+	}
+	ev, err := c.store.GetThreadEvent(eventID)
+	if err != nil {
+		return err
+	}
+	// Only a person's message is interrupted for: a thread report or a
+	// settings notice has no one waiting on it.
+	if ev.ThreadID != p.MainThreadID || ev.Kind != db.EvUser || isSettingsNotice(ev) {
+		return ErrNotQueued
+	}
+	// The user's own stop: the turn keeps its partial reply and finished tool
+	// results, and the queue carries on with what is behind it.
+	if c.Busy(projectID) {
+		if err := c.StopTurn(projectID); err != nil {
+			return err
+		}
+	}
+	// The message the user interrupted for goes next, ahead of messages sent
+	// before it, so "interrupt and answer this" is what actually happens.
+	promoted, err := c.store.PromoteCoordinatorInput(projectID, eventID)
+	if err != nil {
+		return err
+	}
+	if !promoted {
+		return ErrNotQueued
+	}
+	c.wake(projectID)
+	c.publishState(projectID)
+	return nil
+}
+
 // joinable is whether the session's run is one a message may be added to: a
 // turn on a user's input or a thread's report, not a compaction (its prompt
 // is the summary request and nothing else) and not one that already ended

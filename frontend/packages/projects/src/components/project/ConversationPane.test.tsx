@@ -76,6 +76,17 @@ describe('conversation presentation', () => {
         expect(screen.queryByLabelText('queue.remove')).not.toBeInTheDocument();
     });
 
+    it('offers interrupting the coordinator turn for a queued message, after a confirmation', async () => {
+        const waiting = event('user', 'waiting behind the turn');
+        const onInterruptQueued = vi.fn().mockResolvedValue(undefined);
+        show({ ...props([waiting]), busy: true, queued: [waiting], canInterruptQueued: true, onInterruptQueued });
+        expect(screen.queryByLabelText('queue.insertNow')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('queue.interruptNow'));
+        expect(onInterruptQueued).not.toHaveBeenCalled();
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'queue.interruptConfirm' }));
+        await waitFor(() => expect(onInterruptQueued).toHaveBeenCalledWith(waiting));
+    });
+
     it('offers a way back to the latest messages after scrolling up', () => {
         show(props([event('assistant', 'A reply')]));
         const scroller = screen.getByTestId('conversation-scroll');

@@ -322,6 +322,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent."),
 		swagger.WithResponseModel(ProjectDetailResponse{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting, or the running turn cannot take it now"}))
+	api.POST("/projects/:id/coordinator/queue/:eid/interrupt", h.interruptCoordinatorQueued, tag,
+		swagger.WithDescription("Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting."),
+		swagger.WithResponseModel(ProjectDetailResponse{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting"}))
 	api.PATCH("/projects/:id", h.update, tag,
 		swagger.WithDescription("Update project settings; pause, resume, archive, unarchive, star. A folder has no repos or thread model: setting either on a folder is a 400."),
 		swagger.WithRequestModel(UpdateProjectRequest{}),
@@ -587,6 +591,24 @@ func (h *Handler) insertCoordinatorQueued(c *gin.Context) {
 	}
 	if _, err := h.svc.Coordinator.InsertQueued(p.ID, c.Param("eid")); err != nil {
 		if errors.Is(err, rt.ErrNotQueued) || errors.Is(err, rt.ErrNotInsertable) {
+			apierr.Message(c, http.StatusConflict, err.Error())
+			return
+		}
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	h.get(c)
+}
+
+// interruptCoordinatorQueued stops the running coordinator turn and makes a
+// queued message the next one answered.
+func (h *Handler) interruptCoordinatorQueued(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.Coordinator.InterruptQueued(p.ID, c.Param("eid")); err != nil {
+		if errors.Is(err, rt.ErrNotQueued) {
 			apierr.Message(c, http.StatusConflict, err.Error())
 			return
 		}

@@ -328,6 +328,10 @@ interface Props {
     canInsertQueued?: boolean;
     /** Forces a queued message into the running turn now; rejects with the reason to show. */
     onInsertQueued?: (e: ThreadEvent) => Promise<void>;
+    /** A coordinator turn runs: a queued message can interrupt it. */
+    canInterruptQueued?: boolean;
+    /** Stops the running turn and answers a queued message right away; rejects with the reason to show. */
+    onInterruptQueued?: (e: ThreadEvent) => Promise<void>;
     disabled: boolean;
     disabledReason?: React.ReactNode;
     /** mode is only set when the user chose one: the default inserts into the coordinator's running turn. */
@@ -363,7 +367,7 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -546,7 +550,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         </Collapse>
                     </Box>
                 )}
-                <HeldMessages held={queued ?? []} canInsert={canInsertQueued} onInsert={onInsertQueued} />
+                <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} />
                 <ThreadComposer
                     // Per conversation: its draft starts fresh.
                     key={threadId}

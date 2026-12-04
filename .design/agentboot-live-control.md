@@ -118,6 +118,35 @@ dropped as a send mode (interrupting is the Stop button, which also hands
 held messages back to the box). Decided by the user the same day: every
 sender inserts by default, not only the web composer.
 
+### Three states of a sent message
+
+| | Held ("Sends after this turn") | Injected (sent as insert) | Forced insert (a held chip) |
+| --- | --- | --- | --- |
+| Where it is | a chip above the composer, not in the transcript | a `user` event with `injected: true` in the transcript | a held chip moved into the running turn: the chip goes and the message is recorded as injected |
+| When it is read | starts its own turn after the current one ends | the model's next request inside the current turn (after the running tool call, a pending approval or a foreground subagent) | the same as injected: the next step of the current turn, never earlier |
+| Interrupts? | no, it waits | no: an in-flight model request is never cut | no: the current turn is not stopped |
+| If it cannot join | stays held; Stop hands it back to the box | falls back to held | stays held (409 `ErrNotInsertable`) and runs as its own turn after |
+| Doing it again | n/a | n/a | 409 `ErrNotQueued` (no longer waiting) |
+
+"Now" always means the model's next step, never "this instant": only Stop cuts
+a running request short. The held chip's "Join this turn" and the injected
+message's note both say the current request is not interrupted, so a user
+does not read the action as an interrupt.
+
+### Two buttons on a held chip
+
+A held chip carries two different actions. They are not two speeds of one
+thing: one joins the turn, the other ends it.
+
+| | Join this turn | Interrupt and respond |
+| --- | --- | --- |
+| What it does | moves the message into the running turn (`injected: true`) | stops the turn the way Stop does, then starts a new turn with the message |
+| Interrupts? | no; an in-flight request is never cut | yes; the stopped turn keeps its partial reply and completed tool results, nothing is re-run |
+| When read | the model's next step in the current turn | as the new turn starts, right after the stop |
+| If the turn ends first | 409 `ErrNotInsertable`; the message stays held | the message still starts a turn of its own (there is nothing left to stop) |
+| A second click | 409 `ErrNotQueued` | 409 `ErrNotQueued` once the chip was taken |
+| UI | primary up arrow, tooltip says it does not interrupt | red stop, one confirmation that says output and tool results are kept |
+
 ### As built
 
 - `POST /threads/{id}/messages` takes `mode` (`insert` default,
@@ -156,6 +185,15 @@ sender inserts by default, not only the web composer.
 - A message that joined a running turn is a `user` event with
   `injected: true`; the page shows "Claude will read this at its next step"
   until a later tool result or reply of the main conversation appears.
+- **Interrupting for a held message.** `POST /threads/{id}/queue/{qid}/interrupt`
+  takes the chip out of the queue, stops the running turn with the same Stop
+  path (the partial reply and completed tool results stay), and enqueues the
+  message as an ordinary new turn, so it is answered right away; the chip
+  becomes `sent`. It is idempotent (the chip can be taken once, then 409
+  `ErrNotQueued`), and when the turn ends on its own first the message still
+  starts a turn. It does not reuse Stop's "drop what is held": the clicked
+  message is taken before the stop, and the others are dropped as the Stop
+  button drops them (the page hands those back to the composer).
 - **Coordinator (main thread).** Same two modes. `Coordinator.PostWith`
   with insert writes the message into the coordinator turn in flight
   (`coordinatorSessions.insert`, in the same trust envelope the queue uses,
@@ -191,8 +229,18 @@ sender inserts by default, not only the web composer.
     queued). A per-project lock serialises it with the queue's claim, so a
     message is never delivered twice. The page lists the queued user messages
     above the composer (from `coordinator_queue` on the project and `queued`
-    on the `coordinator` event), each with Insert now while the turn is
+    on the `coordinator` event), each with Join this turn while the turn is
     `insertable`.
+  - **Interrupting the coordinator turn for a queued input.**
+    `POST /projects/{id}/coordinator/queue/{eid}/interrupt` stops the running
+    turn with the user's own stop (`StopTurn`: the partial reply and completed
+    tool results stay, nothing needs recovery) and promotes the input ahead of
+    earlier ones, so the queue answers *this* message in the fresh turn
+    instead of the next message sent before it. It is idempotent (409
+    `ErrNotQueued` once the input is claimed or handled) and falls back to
+    just waking the queue when no turn runs. The promotion is a `created_at`
+    update on the pending input, done under the same per-project lock the
+    queue claims under.
 - Composer: Enter = insert (button tooltip says so while a turn runs); a
   menu on the send button and Alt+Enter give "send after this turn"; with no
   choice `mode` is left off (insert), except that `insertable=false` makes

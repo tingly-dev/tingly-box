@@ -163,6 +163,16 @@ func (s *Store) CompletePendingCoordinatorInput(projectID, eventID string) (bool
 	return res.RowsAffected == 1, res.Error
 }
 
+// PromoteCoordinatorInput makes a still-pending input the queue's next one,
+// ahead of messages sent before it: the user asked for this one to be answered
+// right away. False when it is no longer pending (already claimed or handled).
+func (s *Store) PromoteCoordinatorInput(projectID, eventID string) (bool, error) {
+	res := s.db.Model(&CoordinatorInput{}).
+		Where("project_id = ? AND event_id = ? AND state = ?", projectID, eventID, CoordinatorPending).
+		UpdateColumn("created_at", time.Unix(1, 0))
+	return res.RowsAffected == 1, res.Error
+}
+
 func (s *Store) UncertainCoordinatorInput(projectID string) (string, error) {
 	var input CoordinatorInput
 	err := s.db.Where("project_id = ? AND state = ?", projectID, CoordinatorUncertain).Order("created_at ASC, rowid ASC").First(&input).Error

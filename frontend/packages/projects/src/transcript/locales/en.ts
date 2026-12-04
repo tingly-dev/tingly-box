@@ -57,7 +57,7 @@ export default {
       "loadingWhole": "Loading the rest…",
       "showWhole": "Show all",
       "pickSeveral": "Pick any that apply",
-      "readsNext": "Claude will read this at its next step",
+      "readsNext": "Claude will read this at its next step — the current request isn't interrupted",
       "recommended": "Recommended",
       "responseRetry": "Response was not accepted. Your answer is kept; try again.",
       "responseSubmitted": "Response sent — waiting for the agent…",

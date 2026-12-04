@@ -57,7 +57,7 @@ export default {
       "loadingWhole": "正在加载其余内容…",
       "showWhole": "显示全部",
       "pickSeveral": "可多选",
-      "readsNext": "Claude 会在下一步读到这条消息",
+      "readsNext": "Claude 会在下一步读到这条消息——不打断当前请求",
       "recommended": "推荐",
       "responseRetry": "回复未被接受，已保留回答，请重试。",
       "responseSubmitted": "回复已发送，等待代理继续…",

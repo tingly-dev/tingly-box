@@ -92,7 +92,7 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
             {messageSource?.(message)}
             {message.pending && (
                 <Typography sx={{color: 'text.secondary', fontSize: fontSizes.sm, mt: 0.25}}>
-                    {t('projects.transcript.readsNext', {defaultValue: 'Claude will read this at its next step'})}
+                    {t('projects.transcript.readsNext', {defaultValue: "Claude will read this at its next step — the current request isn't interrupted"})}
                 </Typography>
             )}
         </Box>

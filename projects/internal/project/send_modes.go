@@ -157,6 +157,57 @@ func (m *Threads) InsertQueued(threadID, eventID string) (*db.Thread, bool, erro
 	return t, true, nil
 }
 
+// InterruptQueued stops the running turn and starts the next one with a held
+// message, so the model takes that message up now instead of after the turn.
+// This is the deliberate, interrupting action: everything the stopped turn
+// already produced (its partial reply, the tool results it completed, the
+// files it wrote) stays in the conversation, and nothing else is re-run. The
+// message is the user's, not a recovery: the turn that follows is an ordinary
+// new turn.
+//
+// It is idempotent through the chip: a held message can be taken once, so a
+// second click (or one after it was sent or taken back) finds nothing and
+// answers ErrNotQueued. If the turn ends on its own first, the message still
+// starts a turn right away, and if it could not be queued it is held again, so
+// it is never lost.
+func (m *Threads) InterruptQueued(threadID, eventID string, by Source) (*db.Thread, error) {
+	lock := m.lifecycleLock(threadID)
+	lock.Lock()
+	defer lock.Unlock()
+	if _, err := m.sendable(threadID); err != nil {
+		return nil, err
+	}
+	// Take it out of the queue before stopping: Stop drops what is held, and
+	// this message is the one the user wants to keep.
+	m.mu.Lock()
+	q, taken := m.takeHeld(threadID, eventID)
+	m.mu.Unlock()
+	if !taken {
+		return nil, ErrNotQueued
+	}
+	// The same stop the button means: the turn ends with its output and
+	// completed tool results kept, and the message queued behind it runs.
+	if m.Running(threadID) {
+		m.stop(threadID, by)
+	}
+	q.held = false
+	if err := m.enqueue(threadID, q); err != nil {
+		// Nothing was sent: hold it again, it is still the compatible chip.
+		q.held = true
+		m.requeueHeld(threadID, q)
+		return nil, err
+	}
+	// If the turn ended between the check above and the enqueue, nothing is
+	// left to pick the message up; next is a no-op while a turn still runs.
+	m.next(threadID)
+	t, err := m.store.GetThread(threadID)
+	if err != nil {
+		return nil, err
+	}
+	m.setChip(t, eventID, "sent")
+	return t, nil
+}
+
 // heldAt is the held message eventID in the thread's queue, if it is still
 // there. The caller holds m.mu.
 func (m *Threads) heldAt(threadID, eventID string) (int, queued) {
