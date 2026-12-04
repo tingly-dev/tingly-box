@@ -118,34 +118,49 @@ dropped as a send mode (interrupting is the Stop button, which also hands
 held messages back to the box). Decided by the user the same day: every
 sender inserts by default, not only the web composer.
 
-### Three states of a sent message
+### User-visible states of a message
 
-| | Held ("Sends after this turn") | Injected (sent as insert) | Forced insert (a held chip) |
+A message is in one of three states; the mechanics of "written but not read
+yet" is a transient note, not a state of its own.
+
+| | Waiting | Sent | Removed |
 | --- | --- | --- | --- |
-| Where it is | a chip above the composer, not in the transcript | a `user` event with `injected: true` in the transcript | a held chip moved into the running turn: the chip goes and the message is recorded as injected |
-| When it is read | starts its own turn after the current one ends | the model's next request inside the current turn (after the running tool call, a pending approval or a foreground subagent) | the same as injected: the next step of the current turn, never earlier |
-| Interrupts? | no, it waits | no: an in-flight model request is never cut | no: the current turn is not stopped |
-| If it cannot join | stays held; Stop hands it back to the box | falls back to held | stays held (409 `ErrNotInsertable`) and runs as its own turn after |
-| Doing it again | n/a | n/a | 409 `ErrNotQueued` (no longer waiting) |
+| Where it is | a chip above the composer (worker); a queue row above the composer, the event already in the transcript (coordinator) | in the conversation, as the turn's user message | worker only; the chip is marked removed and the text returns to the box |
+| Actions | Insert into this turn; Stop this turn and send; Edit and Remove (worker) | none by default; on a worker, Stop and send while the "read next step" note still shows | — |
+| Can it be undone | yes | no | terminal |
 
-"Now" always means the model's next step, never "this instant": only Stop cuts
-a running request short. The held chip's "Join this turn" and the injected
-message's note both say the current request is not interrupted, so a user
-does not read the action as an interrupt.
+A message inserted into the running turn keeps a note "Sent into this turn —
+read at its next step (cannot be withdrawn)" until a later tool result or reply
+appears. The note is deliberately not called a state: the user has nothing to
+do with it, and it disappears on its own.
 
-### Two buttons on a held chip
+### Two actions on a Waiting message
 
-A held chip carries two different actions. They are not two speeds of one
-thing: one joins the turn, the other ends it.
+They are not two speeds of one thing: one writes into the turn, the other ends
+it. Both are a single click, with the consequence in the button and tooltip.
 
-| | Join this turn | Interrupt and respond |
+| | Insert into this turn | Stop this turn and send |
 | --- | --- | --- |
-| What it does | moves the message into the running turn (`injected: true`) | stops the turn the way Stop does, then starts a new turn with the message |
+| What it does | writes the message into the running turn (`injected: true`) | stops the turn the way Stop does, then starts a new turn with the message |
 | Interrupts? | no; an in-flight request is never cut | yes; the stopped turn keeps its partial reply and completed tool results, nothing is re-run |
 | When read | the model's next step in the current turn | as the new turn starts, right after the stop |
-| If the turn ends first | 409 `ErrNotInsertable`; the message stays held | the message still starts a turn of its own (there is nothing left to stop) |
+| Undo | none: once written it cannot be withdrawn, and it cannot be turned into a stop-and-send | n/a |
+| If the turn ends first | 409 `ErrNotInsertable`; the message stays Waiting | the message still starts a turn of its own (there is nothing left to stop) |
 | A second click | 409 `ErrNotQueued` | 409 `ErrNotQueued` once the chip was taken |
-| UI | primary up arrow, tooltip says it does not interrupt | red stop, one confirmation that says output and tool results are kept |
+| UI | primary up arrow; tooltip says it does not interrupt and cannot be withdrawn | red stop; tooltip says it interrupts and that output and tool results are kept |
+
+### Turning an inserted message into a stop-and-send (worker)
+
+A Sent message whose note still shows offers "Stop and send". It is the plain
+Stop, with no resend: Claude Code ends the interrupted turn and starts a new
+one with the queued message itself, so the message is read exactly once. The
+note is an approximation — it may have been read in a request that has not
+reached the page yet — so the tooltip says so. Measured with CLI 2.1.259
+(`.research/mid-turn-injection.md`, `stop` scenario): the message was written
+at t=3.0 during a tool call, the turn was interrupted at t=4.0, the CLI ended
+that turn and a new `system/init` at 4.05 led to a model request at 4.08 that
+carried the message once (no duplicate). The host side is covered by
+`TestStopAfterAnInsertLetsTheMessageBeReadInTheNewTurn`.
 
 ### As built
 
@@ -183,8 +198,10 @@ thing: one joins the turn, the other ends it.
   "now" is still the model's next step, and only Stop cuts a running request
   short.
 - A message that joined a running turn is a `user` event with
-  `injected: true`; the page shows "Claude will read this at its next step"
-  until a later tool result or reply of the main conversation appears.
+  `injected: true`; the page shows "Sent into this turn — read at its next
+  step (cannot be withdrawn)" until a later tool result or reply of the main
+  conversation appears. On a worker thread that note also offers **Stop and
+  send** (below); the coordinator does not yet.
 - **Interrupting for a held message.** `POST /threads/{id}/queue/{qid}/interrupt`
   takes the chip out of the queue, stops the running turn with the same Stop
   path (the partial reply and completed tool results stay), and enqueues the
@@ -193,7 +210,17 @@ thing: one joins the turn, the other ends it.
   `ErrNotQueued`), and when the turn ends on its own first the message still
   starts a turn. It does not reuse Stop's "drop what is held": the clicked
   message is taken before the stop, and the others are dropped as the Stop
-  button drops them (the page hands those back to the composer).
+  button drops them (the page hands those back to the composer). Both chip
+  actions are a single click; the tooltips carry the consequence.
+- **Turning a just-inserted worker message into a stop-and-send.** While its
+  "read at its next step" note still shows, the page offers **Stop and send**.
+  It calls the ordinary Stop and does not resend: Claude Code ends the
+  interrupted turn and starts a new one with the queued message, which was
+  measured to be read once (`.research/mid-turn-injection.md`, `stop`, CLI
+  2.1.259). The host records that unsolicited turn through the engine's turn
+  tracking (`TestStopAfterAnInsertLetsTheMessageBeReadInTheNewTurn`). The note
+  is an approximation — the message may have been read in a request the page
+  has not seen yet — and its tooltip says so.
 - **Coordinator (main thread).** Same two modes. `Coordinator.PostWith`
   with insert writes the message into the coordinator turn in flight
   (`coordinatorSessions.insert`, in the same trust envelope the queue uses,
@@ -229,7 +256,7 @@ thing: one joins the turn, the other ends it.
     queued). A per-project lock serialises it with the queue's claim, so a
     message is never delivered twice. The page lists the queued user messages
     above the composer (from `coordinator_queue` on the project and `queued`
-    on the `coordinator` event), each with Join this turn while the turn is
+    on the `coordinator` event), each with Insert into this turn while the turn is
     `insertable`.
   - **Interrupting the coordinator turn for a queued input.**
     `POST /projects/{id}/coordinator/queue/{eid}/interrupt` stops the running
@@ -253,6 +280,11 @@ thing: one joins the turn, the other ends it.
   its own with no run and no tool turn: its text is kept, but coordinator
   tools refuse ("No coordinator turn is active") and usage is not tallied.
   Fix: register that unsolicited turn as a run with a tool turn.
+- **Stop-and-send for an inserted coordinator message.** The action exists for
+  worker threads only. In the coordinator the same Stop leaves the queued
+  message answered in an unsolicited turn with no Projects tools (the item
+  above), so offering it there would be half-working. Add it once that turn is
+  registered with a tool turn.
 - **Inserted coordinator messages are not durable inputs.** If the turn
   fails or the app restarts, the turn's input is recovered but the inserted
   message is not replayed. Fix: record it as a coordinator input marked

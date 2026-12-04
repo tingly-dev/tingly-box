@@ -97,6 +97,37 @@ func TestInterruptQueuedWithoutARunningTurnSendsTheMessage(t *testing.T) {
 	assert.Equal(t, "did now", f.report(t).Text)
 }
 
+// Stopping a turn for a message already written into it (the "stop and send"
+// offered while it still looks unread) keeps the message: Claude Code ends the
+// turn and starts a new one with it. The host records that new turn and does
+// not write the message again.
+func TestStopAfterAnInsertLetsTheMessageBeReadInTheNewTurn(t *testing.T) {
+	fc := newFakeClaude(t)
+	f := liveThreads(t, fc)
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "first"})
+	require.NoError(t, err)
+	assert.Contains(t, fc.next(t), "first")
+	fc.write(t, map[string]any{"type": "system", "subtype": "init", "session_id": "s1", "model": "m"})
+	require.Eventually(t, func() bool { return threadInsertable(f, th.ID) }, 5*time.Second, 10*time.Millisecond)
+
+	_, err = f.threads.SendWith(context.Background(), th.ID, "urgent", nil, Source{}, SendInsert)
+	require.NoError(t, err)
+	assert.Contains(t, fc.next(t), "urgent")
+	require.Len(t, injectedUserEvents(t, f, th.ID), 1)
+
+	// The conversion action is Stop; the CLI then ends the turn and starts a
+	// new one that reads the queued message.
+	f.threads.Stop(th.ID, Source{})
+	fc.endTurn(t, "interrupted")
+	fc.endTurn(t, "after stop")
+	require.Eventually(t, func() bool { return !f.threads.Running(th.ID) }, 5*time.Second, 10*time.Millisecond)
+
+	// The message was read once, not resent, and the new turn's answer is in
+	// the conversation.
+	assert.Len(t, injectedUserEvents(t, f, th.ID), 1)
+	assert.Contains(t, assistantTexts(t, f, th.ID), "after stop")
+}
+
 // Interrupting for a message that is not waiting is a no-op, whatever its id.
 func TestInterruptQueuedOfAnUnknownMessageDoesNothing(t *testing.T) {
 	f := newFixture(t, func(turn *enginetest.Turn) error {

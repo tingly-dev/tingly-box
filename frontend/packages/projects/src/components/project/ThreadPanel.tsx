@@ -227,6 +227,21 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const insertHeld = async (h: ThreadEvent) => {
         await ops.insertQueued(h.id);
     };
+    // Stop drops what was held: hand it back to the box rather than lose it.
+    const stopTurn = () => {
+        if (held.length > 0) {
+            const text = held.map((h) => h.content).filter((c) => c.trim() !== '').join('\n\n');
+            if (text) composer.current?.addToDraft(text);
+            notify(t('queue.returned'), 'info');
+        }
+        void act(ops.stop);
+    };
+    // A just-inserted message that still looks unread: stopping the turn lets
+    // it be read in the new turn Claude starts by itself; nothing is resent.
+    const stopPendingMessage = () => {
+        stopTurn();
+        notify(t('queue.convertStopped'), 'info');
+    };
     // Stopping the running turn for a held message: what the turn already
     // produced stays, and the message is answered in a new turn right away.
     // The stop drops the other held messages as the Stop button does, so their
@@ -724,7 +739,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     : focused && focusBlock
                         ? <SubagentFocus detail={phone ? 'detailed' : detail} block={focusBlock} subagents={host} working={running} pendingRequestId={pendingRequestId} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} />
                     : (phone || view === 'chat')
-                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={(message) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />} renderCustom={renderCustom} />
+                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={stopPendingMessage} messageSource={(message) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />} renderCustom={renderCustom} />
                         : <Trajectory blocks={blocks} working={running} pendingRequestId={pendingRequestId} project={thread.cwd} onOpen={(anchor) => void openInChat(anchor)} />}
                 </AttachmentGallery>
                 </Box>
@@ -774,15 +789,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     streaming={running}
                     sendModes
                     insertable={thread.insertable !== false}
-                    onStop={() => {
-                        // Stop drops what was held: hand it back to the box rather than lose it.
-                        if (held.length > 0) {
-                            const text = held.map((h) => h.content).filter((c) => c.trim() !== '').join('\n\n');
-                            if (text) composer.current?.addToDraft(text);
-                            notify(t('queue.returned'), 'info');
-                        }
-                        void act(ops.stop);
-                    }}
+                    onStop={stopTurn}
                     canSubmit={!settingsSaving}
                     disabled={disabled || thread.status === 'resolved' || (acting && confirm === 'restart')}
                     placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : thread.archived_at ? t('session.archivedPlaceholder') : thread.status === 'resolved' ? t(session ? 'session.resolvedPlaceholder' : 'thread.resolvedPlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}

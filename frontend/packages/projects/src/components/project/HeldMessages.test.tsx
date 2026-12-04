@@ -1,17 +1,15 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ThreadEvent } from '../../client';
 import { HeldMessages, heldMessages } from './HeldMessages';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => ({
-        'queue.edit': 'Edit', 'queue.remove': 'Remove', 'queue.heading': 'Sends after this turn',
-        'queue.insertNow': 'Join this turn', 'queue.insertNowHint': 'Add it to the running turn',
+        'queue.edit': 'Edit', 'queue.remove': 'Remove', 'queue.heading': 'Waiting (sends after this turn)',
+        'queue.insertNow': 'Insert into this turn', 'queue.insertNowHint': 'Write it into the running turn',
         'queue.insertFailed': 'Could not insert the message. Try again.',
-        'queue.interruptNow': 'Interrupt and respond', 'queue.interruptNowHint': 'Stop the current turn',
-        'queue.interruptTitle': 'Interrupt the current turn?', 'queue.interruptBody': 'Stop it and answer now.',
-        'queue.interruptConfirm': 'Interrupt and respond', 'queue.interruptFailed': 'Could not interrupt the turn. Try again.',
-        'common.cancel': 'Cancel',
+        'queue.interruptNow': 'Stop this turn and send', 'queue.interruptNowHint': 'Stop the running turn',
+        'queue.interruptFailed': 'Could not stop the turn. Try again.',
     })[key] ?? key }),
 }));
 
@@ -52,18 +50,19 @@ describe('HeldMessages', () => {
         expect(onRemove).toHaveBeenCalledWith(held[1]);
     });
 
-    it('only offers Join this turn while the running turn can take it', () => {
+    it('only offers Insert into this turn while the running turn can take it', () => {
         const held = [ev('1', 'queued', 'run the tests after this')];
         const { rerender } = render(<HeldMessages held={held} onEdit={vi.fn()} onRemove={vi.fn()} />);
-        expect(screen.queryByLabelText('Join this turn')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Insert into this turn')).not.toBeInTheDocument();
         rerender(<HeldMessages held={held} canInsert onInsert={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} />);
-        expect(screen.getByLabelText('Join this turn')).toBeInTheDocument();
+        expect(screen.getByLabelText('Insert into this turn')).toBeInTheDocument();
     });
 
-    it('offers only Join this turn when Edit and Remove do not apply (the coordinator queue)', () => {
+    it('offers only the two actions when Edit and Remove do not apply (the coordinator queue)', () => {
         const held = [ev('1', 'user', 'a message waiting behind the turn')];
-        render(<HeldMessages held={held} canInsert onInsert={vi.fn()} />);
-        expect(screen.getByLabelText('Join this turn')).toBeInTheDocument();
+        render(<HeldMessages held={held} canInsert canInterrupt onInsert={vi.fn()} onInterrupt={vi.fn()} />);
+        expect(screen.getByLabelText('Insert into this turn')).toBeInTheDocument();
+        expect(screen.getByLabelText('Stop this turn and send')).toBeInTheDocument();
         expect(screen.queryByLabelText('Edit')).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Remove')).not.toBeInTheDocument();
         expect(screen.getByText('a message waiting behind the turn')).toBeInTheDocument();
@@ -75,7 +74,7 @@ describe('HeldMessages', () => {
             .mockRejectedValueOnce(new Error('the running turn cannot take a message now'))
             .mockResolvedValueOnce(undefined);
         render(<HeldMessages held={held} canInsert onInsert={onInsert} onEdit={vi.fn()} onRemove={vi.fn()} />);
-        const button = screen.getByLabelText('Join this turn');
+        const button = screen.getByLabelText('Insert into this turn');
 
         fireEvent.click(button);
         expect(await screen.findByRole('alert')).toHaveTextContent('the running turn cannot take a message now');
@@ -87,41 +86,35 @@ describe('HeldMessages', () => {
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     });
 
-    it('interrupts only after one confirmation', async () => {
+    it('stops the turn and sends on a single click', async () => {
         const held = [ev('1', 'queued', 'do this instead')];
         const onInterrupt = vi.fn().mockResolvedValue(undefined);
         render(<HeldMessages held={held} canInterrupt onInterrupt={onInterrupt} />);
 
-        fireEvent.click(screen.getByLabelText('Interrupt and respond'));
-        expect(onInterrupt).not.toHaveBeenCalled();
-        expect(screen.getByText('Interrupt the current turn?')).toBeInTheDocument();
-
-        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Interrupt and respond' }));
+        fireEvent.click(screen.getByLabelText('Stop this turn and send'));
         await waitFor(() => expect(onInterrupt).toHaveBeenCalledWith(held[0]));
-        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('keeps a failed interrupt on the chip to try again', async () => {
+    it('keeps a failed stop on the chip to try again', async () => {
         const held = [ev('1', 'queued', 'do this instead')];
         const onInterrupt = vi.fn()
             .mockRejectedValueOnce(new Error('the message was already sent'))
             .mockResolvedValueOnce(undefined);
         render(<HeldMessages held={held} canInterrupt onInterrupt={onInterrupt} />);
 
-        fireEvent.click(screen.getByLabelText('Interrupt and respond'));
-        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Interrupt and respond' }));
+        fireEvent.click(screen.getByLabelText('Stop this turn and send'));
         expect(await screen.findByRole('alert')).toHaveTextContent('the message was already sent');
 
-        fireEvent.click(screen.getByLabelText('Interrupt and respond'));
-        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Interrupt and respond' }));
+        fireEvent.click(screen.getByLabelText('Stop this turn and send'));
         await waitFor(() => expect(onInterrupt).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     });
 
-    it('offers the interrupt even when the turn cannot take a message mid-turn', () => {
+    it('offers stopping the turn even when it cannot take a message mid-turn', () => {
         const held = [ev('1', 'queued', 'do this instead')];
         render(<HeldMessages held={held} canInterrupt onInterrupt={vi.fn()} />);
-        expect(screen.getByLabelText('Interrupt and respond')).toBeInTheDocument();
-        expect(screen.queryByLabelText('Join this turn')).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Stop this turn and send')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Insert into this turn')).not.toBeInTheDocument();
     });
 });

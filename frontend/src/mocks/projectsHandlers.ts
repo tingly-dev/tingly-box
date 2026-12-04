@@ -112,6 +112,9 @@ const forcedWorkerInserts = new Set<string>()
 // A worker thread whose turn was interrupted for its held chip: the chip goes
 // and the message is a plain user turn.
 const interruptedWorker = new Set<string>()
+// A worker thread stopped while a just-inserted message looked unread: the
+// note goes and the message is read in the new turn the mock adds.
+const stoppedPendingTurns = new Set<string>()
 
 // A thread's transcript: the coordinator's brief, then what the thread did.
 // t-pool waits on an approval, t-backoff on a question, t-sdk is running
@@ -167,12 +170,19 @@ const threadEvents = (th: (typeof threads)[number]) => {
             ...call('Edit', { file_path: 'client/budget.go' }, 'Created budget.go', 2),
             ev('tool_use', 'Bash', 1, { payload: JSON.stringify({ command: 'go test ./client/...' }) }),
             // Sent while the turn runs: Claude reads it at its next step. The next one is held for after the turn, until the user joins it to this one.
-            ev('user', 'Also log each dropped retry at debug level.', 1, { payload: JSON.stringify({ injected: true }) }),
-            ...(interruptedWorker.has(th.id)
-                ? [ev('user', 'When it passes, write the rollout notes into docs/retries.md.', 1)]
-                : forcedWorkerInserts.has(th.id)
-                    ? [ev('user', 'When it passes, write the rollout notes into docs/retries.md.', 1, { payload: JSON.stringify({ injected: true }) })]
-                    : [ev('queued', 'When it passes, write the rollout notes into docs/retries.md.', 1, { payload: JSON.stringify({ state: 'held' }) })]),
+            ...(stoppedPendingTurns.has(th.id)
+                ? [
+                    ev('user', 'Also log each dropped retry at debug level.', 1),
+                    ev('assistant', 'Stopped the running work; picking up the debug-log change and the rollout notes in a new turn.', 1),
+                ]
+                : [ev('user', 'Also log each dropped retry at debug level.', 1, { payload: JSON.stringify({ injected: true }) })]),
+            ...(stoppedPendingTurns.has(th.id)
+                ? [ev('queued', 'When it passes, write the rollout notes into docs/retries.md.', 1, { payload: JSON.stringify({ state: 'removed' }) })]
+                : interruptedWorker.has(th.id)
+                    ? [ev('user', 'When it passes, write the rollout notes into docs/retries.md.', 1)]
+                    : forcedWorkerInserts.has(th.id)
+                        ? [ev('user', 'When it passes, write the rollout notes into docs/retries.md.', 1, { payload: JSON.stringify({ injected: true }) })]
+                        : [ev('queued', 'When it passes, write the rollout notes into docs/retries.md.', 1, { payload: JSON.stringify({ state: 'held' }) })]),
         ]
     }
     if (th.id === 't-long') {
@@ -505,6 +515,14 @@ export const projectsHandlers = [
         const th = findThread(params.tid as string)
         if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
         forcedWorkerInserts.add(th.id)
+        return HttpResponse.json(th)
+    }),
+    // Stop: the demo's t-sdk used it to stop for a just-inserted message, so
+    // the note goes and the message is read in a new turn.
+    http.post('/api/v1/threads/:tid/stop', ({ params }) => {
+        const th = findThread(params.tid as string)
+        if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        stoppedPendingTurns.add(th.id)
         return HttpResponse.json(th)
     }),
     // The turn was stopped for the held chip: the chip goes and the message is

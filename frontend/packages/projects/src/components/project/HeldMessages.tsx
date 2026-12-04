@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import type { ThreadEvent } from '../../client';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ListRow } from '../ListRow';
-import { ConfirmDialog } from '../ConfirmDialog';
 import { ArrowUpward, Close, Pencil, Stop } from '../icons';
 
 /** The messages of a thread the user chose to send after the running turn, still held. */
@@ -24,11 +23,11 @@ type Action = 'insert' | 'interrupt';
 
 interface Props {
     held: ThreadEvent[];
-    /** The running turn can take a message now: each chip offers Join this turn. */
+    /** The running turn can take a message now: each chip offers Insert into this turn. */
     canInsert?: boolean;
-    /** A turn is running: each chip offers Interrupt and respond. */
+    /** A turn is running: each chip offers Stop this turn and send. */
     canInterrupt?: boolean;
-    /** Adds a held message to the running turn (read at the model's next step, without interrupting it); rejects with the reason to show. */
+    /** Writes the message into the running turn (read at the model's next step; it cannot be withdrawn); rejects with the reason to show. */
     onInsert?: (e: ThreadEvent) => Promise<void>;
     /** Stops the running turn and answers this message in a new turn right away; rejects with the reason to show. */
     onInterrupt?: (e: ThreadEvent) => Promise<void>;
@@ -38,17 +37,17 @@ interface Props {
 }
 
 /**
- * Sits right above the message box: what will be sent when this turn ends,
- * each with Edit (back into the box) and Remove. Neutral: a held message is
- * nothing the user has to act on. While a turn runs, a chip offers two
- * different things:
+ * Sits right above the message box: what waits for after this turn (Waiting),
+ * each with Edit (back into the box) and Remove. A held message is nothing the
+ * user has to act on. While a turn runs, a chip offers two different actions,
+ * both a single click:
  *
- * - Join this turn (a primary arrow): the message joins the turn as it is,
- *   and Claude reads it at its next step; the current request is not
- *   interrupted.
- * - Interrupt and respond (a red stop): the turn is stopped the way the Stop
- *   button means it (what it already produced stays) and the message is
- *   answered in a new turn right away. It asks once before doing that.
+ * - Insert into this turn (a primary arrow): the message is written into the
+ *   running turn now and Claude reads it at its next step. It does not
+ *   interrupt, and it cannot be withdrawn once written.
+ * - Stop this turn and send (a red stop): the turn is stopped the way the
+ *   Stop button means it (what it already produced stays) and the message is
+ *   answered in a new turn right away.
  *
  * A failure stays visible on the chip, which can be tried again.
  */
@@ -56,7 +55,6 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
     const { t } = useTranslation('projects');
     const [pending, setPending] = useState<{ id: string; action: Action } | null>(null);
     const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
-    const [confirming, setConfirming] = useState<ThreadEvent | null>(null);
     if (held.length === 0) return null;
 
     const run = async (action: Action, e: ThreadEvent) => {
@@ -98,7 +96,7 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
                                 {canInterrupt && onInterrupt && (
                                     <Tooltip title={t('queue.interruptNowHint')}>
                                         <span>
-                                            <IconButton size="small" color="error" onClick={() => setConfirming(h)} disabled={pending !== null} aria-label={t('queue.interruptNow')}>
+                                            <IconButton size="small" color="error" onClick={() => void run('interrupt', h)} disabled={pending !== null} aria-label={t('queue.interruptNow')}>
                                                 {pending?.id === h.id && pending.action === 'interrupt' ? <CircularProgress size={16} color="inherit" /> : <Stop sx={{ fontSize: 16 }} />}
                                             </IconButton>
                                         </span>
@@ -122,15 +120,6 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
                     )}
                 </Box>
             ))}
-            <ConfirmDialog
-                open={confirming !== null}
-                danger
-                title={t('queue.interruptTitle')}
-                message={t('queue.interruptBody')}
-                confirmLabel={t('queue.interruptConfirm')}
-                onConfirm={() => { const e = confirming; setConfirming(null); if (e) void run('interrupt', e); }}
-                onClose={() => setConfirming(null)}
-            />
         </Box>
     );
 }
