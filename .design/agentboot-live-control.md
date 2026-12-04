@@ -153,33 +153,29 @@ or reply appears, and the user has nothing to do with it.
 | Remove | Waiting → Removed | unchanged |
 | Stop button | Waiting → Removed / back to the box | running → stopping |
 
-### Two actions on a Waiting message
+### What the actions do
 
-They are not two speeds of one thing: one writes into the turn, the other ends
-it. Both are a single click, with the consequence in the button and tooltip.
-
-| | Insert into this turn | Stop the current turn and send in a new turn |
-| --- | --- | --- |
-| What it does | writes the message into the running turn (`injected: true`) | stops the turn the way Stop does, then starts a new turn with the message |
-| Interrupts? | no; an in-flight request is never cut | yes; the stopped turn keeps its partial reply and completed tool results, nothing is re-run |
-| When read | the model's next step in the current turn | as the new turn starts, right after the stop |
-| Undo | none: once written it cannot be withdrawn, and it cannot be moved to a new turn | n/a |
-| If the turn ends first | 409 `ErrNotInsertable`; the message stays Waiting | the message still starts a turn of its own (there is nothing left to stop) |
-| A second click | 409 `ErrNotQueued` | 409 `ErrNotQueued` once the chip was taken |
-| UI | primary up arrow; tooltip says it does not interrupt and cannot be withdrawn | red stop; tooltip says it interrupts and that output and tool results are kept |
-
-### Sending a current-turn message now (worker)
-
-A Current turn message whose note still shows offers "Send now". It
-is the plain Stop, with no resend: Claude Code ends the interrupted turn and
-starts a new one with the queued message itself, so the message is read exactly
-once. The note is an approximation — it may have been read in a request that
-has not reached the page yet — so the tooltip says so. Measured with CLI
-2.1.259 (`.research/mid-turn-injection.md`, `stop` scenario): the message was
-written at t=3.0 during a tool call, the turn was interrupted at t=4.0, the CLI
-ended that turn and a new `system/init` at 4.05 led to a model request at 4.08
-that carried the message once (no duplicate). The host side is covered by
-`TestStopAfterAnInsertLetsTheMessageBeReadInTheNewTurn`.
+- **Insert into this turn**: written into the running turn; the model reads it
+  at its next step (after the running tool call). It never interrupts and
+  cannot be withdrawn or moved to a new turn. If the turn cannot take it (the
+  agent reads only between turns, no resident process, no turn), 409
+  `ErrNotInsertable` and the message stays Waiting.
+- **Stop the current turn and send in a new turn**: the same Stop (partial
+  reply and completed tool results kept), then the message starts the new
+  turn. If the turn already ended it starts one anyway (nothing to stop). A
+  second click is 409 `ErrNotQueued`.
+- **Send now** (worker, on a Current turn message while its note still shows):
+  the plain Stop, no resend. Claude Code ends the interrupted turn and starts
+  a new one with the queued message, which is read exactly once. The note is
+  an approximation — it may have been read in a request the page has not seen
+  — and the tooltip says so. Measured with CLI 2.1.259
+  (`.research/mid-turn-injection.md`, `stop`): written at t=3.0 during a tool
+  call, interrupted at t=4.0; a new `system/init` at 4.05, and the request at
+  4.08 carried the message once. Host side:
+  `TestStopAfterAnInsertLetsTheMessageBeReadInTheNewTurn`.
+- Both Waiting actions are a single click with no confirmation; the tooltips
+  state the consequence (no interrupt / cannot be withdrawn; interrupts /
+  output kept).
 
 ### As built
 
