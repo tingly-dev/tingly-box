@@ -1,0 +1,195 @@
+package remotehost_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/internal/db"
+	"github.com/tingly-dev/tingly-box/remote/access"
+	"github.com/tingly-dev/tingly-box/remote/bot"
+)
+
+// groupAuthorizationFixture creates a bot, a discovered group, and enables
+// Remote Control on the group. Actor rows and per-action permissions are left
+// to each test, so "no actor" is the fail-closed default every time.
+func groupAuthorizationFixture(t *testing.T) (*db.StoreManager, db.Settings, access.Group) {
+	t.Helper()
+	sm, err := db.NewStoreManager(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sm.Close() })
+	setting, err := sm.ImBotSettings().CreateSettings(db.Settings{Name: "group", Platform: "telegram", Enabled: true})
+	require.NoError(t, err)
+	require.NoError(t, sm.BotAccess().PutCapability(context.Background(), access.BotCapability{
+		BotUUID: setting.UUID, Name: access.CapabilityRemoteControl, Enabled: true,
+	}))
+	sm.BotAccess().SetTransportFactsSource(authorizationOnlineTransport{})
+	group, err := sm.BotAccess().DiscoverGroup(context.Background(), setting.UUID, "telegram", "group-1", "Eng")
+	require.NoError(t, err)
+	require.NoError(t, sm.BotAccess().SetGroupCapability(context.Background(), setting.UUID, group.ID,
+		access.CapabilityRemoteControl, access.EffectAllow))
+	return sm, setting, group
+}
+
+func groupText(sender, text string) imbot.Message {
+	return imbot.Message{
+		ID:        "m-" + sender,
+		Platform:  imbot.PlatformTelegram,
+		Sender:    imbot.Sender{ID: sender, DisplayName: sender},
+		Recipient: imbot.Recipient{ID: "group-1", DisplayName: "Eng"},
+		ChatType:  imbot.ChatTypeGroup,
+		Content:   imbot.NewTextContent(text),
+	}
+}
+
+func newGroupGate(t *testing.T, sm *db.StoreManager, setting db.Settings, notify func(imbot.Message, imbot.Platform, string, access.ActionName, bool)) bot.OnMessage {
+	t.Helper()
+	return bot.AuthorizationGate(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil, notify)
+}
+
+// A group sender the operator never added is refused without a reply: the
+// platform may call them an admin, but there is no platform-role trust here.
+// This is the fail-closed unknown-role case.
+func TestGroupGateDeniesUnregisteredActorSilently(t *testing.T) {
+	sm, setting, _ := groupAuthorizationFixture(t)
+	notified := 0
+	gate := newGroupGate(t, sm, setting, func(imbot.Message, imbot.Platform, string, access.ActionName, bool) { notified++ })
+
+	require.True(t, gate(groupText("mallory", "hello"), imbot.PlatformTelegram, setting.UUID),
+		"an actor with no GroupActor row must be denied")
+	require.Equal(t, 0, notified, "an unknown group member learns nothing")
+}
+
+// A registered controller may start a session with an ordinary message.
+func TestGroupGateAllowsRegisteredActorToStart(t *testing.T) {
+	sm, setting, group := groupAuthorizationFixture(t)
+	_, err := sm.BotAccess().AddGroupActor(context.Background(), setting.UUID, group.ID, "alice", "Alice", "Controller")
+	require.NoError(t, err)
+	gate := newGroupGate(t, sm, setting, nil)
+
+	require.False(t, gate(groupText("alice", "hello"), imbot.PlatformTelegram, setting.UUID),
+		"a registered controller may start")
+}
+
+// /cd changes the folder every member shares, so a group controller without
+// privileged is refused and told which permission is missing. Granting it
+// admits the command.
+func TestGroupGatePrivilegedNeedsActorPermission(t *testing.T) {
+	sm, setting, group := groupAuthorizationFixture(t)
+	actor, err := sm.BotAccess().AddGroupActor(context.Background(), setting.UUID, group.ID, "alice", "Alice", "Controller")
+	require.NoError(t, err)
+	var told []access.ActionName
+	gate := newGroupGate(t, sm, setting, func(_ imbot.Message, _ imbot.Platform, _ string, action access.ActionName, _ bool) {
+		told = append(told, action)
+	})
+
+	require.True(t, gate(groupText("alice", "/cd /tmp"), imbot.PlatformTelegram, setting.UUID),
+		"/cd must need privileged even for a controller")
+	require.Equal(t, []access.ActionName{access.ActionRemoteControlPrivileged}, told,
+		"a registered actor is told the permission it lacks")
+
+	require.NoError(t, sm.BotAccess().SetGroupActorPermission(context.Background(), setting.UUID, group.ID, actor.ID,
+		access.CapabilityRemoteControl, access.ActionRemoteControlPrivileged, access.EffectAllow))
+	require.False(t, gate(groupText("alice", "/cd /tmp"), imbot.PlatformTelegram, setting.UUID),
+		"privileged admits /cd")
+}
+
+// Pressing a Projects approval button ("pj") answers for the whole group, so
+// it needs approve. A controller with start but no approve cannot press it.
+func TestGroupGateApprovalNeedsApprovePermission(t *testing.T) {
+	sm, setting, group := groupAuthorizationFixture(t)
+	actor, err := sm.BotAccess().AddGroupActor(context.Background(), setting.UUID, group.ID, "alice", "Alice", "Controller")
+	require.NoError(t, err)
+	require.NoError(t, sm.BotAccess().SetGroupActorPermission(context.Background(), setting.UUID, group.ID, actor.ID,
+		access.CapabilityRemoteControl, access.ActionRemoteControlApprove, access.EffectDeny))
+	notified := 0
+	gate := newGroupGate(t, sm, setting, func(imbot.Message, imbot.Platform, string, access.ActionName, bool) { notified++ })
+
+	press := groupText("alice", "")
+	press.Payload = imbot.NewPayload("pj", "thread-1", "req-1", "allow")
+	require.True(t, press.IsCallback())
+	require.True(t, gate(press, imbot.PlatformTelegram, setting.UUID), "a controller without approve cannot decide for the group")
+
+	require.NoError(t, sm.BotAccess().SetGroupActorPermission(context.Background(), setting.UUID, group.ID, actor.ID,
+		access.CapabilityRemoteControl, access.ActionRemoteControlApprove, access.EffectAllow))
+	require.False(t, gate(press, imbot.PlatformTelegram, setting.UUID), "approve admits the button")
+}
+
+// Turning Remote Control off on the group denies even a fully-permissioned
+// actor: the capability gate sits above per-actor permissions.
+func TestGroupGateCapabilityDenyOverridesActorPermission(t *testing.T) {
+	sm, setting, group := groupAuthorizationFixture(t)
+	_, err := sm.BotAccess().AddGroupActor(context.Background(), setting.UUID, group.ID, "alice", "Alice", "Controller")
+	require.NoError(t, err)
+	require.NoError(t, sm.BotAccess().SetGroupCapability(context.Background(), setting.UUID, group.ID,
+		access.CapabilityRemoteControl, access.EffectDeny))
+	gate := newGroupGate(t, sm, setting, nil)
+
+	require.True(t, gate(groupText("alice", "hello"), imbot.PlatformTelegram, setting.UUID),
+		"a group capability deny refuses every actor")
+}
+
+// The notice for an ordinary message that is denied repeats at most once per
+// window; a member flooding the group is not answered every time. Explicit
+// commands and buttons are still answered each time (see the decorated-command
+// end-to-end test), so a deliberate retry never looks broken.
+func TestGroupGateDenialNoticeIsThrottled(t *testing.T) {
+	sm, setting, group := groupAuthorizationFixture(t)
+	actor, err := sm.BotAccess().AddGroupActor(context.Background(), setting.UUID, group.ID, "alice", "Alice", "Controller")
+	require.NoError(t, err)
+	require.NoError(t, sm.BotAccess().SetGroupActorPermission(context.Background(), setting.UUID, group.ID, actor.ID,
+		access.CapabilityRemoteControl, access.ActionRemoteControlStart, access.EffectDeny))
+	notified := 0
+	limiter := bot.NewRateLimiter(20, time.Hour, time.Hour)
+	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
+		func(imbot.Message, imbot.Platform, string, access.ActionName, bool) { notified++ }, limiter)
+
+	for i := 0; i < 3; i++ {
+		require.True(t, gate(groupText("alice", "hello"), imbot.PlatformTelegram, setting.UUID))
+	}
+	require.Equal(t, 1, notified, "the same denial is explained once per window")
+}
+
+// Commands that change the session every member shares are privileged in a
+// group even though they are ordinary start commands in a direct chat.
+func TestGroupGateSharedSessionCommandsNeedPrivileged(t *testing.T) {
+	sm, setting, group := groupAuthorizationFixture(t)
+	actor, err := sm.BotAccess().AddGroupActor(context.Background(), setting.UUID, group.ID, "alice", "Alice", "Controller")
+	require.NoError(t, err)
+	gate := newGroupGate(t, sm, setting, nil)
+
+	for _, text := range []string{"/yolo", "/new", "/clear", "/session 1"} {
+		require.True(t, gate(groupText("alice", text), imbot.PlatformTelegram, setting.UUID),
+			"%q must need privileged in a group", text)
+	}
+
+	require.NoError(t, sm.BotAccess().SetGroupActorPermission(context.Background(), setting.UUID, group.ID, actor.ID,
+		access.CapabilityRemoteControl, access.ActionRemoteControlPrivileged, access.EffectAllow))
+	for _, text := range []string{"/yolo", "/session 1"} {
+		require.False(t, gate(groupText("alice", text), imbot.PlatformTelegram, setting.UUID),
+			"privileged admits %q", text)
+	}
+
+	// A start-only controller keeps the cheap, non-binding commands.
+	for _, text := range []string{"/status", "/verbose on", "/btw how does this work?", "/compact"} {
+		require.False(t, gate(groupText("alice", text), imbot.PlatformTelegram, setting.UUID),
+			"%q stays a start command", text)
+	}
+}
+
+// The trigger limiter admits a burst and then refuses, and it is per sender,
+// so one member's flood does not silence another.
+func TestTriggerRateLimitBurstAndIsolation(t *testing.T) {
+	limiter := bot.NewRateLimiter(2, time.Hour, 0)
+	handler := bot.TriggerRateLimit(nil, limiter) // nil manager: refuses without sending
+
+	msg := groupText("alice", "hello")
+	require.False(t, handler(msg, imbot.PlatformTelegram, "bot-1"), "first message")
+	require.False(t, handler(msg, imbot.PlatformTelegram, "bot-1"), "second message")
+	require.True(t, handler(msg, imbot.PlatformTelegram, "bot-1"), "third message is throttled")
+	require.False(t, handler(groupText("bob", "hello"), imbot.PlatformTelegram, "bot-1"),
+		"another sender has its own budget")
+}

@@ -23,6 +23,20 @@ module) and by Projects.
   It lives here, not in imbot: imbot is a generic transport library. Logs and
   audit fields are not user-visible and stay out of it.
 
+# Authorization
+
+Every inbound path (text, command, button, file, pending prompt reply) goes
+through `bot.AuthorizationGate` before any consumer; `bot.PrivilegeChecker`
+answers `/help` from the same authorizer. Group chats are an explicit
+allow-list: only an operator-added `GroupActor` with the action permission may
+trigger, approve or change the shared folder/session — platform admins get no
+automatic trust, and an unregistered member is denied silently. High-risk
+actions (privileged, approve) and every allowed group trigger are audited at
+info with bot/action/target/actor. `bot.TriggerRateLimit` bounds a sender's
+authorized triggers per chat. The model and the 2026-12 group audit live in
+`../.design/bot-capability-access-control.md` (§6–§8, §21).
+
+
 Design: `../.design/remote-layering.pencil.md`, `../.design/remote-refactor.md`,
 `../.design/im-message-catalog.md`.
 Run `task remote:test` from the repo root.

@@ -81,6 +81,16 @@ var catalog = map[Key]translation{
 		zh: "⚠️ 你无权回答此请求。请机器人所有者为当前会话授予“批准”权限。",
 		ru: "⚠️ У вас нет прав отвечать на этот запрос. Попросите владельца бота выдать разрешение «Approve» для этого чата.",
 	},
+	KeyAccessDeniedStart: {
+		en: "⚠️ You are not authorized to send messages to this bot here. Ask the bot owner to grant you access in Tingly Box (Remote > Who can control this bot).",
+		zh: "⚠️ 你无权在此向该机器人发送消息。请机器人所有者在 Tingly Box（远程 > 谁可以控制此机器人）中授予你访问权限。",
+		ru: "⚠️ У вас нет прав отправлять сообщения этому боту здесь. Попросите владельца бота выдать вам доступ в Tingly Box (Remote > Who can control this bot).",
+	},
+	KeyAccessDeniedApproveGroupActor: {
+		en: "⚠️ Your account does not have the approve permission in this group. Ask the bot owner to grant it in Tingly Box (Remote > Who can control this bot).",
+		zh: "⚠️ 你的账号在这个群没有“批准”权限。请机器人所有者在 Tingly Box（远程 > 谁可以控制此机器人）中授予。",
+		ru: "⚠️ У вашей учётной записи нет разрешения «Approve» в этой группе. Попросите владельца бота выдать его в Tingly Box (Remote > Who can control this bot).",
+	},
 
 	// Message shape and dispatch.
 	KeyChatUnsupportedContent: {
@@ -112,6 +122,21 @@ var catalog = map[Key]translation{
 		en: "This chat has no folder to work in yet. /cd <path> picks one.",
 		zh: "此会话还没有工作文件夹。/cd <path> 选择一个。",
 		ru: "У этого чата пока нет рабочей папки. /cd <path> выберет её.",
+	},
+	KeyChatGroupNoFolder: {
+		en: "This group has no folder yet. An operator with privileged access can bind one with /cd or in the Tingly Box web app.",
+		zh: "此群组还没有工作文件夹。拥有特权访问权限的操作者可以用 /cd 或在 Tingly Box 网页端绑定一个。",
+		ru: "У этой группы пока нет папки. Оператор с привилегированным доступом может привязать её через /cd или в веб-приложении Tingly Box.",
+	},
+	KeyChatTooManyMessages: {
+		en: "⚠️ Too many messages at once. Wait a moment, then send the next one.",
+		zh: "⚠️ 消息太频繁。请稍等片刻再发送。",
+		ru: "⚠️ Слишком много сообщений сразу. Подождите немного и отправьте следующее.",
+	},
+	KeyChatGroupFolderNeedsPrivileged: {
+		en: "Only an operator with privileged access can change this group's folder.",
+		zh: "只有拥有特权访问权限的操作者才能更改此群组的工作文件夹。",
+		ru: "Изменить папку этой группы может только оператор с привилегированным доступом.",
 	},
 	KeyChatNoFile: {
 		en: "This message has no file in it.",

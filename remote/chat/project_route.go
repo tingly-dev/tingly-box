@@ -7,6 +7,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/remote/access"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 	bot2 "github.com/tingly-dev/tingly-box/remote/bot"
 	"github.com/tingly-dev/tingly-box/remote/commands"
@@ -45,7 +46,18 @@ func (h *BotHandler) projectsOn() bool {
 
 // adoptChat gives a chat that has no place in Projects yet one: its folder
 // (/cd) or the bot's default folder.
+//
+// A group's place is shared by every member, and the design treats changing
+// it as a privileged action (/cd, the folder buttons). Handing an unbound
+// group the bot's default folder merely because one authorized member sent an
+// ordinary message would let that member choose the group's working folder
+// implicitly — the bot default can be the process directory or home. So an
+// unbound group is adopted only for a sender with privileged access; others
+// hear that the group has no folder yet and the operator picks one.
 func (h *BotHandler) adoptChat(hCtx HandlerContext) {
+	if hCtx.Group && !h.privilegedAllowed(hCtx) {
+		return
+	}
 	ref := h.folderRef(hCtx)
 	if folder, ok := h.getProjectPath(hCtx); ok {
 		err := h.projectRouter.ToFolder(ref, folder, true)
@@ -140,7 +152,11 @@ func (h *BotHandler) deliverToProject(hCtx HandlerContext, text string, files []
 	handled, err := h.projectRouter.Post(ref, text, files)
 	switch {
 	case !handled:
-		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoFolder))
+		if hCtx.Group {
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatGroupNoFolder))
+		} else {
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoFolder))
+		}
 	case err != nil:
 		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to deliver chat message to its project")
 		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatDeliverFailed, err))
@@ -398,6 +414,15 @@ func (h *BotHandler) runProjectCommand(hCtx HandlerContext, name, arg string) {
 // routeProjectAnswer hands a press on a Projects prompt to the project.
 func (h *BotHandler) routeProjectAnswer(hCtx HandlerContext, threadID, requestID, choice string) {
 	if h.projectRouter == nil || threadID == "" || requestID == "" || choice == "" {
+		return
+	}
+	// The AuthorizationGate already classifies a Projects answer button ("pj")
+	// as remote_control.approve, but the project router's Answer has no second
+	// check of its own. Re-check here so a future payload shape cannot answer a
+	// thread by bypassing the gate, and so a group member without approve
+	// cannot decide for everyone even on the host-less path.
+	if h.answerAllowed != nil && !h.answerAllowed(hCtx.Platform, hCtx.BotUUID, hCtx.ChatID, hCtx.SenderID, hCtx.Group) {
+		h.SendText(hCtx, bot2.DeniedActionTextFor(access.ActionRemoteControlApprove, hCtx.Group))
 		return
 	}
 	reply, err := h.projectRouter.Answer(h.chatRef(hCtx), threadID, requestID, choice)

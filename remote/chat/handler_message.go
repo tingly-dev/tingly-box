@@ -98,8 +98,11 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		return
 	}
 
-	// A chat typing a path for the directory browser.
-	if h.directoryBrowser.IsWaitingInput(hCtx.ChatID) && !isCommand {
+	// A chat typing a path for the directory browser. In a group the waiting
+	// state belongs to everyone, so a member who could not complete the bind
+	// keeps talking normally instead of having every message swallowed by a
+	// prompt someone else opened.
+	if h.directoryBrowser.IsWaitingInput(hCtx.ChatID) && !isCommand && (!hCtx.Group || h.privilegedAllowed(hCtx)) {
 		h.handleCustomPathInput(hCtx)
 		return
 	}
