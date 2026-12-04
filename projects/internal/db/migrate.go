@@ -216,6 +216,18 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 			return err
 		}
 	}
+	// The thread-number watermark never regresses. On a database from before it
+	// existed, initialize it to each project's highest number; on every later
+	// open, leave it alone (it is already at least that high — a thread deleted
+	// since must not lower it). Existing numbers are not touched or reassigned;
+	// this only sets the point future numbers count from. See
+	// .design/list-order-and-numbering.md.
+	if err = tx.Exec(`UPDATE projects SET thread_seq_watermark = MAX(COALESCE(thread_seq_watermark, 0),
+		(SELECT COALESCE(MAX(seq), 0) FROM threads WHERE threads.project_id = projects.id))
+		WHERE COALESCE(thread_seq_watermark, 0) <
+		(SELECT COALESCE(MAX(seq), 0) FROM threads WHERE threads.project_id = projects.id)`).Error; err != nil {
+		return fmt.Errorf("migrate thread seq watermark: %w", err)
+	}
 	if err = pinThreadSettings(tx); err != nil {
 		return fmt.Errorf("pin thread settings: %w", err)
 	}
