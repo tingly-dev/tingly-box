@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/services/api';
-import type { WebToolSetup } from './webToolRows';
+import type { WebToolSetup } from './webToolUtils';
 
 /** Loads the shared Web Tool setup (sources, key states, global switches). */
 export function useWebToolSetup() {
