@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftRequest, effectiveTools, emptyDraft, keyInvalid, rowState, toggleRuleTool, type Inherited, type WebToolSetup } from './webToolRows';
+import { draftRequest, effectiveTools, emptyDraft, keyInvalid, rowState, toggleRuleTool, type Inherited, type WebToolSetup } from './webToolUtils';
 
 const setup = (over: Partial<WebToolSetup> = {}): WebToolSetup => ({
     tools: [

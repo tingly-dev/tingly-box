@@ -18,7 +18,7 @@ import {
     type RowState,
     type WebToolDraft,
     type WebToolSetup,
-} from './webToolRows';
+} from './webToolUtils';
 
 const STATE_COLOR: Record<RowState, 'success' | 'warning' | 'error'> = { ready: 'success', needs_key: 'warning', invalid: 'error' };
 

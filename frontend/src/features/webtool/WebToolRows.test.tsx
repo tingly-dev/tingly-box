@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import WebToolRows from './WebToolRows';
-import { emptyDraft, type Inherited, type WebToolDraft, type WebToolSetup } from './webToolRows';
+import { emptyDraft, type Inherited, type WebToolDraft, type WebToolSetup } from './webToolUtils';
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({

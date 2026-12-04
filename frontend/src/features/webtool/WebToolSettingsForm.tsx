@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, CircularProgress, Stack } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import WebToolRows from './WebToolRows';
-import { draftRequest, emptyDraft, keyInvalid } from './webToolRows';
+import { draftRequest, emptyDraft, keyInvalid } from './webToolUtils';
 import { saveWebToolSetup, useWebToolSetup } from './useWebToolSetup';
 
 /**
