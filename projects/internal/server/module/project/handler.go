@@ -381,6 +381,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/usage", h.usage, tag,
 		swagger.WithDescription("Token use by model and by thread"),
 		swagger.WithResponseModel(UsageResponse{}))
+	h.registerScheduleRoutes(api, tag)
 }
 
 func (h *Handler) project(c *gin.Context) (*db.Project, bool) {

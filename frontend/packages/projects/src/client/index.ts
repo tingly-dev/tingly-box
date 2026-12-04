@@ -49,6 +49,9 @@ export const isFolder = (p: { type: string }): boolean => p.type === 'folder';
 export type ProjectRuntime = S['ProjectRuntimeResponse'];
 export type SandboxRuntime = S['SandboxRuntime'];
 
+/** A scheduled prompt sent to a project's coordinator. */
+export type Schedule = S['Schedule'];
+
 export type BackgroundTask = S['BackgroundTask'];
 
 const browserFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
