@@ -82,6 +82,7 @@ export const project: Dict<typeof projectEn> = {
         bulkResolved: '已完成 {{ok}} 个线程{{failed}}', bulkArchived: '已归档 {{ok}} 个线程{{failed}}',
         bulkFailedSuffix: ' · {{count}} 个被拒绝',
         group: { waiting: '等你处理', failed: '失败', ready: '可以 review', working: '进行中', idle: '空闲', resolved: '已解决', archived: '已归档' },
+        sort: { label: '列表顺序', created: '创建顺序', recent: '最近活动', custom: '自定义顺序', hint: '自定义顺序 · 仅保存在本设备；编号和 IM 不变。', reset: '重置为默认顺序' },
     },
     phone: { settings: '会话设置', messagePlaceholder: '给这个线程发消息…', sessionPlaceholder: '给这个会话发消息…', checklist: '进度', desktopNote: '完整轨迹、diff 请在电脑上查看。', expandCode: '展开代码', collapseCode: '收起代码', copyFailed: '无法复制' },
     thread: {

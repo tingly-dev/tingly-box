@@ -570,7 +570,7 @@ func (h *Handler) get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	threads, err := h.svc.Store.ListThreads(p.ID)
+	threads, err := h.svc.Store.ListThreadsByCreation(p.ID)
 	if err != nil {
 		apierr.Store(c, err, "threads")
 		return

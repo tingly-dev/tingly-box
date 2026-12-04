@@ -22,8 +22,8 @@ import (
 	"github.com/tingly-dev/tingly-box/swagger"
 )
 
-// ThreadsResponse lists a project's threads, most recently updated first. The
-// main thread is the project's conversation and is not in it.
+// ThreadsResponse lists a project's threads, in creation order. The main
+// thread is the project's conversation and is not in it.
 type ThreadsResponse struct {
 	Threads []db.Thread `json:"threads"`
 }
@@ -238,7 +238,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api := r.API
 	tag := swagger.WithTags("threads")
 	api.GET("/projects/:id/threads", h.list, tag,
-		swagger.WithDescription("A project's threads, most recently updated first (not its main thread)"),
+		swagger.WithDescription("A project's threads, in creation order (not its main thread)"),
 		swagger.WithResponseModel(ThreadsResponse{}))
 	api.POST("/projects/:id/threads", h.create, tag,
 		swagger.WithDescription("Start a thread in a folder project"),
@@ -474,7 +474,7 @@ func (h *Handler) list(c *gin.Context) {
 		apierr.Store(c, err, "project")
 		return
 	}
-	threads, err := h.svc.Store.ListThreads(c.Param("id"))
+	threads, err := h.svc.Store.ListThreadsByCreation(c.Param("id"))
 	if err != nil {
 		fail(c, err)
 		return

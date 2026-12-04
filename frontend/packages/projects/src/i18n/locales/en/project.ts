@@ -79,6 +79,7 @@ export const project = {
         bulkResolved: 'Resolved {{ok}} threads{{failed}}', bulkArchived: 'Archived {{ok}} threads{{failed}}',
         bulkFailedSuffix: ' · {{count}} refused',
         group: { waiting: 'Waiting on you', failed: 'Failed', ready: 'Ready for review', working: 'Working', idle: 'Idle', resolved: 'Resolved', archived: 'Archived' },
+        sort: { label: 'List order', created: 'Creation order', recent: 'Recent activity', custom: 'Custom order', hint: 'Custom order · saved on this device only. Numbers and IM stay the same.', reset: 'Reset to default order' },
     },
     phone: { settings: 'Session settings', messagePlaceholder: 'Message this thread…', sessionPlaceholder: 'Message this session…', checklist: 'Progress', desktopNote: 'Full trace and diffs are on the desktop.', expandCode: 'Show full code', collapseCode: 'Collapse code', copyFailed: 'Could not copy' },
     thread: {

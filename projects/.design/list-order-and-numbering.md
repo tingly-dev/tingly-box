@@ -324,6 +324,20 @@ N1 是真正的缺陷：**编号“永不复用”的承诺目前只对“不是
 
 ---
 
+## 8. 落地状态（Phase 1，2026-12-04）
+
+用户决定：**默认创建序**；**自定义顺序仅本机**（`localStorage`）。以下是本阶段实际实现，后续阶段仍按 §3 的 A2 演进。
+
+- **后端默认顺序**：`GET /projects` 按 `starred DESC, created_at ASC`；`GET /projects/{id}` 与 `GET /projects/{id}/threads` 按 `seq ASC`（新增 `Store.ListThreadsByCreation`）。`Store.ListThreads`（`updated_at DESC`）只留给协调者上下文与 `list_threads`，不再用于面向用户的列表。活动（`TouchProject` / `SaveThread`）不再改变这些列表的顺序。
+- **前端覆盖层**：`utils/viewOrder.ts`（纯函数）+ `hooks/useViewOrder.ts`。Overview 列表（`ThreadsView`）默认 `seq` 升序；工具栏可选“最近活动”（客户端按 `updated_at` 排序）或“自定义顺序”（出现拖柄）。自定义顺序存 `localStorage['tingly-project.overview.order.v1.<scope>']`，模式存 `overview.orderMode.v1.<scope>`；行下提示“仅保存在本设备”，可就地重置。拖拽只在同一状态组内生效。
+- **新项插入规则（实现）**：保存的顺序作为覆盖层叠在创建序上。已在保存顺序里的行保持其位置；不在其中的新行（线程里即更大的 `seq`）插入到“创建序中位于它之前、且在保存顺序里的最后一行”之后；没有这样的行则放到最前。已被删除的行（陈旧 id）直接跳过——旧顺序因此可容错、自愈。
+- **筛选 / 搜索**：先对完整集合排序再过滤；过滤只是对有序行的视图，从不写回保存顺序。
+- **侧栏文件夹会话**：状态组仍为 needs-you / working / resolved 优先，组内改用创建序（不再是 `updated_at`），活动不会移动。
+- **Needs-you 面板**：保持“最近活动优先”——它是独立的需要处理队列，不参与、也不改变 Overview 列表的顺序。
+- **本阶段未做**：项目侧栏列表的拖拽（只做 Overview 线程列表）；跨端同步（A2）。
+
+---
+
 ## 附：落地顺序建议（不含实现细节）
 
 1. 先做**编号水位**（纯后端、低风险、修真实缺陷）。
