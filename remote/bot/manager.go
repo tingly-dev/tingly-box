@@ -132,8 +132,15 @@ func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatS
 	// returns false so the rest of the chain proceeds. Weixin-only; other
 	// platforms have no context_token semantics.
 	handlers = append(handlers, persistWeixinContextToken(chatStore))
+	// One limiter per running bot, and only when an access policy is installed:
+	// it throttles denial notices inside the gate and admits at most a burst of
+	// authorized triggers per sender (see TriggerRateLimit). A host with no
+	// policy keeps its previous, unthrottled behavior. Being per bot keeps one
+	// chat's flood from spending another's budget.
+	var limiter *RateLimiter
 	if accessStore != nil && authorizer != nil {
-		handlers = append(handlers, AuthorizationGate(accessStore, authorizer, chatStore, setting.IsRequirePairing(), func(chatID string) (access.CapabilityName, access.ActionName) {
+		limiter = NewRateLimiter(DefaultTriggerBurst, DefaultTriggerRefill, DefaultDenialNoticeWindow)
+		handlers = append(handlers, AuthorizationGateWithLimiter(accessStore, authorizer, chatStore, setting.IsRequirePairing(), func(chatID string) (access.CapabilityName, access.ActionName) {
 			pending := prompter.GetPendingRequestsForChat(chatID)
 			if len(pending) == 0 {
 				return "", ""
@@ -147,15 +154,15 @@ func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatS
 				action = access.ActionName(value)
 			}
 			return capability, action
-		}, func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName) {
+		}, func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool) {
 			b := manager.GetBot(botUUID, platform)
 			if b == nil {
 				return
 			}
-			opts := &imbot.SendMessageOptions{Text: DeniedActionText(action)}
+			opts := &imbot.SendMessageOptions{Text: DeniedActionTextFor(action, groupActor)}
 			ForwardReplyContext(opts, msg)
 			_, _ = b.SendMessage(ctx, msg.GetReplyTarget(), opts)
-		}, func(msg imbot.Message, platform imbot.Platform, botUUID string) bool {
+		}, limiter, func(msg imbot.Message, platform imbot.Platform, botUUID string) bool {
 			for _, attached := range attachedList {
 				if attached.MayAnswerText != nil && attached.MayAnswerText(msg, platform, botUUID) {
 					return true
@@ -164,7 +171,14 @@ func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatS
 			return false
 		}))
 	}
+	// The prompt router runs before the limiter: an answer to this bot's own
+	// pending prompt is claimed there, so throttling can never hang a prompt.
+	// The limiter then protects the model from a flood by any other route,
+	// before the consumers.
 	handlers = append(handlers, promptReplyRouter(manager, prompter))
+	if limiter != nil {
+		handlers = append(handlers, TriggerRateLimit(manager, limiter))
+	}
 	for _, attached := range attachedList {
 		if attached.OnMessage != nil {
 			handlers = append(handlers, attached.OnMessage)

@@ -51,8 +51,10 @@ type BotHandlerAdapter interface {
 	// GetProjectPath gets the folder of a chat
 	GetProjectPath(chatID string) (string, error)
 
-	// SetProjectPath moves a chat to a folder, and says so in the chat
-	SetProjectPath(chatID, path string) error
+	// SetProjectPath moves a chat to a folder, and says so in the chat. It
+	// takes the inbound command context so a group's shared-folder guard sees
+	// the chat type.
+	SetProjectPath(ctx *imbot.HandlerContext, path string) error
 
 	// ListChatProjectPaths lists the folders a chat used, most recent first.
 	ListChatProjectPaths(chatID string) ([]string, error)
@@ -187,7 +189,7 @@ func changeDir(adapter BotHandlerAdapter, ctx *imbot.HandlerContext, input strin
 		if !slices.Contains(current, paths[idx-1]) {
 			return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersStale))
 		}
-		return adapter.SetProjectPath(ctx.ChatID, paths[idx-1])
+		return adapter.SetProjectPath(ctx, paths[idx-1])
 	}
 
 	currentPath, _ := adapter.GetProjectPath(ctx.ChatID)
@@ -198,7 +200,7 @@ func changeDir(adapter BotHandlerAdapter, ctx *imbot.HandlerContext, input strin
 	if err := ValidateProjectPath(expandedPath); err != nil {
 		return sendCommandText(adapter, ctx, msgcat.Text(msgcat.KeyFoldersValidationFailed, err))
 	}
-	return adapter.SetProjectPath(ctx.ChatID, expandedPath)
+	return adapter.SetProjectPath(ctx, expandedPath)
 }
 
 func newDirCommand(adapter BotHandlerAdapter) imbot.Command {

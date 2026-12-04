@@ -82,6 +82,16 @@ func commandAction(cmd imbot.SlashCommand, group bool) access.ActionName {
 		// Both change where the chat points, for everyone in a group: start in
 		// a direct chat, privileged in a group.
 		return pickerAction(group)
+	case "yolo":
+		// /yolo turns off tool approvals for the session every member shares.
+		// In a group that is a high-risk action; a direct chat's own peer may
+		// run its session as it likes.
+		return pickerAction(group)
+	case "new", "clear", "session":
+		// These move the chat to a new or another thread, which in a group is
+		// a binding change every member shares. In a direct chat they stay
+		// the peer's own session management.
+		return pickerAction(group)
 	}
 	return ""
 }
@@ -136,7 +146,7 @@ func inboundAction(msg imbot.Message, pendingCapability access.CapabilityName, p
 // authorizationGate is the one production inbound seam for text, callbacks,
 // and files. A denied message is claimed here and cannot reach a Capability.
 // AuthorizationGate builds the inbound authorization seam. notifyDenied, when
-// non-nil, is invoked with the denied action for two denials that must not be
+// non-nil, is invoked with the denied action for denials that must not be
 // silent:
 //   - a message answering this bot's own pending prompt (pendingForChat
 //     reported a pending action for the chat): the bot itself posted the
@@ -147,7 +157,24 @@ func inboundAction(msg imbot.Message, pendingCapability access.CapabilityName, p
 //     is not privileged until the operator says so, and without a word the
 //     command just looks broken. A chat that cannot even start still gets
 //     nothing.
-func AuthorizationGate(store AccessStore, authorizer access.Authorizer, legacyChats ChatStoreInterface, requirePairing bool, pendingForChat func(string) (access.CapabilityName, access.ActionName), notifyDenied func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName), mayAnswer ...func(imbot.Message, imbot.Platform, string) bool) OnMessage {
+//   - a registered group actor (an operator explicitly added them) who lacks
+//     the action: they are known to the operator, so a concrete, non-leaky
+//     explanation is better than silence. An actor the operator never added
+//     stays silent, so a group member the bot does not know learns nothing.
+//
+// notifyDenied is throttled by limiter, keyed by (target, actor, action) and
+// never by the message text: a deliberate command/button or a reply to a
+// pending prompt is answered until a repetition budget runs out, and an
+// ordinary refused message is explained at most once a window. limiter also
+// bounds allowed triggers; see TriggerRateLimit.
+func AuthorizationGate(store AccessStore, authorizer access.Authorizer, legacyChats ChatStoreInterface, requirePairing bool, pendingForChat func(string) (access.CapabilityName, access.ActionName), notifyDenied func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool), mayAnswer ...func(imbot.Message, imbot.Platform, string) bool) OnMessage {
+	return AuthorizationGateWithLimiter(store, authorizer, legacyChats, requirePairing, pendingForChat, notifyDenied, nil, mayAnswer...)
+}
+
+// AuthorizationGateWithLimiter is AuthorizationGate plus the per-sender
+// limiter used to throttle denial notices. A nil limiter is the same as
+// AuthorizationGate.
+func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorizer, legacyChats ChatStoreInterface, requirePairing bool, pendingForChat func(string) (access.CapabilityName, access.ActionName), notifyDenied func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool), limiter *RateLimiter, mayAnswer ...func(imbot.Message, imbot.Platform, string) bool) OnMessage {
 	return func(msg imbot.Message, platform imbot.Platform, botUUID string) bool {
 		if store == nil || authorizer == nil {
 			return false
@@ -186,6 +213,11 @@ func AuthorizationGate(store AccessStore, authorizer access.Authorizer, legacyCh
 				// Pairing-disabled Bots historically accepted their direct peer
 				// immediately. Materialize that trust as explicit policy instead
 				// of leaving the new authorizer stuck on discovered-chat deny.
+				//
+				// Adapters must report a group press as a group (Telegram and
+				// Feishu do since they no longer type every callback "direct");
+				// otherwise this branch would create a phantom DirectChat for a
+				// group id and pair its first presser.
 				if legacyPaired || !requirePairing {
 					if err := store.PairDirectChat(ctx, chat.ID, externalActor, msg.Sender.DisplayName); err != nil {
 						logrus.WithError(err).Warn("bot access: establish direct peer")
@@ -207,26 +239,88 @@ func AuthorizationGate(store AccessStore, authorizer access.Authorizer, legacyCh
 			capability, action = access.CapabilityRemoteControl, access.ActionRemoteControlApprove
 		}
 		decision := authorizer.Evaluate(ctx, access.AuthorizationRequest{BotUUID: botUUID, Target: target, ActorID: actor.ID, Capability: capability, Action: action})
-		fields := logrus.Fields{"event": "bot.authorization.decision", "bot_uuid": botUUID, "capability": capability, "action": action, "target_kind": target.Kind, "target_id": target.ID, "actor_id": actor.ID, "allowed": decision.Allowed, "failed_gate": decision.FailedGate, "reason": decision.Reason}
+		fields := logrus.Fields{
+			"event":              "bot.authorization.decision",
+			"bot_uuid":           botUUID,
+			"platform":           string(platform),
+			"capability":         capability,
+			"action":             action,
+			"target_kind":        target.Kind,
+			"target_id":          target.ID,
+			"external_target_id": externalTarget,
+			"actor_id":           actor.ID,
+			"external_actor_id":  externalActor,
+			"sender_name":        msg.Sender.DisplayName,
+			"group":              msg.IsGroupMessage(),
+			"allowed":            decision.Allowed,
+			"failed_gate":        decision.FailedGate,
+			"reason":             decision.Reason,
+		}
 		if decision.Allowed {
-			logrus.WithFields(fields).Debug("bot authorization decision")
+			// Audit trail: a high-risk action in any chat, and any allowed group
+			// message (which member triggered work in the shared chat), is
+			// recorded at info. A direct chat's ordinary message is debug so a
+			// busy chat does not drown the log.
+			if action == access.ActionRemoteControlPrivileged || action == access.ActionRemoteControlApprove || msg.IsGroupMessage() {
+				logrus.WithFields(fields).Info("bot authorization granted")
+			} else {
+				logrus.WithFields(fields).Debug("bot authorization decision")
+			}
 			return false
+		}
+		// Two notice budgets, both keyed by (target, actor, action) and never
+		// by the message text:
+		//   - a deliberate request (a command/button, or a reply to the bot's
+		//     own pending prompt) is answered, but a repetition budget stops a
+		//     flood from turning denials into outbound spam;
+		//   - an ordinary refused message is explained at most once a window,
+		//     so varying the text cannot evade the throttle.
+		groupActor := msg.IsGroupMessage() && decision.Facts.ActorRegistered
+		baseKey := botUUID + "\x00" + target.ID + "\x00" + actor.ID + "\x00" + string(action)
+		notifyBudget := func() {
+			if notifyDenied == nil {
+				return
+			}
+			if limiter != nil && !limiter.Allow("deny\x00"+baseKey) {
+				return
+			}
+			notifyDenied(msg, platform, botUUID, action, groupActor)
+		}
+		notifyOnce := func() {
+			if notifyDenied == nil {
+				return
+			}
+			if limiter != nil && !limiter.NotifyOnce("notice\x00"+baseKey) {
+				return
+			}
+			notifyDenied(msg, platform, botUUID, action, groupActor)
 		}
 		if pendingAction != "" || candidateAnswer {
 			logrus.WithFields(fields).Warn("bot authorization denied a reply to this bot's pending prompt")
-			if notifyDenied != nil {
-				notifyDenied(msg, platform, botUUID, action)
-			}
+			notifyBudget()
 		} else {
-			logrus.WithFields(fields).Debug("bot authorization decision")
 			// A file posted in a group is ordinary chatter, not a request to the
 			// bot; only commands and buttons there earn a reply.
 			chatter := msg.IsGroupMessage() && msg.IsMediaContent()
-			if action == access.ActionRemoteControlPrivileged && notifyDenied != nil && !chatter {
+			switch {
+			case action == access.ActionRemoteControlPrivileged && notifyDenied != nil && !chatter:
+				// A paired direct chat that may start learns the command needs a
+				// permission it has not been granted. A group actor learns it only
+				// when the operator added them; otherwise the denial stays silent.
 				start := authorizer.Evaluate(ctx, access.AuthorizationRequest{BotUUID: botUUID, Target: target, ActorID: actor.ID, Capability: capability, Action: access.ActionRemoteControlStart})
-				if start.Allowed {
-					notifyDenied(msg, platform, botUUID, action)
+				if start.Allowed || decision.Facts.ActorRegistered {
+					logrus.WithFields(fields).Warn("bot authorization denied a privileged action")
+					notifyBudget()
+				} else {
+					logrus.WithFields(fields).Debug("bot authorization decision")
 				}
+			case msg.IsGroupMessage() && decision.Facts.ActorRegistered && !chatter:
+				// A registered group actor lacking start is told which permission
+				// to ask the operator for, once per window for ordinary messages.
+				logrus.WithFields(fields).Warn("bot authorization denied a registered group actor")
+				notifyOnce()
+			default:
+				logrus.WithFields(fields).Debug("bot authorization decision")
 			}
 		}
 		return true
@@ -235,8 +329,23 @@ func AuthorizationGate(store AccessStore, authorizer access.Authorizer, legacyCh
 
 // DeniedActionText is what a chat is told when its action is denied.
 func DeniedActionText(action access.ActionName) string {
-	if action == access.ActionRemoteControlPrivileged {
+	return DeniedActionTextFor(action, false)
+}
+
+// DeniedActionTextFor chooses the copy for a denied action. groupActor is true
+// when the denied sender is an operator-added member of a group, where an
+// approve denial is about that account's permission in the group rather than
+// about this chat or binding.
+func DeniedActionTextFor(action access.ActionName, groupActor bool) string {
+	switch action {
+	case access.ActionRemoteControlPrivileged:
 		return msgcat.Text(msgcat.KeyAccessDeniedPrivileged)
+	case access.ActionRemoteControlApprove:
+		if groupActor {
+			return msgcat.Text(msgcat.KeyAccessDeniedApproveGroupActor)
+		}
+		return msgcat.Text(msgcat.KeyAccessDeniedApprove)
+	default:
+		return msgcat.Text(msgcat.KeyAccessDeniedStart)
 	}
-	return msgcat.Text(msgcat.KeyAccessDeniedApprove)
 }

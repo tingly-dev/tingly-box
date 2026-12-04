@@ -51,13 +51,22 @@ func (a *botHandlerAdapter) GetProjectPath(chatID string) (string, error) {
 	return projectPath, err
 }
 
-// SetProjectPath moves a chat to a folder.
-func (a *botHandlerAdapter) SetProjectPath(chatID, path string) error {
+// SetProjectPath moves a chat to a folder. It carries the inbound message's
+// group-ness so completeBind's shared-folder guard fires on /cd and /dir N,
+// not only on button and typed-path entry points.
+func (a *botHandlerAdapter) SetProjectPath(ctx *imbot.HandlerContext, path string) error {
 	expandedPath, err := ExpandPath(path)
 	if err != nil {
 		return err
 	}
-	a.handler.completeBind(a.ctx(chatID), expandedPath)
+	a.handler.completeBind(HandlerContext{
+		Bot:      ctx.Bot,
+		BotUUID:  a.handler.botSetting.UUID,
+		ChatID:   ctx.ChatID,
+		SenderID: ctx.SenderID,
+		Platform: ctx.Platform,
+		Group:    !ctx.IsDirectMessage,
+	}, expandedPath)
 	return nil
 }
 
@@ -137,12 +146,13 @@ func (a *botHandlerAdapter) RunSessionCommand(ctx *imbot.HandlerContext, name, a
 		ChatID:   ctx.ChatID,
 		SenderID: ctx.SenderID,
 		Platform: ctx.Platform,
+		Group:    !ctx.IsDirectMessage,
 	}, name, arg)
 }
 
 // RunProjectDirectory handles the separate project-coordinator picker.
 func (a *botHandlerAdapter) RunProjectDirectory(ctx *imbot.HandlerContext, arg string) {
-	a.handler.projectDirectory(HandlerContext{Bot: ctx.Bot, BotUUID: a.handler.botSetting.UUID, ChatID: ctx.ChatID, SenderID: ctx.SenderID, Platform: ctx.Platform}, arg)
+	a.handler.projectDirectory(HandlerContext{Bot: ctx.Bot, BotUUID: a.handler.botSetting.UUID, ChatID: ctx.ChatID, SenderID: ctx.SenderID, Platform: ctx.Platform, Group: !ctx.IsDirectMessage}, arg)
 }
 
 // UnbindChat runs /mute: it unbinds the chat and tells it the result.

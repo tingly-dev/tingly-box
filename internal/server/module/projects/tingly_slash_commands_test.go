@@ -194,6 +194,11 @@ func newGroupSlashChat(t *testing.T) (h *tinglyProjectsHarness, chat *testenv.Ch
 	actor, err := store.AddGroupActor(ctx, h.chosenID, group.ID, alice.ID, "alice", "Controller")
 	require.NoError(t, err)
 
+	// A group's folder is shared, so it is bound explicitly (the same write
+	// the Web does) rather than adopted from the bot's default on an ordinary
+	// message: adopting a group's place is privileged, and alice is not.
+	require.NoError(t, h.bridge.ToFolder(agent.ChatRef{Platform: "tingly", BotUUID: h.chosenID, ChatID: chat.ChatID}, h.workdir, true))
+
 	chat.SendText("start")
 	chat.WaitText(10*time.Second).AssertContains(t, "Harness reply: start")
 	setPrivileged = func(allow bool) {

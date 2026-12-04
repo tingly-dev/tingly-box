@@ -132,3 +132,12 @@ func TestACardWithoutItsChatComesFromTheOpenChat(t *testing.T) {
 	value := map[string]interface{}{payloadValueKey: []interface{}{"pj", "t", "r", "allow"}}
 	assert.Equal(t, "oc_p2p", pressCard(t, b, value, "oc_p2p", "u42", "ou_u42").Recipient.ID)
 }
+
+// A card press carries no chat type, so the chat id decides it: group ids are
+// oc_*, a one-to-one chat is named by the user's id. Getting this wrong would
+// authorize a group press as a direct peer.
+func TestCallbackChatType(t *testing.T) {
+	assert.Equal(t, core.ChatTypeGroup, callbackChatType("oc_group_chat"))
+	assert.Equal(t, core.ChatTypeDirect, callbackChatType("ou_user"))
+	assert.Equal(t, core.ChatTypeDirect, callbackChatType("u_user"))
+}

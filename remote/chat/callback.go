@@ -31,6 +31,8 @@ func (h *BotHandler) handleCallbackQuery(bot imbot.Bot, botUUID, chatID string, 
 		SenderID:  msg.Sender.ID,
 		MessageID: msg.ID,
 		Platform:  msg.Platform,
+		Message:   msg,
+		Group:     msg.IsGroupMessage(),
 	}
 
 	switch payload.Name() {
@@ -85,7 +87,9 @@ func (h *BotHandler) handleCallbackQuery(bot imbot.Bot, botUUID, chatID string, 
 			if state := h.directoryBrowser.GetState(chatID); state != nil {
 				msgID = state.MessageID
 			}
-			h.completeBind(hCtx, currentPath)
+			if !h.completeBind(hCtx, currentPath) {
+				return
+			}
 			h.directoryBrowser.Clear(chatID)
 			// Edit message to show success and remove keyboard
 			if msgID != "" {
@@ -102,6 +106,12 @@ func (h *BotHandler) handleCallbackQuery(bot imbot.Bot, botUUID, chatID string, 
 			if path == "" {
 				return
 			}
+			// Check before the filesystem side effect: a group's folder is
+			// shared, and a host-less path may reach here without the gate.
+			if hCtx.Group && !h.privilegedAllowed(hCtx) {
+				h.SendText(hCtx, msgcat.Text(msgcat.KeyChatGroupFolderNeedsPrivileged))
+				return
+			}
 			if err := os.MkdirAll(path, 0755); err != nil {
 				logrus.WithError(err).Error("Failed to create directory")
 				h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersCreateFailed, err))
@@ -111,7 +121,9 @@ func (h *BotHandler) handleCallbackQuery(bot imbot.Bot, botUUID, chatID string, 
 			// Without this the flow ended in silence: the directory appeared
 			// on disk and the chat said nothing, so the user had no way to
 			// tell whether the bind had happened.
-			h.completeBind(hCtx, path)
+			if !h.completeBind(hCtx, path) {
+				return
+			}
 			h.directoryBrowser.Clear(chatID)
 			// Take the confirmation down, as the select path does, so the
 			// button cannot be tapped a second time against cleared state.

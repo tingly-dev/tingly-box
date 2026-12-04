@@ -10,6 +10,9 @@
 > `internal/db/bot_access_store.go`; this does not assert that every UX and
 > platform acceptance criterion in §20 is complete. This document owns the
 > final model; migration history is separate in `remote-storage.md`.
+>
+> 2026-12 group-chat permission audit: findings, fixes and the remaining
+> product decisions are in §21.
 
 本文延续 `.design/bot-arch.md` 的「Bot 是连接资源」结论，但将其中面向产品的
 `Consumer` 正式收敛为 **Capability**，并重新定义会话访问控制。
@@ -419,6 +422,12 @@ approval button              → remote_control.approve
 **命名自由路径**需要 `remote_control.privileged`：`/cd <路径>`、`/dir <路径>`、目录浏览器（`bind:*`、`action:bind`）和发文件。
 **群聊**里工作目录被全体成员共用，这几条命令及相关按钮仍全部需要 privileged。`/dir` 的参数只有为空或
 `bot.ParseListNumber` 认的正整数才算选择，否则是路径——闸门与命令处理器共用这一个函数。
+
+**群聊里改会话/权限模式的命令也需要 privileged**（2026-12 审查补充，原因见 §21）：`/yolo`（关闭工具审批，
+`bypassPermissions`）、`/new`、`/clear`、`/session`（把群切到新会话或另一个线程）。它们在**直聊**里仍是
+`remote_control.start`——直聊的配对 peer 有权决定自己的会话怎么跑，且新配对默认 privileged=deny，改成
+privileged 会让直聊的 `/yolo` 静默失效。`/stop`、`/btw`、`/status`、`/verbose`、`/compact` 保持 start；
+`/stop` 是安全阀，任何能控制的成员都可以停掉失控的回合（这是产品语义，见 §21 的待拍板项）。
 
 命令按 `imbot.ParseSlashCommand(text, group)` 识别，`group` 是入站消息的聊天类型：群聊里 `/dir@bot`、`@bot /dir`、
 `@bot/dir`、`<@U1> /dir`、全角 `／dir` 与 `/dir` 同级；单聊里只有朴素的 `/dir`（容忍空白和全角斜杠），带 mention
@@ -1397,3 +1406,103 @@ Non-goals 排除的需求时才重新评估。
 10. 每次拒绝都有稳定 reason code，管理 UI 能展示真实失败门。
 11. 任何 callback/file/platform-specific path 都没有授权旁路。
 12. API models 先在后端定义并进入 Swagger；前端 SDK 由 codegen 生成。
+
+---
+
+## 21. 群聊权限审查（2026-12）
+
+本节记录对「Projects 接入 IM 群聊」的权限模型审查结论、已修问题与仍需产品拍板的语义。实现位置：
+`remote/bot/authorization.go`（闸门与动作映射）、`remote/bot/ratelimit.go`（限额）、`internal/db/bot_access_store.go`
+（`Snapshot` 的 Group 分支、`AddGroupActor` 默认值）、`remote/chat/{handler_message,handler_bind,callback}.go`
+（绑定与回答的二次闸门）。测试：`internal/remotehost/authorization_group_test.go`（角色 × 命令/审批）与
+`internal/server/module/projects/tingly_group_permissions_test.go`（真实 group + 真实 Projects 端到端）。
+
+### 21.1 触发面 × 权限要求（现状）
+
+| 触发面 | 直聊 | 群聊 | 实现 |
+|---|---|---|---|
+| 普通文本 | peer 的 `remote_control.start` | 必须是已登记的 GroupActor，且该 Actor 有 `start` | `inboundAction` 默认 start；`Snapshot` Group 分支要求 ActorRegistered + `group_actor_permissions` |
+| `/help`、`/status`、`/verbose`、`/btw`、`/compact` | start | start（不改变绑定） | `commandAction` 不映射 → start |
+| `/stop` | start | start（安全阀，见 21.5） | 同上 |
+| `/cd`、`/dir <path>`、目录浏览器（`bind:*`、`action:bind`）、发文件 | privileged | **privileged** | `commandAction` / `buttonAction` → privileged |
+| `/dir`、`/dir N`、`/project`、`/project N`（选择） | start | **privileged**（群目录共用） | `pickerAction(group)` |
+| `/yolo`、`/new`、`/clear`、`/session` | start | **privileged**（群会话共用） | §21.3 新增映射 |
+| `/mute`（解绑） | start | **privileged** | `commandAction` mute → picker |
+| 审批/问题卡（`pj`、`perm`）与文本回答 | peer 的 `approve` | **该 Actor 的 `approve`** | `inboundAction` 对 `perm`/`pj`、pending 回答、`MayAnswerText` 候选统一映射 approve |
+| Retry/Skip/决议/建议卡按钮 | approve | approve | 同 `pj`；`routeProjectAnswer` 再查一次 |
+| 群绑定/改绑定/切目录 | start 或 privileged（见上） | **privileged** | 见 21.4 |
+
+**谁能触发**：只有运维在 Web 显式加入该群的 GroupActor，且具备对应 action 的人。不存在
+「群被启用 → 全体成员可用」。**谁能批准**：具备 `remote_control.approve` 的 GroupActor（默认加入时即授予，
+运维可逐条收回）；**谁能改绑定**：群聊里只有 privileged 成员（`/cd`、文件夹按钮、`/yolo`、`/new` 等），
+隐含的 `adoptChat` 也不再让 start-only 成员把群绑到 bot 默认目录。
+
+### 21.2 角色判定与 fail-closed
+
+- 平台角色（群主/管理员）**不**自动成为授权事实（§5.6、§7.4）。adapter 可以把平台角色当诊断信息，
+  但授权只来自 `remote_group_actors` + `group_actor_permissions`。
+- 未知平台、未知角色、未观察到的成员：`GroupActor` 不存在 → `ActorRegistered=false` →
+  `actor_not_registered`，**默认拒绝**且普通消息默认静默（不向未知成员泄露 bot 能力）。
+- 缺失 policy 一律 fail closed（`Snapshot` 零值 + `Evaluate`）。群能力 deny 高于 Actor 权限（§7.2）。
+- 已登记 Actor 但缺某个 action 时，直聊/群聊都返回一句具体、不泄密的提示（`DeniedActionText`）；
+  隐式拒绝（普通消息）按 (target, actor, action, 请求文本) 限流为每分钟最多一次，显式命令/按钮每次都回答，
+  避免「命令看起来坏了」。
+
+### 21.3 本次修复
+
+1. **群目录改动一律 privileged**：`adoptChat` 不再给未绑定的群自动套用 bot 默认目录（start-only 成员
+   无法借一条普通消息选目录）；目录浏览器「请输入路径」的等待输入状态按 chat 共享，`handleCustomPathInput`
+   与 `completeBind` 都要求 privileged，且拒绝发生在 `os.Stat` 之前（不给 start-only 成员文件系统存在性探针）。
+2. **群会话改动 privileged**：`/yolo`（关闭工具审批）、`/new`、`/clear`、`/session` 映射为群聊 privileged，
+   直聊保持 start（见 §6.2）。
+3. **审批按钮二次闸门**：`routeProjectAnswer` 在调用 Projects 的 `Answer` 前重新检查 `approve`，即使将来
+   payload 形状变化也不会绕过闸门；文本回答由 `AuthorizeAnswer` 在消费点再查（原本已有）。
+4. **防滥用**：每个 bot 一个 `RateLimiter`（仅在装有 access policy 时启用），按 (bot, chat, actor)
+   令牌桶限制**已授权**文本触发（默认 burst 20、每 2s 回填 1；按钮不计，避免打断交互）。限流提示按窗口
+   只发一次，不会「为每条被丢弃消息回一条」；`/stop`、`/pair`、`/bind` 不受限。限流器排在
+   `promptReplyRouter` 之后，审批的文本回答不会被吞。拒绝提示：隐式拒绝按 (target,actor,action) 每窗口一次，
+   显式命令/按钮用重复预算；两者都不按消息文本分键，换字不能绕过。
+5. **审计**：`bot.authorization.decision` 结构化字段补齐 `platform`、`external_target_id`、
+   `external_actor_id`、`sender_name`、`group`、`capability/action`、`reason/failed_gate`；群内任何被允许的触发
+   以及任何 chat 的高风险动作（privileged/approve）记 info，直聊普通消息记 debug。触发成本审计可据此回答
+   「谁、哪个群、做了什么」。
+6. **群按钮身份**：Telegram 与 Feishu 的 callback 适配器不再把所有按钮事件写成 `direct`
+   （Telegram 用 `Chat.Type`，Feishu 用 `oc_` 前缀）。否则群里的审批/绑定按钮会按直聊授权，配对关闭时还会为
+   群 id 造出幽灵 DirectChat 并自动配对首个按键者。
+7. **拒绝后不再谎报成功**：`completeBind` 返回是否成功；目录浏览器的 Select/Create 不再在拒绝后编辑
+   “✅ Bound”；`bind:create` 在 `os.MkdirAll` 之前先检查群 privileged。等待输入的普通消息由
+   `HandleMessage` 按发送者判断：不能完成绑定的群成员正常聊天，不会被别人的提示吞掉，也不会清掉发起者的流程。
+
+### 21.4 仍需产品拍板（已按安全默认实现，可调整）
+
+| 语义问题 | 现状 | 推荐 |
+|---|---|---|
+| 群成员能否「都能提问」而不只是被加入者 | 只有 GroupActor 可提问 | 保持显式 allow-list（安全）；若要「任何成员可提问」，应作为独立的只读/低权预设，而不是默认 |
+| 谁能批准 | 任一有 `approve` 的 GroupActor | 保持按 Actor；若需要「只有绑定者/管理员能批准」，需给 binding 记录一个 owner 字段，目前模型没有 owner |
+| `/stop` 是否限制 | 任何 start 成员都能停所有人共享的回合 | 作为安全阀保留；若担心骚扰，可限制为「发起者或 privileged」，需要记录谁发起了当前回合 |
+| 群自动绑定默认目录 | 已改为未绑定群不再自动 adopt | 保持显式绑定（`/cd` 或 Web）；若希望群也有默认目录，应在 Web 建组时由 privileged 明确选择 |
+| 逐成员并发/总量限额 | 每个 (bot, chat, actor) 独立 | 目前够用；如需防「多账号合流」需按 (bot, chat) 聚合或平台级限流 |
+
+### 21.5 已知但未在本次修改的范围
+
+- 群仍受旧 `ChatStore` 白名单 gate（`handleWhitelistGate`）约束：仅在 access 模型里启用群、未 `/join`
+  白名单时，群消息会被拒。该 gate 是 fail-closed，不是越权；但与新模型重复，建议后续让 access 启用同时
+  materialize 白名单（功能一致性，不是安全问题）。
+- `outbox` 只检查 blocked/disabled，不检查 `notify.receive`；被解绑/降级前已建的线程仍会向绑定群发送回复。
+  回复是线程自己的产出，不跨群泄露，但「关掉 Notify 仍收到回复」是策略不一致。
+- 平台角色（如 Telegram 群管理员）尚未作为诊断字段写入审计；不影响授权结论。
+- 其余平台的群聊身份仍是已知缺口：WhatsApp 文本适配器把所有消息写成 `ChatTypeDirect`
+  (`imbot/platform/whatsapp/whatsapp.go`)，Discord reaction 也写 `direct`
+  (`imbot/platform/discord/adapter.go`)。如果这些平台承载群聊，入站会被按直聊授权。
+  Telegram/Feishu 的**按钮**路径本 PR 已修；其余适配器需要单独的 PR（平台 API 是否提供
+  群类型/群 id 不同），不能只改一行而不验证适配器契约。
+
+### 21.6 文案目录
+
+#2925（`remote/msgcat` 单一文案目录 + `TestNoScatteredUserCopy` / `TestKeysAreUsed` 守卫）已合入。
+本分支已 rebase 到 main 并把新增/改写的用户可见文案全部迁入目录（en/zh/ru），不再有裸字符串：
+`access.denied.start`、`access.denied.approve_group_actor`、`chat.too_many_messages`、
+`chat.group_no_folder`、`chat.group_folder_needs_privileged`。approve 的拒绝文案已按提醒拆成两条：
+群内 Actor 缺 approve 权限（`access.denied.approve_group_actor`）与会话/绑定不允许回答
+（`access.denied.approve`）；权限判定与行为不变。
+

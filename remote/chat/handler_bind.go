@@ -50,13 +50,22 @@ func (h *BotHandler) handleBindInteractive(hCtx HandlerContext) {
 	}
 }
 
-// completeBind moves the chat to a folder (/cd, /dir, the directory browser)
-func (h *BotHandler) completeBind(hCtx HandlerContext, projectPath string) {
+// completeBind moves the chat to a folder (/cd, /dir, the directory browser).
+// It reports whether the chat moved, so a caller does not announce success
+// after a refusal.
+func (h *BotHandler) completeBind(hCtx HandlerContext, projectPath string) bool {
+	// A group's folder is shared by every member; changing it is a privileged
+	// action regardless of which entry (command, button, typed path) reaches
+	// here first.
+	if hCtx.Group && !h.privilegedAllowed(hCtx) {
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatGroupFolderNeedsPrivileged))
+		return false
+	}
 	// Expand path (handles ~, etc.)
 	expandedPath, err := ExpandPath(projectPath)
 	if err != nil {
 		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersInvalidPath, err))
-		return
+		return false
 
 	}
 
@@ -64,12 +73,12 @@ func (h *BotHandler) completeBind(hCtx HandlerContext, projectPath string) {
 	if _, err := os.Stat(expandedPath); err == nil {
 		if err := ValidateProjectPath(expandedPath); err != nil {
 			h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersValidationFailed, err))
-			return
+			return false
 		}
 	}
 
 	if !h.moveChatToFolder(hCtx, expandedPath) {
-		return
+		return false
 	}
 	// Remember it for /dir's order; where the chat is now is Projects' to say.
 	if err := h.chatStore.RememberFolder(hCtx.ChatID, string(hCtx.Platform), expandedPath, hCtx.SenderID); err != nil {
@@ -77,10 +86,21 @@ func (h *BotHandler) completeBind(hCtx HandlerContext, projectPath string) {
 	}
 	logrus.Infof("Chat moved to a folder: chat=%s path=%s", hCtx.ChatID, expandedPath)
 	h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersMoved, expandedPath))
+	return true
 }
 
 // handleCustomPathInput handles the user's custom path input
 func (h *BotHandler) handleCustomPathInput(hCtx HandlerContext) {
+	// The browser's "type a path" state is keyed by chat, so in a group one
+	// member can answer a prompt another member opened. Refusing here is a
+	// safety net for a direct caller; HandleMessage keeps an ordinary message
+	// from a member who may not complete the bind on the normal path, so it is
+	// not swallowed and the opener's flow survives. Refusing before the
+	// os.Stat below also avoids confirming which host paths exist.
+	if hCtx.Group && !h.privilegedAllowed(hCtx) {
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatGroupFolderNeedsPrivileged))
+		return
+	}
 	// Get current path from browser state
 	state := h.directoryBrowser.GetState(hCtx.ChatID)
 	currentPath := ""
@@ -136,6 +156,7 @@ func (h *BotHandler) handleCustomPathInput(hCtx HandlerContext) {
 	}
 
 	// Path exists and is a directory, complete the bind
-	h.completeBind(hCtx, expandedPath)
-	h.directoryBrowser.Clear(hCtx.ChatID)
+	if h.completeBind(hCtx, expandedPath) {
+		h.directoryBrowser.Clear(hCtx.ChatID)
+	}
 }

@@ -103,7 +103,7 @@ func (a *Adapter) AdaptCallback(ctx context.Context, query *models.CallbackQuery
 	if hasMessage {
 		messageBuilder = messageBuilder.
 			WithID(strconv.Itoa(messageID)).
-			WithRecipient(strconv.FormatInt(chatID, 10), "direct", "")
+			WithRecipient(strconv.FormatInt(chatID, 10), string(a.getChatType(&msg.Message.Chat)), msg.Message.Chat.Title)
 	}
 
 	messageBuilder = messageBuilder.

@@ -54,3 +54,30 @@ func TestAdaptMessage_NoReplyMeansNoThreadContext(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.ThreadContext, "a plain message must not get a synthesized ThreadContext")
 }
+
+// A button press from a group must keep the group chat type. Before this, the
+// callback path hardcoded "direct", so a group's approval button was
+// authorized against a phantom DirectChat (and, with pairing off, that chat's
+// first presser was auto-paired) instead of the group's GroupActor rules.
+func TestAdaptCallback_PreservesGroupChatType(t *testing.T) {
+	a := NewAdapter(&core.Config{Platform: core.PlatformTelegram}, nil)
+
+	query := &models.CallbackQuery{
+		ID:   "cb-1",
+		From: models.User{ID: 1, FirstName: "Tester"},
+		Data: "pj:thread-1:req-1:allow",
+		Message: models.MaybeInaccessibleMessage{
+			Type: models.MaybeInaccessibleMessageTypeMessage,
+			Message: &models.Message{
+				ID:   10,
+				Date: 1700000000,
+				Chat: models.Chat{ID: -100123, Type: models.ChatTypeSupergroup, Title: "Eng"},
+			},
+		},
+	}
+
+	got, err := a.AdaptCallback(context.Background(), query)
+	require.NoError(t, err)
+	require.True(t, got.IsGroupMessage(), "a group button press must not be typed direct")
+	assert.Equal(t, "-100123", got.GetReplyTarget())
+}

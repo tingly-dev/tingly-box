@@ -2,6 +2,7 @@ package feishu
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/larksuite/oapi-sdk-go/v3/event/dispatcher/callback"
@@ -76,7 +77,7 @@ func (b *Bot) handleCardActionTrigger(ctx context.Context, event *callback.CardA
 		WithID(messageID).
 		WithTimestamp(time.Now().Unix()).
 		WithSender(senderID, "", "").
-		WithRecipient(chatID, string(core.ChatTypeDirect), "").
+		WithRecipient(chatID, string(callbackChatType(chatID)), "").
 		WithTextContent("", nil).
 		WithPayload(payload).
 		WithMetadata("callback_query_id", messageID).
@@ -102,4 +103,16 @@ func pressChat(value map[string]interface{}, openChatID, userID, openID string) 
 		return chat
 	}
 	return openChatID
+}
+
+// callbackChatType infers the chat kind from the id a press names. Feishu
+// group chat ids start with "oc_"; a one-to-one chat is named by the user's
+// id, which never does. A card callback event carries no chat type, so this is
+// the signal available without an extra API call — and getting it wrong would
+// make a group press authorize as a one-to-one peer.
+func callbackChatType(chatID string) core.ChatType {
+	if strings.HasPrefix(chatID, "oc_") {
+		return core.ChatTypeGroup
+	}
+	return core.ChatTypeDirect
 }
