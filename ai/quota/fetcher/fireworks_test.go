@@ -253,7 +253,7 @@ func TestFireworksFetcher_Breakdowns(t *testing.T) {
 	if len(models) != 2 || models[0].Label != "kimi-k3" || models[0].Windows[0].Used != 2.5 || models[1].Label != "glm-5p3" {
 		t.Errorf("model breakdowns (want kimi-k3 $2.5 then glm-5p3, zero-cost skipped) = %+v", models)
 	}
-	if len(quotas) != 1 || quotas[0].Key != "h100-us-iowa-1" || quotas[0].Windows[0].UsedPercent != 25 {
+	if len(quotas) != 1 || quotas[0].Key != "h100-us-iowa-1" || quotas[0].Windows[0].UsedPercent != 25 || quotas[0].Windows[0].Unit != quota.UsageUnitPercent || quotas[0].Windows[0].Description != "2 of 8" {
 		t.Errorf("quota breakdowns = %+v", quotas)
 	}
 	if len(usage.Windows) != 1 || usage.Windows[0].Limit != 50 {
@@ -316,5 +316,27 @@ func TestFireworksFetcher_CapturedSample(t *testing.T) {
 	if bd := usage.Breakdowns[0]; math.Abs(bd.Windows[0].Used-4446.6001) > 0.001 ||
 		!strings.Contains(bd.Windows[0].Description, "LLM output tokens $1623.23") {
 		t.Errorf("Kimi K3 = %+v", bd.Windows[0])
+	}
+}
+
+func TestFireworksFetcher_NoSpendCapSentinel(t *testing.T) {
+	srv := fireworksServer(t, map[string]fwRoute{
+		"/v1/accounts":                      {200, `{"accounts":[{"name":"accounts/acme"}]}`},
+		"/v1/accounts/acme/billing/summary": {200, `{"lineItems":[{"totalCost":{"currencyCode":"USD","units":"7","nanos":0}}]}`},
+		"/v1/accounts/acme/quotas":          {200, `{"quotas":[{"name":"accounts/acme/quotas/monthly-spend-usd","value":"9999999","usage":249118.73}]}`},
+	})
+	defer srv.Close()
+
+	usage, err := (&FireworksFetcher{baseURL: srv.URL}).Fetch(context.Background(), fwProvider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkInvariants(t, usage)
+	w := usage.Windows[0]
+	if !w.Unlimited || w.Limit != 0 || w.Used != 7 || !strings.Contains(w.Description, "no spend limit") {
+		t.Errorf("window = %+v", w)
+	}
+	if usage.Cost.Limit != 0 {
+		t.Errorf("cost limit = %v, want none", usage.Cost.Limit)
 	}
 }

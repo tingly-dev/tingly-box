@@ -17,6 +17,10 @@ import (
 	"github.com/tingly-dev/tingly-box/ai/quota"
 )
 
+// fireworksNoSpendLimit is the monthly-spend-usd value Fireworks reports for
+// an account without a spend cap.
+const fireworksNoSpendLimit = 9999999
+
 // FireworksFetcher reads a Fireworks account's month-to-date spend and its
 // monthly spend limit. Fireworks is prepaid but exposes no credit-balance
 // endpoint, so the balance is only reported as depleted when the account says so.
@@ -197,6 +201,7 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 	}
 
 	var limit float64
+	var limitRead bool
 	var quotaLines []*quota.UsageWindow
 	body, status, err = fireworksGet(ctx, client, root+"/v1/accounts/"+url.PathEscape(id)+"/quotas?pageSize=200", token)
 	if err == nil && status == http.StatusOK {
@@ -209,17 +214,26 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 				used, _ := fwNumber(item, "usage")
 				switch {
 				case qid == "monthly-spend-usd":
-					limit = value
+					// Enterprise accounts carry this sentinel instead of a cap.
+					if value < fireworksNoSpendLimit {
+						limit = value
+					}
+					limitRead = true
 					if !haveSpend {
 						spent, haveSpend = used, true
 					}
 				case qid != "" && value > 0:
 					// Standing capacity (rate limits, GPUs), not an allowance that
 					// refills: it must not drive the account's tightest window.
+					// The quotas are in assorted units (requests per minute, GPUs), none
+					// of which the window units name, so they show as a share with the
+					// raw figures in the description.
+					pct := calcPercent(used, value)
+					left := 100 - pct
 					w := &quota.UsageWindow{
 						Key: qid, Type: quota.WindowTypeCustom, Kind: quota.WindowKindResource,
-						Used: used, Limit: value, UsedPercent: calcPercent(used, value),
-						Unit: quota.UsageUnitCredits, Label: qid,
+						Used: pct, Limit: 100, UsedPercent: pct, Available: &left,
+						Unit: quota.UsageUnitPercent, Label: qid,
 						Description: fmt.Sprintf("%g of %g", used, value),
 					}
 					quotaLines = append(quotaLines, w)
@@ -246,7 +260,11 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 			w.Description = fmt.Sprintf("$%.2f of $%.2f spend limit", spent, limit)
 		} else {
 			w.Unlimited = true
-			w.Description = fmt.Sprintf("This month: $%.2f (no limit read)", spent)
+			note := "no limit read"
+			if limitRead {
+				note = "no spend limit"
+			}
+			w.Description = fmt.Sprintf("This month: $%.2f (%s)", spent, note)
 		}
 		usage.AddWindow("monthly", w)
 		usage.Cost = &quota.UsageCost{Used: spent, Limit: limit, CurrencyCode: currency, Label: "Month to date"}

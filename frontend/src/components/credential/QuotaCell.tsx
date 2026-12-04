@@ -110,6 +110,15 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
     const theme = useTheme();
     const notify = useNotify();
     const [rawOpen, setRawOpen] = useState(false);
+    // Which edges of the hover's list have more beyond them: those fade out so
+    // a list cut off by its height does not read as the whole list.
+    const [edges, setEdges] = useState({ top: false, bottom: false });
+    const measureEdges = (el: HTMLElement | null) => {
+        if (!el) return;
+        const top = el.scrollTop > 1;
+        const bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+        setEdges(prev => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+    };
     // Spending a reward cannot be undone, so it always goes through a dialog
     // that says what it will do; `spending` keeps a double click from sending
     // a second request while the first is out.
@@ -210,7 +219,28 @@ export function QuotaCell({ quota, refreshing, onRefresh, onRedeem }: QuotaCellP
 
     const tooltip = (
         <Box sx={{ minWidth: 240, py: 0.25 }}>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+            {/* A provider can list dozens of quotas or billed models; the list
+                scrolls inside the hover while the actions below stay in view. */}
+            <Box
+                ref={measureEdges}
+                onScroll={(e) => measureEdges(e.currentTarget)}
+                sx={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 0.75,
+                    maxHeight: 'min(60vh, 420px)',
+                    overflowY: 'auto',
+                    overscrollBehavior: 'contain',
+                    pr: 0.75,
+                    // Overlay scrollbars hide until used, so keep a thin one showing.
+                    scrollbarWidth: 'thin',
+                    '&::-webkit-scrollbar': { width: 6 },
+                    '&::-webkit-scrollbar-thumb': { borderRadius: radius.row, bgcolor: 'action.disabled' },
+                    ...((edges.top || edges.bottom) && {
+                        maskImage: `linear-gradient(to bottom, transparent 0, currentColor ${edges.top ? 20 : 0}px, currentColor calc(100% - ${edges.bottom ? 28 : 0}px), transparent 100%)`,
+                    }),
+                }}
+            >
                 {windows.map((item) => {
                     const { key, label, window } = item;
                     const line = describe(item);
