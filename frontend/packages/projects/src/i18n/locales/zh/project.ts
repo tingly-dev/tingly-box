@@ -81,6 +81,8 @@ export const project: Dict<typeof projectEn> = {
         decision: '需要你来决定', recommended: '推荐', choose: '选这个', chosen: '已选', autoAnswered: '已自动回答', autoAnsweredBy: '协调者已自动回答这张卡。',
         customOption: '其他回答…', customPlaceholder: '用你自己的话回答', customSend: '发送', customCancel: '取消', customAnswer: '你的回答',
         decisionAbout: '关于', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: '回复：{{question}}',
+        decisionPending_one: '{{count}} 个决定等你回答', decisionPending_other: '{{count}} 个决定等你回答',
+        decisionInbox: '等你回答的决定', decisionWholeProject: '整个项目',
     },
     overview: {
         view: { label: '视图', list: '列表', board: '看板' },

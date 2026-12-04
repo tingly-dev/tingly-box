@@ -28,6 +28,7 @@ import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
+import { decisionSource, type DecisionPayload, type DecisionSourceFields } from './decision';
 import { radius } from '@tingly/ui/theme/radius';
 import { readLocal, writeLocal } from '../../utils/storage';
 
@@ -293,41 +294,6 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
     );
 }
 
-interface DecisionPayload {
-    question: string;
-    context?: string;
-    options: { label: string; consequence?: string }[];
-    recommended: number;
-    reason?: string;
-    chosen?: number;
-    /** The recommended option was applied by the coordinator's auto-answer, not the user. */
-    auto?: boolean;
-    /** The user's own answer when none of the options fit. */
-    custom?: string;
-    /** What the card is about, as the system resolved it from the coordinator's ask. */
-    thread_id?: string;
-    /** The thread's number in its project, as chats name it ("#12"). */
-    thread_seq?: number;
-    thread_title?: string;
-    number?: number;
-    link_kind?: 'pr' | 'issue';
-}
-
-/** What a decision card is about, as the system resolved it (the card's payload, or an answer's copy of it). */
-type DecisionSourceFields = Pick<DecisionPayload, 'thread_id' | 'thread_seq' | 'thread_title' | 'number' | 'link_kind'>;
-
-/** A card's thread, named "#12 Fix login" as chats name it (current number and title, the card's copy as fallback), and its PR or issue. */
-function decisionSource(d: DecisionSourceFields, threads: Map<string, Thread>, t: TFunction) {
-    const th = d.thread_id ? threads.get(d.thread_id) : undefined;
-    const title = d.thread_id ? th?.title ?? d.thread_title : undefined;
-    const seq = th?.seq || d.thread_seq;
-    const thread = title ? (seq ? `#${seq} ${title}` : title) : undefined;
-    const item = d.number
-        ? t(d.link_kind === 'pr' ? 'conversation.decisionPR' : d.link_kind === 'issue' ? 'conversation.decisionIssue' : 'conversation.decisionNumber', { number: d.number })
-        : undefined;
-    return { thread, item };
-}
-
 /** The line in front of a picked option, saying which card it answers: its source, else its question. Written by the system, not the user. */
 function answerContext(e: ThreadEvent, threads: Map<string, Thread>, t: TFunction): string | undefined {
     if (e.kind !== 'user') return undefined;
@@ -340,11 +306,14 @@ function answerContext(e: ThreadEvent, threads: Map<string, Thread>, t: TFunctio
     return about;
 }
 
-/** The thread and PR or issue a card is about, with the thread a link to open it. */
+/**
+ * The thread and PR or issue a card is about, with the thread a link to open
+ * it. A card the coordinator asked about the project itself says so, so the
+ * absence of a thread is never ambiguous.
+ */
 function DecisionSource({ d, threads, onOpen }: { d: DecisionPayload; threads: Map<string, Thread>; onOpen: (id: string) => void }) {
     const { t } = useTranslation('projects');
     const { thread: title, item } = decisionSource(d, threads, t);
-    if (!title && !item) return null;
     return (
         <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0, mb: 0.25 }}>
             <span>{t('conversation.decisionAbout')}</span>
@@ -356,6 +325,7 @@ function DecisionSource({ d, threads, onOpen }: { d: DecisionPayload; threads: M
             )}
             {title && item && <span>·</span>}
             {item && <Box component="span" sx={{ flexShrink: 0 }}>{item}</Box>}
+            {!title && !item && <span>{t('conversation.decisionWholeProject')}</span>}
         </Typography>
     );
 }
@@ -391,7 +361,8 @@ function DecisionCard({ message, threads, onChoose, onOpen, disabled }: {
     const words = text.trim();
     const sendCustom = () => { if (words && !busy && !disabled) void choose(-1, words); };
     return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: 1.5 }} data-testid="decision-card">
+        <Paper variant="outlined" data-testid="decision-card" data-event-id={message.id}
+            sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
             <Typography variant="overline" color="text.secondary">{t('conversation.decision')}</Typography>
             <DecisionSource d={d} threads={threads} onOpen={onOpen} />
             <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>

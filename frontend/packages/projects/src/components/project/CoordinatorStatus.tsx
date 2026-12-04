@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Box, Collapse, Typography } from '@mui/material';
+import { Box, Button, Collapse, Popover, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -10,6 +10,8 @@ import { contextFill } from '../../utils/usage';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { Fact, RailCard, StatusCard, UsageCard, shortSession } from './infoRail';
 import { ThreadStateMark } from './threadStatus';
+import { Question } from '../icons';
+import type { PendingDecision } from './decision';
 
 interface Props {
     project: Project;
@@ -17,11 +19,17 @@ interface Props {
     coordinator?: Thread;
     /** Inputs waiting behind the running turn. */
     queued: number;
+    /** Decision cards still waiting for the user, newest last. */
+    decisions?: PendingDecision[];
+    /** Opens a decision card in the conversation. */
+    onOpenDecision?: (id: string) => void;
     /** Cards the host adds (SessionSlots.railCards), after Usage. */
     extra?: ReactNode;
 }
 
 const KEY = 'coordinator.status';
+/** The default when no cards wait; a stable reference so the prop keeps its identity. */
+const NO_DECISIONS: PendingDecision[] = [];
 
 /**
  * The coordinator's status, at the top of the coordinator's conversation: one
@@ -30,9 +38,10 @@ const KEY = 'coordinator.status';
  * once open. It sits with the conversation it describes, not in the
  * Overview, which lists what the project holds (threads, files).
  */
-export function CoordinatorStatus({ project, coordinator, queued, extra }: Props) {
+export function CoordinatorStatus({ project, coordinator, queued, decisions = NO_DECISIONS, onOpenDecision, extra }: Props) {
     const { t } = useTranslation('projects');
     const [open, setOpen] = useState(() => readLocal(KEY) === '1');
+    const [inbox, setInbox] = useState<HTMLElement | null>(null);
     const toggle = () => {
         writeLocal(KEY, open ? '0' : '1');
         setOpen(!open);
@@ -48,6 +57,7 @@ export function CoordinatorStatus({ project, coordinator, queued, extra }: Props
         </Typography>
     );
     return (
+        <>
         <Box component="section" aria-label={t('rail.coordinatorStatus')} sx={{ mx: 2, mt: 1.25, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', overflow: 'hidden' }}>
             <DisclosureRow open={open} onToggle={toggle} aria-label={t(open ? 'rail.coordinatorStatusHide' : 'rail.coordinatorStatusShow')} sx={{ gap: 1.5 }}>
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexShrink: 0 }}>
@@ -60,6 +70,21 @@ export function CoordinatorStatus({ project, coordinator, queued, extra }: Props
                     {model && fact(t('rail.model'), model)}
                     {total > 0 && fact(t('rail.usage'), formatTokens(total))}
                 </Box>
+                {decisions.length > 0 && (
+                    // The cards below the fold, reachable without scrolling the
+                    // conversation back: one opens at once, several list first.
+                    <Button size="small" color="warning" startIcon={<Question sx={{ fontSize: 16 }} />}
+                        aria-haspopup={decisions.length > 1 ? 'dialog' : undefined}
+                        title={t('conversation.decisionInbox')}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            if (decisions.length === 1) onOpenDecision?.(decisions[0].id);
+                            else setInbox(e.currentTarget);
+                        }}
+                        sx={{ flexShrink: 0, minWidth: 0, px: 0.75, fontWeight: 600, fontSize: fontSizes.sm }}>
+                        {t('conversation.decisionPending', { count: decisions.length })}
+                    </Button>
+                )}
             </DisclosureRow>
             <Collapse in={open} unmountOnExit>
                 {/* Cards on a line stretch to the tallest one, so the row reads as one band rather than ragged boxes. */}
@@ -78,5 +103,30 @@ export function CoordinatorStatus({ project, coordinator, queued, extra }: Props
                 </Box>
             </Collapse>
         </Box>
+        <Popover open={!!inbox} anchorEl={inbox} onClose={() => setInbox(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+            slotProps={{ paper: { sx: { p: 1, minWidth: 320, maxWidth: 440 } } }}>
+            <Typography variant="caption" sx={{ display: 'block', px: 0.75, pb: 0.5, color: 'text.secondary', fontWeight: 600 }}>{t('conversation.decisionInbox')}</Typography>
+            {decisions.map((d) => (
+                <Box key={d.id} role="button" tabIndex={0} title={d.question}
+                    onClick={() => { onOpenDecision?.(d.id); setInbox(null); }}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenDecision?.(d.id); setInbox(null); }
+                    }}
+                    sx={{
+                        px: 0.75, py: 0.5, borderRadius: radius.row, cursor: 'pointer', outline: 'none',
+                        '&:hover': { bgcolor: 'action.hover' },
+                        '&:focus-visible': { boxShadow: (th) => `inset 0 0 0 2px ${th.palette.primary.main}` },
+                    }}>
+                    <Typography sx={{ fontSize: fontSizes.base, fontWeight: 600, color: 'text.primary' }}>{d.question}</Typography>
+                    <Typography variant="caption" color="text.secondary">{d.about || t('conversation.decisionWholeProject')}</Typography>
+                    {d.context && (
+                        <Typography variant="caption" color="text.secondary" title={d.context}
+                            sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.context}</Typography>
+                    )}
+                </Box>
+            ))}
+        </Popover>
+        </>
     );
 }

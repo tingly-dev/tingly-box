@@ -20,6 +20,7 @@ import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
 import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
+import { pendingDecisions } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
@@ -264,6 +265,9 @@ export default function ProjectPage() {
         || (selected?.status === 'waiting' && !!threadEvents?.some((e) => (e.kind === 'approval' || e.kind === 'ask') && e.payload?.includes('"state":"pending"')));
 
     const threadMap = useMemo(() => new Map(threads.map((th) => [th.id, th])), [threads]);
+    // The coordinator's cards still waiting for an answer, so the status bar
+    // can offer them without scrolling the conversation back.
+    const decisions = useMemo(() => pendingDecisions(messages, threadMap, t), [messages, threadMap, t]);
     const waiting = threads.filter((th) => needsUser(th.status)).length;
 
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
@@ -485,7 +489,7 @@ export default function ProjectPage() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} extra={coordinator && session?.railCards?.({ thread: coordinator, launch: { profile: project.coordinator_profile ?? '', model: project.coordinator_model ?? '' } })} />}
+                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} onOpenDecision={showCoordinatorReply} extra={coordinator && session?.railCards?.({ thread: coordinator, launch: { profile: project.coordinator_profile ?? '', model: project.coordinator_model ?? '' } })} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3 }}><Skeleton variant="rounded" height={80} /></Box>
                 ) : (

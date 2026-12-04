@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project, Thread } from '../../client';
 import { CoordinatorStatus } from './CoordinatorStatus';
+import type { PendingDecision } from './decision';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
 
@@ -18,6 +19,7 @@ const coordinator = (o: Partial<Thread> = {}): Thread => ({
 const props = { project, queued: 0 };
 const strip = () => screen.getByRole('region', { name: 'rail.coordinatorStatus' });
 const open = () => fireEvent.click(screen.getByRole('button', { name: 'rail.coordinatorStatusShow' }));
+const decision = (o: Partial<PendingDecision>): PendingDecision => ({ id: 'd1', question: 'Merge?', about: '', ...o });
 
 describe('CoordinatorStatus', () => {
     it('is one line while folded: the state, the context fill, the turns, the model and the usage', () => {
@@ -88,5 +90,32 @@ describe('CoordinatorStatus', () => {
         open();
         const usage = screen.getByRole('region', { name: 'rail.usage' });
         expect(usage.compareDocumentPosition(screen.getByRole('region', { name: 'host card' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('offers one waiting decision in the status bar and opens it directly', () => {
+        const onOpenDecision = vi.fn();
+        render(<CoordinatorStatus {...props} coordinator={coordinator()} decisions={[decision({ id: 'd1' })]} onOpenDecision={onOpenDecision} />);
+        fireEvent.click(within(strip()).getByRole('button', { name: 'conversation.decisionPending' }));
+        expect(onOpenDecision).toHaveBeenCalledWith('d1');
+        expect(screen.queryByText('conversation.decisionInbox')).not.toBeInTheDocument();
+    });
+
+    it('lists several waiting decisions with their source and context, and opens the picked one', () => {
+        const onOpenDecision = vi.fn();
+        render(<CoordinatorStatus {...props} coordinator={coordinator()}
+            decisions={[decision({ id: 'd1', question: 'Merge the PR?', about: '#12 Fix login · PR #2728', context: 'The PR has conflicts.' }), decision({ id: 'd2', question: 'Pick a phase' })]}
+            onOpenDecision={onOpenDecision} />);
+        fireEvent.click(within(strip()).getByRole('button', { name: 'conversation.decisionPending' }));
+        expect(screen.getByText('conversation.decisionInbox')).toBeInTheDocument();
+        expect(screen.getByText('Merge the PR?')).toBeInTheDocument();
+        expect(screen.getByText('#12 Fix login · PR #2728')).toBeInTheDocument();
+        expect(screen.getByText('The PR has conflicts.')).toBeInTheDocument();
+        fireEvent.click(screen.getByText('Pick a phase'));
+        expect(onOpenDecision).toHaveBeenCalledWith('d2');
+    });
+
+    it('shows no decision button when nothing waits', () => {
+        render(<CoordinatorStatus {...props} coordinator={coordinator()} decisions={[]} />);
+        expect(within(strip()).queryByRole('button', { name: 'conversation.decisionPending' })).not.toBeInTheDocument();
     });
 });
