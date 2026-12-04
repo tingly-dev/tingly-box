@@ -22,6 +22,7 @@ const (
 	KeyAccessDeniedApprove           Key = "access.denied.approve"
 	KeyAccessDeniedStart             Key = "access.denied.start"
 	KeyAccessDeniedApproveGroupActor Key = "access.denied.approve_group_actor"
+	KeyAccessGroupUnknownActor       Key = "access.group_unknown_actor"
 
 	// Message shape and dispatch.
 	KeyChatUnsupportedContent          Key = "chat.unsupported_content"

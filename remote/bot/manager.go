@@ -162,6 +162,20 @@ func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatS
 			opts := &imbot.SendMessageOptions{Text: DeniedActionTextFor(action, groupActor)}
 			ForwardReplyContext(opts, msg)
 			_, _ = b.SendMessage(ctx, msg.GetReplyTarget(), opts)
+		}, func(msg imbot.Message, platform imbot.Platform, botUUID string) {
+			// A member of an enabled group that is not in the actor list typed
+			// a command or pressed a button. Answer with their own IDs so they
+			// can pass the member ID to the operator, who adds it under
+			// Remote > Who can control this bot. This is the bootstrap that
+			// makes an otherwise unusable group possible: the operator cannot
+			// know the member's platform ID, and /help would be denied.
+			b := manager.GetBot(botUUID, platform)
+			if b == nil {
+				return
+			}
+			opts := &imbot.SendMessageOptions{Text: UnknownGroupActorText(msg.Sender.ID, msg.GetReplyTarget())}
+			ForwardReplyContext(opts, msg)
+			_, _ = b.SendMessage(ctx, msg.GetReplyTarget(), opts)
 		}, limiter, func(msg imbot.Message, platform imbot.Platform, botUUID string) bool {
 			for _, attached := range attachedList {
 				if attached.MayAnswerText != nil && attached.MayAnswerText(msg, platform, botUUID) {

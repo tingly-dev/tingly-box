@@ -159,22 +159,32 @@ func inboundAction(msg imbot.Message, pendingCapability access.CapabilityName, p
 //     nothing.
 //   - a registered group actor (an operator explicitly added them) who lacks
 //     the action: they are known to the operator, so a concrete, non-leaky
-//     explanation is better than silence. An actor the operator never added
-//     stays silent, so a group member the bot does not know learns nothing.
+//     explanation is better than silence.
+//   - an unregistered member of a group whose Remote Control is enabled, but
+//     only for a deliberate command or button (not ordinary chatter):
+//     notifyUnknownActor (AuthorizationGateWithLimiter only) is called so the
+//     member can see their own ID and pass it to the operator. Without it a
+//     group is unusable — nobody can learn the ID the operator needs to add
+//     them, and a command looks like the bot is simply broken. Ordinary
+//     messages stay silent so the bot is not advertised to members the
+//     operator did not invite.
 //
 // notifyDenied is throttled by limiter, keyed by (target, actor, action) and
 // never by the message text: a deliberate command/button or a reply to a
 // pending prompt is answered until a repetition budget runs out, and an
-// ordinary refused message is explained at most once a window. limiter also
-// bounds allowed triggers; see TriggerRateLimit.
+// ordinary refused message is explained at most once a window.
+// notifyUnknownActor is throttled to once per (group, actor) a window: the
+// member only needs to read their ID once. limiter also bounds allowed
+// triggers; see TriggerRateLimit.
 func AuthorizationGate(store AccessStore, authorizer access.Authorizer, legacyChats ChatStoreInterface, requirePairing bool, pendingForChat func(string) (access.CapabilityName, access.ActionName), notifyDenied func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool), mayAnswer ...func(imbot.Message, imbot.Platform, string) bool) OnMessage {
-	return AuthorizationGateWithLimiter(store, authorizer, legacyChats, requirePairing, pendingForChat, notifyDenied, nil, mayAnswer...)
+	return AuthorizationGateWithLimiter(store, authorizer, legacyChats, requirePairing, pendingForChat, notifyDenied, nil, nil, mayAnswer...)
 }
 
 // AuthorizationGateWithLimiter is AuthorizationGate plus the per-sender
-// limiter used to throttle denial notices. A nil limiter is the same as
-// AuthorizationGate.
-func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorizer, legacyChats ChatStoreInterface, requirePairing bool, pendingForChat func(string) (access.CapabilityName, access.ActionName), notifyDenied func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool), limiter *RateLimiter, mayAnswer ...func(imbot.Message, imbot.Platform, string) bool) OnMessage {
+// limiter used to throttle denial notices, and the bootstrap reply for a
+// command from an unregistered group member (notifyUnknownActor; nil keeps
+// that silent). A nil limiter is the same as AuthorizationGate.
+func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorizer, legacyChats ChatStoreInterface, requirePairing bool, pendingForChat func(string) (access.CapabilityName, access.ActionName), notifyDenied func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool), notifyUnknownActor func(msg imbot.Message, platform imbot.Platform, botUUID string), limiter *RateLimiter, mayAnswer ...func(imbot.Message, imbot.Platform, string) bool) OnMessage {
 	return func(msg imbot.Message, platform imbot.Platform, botUUID string) bool {
 		if store == nil || authorizer == nil {
 			return false
@@ -295,6 +305,23 @@ func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorize
 			}
 			notifyDenied(msg, platform, botUUID, action, groupActor)
 		}
+		// A deliberate command or button from a member the operator has not
+		// added to a group whose Remote Control is enabled (GateActor is
+		// reached only after the capability and target checks passed) gets the
+		// member's own IDs and how to be added. This is the only way a member
+		// can discover the ID the operator needs; without it the group is
+		// unusable and a command looks broken. Ordinary chatter (and media)
+		// stays silent, so the bot is not advertised to members the operator
+		// never invited, and a group whose Remote Control is off never answers
+		// here at all.
+		if msg.IsGroupMessage() && decision.FailedGate == access.GateActor && decision.Reason == access.ReasonActorNotRegistered && isExplicitRequest(msg) && notifyUnknownActor != nil {
+			actorKey := botUUID + "\x00" + target.ID + "\x00" + actor.ID
+			if limiter == nil || limiter.NotifyOnce("unknown\x00"+actorKey) {
+				notifyUnknownActor(msg, platform, botUUID)
+			}
+			logrus.WithFields(fields).Info("bot authorization told an unregistered group actor their ID")
+			return true
+		}
 		if pendingAction != "" || candidateAnswer {
 			logrus.WithFields(fields).Warn("bot authorization denied a reply to this bot's pending prompt")
 			notifyBudget()
@@ -325,6 +352,31 @@ func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorize
 		}
 		return true
 	}
+}
+
+// UnknownGroupActorText is what a member of an enabled group the operator has
+// not added hears after a command or button: their own platform ID (the value
+// the operator adds under Remote > Who can control this bot), the group's
+// platform ID, and how to be added. The same labels as /help, so the IDs read
+// the same wherever they appear.
+func UnknownGroupActorText(actorID, chatID string) string {
+	text := msgcat.Text(msgcat.KeyHelpYourID, actorID)
+	if chatID != "" {
+		text += "\n" + msgcat.Text(msgcat.KeyHelpChatID, chatID)
+	}
+	return text + "\n\n" + msgcat.Text(msgcat.KeyAccessGroupUnknownActor)
+}
+
+// isExplicitRequest reports whether a message is a deliberate request to the
+// bot — a slash command or a button press — as opposed to ordinary chat. Used
+// to decide whether an unregistered group member may be told their ID: a
+// person who typed a command is asking, while a side conversation is not.
+func isExplicitRequest(msg imbot.Message) bool {
+	if msg.IsCallback() {
+		return true
+	}
+	_, ok := imbot.ParseSlashCommand(msg.GetText(), msg.IsGroupMessage())
+	return ok
 }
 
 // DeniedActionText is what a chat is told when its action is denied.

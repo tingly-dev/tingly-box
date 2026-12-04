@@ -145,12 +145,71 @@ func TestGroupGateDenialNoticeIsThrottled(t *testing.T) {
 	notified := 0
 	limiter := bot.NewRateLimiter(20, time.Hour, time.Hour)
 	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
-		func(imbot.Message, imbot.Platform, string, access.ActionName, bool) { notified++ }, limiter)
+		func(imbot.Message, imbot.Platform, string, access.ActionName, bool) { notified++ }, nil, limiter)
 
 	for i := 0; i < 3; i++ {
 		require.True(t, gate(groupText("alice", "hello"), imbot.PlatformTelegram, setting.UUID))
 	}
 	require.Equal(t, 1, notified, "the same denial is explained once per window")
+}
+
+// A group member the operator never added gets a bootstrap on a deliberate
+// command or button: their own ID (the value the operator adds) and how to be
+// added, at most once a window. Ordinary chatter and media stay silent, and a
+// group whose Remote Control is off answers nothing at all.
+func TestGroupGateUnknownActorCommandGetsIDBootstrap(t *testing.T) {
+	sm, setting, _ := groupAuthorizationFixture(t)
+	var told []imbot.Message
+	limiter := bot.NewRateLimiter(20, time.Hour, time.Hour)
+	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
+		nil, func(msg imbot.Message, _ imbot.Platform, _ string) { told = append(told, msg) }, limiter)
+
+	require.True(t, gate(groupText("mallory", "/h"), imbot.PlatformTelegram, setting.UUID),
+		"an unknown member is still denied the command")
+	require.Len(t, told, 1, "a deliberate command earns the ID bootstrap")
+	require.Equal(t, "mallory", told[0].Sender.ID)
+
+	// One bootstrap per window per member, whatever the command.
+	require.True(t, gate(groupText("mallory", "/cd /tmp"), imbot.PlatformTelegram, setting.UUID))
+	require.Len(t, told, 1, "the bootstrap is throttled")
+
+	// Ordinary chat is not a request to the bot.
+	require.True(t, gate(groupText("mallory", "hello"), imbot.PlatformTelegram, setting.UUID))
+	require.Len(t, told, 1, "ordinary chatter stays silent")
+
+	// A button press is deliberate too.
+	press := groupText("mallory", "")
+	press.Payload = imbot.NewPayload("pj", "thread-1", "req-1", "allow")
+	require.True(t, gate(press, imbot.PlatformTelegram, setting.UUID))
+	require.Len(t, told, 1, "the same member's button press is inside the window")
+
+	// Each member has their own bootstrap.
+	require.True(t, gate(groupText("eve", "/h"), imbot.PlatformTelegram, setting.UUID))
+	require.Len(t, told, 2)
+	require.Equal(t, "eve", told[1].Sender.ID)
+}
+
+// A group whose Remote Control is disabled must not advertise itself, even to
+// a deliberate command: the actor gate is reached only after the group's
+// capability allows the request.
+func TestGroupGateUnknownActorNotToldWhenGroupDisabled(t *testing.T) {
+	sm, setting, _ := groupAuthorizationFixture(t)
+	require.NoError(t, sm.BotAccess().SetGroupCapability(context.Background(), setting.UUID,
+		(groupID(t, sm, setting)), access.CapabilityRemoteControl, access.EffectDeny))
+	notified := 0
+	gate := bot.AuthorizationGateWithLimiter(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil,
+		nil, func(imbot.Message, imbot.Platform, string) { notified++ }, nil)
+
+	require.True(t, gate(groupText("mallory", "/h"), imbot.PlatformTelegram, setting.UUID))
+	require.Equal(t, 0, notified, "a disabled group stays silent")
+}
+
+func groupID(t *testing.T, sm *db.StoreManager, setting db.Settings) string {
+	t.Helper()
+	groups, err := sm.BotAccess().ListGroups(context.Background(), setting.UUID)
+	require.NoError(t, err)
+	require.Len(t, groups, 1)
+	return groups[0].ID
 }
 
 // Commands that change the session every member shares are privileged in a

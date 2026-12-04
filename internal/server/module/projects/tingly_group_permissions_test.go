@@ -87,17 +87,24 @@ func newGroupPermFixture(t *testing.T, withBob bool) *groupPermFixture {
 	return &groupPermFixture{h: h, chat: chat, group: group, alice: alice, bob: bob, actors: actors}
 }
 
-// A group member the operator never added cannot trigger anything and is not
-// answered — the fail-closed unknown-role case in a real group.
-func TestTinglyGroupUnregisteredMemberIsSilent(t *testing.T) {
+// A group member the operator never added cannot trigger anything. Ordinary
+// chat is not answered — the fail-closed unknown-role case in a real group —
+// but a deliberate command gets the member's own IDs and how to be added, the
+// bootstrap that makes binding possible at all. The command itself is still
+// refused: the broadcast folder does not move.
+func TestTinglyGroupUnregisteredMemberGetsIDOnCommand(t *testing.T) {
 	f := newGroupPermFixture(t, false)
 	f.chat.Drain()
 
 	f.chat.SendTextAs(f.bob, "hello from a member nobody added")
 	f.chat.ExpectNoEvent(500*time.Millisecond, tingly.EventSend)
 
-	f.chat.SendTextAs(f.bob, "/cd /tmp")
-	f.chat.ExpectNoEvent(500*time.Millisecond, tingly.EventSend)
+	before := f.folder(t)
+	f.chat.SendTextAs(f.bob, "/h")
+	reply := f.chat.WaitText(10 * time.Second)
+	reply.AssertContains(t, f.bob.ID)
+	reply.AssertContains(t, "add you")
+	require.Equal(t, before, f.folder(t), "the bootstrap does not run the command")
 }
 
 // A registered controller may talk, but /cd changes the folder every member
