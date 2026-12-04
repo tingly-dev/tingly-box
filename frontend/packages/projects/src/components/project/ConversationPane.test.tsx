@@ -371,6 +371,18 @@ describe('proposal cards', () => {
         expect(p.onCardAction).toHaveBeenCalledWith('suggest', 'start', [0]);
     });
 
+    it('names a started proposal by its number before the thread list catches up', async () => {
+        const p = props([suggestion({ suggestions: [{ title: 'Prepare 2.4', task: 'tag it', thread_id: 't9', seq: 7 }] })]);
+        show(p);
+        const row = screen.getByTestId('proposal-row-0');
+        // The seq the start response carried is shown right away, without a thread in the map.
+        expect(within(row).getByText('#7')).toBeInTheDocument();
+        expect(within(row).getByText('Prepare 2.4')).toBeInTheDocument();
+        expect(within(row).queryByRole('button', { name: 'conversation.start: Prepare 2.4' })).not.toBeInTheDocument();
+        await act(async () => fireEvent.click(within(row).getByRole('button', { name: 'conversation.openThread' })));
+        expect(p.onOpenThread).toHaveBeenCalledWith('t9');
+    });
+
     it('reads like a decision card: same card and row metrics', () => {
         const decision = event('decision', '', { id: 'dec', payload: JSON.stringify({ question: 'Q?', options: [{ label: 'One' }], recommended: 0 }) });
         show(props([suggestion({ suggestions: [{ title: 'A', task: 'a' }] }), decision]));

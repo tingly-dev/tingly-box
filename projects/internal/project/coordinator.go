@@ -636,6 +636,9 @@ type Suggestion struct {
 	Base     string `json:"base,omitempty"`
 	Branch   string `json:"branch,omitempty"`
 	ThreadID string `json:"thread_id,omitempty"`
+	// Seq is the started thread's number in the project, set with ThreadID when
+	// StartSuggestions creates it, so a card can name it (#N) without a reload.
+	Seq int `json:"seq,omitempty"`
 	// Dismissed is the user declining this proposal.
 	Dismissed bool `json:"dismissed,omitempty"`
 	// Superseded is a new instruction making this proposal stale; it can
@@ -730,6 +733,7 @@ func (c *Coordinator) StartSuggestions(ctx context.Context, mainThreadID, eventI
 			break
 		}
 		s.ThreadID = t.ID
+		s.Seq = t.Seq
 	}
 	// Record what started even when a later one failed, or the next click
 	// starts it again.

@@ -23,7 +23,7 @@ import { useTranscriptHost } from '../../transcript/context';
 import { Check, Settings } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
 import { LoadEarlier } from './LoadEarlier';
-import { NumberedTitle, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
+import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
 import { radius } from '@tingly/ui/theme/radius';
@@ -134,6 +134,8 @@ interface Suggestion {
     task: string;
     repo?: string;
     thread_id?: string;
+    /** The started thread's number in the project, set with thread_id. */
+    seq?: number;
     /** Declined by the user; the proposal is left out of the card. */
     dismissed?: boolean;
     /** A newer instruction made the plan stale; still startable, shown weak. */
@@ -246,17 +248,23 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
                     const th = s.thread_id ? threads.get(s.thread_id) : undefined;
                     if (th) return <ThreadCard key={i} thread={th} onOpen={onOpen} onTasks={onTasks} />;
                     const expired = !!s.superseded;
+                    // Started but not in the thread list yet: name it from the
+                    // number the server returned instead of waiting for a reload.
+                    const started = !!s.thread_id;
                     return (
                         <Box key={i} data-testid={`proposal-row-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: expired ? 0.55 : 1 }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                 <Typography sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
+                                    <ThreadNumber seq={s.seq ?? 0} />
                                     {s.title}
                                     {expired && <Chip size="small" label={t('conversation.expired')} sx={{ height: 18 }} />}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{s.task}</Typography>
                             </Box>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
-                                {itemActions.map((a) => button(a, [i], s.title))}
+                                {started
+                                    ? <Button size="small" variant="text" onClick={() => onOpen(s.thread_id!)}>{t('conversation.openThread')}</Button>
+                                    : itemActions.map((a) => button(a, [i], s.title))}
                             </Box>
                         </Box>
                     );
