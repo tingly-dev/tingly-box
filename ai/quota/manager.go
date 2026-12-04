@@ -490,6 +490,8 @@ func inferProviderType(provider *typ.Provider) ProviderType {
 		return ProviderTypeKimiCode
 	case hostIs(host, "openrouter.ai"):
 		return ProviderTypeOpenRouter
+	case hostIs(host, "fireworks.ai"):
+		return ProviderTypeFireworks
 	case hostIs(host, "minimaxi.com"):
 		return ProviderTypeMiniMaxCN
 	case strings.Contains(host, "minimax"):
