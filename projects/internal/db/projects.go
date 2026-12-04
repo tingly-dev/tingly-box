@@ -101,6 +101,9 @@ func (s *Store) DeleteProjectCascade(projectID string) error {
 		if err := tx.Where("project_id = ?", projectID).Delete(&CoordinatorInput{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("project_id = ?", projectID).Delete(&Schedule{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Exec("DELETE FROM thread_events WHERE thread_id IN (SELECT id FROM threads WHERE project_id = ?)", projectID).Error; err != nil {
 			return err
 		}

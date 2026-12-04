@@ -46,6 +46,12 @@ func TestReadConversationPagesBackFromTheWindow(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestHistoryWhoNamesAScheduledPrompt(t *testing.T) {
+	assert.Equal(t, "user", historyWho(db.ThreadEvent{Kind: db.EvUser}))
+	assert.Equal(t, "schedule", historyWho(db.ThreadEvent{Kind: db.EvUser, Source: db.SourceSchedule}))
+	assert.Equal(t, "system", historyWho(db.ThreadEvent{Kind: db.EvUser, Source: db.SourceThread}))
+}
+
 // The three caps: an entry is cut with a pointer to its whole, a result is
 // kept under a total with the oldest entries hidden and said so, and an
 // entry can be read whole by id.

@@ -47,7 +47,9 @@ type Service struct {
 	Relay       *Relay
 	// Links runs the thread's issue and PR tools; nil offers none.
 	Links *Links
-	Host  Host
+	// Scheduler fires the projects' scheduled prompts while Start's ctx lives.
+	Scheduler *Scheduler
+	Host      Host
 	// globalCommands are the config.json commands the host supplied; the
 	// project's own skills override them (see commandSet).
 	globalCommands []CustomCommand
@@ -105,6 +107,7 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 			svc.globalCommands = ValidateCustomCommands(cmds)
 		}
 	}
+	svc.Scheduler = NewScheduler(store, svc)
 	svc.SetGitHub(nil)
 	threads.links = func() *Links { return svc.Links }
 	svc.sessionToolsMCP = &sessionToolsMCP{service: svc}
@@ -143,6 +146,9 @@ func (s *Service) Start(ctx context.Context) {
 	}
 	if s.Links != nil {
 		go s.Links.Run(ctx)
+	}
+	if s.Scheduler != nil {
+		go s.Scheduler.Run(ctx)
 	}
 	go func() {
 		tick := time.NewTicker(time.Minute)
