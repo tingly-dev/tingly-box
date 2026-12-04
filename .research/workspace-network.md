@@ -111,9 +111,10 @@ project + thread 6.9 s → 2.8 s, back to a session 9.4 s → 0.55 s.
 as the stream frames the hub sends, per turn): 36 KB raw → 20 KB clipped →
 **6.5 KB** clipped and gzipped (whole but gzipped: 11.8 KB).
 
-"switch session" got slower unthrottled (189 → 411 ms) because opening a cold
-thread now also reads its progress calls (`?tools=`) as a separate request; under
-throttling the smaller payload wins (6.9 s → 1.6 s).
+Unthrottled timings are noise-level on localhost (the before and after servers
+were measured side by side): "switch session" read 189 → 411 ms here and
+388 → 283 ms in an earlier run of the same scripts. Under throttling the
+difference is the payload (6.9 s → 1.6 s).
 
 ## Not done (candidates)
 
