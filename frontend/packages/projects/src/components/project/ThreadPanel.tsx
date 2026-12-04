@@ -227,13 +227,16 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const insertHeld = async (h: ThreadEvent) => {
         await ops.insertQueued(h.id);
     };
-    // Stop drops what was held: hand it back to the box rather than lose it.
+    // Stop drops the held chips: put their text back in the box rather than
+    // lose it. Returns whether any text moved.
+    const returnHeld = (exceptId?: string) => {
+        const text = held.filter((h) => h.id !== exceptId).map((h) => h.content).filter((c) => c.trim() !== '').join('\n\n');
+        if (!text) return false;
+        composer.current?.addToDraft(text);
+        return true;
+    };
     const stopTurn = () => {
-        if (held.length > 0) {
-            const text = held.map((h) => h.content).filter((c) => c.trim() !== '').join('\n\n');
-            if (text) composer.current?.addToDraft(text);
-            notify(t('queue.returned'), 'info');
-        }
+        if (returnHeld()) notify(t('queue.returned'), 'info');
         void act(ops.stop);
     };
     // A just-inserted message that still looks unread: stopping the turn lets
@@ -247,11 +250,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // The stop drops the other held messages as the Stop button does, so their
     // text goes back to the box instead of being lost.
     const interruptHeld = async (h: ThreadEvent) => {
-        const others = held.filter((x) => x.id !== h.id);
         await ops.interruptQueued(h.id);
-        const text = others.map((x) => x.content).filter((c) => c.trim() !== '').join('\n\n');
-        if (text) composer.current?.addToDraft(text);
-        notify(t(others.length > 0 ? 'queue.returned' : 'queue.interrupted'), 'info');
+        notify(t(returnHeld(h.id) ? 'queue.returned' : 'queue.interrupted'), 'info');
     };
 
     useEffect(() => {

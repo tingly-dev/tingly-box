@@ -82,6 +82,35 @@ func (c *Coordinator) insertLock(projectID string) *sync.Mutex {
 	return l
 }
 
+// queuedPersonMessage is the project and the waiting message an action
+// targets; the caller holds the project's insert lock. ErrNotQueued when the
+// event is no longer a pending input. person is false for a thread report or a
+// settings notice, which has no one waiting on it.
+func (c *Coordinator) queuedPersonMessage(projectID, eventID string) (p *db.Project, ev *db.ThreadEvent, person bool, err error) {
+	p, err = c.store.GetProject(projectID)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if p.ArchivedAt != nil {
+		return nil, nil, false, ErrArchived
+	}
+	if p.Paused {
+		return nil, nil, false, ErrPaused
+	}
+	if _, err := c.store.PendingCoordinatorInputByEvent(projectID, eventID); err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return nil, nil, false, ErrNotQueued
+		}
+		return nil, nil, false, err
+	}
+	ev, err = c.store.GetThreadEvent(eventID)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	person = ev.ThreadID == p.MainThreadID && ev.Kind == db.EvUser && !isSettingsNotice(ev)
+	return p, ev, person, nil
+}
+
 // InsertQueued forces a queued coordinator input (a message waiting behind the
 // running turn) into that turn now, like a message sent mid-turn: the model
 // reads it at its next step, and the input counts as handled so the queue does
@@ -99,29 +128,13 @@ func (c *Coordinator) InsertQueued(projectID, eventID string) (bool, error) {
 	lock := c.insertLock(projectID)
 	lock.Lock()
 	defer lock.Unlock()
-	p, err := c.store.GetProject(projectID)
-	if err != nil {
-		return false, err
-	}
-	if p.ArchivedAt != nil {
-		return false, ErrArchived
-	}
-	if p.Paused {
-		return false, ErrPaused
-	}
-	if _, err := c.store.PendingCoordinatorInputByEvent(projectID, eventID); err != nil {
-		if errors.Is(err, db.ErrNotFound) {
-			return false, ErrNotQueued
-		}
-		return false, err
-	}
-	ev, err := c.store.GetThreadEvent(eventID)
+	p, ev, person, err := c.queuedPersonMessage(projectID, eventID)
 	if err != nil {
 		return false, err
 	}
 	// Only a person's message is forced: a thread report or a settings notice
 	// has no one to ask and is left to the queue.
-	if ev.ThreadID != p.MainThreadID || ev.Kind != db.EvUser || isSettingsNotice(ev) {
+	if !person {
 		return false, ErrNotInsertable
 	}
 	if !c.sessions.insertEvent(p, ev) {
@@ -164,29 +177,13 @@ func (c *Coordinator) InterruptQueued(projectID, eventID string) error {
 	lock := c.insertLock(projectID)
 	lock.Lock()
 	defer lock.Unlock()
-	p, err := c.store.GetProject(projectID)
-	if err != nil {
-		return err
-	}
-	if p.ArchivedAt != nil {
-		return ErrArchived
-	}
-	if p.Paused {
-		return ErrPaused
-	}
-	if _, err := c.store.PendingCoordinatorInputByEvent(projectID, eventID); err != nil {
-		if errors.Is(err, db.ErrNotFound) {
-			return ErrNotQueued
-		}
-		return err
-	}
-	ev, err := c.store.GetThreadEvent(eventID)
+	_, _, person, err := c.queuedPersonMessage(projectID, eventID)
 	if err != nil {
 		return err
 	}
 	// Only a person's message is interrupted for: a thread report or a
 	// settings notice has no one waiting on it.
-	if ev.ThreadID != p.MainThreadID || ev.Kind != db.EvUser || isSettingsNotice(ev) {
+	if !person {
 		return ErrNotQueued
 	}
 	// The user's own stop: the turn keeps its partial reply and finished tool

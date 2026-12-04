@@ -266,22 +266,23 @@ export default function ProjectPage() {
         } finally { setRecovering(false); }
     };
 
-    // A waiting message forced into the coordinator's running turn: the reply
-    // answers it at the model's next step, and its chip goes.
-    const insertQueued = async (event: ThreadEvent) => {
-        const d = await unwrap(api.POST('/api/v1/projects/{id}/coordinator/queue/{eid}/insert', { params: { path: { id, eid: event.id } } }));
+    // The queue state a coordinator action just produced.
+    const applyQueueState = (d: { coordinator_busy: boolean; coordinator_queued?: number; coordinator_queue?: string[] }) => {
         setQueuedIds(d.coordinator_queue ?? []);
         setQueued(d.coordinator_queued ?? 0);
         setBusy(d.coordinator_busy);
     };
 
+    // A waiting message forced into the coordinator's running turn: the reply
+    // answers it at the model's next step, and its chip goes.
+    const insertQueued = async (event: ThreadEvent) => {
+        applyQueueState(await unwrap(api.POST('/api/v1/projects/{id}/coordinator/queue/{eid}/insert', { params: { path: { id, eid: event.id } } })));
+    };
+
     // A waiting message answered by stopping the coordinator's turn: the reply
     // so far stays, and the message is answered in a new turn right away.
     const interruptQueued = async (event: ThreadEvent) => {
-        const d = await unwrap(api.POST('/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt', { params: { path: { id, eid: event.id } } }));
-        setQueuedIds(d.coordinator_queue ?? []);
-        setQueued(d.coordinator_queued ?? 0);
-        setBusy(d.coordinator_busy);
+        applyQueueState(await unwrap(api.POST('/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt', { params: { path: { id, eid: event.id } } })));
         notify(t('queue.interrupted'), 'info');
     };
 
@@ -290,8 +291,7 @@ export default function ProjectPage() {
     const stopCoordinator = async () => {
         try {
             const d = await unwrap(api.POST('/api/v1/projects/{id}/coordinator/stop', { params: { path: { id } } }));
-            setBusy(d.coordinator_busy);
-            setQueued(d.coordinator_queued ?? 0);
+            applyQueueState(d);
             setRecovery(d.coordinator_recovery ?? '');
             await conversation.catchUp().catch(() => undefined);
         } catch (e) {

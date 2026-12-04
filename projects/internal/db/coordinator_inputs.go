@@ -169,6 +169,7 @@ func (s *Store) CompletePendingCoordinatorInput(projectID, eventID string) (bool
 func (s *Store) PromoteCoordinatorInput(projectID, eventID string) (bool, error) {
 	res := s.db.Model(&CoordinatorInput{}).
 		Where("project_id = ? AND event_id = ? AND state = ?", projectID, eventID, CoordinatorPending).
+		// Earlier than any real input, so the queue's oldest-first claim takes it first.
 		UpdateColumn("created_at", time.Unix(1, 0))
 	return res.RowsAffected == 1, res.Error
 }
