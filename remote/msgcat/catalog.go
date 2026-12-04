@@ -361,9 +361,9 @@ var catalog = map[Key]translation{
 		ru: "Зарегистрированные папки:\n",
 	},
 	KeyFoldersListEntry: {
-		en: "  %d. %s%s",
-		zh: "  %d. %s%s",
-		ru: "  %d. %s%s",
+		en: "  %d. %s%s\n",
+		zh: "  %d. %s%s\n",
+		ru: "  %d. %s%s\n",
 	},
 	KeyFoldersButtonEntry: {
 		en: "%d. 📁 %s%s",
