@@ -156,8 +156,9 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 	var haveSpend bool
 	currency := "USD"
 	type costLine struct {
-		key, label, category string
-		cost                 float64
+		label      string
+		cost       float64
+		categories map[string]float64
 	}
 	var lines []*costLine
 	byKey := map[string]*costLine{}
@@ -178,17 +179,19 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 				if amount <= 0 {
 					continue
 				}
-				// A model's rows (batch and not, serverless and dedicated) share one entry.
+				// One entry per model: its cached input, uncached input and output
+				// rows (and batch or dedicated variants) add up, the category
+				// split goes in the description.
 				category, group := fwString(item, "category"), fwString(item, "groupingValue")
-				key := category + "/" + group
-				line := byKey[key]
+				line := byKey[group]
 				if line == nil {
 					label := group[strings.LastIndex(group, "/")+1:]
-					line = &costLine{key: key, label: cmp.Or(label, category), category: category}
-					byKey[key] = line
+					line = &costLine{label: cmp.Or(label, category), categories: map[string]float64{}}
+					byKey[group] = line
 					lines = append(lines, line)
 				}
 				line.cost += amount
+				line.categories[category] += amount
 			}
 		}
 	}
@@ -254,10 +257,15 @@ func (f *FireworksFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*q
 	}
 	slices.SortStableFunc(lines, func(x, y *costLine) int { return cmp.Compare(y.cost, x.cost) })
 	for _, l := range lines {
-		usage.AddBreakdown(l.key, l.label, "model", &quota.UsageWindow{
+		var parts []string
+		for category, amount := range l.categories {
+			parts = append(parts, fmt.Sprintf("%s $%.2f", cmp.Or(category, "other"), amount))
+		}
+		slices.Sort(parts)
+		usage.AddBreakdown(l.label, l.label, "model", &quota.UsageWindow{
 			Type: quota.WindowTypeCustom, Used: l.cost, Unlimited: true,
 			Unit: quota.UsageUnitCurrency, CurrencyCode: currency,
-			Label: l.category, Description: fmt.Sprintf("$%.2f", l.cost),
+			Label: "Cost", Description: fmt.Sprintf("$%.2f · %s", l.cost, strings.Join(parts, " · ")),
 		})
 	}
 
