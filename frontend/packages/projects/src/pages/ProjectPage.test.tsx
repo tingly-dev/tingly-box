@@ -71,11 +71,13 @@ it('shows the coordinator status atop its conversation, not in the Overview', as
         : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
     const strip = await screen.findByRole('region', { name: 'rail.coordinatorStatus' });
-    expect(within(strip).getByText('thread.status.working')).toBeInTheDocument();
+    expect(within(strip).queryByText(/^thread\.status\./)).not.toBeInTheDocument();
     expect(within(strip).getByText('29%')).toBeInTheDocument();
     fireEvent.click(within(strip).getByRole('button', { name: 'rail.coordinatorStatusShow' }));
-    const card = within(strip).getByRole('region', { name: 'rail.context' });
+    const card = within(strip).getByRole('region', { name: 'rail.status' });
     expect(within(card).getByText('57.5k / 200k · 29%')).toBeInTheDocument();
+    expect(within(card).queryByText('rail.state')).not.toBeInTheDocument();
+    expect(within(card).getByText('3')).toBeInTheDocument();
     const onEvent = vi.mocked(useProjectEvents).mock.lastCall![1];
     act(() => onEvent({ type: 'thread', project_id: 'p', data: { ...main, turns: 0, context_tokens: 0, context_window: 0 } }));
     expect(within(strip).queryByText('57.5k / 200k · 29%')).not.toBeInTheDocument();
