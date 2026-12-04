@@ -18,6 +18,7 @@ import (
 	"github.com/go-telegram/bot/models"
 	"github.com/tingly-dev/tingly-box/imbot/core"
 	"github.com/tingly-dev/tingly-box/imbot/markdown"
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"golang.org/x/net/proxy"
 )
 
@@ -220,7 +221,7 @@ func (b *Bot) handleCallbackQueryUpdate(ctx context.Context, api *tgbot.Bot, upd
 	payload, ok := b.callbacks.decodeCallbackData(query.Data)
 	if !ok {
 		b.Logger().Debug("Callback token %s no longer resolves", query.Data)
-		b.answerCallbackQuery(query.ID, expiredButtonNotice)
+		b.answerCallbackQuery(query.ID, msgcat.Text(msgcat.KeyImbotExpiredButton))
 		return
 	}
 

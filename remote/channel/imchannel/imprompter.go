@@ -12,6 +12,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/ask"
 )
 
@@ -440,7 +441,7 @@ func (p *IMPrompter) buildPromptText(req ask.Request, supportsKeyboard bool) str
 
 	// Fallback to default prompt
 	logrus.WithField("tool_name", req.ToolName).Debug("No specific builder found, using default prompt")
-	return fmt.Sprintf("🔐 *Tool Permission Request*\n\nTool: `%s`", req.ToolName)
+	return msgcat.Text(msgcat.KeyPromptDefaultFallback, req.ToolName)
 }
 
 // buildKeyboard builds the inline keyboard for prompts
@@ -485,19 +486,19 @@ func (p *IMPrompter) buildAskUserQuestionKeyboard(req ask.Request) imbot.InlineK
 		// Add a label row for the question if there are multiple questions
 		if len(questions) > 1 {
 			questionText, _ := question["question"].(string)
-			kb.AddRow(imbot.ActionButton(fmt.Sprintf("Q%d: %s", qIdx+1, questionText), "perm", "noop", req.ID))
+			kb.AddRow(imbot.ActionButton(msgcat.Text(msgcat.KeyPromptButtonQuestion, qIdx+1, questionText), "perm", "noop", req.ID))
 		}
 		for optIdx, option := range options {
 			label, _ := option["label"].(string)
 			if label != "" {
-				buttonText := fmt.Sprintf("%d. %s", optIdx+1, label)
+				buttonText := msgcat.Text(msgcat.KeyPromptButtonOption, optIdx+1, label)
 				kb.AddRow(imbot.ActionButton(buttonText, "perm", "option", req.ID, fmt.Sprintf("%d", qIdx), fmt.Sprintf("%d", optIdx)))
 			}
 		}
 	}
 
 	// Add cancel button
-	kb.AddRow(imbot.ActionButton("❌ Cancel", "perm", "deny", req.ID))
+	kb.AddRow(imbot.ActionButton(msgcat.Text(msgcat.KeyPromptCancelButton), "perm", "deny", req.ID))
 
 	return kb.Build()
 }
@@ -506,9 +507,9 @@ func (p *IMPrompter) buildAskUserQuestionKeyboard(req ask.Request) imbot.InlineK
 func (p *IMPrompter) editPromptToResult(bot imbot.Bot, chatID, messageID string, req ask.Request, approved bool) {
 	resultText := p.buildPromptText(req, true) // supportsKeyboard doesn't matter for result
 	if approved {
-		resultText += "\n\n✅ *Approved*"
+		resultText += msgcat.Text(msgcat.KeyPromptResultApproved)
 	} else {
-		resultText += "\n\n❌ *Denied*"
+		resultText += msgcat.Text(msgcat.KeyPromptResultDenied)
 	}
 
 	// Restate the prompt to its outcome: new text, controls gone. Platforms
@@ -528,7 +529,7 @@ func (p *IMPrompter) editPromptToResult(bot imbot.Bot, chatID, messageID string,
 // editPromptToTimeout edits the prompt message to show timeout
 func (p *IMPrompter) editPromptToTimeout(bot imbot.Bot, chatID, messageID string, req ask.Request) {
 	resultText := p.buildPromptText(req, true) // supportsKeyboard doesn't matter for timeout
-	resultText += "\n\n⏰ *Timed Out*"
+	resultText += msgcat.Text(msgcat.KeyPromptResultTimeout)
 
 	ref := imbot.MessageRef{ChatID: chatID, MessageID: messageID}
 	_ = imbot.RestateOrIgnore(context.Background(), bot, ref,

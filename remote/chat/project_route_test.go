@@ -621,7 +621,7 @@ func Test_MuteInGroupNeedsPrivilegedAccess(t *testing.T) {
 	router.bind(group.ChatID)
 
 	group.SendText("/mute")
-	group.WaitText(3*time.Second).AssertContains(t, "privileged access")
+	group.WaitText(3*time.Second).AssertContains(t, "Any folder and files")
 	assert.True(t, router.isBound(group.ChatID), "the binding stays")
 	assert.Empty(t, router.unbindCalls())
 }

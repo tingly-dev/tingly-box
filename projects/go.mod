@@ -26,6 +26,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/tingly-dev/tingly-box/agentboot v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/agentskills v0.0.0-00010101000000-000000000000
+	github.com/tingly-dev/tingly-box/imbot v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/remote v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/sandbox v0.0.0-00010101000000-000000000000
 	github.com/tingly-dev/tingly-box/swagger v0.0.0-00010101000000-000000000000

@@ -14,6 +14,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 )
 
 const (
@@ -267,15 +268,15 @@ func (b *DirectoryBrowser) BuildKeyboard(chatID string) (*BindFlowState, *imbot.
 
 	// Parent directory button
 	if hasParent(state.CurrentPath) {
-		navButtons = append(navButtons, imbot.ActionButton("📁 ..", "bind", "up"))
+		navButtons = append(navButtons, imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonUp), "bind", "up"))
 	}
 
 	// Pagination buttons
 	if state.Page > 0 {
-		navButtons = append(navButtons, imbot.ActionButton("◀ Prev", "bind", "prev"))
+		navButtons = append(navButtons, imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonPrev), "bind", "prev"))
 	}
 	if state.Page < totalPages-1 && len(dirs) > endIdx {
-		navButtons = append(navButtons, imbot.ActionButton("Next ▶", "bind", "next"))
+		navButtons = append(navButtons, imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonNext), "bind", "next"))
 	}
 
 	if len(navButtons) > 0 {
@@ -284,12 +285,12 @@ func (b *DirectoryBrowser) BuildKeyboard(chatID string) (*BindFlowState, *imbot.
 
 	// Select current directory button and custom path button
 	kb.AddRow(
-		imbot.ActionButton("✓ Select This", "bind", "select"),
-		imbot.ActionButton("✏️ Custom", "bind", "custom"),
+		imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonSelect), "bind", "select"),
+		imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonCustom), "bind", "custom"),
 	)
 
 	// Cancel button
-	kb.AddRow(imbot.ActionButton("❌ Cancel", "bind", "cancel"))
+	kb.AddRow(imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonCancel), "bind", "cancel"))
 
 	// Build message text
 	shortPath := state.CurrentPath
@@ -299,10 +300,10 @@ func (b *DirectoryBrowser) BuildKeyboard(chatID string) (*BindFlowState, *imbot.
 
 	pageInfo := ""
 	if totalPages > 1 {
-		pageInfo = fmt.Sprintf(" (Page %d/%d)", state.Page+1, totalPages)
+		pageInfo = msgcat.Text(msgcat.KeyFoldersBrowserPage, state.Page+1, totalPages)
 	}
 
-	text := fmt.Sprintf("📁 *Current:*\n`%s`\n\n📂 *Select a directory:*%s", shortPath, pageInfo)
+	text := msgcat.Text(msgcat.KeyFoldersBrowserTitle, shortPath, pageInfo)
 
 	return state, kb, text, nil
 }

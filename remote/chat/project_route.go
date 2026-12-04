@@ -7,6 +7,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 	bot2 "github.com/tingly-dev/tingly-box/remote/bot"
 	"github.com/tingly-dev/tingly-box/remote/commands"
@@ -33,11 +34,9 @@ const ProjectAnswerPayload = agent.AnswerPayload
 func (h *BotHandler) SetProjectRouter(r ProjectRouter) { h.projectRouter = r }
 
 // chatControlOff is what a chat hears while Projects is switched off.
-const chatControlOff = "Chatting with Claude Code from here is off. Turn on Projects in Tingly Box to use it."
 
 // noPlace is what a chat hears when it has no place in Projects, because
 // neither its folder nor the bot's default could be used.
-const noPlace = "This chat has no folder to work in yet. /cd <path> picks one."
 
 // projectsOn reports whether chats are handled by Projects.
 func (h *BotHandler) projectsOn() bool {
@@ -65,11 +64,11 @@ func (h *BotHandler) adoptChat(hCtx HandlerContext) {
 // it did, having said why not.
 func (h *BotHandler) moveChatToFolder(hCtx HandlerContext, folder string) bool {
 	if !h.projectsOn() {
-		h.SendText(hCtx, chatControlOff)
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatProjectsOff))
 		return false
 	}
 	if err := h.projectRouter.ToFolder(h.folderRef(hCtx), folder, false); err != nil {
-		h.SendText(hCtx, fmt.Sprintf("Could not move this chat to %s: %v", folder, err))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyFoldersMoveFailed, folder, err))
 		return false
 	}
 	return true
@@ -118,7 +117,7 @@ func stripAgentPrefix(text string) string {
 // routeToProject sends a chat's text to its session.
 func (h *BotHandler) routeToProject(hCtx HandlerContext, text string) {
 	if text = stripAgentPrefix(text); text == "" {
-		h.SendText(hCtx, "This chat talks to Claude Code; just send your message.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatJustSendMessage))
 		return
 	}
 	h.deliverToProject(hCtx, text, nil)
@@ -141,10 +140,10 @@ func (h *BotHandler) deliverToProject(hCtx HandlerContext, text string, files []
 	handled, err := h.projectRouter.Post(ref, text, files)
 	switch {
 	case !handled:
-		h.SendText(hCtx, noPlace)
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoFolder))
 	case err != nil:
 		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to deliver chat message to its project")
-		h.SendText(hCtx, "Could not send this to the project: "+err.Error())
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatDeliverFailed, err))
 	}
 }
 
@@ -153,7 +152,7 @@ func (h *BotHandler) deliverToProject(hCtx HandlerContext, text string, files []
 // then removed. Nothing is sent when one cannot be taken.
 func (h *BotHandler) routeMediaToProject(hCtx HandlerContext, mc *imbot.MediaContent) {
 	if mc == nil || len(mc.Media) == 0 {
-		h.SendText(hCtx, "This message has no file in it.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoFile))
 		return
 	}
 	if strings.HasPrefix(mc.Media[0].URL, "tgfile://") {
@@ -163,7 +162,7 @@ func (h *BotHandler) routeMediaToProject(hCtx HandlerContext, mc *imbot.MediaCon
 	}
 	dir, err := os.MkdirTemp("", "tb-chat-files-")
 	if err != nil {
-		h.SendText(hCtx, "Could not save the files: "+err.Error())
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatSaveFilesFailed, err))
 		return
 	}
 	defer os.RemoveAll(dir)
@@ -174,12 +173,12 @@ func (h *BotHandler) routeMediaToProject(hCtx HandlerContext, mc *imbot.MediaCon
 			if kind == "" {
 				kind = m.Filename
 			}
-			h.SendText(hCtx, fmt.Sprintf("File type not supported: %s", kind))
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatFileTypeUnsupported, kind))
 			return
 		}
 		stored, err := h.fileStore.DownloadFile(h.ctx, dir, m.URL, m.MimeType, m.Filename)
 		if err != nil {
-			h.SendText(hCtx, fmt.Sprintf("Failed to download file: %v", err))
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatDownloadFailed, err))
 			return
 		}
 		files = append(files, agent.File{Name: stored.Filename, Path: stored.Path})
@@ -193,7 +192,7 @@ func (h *BotHandler) routeMediaToProject(hCtx HandlerContext, mc *imbot.MediaCon
 // selecting a different project than the user saw.
 func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 	if !h.projectsOn() {
-		h.SendText(hCtx, "Project selection is not available.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatProjectSelectionUnavailable))
 		return
 	}
 	ref := h.chatRef(hCtx)
@@ -201,12 +200,12 @@ func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 	if arg == "" {
 		choices, err := h.projectRouter.Projects()
 		if err != nil {
-			h.SendText(hCtx, "Could not list projects: "+err.Error())
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatListProjectsFailed, err))
 			return
 		}
 		place, err := h.projectRouter.Place(ref)
 		if err != nil {
-			h.SendText(hCtx, "Could not list projects: "+err.Error())
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatListProjectsFailed, err))
 			return
 		}
 		current := place.ProjectID
@@ -217,10 +216,10 @@ func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 		h.projectLists[hCtx.ChatID] = append([]agent.ProjectChoice(nil), choices...)
 		h.projectListsMu.Unlock()
 		if len(choices) == 0 {
-			h.SendText(hCtx, "No projects are available.")
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoProjects))
 			return
 		}
-		out := projectListText(choices, current) + "\n\n/project <number or name> switches to its coordinator."
+		out := projectListText(choices, current) + msgcat.Text(msgcat.KeyChatProjectListHint)
 		h.SendText(hCtx, out)
 		return
 	}
@@ -230,7 +229,7 @@ func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 		list = append(list, h.projectLists[hCtx.ChatID]...)
 		h.projectListsMu.Unlock()
 		if n < 1 || n > len(list) {
-			h.SendText(hCtx, "Use /project to list projects, then /project <number or name> to switch.")
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatProjectUsage))
 			return
 		}
 		h.switchProject(hCtx, ref, list[n-1])
@@ -238,13 +237,13 @@ func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 	}
 	choices, err := h.projectRouter.Projects()
 	if err != nil {
-		h.SendText(hCtx, "Could not list projects: "+err.Error())
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatListProjectsFailed, err))
 		return
 	}
 	got := matchProjects(choices, arg)
 	switch len(got) {
 	case 0:
-		h.SendText(hCtx, fmt.Sprintf("No project matches %q.\n\n%s", arg, projectListText(choices, "")))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatProjectNoMatch, arg, projectListText(choices, "")))
 	case 1:
 		h.switchProject(hCtx, ref, got[0])
 	default:
@@ -254,16 +253,16 @@ func (h *BotHandler) projectDirectory(hCtx HandlerContext, arg string) {
 		}
 		h.projectLists[hCtx.ChatID] = append([]agent.ProjectChoice(nil), got...)
 		h.projectListsMu.Unlock()
-		h.SendText(hCtx, fmt.Sprintf("More than one project matches %q:\n%s\n/project <number> picks one.", arg, projectListText(got, "")))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatProjectAmbiguous, arg, projectListText(got, "")))
 	}
 }
 
 func (h *BotHandler) switchProject(hCtx HandlerContext, ref agent.ChatRef, chosen agent.ProjectChoice) {
 	if err := h.projectRouter.ToProject(ref, chosen.ID); err != nil {
-		h.SendText(hCtx, "Could not switch project: "+err.Error())
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatSwitchProjectFailed, err))
 		return
 	}
-	h.SendText(hCtx, "This chat now talks to the coordinator of "+chosen.Name+".")
+	h.SendText(hCtx, msgcat.Text(msgcat.KeyChatSwitchedProject, chosen.Name))
 }
 
 // isMuteCommand reports whether the parsed command is /mute. /mute must not
@@ -295,13 +294,13 @@ func (h *BotHandler) muteChat(hCtx HandlerContext) {
 	// privileged access. The AuthorizationGate already denies it before here;
 	// this is the host-less path's gate.
 	if hCtx.Group && !h.privilegedAllowed(hCtx) {
-		h.SendText(hCtx, "Only an operator with privileged access can unbind this group.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatGroupUnbindNeedsPrivileged))
 		return
 	}
 	res, err := h.projectRouter.Unbind(h.chatRef(hCtx))
 	if err != nil {
 		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to unbind a chat")
-		h.SendText(hCtx, "Could not unbind this chat: "+err.Error())
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnbindFailed, err))
 		return
 	}
 	logrus.WithFields(logrus.Fields{
@@ -317,22 +316,22 @@ func (h *BotHandler) muteChat(hCtx HandlerContext) {
 		"folder":     res.Folder,
 	}).Info("IM chat unbound by /mute")
 	if !res.Bound {
-		h.SendText(hCtx, "This chat is not bound to anything.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNotBound))
 		return
 	}
-	h.SendText(hCtx, "Unbound. Send /cd <folder> or rebind it in the Web app to talk to a project again.")
+	h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnbound))
 }
 
 // projectListText numbers the projects, marking the one the chat is on.
 func projectListText(choices []agent.ProjectChoice, current string) string {
 	var out strings.Builder
-	out.WriteString("Projects:\n")
+	out.WriteString(msgcat.Text(msgcat.KeyChatProjectListHeader))
 	for i, p := range choices {
 		marker := ""
 		if p.ID == current {
 			marker = " ✓"
 		}
-		fmt.Fprintf(&out, "  %d. %s%s\n", i+1, p.Name, marker)
+		fmt.Fprintf(&out, msgcat.Text(msgcat.KeyChatProjectListEntry), i+1, p.Name, marker)
 	}
 	return strings.TrimRight(out.String(), "\n")
 }
@@ -381,16 +380,16 @@ func projectCommand(text string, group bool) (name, arg string, ok bool) {
 // the result.
 func (h *BotHandler) runProjectCommand(hCtx HandlerContext, name, arg string) {
 	if !h.projectsOn() {
-		h.SendText(hCtx, chatControlOff)
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatProjectsOff))
 		return
 	}
 	handled, reply, err := h.projectRouter.Command(h.chatRef(hCtx), name, arg)
 	switch {
 	case !handled:
-		h.SendText(hCtx, noPlace)
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatNoFolder))
 	case err != nil:
 		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to run a chat command in its project")
-		h.SendText(hCtx, "Could not do that: "+err.Error())
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatCommandFailed, err))
 	case reply != "":
 		h.SendText(hCtx, reply)
 	}
@@ -404,7 +403,7 @@ func (h *BotHandler) routeProjectAnswer(hCtx HandlerContext, threadID, requestID
 	reply, err := h.projectRouter.Answer(h.chatRef(hCtx), threadID, requestID, choice)
 	if err != nil {
 		logrus.WithError(err).WithField("chatID", hCtx.ChatID).Warn("Failed to answer a project's request")
-		h.SendText(hCtx, "Could not answer: "+err.Error())
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatAnswerFailed, err))
 		return
 	}
 	if reply != "" {

@@ -9,10 +9,10 @@
 package feature
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 )
 
 // BindFlowState represents the state of an ongoing bind flow.
@@ -37,26 +37,26 @@ type BindFlowState struct {
 func BuildActionKeyboard() *imbot.KeyboardBuilder {
 	return imbot.NewKeyboardBuilder().
 		AddRow(
-			imbot.ActionButton("🗑 Clear", "action", "clear"),
-			imbot.ActionButton("📁 CD", "action", "bind"),
-			imbot.ActionButton("🔧 Project", "action", "project"),
+			imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonClear), "action", "clear"),
+			imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonCd), "action", "bind"),
+			imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonProject), "action", "project"),
 		)
 }
 
 // BuildCancelKeyboard builds a simple cancel keyboard
 func BuildCancelKeyboard() *imbot.KeyboardBuilder {
 	return imbot.NewKeyboardBuilder().
-		AddRow(imbot.ActionButton("❌ Cancel", "bind", "cancel"))
+		AddRow(imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonCancel), "bind", "cancel"))
 }
 
 // BuildCreateConfirmKeyboard builds the confirmation keyboard for creating a directory
 func BuildCreateConfirmKeyboard(path string) (*imbot.KeyboardBuilder, string) {
 	kb := imbot.NewKeyboardBuilder().
 		AddRow(
-			imbot.ActionButton("✅ Create", "bind", "create", path),
-			imbot.ActionButton("❌ Cancel", "bind", "cancel"),
+			imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonCreate), "bind", "create", path),
+			imbot.ActionButton(msgcat.Text(msgcat.KeyFoldersButtonCancel), "bind", "cancel"),
 		)
 
-	text := fmt.Sprintf("📁 *The path doesn't exist. Create it?*\n\n`%s`", path)
+	text := msgcat.Text(msgcat.KeyFoldersCreateConfirm, path)
 	return kb, text
 }

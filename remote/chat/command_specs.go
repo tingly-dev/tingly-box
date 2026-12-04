@@ -3,6 +3,7 @@ package chat
 import (
 	"slices"
 
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
@@ -39,10 +40,10 @@ type commandSpec struct {
 // platform's UI (keyboards, the directory browser) and the access policy.
 // /help, /pair and /join are not listed.
 var ownCommands = []commandSpec{
-	{Name: "cd", Usage: "/cd <path>", Help: "Work in another folder", Order: 90, tier: tierPrivileged},
-	{Name: "dir", Usage: "/dir [N|path]", PickerUsage: "/dir [N]", Help: "List registered folders, or switch to one", Order: 85, tier: tierPicker},
-	{Name: "project", Usage: "/project [N|name]", Help: "List projects, or switch to a project's coordinator", Order: 84, tier: tierPicker},
-	{Name: "mute", Usage: "/mute", Help: "Unbind this chat and stop it receiving replies", Order: 71, tier: tierPicker},
+	{Name: "cd", Usage: msgcat.Text(msgcat.KeyCmdCdUsage), Help: msgcat.Text(msgcat.KeyCmdCdHelp), Order: 90, tier: tierPrivileged},
+	{Name: "dir", Usage: msgcat.Text(msgcat.KeyCmdDirUsage), PickerUsage: msgcat.Text(msgcat.KeyCmdDirPickerUsage), Help: msgcat.Text(msgcat.KeyCmdDirHelp), Order: 85, tier: tierPicker},
+	{Name: "project", Usage: msgcat.Text(msgcat.KeyCmdProjectUsage), Help: msgcat.Text(msgcat.KeyCmdProjectHelp), Order: 84, tier: tierPicker},
+	{Name: "mute", Usage: msgcat.Text(msgcat.KeyCmdMuteUsage), Help: msgcat.Text(msgcat.KeyCmdMuteHelp), Order: 71, tier: tierPicker},
 }
 
 // commandSpecs is every listed command, first listed first.

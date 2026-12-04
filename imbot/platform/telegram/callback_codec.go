@@ -46,8 +46,7 @@ const (
 // expiredButtonNotice is shown when a token no longer resolves — the bot has
 // restarted, or the button is older than vaultCapacity payloads. Saying so is
 // the point: the previous behaviour for an unresolvable button was silence,
-// which reads to the user as a broken bot.
-const expiredButtonNotice = "This button is no longer active. Send the command again."
+// which reads to the user as a broken bot. The text lives in msgcat.
 
 // callbackVault parks payloads that cannot be encoded into callback_data and
 // hands out short tokens that can.

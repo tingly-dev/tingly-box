@@ -7,6 +7,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/interaction"
 )
 
@@ -39,15 +40,15 @@ func (h *AskUserQuestionHandler) Description() string {
 func (h *AskUserQuestionHandler) BuildPrompt(req Request, supportsKeyboard bool) string {
 	var text strings.Builder
 
-	text.WriteString("❓ *Question*\n")
+	text.WriteString(msgcat.Text(msgcat.KeyPromptQuestionHeader))
 	if !supportsKeyboard {
-		text.WriteString("_Reply with the option number._\n")
+		text.WriteString(msgcat.Text(msgcat.KeyPromptReplyNumberHint))
 	}
 	text.WriteString("\n")
 
 	questions := NormalizeQuestions(req.Input["questions"])
 	if len(questions) == 0 {
-		text.WriteString("_No questions provided_\n")
+		text.WriteString(msgcat.Text(msgcat.KeyPromptNoQuestions))
 		logrus.WithFields(map[string]interface{}{
 			"questions_type": fmt.Sprintf("%T", req.Input["questions"]),
 		}).Debug("BuildPrompt: questions parsing result")
@@ -59,22 +60,22 @@ func (h *AskUserQuestionHandler) BuildPrompt(req Request, supportsKeyboard bool)
 		header, _ := question["header"].(string)
 
 		if header != "" {
-			text.WriteString(fmt.Sprintf("*%s*\n", header))
+			text.WriteString(msgcat.Text(msgcat.KeyPromptQuestionHeaderLine, header))
 		}
-		text.WriteString(fmt.Sprintf("%d. %s\n\n", i+1, questionText))
+		text.WriteString(msgcat.Text(msgcat.KeyPromptQuestionLine, i+1, questionText))
 
 		// Show options with clear mapping to buttons
 		options := NormalizeOptions(question["options"])
 		if len(options) > 0 {
-			text.WriteString("Options:\n")
+			text.WriteString(msgcat.Text(msgcat.KeyPromptOptionsHeader))
 			for j, option := range options {
 				label, _ := option["label"].(string)
 				desc, _ := option["description"].(string)
 				// Format to match button labels (Option 1, Option 2, etc.)
 				if desc != "" {
-					text.WriteString(fmt.Sprintf("  *Option %d*: %s - %s\n", j+1, label, desc))
+					text.WriteString(msgcat.Text(msgcat.KeyPromptOptionWithDesc, j+1, label, desc))
 				} else {
-					text.WriteString(fmt.Sprintf("  *Option %d*: %s\n", j+1, label))
+					text.WriteString(msgcat.Text(msgcat.KeyPromptOption, j+1, label))
 				}
 			}
 		}
@@ -82,14 +83,14 @@ func (h *AskUserQuestionHandler) BuildPrompt(req Request, supportsKeyboard bool)
 		text.WriteString("\n")
 	}
 
-	text.WriteString("━━━━━━━━━━━━━━━━━━━━\n")
+	text.WriteString(msgcat.Text(msgcat.KeyPromptSeparator))
 	switch {
 	case supportsKeyboard:
-		text.WriteString("*Click a button below to select*")
+		text.WriteString(msgcat.Text(msgcat.KeyPromptClickButton))
 	case len(questions) > 1:
-		text.WriteString("_Reply with answers in order, e.g. `1 2 1` for Q1=opt1, Q2=opt2, Q3=opt1_")
+		text.WriteString(msgcat.Text(msgcat.KeyPromptReplyOrder))
 	default:
-		text.WriteString("_Just type the number to reply_")
+		text.WriteString(msgcat.Text(msgcat.KeyPromptReplyNumber))
 	}
 
 	return text.String()
@@ -241,25 +242,25 @@ func (h *DefaultToolHandler) ParseResponse(req Request, response Response) (Resu
 // the header — not appended after the tool/args detail — so they survive a
 // chat client's notification-preview truncation.
 func BuildDefaultPrompt(req Request, supportsKeyboard bool) string {
-	text := "🔐 *Tool Permission Request*\n"
+	text := msgcat.Text(msgcat.KeyPromptToolHeader)
 	if !supportsKeyboard {
 		text += "\n" + FormatPermissionInstructions()
 	}
-	text += "\nTool: `" + req.ToolName + "`\n"
+	text += msgcat.Text(msgcat.KeyPromptToolLine, req.ToolName)
 
 	// Show relevant input details
-	text += "Args: \n"
+	text += msgcat.Text(msgcat.KeyPromptArgsHeader)
 	for key, value := range req.Input {
 		if s, ok := value.(string); ok && s != "" {
 			if len(s) > 20 {
 				s = s[:20] + "..."
 			}
-			text += fmt.Sprintf("%s: `%s`\n", key, value)
+			text += msgcat.Text(msgcat.KeyPromptArgLine, key, s)
 		}
 	}
 
 	if req.Reason != "" {
-		text += "\nReason: " + req.Reason + "\n"
+		text += msgcat.Text(msgcat.KeyPromptReasonLine, req.Reason)
 	}
 
 	logrus.Infof("prompt: %s", text)
@@ -318,9 +319,9 @@ type PermissionOption struct {
 // PermissionOptions is the list of permission response options.
 // Modify this slice to change display text and keyboard buttons for all platforms.
 var PermissionOptions = []PermissionOption{
-	{Action: interaction.ChoiceAllow, Label: "Allow", Icon: "✅", Approved: true, Remember: false},
-	{Action: interaction.ChoiceDeny, Label: "Deny", Icon: "❌", Approved: false, Remember: false},
-	{Action: interaction.ChoiceAllowThread, Label: "Always Allow", Icon: "🔄", Approved: true, Remember: true},
+	{Action: interaction.ChoiceAllow, Label: msgcat.Text(msgcat.KeyPromptPermissionAllow), Icon: "✅", Approved: true, Remember: false},
+	{Action: interaction.ChoiceDeny, Label: msgcat.Text(msgcat.KeyPromptPermissionDeny), Icon: "❌", Approved: false, Remember: false},
+	{Action: interaction.ChoiceAllowThread, Label: msgcat.Text(msgcat.KeyPromptPermissionAllowAlways), Icon: "🔄", Approved: true, Remember: true},
 }
 
 // FindPermissionByAction finds a PermissionOption by its callback action string.
@@ -349,21 +350,11 @@ func ParseTextResponse(text string) (approved bool, remember bool, isValid bool)
 // Used by platforms that don't support inline keyboards.
 func FormatPermissionInstructions() string {
 	var b strings.Builder
-	b.WriteString("*Reply to approve or deny:*\n\n")
+	b.WriteString(msgcat.Text(msgcat.KeyPromptInstructionsHeader))
 	for _, opt := range PermissionOptions {
 		// Format: • `y` | `yes` - Allow (the first two words; more are accepted)
-		b.WriteString("• ")
-		for i, input := range interaction.ApprovalWords(opt.Action)[:2] {
-			if i > 0 {
-				b.WriteString(" | ")
-			}
-			b.WriteString("`")
-			b.WriteString(input)
-			b.WriteString("`")
-		}
-		b.WriteString(" - ")
-		b.WriteString(opt.Label)
-		b.WriteString("\n")
+		words := interaction.ApprovalWords(opt.Action)
+		b.WriteString(msgcat.Text(msgcat.KeyPromptInstructionLine, words[0], words[1], opt.Label))
 	}
 	return b.String()
 }

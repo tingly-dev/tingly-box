@@ -7,6 +7,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/access"
 	"github.com/tingly-dev/tingly-box/remote/commands"
 )
@@ -235,7 +236,7 @@ func AuthorizationGate(store AccessStore, authorizer access.Authorizer, legacyCh
 // DeniedActionText is what a chat is told when its action is denied.
 func DeniedActionText(action access.ActionName) string {
 	if action == access.ActionRemoteControlPrivileged {
-		return "⚠️ This needs the “Any folder and files” permission, which this chat does not have. Ask the bot owner to turn it on for this chat in Tingly Box (Remote > Who can control this bot)."
+		return msgcat.Text(msgcat.KeyAccessDeniedPrivileged)
 	}
-	return "⚠️ You are not authorized to answer this request. Ask the bot owner to grant the approve permission for this chat."
+	return msgcat.Text(msgcat.KeyAccessDeniedApprove)
 }

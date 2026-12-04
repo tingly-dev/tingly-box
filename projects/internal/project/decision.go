@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -134,11 +135,11 @@ func about(threadSeq int, threadTitle string, number int, kind string) string {
 	if number > 0 {
 		switch kind {
 		case db.LinkPR:
-			parts = append(parts, "PR #"+strconv.Itoa(number))
+			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutPR, number))
 		case db.LinkIssue:
-			parts = append(parts, "issue #"+strconv.Itoa(number))
+			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutIssue, number))
 		default:
-			parts = append(parts, "#"+strconv.Itoa(number))
+			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutNumber, number))
 		}
 	}
 	return strings.Join(parts, " · ")
@@ -382,22 +383,14 @@ func (d Decision) chatText() string {
 	var b strings.Builder
 	b.WriteString(d.Question)
 	if a := d.about(); a != "" {
-		b.WriteString("\nAbout " + a)
+		b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionAbout, a))
 	}
 	if ctx := strings.TrimSpace(d.Context); ctx != "" {
 		b.WriteString("\n" + ctx)
 	}
-	for i, o := range d.Options {
-		fmt.Fprintf(&b, "\n%d. %s", i+1, o.Label)
-		if o.Consequence != "" {
-			b.WriteString(" — " + o.Consequence)
-		}
-		if i == d.Recommended {
-			b.WriteString(" (recommended)")
-		}
-	}
+	d.writeOptions(&b)
 	if reason := strings.TrimSpace(d.Reason); reason != "" {
-		b.WriteString("\nWhy " + fmt.Sprint(d.Recommended+1) + ": " + reason)
+		b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionWhy, strconv.Itoa(d.Recommended+1), reason))
 	}
 	return b.String()
 }
@@ -408,7 +401,8 @@ func (d Decision) replyHint() string {
 	for i := range d.Options {
 		nums[i] = strconv.Itoa(i + 1)
 	}
-	return "Reply " + strings.Join(nums[:len(nums)-1], ", ") + " or " + nums[len(nums)-1] + " to choose."
+	return msgcat.Text(msgcat.KeyRelayDecisionReplyHint,
+		strings.Join(nums[:len(nums)-1], ", "), nums[len(nums)-1])
 }
 
 // describe renders a decision for the coordinator's own history.
@@ -436,16 +430,22 @@ func (d Decision) text() string {
 	var b strings.Builder
 	b.WriteString(d.Question)
 	if a := d.about(); a != "" {
-		b.WriteString("\nAbout " + a)
+		b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionAbout, a))
 	}
+	d.writeOptions(&b)
+	return b.String()
+}
+
+// writeOptions renders each option, its consequence and the recommendation.
+// The chat card and the stored event content share this so they cannot drift.
+func (d Decision) writeOptions(b *strings.Builder) {
 	for i, o := range d.Options {
-		fmt.Fprintf(&b, "\n%d. %s", i+1, o.Label)
+		b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionOption, i+1, o.Label))
 		if o.Consequence != "" {
-			b.WriteString(" — " + o.Consequence)
+			b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionConsequence, o.Consequence))
 		}
 		if i == d.Recommended {
-			b.WriteString(" (recommended)")
+			b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionRecommended))
 		}
 	}
-	return b.String()
 }

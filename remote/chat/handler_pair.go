@@ -5,6 +5,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/imbot/msgcat"
 	"github.com/tingly-dev/tingly-box/remote/bot"
 )
 
@@ -23,9 +24,7 @@ func isJoinCommand(text string, group bool) bool {
 // pairingHintMessage returns the user-facing prompt sent when an unpaired
 // chat tries to talk to a bot that requires pairing.
 func pairingHintMessage() string {
-	return "🔒 This bot requires pairing.\n" +
-		"Ask the operator for the current pairing code, then send:\n" +
-		"`/pair <code>`"
+	return msgcat.Text(msgcat.KeyAccessPairingRequired)
 }
 
 // userFacingPairError translates a bot.PairingManager error into a short, safe
@@ -33,15 +32,15 @@ func pairingHintMessage() string {
 func userFacingPairError(err error) string {
 	switch {
 	case errors.Is(err, bot.ErrPairLocked):
-		return "Too many failed attempts. Try again in a few minutes."
+		return msgcat.Text(msgcat.KeyAccessPairLocked)
 	case errors.Is(err, bot.ErrPairCodeExpired):
-		return "Pairing code expired. Ask the operator for a fresh one."
+		return msgcat.Text(msgcat.KeyAccessPairExpired)
 	case errors.Is(err, bot.ErrPairCodeMissing):
-		return "No pairing code is currently active. Ask the operator to issue one."
+		return msgcat.Text(msgcat.KeyAccessPairMissing)
 	case errors.Is(err, bot.ErrPairCodeMismatch):
-		return "Incorrect pairing code."
+		return msgcat.Text(msgcat.KeyAccessPairMismatch)
 	default:
-		return "Pairing failed."
+		return msgcat.Text(msgcat.KeyAccessPairFailed)
 	}
 }
 
@@ -75,10 +74,10 @@ func (h *BotHandler) isWhitelisterPaired(groupChatID, botUUID string) bool {
 // binding in the chat store. It is invoked by the /pair command handler.
 func (h *BotHandler) VerifyAndPair(botUUID, chatID, senderID, platform, code string) error {
 	if h == nil {
-		return errors.New("internal error")
+		return errors.New(msgcat.Text(msgcat.KeyAccessPairFailed))
 	}
 	if h.pairing == nil {
-		return errors.New("pairing is not enabled on this bot")
+		return errors.New(msgcat.Text(msgcat.KeyAccessPairDisabled))
 	}
 	if err := h.pairing.Verify(botUUID, code); err != nil {
 		logrus.WithFields(logrus.Fields{
