@@ -84,6 +84,9 @@ type Report struct {
 	// Kind is finished, needs_input, failed, stalled or notify.
 	Kind string
 	Text string
+	// Cites are the user's messages the report says it answers, as the system
+	// verified them.
+	Cites []Cite
 	// Events are the PR changes of a github report (Thread is the first one's).
 	Events []prEvent
 }
@@ -1427,6 +1430,11 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, tally *turnTally) 
 		head = HeadBranch(context.Background(), t.Cwd)
 	}
 	report := Report{Kind: ReportFinished, Text: strings.TrimSpace(tally.text)}
+	if !session {
+		var ids []string
+		report.Text, ids = splitCites(report.Text)
+		report.Cites = m.resolveCites(t, ids)
+	}
 	held := false
 	t, _ = m.update(threadID, func(t *db.Thread) {
 		// A compaction is not a conversation turn and makes no model call: it

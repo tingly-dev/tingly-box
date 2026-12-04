@@ -59,7 +59,9 @@ func attrValue(s string) string {
 // escapeEnvelope stops text from forging envelope tags.
 func escapeEnvelope(s string) string {
 	s = strings.ReplaceAll(s, "<event", "‹event")
-	return strings.ReplaceAll(s, "</event", "‹/event")
+	s = strings.ReplaceAll(s, "</event", "‹/event")
+	s = strings.ReplaceAll(s, "<cited", "‹cited")
+	return strings.ReplaceAll(s, "</cited", "‹/cited")
 }
 
 func stamp(t time.Time) string {
