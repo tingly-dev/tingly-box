@@ -64,6 +64,12 @@ Two Gateway event handlers are registered:
 | `MessageCreate` | Incoming guild and DM messages |
 | `Ready` | Marks the bot as ready after gateway handshake |
 
+Inbound reactions are **not** subscribed: no `MessageReactionAdd` handler is
+registered and the reaction intents are not in the default set. `Reactions` in
+the capability table is outbound (`React`). `Adapter.AdaptReaction` exists for
+when inbound reactions are wired, and types them from `channel_id`/`guild_id`
+the same way a message is typed — never as `direct` for a guild channel.
+
 ## Message ID format
 
 Discord encodes message references as `"channelID:messageID"` (colon-separated).
