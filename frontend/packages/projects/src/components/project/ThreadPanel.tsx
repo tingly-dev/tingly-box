@@ -221,6 +221,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         }
         await Promise.all(taken.map((h) => ops.unqueue(h.id).catch(() => undefined)));
     };
+    // Adding a held message to the running turn now; a failure (the turn
+    // ended or cannot take it) is shown on the chip, which stays and can be
+    // tried again.
+    const insertHeld = async (h: ThreadEvent) => {
+        await ops.insertQueued(h.id);
+    };
 
     useEffect(() => {
         const el = scrollRef.current;
@@ -743,7 +749,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 )}
                 {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
                 {!phone && <ComposerStrip thread={thread} />}
-                <HeldMessages held={held} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} />
+                <HeldMessages held={held} canInsert={running && thread.insertable !== false} onInsert={insertHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} />
                 <ThreadComposer
                     ref={composer}
                     draftKey={threadId}

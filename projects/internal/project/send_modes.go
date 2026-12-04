@@ -80,6 +80,129 @@ func (m *Threads) sendWith(_ context.Context, threadID, text string, atts []Atta
 	return t, joined, err
 }
 
+// Errors for InsertQueued.
+var (
+	// ErrNotQueued is a held message that is no longer waiting: it was sent or
+	// taken back. A repeated forced insert finds nothing to do.
+	ErrNotQueued = errors.New("the message is no longer waiting to be sent")
+	// ErrNotInsertable is a held message that cannot join the running turn now:
+	// the agent reads input only between turns, the turn has not reached the
+	// model yet, or no turn is running. The message stays held for the next turn.
+	ErrNotInsertable = errors.New("the running turn cannot take a message now; it will be sent after this turn")
+)
+
+// InsertQueued moves a message held for after the running turn into that turn
+// now, like an insert sent mid-turn: it is written to the agent without
+// ending the turn, and the model reads it at its next step. inserted is false
+// only when the turn ended between that check and the write, in which case the
+// message is held again and starts the next turn, so nothing is lost.
+//
+// ErrNotQueued means the message was already sent or taken back (so a repeated
+// click does nothing). ErrNotInsertable means the turn cannot take it now; the
+// message stays held and the page can say why and let the user retry.
+func (m *Threads) InsertQueued(threadID, eventID string) (*db.Thread, bool, error) {
+	lock := m.lifecycleLock(threadID)
+	lock.Lock()
+	defer lock.Unlock()
+	t, err := m.sendable(threadID)
+	if err != nil {
+		return nil, false, err
+	}
+	// The message is only forceable while it is still held: a second click, or
+	// one after it was sent or taken back, finds nothing and does nothing.
+	m.mu.Lock()
+	at, _ := m.heldAt(threadID, eventID)
+	m.mu.Unlock()
+	if at < 0 {
+		return nil, false, ErrNotQueued
+	}
+	sid := m.sessionOf(threadID)
+	if !m.engine.Injectable(sid) {
+		return nil, false, ErrNotInsertable
+	}
+	p, err := m.store.GetProject(t.ProjectID)
+	if err != nil {
+		return nil, false, err
+	}
+	// Take it out of the queue under the same lock next() takes, so it cannot
+	// start it as the next turn while we write it into this one.
+	m.mu.Lock()
+	q, taken := m.takeHeld(threadID, eventID)
+	m.mu.Unlock()
+	if !taken {
+		return nil, false, ErrNotQueued
+	}
+	if err := m.engine.Inject(sid, m.threadPrompt(q, p, t)); err != nil {
+		// Nothing was read: hold it again so it is not lost, and let next()
+		// send it now if the turn ended under us.
+		m.requeueHeld(threadID, q)
+		if errors.Is(err, engine.ErrAgentReadsBetweenTurns) {
+			return nil, false, ErrNotInsertable
+		}
+		if errors.Is(err, engine.ErrNotInjectable) {
+			// The turn ended between the check and the write; it now starts
+			// the next turn.
+			t2, gerr := m.store.GetThread(threadID)
+			return t2, false, gerr
+		}
+		return nil, false, err
+	}
+	// Delivered. The chip goes, and the transcript records the message as one
+	// that joined the running turn (the "read at its next step" mark), as a
+	// normal insert does.
+	m.setChip(t, eventID, "sent")
+	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: messagePayload(q.atts, true)}
+	q.src.stamp(ev)
+	m.addEvent(t, ev)
+	return t, true, nil
+}
+
+// heldAt is the held message eventID in the thread's queue, if it is still
+// there. The caller holds m.mu.
+func (m *Threads) heldAt(threadID, eventID string) (int, queued) {
+	a := m.active[threadID]
+	if a == nil {
+		return -1, queued{}
+	}
+	for i := range a.queue {
+		if a.queue[i].held && a.queue[i].eventID == eventID {
+			return i, a.queue[i]
+		}
+	}
+	return -1, queued{}
+}
+
+// takeHeld removes and returns the held message eventID, if it is still there.
+// The caller holds m.mu.
+func (m *Threads) takeHeld(threadID, eventID string) (queued, bool) {
+	a := m.active[threadID]
+	if a == nil {
+		return queued{}, false
+	}
+	at, q := m.heldAt(threadID, eventID)
+	if at < 0 {
+		return queued{}, false
+	}
+	a.queue = append(a.queue[:at:at], a.queue[at+1:]...)
+	return q, true
+}
+
+// requeueHeld puts a held message back at the head of the queue and lets
+// next() take it up, so a failed forced insert loses nothing: the chip stays
+// held while a turn runs, and the message starts the next turn if the turn
+// already ended.
+func (m *Threads) requeueHeld(threadID string, q queued) {
+	m.mu.Lock()
+	a := m.active[threadID]
+	if a == nil {
+		a = &activeThread{}
+		m.active[threadID] = a
+	}
+	a.queue = append([]queued{q}, a.queue...)
+	m.mu.Unlock()
+	m.next(threadID)
+}
+
 // inject adds q to the turn in flight. False means it could not join (no
 // turn running, or the agent cannot take it) and the caller holds it.
 func (m *Threads) inject(threadID string, q queued) bool {

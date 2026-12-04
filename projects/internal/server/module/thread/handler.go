@@ -310,6 +310,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
 		swagger.WithDescription("Take back a message held for after the running turn"),
 		swagger.WithResponseModel(db.Thread{}))
+	api.POST("/threads/:id/queue/:qid/insert", h.insertQueued, tag,
+		swagger.WithDescription("Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back"),
+		swagger.WithResponseModel(db.Thread{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting, or the running turn cannot take it now"}))
 	api.POST("/threads/:id/events/:eid/start", h.startSuggestions, tag,
 		swagger.WithDescription("Start threads the coordinator proposed in a suggestions event of a main thread"),
 		swagger.WithRequestModel(StartSuggestionsRequest{}),
@@ -452,6 +456,7 @@ func fail(c *gin.Context, err error) {
 		apierr.Store(c, err, "thread")
 	case errors.Is(err, rt.ErrPaused), errors.Is(err, rt.ErrArchived), errors.Is(err, rt.ErrThreadArchived), errors.Is(err, rt.ErrResolved), errors.Is(err, rt.ErrNoPrompt), errors.Is(err, rt.ErrRestarting),
 		errors.Is(err, rt.ErrTaskNotRunning), errors.Is(err, rt.ErrBusy), errors.Is(err, rt.ErrNoFailedTurn),
+		errors.Is(err, rt.ErrNotQueued), errors.Is(err, rt.ErrNotInsertable),
 		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported):
 		apierr.Message(c, http.StatusConflict, err.Error())
 	case errors.Is(err, rt.ErrTaskOutputUnset), errors.Is(err, os.ErrNotExist):
@@ -758,6 +763,19 @@ func (h *Handler) unqueue(c *gin.Context) {
 	}
 	if !h.svc.Threads.RemoveQueued(cur.ID, c.Param("qid")) {
 		apierr.Message(c, http.StatusConflict, "the message was already sent")
+		return
+	}
+	h.reply(c, cur.ID)
+}
+
+// insertQueued writes a held message into the running turn now.
+func (h *Handler) insertQueued(c *gin.Context) {
+	cur, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	if _, _, err := h.svc.Threads.InsertQueued(cur.ID, c.Param("qid")); err != nil {
+		fail(c, err)
 		return
 	}
 	h.reply(c, cur.ID)

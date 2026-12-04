@@ -10,6 +10,8 @@ export interface ThreadOps {
     send: (content: string, attachments?: Attachment[], mode?: SendMode) => Promise<unknown>;
     /** Takes back a message held for after the running turn. */
     unqueue: (id: string) => Promise<unknown>;
+    /** Adds a held message to the running turn now (the model reads it at its next step); rejects with why it could not. */
+    insertQueued: (id: string) => Promise<unknown>;
     respond: (requestId: string, allow: boolean, remember: boolean, answer?: string, answers?: Record<string, string>) => Promise<unknown>;
     stop: () => Promise<unknown>;
     /** Re-run the failed turn: the agent resumes it from its own transcript. */
@@ -37,6 +39,7 @@ export function threadOps(id: string): ThreadOps {
     return {
         send: (content, attachments, mode) => unwrap(api.POST('/api/v1/threads/{id}/messages', { ...path, body: { content, attachments: attachments?.map((a) => a.path), mode } })),
         unqueue: (qid) => unwrap(api.DELETE('/api/v1/threads/{id}/queue/{qid}', { params: { path: { id, qid } } })),
+        insertQueued: (qid) => unwrap(api.POST('/api/v1/threads/{id}/queue/{qid}/insert', { params: { path: { id, qid } } })),
         respond: (request_id, allow, remember, answer, answers) => unwrap(api.POST('/api/v1/threads/{id}/respond', {
             ...path, body: { request_id, allow, scope: remember ? 'thread' : 'once', answer: answer || undefined, answers: answers && Object.keys(answers).length ? answers : undefined },
         })),

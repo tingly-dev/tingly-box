@@ -1,10 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ThreadEvent } from '../../client';
 import { HeldMessages, heldMessages } from './HeldMessages';
 
 vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (key: string) => ({ 'queue.edit': 'Edit', 'queue.remove': 'Remove', 'queue.heading': 'Sends after this turn' })[key] ?? key }),
+    useTranslation: () => ({ t: (key: string) => ({
+        'queue.edit': 'Edit', 'queue.remove': 'Remove', 'queue.heading': 'Sends after this turn',
+        'queue.insertNow': 'Insert now', 'queue.insertNowHint': 'Send into this turn now',
+        'queue.insertFailed': 'Could not insert the message. Try again.',
+    })[key] ?? key }),
 }));
 
 const ev = (id: string, kind: string, content: string, payload?: string): ThreadEvent => ({
@@ -42,5 +46,31 @@ describe('HeldMessages', () => {
         fireEvent.click(screen.getAllByLabelText('Remove')[1]);
         expect(onEdit).toHaveBeenCalledWith(held[0]);
         expect(onRemove).toHaveBeenCalledWith(held[1]);
+    });
+
+    it('only offers Insert now while the running turn can take it', () => {
+        const held = [ev('1', 'queued', 'run the tests after this')];
+        const { rerender } = render(<HeldMessages held={held} onEdit={vi.fn()} onRemove={vi.fn()} />);
+        expect(screen.queryByLabelText('Insert now')).not.toBeInTheDocument();
+        rerender(<HeldMessages held={held} canInsert onInsert={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} />);
+        expect(screen.getByLabelText('Insert now')).toBeInTheDocument();
+    });
+
+    it('adds the held message to the running turn and shows a failure to retry', async () => {
+        const held = [ev('1', 'queued', 'run the tests after this')];
+        const onInsert = vi.fn()
+            .mockRejectedValueOnce(new Error('the running turn cannot take a message now'))
+            .mockResolvedValueOnce(undefined);
+        render(<HeldMessages held={held} canInsert onInsert={onInsert} onEdit={vi.fn()} onRemove={vi.fn()} />);
+        const button = screen.getByLabelText('Insert now');
+
+        fireEvent.click(button);
+        expect(await screen.findByRole('alert')).toHaveTextContent('the running turn cannot take a message now');
+        expect(onInsert).toHaveBeenCalledWith(held[0]);
+        expect(button).toBeInTheDocument();
+
+        fireEvent.click(button);
+        expect(onInsert).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     });
 });

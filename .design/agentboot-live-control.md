@@ -142,6 +142,17 @@ sender inserts by default, not only the web composer.
 - A held message is a `queued` thread event (`held`, then `sent` or
   `removed`); it becomes a `user` event only when its turn starts. Chips left
   over from a previous run are marked removed at startup (`Recover`).
+- **Forcing a held message in now.** `POST /threads/{id}/queue/{qid}/insert`
+  takes a held message out of the queue and writes it into the running turn
+  with the same `Engine.Inject` a send-now insert uses, records it as
+  `injected`, and marks the chip `sent`. It is idempotent: a second click
+  finds nothing and answers 409 (`ErrNotQueued`). When the turn cannot take it
+  (an agent that reads only between turns, no resident process yet, no turn)
+  it answers 409 (`ErrNotInsertable`) and the message stays held; the page
+  shows why on the chip and lets the user retry. The chip offers the button
+  only while the turn runs and is `insertable`. It never stops the turn:
+  "now" is still the model's next step, and only Stop cuts a running request
+  short.
 - A message that joined a running turn is a `user` event with
   `injected: true`; the page shows "Claude will read this at its next step"
   until a later tool result or reply of the main conversation appears.
