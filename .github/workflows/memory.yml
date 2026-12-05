@@ -52,7 +52,7 @@ concurrency:
 
 env:
   GO_VERSION: '1.26'
-  MAX_SLOPE_KB: '2'
+  MAX_SLOPE_KB: '32'
 
 jobs:
   # A scheduled run is skipped when the last green scheduled run already covered
@@ -87,10 +87,6 @@ jobs:
 
   duo-memory:
     name: Duo memory phase
-    strategy:
-      fail-fast: false
-      matrix:
-        rep: [1]
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -134,17 +130,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: duo-memory-rep${{ matrix.rep }}
+          name: duo-memory
           path: out/
           retention-days: 14
           if-no-files-found: ignore
 
   go-test:
     name: Duo memory Go tests
-    strategy:
-      fail-fast: false
-      matrix:
-        rep: [1]
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -183,7 +175,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: go-test-rep${{ matrix.rep }}
+          name: duo-memory-go-test
           path: out/
           retention-days: 14
           if-no-files-found: ignore

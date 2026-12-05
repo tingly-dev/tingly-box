@@ -202,9 +202,9 @@ three duo memory Go tests, both on mock upstreams only. Decisions:
   tracking issue and its own red/green history; the gate (skip when `main`
   has not moved since the last green scheduled run) is the same.
 - **Batch 30 for the CLI run** (the CLI default is 15): it halves the noise
-  floor for about one more minute (four routes ≈ 3 min on a 4-core box).
-  The threshold stays the shared 32 KB/request, measured noise 0–10, the
-  #2899 pin 2050/4116.
+  floor for about one more minute (four routes ≈ 3.7 min on a GitHub runner).
+  The threshold stays the shared 32 KB/request; on CI runners tb2 measured
+  0.6–4.6 (CLI) and 2.5–8.4 (Go tests), the #2899 pin 2050/4116.
 - **Artifacts on every run**, not only on failure: a red run's heap profiles
   are read against a green run's (`pprof -diff_base`), and the green
   timelines give the variance. 14-day retention.

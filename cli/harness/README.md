@@ -643,7 +643,9 @@ the same per-instance slope threshold.
 UTC+8 on `main` (skipped when `main` has not moved since the last green
 scheduled run), on manual dispatch, and on PRs that change the workflow or its
 scripts. Mock upstreams only (tb1's vmodels and the DeepSeek fixture), so no
-model spend. Two jobs, about 5 minutes each including the build:
+model spend. Two parallel jobs; on a cold Go cache the duo job takes ~8
+minutes (half of it the build, ~3.7 minutes the four routes) and the test job
+~4:
 
 | job | runs | fails when |
 |---|---|---|
