@@ -126,6 +126,9 @@ type worker struct {
 	dir  *director
 	id   string // the worker's thread id
 	pid  string // its project
+	// The scripts the fixture's agent runs, for restartApp.
+	threadScript func(*enginetest.Turn) error
+	coordScript  func(*coordtest.Turn) error
 }
 
 func newWorker(t *testing.T, role string) *worker {
@@ -143,7 +146,7 @@ func newWorker(t *testing.T, role string) *worker {
 		return dir.play(c.Turn, c.Reply)
 	}
 	f, svc := newServiceFixture(t, testHost{}, thread, coord)
-	w := &worker{role: role, f: f, svc: svc, dir: dir}
+	w := &worker{role: role, f: f, svc: svc, dir: dir, threadScript: thread, coordScript: coord}
 	switch role {
 	case roleThread:
 		th, err := f.threads.Start(context.Background(), f.project, StartSpec{Title: "Worker", Task: "say:first", Repo: "none", Origin: "coordinator"})
@@ -245,6 +248,35 @@ func (w *worker) occupy(t *testing.T, name string) {
 	ok := eng.Start(th.SessionID, cwd, "block:"+name, true, func(context.Context) agentboot.ExecutionOptions { return agentboot.ExecutionOptions{} })
 	require.True(t, ok)
 	w.dir.waitStarted(t, name)
+}
+
+// restartApp stops the app the way quitting it does and starts a new one on
+// the same store, as the next launch would.
+func (w *worker) restartApp(t *testing.T) {
+	t.Helper()
+	w.quitApp()
+	w.startApp(t)
+}
+
+func (w *worker) quitApp() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	w.svc.Stop(ctx)
+}
+
+func (w *worker) startApp(t *testing.T) {
+	t.Helper()
+	a := &enginetest.Agent{Script: coordtest.Script(w.coordScript, w.threadScript)}
+	svc := NewService(w.f.store, w.svc.Threads.layout, Agents{Service: a.Service()}, testHost{})
+	t.Cleanup(func() {
+		shutdownAndSettle(svc.Threads)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = svc.CloseTools(ctx)
+	})
+	t.Cleanup(func() { settleCoordinator(svc.Coordinator) })
+	w.svc, w.f.threads, w.f.agent = svc, svc.Threads, a
+	svc.recoverInterrupted()
 }
 
 // crashMidTurn leaves the store as a process killed during a turn would.
@@ -513,5 +545,34 @@ func TestConformanceClearQueueTakesMessagesBack(t *testing.T) {
 		for _, e := range w.events(t) {
 			require.Falsef(t, e.Kind == db.EvUser && (e.Content == "say:b" || e.Content == "say:c"), "%s: a taken-back message still reads as sent", w.role)
 		}
+	})
+}
+
+// What waits behind a turn when the app quits is not lost (worker-loop.md
+// Q2): after the next start it runs, in order, on every role. The turn that
+// was cut off is not run again.
+func TestConformanceQueueSurvivesAnAppRestart(t *testing.T) {
+	forEachRole(t, func(t *testing.T, w *worker) {
+		w.send(t, "block:a")
+		w.dir.waitStarted(t, "a")
+		w.send(t, "say:b")
+		_, err := w.svc.SendWith(context.Background(), w.id, "say:c", nil, Source{}, SendNextTurn)
+		require.NoError(t, err)
+		w.restartApp(t)
+		w.waitAnswered(t, "c")
+		require.Equal(t, 1, w.answers(t, "b"))
+		require.Equal(t, 1, w.answers(t, "c"))
+		require.Zero(t, w.answers(t, "a"), "the cut-off turn is not replayed")
+		var b, c int
+		for i, e := range w.events(t) {
+			if e.Kind == db.EvAssistant && strings.Contains(e.Content, "ack:b") {
+				b = i
+			}
+			if e.Kind == db.EvAssistant && strings.Contains(e.Content, "ack:c") {
+				c = i
+			}
+		}
+		require.Less(t, b, c, "in the order they were sent")
+		w.settle(t)
 	})
 }

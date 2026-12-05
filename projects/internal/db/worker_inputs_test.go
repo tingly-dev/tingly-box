@@ -167,3 +167,66 @@ func TestWorkerInputsFromBeforeThreadKeysMigrateToTheMainThread(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{p.MainThreadID}, ids)
 }
+
+// A thread's queue is saved whole: in its order, and what left it is done.
+func TestSaveWorkerQueue(t *testing.T) {
+	s, err := Open(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+	p := &Project{Name: "Project"}
+	require.NoError(t, s.CreateProjectWithMain(p, &Thread{}, ""))
+	th := &Thread{ProjectID: p.ID, Title: "Worker"}
+	require.NoError(t, s.CreateThread(th))
+	var ids []string
+	for _, text := range []string{"a", "b", "c"} {
+		e := &ThreadEvent{ThreadID: th.ID, Kind: EvUser, Content: text}
+		require.NoError(t, s.AddThreadEvent(e))
+		ids = append(ids, e.ID)
+	}
+	require.NoError(t, s.SaveWorkerQueue(th.ID, ids))
+	got, err := s.PendingWorkerInputEventIDs(th.ID)
+	require.NoError(t, err)
+	require.Equal(t, ids, got)
+	// "c" goes first, "a" started a turn.
+	require.NoError(t, s.SaveWorkerQueue(th.ID, []string{ids[2], ids[1]}))
+	got, err = s.PendingWorkerInputEventIDs(th.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{ids[2], ids[1]}, got)
+	workers, err := s.WorkersWithInputs()
+	require.NoError(t, err)
+	require.Equal(t, []string{th.ID}, workers)
+	// "a" came back (its turn was not sent): it is pending again, not added twice.
+	require.NoError(t, s.SaveWorkerQueue(th.ID, []string{ids[0], ids[2], ids[1]}))
+	got, err = s.PendingWorkerInputEventIDs(th.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{ids[0], ids[2], ids[1]}, got)
+	require.NoError(t, s.SaveWorkerQueue(th.ID, nil))
+	got, err = s.PendingWorkerInputEventIDs(th.ID)
+	require.NoError(t, err)
+	require.Empty(t, got)
+	var rows int64
+	require.NoError(t, s.db.Model(&WorkerInput{}).Where("thread_id = ?", th.ID).Count(&rows).Error)
+	require.EqualValues(t, 3, rows)
+}
+
+// BenchmarkSaveWorkerQueue is the write a thread pays when its queue changes
+// (worker-loop.md §6: one per change, on a file database).
+func BenchmarkSaveWorkerQueue(b *testing.B) {
+	s, err := Open(filepath.Join(b.TempDir(), "projects.db"))
+	require.NoError(b, err)
+	b.Cleanup(func() { _ = s.Close() })
+	p := &Project{Name: "Project"}
+	require.NoError(b, s.CreateProjectWithMain(p, &Thread{}, ""))
+	th := &Thread{ProjectID: p.ID, Title: "Worker"}
+	require.NoError(b, s.CreateThread(th))
+	var ids []string
+	for range 3 {
+		e := &ThreadEvent{ThreadID: th.ID, Kind: EvUser, Content: "m"}
+		require.NoError(b, s.AddThreadEvent(e))
+		ids = append(ids, e.ID)
+	}
+	b.ResetTimer()
+	for i := range b.N {
+		require.NoError(b, s.SaveWorkerQueue(th.ID, ids[i%3:]))
+	}
+}

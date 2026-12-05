@@ -125,6 +125,47 @@ func (s *Store) PromoteWorkerInput(threadID, eventID string) (bool, error) {
 	return res.RowsAffected == 1, res.Error
 }
 
+// SaveWorkerQueue records what waits behind a thread's turn, so it survives
+// an app restart (worker-loop.md Q2): the events in eventIDs are pending, in
+// that order, and any other input still pending on the thread is done (it
+// started a turn, or was taken back). A thread's queue lives in memory while
+// the app runs; this is its copy for the next start.
+func (s *Store) SaveWorkerQueue(threadID string, eventIDs []string) error {
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		left := tx.Model(&WorkerInput{}).Where("thread_id = ? AND state = ?", threadID, InputPending)
+		if len(eventIDs) > 0 {
+			left = left.Where("event_id NOT IN ?", eventIDs)
+		}
+		if err := left.Update("state", InputDone).Error; err != nil {
+			return err
+		}
+		if len(eventIDs) == 0 {
+			return nil
+		}
+		var thread Thread
+		if err := tx.Select("id", "project_id").First(&thread, "id = ?", threadID).Error; err != nil {
+			return notFound(err)
+		}
+		// The order is the queue's, not the order the messages came in (an
+		// interrupt puts its message first): claims read created_at.
+		base := time.Now()
+		for i, id := range eventIDs {
+			at := base.Add(time.Duration(i) * time.Microsecond)
+			res := tx.Model(&WorkerInput{}).Where("event_id = ? AND thread_id = ?", id, threadID).
+				Updates(map[string]any{"state": InputPending, "created_at": at})
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				if err := tx.Create(&WorkerInput{ID: newID(), ProjectID: thread.ProjectID, ThreadID: threadID, EventID: id, State: InputPending, CreatedAt: at}).Error; err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
 // UncertainWorkerInput is the oldest input of the thread whose delivery is
 // uncertain, or "" when there is none.
 func (s *Store) UncertainWorkerInput(threadID string) (string, error) {

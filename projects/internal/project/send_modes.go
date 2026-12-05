@@ -139,6 +139,7 @@ func (m *Threads) InsertQueued(threadID, eventID string) (*db.Thread, bool, erro
 	if !taken {
 		return nil, false, ErrNotQueued
 	}
+	m.saveQueue(threadID)
 	if err := m.engine.Inject(sid, m.threadPrompt(q, p, t)); err != nil {
 		// Nothing was read: hold it again so it is not lost, and let next()
 		// send it now if the turn ended under us.
@@ -212,6 +213,7 @@ func (m *Threads) InterruptQueued(threadID, eventID string, by Source) (*db.Thre
 		a.queue = append([]queued{a.queue[last]}, a.queue[:last]...)
 	}
 	m.mu.Unlock()
+	m.saveQueue(threadID)
 	// If the turn ended between the check above and the enqueue, nothing is
 	// left to pick the message up; next is a no-op while a turn still runs.
 	m.next(threadID)
@@ -269,6 +271,7 @@ func (m *Threads) requeueHeld(threadID string, q queued) {
 	a.cleared = false
 	a.queue = append([]queued{q}, a.queue...)
 	m.mu.Unlock()
+	m.saveQueue(threadID)
 	m.next(threadID)
 }
 
@@ -365,6 +368,9 @@ func (m *Threads) releaseHeld(t *db.Thread, q *queued) {
 	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: AttachmentsPayload(q.atts)}
 	q.src.stamp(ev)
 	m.addEvent(t, ev)
+	// From here the message is that user event (a turn Claude started first
+	// puts it back in the queue as it is now).
+	q.eventID = ev.ID
 }
 
 // dropHeld removes the chips of messages that will not be sent (Stop).
@@ -400,6 +406,7 @@ func (m *Threads) ClearQueued(threadID string) []string {
 		a.queue = kept
 	}
 	m.mu.Unlock()
+	m.saveQueue(threadID)
 	m.dropHeld(threadID, taken)
 	texts := []string{}
 	for _, q := range taken {
@@ -428,6 +435,7 @@ func (m *Threads) RemoveQueued(threadID, eventID string) bool {
 	if !removed {
 		return false
 	}
+	m.saveQueue(threadID)
 	t, err := m.store.GetThread(threadID)
 	if err != nil {
 		return true
