@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
 import { Box, Collapse, Typography, useMediaQuery } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { DisclosureRow } from '../common/Disclosure';
@@ -37,7 +37,7 @@ export interface StatusRow {
     /** Waits on the user (an answer, or a failed turn): shown on the group's heading while it is folded. */
     needsYou?: boolean;
     /** Overrides opening the thread: the select mode's toggle. */
-    onClick?: () => void;
+    onClick?: (e?: MouseEvent) => void;
     /** At the right edge, before the meta: the select mode's checkbox. */
     end?: ReactNode;
 }
@@ -100,7 +100,7 @@ export function GroupHeader({ label, status, count, needsYou = 0, open, onToggle
 export const GROUP_INDENT = 2;
 
 function Row({ row, onOpen }: { row: StatusRow; onOpen: (id: string) => void }) {
-    return <ListRow title={row.title} subtitle={row.subtitle} badges={row.badges} meta={row.meta} footer={row.footer} trail={row.trail} end={row.end} selected={row.selected} unseen={row.unseen} onClick={row.onClick ?? (() => onOpen(row.id))} />;
+    return <ListRow title={row.title} subtitle={row.subtitle} badges={row.badges} meta={row.meta} footer={row.footer} trail={row.trail} end={row.end} data-pick-id={row.end ? row.id : undefined} selected={row.selected} unseen={row.unseen} onClick={row.onClick ?? (() => onOpen(row.id))} />;
 }
 
 /**

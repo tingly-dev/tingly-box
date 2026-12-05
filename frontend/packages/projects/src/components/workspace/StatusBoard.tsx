@@ -45,7 +45,7 @@ const RAIL_AT = 640;
  * heading moves to the left of its cards. A narrow pane is one track, a wide
  * one many, with nothing to choose.
  */
-export function StatusBoard({ threads, selectedId, onOpen, onTasks, fold, groups: lanes, groupOf = (th) => th.status, subtitle, pinnedIds, onTogglePin, selecting, picked, onTogglePick }: Props & { selecting?: boolean; picked?: Set<string>; onTogglePick?: (id: string) => void }) {
+export function StatusBoard({ threads, selectedId, onOpen, onTasks, fold, groups: lanes, groupOf = (th) => th.status, subtitle, pinnedIds, onTogglePin, selecting, picked, onTogglePick }: Props & { selecting?: boolean; picked?: Set<string>; onTogglePick?: (id: string, shift: boolean) => void }) {
     const { t } = useTranslation('projects');
     const base = useId();
     const timeout = useFoldTimeout();
@@ -54,7 +54,7 @@ export function StatusBoard({ threads, selectedId, onOpen, onTasks, fold, groups
     const cards = (list: Thread[]) => list.map((th) => (
         <ThreadCard key={th.id} thread={th} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks} stacked subtitle={subtitle?.(th)}
             pinned={pinned?.has(th.id)} onTogglePin={pinned != null && toggle != null ? () => toggle(th.id) : undefined}
-            selecting={selecting} picked={picked?.has(th.id)} onTogglePick={onTogglePick && (() => onTogglePick(th.id))} />
+            selecting={selecting} picked={picked?.has(th.id)} onTogglePick={onTogglePick && ((shift) => onTogglePick(th.id, shift))} />
     ));
     // Pinned threads leave their statuses for one section above them all, in the stored order (newest pin first).
     const pinnedList = pinnedIds != null ? pinnedIds.map((id) => threads.find((th) => th.id === id)).filter((th): th is Thread => th != null) : [];

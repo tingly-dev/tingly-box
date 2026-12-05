@@ -111,6 +111,22 @@ describe('ThreadsView with the select mode', () => {
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     });
 
+    it('shift-click picks the range in screen order, across groups, skipping a folded one', () => {
+        const bulk = { resolve: vi.fn(), archive: vi.fn() };
+        const lanes = [{ key: 'waiting', label: 'Waiting' }, { key: 'resolved', label: 'Resolved', collapsed: true }, { key: 'working', label: 'Working' }];
+        const threads = [th('a', 'Alpha', 'waiting'), th('b', 'Bravo', 'waiting'), th('h', 'Hidden', 'resolved'), th('c', 'Charlie', 'working'), th('d', 'Delta', 'working')];
+        render(<ThreadsView scope="p1" threads={threads} onOpen={vi.fn()} groups={lanes} countLabel={(n) => `${n} threads`} empty="none" bulk={bulk} />);
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        fireEvent.click(screen.getByText('Bravo'));
+        fireEvent.click(screen.getByText('Delta'), { shiftKey: true });
+        expect(screen.getByText('overview.selectedCount:3')).toBeInTheDocument();
+        // Backward from the new anchor, the range takes the anchor's state: Charlie..Delta picked, so Alpha joins.
+        fireEvent.click(screen.getByText('Alpha'), { shiftKey: true });
+        expect(screen.getByText('overview.selectedCount:4')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.bulkArchive' }));
+        expect([...bulk.archive.mock.calls[0][0]].sort()).toEqual(['a', 'b', 'c', 'd']);
+    });
+
     it('resolves the picked threads and never counts the archived ones', () => {
         const bulk = { resolve: vi.fn(), archive: vi.fn() };
         const threads = [th('a', 'Dark mode', 'waiting'), th('c', 'Old', 'resolved', { archived_at: '2026-10-01T00:00:00Z' })];
