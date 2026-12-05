@@ -300,6 +300,8 @@ interface DecisionPayload {
     recommended: number;
     reason?: string;
     chosen?: number;
+    /** The recommended option was applied by the coordinator's auto-answer, not the user. */
+    auto?: boolean;
     /** The user's own answer when none of the options fit. */
     custom?: string;
     /** What the card is about, as the system resolved it from the coordinator's ask. */
@@ -329,12 +331,13 @@ function decisionSource(d: DecisionSourceFields, threads: Map<string, Thread>, t
 /** The line in front of a picked option, saying which card it answers: its source, else its question. Written by the system, not the user. */
 function answerContext(e: ThreadEvent, threads: Map<string, Thread>, t: TFunction): string | undefined {
     if (e.kind !== 'user') return undefined;
-    const a = parse<{ answer?: DecisionSourceFields & { question?: string } }>(e.payload)?.answer;
+    const a = parse<{ answer?: DecisionSourceFields & { question?: string; auto?: boolean } }>(e.payload)?.answer;
     if (!a) return undefined;
     const { thread, item } = decisionSource(a, threads, t);
     const source = [thread, item].filter(Boolean).join(' · ');
-    if (source) return `${t('conversation.decisionAbout')} ${source}`;
-    return a.question ? t('conversation.answerTo', { question: a.question }) : undefined;
+    const about = source ? `${t('conversation.decisionAbout')} ${source}` : a.question ? t('conversation.answerTo', { question: a.question }) : undefined;
+    if (a.auto) return [t('conversation.autoAnsweredBy'), about].filter(Boolean).join(' ');
+    return about;
 }
 
 /** The thread and PR or issue a card is about, with the thread a link to open it. */
@@ -408,7 +411,9 @@ function DecisionCard({ message, threads, onChoose, onOpen, disabled }: {
                                 {recommended && d.reason && <Typography variant="caption" color="text.secondary">{d.reason}</Typography>}
                             </Box>
                             {picked ? (
-                                <Check fontSize="small" color="primary" aria-label={t('conversation.chosen')} />
+                                d.auto
+                                    ? <Chip size="small" label={t('conversation.autoAnswered')} aria-label={t('conversation.autoAnswered')} sx={{ height: 18 }} />
+                                    : <Check fontSize="small" color="primary" aria-label={t('conversation.chosen')} />
                             ) : !answered && (
                                 <Button size="small" variant={recommended ? 'contained' : 'outlined'} disabled={busy || disabled} onClick={() => void choose(i)}>{t('conversation.choose')}</Button>
                             )}
@@ -484,6 +489,8 @@ interface Props {
     /** The coordinator's thinking effort, beside its model picker. */
     effort?: string;
     onEffortChange?: (effort: string) => void;
+    /** The coordinator's auto-answer picker, beside its effort. */
+    autoAnswerControl?: React.ReactNode;
     /** Pickers above the message box (what the project's threads start with). */
     composerContext?: React.ReactNode;
     onOpenThread: (id: string) => void;
@@ -500,7 +507,7 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -533,8 +540,9 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     const modelNode = modelControl ?? (onModelChange ? <ModelPicker value={model ?? ''} onChange={onModelChange} disabled={disabled} source="projects" /> : undefined);
     const showEffort = !!effortControl && bucket !== 'narrow';
     const foldedEffort = !!effortControl && bucket === 'narrow';
+    const foldedAuto = !!autoAnswerControl && bucket === 'narrow';
     const nextTurn = t('threadSettings.nextTurn');
-    const toolbarRow = (quotaRing || modelNode || effortControl) ? (
+    const toolbarRow = (quotaRing || modelNode || effortControl || autoAnswerControl) ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             {quotaRing}
             {modelNode && (
@@ -549,7 +557,13 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         <Box sx={{ display: 'inline-flex', minWidth: 0 }}>{effortControl}</Box>
                     </ControlTooltip>
                 )}
-                {foldedEffort && <MoreControls><Box sx={{ display: 'inline-flex' }}>{effortControl}</Box></MoreControls>}
+                {autoAnswerControl && !foldedAuto && <Box sx={{ display: 'inline-flex', minWidth: 0 }}>{autoAnswerControl}</Box>}
+                {(foldedEffort || foldedAuto) && (
+                    <MoreControls>
+                        {foldedEffort && <Box sx={{ display: 'inline-flex' }}>{effortControl}</Box>}
+                        {foldedAuto && <Box sx={{ display: 'inline-flex' }}>{autoAnswerControl}</Box>}
+                    </MoreControls>
+                )}
             </Box>
         </Box>
     ) : undefined;

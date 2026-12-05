@@ -10,7 +10,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('../client', async (actual) => ({ ...await actual<typeof import('../client')>(), api: { GET: m.get, PUT: m.put, POST: m.post, PATCH: m.patch } }));
 vi.mock('../hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
 vi.mock('../hooks/useTranscript', () => ({ useTranscript: () => ({ events: [], apply: vi.fn(), edit: vi.fn(), catchUp: vi.fn(), subagents: {} }) }));
-vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ composerContext, disabledReason, onSend, busy }: { composerContext: React.ReactNode; disabledReason: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean }) => <div data-testid="defaults" data-busy={busy}>{disabledReason}{composerContext}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div> }));
+vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ composerContext, disabledReason, autoAnswerControl, onSend, busy }: { composerContext: React.ReactNode; disabledReason: React.ReactNode; autoAnswerControl?: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean }) => <div data-testid="defaults" data-busy={busy}>{disabledReason}{composerContext}{autoAnswerControl}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div> }));
 vi.mock('../components/project/OverviewPane', () => ({ OverviewPane: ({ onOpen }: { onOpen: (id: string) => void }) => <button onClick={() => onOpen('a')}>open thread</button> }));
 vi.mock('../components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main, side }: { main: React.ReactNode; side: React.ReactNode }) => <>{main}{side}</> }));
 vi.mock('../hooks/usePlacement', () => ({ usePlacement: () => m.placement }));
@@ -251,4 +251,17 @@ it('sends scratch and ordinary-directory projects without a worktree notice', as
         expect(m.patch).not.toHaveBeenCalled();
         cleanup(); vi.clearAllMocks();
     }
+});
+
+it('shows the coordinator auto-answer off by default and persists a choice', async () => {
+    m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: p, threads: [], coordinator_busy: false }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    m.patch.mockResolvedValue({ data: { ...p, coordinator_auto_answer: 'now' }, response: new Response() });
+    render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    const picker = await screen.findByRole('combobox', { name: 'autoAnswer.title' });
+    expect(picker).toHaveTextContent('autoAnswer.offLabel');
+    fireEvent.mouseDown(picker);
+    fireEvent.click(within(await screen.findByRole('listbox')).getByText('autoAnswer.now'));
+    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } }, body: { coordinator_auto_answer: 'now' } }));
 });

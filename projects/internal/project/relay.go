@@ -176,16 +176,22 @@ func (r *Relay) Decided(e db.ThreadEvent, src Source) {
 		return
 	}
 	r.forget(e.ID)
-	where := msgcat.Text(msgcat.KeyRelayWhereWeb)
-	if src.Kind == db.SourceIM {
-		where = msgcat.Text(msgcat.KeyRelayWhereChat)
-	}
 	pick := d.Custom
 	if d.Chosen != nil {
 		pick = d.Options[*d.Chosen].Label
 	}
 	if a := d.about(); a != "" {
 		pick = a + " — " + pick
+	}
+	if d.Auto {
+		// The coordinator applied its recommendation; saying the user answered
+		// on the web would claim their choice.
+		r.enqueueJob(relayJob{settle: e.ID, text: msgcat.Text(msgcat.KeyRelayAnsweredSuggestion, pick)})
+		return
+	}
+	where := msgcat.Text(msgcat.KeyRelayWhereWeb)
+	if src.Kind == db.SourceIM {
+		where = msgcat.Text(msgcat.KeyRelayWhereChat)
 	}
 	r.enqueueJob(relayJob{settle: e.ID, text: msgcat.Text(msgcat.KeyRelayAnswered, where, pick)})
 }

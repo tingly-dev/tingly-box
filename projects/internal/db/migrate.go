@@ -147,6 +147,9 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		"UPDATE projects SET type = 'project' WHERE type IS NULL OR type = ''",
 		"UPDATE projects SET path = '' WHERE path IS NULL",
 		"UPDATE projects SET main_thread_id = '' WHERE main_thread_id IS NULL",
+		// A project from before coordinator auto-answer keeps it off: the empty
+		// setting is off, and nothing turns it on by itself.
+		"UPDATE projects SET coordinator_auto_answer = '' WHERE coordinator_auto_answer IS NULL",
 		fmt.Sprintf("UPDATE projects SET max_running_threads = %d WHERE type = 'project' AND (max_running_threads IS NULL OR max_running_threads < 1)", DefaultMaxRunningThreads),
 		"UPDATE threads SET parent_id = '' WHERE parent_id IS NULL",
 		// A project from before the GitHub settings keeps what it had: the tools

@@ -135,6 +135,11 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 	view.Repos = append([]db.Repo(nil), saved.Repos...)
 	view.ApplyDirectoryDefaults()
 	s.Hub.Publish(Event{Type: EventProject, ProjectID: p.ID, Data: &view})
+	// An auto-answer setting change (or a pause/archive) re-times the cards
+	// still waiting, as a thread's setting does.
+	if s.Coordinator != nil {
+		s.Coordinator.RetimeAutoAnswers(p.ID)
+	}
 	if s.Threads != nil {
 		s.Threads.ApplyLimit(p)
 	}

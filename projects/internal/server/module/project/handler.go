@@ -97,7 +97,11 @@ type UpdateProjectRequest struct {
 	ThreadModel          *string             `json:"thread_model,omitempty"`
 	CoordinatorEffort    *string             `json:"coordinator_effort,omitempty" enum:",low,medium,high,max"`
 	ThreadEffort         *string             `json:"thread_effort,omitempty" enum:",low,medium,high,max"`
-	ThreadPermissionMode *string             `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
+	// CoordinatorAutoAnswer is when the coordinator answers its own decision
+	// card with the recommended option without the user: off, delay,
+	// delay:<minutes> or now. Empty is off (the default).
+	CoordinatorAutoAnswer *string `json:"coordinator_auto_answer,omitempty"`
+	ThreadPermissionMode  *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
 	// ThreadSandbox is the runtime threads run in: empty on the host, or a name
 	// from /projects/runtime's sandboxes.
 	ThreadSandbox *string `json:"thread_sandbox,omitempty"`
@@ -784,6 +788,14 @@ func (h *Handler) update(c *gin.Context) {
 			apierr.BadRequest(c, "unknown permission mode")
 			return
 		}
+	}
+	if req.CoordinatorAutoAnswer != nil {
+		v := strings.TrimSpace(*req.CoordinatorAutoAnswer)
+		if !rt.ValidAutoAnswer(v) {
+			apierr.BadRequest(c, "unknown auto-answer setting")
+			return
+		}
+		p.CoordinatorAutoAnswer = v
 	}
 	if req.ThreadSandbox != nil {
 		if !rt.ValidSandbox(*req.ThreadSandbox) {

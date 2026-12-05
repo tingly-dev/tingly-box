@@ -75,7 +75,7 @@ export const project = {
         dismissConfirmTitle: 'Dismiss this proposal?',
         dismissConfirm: '"{{title}}" will not start. The record stays in the conversation.',
         dismissAllConfirm: 'Dismiss all {{count}} proposals? None of them will start.',
-        decision: 'Needs your decision', recommended: 'Recommended', choose: 'Choose', chosen: 'Chosen',
+        decision: 'Needs your decision', recommended: 'Recommended', choose: 'Choose', chosen: 'Chosen', autoAnswered: 'Auto-answered', autoAnsweredBy: 'The coordinator answered this automatically.',
         customOption: 'Something else…', customPlaceholder: 'Or answer in your own words', customSend: 'Send', customCancel: 'Cancel', customAnswer: 'Your answer',
         decisionAbout: 'About', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Re: {{question}}',
     },
@@ -181,6 +181,9 @@ export const project = {
         customHelp: 'Whole minutes, 1 to {{max}}. Applies to this thread only.',
         customInvalid: 'Enter a whole number of minutes from 1 to {{max}}.', customApply: 'Apply', customCancel: 'Cancel',
         delayCustom: 'After {{duration}}', delayCustomLabel: 'Auto-answer in {{duration}}',
+        coordinatorOffHelp: 'Every decision waits for you.',
+        coordinatorDelayHelp: 'If you don’t answer within 5 minutes, the coordinator goes with the recommended option and keeps working.',
+        coordinatorNowHelp: 'The coordinator goes with the recommended option at once. You can still correct it with a message.',
     },
     tree: { loading: 'Loading…', emptyFolder: 'Empty folder', retry: 'Try again', failed: 'Could not load this folder.' },
     library: {

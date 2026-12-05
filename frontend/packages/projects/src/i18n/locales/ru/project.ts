@@ -78,7 +78,7 @@ export const project: PluralDict<typeof en> = {
         dismissConfirmTitle: 'Отклонить это предложение?',
         dismissConfirm: '«{{title}}» не будет запущено; запись останется в разговоре.',
         dismissAllConfirm: 'Отклонить все предложения ({{count}})? Ни одно не будет запущено.',
-        decision: 'Нужно ваше решение', recommended: 'Рекомендуется', choose: 'Выбрать', chosen: 'Выбрано',
+        decision: 'Нужно ваше решение', recommended: 'Рекомендуется', choose: 'Выбрать', chosen: 'Выбрано', autoAnswered: 'Отвечено автоматически', autoAnsweredBy: 'Координатор ответил на эту карточку автоматически.',
         customOption: 'Другое…', customPlaceholder: 'Или ответьте своими словами', customSend: 'Отправить', customCancel: 'Отмена', customAnswer: 'Ваш ответ',
         decisionAbout: 'Касается', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Ответ на: {{question}}',
     },
@@ -184,6 +184,9 @@ export const project: PluralDict<typeof en> = {
         customHelp: 'Целое число минут, от 1 до {{max}}. Только для этого потока.',
         customInvalid: 'Введите целое число минут от 1 до {{max}}.', customApply: 'Применить', customCancel: 'Отмена',
         delayCustom: 'Через {{duration}}', delayCustomLabel: 'Автоответ через {{duration}}',
+        coordinatorOffHelp: 'Каждое решение ждёт вас.',
+        coordinatorDelayHelp: 'Если вы не ответите за 5 минут, координатор примет рекомендуемый вариант и продолжит работу.',
+        coordinatorNowHelp: 'Координатор сразу принимает рекомендуемый вариант. Исправить можно сообщением.',
     },
     tree: { loading: 'Загрузка…', emptyFolder: 'Пустая папка', retry: 'Повторить', failed: 'Не удалось загрузить эту папку.' },
     library: {

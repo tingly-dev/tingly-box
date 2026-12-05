@@ -99,6 +99,12 @@ type Project struct {
 	ThreadModel        string `gorm:"size:200" json:"thread_model"`
 	CoordinatorEffort  string `gorm:"size:32" json:"coordinator_effort"`
 	ThreadEffort       string `gorm:"size:32" json:"thread_effort"`
+	// CoordinatorAutoAnswer says when the coordinator answers its own decision
+	// card with the recommended option, without the user: off, delay,
+	// delay:<minutes> or now, the same values a thread's AutoAnswer takes.
+	// Empty is off: unlike a worker thread, the coordinator never answers for
+	// the user until they turn it on here.
+	CoordinatorAutoAnswer string `gorm:"size:20" json:"coordinator_auto_answer"`
 	// ThreadPermissionMode is the Claude Code permission mode threads run in.
 	ThreadPermissionMode string `gorm:"size:40" json:"thread_permission_mode"`
 	// ThreadSandbox is the sandbox runtime threads run in (a name in the
