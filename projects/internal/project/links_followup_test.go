@@ -123,9 +123,9 @@ func TestAFolderThreadOnlyRecords(t *testing.T) {
 	notes := githubNotes(t, f, f.folder.ID)
 	require.Len(t, notes, 1)
 	assert.NotContains(t, notes[0].Payload, "coordinator_event")
-	n, err := f.store.PendingCoordinatorInputs(f.folder.ProjectID)
+	waiting, err := f.store.WorkersWithInputs()
 	require.NoError(t, err)
-	assert.Equal(t, 0, n)
+	assert.Empty(t, waiting, "a folder has no coordinator to queue the merge for")
 	for _, e := range hook.AllEntries() {
 		assert.Greater(t, e.Level, logrus.ErrorLevel, "an error was logged: %s", e.Message)
 	}

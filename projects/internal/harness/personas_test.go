@@ -124,7 +124,7 @@ func TestPersonaModelFailureDoesNotKillTheQueue(t *testing.T) {
 	})
 	coordinatorIdle(w)
 
-	input, err := w.Store.UncertainCoordinatorInput(w.Project.ID)
+	input, err := w.Store.UncertainWorkerInput(w.Project.MainThreadID)
 	require.NoError(t, err)
 	require.NotEmpty(t, input, "the failed message waits for a decision")
 	require.NoError(t, w.Coord.RecoverInput(w.Project.ID, input, false))

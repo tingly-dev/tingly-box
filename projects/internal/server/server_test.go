@@ -295,10 +295,10 @@ func TestCoordinatorRecoveryEndpoint(t *testing.T) {
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Recovery"}, &p))
 	event := &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "interrupted"}
-	require.NoError(t, store.AddCoordinatorInput(p.ID, event))
-	input, err := store.ClaimCoordinatorInput(p.ID)
+	require.NoError(t, store.AddWorkerInput(event))
+	input, err := store.ClaimWorkerInput(p.MainThreadID)
 	require.NoError(t, err)
-	require.NoError(t, store.FinishCoordinatorInput(input.ID, false))
+	require.NoError(t, store.FinishWorkerInput(input.ID, false))
 	var before struct {
 		Recovery string `json:"coordinator_recovery"`
 	}
@@ -338,10 +338,10 @@ func TestCoordinatorRestartEndpoint(t *testing.T) {
 	store, c := newServer(t, commitAgents())
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Restartable"}, &p))
-	require.NoError(t, store.AddCoordinatorInput(p.ID, &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "interrupted"}))
-	input, err := store.ClaimCoordinatorInput(p.ID)
+	require.NoError(t, store.AddWorkerInput(&db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "interrupted"}))
+	input, err := store.ClaimWorkerInput(p.MainThreadID)
 	require.NoError(t, err)
-	require.NoError(t, store.FinishCoordinatorInput(input.ID, false))
+	require.NoError(t, store.FinishWorkerInput(input.ID, false))
 	var got struct {
 		Busy     bool   `json:"coordinator_busy"`
 		Recovery string `json:"coordinator_recovery"`
@@ -361,8 +361,8 @@ func TestProjectDetailCarriesTheCoordinatorStatus(t *testing.T) {
 	main.Turns, main.ReportedModel = 3, "cc-model"
 	main.AddUsage(db.Usage{Input: 900, Output: 50, CacheRead: 700, ContextTokens: 800, ContextWindow: 200000, DurationMS: 2500}, time.Now().UTC())
 	require.NoError(t, store.SaveThread(main))
-	require.NoError(t, store.AddCoordinatorInput(p.ID, &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "one"}))
-	require.NoError(t, store.AddCoordinatorInput(p.ID, &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "two"}))
+	require.NoError(t, store.AddWorkerInput(&db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "one"}))
+	require.NoError(t, store.AddWorkerInput(&db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "two"}))
 	var got struct {
 		Coordinator struct {
 			Turns         int    `json:"turns"`
@@ -400,10 +400,10 @@ func TestCoordinatorStatusReadsLikeAThreadsStatus(t *testing.T) {
 	require.Equal(t, db.ThreadIdle, detail.Coordinator.Status)
 
 	event := &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "interrupted"}
-	require.NoError(t, store.AddCoordinatorInput(p.ID, event))
-	input, err := store.ClaimCoordinatorInput(p.ID)
+	require.NoError(t, store.AddWorkerInput(event))
+	input, err := store.ClaimWorkerInput(p.MainThreadID)
 	require.NoError(t, err)
-	require.NoError(t, store.FinishCoordinatorInput(input.ID, false))
+	require.NoError(t, store.FinishWorkerInput(input.ID, false))
 	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID, nil, &detail))
 	require.Equal(t, db.ThreadWaiting, detail.Coordinator.Status, "an interrupted input waits on the user, as a thread's question does")
 	require.NotEmpty(t, detail.Coordinator.WaitReason)

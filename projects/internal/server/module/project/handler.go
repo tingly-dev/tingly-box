@@ -658,12 +658,12 @@ func (h *Handler) get(c *gin.Context) {
 		threads = []db.Thread{}
 	}
 	h.svc.Threads.Annotate(threads)
-	recovery, err := h.svc.Store.UncertainCoordinatorInput(p.ID)
+	recovery, err := h.svc.Store.UncertainWorkerInput(p.MainThreadID)
 	if err != nil {
 		apierr.Store(c, err, "coordinator recovery")
 		return
 	}
-	queue, err := h.svc.Store.PendingCoordinatorInputEventIDs(p.ID)
+	queue, err := h.svc.Store.PendingWorkerInputEventIDs(p.MainThreadID)
 	if err != nil {
 		apierr.Store(c, err, "coordinator queue")
 		return

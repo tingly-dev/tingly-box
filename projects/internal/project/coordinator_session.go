@@ -179,7 +179,7 @@ func (s *coordinatorSessions) turnEnded(id string, end engine.TurnEnd) {
 	}
 	if main, err := s.c.store.MainThreadBySession(id); err == nil {
 		s.c.publishState(main.ProjectID)
-		if n, err := s.c.store.PendingCoordinatorInputs(main.ProjectID); err == nil && n > 0 {
+		if n, err := s.c.store.PendingWorkerInputs(main.ID); err == nil && n > 0 {
 			s.c.wake(main.ProjectID)
 		}
 	}
@@ -351,7 +351,7 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 		if err := s.compact(ctx, p, main, cmd.args); err != nil {
 			return err
 		}
-		return s.c.store.FinishCoordinatorInput(inputID, true)
+		return s.c.store.FinishWorkerInput(inputID, true)
 	}
 	config, err := s.tools.config(main.ID)
 	if err != nil {

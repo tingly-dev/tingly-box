@@ -142,7 +142,7 @@ func TestRunSchedulePostsToCoordinator(t *testing.T) {
 	assert.Equal(t, "daily brief", events[0].Content)
 	assert.Equal(t, db.SourceSchedule, events[0].Source)
 	assert.Equal(t, "s1", events[0].SourceRef)
-	pending, err := store.PendingCoordinatorInputs(p.ID)
+	pending, err := store.PendingWorkerInputs(p.MainThreadID)
 	require.NoError(t, err)
 	assert.Equal(t, 1, pending)
 
@@ -152,7 +152,7 @@ func TestRunSchedulePostsToCoordinator(t *testing.T) {
 	svc.Coordinator.mu.Unlock()
 	result = svc.RunSchedule(sc)
 	assert.Equal(t, db.ScheduleOK, result.Status)
-	pending, err = store.PendingCoordinatorInputs(p.ID)
+	pending, err = store.PendingWorkerInputs(p.MainThreadID)
 	require.NoError(t, err)
 	assert.Equal(t, 2, pending, "a busy coordinator queues the scheduled prompt")
 }

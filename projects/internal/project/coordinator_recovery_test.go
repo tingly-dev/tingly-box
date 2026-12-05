@@ -40,7 +40,7 @@ func TestCoordinatorWaitsForABusySession(t *testing.T) {
 	_, err := svc.Coordinator.Post(f.project.ID, "hello", nil, Source{})
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
-	id, err := f.store.UncertainCoordinatorInput(f.project.ID)
+	id, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.Empty(t, id, "a message that was never sent is not an uncertain input")
 	close(release)
@@ -61,7 +61,7 @@ func TestCoordinatorStopEndsClaudesOwnTurnForAWaitingMessage(t *testing.T) {
 	require.NoError(t, err)
 	time.Sleep(200 * time.Millisecond)
 	require.True(t, svc.Coordinator.Busy(f.project.ID), "the page shows the coordinator working")
-	n, err := f.store.PendingCoordinatorInputs(f.project.ID)
+	n, err := f.store.PendingWorkerInputs(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.Equal(t, 1, n, "the message waits in line")
 	require.NoError(t, svc.Coordinator.StopTurn(f.project.ID))
@@ -73,10 +73,10 @@ func TestCoordinatorStopEndsClaudesOwnTurnForAWaitingMessage(t *testing.T) {
 func TestCoordinatorRecoverIgnoresBusyState(t *testing.T) {
 	f, svc := newServiceFixture(t, testHost{}, nil, func(c *coordtest.Turn) error { c.Reply("answered"); return nil })
 	ev := &db.ThreadEvent{ThreadID: f.project.MainThreadID, Kind: db.EvUser, Content: "interrupted"}
-	require.NoError(t, f.store.AddCoordinatorInput(f.project.ID, ev))
-	in, err := f.store.ClaimCoordinatorInput(f.project.ID)
+	require.NoError(t, f.store.AddWorkerInput(ev))
+	in, err := f.store.ClaimWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
-	require.NoError(t, f.store.FinishCoordinatorInput(in.ID, false))
+	require.NoError(t, f.store.FinishWorkerInput(in.ID, false))
 	svc.Coordinator.mu.Lock()
 	svc.Coordinator.queues[f.project.ID] = &queue{running: true}
 	svc.Coordinator.mu.Unlock()
@@ -110,7 +110,7 @@ func TestCoordinatorRestartStopsTurnAndResumes(t *testing.T) {
 	<-started
 	require.NoError(t, svc.Coordinator.Restart(f.project.ID))
 	require.Eventually(t, func() bool { return !svc.Coordinator.Busy(f.project.ID) }, 5*time.Second, 10*time.Millisecond)
-	id, err := f.store.UncertainCoordinatorInput(f.project.ID)
+	id, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.Empty(t, id, "a restart the user asked for leaves nothing to recover")
 	_, err = svc.Coordinator.Post(f.project.ID, "second", nil, Source{})
@@ -126,12 +126,12 @@ func TestCoordinatorRestartStopsTurnAndResumes(t *testing.T) {
 func TestCoordinatorRestartKeepsAnInterruptedInput(t *testing.T) {
 	f, svc := newServiceFixture(t, testHost{}, nil, func(c *coordtest.Turn) error { c.Reply("x"); return nil })
 	ev := &db.ThreadEvent{ThreadID: f.project.MainThreadID, Kind: db.EvUser, Content: "interrupted"}
-	require.NoError(t, f.store.AddCoordinatorInput(f.project.ID, ev))
-	in, err := f.store.ClaimCoordinatorInput(f.project.ID)
+	require.NoError(t, f.store.AddWorkerInput(ev))
+	in, err := f.store.ClaimWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
-	require.NoError(t, f.store.FinishCoordinatorInput(in.ID, false))
+	require.NoError(t, f.store.FinishWorkerInput(in.ID, false))
 	require.NoError(t, svc.Coordinator.Restart(f.project.ID))
-	got, err := f.store.UncertainCoordinatorInput(f.project.ID)
+	got, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.Equal(t, in.ID, got)
 }
@@ -158,13 +158,13 @@ func TestCoordinatorRequeuesAMessageClaudeDidNotReceive(t *testing.T) {
 	require.NoError(t, err)
 	svc.Coordinator.sessions.turnEnded(main.SessionID, engine.TurnEnd{NotSent: true})
 	time.Sleep(200 * time.Millisecond)
-	id, err := f.store.UncertainCoordinatorInput(f.project.ID)
+	id, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.Empty(t, id, "a message Claude never received needs no recovery")
 	close(release)
 	waitMessages(t, f.store, f.project.ID, func(m []db.ThreadEvent) bool { return countKind(m, db.EvAssistant) >= 1 })
 	require.Eventually(t, func() bool { return !svc.Coordinator.Busy(f.project.ID) }, 5*time.Second, 10*time.Millisecond)
-	id, err = f.store.UncertainCoordinatorInput(f.project.ID)
+	id, err = f.store.UncertainWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.Empty(t, id)
 }

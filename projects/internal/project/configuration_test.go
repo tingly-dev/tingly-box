@@ -81,7 +81,7 @@ func TestConfigurationFailureRecoveryAndRevert(t *testing.T) {
 			require.NoError(t, svc.Save(f.project))
 			post("fail this turn", 2)
 			assert.Contains(t, seen.all()[1], "temporary B")
-			input, err := f.store.UncertainCoordinatorInput(f.project.ID)
+			input, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
 			require.NoError(t, err)
 			require.NotEmpty(t, input)
 			f.project.Instructions = original
@@ -183,7 +183,7 @@ func TestConfigurationSaveDefersCoordinatorUntilNextMessage(t *testing.T) {
 	f.project.Instructions = "Final edit."
 	f.project.Repos = nil
 	require.NoError(t, svc.Save(f.project))
-	pending, err := f.store.PendingCoordinatorInputs(f.project.ID)
+	pending, err := f.store.PendingWorkerInputs(f.project.MainThreadID)
 	require.NoError(t, err)
 	assert.Zero(t, pending, "settings must not be queued as coordinator inputs")
 	assert.False(t, svc.Coordinator.Busy(f.project.ID), "settings must not wake the coordinator")
@@ -219,7 +219,7 @@ func TestInactiveAndMetadataChangesDoNotScheduleCoordinator(t *testing.T) {
 	require.NoError(t, svc.SetPaused(f.project, false))
 	require.Eventually(t, func() bool { return !svc.Coordinator.Busy(f.project.ID) }, 5*time.Second, time.Millisecond)
 	assert.Empty(t, seen.all())
-	pending, err := f.store.PendingCoordinatorInputs(f.project.ID)
+	pending, err := f.store.PendingWorkerInputs(f.project.MainThreadID)
 	require.NoError(t, err)
 	assert.Zero(t, pending)
 	require.Len(t, convo(t, f.store, f.project.ID), 1)
@@ -253,13 +253,13 @@ func TestLegacySettingsInputsAreNotDelivered(t *testing.T) {
 		return nil
 	})
 	notice := &db.ThreadEvent{ThreadID: f.project.MainThreadID, Kind: db.EvSystem, Source: db.SourceSystem, Content: "old settings notice", Payload: `{"settings_changed":true}`}
-	require.NoError(t, f.store.AddCoordinatorInput(f.project.ID, notice))
+	require.NoError(t, f.store.AddWorkerInput(notice))
 	_, err := svc.Coordinator.Post(f.project.ID, "real message", nil, Source{})
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return len(seen.all()) == 1 && !svc.Coordinator.Busy(f.project.ID) }, 5*time.Second, time.Millisecond)
 	assert.NotContains(t, seen.all()[0], "old settings notice")
 	assert.Contains(t, seen.all()[0], "real message")
-	pending, err := f.store.PendingCoordinatorInputs(f.project.ID)
+	pending, err := f.store.PendingWorkerInputs(f.project.MainThreadID)
 	require.NoError(t, err)
 	assert.Zero(t, pending)
 }
@@ -272,16 +272,16 @@ func TestUncertainLegacySettingsInputNeedsRecovery(t *testing.T) {
 		return nil
 	})
 	notice := &db.ThreadEvent{ThreadID: f.project.MainThreadID, Kind: db.EvSystem, Source: db.SourceSystem, Payload: `{"settings_changed":true}`}
-	require.NoError(t, f.store.AddCoordinatorInput(f.project.ID, notice))
-	input, err := f.store.ClaimCoordinatorInput(f.project.ID)
+	require.NoError(t, f.store.AddWorkerInput(notice))
+	input, err := f.store.ClaimWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
-	require.NoError(t, f.store.RecoverCoordinatorInputs())
+	require.NoError(t, f.store.RecoverWorkerInputs())
 	require.Error(t, svc.Coordinator.drainSessionInputs(context.Background(), f.project.ID))
-	uncertain, err := f.store.UncertainCoordinatorInput(f.project.ID)
+	uncertain, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.Equal(t, input.ID, uncertain)
 	assert.Empty(t, seen.all())
-	require.NoError(t, f.store.ResolveCoordinatorInput(f.project.ID, input.ID, true))
+	require.NoError(t, f.store.ResolveWorkerInput(f.project.MainThreadID, input.ID, true))
 	require.NoError(t, svc.Coordinator.drainSessionInputs(context.Background(), f.project.ID))
 	assert.Empty(t, seen.all(), "retrying a legacy notice must not run a turn")
 }

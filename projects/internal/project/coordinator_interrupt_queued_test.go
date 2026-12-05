@@ -77,7 +77,7 @@ func TestCoordinatorInterruptQueuedWithoutATurnWakesTheQueue(t *testing.T) {
 	main, err := f.store.GetThread(f.project.MainThreadID)
 	require.NoError(t, err)
 	queued := &db.ThreadEvent{Kind: db.EvUser, Content: "no turn yet", ThreadID: main.ID}
-	require.NoError(t, f.store.AddCoordinatorInput(f.project.ID, queued))
+	require.NoError(t, f.store.AddWorkerInput(queued))
 
 	require.NoError(t, svc.Coordinator.InterruptQueued(f.project.ID, queued.ID))
 	require.Eventually(t, func() bool {
