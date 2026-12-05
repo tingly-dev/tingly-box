@@ -19,12 +19,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /app/.tingly-box \
     && chown -R tingly:tingly /app
 
-# Wait for the exact CLI and Linux binary versions to reach npm's read replicas
-# before installing either package. This mirrors the registry check in npm.yml.
+# Wait for the CLI and its declared Linux binary dependency (if any).
+# When the Linux platform was omitted, the shim uses its release fallback.
 RUN attempt=1; \
     while [ "$attempt" -le 30 ]; do \
-      if npm view "tingly-box@${TINGLY_VERSION}" version >/dev/null 2>&1 \
-        && npm view "@tingly-dev/tingly-box-linux-x64@${TINGLY_VERSION}" version >/dev/null 2>&1; then \
+      if META="$(npm view "tingly-box@${TINGLY_VERSION}" version optionalDependencies --json 2>/dev/null)" \
+        && PIN="$(printf '%s' "$META" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const p=JSON.parse(s);if(!p.version)process.exit(1);console.log(p.optionalDependencies?.["@tingly-dev/tingly-box-linux-x64"]||"")})')" \
+        && { [ -z "$PIN" ] || npm view "@tingly-dev/tingly-box-linux-x64@$PIN" version >/dev/null 2>&1; }; then \
         echo "npm packages for ${TINGLY_VERSION} are visible"; \
         break; \
       fi; \

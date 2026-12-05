@@ -28,5 +28,8 @@
   "bin": {
     "tingly-box-gui": "bin.js"
   },
+  "files": [
+    "bin.js"
+  ],
   "type": "module"
 }

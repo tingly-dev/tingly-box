@@ -139,10 +139,11 @@ Trusted Publisher 只能配置在**已经存在**的包上，而 CI 又只能用
 `GUI_PLATFORM_PACKAGES`）。加一个平台只需要改这个文件并按下面的步骤占位，workflow
 自己遍历名单。
 
-`publish-gui` 对“还不存在于 npm 的 GUI 平台包”的处理是**跳过并告警**，不发布、
-也不写进 shim 的 `optionalDependencies`，该平台回退到 GitHub release 下载。所以漏掉
-占位不会让发布失败，只会让那个平台用不上 npm 渠道。已存在但没配 Trusted Publisher
-的包则不同：`Verify npm OIDC trusted-publisher exchange` 步骤会在任何发布之前失败。
+CLI / GUI 平台包独立检查和发布：未占位、OIDC 校验失败、上传失败或精确版本尚未在
+registry 可见的平台会告警并从 shim 的 `optionalDependencies` 省略，不阻塞其他平台。
+该平台回退到 GitHub release 下载；已发布的 shim 不会因平台包补发而改变依赖列表，
+需要后续版本的 shim 才能重新包含它。主包自身的 OIDC 校验仍必须通过；CLI 至少需要
+一个可用平台包，GUI 保留仅靠 GitHub 下载的首次发布模式。
 
 ### 步骤
 
@@ -238,7 +239,7 @@ npm deprecate "@tingly-dev/tingly-box-gui-linux-arm64@0.0.0" "placeholder"
 
 1. 跑 `release-gui.yml`，让 release 上有 `tingly-box-gui-linux-{amd64,arm64}.zip`；
 2. `npm.yml` 以 `publish_gui=true` 触发（`release-gui.yml` 会自动 dispatch），在
-   `production` 环境审批后：先并发发布各平台包，再把它们按精确版本写进 shim 的
+   `production` 环境审批后：先并发发布各平台包，再把 registry 确认可用的平台包按精确版本写进 shim 的
    `optionalDependencies` 并发布 shim。
 
 ### 排错

@@ -305,29 +305,27 @@ This supports networks that can reach npm but cannot download GitHub assets.
   skip, not a failure, and the registry's own "previously published"
   rejection counts as "already there" because `npm view` on the read
   replicas can lag a publish by minutes.
-- **Readiness gate before the shim publishes.** A successful `npm publish`
-  only means the write landed, not that every read replica serves it yet.
-  The "Smoke-test a real install" step — the one already doing what a user
-  does before the shim is published — first polls `npm view <name>@<version>`
-  for all five platform packages concurrently (same background-process-then-
-  `wait` shape as the publish step) and fails the job if any is still
-  invisible after 5 minutes, then does the `npm pack` +
-  `npm install -g --prefix <scratch>` of the shim tarball against the real
-  registry, asserting the binary came from `@tingly-dev/tingly-box-linux-x64`
-  and nothing was downloaded. Gating here — right before the shim's own
-  `npm publish` — means the shim never goes out pinning a platform version a
-  fresh `npm install` could race ahead of and fall back to the (slower, and
-  on some networks unreachable) GitHub download for. The download fallback
-  keeps its own separate smoke test.
+- **Readiness and platform fault isolation.** The shared
+  `.github/scripts/npm-publish-platforms.sh` checks each exact version,
+  independently verifies OIDC for unpublished versions, publishes in parallel,
+  and polls registry visibility before emitting the list of ready packages.
+  Both shims pin only that list; an unavailable optional platform does not
+  block healthy ones or cause npm to repeatedly resolve a known missing
+  version. Its users fall back to the GitHub release zip. An empty CLI ready
+  list aborts the release to avoid a registry-wide outage becoming a
+  fallback-only CLI release; GUI retains its fallback-only bootstrap mode.
+  The CLI still smoke-tests the GitHub fallback and, when linux-x64 is ready,
+  a real registry-backed global install of the packed shim. npm versions are
+  immutable: publishing a missing platform later does not change the already
+  published shim's dependency list; a subsequent shim release includes it.
 - **A failed smoke test pauses for manual review instead of failing the
   release outright.** `publish-cli` uploads the already-built shim
   (`bin.js` + `package.json`) as the `tingly-box-npm-package` artifact right
   after bundling, before either smoke-test step runs — cheap, and means the
   artifact exists even if a smoke test then fails the job. The smoke tests
   themselves are unchanged (still a normal, job-failing step): the
-  registry-visibility timeout shown in `install.log` is usually npm
-  read-replica lag, not a bad build, so failing the whole run outright would
-  be too blunt. `publish-cli-review` runs only when `publish-cli` failed,
+  install failure may be registry replica lag rather than a bad build, so
+  failing the whole run outright would be too blunt. `publish-cli-review` runs only when `publish-cli` failed,
   behind the `production` environment — its required reviewers are what
   actually pause the run. It must reuse `production`: npm's trusted publisher
   for `tingly-box` names that environment, and a separate
@@ -340,9 +338,9 @@ This supports networks that can reach npm but cannot download GitHub assets.
   `publish-cli-review` having succeeded wherever they previously only
   accepted `publish-cli`.
 - **Docker readiness.** Before installing the CLI, the npm image Dockerfile
-  checks that both the exact `tingly-box` version and its Linux x64 platform
-  package are visible through `npm view`. This uses the same 30 × 10-second
-  registry polling pattern as the shim's platform-package gate.
+  checks that the exact `tingly-box` version and its declared Linux x64
+  dependency (if present) are visible through `npm view`. If omitted, the
+  Docker build uses the same release fallback and still asserts the version.
 
 Verification: `test-shim.sh` T6 builds `@tingly-dev/tingly-box-linux-x64` from the
 real release zip, plants it where npm nests a global install's optional

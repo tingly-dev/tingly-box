@@ -183,11 +183,7 @@ jobs:
       # the OIDC exchange is rejected; do the same exchange here first so the
       # registry's reason is visible in the log. Fails the job early.
       - name: Verify npm OIDC trusted-publisher exchange
-        env:
-          PACKAGES: ${{ env.PKG_NAME }} @tingly-dev/tingly-box-linux-x64 @tingly-dev/tingly-box-linux-arm64 @tingly-dev/tingly-box-darwin-x64 @tingly-dev/tingly-box-darwin-arm64 @tingly-dev/tingly-box-win32-x64
-        run: |
-          # shellcheck disable=SC2086 # one package per word
-          .github/scripts/npm-oidc-check.sh $PACKAGES
+        run: .github/scripts/npm-oidc-check.sh "$PKG_NAME"
 
       - name: Configure Git
         run: |
@@ -232,16 +228,15 @@ jobs:
           unzip -q -o platform/@tingly-dev/tingly-box-linux-x64/bin/tingly-box-linux-amd64.zip tingly-box -d "$RUNNER_TEMP/sanity"
           "$RUNNER_TEMP/sanity/tingly-box" version
 
-      # All five uploads run concurrently (one job, so still one production
-      # approval). A version that is already on the registry is a skip, not a
-      # failure: `npm view` can lag behind a publish by minutes on the read
-      # replicas, so the registry's own "previously published" rejection is
-      # treated as "already there" too. Per-package logs keep output readable.
+      # Publish independently and pin only exact versions visible on npm.
+      # Missing platforms use the existing GitHub release fallback.
       - name: Publish platform packages to npm
         run: |
           mapfile -t NAMES < built.txt
-          .github/scripts/npm-publish.sh "${{ needs.setup.outputs.npx_version }}" "${{ needs.setup.outputs.npm_tag }}" \
-            "${NAMES[@]/#/platform/}"
+          .github/scripts/npm-publish-platforms.sh "${{ needs.setup.outputs.npx_version }}" "${{ needs.setup.outputs.npm_tag }}" \
+            "${NAMES[@]/#/platform/}" > ready.txt
+          cat ready.txt
+          test -s ready.txt
 
       # ---- cli shim ----------------------------------------------------
       - name: Update NPX package.json with new version
@@ -258,9 +253,10 @@ jobs:
         working-directory: ${{ env.PKG_DIR }}
         run: |
           VERSION="${{ needs.setup.outputs.npx_version }}"
+          npm pkg delete optionalDependencies
           while read -r name; do
             npm pkg set "optionalDependencies.${name}=${VERSION}"
-          done < ../../../built.txt
+          done < ../../../ready.txt
           echo "optionalDependencies:"
           npm pkg get optionalDependencies
 
@@ -327,46 +323,17 @@ jobs:
         working-directory: ${{ env.PKG_DIR }}
         run: |
           VERSION="${{ needs.setup.outputs.npx_version }}"
-          # A successful `npm publish` doesn't mean a package is queryable
-          # yet — npm's read replicas can lag behind the write by minutes; poll once a minute for up
-          # to 5. A timeout fails this step, which skips the publish and hands the decision to the
-          # `production` approval (publish-cli-review).
-          # Wait for every platform package the shim depends on (not just
-          # linux-x64) to actually be visible before trusting them: a user
-          # installing before that would resolve no binary for their
-          # platform and silently fall back to the slower GitHub download.
-          wait_ready() {
-            local name="$1" log
-            log="$RUNNER_TEMP/ready-$(echo "$1" | tr '/@' '__').status"
-            for _ in $(seq 1 5); do
-              if npm view "${name}@${VERSION}" version >/dev/null 2>&1; then
-                echo "ok" > "$log"; return 0
-              fi
-              sleep 60
-            done
-            echo "timeout" > "$log"
-          }
-          while read -r name; do
-            echo "⏳ waiting for ${name}@${VERSION} on the registry..."
-            wait_ready "$name" &
-          done < ../../../built.txt
-          wait
-          FAILED=0
-          while read -r name; do
-            log="$RUNNER_TEMP/ready-$(echo "$name" | tr '/@' '__').status"
-            case "$(cat "$log" 2>/dev/null)" in
-              ok) echo "✅ ${name}@${VERSION} ready" ;;
-              *)  echo "❌ ${name}@${VERSION} not visible on the registry after 5 minutes"; FAILED=1 ;;
-            esac
-          done < ../../../built.txt
-          [ "$FAILED" -eq 0 ]
           # Exactly what `npm install -g tingly-box` does, from the tarball
           # we are about to publish, into a scratch prefix.
           npm pack --pack-destination "$RUNNER_TEMP" >/dev/null
           PREFIX="$RUNNER_TEMP/prefix"
           npm install -g --prefix "$PREFIX" "$RUNNER_TEMP/tingly-box-${VERSION}.tgz"
-          ls "$PREFIX/lib/node_modules/tingly-box/node_modules/@tingly-dev"
           XDG_CACHE_HOME="$RUNNER_TEMP/cache" "$PREFIX/bin/tingly-box" version | tee install.log
+          if ! grep -Fxq '@tingly-dev/tingly-box-linux-x64' ../../../ready.txt; then
+            echo "::warning::Linux x64 platform package unavailable; verified install via release fallback"
+            test "$(awk '$1 == "Version:" { print $2 }' install.log)" = "v${VERSION}"
+            exit 0
+          fi
           grep -q "Installing binary from @tingly-dev/tingly-box-linux-x64@${VERSION}" install.log
           # Not `! grep`: set -e ignores a negated command, so it never failed.
           if grep -q "Downloading" install.log; then
@@ -575,32 +542,8 @@ jobs:
           npm --version
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (a<11||(a===11&&(b<5||(b===5&&c<1)))) { console.error("npm >= 11.5.1 required for OIDC trusted publishing"); process.exit(1) }' "$(npm --version)"
 
-      # A platform package that has never been published cannot be checked or
-      # published through OIDC (its Trusted Publisher cannot exist yet). Skip
-      # it instead of failing: it is neither published nor pinned, and the
-      # shim falls back to the GitHub release download on that platform.
-      - name: Find GUI platform packages that exist on npm
-        run: |
-          : > gui-existing.txt
-          for name in $(node -e 'import("./build/npx/shared/platform.js").then(m => { for (const p of Object.values(m.GUI_PLATFORM_PACKAGES)) console.log(p.name) })'); do
-            if npm view "$name" name >/dev/null 2>&1; then
-              echo "$name" >> gui-existing.txt
-            else
-              echo "::warning::$name does not exist on npm yet; skipping it (publish its first version by hand, see .design/gui-packaging.md)"
-            fi
-          done
-          echo "GUI_PLATFORM_PKGS=$(tr '\n' ' ' < gui-existing.txt)" >> "$GITHUB_ENV"
-          echo "Existing: $(cat gui-existing.txt | tr '\n' ' ')"
-
-      # npm silently falls back to token auth (and then fails with E404) when
-      # the OIDC exchange is rejected; do the same exchange here first so the
-      # registry's reason is visible in the log. Fails the job early.
       - name: Verify npm OIDC trusted-publisher exchange
-        env:
-          PACKAGES: ${{ env.PKG_NAME }} ${{ env.GUI_PLATFORM_PKGS }}
-        run: |
-          # shellcheck disable=SC2086 # one package per word
-          .github/scripts/npm-oidc-check.sh $PACKAGES
+        run: .github/scripts/npm-oidc-check.sh "$PKG_NAME"
 
       - name: Configure Git
         run: |
@@ -641,17 +584,14 @@ jobs:
             echo "❌ Built $BUILT GUI platform packages, expected $EXPECTED"
             exit 1
           fi
-          # Only the packages that already exist on npm are published and pinned.
-          grep -Fxf gui-existing.txt built.txt > built-publish.txt || true
-          mv built-publish.txt built.txt
-          echo "Publishing $(wc -l < built.txt) of $BUILT GUI platform packages:"
           cat built.txt
 
       - name: Publish GUI platform packages to npm
         run: |
           mapfile -t NAMES < built.txt
-          .github/scripts/npm-publish.sh "${{ needs.setup.outputs.npx_version }}" "${{ needs.setup.outputs.npm_tag }}" \
-            "${NAMES[@]/#/platform/}"
+          .github/scripts/npm-publish-platforms.sh "${{ needs.setup.outputs.npx_version }}" "${{ needs.setup.outputs.npm_tag }}" \
+            "${NAMES[@]/#/platform/}" > ready.txt
+          cat ready.txt
 
       # ---- gui shim ------------------------------------------------------
       - name: Update NPX package.json with new version
@@ -668,9 +608,10 @@ jobs:
         run: |
           VERSION="${{ needs.setup.outputs.npx_version }}"
           cd $PKG_DIR
+          npm pkg delete optionalDependencies
           while read -r name; do
             npm pkg set "optionalDependencies.${name}=${VERSION}"
-          done < ../../../built.txt
+          done < ../../../ready.txt
           npm pkg get optionalDependencies
 
       - name: Update bin.js to reference the correct release
