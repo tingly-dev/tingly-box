@@ -31,12 +31,10 @@ import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
 import { folderName } from '../utils/format';
 import { needsUser } from '../components/project/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
-import { preloadMarkdown as preloadReplyMarkdown } from '../transcript/Markdown';
 
-// A transcript is markdown and code: fetch their engines with the page, next
-// to its data, rather than when the first reply renders.
+// A transcript is markdown and code: fetch the engine and the highlighter with
+// the page, next to its data, rather than when the first reply renders.
 void preloadMarkdown();
-void preloadReplyMarkdown();
 
 /** Replace the session with the same id, else add it first (newest first). */
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {

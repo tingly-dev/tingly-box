@@ -347,7 +347,7 @@ it('renders a large Markdown file that is under the cap in full', async () => {
 
 it('keeps the conversation renderer unchanged for links and images', () => {
     const view = render(<Markdown conversation text="[Docs](https://example.com)" />);
-    expect(view.getByRole('link', { name: 'Docs' })).toHaveAttribute('rel', 'noreferrer');
+    expect(view.getByRole('link', { name: 'Docs' })).toHaveAttribute('rel', 'noopener noreferrer');
 });
 
 // Image navigation.

@@ -2,8 +2,8 @@ import { alpha, type Theme } from '@mui/material/styles';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-// The transcript is the reference for conversation presentation. Keep both
-// Markdown parsers and their hosts independent while sharing the reading surface.
+// The transcript is the reference for conversation presentation. Its replies
+// and the workspace's Markdown share one engine and this reading surface.
 export const messageSpacing = 3;
 export const userMessageWidth = '80%';
 
@@ -17,7 +17,7 @@ export const userBubble = {
     px: 2, py: 1.25, borderRadius: radius.card, borderBottomRightRadius: 4,
 } as const;
 
-/** Cell rules shared by both Markdown renderers (via TableBlock): prose wraps
+/** Cell rules for every Markdown table (via TableBlock): prose wraps
  * at word boundaries, unbroken tokens (paths, URLs, hashes) break anywhere, and
  * min-width keeps short columns (status, numbers) from collapsing to one letter
  * per line. Only when the minimums can't fit does the table scroll sideways. */
@@ -25,6 +25,10 @@ export const markdownTableSx = {
     '& th, & td': { minWidth: '7ch', maxWidth: '60ch', overflowWrap: 'anywhere', wordBreak: 'normal', whiteSpace: 'normal', verticalAlign: 'top' },
     '& th': { whiteSpace: 'nowrap', overflowWrap: 'normal', maxWidth: 'none' },
     '& code': { overflowWrap: 'anywhere', whiteSpace: 'normal' },
+    // A column's alignment (`:-:`, `--:`) arrives as the cell's align attribute,
+    // which the prose styles' text-align would otherwise override.
+    '& [align=center]': { textAlign: 'center' },
+    '& [align=right]': { textAlign: 'right' },
 } as const;
 
 export const conversationMarkdown = {

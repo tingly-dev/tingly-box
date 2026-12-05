@@ -39,12 +39,10 @@ import { changesLiveTasks } from '../components/workdir/backgroundTasks';
 import { ControlTooltip } from '../components/ControlTooltip';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../components/composerPicker';
 import { preloadMarkdown } from '../components/Markdown';
-import { preloadMarkdown as preloadReplyMarkdown } from '../transcript/Markdown';
 
-// A transcript is markdown and code: fetch their engines with the page, next
-// to its data, rather than when the first reply renders.
+// A transcript is markdown and code: fetch the engine and the highlighter with
+// the page, next to its data, rather than when the first reply renders.
 void preloadMarkdown();
-void preloadReplyMarkdown();
 
 // The permission modes a project can give its threads (the server refuses others).
 type ThreadMode = NonNullable<components['schemas']['UpdateProjectRequest']['thread_permission_mode']>;

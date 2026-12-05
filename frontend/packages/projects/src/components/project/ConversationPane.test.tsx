@@ -113,7 +113,7 @@ describe('conversation presentation', () => {
         const view = render(<Markdown conversation text={'~~removed~~ [Docs](https://example.com)\n\n<script>alert("unsafe")</script>\n\n```js\nconst value = 1;\n```'} />);
         expect(view.container.querySelector('del')).toHaveTextContent('removed');
         expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute('target', '_blank');
-        expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute('rel', 'noreferrer');
+        expect(screen.getByRole('link', { name: 'Docs' })).toHaveAttribute('rel', 'noopener noreferrer');
         expect(view.container.querySelector('script')).toBeNull();
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'common.copy' })));
         expect(writeText).toHaveBeenCalledWith('const value = 1;');

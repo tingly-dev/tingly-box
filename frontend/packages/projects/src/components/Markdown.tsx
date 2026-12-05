@@ -3,14 +3,15 @@ import { Box } from '@mui/material';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { conversationMarkdown } from '../transcript/conversationStyles';
+import { MarkdownView, preloadMarkdown as preloadMarkdownView } from '../transcript/Markdown';
 import { lazyView } from '../utils/lazyView';
 
-// The parser and the highlighter are chunks of their own (MarkdownView,
-// CodeBlockView), fetched when a page first shows a document or code; the
-// thread and session pages ask for them as they load (preloadMarkdown), next
-// to their data. Until they are there the text shows plain, in the same place.
+// The parser (transcript/MarkdownView, the one engine the transcript renders
+// with too) and the highlighter (CodeBlockView) are chunks of their own,
+// fetched when a page first shows a document or code; the thread and session
+// pages ask for them as they load (preloadMarkdown), next to their data.
+// Until they are there the text shows plain, in the same place.
 const { View: CodeBlockView, preload: preloadCodeBlock } = lazyView(() => import('./CodeBlockView'));
-const { View: MarkdownView, preload: preloadMarkdownView } = lazyView(() => import('./MarkdownView'));
 
 export const preloadMarkdown = () => Promise.all([preloadMarkdownView(), preloadCodeBlock()]);
 
@@ -33,7 +34,7 @@ export const Markdown = memo(function Markdown({ text, conversation = false, saf
         <Box
             sx={conversation ? {
                 ...conversationMarkdown,
-                '& > :last-child': { mb: 0 },
+                '& > .x-markdown > :last-child': { mb: 0 },
                 '& :not(pre) > code': { px: 0.5, py: 0.125, borderRadius: radius.chip, bgcolor: 'action.hover', fontSize: fontSizes.inlineCode, fontFamily: fontMono },
                 '& pre, & pre code': { fontFamily: fontMono },
             } : {
@@ -59,7 +60,7 @@ export const Markdown = memo(function Markdown({ text, conversation = false, saf
                 '& hr': { border: 0, borderTop: 1, borderColor: 'divider', my: 2 },
             }}
         >
-            <MarkdownView text={text} safe={safe} fallback={<Box sx={plainText}>{text}</Box>} />
+            <MarkdownView content={text} safe={safe} codeBlock={CodeBlock} fallback={<Box sx={plainText}>{text}</Box>} />
         </Box>
     );
 });
