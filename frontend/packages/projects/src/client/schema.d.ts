@@ -1392,6 +1392,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/threads/{id}/prs/{number}/resolve-conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message
+         * @description The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message
+         */
+        post: operations["apiV1ThreadsIdPrsNumberResolve-conflictsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/threads/{id}/queue": {
         parameters: {
             query?: never;
@@ -2266,6 +2286,20 @@ export interface components {
              */
             pending: number;
         };
+        LinkResolve: {
+            /**
+             * Format: date-time
+             * @description Field at
+             */
+            at: string;
+            /** @description Field note */
+            note?: string;
+            /**
+             * @description Field state
+             * @enum {string}
+             */
+            state: "resolving" | "checking" | "needs_help";
+        };
         MemoryFile: {
             /** @description Field name */
             name: string;
@@ -2456,6 +2490,8 @@ export interface components {
             max_running_threads: number;
             /** @description Field name */
             name: string;
+            /** @description Field notify_pr_conflicts */
+            notify_pr_conflicts: boolean;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -2582,6 +2618,8 @@ export interface components {
             max_running_threads: number;
             /** @description Field name */
             name: string;
+            /** @description Field notify_pr_conflicts */
+            notify_pr_conflicts: boolean;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -2696,6 +2734,10 @@ export interface components {
         RequestsResponse: {
             /** @description Field requests */
             requests: components["schemas"]["ThreadEvent"][];
+        };
+        ResolveConflictsRequest: {
+            /** @description Field repo */
+            repo: string;
         };
         SandboxRuntime: {
             /** @description Field available */
@@ -3175,6 +3217,11 @@ export interface components {
             ci?: string;
             /**
              * Format: date-time
+             * @description Field conflicts_told_at
+             */
+            conflicts_told_at?: string;
+            /**
+             * Format: date-time
              * @description Field created_at
              */
             created_at: string;
@@ -3205,6 +3252,7 @@ export interface components {
             refreshed_at: string;
             /** @description Field repo */
             repo: string;
+            resolve?: components["schemas"]["LinkResolve"];
             /** @description Field role */
             role: string;
             /** @description Field state */
@@ -3329,6 +3377,8 @@ export interface components {
             max_running_threads?: number;
             /** @description Field name */
             name?: string;
+            /** @description Field notify_pr_conflicts */
+            notify_pr_conflicts?: boolean;
             /** @description Field paused */
             paused?: boolean;
             primary_directory_mode?: components["schemas"]["DirectorySpec"];
@@ -5547,6 +5597,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileDiff"];
+                };
+            };
+        };
+    };
+    "apiV1ThreadsIdPrsNumberResolve-conflictsPost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Numeric count */
+                number: number;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveConflictsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description no conflict to resolve now, or the thread cannot take a message */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

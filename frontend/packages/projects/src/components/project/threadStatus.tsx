@@ -7,6 +7,7 @@ import { CheckCircle, CircleDashed, GitCommit, Merge, Spinner, Star, Stream } fr
 import type { Thread } from '../../client';
 import { radius } from '@tingly/ui/theme/radius';
 import { ThreadLinkPills } from './ThreadLinkPills';
+import { ConflictBadges, conflicted } from './ConflictBadge';
 import { stripLinks } from './linkView';
 
 /** Overview groups, in the order the Overview shows them: what runs first,
@@ -169,6 +170,8 @@ export function ThreadBadges({ thread, tasks: showTasks = true, links: showLinks
         </Box>
     );
     const links = showLinks && <ThreadLinkPills links={thread.links} />;
+    // A conflicting PR is something to act on wherever the thread shows, with its Resolve.
+    const conflicts = thread.status !== 'resolved' && (thread.links ?? []).some(conflicted) ? <ConflictBadges thread={thread} /> : null;
     const lead = showLinks ? stripLinks(thread.links)[0] : undefined;
     const mergedPr = lead?.kind === 'pr' && lead.state === 'merged' && !!thread.branch && lead.head === thread.branch;
     let work: ReactNode = null;
@@ -187,6 +190,6 @@ export function ThreadBadges({ thread, tasks: showTasks = true, links: showLinks
             </Box>
         );
     }
-    if (!links && !work && !tasks) return null;
-    return <>{links}{work}{tasks}</>;
+    if (!links && !conflicts && !work && !tasks) return null;
+    return <>{links}{conflicts}{work}{tasks}</>;
 }

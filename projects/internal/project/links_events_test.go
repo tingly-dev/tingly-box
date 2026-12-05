@@ -25,7 +25,18 @@ func eventsFixture(t *testing.T) *linksFixture {
 	th := f.thread(t)
 	th.Status = db.ThreadReady
 	require.NoError(t, f.store.SaveThread(th))
+	// Conflicts reach the coordinator only with the setting on; the tests of
+	// that path need it (links_resolve_test.go covers it off).
+	f.notifyConflicts(t, true)
 	return f
+}
+
+func (f *linksFixture) notifyConflicts(t *testing.T, on bool) {
+	t.Helper()
+	p, err := f.store.GetProject(f.p.ID)
+	require.NoError(t, err)
+	p.NotifyPRConflicts = on
+	require.NoError(t, f.store.SaveProject(p))
 }
 
 // stackedPR gives the worker an open PR of its own on head, based on base.

@@ -159,6 +159,27 @@ it('starts the switches from project.github_auto and saves an empty list when al
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', body({ github_auto: [] })));
 });
 
+const conflictsSwitch = () => screen.getByRole('switch', { name: 'projectSettings.githubConflictsNotify' });
+
+it('has PR conflict notifications off by default and saves turning them on', async () => {
+    openTab('github', withRepos);
+    expect(conflictsSwitch()).not.toBeChecked();
+    expect(save()).toBeDisabled();
+    fireEvent.click(conflictsSwitch());
+    expect(save()).not.toBeDisabled();
+    fireEvent.click(save());
+    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', body({ notify_pr_conflicts: true })));
+});
+
+it('starts the conflicts switch from the project and discards a change', () => {
+    openTab('github', { ...withRepos, notify_pr_conflicts: true });
+    expect(conflictsSwitch()).toBeChecked();
+    fireEvent.click(conflictsSwitch());
+    expect(conflictsSwitch()).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.discard' }));
+    expect(conflictsSwitch()).toBeChecked();
+});
+
 it('has six tabs in order: Basic, GitHub, Runtime, Schedule, Memory, Usage', () => {
     open();
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
@@ -176,9 +197,9 @@ it('keeps Basic to the non-GitHub cards, in order', () => {
     ]);
 });
 
-it('gives GitHub its own tab with the approval card and the directories it applies to', () => {
+it('gives GitHub its own tab with the approval card, the conflicts card and the directories they apply to', () => {
     openTab('github', withRepos);
-    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['projectSettings.githubAuto']);
+    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['projectSettings.githubAuto', 'projectSettings.githubConflicts']);
     expect(screen.getByText('projectSettings.githubAppliesTo')).toBeTruthy();
     expect(screen.getByText('/git')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'projectSettings.githubChangeDir' })).toBeTruthy();

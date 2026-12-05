@@ -32,11 +32,11 @@ const (
 	EventPRConflictsGone = "pr_conflicts_gone"
 )
 
-// conflictWakeGap is how soon after waking the coordinator about a PR's
-// conflicts it may be woken about the same PR again, when it left them and
-// came back; the count is kept in memory, so a restart forgets it. A conflict
-// that stays is one wake whatever this says: the record keeps its merge state
-// through unknown readings (keepMergeState).
+// conflictWakeGap is how soon after telling the coordinator about a PR's
+// conflicts it may be told about the same PR again, when it left them and came
+// back. The time is kept on the PR's record (ConflictsToldAt), so a restart
+// does not forget it. A conflict that stays is one event whatever this says:
+// the record keeps its merge state through unknown readings (keepMergeState).
 const conflictWakeGap = 30 * time.Minute
 
 // prChange is one change of a PR the thread opened: Link is the record as it
@@ -89,23 +89,41 @@ func changeOf(threadID string, before db.ThreadLink, after *db.ThreadLink) *prCh
 	return &prChange{ThreadID: threadID, Kind: kind, Link: *after, Quiet: kind == EventPRConflictsGone}
 }
 
-// capConflicts makes a change of entering conflicts quiet when the coordinator
-// was already woken about the same PR within conflictWakeGap. The caller holds
-// l.transitions.
+// capConflicts makes a change of entering conflicts quiet (recorded in the
+// thread only) unless the coordinator is to hear it: the project turned
+// NotifyPRConflicts on and was not told about the same PR within
+// conflictWakeGap. Otherwise the conflict is the card's (thread-events.md §11).
+// A told change stamps the record. The caller holds l.transitions.
 func (l *Links) capConflicts(ch *prChange) {
 	if ch == nil || ch.Kind != EventPRConflicts {
 		return
 	}
-	key := fmt.Sprintf("%s|%s#%d", ch.ThreadID, ch.Link.Repo, ch.Link.Number)
-	now := l.now()
-	if last, ok := l.conflictWoke[key]; ok && now.Sub(last) < conflictWakeGap {
+	if !l.notifiesConflicts(ch.ThreadID) {
 		ch.Quiet = true
 		return
 	}
-	if l.conflictWoke == nil {
-		l.conflictWoke = map[string]time.Time{}
+	now := l.now()
+	if last := ch.Link.ConflictsToldAt; last != nil && now.Sub(*last) < conflictWakeGap {
+		ch.Quiet = true
+		return
 	}
-	l.conflictWoke[key] = now
+	stamped, err := l.store.UpdateThreadLink(ch.ThreadID, ch.Link.Repo, ch.Link.Kind, ch.Link.Number, func(k *db.ThreadLink) { k.ConflictsToldAt = &now })
+	if err != nil {
+		logrus.WithError(err).Warn("projects: cannot stamp a PR's conflict event")
+		return
+	}
+	ch.Link = stamped
+}
+
+// notifiesConflicts reports whether the project of a thread wakes its
+// coordinator about conflicts.
+func (l *Links) notifiesConflicts(threadID string) bool {
+	t, err := l.store.GetThread(threadID)
+	if err != nil {
+		return false
+	}
+	p, err := l.store.GetProject(t.ProjectID)
+	return err == nil && p.NotifyPRConflicts
 }
 
 // deliver hands changes to whoever tells the coordinator; nils are skipped.
