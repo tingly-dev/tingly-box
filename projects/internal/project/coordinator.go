@@ -470,12 +470,18 @@ func (c *Coordinator) drainSessionInputs(ctx context.Context, projectID string) 
 				continue
 			}
 			if errors.Is(err, errNotStarted) {
-				// Nothing was sent: no effect is unknown, so the message
-				// goes back in line instead of asking the user to decide.
+				// Nothing was sent, so no effect is unknown and nobody has
+				// to decide: the message goes back in line and the queue
+				// tries again, the way a thread's does after its session's
+				// own turn.
 				if rerr := c.store.RequeueCoordinatorInput(input.ID); rerr != nil {
 					return rerr
 				}
-				return fmt.Errorf("the coordinator is busy and could not take your message yet; it stays queued: %w", err)
+				if ctx.Err() != nil {
+					c.wake(projectID)
+					return nil
+				}
+				continue
 			}
 			if finishErr := c.store.FinishCoordinatorInput(input.ID, false); finishErr != nil {
 				return finishErr

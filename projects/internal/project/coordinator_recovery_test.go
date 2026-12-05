@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -129,4 +130,37 @@ func TestCoordinatorRestartKeepsAnInterruptedInput(t *testing.T) {
 	got, err := f.store.UncertainCoordinatorInput(f.project.ID)
 	require.NoError(t, err)
 	require.Equal(t, in.ID, got)
+}
+
+// Claude Code can start its own turn just as the message is sent: the engine
+// reports NotSent. Nothing reached the model, so the message waits, as a
+// thread's does, instead of becoming an input that needs recovery.
+func TestCoordinatorRequeuesAMessageClaudeDidNotReceive(t *testing.T) {
+	release, started := make(chan struct{}), make(chan struct{}, 1)
+	first := true
+	f, svc := newServiceFixture(t, testHost{}, nil, func(c *coordtest.Turn) error {
+		if first {
+			first = false
+			started <- struct{}{}
+			<-release
+		}
+		c.Reply("answered")
+		return nil
+	})
+	_, err := svc.Coordinator.Post(f.project.ID, "hello", nil, Source{})
+	require.NoError(t, err)
+	<-started
+	main, err := f.store.GetThread(f.project.MainThreadID)
+	require.NoError(t, err)
+	svc.Coordinator.sessions.turnEnded(main.SessionID, engine.TurnEnd{NotSent: true})
+	time.Sleep(200 * time.Millisecond)
+	id, err := f.store.UncertainCoordinatorInput(f.project.ID)
+	require.NoError(t, err)
+	require.Empty(t, id, "a message Claude never received needs no recovery")
+	close(release)
+	waitMessages(t, f.store, f.project.ID, func(m []db.ThreadEvent) bool { return countKind(m, db.EvAssistant) >= 1 })
+	require.Eventually(t, func() bool { return !svc.Coordinator.Busy(f.project.ID) }, 5*time.Second, 10*time.Millisecond)
+	id, err = f.store.UncertainCoordinatorInput(f.project.ID)
+	require.NoError(t, err)
+	require.Empty(t, id)
 }

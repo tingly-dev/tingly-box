@@ -180,23 +180,27 @@ func (s coordinatorSessionStore) appendAssistant(id string, entry engine.Entry) 
 	}
 }
 
+// turnEnded hands a finished turn to the run waiting for it. A turn Claude
+// Code started by itself belongs to no run.
+func (s *coordinatorSessions) turnEnded(id string, end engine.TurnEnd) {
+	s.mu.Lock()
+	if end.Unsolicited {
+		delete(s.answerOutsideRun, id)
+	}
+	run := s.runs[id]
+	s.mu.Unlock()
+	if run != nil && !end.Unsolicited {
+		run.end <- end
+	}
+}
+
 func newCoordinatorSessions(c *Coordinator, host Host, tools *sessionToolsMCP, agents Agents) *coordinatorSessions {
 	s := &coordinatorSessions{c: c, host: host, tools: tools, runs: make(map[string]*coordinatorSessionRun), stopReq: map[string]bool{}, resend: map[string]bool{}, answerOutsideRun: map[string]bool{}}
 	coordPool := agents.CoordinatorPool
 	if coordPool == nil {
 		coordPool = agents.Pool
 	}
-	s.engine = engine.New(engine.Config{Agent: agents.Service, Pool: coordPool, Store: coordinatorSessionStore{s}, Prompter: func(string) agentboot.Prompter { return coordinatorPrompter{} }, OnTurnEnd: func(id string, end engine.TurnEnd) {
-		s.mu.Lock()
-		if end.Unsolicited {
-			delete(s.answerOutsideRun, id)
-		}
-		run := s.runs[id]
-		s.mu.Unlock()
-		if run != nil && !end.Unsolicited {
-			run.end <- end
-		}
-	}, OnLive: func(id string) {
+	s.engine = engine.New(engine.Config{Agent: agents.Service, Pool: coordPool, Store: coordinatorSessionStore{s}, Prompter: func(string) agentboot.Prompter { return coordinatorPrompter{} }, OnTurnEnd: s.turnEnded, OnLive: func(id string) {
 		// The coordinator's process is now resident, so a message sent now
 		// joins its running turn: republish instead of leaving the page's
 		// insertable stale until the turn ends (a reload used to be needed).
@@ -507,6 +511,11 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 		s.keepPartial(run)
 		return errStopTurn
 	}
+	if end.NotSent {
+		// Claude started a turn of its own first: nothing reached it, so the
+		// message waits for that turn, as a thread's does.
+		return errNotStarted
+	}
 	if end.Err != nil {
 		return end.Err
 	}
@@ -517,7 +526,7 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 	if initErr != nil {
 		return fmt.Errorf("save coordinator session: %w", initErr)
 	}
-	if end.Stopped || end.NotSent {
+	if end.Stopped {
 		return fmt.Errorf("coordinator session stopped before completion")
 	}
 	replied := false
