@@ -152,7 +152,9 @@ func (s *Service) ChannelCommand(platform, chatID, name, arg string) (handled bo
 			return true, fmt.Sprintf("/clear works in a chat bound to a folder; this chat is on [%s] of %s. Use /stop to stop it.", tag, p.Name), nil
 		}
 		stopped := s.Threads.Running(t.ID)
-		s.Threads.Stop(t.ID, Source{Kind: db.SourceIM})
+		// The next message starts a new session: nothing of this one is
+		// left to run.
+		s.Threads.StopAndClear(t.ID, Source{Kind: db.SourceIM})
 		if err := s.Store.SetChannelBindingNewThread(b.ID, true); err != nil {
 			return true, "", err
 		}
@@ -216,7 +218,11 @@ func (s *Service) folderCommand(b *db.ChannelBinding, name, arg string) (handled
 		return true, "Nothing to ask beside yet. " + next, nil
 	case ChatStop, ChatClear:
 		if b.ThreadID != "" && arg == "" && s.Threads.Running(b.ThreadID) {
-			s.Threads.Stop(b.ThreadID, Source{Kind: db.SourceIM})
+			if name == ChatClear {
+				s.Threads.StopAndClear(b.ThreadID, Source{Kind: db.SourceIM})
+			} else {
+				s.Threads.Stop(b.ThreadID, Source{Kind: db.SourceIM})
+			}
 			if t, err := s.Store.GetThread(b.ThreadID); err == nil {
 				return true, fmt.Sprintf("Stopped [%s]. %s", threadTag(t.Seq, t.Title), next), nil
 			}

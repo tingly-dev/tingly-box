@@ -164,10 +164,10 @@ or reply appears, and the user has nothing to do with it.
   reply and completed tool results kept), then the message starts the new
   turn. If the turn already ended it starts one anyway (nothing to stop). A
   second click is 409 `ErrNotQueued`. If the new turn cannot start after the
-  stop (the thread starts restarting in between), the stop stands, the clicked
-  message is held again, and the error carries the text of the other held
-  messages the stop dropped, so the page puts them in the box instead of
-  losing them (`InterruptQueuedError`, 409 with `held`).
+  stop (the thread starts restarting in between), the stop stands and the
+  clicked message is held again; the other held messages were never dropped
+  (Stop keeps the queue since projects/.design/worker-loop.md Q3), so nothing
+  needs handing back.
 - **Send now** (worker, on a Current turn message while its note still shows):
   the plain Stop, no resend. Claude Code ends the interrupted turn and starts
   a new one with the queued message, which is read exactly once. The note is
@@ -228,10 +228,11 @@ or reply appears, and the user has nothing to do with it.
   message as an ordinary new turn, so it is answered right away; the chip
   becomes `sent`. It is idempotent (the chip can be taken once, then 409
   `ErrNotQueued`), and when the turn ends on its own first the message still
-  starts a turn. It does not reuse Stop's "drop what is held": the clicked
-  message is taken before the stop, and the others are dropped as the Stop
-  button drops them (the page hands those back to the composer). Both chip
-  actions are a single click; the tooltips carry the consequence.
+  starts a turn. The clicked message is taken before the stop and goes ahead
+  of the other held messages, which keep waiting behind it (Stop keeps the
+  queue since projects/.design/worker-loop.md Q3; **Clear** in the Waiting
+  heading takes them all back into the box). Both chip actions are a single
+  click; the tooltips carry the consequence.
 - **Sending a current-turn worker message now.** While its "read at its
   next step" note still shows, the page offers **Send now**.
   It calls the ordinary Stop and does not resend: Claude Code ends the

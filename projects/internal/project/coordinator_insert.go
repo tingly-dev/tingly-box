@@ -2,6 +2,7 @@ package project
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -109,6 +110,49 @@ func (c *Coordinator) queuedPersonMessage(projectID, eventID string) (p *db.Proj
 	}
 	person = ev.ThreadID == p.MainThreadID && ev.Kind == db.EvUser && !isSettingsNotice(ev)
 	return p, ev, person, nil
+}
+
+// ClearQueued takes back every message of the user's still waiting for the
+// coordinator (worker-loop.md Q3: Stop keeps them, this drops them) and returns
+// their text, oldest first, for the page to put back in the box. Each becomes
+// a removed chip, as a thread's held message does, so no transcript or later
+// session reads it as sent. Thread reports and notices waiting with them still
+// run: they are not the user's to take back.
+func (c *Coordinator) ClearQueued(projectID string) ([]string, error) {
+	if !c.live() {
+		return nil, errNoSessions
+	}
+	lock := c.insertLock(projectID)
+	lock.Lock()
+	defer lock.Unlock()
+	ids, err := c.store.PendingWorkerInputEventIDs(c.main(projectID))
+	if err != nil {
+		return nil, err
+	}
+	texts := []string{}
+	for _, id := range ids {
+		p, ev, person, err := c.queuedPersonMessage(projectID, id)
+		if err != nil || !person || !byPerson(Source{Kind: ev.Source}) {
+			continue
+		}
+		done, err := c.store.CompletePendingWorkerInput(p.MainThreadID, id)
+		if err != nil {
+			return texts, err
+		}
+		if !done {
+			continue
+		}
+		ev.Kind = db.EvQueued
+		ev.Payload = jsonString(queuedPayload{State: "removed", Attachments: ParseAttachments(ev.Payload)})
+		if err := c.store.UpdateThreadEvent(ev); err == nil {
+			c.publishEvent(projectID, ev)
+		}
+		if strings.TrimSpace(ev.Content) != "" {
+			texts = append(texts, ev.Content)
+		}
+	}
+	c.publishState(projectID)
+	return texts, nil
 }
 
 // InsertQueued forces a queued coordinator input (a message waiting behind the

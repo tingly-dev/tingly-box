@@ -183,6 +183,8 @@ type Threads struct {
 // activeThread is a thread with a message in flight: waiting for a slot,
 // or in a turn it started.
 type activeThread struct {
+	// cancelCurrent: the message of the turn in flight (or about to start)
+	// was stopped. Its turn ends; what waits behind it still runs.
 	cancelCurrent bool
 	cancel        context.CancelFunc // gives up waiting for a slot
 	// admitted is closed once the turn being begun holds a slot or waits for
@@ -191,7 +193,9 @@ type activeThread struct {
 	current  *queued  // the message of the turn in flight
 	slot     *limiter // held while current runs
 	queue    []queued
-	stopped  bool
+	// cleared: the work was stopped as a whole (pause, archive, resolve,
+	// /clear): what waits is dropped and nothing more runs.
+	cleared bool
 	// stoppedBy is who stopped the turn, for the "Stopped" note.
 	stoppedBy Source
 	// ending is a stop on the way to resolving or archiving the thread: that
@@ -1009,9 +1013,9 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 			a = &activeThread{}
 			m.active[threadID] = a
 		}
-		// A message sent after Stop is new work, not part of what was
-		// stopped: it runs once the stopped turn ends.
-		a.stopped = false
+		// A message sent after the work was cleared is new work, not part
+		// of what was stopped: it runs once the stopped turn ends.
+		a.cleared = false
 		a.queue = append(a.queue, q)
 		m.mu.Unlock()
 		if !busy {
@@ -1221,9 +1225,9 @@ func (m *Threads) begin(threadID string, a *activeThread) {
 	}
 	// A Stop that landed while the turn was launching found nothing to
 	// interrupt in the engine, and its cancel does not reach a turn the engine
-	// owns. It left a.stopped for us: stop the turn now that it exists.
+	// owns. It left cancelCurrent for us: stop the turn now that it exists.
 	m.mu.Lock()
-	stopped := a.stopped
+	stopped := a.cancelCurrent
 	m.mu.Unlock()
 	if stopped {
 		m.engine.Stop(m.sessionOf(threadID))
@@ -1373,7 +1377,7 @@ func (m *Threads) drop(threadID string) {
 func (m *Threads) giveUp(threadID string, a *activeThread) {
 	m.mu.Lock()
 	a.current, a.slot = nil, nil
-	stopped, by, ending := a.stopped, a.stoppedBy, a.ending
+	stopped, by, ending := a.cancelCurrent, a.stoppedBy, a.ending
 	m.mu.Unlock()
 	if stopped {
 		m.stoppedBeforeTurn(threadID, by, ending)
@@ -1439,11 +1443,13 @@ func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 func (m *Threads) next(threadID string) {
 	m.mu.Lock()
 	a := m.active[threadID]
-	if a == nil || a.current != nil {
+	// A restart holds the queue until the new process is in place (Restart
+	// calls next when done).
+	if a == nil || a.current != nil || m.restarting[threadID] {
 		m.mu.Unlock()
 		return
 	}
-	if a.stopped || len(a.queue) == 0 {
+	if a.cleared || len(a.queue) == 0 {
 		delete(m.active, threadID)
 		m.mu.Unlock()
 		return
@@ -1603,11 +1609,16 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	}
 }
 
-// Stop interrupts a thread's running turn and drops its queued messages.
-// Its resident process, and the background work in it, survive. by is who
-// asked, for the note in the thread; stopping a thread with nothing running
-// does nothing.
-func (m *Threads) Stop(threadID string, by Source) { m.stop(threadID, by) }
+// Stop interrupts a thread's running turn: what it produced so far stays,
+// and the messages waiting behind it stay queued and run after it, as a
+// coordinator's do (worker-loop.md Q3). Its resident process, and the
+// background work in it, survive. by is who asked, for the note in the
+// thread; stopping a thread with nothing running does nothing.
+func (m *Threads) Stop(threadID string, by Source) { m.stopTurn(threadID, by) }
+
+// StopAndClear is Stop that also drops what waits behind the turn: the work
+// stops as a whole (a /clear that starts a new session next, a pause).
+func (m *Threads) StopAndClear(threadID string, by Source) { m.stop(threadID, by) }
 
 // Retry re-runs a failed turn without adding anything to the transcript.
 // A turn that crashed mid-turn (with staged output) resumes the interrupted
@@ -1693,23 +1704,44 @@ func (m *Threads) lastAsked(t *db.Thread) (queued, bool) {
 	return queued{text: t.Task, silent: true}, true
 }
 
-// stop is Stop, returning a channel closed once the stopped turn has
-// exited (nil when no turn was running).
+// stop is StopAndClear, returning a channel closed once the stopped turn
+// has exited (nil when no turn was running).
 func (m *Threads) stop(threadID string, by Source) <-chan struct{} {
 	m.stopQueued(threadID, by)
 	done, _ := m.engine.Stop(m.sessionOf(threadID))
 	return done
 }
 
-func (m *Threads) stopQueued(threadID string, by Source) {
+// stopTurn is Stop, returning a channel closed once the stopped turn has
+// exited (nil when no turn was running).
+func (m *Threads) stopTurn(threadID string, by Source) <-chan struct{} {
+	m.markStopped(threadID, by)
+	done, _ := m.engine.Stop(m.sessionOf(threadID))
+	return done
+}
+
+// markStopped stops the message in flight, or the one about to start: a turn
+// that is launching is stopped once it exists (begin), one still waiting for
+// a project slot gives up its wait.
+func (m *Threads) markStopped(threadID string, by Source) {
 	m.mu.Lock()
 	if a, ok := m.active[threadID]; ok {
-		a.stopped, a.stoppedBy, a.cancelCurrent = true, by, true
-		m.dropHeld(threadID, a.queue)
-		a.queue = nil
+		a.stoppedBy, a.cancelCurrent = by, true
 		if a.cancel != nil {
 			a.cancel()
 		}
+	}
+	m.mu.Unlock()
+}
+
+// stopQueued is markStopped that also drops what waits behind the turn.
+func (m *Threads) stopQueued(threadID string, by Source) {
+	m.markStopped(threadID, by)
+	m.mu.Lock()
+	if a, ok := m.active[threadID]; ok {
+		a.cleared = true
+		m.dropHeld(threadID, a.queue)
+		a.queue = nil
 	}
 	m.mu.Unlock()
 }
@@ -1743,7 +1775,7 @@ func (m *Threads) StopProject(projectID string) {
 		return
 	}
 	for _, t := range threads {
-		m.Stop(t.ID, Source{Kind: db.SourceSystem})
+		m.StopAndClear(t.ID, Source{Kind: db.SourceSystem})
 	}
 }
 

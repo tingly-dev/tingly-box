@@ -3274,6 +3274,39 @@
         }
       }
     },
+    "/api/v1/threads/{id}/queue": {
+      "delete": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back",
+        "description": "Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back",
+        "operationId": "apiV1ThreadsIdQueueDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearQueueResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/queue/{qid}": {
       "delete": {
         "tags": [
@@ -4262,6 +4295,21 @@
         },
         "required": [
           "report"
+        ]
+      },
+      "ClearQueueResponse": {
+        "type": "object",
+        "properties": {
+          "returned": {
+            "type": "array",
+            "description": "Field returned",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "returned"
         ]
       },
       "CommandsResponse": {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, Chip, Collapse, Paper, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ConfirmDialog } from '@tingly/ui';
@@ -8,7 +8,7 @@ import type { Attachment, Thread, ThreadEvent } from '../../client';
 import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
-import { ThreadComposer } from '../ThreadComposer';
+import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages } from './HeldMessages';
 import type { BtwAnswer, SendMode } from '../Composer';
 import { ModelPicker } from '../ModelPicker';
@@ -332,6 +332,8 @@ interface Props {
     canInterruptQueued?: boolean;
     /** Stops the running turn and answers a queued message right away; rejects with the reason to show. */
     onInterruptQueued?: (e: ThreadEvent) => Promise<void>;
+    /** Takes every queued message back; resolves with their text, which goes back into the box. */
+    onClearQueued?: () => Promise<string[]>;
     disabled: boolean;
     disabledReason?: React.ReactNode;
     /** mode is only set when the user chose one: the default inserts into the coordinator's running turn. */
@@ -367,10 +369,16 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
+    const composer = useRef<ThreadComposerHandle>(null);
+    // Clear takes the queued messages back: their text goes into the box.
+    const clearQueued = onClearQueued && (async () => {
+        const text = (await onClearQueued()).filter((c) => c.trim() !== '').join('\n\n');
+        if (text) composer.current?.addToDraft(text);
+    });
     const [seed, setSeed] = useState('');
     const [detail, setDetail] = useMessageDetail('conversation');
     // The conversation reads no subagent steps (they come with it); it only
@@ -550,8 +558,9 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         </Collapse>
                     </Box>
                 )}
-                <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} />
+                <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} onClear={clearQueued} />
                 <ThreadComposer
+                    ref={composer}
                     // Per conversation: its draft starts fresh.
                     key={threadId}
                     draftKey={threadId}

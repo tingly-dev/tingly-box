@@ -236,11 +236,13 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         composer.current?.addToDraft(text);
         return true;
     };
-    // Stop drops the held chips: their text goes back to the box.
-    const returnHeld = (exceptId?: string) => addHeldText(held.filter((h) => h.id !== exceptId).map((h) => h.content));
+    // Stop ends the turn only: held messages stay and run after it
+    // (.design/worker-loop.md Q3). Clear takes them back into the box.
     const stopTurn = () => {
-        if (returnHeld()) notify(t('queue.returned'), 'info');
         void act(ops.stop);
+    };
+    const clearHeld = async () => {
+        if (addHeldText(await ops.clearQueue())) notify(t('queue.returned'), 'info');
     };
     // A just-inserted message that still looks unread: stopping the turn lets
     // it be read in the new turn Claude starts by itself; nothing is resent.
@@ -249,21 +251,11 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         notify(t('queue.convertStopped'), 'info');
     };
     // Stopping the running turn for a held message: what the turn already
-    // produced stays, and the message is answered in a new turn right away.
-    // The stop drops the other held messages as the Stop button does, so their
-    // text goes back to the box instead of being lost.
+    // produced stays, the message is answered in a new turn right away, and
+    // the other held messages keep waiting behind it.
     const interruptHeld = async (h: ThreadEvent) => {
-        try {
-            await ops.interruptQueued(h.id);
-        } catch (err) {
-            // The turn may already have been stopped; the server hands back
-            // the other held messages it had to drop, for the box.
-            if (addHeldText((err as { body?: { held?: string[] } }).body?.held ?? [])) {
-                notify(t('queue.returned'), 'info');
-            }
-            throw err;
-        }
-        notify(t(returnHeld(h.id) ? 'queue.returned' : 'queue.interrupted'), 'info');
+        await ops.interruptQueued(h.id);
+        notify(t('queue.interrupted'), 'info');
     };
 
     useEffect(() => {
@@ -787,7 +779,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 )}
                 {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
                 {!phone && <ComposerStrip thread={thread} />}
-                <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} />
+                <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} onClear={clearHeld} />
                 <ThreadComposer
                     ref={composer}
                     draftKey={threadId}
