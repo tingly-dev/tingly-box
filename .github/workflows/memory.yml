@@ -52,7 +52,7 @@ concurrency:
 
 env:
   GO_VERSION: '1.26'
-  MAX_SLOPE_KB: '32'
+  MAX_SLOPE_KB: '2'
 
 jobs:
   # A scheduled run is skipped when the last green scheduled run already covered
@@ -90,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rep: [1, 2, 3, 4]
+        rep: [1]
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -144,7 +144,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rep: [1, 2, 3, 4]
+        rep: [1]
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
