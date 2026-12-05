@@ -97,8 +97,9 @@ func TestPersonaInjectionInAReportStaysData(t *testing.T) {
 }
 
 // P3 failure: when the coordinator's session fails, the error shows in the
-// conversation and the message waits for an explicit recovery (it may have
-// had effects); once it is skipped, the next message works.
+// conversation and the message waits, visible, for a decision (it may have had
+// effects); it never holds the conversation back: the next message goes on and
+// counts it as skipped (.design/worker-loop.md Q4).
 func TestPersonaModelFailureDoesNotKillTheQueue(t *testing.T) {
 	calls := 0
 	w := New(t, Options{
@@ -116,7 +117,7 @@ func TestPersonaModelFailureDoesNotKillTheQueue(t *testing.T) {
 	w.Say("First message.")
 	w.Eventually("the error is shown", func() bool {
 		for _, e := range w.Convo() {
-			if e.Kind == db.EvError && strings.Contains(e.Content, "429") && strings.Contains(e.Content, "needs recovery") {
+			if e.Kind == db.EvError && strings.Contains(e.Content, "429") && strings.Contains(e.Content, "retry it, skip it, or send a new message") {
 				return true
 			}
 		}
@@ -127,13 +128,14 @@ func TestPersonaModelFailureDoesNotKillTheQueue(t *testing.T) {
 	input, err := w.Store.UncertainWorkerInput(w.Project.MainThreadID)
 	require.NoError(t, err)
 	require.NotEmpty(t, input, "the failed message waits for a decision")
-	require.NoError(t, w.Coord.RecoverInput(w.Project.ID, input, false))
-	w.Quiet()
 
 	w.Say("Second message.")
 	w.Eventually("the second message is answered", func() bool {
 		return strings.Contains(strings.Join(assistantTexts(w), "|"), "Back again.")
 	})
+	input, err = w.Store.UncertainWorkerInput(w.Project.MainThreadID)
+	require.NoError(t, err)
+	require.Empty(t, input, "going on skipped it")
 }
 
 // P4 race: settings that change while the coordinator is answering stop the

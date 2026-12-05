@@ -274,3 +274,11 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 验证：
 - 一致性测试中 Q3 的两个“已知差异”改成单一期望；新增“清空排队在三种角色上收回消息、返回文本、都不运行”。
 - 真实 Claude Code CLI 2.1.259 + 真实 tingly-project，隔离 HOME，脚本化模型（慢回合可被停止）。在文件夹会话上依次验证：停止慢回合后排队消息运行；清空返回两条文本，之后都不运行；重启后排队消息在新进程、同一会话里运行。
+
+### P6a 中断的输入不挡路（Q4）
+
+- `ClaimWorkerInput` 只被 `running` 挡住，`uncertain` 不再挡住后面的输入。它留着等用户决定：重试会把它放回 pending，排在最前面。
+- 本人（网页或 IM）发新消息，包括插入当前轮，或者 `/clear`，都会先调用 `SkipUncertainWorkerInputs`，把中断的输入记为跳过（done）。和跳过一样不推断 transcript 收到了什么，所以设置摘要作废，下一轮重发。定时任务、线程汇报、系统通知不替用户做决定。
+- 协调者的输入框和决策卡片不再因为“有中断的输入”而禁用；横幅文案说明可以重试、跳过、重启，或直接发新消息继续。错误文本改为面向用户：“the coordinator was interrupted (…); its last message may have been partly handled: retry it, skip it, or send a new message to go on”。
+- 一致性测试里 Q4 的两个“已知差异”改成单一期望，另外检查新消息之后没有遗留的中断输入。`differs` 辅助函数随之删除：套件里已经没有角色差异。
+- 真实 CLI 验证（隔离 HOME，脚本化模型）：协调者的回合以 400 失败后，横幅出现、状态为 waiting，新消息得到回答，中断的输入被清掉；在慢回合进行中用 `kill -9` 杀掉服务器再启动，中断的输入出现，旧消息没有被重放，新消息得到回答。

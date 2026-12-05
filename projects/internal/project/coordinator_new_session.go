@@ -45,10 +45,10 @@ func (c *Coordinator) NewSession(projectID string, src Source) (*db.Thread, erro
 	} else if pending != 0 {
 		return nil, fmt.Errorf("cannot start a new session while messages are waiting for the coordinator: %w", ErrBusy)
 	}
-	if id, err := c.store.UncertainWorkerInput(main.ID); err != nil {
+	// A new session is going on, as a new message is: an interrupted input
+	// counts as skipped (worker-loop.md Q4).
+	if _, err := c.store.SkipUncertainWorkerInputs(main.ID); err != nil {
 		return nil, err
-	} else if id != "" {
-		return nil, fmt.Errorf("cannot start a new session while an interrupted message needs recovery; retry or skip it first: %w", ErrBusy)
 	}
 	old := main.SessionID
 	if old != "" {

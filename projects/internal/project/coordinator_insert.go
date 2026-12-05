@@ -25,6 +25,7 @@ func (c *Coordinator) PostWith(projectID, text string, atts []Attachment, src So
 			return nil, err
 		}
 		if p.ArchivedAt == nil && !p.Paused {
+			c.skipInterrupted(p, src)
 			if ev := c.sessions.insert(p, text, atts, src); ev != nil {
 				_ = c.store.TouchProject(projectID)
 				return ev, nil

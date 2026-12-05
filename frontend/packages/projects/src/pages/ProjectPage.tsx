@@ -592,7 +592,7 @@ export default function ProjectPage() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults || !!recovery} />}
+                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3 }}><Skeleton variant="rounded" height={80} /></Box>
                 ) : (
@@ -611,7 +611,9 @@ export default function ProjectPage() {
                         canInterruptQueued={busy}
                         onInterruptQueued={interruptQueued}
                         onClearQueued={clearQueued}
-                        disabled={blocked || !project || savingDefaults || !!recovery}
+                        // An interrupted message never holds the conversation back: a
+                        // new one goes on and skips it (.design/worker-loop.md Q4).
+                        disabled={blocked || !project || savingDefaults}
                         disabledReason={<>
                             {banner}
                             {recovery && <Alert severity="warning" sx={{ mb: 1 }} action={<Stack direction="row"><Button color="inherit" size="small" onClick={() => setRecoveryAction('retry')}>{t('conversation.recoveryRetry')}</Button><Button color="inherit" size="small" onClick={() => setRecoveryAction('skip')}>{t('conversation.recoverySkip')}</Button><Button color="inherit" size="small" disabled={restarting} onClick={askRestart}>{t('conversation.restart')}</Button></Stack>}>{t('conversation.recoveryMessage')}</Alert>}
@@ -711,6 +713,8 @@ export default function ProjectPage() {
                                     writeLocal('worktreeNoticeSeen', '1');
                                 }
                                 await unwrap(api.POST('/api/v1/threads/{id}/messages', { params: { path: { id: mainThreadId } }, body: { content: text, attachments: attachments.map((a) => a.path), mode } }));
+                                // Going on skipped the interrupted message, if one waited.
+                                setRecovery('');
                                 // /clear rotates the session synchronously, without a coordinator turn.
                                 if (text.trim() !== '/clear' || attachments.length > 0) setBusy(true);
                                 // The message shows at once; the reply streams in over the event stream.

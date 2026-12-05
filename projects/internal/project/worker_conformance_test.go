@@ -22,9 +22,10 @@ import (
 // same kind of Worker; only their role differs. Each case below drives one
 // worker of every role through the same steps and checks what the user would
 // see: which messages get answered, whether the worker reads as busy, which
-// session a turn resumes. Where the roles still behave differently, the case
-// says so with differs, naming the decision in worker-loop.md §7 that unifies
-// it; the PR that lands that decision turns the case into one expectation.
+// session a turn resumes. Every case holds one expectation for all roles: the
+// differences P1 wrote down (decisions Q3 and Q4 in worker-loop.md §7) were
+// removed by P5 and P6. A new difference is a bug, or a decision to record
+// there first.
 
 const (
 	roleThread      = "thread"      // a project thread
@@ -261,6 +262,15 @@ func (w *worker) crashMidTurn(t *testing.T, text string) {
 	require.NoError(t, w.f.store.SaveThread(th))
 }
 
+// noInterruptedInput checks nothing is left waiting for a recovery decision:
+// the user's new message settled it.
+func (w *worker) noInterruptedInput(t *testing.T) {
+	t.Helper()
+	id, err := w.f.store.UncertainWorkerInput(w.id)
+	require.NoError(t, err)
+	require.Emptyf(t, id, "%s: the interrupted input still waits for a decision", w.role)
+}
+
 func (w *worker) events(t *testing.T) []db.ThreadEvent {
 	t.Helper()
 	events, err := w.f.store.ListThreadEvents(w.id)
@@ -314,16 +324,6 @@ func (w *worker) launches(t *testing.T) []agentboot.ExecutionOptions {
 		}
 	}
 	return out
-}
-
-// differs checks a behaviour the roles do not share yet. decision names the
-// worker-loop.md §7 decision that unifies it; want gives each role's
-// behaviour today.
-func differs[T comparable](t *testing.T, w *worker, decision string, want map[string]T, got T) {
-	t.Helper()
-	exp, ok := want[w.role]
-	require.Truef(t, ok, "differs(%s) names no expectation for role %s", decision, w.role)
-	require.Equalf(t, exp, got, "%s (%s differs until %s)", w.role, decision, decision)
 }
 
 func forEachRole(t *testing.T, run func(t *testing.T, w *worker)) {
@@ -419,32 +419,32 @@ func TestConformanceRestartResumesTheSession(t *testing.T) {
 	})
 }
 
-// A turn that fails is shown, never re-run on its own; what the next message
-// does differs.
+// A turn that fails is shown, never re-run on its own, and the next message
+// goes on.
 func TestConformanceAfterAFailedTurn(t *testing.T) {
 	forEachRole(t, func(t *testing.T, w *worker) {
 		w.send(t, "fail:a")
 		w.settle(t)
 		require.Positive(t, countKind(w.events(t), db.EvError), "the failure is visible")
 		w.send(t, "say:b")
-		// A failed thread takes the next message; the coordinator holds every
-		// later message behind the failed input until the user retries or
-		// skips it. Decision Q4: a new message continues.
-		differs(t, w, "Q4", map[string]bool{roleThread: true, roleSession: true, roleCoordinator: false}, w.answeredSoon(t, "b"))
+		// A new message goes on (decision Q4); the failed one is not replayed.
+		require.True(t, w.answeredSoon(t, "b"))
 		require.Zero(t, w.answers(t, "a"), "the failed message is not replayed")
+		w.noInterruptedInput(t)
 	})
 }
 
 // After the app restarts during a turn, the interrupted message is never
-// replayed by itself; what the next message does differs.
+// replayed by itself, and the next message goes on.
 func TestConformanceAfterTheAppRestartsMidTurn(t *testing.T) {
 	forEachRole(t, func(t *testing.T, w *worker) {
 		w.crashMidTurn(t, "say:lost")
 		w.svc.recoverInterrupted()
 		w.send(t, "say:b")
 		// Q4 as above.
-		differs(t, w, "Q4", map[string]bool{roleThread: true, roleSession: true, roleCoordinator: false}, w.answeredSoon(t, "b"))
+		require.True(t, w.answeredSoon(t, "b"))
 		require.Zero(t, w.answers(t, "lost"), "the interrupted message is not replayed")
+		w.noInterruptedInput(t)
 	})
 }
 
