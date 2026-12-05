@@ -13,6 +13,7 @@ require (
 	github.com/tingly-dev/weixin/v2 v2.4.10
 	github.com/yuin/goldmark v1.8.5
 	golang.org/x/net v0.60.0
+	golang.org/x/sync v0.0.0-20201020160332-67f06af15bc9
 )
 
 require (
