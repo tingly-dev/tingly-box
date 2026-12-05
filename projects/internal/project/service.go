@@ -134,16 +134,7 @@ func (s *Service) SetGitHub(gh GitHub) {
 // Start recovers interrupted threads and runs housekeeping until ctx ends,
 // then stops every thread's turn and process.
 func (s *Service) Start(ctx context.Context) {
-	s.Threads.Recover()
-	if err := s.Store.RecoverCoordinatorInputs(); err != nil {
-		logrus.WithError(err).Error("recover coordinator inputs")
-	} else if ids, err := s.Store.CoordinatorProjectsWithInputs(); err != nil {
-		logrus.WithError(err).Error("list coordinator inputs")
-	} else {
-		for _, id := range ids {
-			s.Coordinator.wake(id)
-		}
-	}
+	s.recoverInterrupted()
 	if s.Links != nil {
 		go s.Links.Run(ctx)
 	}
@@ -171,6 +162,22 @@ func (s *Service) Start(ctx context.Context) {
 		s.Stop(shutdown)
 		cancel()
 	}()
+}
+
+// recoverInterrupted settles the turns a stopped process left in flight:
+// threads wait on the user, coordinator inputs become uncertain, and projects
+// with inputs left are woken.
+func (s *Service) recoverInterrupted() {
+	s.Threads.Recover()
+	if err := s.Store.RecoverCoordinatorInputs(); err != nil {
+		logrus.WithError(err).Error("recover coordinator inputs")
+	} else if ids, err := s.Store.CoordinatorProjectsWithInputs(); err != nil {
+		logrus.WithError(err).Error("list coordinator inputs")
+	} else {
+		for _, id := range ids {
+			s.Coordinator.wake(id)
+		}
+	}
 }
 
 // Stop ends every coordinator and thread turn, waits until their bookkeeping
