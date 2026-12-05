@@ -197,7 +197,7 @@ func TestCoordinatorStopKeepsTheReplyAndContinues(t *testing.T) {
 	require.NotNil(t, follow, "the message behind the stopped turn was answered")
 	assert.Equal(t, "Queued done.", follow.Content)
 	// Nothing is uncertain: no recovery is offered, no error line added.
-	recovery, err := f.store.UncertainCoordinatorInput(p.ID)
+	recovery, err := f.store.UncertainWorkerInput(p.MainThreadID)
 	require.NoError(t, err)
 	assert.Empty(t, recovery)
 	assert.Equal(t, 0, countKind(msgs, db.EvError))
@@ -282,7 +282,7 @@ func TestCoordinatorFirstTurnFailureRecoversByRetry(t *testing.T) {
 
 	var input string
 	require.Eventually(t, func() bool {
-		input, _ = f.store.UncertainCoordinatorInput(f.project.ID)
+		input, _ = f.store.UncertainWorkerInput(f.project.MainThreadID)
 		return input != "" && !svc.Coordinator.Busy(f.project.ID)
 	}, 5*time.Second, 10*time.Millisecond)
 

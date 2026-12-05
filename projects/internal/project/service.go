@@ -169,13 +169,15 @@ func (s *Service) Start(ctx context.Context) {
 // with inputs left are woken.
 func (s *Service) recoverInterrupted() {
 	s.Threads.Recover()
-	if err := s.Store.RecoverCoordinatorInputs(); err != nil {
+	if err := s.Store.RecoverWorkerInputs(); err != nil {
 		logrus.WithError(err).Error("recover coordinator inputs")
-	} else if ids, err := s.Store.CoordinatorProjectsWithInputs(); err != nil {
+	} else if ids, err := s.Store.WorkersWithInputs(); err != nil {
 		logrus.WithError(err).Error("list coordinator inputs")
 	} else {
 		for _, id := range ids {
-			s.Coordinator.wake(id)
+			if t, err := s.Store.GetThread(id); err == nil {
+				s.Coordinator.wake(t.ProjectID)
+			}
 		}
 	}
 }

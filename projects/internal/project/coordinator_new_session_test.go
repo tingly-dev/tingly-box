@@ -114,10 +114,10 @@ func TestCoordinatorClearRefusesArgumentsAndAnInterruptedInput(t *testing.T) {
 	require.Empty(t, seen.all())
 
 	ev := &db.ThreadEvent{ThreadID: main, Kind: db.EvUser, Content: "interrupted"}
-	require.NoError(t, f.store.AddCoordinatorInput(f.project.ID, ev))
-	input, err := f.store.ClaimCoordinatorInput(f.project.ID)
+	require.NoError(t, f.store.AddWorkerInput(ev))
+	input, err := f.store.ClaimWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
-	require.NoError(t, f.store.FinishCoordinatorInput(input.ID, false))
+	require.NoError(t, f.store.FinishWorkerInput(input.ID, false))
 	_, err = svc.SendWith(context.Background(), main, "/clear", nil, Source{}, SendInsert)
 	require.ErrorIs(t, err, ErrBusy)
 	require.ErrorContains(t, err, "recovery")

@@ -222,7 +222,7 @@ func TestPausedProjectGetsTheConflictLineAndNoInput(t *testing.T) {
 
 	got := sink.nextContaining(t, "has merge conflicts with main.")
 	assert.Contains(t, got.text, "Reply with #")
-	n, err := f.store.PendingCoordinatorInputs(f.project.ID)
+	n, err := f.store.PendingWorkerInputs(f.project.MainThreadID)
 	require.NoError(t, err)
 	assert.Equal(t, 0, n)
 	assert.Equal(t, db.ThreadReady, threadStatus(t, f, w.ID))

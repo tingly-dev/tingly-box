@@ -69,7 +69,7 @@ func githubNotes(t *testing.T, f *linksFixture, threadID string) []db.ThreadEven
 
 func (f *linksFixture) pending(t *testing.T) int {
 	t.Helper()
-	n, err := f.store.PendingCoordinatorInputs(f.p.ID)
+	n, err := f.store.PendingWorkerInputs(f.p.MainThreadID)
 	require.NoError(t, err)
 	return n
 }

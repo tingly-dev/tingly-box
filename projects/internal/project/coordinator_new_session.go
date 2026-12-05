@@ -40,12 +40,12 @@ func (c *Coordinator) NewSession(projectID string, src Source) (*db.Thread, erro
 	if q, ok := c.queues[projectID]; ok && (q.running || q.woken) {
 		return nil, fmt.Errorf("cannot start a new session while the coordinator is working; wait for it or stop it first: %w", ErrBusy)
 	}
-	if pending, err := c.store.PendingCoordinatorInputs(projectID); err != nil {
+	if pending, err := c.store.PendingWorkerInputs(main.ID); err != nil {
 		return nil, err
 	} else if pending != 0 {
 		return nil, fmt.Errorf("cannot start a new session while messages are waiting for the coordinator: %w", ErrBusy)
 	}
-	if id, err := c.store.UncertainCoordinatorInput(projectID); err != nil {
+	if id, err := c.store.UncertainWorkerInput(main.ID); err != nil {
 		return nil, err
 	} else if id != "" {
 		return nil, fmt.Errorf("cannot start a new session while an interrupted message needs recovery; retry or skip it first: %w", ErrBusy)

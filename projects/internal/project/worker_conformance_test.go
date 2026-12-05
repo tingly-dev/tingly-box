@@ -250,8 +250,8 @@ func (w *worker) occupy(t *testing.T, name string) {
 func (w *worker) crashMidTurn(t *testing.T, text string) {
 	t.Helper()
 	if w.role == roleCoordinator {
-		require.NoError(t, w.f.store.AddCoordinatorInput(w.pid, &db.ThreadEvent{ThreadID: w.id, Kind: db.EvUser, Content: text}))
-		_, err := w.f.store.ClaimCoordinatorInput(w.pid)
+		require.NoError(t, w.f.store.AddWorkerInput(&db.ThreadEvent{ThreadID: w.id, Kind: db.EvUser, Content: text}))
+		_, err := w.f.store.ClaimWorkerInput(w.id)
 		require.NoError(t, err)
 		return
 	}

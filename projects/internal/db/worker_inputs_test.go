@@ -5,9 +5,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
-func TestCoordinatorInputOrderingAndCrashRecovery(t *testing.T) {
+func TestWorkerInputOrderingAndCrashRecovery(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "projects.db")
 	s, err := Open(path)
 	require.NoError(t, err)
@@ -15,30 +17,30 @@ func TestCoordinatorInputOrderingAndCrashRecovery(t *testing.T) {
 	require.NoError(t, s.CreateProjectWithMain(p, &Thread{}, ""))
 	e1 := &ThreadEvent{ThreadID: p.MainThreadID, Kind: EvUser, Content: "first"}
 	e2 := &ThreadEvent{ThreadID: p.MainThreadID, Kind: EvUser, Content: "second"}
-	require.NoError(t, s.AddCoordinatorInput(p.ID, e1))
-	require.NoError(t, s.AddCoordinatorInput(p.ID, e2))
-	first, err := s.ClaimCoordinatorInput(p.ID)
+	require.NoError(t, s.AddWorkerInput(e1))
+	require.NoError(t, s.AddWorkerInput(e2))
+	first, err := s.ClaimWorkerInput(p.MainThreadID)
 	require.NoError(t, err)
 	require.Equal(t, e1.ID, first.EventID)
-	_, err = s.ClaimCoordinatorInput(p.ID)
+	_, err = s.ClaimWorkerInput(p.MainThreadID)
 	require.Error(t, err)
 	require.NoError(t, s.Close())
 	s, err = Open(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
-	require.NoError(t, s.RecoverCoordinatorInputs())
-	_, err = s.ClaimCoordinatorInput(p.ID)
+	require.NoError(t, s.RecoverWorkerInputs())
+	_, err = s.ClaimWorkerInput(p.MainThreadID)
 	require.Error(t, err, "an ambiguous turn must not be silently retried or overtaken")
-	var saved CoordinatorInput
+	var saved WorkerInput
 	require.NoError(t, s.db.First(&saved, "id = ?", first.ID).Error)
-	require.Equal(t, CoordinatorUncertain, saved.State)
-	require.Error(t, s.ResolveCoordinatorInput("wrong-project", first.ID, false))
-	require.NoError(t, s.ResolveCoordinatorInput(p.ID, first.ID, false))
-	second, err := s.ClaimCoordinatorInput(p.ID)
+	require.Equal(t, InputUncertain, saved.State)
+	require.Error(t, s.ResolveWorkerInput("wrong-thread", first.ID, false))
+	require.NoError(t, s.ResolveWorkerInput(p.MainThreadID, first.ID, false))
+	second, err := s.ClaimWorkerInput(p.MainThreadID)
 	require.NoError(t, err)
 	require.Equal(t, e2.ID, second.EventID)
-	require.NoError(t, s.FinishCoordinatorInput(second.ID, true))
-	_, err = s.ClaimCoordinatorInput(p.ID)
+	require.NoError(t, s.FinishWorkerInput(second.ID, true))
+	_, err = s.ClaimWorkerInput(p.MainThreadID)
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
@@ -52,10 +54,10 @@ func TestCoordinatorSettingsDeliveryTransactionsAndRestart(t *testing.T) {
 	require.NoError(t, err)
 	main.SessionID = "session-one"
 	require.NoError(t, s.SaveThread(main))
-	add := func() *CoordinatorInput {
+	add := func() *WorkerInput {
 		t.Helper()
-		require.NoError(t, s.AddCoordinatorInput(p.ID, &ThreadEvent{ThreadID: main.ID, Kind: EvUser, Content: "input"}))
-		input, err := s.ClaimCoordinatorInput(p.ID)
+		require.NoError(t, s.AddWorkerInput(&ThreadEvent{ThreadID: main.ID, Kind: EvUser, Content: "input"}))
+		input, err := s.ClaimWorkerInput(p.MainThreadID)
 		require.NoError(t, err)
 		return input
 	}
@@ -76,8 +78,8 @@ func TestCoordinatorSettingsDeliveryTransactionsAndRestart(t *testing.T) {
 	s, err = Open(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
-	require.NoError(t, s.RecoverCoordinatorInputs())
-	require.NoError(t, s.ResolveCoordinatorInput(p.ID, second.ID, false))
+	require.NoError(t, s.RecoverWorkerInputs())
+	require.NoError(t, s.ResolveWorkerInput(p.MainThreadID, second.ID, false))
 	old, err = s.BeginCoordinatorSettings(main.ID, main.SessionID)
 	require.NoError(t, err)
 	require.Empty(t, old, "a skipped interrupted delivery remains unknown")
@@ -88,17 +90,44 @@ func TestCoordinatorSettingsDeliveryTransactionsAndRestart(t *testing.T) {
 	require.Empty(t, old, "a new session cannot inherit the old session's digest")
 }
 
-func TestCoordinatorInputRejectsForeignEvent(t *testing.T) {
+// An input for a thread that does not exist is refused, and its event with it.
+func TestWorkerInputNeedsItsThread(t *testing.T) {
 	s, err := Open(":memory:")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
-	p := &Project{Name: "First"}
-	other := &Project{Name: "Second"}
-	require.NoError(t, s.CreateProjectWithMain(p, &Thread{}, ""))
-	require.NoError(t, s.CreateProjectWithMain(other, &Thread{}, ""))
-	e := &ThreadEvent{ThreadID: other.MainThreadID, Kind: EvUser, Content: "wrong project"}
-	require.Error(t, s.AddCoordinatorInput(p.ID, e))
-	events, err := s.ListThreadEvents(other.MainThreadID)
+	e := &ThreadEvent{ThreadID: "no-such-thread", Kind: EvUser, Content: "lost"}
+	require.Error(t, s.AddWorkerInput(e))
+	events, err := s.ListThreadEvents("no-such-thread")
 	require.NoError(t, err)
 	require.Empty(t, events)
+}
+
+// Inputs from before they were keyed by thread belong to the coordinator: the
+// migration gives them their project's main thread.
+func TestWorkerInputsFromBeforeThreadKeysMigrateToTheMainThread(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "projects.db")
+	s, err := Open(path)
+	require.NoError(t, err)
+	p := &Project{Name: "P"}
+	require.NoError(t, s.CreateProjectWithMain(p, &Thread{}, ""))
+	require.NoError(t, s.AddWorkerInput(&ThreadEvent{ThreadID: p.MainThreadID, Kind: EvUser, Content: "old"}))
+	require.NoError(t, s.Close())
+
+	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, g.Exec("DROP INDEX IF EXISTS idx_coordinator_inputs_thread_id").Error)
+	require.NoError(t, g.Exec("ALTER TABLE coordinator_inputs DROP COLUMN thread_id").Error)
+	sqlDB, err := g.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	s, err = Open(path)
+	require.NoError(t, err)
+	defer s.Close()
+	n, err := s.PendingWorkerInputs(p.MainThreadID)
+	require.NoError(t, err)
+	require.Equal(t, 1, n, "the old input is the main thread's")
+	ids, err := s.WorkersWithInputs()
+	require.NoError(t, err)
+	require.Equal(t, []string{p.MainThreadID}, ids)
 }

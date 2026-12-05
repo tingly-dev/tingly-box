@@ -99,7 +99,7 @@ func (s *Store) DeleteProjectCascade(projectID string) error {
 		if err := tx.Where("target_project_id = ?", projectID).Delete(&ChannelBinding{}).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("project_id = ?", projectID).Delete(&CoordinatorInput{}).Error; err != nil {
+		if err := tx.Where("project_id = ?", projectID).Delete(&WorkerInput{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("project_id = ?", projectID).Delete(&Schedule{}).Error; err != nil {

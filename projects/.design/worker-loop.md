@@ -249,3 +249,14 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 - 一致性测试新增“工具调用和结果在三种角色上记录相同”。
 
 与原计划的出入：两个适配器类型没有合成一个。它们挂在不同的引擎实例上（协调者有自己的进程池），持有的状态也不同（`Threads.turns` 与 `coordinatorSessions.runs`）；合成一个属于 P7。用量的落库也仍分两处：线程在 `settle` 里随状态一起写，并且总是覆盖 `ReportedModel`；协调者在 `recordUsage` 里写，只在有值时覆盖。统一这一点会改变显示，留到 P8（协调者写真实状态）。
+
+### P4 输入账本按 Worker 记（`internal/db/worker_inputs.go`）
+
+- 账本类型改名 `WorkerInput`，新增 `thread_id` 列（带索引）。所有方法以 thread ID 为键：`AddWorkerInput`、`ClaimWorkerInput`、`PendingWorkerInputs`、`UncertainWorkerInput`、`ResolveWorkerInput`、`WorkersWithInputs` 等；状态常量改为 `InputPending/Running/Done/Uncertain`。设置摘要（`CoordinatorSettingsDelivery`）仍是协调者专有，挪到 `coordinator_settings.go`。
+- 迁移：旧行的 `thread_id` 用其项目的 `main_thread_id` 回填；`TestWorkerInputsFromBeforeThreadKeysMigrateToTheMainThread` 从一个没有该列的库升级来验证。
+- 协调者通过缓存的 `mainOf(projectID)` 取主线程 ID（主线程只在建项目时写入，之后不变）。启动恢复按 thread 列出有输入的 Worker，再唤醒其项目的队列。
+- 只有协调者写这个账本；线程队列在 P6 迁入。
+
+与原计划的出入：
+- 表名保持 `coordinator_inputs`（`TableName()`）。改名对用户没有价值，却要在真实数据库上做表重命名并保留旧名视图；类型名和方法名已经是 Worker 的，表名留到不得不动时再说。
+- `AddWorkerInput` 不再检查“事件属于项目主线程”，改为检查线程存在，因为 P6 起线程也会写入。协调者的调用方本来就只给主线程写；原来的“外来事件”测试换成“线程不存在时拒绝，事件也不落库”。

@@ -59,7 +59,7 @@ func (c *Coordinator) insertableMain(main *db.Thread) bool {
 // message sent now would join its turn, and which inputs are still waiting
 // behind that turn (so each can be forced in without a reload).
 func (c *Coordinator) publishState(projectID string) {
-	queued, err := c.store.PendingCoordinatorInputEventIDs(projectID)
+	queued, err := c.store.PendingWorkerInputEventIDs(c.main(projectID))
 	if err != nil || queued == nil {
 		queued = []string{}
 	}
@@ -97,7 +97,7 @@ func (c *Coordinator) queuedPersonMessage(projectID, eventID string) (p *db.Proj
 	if p.Paused {
 		return nil, nil, false, ErrPaused
 	}
-	if _, err := c.store.PendingCoordinatorInputByEvent(projectID, eventID); err != nil {
+	if _, err := c.store.PendingWorkerInputByEvent(p.MainThreadID, eventID); err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			return nil, nil, false, ErrNotQueued
 		}
@@ -145,7 +145,7 @@ func (c *Coordinator) InsertQueued(projectID, eventID string) (bool, error) {
 		}
 		return false, ErrNotInsertable
 	}
-	done, err := c.store.CompletePendingCoordinatorInput(projectID, eventID)
+	done, err := c.store.CompletePendingWorkerInput(p.MainThreadID, eventID)
 	if err != nil {
 		return false, err
 	}
@@ -195,7 +195,7 @@ func (c *Coordinator) InterruptQueued(projectID, eventID string) error {
 	}
 	// The message the user interrupted for goes next, ahead of messages sent
 	// before it, so "interrupt and answer this" is what actually happens.
-	promoted, err := c.store.PromoteCoordinatorInput(projectID, eventID)
+	promoted, err := c.store.PromoteWorkerInput(c.main(projectID), eventID)
 	if err != nil {
 		return err
 	}

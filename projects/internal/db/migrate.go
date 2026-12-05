@@ -139,7 +139,7 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 			return fmt.Errorf("rename threads.worktree: %w", err)
 		}
 	}
-	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}, &CoordinatorInput{}, &CoordinatorSettingsDelivery{}, &Schedule{}); err != nil {
+	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}, &WorkerInput{}, &CoordinatorSettingsDelivery{}, &Schedule{}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	// Columns added to old rows are NULL, not "".
@@ -184,6 +184,10 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 			ELSE (SELECT project_id FROM threads WHERE id = channel_bindings.thread_id) END, '') WHERE target_project_id IS NULL`,
 		"UPDATE channel_bindings SET target_thread_id = '' WHERE target_thread_id IS NULL",
 		"CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_path ON projects(path) WHERE path <> ''",
+		// Inputs from before they were keyed by thread were all the
+		// coordinator's: the project's main thread.
+		`UPDATE coordinator_inputs SET thread_id = COALESCE((SELECT main_thread_id FROM projects WHERE projects.id = coordinator_inputs.project_id), '')
+			WHERE thread_id IS NULL OR thread_id = ''`,
 	} {
 		if err = tx.Exec(q).Error; err != nil {
 			return err
