@@ -126,8 +126,8 @@ func runCC(appManager *app.AppManager, profile string, portOverride int, claudeA
 	}
 
 	// The MCP profile the user chose, as an ordinary MCP server next to the
-	// user's own (not strict): a profile's own choice, else the main
-	// claude_code scenario's.
+	// user's own (not strict). A named profile uses only its own choice and
+	// never inherits the main claude_code scenario's, like every other plugin.
 	mcpProfileID := globalConfig.GetScenarioStringFlag(scenario, constant.FlagMCPProfile)
 	if profileMeta != nil {
 		mcpProfileID = profileMeta.MCPProfile
