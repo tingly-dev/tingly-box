@@ -27,7 +27,7 @@ func TestBuiltinJourneysLoad(t *testing.T) {
 	}
 	j, _ := Load("one-thread")
 	assert.Equal(t, "one-thread", j.ModelID())
-	assert.Equal(t, "approve Add CHANGELOG", j.Steps[1].String())
+	assert.Equal(t, "wait Add CHANGELOG ready", j.Steps[1].String())
 }
 
 func TestDecodeRejectsBadJourneys(t *testing.T) {

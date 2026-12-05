@@ -12,6 +12,14 @@ model:
   kind: script
   protocols: [anthropic]
   script:
+    background:
+      # Threads run in auto mode (Projects' default), so Claude Code asks its
+      # safety classifier about each Bash call before running it; this one
+      # finds the call routine. min: 1 fails the journey if it is never asked.
+      - id: classifier
+        when: {class: [auxiliary], system_contains: "You are a security monitor"}
+        reply: {content: "<severity>5</severity>"}
+        min: 1
     tracks:
       coordinator:
         bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
@@ -52,7 +60,6 @@ steps:
   - served: coordinator.asked
   - settle: true
   - message: {thread: Add CHANGELOG, content: "Use ## for versions."}
-  - approve: {thread: Add CHANGELOG}
   - wait: {thread: Add CHANGELOG, status: ready}
   - served: coordinator.report
 expect:

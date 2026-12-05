@@ -5,6 +5,9 @@ description: >
   user; it reports what happened and nothing is committed.
 project:
   name: Demo
+  # The approval card is the subject: in auto mode Claude Code asks its
+  # classifier, not the user, so this project's threads ask the user.
+  thread_permission_mode: acceptEdits
   goal: Ship the demo app
   files:
     README.md: "demo\n"
