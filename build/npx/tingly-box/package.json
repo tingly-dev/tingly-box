@@ -28,5 +28,8 @@
     "tingly-box": "bin.js",
     "tb": "bin.js"
   },
+  "files": [
+    "bin.js"
+  ],
   "type": "module"
 }
