@@ -1,0 +1,201 @@
+# Worker 循环：线程、协调者、文件夹会话共用一个回合循环
+
+> 状态：**已批准**（2026-12-05，用户 m:1d4b819d：“按建议，开始 P1”）。Q1–Q6 均按建议决定，见第 7 节；按第 5 节的顺序实施。
+> 背景：协调者卡在“interrupted / busy”（PR #2965、#2966）。根因是协调者自己实现了一套回合循环，没有照搬线程处理“会话被 Claude 自己的回合占用”的规则。用户的判断（m:711c1038）：线程、协调者、工作目录里的 Chat 和 Session 都是同一种 **Worker**，只是角色不同，循环没有理由不一样；应该先抽出通用基础，再交给各个角色。
+>
+> 相关：[thread-lifecycle.md](thread-lifecycle.md)（线程状态机）、[coordinator-session.md](coordinator-session.md)（协调者会话与输入账本）、[thread-runtime.md](thread-runtime.md)（隔离）、[message-channel.md](message-channel.md)、[background-tasks.md](background-tasks.md)。
+
+## 1 目标与非目标
+
+目标：
+- 一个 Worker 只有**一个**回合循环：排队、启动、忙、NotSent、自发回合、停止、插入/打断、重启、恢复、压缩、新会话，在所有角色上行为一致，只写一次。
+- 角色差异（提示词、工具、权限、槽位、工作区、汇报）做成插件或配置，不能分叉循环本身。
+- 结果未知的输入绝不静默重放（这条安全约束在所有角色上一致）。
+
+非目标：
+- 不改 agentboot 引擎（`agentboot/engine`），它已经是共用的。
+- 不改线程状态机的用户语义（thread-lifecycle.md），第 7 节已定的除外（Q3、Q4、Q5）。
+- 不在这里重新设计 UI，只要求同一种情况在各角色上显示同一个组件。
+
+## 2 盘点：到底有几个循环
+
+| 用户看到的 | 后端是什么 | 回合循环 |
+|---|---|---|
+| 项目线程 | `db.Thread`（`Agent=claude-code`，项目下） | `Threads`（`threads.go`：`enqueue → begin → turnEnded → next`） |
+| 工作目录 Session（文件夹会话） | 同一个 `db.Thread`，所属项目 `Type=folder` | **同一个** `Threads`（`sessions.go`：“shares the thread runtime”） |
+| 工作目录 Chat（IM chat 绑到文件夹） | IM 消息经 `remote/agent` 端口 → `App.Post` → `Service.SendWith` → 该文件夹会话线程 | **同一个** `Threads`，没有自己的循环 |
+| 协调者（项目主线程） | `db.Thread`（`Agent=llm`），每个项目一个 | **另一套**：`Coordinator.work/drainSessionInputs` + `coordinatorSessions.turn`，自己的引擎实例和进程池 |
+| （另有）`/chats` 对话页（只在独立版 tingly-project 里有） | `/api/v1/conversations`，经 `internal/llm` 直接调 LLM API，SSE 按请求流式返回 | 没有 Claude Code、没有队列，一个 HTTP 请求就是一轮 |
+
+结论：四种 Worker 里三种已经共用 `Threads`，**真正分叉的只有协调者**。业务层（`internal/project`、`internal/server`）有 21 处 `AgentLLM` 判断（`service_ops.go`、`launch.go`、`thread_cleanup.go`、`chat_commands.go`、`address.go`、`restart.go`、`background.go`……），每一处都是“协调者走另一条路”。`/chats` 不是 Claude Code 会话，是否纳入见开放问题 Q1。
+
+## 3 职责与差异逐项对照
+
+“本质”指差异来自角色本身，统一后作为插件或配置保留；“偶然”指只是两份代码各写各的，统一后只留一份。
+
+| 职责 | 线程 / 文件夹会话 | 协调者 | 判定 |
+|---|---|---|---|
+| 排队 | 内存 `activeThread.queue`；有意排队的消息存成 `EvQueued` 卡片（held） | 持久账本 `coordinator_inputs`（pending/running/done/uncertain），每项目一个 goroutine `work` | **偶然**（两套队列）。是否持久化需要定，见 Q2 |
+| 启动 / 忙 | `startMu` 加 `Engine.Start`；返回 false 就把消息放回队首 | #2966 起相同：`errNotStarted` → `RequeueCoordinatorInput` | 规则已统一，**代码仍是两份** |
+| NotSent | `turnEnded`：`NotSent` 时放回队首 | #2965 起相同 | 同上 |
+| 自发回合（Claude 自己开的） | `Running` 计入 `engine.Busy`；`turnEnded(Unsolicited)` → `settle`，后台任务期间的汇报先压住（hold） | #2966 起 `Busy` 计入；结束时唤醒队列；`answerOutsideRun` 把插入消息的回复落到对话里 | **偶然** |
+| 停止 | `stopQueued` 丢掉排队的消息，记一行“Stopped” | `StopTurn`：输入记为完成，保留部分回复，**队列继续** | **偶然**，但两边语义不同，见 Q3 |
+| 声明前停止 | `a.stopped` / `cancelCurrent` | `stopReq` / `requestStop` / `takeStop` | **偶然**（同一个竞态写了两遍） |
+| 插入当前轮 / 打断后发送 | `send_modes.go`：`InsertQueued` / `InterruptQueued` | `coordinator_insert.go`：同名的两个函数 | **偶然** |
+| 重启进程 | `Threads.Restart`：`restarting` 标记、暂停工具请求、让待办请求过期、改状态 | `Coordinator.Restart`（#2965）：停止当前轮再 `Engine.Restart` | **偶然** |
+| 应用重启后的恢复 | `Recover`：working → waiting（“Interrupted … send a message to continue”），held 卡片移除，待答请求过期 | `RecoverCoordinatorInputs`：running → uncertain，之后的输入全被挡住，直到用户选重试或跳过 | **偶然**。安全意图相同（不自动重放），做法相反，见 Q4 |
+| 失败后重试 | `Retry`：引擎还记得就原地续跑，否则静默重发 `lastAsked` | 恢复面板的 Retry（uncertain → pending） | **偶然** |
+| 状态 | `Status` 字段，按 thread-lifecycle 状态机 | 不存状态，由 `coordinatorView` 推出（busy / recovery / idle） | **偶然**，见 Q5 |
+| 并发槽位 | 每项目一个 `limiter`（`max_running_threads`） | 不占槽位 | **本质**（角色配置） |
+| 权限 | `threadPrompter`：审批、授权、权限模式、线程自动应答 | `coordinatorPrompter`：MCP 之外一律拒绝；决策卡片和协调者自动应答 | **本质** → Policy 插件 |
+| MCP 工具 | 会话工具（`tools.go`），按线程发放和收回 | `toolTurn.begin/end`，带来源（ToolOrigin） | 工具集合是**本质**；“每轮发放、轮末收回”的机制是**偶然**，可共用 |
+| 工作区 | worktree / 分支 / 文件夹 / TMPDIR | `layout.Dir(projectID)` | **本质** → Workspace 插件，放在循环之外 |
+| 提示词 | `threadPrompt`（转述标记、附件） | 历史迁移、项目上下文、设置摘要、check-in、信任包裹（envelope） | **本质** → Prompt 插件 |
+| 设置摘要 | 无 | `BeginCoordinatorSettings` / `FinishCoordinatorTurn`（与输入完成在同一事务提交） | 摘要内容是**本质**；“回合确认态随输入完成一起提交”的机制是**偶然**，可泛化 |
+| 历史迁移 | 无 | `Turns == 0` 且没有新会话分界时，带上旧对话 | **本质但属遗留**，可作为 Prompt 插件的一部分保留，以后删除 |
+| 回合结束的产出 | `settle`：状态、用量、分支统计、给协调者的 Report、给 IM 的 `OnReply`、`NEEDS_INPUT`；文件夹会话不汇报 | 回复事件、`no_update` 静默、`needsUser` 折叠、`final` 推送给 chat | **本质** → Settle 插件 |
+| 用量统计 | `turnTally` | `run.tally` + `recordUsage` | **偶然** |
+| 记录写入适配 | `threadStore` | `coordinatorSessionStore`（只为用户触发的回合流式推送 live 回复） | **偶然**（只有“回复流式推到哪里”是角色差异） |
+| 会话续接 | `SessionID` + `Turns > 0` → resume；引擎在会话不存在时自愈 | 同一引擎；另外 `MarkCoordinatorSessionStarted` | **偶然** |
+| `/clear` 新会话 | `Threads.NewSession` → `RotateThreadSession` | `Coordinator.NewSession` → 同一个 `RotateThreadSession` | **偶然**（准入条件写了两份） |
+| 压缩 | 排成 `queued{compact}` → `Engine.Compact` | 带命令的输入事件 → `Engine.Compact` | **偶然** |
+| `/btw` 侧问 | `Threads.SideQuestion` | `Coordinator.SideQuestion` | **偶然** |
+| 进程池 | `agents.Pool` | `CoordinatorPool`，带 `Hold`（有线程在干活时保持协调者进程） | **本质**（角色配置） |
+| 卡住检测 | `CheckStalled` | 无 | **偶然**（协调者也该有） |
+
+一句话：**本质差异全在“这一轮怎么准备”和“这一轮结束后告诉谁”；“消息怎么排队、怎么等会话、怎么停、怎么恢复”没有一处是本质差异。**
+
+## 4 提议：一个 Worker 循环加角色插件
+
+### 4.1 分层
+
+```
+Facade（Service）  按 Worker 的角色分派，取代这 21 处 AgentLLM 分支
+   │
+Loop（每个 Worker 一个）  排队 → 认领 → 准备 → Engine.Start → 等结束 → 判定结果 → 账本迁移 → 下一条
+   │                      停止 / 插入 / 打断 / 重启 / 新会话 / 压缩 / 侧问 / 恢复，都是 Loop 的操作
+   ├── Inbox（持久账本）   每条输入一行：pending / running / done / uncertain（+ held）
+   ├── Role（插件）        Admit · Slot · Launch · Prompt · Policy · Settle · 恢复策略
+   └── Engine（已有）      agentboot/engine，按角色配置不同的进程池
+```
+
+Worker 的身份就是 `db.Thread` 那一行。协调者已经是项目主线程，所以账本、状态、用量全部以 thread ID 为键，不再以 project ID 为键。
+
+### 4.2 接口草图
+
+```go
+// Input 是排给某个 Worker 的一条输入（用户消息、线程汇报、系统通知、压缩请求）。
+type Input struct {
+    ID, WorkerID, EventID string
+    Kind  InputKind // message | report | system | compact
+    Held  bool      // 用户有意排到当前轮之后（“下一轮”芯片）
+    Src   Source
+}
+
+// Outcome 是一轮结束的唯一判定，所有角色共用。
+type Outcome int
+const (
+    Done       Outcome = iota // 正常结束 → done
+    Stopped                   // 用户停止 → done（保留部分回复）
+    NotSent                   // Start 返回 false 或 TurnEnd.NotSent → 放回 pending，等会话空闲
+    NotStarted                // 取消发生在启动进程之前 → 放回 pending
+    Failed                    // 结果未知 → uncertain
+)
+
+// Role 是角色插件。循环不认识“线程”或“协调者”，只调用这些方法。
+type Role interface {
+    Admit(w *db.Thread) error                       // 暂停 / 归档 / 已关闭时拒绝
+    Slot(w *db.Thread) Slot                          // 并发槽位；协调者返回 nil
+    Launch(ctx context.Context, w *db.Thread) (agentboot.ExecutionOptions, error)
+    Prompt(w *db.Thread, in Input) (Prompt, error)   // 提示词，加上要随 done 一起提交的确认态（设置摘要）
+    Policy(w *db.Thread) agentboot.Prompter          // 审批 / 授权 / 只允许 MCP
+    Tools(w *db.Thread, in Input) ToolTurn           // 每轮发放、轮末收回
+    Settle(w *db.Thread, in Input, end TurnEnd, tally Tally) // 状态、汇报、回复、IM
+    Recovery() RecoveryPolicy                        // uncertain 是否挡住后续输入（见 Q4）
+}
+```
+
+Loop 只有一处实现下面这些规则（目前分散在 `begin/turnEnded/next` 和 `drainSessionInputs/turn` 两边）：
+- 认领：最早的 pending；如果更早的输入是 running 或 uncertain，就停下（顺序屏障）。
+- 启动：`Engine.Start` 返回 false → `NotSent`；Claude 自己的回合结束时唤醒 Loop（今天线程的 `turnEnded → next`、协调者的 `turnEnded → wake`）。
+- 结束：`TurnEnd` → `Outcome` → 账本迁移；`Role.Settle` 每个自己的回合只调用一次。
+- 停止前的竞态（已认领但还没启动）只实现一次（取代 `a.stopped/cancelCurrent` 与 `stopReq/takeStop` 两份）。
+
+### 4.3 输入状态机（所有角色共用）
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: 收到（held 的保持 held，到它时才计入）
+    pending --> running: 认领
+    running --> done: Done / Stopped
+    running --> pending: NotSent / NotStarted（没有发出去）
+    running --> uncertain: Failed / 应用重启时仍在运行
+    uncertain --> pending: 用户选重试
+    uncertain --> done: 用户选跳过
+```
+
+Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 working；有 uncertain 输入或待答请求是 waiting；失败是 failed；否则歇着（idle 或 ready）。协调者以后也写真正的 `Status`，不再靠 `coordinatorView` 现推（Q5）。
+
+### 4.4 四种 Worker 怎样映射
+
+| | 项目线程 | 文件夹会话 / 文件夹 Chat | 协调者 | `/chats` |
+|---|---|---|---|---|
+| Role | `threadRole` | `threadRole{folder}`：不汇报、不判 NEEDS_INPUT、Archive 只加标志 | `coordinatorRole` | 暂不纳入（Q1） |
+| Slot | 项目 limiter | 共享 limiter | 无 | — |
+| Launch | `turnLaunch` | 同左（文件夹设置） | `launchOptions` | — |
+| Prompt | `threadPrompt` | 同左 | 历史迁移 + 上下文 + 设置摘要 + check-in | — |
+| Policy | `threadPrompter` | 同左 | `coordinatorPrompter` | — |
+| Settle | `settle` → Report / OnReply | `settle`（不汇报） | 回复事件 / no_update / needsUser | — |
+| 进程池 | `agents.Pool` | 同左 | `CoordinatorPool` + Hold | — |
+| Recovery | 见 Q4 | 同左 | uncertain 挡住后续输入 | — |
+
+## 5 迁移计划（小步、每步可单独合并）
+
+每一步都跑 `go test ./internal/project/ ./internal/server/... ./internal/db/ ./internal/harness/...`，Loop 相关测试加 `-race`。凡是改变行为的一步，都按 real-run-projects-with-scripted-model 的方法在隔离 HOME 下用真实 Claude CLI 跑一遍。
+
+| # | PR | 内容 | 行为变化 | 怎么测 |
+|---|---|---|---|---|
+| P0 | 本文 | 设计 | 无 | 评审 |
+| P1 | 一致性测试套件 | 同一组表驱动用例，分别对 `Threads` 和 `Coordinator` 跑：busy/NotSent 放回、自发回合唤醒、停止、插入、打断、重启、应用重启后恢复、压缩、`/clear`、侧问。今天两边不一致的地方写成显式的“已知差异”期望 | 无 | 套件本身；之后每个 PR 都把一条“已知差异”改成“相同” |
+| P2 | 抽出 `Outcome` 判定和 `runTurn` 辅助函数 | `TurnEnd → Outcome`，以及 `Start` 加等待结束，两边共用 | 无 | P1 + 现有测试 |
+| P3 | 统一记录写入适配和用量统计 | `threadStore` 与 `coordinatorSessionStore` 合成一个；“回复流式推到哪里”由 Role 提供；合并 `turnTally` 与 `run.tally` | 无 | transcript / usage 测试 + P1 |
+| P4 | 账本泛化 | `coordinator_inputs` 加 `thread_id`（迁移时从 `main_thread_id` 回填），改名为 `worker_inputs`；store 方法以 thread ID 为键。只有协调者使用 | 无 | db 迁移测试（旧库升级）+ 恢复测试 |
+| P5 | 停止 / 重启 / 新会话 / 压缩 / 侧问的准入合并 | 每个操作只留一份实现，按 Q3 的决定统一停止语义 | 取决于 Q3 | P1（相关“已知差异”消失）+ UI 测试 |
+| P6 | 线程队列迁到账本 | `activeThread.queue` → `worker_inputs`；held 卡片 = held 的 pending | 取决于 Q2、Q4：线程排队的消息在应用重启后不再丢 | P1 + 重启恢复测试 + 真实 CLI 跑一遍 |
+| P7 | 单一 Loop 加 Role | `coordinatorRole` / `threadRole` 落地；删除 `Coordinator.work/drainSessionInputs/turn` 和 `coordinator_insert.go` 里的重复；Facade 按角色分派，逐步删掉 `AgentLLM` 分支 | 无（P5、P6 已把行为对齐） | P1 全绿 + harness personas + 真实 CLI |
+| P8 | 协调者写真实 `Status`（Q5），前端共用中断/恢复横幅 | 协调者也走 thread-lifecycle | 小 | UI 测试 + 截图 |
+| P9（可选） | `/chats` 作为 API Runner 的 Worker（Q1） | — | — | — |
+
+顺序的考虑：P1 到 P4 是零行为变化的铺垫，先合也不会有风险；会改行为的（P5、P6、P8）每一步都只对应一个开放问题，方便单独回滚。
+
+## 6 风险
+
+- **竞态回归**：停止和启动交错、`startMu`、已认领未启动时的停止、自发回合的结束，这些都是最近修过的缺陷来源。缓解：先有 P1 套件，`-race`，每个 PR 只动一类操作。
+- **账本迁移碰真实数据库**：`coordinator_inputs` 上线已久。缓解：只增列、回填、保留旧名视图一个版本；迁移测试覆盖旧库升级。
+- **线程队列持久化后多一次写库**：每条消息一次插入、一次状态更新，量级与事件写入相同，可接受；在 P6 用 perf_test 测一下。
+- **热点文件冲突**：`threads.go` 有 2670 行，其他线程也常改。缓解：每个 PR 短命，尽快合并；P7 之前不搬大段代码。
+- **IM 顺序**：Relay 依赖“回合结束 → 推送”的顺序，Settle 合并时不能改变推送次序。由 relay 测试守住。
+- **用户可见的语义变化**：停止是否丢弃队列（Q3）、崩溃后是否挡住后续消息（Q4），用户会直接感受到，必须按用户的决定做。
+
+## 7 决定（2026-12-05，均按建议）
+
+用户选择“按建议”（m:1d4b819d），下列问题全部按原建议定案。后续 PR 以此为准；要改，先改本节。
+
+| 问题 | 决定 | 落地 |
+|---|---|---|
+| Q1 | “工作目录中的 Chat”按绑到文件夹的 IM chat 理解，已共用线程循环；`/chats`（独立版）暂不纳入 Worker | P9 再议 |
+| Q2 | 线程排队的消息持久化，与协调者一致 | P6 |
+| Q3 | 停止只停当前轮，排队的消息保留（显示为芯片）；另给“清空排队” | P5 |
+| Q4 | 统一成线程的做法：中断的输入不挡住后续消息；新消息即“跳过并继续”，重试才重放；横幅给出重试 / 跳过 / 重启 | P5–P6 |
+| Q5 | 协调者按 thread-lifecycle 写真实 `Status` | P8 |
+| Q6 | 协调者不占并发槽位，作为 Role 配置 | P7 |
+
+以下是当时的问题与建议原文，保留作记录。
+
+
+- **Q1 “工作目录中的 Chat”指什么？** (a) 绑到文件夹的 IM chat：它已经是文件夹会话，共用线程循环，不需要额外工作；(b) `/chats` 对话页：它直接调用 LLM API，不是 Claude Code。是否也要把它纳入 Worker（需要一个“API Runner”代替引擎）？建议：先不纳入，P9 再议。
+- **Q2 线程排队的消息要不要持久化？** 协调者排队的输入在应用重启后保留；线程排队的消息今天会丢（held 卡片被移除，只提示“发消息继续”）。建议统一为持久化。
+- **Q3 停止是否清空排队？** 线程的停止会丢掉排队的消息；协调者的停止只停当前轮，排队继续。建议：停止只停当前轮，排队的消息保留并显示成芯片，另给一个“清空排队”。
+- **Q4 崩溃后是否挡住后续消息？** 协调者：结果未知的输入挡住后面所有输入，直到用户选重试或跳过。线程：只把线程标成等你，用户发新消息就直接继续（不重放旧消息）。两边都满足“不静默重放”。建议：统一成线程的做法（新消息就是“跳过并继续”，Retry 才是重放），横幅上同时给出重试、跳过、重启；这样协调者也不会再被一条中断的输入整体挡住。
+- **Q5 协调者要不要有真正的状态？** 也就是按 thread-lifecycle 写 `Status`（working / waiting / failed / idle），从而在总览和 IM 里与线程完全一致。建议：要（P8）。
+- **Q6 协调者占不占并发槽位？** 建议不占（与今天一致），作为 Role 配置保留。
