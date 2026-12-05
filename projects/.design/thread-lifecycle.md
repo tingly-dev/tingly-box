@@ -329,3 +329,61 @@ Restart 不变：关掉进程，下一轮在新进程里 `--resume`；若会话�
 - 项目暂停 / 归档、线程归档 / resolved：分别按既有规则拒绝（`ErrPaused` / `ErrArchived` / `ErrThreadArchived` / `ErrResolved`）。
 - 持续性的上游 / 配置错误（profile 不可用、密钥失效）：每次尝试都会如实失败；系统不自动重试，原因可见，用户修好后 Retry 或发消息即可。
 
+
+## 14 线程启动：准入、排队与失败原因（2026-12-05）
+
+### 14.1 现象与根因
+
+2026-12-05 08:57–10:09 UTC 多个新线程刚创建就 `failed`，报告只有 “agentboot: claude process exited with code 1: exit status 1”，看起来像崩溃。服务日志里每一次都是：`runner.Open: starting claude (persistent)`，几秒后 `runner.Execute: starting claude`，约 300 ms 后 exit 1。
+
+根因不在项目的并发上限（`limiter` 一直是排队的，见 §2.2 `Queued`），而在它下面的**进程池**：
+
+1. 线程的常驻进程池（`threadPoolConfig`）全机只有 `MaxRunningSessions = 10` 个位置，所有项目、所有文件夹共用；而项目各自的并发上限（当时 else-pack 12、tb-perf 8、tb 6……，最大可设 100）之和远大于 10。项目的 limiter 放行了一轮，池却满了（全是在跑回合的进程，没有可驱逐的空闲进程）。
+2. 引擎的 `openPersistentTurn` 先 `agent.Open`（进程已带着 `--session-id X` 和 prompt 启动），**之后**才 `pool.Open`；池满返回 `ErrFull`，引擎关掉刚启动的进程，按“什么都没发出去”的约定退回一次性 `Execute`。
+3. 但那个进程已经收到 prompt、写了会话文件。一次性回合用同一个 `--session-id X`（不带 resume）启动，Claude Code 立即拒绝：`Error: Session ID X is already in use.`，exit 1（`$TMPDIR` 隔离 HOME 下用真实 CLI 复现过）。
+4. 这句 stderr 没人读（进程 stderr 直接接到服务的 stderr），所以报告只剩 “exit status 1”。
+
+“10:07 同时开了好几个”正好让池满；稍后给同一线程发消息能成功，是因为那时池里有了空位。start_thread 返回 “Project settings changed while this response was running” 是另一件事：协调者回合期间项目设置变了，工具调用被拒一次（#2897），什么都没做，也没有建线程。
+
+### 14.2 修复
+
+| 层 | 改动 |
+|---|---|
+| `agentboot/pool` | 新增 `Reserve` / `Unreserve`：先占位置（必要时驱逐空闲进程），再启动进程；`Open` 填自己的预留，不再在池满时拒绝已启动的进程。预留计入 `MaxSessions`。 |
+| `agentboot/engine` | `openPersistentTurn` / `openResident` 先 `Reserve`。池满时**还没启动任何进程**，退回一次性回合是安全的（session id 没被占），一轮照常跑在池外——即“池满走 one-shot”这条既有约定真正成立。 |
+| `agentboot` 进程层 | `Execute` / `Open` 给进程 stderr 套 `stderrTail`（照旧转发到原去处，同时保留最后 2 KB）。`ProcessError.Stderr` 带上它，`Error()` 末尾附 `; stderr: …`；常驻进程意外退出时 terminate reason 同样附 stderr（主动 Close 的不附）。 |
+| `projects` 失败文案 | `crashText`：`Claude Code exited with code N: <stderr 摘要>`；没有 stderr 时写明 `and printed no reason`；常驻进程中途退出写 `Claude Code stopped before the turn finished (…)`。卡片 `wait_reason`、协调者的 failed 报告都用它。 |
+| `projects` 排队可见 | limiter 的等待者带线程 id，`place(id)` 给出位置；`db.Thread.Queue`（不入库，`Annotate` 填）= `{position, waiting, running, limit}`。系统提示、`list_threads`、`get_thread` 里排队线程读作 `status=queued(position 2 of 3 in line, 4/4 threads running; starts on its own)`，`list_threads status=queued` 可筛。线程卡副标题：`Queued #2 of 3 · limit 4/4 running`。 |
+| `start_thread` 结果 | 等 `begin` 做完准入决定（`activeThread.admitted`，最多 2 s，决定本身不做 I/O）后回答：`started thread #N …` 或 `queued thread #N …; it has not started. Queued: 4/4 threads running in this project (its thread concurrency limit), position 2 of 3 in line. It starts on its own when one finishes.`；structured content 加 `state`（started / queued）和 `position`。 |
+| 设置变更拒绝 | 文案改为说明改了哪些设置、这次调用什么都没做、不是线程失败、再调一次就会通过。 |
+
+### 14.3 线程启动的状态与转移
+
+```
+start_thread / 发消息
+   │
+   ▼
+ begin ──limiter 有位──▶ working（回合在跑）──▶ turnLaunch ──▶ engine
+   │                                                       │
+   └─limiter 满──▶ working + Queued（status=queued，位置可见）│
+                     │ 有回合结束 / 上限调高                  │
+                     └──────────────▶ working ─────────────┘
+engine：Reserve 池位 ─有位─▶ 常驻进程
+                    └─池满─▶ 一次性进程（池外，同一 session id 安全）
+回合结束：成功 → ready/idle/waiting；进程退出 → failed（exit code + stderr）
+协调者工具因设置变更被拒：不建线程、不改状态，协调者重试即可
+```
+
+`Queued` 只是 `working` 的一个事实（§2.2），不是新状态：卡片、分组、通知都不变，只多了位置。机器级的池上限不对外显示为“排队”：池满时这一轮以一次性进程运行，用户设定的项目上限才是用户可见的那个上限。
+
+### 14.4 与 Worker 基座的关系
+
+另一线程在设计 Thread / Coordinator / 工作区 Chat 共用的 Worker 循环（`coordinator-session.md` 与新的 worker-loop 设计）。本次改动只落在准入层：`limiter`（项目上限、位置）和引擎的“先占池位再启动”。在 Worker 基座里，这对应 Worker 的 admission 阶段：`acquire slot → reserve process → launch`，它的结果（started / queued + place / failed + 原因）就是 Worker 对调用方的启动回执。`Admission` / `admitted` 是这个回执的雏形，搬进基座时可以原样成为 Worker 的接口；`crashText` 属于 Worker 的失败归因，三种 Worker 共用。
+
+### 14.5 测试
+
+- `agentboot/engine/pool_full_test.go`：仿 CLI 的 agent（同一 session id 第二次不带 resume 启动即 exit 1 并在 stderr 说明）。修复前失败且报错与线上一字不差，修复后池满的新会话以一次性回合完成，且没有为它启动常驻进程。
+- `agentboot/pool`：`Reserve` 计入容量、驱逐空闲进程、`Open` 填预留、`Unreserve` 归还。
+- `agentboot/stderr_tail_test.go`：一次性与常驻两条路径的错误都带 stderr。
+- `projects/internal/project/thread_admission_test.go`：上限 1 时 start_thread 依次返回 started / queued(1) / queued(2)，`list_threads`、系统提示、`Thread.Queue` 显示位置，槽位释放后排队线程自己开始、位置前移；崩溃回合的卡片和报告带 exit code 与 stderr。
+- `configuration_test.go`：设置变更拒绝文案说明“什么都没做”和改了什么。

@@ -1,6 +1,8 @@
 package project
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -110,11 +112,11 @@ func (t *coordinatorToolTurn) run(store *db.Store, tool string, editsProject boo
 	if current.Paused || current.ArchivedAt != nil {
 		return textResult("project is paused or archived", true), nil
 	}
-	if len(configurationChanges(snapshot, current)) > 0 {
+	if changed := configurationChanges(snapshot, current); len(changed) > 0 {
 		// Refuse once: the turn now holds the settings it was just told about, so
 		// the retry with the current settings goes through.
 		t.snapshot = cloneProject(current)
-		return textResult("Project settings changed while this response was running. Re-evaluate using the current settings.", true), nil
+		return textResult(settingsChangedText(tool, changed), true), nil
 	}
 	if tool == toolNoUpdate && userTriggered {
 		return textResult("A message from the user needs a reply. Answer it, or start or message a thread.", true), nil
@@ -129,4 +131,12 @@ func (t *coordinatorToolTurn) run(store *db.Store, tool string, editsProject boo
 		}
 	}
 	return res, err
+}
+
+// settingsChangedText refuses a tool call because the project's settings
+// changed during the turn: which ones, that the call did nothing, and that
+// calling it again goes through.
+func settingsChangedText(tool string, changed []string) string {
+	return fmt.Sprintf("Not done: the project's settings changed while this response was running (%s). %s did nothing: no thread was started, messaged or changed. This is not a failure of any thread. Check the change still fits, then call %s again; it will go through.",
+		strings.Join(changed, ", "), tool, tool)
 }

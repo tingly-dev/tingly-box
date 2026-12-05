@@ -157,8 +157,19 @@ func (e *Engine) openResident(ctx context.Context, id, dir string, resume bool, 
 	opts.Resume = resume
 	opts.NoInitialTurn = true
 	opts.PermissionPromptTool = "stdio"
+	// Claim the pool's room before launching, as openPersistentTurn does.
+	if rerr := e.pool.Reserve(ctx, id); rerr != nil {
+		if errors.Is(rerr, pool.ErrKeyAlreadyOpen) {
+			// Another opener got there first; use its process.
+			if res, ok := e.residentFor(id); ok {
+				return res, nil
+			}
+		}
+		return nil, rerr
+	}
 	opened, err := e.agent.Open(ctx, "", dir, "", opts)
 	if err != nil {
+		e.pool.Unreserve(id)
 		return nil, err
 	}
 	if perr := e.pool.Open(ctx, id, opened); perr != nil {

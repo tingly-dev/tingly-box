@@ -124,7 +124,10 @@ export function InlineCode({ text }: { text: string }) {
 export function ThreadSubtitle({ thread }: { thread: Thread }) {
     const { t } = useTranslation('projects');
     if (needsUser(thread.status) && thread.wait_reason) return <InlineCode text={thread.wait_reason} />;
-    if (thread.status === 'working' && thread.queued) return <>{t('thread.queuedSubtitle')}</>;
+    if (thread.status === 'working' && thread.queued) {
+        // Where it waits, when the server knows: the project's concurrency limit is reached.
+        return <>{thread.queue ? t('thread.queuedPlace', thread.queue) : t('thread.queuedSubtitle')}</>;
+    }
     // A report from an earlier turn would read as the news; what it runs now is.
     if (thread.status === 'working' && thread.running_tasks > 0) return <>{t('thread.tasksSubtitle', { count: thread.running_tasks })}</>;
     const report = (thread.last_report || '').split('\n').find((l) => l.trim() !== '');

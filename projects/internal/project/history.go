@@ -191,14 +191,14 @@ func (c *Coordinator) listThreads(p *db.Project, status, contains string, limit 
 	var lines []string
 	used, matched := 0, 0
 	for _, t := range threads {
-		if status != "" && t.Status != status {
+		if status != "" && t.Status != status && !(status == statusQueued && t.Queued) {
 			continue
 		}
 		if contains != "" && !strings.Contains(strings.ToLower(t.Title+" "+t.Task+" "+t.LastReport), contains) {
 			continue
 		}
 		matched++
-		line := fmt.Sprintf("- %s %q status=%s%s%s updated=%s", threadName(&t), t.Title, t.Status, tasksNote(t.RunningTasks), linksNote(t.Links), stamp(t.UpdatedAt))
+		line := fmt.Sprintf("- %s %q status=%s%s%s updated=%s", threadName(&t), t.Title, coordinatorStatus(&t), tasksNote(t.RunningTasks), linksNote(t.Links), stamp(t.UpdatedAt))
 		if t.LastReport != "" {
 			line += " last report: " + clip(strings.ReplaceAll(t.LastReport, "\n", " "), 200)
 		}

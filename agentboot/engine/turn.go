@@ -499,8 +499,17 @@ func (e *Engine) openPersistentTurn(ctx context.Context, sessionID, projectPath,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	// Claim the pool's room first. A process launched without it would be
+	// closed again after it had taken the prompt, and with it the session
+	// id: the one-shot fallback launching that id next is refused by the
+	// CLI ("Session ID … is already in use", exit 1).
+	if rerr := e.pool.Reserve(ctx, sessionID); rerr != nil {
+		logrus.WithError(rerr).Warnf("engine: no room in the process pool for session %s; running its turn one-shot", sessionID)
+		return nil, rerr
+	}
 	opened, operr := e.agent.Open(ctx, "", projectPath, prompt, opts)
 	if operr != nil {
+		e.pool.Unreserve(sessionID)
 		return nil, operr
 	}
 	if perr := e.pool.Open(ctx, sessionID, opened); perr != nil {
