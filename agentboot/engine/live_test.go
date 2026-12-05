@@ -293,6 +293,86 @@ func TestEngine_ModelAndModeChangeLiveButSettingsRestart(t *testing.T) {
 	}
 }
 
+// Changing any launch-time option between turns starts a new process before the
+// next turn; an unchanged configuration does not. TestLaunchSignatureCoversEveryOption
+// checks the decision for every field; this checks the engine acts on it.
+func TestEngine_LaunchOptionChangeRestartsBeforeNextTurn(t *testing.T) {
+	p := newLiveProc(t, func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any) {
+		for {
+			v := read(dec, in)
+			if v == nil {
+				h.FinishOutput()
+				h.SignalExit(nil)
+				return
+			}
+			switch v["type"] {
+			case "control_request":
+				send(t, h, map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success", "request_id": v["request_id"]}})
+			case "user":
+				send(t, h, map[string]any{"type": "system", "subtype": "init", "session_id": "s1"})
+				result(t, h)
+			}
+		}
+	})
+	e, rec := p.engine(t)
+	base := func() agentboot.ExecutionOptions {
+		return agentboot.ExecutionOptions{
+			Env:                []string{"A=1"},
+			FallbackModel:      "f1",
+			MaxTurns:           1,
+			AllowedTools:       []string{"Read"},
+			DisallowedTools:    []string{"Bash(rm)"},
+			CustomSystemPrompt: "sys",
+			AppendSystemPrompt: "app",
+			StrictMcpConfig:    false,
+			MCPServers:         map[string]interface{}{"x": map[string]interface{}{"url": "u1"}},
+			Sandbox:            &process.Sandbox{Runtime: "bwrap"},
+		}
+	}
+	turn := func(prompt string, resume bool, opts agentboot.ExecutionOptions) {
+		t.Helper()
+		o := opts
+		if !e.Start("id", t.TempDir(), prompt, resume, func(context.Context) agentboot.ExecutionOptions { return o }) {
+			t.Fatal("Start refused")
+		}
+		rec.wait(t)
+	}
+	starts := func() int { return len(p.factory.Starts()) }
+
+	turn("one", false, base())
+	if n := starts(); n != 1 {
+		t.Fatalf("the first turn started %d processes, want 1", n)
+	}
+	turn("unchanged", true, base())
+	if n := starts(); n != 1 {
+		t.Fatalf("an unchanged configuration started %d processes, want 1", n)
+	}
+
+	edits := map[string]func(*agentboot.ExecutionOptions){
+		"env":                  func(o *agentboot.ExecutionOptions) { o.Env = []string{"A=2"} },
+		"fallback model":       func(o *agentboot.ExecutionOptions) { o.FallbackModel = "f2" },
+		"max turns":            func(o *agentboot.ExecutionOptions) { o.MaxTurns = 5 },
+		"allowed tools":        func(o *agentboot.ExecutionOptions) { o.AllowedTools = []string{"Write"} },
+		"disallowed tools":     func(o *agentboot.ExecutionOptions) { o.DisallowedTools = []string{"Bash(ls)"} },
+		"custom system prompt": func(o *agentboot.ExecutionOptions) { o.CustomSystemPrompt = "sys2" },
+		"append system prompt": func(o *agentboot.ExecutionOptions) { o.AppendSystemPrompt = "app2" },
+		"strict mcp":           func(o *agentboot.ExecutionOptions) { o.StrictMcpConfig = true },
+		"mcp servers": func(o *agentboot.ExecutionOptions) {
+			o.MCPServers = map[string]interface{}{"x": map[string]interface{}{"url": "u2"}}
+		},
+		"sandbox": func(o *agentboot.ExecutionOptions) { o.Sandbox = &process.Sandbox{Runtime: "landlock"} },
+	}
+	for name, edit := range edits {
+		changed := base()
+		edit(&changed)
+		before := starts()
+		turn(name, true, changed)
+		if n := starts(); n != before+1 {
+			t.Errorf("a changed %s started %d processes in total, want %d (a restart before the next turn)", name, n, before+1)
+		}
+	}
+}
+
 // Editing a thread's permission rules between turns reaches the running
 // process as an apply_flag_settings request, never as a restart (a restart
 // would end the background tasks it is running); the mode switch beside it

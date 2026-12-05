@@ -5,14 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/agentboot/process"
 	"github.com/tingly-dev/tingly-box/sandbox"
@@ -334,6 +337,200 @@ func TestInject_WithoutARunningTurnIsNotInjectable(t *testing.T) {
 func TestLaunchSignatureChangesForEffort(t *testing.T) {
 	if launchSignature(agentboot.ExecutionOptions{Effort: "low"}) == launchSignature(agentboot.ExecutionOptions{Effort: "high"}) {
 		t.Fatal("a changed effort must restart the resident process before the next turn")
+	}
+}
+
+// launchFieldDisposition says how a change to one ExecutionOptions field reaches
+// a resident process: restarts the process (it is in launchSignature),
+// appliedLive (applyLive sends it to the running process), or notALaunchSetting
+// (per-turn, session identity, or an output/lifecycle sink — see the field
+// table in .design/agentboot-live-control.md).
+type launchFieldDisposition int
+
+const (
+	restarts launchFieldDisposition = iota
+	appliedLive
+	notALaunchSetting
+)
+
+func (d launchFieldDisposition) String() string {
+	switch d {
+	case appliedLive:
+		return "live-applied"
+	case notALaunchSetting:
+		return "non-launch"
+	default:
+		return "launch"
+	}
+}
+
+// TestLaunchSignatureCoversEveryOption is the effect-timing table S5 asked for.
+// It enumerates every ExecutionOptions field with reflection, fails when a new
+// field is not classified, and checks that a change to each launch-time field
+// moves the signature while a change to a live or non-launch field does not.
+func TestLaunchSignatureCoversEveryOption(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, doc string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	settingsA := write("settings-a.json", `{"env":{"A":"1"}}`)
+	settingsB := write("settings-b.json", `{"env":{"A":"2"}}`)
+	mcpA := write("mcp-a.json", `{"mcpServers":{"a":{}}}`)
+	mcpB := write("mcp-b.json", `{"mcpServers":{"b":{}}}`)
+	addA := write("add-a.json", `{"mcpServers":{"a":{}}}`)
+	addB := write("add-b.json", `{"mcpServers":{"b":{}}}`)
+
+	base := func() agentboot.ExecutionOptions {
+		return agentboot.ExecutionOptions{
+			ProjectPath:              "/repo",
+			Sandbox:                  &process.Sandbox{Runtime: "bwrap"},
+			OutputFormat:             agentboot.OutputFormatStreamJSON,
+			Timeout:                  time.Minute,
+			Env:                      []string{"A=1", "B=2"},
+			Entrypoint:               "sdk-cli",
+			SessionID:                "s1",
+			Resume:                   false,
+			ControlMetadata:          map[string]string{"k": "v"},
+			Model:                    "m1",
+			FallbackModel:            "f1",
+			Effort:                   "low",
+			MaxTurns:                 1,
+			AllowedTools:             []string{"Read"},
+			DisallowedTools:          []string{"Bash(rm)"},
+			MCPServers:               map[string]interface{}{"x": map[string]interface{}{"url": "u1"}},
+			MCPConfigPath:            mcpA,
+			StrictMcpConfig:          false,
+			AdditionalMCPConfigPaths: []string{addA},
+			CustomSystemPrompt:       "sys",
+			AppendSystemPrompt:       "app",
+			PermissionMode:           "default",
+			SettingsPath:             settingsA,
+			PermissionPromptTool:     "stdio",
+			Stderr:                   io.Discard,
+			Store:                    nil,
+		}
+	}
+
+	cases := []struct {
+		field string
+		kind  launchFieldDisposition
+		edit  func(*agentboot.ExecutionOptions)
+	}{
+		{"ProjectPath", notALaunchSetting, func(o *agentboot.ExecutionOptions) { o.ProjectPath = "/other" }},
+		{"Sandbox", restarts, func(o *agentboot.ExecutionOptions) { o.Sandbox = &process.Sandbox{Runtime: "landlock"} }},
+		{"OutputFormat", notALaunchSetting, func(o *agentboot.ExecutionOptions) { o.OutputFormat = agentboot.OutputFormatText }},
+		{"Timeout", notALaunchSetting, func(o *agentboot.ExecutionOptions) { o.Timeout = 2 * time.Minute }},
+		{"Env", restarts, func(o *agentboot.ExecutionOptions) { o.Env = []string{"A=9"} }},
+		{"Entrypoint", restarts, func(o *agentboot.ExecutionOptions) { o.Entrypoint = "cli" }},
+		{"SessionID", notALaunchSetting, func(o *agentboot.ExecutionOptions) { o.SessionID = "s2" }},
+		{"Resume", notALaunchSetting, func(o *agentboot.ExecutionOptions) { o.Resume = true }},
+		{"ControlMetadata", notALaunchSetting, func(o *agentboot.ExecutionOptions) { o.ControlMetadata = map[string]string{"k": "w"} }},
+		{"Model", appliedLive, func(o *agentboot.ExecutionOptions) { o.Model = "m2" }},
+		{"FallbackModel", restarts, func(o *agentboot.ExecutionOptions) { o.FallbackModel = "f2" }},
+		{"Effort", restarts, func(o *agentboot.ExecutionOptions) { o.Effort = "high" }},
+		{"MaxTurns", restarts, func(o *agentboot.ExecutionOptions) { o.MaxTurns = 5 }},
+		{"AllowedTools", restarts, func(o *agentboot.ExecutionOptions) { o.AllowedTools = []string{"Write"} }},
+		{"DisallowedTools", restarts, func(o *agentboot.ExecutionOptions) { o.DisallowedTools = []string{"Bash(ls)"} }},
+		{"MCPServers", restarts, func(o *agentboot.ExecutionOptions) {
+			o.MCPServers = map[string]interface{}{"x": map[string]interface{}{"url": "u2"}}
+		}},
+		{"MCPConfigPath", restarts, func(o *agentboot.ExecutionOptions) { o.MCPConfigPath = mcpB }},
+		{"StrictMcpConfig", restarts, func(o *agentboot.ExecutionOptions) { o.StrictMcpConfig = true }},
+		{"AdditionalMCPConfigPaths", restarts, func(o *agentboot.ExecutionOptions) { o.AdditionalMCPConfigPaths = []string{addB} }},
+		{"CustomSystemPrompt", restarts, func(o *agentboot.ExecutionOptions) { o.CustomSystemPrompt = "sys2" }},
+		{"AppendSystemPrompt", restarts, func(o *agentboot.ExecutionOptions) { o.AppendSystemPrompt = "app2" }},
+		{"PermissionMode", appliedLive, func(o *agentboot.ExecutionOptions) { o.PermissionMode = "plan" }},
+		{"SettingsPath", restarts, func(o *agentboot.ExecutionOptions) { o.SettingsPath = settingsB }},
+		{"PermissionPromptTool", restarts, func(o *agentboot.ExecutionOptions) { o.PermissionPromptTool = "http" }},
+		{"Stderr", notALaunchSetting, func(o *agentboot.ExecutionOptions) { o.Stderr = os.Stderr }},
+		{"Store", notALaunchSetting, func(o *agentboot.ExecutionOptions) { o.Store = newMemStore() }},
+	}
+
+	classified := make(map[string]bool, len(cases))
+	for _, c := range cases {
+		classified[c.field] = true
+	}
+	typ := reflect.TypeOf(base())
+	for i := 0; i < typ.NumField(); i++ {
+		if name := typ.Field(i).Name; !classified[name] {
+			t.Errorf("ExecutionOptions.%s is not classified in the effect-timing table; a change to it would be silently ignored", name)
+		}
+	}
+
+	for _, c := range cases {
+		t.Run(c.field, func(t *testing.T) {
+			opts := base()
+			c.edit(&opts)
+			changed := launchSignature(opts) != launchSignature(base())
+			if wantChanged := c.kind == restarts; changed != wantChanged {
+				if wantChanged {
+					t.Errorf("%s: signature did not change; a launch-time change would be ignored until a natural restart", c.field)
+				} else {
+					t.Errorf("%s: signature changed, but it is %s and must not restart the process", c.field, c.kind)
+				}
+			}
+		})
+	}
+}
+
+// The signature is stable: the same configuration always hashes the same
+// whatever order the host built env and tool lists in, so a resident process is
+// not restarted for a value that did not really change.
+func TestLaunchSignatureIsStable(t *testing.T) {
+	a := agentboot.ExecutionOptions{
+		Env:             []string{"B=2", "A=1"},
+		AllowedTools:    []string{"Write", "Read"},
+		DisallowedTools: []string{"b", "a"},
+		MCPServers:      map[string]interface{}{"a": 1, "b": 2},
+	}
+	b := agentboot.ExecutionOptions{
+		Env:             []string{"A=1", "B=2"},
+		AllowedTools:    []string{"Read", "Write"},
+		DisallowedTools: []string{"a", "b"},
+		MCPServers:      map[string]interface{}{"b": 2, "a": 1},
+	}
+	if launchSignature(a) != launchSignature(b) {
+		t.Fatal("the signature depends on list or map ordering; an equal configuration would restart the process")
+	}
+	if launchSignature(a) != launchSignature(a) {
+		t.Fatal("the signature is not deterministic")
+	}
+}
+
+// CommonOptions is what Driver.buildArgs hands the CLI. Every field is either
+// mapped from an ExecutionOptions field above or a config/session value; this
+// guards the mapping so a new field cannot be added without deciding how a
+// change to it takes effect.
+func TestCommonOptionsEffectTimingIsClassified(t *testing.T) {
+	timing := map[string]launchFieldDisposition{
+		"Model":                    appliedLive,
+		"FallbackModel":            restarts,
+		"Effort":                   restarts,
+		"MaxTurns":                 restarts,
+		"CustomSystemPrompt":       restarts,
+		"AppendSystemPrompt":       restarts,
+		"ContinueConversation":     notALaunchSetting, // config, not per-execution
+		"Resume":                   notALaunchSetting, // session id, chosen per turn
+		"AllowedTools":             restarts,
+		"DisallowedTools":          restarts,
+		"MCPServers":               restarts,
+		"MCPConfigPath":            restarts,
+		"StrictMcpConfig":          restarts,
+		"PermissionMode":           appliedLive,
+		"SettingsPath":             restarts,
+		"AdditionalMCPConfigPaths": restarts,
+		"PermissionPromptTool":     restarts,
+	}
+	typ := reflect.TypeOf(claude.CommonOptions{})
+	for i := 0; i < typ.NumField(); i++ {
+		name := typ.Field(i).Name
+		if _, ok := timing[name]; !ok {
+			t.Errorf("claude.CommonOptions.%s is not classified; decide whether a change restarts or is applied live", name)
+		}
 	}
 }
 
