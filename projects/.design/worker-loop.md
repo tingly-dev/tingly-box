@@ -241,3 +241,11 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 - “`Start` 加等待结束”没有合成一个函数。线程靠 `OnTurnEnd` 回调结束回合，协调者阻塞等待 `run.end`，控制方式不同，合并属于 P7（单一 Loop）。P2 只共享了“`Start` 失败即 NotSent”的读法。
 - 两处对齐（都在竞态窗口里，测试未覆盖到差别）：线程的回合被用户停止、同时又以错误结束时，现在按“停止”处理（协调者原本就是这样）；线程在准入检查之后、`Start` 之前被停止的消息，现在会被丢弃，而不是在后面被重新拉起。
 - `NotStarted` 仍只影响线程是否计一轮，没有单列为 outcome（设计稿 4.2 的 NotStarted → pending 属于行为变化，留到 P6 一起做）。
+
+### P3 记录写入（`transcript.go`）
+
+- `entryEvent(engine.Entry)`：工具调用、工具结果、任务事件、引擎错误、生命周期说明在所有角色上记成同一种事件（带 subagent 的 `Parent`），“静默说明”（`quietNotes`）也只有这一份。线程的 `threadStore` 和协调者的 `coordinatorSessionStore` 都调用它；各自只保留角色特有的部分：线程有授权命令的标注、后台任务同步、文件夹会话的用量事件、`OnStep`；协调者有回复的流式推送（live 回复）、会话开始标记、压缩卡片。
+- `usageOf(engine.Entry)`：两边读用量的唯一入口，累加都用 `turnTally.addUsage`（协调者的 `run.tally` 本来就是 `turnTally`）。
+- 一致性测试新增“工具调用和结果在三种角色上记录相同”。
+
+与原计划的出入：两个适配器类型没有合成一个。它们挂在不同的引擎实例上（协调者有自己的进程池），持有的状态也不同（`Threads.turns` 与 `coordinatorSessions.runs`）；合成一个属于 P7。用量的落库也仍分两处：线程在 `settle` 里随状态一起写，并且总是覆盖 `ReportedModel`；协调者在 `recordUsage` 里写，只在有值时覆盖。统一这一点会改变显示，留到 P8（协调者写真实状态）。

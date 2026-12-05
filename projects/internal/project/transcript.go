@@ -37,6 +37,45 @@ func (threadStore) SetInterrupted(string)            {}
 // Engine notes the thread view says its own way ("Stopped.") or not at all.
 var quietNotes = []string{"claude code session ", "interrupted; send a message to resume"}
 
+// entryEvent is the event a transcript entry becomes on any Worker, thread or
+// coordinator alike: a tool call or its result, a task event, an engine error
+// or a lifecycle note, tagged with the subagent call it belongs to. It is nil
+// for what each role records its own way (the user's message, assistant
+// text, usage, compaction) and for the engine notes no transcript shows.
+func entryEvent(e engine.Entry) *db.ThreadEvent {
+	var ev *db.ThreadEvent
+	switch e.Kind {
+	case engine.KindToolUse:
+		ev = &db.ThreadEvent{Kind: db.EvToolUse, Content: e.Content, Payload: string(e.Payload), RequestID: e.RequestID}
+	case engine.KindToolResult:
+		ev = &db.ThreadEvent{Kind: db.EvToolResult, Content: e.Content, Payload: string(e.Payload), RequestID: e.RequestID}
+	case engine.KindTask:
+		ev = &db.ThreadEvent{Kind: db.EvTask, Payload: string(e.Payload), RequestID: e.RequestID}
+	case engine.KindError:
+		ev = &db.ThreadEvent{Kind: db.EvError, Content: e.Content}
+	case engine.KindSystem:
+		for _, q := range quietNotes {
+			if strings.HasPrefix(e.Content, q) {
+				return nil
+			}
+		}
+		ev = &db.ThreadEvent{Kind: db.EvSystem, Content: e.Content}
+	default:
+		return nil
+	}
+	ev.Parent = e.Parent
+	return ev
+}
+
+// usageOf reads a usage entry; ok is false for any other entry. main says
+// whether it is the conversation's own usage rather than a subagent's.
+func usageOf(e engine.Entry) (u engine.TurnUsage, main, ok bool) {
+	if e.Kind != engine.KindUsage || json.Unmarshal(e.Payload, &u) != nil {
+		return engine.TurnUsage{}, false, false
+	}
+	return u, e.Parent == "", true
+}
+
 // Append records an entry as a thread event. A subagent's own steps are kept
 // on every thread, tagged with their parent call: the page reads them apart
 // from the conversation, when the subagent is opened. So are task events,
@@ -60,18 +99,15 @@ func (s threadStore) Append(sid string, e engine.Entry) {
 		}
 		ev = &db.ThreadEvent{Kind: db.EvAssistant, Content: e.Content}
 	case e.Kind == engine.KindToolUse:
-		ev = &db.ThreadEvent{Kind: db.EvToolUse, Content: e.Content, Payload: string(e.Payload), RequestID: e.RequestID}
+		ev = entryEvent(e)
 		s.watchGrantedRun(t, e)
 	case e.Kind == engine.KindToolResult:
-		ev = &db.ThreadEvent{Kind: db.EvToolResult, Content: e.Content, Payload: string(e.Payload), RequestID: e.RequestID}
+		ev = entryEvent(e)
 		// After the result, so the note reads under it.
 		defer s.noteGrantedRun(t, e)
 	case e.Kind == engine.KindUsage:
-		var u engine.TurnUsage
-		if json.Unmarshal(e.Payload, &u) == nil {
-			s.tally(id, func(t *turnTally) {
-				t.addUsage(u, e.Parent == "")
-			})
+		if u, main, ok := usageOf(e); ok {
+			s.tally(id, func(t *turnTally) { t.addUsage(u, main) })
 		}
 		if session {
 			ev = &db.ThreadEvent{Kind: db.EvUsage, Payload: string(e.Payload)}
@@ -79,22 +115,15 @@ func (s threadStore) Append(sid string, e engine.Entry) {
 	case e.Kind == engine.KindTask:
 		// Every thread keeps task events: a subagent's card reads its state
 		// from them. A project thread also gets a line when one ends.
-		s.m.addEvent(t, &db.ThreadEvent{Kind: db.EvTask, Payload: string(e.Payload), RequestID: e.RequestID, Parent: e.Parent})
+		s.m.addEvent(t, entryEvent(e))
 		s.m.syncBackground(t, e)
 		if note := taskNote(e); note != "" && !session {
 			ev = &db.ThreadEvent{Kind: db.EvSystem, Content: note}
 		}
 	case e.Kind == engine.KindCompact:
 		s.m.noteCompact(t, e)
-	case e.Kind == engine.KindError:
-		ev = &db.ThreadEvent{Kind: db.EvError, Content: e.Content}
-	case e.Kind == engine.KindSystem:
-		for _, q := range quietNotes {
-			if strings.HasPrefix(e.Content, q) {
-				return
-			}
-		}
-		ev = &db.ThreadEvent{Kind: db.EvSystem, Content: e.Content}
+	default:
+		ev = entryEvent(e)
 	}
 	if ev == nil {
 		return
