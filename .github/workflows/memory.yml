@@ -87,6 +87,10 @@ jobs:
 
   duo-memory:
     name: Duo memory phase
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4]
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -130,13 +134,17 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: duo-memory
+          name: duo-memory-rep${{ matrix.rep }}
           path: out/
           retention-days: 14
           if-no-files-found: ignore
 
   go-test:
     name: Duo memory Go tests
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2, 3, 4]
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -175,7 +183,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: duo-memory-go-test
+          name: go-test-rep${{ matrix.rep }}
           path: out/
           retention-days: 14
           if-no-files-found: ignore
