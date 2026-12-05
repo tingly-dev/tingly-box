@@ -292,3 +292,15 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 - 正常退出（`Shutdown`）设 `closing`：`next` 不再从队列开新一轮，只把线程从 `active` 移除，账本保持原样。此前退出时被打断的回合结束后会在旧进程里立刻开跑下一条排队消息。
 - 测试：一致性用例 `QueueSurvivesAnAppRestart`（三种角色同一期望：排队的消息在重启后按顺序各回答一次，被截断的那一轮不重放；去掉 `restoreQueues` 时线程和会话两个角色失败，已验证），另有 held 卡片在轮到前保持 held、暂停项目丢弃、无卡片消息不重复写入，以及 `SaveWorkerQueue` 的存储测试。
 - 真实 CLI 验证（Claude Code 2.1.259，隔离 HOME，脚本化模型）：文件夹会话里慢回合进行中排两条 held 消息，`kill -9` 服务器后再启动，两条按顺序在同一会话里得到回答，卡片都是 sent，慢回合没有重放；用 SIGTERM 正常退出再启动，结果相同，退出时旧进程没有发出排队的消息（模型日志里没有请求）。
+
+### P7 单一 Loop（Q6）
+
+- 协调者的回合循环删除了：`Coordinator.work`、`drainSessionInputs`、`queue`（running / woken）、`coordinatorSessions.turn`，以及 `stopReq / requestStop / takeStop / stopRunning`（声明前停止的第二份实现）。项目主线程现在和线程、文件夹会话一样由 `Threads` 的循环驱动：`enqueue / next → begin → turnEnded → next`，停止走 `markStopped / cancelCurrent`，忙和 NotSent 走同一处。
+- 角色只在两处分叉（`worker_role.go`）：`begin` 交给 `coordinatorSessions.begin`（准备提示词、工具闸门、设置摘要、`/compact`，在协调者自己的引擎里 `Start`），回合结束交给 `coordinatorSessions.ended`（回复、no_update、needs_user 折叠、用量、`FinishCoordinatorTurn`）。线程的 `begin / settle` 不变。`engineOf` 选引擎：协调者仍有自己的进程池（`CoordinatorPool` + Hold，§4.4 的本质差异）。
+- 协调者不占并发槽位（Q6）：它的 `begin` 不取 `limiter`。
+- 协调者的账本仍是生产者先写（`AddWorkerInput`：用户消息、线程汇报、设置通知、重试），`wake` 变成 `syncInputs`：按账本里 pending 的顺序重排循环的内存队列（已处理的丢掉），再 `next`。`next` 认领时把该输入记为 running（`StartWorkerInput`），所以应用在回合中途退出时，启动后它是 uncertain（Q4）。启动时 `Threads.Recover` → `restoreQueues` 对主线程调用 `syncInputs`。暂停或归档的项目：`next` 发现后把主线程移出 `active`，输入留在账本，恢复时 `wake`。
+- `insertLock` 换成循环的 `claimMu`：`next` 认领、`syncInputs`、强制插入、清空、为排队消息打断、`/clear` 新会话都在这把锁下，一条输入不会既插进当前轮又自己开一轮。
+- `Busy` = `Threads.Running(主线程)`；`StopTurn` = `Threads.Stop`；`Restart` 先 `Stop` 再 `Engine.Restart`，然后 `wake`；关闭时 `Coordinator.shutdown` 设 `closing`，排队的输入不在旧进程里开跑。
+- 门面（`Service`）里按 `AgentLLM` 的分派保留：设计里写的是“逐步删掉”，它们是调用入口，不是循环；后续在 P8 和之后按需要收。两个记录适配器（`threadStore`、`coordinatorSessionStore`）也保留，因为挂在不同引擎上。
+- 测试：一致性套件、协调者的全部测试（停止、插入、打断、重启、恢复、压缩、配置变更、自发回合、汇报）不改期望即通过；只有直接拨弄旧 `queues` / `drainSessionInputs` 的五个测试改成用循环（`occupyCoordinator`、`wake`）。`-race -cpu 1,4` 跑整个包。顺手修了 `TestRepeatedFailureDoesNotLoop` 自身的数据竞争（计数器改为 atomic）。
+- 真实 CLI 验证（Claude Code 2.1.259，隔离 HOME，脚本化模型）：协调者上，慢回合后排两条消息，停止后按顺序回答；重启后排队的消息在同一会话回答；慢回合加排队消息时 `kill -9`，重启后排队的消息回答，被截断的不重放，中断输入出现在横幅；Q4 脚本（失败的回合、`kill -9`）通过；文件夹会话的 Q2 脚本通过。

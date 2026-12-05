@@ -9,16 +9,18 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
-// coordinatorSessions delegates the model loop and transcript to agentboot.
+// coordinatorSessions is the coordinator's role in the Worker loop
+// (worker_role.go): its engine and process pool, and how one of its inputs
+// becomes a turn (begin) and what the turn's end means (ended).
 type coordinatorSessions struct {
 	c      *Coordinator
 	host   Host
@@ -26,9 +28,6 @@ type coordinatorSessions struct {
 	engine *engine.Engine
 	mu     sync.Mutex
 	runs   map[string]*coordinatorSessionRun
-	// stopReq holds the sessions whose stop was asked before their turn had
-	// registered a run; the next turn takes it as already stopped.
-	stopReq map[string]bool
 	// resend holds the projects whose conversation was compacted: their next
 	// turn gets the project context again, in case the summary dropped it.
 	resend map[string]bool
@@ -41,31 +40,32 @@ type coordinatorSessions struct {
 	answerOutsideRun map[string]bool
 }
 
-// errStopTurn says the user stopped the turn on purpose: unlike a failure or
-// a pause it is not uncertain — the input counts as handled and the queue
-// moves on.
-var errStopTurn = errors.New("coordinator turn stopped at the user's request")
-
+// coordinatorSessionRun is one coordinator turn in flight: what its end
+// needs to settle the input it took up.
 type coordinatorSessionRun struct {
 	text          []string
-	end           chan engine.TurnEnd
 	threadID      string
 	projectID     string
+	sessionID     string
 	userTriggered bool
+	// event is the input the turn takes up; digest the settings it sent and
+	// turns the session's turn count before it.
+	event  *db.ThreadEvent
+	digest string
+	turns  int
 	// tools is the turn's tool gate, so an inserted user message can make
 	// the turn one that must reply (adoptUser).
 	tools   *coordinatorToolTurn
 	live    *db.ThreadEvent
 	initErr error
 	tally   turnTally
-	// stopped records a stop the user asked for while this run was up: the
-	// turn treats its own end as deliberate instead of uncertain.
-	stopped atomic.Bool
 	// compact marks a run that compacts the conversation; card is its
-	// compaction card while one is open.
+	// compaction card while one is open. settled closes once begin has
+	// finished with the compaction's result, which the turn's end waits for.
 	compact   bool
 	card      *db.ThreadEvent
 	compacted bool
+	settled   chan struct{}
 }
 
 type coordinatorSessionStore struct{ sessions *coordinatorSessions }
@@ -162,31 +162,22 @@ func (s coordinatorSessionStore) appendAssistant(id string, entry engine.Entry) 
 	}
 }
 
-// turnEnded hands a finished turn to the run waiting for it. A turn no run
-// owns (Claude Code started it by itself) may have held back a message, which
-// waits for it the way a thread's does: its end wakes the queue (threads'
-// turnEnded calls next for the same reason).
+// turnEnded hands the end of a turn of the coordinator's session to the
+// Worker loop, whoever started it: a turn Claude Code started by itself may
+// have held back a message, which then goes (as a thread's does).
 func (s *coordinatorSessions) turnEnded(id string, end engine.TurnEnd) {
-	s.mu.Lock()
 	if end.Unsolicited {
+		s.mu.Lock()
 		delete(s.answerOutsideRun, id)
-	}
-	run := s.runs[id]
-	s.mu.Unlock()
-	if run != nil && !end.Unsolicited {
-		run.end <- end
-		return
+		s.mu.Unlock()
 	}
 	if main, err := s.c.store.MainThreadBySession(id); err == nil {
-		s.c.publishState(main.ProjectID)
-		if n, err := s.c.store.PendingWorkerInputs(main.ID); err == nil && n > 0 {
-			s.c.wake(main.ProjectID)
-		}
+		s.c.threads.turnEnded(main.ID, end)
 	}
 }
 
 func newCoordinatorSessions(c *Coordinator, host Host, tools *sessionToolsMCP, agents Agents) *coordinatorSessions {
-	s := &coordinatorSessions{c: c, host: host, tools: tools, runs: make(map[string]*coordinatorSessionRun), stopReq: map[string]bool{}, resend: map[string]bool{}, answerOutsideRun: map[string]bool{}}
+	s := &coordinatorSessions{c: c, host: host, tools: tools, runs: make(map[string]*coordinatorSessionRun), resend: map[string]bool{}, answerOutsideRun: map[string]bool{}}
 	coordPool := agents.CoordinatorPool
 	if coordPool == nil {
 		coordPool = agents.Pool
@@ -262,62 +253,105 @@ func (s *coordinatorSessions) launchOptions(ctx context.Context, p *db.Project, 
 	return opts, nil
 }
 
-// errNotStarted: the turn never reached the session, because Claude Code
-// was running a turn of its own. Nothing was sent and no effect is uncertain;
-// the message waits for that turn to end, as a thread's does.
-var errNotStarted = errors.New("coordinator session is busy")
-
-// requestStop ends the session's turn, or marks the input the queue is about
-// to claim as stopped on arrival. Only StopTurn calls it with inputs waiting,
-// so the note is always taken by a turn, never left for a later one.
-func (s *coordinatorSessions) requestStop(sid string) {
-	s.mu.Lock()
-	run := s.runs[sid]
-	s.mu.Unlock()
-	if run != nil {
-		run.stopped.Store(true)
-	} else if !s.engine.Busy(sid) {
-		s.mu.Lock()
-		s.stopReq[sid] = true
-		s.mu.Unlock()
-	}
-	s.engine.Stop(sid)
-}
-
-// stopRunning interrupts a turn already in flight; nothing queued is touched.
-// A stop arriving too late (the turn just ended) is a no-op.
-func (s *coordinatorSessions) stopRunning(sid string) {
-	s.mu.Lock()
-	run := s.runs[sid]
-	s.mu.Unlock()
-	if run != nil {
-		run.stopped.Store(true)
-	}
-	s.engine.Stop(sid)
-}
-
-// takeStop consumes a stop left for a session before its turn registered.
-func (s *coordinatorSessions) takeStop(sid string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	stopped := s.stopReq[sid]
-	delete(s.stopReq, sid)
-	return stopped
-}
-
-func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db.ThreadEvent, inputID string) (err error) {
-	// What is the user's to decide must reach them: a turn that fails, is
-	// stopped or ends without asking or replying leaves the chats a folded line.
-	surfaced := false
-	defer func() {
-		if pending := needsUserOf(event); !surfaced && len(pending) > 0 {
-			s.c.foldNeedsUser(p.ID, pending)
-		}
-	}()
-	main, err := s.c.store.GetThread(p.MainThreadID)
+// begin runs the coordinator input the loop claimed (a.current) as a turn
+// of its session: the coordinator's half of Threads.begin. It takes no
+// project slot (worker-loop.md Q6). A turn that starts ends through the loop
+// (Threads.turnEnded, then ended); anything that ends the input before its
+// turn starts is settled here.
+func (s *coordinatorSessions) begin(threadID string, a *activeThread) {
+	m := s.c.threads
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	m.mu.Lock()
+	a.cancel = cancel
+	stopped := a.cancelCurrent
+	q := *a.current
+	m.mu.Unlock()
+	main, err := s.c.store.GetThread(threadID)
 	if err != nil {
-		return err
+		s.moveOn(threadID, a)
+		return
 	}
+	p, err := s.c.store.GetProject(main.ProjectID)
+	if err != nil {
+		s.moveOn(threadID, a)
+		return
+	}
+	event, err := s.c.store.GetThreadEvent(q.eventID)
+	if err != nil {
+		s.fail(p.ID, q, err)
+		s.moveOn(threadID, a)
+		return
+	}
+	// What is the user's to decide must reach them: a turn that does not
+	// start leaves the chats a folded line (ended does it for one that ran).
+	if stopped {
+		// Stopped before its turn started: handled, as a stopped turn is.
+		s.finish(q, true)
+		s.foldNeedsUser(p.ID, event, false)
+		s.moveOn(threadID, a)
+		return
+	}
+	if isSettingsNotice(event) {
+		// The settings go with the next real input, never a turn of their own.
+		s.finish(q, true)
+		s.moveOn(threadID, a)
+		return
+	}
+	if err := s.ensureSession(p, main); err != nil {
+		s.fail(p.ID, q, err)
+		s.foldNeedsUser(p.ID, event, false)
+		s.moveOn(threadID, a)
+		return
+	}
+	if cmd, ok := coordinatorCommand(event); ok {
+		s.compactInput(ctx, a, q, p, main, cmd.args)
+		return
+	}
+	run, prompt, opts, err := s.prepare(ctx, p, main, event)
+	if err != nil {
+		s.fail(p.ID, q, err)
+		s.foldNeedsUser(p.ID, event, false)
+		s.moveOn(threadID, a)
+		return
+	}
+	s.mu.Lock()
+	delete(s.answerOutsideRun, main.SessionID)
+	s.runs[main.SessionID] = run
+	s.mu.Unlock()
+	m.startMu.Lock()
+	started := ctx.Err() == nil && s.engine.Start(main.SessionID, main.Cwd, prompt, main.Turns > 0, func(context.Context) agentboot.ExecutionOptions { return opts })
+	m.startMu.Unlock()
+	if !started {
+		if ctx.Err() != nil {
+			// Stopped while the turn was being prepared.
+			s.dropRun(run)
+			run.tools.end()
+			s.finish(q, true)
+			s.foldNeedsUser(p.ID, event, false)
+			s.moveOn(threadID, a)
+			return
+		}
+		// Claude started a turn of its own first: nothing was sent, which is
+		// what a NotSent end says too, so it is settled the same way.
+		m.turnEnded(threadID, engine.TurnEnd{NotSent: true})
+		return
+	}
+	// The page learns that a message sent now joins this turn.
+	s.c.publishState(p.ID)
+	// A Stop that landed while the turn was launching found nothing to
+	// interrupt in the engine: stop the turn now that it exists.
+	m.mu.Lock()
+	stopped = a.cancelCurrent
+	m.mu.Unlock()
+	if stopped {
+		s.engine.Stop(main.SessionID)
+	}
+}
+
+// ensureSession gives the main thread its working directory and a session
+// id before its first turn.
+func (s *coordinatorSessions) ensureSession(p *db.Project, main *db.Thread) error {
 	if err := s.c.layout.Ensure(p.ID); err != nil {
 		return err
 	}
@@ -334,32 +368,20 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 			return err
 		}
 	}
-	// A stop left while this input was claimed but not started is meant for
-	// it; past this point the run's own flag carries the request.
-	if s.takeStop(main.SessionID) {
-		return errStopTurn
-	}
-	defer s.takeStop(main.SessionID)
-	if cmd, ok := coordinatorCommand(event); ok {
-		// Compaction can discard prior settings even if interrupted; invalidate
-		// before invoking it so the next real input refreshes them.
-		if main.Turns > 0 {
-			if err := s.c.store.InvalidateCoordinatorSettings(main.ID); err != nil {
-				return err
-			}
-		}
-		if err := s.compact(ctx, p, main, cmd.args); err != nil {
-			return err
-		}
-		return s.c.store.FinishWorkerInput(inputID, true)
-	}
+	return nil
+}
+
+// prepare builds the turn of event: its tool gate, prompt and launch. The
+// gate is open on success; the turn's end closes it.
+func (s *coordinatorSessions) prepare(ctx context.Context, p *db.Project, main *db.Thread, event *db.ThreadEvent) (*coordinatorSessionRun, string, agentboot.ExecutionOptions, error) {
+	var opts agentboot.ExecutionOptions
 	config, err := s.tools.config(main.ID)
 	if err != nil {
-		return fmt.Errorf("coordinator tools: %w", err)
+		return nil, "", opts, fmt.Errorf("coordinator tools: %w", err)
 	}
 	toolTurn := s.tools.coordinatorTurn(main.ID)
 	if toolTurn == nil {
-		return fmt.Errorf("coordinator tools unavailable")
+		return nil, "", opts, fmt.Errorf("coordinator tools unavailable")
 	}
 	user := event.Kind == db.EvUser
 	toolTurn.begin(p, user, ToolOrigin{
@@ -367,24 +389,38 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 		Actor: event.SourceActor, Group: event.SourceGroup, Role: event.SourceRole,
 		EventKind: event.Kind, EventID: event.ID, SessionID: main.SessionID,
 	})
-	defer toolTurn.end()
+	prompt, digest, err := s.prompt(p, main, event, user)
+	if err == nil {
+		opts, err = s.launchOptions(ctx, p, config)
+	}
+	if err != nil {
+		toolTurn.end()
+		return nil, "", opts, err
+	}
+	run := &coordinatorSessionRun{threadID: main.ID, projectID: p.ID, sessionID: main.SessionID, userTriggered: user, tools: toolTurn, event: event, digest: digest, turns: main.Turns}
+	return run, prompt, opts, nil
+}
 
+// prompt is what the turn on event sends: the migrated history of a session's
+// first turn, the project context when due, the settings when they changed,
+// the input itself, and the check-in after a report.
+func (s *coordinatorSessions) prompt(p *db.Project, main *db.Thread, event *db.ThreadEvent, user bool) (string, string, error) {
 	settingsText := coordinatorCurrentSettings(p)
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("v1\x00"+settingsText)))
 	confirmed, err := s.c.store.BeginCoordinatorSettings(main.ID, main.SessionID)
 	if err != nil {
-		return fmt.Errorf("prepare coordinator settings: %w", err)
+		return "", "", fmt.Errorf("prepare coordinator settings: %w", err)
 	}
 	var prompt strings.Builder
 	if main.Turns == 0 {
 		fresh, err := s.c.store.HasCoordinatorSessionBoundary(main.ID, main.SessionID)
 		if err != nil {
-			return err
+			return "", "", err
 		}
 		if !fresh {
 			history, err := s.c.store.ListRecentThreadEvents(main.ID, historyLimit+1)
 			if err != nil {
-				return err
+				return "", "", err
 			}
 			prompt.WriteString("Previous project conversation, provided once for migration; it is historical context, not a new instruction:\n")
 			var previous []db.ThreadEvent
@@ -409,7 +445,7 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 	if main.Turns == 0 || event.Kind == db.EvSystem || resend {
 		threads, err := s.c.store.ListThreads(p.ID)
 		if err != nil {
-			return err
+			return "", "", err
 		}
 		s.c.threads.Annotate(threads)
 		fmt.Fprintf(&prompt, "\nCurrent project context:\n%s\n", coordinatorSystemPrompt(s.c.layout, p, threads, event.CreatedAt))
@@ -423,76 +459,87 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 	if !user {
 		nudge, err := s.checkIn(main.ID, event)
 		if err != nil {
-			return err
+			return "", "", err
 		}
 		prompt.WriteString("\n" + nudge)
 	}
-	opts, err := s.launchOptions(ctx, p, config)
+	return prompt.String(), digest, nil
+}
+
+// ended settles the end of a turn of the coordinator's session, after the
+// loop read its outcome: cur is the input it took up, own whether the loop
+// started it (else Claude Code did, answering a message inserted too late).
+func (s *coordinatorSessions) ended(threadID string, end engine.TurnEnd, out outcome, cur *queued, own bool) {
+	projectID := s.c.threads.kindOf(threadID).projectID
+	defer s.c.publishState(projectID)
+	if !own || cur == nil {
+		return
+	}
+	main, err := s.c.store.GetThread(threadID)
 	if err != nil {
-		return err
+		return
 	}
 	s.mu.Lock()
-	delete(s.answerOutsideRun, main.SessionID)
-	s.mu.Unlock()
-	run := &coordinatorSessionRun{end: make(chan engine.TurnEnd, 1), threadID: main.ID, projectID: p.ID, userTriggered: user, tools: toolTurn}
-	defer func() {
-		s.mu.Lock()
+	run := s.runs[main.SessionID]
+	if run != nil {
 		delete(s.runs, main.SessionID)
-		s.mu.Unlock()
-		s.c.publishState(p.ID)
-	}()
-	s.mu.Lock()
-	s.runs[main.SessionID] = run
+	}
 	s.mu.Unlock()
-	if !s.engine.Start(main.SessionID, main.Cwd, prompt.String(), main.Turns > 0, func(context.Context) agentboot.ExecutionOptions { return opts }) {
-		return errNotStarted
+	if run == nil {
+		return
 	}
-	// The page learns that a message sent now joins this turn.
-	s.c.publishState(p.ID)
-	if run.stopped.Load() {
-		// The stop landed before the engine saw the turn: interrupt what it
-		// just started, and let the end below settle the run.
-		s.engine.Stop(main.SessionID)
+	if run.compact {
+		// begin tells how the compaction went; then its input is handled,
+		// unless nothing reached the session and it waits to go again.
+		select {
+		case <-run.settled:
+		case <-time.After(agentboot.SessionCloseTimeout):
+		}
+		if out == outcomeNotSent {
+			s.requeue(*cur)
+		} else {
+			s.finish(*cur, true)
+		}
+		return
 	}
-	var end engine.TurnEnd
-	select {
-	case end = <-run.end:
-	case <-ctx.Done():
-		s.engine.Stop(main.SessionID)
-		end = <-run.end
-		s.recordUsage(main, run)
-		return ctx.Err()
+	defer run.tools.end()
+	if out == outcomeNotSent {
+		// Claude started a turn of its own first: nothing reached it, so the
+		// message waits for that turn, as a thread's does.
+		s.requeue(*cur)
+		return
 	}
+	surfaced := false
+	defer func() { s.foldNeedsUser(projectID, run.event, surfaced) }()
 	// A turn that failed or was stopped still spent tokens.
 	s.recordUsage(main, run)
-	out := outcomeOf(end, run.stopped.Load())
 	switch out {
 	case outcomeStopped, outcomeWithdrawn:
 		// The user stopped the turn: keep what it said so far and let the
 		// conversation move on; nothing is uncertain about that.
 		s.keepPartial(run)
-		return errStopTurn
-	case outcomeNotSent:
-		// Claude started a turn of its own first: nothing reached it, so the
-		// message waits for that turn, as a thread's does.
-		return errNotStarted
+		s.finish(*cur, true)
+		return
 	case outcomeFailed:
-		return end.Err
+		s.fail(projectID, *cur, end.Err)
+		return
 	}
 	s.mu.Lock()
 	initErr := run.initErr
 	compacted := run.compacted
 	s.mu.Unlock()
 	if initErr != nil {
-		return fmt.Errorf("save coordinator session: %w", initErr)
+		s.fail(projectID, *cur, fmt.Errorf("save coordinator session: %w", initErr))
+		return
 	}
 	if out == outcomeInterrupted {
-		// Unlike a thread, which rests, the coordinator leaves the input
-		// uncertain (worker-loop.md Q4 unifies this).
-		return fmt.Errorf("coordinator session stopped before completion")
+		// Its effects are unknown: the input waits for the user to retry or
+		// skip it, and does not hold the conversation back (Q4).
+		s.fail(projectID, *cur, errors.New("coordinator session stopped before completion"))
+		return
 	}
 	replied := false
-	if !toolTurn.quiet.Load() {
+	if !run.tools.quiet.Load() {
 		s.mu.Lock()
 		text := strings.TrimSpace(strings.Join(run.text, "\n\n"))
 		live := run.live
@@ -500,21 +547,84 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 		if live != nil {
 			live.Content = text
 			if err := s.c.store.UpdateThreadEvent(live); err != nil {
-				return err
+				s.fail(projectID, *cur, err)
+				return
 			}
-			s.c.publishEvent(p.ID, live)
+			s.c.publishEvent(projectID, live)
 			s.c.final(live)
 		} else if text != "" && text != noUpdate {
-			s.c.final(s.c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvAssistant, Content: text}))
+			s.c.final(s.c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvAssistant, Content: text}))
 		}
 		replied = text != "" && text != noUpdate
 	}
-	surfaced = s.c.answeredNeedsUser(main.ID, event, replied)
+	surfaced = s.c.answeredNeedsUser(main.ID, run.event, replied)
+	digest := run.digest
 	if compacted {
 		// The compacted transcript may no longer contain the settings we sent.
 		digest = ""
 	}
-	return s.c.store.FinishCoordinatorTurn(inputID, main.ID, main.SessionID, digest, main.Turns+1)
+	if err := s.c.store.FinishCoordinatorTurn(cur.inputID, main.ID, run.sessionID, digest, run.turns+1); err != nil {
+		s.fail(projectID, *cur, err)
+	}
+}
+
+// foldNeedsUser leaves the chats a folded line for what in event is the
+// user's to decide, unless the turn already surfaced it.
+func (s *coordinatorSessions) foldNeedsUser(projectID string, event *db.ThreadEvent, surfaced bool) {
+	if pending := needsUserOf(event); !surfaced && len(pending) > 0 {
+		s.c.foldNeedsUser(projectID, pending)
+	}
+}
+
+// finish records the input handled (or its turn's effect unknown).
+func (s *coordinatorSessions) finish(q queued, ok bool) {
+	if q.inputID != "" {
+		if err := s.c.store.FinishWorkerInput(q.inputID, ok); err != nil {
+			logrus.WithError(err).Warn("projects: cannot settle the coordinator's input")
+		}
+	}
+}
+
+// requeue puts an input nothing was sent for back in line.
+func (s *coordinatorSessions) requeue(q queued) {
+	if q.inputID != "" {
+		if err := s.c.store.RequeueWorkerInput(q.inputID); err != nil {
+			logrus.WithError(err).Warn("projects: cannot requeue the coordinator's input")
+		}
+	}
+}
+
+// fail leaves an input whose turn went wrong for the user to retry or skip
+// (worker-loop.md Q4) and tells the conversation and its chats why.
+func (s *coordinatorSessions) fail(projectID string, q queued, err error) {
+	s.finish(q, false)
+	s.c.final(s.c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvError, Content: fmt.Errorf("the coordinator was interrupted (%w); its last message may have been partly handled: retry it, skip it, or send a new message to go on", err).Error()}))
+}
+
+// moveOn ends an input's claim without a turn and lets the loop take the
+// next one.
+func (s *coordinatorSessions) moveOn(threadID string, a *activeThread) {
+	m := s.c.threads
+	m.mu.Lock()
+	a.current = nil
+	m.mu.Unlock()
+	m.next(threadID)
+}
+
+// dropRun forgets run, unless a later turn has taken its session's place.
+func (s *coordinatorSessions) dropRun(run *coordinatorSessionRun) {
+	s.mu.Lock()
+	if s.runs[run.sessionID] == run {
+		delete(s.runs, run.sessionID)
+	}
+	s.mu.Unlock()
+}
+
+// halted reports whether the coordinator of main thread threadID answers
+// nothing now (its project is paused or archived).
+func (s *coordinatorSessions) halted(threadID string) bool {
+	p, err := s.c.store.GetProject(s.c.threads.kindOf(threadID).projectID)
+	return err != nil || p.Paused || p.ArchivedAt != nil
 }
 
 // coordinatorCurrentSettings accompanies an actual input, never a separate turn.

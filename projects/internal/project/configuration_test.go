@@ -277,13 +277,15 @@ func TestUncertainLegacySettingsInputNeedsRecovery(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.store.RecoverWorkerInputs())
 	// It holds nothing back (worker-loop.md Q4) and is never retried by itself.
-	require.NoError(t, svc.Coordinator.drainSessionInputs(context.Background(), f.project.ID))
+	svc.Coordinator.wake(f.project.ID)
+	settleCoordinator(svc.Coordinator)
 	uncertain, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.Equal(t, input.ID, uncertain)
 	assert.Empty(t, seen.all())
 	require.NoError(t, f.store.ResolveWorkerInput(f.project.MainThreadID, input.ID, true))
-	require.NoError(t, svc.Coordinator.drainSessionInputs(context.Background(), f.project.ID))
+	svc.Coordinator.wake(f.project.ID)
+	settleCoordinator(svc.Coordinator)
 	assert.Empty(t, seen.all(), "retrying a legacy notice must not run a turn")
 }
 

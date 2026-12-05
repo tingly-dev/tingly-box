@@ -120,6 +120,7 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 	threads.SessionToolsConfig = svc.sessionToolsMCP.config
 	threads.RevokeTools = svc.sessionToolsMCP.revoke
 	coord.sessions = newCoordinatorSessions(coord, host, svc.sessionToolsMCP, agents)
+	svc.Threads.coord = coord.sessions
 	svc.Threads.coordinatorInsertable = coord.insertableMain
 	if agents.coordinatorHold != nil {
 		agents.coordinatorHold.set(svc.coordinatorNeeded)
@@ -171,24 +172,16 @@ func (s *Service) Start(ctx context.Context) {
 }
 
 // recoverInterrupted settles the turns a stopped process left in flight:
-// threads wait on the user, coordinator inputs become uncertain, and projects
-// with inputs left are woken.
+// threads wait on the user, coordinator inputs become uncertain, and what
+// waited behind them goes on.
 func (s *Service) recoverInterrupted() {
-	s.Threads.Recover()
+	// First what was running: a coordinator's input whose turn was cut off
+	// waits for the user (worker-loop.md Q4). Then every Worker's turns and
+	// queues, the coordinators' included (Threads.Recover).
 	if err := s.Store.RecoverWorkerInputs(); err != nil {
 		logrus.WithError(err).Error("recover coordinator inputs")
-	} else if ids, err := s.Store.WorkersWithInputs(); err != nil {
-		logrus.WithError(err).Error("list coordinator inputs")
-	} else {
-		for _, id := range ids {
-			// The other threads' saved queues were restored by Threads.Recover.
-			if t, err := s.Store.GetThread(id); err == nil {
-				if p, err := s.Store.GetProject(t.ProjectID); err == nil && p.MainThreadID == id {
-					s.Coordinator.wake(t.ProjectID)
-				}
-			}
-		}
 	}
+	s.Threads.Recover()
 }
 
 // Stop ends every coordinator and thread turn, waits until their bookkeeping

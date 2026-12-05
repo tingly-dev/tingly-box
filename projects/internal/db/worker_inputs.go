@@ -206,6 +206,20 @@ func (s *Store) ClaimWorkerInput(threadID string) (*WorkerInput, error) {
 	return &input, nil
 }
 
+// StartWorkerInput claims the pending input of an event for the turn that
+// takes it up, and returns its id. ErrNotFound when it is no longer pending
+// (handled meanwhile).
+func (s *Store) StartWorkerInput(threadID, eventID string) (string, error) {
+	var input WorkerInput
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("thread_id = ? AND event_id = ? AND state = ?", threadID, eventID, InputPending).First(&input).Error; err != nil {
+			return notFound(err)
+		}
+		return tx.Model(&WorkerInput{}).Where("id = ?", input.ID).Update("state", InputRunning).Error
+	})
+	return input.ID, err
+}
+
 // FinishWorkerInput records a successful turn, or an ambiguous failure.
 func (s *Store) FinishWorkerInput(id string, success bool) error {
 	state := InputUncertain

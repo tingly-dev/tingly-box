@@ -18,7 +18,13 @@ import (
 
 // saveQueue writes threadID's queue as it is now. Call it after changing the
 // queue, without m.mu held.
+//
+// A coordinator's ledger is written by its producers and by the loop's claim
+// and settling (worker_role.go), not from its queue: there is nothing to save.
 func (m *Threads) saveQueue(threadID string) {
+	if m.isCoordinator(threadID) {
+		return
+	}
 	m.queueMu.Lock()
 	defer m.queueMu.Unlock()
 	m.mu.Lock()
@@ -52,8 +58,9 @@ func (m *Threads) saveQueue(threadID string) {
 // restoreQueues puts back, at startup, what waited behind the threads' turns
 // when the app stopped, and starts the first message of each. Held chips stay
 // held until their turn; a thread that can no longer take messages (paused,
-// archived or resolved since) drops them, as its Stop would have. The
-// coordinator's inputs are its own (Coordinator.work).
+// archived or resolved since) drops them, as its Stop would have. A
+// coordinator's inputs are read from its ledger (syncInputs); a paused
+// project's wait there for it to resume.
 func (m *Threads) restoreQueues() {
 	ids, err := m.store.WorkersWithInputs()
 	if err != nil {
@@ -67,6 +74,9 @@ func (m *Threads) restoreQueues() {
 			continue
 		}
 		if p, err := m.store.GetProject(t.ProjectID); err == nil && p.MainThreadID == t.ID {
+			if m.isCoordinator(t.ID) {
+				m.syncInputs(t.ID)
+			}
 			continue
 		}
 		m.restoreQueue(t)
