@@ -602,6 +602,15 @@ func (s *Store) ListRequestEvents(threadID string) ([]ThreadEvent, error) {
 	return out, err
 }
 
+// ListDecisionEvents reads a thread's decision cards, newest last. Re-arming
+// auto answers needs only these rows; the full transcript's tool output and
+// usage entries are not read.
+func (s *Store) ListDecisionEvents(threadID string) ([]ThreadEvent, error) {
+	out := []ThreadEvent{}
+	err := s.db.Where("thread_id = ? AND kind = ?", threadID, EvDecision).Order("created_at ASC, rowid ASC").Find(&out).Error
+	return out, err
+}
+
 // ListRecentThreadEvents returns the latest limit events of a thread in
 // chronological order (all when limit <= 0).
 func (s *Store) ListRecentThreadEvents(threadID string, limit int) ([]ThreadEvent, error) {
