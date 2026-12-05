@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { Box, Button, ButtonBase, Checkbox, Typography } from '@mui/material';
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { alpha, Box, Button, ButtonBase, Checkbox, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile } from '@tingly/ui/theme/mobile';
@@ -14,6 +14,8 @@ import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadReq
 import { ThreadLinkRows } from '../project/ThreadLinks';
 import { StatusBoard } from './StatusBoard';
 import { StatusGroups, type GroupFold, type StatusGroup } from './StatusGroups';
+import { applyPick } from './pickRange';
+import { useMarquee } from './useMarquee';
 import { useThreadsView, ViewSwitch } from './ViewSwitch';
 
 interface Props {
@@ -103,13 +105,15 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
     const [selecting, setSelecting] = useState(false);
     const [picked, setPicked] = useState<Set<string>>(new Set());
     const pickable = new Set(threads.filter((th) => !th.archived_at).map((th) => th.id));
-    const togglePick = (id: string) => setPicked((p) => {
-        const next = new Set(p);
-        if (next.has(id)) next.delete(id); else next.add(id);
-        return next;
-    });
+    // The last thread picked or unpicked: where a shift-click's range starts.
+    const anchor = useRef<string | null>(null);
+    const togglePick = (id: string, shift = false) => {
+        const r = applyPick(picked, anchor.current, id, shift, visibleOrder());
+        anchor.current = r.anchor;
+        setPicked(r.picked);
+    };
     const pick = (all: boolean) => setPicked(all ? new Set(pickable) : new Set());
-    const exit = () => { setSelecting(false); setPicked(new Set()); };
+    const exit = () => { setSelecting(false); setPicked(new Set()); anchor.current = null; };
     const act = (run: (ids: string[]) => void) => {
         const ids = [...picked].filter((id) => pickable.has(id));
         if (ids.length === 0) return;
@@ -129,13 +133,27 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
     const pinnedShown = view === 'board' && pinnedIds.some((id) => threads.some((th) => th.id === id));
     const shownKeys = [...(pinnedShown ? ['pinned'] : []), ...new Set(threads.filter((th) => !(view === 'board' && pinnedIds.includes(th.id))).map(groupOf))].filter((k) => k === 'pinned' || lanes.some((g) => g.key === k));
     const allFolded = shownKeys.every((k) => !fold.isOpen(k, false));
+    // The pickable threads in the order they are on screen: the pinned section first on the board,
+    // then each group; a folded group's threads are not on screen and not in the range.
+    const visibleOrder = (): string[] => {
+        const ids: string[] = [];
+        const sections = view === 'board' && pinnedShown ? [{ key: 'pinned', list: pinnedIds.map((id) => threads.find((th) => th.id === id)).filter((th): th is Thread => th != null) }] : [];
+        const onBoardPinned = (th: Thread) => view === 'board' && pinnedIds.includes(th.id);
+        for (const g of lanes) sections.push({ key: g.key, list: threads.filter((th) => groupOf(th) === g.key && !onBoardPinned(th)) });
+        for (const s of sections) {
+            if (s.list.length === 0 || !fold.isOpen(s.key, s.list.some((th) => th.id === selectedId))) continue;
+            for (const th of s.list) if (pickable.has(th.id)) ids.push(th.id);
+        }
+        return ids;
+    };
+    const marquee = useMarquee(selecting, picked, setPicked);
     const rows = threads.map((th) => ({
         id: th.id, group: groupOf(th), title: <NumberedTitle thread={th} />, selected: th.id === selectedId, needsYou: needsUser(th.status) && !th.archived_at,
         subtitle: subtitle ? subtitle(th) : <ThreadRequestSubtitle thread={th} />,
         // The list shows the thread's issues and PRs in full, under the row.
         footer: <ThreadRequestsStrip thread={th} onOpen={onOpen} />, trail: <ThreadLinkRows links={th.links} />, badges: <ThreadBadges thread={th} onTasks={onTasks} />, meta: timeAgo(th.updated_at, i18n.language),
-        onClick: selecting && pickable.has(th.id) ? () => togglePick(th.id) : undefined,
-        end: selecting && pickable.has(th.id) ? <Checkbox size="small" checked={picked.has(th.id)} onChange={() => togglePick(th.id)} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} /> : undefined,
+        onClick: selecting && pickable.has(th.id) ? (e?: MouseEvent) => togglePick(th.id, !!e?.shiftKey) : undefined,
+        end: selecting && pickable.has(th.id) ? <Checkbox size="small" checked={picked.has(th.id)} onChange={(e) => togglePick(th.id, (e.nativeEvent as unknown as { shiftKey: boolean }).shiftKey)} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} /> : undefined,
     }));
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -143,7 +161,7 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
                 folding={shownKeys.length > 0 ? { allFolded, toggleAll: () => setFolds(shownKeys, !allFolded) } : null}
                 selecting={selecting} picked={picked.size} onToggleSelecting={() => (selecting ? exit() : setSelecting(true))}
                 onPick={pick} onResolve={() => act(bulk!.resolve)} onArchive={() => act(bulk!.archive)} />
-            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+            <Box ref={marquee.ref} onMouseDown={marquee.onMouseDown} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
                 {view === 'list'
                     ? <StatusGroups groups={lanes} rows={rows} onOpen={onOpen} fold={fold} empty={empty} />
                     // The board takes the pane's width and grows downward: the pane scrolls vertically, never sideways.
@@ -153,6 +171,7 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
                             fold={fold} pinnedIds={pinnedIds} onTogglePin={togglePin}
                             selecting={selecting} picked={picked} onTogglePick={togglePick} />}
             </Box>
+            {marquee.box && <Box aria-hidden sx={{ position: 'fixed', ...marquee.box, pointerEvents: 'none', zIndex: 'tooltip', border: 1, borderColor: 'primary.main', bgcolor: (t) => alpha(t.palette.primary.main, 0.12), borderRadius: radius.row }} />}
         </Box>
     );
 }
