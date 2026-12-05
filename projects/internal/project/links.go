@@ -30,7 +30,7 @@ type Links struct {
 	// transitions serialises reading a record's state and writing the new one,
 	// so a sweep and a manual refresh cannot both see the same change.
 	transitions sync.Mutex
-	now func() time.Time
+	now         func() time.Time
 	// sweeping keeps two sweeps from overlapping.
 	sweeping sync.Mutex
 	// views are the last answers of View, for linkMinGap.
