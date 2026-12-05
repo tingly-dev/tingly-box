@@ -2,16 +2,16 @@
 // under configDir/image/.
 //
 // Layout (current): one directory per month, image/YYYY-MM/, holding
-// YYYYMMDD-HHMMSS[-i][_n].png plus an optional same-stem .txt sidecar. The
-// file name carries the full date and time, so a month directory never needs
-// the day to tell two files apart; the _n suffix only appears when two
-// writes land in the same second.
+// YYYYMMDD-HHMMSS-<hex>.png plus an optional same-stem .txt sidecar: the
+// date and time to the second, then 8 random hex characters from a UUID, so
+// the name sorts by time and never depends on the timestamp alone to be
+// unique.
 //
 // Layout (legacy, before this package): one directory per day,
-// image/YYYYMMDD/, same file names. Nothing in Tingly Box reads these files
-// back (the playground history and the library live in the browser), so the
-// legacy directories stay valid as they are; Migrate folds them into their
-// month directories for users who want one tidy tree.
+// image/YYYYMMDD/, holding YYYYMMDD-HHMMSS[-i].png. Nothing in Tingly Box
+// reads these files back (the playground history and the library live in the
+// browser), so the legacy directories stay valid as they are; Migrate folds
+// them into their month directories for users who want one tidy tree.
 package imagestore
 
 import (
@@ -21,6 +21,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // MonthLayout names a month directory: "2006-01" reads as a month and can
@@ -39,28 +41,38 @@ func MonthDir(imageRoot string, t time.Time) string {
 	return filepath.Join(imageRoot, t.Format(MonthLayout))
 }
 
-// maxSuffix bounds the _n search so a broken directory can't spin forever.
-const maxSuffix = 10000
+// maxAttempts bounds the retry on a name clash, which with 32 random bits
+// should never happen twice in a row.
+const maxAttempts = 16
 
-// CreateUnique creates dir/stem+ext exclusively, falling back to
-// stem_2+ext, stem_3+ext, ... when the name is taken, and returns the open
-// file and the stem it got. An image written in the same second as another
-// one therefore never overwrites it. The caller closes the file.
-func CreateUnique(dir, stem, ext string) (*os.File, string, error) {
-	for n := 1; n <= maxSuffix; n++ {
-		candidate := stem
-		if n > 1 {
-			candidate = fmt.Sprintf("%s_%d", stem, n)
-		}
-		f, err := os.OpenFile(filepath.Join(dir, candidate+ext), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+// shortHex returns 8 random hex characters: the first group of a random
+// (version 4) UUID.
+func shortHex() string {
+	return uuid.NewString()[:8]
+}
+
+// NewStem returns the file name, without extension, for an image saved at t:
+// YYYYMMDD-HHMMSS-<hex>.
+func NewStem(t time.Time) string {
+	return t.Format(FileStampLayout) + "-" + shortHex()
+}
+
+// CreateNew creates dir/<NewStem(t)>+ext exclusively and returns the open
+// file and the stem it got, drawing a new random part if the name is somehow
+// taken, so a write never overwrites an earlier image. The caller closes the
+// file.
+func CreateNew(dir string, t time.Time, ext string) (*os.File, string, error) {
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		stem := NewStem(t)
+		f, err := os.OpenFile(filepath.Join(dir, stem+ext), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if err == nil {
-			return f, candidate, nil
+			return f, stem, nil
 		}
 		if !errors.Is(err, fs.ErrExist) {
 			return nil, "", err
 		}
 	}
-	return nil, "", fmt.Errorf("no free name for %s%s in %s", stem, ext, dir)
+	return nil, "", fmt.Errorf("no free image name in %s", dir)
 }
 
 // LegacyDayMonth reports whether name is a legacy per-day directory name

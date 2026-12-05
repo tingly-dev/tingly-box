@@ -263,7 +263,6 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 	}
 
 	now := time.Now()
-	timestamp := now.Format(imagestore.FileStampLayout)
 	monthDir := imagestore.MonthDir(constant.GetImageDir(baseDir), now)
 
 	dirReady := false
@@ -279,7 +278,7 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 		return true
 	}
 
-	for i, img := range resp.Data {
+	for _, img := range resp.Data {
 		// Only base64-encoded images can be persisted locally; URL-based
 		// responses (e.g. some DashScope/MiniMax modes) are skipped.
 		if img.B64JSON == "" {
@@ -295,13 +294,10 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 			continue
 		}
 
-		stem := timestamp
-		if i > 0 {
-			stem = fmt.Sprintf("%s-%d", timestamp, i)
-		}
-		// Exclusive create: two requests finishing in the same second get
-		// stem and stem_2 instead of one overwriting the other.
-		f, stem, err := imagestore.CreateUnique(monthDir, stem, ".png")
+		// YYYYMMDD-HHMMSS-<hex>: one response's images share the second and
+		// differ by the random part; the create is exclusive, so nothing is
+		// ever overwritten.
+		f, stem, err := imagestore.CreateNew(monthDir, now, ".png")
 		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to create image file: %v", err)
 			continue

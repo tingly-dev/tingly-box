@@ -37,9 +37,10 @@ type MigrateReport struct {
 // directories, loose files, directories with other names — is left alone, so
 // running it again is a no-op.
 //
-// An image and its .txt sidecar share a stem and move as one: when the stem
-// is taken in the month directory by a different file, the pair gets the
-// same _n suffix CreateUnique would give it. A file byte-identical to the one
+// File names are kept as they are. An image and its .txt sidecar share a
+// stem and move as one: when the stem is taken in the month directory by a
+// different file, the pair gets a random -<hex> suffix, the same short hex
+// new images carry. A file byte-identical to the one
 // already at its destination (e.g. a run interrupted after copying) is
 // dropped rather than duplicated.
 //
@@ -124,8 +125,8 @@ func migrateDay(dayDir, monthDir string, dryRun bool, planned map[string]bool, r
 }
 
 // migrateGroup moves the files sharing one stem. Files whose identical twin
-// is already at the plain destination are dropped; the rest go under the
-// first stem (plain, then _2, _3, ...) free for every one of them.
+// is already at the plain destination are dropped; the rest keep their stem
+// if it is free for every one of them, else get stem-<hex>.
 func migrateGroup(dayDir, monthDir, stem string, names []string, dryRun bool, planned map[string]bool, report *MigrateReport) error {
 	var pending []string
 	for _, name := range names {
@@ -147,13 +148,13 @@ func migrateGroup(dayDir, monthDir, stem string, names []string, dryRun bool, pl
 		pending = append(pending, name)
 	}
 
-	for n := 1; len(pending) > 0; n++ {
-		if n > maxSuffix {
+	for attempt := 0; len(pending) > 0; attempt++ {
+		if attempt > maxAttempts {
 			return fmt.Errorf("no free name for %s in %s", stem, monthDir)
 		}
 		target := stem
-		if n > 1 {
-			target = fmt.Sprintf("%s_%d", stem, n)
+		if attempt > 0 {
+			target = stem + "-" + shortHex()
 		}
 		if !stemFree(monthDir, stem, target, pending, planned) {
 			continue
@@ -165,7 +166,7 @@ func migrateGroup(dayDir, monthDir, stem string, names []string, dryRun bool, pl
 				if err := moveNoClobber(src, dst); err != nil {
 					if errors.Is(err, fs.ErrExist) {
 						// Taken between the check and the move (a write
-						// landing right now): try the next suffix.
+						// landing right now): try another name.
 						break
 					}
 					return err

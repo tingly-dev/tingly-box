@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,7 @@ func TestPersistImageGeneration(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, dirs, 1, "expected a single month directory")
 		assert.Equal(t, time.Now().Format(imagestore.MonthLayout), dirs[0].Name(), "new images go to image/YYYY-MM/")
+		newName := regexp.MustCompile(`^\d{8}-\d{6}-[0-9a-f]{8}\.(png|txt)$`)
 
 		dateDir := filepath.Join(imageRoot, dirs[0].Name())
 		entries, err := os.ReadDir(dateDir)
@@ -46,6 +48,7 @@ func TestPersistImageGeneration(t *testing.T) {
 
 		var pngFiles, txtFiles int
 		for _, e := range entries {
+			assert.Regexp(t, newName, e.Name(), "YYYYMMDD-HHMMSS-<hex>")
 			switch filepath.Ext(e.Name()) {
 			case ".png":
 				pngFiles++
@@ -63,7 +66,7 @@ func TestPersistImageGeneration(t *testing.T) {
 		assert.Equal(t, 1, txtFiles)
 	})
 
-	t.Run("writes multiple images with indexed filenames", func(t *testing.T) {
+	t.Run("writes multiple images under distinct names", func(t *testing.T) {
 		tmp := t.TempDir()
 		h := &ProtocolHandler{deps: ProtocolHandlerDeps{Config: &config.Config{ConfigDir: tmp}}}
 

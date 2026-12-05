@@ -3,7 +3,9 @@ package imagestore
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,24 +64,25 @@ func TestLegacyDayMonth(t *testing.T) {
 	}
 }
 
-func TestCreateUnique(t *testing.T) {
+var newNamePNG = regexp.MustCompile(`^20261205-101010-[0-9a-f]{8}\.png$`)
+
+func TestCreateNew(t *testing.T) {
 	dir := t.TempDir()
+	at := time.Date(2026, 12, 5, 10, 10, 10, 0, time.Local)
 
-	f, stem, err := CreateUnique(dir, "20261205-101010", ".png")
+	seen := map[string]bool{}
+	for i := 0; i < 50; i++ {
+		f, stem, err := CreateNew(dir, at, ".png")
+		require.NoError(t, err)
+		require.NoError(t, f.Close())
+		assert.Regexp(t, newNamePNG, stem+".png", "date-time to the second plus a short random hex")
+		assert.Equal(t, filepath.Join(dir, stem+".png"), f.Name())
+		assert.False(t, seen[stem], "same second, still a new name")
+		seen[stem] = true
+	}
+	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	require.NoError(t, f.Close())
-	assert.Equal(t, "20261205-101010", stem)
-
-	// Same second again: a suffix, never an overwrite.
-	f, stem, err = CreateUnique(dir, "20261205-101010", ".png")
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
-	assert.Equal(t, "20261205-101010_2", stem)
-
-	f, stem, err = CreateUnique(dir, "20261205-101010", ".png")
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
-	assert.Equal(t, "20261205-101010_3", stem)
+	assert.Len(t, entries, 50)
 }
 
 // seedLegacy lays out what an older build leaves behind, plus things the
@@ -153,26 +156,34 @@ func TestMigrate(t *testing.T) {
 		assert.Equal(t, after, tree(t, root))
 	})
 
-	t.Run("name taken by a different file: the pair moves together under _2", func(t *testing.T) {
+	t.Run("name taken by a different file: the pair moves together under stem-<hex>", func(t *testing.T) {
 		root := t.TempDir()
 		writeFile(t, filepath.Join(root, "20261205", "20261205-101010.png"), "old-png")
 		writeFile(t, filepath.Join(root, "20261205", "20261205-101010.txt"), "old-txt")
 		// A newer build wrote the same second into the month dir, image only.
 		writeFile(t, filepath.Join(root, "2026-12", "20261205-101010.png"), "new-png")
+		before := tree(t, root)
 
 		dry, err := Migrate(root, true)
 		require.NoError(t, err)
-		assert.ElementsMatch(t, []Move{
-			{From: filepath.Join(root, "20261205", "20261205-101010.png"), To: filepath.Join(root, "2026-12", "20261205-101010_2.png")},
-			{From: filepath.Join(root, "20261205", "20261205-101010.txt"), To: filepath.Join(root, "2026-12", "20261205-101010_2.txt")},
-		}, dry.Moves)
+		require.Len(t, dry.Moves, 2)
+		assert.Equal(t, before, tree(t, root), "dry run moves nothing")
 
-		_, err = Migrate(root, false)
+		report, err := Migrate(root, false)
 		require.NoError(t, err)
+		require.Len(t, report.Moves, 2)
 		month := filepath.Join(root, "2026-12")
+		renamed := regexp.MustCompile(`^20261205-101010-[0-9a-f]{8}$`)
+		var stems []string
+		for _, m := range report.Moves {
+			stem := strings.TrimSuffix(filepath.Base(m.To), filepath.Ext(m.To))
+			assert.Regexp(t, renamed, stem)
+			stems = append(stems, stem)
+		}
+		assert.Equal(t, stems[0], stems[1], "image and sidecar keep one stem")
 		assert.Equal(t, "new-png", readFile(t, filepath.Join(month, "20261205-101010.png")))
-		assert.Equal(t, "old-png", readFile(t, filepath.Join(month, "20261205-101010_2.png")))
-		assert.Equal(t, "old-txt", readFile(t, filepath.Join(month, "20261205-101010_2.txt")))
+		assert.Equal(t, "old-png", readFile(t, filepath.Join(month, stems[0]+".png")))
+		assert.Equal(t, "old-txt", readFile(t, filepath.Join(month, stems[0]+".txt")))
 		assert.NoFileExists(t, filepath.Join(month, "20261205-101010.txt"))
 		assert.NoDirExists(t, filepath.Join(root, "20261205"))
 	})
