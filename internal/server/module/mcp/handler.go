@@ -84,6 +84,16 @@ type MCPRuntimeConfigRequest struct {
 	StripDisabledMCPTools *bool                 `json:"strip_disabled_mcp_tools,omitempty"` // dangerous: strip disabled MCP declarations/tool_calls
 }
 
+// AckDefaultRetirement dismisses the one-time notice about tools that were
+// switched off in the retired Default profile but kept globally available for
+// custom profiles.
+func (h *Handler) AckDefaultRetirement(c *gin.Context) {
+	h.mutate(c, func(cfg *typ.MCPRuntimeConfig) error {
+		cfg.DefaultRetirementConflicts = nil
+		return nil
+	}, http.StatusOK)
+}
+
 // GetMCPRuntimeConfig returns the global MCP runtime configuration
 func (h *Handler) GetMCPRuntimeConfig(c *gin.Context) {
 	if h.cfg == nil {

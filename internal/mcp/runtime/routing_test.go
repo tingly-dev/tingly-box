@@ -26,7 +26,6 @@ func TestRoutingMatchesActualExposureAndKeepsOriginsIndependent(t *testing.T) {
 		{ID: "remote", Origin: "external", Transport: "http", Endpoint: remote.URL + "?token=secret-query", Headers: map[string]string{"Authorization": "secret-header"}, Env: map[string]string{"TOKEN": "secret-env"}, Tools: []string{"shared", "client_only", "server_only", "disabled"}, Usage: &typ.MCPToolUsage{Client: true}, ToolPolicies: map[string]typ.MCPToolPolicy{
 			"shared": {Usage: &typ.MCPToolUsage{Client: true, Gateway: true}}, "server_only": {Usage: &typ.MCPToolUsage{Gateway: true}}, "disabled": {Enabled: typ.BoolPtr(false)},
 		}},
-		{ID: "advisor", Origin: "builtin", Transport: "advisor", Advisor: &typ.AdvisorConfig{ProviderUUID: "provider", Model: "model"}, Usage: &typ.MCPToolUsage{Gateway: true}},
 	}, Profiles: []typ.MCPProfile{
 		{ID: "reader", Tools: []typ.MCPProfileTool{{Name: NormalizeToolName("remote", "shared")}}},
 		{ID: "empty", Tools: []typ.MCPProfileTool{}},
@@ -37,24 +36,20 @@ func TestRoutingMatchesActualExposureAndKeepsOriginsIndependent(t *testing.T) {
 	rt.VirtualRegistry().Register(coretool.VirtualTool{Name: "advisor", Visibility: typ.ToolVisibilityServer, InputSchema: map[string]any{"type": "object"}})
 	ctx := context.Background()
 	snapshot := rt.Routing(ctx)
-	require.Len(t, snapshot.Sources, 2)
+	require.Len(t, snapshot.Sources, 1)
 	require.Equal(t, "external", snapshot.Sources[0].Origin)
-	require.Equal(t, "builtin", snapshot.Sources[1].Origin)
-	require.Equal(t, "advisor", snapshot.Sources[1].Processing)
 	reader, empty, off := routeByID(t, snapshot, "reader"), routeByID(t, snapshot, "empty"), routeByID(t, snapshot, "off")
 	require.Len(t, reader.Sources, 1)
 	require.Equal(t, []string{NormalizeToolName("remote", "shared")}, routeToolNames(reader.Sources))
 	require.Empty(t, empty.Sources)
 	require.Empty(t, off.Sources)
+	// The Default profile still appears as the implicit "All tools" endpoint
+	// so the current UI keeps working; its stored object is what is retired.
 	def := routeByID(t, snapshot, typ.MCPDefaultProfileID)
 	require.True(t, def.Default)
-	require.ElementsMatch(t, []string{NormalizeToolName("remote", "client_only"), NormalizeToolName("remote", "shared"), NormalizeToolName("remote", "server_only")}, routeToolNames(def.Sources), "Default holds every available tool")
-	injected := rt.ListServerToolsForInjection(ctx)
-	var names []string
-	for _, tool := range injected {
-		names = append(names, tool.GetFunction().Name)
-	}
-	require.ElementsMatch(t, names, routeToolNames(snapshot.ServerTools), "graph must match actual server tool injection")
+	require.NotEmpty(t, routeToolNames(def.Sources))
+	// Built-ins are rule-flag driven, so no global injection set exists.
+	require.Empty(t, rt.ListServerToolsForInjection(ctx))
 	clientTools, err := rt.ListClientSourceToolsForMCP(ctx)
 	require.NoError(t, err)
 	var clientNames []string
@@ -77,9 +72,6 @@ func TestRoutingMatchesActualExposureAndKeepsOriginsIndependent(t *testing.T) {
 	// Switching a tool off keeps it listed but stops exposing it.
 	cfg.Profiles[0].Tools = []typ.MCPProfileTool{{Name: NormalizeToolName("remote", "shared"), Enabled: typ.BoolPtr(false)}}
 	require.Empty(t, routeByID(t, rt.Routing(ctx), "reader").Sources)
-	// A tool switched off in Default is the only thing hidden there.
-	cfg.Profiles = []typ.MCPProfile{{ID: typ.MCPDefaultProfileID, Tools: []typ.MCPProfileTool{{Name: NormalizeToolName("remote", "shared"), Enabled: typ.BoolPtr(false)}}}}
-	require.ElementsMatch(t, []string{NormalizeToolName("remote", "client_only"), NormalizeToolName("remote", "server_only")}, routeToolNames(routeByID(t, rt.Routing(ctx), typ.MCPDefaultProfileID).Sources))
 }
 func TestRoutingPreservesFailedBranchesInDefault(t *testing.T) {
 	cfg := &typ.MCPRuntimeConfig{RequestTimeout: 1, Sources: []typ.MCPSourceConfig{{ID: "missing", Transport: "http", Endpoint: "http://user:secret-password@127.0.0.1:1?token=secret-query", Usage: &typ.MCPToolUsage{Client: true, Gateway: true}}}}
@@ -121,16 +113,15 @@ func routeToolNames(sources []RouteSource) []string {
 }
 
 func TestRoutingAdvisorCannotGrantOrdinaryClientExecution(t *testing.T) {
-	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{ID: "advisor", Transport: "advisor", Advisor: &typ.AdvisorConfig{ProviderUUID: "provider", Model: "model"}, Usage: &typ.MCPToolUsage{Client: true, Gateway: true}, ToolPolicies: map[string]typ.MCPToolPolicy{"advisor": {Usage: &typ.MCPToolUsage{Client: true, Gateway: true}}}}}, Profiles: []typ.MCPProfile{{ID: "reader", Tools: []typ.MCPProfileTool{{Name: NormalizeToolName("advisor", "advisor")}}}}}
+	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{ID: "advisor", Transport: "advisor", Usage: &typ.MCPToolUsage{Client: true, Gateway: true}, ToolPolicies: map[string]typ.MCPToolPolicy{"advisor": {Usage: &typ.MCPToolUsage{Client: true, Gateway: true}}}}}, Profiles: []typ.MCPProfile{{ID: "reader", Tools: []typ.MCPProfileTool{{Name: NormalizeToolName("advisor", "advisor")}}}}}
 	rt := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	defer rt.Close()
 	rt.VirtualRegistry().Register(coretool.VirtualTool{Name: "advisor", Visibility: typ.ToolVisibilityServer, InputSchema: map[string]any{"type": "object"}})
 	snapshot := rt.Routing(context.Background())
 	require.Empty(t, routeByID(t, snapshot, "reader").Sources)
-	require.Empty(t, routeByID(t, snapshot, typ.MCPDefaultProfileID).Sources)
 	actual, err := rt.ListClientSourceToolsForMCP(context.Background())
 	require.NoError(t, err)
 	require.Empty(t, actual)
-	require.Len(t, snapshot.ServerTools, 1)
-	require.Len(t, rt.ListServerToolsForInjection(context.Background()), 1)
+	// The Advisor is a dormant built-in now, not a source-backed Server Tool.
+	require.Empty(t, rt.ListServerToolsForInjection(context.Background()))
 }

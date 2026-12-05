@@ -55,11 +55,7 @@ func validateConfigChange(prev, cfg *typ.MCPRuntimeConfig) error {
 		}
 		seen[s.ID] = true
 		if s.Transport == "" {
-			if s.Advisor != nil {
-				s.Transport = "advisor"
-			} else {
-				s.Transport = "stdio"
-			}
+			s.Transport = "stdio"
 		}
 		if s.Visibility != "" && s.Visibility != typ.ToolVisibilityClient && s.Visibility != typ.ToolVisibilityServer {
 			return invalid("invalid visibility for %s", s.ID)

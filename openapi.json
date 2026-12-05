@@ -4535,6 +4535,28 @@
         }
       }
     },
+    "/api/v1/mcp/default-retirement/ack": {
+      "post": {
+        "tags": [
+          "mcp"
+        ],
+        "summary": "Dismiss the one-time notice about Default-profile exclusions kept global after the Default profile was retired",
+        "description": "Dismiss the one-time notice about Default-profile exclusions kept global after the Default profile was retired",
+        "operationId": "apiV1McpDefault-retirementAckPost",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MCPRuntimeConfigResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/mcp/execute": {
       "post": {
         "tags": [
@@ -12987,6 +13009,19 @@
           }
         }
       },
+      "AdvisorService": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Field model"
+          },
+          "provider": {
+            "type": "string",
+            "description": "Field provider"
+          }
+        }
+      },
       "AggregatedStat": {
         "type": "object",
         "properties": {
@@ -18497,6 +18532,17 @@
       "MCPRuntimeConfig": {
         "type": "object",
         "properties": {
+          "default_endpoint_enabled": {
+            "type": "boolean",
+            "description": "Field default_endpoint_enabled"
+          },
+          "default_retirement_conflicts": {
+            "type": "array",
+            "description": "Field default_retirement_conflicts",
+            "items": {
+              "type": "string"
+            }
+          },
           "mode": {
             "type": "string",
             "description": "Field mode"
@@ -18569,9 +18615,6 @@
       "MCPSourceConfig": {
         "type": "object",
         "properties": {
-          "advisor": {
-            "$ref": "#/components/schemas/AdvisorConfig"
-          },
           "allowed_extra_headers": {
             "type": "array",
             "description": "Field allowed_extra_headers",
@@ -22069,27 +22112,6 @@
           "updated_at"
         ]
       },
-      "RouteAdvisor": {
-        "type": "object",
-        "properties": {
-          "model": {
-            "type": "string",
-            "description": "Field model"
-          },
-          "provider_name": {
-            "type": "string",
-            "description": "Field provider_name"
-          },
-          "provider_uuid": {
-            "type": "string",
-            "description": "Field provider_uuid"
-          }
-        },
-        "required": [
-          "provider_uuid",
-          "model"
-        ]
-      },
       "RouteListResponse": {
         "type": "object",
         "properties": {
@@ -22160,9 +22182,6 @@
           "address": {
             "type": "string",
             "description": "Field address"
-          },
-          "advisor": {
-            "$ref": "#/components/schemas/RouteAdvisor"
           },
           "error": {
             "type": "string",
@@ -22367,6 +22386,9 @@
       "RuleFlags": {
         "type": "object",
         "properties": {
+          "advisor": {
+            "$ref": "#/components/schemas/AdvisorService"
+          },
           "anthropic_endpoint_override": {
             "type": "string",
             "description": "Field anthropic_endpoint_override"

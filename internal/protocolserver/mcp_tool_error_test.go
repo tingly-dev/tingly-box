@@ -88,24 +88,22 @@ func TestCallMCPToolWithHooks_AdvisorHookCreatesContextAndCallsBackend(t *testin
 	}))
 	defer mockServer.Close()
 
-	cfg := &typ.MCPRuntimeConfig{
-		Sources: []typ.MCPSourceConfig{
-			advisortest.Source(mockServer.URL+"/v1", "test-key", "advisor-model", protocol.APIStyleOpenAI, 2),
-		},
-	}
+	cfg := &typ.MCPRuntimeConfig{}
 
 	cp := client.NewClientPool()
 	rt := mcpruntime.NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	rt.SetClientPool(cp)
-	rt.RegisterAdviser(*cfg.Sources[0].Advisor, cp)
+	advisorCfg := advisortest.Config(mockServer.URL+"/v1", "test-key", "advisor-model", protocol.APIStyleOpenAI, 2)
+	rt.RegisterAdviser(*advisorCfg, cp)
 	t.Cleanup(rt.Close)
 
 	pipeline := servertool.NewPipeline()
-	pipeline.Register(servertool.NewProvider(*cfg.Sources[0].Advisor, cp, rt.SessionStore()))
+	pipeline.Register(servertool.NewProvider(*advisorCfg, cp, rt.SessionStore()))
 	h := NewHandler(ProtocolHandlerDeps{MCPRuntime: rt, GetServertoolPipeline: func() *servertool.Pipeline { return pipeline }})
 	msgs := []map[string]any{{"role": "user", "content": "please advise"}}
 
-	_, result, err := h.CallMCPToolWithHooks(context.Background(), "tingly_box_mcp__advisor__advisor", `{}`, msgs)
+	ctx := typ.WithRuleFlags(context.Background(), advisortest.SelectFlags("advisor-model"))
+	_, result, err := h.CallMCPToolWithHooks(ctx, "tingly_box_mcp__advisor__advisor", `{}`, msgs)
 	require.NoError(t, err)
 	require.Contains(t, result.FirstText(), "created-by-hook")
 	require.NotEmpty(t, capturedMessages)
@@ -149,23 +147,13 @@ func TestCallMCPToolWithHooks_AdvisorUsesDecrementAcrossCalls(t *testing.T) {
 	}))
 	defer mockServer.Close()
 
-	cfg := &typ.MCPRuntimeConfig{
-		Sources: []typ.MCPSourceConfig{
-			advisortest.Source(mockServer.URL+"/v1", "test-key", "advisor-model", protocol.APIStyleOpenAI, 2),
-		},
-	}
+	cfg := &typ.MCPRuntimeConfig{}
 
 	cp := client.NewClientPool()
 	rt := mcpruntime.NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	require.NotNil(t, rt)
 	rt.SetClientPool(cp)
-
-	// Register advisor virtual tool
-	for _, source := range cfg.Sources {
-		if source.Advisor != nil {
-			rt.RegisterAdviser(*source.Advisor, cp)
-		}
-	}
+	rt.RegisterAdviser(*advisortest.Config(mockServer.URL+"/v1", "test-key", "advisor-model", protocol.APIStyleOpenAI, 2), cp)
 
 	t.Cleanup(rt.Close)
 
@@ -178,6 +166,7 @@ func TestCallMCPToolWithHooks_AdvisorUsesDecrementAcrossCalls(t *testing.T) {
 		Messages:      msgs,
 		UsesRemaining: &uses,
 	})
+	ctx = typ.WithRuleFlags(ctx, advisortest.SelectFlags("advisor-model"))
 
 	_, result1, err1 := h.CallMCPToolWithHooks(ctx, toolName, `{}`, msgs)
 	require.NoError(t, err1)
@@ -203,20 +192,12 @@ func TestCallMCPToolWithHooks_AdvisorLoopbackDepthGuard(t *testing.T) {
 	}))
 	defer mockServer.Close()
 
-	cfg := &typ.MCPRuntimeConfig{
-		Sources: []typ.MCPSourceConfig{
-			advisortest.Source(mockServer.URL+"/v1", "test-key", "advisor-model", protocol.APIStyleOpenAI, 3),
-		},
-	}
+	cfg := &typ.MCPRuntimeConfig{}
 
 	cp := client.NewClientPool()
 	rt := mcpruntime.NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	rt.SetClientPool(cp)
-	for _, source := range cfg.Sources {
-		if source.Advisor != nil {
-			rt.RegisterAdviser(*source.Advisor, cp)
-		}
-	}
+	rt.RegisterAdviser(*advisortest.Config(mockServer.URL+"/v1", "test-key", "advisor-model", protocol.APIStyleOpenAI, 3), cp)
 	t.Cleanup(rt.Close)
 
 	h := NewHandler(ProtocolHandlerDeps{MCPRuntime: rt})
@@ -228,6 +209,7 @@ func TestCallMCPToolWithHooks_AdvisorLoopbackDepthGuard(t *testing.T) {
 		Messages:      []map[string]any{{"role": "user", "content": "inner"}},
 		UsesRemaining: &uses,
 	})
+	ctx = typ.WithRuleFlags(ctx, advisortest.SelectFlags("advisor-model"))
 
 	_, result, err := h.CallMCPToolWithHooks(ctx, "tingly_box_mcp__advisor__advisor", `{}`, nil)
 	require.NoError(t, err)

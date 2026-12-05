@@ -67,6 +67,7 @@ func TestAdvisorVirtualTool_OllamaReal(t *testing.T) {
 		UsesRemaining: &uses2,
 	}
 	ctx := coretool.WithAdvisorContext(context.Background(), actx)
+	ctx = typ.WithRuleFlags(ctx, typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: cfg.ProviderUUID, Model: cfg.Model}})
 
 	result, err := vt.Handler(ctx, coretool.ToolCall{Name: "advisor", Arguments: map[string]any{}})
 	if err != nil {
@@ -119,6 +120,7 @@ func TestAdvisorVirtualTool_OllamaExhaustion(t *testing.T) {
 		UsesRemaining: &uses1,
 	}
 	ctx := coretool.WithAdvisorContext(context.Background(), actx)
+	ctx = typ.WithRuleFlags(ctx, typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: cfg.ProviderUUID, Model: cfg.Model}})
 
 	makeCall := func() coretool.ToolCall {
 		return coretool.ToolCall{Name: "advisor", Arguments: map[string]any{}}

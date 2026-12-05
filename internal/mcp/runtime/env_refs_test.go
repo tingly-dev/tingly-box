@@ -8,28 +8,22 @@ import (
 )
 
 func TestExpandMCPRuntimeEnvRefs(t *testing.T) {
+	t.Setenv("SOME_VAR", "expanded")
 	cfg := &typ.MCPRuntimeConfig{
 		Sources: []typ.MCPSourceConfig{
 			{
-				ID:        "advisor",
+				ID:        "custom",
 				Enabled:   typ.BoolPtr(true),
-				Transport: "advisor",
+				Transport: "stdio",
 				Env: map[string]string{
 					"SOME_VAR": "${SOME_VAR}",
-				},
-				Advisor: &typ.AdvisorConfig{
-					ProviderUUID: "abc-123",
-					Model:        "gpt-4.1",
 				},
 			},
 		},
 	}
 
-	// ProviderUUID and Model are plain strings — no expansion needed.
-	// SOME_VAR is unresolved so it may appear as an issue, but advisor fields are clean.
 	_ = ExpandMCPRuntimeEnvRefs(cfg)
-	require.Equal(t, "abc-123", cfg.Sources[0].Advisor.ProviderUUID)
-	require.Equal(t, "gpt-4.1", cfg.Sources[0].Advisor.Model)
+	require.Equal(t, "expanded", cfg.Sources[0].Env["SOME_VAR"])
 }
 
 func TestValidateEnabledMCPSourceEnvRefs(t *testing.T) {
@@ -59,9 +53,6 @@ func TestValidateEnabledMCPSourceEnvRefs(t *testing.T) {
 			Transport: "advisor",
 			Env: map[string]string{
 				"MISSING_KEY": "${MISSING_KEY}",
-			},
-			Advisor: &typ.AdvisorConfig{
-				ProviderUUID: "uuid-123",
 			},
 		},
 	}

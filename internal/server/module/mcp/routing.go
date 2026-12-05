@@ -19,13 +19,5 @@ func (h *Handler) GetRouting(c *gin.Context) {
 		return
 	}
 	routing := h.runtime.Routing(c.Request.Context())
-	for i := range routing.Sources {
-		source := &routing.Sources[i]
-		if source.Advisor != nil && source.Advisor.ProviderUUID != "" {
-			if provider, err := h.cfg.GetProviderByUUID(source.Advisor.ProviderUUID); err == nil {
-				source.Advisor.ProviderName = provider.Name
-			}
-		}
-	}
 	c.JSON(http.StatusOK, MCPRoutingResponse{Success: true, Routing: routing})
 }

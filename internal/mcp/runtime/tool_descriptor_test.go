@@ -9,7 +9,7 @@ import (
 
 func TestToolDescriptorDimensions(t *testing.T) {
 	webtools := typ.MCPSourceConfig{ID: mcptools.BuiltinWebtoolsSourceID}
-	advisor := typ.MCPSourceConfig{ID: mcptools.BuiltinAdvisorSourceID, Advisor: &typ.AdvisorConfig{}}
+	advisor := typ.MCPSourceConfig{ID: mcptools.BuiltinAdvisorSourceID, Transport: "advisor"}
 	custom := typ.MCPSourceConfig{ID: "custom", Visibility: typ.ToolVisibilityServer}
 
 	cases := []struct {

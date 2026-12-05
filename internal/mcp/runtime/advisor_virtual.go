@@ -55,6 +55,17 @@ func newAdvisorHandler(cfg typ.AdvisorConfig, cp *client.ClientPool, store *Sess
 			return coretool.ErrorToolResult("Advisor consultations exhausted for this request."), nil
 		}
 
+		// The consultation model comes from the request's resolved rule flag;
+		// the registered config only carries the code defaults (quota, tokens,
+		// timeout) and the provider resolver. No user configuration is read.
+		eff := cfg
+		svc := typ.GetRuleFlags(ctx).AdvisorService
+		if svc == nil || !svc.Configured() {
+			return coretool.ErrorToolResult("Advisor is not enabled for this request."), nil
+		}
+		eff.ProviderUUID = svc.Provider
+		eff.Model = svc.Model
+
 		// Enrich advisor context with session data from SessionStore
 		if store != nil {
 			if sessionID, _ := args["session_id"].(string); sessionID != "" {
@@ -72,8 +83,8 @@ func newAdvisorHandler(cfg typ.AdvisorConfig, cp *client.ClientPool, store *Sess
 		}).Debug("[MCP-DEBUG] ADVISOR: calling advisor model")
 
 		timeout := advisorCallTimeout
-		if cfg.TimeoutSeconds > 0 {
-			timeout = time.Duration(cfg.TimeoutSeconds) * time.Second
+		if eff.TimeoutSeconds > 0 {
+			timeout = time.Duration(eff.TimeoutSeconds) * time.Second
 		}
 		// Detach from parent cancellation: the parent request context may be canceled
 		// when streaming finishes (gin handler exits), but advisor HTTP call must complete.
@@ -82,20 +93,20 @@ func newAdvisorHandler(cfg typ.AdvisorConfig, cp *client.ClientPool, store *Sess
 		defer cancel()
 
 		// Resolve live provider
-		if cfg.ProviderResolver == nil || cfg.ProviderUUID == "" {
+		if eff.ProviderResolver == nil || eff.ProviderUUID == "" {
 			return coretool.ErrorToolResult("Advisor provider not configured."), nil
 		}
-		provider, provErr := cfg.ProviderResolver(cfg.ProviderUUID)
+		provider, provErr := eff.ProviderResolver(eff.ProviderUUID)
 		if provErr != nil || provider == nil {
-			return coretool.ErrorToolResult("Advisor provider not found: " + cfg.ProviderUUID), nil
+			return coretool.ErrorToolResult("Advisor provider not found: " + eff.ProviderUUID), nil
 		}
 
 		var result string
 		var err error
 		if provider.APIStyle == protocol.APIStyleAnthropic {
-			result, err = callAnthropic(advisorCtx, cfg, provider, cp, actx)
+			result, err = callAnthropic(advisorCtx, eff, provider, cp, actx)
 		} else {
-			result, err = callOpenAI(advisorCtx, cfg, provider, cp, actx)
+			result, err = callOpenAI(advisorCtx, eff, provider, cp, actx)
 		}
 
 		// Decrement uses regardless of outcome to prevent retry loops on failure

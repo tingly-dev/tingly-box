@@ -282,11 +282,16 @@ func runDispatch(
 	reqCtx.TargetAPI = target
 	reqCtx.RequestModel = "worker-model"
 	reqCtx.ResponseModel = "proxy-model"
+	// Built-ins are rule-flag driven; select one so the request enters the
+	// server-tools path. The test's runtime has no web-tool source, so only the
+	// registered virtual tool is injected.
+	reqCtx.RuleFlags = typ.RuleFlags{WebTool: "mcp_web_search"}
 
 	rule := &typ.Rule{Scenario: typ.ScenarioOpenAI}
 	w := &closeNotifyRecorder{httptest.NewRecorder()}
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/test", strings.NewReader("{}"))
+	c.Request = c.Request.WithContext(typ.WithRuleFlags(c.Request.Context(), reqCtx.RuleFlags))
 	protocolserver.SetTrackingContext(c, rule, provider, reqCtx.RequestModel, reqCtx.ResponseModel, streaming)
 
 	s.aiHandler.DispatchChainResult(c, reqCtx, rule, provider, streaming)

@@ -42,33 +42,8 @@ func newMCPEnabledTestServer(t *testing.T, cfg *typ.MCPRuntimeConfig) *Server {
 
 	conf, err := serverconfig.NewConfig(serverconfig.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
-	for _, source := range cfg.Sources {
-		if source.Advisor == nil {
-			continue
-		}
-		provider, err := advisortest.ResolvedProvider(source)
-		if err != nil {
-			continue
-		}
-		copiedProvider := *provider
-		copiedProvider.UUID = source.Advisor.ProviderUUID
-		require.NoError(t, conf.AddProvider(&copiedProvider))
-	}
 
-	// Register advisor virtual tool if configured and enabled.
-	// Response-hook tests need the resolver baked into the runtime-registered
-	// virtual tool before server.registerAdviserFromConfig() re-registers it.
-	for _, source := range cfg.Sources {
-		if source.Advisor != nil && typ.IsMCPSourceEnabled(source) {
-			advisorCfg := *source.Advisor
-			if advisorCfg.ProviderResolver == nil {
-				advisorCfg.ProviderResolver = conf.GetProviderByUUID
-			}
-			rt.RegisterAdviser(advisorCfg, cp)
-		}
-	}
-
-	t.Cleanup(rt.Close)
+	t.Cleanup(func() { rt.Close() })
 
 	server := &Server{
 		clientPool: cp,
@@ -87,6 +62,15 @@ func newMCPEnabledTestServer(t *testing.T, cfg *typ.MCPRuntimeConfig) *Server {
 	// call via closure, not a value snapshot.
 	server.registerAdviserFromConfig()
 	return server
+}
+
+// registerTestAdvisor wires the synthetic advisor into a test server: the
+// provider for the resolver plus the virtual tool. The rule flag selects it;
+// there is no source configuration.
+func registerTestAdvisor(t *testing.T, s *Server, url, model string, style protocol.APIStyle, maxUses int) {
+	t.Helper()
+	require.NoError(t, s.config.AddProvider(advisortest.ProviderEntry(url, "test-key", style)))
+	s.mcpRuntime.RegisterAdviser(*advisortest.Config(url, "test-key", model, style, maxUses), s.clientPool)
 }
 
 func TestHandleMCPToolCalls_OpenAI_AdvisorResponseHook(t *testing.T) {
@@ -195,11 +179,8 @@ func TestHandleMCPToolCalls_OpenAI_AdvisorResponseHook(t *testing.T) {
 	}))
 	defer mockServer.Close()
 
-	s := newMCPEnabledTestServer(t, &typ.MCPRuntimeConfig{
-		Sources: []typ.MCPSourceConfig{
-			advisortest.Source(mockServer.URL+"/v1", "test-key", "advisor-model", protocol.APIStyleOpenAI, 2),
-		},
-	})
+	s := newMCPEnabledTestServer(t, &typ.MCPRuntimeConfig{})
+	registerTestAdvisor(t, s, mockServer.URL+"/v1", "advisor-model", protocol.APIStyleOpenAI, 2)
 
 	provider := &typ.Provider{
 		UUID:     "worker-openai",
@@ -220,7 +201,8 @@ func TestHandleMCPToolCalls_OpenAI_AdvisorResponseHook(t *testing.T) {
 		},
 	}
 
-	finalResp, _, err := s.aiHandler.RunGenericOpenAIChatNonStream(context.Background(), provider, req, nil)
+	ctx := typ.WithRuleFlags(context.Background(), advisortest.SelectFlags("advisor-model"))
+	finalResp, _, err := s.aiHandler.RunGenericOpenAIChatNonStream(ctx, provider, req, nil)
 	require.NoError(t, err)
 	require.Equal(t, 1, advisorCalls)
 	require.Equal(t, 2, workerCalls)
@@ -301,11 +283,7 @@ func TestHandleMCPToolCalls_OpenAI_DisabledAdvisorReturnsCallingDisabledTools(t 
 	}))
 	defer mockServer.Close()
 
-	s := newMCPEnabledTestServer(t, &typ.MCPRuntimeConfig{
-		Sources: []typ.MCPSourceConfig{
-			advisortest.SourceWithEnabled(mockServer.URL+"/v1", "test-key", "advisor-model", protocol.APIStyleOpenAI, 2, false),
-		},
-	})
+	s := newMCPEnabledTestServer(t, &typ.MCPRuntimeConfig{})
 
 	provider := &typ.Provider{
 		Name:     "worker-openai",
@@ -325,7 +303,10 @@ func TestHandleMCPToolCalls_OpenAI_DisabledAdvisorReturnsCallingDisabledTools(t 
 		},
 	}
 
-	finalResp, _, err := s.aiHandler.RunGenericOpenAIChatNonStream(context.Background(), provider, req, nil)
+	// Enter the built-in path with a web tool while no rule selects the Advisor:
+	// the model's advisor call must be refused as a disabled tool.
+	ctx := typ.WithRuleFlags(context.Background(), typ.RuleFlags{WebTool: "mcp_web_search"})
+	finalResp, _, err := s.aiHandler.RunGenericOpenAIChatNonStream(ctx, provider, req, nil)
 	require.NoError(t, err)
 	require.Equal(t, 2, workerCalls)
 	require.True(t, workerSawDisabledError)
@@ -435,11 +416,8 @@ func TestDispatchAnthropicToAnthropicV1_Streaming_AdvisorSSEEndToEnd(t *testing.
 	}))
 	defer mockServer.Close()
 
-	s := newMCPEnabledTestServer(t, &typ.MCPRuntimeConfig{
-		Sources: []typ.MCPSourceConfig{
-			advisortest.Source(mockServer.URL, "test-key", "claude-opus-4-6", protocol.APIStyleAnthropic, 2),
-		},
-	})
+	s := newMCPEnabledTestServer(t, &typ.MCPRuntimeConfig{})
+	registerTestAdvisor(t, s, mockServer.URL, "claude-opus-4-6", protocol.APIStyleAnthropic, 2)
 
 	provider := &typ.Provider{
 		UUID:     "provider-worker-v1",
@@ -466,13 +444,16 @@ func TestDispatchAnthropicToAnthropicV1_Streaming_AdvisorSSEEndToEnd(t *testing.
 	reqCtx.TargetAPI = protocol.TypeAnthropicV1
 	reqCtx.RequestModel = "claude-worker-v1"
 	reqCtx.ResponseModel = "proxy-model"
+	flags := advisortest.SelectFlags("claude-opus-4-6")
+	reqCtx.RuleFlags = flags
 
 	// A streaming response needs a CloseNotify-capable writer, as a real
 	// connection provides.
 	w := recordingtest.NewStreamableRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(`{}`))
-	rule := &typ.Rule{}
+	c.Request = c.Request.WithContext(typ.WithRuleFlags(c.Request.Context(), flags))
+	rule := &typ.Rule{Flags: flags}
 	protocolserver.SetTrackingContext(c, rule, provider, reqCtx.RequestModel, reqCtx.ResponseModel, true)
 
 	s.aiHandler.DispatchChainResult(c, reqCtx, rule, provider, true)

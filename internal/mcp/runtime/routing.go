@@ -19,13 +19,7 @@ type RouteSource struct {
 	State      string        `json:"state"`
 	Error      string        `json:"error,omitempty"`
 	Processing string        `json:"processing"`
-	Advisor    *RouteAdvisor `json:"advisor,omitempty"`
 	Tools      []CatalogTool `json:"tools"`
-}
-type RouteAdvisor struct {
-	ProviderUUID string `json:"provider_uuid"`
-	ProviderName string `json:"provider_name,omitempty"`
-	Model        string `json:"model"`
 }
 type ProfileRoute struct {
 	ID       string        `json:"id"`
@@ -69,9 +63,6 @@ func (r *Runtime) Routing(ctx context.Context) RoutingSnapshot {
 		}
 		if SourceImplementation(source) == typ.ToolImplementationVirtual {
 			route.Processing = "advisor"
-			if source.Advisor != nil {
-				route.Advisor = &RouteAdvisor{ProviderUUID: source.Advisor.ProviderUUID, Model: source.Advisor.Model}
-			}
 		}
 		for _, tool := range status.Tools {
 			tool.Enabled, tool.Usage = EffectiveToolPolicy(source, tool.Name)

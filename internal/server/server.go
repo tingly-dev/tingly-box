@@ -594,26 +594,18 @@ func (s *Server) Cancel() context.CancelFunc {
 	return s.cancel
 }
 
-// registerAdviserFromConfig reads the MCP config and registers the adviser
-// virtual tool if an enabled advisor source is found.
+// registerAdviserFromConfig registers the adviser virtual tool. The Advisor has
+// no user configuration: the rule's advisor flag names the consultation model
+// per request, and the code defaults below fill the rest.
 func (s *Server) registerAdviserFromConfig() {
 	pipeline := servertool.NewPipeline()
-	if mcpCfg := s.mcpRuntime.GetConfig(); mcpCfg != nil {
-		for _, source := range mcpCfg.Sources {
-			if source.Advisor == nil || source.Enabled == nil || !*source.Enabled {
-				continue
-			}
-			advisorCfg := *source.Advisor
-
-			if advisorCfg.ProviderResolver == nil {
-				advisorCfg.ProviderResolver = s.config.GetProviderByUUID
-			}
-
-			pipeline.Register(servertool.NewProvider(advisorCfg, s.clientPool, s.mcpRuntime.SessionStore()))
-			logrus.Info("mcp: registered adviser via servertool pipeline")
-			break
-		}
+	advisorCfg := typ.AdvisorConfig{
+		MaxUsesPerRequest: mcpruntime.DefaultAdvisorMaxUses,
+		MaxTokens:         4096,
+		ProviderResolver:  s.config.GetProviderByUUID,
 	}
+	pipeline.Register(servertool.NewProvider(advisorCfg, s.clientPool, s.mcpRuntime.SessionStore()))
+	logrus.Info("mcp: registered adviser via servertool pipeline")
 	for _, provider := range s.servertoolProviders {
 		if provider != nil {
 			pipeline.Register(provider)

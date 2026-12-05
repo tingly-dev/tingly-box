@@ -31,7 +31,6 @@ func TestServerWebtoolsRequireIndependentOptInAndStayOutOfProfiles(t *testing.T)
 	// No global switch: nothing is offered unless a rule selects it, and then
 	// even with the source disabled.
 	require.Empty(t, r.ListBuiltinServerToolsForInjection(context.Background()))
-	require.False(t, r.HasBuiltinServerTools())
 	fetch := typ.RuleFlags{WebTool: mcptools.BuiltinWebFetchToolName}
 	injected := r.ListServerToolsForInjectionForFlags(context.Background(), fetch)
 	require.Len(t, injected, 1)

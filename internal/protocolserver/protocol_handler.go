@@ -165,7 +165,10 @@ func (ph *ProtocolHandler) serverToolsActive(flags typ.RuleFlags) bool {
 	if rt == nil {
 		return false
 	}
-	return rt.HasBuiltinServerTools() || flags.SelectsAnyWebTool()
+	// The built-in path is rule-flag driven: the resolved flags select the
+	// Advisor and/or web tools this request gets. There is no global Server
+	// Tool set to fall back to.
+	return flags.SelectsAdvisor() || flags.SelectsAnyWebTool()
 }
 
 // mcpStripDisabledToolsEnabled returns whether dangerous disabled MCP strip

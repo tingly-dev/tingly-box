@@ -15,14 +15,14 @@ func SourceVisibility(source typ.MCPSourceConfig) typ.ToolVisibility {
 	if source.Visibility == typ.ToolVisibilityServer {
 		return typ.ToolVisibilityServer
 	}
-	if source.Visibility == "" && (source.ID == mcptools.BuiltinAdvisorSourceID || source.Transport == "advisor" || source.Advisor != nil) {
+	if source.Visibility == "" && (source.ID == mcptools.BuiltinAdvisorSourceID || source.Transport == "advisor") {
 		return typ.ToolVisibilityServer
 	}
 	return typ.ToolVisibilityClient
 }
 
 func SourceImplementation(source typ.MCPSourceConfig) typ.ToolImplementation {
-	if source.Transport == "advisor" || source.Advisor != nil {
+	if source.Transport == "advisor" {
 		return typ.ToolImplementationVirtual
 	}
 	return typ.ToolImplementationMCP

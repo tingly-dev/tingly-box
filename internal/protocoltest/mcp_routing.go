@@ -200,7 +200,7 @@ func (a routingAuth) RoundTrip(req *http.Request) (*http.Response, error) {
 // Even a legacy dual-use setting cannot expose the context-dependent Advisor
 // through a generic client endpoint. Its model-loop route remains available.
 func routingMCPAdvisorCase(t flagTB) ([]string, string) {
-	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{ID: "advisor", Enabled: typ.BoolPtr(true), Transport: "advisor", Advisor: &typ.AdvisorConfig{ProviderUUID: "consultation", Model: "review-model"}, Usage: &typ.MCPToolUsage{Client: true, Gateway: true}}, {ID: "webtools", Enabled: typ.BoolPtr(false), Command: "tingly-box", Transport: "stdio"}}, Profiles: []typ.MCPProfile{{ID: "reader", Tools: []typ.MCPProfileTool{{Name: mcpruntime.NormalizeToolName("advisor", "advisor")}}}}}
+	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{ID: "advisor", Enabled: typ.BoolPtr(true), Transport: "advisor", Usage: &typ.MCPToolUsage{Client: true, Gateway: true}}, {ID: "webtools", Enabled: typ.BoolPtr(false), Command: "tingly-box", Transport: "stdio"}}, Profiles: []typ.MCPProfile{{ID: "reader", Tools: []typ.MCPProfileTool{{Name: mcpruntime.NormalizeToolName("advisor", "advisor")}}}}}
 	env := newCaseEnv(t, NewTestEnvOptionWithMCPConfig(cfg))
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
