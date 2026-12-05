@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -156,22 +157,35 @@ func TestSendWhileIdleIsAPlainSend(t *testing.T) {
 }
 
 // Stop discards what was held (the page hands that text back to the composer).
-func TestStopDropsChips(t *testing.T) {
-	release := make(chan struct{})
-	g := newFixture(t, func(turn *enginetest.Turn) error {
-		<-release
-		<-turn.Ctx.Done()
-		return turn.Ctx.Err()
-	})
-	th, err := g.threads.Start(context.Background(), g.project, StartSpec{Task: "long"})
-	require.NoError(t, err)
-	waitStatus(t, g.store, th.ID, db.ThreadWorking)
-	_, err = g.threads.SendWith(context.Background(), th.ID, "later", nil, Source{}, SendNextTurn)
-	require.NoError(t, err)
-	require.Len(t, chips(t, g, th.ID, "held"), 1)
-	g.threads.Stop(th.ID, Source{})
-	close(release)
-	assert.Eventually(t, func() bool { return len(chips(t, g, th.ID, "removed")) == 1 }, 5*time.Second, 10*time.Millisecond)
+// Stop ends the running turn only: a held message stays and runs after it
+// (worker-loop.md Q3). StopAndClear drops it.
+func TestStopKeepsChipsAndStopAndClearDropsThem(t *testing.T) {
+	for _, clear := range []bool{false, true} {
+		t.Run(fmt.Sprint("clear=", clear), func(t *testing.T) {
+			g := newFixture(t, func(turn *enginetest.Turn) error {
+				if turn.Prompt == "later" {
+					turn.Say("did later", 1, 1)
+					return nil
+				}
+				<-turn.Ctx.Done()
+				return turn.Ctx.Err()
+			})
+			th, err := g.threads.Start(context.Background(), g.project, StartSpec{Task: "long"})
+			require.NoError(t, err)
+			waitStatus(t, g.store, th.ID, db.ThreadWorking)
+			_, err = g.threads.SendWith(context.Background(), th.ID, "later", nil, Source{}, SendNextTurn)
+			require.NoError(t, err)
+			require.Len(t, chips(t, g, th.ID, "held"), 1)
+			if clear {
+				g.threads.StopAndClear(th.ID, Source{})
+				assert.Eventually(t, func() bool { return len(chips(t, g, th.ID, "removed")) == 1 }, 5*time.Second, 10*time.Millisecond)
+				return
+			}
+			g.threads.Stop(th.ID, Source{})
+			assert.Eventually(t, func() bool { return len(chips(t, g, th.ID, "sent")) == 1 && !g.threads.Running(th.ID) }, 5*time.Second, 10*time.Millisecond)
+			assert.Empty(t, chips(t, g, th.ID, "removed"))
+		})
+	}
 }
 
 func TestUnknownSendModeIsInvalid(t *testing.T) {

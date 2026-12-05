@@ -182,30 +182,53 @@ func TestRestartSessionExpiresApprovalAndResumesConversation(t *testing.T) {
 
 	got, err := f.threads.Restart(s.ID)
 	require.NoError(t, err)
-	assert.Equal(t, db.ThreadIdle, got.Status)
-	assert.Empty(t, got.WaitReason)
-	assert.False(t, f.threads.Running(s.ID))
 	assert.Equal(t, s.SessionID, got.SessionID)
 	assert.ErrorIs(t, f.threads.Respond(s.ID, "stuck", Answer{Allow: true}), ErrNoPrompt)
-	assert.Len(t, chips(t, f, s.ID, "removed"), 1)
 	requests, err := f.store.ListRequestEvents(s.ID)
 	require.NoError(t, err)
 	require.Len(t, requests, 2)
 	for _, request := range requests {
 		assert.Contains(t, request.Payload, `"state":"expired"`)
 	}
-	assert.Equal(t, []string{"first"}, userTexts(t, f, s.ID))
-
-	_, err = f.threads.Send(ctx, s.ID, "continue", Source{}, nil)
-	require.NoError(t, err)
+	// The message that waited behind the stuck turn is not dropped: it runs
+	// in the new process, resuming the same session (worker-loop.md Q3).
+	assert.Empty(t, chips(t, f, s.ID, "removed"))
 	require.Eventually(t, func() bool {
 		cur, err := f.store.GetThread(s.ID)
-		return err == nil && cur.Turns > got.Turns && cur.Status == db.ThreadIdle
+		return err == nil && cur.Status == db.ThreadIdle && !f.threads.Running(s.ID)
 	}, 5*time.Second, 10*time.Millisecond)
+	assert.Equal(t, []string{"first", "queued"}, userTexts(t, f, s.ID))
 	launches := f.agent.Launches()
 	require.Len(t, launches, 2)
 	assert.True(t, launches[1].Resume)
 	assert.Equal(t, s.SessionID, launches[1].SessionID)
+
+	_, err = f.threads.Send(ctx, s.ID, "continue", Source{}, nil)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(f.agent.Launches()) == 3 && !f.threads.Running(s.ID) }, 5*time.Second, 10*time.Millisecond)
+	assert.True(t, f.agent.Launches()[2].Resume)
+}
+
+// A restart with nothing waiting leaves the session resting until the next
+// message.
+func TestRestartWithNothingWaitingRests(t *testing.T) {
+	f := newFixture(t, func(turn *enginetest.Turn) error {
+		if !turn.Opts.Resume {
+			_, err := turn.Approve("stuck", "mcp__example__request_permission", nil)
+			return err
+		}
+		turn.Say("continued", 1, 1)
+		return nil
+	})
+	s, err := f.startFolder(t.TempDir(), FolderThreadSpec{Task: "first"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, s.ID, db.ThreadWaiting)
+	got, err := f.threads.Restart(s.ID)
+	require.NoError(t, err)
+	assert.Equal(t, db.ThreadIdle, got.Status)
+	assert.Empty(t, got.WaitReason)
+	assert.False(t, f.threads.Running(s.ID))
+	assert.Contains(t, systemNotes(t, f.store, s.ID), "Session stopped for restart. Send a message to continue.")
 }
 
 func TestFolderIsArchivedNotRemoved(t *testing.T) {

@@ -307,6 +307,9 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name"),
 		swagger.WithRequestModel(SetCommandsRequest{}),
 		swagger.WithResponseModel(CommandsResponse{}))
+	api.DELETE("/threads/:id/queue", h.clearQueue, tag,
+		swagger.WithDescription("Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back"),
+		swagger.WithResponseModel(ClearQueueResponse{}))
 	api.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
 		swagger.WithDescription("Take back a message held for after the running turn"),
 		swagger.WithResponseModel(db.Thread{}))
@@ -760,6 +763,27 @@ func (h *Handler) setCommands(c *gin.Context) {
 	c.JSON(http.StatusOK, CommandsResponse{Commands: cmds, Editable: true})
 }
 
+// ClearQueueResponse is the text of the messages taken back, oldest first.
+type ClearQueueResponse struct {
+	Returned []string `json:"returned"`
+}
+
+func (h *Handler) clearQueue(c *gin.Context) {
+	cur, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	texts, err := h.svc.ClearQueued(cur.ID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if texts == nil {
+		texts = []string{}
+	}
+	c.JSON(http.StatusOK, ClearQueueResponse{Returned: texts})
+}
+
 func (h *Handler) unqueue(c *gin.Context) {
 	cur, ok := h.thread(c)
 	if !ok {
@@ -793,14 +817,6 @@ func (h *Handler) interruptQueued(c *gin.Context) {
 		return
 	}
 	if _, err := h.svc.Threads.InterruptQueued(cur.ID, c.Param("qid"), rt.Source{}); err != nil {
-		// The turn was stopped, but the message could not start its new turn.
-		// Hand back the text of the other held messages the stop dropped, so
-		// the page can put them in the box instead of losing them.
-		var dropped *rt.InterruptQueuedError
-		if errors.As(err, &dropped) {
-			c.JSON(http.StatusConflict, map[string]any{"error": err.Error(), "held": dropped.Held})
-			return
-		}
 		fail(c, err)
 		return
 	}

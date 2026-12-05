@@ -367,16 +367,14 @@ func TestConformanceStopEndsClaudesOwnTurn(t *testing.T) {
 		w.occupy(t, "own")
 		w.send(t, "say:b")
 		w.stop(t)
-		answered := w.answeredSoon(t, "b")
-		// A thread's Stop drops what waits behind the turn; the coordinator's
-		// keeps it. Decision Q3: Stop stops the turn only.
-		differs(t, w, "Q3", map[string]bool{roleThread: false, roleSession: false, roleCoordinator: true}, answered)
+		// Stop stops the turn only (decision Q3): what waits behind it runs.
+		require.True(t, w.answeredSoon(t, "b"))
 		w.settle(t)
 	})
 }
 
 // Stop during a turn with a message queued behind it.
-func TestConformanceStopKeepsOrDropsTheQueue(t *testing.T) {
+func TestConformanceStopKeepsTheQueue(t *testing.T) {
 	forEachRole(t, func(t *testing.T, w *worker) {
 		w.send(t, "block:a")
 		w.dir.waitStarted(t, "a")
@@ -384,7 +382,7 @@ func TestConformanceStopKeepsOrDropsTheQueue(t *testing.T) {
 		w.stop(t)
 		w.settle(t)
 		require.Zero(t, w.answers(t, "a"), "the stopped turn did not finish")
-		differs(t, w, "Q3", map[string]bool{roleThread: false, roleSession: false, roleCoordinator: true}, w.answeredSoon(t, "b"))
+		require.True(t, w.answeredSoon(t, "b"), "what waited behind the stopped turn runs (Q3)")
 	})
 }
 
@@ -493,5 +491,27 @@ func TestConformanceRecordsToolCallsAlike(t *testing.T) {
 		require.JSONEq(t, `{"q":"probe"}`, use.Payload)
 		require.Equal(t, "result of probe", result.Content)
 		require.Empty(t, use.Parent)
+	})
+}
+
+// Clearing the queue takes back the user's waiting messages on every role:
+// their text comes back, oldest first, and none of them runs.
+func TestConformanceClearQueueTakesMessagesBack(t *testing.T) {
+	forEachRole(t, func(t *testing.T, w *worker) {
+		w.send(t, "block:a")
+		w.dir.waitStarted(t, "a")
+		w.send(t, "say:b")
+		w.send(t, "say:c")
+		got, err := w.svc.ClearQueued(w.id)
+		require.NoError(t, err)
+		require.Equal(t, []string{"say:b", "say:c"}, got)
+		w.dir.releaseTurn("a")
+		w.waitAnswered(t, "a")
+		w.settle(t)
+		require.False(t, w.answeredSoon(t, "b"))
+		require.Zero(t, w.answers(t, "c"))
+		for _, e := range w.events(t) {
+			require.Falsef(t, e.Kind == db.EvUser && (e.Content == "say:b" || e.Content == "say:c"), "%s: a taken-back message still reads as sent", w.role)
+		}
 	})
 }

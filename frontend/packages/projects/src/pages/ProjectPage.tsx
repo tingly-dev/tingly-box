@@ -306,6 +306,15 @@ export default function ProjectPage() {
     };
     const askRestart = () => { if (busy) setConfirmRestart(true); else void restartCoordinator(); };
 
+    // Clear takes back the user's queued messages (Stop leaves them waiting);
+    // the pane puts their text back in the box.
+    const clearQueued = async (): Promise<string[]> => {
+        const d = await unwrap(api.DELETE('/api/v1/threads/{id}/queue', { params: { path: { id: mainThreadId } } }));
+        const returned = d.returned ?? [];
+        if (returned.length > 0) notify(t('queue.returned'), 'info');
+        return returned;
+    };
+
     // Stopping the coordinator's turn ends it without recovery: the reply it
     // got to stays, and the refreshed detail says whether it is busy still.
     const stopCoordinator = async () => {
@@ -597,6 +606,7 @@ export default function ProjectPage() {
                         onInsertQueued={insertQueued}
                         canInterruptQueued={busy}
                         onInterruptQueued={interruptQueued}
+                        onClearQueued={clearQueued}
                         disabled={blocked || !project || savingDefaults || !!recovery}
                         disabledReason={<>
                             {banner}

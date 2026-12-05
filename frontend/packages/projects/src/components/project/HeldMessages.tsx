@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
+import { Button, CircularProgress, IconButton, Tooltip, Typography } from '@mui/material';
 import { Box } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { ThreadEvent } from '../../client';
@@ -36,6 +36,8 @@ interface Props {
     /** Takes a message back into the message box to edit. */
     onEdit?: (e: ThreadEvent) => void;
     onRemove?: (e: ThreadEvent) => void;
+    /** Takes every waiting message back (Stop leaves them waiting); their text goes back into the box. */
+    onClear?: () => Promise<void>;
 }
 
 /**
@@ -51,13 +53,27 @@ interface Props {
  *   stopped the way the Stop button means it (what it already produced stays)
  *   and the message is answered in a new turn right away.
  *
+ * Stopping the turn leaves them waiting: they run after it. Clear, in the
+ * heading, takes them all back into the box instead.
+ *
  * A failure stays visible on the chip, which can be tried again.
  */
-export function HeldMessages({ held, canInsert = false, canInterrupt = false, onInsert, onInterrupt, onEdit, onRemove }: Props) {
+export function HeldMessages({ held, canInsert = false, canInterrupt = false, onInsert, onInterrupt, onEdit, onRemove, onClear }: Props) {
     const { t } = useTranslation('projects');
     const [pending, setPending] = useState<{ id: string; action: Action } | null>(null);
     const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
+    const [clearing, setClearing] = useState(false);
     if (held.length === 0) return null;
+
+    const clear = async () => {
+        if (!onClear || clearing) return;
+        setClearing(true);
+        try {
+            await onClear();
+        } finally {
+            setClearing(false);
+        }
+    };
 
     const run = async (action: Action, e: ThreadEvent) => {
         const handler = action === 'insert' ? onInsert : onInterrupt;
@@ -76,7 +92,16 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
 
     return (
         <Box role="list" aria-label={t('queue.heading')} sx={{ mb: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-            <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', px: 0.5 }}>{t('queue.heading')}</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 0.5 }}>
+                <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', flex: 1 }}>{t('queue.heading')}</Typography>
+                {onClear && (
+                    <Tooltip title={t('queue.clearHint')}>
+                        <span>
+                            <Button size="small" color="inherit" onClick={() => void clear()} disabled={clearing || pending !== null} sx={{ color: 'text.secondary', minWidth: 0, py: 0, fontSize: fontSizes.sm }}>{t('queue.clear')}</Button>
+                        </span>
+                    </Tooltip>
+                )}
+            </Box>
             {held.map((h) => (
                 <Box key={h.id} data-testid={`held-${h.id}`}>
                     <ListRow

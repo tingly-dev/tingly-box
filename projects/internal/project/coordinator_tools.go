@@ -240,6 +240,9 @@ func (c *Coordinator) stopThread(ctx context.Context, p *db.Project, in struct {
 	if !c.threads.Running(t.ID) {
 		return "not running; nothing to stop", nil
 	}
+	// The user asked to stop the thread, not one turn of it: what waits
+	// behind the turn (the coordinator's own follow-ups among it) is dropped
+	// too, or the thread would carry on (worker-loop.md §8, P5).
 	if done := c.threads.stop(t.ID, fromThread(p.MainThreadID)); done != nil {
 		select {
 		case <-done:

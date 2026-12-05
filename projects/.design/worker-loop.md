@@ -260,3 +260,17 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 与原计划的出入：
 - 表名保持 `coordinator_inputs`（`TableName()`）。改名对用户没有价值，却要在真实数据库上做表重命名并保留旧名视图；类型名和方法名已经是 Worker 的，表名留到不得不动时再说。
 - `AddWorkerInput` 不再检查“事件属于项目主线程”，改为检查线程存在，因为 P6 起线程也会写入。协调者的调用方本来就只给主线程写；原来的“外来事件”测试换成“线程不存在时拒绝，事件也不落库”。
+
+### P5 停止只停当前轮（Q3）与清空排队
+
+行为变化（真实 CLI 验证见下）：
+- **Stop**：线程、文件夹会话与协调者一致，只结束当前轮（已产出的保留），排队的消息留在“待发”里，当前轮结束后接着运行。`Threads.Stop` 只标记当前消息（`activeThread.cancelCurrent`）；丢弃排队改由新的 `activeThread.cleared` 表示，只有 `StopAndClear`（暂停 / 归档 / 关闭 / IM `/clear`）会设置它。
+- **清空排队**：`DELETE /threads/{id}/queue` 对任何 Worker 都可用，主线程即协调者。线程把所有 held 芯片设为 `removed`；协调者把用户本人仍在排队的消息记为 done，并把事件改成 `removed` 芯片，使对话记录和以后的会话都不把它当作已发送；线程汇报和系统通知不收回。返回被收回的文本（从早到晚），页面把它放回输入框。“待发”标题右侧加了 **清空 / Clear** 按钮，线程页和协调者对话共用 `HeldMessages`。
+- **为排队消息打断**：被点的消息排到其他待发消息之前，其余消息不再被丢弃。`InterruptQueuedError` 及 409 响应里的 `held` 字段删除，因为已经没有被丢弃的消息需要交还。
+- **重启**：线程重启也保留排队，与协调者一致。重启期间 `next()` 不取队列（`Threads.restarting`），等进程拆完、状态改完、说明写完以后，`Restart` 再调用 `next`，让排着的消息进入新进程（同一会话 resume）。说明文字随之改为“Session restarted. The messages that were waiting go to the new process.”。
+
+明确保留丢弃语义的入口：协调者的 `stop_thread`。用户通过协调者要求的是“停下这个线程”，不是停一轮；如果保留排队（其中常有协调者自己转发的后续消息），线程会接着干活，这个工具就失去了作用（golden 测试里结果会变成“stopped; the thread is now working”）。暂停、归档、关闭、IM `/clear` 同理。
+
+验证：
+- 一致性测试中 Q3 的两个“已知差异”改成单一期望；新增“清空排队在三种角色上收回消息、返回文本、都不运行”。
+- 真实 Claude Code CLI 2.1.259 + 真实 tingly-project，隔离 HOME，脚本化模型（慢回合可被停止）。在文件夹会话上依次验证：停止慢回合后排队消息运行；清空返回两条文本，之后都不运行；重启后排队消息在新进程、同一会话里运行。

@@ -85,4 +85,6 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 	}
 	read("POST", "/projects/"+p.ID+"/links/refresh")
 	read("POST", "/threads/"+th.ID+"/links/refresh")
+	read("DELETE", "/threads/"+th.ID+"/queue")
+	read("DELETE", "/threads/"+p.MainThreadID+"/queue")
 }

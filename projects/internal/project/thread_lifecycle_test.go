@@ -24,7 +24,7 @@ func systemNotes(t *testing.T, store *db.Store, threadID string) []string {
 	return out
 }
 
-func TestStopNamesWhoStoppedAndDropsQueuedMessages(t *testing.T) {
+func TestStopNamesWhoStoppedAndKeepsQueuedMessages(t *testing.T) {
 	for _, c := range []struct {
 		by   Source
 		want string
@@ -35,6 +35,10 @@ func TestStopNamesWhoStoppedAndDropsQueuedMessages(t *testing.T) {
 	} {
 		t.Run(c.want, func(t *testing.T) {
 			f := newFixture(t, func(turn *enginetest.Turn) error {
+				if turn.Prompt == "later" {
+					turn.Say("did later", 1, 1)
+					return nil
+				}
 				<-turn.Ctx.Done()
 				return turn.Ctx.Err()
 			})
@@ -56,7 +60,8 @@ func TestStopNamesWhoStoppedAndDropsQueuedMessages(t *testing.T) {
 				return false
 			}, 5*time.Second, 10*time.Millisecond, "notes: %v", systemNotes(t, f.store, th.ID))
 
-			assert.Len(t, chips(t, f, th.ID, "removed"), 1, "the queued message was dropped")
+			assert.Eventually(t, func() bool { return len(chips(t, f, th.ID, "sent")) == 1 && !f.threads.Running(th.ID) }, 5*time.Second, 10*time.Millisecond, "the queued message ran after the stopped turn")
+			assert.Empty(t, chips(t, f, th.ID, "removed"))
 
 			f.threads.Stop(th.ID, c.by)
 			assert.False(t, f.threads.Running(th.ID), "stopping a thread with nothing running does nothing")
