@@ -9,9 +9,9 @@ import (
 
 	anthropic "github.com/anthropics/anthropic-sdk-go"
 	anthropicoption "github.com/anthropics/anthropic-sdk-go/option"
-	openai "github.com/openai/openai-go/v3"
-	openaioption "github.com/openai/openai-go/v3/option"
-	"github.com/openai/openai-go/v3/responses"
+	openai "github.com/openai/openai-go/v4"
+	openaioption "github.com/openai/openai-go/v4/option"
+	"github.com/openai/openai-go/v4/responses"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 )
@@ -184,6 +184,7 @@ func (c *goSDKClient) sendAnthropicBeta(ctx context.Context, spec SendSpec) (*Ro
 func (c *goSDKClient) openaiClient(spec SendSpec) openai.Client {
 	return openai.NewClient(
 		openaioption.WithBaseURL(spec.GatewayURL+"/tingly/openai/v1/"),
+		openaioption.WithUnsafeAllowPlainHTTP(), // gateway under test is plain HTTP
 		openaioption.WithAPIKey(spec.APIKey),
 		openaioption.WithMaxRetries(0),
 	)

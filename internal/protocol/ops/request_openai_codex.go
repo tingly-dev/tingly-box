@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3/packages/param"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 	"github.com/tingly-dev/tingly-box/internal/typ"

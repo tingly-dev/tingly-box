@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 )
 
 // WorkBuddy errors carry code/msg/displayMsg/displayTips, not {error:{...}}.

@@ -4,7 +4,7 @@
 package ai
 
 import (
-	"github.com/openai/openai-go/v3/shared"
+	"github.com/openai/openai-go/v4/shared"
 )
 
 // APIStyle represents the API style/version for a provider

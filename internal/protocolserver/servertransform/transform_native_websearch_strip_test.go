@@ -3,8 +3,8 @@ package servertransform
 import (
 	"testing"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/shared"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/shared"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	protocoltransform "github.com/tingly-dev/tingly-box/internal/protocol/transform"

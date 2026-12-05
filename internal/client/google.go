@@ -88,6 +88,12 @@ func newGoogleClientFromHTTPClient(provider *typ.Provider, httpClient *http.Clie
 		if err := applyVertexToGenaiConfig(ctx, provider, config); err != nil {
 			return nil, err
 		}
+	} else {
+		// go-genai v1.78 moved the Gemini Developer API default from v1beta to
+		// v1, which lacks v1beta-only features (and routes providers expose
+		// only /v1beta). Pin the version we have always spoken. Vertex keeps
+		// the SDK default (v1beta1).
+		config.HTTPOptions.APIVersion = "v1beta"
 	}
 
 	client, err := genai.NewClient(ctx, config)

@@ -38,7 +38,7 @@ fi
   echo
   echo "replace ("
   echo "	github.com/anthropics/anthropic-sdk-go => $libs/anthropic-sdk-go"
-  echo "	github.com/openai/openai-go/v3 => $libs/openai-go"
+  echo "	github.com/openai/openai-go/v4 => $libs/openai-go"
   echo "	google.golang.org/genai => $libs/go-genai"
   echo ")"
 } > "$work"

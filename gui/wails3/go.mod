@@ -2,7 +2,7 @@ module github.com/tingly-dev/tingly-box/gui/wails3
 
 go 1.26.0
 
-replace github.com/openai/openai-go/v3 => ./../../libs/openai-go
+replace github.com/openai/openai-go/v4 => ./../../libs/openai-go
 
 replace github.com/anthropics/anthropic-sdk-go => ./../../libs/anthropic-sdk-go
 
@@ -151,7 +151,7 @@ require (
 	github.com/muesli/termenv v0.16.0 // indirect
 	github.com/nfnt/resize v0.0.0-20180221191011-83c6a9932646 // indirect
 	github.com/open-dingtalk/dingtalk-stream-sdk-go v0.9.2-beta.1 // indirect
-	github.com/openai/openai-go/v3 v3.42.0 // indirect
+	github.com/openai/openai-go/v4 v4.2.0 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect

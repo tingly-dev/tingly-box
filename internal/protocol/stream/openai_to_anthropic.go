@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 )
 
 // OpenAIToAnthropicToolCall captures a complete tool call assembled from OpenAI stream chunks.

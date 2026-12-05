@@ -3,7 +3,7 @@ package token
 import (
 	"testing"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/tiktoken-go/tokenizer"
 )
 

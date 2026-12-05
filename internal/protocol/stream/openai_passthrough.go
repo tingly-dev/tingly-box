@@ -14,8 +14,8 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/protocol/wire"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
-	openaistream "github.com/openai/openai-go/v3/packages/ssestream"
+	"github.com/openai/openai-go/v4"
+	openaistream "github.com/openai/openai-go/v4/packages/ssestream"
 	"github.com/sirupsen/logrus"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
