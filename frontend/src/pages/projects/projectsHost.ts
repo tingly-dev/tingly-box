@@ -3,9 +3,6 @@
 // Projects sidebar (ProjectsNav); both are lazy, so the package, its strings
 // and everything they import stay out of the eager bundle.
 import type { ProjectsHost } from '@tingly/projects';
-import { en as projectsEn } from '@tingly/projects/locales/en';
-import { ru as projectsRu } from '@tingly/projects/locales/ru';
-import { zh as projectsZh } from '@tingly/projects/locales/zh';
 import i18n from '@/i18n';
 import { notify } from '@/utils/notify';
 import { notifyProjectsChanged, projectsFetch } from '@/services/projectsApi';
@@ -15,15 +12,13 @@ import { sessionSlots } from './session/sessionSlots';
 
 // The package's own strings live in the `projects` namespace, apart from
 // Tingly Box's (they share key names such as projects.*, common.*, nav.*).
-// Added once, when this chunk first loads and before anything renders. Only
-// en, zh and ru exist; any other language falls back to English.
+// The i18n backend (src/i18n) fetches them for the current language and its
+// English fallback only; asking here, when this chunk loads, starts the fetch
+// before the pages render (their useTranslation('projects') would otherwise
+// wait for it). A language switch fetches the new language's bundle first.
 // (The transcript inside the thread view uses projects.transcript.* in the
 // default namespace, which ships with Tingly Box's own bundles.)
-for (const [lng, bundle] of [['en', projectsEn], ['zh', projectsZh], ['ru', projectsRu]] as const) {
-    if (!i18n.hasResourceBundle(lng, 'projects')) {
-        i18n.addResourceBundle(lng, 'projects', bundle, true, true);
-    }
-}
+void i18n.loadNamespaces('projects');
 
 export const projectsHost: ProjectsHost = {
     fetch: projectsFetch,

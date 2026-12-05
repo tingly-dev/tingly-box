@@ -325,3 +325,37 @@ func TestPool_HoldMayCallBackIntoPool(t *testing.T) {
 	require.NoError(t, p.Open(context.Background(), "a", s))
 	require.Eventually(t, func() bool { return s.closedCount() == 1 }, 2*time.Second, 5*time.Millisecond)
 }
+
+// Reserve answers ErrFull before anything is launched, and room it holds is
+// not given to another key until Open fills it or Unreserve gives it back.
+func TestPool_ReserveClaimsRoomBeforeOpen(t *testing.T) {
+	ctx := context.Background()
+	p := pool.New(pool.Config{MaxSessions: 2})
+	require.NoError(t, p.Open(ctx, "a", newFakeSession(agentboot.SessionStateRunning)))
+
+	require.NoError(t, p.Reserve(ctx, "b"))
+	assert.ErrorIs(t, p.Reserve(ctx, "b"), pool.ErrKeyAlreadyOpen)
+	assert.ErrorIs(t, p.Reserve(ctx, "c"), pool.ErrFull, "the reservation counts toward the capacity")
+	assert.ErrorIs(t, p.Open(ctx, "c", newFakeSession(agentboot.SessionStateIdle)), pool.ErrFull)
+
+	require.NoError(t, p.Open(ctx, "b", newFakeSession(agentboot.SessionStateRunning)), "Open fills its own reservation even at capacity")
+	assert.Equal(t, 2, p.Len())
+
+	p.Remove("b")
+	require.NoError(t, p.Reserve(ctx, "c"))
+	p.Unreserve("c")
+	require.NoError(t, p.Reserve(ctx, "d"), "room given back is free again")
+}
+
+// A reservation evicts an idle session for its room, as Open does.
+func TestPool_ReserveEvictsIdleSession(t *testing.T) {
+	ctx := context.Background()
+	p := pool.New(pool.Config{MaxSessions: 1})
+	idle := newFakeSession(agentboot.SessionStateIdle)
+	require.NoError(t, p.Open(ctx, "a", idle))
+
+	require.NoError(t, p.Reserve(ctx, "b"))
+	assert.Equal(t, 1, idle.closedCount())
+	_, ok := p.Acquire("a")
+	assert.False(t, ok)
+}

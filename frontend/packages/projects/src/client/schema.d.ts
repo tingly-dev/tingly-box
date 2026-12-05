@@ -2965,6 +2965,7 @@ export interface components {
             profile_override: string;
             /** @description Field project_id */
             project_id: string;
+            queue?: components["schemas"]["ThreadQueue"];
             /** @description Field queued */
             queued?: boolean;
             /** @description Field repo_path */
@@ -3168,6 +3169,28 @@ export interface components {
             title: string;
             /** @description Field url */
             url: string;
+        };
+        ThreadQueue: {
+            /**
+             * Format: int64
+             * @description Field limit
+             */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Field position
+             */
+            position: number;
+            /**
+             * Format: int64
+             * @description Field running
+             */
+            running: number;
+            /**
+             * Format: int64
+             * @description Field waiting
+             */
+            waiting: number;
         };
         ThreadRespondRequest: {
             /** @description Field allow */

@@ -155,7 +155,7 @@ func TestPersonaSettingsChangeMidTurnStopsTheTool(t *testing.T) {
 	w.Quiet()
 
 	assert.Empty(t, w.ThreadList(), "the tool call did not run")
-	assert.Contains(t, refused, "Project settings changed")
+	assert.Contains(t, refused, "settings changed while this response was running")
 }
 
 // P5 silence: a thread that never reports stays "working". Once it has shown

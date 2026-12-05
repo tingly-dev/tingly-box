@@ -5,8 +5,8 @@ import { execSync } from 'node:child_process';
 import path from 'path';
 import { readGitDevVersion } from './src/utils/devVersion.ts';
 
-// Web-only Vite configuration
-// For Wails builds, use vite.config.wails.ts instead
+// Vite configuration for the web UI (embedded in the binary) and the Wails
+// desktop build (Taskfile.wails.yml), which uses it too.
 export default defineConfig(({ mode, command }) => {
     // Check if we should use mock data. Read from the mode's .env file
     // (`.env.mock` sets USE_MOCK=true) via loadEnv so it works on any shell —
@@ -80,40 +80,46 @@ export default defineConfig(({ mode, command }) => {
         build: {
             rollupOptions: {
                 output: {
-                    // Routes are lazy-loaded (see App.tsx), so Rollup already splits each
-                    // page into its own chunk at the import() boundary, and shares code
-                    // between pages automatically where they overlap.
+                    // Routes are lazy-loaded (routes/appRoutes.tsx), so the bundler
+                    // already splits each page into its own chunk at the import()
+                    // boundary and shares code between pages where they overlap.
                     //
-                    // Only MUI is forced into its own vendor chunk here: it's imported
-                    // eagerly by Layout/App (not just lazy pages), so it belongs in the
-                    // always-loaded set and benefits from a stable, cacheable chunk name.
-                    // (@mui/icons-material is deliberately NOT grouped here — it's only
-                    // ever imported as a type, so no runtime module from it ever reaches
-                    // the bundle; see the optimizeDeps comment above.)
+                    // The code every page needs (`$initial`: the entry's static
+                    // import graph) is grouped into two files instead of the ~50
+                    // small shared chunks automatic splitting made of it: each
+                    // file is a round trip, and on a slow link (400 ms RTT,
+                    // HTTP/1.1's six connections) fifty of them cost seconds
+                    // before the first paint. `vendor` (React, MUI, router,
+                    // i18next, emotion) changes only when a dependency does, so it
+                    // stays cached across releases; `app` is the rest of the
+                    // shell (layout, contexts, services, English strings).
                     //
-                    // recharts/d3 deliberately have NO manual rule. They're only used by
-                    // two lazy pages (Dashboard, UserUsage) and are never imported eagerly
-                    // — but forcing them into a named "recharts-vendor" chunk previously
-                    // made the bundler treat that chunk as always-needed and preload it
-                    // from index.html on every page load (~850KB, unused outside those two
-                    // routes). Leaving them unnamed lets Rollup fold them into a
-                    // dynamic-import-only shared chunk that's fetched solely when one of
-                    // those two pages is actually visited. Verify with `pnpm build` +
-                    // check dist/index.html's <link rel="modulepreload"> list before
-                    // re-adding a manual grouping for either of these.
-                    manualChunks: (id) => {
-                        if (id.includes('node_modules')) {
-                            // MUI packages
-                            if (id.includes('@mui/material') || id.includes('@mui/system') || id.includes('@mui/utils')) {
-                                return 'mui-vendor';
-                            }
-                        }
-                        return undefined;
+                    // Only modules the entry reaches are grouped. A library used
+                    // only by lazy pages (recharts on the dashboard, markdown and
+                    // highlighting in the thread view, MUI components no shell
+                    // part uses) stays in automatic chunks fetched with those
+                    // pages. Naming such a library in a group without `$initial`
+                    // would put it in the first-visit set (it once did with a
+                    // "recharts-vendor" chunk, ~850 KB on every page load).
+                    // Verify with `pnpm build` + dist/index.html: its script and
+                    // modulepreload list is what every first visit downloads.
+                    codeSplitting: {
+                        groups: [
+                            { name: 'vendor', tags: ['$initial'], test: /node_modules/, priority: 2 },
+                            { name: 'app', tags: ['$initial'], priority: 1 },
+                        ],
                     },
                 },
                 maxParallelFileOps: 4,
             },
             chunkSizeWarningLimit: 500,
+            // Brand logos (@lobehub/icons-static-svg and src/assets/icons, via
+            // components/BrandIcons) stay files rather than data URIs.
+            // BrandIcons is eager (the nav shows a few logos), so inlining put
+            // every logo it knows, ~150 KB, into the first-visit JS; as files
+            // only the logos on screen are fetched, after the page renders,
+            // and they cache across releases.
+            assetsInlineLimit: (file: string) => (/@lobehub\/icons-static-svg|\/src\/assets\/icons\//.test(file) ? false : undefined),
             // Disable sourcemap in production to reduce memory and output size
             sourcemap: mode !== 'production',
             // 'swc' is not a value Vite/Rolldown recognizes for build.minify

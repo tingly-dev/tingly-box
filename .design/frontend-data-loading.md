@@ -113,7 +113,8 @@ were already visibility-gated.
   largest repeated payload (15.6 KB in the mock, more in real configs).
 - Dashboard "Activity" tab: the 12-month heatmap pulls a per-day timeseries
   with every token field (76 KB in the mock) for a grid that needs only totals.
-- `BrandIcons` (138 KB) is eager because the rail/provider UI uses it; it could
-  be split per brand.
-- The Projects chunk (`ProjectsRoute`, 425 KB) and the image playground
-  (`three`, 692 KB) are already route-lazy; no action.
+- ~~`BrandIcons` (138 KB) is eager~~: its logos are files now, not data URIs
+  (2026-12, `.research/first-visit-bundle.md`).
+- ~~The Projects chunk (`ProjectsRoute`, 425 KB)~~ is one chunk per page now,
+  with markdown and highlighting fetched on use; the first-visit grouping,
+  route preload and idle prefetch are in `.research/first-visit-bundle.md`.

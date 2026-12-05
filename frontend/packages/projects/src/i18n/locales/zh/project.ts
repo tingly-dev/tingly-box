@@ -106,6 +106,7 @@ export const project: Dict<typeof projectEn> = {
         commits_one: '{{count}} 个提交', commits_other: '{{count}} 个提交',
         files_one: '{{count}} 个文件', files_other: '{{count}} 个文件',
         queuedSubtitle: '等待空闲名额——其他线程结束后自动开始',
+        queuedPlace: '排队第 {{position}}/{{waiting}} 位 · 并发已满 {{running}}/{{limit}}',
         tasksSubtitle_one: '{{count}} 个后台任务运行中', tasksSubtitle_other: '{{count}} 个后台任务运行中',
         tasksBadge_one: '{{count}} 个任务', tasksBadge_other: '{{count}} 个任务',
         noRepo: '无仓库——文件放入文件库', fromBase: '基于 {{base}}', uncommitted: '有未提交的改动',

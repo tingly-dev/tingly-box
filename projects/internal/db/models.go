@@ -226,6 +226,10 @@ type Thread struct {
 	// it is false a message sent while the thread works waits for the next
 	// turn, whatever mode was asked for.
 	Insertable bool `gorm:"-" json:"insertable"`
+	// Queue is where the thread's turn waits for a running slot while Queued
+	// (the project's thread concurrency limit is reached). It is read from the
+	// live limiter like RunningTasks and never stored.
+	Queue *ThreadQueue `gorm:"-" json:"queue,omitempty"`
 	// Links are the issues and PRs the thread touched through its tools. They
 	// are a JSON column of this row that SaveThread leaves alone: only
 	// UpdateThreadLinks and what is built on it write it.
@@ -484,4 +488,13 @@ func (t *Thread) AddUsage(u Usage, at time.Time) {
 	}
 	t.LastTurnMS = u.DurationMS
 	t.LastTurnAt = &at
+}
+
+// ThreadQueue is where a queued thread's turn waits: Position 1 starts next,
+// of Waiting in line, while Running of Limit turns run.
+type ThreadQueue struct {
+	Position int `json:"position"`
+	Waiting  int `json:"waiting"`
+	Running  int `json:"running"`
+	Limit    int `json:"limit"`
 }

@@ -5,6 +5,11 @@ import '@fontsource-variable/inter/wght.css'
 import './index.css'
 import App from './App.tsx'
 import { i18nReady } from './i18n' // Initialize i18n
+import { preloadRoute } from './routes/routeChunks'
+
+// A signed-in visit: start on the page's own code now, next to auth, flags
+// and strings, rather than when the route first renders after them.
+if (localStorage.getItem('user_auth_token')) preloadRoute(window.location.pathname)
 
 async function enableMocking() {
   if (import.meta.env.VITE_USE_MOCK !== 'true') {

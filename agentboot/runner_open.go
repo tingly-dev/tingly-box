@@ -82,6 +82,9 @@ func (r *Runner) Open(ctx context.Context, prompt string, opts ExecutionOptions)
 	// (see agentboot/pool for the idle-timeout sweep that does this).
 	runCtx, cancel := context.WithCancel(context.Background())
 
+	stderr := newStderrTail(spec.Stderr)
+	spec.Stderr = stderr
+
 	logrus.Infof("runner.Open: starting %s (persistent)", r.driver.Type())
 	proc, err := r.procFactory.Start(runCtx, *spec)
 	if err != nil {
@@ -125,6 +128,7 @@ func (r *Runner) Open(ctx context.Context, prompt string, opts ExecutionOptions)
 		encoder:             encoder,
 		proc:                proc,
 		shutdownGracePeriod: shutdownGracePeriod,
+		stderr:              stderr,
 		done:                make(chan struct{}),
 	}
 
