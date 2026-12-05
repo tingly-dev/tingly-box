@@ -6,7 +6,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
 	weixinadapter "github.com/tingly-dev/tingly-box/imbot/platform/weixin"
-	"github.com/tingly-dev/weixin/types"
+	"github.com/tingly-dev/weixin/v2/types"
 )
 
 // Adapter converts types.Message (already translated from WeCom wire format by the SDK)
