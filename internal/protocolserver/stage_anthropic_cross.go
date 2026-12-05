@@ -36,9 +36,7 @@ func (ph *ProtocolHandler) serveAnthropicOnOpenAI(c *gin.Context, plan *attemptP
 	if c.GetHeader("X-Tingly-Debug-Routing") == "1" {
 		setProbeUpstreamHeaders(c, source, rule, provider)
 	}
-	if ph.rejectUnservedNativeWebTools(c, source, req, target) {
-		return
-	}
+	req, placeholders := ph.placeholderNativeWebTools(c, source, req, target)
 
 	config := upstream.Config{Clients: ph.deps.ClientPool, Provider: provider, Model: requestModel}
 	var terminal stage.Endpoint
@@ -81,7 +79,7 @@ func (ph *ProtocolHandler) serveAnthropicOnOpenAI(c *gin.Context, plan *attemptP
 	route := anthropicRoute{
 		Client: client, Request: req, Rule: rule, Provider: provider,
 		ActualModel: requestModel, ResponseModel: responseModel, Streaming: isStreaming,
-		RuleFlags: source.RuleFlags,
+		RuleFlags: source.RuleFlags, Placeholders: placeholders,
 	}
 	if search, _ := nativeWebTools(req); search && source.RuleFlags.SelectsWebTool(mcptools.BuiltinWebSearchToolName) {
 		route.NativeSearch = true

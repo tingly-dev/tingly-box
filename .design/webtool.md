@@ -137,9 +137,12 @@ Claude Code 的 “Did N searches” 来自响应里的 `server_tool_use` / `web
   （`protocol/stage/toolround/websearch.go`）把每次执行补成上述块和计数，流式、非流式都补。
   搜索失败则整个请求失败，错误写明 “run by tingly-box, not by the upstream model provider”。
 - **没选 / 没就绪，上游是 OpenAI 系**：原生工具无法转换，原先被静默丢掉后返回 200（显示 0 次）。
-  现在只要请求里的原生 web 工具一个都服务不了，就返回 400
-  `tingly_box_unsupported_server_tool`（响应头 `X-Tingly-Error-Source: tingly-box`），不发往上游；
-  能服务一部分时其余丢弃并 warn。
+  现在对每个服务不了的原生 web 工具，给模型一个同名占位函数工具，其余工具和能服务的那个原样保留。
+  模型没调用就不报错；调用了只让这一次调用失败：客户端收到 `server_tool_use` 加
+  `web_search_tool_result_error`（fetch 为 `web_fetch_tool_error`，`error_code: unavailable`），
+  模型收到写明 “from tingly-box, not the upstream” 的错误结果；来源另写入服务端 warn 日志和
+  `X-Tingly-Error-Source` 响应头（流式时头已发出，只有日志）。失败调用不计入
+  `web_search_requests`。
 - **上游是 Anthropic 协议**：原样透传，上游的错误原样返回。
 - 补出的 `encrypted_content` 为空、`page_age` 为 null；`web_search_tool_result` 的标题/URL 由
   结果文本解析而来。

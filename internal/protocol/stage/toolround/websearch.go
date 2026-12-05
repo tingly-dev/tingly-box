@@ -11,10 +11,23 @@ import (
 	"github.com/tidwall/sjson"
 )
 
-// searchRun is one executed call of Config.WebSearchTool, with its result.
+// Placeholder stands in for a native web tool tingly-box cannot run: the
+// model is offered an ordinary function tool under the native name, and a call
+// to it fails that one call.
+type Placeholder struct {
+	// Kind is "search" or "fetch".
+	Kind string
+	// Message is the error result the model sees, naming tingly-box as the source.
+	Message string
+}
+
+// searchRun is one executed call shown to the client as a server tool run:
+// a call of Config.WebSearchTool, or a failed placeholder call.
 type searchRun struct {
-	call   ToolCall
-	result anthropic.BetaToolResultBlockParam
+	call        ToolCall
+	result      anthropic.BetaToolResultBlockParam
+	kind        string
+	placeholder bool
 }
 
 func (e *endpoint) isSearchCall(name string) bool {
@@ -24,18 +37,34 @@ func (e *endpoint) isSearchCall(name string) bool {
 func (e *endpoint) searchRuns(calls []ToolCall, results []anthropic.BetaToolResultBlockParam) []searchRun {
 	var runs []searchRun
 	for i, call := range calls {
-		if i < len(results) && e.isSearchCall(call.Name) {
-			runs = append(runs, searchRun{call: call, result: results[i]})
+		if i >= len(results) {
+			break
+		}
+		if ph, ok := e.config.Placeholders[call.Name]; ok {
+			runs = append(runs, searchRun{call: call, result: results[i], kind: ph.Kind, placeholder: true})
+		} else if e.isSearchCall(call.Name) {
+			runs = append(runs, searchRun{call: call, result: results[i], kind: "search"})
 		}
 	}
 	return runs
+}
+
+// searchCount is the number of web searches that ran, for web_search_requests.
+func searchCount(runs []searchRun) int {
+	n := 0
+	for _, run := range runs {
+		if !run.placeholder && run.kind == "search" {
+			n++
+		}
+	}
+	return n
 }
 
 // searchFailure reports a failed server-run search as an error that names
 // tingly-box as its source, so the client can tell it from an upstream error.
 func searchFailure(runs []searchRun) error {
 	for _, run := range runs {
-		if run.result.IsError.Value {
+		if !run.placeholder && run.result.IsError.Value {
 			return fmt.Errorf("tingly-box web search failed (the search was run by tingly-box, not by the upstream model provider): %s", resultText(run.result))
 		}
 	}
@@ -79,9 +108,20 @@ func (run searchRun) input() string {
 // returns: server_tool_use and its web_search_tool_result.
 func (run searchRun) blocks() (use, result string) {
 	id := serverToolID(run.call.ID)
-	use = `{"type":"server_tool_use","name":"web_search","input":{}}`
+	name := "web_" + run.kind
+	use = `{"type":"server_tool_use","input":{}}`
+	use, _ = sjson.Set(use, "name", name)
 	use, _ = sjson.Set(use, "id", id)
 	use, _ = sjson.SetRaw(use, "input", run.input())
+
+	if run.placeholder {
+		result = `{"type":"web_search_tool_result","content":{"type":"web_search_tool_result_error","error_code":"unavailable"}}`
+		if run.kind == "fetch" {
+			result = `{"type":"web_fetch_tool_result","content":{"type":"web_fetch_tool_error","error_code":"unavailable"}}`
+		}
+		result, _ = sjson.Set(result, "tool_use_id", id)
+		return use, result
+	}
 
 	items := []string{}
 	for _, m := range searchResultLine.FindAllStringSubmatch(resultText(run.result), -1) {
@@ -124,7 +164,9 @@ func withSearchBlocks(message *anthropic.BetaMessage, runs []searchRun) (*anthro
 	}
 	raw, err := sjson.SetRaw(raw, "content", "["+strings.Join(append(head, tail...), ",")+"]")
 	if err == nil {
-		raw, err = sjson.Set(raw, "usage.server_tool_use.web_search_requests", len(runs))
+		if n := searchCount(runs); n > 0 {
+			raw, err = sjson.Set(raw, "usage.server_tool_use.web_search_requests", n)
+		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("tool round: add search blocks: %w", err)
@@ -161,8 +203,8 @@ func (s *roundStream) emitSearches(runs []searchRun) error {
 				return err
 			}
 		}
-		s.searches++
 	}
+	s.searches += searchCount(runs)
 	return nil
 }
 

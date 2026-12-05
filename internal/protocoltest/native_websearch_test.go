@@ -13,6 +13,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocolserver"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -119,36 +120,27 @@ func TestNativeWebSearch_AnthropicPassthroughKeepsServerBlocks(t *testing.T) {
 	}
 }
 
-func nativeSearchRequest(t *testing.T, body []byte) []byte {
+func nativeToolsRequest(t *testing.T, body []byte, tools ...string) []byte {
 	t.Helper()
 	var req map[string]any
 	require.NoError(t, json.Unmarshal(body, &req))
-	req["tools"] = []any{map[string]any{"type": "web_search_20250305", "name": "web_search"}}
+	var list []any
+	for _, tool := range tools {
+		switch tool {
+		case "web_search":
+			list = append(list, map[string]any{"type": "web_search_20250305", "name": "web_search"})
+		case "web_fetch":
+			list = append(list, map[string]any{"type": "web_fetch_20250910", "name": "web_fetch"})
+		}
+	}
+	req["tools"] = list
 	out, err := json.Marshal(req)
 	require.NoError(t, err)
 	return out
 }
 
-// Anthropic client on an OpenAI-family upstream with no Web Tool selected:
-// the native tool cannot be converted, so the request fails with an error
-// that names tingly-box and is never sent upstream (it used to be dropped
-// silently and answered 200, shown by Claude Code as "Did 0 searches").
-func TestNativeWebSearch_OpenAIUpstreamWithoutWebToolIsRejected(t *testing.T) {
-	for _, target := range []protocol.APIType{protocol.TypeOpenAIChat, protocol.TypeOpenAIResponses} {
-		for _, source := range []protocol.APIType{protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta} {
-			t.Run(string(source)+"->"+string(target), func(t *testing.T) {
-				env := NewTestEnv(t)
-				sc := OwnedToolScenario()
-				sc.Name = "native_search_rejected"
-				path, body, _ := routedRequest(env, source, target, sc, false)
-				status, raw := sendRaw(t, env, path, nativeSearchRequest(t, body))
-				require.Equal(t, http.StatusBadRequest, status, raw)
-				require.Contains(t, raw, "tingly_box_unsupported_server_tool")
-				require.Contains(t, raw, "not the upstream provider")
-				require.Zero(t, env.VirtualCallCount(), "the request must not reach the upstream")
-			})
-		}
-	}
+func nativeSearchRequest(t *testing.T, body []byte) []byte {
+	return nativeToolsRequest(t, body, "web_search")
 }
 
 // An error the upstream itself returns for a native web_search passes through
@@ -169,14 +161,28 @@ func TestNativeWebSearch_UpstreamErrorPassesThrough(t *testing.T) {
 	require.NotContains(t, raw, "tingly_box_unsupported_server_tool")
 }
 
-// searchGatewayResult sends an Anthropic client's native web_search through a
-// rule that selects tingly-box's Web Search, backed by a Serper fixture. The
-// model (OwnedToolScenario) calls the search once, then answers.
-func searchGatewayResult(t *testing.T, pair ProtocolPair, streaming bool, backend string) (status int, raw string) {
+// nativeWebCase describes one request of an Anthropic client carrying native
+// web tools through a rule, with a scripted model.
+type nativeWebCase struct {
+	tools    []string // native tools the client sends: web_search, web_fetch
+	selected string   // rule web_tool flag
+	key      string   // Serper key; empty makes Search not ready
+	backend  string   // "ok" or "error" for the Serper fixture
+	call     string   // tool name the model calls in round 1; empty = none
+}
+
+type nativeWebResult struct {
+	status   int
+	raw      string
+	header   http.Header
+	upstream string // the first upstream request body
+}
+
+func runNativeWeb(t *testing.T, pair ProtocolPair, streaming bool, tc nativeWebCase) nativeWebResult {
 	t.Helper()
 	t.Setenv("SERPER_API_KEY", "")
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if backend == "error" {
+		if tc.backend == "error" {
 			http.Error(w, `{"message":"invalid api key"}`, http.StatusUnauthorized)
 			return
 		}
@@ -184,37 +190,49 @@ func searchGatewayResult(t *testing.T, pair ProtocolPair, streaming bool, backen
 		_, _ = io.WriteString(w, `{"searchParameters":{"q":"x"},"organic":[{"title":"fixture-title","link":"https://example.test/page","snippet":"fixture-snippet"}]}`)
 	}))
 	t.Cleanup(fixture.Close)
-	key := "fixture-key-not-a-secret"
-	if backend == "unconfigured" {
-		key = ""
-	}
-	tool := mcptools.BuiltinWebSearchToolName
+	searchTool := mcptools.BuiltinWebSearchToolName
 	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{
 		{ID: mcptools.BuiltinWebtoolsSourceID, Enabled: typ.BoolPtr(false)},
-		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(false), Tools: []string{tool},
-			Env:          map[string]string{"SERPER_API_KEY": key, "WEB_SEARCH_BACKEND": "serper", "WEB_FETCH_BACKEND": "jina", webtoolsFixtureEnv: fixture.URL},
-			ToolPolicies: map[string]typ.MCPToolPolicy{tool: {Enabled: typ.BoolPtr(true)}}},
+		{ID: mcptools.ServerWebtoolsSourceID, Enabled: typ.BoolPtr(false), Tools: []string{searchTool},
+			Env:          map[string]string{"SERPER_API_KEY": tc.key, "WEB_SEARCH_BACKEND": "serper", "WEB_FETCH_BACKEND": "jina", webtoolsFixtureEnv: fixture.URL},
+			ToolPolicies: map[string]typ.MCPToolPolicy{searchTool: {Enabled: typ.BoolPtr(true)}}},
 	}}
 	env := NewTestEnv(t, func(c *testEnvConfig) { c.mcpConfig = cfg })
-	wire := runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, tool)
+
 	args := `{"query":"gateway-query"}`
+	if strings.Contains(tc.call, "fetch") {
+		args = `{"url":"https://example.test/page"}`
+	}
+	rewriteRequest := func(request []byte) []byte {
+		if tc.call == "" {
+			return request
+		}
+		return bytes.ReplaceAll(request, []byte(`"name":"`+tc.call+`"`), []byte(`"name":"`+OwnedToolWireName+`"`))
+	}
 	rewrite := func(body string) string {
-		body = strings.ReplaceAll(body, OwnedToolWireName, wire)
+		body = strings.ReplaceAll(body, OwnedToolWireName, tc.call)
 		body = strings.ReplaceAll(body, `{"q":"x"}`, args)
 		oldEscaped, _ := json.Marshal(`{"q":"x"}`)
 		newEscaped, _ := json.Marshal(args)
 		return strings.ReplaceAll(body, string(oldEscaped), string(newEscaped))
 	}
+	var upstream []byte
 	scenario := OwnedToolScenario()
-	scenario.Name = "native_search_gateway"
+	scenario.Name = "native_web_case"
 	for format, builder := range scenario.MockResponses {
 		original := builder
 		builder.NonStreamFor = func(request []byte) (int, []byte) {
-			code, body := original.NonStreamFor(bytes.ReplaceAll(request, []byte(wire), []byte(OwnedToolWireName)))
+			if upstream == nil {
+				upstream = bytes.Clone(request)
+			}
+			code, body := original.NonStreamFor(rewriteRequest(request))
 			return code, []byte(rewrite(string(body)))
 		}
 		builder.StreamFor = func(request []byte) []string {
-			events := original.StreamFor(bytes.ReplaceAll(request, []byte(wire), []byte(OwnedToolWireName)))
+			if upstream == nil {
+				upstream = bytes.Clone(request)
+			}
+			events := original.StreamFor(rewriteRequest(request))
 			for i := range events {
 				events[i] = rewrite(events[i])
 			}
@@ -222,9 +240,112 @@ func searchGatewayResult(t *testing.T, pair ProtocolPair, streaming bool, backen
 		}
 		scenario.MockResponses[format] = builder
 	}
-	path, body, _ := routedRequestWithFlags(env, pair.Source, pair.Target, scenario, streaming, typ.RuleFlags{WebTool: tool})
-	status, raw = sendRaw(t, env, path, nativeSearchRequest(t, body))
-	return status, raw
+	path, body, _ := routedRequestWithFlags(env, pair.Source, pair.Target, scenario, streaming, typ.RuleFlags{WebTool: tc.selected})
+	req, err := http.NewRequest(http.MethodPost, env.GatewayURL()+path, bytes.NewReader(nativeToolsRequest(t, body, tc.tools...)))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+env.ModelToken())
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return nativeWebResult{status: resp.StatusCode, raw: string(raw), header: resp.Header, upstream: string(upstream)}
+}
+
+var nativeWebPairs = []ProtocolPair{
+	{Source: protocol.TypeAnthropicV1, Target: protocol.TypeOpenAIChat},
+	{Source: protocol.TypeAnthropicBeta, Target: protocol.TypeOpenAIChat},
+	{Source: protocol.TypeAnthropicBeta, Target: protocol.TypeOpenAIResponses},
+}
+
+func forNativeWebPairs(t *testing.T, fn func(t *testing.T, pair ProtocolPair, streaming bool)) {
+	for _, pair := range nativeWebPairs {
+		for _, streaming := range []bool{false, true} {
+			name := string(pair.Source) + "->" + string(pair.Target)
+			if streaming {
+				name += "/stream"
+			}
+			t.Run(name, func(t *testing.T) { fn(t, pair, streaming) })
+		}
+	}
+}
+
+// A lone native web_search that tingly-box cannot run is offered to the model
+// as a placeholder. Called, only that call fails: an unavailable error block,
+// the request still succeeds.
+func TestNativeWebSearch_UnservedToolCalledFailsThatCall(t *testing.T) {
+	forNativeWebPairs(t, func(t *testing.T, pair ProtocolPair, streaming bool) {
+		res := runNativeWeb(t, pair, streaming, nativeWebCase{tools: []string{"web_search"}, call: "web_search"})
+		require.Equal(t, http.StatusOK, res.status, res.raw)
+		require.Contains(t, res.upstream, `"name":"web_search"`, "the model must be offered the tool")
+		require.Contains(t, res.raw, `"server_tool_use"`)
+		require.Contains(t, res.raw, `"web_search_tool_result_error"`)
+		require.Contains(t, res.raw, `"error_code":"unavailable"`)
+		require.Contains(t, res.raw, OwnedToolFinalText)
+		require.NotContains(t, res.raw, `"web_search_requests"`, "a failed call is not a search")
+		if !streaming && pair.Target == protocol.TypeOpenAIChat {
+			require.Equal(t, "tingly-box", res.header.Get(protocolserver.ErrorSourceHeader))
+		}
+	})
+}
+
+// The same placeholder, never called, reports nothing.
+func TestNativeWebSearch_UnservedToolNotCalledIsSilent(t *testing.T) {
+	forNativeWebPairs(t, func(t *testing.T, pair ProtocolPair, streaming bool) {
+		res := runNativeWeb(t, pair, streaming, nativeWebCase{tools: []string{"web_search", "web_fetch"}})
+		require.Equal(t, http.StatusOK, res.status, res.raw)
+		require.Contains(t, res.raw, OwnedToolFinalText)
+		require.NotContains(t, res.raw, `"type":"server_tool_use"`)
+		require.NotContains(t, res.raw, "tool_result")
+		require.NotContains(t, res.raw, "tingly-box")
+	})
+}
+
+// Search is served, Fetch is not: calling Search works and is counted, and the
+// unserved Fetch stays offered to the model.
+func TestNativeWebSearch_ServedSearchWithUnservedFetch(t *testing.T) {
+	forNativeWebPairs(t, func(t *testing.T, pair ProtocolPair, streaming bool) {
+		res := runNativeWeb(t, pair, streaming, nativeWebCase{
+			tools: []string{"web_search", "web_fetch"}, selected: mcptools.BuiltinWebSearchToolName,
+			key: "fixture-key-not-a-secret", call: nativeSearchWireNameForTest()})
+		if pair.Target == protocol.TypeOpenAIResponses {
+			t.Skip("server tools are not run on the Responses upstream here")
+		}
+		require.Equal(t, http.StatusOK, res.status, res.raw)
+		require.Contains(t, res.upstream, `"name":"web_fetch"`, "the unserved tool stays offered")
+		require.Contains(t, res.raw, "fixture-title")
+		require.Contains(t, res.raw, `"web_search_requests":1`)
+		require.NotContains(t, res.raw, "web_search_tool_result_error")
+	})
+}
+
+// Search is served, Fetch is not, and the model calls Fetch: only that call fails.
+func TestNativeWebSearch_UnservedFetchCalledFailsOnlyFetch(t *testing.T) {
+	forNativeWebPairs(t, func(t *testing.T, pair ProtocolPair, streaming bool) {
+		res := runNativeWeb(t, pair, streaming, nativeWebCase{
+			tools: []string{"web_search", "web_fetch"}, selected: mcptools.BuiltinWebSearchToolName,
+			key: "fixture-key-not-a-secret", call: "web_fetch"})
+		require.Equal(t, http.StatusOK, res.status, res.raw)
+		require.Contains(t, res.raw, `"name":"web_fetch"`)
+		require.Contains(t, res.raw, `"web_fetch_tool_error"`)
+		require.Contains(t, res.raw, `"error_code":"unavailable"`)
+		require.Contains(t, res.raw, OwnedToolFinalText)
+	})
+}
+
+// Selected but not ready (no key) behaves as unserved: the call fails, the request does not.
+func TestNativeWebSearch_NotReadyWebToolFailsTheCall(t *testing.T) {
+	forNativeWebPairs(t, func(t *testing.T, pair ProtocolPair, streaming bool) {
+		res := runNativeWeb(t, pair, streaming, nativeWebCase{
+			tools: []string{"web_search"}, selected: mcptools.BuiltinWebSearchToolName, call: "web_search"})
+		require.Equal(t, http.StatusOK, res.status, res.raw)
+		require.Contains(t, res.raw, `"web_search_tool_result_error"`)
+	})
+}
+
+func nativeSearchWireNameForTest() string {
+	return runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName)
 }
 
 var searchGatewayPairs = []ProtocolPair{
@@ -241,8 +362,10 @@ func TestNativeWebSearch_WebToolShowsExecutedSearch(t *testing.T) {
 	for _, pair := range searchGatewayPairs {
 		for _, streaming := range []bool{false, true} {
 			t.Run(string(pair.Source)+"->"+string(pair.Target)+map[bool]string{true: "/stream"}[streaming], func(t *testing.T) {
-				status, raw := searchGatewayResult(t, pair, streaming, "ok")
-				require.Equal(t, http.StatusOK, status, raw)
+				res := runNativeWeb(t, pair, streaming, nativeWebCase{tools: []string{"web_search"},
+					selected: mcptools.BuiltinWebSearchToolName, key: "fixture-key-not-a-secret", call: nativeSearchWireNameForTest()})
+				require.Equal(t, http.StatusOK, res.status, res.raw)
+				raw := res.raw
 				require.Contains(t, raw, OwnedToolFinalText)
 				require.Contains(t, raw, `"server_tool_use"`)
 				require.Contains(t, raw, `"web_search_tool_result"`)
@@ -262,23 +385,15 @@ func TestNativeWebSearch_WebToolFailureIsReported(t *testing.T) {
 	for _, pair := range searchGatewayPairs {
 		for _, streaming := range []bool{false, true} {
 			t.Run(string(pair.Source)+"->"+string(pair.Target)+map[bool]string{true: "/stream"}[streaming], func(t *testing.T) {
-				status, raw := searchGatewayResult(t, pair, streaming, "error")
-				require.NotContains(t, raw, OwnedToolFinalText)
-				require.Contains(t, raw, "tingly-box web search failed")
-				require.Contains(t, raw, "not by the upstream model provider")
+				res := runNativeWeb(t, pair, streaming, nativeWebCase{tools: []string{"web_search"}, backend: "error",
+					selected: mcptools.BuiltinWebSearchToolName, key: "fixture-key-not-a-secret", call: nativeSearchWireNameForTest()})
+				require.NotContains(t, res.raw, OwnedToolFinalText)
+				require.Contains(t, res.raw, "tingly-box web search failed")
+				require.Contains(t, res.raw, "not by the upstream model provider")
 				if !streaming {
-					require.GreaterOrEqual(t, status, 400, raw)
+					require.GreaterOrEqual(t, res.status, 400, res.raw)
 				}
 			})
 		}
 	}
-}
-
-// Selected but not ready (no key) on an OpenAI upstream is the same
-// tingly-box error as an unselected tool, not a silent drop.
-func TestNativeWebSearch_WebToolNotReadyIsRejected(t *testing.T) {
-	status, raw := searchGatewayResult(t, searchGatewayPairs[3], false, "unconfigured")
-	require.Equal(t, http.StatusBadRequest, status, raw)
-	require.Contains(t, raw, "not ready")
-	require.Contains(t, raw, "tingly_box_unsupported_server_tool")
 }

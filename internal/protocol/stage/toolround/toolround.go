@@ -94,6 +94,19 @@ type Config struct {
 	// web_search_tool_result and usage.server_tool_use.web_search_requests, and
 	// a failed run fails the request instead of being left to the model.
 	WebSearchTool string
+	// Placeholders are function tools offered to the model in place of native
+	// web tools tingly-box cannot run. A call to one fails that call only, and
+	// is shown to the client as a server tool run with an unavailable error.
+	Placeholders map[string]Placeholder
+	// OnPlaceholderCall is told when the model calls a placeholder.
+	OnPlaceholderCall func(ctx context.Context, name string)
+}
+
+func (e *endpoint) owns(name string) bool {
+	if _, ok := e.config.Placeholders[name]; ok {
+		return true
+	}
+	return e.config.Owner != nil && e.config.Owner.Owns(name)
 }
 
 // New returns the Tool Round Stage.
@@ -111,7 +124,7 @@ func (*toolRoundStage) Name() string { return "tool_round" }
 func (*toolRoundStage) Protocol() protocol.APIType { return protocol.TypeAnthropicBeta }
 
 func (s *toolRoundStage) Wrap(next stage.Endpoint) stage.Endpoint {
-	if s.config.Owner == nil && s.config.Gate == nil {
+	if s.config.Owner == nil && s.config.Gate == nil && len(s.config.Placeholders) == 0 {
 		return next
 	}
 	return &endpoint{config: s.config, next: next}
@@ -189,7 +202,7 @@ func (e *endpoint) decide(ctx context.Context, request *anthropic.BetaMessageNew
 
 	var owned, client []ToolCall
 	for _, call := range calls {
-		if e.config.Owner != nil && e.config.Owner.Owns(call.Name) {
+		if e.owns(call.Name) {
 			owned = append(owned, call)
 		} else {
 			client = append(client, call)
@@ -227,6 +240,17 @@ func (e *endpoint) execute(ctx context.Context, request *anthropic.BetaMessageNe
 		screened = withTurn(request, turn)
 	}
 	for _, call := range calls {
+		if ph, ok := e.config.Placeholders[call.Name]; ok {
+			if e.config.OnPlaceholderCall != nil {
+				e.config.OnPlaceholderCall(ctx, call.Name)
+			}
+			results = append(results, anthropic.BetaToolResultBlockParam{
+				ToolUseID: call.ID,
+				IsError:   anthropic.Bool(true),
+				Content:   []anthropic.BetaToolResultBlockParamContentUnion{{OfText: &anthropic.BetaTextBlockParam{Text: ph.Message}}},
+			})
+			continue
+		}
 		if e.config.Gate != nil {
 			call.Input = e.config.Gate.Restore(call.Input)
 		}
@@ -402,7 +426,9 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 				request = continued(request, turn, results)
 				continue
 			}
-			e.config.Owner.Suspend(ctx, turn, results)
+			if e.config.Owner != nil {
+				e.config.Owner.Suspend(ctx, turn, results)
+			}
 		}
 
 		// The Gate's response check restores credentials itself once the

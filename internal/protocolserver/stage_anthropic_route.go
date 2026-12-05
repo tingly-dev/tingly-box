@@ -76,6 +76,8 @@ type anthropicRoute struct {
 	// NativeSearch: the client's native web_search was replaced by the
 	// builtin Web Search, so its runs are presented as Anthropic's own.
 	NativeSearch bool
+	// Placeholders replace native web tools tingly-box cannot run.
+	Placeholders map[string]toolround.Placeholder
 	Finish       func(*anthropic.BetaMessage) (*anthropic.BetaMessage, error)
 }
 
@@ -89,6 +91,10 @@ func (ph *ProtocolHandler) serveAnthropicPipeline(c *gin.Context, route anthropi
 	config := ph.toolRoundConfig(c, route.Provider, route.ActualModel, true, route.RuleFlags)
 	if route.NativeSearch && config.Owner != nil {
 		config.WebSearchTool = nativeSearchWireName()
+	}
+	config.Placeholders = route.Placeholders
+	if len(route.Placeholders) > 0 {
+		config.OnPlaceholderCall = onPlaceholderCall(c)
 	}
 	endpoint, err := stage.Compose(providerSide, toolround.New(config))
 	if err != nil {

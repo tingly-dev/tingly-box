@@ -257,7 +257,9 @@ func (s *roundStream) runRound(pending *pendingRound) error {
 		s.request = continued(s.request, pending.turn, results)
 		return s.startRound()
 	}
-	e.config.Owner.Suspend(s.ctx, pending.turn, results)
+	if e.config.Owner != nil {
+		e.config.Owner.Suspend(s.ctx, pending.turn, results)
+	}
 	return s.emitRound(pending.plan)
 }
 
