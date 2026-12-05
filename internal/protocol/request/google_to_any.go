@@ -24,12 +24,35 @@ func ConvertGoogleToOpenAIRequest(model string, contents []*genai.Content, confi
 
 	// Set Temperature - Google uses *float32, OpenAI uses float64
 	if config != nil && config.Temperature != nil {
-		openaiReq.Temperature = openai.Opt(float64(*config.Temperature))
+		v, clamped := clampFloat(float64(*config.Temperature), 0, openAITemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "openai-chat", float64(*config.Temperature), v)
+		}
+		openaiReq.Temperature = openai.Opt(v)
 	}
 
 	// Set TopP - Google uses *float32, OpenAI uses float64
 	if config != nil && config.TopP != nil {
-		openaiReq.TopP = openai.Opt(float64(*config.TopP))
+		v, clamped := clampFloat(float64(*config.TopP), 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "openai-chat", float64(*config.TopP), v)
+		}
+		openaiReq.TopP = openai.Opt(v)
+	}
+
+	if config != nil {
+		if config.TopK != nil {
+			warnDropped("top_k", "openai-chat", "Chat Completions has no top_k")
+		}
+		if len(config.StopSequences) > 0 {
+			openaiReq.Stop = chatStopUnion(config.StopSequences)
+		}
+		if config.Seed != nil {
+			openaiReq.Seed = openai.Opt(int64(*config.Seed))
+		}
+		if format, ok := googleResponseFormatToChat(config); ok {
+			openaiReq.ResponseFormat = format
+		}
 	}
 
 	// Convert contents to messages
@@ -262,6 +285,35 @@ func ConvertGoogleToAnthropicRequest(model string, contents []*genai.Content, co
 	// Set max_tokens
 	if config != nil && config.MaxOutputTokens > 0 {
 		params.MaxTokens = int64(config.MaxOutputTokens)
+	}
+
+	if config != nil {
+		if config.Temperature != nil {
+			v, clamped := clampFloat(float64(*config.Temperature), 0, anthropicTemperatureMax)
+			if clamped {
+				warnClampedFloat("temperature", "anthropic", float64(*config.Temperature), v)
+			}
+			params.Temperature = anthropic.Opt(v)
+		}
+		if config.TopP != nil {
+			v, clamped := clampFloat(float64(*config.TopP), 0, topPMax)
+			if clamped {
+				warnClampedFloat("top_p", "anthropic", float64(*config.TopP), v)
+			}
+			params.TopP = anthropic.Opt(v)
+		}
+		if config.TopK != nil {
+			params.TopK = anthropic.Opt(int64(*config.TopK))
+		}
+		if len(config.StopSequences) > 0 {
+			params.StopSequences = capAnthropicStopSequences("anthropic", config.StopSequences)
+		}
+		if config.Seed != nil {
+			warnDropped("seed", "anthropic", "Anthropic Messages API has no seed")
+		}
+		if strings.EqualFold(config.ResponseMIMEType, "application/json") || config.ResponseSchema != nil {
+			warnDropped("response_format", "anthropic", "Anthropic Messages API has no response_format")
+		}
 	}
 
 	// Convert contents

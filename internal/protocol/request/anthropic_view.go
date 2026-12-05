@@ -28,15 +28,19 @@ import (
 // SDK types and nesting; Beta adapters bridge nominally distinct SDK types into
 // this shape without inventing a parallel request model.
 type anthropicRequestView struct {
-	Model        anthropic.Model
-	MaxTokens    int64
-	CacheControl anthropic.CacheControlEphemeralParam
-	System       []anthropic.TextBlockParam
-	Messages     []anthropic.MessageParam
-	Tools        []anthropic.ToolUnionParam
-	ToolChoice   anthropic.ToolChoiceUnionParam
-	Thinking     anthropic.ThinkingConfigParamUnion
-	OutputConfig anthropic.OutputConfigParam
+	Model         anthropic.Model
+	MaxTokens     int64
+	Temperature   anthropicparam.Opt[float64]
+	TopP          anthropicparam.Opt[float64]
+	TopK          anthropicparam.Opt[int64]
+	StopSequences []string
+	CacheControl  anthropic.CacheControlEphemeralParam
+	System        []anthropic.TextBlockParam
+	Messages      []anthropic.MessageParam
+	Tools         []anthropic.ToolUnionParam
+	ToolChoice    anthropic.ToolChoiceUnionParam
+	Thinking      anthropic.ThinkingConfigParamUnion
+	OutputConfig  anthropic.OutputConfigParam
 	// MetadataUserID is metadata.user_id verbatim; the converters read the
 	// conversation's session identity out of it (see openAIPromptCacheKey).
 	MetadataUserID string
@@ -60,6 +64,10 @@ func viewAnthropicV1Request(req *anthropic.MessageNewParams) anthropicRequestVie
 	return anthropicRequestView{
 		Model:          req.Model,
 		MaxTokens:      req.MaxTokens,
+		Temperature:    req.Temperature,
+		TopP:           req.TopP,
+		TopK:           req.TopK,
+		StopSequences:  req.StopSequences,
 		CacheControl:   req.CacheControl,
 		System:         req.System,
 		Messages:       req.Messages,
@@ -253,12 +261,16 @@ func viewAnthropicBetaThinking(thinking anthropic.BetaThinkingConfigParamUnion) 
 
 func viewAnthropicBetaRequest(req *anthropic.BetaMessageNewParams) anthropicRequestView {
 	view := anthropicRequestView{
-		Model:        req.Model,
-		MaxTokens:    req.MaxTokens,
-		CacheControl: viewAnthropicBetaCacheControl(&req.CacheControl),
-		Tools:        viewAnthropicBetaTools(req.Tools),
-		ToolChoice:   viewAnthropicBetaToolChoice(&req.ToolChoice),
-		Thinking:     viewAnthropicBetaThinking(req.Thinking),
+		Model:         req.Model,
+		MaxTokens:     req.MaxTokens,
+		Temperature:   req.Temperature,
+		TopP:          req.TopP,
+		TopK:          req.TopK,
+		StopSequences: req.StopSequences,
+		CacheControl:  viewAnthropicBetaCacheControl(&req.CacheControl),
+		Tools:         viewAnthropicBetaTools(req.Tools),
+		ToolChoice:    viewAnthropicBetaToolChoice(&req.ToolChoice),
+		Thinking:      viewAnthropicBetaThinking(req.Thinking),
 		OutputConfig: anthropic.OutputConfigParam{
 			Effort: anthropic.OutputConfigEffort(req.OutputConfig.Effort),
 		},
@@ -282,6 +294,29 @@ func convertAnthropicViewToOpenAIRequest(view anthropicRequestView, isStreaming 
 
 	// Set MaxTokens
 	openaiReq.MaxTokens = openai.Opt(view.MaxTokens)
+
+	// Sampling parameters: map what Chat has, clamp to its range, drop the rest
+	// with a warning (design: request-defaults-and-profile-resolution.md).
+	if view.Temperature.Valid() {
+		v, clamped := clampFloat(view.Temperature.Value, 0, openAITemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "openai-chat", view.Temperature.Value, v)
+		}
+		openaiReq.Temperature = openai.Opt(v)
+	}
+	if view.TopP.Valid() {
+		v, clamped := clampFloat(view.TopP.Value, 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "openai-chat", view.TopP.Value, v)
+		}
+		openaiReq.TopP = openai.Opt(v)
+	}
+	if view.TopK.Valid() {
+		warnDropped("top_k", "openai-chat", "Chat Completions has no top_k")
+	}
+	if len(view.StopSequences) > 0 {
+		openaiReq.Stop = chatStopUnion(view.StopSequences)
+	}
 
 	// Convert messages
 	for _, msg := range view.Messages {
@@ -740,6 +775,31 @@ func convertAnthropicViewToGoogleRequest(view anthropicRequestView) (string, []*
 
 	// Set max_tokens
 	config.MaxOutputTokens = int32(view.MaxTokens)
+
+	// Sampling parameters Google understands, clamped to its range.
+	if view.Temperature.Valid() {
+		v, clamped := clampFloat(view.Temperature.Value, 0, googleTemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "google", view.Temperature.Value, v)
+		}
+		temp := float32(v)
+		config.Temperature = &temp
+	}
+	if view.TopP.Valid() {
+		v, clamped := clampFloat(view.TopP.Value, 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "google", view.TopP.Value, v)
+		}
+		topP := float32(v)
+		config.TopP = &topP
+	}
+	if view.TopK.Valid() {
+		topK := float32(view.TopK.Value)
+		config.TopK = &topK
+	}
+	if len(view.StopSequences) > 0 {
+		config.StopSequences = view.StopSequences
+	}
 
 	// Convert system message (joined with newlines)
 	if len(view.System) > 0 {

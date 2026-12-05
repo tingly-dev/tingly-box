@@ -52,14 +52,30 @@ func ConvertAnthropicBetaToResponsesRequest(anthropicReq *anthropic.BetaMessageN
 		params.MaxOutputTokens = ParamOpt(anthropicReq.MaxTokens)
 	}
 
-	// Convert temperature
+	// Convert temperature (Responses accepts 0..2; clamp defensively).
 	if anthropicReq.Temperature.Valid() {
-		params.Temperature = ParamOpt(anthropicReq.Temperature.Value)
+		v, clamped := clampFloat(anthropicReq.Temperature.Value, 0, openAITemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "openai-responses", anthropicReq.Temperature.Value, v)
+		}
+		params.Temperature = ParamOpt(v)
 	}
 
 	// Convert top_p
 	if anthropicReq.TopP.Valid() {
-		params.TopP = ParamOpt(anthropicReq.TopP.Value)
+		v, clamped := clampFloat(anthropicReq.TopP.Value, 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "openai-responses", anthropicReq.TopP.Value, v)
+		}
+		params.TopP = ParamOpt(v)
+	}
+
+	// Responses has no top_k and no stop sequences.
+	if anthropicReq.TopK.Valid() {
+		warnDropped("top_k", "openai-responses", "Responses API has no top_k")
+	}
+	if len(anthropicReq.StopSequences) > 0 {
+		warnDropped("stop_sequences", "openai-responses", "Responses API has no stop")
 	}
 
 	// Convert tools from Anthropic format to Responses API format
@@ -91,12 +107,6 @@ func ConvertAnthropicBetaToResponsesRequest(anthropicReq *anthropic.BetaMessageN
 			applyFirstResponsesCacheBreakpoint(params)
 		}
 	}
-
-	//// Convert stop sequences
-	//if len(anthropicReq.StopSequences) > 0 {
-	//	// Responses API uses Stop as a union type
-	//	params.Sto = ParamOpt(anthropicReq.StopSequences)
-	//}
 
 	return params
 }

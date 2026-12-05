@@ -71,14 +71,28 @@ func ConvertOpenAIResponsesToAnthropicBetaRequest(
 		anthropicParams.MaxTokens = defaultMaxTokens
 	}
 
-	// Convert temperature
+	// Convert temperature (Anthropic accepts 0..1).
 	if !param.IsOmitted(params.Temperature) {
-		anthropicParams.Temperature = AnthropicParamOpt(params.Temperature.Value)
+		v, clamped := clampFloat(params.Temperature.Value, 0, anthropicTemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "anthropic", params.Temperature.Value, v)
+		}
+		anthropicParams.Temperature = AnthropicParamOpt(v)
 	}
 
 	// Convert top_p
 	if !param.IsOmitted(params.TopP) {
-		anthropicParams.TopP = AnthropicParamOpt(params.TopP.Value)
+		v, clamped := clampFloat(params.TopP.Value, 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "anthropic", params.TopP.Value, v)
+		}
+		anthropicParams.TopP = AnthropicParamOpt(v)
+	}
+
+	// Responses carries a response format under text.format; Anthropic has no
+	// equivalent. Responses has no top_k, stop or seed to move.
+	if params.Text.Format.OfJSONSchema != nil || params.Text.Format.OfJSONObject != nil {
+		warnDropped("response_format", "anthropic", "Anthropic Messages API has no response_format")
 	}
 
 	applyOpenAIEffortAsThinking(anthropicParams, params.Reasoning.Effort, limitSet)
