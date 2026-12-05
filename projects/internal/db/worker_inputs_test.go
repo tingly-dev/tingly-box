@@ -29,19 +29,55 @@ func TestWorkerInputOrderingAndCrashRecovery(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	require.NoError(t, s.RecoverWorkerInputs())
-	_, err = s.ClaimWorkerInput(p.MainThreadID)
-	require.Error(t, err, "an ambiguous turn must not be silently retried or overtaken")
 	var saved WorkerInput
 	require.NoError(t, s.db.First(&saved, "id = ?", first.ID).Error)
-	require.Equal(t, InputUncertain, saved.State)
-	require.Error(t, s.ResolveWorkerInput("wrong-thread", first.ID, false))
-	require.NoError(t, s.ResolveWorkerInput(p.MainThreadID, first.ID, false))
+	require.Equal(t, InputUncertain, saved.State, "an ambiguous turn is never silently retried")
+	// It does not hold the inputs behind it back (worker-loop.md Q4).
 	second, err := s.ClaimWorkerInput(p.MainThreadID)
 	require.NoError(t, err)
 	require.Equal(t, e2.ID, second.EventID)
+	_, err = s.ClaimWorkerInput(p.MainThreadID)
+	require.Error(t, err, "a running input is not overtaken")
 	require.NoError(t, s.FinishWorkerInput(second.ID, true))
 	_, err = s.ClaimWorkerInput(p.MainThreadID)
-	require.ErrorIs(t, err, ErrNotFound)
+	require.ErrorIs(t, err, ErrNotFound, "the uncertain input waits for a decision")
+	require.Error(t, s.ResolveWorkerInput("wrong-thread", first.ID, true))
+	require.NoError(t, s.ResolveWorkerInput(p.MainThreadID, first.ID, true))
+	again, err := s.ClaimWorkerInput(p.MainThreadID)
+	require.NoError(t, err)
+	require.Equal(t, e1.ID, again.EventID, "a retry runs it again")
+}
+
+// A new message skips the uncertain inputs: they are handled, and the next
+// turn sends the settings again.
+func TestSkipUncertainWorkerInputs(t *testing.T) {
+	s, err := Open(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+	p := &Project{Name: "Project"}
+	require.NoError(t, s.CreateProjectWithMain(p, &Thread{}, ""))
+	main, err := s.GetThread(p.MainThreadID)
+	require.NoError(t, err)
+	main.SessionID = "s"
+	require.NoError(t, s.SaveThread(main))
+	_, err = s.BeginCoordinatorSettings(main.ID, "s")
+	require.NoError(t, err)
+	require.NoError(t, s.AddWorkerInput(&ThreadEvent{ThreadID: main.ID, Kind: EvUser, Content: "lost"}))
+	in, err := s.ClaimWorkerInput(main.ID)
+	require.NoError(t, err)
+	require.NoError(t, s.FinishWorkerInput(in.ID, false))
+	n, err := s.SkipUncertainWorkerInputs(main.ID)
+	require.NoError(t, err)
+	require.Equal(t, 1, n)
+	id, err := s.UncertainWorkerInput(main.ID)
+	require.NoError(t, err)
+	require.Empty(t, id)
+	var deliveries int64
+	require.NoError(t, s.db.Model(&CoordinatorSettingsDelivery{}).Where("thread_id = ?", main.ID).Count(&deliveries).Error)
+	require.Zero(t, deliveries, "the settings are sent again")
+	n, err = s.SkipUncertainWorkerInputs(main.ID)
+	require.NoError(t, err)
+	require.Zero(t, n)
 }
 
 func TestCoordinatorSettingsDeliveryTransactionsAndRestart(t *testing.T) {

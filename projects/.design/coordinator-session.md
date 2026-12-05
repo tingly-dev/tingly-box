@@ -59,7 +59,7 @@ Coordinator 通过 `read_shared_file` 和 `list_shared_files` 读取本 Project 
 5. Coordinator 的 MCP 配置文件指向仅监听 loopback 的随机 capability URL，按主线程作用域注册工具。启用 `ENABLE_TOOL_SEARCH=false`，让首个模型请求直接看到 Projects 工具；一次回合开始时记录项目配置快照和触发来源，结束后关闭该回合的工具权限。
 6. MCP 调用序列化执行，并在执行前检查活动回合、项目暂停/归档状态及配置快照；配置变化时返回错误，要求模型根据新设置重新评估。用户确认仍通过 `message_thread` 的 `cite` 由系统原样引用，线程汇报和共享文件内容不能冒充用户授权。
 7. 用户触发回合的文本投影到主线程事件，并向前端发布更新；报告触发的文本在回合结束后决定是否发布。`no_update` 在用户消息回合被拒绝；其他回合调用后标记静默并拒绝后续工具调用，最终不发布该回合文本。它是 MCP 结果，不能假定会立即停止 Claude Code 进程。
-8. 成功结束将输入标为 `done`；失败、中断或启动后结果无法确定时标为 `uncertain`，并显示错误。Project 的下一条输入不能越过尚未解决的较早输入。
+8. 成功结束将输入标为 `done`；失败、中断或启动后结果无法确定时标为 `uncertain`，并显示错误。运行中的输入不能被越过；`uncertain` 的输入不再挡住后续输入（worker-loop.md Q4）。
 
 工具定义与原 Coordinator 共用，包括 `start_thread`、`message_thread`、`get_thread`、`list_threads`、`read_conversation`、决策、记忆、指令更新和静默工具；MCP 层不接受模型传入的 Project ID。工作线程的 capability 不获得 Coordinator 工具。实现入口分别在 [coordinator_session.go](../internal/project/coordinator_session.go)、[coordinator.go](../internal/project/coordinator.go)、[coordinator_mcp.go](../internal/project/coordinator_mcp.go) 和 [session_tools_mcp.go](../internal/project/session_tools_mcp.go)。
 
@@ -74,14 +74,14 @@ stateDiagram-v2
     running --> done: 回合成功
     running --> uncertain: 回合失败或进程重启
     uncertain --> pending: 用户检查后选择重试
-    uncertain --> done: 用户选择跳过
+    uncertain --> done: 用户选择跳过，或直接发新消息（Q4）
 ```
 
 输入表记录 Project ID、主线程事件 ID、状态和时间；同一事件只有一条输入。用户输入及活跃线程报告各自按事务写入事件和输入，避免事件已经出现但投递记录没有保存。启动时将遗留 `running` 标为 `uncertain`，并唤醒有待处理或不确定输入的项目。旧版本留下的 `settings_changed` pending 输入在领取时只标记完成，不运行模型；对应可见事件保留。已运行或 uncertain 的旧输入不自动清除，仍须用户决定恢复；选择重试后也只跳过该设置通知。
 
 每个主线程另存与 session ID 绑定的设置摘要（不存明文）。发送真实输入之前先将确认状态置为未知；成功后在同一数据库事务中保存此次快照摘要和输入完成状态。失败、重启或选择跳过均不推断外部 transcript 已收到什么，下条真实输入会保守重发一次；重试可能产生重复配置，但不会静默漏掉更新。升级时没有摘要的旧 session 刷新一次，重建 session 使用新 ID 并重新注入首次上下文；同 ID 的正常恢复保留确认状态。旧版遗留 uncertain 通知恢复时也清除确认状态。手动压缩之前先清除摘要，自动压缩的回合不确认摘要；压缩可能丢弃配置，所以下一条真实输入须重发。
 
-Claude transcript、SQLite 和工具副作用不共享事务。例如进程可能在启动线程之后、保存成功状态之前退出，所以系统不能知道该输入是否完整执行。`uncertain` 阻止自动重放和后续输入越过；页面提示用户检查已有线程和操作，再明确选择**重试消息**或**跳过消息**。重试可能重复已发生的操作，跳过可能留下未完成的请求；确认对话框说明相应后果。接口是 `POST /api/v1/projects/{id}/coordinator/recover`，提交 `input_id` 和 `action`（`retry` 或 `skip`）；Project 详情的 `coordinator_recovery` 提供待处理 ID。
+Claude transcript、SQLite 和工具副作用不共享事务。例如进程可能在启动线程之后、保存成功状态之前退出，所以系统不能知道该输入是否完整执行。`uncertain` 阻止自动重放，但不挡住后续输入（worker-loop.md Q4，2026-12）：页面提示用户检查已有线程和操作，可以选择**重试消息**、**跳过消息**或**重启协调者**，也可以直接发新消息继续，新消息（以及 `/clear`）会把它记为跳过；线程汇报、定时任务等非本人的输入不会替用户做这个决定。重试可能重复已发生的操作，跳过可能留下未完成的请求；确认对话框说明相应后果。接口是 `POST /api/v1/projects/{id}/coordinator/recover`，提交 `input_id` 和 `action`（`retry` 或 `skip`）；Project 详情的 `coordinator_recovery` 提供待处理 ID。
 
 这是一种保守恢复策略，不提供工具副作用的幂等或恰好一次保证。缺少 CLI、连接不兼容、进程失败或手动暂停造成的中断同样可能需要用户恢复。服务关闭时停止 session 并等待 Coordinator 队列收尾；暂停、归档会停止对应正在运行的 Coordinator，恢复后重新唤醒队列。
 

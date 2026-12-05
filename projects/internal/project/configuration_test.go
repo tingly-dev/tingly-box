@@ -276,7 +276,8 @@ func TestUncertainLegacySettingsInputNeedsRecovery(t *testing.T) {
 	input, err := f.store.ClaimWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.NoError(t, f.store.RecoverWorkerInputs())
-	require.Error(t, svc.Coordinator.drainSessionInputs(context.Background(), f.project.ID))
+	// It holds nothing back (worker-loop.md Q4) and is never retried by itself.
+	require.NoError(t, svc.Coordinator.drainSessionInputs(context.Background(), f.project.ID))
 	uncertain, err := f.store.UncertainWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.Equal(t, input.ID, uncertain)

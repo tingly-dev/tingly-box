@@ -198,6 +198,7 @@ func (c *Coordinator) post(projectID, text, payload string, src Source) (*db.Thr
 	// A new instruction makes the plan the older cards offered stale: keep
 	// their proposals visible but mark them expired.
 	c.SupersedeSuggestions(p.MainThreadID, "", src)
+	c.skipInterrupted(p, src)
 	m := &db.ThreadEvent{Kind: db.EvUser, Content: text, Payload: payload}
 	src.stamp(m)
 	m.ThreadID = p.MainThreadID
@@ -233,6 +234,20 @@ func (c *Coordinator) mainOf(projectID string) (string, error) {
 func (c *Coordinator) main(projectID string) string {
 	id, _ := c.mainOf(projectID)
 	return id
+}
+
+// skipInterrupted is how a person going on with a new message settles an
+// input whose turn was interrupted (worker-loop.md Q4): it counts as skipped,
+// as a thread's interrupted turn does when its user sends the next message.
+// Retrying it stays the one way to run it again. A schedule or a thread's
+// report leaves it for the user.
+func (c *Coordinator) skipInterrupted(p *db.Project, src Source) {
+	if !byPerson(src) {
+		return
+	}
+	if n, err := c.store.SkipUncertainWorkerInputs(p.MainThreadID); err == nil && n > 0 {
+		c.publishState(p.ID)
+	}
 }
 
 // Busy reports whether a coordinator turn is running or queued, including a
@@ -530,7 +545,7 @@ func (c *Coordinator) drainSessionInputs(ctx context.Context, projectID string) 
 			if finishErr := c.store.FinishWorkerInput(input.ID, false); finishErr != nil {
 				return finishErr
 			}
-			return fmt.Errorf("coordinator session interrupted; input %s needs recovery after reviewing its effects: choose Retry or Skip above the message box, or restart the coordinator: %w", input.ID, err)
+			return fmt.Errorf("the coordinator was interrupted (%w); its last message may have been partly handled: retry it, skip it, or send a new message to go on", err)
 		}
 	}
 }

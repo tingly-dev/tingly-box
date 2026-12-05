@@ -136,16 +136,18 @@ func (s *Store) UncertainWorkerInput(threadID string) (string, error) {
 	return input.ID, err
 }
 
-// ClaimWorkerInput claims the oldest pending input. An earlier ambiguous
-// or running delivery blocks later inputs so they cannot overtake it.
+// ClaimWorkerInput claims the oldest pending input. A running delivery blocks
+// later inputs so they cannot overtake it; an uncertain one does not
+// (worker-loop.md Q4): it waits, visible, for the user to retry or skip it,
+// and the inputs behind it go on.
 func (s *Store) ClaimWorkerInput(threadID string) (*WorkerInput, error) {
 	var input WorkerInput
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("thread_id = ? AND state IN ?", threadID, []string{InputPending, InputRunning, InputUncertain}).Order("created_at ASC, rowid ASC").First(&input).Error; err != nil {
+		if err := tx.Where("thread_id = ? AND state IN ?", threadID, []string{InputPending, InputRunning}).Order("created_at ASC, rowid ASC").First(&input).Error; err != nil {
 			return notFound(err)
 		}
 		if input.State != InputPending {
-			return fmt.Errorf("earlier coordinator input %s needs recovery", input.ID)
+			return fmt.Errorf("earlier input %s is still running", input.ID)
 		}
 		res := tx.Model(&WorkerInput{}).Where("id = ? AND state = ?", input.ID, InputPending).Update("state", InputRunning)
 		if res.Error != nil {
@@ -195,6 +197,26 @@ func (s *Store) RequeueWorkerInput(id string) error {
 // RecoverWorkerInputs marks in-flight deliveries as uncertain at startup.
 func (s *Store) RecoverWorkerInputs() error {
 	return s.db.Model(&WorkerInput{}).Where("state = ?", InputRunning).Update("state", InputUncertain).Error
+}
+
+// SkipUncertainWorkerInputs marks the thread's uncertain inputs handled: the
+// user went on with a new message instead of retrying them (worker-loop.md
+// Q4). Like a skip it assumes nothing about what reached the transcript, so
+// the next turn sends the settings again.
+func (s *Store) SkipUncertainWorkerInputs(threadID string) (int, error) {
+	var n int64
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&WorkerInput{}).Where("thread_id = ? AND state = ?", threadID, InputUncertain).Update("state", InputDone)
+		if res.Error != nil {
+			return res.Error
+		}
+		n = res.RowsAffected
+		if n == 0 {
+			return nil
+		}
+		return tx.Where("thread_id = ?", threadID).Delete(&CoordinatorSettingsDelivery{}).Error
+	})
+	return int(n), err
 }
 
 // ResolveWorkerInput records an explicit recovery decision for an
