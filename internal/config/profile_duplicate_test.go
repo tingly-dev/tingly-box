@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -144,11 +145,13 @@ func TestDuplicateProfile_FromMainConfig(t *testing.T) {
 	cfg.findRuleByUUID(RuleUUIDCCHaiku).Services = []*loadbalance.Service{{Provider: "p", Model: "cheap", Active: true}}
 	cfg.Rules = append(cfg.Rules, typ.Rule{UUID: "main-custom", Scenario: typ.ScenarioClaudeCode, RequestModel: "my-model", Active: true})
 	require.NoError(t, cfg.SetScenarioConfig(typ.ScenarioConfig{Scenario: typ.ScenarioClaudeCode, Flags: typ.ScenarioFlags{SkipUsage: true}}))
+	require.NoError(t, cfg.SetScenarioStringFlag(typ.ScenarioClaudeCode, constant.FlagMCPProfile, typ.MCPDefaultProfileID))
 	mainBefore := rulesOf(cfg, typ.ScenarioClaudeCode)
 	nScenarios := len(cfg.Scenarios)
 
 	dup, err := cfg.DuplicateProfile(typ.ScenarioClaudeCode, ProfileMainID, "")
 	require.NoError(t, err)
+	assert.Equal(t, typ.MCPDefaultProfileID, dup.MCPProfile, "the main MCP choice is copied, then independent")
 	assert.Equal(t, "default-copy", dup.Name)
 	assert.Nil(t, dup.ClaudeCode, "overrides stay inherited from main")
 
