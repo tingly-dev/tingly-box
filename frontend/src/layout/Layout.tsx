@@ -22,6 +22,7 @@ import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
 import type { NavItem } from './types';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
+import { prefetchLikelyRoutes } from '@/routes/routeChunks';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { announceFeatureDisabled, FEATURE_DISABLED_EVENT } from './featureNotice';
@@ -69,6 +70,12 @@ const LayoutInner = ({ children }: LayoutProps) => {
     useEffect(() => {
         void syncUiPrefs();
     }, []);
+
+    // With the Workspace on, fetch its pages once this one has settled, so a
+    // click in its sidebar does not wait for a chunk (routes/routeChunks.ts).
+    useEffect(() => {
+        if (flags.enableProjects) prefetchLikelyRoutes();
+    }, [flags.enableProjects]);
 
     const activityItems = useActivityItems();
     const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();

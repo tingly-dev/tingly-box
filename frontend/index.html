@@ -5,9 +5,18 @@
     <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tingly Box</title>
+    <style>
+      /* Shown until the app's first render replaces #root's content: on a
+         slow link the app's code takes seconds, and the page should not sit
+         blank meanwhile. Plain CSS, no script. */
+      .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+      .boot img { width: 44px; height: 44px; opacity: .55; animation: boot-pulse 1.6s ease-in-out infinite; }
+      @keyframes boot-pulse { 50% { opacity: .2; } }
+      @media (prefers-reduced-motion: reduce) { .boot img { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" role="progressbar" aria-label="Loading Tingly Box"><img src="/assets/icon.svg" alt="" /></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
