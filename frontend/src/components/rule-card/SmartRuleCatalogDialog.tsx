@@ -57,6 +57,7 @@ interface PositionMeta {
 const POSITION_OPTIONS: PositionMeta[] = [
     { value: 'agent.claude_code', label: 'Agent: Claude Code', description: 'Claude Code request kind (main / subagent / compact)', category: 'agent' },
     { value: 'context_system', label: 'System Prompt', description: 'System prompt message in context', category: 'context' },
+    { value: 'first_user', label: 'First User Message', description: 'First user message in the conversation — the initial prompt, stable across turns', category: 'context' },
     { value: 'latest_user', label: 'Latest User Message', description: 'Latest user message', category: 'context' },
     { value: 'time', label: 'Time range', description: 'Route requests during or outside a daily time range in the selected timezone.', category: 'time' },
     { value: 'thinking', label: 'Thinking', description: 'Thinking mode enabled / disable', category: 'request' },
@@ -96,6 +97,9 @@ const OPERATION_OPTIONS: Record<string, Array<{ value: string; label: string; de
     ],
     latest_user: [
         { value: 'contains', label: 'Contains', description: 'Latest user message contains the value', valueType: 'string' },
+    ],
+    first_user: [
+        { value: 'contains', label: 'Contains', description: 'First user message contains the value', valueType: 'string' },
     ],
     token: [
         { value: 'ge', label: '≥', description: 'Token count >= value', valueType: 'int' },

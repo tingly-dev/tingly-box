@@ -720,6 +720,12 @@ const mockV1Rules: Record<string, any[]> = {
                     services: [{ uuid: 'svc-sm-cc-bi-cmp', provider: 'mock-provider-zai', model: 'glm-5.1', weight: 1, active: true }],
                 },
                 {
+                    uuid: 'smart-cc-bi-first',
+                    description: 'Initial prompt mentions refactor → Deepseek Pro',
+                    ops: [{ uuid: 'op-cc-bi-first', position: 'first_user', operation: 'contains', value: 'refactor' }],
+                    services: [{ uuid: 'svc-sm-cc-bi-first', provider: 'mock-provider-deepseek', model: 'deepseek-v4-pro', weight: 1, active: true }],
+                },
+                {
                     uuid: 'smart-cc-bi-tok',
                     description: 'Large context ≥ 60k tokens → Gemini',
                     ops: [{ uuid: 'op-cc-bi-tok', position: 'token', operation: 'ge', value: '60000' }],

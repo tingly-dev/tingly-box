@@ -23,7 +23,7 @@ export interface ConfigProvider {
 
 export interface SmartOp {
     uuid: string;
-    position: 'model' | 'thinking' | 'context_system' | 'context_user' | 'latest_user' | 'token' | 'service_ttft' | 'service_capacity' | 'service_quota' | 'service_concurrency' | 'service_usage' | 'agent.claude_code' | 'time';
+    position: 'model' | 'thinking' | 'context_system' | 'context_user' | 'latest_user' | 'first_user' | 'token' | 'service_ttft' | 'service_capacity' | 'service_quota' | 'service_concurrency' | 'service_usage' | 'agent.claude_code' | 'time';
     operation: string;
     value: string;
     meta?: {
