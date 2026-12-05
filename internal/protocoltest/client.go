@@ -80,8 +80,8 @@ func classifyStreamEvents(result *RoundTripResult) {
 			continue
 		}
 
-		var event map[string]interface{}
-		if json.Unmarshal([]byte(payload), &event) != nil {
+		event, ok := sse.DecodeEventJSON(line)
+		if !ok {
 			continue
 		}
 		eventType, _ := event["type"].(string)

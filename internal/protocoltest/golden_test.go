@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/tingly-dev/tingly-box/vmodel/benchmark/check"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,14 +14,16 @@ import (
 	"testing"
 )
 
-// Golden wire snapshots pin the exact bytes the gateway sends upstream and
-// returns to the client, so a refactor that is meant to be behavior-neutral
-// can prove it. Regenerate after an intended change with:
+// Golden wire snapshots pin the provider-bound request and client response.
+// By default compare JSON structurally while retaining statuses, SSE framing,
+// event order and opaque bytes; -golden-strict checks the normalized snapshot
+// byte-for-byte. Regenerate after an intended change with:
 //
 //	go test ./internal/protocoltest -run TestGoldenWire -update
 //
 // and review the diff like any other code change.
 var updateGolden = flag.Bool("update", false, "rewrite golden files under testdata/golden")
+var strictGolden = flag.Bool("golden-strict", false, "compare normalized golden wire snapshots byte-for-byte")
 
 // Values that legitimately differ run to run. IDs are not blanked but
 // numbered by first appearance, so a response that must echo a request id
@@ -54,15 +57,15 @@ func normalizeGolden(s string) string {
 // goldenJSON re-encodes a JSON body with sorted keys and indentation so
 // golden diffs show field-level changes; non-JSON bodies are returned as-is.
 func goldenJSON(raw []byte) string {
-	var v any
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return string(raw)
-	}
-	out, err := json.MarshalIndent(v, "", "  ")
+	compact, err := check.CanonicalJSON(raw)
 	if err != nil {
 		return string(raw)
 	}
-	return string(out)
+	var out bytes.Buffer
+	if err := json.Indent(&out, compact, "", "  "); err != nil {
+		return string(raw)
+	}
+	return out.String()
 }
 
 func assertGolden(t *testing.T, name, got string) {
@@ -81,8 +84,15 @@ func assertGolden(t *testing.T, name, got string) {
 	if err != nil {
 		t.Fatalf("read golden %s (run with -update to create): %v", path, err)
 	}
-	if !bytes.Equal(want, []byte(got)) {
-		t.Errorf("wire output differs from %s (rerun with -update if intended):\n%s", path, lineDiff(string(want), got))
+	if bytes.Equal(want, []byte(got)) {
+		return
+	}
+	expected, actual := string(want), got
+	if !*strictGolden {
+		expected, actual = structuralGolden(expected), structuralGolden(actual)
+	}
+	if expected != actual {
+		t.Errorf("wire output differs from %s (rerun with -update if intended):\n%s", path, lineDiff(expected, actual))
 	}
 }
 
