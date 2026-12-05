@@ -33,7 +33,6 @@ import { IconLibraryPhoto as TablerLibraryPhoto, IconPhotoScan as TablerPhotoSca
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
-import { MCP_DEFAULT_PROFILE_ID } from '@/features/mcp/types';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { orderTeams, teamPath } from '@/utils/team';
@@ -228,17 +227,17 @@ export function useActivityItems(): ActivityItem[] {
                 { path: '/bench', label: t('layout.bench', { defaultValue: 'Bench' }), icon: <IconTestPipe sx={{ fontSize: 20 }} /> },
             ]);
         }
-        // Tools are always available; their existing routes and profiles live together.
+        // Connections (MCP sources) and Access profiles; "All tools" is implicit.
         powerUpGroups.push([
-            { path: '/mcp/tools', label: t('mcp.workspace.toolsNav', { defaultValue: 'MCP Tools' }), icon: <IconTerminal sx={{ fontSize: 20 }} />, match: (path: string) => ['/mcp/tools', '/mcp/sources'].includes(path) },
+            { path: '/mcp/tools', label: t('mcp.workspace.connectionsNav', { defaultValue: 'Connections' }), icon: <IconTerminal sx={{ fontSize: 20 }} />, match: (path: string) => ['/mcp/tools', '/mcp/sources'].includes(path) },
             ...mcpProfiles.map((p): NavItem => ({
                 path: `/mcp/profile/${p.id}`,
                 // The profile is the subject of its row (ux-principles #9).
-                label: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultProfileName', { defaultValue: 'Default MCP Server' }) : p.name || p.id,
-                subtitle: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultNavCaption', { defaultValue: 'Default profile' }) : t('mcp.workspace.profileCaption', { defaultValue: 'MCP profile' }),
+                label: p.name || p.id,
+                subtitle: t('mcp.workspace.profileCaption', { defaultValue: 'Access profile' }),
                 icon: <SettingsApplications sx={{ fontSize: 20 }} />,
             })),
-            { path: '/mcp/profile/new', label: t('mcp.workspace.newProfileAction', { defaultValue: 'New profile' }), icon: <IconPlus sx={{ fontSize: 20 }} /> },
+            { path: '/mcp/profile/new', label: t('mcp.workspace.newProfileAction', { defaultValue: 'New access profile' }), icon: <IconPlus sx={{ fontSize: 20 }} /> },
         ]);
         if (enableGuardrails) {
             powerUpGroups.push([

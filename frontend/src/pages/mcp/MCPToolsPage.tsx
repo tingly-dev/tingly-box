@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import { Add, Refresh } from '@/components/icons';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
+import { api } from '@/services/api';
 import MCPSourceEditor from './MCPSourceEditor';
 import MCPPasteImport from './MCPPasteImport';
 import MCPSourceDrawer from './MCPSourceDrawer';
@@ -29,15 +30,16 @@ import { defaultMCPSourceFormValue, formValueToSource, githubSourceFormValue } f
 import { isServerToolSource } from './toolPresentation';
 
 // Every connected MCP and its tools: connect any MCP, switch each tool globally.
-// Which profile exposes a tool is decided on the Profile pages. Tingly Box's own
-// Server Tools are not MCP and live on their own page.
+// Which access profile exposes a tool is decided on the Access profile pages.
 export default function MCPToolsPage() {
     const { t } = useTranslation();
-    const label = (key: string, fallback: string) => t(`mcp.workspace.${key}`, { defaultValue: fallback });
+    const label = (key: string, fallback: string, options?: Record<string, unknown>) =>
+        t(`mcp.workspace.${key}`, { defaultValue: fallback, ...options });
     const navigate = useNavigate();
     const [search, setSearch] = useSearchParams();
     const ws = useMCPWorkspace();
     const { config, routing, loading, checking, busy } = ws;
+    const defaultConflicts = config.default_retirement_conflicts ?? [];
     const sources = (config.sources || []).filter((source) => !isServerToolSource(source));
     const [adding, setAdding] = useState(false);
     const [form, setForm] = useState(defaultMCPSourceFormValue);
@@ -83,10 +85,10 @@ export default function MCPToolsPage() {
     return (
         <PageLayout
             loading={loading}
-            title={label('toolsTitle', 'MCP Tools')}
+            title={label('connectionsTitle', 'Connections')}
             subtitle={label(
-                'toolsHint',
-                'Connect an MCP and configure it. Switch its tools on here; the MCP profile pages decide which profiles expose them.'
+                'connectionsHint',
+                'Connect an MCP and configure it. Switch its tools on here; Access profiles decide which agents get them.'
             )}
             rightAction={
                 <>
@@ -105,6 +107,31 @@ export default function MCPToolsPage() {
         >
             <Stack spacing={2}>
                 <MCPWorkspaceAlerts ws={ws} />
+                {(defaultConflicts.length ?? 0) > 0 && (
+                    <Alert
+                        severity="info"
+                        action={
+                            <Button
+                                color="inherit"
+                                size="small"
+                                onClick={() =>
+                                    void ws.run(async () => {
+                                        await api.ackMCPDefaultRetirement();
+                                        await ws.reload();
+                                    })
+                                }
+                            >
+                                {label('dismiss', 'Dismiss')}
+                            </Button>
+                        }
+                    >
+                        {label(
+                            'defaultRetirementConflicts',
+                            'These tools were switched off in the retired Default profile but are still enabled in a custom profile, so they were kept available: {{tools}}',
+                            { tools: defaultConflicts.join(', ') }
+                        )}
+                    </Alert>
+                )}
                 <Typography variant="body2" color="text.secondary">
                     {label(
                         'legendConfigVsEnabled',
@@ -120,8 +147,8 @@ export default function MCPToolsPage() {
                     profileRoutes={routing?.profiles}
                     onOpenProfile={(id) => navigate(`/mcp/profile/${id}`)}
                 />
-                <Button sx={{ alignSelf: 'flex-start' }} onClick={() => navigate('/mcp/profile/default')}>
-                    {label('chooseProfileTools', 'Choose which tools each profile exposes')}
+                <Button sx={{ alignSelf: 'flex-start' }} onClick={() => navigate('/mcp/profile/new')}>
+                    {label('newAccessProfile', 'New access profile')}
                 </Button>
             </Stack>
             <MCPSourceDrawer ws={ws} selectedId={selectedId} onClose={closeSheet} />

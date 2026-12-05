@@ -13,7 +13,7 @@ describe('connectionSummary', () => {
     it('flags what a connection still needs', () => {
         expect(connectionSummary({ id: 'a', transport: 'http', endpoint: '' }).missing).toEqual(['endpoint']);
         expect(connectionSummary({ id: 'a', transport: 'stdio', command: '' }).missing).toEqual(['command']);
-        expect(connectionSummary({ id: 'a', transport: 'advisor', advisor: {} }).missing).toEqual(['advisorModel']);
+        expect(connectionSummary({ id: 'a', transport: 'advisor' })).toMatchObject({ target: 'Advisor', missing: [] });
         expect(
             connectionSummary({ id: 'a', transport: 'http', endpoint: 'https://x', headers: { Authorization: '' } }).missing
         ).toEqual(['headerValue']);

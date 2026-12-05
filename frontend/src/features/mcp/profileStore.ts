@@ -23,11 +23,10 @@ export const publishMCPProfiles = (next: MCPProfile[] = []) => {
     listeners.forEach((listener) => listener());
 };
 
-// Default is always listed first, even before anything is saved for it.
-export const orderedMCPProfiles = (saved: MCPProfile[]): MCPProfile[] => [
-    saved.find((p) => p.id === MCP_DEFAULT_PROFILE_ID) || { id: MCP_DEFAULT_PROFILE_ID, name: 'Default', tools: [] },
-    ...saved.filter((p) => p.id !== MCP_DEFAULT_PROFILE_ID),
-];
+// The Default profile is retired as an object ("All tools" is implicit), so the
+// store lists only custom access profiles.
+export const orderedMCPProfiles = (saved: MCPProfile[]): MCPProfile[] =>
+    saved.filter((p) => p.id !== MCP_DEFAULT_PROFILE_ID);
 
 export function useMCPProfiles(): MCPProfile[] {
     const current = useSyncExternalStore(subscribe, () => profiles);

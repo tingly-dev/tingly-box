@@ -11,7 +11,6 @@ import {
     Typography,
 } from '@mui/material';
 import { ExpandMore } from '@/components/icons';
-import AdvisorSettings from './AdvisorSettings';
 import MCPSourceEditor from './MCPSourceEditor';
 import MCPPasteImport from './MCPPasteImport';
 import { connectionPatch } from './workspaceState';
@@ -39,7 +38,6 @@ export default function MCPSourceWorkspace({
     const [form, setForm] = useState(() => sourceToFormValue(source));
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const advisor = source.transport === 'advisor' || !!source.advisor;
     const serverTool = isServerToolSource(source);
     const [configure, setConfigure] = useState(serverTool || (source.enabled !== false && route?.state !== 'connected'));
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -95,37 +93,31 @@ export default function MCPSourceWorkspace({
             >
                 <AccordionSummary expandIcon={<ExpandMore />}>
                     <Typography style={{ fontWeight: 600 }}>
-                        {advisor
-                            ? label('consultationSetup', 'Consultation model')
-                            : label('connectionSettings', 'Connection settings')}
+                        {label('connectionSettings', 'Connection settings')}
                     </Typography>
                 </AccordionSummary>
                 <AccordionDetails>
-                    {advisor ? (
-                        <AdvisorSettings advisorSource={source} onSave={(patch) => run(() => saveSource(patch))} />
-                    ) : (
-                        <Stack spacing={2}>
-                            {!form.preset && <MCPPasteImport value={form} onChange={setForm} />}
-                            <TextField
-                                label={label('connectionName', 'Connection name')}
-                                value={form.name}
-                                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                            />
-                            <MCPSourceEditor value={form} onChange={setForm} compact hideEnabled />
-                            <Button
-                                variant="contained"
-                                disabled={busy}
-                                onClick={() =>
-                                    void run(async () => {
-                                        await saveSource(connectionPatch(form));
-                                        setConfigure(false);
-                                    })
-                                }
-                            >
-                                {label('saveConnection', 'Save connection')}
-                            </Button>
-                        </Stack>
-                    )}
+                    <Stack spacing={2}>
+                        {!form.preset && <MCPPasteImport value={form} onChange={setForm} />}
+                        <TextField
+                            label={label('connectionName', 'Connection name')}
+                            value={form.name}
+                            onChange={(e) => setForm({ ...form, name: e.target.value })}
+                        />
+                        <MCPSourceEditor value={form} onChange={setForm} compact hideEnabled />
+                        <Button
+                            variant="contained"
+                            disabled={busy}
+                            onClick={() =>
+                                void run(async () => {
+                                    await saveSource(connectionPatch(form));
+                                    setConfigure(false);
+                                })
+                            }
+                        >
+                            {label('saveConnection', 'Save connection')}
+                        </Button>
+                    </Stack>
                 </AccordionDetails>
             </Accordion>
             {!isBuiltinSource(source) && (
