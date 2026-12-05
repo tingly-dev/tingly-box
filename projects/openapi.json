@@ -3274,6 +3274,70 @@
         }
       }
     },
+    "/api/v1/threads/{id}/prs/{number}/resolve-conflicts": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message",
+        "description": "The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message",
+        "operationId": "apiV1ThreadsIdPrsNumberResolve-conflictsPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Numeric count",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveConflictsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no conflict to resolve now, or the thread cannot take a message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/queue": {
       "delete": {
         "tags": [
@@ -5196,6 +5260,33 @@
           "pending"
         ]
       },
+      "LinkResolve": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field at"
+          },
+          "note": {
+            "type": "string",
+            "description": "Field note"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state",
+            "enum": [
+              "resolving",
+              "checking",
+              "needs_help"
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "at"
+        ]
+      },
       "MemoryFile": {
         "type": "object",
         "properties": {
@@ -5610,6 +5701,10 @@
             "type": "string",
             "description": "Field name"
           },
+          "notify_pr_conflicts": {
+            "type": "boolean",
+            "description": "Field notify_pr_conflicts"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -5702,6 +5797,7 @@
           "thread_tasks",
           "thread_cpu",
           "github_auto",
+          "notify_pr_conflicts",
           "max_running_threads",
           "paused",
           "starred",
@@ -5893,6 +5989,10 @@
             "type": "string",
             "description": "Field name"
           },
+          "notify_pr_conflicts": {
+            "type": "boolean",
+            "description": "Field notify_pr_conflicts"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -5988,6 +6088,7 @@
           "thread_tasks",
           "thread_cpu",
           "github_auto",
+          "notify_pr_conflicts",
           "max_running_threads",
           "paused",
           "starred",
@@ -6148,6 +6249,18 @@
         },
         "required": [
           "requests"
+        ]
+      },
+      "ResolveConflictsRequest": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "Field repo"
+          }
+        },
+        "required": [
+          "repo"
         ]
       },
       "SandboxRuntime": {
@@ -7056,6 +7169,11 @@
             "type": "string",
             "description": "Field ci"
           },
+          "conflicts_told_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field conflicts_told_at"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -7099,6 +7217,9 @@
           "repo": {
             "type": "string",
             "description": "Field repo"
+          },
+          "resolve": {
+            "$ref": "#/components/schemas/LinkResolve"
           },
           "role": {
             "type": "string",
@@ -7362,6 +7483,10 @@
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "notify_pr_conflicts": {
+            "type": "boolean",
+            "description": "Field notify_pr_conflicts"
           },
           "paused": {
             "type": "boolean",
