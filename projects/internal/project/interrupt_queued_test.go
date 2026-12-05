@@ -163,8 +163,9 @@ func TestInterruptQueuedRestoresOtherHeldMessagesWhenTheNewTurnCannotStart(t *te
 	release := make(chan struct{})
 	f := newFixture(t, func(turn *enginetest.Turn) error {
 		if turn.Prompt == "long" {
-			// Ignore the stop's cancellation so the turn stays in flight while
-			// the test inspects the state after the failed enqueue.
+			// The script ignores the stop, but the engine settles a cancelled
+			// turn without waiting for it: the turn may still be in flight
+			// when the enqueue is refused, or already over.
 			<-release
 			return nil
 		}
@@ -203,12 +204,19 @@ func TestInterruptQueuedRestoresOtherHeldMessagesWhenTheNewTurnCannotStart(t *te
 	require.ErrorAs(t, err, &dropped)
 	assert.Equal(t, []string{"second held"}, dropped.Held, "the stop dropped the other held message; its text comes back")
 
-	// The clicked message is waiting again, so a retry can act on it.
-	f.threads.mu.Lock()
-	at, _ := f.threads.heldAt(th.ID, held[0].ID)
-	f.threads.mu.Unlock()
-	assert.GreaterOrEqual(t, at, 0)
+	// The clicked message is not lost: held again while the stopped turn is
+	// in flight, or started at once if it is already over. Either way it is
+	// answered.
 	close(release)
+	require.Eventually(t, func() bool {
+		events, _ := f.store.ListThreadEvents(th.ID)
+		for _, e := range events {
+			if e.Kind == db.EvAssistant && e.Content == "did first held" {
+				return true
+			}
+		}
+		return false
+	}, 5*time.Second, 10*time.Millisecond, "the clicked message was never answered")
 }
 
 // Interrupting for a message that is not waiting is a no-op, whatever its id.
@@ -222,4 +230,46 @@ func TestInterruptQueuedOfAnUnknownMessageDoesNothing(t *testing.T) {
 	f.report(t)
 	_, err = f.threads.InterruptQueued(th.ID, "no-such-event", Source{})
 	require.ErrorIs(t, err, ErrNotQueued)
+}
+
+// A held message put back after a stop (an interrupt whose new turn could not
+// start) is new work, as a message sent after Stop is: when the stopped turn
+// ends, it runs instead of being dropped with the queue the stop cleared.
+func TestHeldMessagePutBackAfterAStopRunsWhenTheStoppedTurnEnds(t *testing.T) {
+	release := make(chan struct{})
+	f := newFixture(t, func(turn *enginetest.Turn) error {
+		if turn.Prompt == "long" {
+			<-release
+			return nil
+		}
+		turn.Say("did "+turn.Prompt, 1, 1)
+		return nil
+	})
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "long"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, th.ID, db.ThreadWorking)
+	_, err = f.threads.SendWith(context.Background(), th.ID, "later", nil, Source{}, SendNextTurn)
+	require.NoError(t, err)
+	held := chips(t, f, th.ID, "held")
+	require.Len(t, held, 1)
+
+	// What InterruptQueued does when its enqueue is refused, with the stopped
+	// turn still in flight: take the message, stop, hold it again.
+	f.threads.mu.Lock()
+	q, ok := f.threads.takeHeld(th.ID, held[0].ID)
+	f.threads.mu.Unlock()
+	require.True(t, ok)
+	f.threads.stopQueued(th.ID, Source{})
+	f.threads.requeueHeld(th.ID, q)
+
+	close(release)
+	require.Eventually(t, func() bool {
+		events, _ := f.store.ListThreadEvents(th.ID)
+		for _, e := range events {
+			if e.Kind == db.EvAssistant && e.Content == "did later" {
+				return true
+			}
+		}
+		return false
+	}, 5*time.Second, 10*time.Millisecond, "the message held again was dropped when the stopped turn ended")
 }
