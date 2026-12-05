@@ -147,9 +147,8 @@ func TestRunSchedulePostsToCoordinator(t *testing.T) {
 	assert.Equal(t, 1, pending)
 
 	// Busy is the queueing case: the message still goes in behind the turn.
-	svc.Coordinator.mu.Lock()
-	svc.Coordinator.queues[p.ID] = &queue{running: true}
-	svc.Coordinator.mu.Unlock()
+	occupyCoordinator(svc, p.MainThreadID)
+	defer freeCoordinator(svc, p.MainThreadID)
 	result = svc.RunSchedule(sc)
 	assert.Equal(t, db.ScheduleOK, result.Status)
 	pending, err = store.PendingWorkerInputs(p.MainThreadID)

@@ -97,7 +97,7 @@ Claude transcript、SQLite 和工具副作用不共享事务。例如进程可�
 - `RecoverInput` 不再检查 `Busy`：恢复只是对已存储状态的事务性修改（`uncertain → pending/done`），任何时候都可用，随后唤醒队列。
 - 真正结果未知的输入（回合中途出错、进程重启）仍为 `uncertain`，绝不静默重放；错误文字改为可操作：在输入框上方选择“重试/跳过”，或重启协调者。
 
-**仍未统一的部分。** 协调者和线程仍是两套回合循环：协调者有持久的输入账本（`coordinator_inputs`，`uncertain` 状态）、MCP 工具回合、设置摘要、历史迁移和 check-in；线程有并发槽位（limiter）、授权、工作树和报告。本次只把“消息怎样等待会话”统一了。彻底合并的设计见 [worker-loop.md](worker-loop.md)（待批准）。
+**后来的统一。** 协调者和线程现在是同一个回合循环（worker-loop.md P7）：项目主线程由 `Threads` 的循环驱动，只有准备回合（提示词、工具闸门、设置摘要、`/compact`）和回合结束的处理（回复、no_update、用量、`FinishCoordinatorTurn`）属于协调者角色。上面提到的 `drainSessionInputs`、`errNotStarted`、队列唤醒已随之删除，规则不变。
 
 **重启。** `POST /api/v1/projects/{id}/coordinator/restart`（`Coordinator.Restart`）：先按“停止”语义结束在途回合（消息与已产出的回复保留，输入记为已处理），再 `Engine.Restart` 关闭常驻 Claude 进程并释放 session 占用；会话 ID 与对话保留，下一条消息以 `--resume` 在新进程中继续；有待处理输入则唤醒队列。它不替用户决定 `uncertain` 输入。并发重启返回 409。界面：项目页头部的刷新图标按钮（任何时候可见）和“协调者被中断”提示条上的“重启协调者”；回合在运行时先弹确认框。
 

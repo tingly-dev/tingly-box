@@ -33,11 +33,11 @@ func (c *Coordinator) NewSession(projectID string, src Source) (*db.Thread, erro
 	if err != nil {
 		return nil, err
 	}
-	// Holding c.mu keeps a message posted meanwhile from waking the queue
-	// until the new session is in place; its turn then starts in it.
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if q, ok := c.queues[projectID]; ok && (q.running || q.woken) {
+	// Holding the claim lock keeps the loop from taking up a message posted
+	// meanwhile until the new session is in place; its turn then starts in it.
+	c.threads.claimMu.Lock()
+	defer c.threads.claimMu.Unlock()
+	if c.threads.Running(main.ID) {
 		return nil, fmt.Errorf("cannot start a new session while the coordinator is working; wait for it or stop it first: %w", ErrBusy)
 	}
 	if pending, err := c.store.PendingWorkerInputs(main.ID); err != nil {
@@ -64,9 +64,7 @@ func (c *Coordinator) NewSession(projectID string, src Source) (*db.Thread, erro
 	if err := c.store.RotateThreadSession(main.ID, old, uuid.NewString(), event); err != nil {
 		return nil, err
 	}
-	c.sessions.mu.Lock()
-	delete(c.sessions.stopReq, old)
-	c.sessions.mu.Unlock()
+	c.threads.forgetSession(main.ID, old)
 	fresh, err := c.store.GetThread(main.ID)
 	if err != nil {
 		return nil, err

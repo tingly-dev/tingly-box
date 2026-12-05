@@ -77,13 +77,9 @@ func TestCoordinatorRecoverIgnoresBusyState(t *testing.T) {
 	in, err := f.store.ClaimWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
 	require.NoError(t, f.store.FinishWorkerInput(in.ID, false))
-	svc.Coordinator.mu.Lock()
-	svc.Coordinator.queues[f.project.ID] = &queue{running: true}
-	svc.Coordinator.mu.Unlock()
+	occupyCoordinator(svc, f.project.MainThreadID)
 	require.NoError(t, svc.Coordinator.RecoverInput(f.project.ID, in.ID, true))
-	svc.Coordinator.mu.Lock()
-	svc.Coordinator.queues[f.project.ID].running = false
-	svc.Coordinator.mu.Unlock()
+	freeCoordinator(svc, f.project.MainThreadID)
 	svc.Coordinator.wake(f.project.ID)
 	waitMessages(t, f.store, f.project.ID, func(m []db.ThreadEvent) bool { return countKind(m, db.EvAssistant) == 1 })
 }
