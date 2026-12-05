@@ -5,14 +5,12 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/app"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
@@ -128,13 +126,14 @@ func runCC(appManager *app.AppManager, profile string, portOverride int, claudeA
 	// The MCP profile the user chose, as an ordinary MCP server next to the
 	// user's own (not strict). A named profile uses only its own choice and
 	// never inherits the main claude_code scenario's, like every other plugin.
-	mcpProfileID := globalConfig.GetScenarioStringFlag(scenario, constant.FlagMCPProfile)
-	if profileMeta != nil {
-		mcpProfileID = profileMeta.MCPProfile
-	}
 	// Always materialized: with no choice it removes the previous run's file,
 	// which holds the MCP token.
-	mcpConfigPath, err := agent.MaterializeCCMCPConfig(globalConfig, baseURL, filepath.Dir(settingsPath), mcpProfileID)
+	var mcpConfigPath string
+	if profileMeta != nil {
+		mcpConfigPath, err = agent.MaterializeCCProfileMCPConfig(globalConfig, baseURL, *profileMeta)
+	} else {
+		mcpConfigPath, err = agent.MaterializeCCDefaultMCPConfig(globalConfig, baseURL)
+	}
 	if err != nil {
 		return err
 	}

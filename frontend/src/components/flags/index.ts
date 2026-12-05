@@ -6,5 +6,5 @@ export type { VisionService } from './VisionProxyControl';
 export { default as PluginSelect } from './PluginSelect';
 export type { PluginSelectOption } from './PluginSelect';
 export { default as PluginLabelLink } from './PluginLabelLink';
-export { MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing } from './MCPProfileControl';
+export { MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing, MCP_PROFILE_FLAG, supportsMCPProfile } from './MCPProfileControl';
 export type { MCPProfileChoice } from './MCPProfileControl';

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
-import { PluginSelect, VisionProxyControl, MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing } from './flags';
+import { PluginSelect, VisionProxyControl, MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing, MCP_PROFILE_FLAG, supportsMCPProfile } from './flags';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
 import WebToolSetupButton from '@/features/webtool/WebToolSetupButton';
 import type { VisionService } from './flags';
@@ -46,12 +46,6 @@ const VISION_PROXY_SERVICE_KEY = 'vision_proxy_service';
 // set (subset narrowing) — see ResolveRuleFlagsWithScenario.
 const WEB_TOOL_FLAG = 'web_tool';
 
-// The MCP profile an agent's launches connect to, as an ordinary MCP server.
-// Claude Code only: it is the agent Tingly Box launches, so the only one that
-// can be started with the server configured. A Claude Code profile's choice
-// is stored on the profile (the backend bridges the two for `claude_code:<id>`).
-const MCP_PROFILE_FLAG = 'mcp_profile';
-const MCP_SCENARIOS = new Set(['claude_code']);
 const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
 // "Web Tool" and its Off/On values are product terms: the en/zh/ru locale
 // files all store the same English copy, so they render in English everywhere
@@ -69,7 +63,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     const { t } = useTranslation();
     const baseScenario = scenario.includes(':') ? scenario.split(':')[0] : scenario;
     const isChatShaped = !NON_CHAT_SCENARIOS.has(baseScenario);
-    const hasMCP = MCP_SCENARIOS.has(baseScenario);
+    const hasMCP = supportsMCPProfile(scenario);
     const mcpProfiles = useMCPProfiles();
 
     const [effort, setEffort] = useState<string>('');
@@ -92,7 +86,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                     api.getScenarioStringFlag(scenario, 'thinking_effort'),
                     api.getScenarioStringFlag(scenario, 'recording_v2'),
                     api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG),
-                    api.getScenarioStringFlag(scenario, MCP_PROFILE_FLAG),
+                    hasMCP ? api.getScenarioStringFlag(scenario, MCP_PROFILE_FLAG) : Promise.resolve(null),
                     api.getScenarioConfig(scenario),
                     api.getProviders(),
                 ]);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/services/api';
 import { normalizePoints } from '@/components/flags/RecordingV2Control';
+import { MCP_PROFILE_FLAG, supportsMCPProfile } from '@/components/flags/MCPProfileControl';
 
 // Must mirror PluginFeatures' view of "non-chat scenario" (no Thinking / Vision Proxy).
 const NON_CHAT_SCENARIOS = new Set(['embed', 'imagegen', 'decisions']);
@@ -22,13 +23,13 @@ export const usePluginsActive = (scenario: string): boolean => {
                 const [effortR, recR, mcpR, cfgR] = await Promise.all([
                     api.getScenarioStringFlag(scenario, 'thinking_effort'),
                     api.getScenarioStringFlag(scenario, 'recording_v2'),
-                    api.getScenarioStringFlag(scenario, 'mcp_profile'),
+                    supportsMCPProfile(scenario) ? api.getScenarioStringFlag(scenario, MCP_PROFILE_FLAG) : Promise.resolve(null),
                     api.getScenarioConfig(scenario),
                 ]);
                 if (!mounted) return;
                 const effort = effortR?.success ? effortR.data?.value ?? '' : '';
                 const record = recR?.success ? normalizePoints(recR.data?.value ?? '') : [];
-                const mcp = isChatShaped && mcpR?.success ? mcpR.data?.value ?? '' : '';
+                const mcp = mcpR?.success ? mcpR.data?.value ?? '' : '';
                 const ext = cfgR?.data?.extensions || cfgR?.data?.Extensions;
                 const visionOn = !!(ext?.vision_proxy_service?.provider && ext?.vision_proxy_service?.model);
                 setActive(Boolean((isChatShaped && effort) || record.length > 0 || (isChatShaped && visionOn) || mcp));

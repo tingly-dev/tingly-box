@@ -8,6 +8,14 @@ import PluginLabelLink from './PluginLabelLink';
 
 const NONE = '';
 
+// The scenario flag holding an agent's MCP profile choice. Claude Code only: it
+// is the agent Tingly Box launches, so the only one started with the server
+// configured. A Claude Code profile's choice is stored on the profile (the
+// backend bridges the two for `claude_code:<id>`).
+export const MCP_PROFILE_FLAG = 'mcp_profile';
+const MCP_SCENARIOS = new Set(['claude_code']);
+export const supportsMCPProfile = (scenario: string) => MCP_SCENARIOS.has(scenario.split(':')[0]);
+
 // Display name for a profile choice: the built-in default profile gets its
 // product name, a custom profile its own name (falling back to its id).
 export const mcpProfileLabel = (t: TFunction, id: string, name?: string) =>
@@ -57,7 +65,7 @@ export function MCPProfileControl({ choice }: { choice: MCPProfileChoice }) {
                 ...profiles.map((p) => ({ value: p.id, label: mcpProfileLabel(t, p.id, p.name) })),
                 ...(missing ? [{ value: current, label: current }] : []),
             ]}
-            onChange={(value) => choose(value)}
+            onChange={choose}
             renderValue={() => (
                 <Box component="span" sx={{ color: missing ? 'warning.main' : undefined }}>
                     {currentLabel}
