@@ -70,9 +70,11 @@ Web Tool:  injected = the rule's web_tool selects it AND backend ready
 
 **Gateway (model requests).** `ProtocolHandler.serverToolsActive(flags)`
 (`internal/protocolserver/protocol_handler.go`) is the one door: true when the
-request's resolved rule flags select the Advisor (`flags.SelectsAdvisor()`) or
-a web tool (`flags.SelectsAnyWebTool()`; `none` does not count). Only then does
-the request run injection
+runtime has a Server Tool to offer — the request's resolved rule flags select
+the Advisor (`flags.SelectsAdvisor()`) or a web tool
+(`flags.SelectsAnyWebTool()`; `none` does not count), or an unconditional
+server-visible virtual tool is registered (`Runtime.HasServerToolsForFlags`,
+e.g. the harness's echo provider). Only then does the request run injection
 (`servertransform.MCPToolInjectionTransform` → `Runtime.ListServerToolsForInjectionForFlags`), native
 web-search stripping, the strip guard and the Anthropic tool round
 (`toolround`, up to 3 rounds; owned calls run on the server and their

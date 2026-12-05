@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	mcpruntime "github.com/tingly-dev/tingly-box/internal/mcp/runtime"
+	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -26,4 +27,15 @@ func TestServerToolsActiveFollowsBuiltinFlags(t *testing.T) {
 	require.True(t, ph.serverToolsActive(typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: "p", Model: "m"}}), "a rule selecting the Advisor opts in")
 	require.False(t, ph.serverToolsActive(typ.RuleFlags{AdvisorService: &typ.AdvisorService{}}), "an empty advisor flag selects nothing")
 	require.False(t, NewHandler(ProtocolHandlerDeps{}).serverToolsActive(typ.RuleFlags{WebTool: "mcp_web_search"}), "no runtime, no MCP path")
+
+	// A server-visible virtual tool registered unconditionally (the harness's
+	// echo provider) opens the path without any rule flag.
+	echoRT := mcpruntime.NewRuntime(func() *typ.MCPRuntimeConfig { return &typ.MCPRuntimeConfig{} })
+	t.Cleanup(echoRT.Close)
+	echoRT.VirtualRegistry().Register(coretool.VirtualTool{
+		Name: "echo", Description: "echo", InputSchema: map[string]any{"type": "object"},
+		Visibility: typ.ToolVisibilityServer,
+	})
+	require.True(t, NewHandler(ProtocolHandlerDeps{MCPRuntime: echoRT}).serverToolsActive(typ.RuleFlags{}),
+		"an unconditional server tool opts in without a rule flag")
 }

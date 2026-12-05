@@ -265,3 +265,30 @@ func TestAdvisorFollowsTheRuleFlag(t *testing.T) {
 		t.Fatal("the Advisor is offered to a request whose flag selects it")
 	}
 }
+
+func TestHasServerToolsForFlags(t *testing.T) {
+	cfg := &typ.MCPRuntimeConfig{}
+	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+	t.Cleanup(r.Close)
+
+	if r.HasServerToolsForFlags(typ.RuleFlags{}) {
+		t.Fatal("no server tool without a selecting flag or an unconditional virtual tool")
+	}
+	r.VirtualRegistry().Register(coretool.VirtualTool{
+		Name: "client-echo", Description: "client-visible", InputSchema: map[string]any{"type": "object"},
+		Visibility: typ.ToolVisibilityClient,
+	})
+	if r.HasServerToolsForFlags(typ.RuleFlags{}) {
+		t.Fatal("a client-visible virtual tool must not open the server-tool path")
+	}
+	r.VirtualRegistry().Register(coretool.VirtualTool{
+		Name: "echo", Description: "server-visible", InputSchema: map[string]any{"type": "object"},
+		Visibility: typ.ToolVisibilityServer,
+	})
+	if !r.HasServerToolsForFlags(typ.RuleFlags{}) {
+		t.Fatal("an unconditionally registered server tool opens the path")
+	}
+	if !r.HasServerToolsForFlags(typ.RuleFlags{WebTool: "mcp_web_search"}) {
+		t.Fatal("a rule selecting a web tool opens the path")
+	}
+}

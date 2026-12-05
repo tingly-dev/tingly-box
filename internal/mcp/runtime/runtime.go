@@ -260,6 +260,30 @@ func (r *Runtime) listBuiltinServerToolsForInjection(ctx context.Context, flags 
 	return out
 }
 
+// HasServerToolsForFlags is the cheap gate for the request path: true when the
+// runtime could offer a Server Tool for these flags. That is the case when the
+// rule selects the Advisor or a web tool, or when a server-visible virtual tool
+// is registered unconditionally (the harness's echo provider; the Advisor is
+// never unconditional). Connected MCP sources do not count. Readiness is
+// enforced later, when the selected tools are actually injected.
+func (r *Runtime) HasServerToolsForFlags(flags typ.RuleFlags) bool {
+	if r == nil {
+		return false
+	}
+	if flags.SelectsAdvisor() || flags.SelectsAnyWebTool() {
+		return true
+	}
+	if r.virtualRegistry == nil {
+		return false
+	}
+	for _, vt := range r.virtualRegistry.ListVirtualTools() {
+		if r.isVirtualServerToolInjectableForFlags(vt, typ.RuleFlags{}) {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Runtime) isVirtualServerToolInjectable(vt coretool.VirtualTool) bool {
 	if strings.TrimSpace(vt.Name) == "" || !IsServerVisibleVirtualTool(vt) {
 		return false
