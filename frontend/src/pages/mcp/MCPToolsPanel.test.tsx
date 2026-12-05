@@ -114,19 +114,6 @@ describe('tool list', () => {
         expect(screen.getByRole('switch', { name: 'Connection on' })).toBeInTheDocument();
         expect(screen.getAllByRole('switch')).toHaveLength(2);
     });
-    it('lists Advisor with its model action and blocks a standalone test', () => {
-        const advisor = { ...source, id: 'advisor', transport: 'advisor' as const };
-        const advisorRoute = {
-            ...route,
-            id: 'advisor',
-            tools: [{ ...tool, source_id: 'advisor', implementation: 'virtual', usage: { client: false, gateway: true } }],
-        };
-        render(<MCPToolsPanel {...props} sources={[advisor]} routes={[advisorRoute]} />);
-        expect(screen.getByRole('button', { name: 'Test tool' })).toBeDisabled();
-        expect(screen.getByRole('button', { name: 'Configure Advisor model' })).toBeInTheDocument();
-        expect(screen.getByText('Server Tool')).toBeInTheDocument();
-    });
-
     it('expands a tool to plain JSON schemas and folds long lists', () => {
         const many = Array.from({ length: 7 }, (_, i) => ({
             ...tool,

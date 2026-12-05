@@ -16,24 +16,23 @@ export const MCP_PROFILE_FLAG = 'mcp_profile';
 const MCP_SCENARIOS = new Set(['claude_code']);
 export const supportsMCPProfile = (scenario: string) => MCP_SCENARIOS.has(scenario.split(':')[0]);
 
-// Display name for a profile choice: the built-in default profile gets its
-// product name, a custom profile its own name (falling back to its id).
+// Display name for a profile choice: the implicit "All tools" choice names the
+// retired Default profile, a custom profile its own name (falling back to id).
 export const mcpProfileLabel = (t: TFunction, id: string, name?: string) =>
     id === MCP_DEFAULT_PROFILE_ID
-        ? t('mcp.workspace.defaultProfileName', { defaultValue: 'Default MCP Server' })
+        ? t('claudeCode.profile.mcpAllTools', { defaultValue: 'All tools' })
         : name || id;
 
-/** The chosen MCP profile no longer exists. */
+/** The chosen MCP profile no longer exists. "All tools" always exists. */
 export const mcpProfileMissing = (current: string, profiles: MCPProfile[]) =>
-    current !== NONE && !profiles.some((p) => p.id === current);
+    current !== NONE && current !== MCP_DEFAULT_PROFILE_ID && !profiles.some((p) => p.id === current);
 
-// The chip wants the profile's short name. The default profile's product
-// name ("Default MCP Server") repeats the chip's own "MCP" label, so the chip
-// reads "Default" while the dropdown and sidebar keep the full name.
+// The chip wants the profile's short name. The implicit "All tools" choice
+// reads "All" while the dropdown keeps the full label.
 export const mcpChipLabel = (t: TFunction, current: string, profiles: MCPProfile[]) => {
     if (current === NONE) return t('claudeCode.profile.mcpNone');
     if (mcpProfileMissing(current, profiles)) return `${current} · ${t('claudeCode.profile.mcpMissing')}`;
-    if (current === MCP_DEFAULT_PROFILE_ID) return t('mcp.workspace.defaultChipLabel', { defaultValue: 'Default' });
+    if (current === MCP_DEFAULT_PROFILE_ID) return t('claudeCode.profile.mcpAllChip', { defaultValue: 'All' });
     return profiles.find((p) => p.id === current)?.name || current;
 };
 
@@ -62,6 +61,7 @@ export function MCPProfileControl({ choice }: { choice: MCPProfileChoice }) {
             value={current}
             options={[
                 { value: NONE, label: t('claudeCode.profile.mcpNone') },
+                { value: MCP_DEFAULT_PROFILE_ID, label: mcpProfileLabel(t, MCP_DEFAULT_PROFILE_ID) },
                 ...profiles.map((p) => ({ value: p.id, label: mcpProfileLabel(t, p.id, p.name) })),
                 ...(missing ? [{ value: current, label: current }] : []),
             ]}
@@ -81,12 +81,17 @@ export function MCPProfileControl({ choice }: { choice: MCPProfileChoice }) {
 
 /**
  * Jump into MCP config, shown beside the row's label: the chosen profile's page,
- * or the MCP Tools page when nothing is chosen yet (so a user can set one up).
+ * or Connections when nothing (or "All tools") is chosen.
  */
 export function MCPProfileSettingsLink({ choice }: { choice: MCPProfileChoice }) {
     const { t } = useTranslation();
-    const hasProfile = choice.current !== NONE && !choice.missing;
-    const label = hasProfile ? t('claudeCode.profile.mcpOpen') : t('claudeCode.profile.mcpSettings');
+    const isAll = choice.current === MCP_DEFAULT_PROFILE_ID;
+    const hasProfile = choice.current !== NONE && !choice.missing && !isAll;
+    const label = hasProfile
+        ? t('claudeCode.profile.mcpOpen')
+        : isAll
+          ? t('claudeCode.profile.mcpManage', { defaultValue: 'Manage connections' })
+          : t('claudeCode.profile.mcpSettings');
     const target = hasProfile ? `/mcp/profile/${encodeURIComponent(choice.current)}` : '/mcp/tools';
 
     return <PluginLabelLink to={target} label={label} />;

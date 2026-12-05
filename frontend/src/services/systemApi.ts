@@ -226,6 +226,7 @@ export const systemApi = {
     callMCPTool: (body: components['schemas']['MCPToolCallRequest']) => controlApi((client,headers) => client.POST('/api/v1/mcp/tools/call',{headers,body})),
     saveMCPProfile: (body: components['schemas']['MCPProfile']) => controlApi((client,headers) => client.PUT('/api/v1/mcp/profiles/{profile_id}',{headers,params:{path:{profile_id:body.id}},body})),
     deleteMCPProfile: (id: string) => controlApi((client,headers) => client.DELETE('/api/v1/mcp/profiles/{profile_id}',{headers,params:{path:{profile_id:id}}})),
+    ackMCPDefaultRetirement: () => controlApi((client,headers) => client.POST('/api/v1/mcp/default-retirement/ack',{headers})),
 
     // Web Tool rows (source + key per tool), shared by every rule; keys are write-only.
     getWebToolSetup: () => controlApi((client, headers) => client.GET('/api/v1/webtool/setup', {headers})),
