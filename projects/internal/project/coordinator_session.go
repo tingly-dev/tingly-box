@@ -104,11 +104,10 @@ func (s coordinatorSessionStore) Append(id string, entry engine.Entry) {
 		return
 	}
 	if entry.Kind == engine.KindUsage {
-		var u engine.TurnUsage
-		if json.Unmarshal(entry.Payload, &u) == nil {
+		if u, main, ok := usageOf(entry); ok {
 			s.sessions.mu.Lock()
 			if run := s.sessions.runs[id]; run != nil {
-				run.tally.addUsage(u, entry.Parent == "")
+				run.tally.addUsage(u, main)
 			}
 			s.sessions.mu.Unlock()
 		}
@@ -130,27 +129,10 @@ func (s coordinatorSessionStore) Append(id string, entry engine.Entry) {
 	if run == nil {
 		return
 	}
-	var ev *db.ThreadEvent
-	switch entry.Kind {
-	case engine.KindToolUse:
-		ev = &db.ThreadEvent{Kind: db.EvToolUse, Content: entry.Content, Payload: string(entry.Payload), RequestID: entry.RequestID}
-	case engine.KindToolResult:
-		ev = &db.ThreadEvent{Kind: db.EvToolResult, Content: entry.Content, Payload: string(entry.Payload), RequestID: entry.RequestID}
-	case engine.KindTask:
-		ev = &db.ThreadEvent{Kind: db.EvTask, Payload: string(entry.Payload), RequestID: entry.RequestID}
-	case engine.KindError:
-		ev = &db.ThreadEvent{Kind: db.EvError, Content: entry.Content}
-	case engine.KindSystem:
-		for _, q := range quietNotes {
-			if strings.HasPrefix(entry.Content, q) {
-				return
-			}
-		}
-		ev = &db.ThreadEvent{Kind: db.EvSystem, Content: entry.Content}
-	default:
+	ev := entryEvent(entry)
+	if ev == nil {
 		return
 	}
-	ev.Parent = entry.Parent
 	s.sessions.c.addEvent(run.projectID, ev)
 }
 

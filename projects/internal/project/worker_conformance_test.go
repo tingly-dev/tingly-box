@@ -37,14 +37,15 @@ var workerRoles = []string{roleThread, roleSession, roleCoordinator}
 // director plays the model for every turn of a fixture, coordinator and
 // thread alike. A message names what its turn does by its last marker:
 // "say:x" answers "ack:x", "block:x" waits until released (or stopped) and
-// then answers, "fail:x" ends the turn with an error.
+// then answers, "fail:x" ends the turn with an error, "tool:x" calls a tool
+// named x and gets its result before answering.
 type director struct {
 	mu      sync.Mutex
 	started map[string]chan struct{}
 	release map[string]chan struct{}
 }
 
-var markerRe = regexp.MustCompile(`\b(say|block|fail):([a-z0-9-]+)`)
+var markerRe = regexp.MustCompile(`\b(say|block|fail|tool):([a-z0-9-]+)`)
 
 func newDirector() *director {
 	return &director{started: map[string]chan struct{}{}, release: map[string]chan struct{}{}}
@@ -59,8 +60,9 @@ func (d *director) gate(name string) (started, release chan struct{}) {
 	return d.started[name], d.release[name]
 }
 
-// play runs one turn for prompt; say is how the turn answers.
-func (d *director) play(ctx context.Context, prompt string, say func(string)) error {
+// play runs one turn for prompt on turn; say is how the turn answers.
+func (d *director) play(turn *enginetest.Turn, say func(string)) error {
+	ctx, prompt := turn.Ctx, turn.Prompt
 	all := markerRe.FindAllStringSubmatch(prompt, -1)
 	if len(all) == 0 {
 		say("ack")
@@ -70,6 +72,9 @@ func (d *director) play(ctx context.Context, prompt string, say func(string)) er
 	switch verb {
 	case "fail":
 		return errors.New("scripted failure " + name)
+	case "tool":
+		turn.Use("call-"+name, name, map[string]any{"q": name})
+		turn.Result("call-"+name, "result of "+name, false)
 	case "block":
 		started, release := d.gate(name)
 		d.mu.Lock()
@@ -127,14 +132,14 @@ func newWorker(t *testing.T, role string) *worker {
 	dir := newDirector()
 	thread := func(turn *enginetest.Turn) error {
 		turn.Init("m")
-		return dir.play(turn.Ctx, turn.Prompt, func(s string) { turn.Say(s, 1, 1) })
+		return dir.play(turn, func(s string) { turn.Say(s, 1, 1) })
 	}
 	coord := func(c *coordtest.Turn) error {
 		if c.CheckIn() {
 			c.Reply(noUpdate)
 			return nil
 		}
-		return dir.play(c.Ctx, c.Prompt, c.Reply)
+		return dir.play(c.Turn, c.Reply)
 	}
 	f, svc := newServiceFixture(t, testHost{}, thread, coord)
 	w := &worker{role: role, f: f, svc: svc, dir: dir}
@@ -463,5 +468,30 @@ func TestConformanceClearRotatesTheSession(t *testing.T) {
 		w.waitAnswered(t, "b")
 		l := w.launches(t)
 		require.False(t, l[len(l)-1].Resume, "the new session starts fresh")
+	})
+}
+
+// A turn's tool call and its result are recorded on the worker's transcript
+// the same way on every role.
+func TestConformanceRecordsToolCallsAlike(t *testing.T) {
+	forEachRole(t, func(t *testing.T, w *worker) {
+		w.send(t, "tool:probe")
+		w.waitAnswered(t, "probe")
+		w.settle(t)
+		var use, result *db.ThreadEvent
+		for _, e := range w.events(t) {
+			switch {
+			case e.Kind == db.EvToolUse && e.RequestID == "call-probe":
+				use = &e
+			case e.Kind == db.EvToolResult && e.RequestID == "call-probe":
+				result = &e
+			}
+		}
+		require.NotNil(t, use, "the call is recorded")
+		require.NotNil(t, result, "its result is recorded")
+		require.Equal(t, "probe", use.Content)
+		require.JSONEq(t, `{"q":"probe"}`, use.Payload)
+		require.Equal(t, "result of probe", result.Content)
+		require.Empty(t, use.Parent)
 	})
 }
