@@ -6,6 +6,7 @@ import type { ThreadEvent } from '../../client';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ListRow } from '../ListRow';
 import { ArrowUpward, Close, Pencil, Stop } from '../icons';
+import { ENABLE_INTERRUPT_SEND } from '../../features';
 
 /** A chip event's payload: its state, and whether it is a /compact (which runs only as its own turn). */
 function chipPayload(e: ThreadEvent): { state?: string; compact?: boolean } {
@@ -95,7 +96,7 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
                                         </span>
                                     </Tooltip>
                                 )}
-                                {canInterrupt && onInterrupt && (
+                                {ENABLE_INTERRUPT_SEND && canInterrupt && onInterrupt && (
                                     <Tooltip title={t('queue.interruptNowHint')}>
                                         <span>
                                             <IconButton size="small" color="error" onClick={() => void run('interrupt', h)} disabled={pending !== null} aria-label={t('queue.interruptNow')}>

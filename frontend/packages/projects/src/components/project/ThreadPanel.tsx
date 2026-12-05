@@ -41,6 +41,7 @@ import { MessageDetailControl } from '../MessageDetailControl';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { GitHubEventNote, coordinatorEventOf } from './GitHubEventNote';
 import type { TranscriptEntry } from '../../transcript';
+import { ENABLE_INTERRUPT_SEND } from '../../features';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -750,7 +751,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     : focused && focusBlock
                         ? <SubagentFocus detail={phone ? 'detailed' : detail} block={focusBlock} subagents={host} working={running} pendingRequestId={pendingRequestId} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} />
                     : (phone || view === 'chat')
-                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={stopPendingMessage} messageSource={(message) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />} renderCustom={renderCustom} />
+                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={ENABLE_INTERRUPT_SEND ? stopPendingMessage : undefined} messageSource={(message) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />} renderCustom={renderCustom} />
                         : <Trajectory blocks={blocks} working={running} pendingRequestId={pendingRequestId} project={thread.cwd} onOpen={(anchor) => void openInChat(anchor)} />}
                 </AttachmentGallery>
                 </Box>
