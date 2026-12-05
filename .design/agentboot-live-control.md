@@ -203,8 +203,11 @@ or reply appears, and the user has nothing to do with it.
   the frontend never disables the choice itself (revised 2026-12-02: the
   previous design greyed Insert out, which read as "cannot insert at all").
 - A held message is a `queued` thread event (`held`, then `sent` or
-  `removed`); it becomes a `user` event only when its turn starts. Chips left
-  over from a previous run are marked removed at startup (`Recover`).
+  `removed`); it becomes a `user` event only when its turn starts. A thread's
+  queue is saved in the worker inputs ledger whenever it changes, so held
+  chips survive an app restart and are sent, in order, after the next start
+  (Projects `worker-loop.md` Q2); stray chips with no saved entry are marked
+  removed (`Recover`).
 - **Forcing a held message in now.** `POST /threads/{id}/queue/{qid}/insert`
   takes a held message out of the queue and writes it into the running turn
   with the same `Engine.Inject` a send-now insert uses, records it as

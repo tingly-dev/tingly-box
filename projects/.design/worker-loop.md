@@ -282,3 +282,13 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 - 协调者的输入框和决策卡片不再因为“有中断的输入”而禁用；横幅文案说明可以重试、跳过、重启，或直接发新消息继续。错误文本改为面向用户：“the coordinator was interrupted (…); its last message may have been partly handled: retry it, skip it, or send a new message to go on”。
 - 一致性测试里 Q4 的两个“已知差异”改成单一期望，另外检查新消息之后没有遗留的中断输入。`differs` 辅助函数随之删除：套件里已经没有角色差异。
 - 真实 CLI 验证（隔离 HOME，脚本化模型）：协调者的回合以 400 失败后，横幅出现、状态为 waiting，新消息得到回答，中断的输入被清掉；在慢回合进行中用 `kill -9` 杀掉服务器再启动，中断的输入出现，旧消息没有被重放，新消息得到回答。
+
+### P6b 线程排队的消息持久化（Q2）
+
+- 线程的队列仍在内存里（`activeThread.queue`，P7 才换成单一 Loop），但每次变化后由 `saveQueue` 整体写进账本（`SaveWorkerQueue`）：队列里的事件按队列顺序为 pending（`created_at` 按位置重写，所以打断时提前的消息也按新顺序），其他仍 pending 的行记为 done（已开跑或被收回）。线程的行只用 pending / done，不用 running：在途的那一轮在重启后照旧走线程自己的 interrupted 等待（Q4，不重放）。
+- 一条消息靠它的事件存下来：held 的是卡片（`queued` 事件，带附件和 compact 标记），其他的是已写进对话的 user 事件（IM、`message_thread` 发给忙碌线程的消息）。卡片轮到时变成 user 事件，`eventID` 随之改成新的 user 事件，以便 NotSent 放回队列后仍能存下。没有自己事件的不存：Retry 的静默重发、已离开卡片的 `/compact`（只在 Claude 抢先开轮的瞬间）。
+- 写库只在队列非空或曾经非空时发生（`Threads.saved`）：大多数回合后面什么也没排，不多写。文件数据库上一次约 0.42 ms（`BenchmarkSaveWorkerQueue`，3 条）。
+- 启动：`Threads.Recover` 先把 working 改成 interrupted 等待，跳过已保存的 held 卡片（不再改成 removed），最后 `restoreQueues` 按账本放回队列并调用 `next`；主线程的行仍归协调者，`recoverInterrupted` 只为主线程唤醒协调者。线程已不能接收消息（项目暂停、归档或线程关闭）时丢弃，卡片改为 removed。
+- 正常退出（`Shutdown`）设 `closing`：`next` 不再从队列开新一轮，只把线程从 `active` 移除，账本保持原样。此前退出时被打断的回合结束后会在旧进程里立刻开跑下一条排队消息。
+- 测试：一致性用例 `QueueSurvivesAnAppRestart`（三种角色同一期望：排队的消息在重启后按顺序各回答一次，被截断的那一轮不重放；去掉 `restoreQueues` 时线程和会话两个角色失败，已验证），另有 held 卡片在轮到前保持 held、暂停项目丢弃、无卡片消息不重复写入，以及 `SaveWorkerQueue` 的存储测试。
+- 真实 CLI 验证（Claude Code 2.1.259，隔离 HOME，脚本化模型）：文件夹会话里慢回合进行中排两条 held 消息，`kill -9` 服务器后再启动，两条按顺序在同一会话里得到回答，卡片都是 sent，慢回合没有重放；用 SIGTERM 正常退出再启动，结果相同，退出时旧进程没有发出排队的消息（模型日志里没有请求）。

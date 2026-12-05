@@ -201,7 +201,7 @@ close(t, mark)  写 resolved + ResolvedAt（已有则保留）+ mark 的附加�
 
 - working → waiting，原因 “Interrupted when tingly-project stopped. Send a message to continue.”
 - 待答的审批 / 提问标为 expired，线程原因改为 “The question expired when tingly-project stopped. Send a message to continue.”
-- 排队中的消息丢弃。
+- 排队中的消息保留（worker-loop.md Q2）：队列每次变化都写进 worker inputs 账本，启动后按原顺序放回，第一条随即开跑（线程回到 working）；held 卡片在轮到之前一直是 held，可以收回。暂停、归档或关闭了的线程则丢弃它们，与当时 Stop 的效果相同。正常退出时队列不再在旧进程里开跑。
 
 另有每分钟的 `CheckStalled`：working 且 20 分钟无活动时报告协调者，**不改状态**。
 

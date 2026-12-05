@@ -181,8 +181,11 @@ func (s *Service) recoverInterrupted() {
 		logrus.WithError(err).Error("list coordinator inputs")
 	} else {
 		for _, id := range ids {
+			// The other threads' saved queues were restored by Threads.Recover.
 			if t, err := s.Store.GetThread(id); err == nil {
-				s.Coordinator.wake(t.ProjectID)
+				if p, err := s.Store.GetProject(t.ProjectID); err == nil && p.MainThreadID == id {
+					s.Coordinator.wake(t.ProjectID)
+				}
 			}
 		}
 	}

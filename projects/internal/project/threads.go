@@ -157,6 +157,13 @@ type Threads struct {
 	mu         sync.Mutex
 	startMu    sync.Mutex      // serializes a launch with the restart reservation
 	restarting map[string]bool // protected by mu
+	// closing is set by Shutdown: what waits behind a turn stays queued (and
+	// saved) for the next start instead of starting a turn now.
+	closing bool
+	// queueMu orders the writes of thread queues to the store (queue.go);
+	// saved holds the threads whose saved queue is not empty (protected by mu).
+	queueMu sync.Mutex
+	saved   map[string]bool
 	// stalled holds the running threads already reported as quiet.
 	stalled map[string]bool
 	// held holds the finished report of a worker whose turn ended while it
@@ -347,7 +354,7 @@ func (t *turnTally) addUsage(u engine.TurnUsage, main bool) {
 func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env ThreadEnv) *Threads {
 	m := &Threads{
 		store: store, layout: layout, hub: hub, env: env,
-		restarting: map[string]bool{}, active: map[string]*activeThread{}, turns: map[string]*turnTally{}, prompts: map[string]*threadPrompter{},
+		restarting: map[string]bool{}, saved: map[string]bool{}, active: map[string]*activeThread{}, turns: map[string]*turnTally{}, prompts: map[string]*threadPrompter{},
 		sessionOfThread: map[string]string{}, threadOfSession: map[string]string{},
 		slots: map[string]*limiter{}, threads: map[string]*sync.Mutex{}, lifecycle: map[string]*sync.Mutex{},
 		allowed: map[string]map[string]bool{}, folders: map[string]bool{}, held: map[string]*heldReport{}, cards: map[string]*db.ThreadEvent{},
@@ -380,7 +387,12 @@ func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env Thr
 }
 
 // Shutdown stops every turn and closes every resident process.
-func (m *Threads) Shutdown(ctx context.Context) { m.engine.Shutdown(ctx) }
+func (m *Threads) Shutdown(ctx context.Context) {
+	m.mu.Lock()
+	m.closing = true
+	m.mu.Unlock()
+	m.engine.Shutdown(ctx)
+}
 
 // waitIdle waits until no thread has a turn in flight or queued, so nothing
 // still writes its events, stats or files, or until ctx ends.
@@ -1002,6 +1014,7 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 			ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: AttachmentsPayload(q.atts)}
 			q.src.stamp(ev)
 			m.addEvent(t, ev)
+			q.eventID = ev.ID
 		}
 	}
 	followingUp := m.engine.Busy(m.sessionOf(threadID))
@@ -1018,6 +1031,7 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 		a.cleared = false
 		a.queue = append(a.queue, q)
 		m.mu.Unlock()
+		m.saveQueue(threadID)
 		if !busy {
 			// That turn may have ended since Busy said otherwise, with
 			// nothing left to pick this message up.
@@ -1422,6 +1436,9 @@ func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 	if slot != nil {
 		slot.release()
 	}
+	if out == outcomeNotSent {
+		m.saveQueue(threadID)
+	}
 
 	if out.reached() {
 		if t, err := m.store.GetThread(threadID); err == nil && len(t.Grants) > 0 {
@@ -1449,7 +1466,9 @@ func (m *Threads) next(threadID string) {
 		m.mu.Unlock()
 		return
 	}
-	if a.cleared || len(a.queue) == 0 {
+	// On the way down what waits stays saved for the next start (queue.go)
+	// instead of starting a turn now.
+	if a.cleared || len(a.queue) == 0 || m.closing {
 		delete(m.active, threadID)
 		m.mu.Unlock()
 		return
@@ -1469,6 +1488,7 @@ func (m *Threads) next(threadID string) {
 	a.cancelCurrent = false
 	a.admitted = make(chan struct{})
 	m.mu.Unlock()
+	m.saveQueue(threadID)
 	if t, err := m.store.GetThread(threadID); err == nil {
 		m.releaseHeld(t, &q)
 	}
@@ -1744,6 +1764,7 @@ func (m *Threads) stopQueued(threadID string, by Source) {
 		a.queue = nil
 	}
 	m.mu.Unlock()
+	m.saveQueue(threadID)
 }
 
 // stopEnding is stop on the way to resolving or archiving the thread. The
@@ -2123,8 +2144,10 @@ const (
 )
 
 // Recover runs at startup: turns that were running when the process stopped
-// are gone, so their threads wait on the user to continue them.
+// are gone, so their threads wait on the user to continue them. What waited
+// behind those turns was saved and goes on (restoreQueues).
 func (m *Threads) Recover() {
+	defer m.restoreQueues()
 	threads, err := m.store.ListThreadsByStatus(db.ThreadWorking)
 	if err != nil {
 		return
@@ -2146,11 +2169,18 @@ func (m *Threads) Recover() {
 	// can answer any more.
 	waiting, _ = m.store.ListThreadsByStatus(db.ThreadWaiting)
 	for _, t := range waiting {
+		// A held message that was saved stays held: it is sent after restoreQueues.
+		waits := map[string]bool{}
+		if ids, err := m.store.PendingWorkerInputEventIDs(t.ID); err == nil {
+			for _, id := range ids {
+				waits[id] = true
+			}
+		}
 		events, _ := m.store.ListThreadEvents(t.ID)
 		expired := false
 		for i := range events {
 			e := &events[i]
-			if e.Kind == db.EvQueued && strings.Contains(e.Payload, `"state":"held"`) {
+			if e.Kind == db.EvQueued && strings.Contains(e.Payload, `"state":"held"`) && !waits[e.ID] {
 				e.Payload = strings.Replace(e.Payload, `"state":"held"`, `"state":"removed"`, 1)
 				_ = m.store.UpdateThreadEvent(e)
 			}
