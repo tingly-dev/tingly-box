@@ -4,37 +4,17 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
-import { PluginSelect, VisionProxyControl } from './flags';
+import { PluginSelect, VisionProxyControl, MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing } from './flags';
+import { useMCPProfiles } from '@/features/mcp/profileStore';
 import WebToolSetupButton from '@/features/webtool/WebToolSetupButton';
 import type { VisionService } from './flags';
+import type { MCPProfileChoice } from './flags/MCPProfileControl';
 import { normalizePoints, RECORDING_POINTS } from './flags/RecordingV2Control';
 import { EFFORT_LEVELS } from './flags/ThinkingEffortControl';
 import type { Provider } from '@/types/provider';
 
 interface PluginFeaturesProps {
     scenario: string;
-    /**
-     * A page-supplied setting folded into the same strip and panel. For values
-     * that are not scenario string flags and are scoped differently — Claude
-     * Code's per-profile MCP connection. The chip sits alongside the scenario
-     * plugins; the control is the extra row at the bottom of the panel.
-     */
-    extra?: PluginPanelExtra | null;
-}
-
-export interface PluginPanelExtra {
-    /** Summary chip, in the same style as the scenario plugins. */
-    chip?: { key: string; label: string; value: string; active: boolean };
-    /** Label shown in the panel's label column. */
-    label: string;
-    /** The control rendered in the panel row. */
-    control: React.ReactNode;
-    /** Explanation shown on hovering the label (no separate info icon — the
-     *  other rows hint on hover too). */
-    hint?: React.ReactNode;
-    /** Optional action (e.g. a jump to the setting's own page) shown right
-     *  beside the label, so any row can offer one in the same place. */
-    action?: React.ReactNode;
 }
 
 // The panel's toggle buttons mark a selection with the theme's primary color
@@ -65,6 +45,13 @@ const VISION_PROXY_SERVICE_KEY = 'vision_proxy_service';
 // web_tool flag uses); off is empty. A rule's own web_tool flag still wins when
 // set (subset narrowing) — see ResolveRuleFlagsWithScenario.
 const WEB_TOOL_FLAG = 'web_tool';
+
+// The MCP profile an agent's launches connect to, as an ordinary MCP server.
+// Claude Code only: it is the agent Tingly Box launches, so the only one that
+// can be started with the server configured. A Claude Code profile's choice
+// is stored on the profile (the backend bridges the two for `claude_code:<id>`).
+const MCP_PROFILE_FLAG = 'mcp_profile';
+const MCP_SCENARIOS = new Set(['claude_code']);
 const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
 // "Web Tool" and its Off/On values are product terms: the en/zh/ru locale
 // files all store the same English copy, so they render in English everywhere
@@ -78,14 +65,17 @@ const WEB_TOOL_ALL = 'mcp_web_search,mcp_web_fetch';
 // visual noise) / #1 (organize around the user's real question).
 const NON_CHAT_SCENARIOS = new Set(['embed', 'imagegen', 'decisions']);
 
-const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
+const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     const { t } = useTranslation();
     const baseScenario = scenario.includes(':') ? scenario.split(':')[0] : scenario;
     const isChatShaped = !NON_CHAT_SCENARIOS.has(baseScenario);
+    const hasMCP = MCP_SCENARIOS.has(baseScenario);
+    const mcpProfiles = useMCPProfiles();
 
     const [effort, setEffort] = useState<string>('');
     const [recordV2Mode, setRecordV2Mode] = useState<string>('');
     const [webTool, setWebTool] = useState<string>('');
+    const [mcpProfile, setMcpProfile] = useState<string>('');
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState<Record<string, boolean>>({});
 
@@ -97,11 +87,12 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
         try {
             setLoading(true);
 
-            const [effortResult, recordV2Result, webToolResult, cfgResult, providersResult] =
+            const [effortResult, recordV2Result, webToolResult, mcpResult, cfgResult, providersResult] =
                 await Promise.all([
                     api.getScenarioStringFlag(scenario, 'thinking_effort'),
                     api.getScenarioStringFlag(scenario, 'recording_v2'),
                     api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG),
+                    api.getScenarioStringFlag(scenario, MCP_PROFILE_FLAG),
                     api.getScenarioConfig(scenario),
                     api.getProviders(),
                 ]);
@@ -114,6 +105,9 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
             }
             if (webToolResult?.success && webToolResult?.data?.value !== undefined) {
                 setWebTool(webToolResult.data.value);
+            }
+            if (mcpResult?.success && mcpResult?.data?.value !== undefined) {
+                setMcpProfile(mcpResult.data.value);
             }
 
             const ext = cfgResult?.data?.extensions || cfgResult?.data?.Extensions;
@@ -153,6 +147,15 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
     // A rule's own web_tool selection still narrows this on that rule's requests.
     const webToolOn = webTool !== '';
     const toggleWebTool = (on: boolean) => setWebToolFlag(on ? WEB_TOOL_ALL : '');
+
+    const mcpMissing = mcpProfileMissing(mcpProfile, mcpProfiles);
+    const mcpChoice: MCPProfileChoice = {
+        current: mcpProfile,
+        profiles: mcpProfiles,
+        missing: mcpMissing,
+        saving: updating[MCP_PROFILE_FLAG] || false,
+        choose: makeStringFlagSetter(MCP_PROFILE_FLAG, mcpProfile, setMcpProfile),
+    };
 
     const handleVisionChange = async (next: VisionService | null) => {
         setUpdating(prev => ({ ...prev, vision_proxy_service: true }));
@@ -221,10 +224,15 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
             active: webToolOn,
         });
     }
-    // A page-supplied setting (Claude Code's MCP connection) rides in the same
-    // strip so the header keeps one row instead of one per setting.
-    if (extra?.chip) {
-        summary.push(extra.chip);
+    // MCP sits apart from the plugins above: it is not a rule flag, and only
+    // Claude Code's launches are started with it.
+    if (hasMCP) {
+        summary.push({
+            key: 'mcp',
+            label: t('claudeCode.profile.mcpLabel'),
+            value: mcpChipLabel(t, mcpProfile, mcpProfiles),
+            active: mcpProfile !== '' && !mcpMissing,
+        });
     }
 
     // Toggling a capture point keeps stored points this UI doesn't offer yet.
@@ -360,19 +368,23 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario, extra }) => {
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Apply to every rule of this agent; a rule's own Plugins override them.
                                     </Typography>
-                                    {/* Page-supplied setting with a different scope
-                                        (Claude Code's per-profile MCP), set apart
-                                        by a divider so the caption above doesn't
-                                        claim it and MCP reads as its own group. */}
-                                    {extra && (
+                                    {/* MCP is set apart by a divider: the caption
+                                        above is about rule flags and does not
+                                        claim it. */}
+                                    {hasMCP && (
                                         <>
                                             <Box
                                                 role="separator"
                                                 aria-orientation="horizontal"
-                                                data-testid="plugin-extra-divider"
+                                                data-testid="plugin-mcp-divider"
                                                 sx={{ borderTop: 1, borderColor: 'divider' }}
                                             />
-                                            {panelRow(extra.label, extra.control, extra.hint, extra.action)}
+                                            {panelRow(
+                                                t('claudeCode.profile.mcpLabel'),
+                                                <MCPProfileControl choice={mcpChoice} />,
+                                                t('claudeCode.profile.mcpHint'),
+                                                <MCPProfileSettingsLink choice={mcpChoice} />,
+                                            )}
                                         </>
                                     )}
                                 </Stack>

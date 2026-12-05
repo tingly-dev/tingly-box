@@ -307,7 +307,7 @@ export default {
       "deleteFailed": "删除方案失败",
       "mcpLabel": "MCP",
       "mcpNone": "不接入",
-      "mcpHint": "此方案启动的 Claude Code 以普通 MCP 服务接入的 MCP Profile。每次调用由 Claude Code 自己的权限决定。下次启动生效。",
+      "mcpHint": "此 Claude Code 以普通 MCP 服务接入的 MCP Profile。每次调用由 Claude Code 自己的权限决定。下次启动生效。",
       "mcpOpen": "打开 MCP Profile",
       "mcpSettings": "MCP 设置",
       "mcpMissing": "找不到该 MCP Profile",

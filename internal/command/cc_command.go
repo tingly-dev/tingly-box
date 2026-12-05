@@ -5,12 +5,14 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/app"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
@@ -123,11 +125,16 @@ func runCC(appManager *app.AppManager, profile string, portOverride int, claudeA
 		return fmt.Errorf("claude CLI not found: %w", err)
 	}
 
-	// The MCP profile the user chose for this profile, as an ordinary MCP
-	// server next to the user's own (not strict).
-	var mcpConfigPath string
+	// The MCP profile the user chose, as an ordinary MCP server next to the
+	// user's own (not strict): a profile's own choice, else the main
+	// claude_code scenario's.
+	mcpProfileID := globalConfig.GetScenarioStringFlag(scenario, constant.FlagMCPProfile)
 	if profileMeta != nil {
-		if mcpConfigPath, err = agent.MaterializeCCProfileMCPConfig(globalConfig, baseURL, *profileMeta); err != nil {
+		mcpProfileID = profileMeta.MCPProfile
+	}
+	var mcpConfigPath string
+	if mcpProfileID != "" {
+		if mcpConfigPath, err = agent.MaterializeCCMCPConfig(globalConfig, baseURL, filepath.Dir(settingsPath), mcpProfileID); err != nil {
 			return err
 		}
 	}

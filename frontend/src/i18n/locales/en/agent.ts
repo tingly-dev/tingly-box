@@ -331,7 +331,7 @@ export default {
       "deleteFailed": "Failed to delete profile",
       "mcpLabel": "MCP",
       "mcpNone": "None",
-      "mcpHint": "The MCP profile this profile's Claude Code connects to, as an ordinary MCP server. Claude Code's own permissions decide each call. Takes effect on the next launch.",
+      "mcpHint": "The MCP profile this Claude Code connects to, as an ordinary MCP server. Claude Code's own permissions decide each call. Takes effect on the next launch.",
       "mcpOpen": "Open MCP profile",
       "mcpSettings": "MCP settings",
       "mcpMissing": "MCP profile not found",

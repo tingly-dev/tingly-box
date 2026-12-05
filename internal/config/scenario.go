@@ -231,9 +231,50 @@ func (c *Config) GetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 		return flags.CustomUserAgent
 	case constant.FlagWebTool:
 		return flags.WebTool
+	case constant.FlagMCPProfile:
+		// Resolved from the profile or the config, not only the flags.
+		return c.scenarioMCPProfileLocked(scenario, config)
 	default:
 		return ""
 	}
+}
+
+// scenarioMCPProfileLocked resolves the mcp_profile string flag. A Claude Code
+// profile keeps its choice on the profile (ProfileMeta.MCPProfile, the field
+// its launches read), so the profiled name reads it from there and never
+// inherits the base scenario's; every other scenario reads its own config.
+func (c *Config) scenarioMCPProfileLocked(scenario typ.RuleScenario, config *typ.ScenarioConfig) string {
+	if base, profileID := typ.ParseScenarioProfile(scenario); profileID != "" {
+		if profile, ok := c.profileLocked(base, profileID); ok {
+			return profile.MCPProfile
+		}
+	}
+	if config == nil {
+		return ""
+	}
+	return config.Flags.MCPProfile
+}
+
+// ValidateMCPProfileChoice accepts "" (none) or the id of an existing MCP
+// profile. The default profile exists before anything about it is saved.
+func (c *Config) ValidateMCPProfileChoice(id string) error {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.validateMCPProfileChoiceLocked(id)
+}
+
+func (c *Config) validateMCPProfileChoiceLocked(id string) error {
+	if id == "" || id == typ.MCPDefaultProfileID {
+		return nil
+	}
+	if runtime := c.mcpRuntimeConfigLocked(); runtime != nil {
+		for _, p := range runtime.Profiles {
+			if p.ID == id {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("unknown MCP profile %q", id)
 }
 
 // SetScenarioStringFlag sets a string flag value for a scenario
@@ -264,6 +305,18 @@ func (c *Config) SetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 			return err
 		}
 		config.Flags.WebTool = value
+	case constant.FlagMCPProfile:
+		if err := c.validateMCPProfileChoiceLocked(value); err != nil {
+			return err
+		}
+		// A profile's choice is stored on the profile, not forked into a
+		// scenario config next to it (see scenarioMCPProfileLocked).
+		if base, profileID := typ.ParseScenarioProfile(scenario); profileID != "" {
+			if _, ok := c.profileLocked(base, profileID); ok {
+				return c.setProfileMCPProfileLocked(base, profileID, value)
+			}
+		}
+		config.Flags.MCPProfile = value
 	default:
 		return fmt.Errorf("unknown string flag name: %s", flagName)
 	}
