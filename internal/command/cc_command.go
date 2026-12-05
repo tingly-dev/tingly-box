@@ -132,11 +132,11 @@ func runCC(appManager *app.AppManager, profile string, portOverride int, claudeA
 	if profileMeta != nil {
 		mcpProfileID = profileMeta.MCPProfile
 	}
-	var mcpConfigPath string
-	if mcpProfileID != "" {
-		if mcpConfigPath, err = agent.MaterializeCCMCPConfig(globalConfig, baseURL, filepath.Dir(settingsPath), mcpProfileID); err != nil {
-			return err
-		}
+	// Always materialized: with no choice it removes the previous run's file,
+	// which holds the MCP token.
+	mcpConfigPath, err := agent.MaterializeCCMCPConfig(globalConfig, baseURL, filepath.Dir(settingsPath), mcpProfileID)
+	if err != nil {
+		return err
 	}
 
 	execArgs := ccExecArgs(mcpConfigPath, settingsPath, claudeArgs)

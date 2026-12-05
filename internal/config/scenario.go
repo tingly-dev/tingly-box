@@ -194,6 +194,10 @@ func (c *Config) GetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	config := c.scenarioConfigLocked(scenario)
+	if flagName == constant.FlagMCPProfile {
+		// A profile's choice is on the profile, whether or not it has a config.
+		return c.scenarioMCPProfileLocked(scenario, config)
+	}
 	if config == nil {
 		return ""
 	}
@@ -207,9 +211,6 @@ func (c *Config) GetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 		return flags.CustomUserAgent
 	case constant.FlagWebTool:
 		return flags.WebTool
-	case constant.FlagMCPProfile:
-		// Resolved from the profile or the config, not only the flags.
-		return c.scenarioMCPProfileLocked(scenario, config)
 	default:
 		return ""
 	}
@@ -253,10 +254,31 @@ func (c *Config) validateMCPProfileChoiceLocked(id string) error {
 	return fmt.Errorf("unknown MCP profile %q", id)
 }
 
+// setScenarioMCPProfileLocked stores the mcp_profile choice. A profile's choice
+// goes on the profile, not into a scenario config next to it (see
+// scenarioMCPProfileLocked), and neither path creates a config entry before the
+// value is accepted.
+func (c *Config) setScenarioMCPProfileLocked(scenario typ.RuleScenario, value string) error {
+	if err := c.validateMCPProfileChoiceLocked(value); err != nil {
+		return err
+	}
+	if base, profileID := typ.ParseScenarioProfile(scenario); profileID != "" {
+		if _, ok := c.profileLocked(base, profileID); ok {
+			return c.setProfileMCPProfileLocked(base, profileID, value)
+		}
+	}
+	c.findOrCreateScenarioConfigLocked(scenario).Flags.MCPProfile = value
+	return c.saveLocked()
+}
+
 // SetScenarioStringFlag sets a string flag value for a scenario
 func (c *Config) SetScenarioStringFlag(scenario typ.RuleScenario, flagName string, value string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	if flagName == constant.FlagMCPProfile {
+		return c.setScenarioMCPProfileLocked(scenario, value)
+	}
 
 	// Find or create the scenario's own config
 	config := c.findOrCreateScenarioConfigLocked(scenario)
@@ -281,18 +303,6 @@ func (c *Config) SetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 			return err
 		}
 		config.Flags.WebTool = value
-	case constant.FlagMCPProfile:
-		if err := c.validateMCPProfileChoiceLocked(value); err != nil {
-			return err
-		}
-		// A profile's choice is stored on the profile, not forked into a
-		// scenario config next to it (see scenarioMCPProfileLocked).
-		if base, profileID := typ.ParseScenarioProfile(scenario); profileID != "" {
-			if _, ok := c.profileLocked(base, profileID); ok {
-				return c.setProfileMCPProfileLocked(base, profileID, value)
-			}
-		}
-		config.Flags.MCPProfile = value
 	default:
 		return fmt.Errorf("unknown string flag name: %s", flagName)
 	}

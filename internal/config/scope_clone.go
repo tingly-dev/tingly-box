@@ -57,6 +57,11 @@ func (c *Config) cloneScopeLocked(src, dst typ.RuleScenario) (undo func(), err e
 			return nil, err
 		}
 		cp.Scenario = dst
+		// A profile's MCP choice lives on its ProfileMeta; a copy here would
+		// be a dead second source.
+		if _, profileID := typ.ParseScenarioProfile(dst); profileID != "" {
+			cp.Flags.MCPProfile = ""
+		}
 		c.Scenarios = append(c.Scenarios, cp)
 	}
 	return undo, nil

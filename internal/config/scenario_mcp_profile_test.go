@@ -67,3 +67,18 @@ func TestScenarioStringFlag_MCPProfile(t *testing.T) {
 		t.Fatalf("GetScenarioStringFlag(profile) after clearing = %q, want empty", got)
 	}
 }
+
+// A rejected or profile-stored mcp_profile write must not leave a blank
+// scenario config entry behind.
+func TestSetMCPProfileCreatesNoScenarioEntry(t *testing.T) {
+	cfg := newSlotTestConfig(t)
+	profile := typ.RuleScenario("claude_code:p1")
+	before := len(cfg.Scenarios)
+
+	if err := cfg.SetScenarioStringFlag(profile, constant.FlagMCPProfile, "no-such-profile"); err == nil {
+		t.Fatal("expected an unknown MCP profile to be rejected")
+	}
+	if len(cfg.Scenarios) != before {
+		t.Errorf("rejected write left %d scenario entries, want %d", len(cfg.Scenarios), before)
+	}
+}
