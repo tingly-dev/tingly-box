@@ -17,8 +17,7 @@ import (
 func eventsFixture(t *testing.T) *linksFixture {
 	f := newLinksFixture(t)
 	c := f.svc.Coordinator
-	c.queues = map[string]*queue{}
-	c.stopping.Store(true)
+	c.sessions = nil
 	f.links.events = c.onPRChanges
 	// The thread's branch is pushed, as a PR needs it, and the thread rests.
 	run(t, f.repo, "git", "push", "-q", "origin", "tp/work")
@@ -69,7 +68,7 @@ func githubNotes(t *testing.T, f *linksFixture, threadID string) []db.ThreadEven
 
 func (f *linksFixture) pending(t *testing.T) int {
 	t.Helper()
-	n, err := f.store.PendingCoordinatorInputs(f.p.ID)
+	n, err := f.store.PendingWorkerInputs(f.p.MainThreadID)
 	require.NoError(t, err)
 	return n
 }

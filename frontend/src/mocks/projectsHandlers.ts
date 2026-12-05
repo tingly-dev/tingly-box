@@ -726,6 +726,14 @@ export const projectsHandlers = [
     }),
     // A queued message forced into the running turn: the mock answers with an
     // empty queue, so the chip goes.
+    // Clear takes the waiting messages back into the box: the docs
+    // coordinator's queued message comes back as text and leaves the queue.
+    http.delete('/api/v1/threads/:id/queue', ({ params }) => {
+        if (params.id !== 'main-p-docs') return HttpResponse.json({ returned: [] })
+        const returned = docsQueue.flatMap((id) => docsMessages.filter((m) => m.id === id).map((m) => m.content))
+        docsQueue = []
+        return HttpResponse.json({ returned })
+    }),
     http.post('/api/v1/projects/:id/coordinator/queue/:eid/insert', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()

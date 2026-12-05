@@ -157,6 +157,23 @@ type Threads struct {
 	mu         sync.Mutex
 	startMu    sync.Mutex      // serializes a launch with the restart reservation
 	restarting map[string]bool // protected by mu
+	// closing is set by Shutdown: what waits behind a turn stays queued (and
+	// saved) for the next start instead of starting a turn now.
+	closing bool
+	// queueMu orders the writes of thread queues to the store (queue.go);
+	// saved holds the threads whose saved queue is not empty (protected by mu).
+	queueMu sync.Mutex
+	saved   map[string]bool
+	// coord is the coordinator's role in this loop (worker_role.go): a
+	// project's main thread is a Worker like any thread, its turns run in the
+	// coordinator's sessions. Nil without NewService.
+	coord *coordinatorSessions
+	// claimMu serialises taking a coordinator's next input from the ledger
+	// with the actions that change its waiting inputs (a forced insert, a
+	// clear, a sync with the ledger), so an input cannot run twice.
+	claimMu sync.Mutex
+	// workers caches each thread's role (a thread's role never changes).
+	workers sync.Map
 	// stalled holds the running threads already reported as quiet.
 	stalled map[string]bool
 	// held holds the finished report of a worker whose turn ended while it
@@ -183,6 +200,8 @@ type Threads struct {
 // activeThread is a thread with a message in flight: waiting for a slot,
 // or in a turn it started.
 type activeThread struct {
+	// cancelCurrent: the message of the turn in flight (or about to start)
+	// was stopped. Its turn ends; what waits behind it still runs.
 	cancelCurrent bool
 	cancel        context.CancelFunc // gives up waiting for a slot
 	// admitted is closed once the turn being begun holds a slot or waits for
@@ -191,7 +210,9 @@ type activeThread struct {
 	current  *queued  // the message of the turn in flight
 	slot     *limiter // held while current runs
 	queue    []queued
-	stopped  bool
+	// cleared: the work was stopped as a whole (pause, archive, resolve,
+	// /clear): what waits is dropped and nothing more runs.
+	cleared bool
 	// stoppedBy is who stopped the turn, for the "Stopped" note.
 	stoppedBy Source
 	// ending is a stop on the way to resolving or archiving the thread: that
@@ -216,6 +237,8 @@ type queued struct {
 	// silent is a retry re-sending a message the thread already has: it starts
 	// a turn but records no new user event (Retry re-runs in place).
 	silent bool
+	// inputID is a coordinator's ledger input for eventID while it runs.
+	inputID string
 }
 
 // compactRequest is a /compact waiting for its turn.
@@ -339,11 +362,21 @@ func (t *turnTally) addUsage(u engine.TurnUsage, main bool) {
 	}
 }
 
+// record adds the turn's usage to t and, when the turn reported one, the
+// model that answered: a turn stopped before it reported keeps the last
+// known model. Every Worker records a turn this way.
+func (tally *turnTally) record(t *db.Thread, at time.Time) {
+	t.AddUsage(tally.usage, at)
+	if tally.model != "" {
+		t.ReportedModel = tally.model
+	}
+}
+
 // NewThreads builds the thread manager.
 func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env ThreadEnv) *Threads {
 	m := &Threads{
 		store: store, layout: layout, hub: hub, env: env,
-		restarting: map[string]bool{}, active: map[string]*activeThread{}, turns: map[string]*turnTally{}, prompts: map[string]*threadPrompter{},
+		restarting: map[string]bool{}, saved: map[string]bool{}, active: map[string]*activeThread{}, turns: map[string]*turnTally{}, prompts: map[string]*threadPrompter{},
 		sessionOfThread: map[string]string{}, threadOfSession: map[string]string{},
 		slots: map[string]*limiter{}, threads: map[string]*sync.Mutex{}, lifecycle: map[string]*sync.Mutex{},
 		allowed: map[string]map[string]bool{}, folders: map[string]bool{}, held: map[string]*heldReport{}, cards: map[string]*db.ThreadEvent{},
@@ -376,7 +409,12 @@ func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env Thr
 }
 
 // Shutdown stops every turn and closes every resident process.
-func (m *Threads) Shutdown(ctx context.Context) { m.engine.Shutdown(ctx) }
+func (m *Threads) Shutdown(ctx context.Context) {
+	m.mu.Lock()
+	m.closing = true
+	m.mu.Unlock()
+	m.engine.Shutdown(ctx)
+}
 
 // waitIdle waits until no thread has a turn in flight or queued, so nothing
 // still writes its events, stats or files, or until ctx ends.
@@ -998,9 +1036,10 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 			ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: AttachmentsPayload(q.atts)}
 			q.src.stamp(ev)
 			m.addEvent(t, ev)
+			q.eventID = ev.ID
 		}
 	}
-	followingUp := m.engine.Busy(m.sessionOf(threadID))
+	followingUp := m.engineOf(threadID).Busy(m.sessionOf(threadID))
 	m.mu.Lock()
 	if a, busy := m.active[threadID]; busy || followingUp {
 		if !busy {
@@ -1009,11 +1048,12 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 			a = &activeThread{}
 			m.active[threadID] = a
 		}
-		// A message sent after Stop is new work, not part of what was
-		// stopped: it runs once the stopped turn ends.
-		a.stopped = false
+		// A message sent after the work was cleared is new work, not part
+		// of what was stopped: it runs once the stopped turn ends.
+		a.cleared = false
 		a.queue = append(a.queue, q)
 		m.mu.Unlock()
+		m.saveQueue(threadID)
 		if !busy {
 			// That turn may have ended since Busy said otherwise, with
 			// nothing left to pick this message up.
@@ -1113,6 +1153,11 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 // begin waits for a slot in the project, then starts a's current message
 // as a turn.
 func (m *Threads) begin(threadID string, a *activeThread) {
+	if m.isCoordinator(threadID) {
+		// It takes no slot (worker-loop.md Q6), so it has no admission to report.
+		m.coord.begin(threadID, a)
+		return
+	}
 	m.mu.Lock()
 	admitted := a.admitted
 	m.mu.Unlock()
@@ -1213,21 +1258,17 @@ func (m *Threads) begin(threadID string, a *activeThread) {
 	started := m.engine.Start(m.sessionOf(threadID), t.Cwd, prompt, t.Turns > 0, func(context.Context) agentboot.ExecutionOptions { return opts })
 	m.startMu.Unlock()
 	if !started {
-		// Claude started a turn of its own in the meantime: this message
-		// waits for it (turnEnded picks it up).
-		m.mu.Lock()
-		a.queue = append([]queued{*a.current}, a.queue...)
-		a.current, a.slot = nil, nil
-		m.mu.Unlock()
-		slot.release()
-		m.next(threadID)
+		// Claude started a turn of its own in the meantime: nothing was sent,
+		// which is what a NotSent end says too, so it is settled the same way
+		// (the message waits for that turn; next picks it up).
+		m.turnEnded(threadID, engine.TurnEnd{NotSent: true})
 		return
 	}
 	// A Stop that landed while the turn was launching found nothing to
 	// interrupt in the engine, and its cancel does not reach a turn the engine
-	// owns. It left a.stopped for us: stop the turn now that it exists.
+	// owns. It left cancelCurrent for us: stop the turn now that it exists.
 	m.mu.Lock()
-	stopped := a.stopped
+	stopped := a.cancelCurrent
 	m.mu.Unlock()
 	if stopped {
 		m.engine.Stop(m.sessionOf(threadID))
@@ -1377,7 +1418,7 @@ func (m *Threads) drop(threadID string) {
 func (m *Threads) giveUp(threadID string, a *activeThread) {
 	m.mu.Lock()
 	a.current, a.slot = nil, nil
-	stopped, by, ending := a.stopped, a.stoppedBy, a.ending
+	stopped, by, ending := a.cancelCurrent, a.stoppedBy, a.ending
 	m.mu.Unlock()
 	if stopped {
 		m.stoppedBeforeTurn(threadID, by, ending)
@@ -1405,14 +1446,17 @@ func (m *Threads) stoppedBeforeTurn(threadID string, by Source, ending bool) {
 func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 	m.mu.Lock()
 	a := m.active[threadID]
+	own := a != nil && !end.Unsolicited
+	out := outcomeOf(end, own && a.cancelCurrent)
 	var slot *limiter
-	if a != nil && !end.Unsolicited {
+	var cur *queued
+	if own {
 		slot, a.slot = a.slot, nil
-		if end.NotSent && a.current != nil && !a.cancelCurrent {
+		if out == outcomeNotSent && a.current != nil {
 			// Claude took the turn first; the message goes after it.
 			a.queue = append([]queued{*a.current}, a.queue...)
 		}
-		a.current = nil
+		cur, a.current = a.current, nil
 	}
 	tally := m.turns[threadID]
 	delete(m.turns, threadID)
@@ -1420,8 +1464,13 @@ func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 	if slot != nil {
 		slot.release()
 	}
+	if out == outcomeNotSent {
+		m.saveQueue(threadID)
+	}
 
-	if !end.NotSent {
+	if m.isCoordinator(threadID) {
+		m.coord.ended(threadID, end, out, cur, own)
+	} else if out.reached() {
 		if t, err := m.store.GetThread(threadID); err == nil && len(t.Grants) > 0 {
 			var called map[string]bool
 			if tally != nil {
@@ -1429,7 +1478,7 @@ func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 			}
 			m.endTurnGrants(t, called)
 		}
-		m.settle(threadID, end, tally)
+		m.settle(threadID, end, out, tally)
 	}
 
 	m.next(threadID)
@@ -1437,42 +1486,83 @@ func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 
 // next starts the thread's next queued message, unless a turn is in
 // flight (its end calls next again), or forgets the thread when nothing is
-// left.
+// left. A coordinator's message is also claimed in the ledger (running), so
+// an app that stops during its turn finds it there (worker-loop.md Q4).
 func (m *Threads) next(threadID string) {
-	m.mu.Lock()
-	a := m.active[threadID]
-	if a == nil || a.current != nil {
+	coordinator := m.isCoordinator(threadID)
+	if coordinator {
+		m.claimMu.Lock()
+		defer m.claimMu.Unlock()
+	}
+	for {
+		m.mu.Lock()
+		a := m.active[threadID]
+		// A restart holds the queue until the new process is in place (Restart
+		// calls next when done).
+		if a == nil || a.current != nil || m.restarting[threadID] {
+			m.mu.Unlock()
+			return
+		}
+		// On the way down what waits stays saved for the next start (queue.go)
+		// instead of starting a turn now.
+		if a.cleared || len(a.queue) == 0 || m.closing {
+			delete(m.active, threadID)
+			m.mu.Unlock()
+			m.changed(threadID)
+			return
+		}
 		m.mu.Unlock()
-		return
-	}
-	if a.stopped || len(a.queue) == 0 {
-		delete(m.active, threadID)
+		if coordinator && m.coord.halted(threadID) {
+			// A paused or archived project's coordinator answers nothing: its
+			// inputs wait in the ledger for the project to resume.
+			m.mu.Lock()
+			if m.active[threadID] == a && a.current == nil {
+				delete(m.active, threadID)
+			}
+			m.mu.Unlock()
+			m.changed(threadID)
+			return
+		}
+		if m.engineOf(threadID).Busy(m.sessionOf(threadID)) {
+			return
+		}
+		m.mu.Lock()
+		if a.current != nil || len(a.queue) == 0 {
+			m.mu.Unlock()
+			return
+		}
+		q := a.queue[0]
+		a.queue = a.queue[1:]
+		a.current = &q
+		a.cancelCurrent = false
+		a.admitted = make(chan struct{})
 		m.mu.Unlock()
+		if coordinator {
+			id, err := m.store.StartWorkerInput(threadID, q.eventID)
+			if err != nil {
+				// Handled meanwhile (inserted, cleared or skipped): not ours to run.
+				m.mu.Lock()
+				a.current = nil
+				m.mu.Unlock()
+				m.saveQueue(threadID)
+				continue
+			}
+			m.mu.Lock()
+			a.current.inputID = id
+			m.mu.Unlock()
+		}
+		m.saveQueue(threadID)
+		if t, err := m.store.GetThread(threadID); err == nil {
+			m.releaseHeld(t, a.current)
+		}
+		m.changed(threadID)
+		go m.begin(threadID, a)
 		return
 	}
-	m.mu.Unlock()
-	if m.engine.Busy(m.sessionOf(threadID)) {
-		return
-	}
-	m.mu.Lock()
-	if a.current != nil || len(a.queue) == 0 {
-		m.mu.Unlock()
-		return
-	}
-	q := a.queue[0]
-	a.queue = a.queue[1:]
-	a.current = &q
-	a.cancelCurrent = false
-	a.admitted = make(chan struct{})
-	m.mu.Unlock()
-	if t, err := m.store.GetThread(threadID); err == nil {
-		m.releaseHeld(t, &q)
-	}
-	go m.begin(threadID, a)
 }
 
 // settle records a finished turn on the thread and reports it.
-func (m *Threads) settle(threadID string, end engine.TurnEnd, tally *turnTally) {
+func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally *turnTally) {
 	if tally == nil {
 		tally = &turnTally{}
 	}
@@ -1503,8 +1593,7 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, tally *turnTally) 
 		// figures as they were.
 		if !tally.compact && !end.NotStarted {
 			t.Turns++
-			t.ReportedModel = tally.model
-			t.AddUsage(tally.usage, time.Now().UTC())
+			tally.record(t, time.Now().UTC())
 		}
 		// A session's Model is the owner's pick; a project thread shows the
 		// model that answered.
@@ -1529,11 +1618,13 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, tally *turnTally) 
 			return
 		}
 		t.WaitReason = ""
-		switch {
-		case end.Stopped:
+		switch out {
+		case outcomeStopped, outcomeInterrupted:
+			// A thread rests either way; the coordinator leaves an
+			// interrupted input uncertain (worker-loop.md Q4 unifies this).
 			t.Status = db.RestingStatus(t)
 			report.Kind = ""
-		case end.Err != nil:
+		case outcomeFailed:
 			why := m.failureText(t, end.Err)
 			t.Status, t.WaitReason = db.ThreadFailed, "Failed: "+why
 			report.Kind, report.Text = ReportFailed, why
@@ -1603,11 +1694,16 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, tally *turnTally) 
 	}
 }
 
-// Stop interrupts a thread's running turn and drops its queued messages.
-// Its resident process, and the background work in it, survive. by is who
-// asked, for the note in the thread; stopping a thread with nothing running
-// does nothing.
-func (m *Threads) Stop(threadID string, by Source) { m.stop(threadID, by) }
+// Stop interrupts a thread's running turn: what it produced so far stays,
+// and the messages waiting behind it stay queued and run after it, as a
+// coordinator's do (worker-loop.md Q3). Its resident process, and the
+// background work in it, survive. by is who asked, for the note in the
+// thread; stopping a thread with nothing running does nothing.
+func (m *Threads) Stop(threadID string, by Source) { m.stopTurn(threadID, by) }
+
+// StopAndClear is Stop that also drops what waits behind the turn: the work
+// stops as a whole (a /clear that starts a new session next, a pause).
+func (m *Threads) StopAndClear(threadID string, by Source) { m.stop(threadID, by) }
 
 // Retry re-runs a failed turn without adding anything to the transcript.
 // A turn that crashed mid-turn (with staged output) resumes the interrupted
@@ -1693,25 +1789,47 @@ func (m *Threads) lastAsked(t *db.Thread) (queued, bool) {
 	return queued{text: t.Task, silent: true}, true
 }
 
-// stop is Stop, returning a channel closed once the stopped turn has
-// exited (nil when no turn was running).
+// stop is StopAndClear, returning a channel closed once the stopped turn
+// has exited (nil when no turn was running).
 func (m *Threads) stop(threadID string, by Source) <-chan struct{} {
 	m.stopQueued(threadID, by)
-	done, _ := m.engine.Stop(m.sessionOf(threadID))
+	done, _ := m.engineOf(threadID).Stop(m.sessionOf(threadID))
 	return done
 }
 
-func (m *Threads) stopQueued(threadID string, by Source) {
+// stopTurn is Stop, returning a channel closed once the stopped turn has
+// exited (nil when no turn was running).
+func (m *Threads) stopTurn(threadID string, by Source) <-chan struct{} {
+	m.markStopped(threadID, by)
+	done, _ := m.engineOf(threadID).Stop(m.sessionOf(threadID))
+	return done
+}
+
+// markStopped stops the message in flight, or the one about to start: a turn
+// that is launching is stopped once it exists (begin), one still waiting for
+// a project slot gives up its wait.
+func (m *Threads) markStopped(threadID string, by Source) {
 	m.mu.Lock()
 	if a, ok := m.active[threadID]; ok {
-		a.stopped, a.stoppedBy, a.cancelCurrent = true, by, true
-		m.dropHeld(threadID, a.queue)
-		a.queue = nil
+		a.stoppedBy, a.cancelCurrent = by, true
 		if a.cancel != nil {
 			a.cancel()
 		}
 	}
 	m.mu.Unlock()
+}
+
+// stopQueued is markStopped that also drops what waits behind the turn.
+func (m *Threads) stopQueued(threadID string, by Source) {
+	m.markStopped(threadID, by)
+	m.mu.Lock()
+	if a, ok := m.active[threadID]; ok {
+		a.cleared = true
+		m.dropHeld(threadID, a.queue)
+		a.queue = nil
+	}
+	m.mu.Unlock()
+	m.saveQueue(threadID)
 }
 
 // stopEnding is stop on the way to resolving or archiving the thread. The
@@ -1732,7 +1850,7 @@ func (m *Threads) Running(threadID string) bool {
 	_, ok := m.active[threadID]
 	restarting := m.restarting[threadID]
 	m.mu.Unlock()
-	return ok || restarting || m.engine.Busy(m.sessionOf(threadID))
+	return ok || restarting || m.engineOf(threadID).Busy(m.sessionOf(threadID))
 }
 
 // StopProject interrupts every running thread of a project (pause, archive,
@@ -1743,7 +1861,7 @@ func (m *Threads) StopProject(projectID string) {
 		return
 	}
 	for _, t := range threads {
-		m.Stop(t.ID, Source{Kind: db.SourceSystem})
+		m.StopAndClear(t.ID, Source{Kind: db.SourceSystem})
 	}
 }
 
@@ -2091,8 +2209,10 @@ const (
 )
 
 // Recover runs at startup: turns that were running when the process stopped
-// are gone, so their threads wait on the user to continue them.
+// are gone, so their threads wait on the user to continue them. What waited
+// behind those turns was saved and goes on (restoreQueues).
 func (m *Threads) Recover() {
+	defer m.restoreQueues()
 	threads, err := m.store.ListThreadsByStatus(db.ThreadWorking)
 	if err != nil {
 		return
@@ -2114,11 +2234,18 @@ func (m *Threads) Recover() {
 	// can answer any more.
 	waiting, _ = m.store.ListThreadsByStatus(db.ThreadWaiting)
 	for _, t := range waiting {
+		// A held message that was saved stays held: it is sent after restoreQueues.
+		waits := map[string]bool{}
+		if ids, err := m.store.PendingWorkerInputEventIDs(t.ID); err == nil {
+			for _, id := range ids {
+				waits[id] = true
+			}
+		}
 		events, _ := m.store.ListThreadEvents(t.ID)
 		expired := false
 		for i := range events {
 			e := &events[i]
-			if e.Kind == db.EvQueued && strings.Contains(e.Payload, `"state":"held"`) {
+			if e.Kind == db.EvQueued && strings.Contains(e.Payload, `"state":"held"`) && !waits[e.ID] {
 				e.Payload = strings.Replace(e.Payload, `"state":"held"`, `"state":"removed"`, 1)
 				_ = m.store.UpdateThreadEvent(e)
 			}

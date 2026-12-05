@@ -93,18 +93,6 @@ var (
 	ErrNotInsertable = errors.New("the running turn cannot take a message now; it will be sent after this turn")
 )
 
-// InterruptQueuedError is an interrupt whose stop was already applied but whose
-// message could not start the new turn (the thread is restarting). The message
-// itself is held again; Held is the text of the other held messages the Stop
-// dropped, for the page to put back in the box.
-type InterruptQueuedError struct {
-	Err  error
-	Held []string
-}
-
-func (e *InterruptQueuedError) Error() string { return e.Err.Error() }
-func (e *InterruptQueuedError) Unwrap() error { return e.Err }
-
 // InsertQueued moves a message held for after the running turn into that turn
 // now, like an insert sent mid-turn: it is written to the agent without
 // ending the turn, and the model reads it at its next step. inserted is false
@@ -151,6 +139,7 @@ func (m *Threads) InsertQueued(threadID, eventID string) (*db.Thread, bool, erro
 	if !taken {
 		return nil, false, ErrNotQueued
 	}
+	m.saveQueue(threadID)
 	if err := m.engine.Inject(sid, m.threadPrompt(q, p, t)); err != nil {
 		// Nothing was read: hold it again so it is not lost, and let next()
 		// send it now if the turn ended under us.
@@ -196,8 +185,8 @@ func (m *Threads) InterruptQueued(threadID, eventID string, by Source) (*db.Thre
 	if _, err := m.sendable(threadID); err != nil {
 		return nil, err
 	}
-	// Take it out of the queue before stopping: Stop drops what is held, and
-	// this message is the one the user wants to keep.
+	// Take it out of the queue first, so it is not one of the messages the
+	// stopped turn leaves waiting.
 	m.mu.Lock()
 	q, taken := m.takeHeld(threadID, eventID)
 	m.mu.Unlock()
@@ -205,20 +194,26 @@ func (m *Threads) InterruptQueued(threadID, eventID string, by Source) (*db.Thre
 		return nil, ErrNotQueued
 	}
 	// The same stop the button means: the turn ends with its output and
-	// completed tool results kept, and the message queued behind it runs.
-	others := m.heldContents(threadID, eventID)
+	// completed tool results kept, and what waits behind it stays queued.
 	if m.Running(threadID) {
-		m.stop(threadID, by)
+		m.stopTurn(threadID, by)
 	}
 	q.held = false
 	if err := m.enqueue(threadID, q); err != nil {
 		// Nothing was sent: hold it again, it is still the compatible chip.
-		// The stop has already dropped the other held chips; hand their text
-		// back so the page can restore it.
 		q.held = true
 		m.requeueHeld(threadID, q)
-		return nil, &InterruptQueuedError{Err: err, Held: others}
+		return nil, err
 	}
+	// It goes ahead of the messages sent before it: the user asked for this
+	// one to be answered now (the coordinator promotes its input the same way).
+	m.mu.Lock()
+	if a := m.active[threadID]; a != nil && len(a.queue) > 1 {
+		last := len(a.queue) - 1
+		a.queue = append([]queued{a.queue[last]}, a.queue[:last]...)
+	}
+	m.mu.Unlock()
+	m.saveQueue(threadID)
 	// If the turn ended between the check above and the enqueue, nothing is
 	// left to pick the message up; next is a no-op while a turn still runs.
 	m.next(threadID)
@@ -228,25 +223,6 @@ func (m *Threads) InterruptQueued(threadID, eventID string, by Source) (*db.Thre
 	}
 	m.setChip(t, eventID, "sent")
 	return t, nil
-}
-
-// heldContents is the text of the held messages other than eventID, before a
-// Stop drops them. It is what InterruptQueued hands back when its new turn
-// cannot start.
-func (m *Threads) heldContents(threadID, eventID string) []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	a := m.active[threadID]
-	if a == nil {
-		return nil
-	}
-	var out []string
-	for _, q := range a.queue {
-		if q.held && q.eventID != eventID && strings.TrimSpace(q.text) != "" {
-			out = append(out, q.text)
-		}
-	}
-	return out
 }
 
 // heldAt is the held message eventID in the thread's queue, if it is still
@@ -290,11 +266,12 @@ func (m *Threads) requeueHeld(threadID string, q queued) {
 		a = &activeThread{}
 		m.active[threadID] = a
 	}
-	// Like a message sent after Stop (enqueue), it is new work: the stopped
-	// turn's end must run it, not drop it with the queue the stop cleared.
-	a.stopped = false
+	// Like a message sent after the work was cleared (enqueue), it is new
+	// work: the stopped turn's end must run it, not drop it.
+	a.cleared = false
 	a.queue = append([]queued{q}, a.queue...)
 	m.mu.Unlock()
+	m.saveQueue(threadID)
 	m.next(threadID)
 }
 
@@ -391,6 +368,9 @@ func (m *Threads) releaseHeld(t *db.Thread, q *queued) {
 	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: AttachmentsPayload(q.atts)}
 	q.src.stamp(ev)
 	m.addEvent(t, ev)
+	// From here the message is that user event (a turn Claude started first
+	// puts it back in the queue as it is now).
+	q.eventID = ev.ID
 }
 
 // dropHeld removes the chips of messages that will not be sent (Stop).
@@ -404,6 +384,37 @@ func (m *Threads) dropHeld(threadID string, qs []queued) {
 			m.setChip(t, q.eventID, "removed")
 		}
 	}
+}
+
+// ClearQueued takes back every message held for after the running turn
+// (worker-loop.md Q3: Stop keeps them, this drops them) and returns their
+// text, oldest first, for the page to put back in the box. Messages the
+// coordinator relayed and a held /compact's chip are the user's too and go
+// the same way; what is not held (a turn already starting) is left alone.
+func (m *Threads) ClearQueued(threadID string) []string {
+	m.mu.Lock()
+	var taken []queued
+	if a := m.active[threadID]; a != nil {
+		kept := a.queue[:0:0]
+		for _, q := range a.queue {
+			if q.held {
+				taken = append(taken, q)
+			} else {
+				kept = append(kept, q)
+			}
+		}
+		a.queue = kept
+	}
+	m.mu.Unlock()
+	m.saveQueue(threadID)
+	m.dropHeld(threadID, taken)
+	texts := []string{}
+	for _, q := range taken {
+		if strings.TrimSpace(q.text) != "" {
+			texts = append(texts, q.text)
+		}
+	}
+	return texts
 }
 
 // RemoveQueued takes a held message back before it is sent. False means it
@@ -424,6 +435,7 @@ func (m *Threads) RemoveQueued(threadID, eventID string) bool {
 	if !removed {
 		return false
 	}
+	m.saveQueue(threadID)
 	t, err := m.store.GetThread(threadID)
 	if err != nil {
 		return true

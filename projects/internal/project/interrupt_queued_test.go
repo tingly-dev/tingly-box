@@ -156,10 +156,10 @@ func TestInterruptQueuedAfterTheMessageWasTakenBackDoesNothing(t *testing.T) {
 }
 
 // When the turn is stopped for a held message but the new turn cannot start
-// (the thread starts restarting in between), the message is held again and the
-// text of the other messages the stop dropped comes back with the error, so
-// nothing is lost.
-func TestInterruptQueuedRestoresOtherHeldMessagesWhenTheNewTurnCannotStart(t *testing.T) {
+// (the thread starts restarting in between), the message is held again and
+// the other held messages stay queued (Stop drops nothing, worker-loop.md Q3):
+// all of them are answered once the stopped turn is over.
+func TestInterruptQueuedKeepsEveryMessageWhenTheNewTurnCannotStart(t *testing.T) {
 	release := make(chan struct{})
 	f := newFixture(t, func(turn *enginetest.Turn) error {
 		if turn.Prompt == "long" {
@@ -190,33 +190,40 @@ func TestInterruptQueuedRestoresOtherHeldMessagesWhenTheNewTurnCannotStart(t *te
 		_, err := f.threads.InterruptQueued(th.ID, held[0].ID, Source{})
 		result <- err
 	}()
-	require.Eventually(t, func() bool { return len(chips(t, f, th.ID, "removed")) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool {
+		f.threads.mu.Lock()
+		defer f.threads.mu.Unlock()
+		at, _ := f.threads.heldAt(th.ID, held[0].ID)
+		return at < 0
+	}, 5*time.Second, 10*time.Millisecond)
 	f.threads.mu.Lock()
 	f.threads.restarting[th.ID] = true
 	f.threads.mu.Unlock()
 	f.threads.startMu.Unlock()
 	err = <-result
+	// The restart ends as Restart does: the queue it held runs.
 	f.threads.mu.Lock()
 	delete(f.threads.restarting, th.ID)
 	f.threads.mu.Unlock()
+	f.threads.next(th.ID)
 
-	var dropped *InterruptQueuedError
-	require.ErrorAs(t, err, &dropped)
-	assert.Equal(t, []string{"second held"}, dropped.Held, "the stop dropped the other held message; its text comes back")
+	require.ErrorIs(t, err, ErrRestarting)
+	assert.Empty(t, chips(t, f, th.ID, "removed"), "nothing was dropped")
 
-	// The clicked message is not lost: held again while the stopped turn is
-	// in flight, or started at once if it is already over. Either way it is
-	// answered.
+	// Nothing is lost: the clicked message is held again (or started at once
+	// if the stopped turn is already over), the other one still waits, and
+	// both are answered.
 	close(release)
 	require.Eventually(t, func() bool {
 		events, _ := f.store.ListThreadEvents(th.ID)
+		answered := 0
 		for _, e := range events {
-			if e.Kind == db.EvAssistant && e.Content == "did first held" {
-				return true
+			if e.Kind == db.EvAssistant && (e.Content == "did first held" || e.Content == "did second held") {
+				answered++
 			}
 		}
-		return false
-	}, 5*time.Second, 10*time.Millisecond, "the clicked message was never answered")
+		return answered == 2
+	}, 5*time.Second, 10*time.Millisecond, "a held message was never answered")
 }
 
 // Interrupting for a message that is not waiting is a no-op, whatever its id.

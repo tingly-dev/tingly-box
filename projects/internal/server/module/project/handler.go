@@ -326,6 +326,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.POST("/projects/:id/coordinator/stop", h.stopCoordinator, tag,
 		swagger.WithDescription("Interrupt the running coordinator turn the way the user's stop button means it: the message and the reply produced so far stay, nothing needs recovery"),
 		swagger.WithResponseModel(ProjectDetailResponse{}))
+	api.POST("/projects/:id/coordinator/restart", h.restartCoordinator, tag,
+		swagger.WithDescription("Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip."),
+		swagger.WithResponseModel(ProjectDetailResponse{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "a restart is already in progress"}))
 	api.POST("/projects/:id/coordinator/queue/:eid/insert", h.insertCoordinatorQueued, tag,
 		swagger.WithDescription("Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent."),
 		swagger.WithResponseModel(ProjectDetailResponse{}),
@@ -576,6 +580,24 @@ func (h *Handler) recoverCoordinator(c *gin.Context) {
 	h.get(c)
 }
 
+// restartCoordinator closes the coordinator's process so the next turn starts
+// a fresh one on the same session.
+func (h *Handler) restartCoordinator(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.Coordinator.Restart(p.ID); err != nil {
+		if errors.Is(err, rt.ErrBusy) {
+			apierr.Message(c, http.StatusConflict, err.Error())
+			return
+		}
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.get(c)
+}
+
 // stopCoordinator interrupts the running coordinator turn the way the stop
 // button means it: nothing is left uncertain, the conversation carries on.
 func (h *Handler) stopCoordinator(c *gin.Context) {
@@ -644,12 +666,12 @@ func (h *Handler) get(c *gin.Context) {
 		threads = []db.Thread{}
 	}
 	h.svc.Threads.Annotate(threads)
-	recovery, err := h.svc.Store.UncertainCoordinatorInput(p.ID)
+	recovery, err := h.svc.Store.UncertainWorkerInput(p.MainThreadID)
 	if err != nil {
 		apierr.Store(c, err, "coordinator recovery")
 		return
 	}
-	queue, err := h.svc.Store.PendingCoordinatorInputEventIDs(p.ID)
+	queue, err := h.svc.Store.PendingWorkerInputEventIDs(p.MainThreadID)
 	if err != nil {
 		apierr.Store(c, err, "coordinator queue")
 		return
@@ -662,27 +684,7 @@ func (h *Handler) get(c *gin.Context) {
 		}
 	}
 	busy := h.svc.Coordinator.Busy(p.ID)
-	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinatorView(coordinator, busy, recovery), CoordinatorQueued: len(queue), CoordinatorQueue: queue})
-}
-
-// coordinatorView gives the main thread a thread's own status, so the page reads
-// the coordinator like any thread: working during a turn, waiting on the user
-// while an interrupted input needs a decision, otherwise idle. The row itself
-// does not track this; the coordinator's queue does.
-func coordinatorView(main *db.Thread, busy bool, recovery string) *db.Thread {
-	if main == nil {
-		return nil
-	}
-	view := *main
-	switch {
-	case recovery != "":
-		view.Status, view.WaitReason = db.ThreadWaiting, "An interrupted message needs your decision."
-	case busy:
-		view.Status, view.WaitReason = db.ThreadWorking, ""
-	default:
-		view.Status, view.WaitReason = db.ThreadIdle, ""
-	}
-	return &view
+	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue})
 }
 
 func (h *Handler) update(c *gin.Context) {

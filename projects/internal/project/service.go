@@ -120,6 +120,7 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 	threads.SessionToolsConfig = svc.sessionToolsMCP.config
 	threads.RevokeTools = svc.sessionToolsMCP.revoke
 	coord.sessions = newCoordinatorSessions(coord, host, svc.sessionToolsMCP, agents)
+	svc.Threads.coord = coord.sessions
 	svc.Threads.coordinatorInsertable = coord.insertableMain
 	if agents.coordinatorHold != nil {
 		agents.coordinatorHold.set(svc.coordinatorNeeded)
@@ -140,16 +141,7 @@ func (s *Service) SetGitHub(gh GitHub) {
 // Start recovers interrupted threads and runs housekeeping until ctx ends,
 // then stops every thread's turn and process.
 func (s *Service) Start(ctx context.Context) {
-	s.Threads.Recover()
-	if err := s.Store.RecoverCoordinatorInputs(); err != nil {
-		logrus.WithError(err).Error("recover coordinator inputs")
-	} else if ids, err := s.Store.CoordinatorProjectsWithInputs(); err != nil {
-		logrus.WithError(err).Error("list coordinator inputs")
-	} else {
-		for _, id := range ids {
-			s.Coordinator.wake(id)
-		}
-	}
+	s.recoverInterrupted()
 	if s.Links != nil {
 		go s.Links.Run(ctx)
 	}
@@ -177,6 +169,28 @@ func (s *Service) Start(ctx context.Context) {
 		s.Stop(shutdown)
 		cancel()
 	}()
+}
+
+// recoverInterrupted settles the turns a stopped process left in flight:
+// threads wait on the user, coordinator inputs become uncertain, and what
+// waited behind them goes on.
+func (s *Service) recoverInterrupted() {
+	// First what was running: a coordinator's input whose turn was cut off
+	// waits for the user (worker-loop.md Q4). Then every Worker's turns and
+	// queues, the coordinators' included (Threads.Recover).
+	if err := s.Store.RecoverWorkerInputs(); err != nil {
+		logrus.WithError(err).Error("recover coordinator inputs")
+	}
+	s.Threads.Recover()
+	// A coordinator whose row still says it works (a turn of Claude's own was
+	// cut off, with no input to wake it) or waits reads its state again.
+	mains, err := s.Store.ListMainThreadsByStatus(db.ThreadWorking, db.ThreadWaiting)
+	if err != nil {
+		logrus.WithError(err).Error("list coordinators to recover")
+	}
+	for _, t := range mains {
+		s.Coordinator.publishState(t.ProjectID)
+	}
 }
 
 // Stop ends every coordinator and thread turn, waits until their bookkeeping

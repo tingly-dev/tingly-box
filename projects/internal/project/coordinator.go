@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -31,15 +31,15 @@ const (
 // session to run turns in.
 var errNoSessions = errors.New("coordinator sessions are unavailable")
 
-// Coordinator runs the project conversation: one serial queue per project,
-// each turn a turn of the project's coordinator Claude Code session.
+// Coordinator runs the project conversation: the project's main thread, a
+// Worker of the shared loop (Threads) in the coordinator's role, each turn a
+// turn of the project's coordinator Claude Code session.
 type Coordinator struct {
 	store    *db.Store
 	layout   Layout
 	hub      *Hub
 	threads  *Threads
 	sessions *coordinatorSessions
-	stopping atomic.Bool
 	// OnFinal is called with each finished coordinator reply, thread report
 	// and error, once, in order. It must not block.
 	OnFinal func(db.ThreadEvent)
@@ -53,12 +53,12 @@ type Coordinator struct {
 	// not block.
 	OnCardSettled func(db.ThreadEvent, Source)
 
-	mu     sync.Mutex
-	queues map[string]*queue
-	// insertLocks serialise a forced insert of a queued input with the queue's
-	// claim of the next input, per project, so a message cannot both join the
-	// running turn and start a turn of its own.
-	insertLocks map[string]*sync.Mutex
+	mu sync.Mutex
+	// statusMu serialises writes of the main threads' status (writeStatus).
+	statusMu sync.Mutex
+	// mains caches each project's main thread id (it never changes): the
+	// coordinator's inputs are keyed by it.
+	mains sync.Map
 	// choosing serialises Choose, so one card is answered once.
 	choosing sync.Mutex
 	// cards serialises changes to a proposal card's proposals: starting,
@@ -79,17 +79,10 @@ type Coordinator struct {
 	autoProjects map[string]string
 }
 
-// queue is a project's wake-up state. What to work on is the project's
-// pending coordinator inputs in the store; woken only says to look again.
-type queue struct {
-	running bool
-	woken   bool
-}
-
 // NewCoordinator wires the coordinator to the thread manager's reports.
 // NewService gives it the sessions its turns run in.
 func NewCoordinator(store *db.Store, layout Layout, hub *Hub, threads *Threads) *Coordinator {
-	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, queues: map[string]*queue{}, insertLocks: map[string]*sync.Mutex{}, autoTimers: map[string]*time.Timer{}, autoProjects: map[string]string{}}
+	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, autoTimers: map[string]*time.Timer{}, autoProjects: map[string]string{}}
 	threads.OnReport = c.onReport
 	return c
 }
@@ -194,10 +187,11 @@ func (c *Coordinator) post(projectID, text, payload string, src Source) (*db.Thr
 	// A new instruction makes the plan the older cards offered stale: keep
 	// their proposals visible but mark them expired.
 	c.SupersedeSuggestions(p.MainThreadID, "", src)
+	c.skipInterrupted(p, src)
 	m := &db.ThreadEvent{Kind: db.EvUser, Content: text, Payload: payload}
 	src.stamp(m)
 	m.ThreadID = p.MainThreadID
-	if err := c.store.AddCoordinatorInput(projectID, m); err != nil {
+	if err := c.store.AddWorkerInput(m); err != nil {
 		return nil, err
 	}
 	c.publishEvent(projectID, m)
@@ -209,12 +203,50 @@ func (c *Coordinator) post(projectID, text, payload string, src Source) (*db.Thr
 	return m, nil
 }
 
-// Busy reports whether a coordinator turn is running or queued.
+// mainOf is the id of the project's main thread, the coordinator's Worker.
+func (c *Coordinator) mainOf(projectID string) (string, error) {
+	if id, ok := c.mains.Load(projectID); ok {
+		return id.(string), nil
+	}
+	p, err := c.store.GetProject(projectID)
+	if err != nil {
+		return "", err
+	}
+	if p.MainThreadID != "" {
+		c.mains.Store(projectID, p.MainThreadID)
+	}
+	return p.MainThreadID, nil
+}
+
+// main is mainOf for a lookup whose failure reads as "no main thread": its
+// inputs are then none.
+func (c *Coordinator) main(projectID string) string {
+	id, _ := c.mainOf(projectID)
+	return id
+}
+
+// skipInterrupted is how a person going on with a new message settles an
+// input whose turn was interrupted (worker-loop.md Q4): it counts as skipped,
+// as a thread's interrupted turn does when its user sends the next message.
+// Retrying it stays the one way to run it again. A schedule or a thread's
+// report leaves it for the user.
+func (c *Coordinator) skipInterrupted(p *db.Project, src Source) {
+	if !byPerson(src) {
+		return
+	}
+	if n, err := c.store.SkipUncertainWorkerInputs(p.MainThreadID); err == nil && n > 0 {
+		c.publishState(p.ID)
+	}
+}
+
+// Busy reports whether a coordinator turn is running or queued, including a
+// turn Claude Code started by itself: Threads.Running for its main thread.
 func (c *Coordinator) Busy(projectID string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	q, ok := c.queues[projectID]
-	return ok && (q.running || q.woken)
+	if !c.live() {
+		return false
+	}
+	main := c.main(projectID)
+	return main != "" && c.threads.Running(main)
 }
 
 // live reports whether the coordinator has sessions to run turns in (one
@@ -232,11 +264,29 @@ func (c *Coordinator) stop(p *db.Project) {
 	}
 }
 
-// StopTurn ends the project's running coordinator turn at the user's request.
-// The message and anything the turn already produced stay in the conversation,
-// the input counts as handled, and the queue moves on to what is behind it —
-// no recovery is asked for.
+// StopTurn ends the project's running coordinator turn at the user's request,
+// as a thread's Stop does: the message and anything the turn already produced
+// stay in the conversation, the input counts as handled, and the queue moves
+// on to what is behind it — no recovery is asked for.
 func (c *Coordinator) StopTurn(projectID string) error {
+	if !c.live() {
+		return errNoSessions
+	}
+	main, err := c.mainOf(projectID)
+	if err != nil {
+		return err
+	}
+	if c.threads.Running(main) {
+		c.threads.Stop(main, Source{})
+	}
+	return nil
+}
+
+// Restart closes the project's coordinator process, stopping a turn in flight
+// the way the stop button does (its message and partial reply stay), and lets
+// the next turn resume the same Claude session in a fresh process. It never
+// settles an interrupted input: that stays the user's decision.
+func (c *Coordinator) Restart(projectID string) error {
 	if !c.live() {
 		return errNoSessions
 	}
@@ -244,20 +294,23 @@ func (c *Coordinator) StopTurn(projectID string) error {
 	if err != nil {
 		return err
 	}
-	if !c.Busy(p.ID) {
-		return nil
+	main, err := c.store.GetThread(p.MainThreadID)
+	if err != nil {
+		return err
 	}
-	if main, err := c.store.GetThread(p.MainThreadID); err == nil && main.SessionID != "" {
-		// With inputs waiting behind the turn, a stop may also land while one
-		// is claimed but not yet running; it is meant for that input. Without
-		// any, only a running turn is there to stop, and a stop arriving just
-		// after it ended must not swallow the next message.
-		if pending, err := c.store.PendingCoordinatorInputs(p.ID); err == nil && pending > 0 {
-			c.sessions.requestStop(main.SessionID)
-		} else {
-			c.sessions.stopRunning(main.SessionID)
+	if main.SessionID != "" {
+		if c.threads.Running(main.ID) {
+			c.threads.Stop(main.ID, Source{})
+		}
+		if err := c.sessions.engine.Restart(main.SessionID); err != nil {
+			if errors.Is(err, engine.ErrBusy) {
+				return ErrBusy
+			}
+			return fmt.Errorf("could not stop the coordinator process: %w", err)
 		}
 	}
+	c.publishState(projectID)
+	c.wake(projectID)
 	return nil
 }
 
@@ -267,23 +320,13 @@ func (c *Coordinator) shutdown(ctx context.Context) {
 	if c.sessions == nil {
 		return
 	}
-	c.stopping.Store(true)
+	c.threads.mu.Lock()
+	c.threads.closing = true
+	c.threads.mu.Unlock()
 	c.sessions.engine.Shutdown(ctx)
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
-	for {
-		c.mu.Lock()
-		busy := false
-		for _, q := range c.queues {
-			if q.running {
-				busy = true
-				break
-			}
-		}
-		c.mu.Unlock()
-		if !busy {
-			return
-		}
+	for !c.threads.coordinatorsIdle() {
 		select {
 		case <-ctx.Done():
 			return
@@ -321,7 +364,7 @@ func (c *Coordinator) queueReport(r Report) *db.ThreadEvent {
 	ev := &db.ThreadEvent{Kind: db.EvThreadUpdate, Content: r.Text, Payload: jsonString(payload)}
 	if err == nil && !p.Paused && p.ArchivedAt == nil {
 		ev.ThreadID = p.MainThreadID
-		if err := c.store.AddCoordinatorInput(p.ID, ev); err != nil {
+		if err := c.store.AddWorkerInput(ev); err != nil {
 			logrus.WithError(err).Error("save coordinator report")
 			return nil
 		}
@@ -349,98 +392,15 @@ func (c *Coordinator) queueReport(r Report) *db.ThreadEvent {
 	return ev
 }
 
-// wake makes the project's queue look at its pending inputs, starting the
-// worker if none runs.
+// wake makes the project's coordinator take up its waiting inputs: the
+// loop's queue is brought in line with the ledger its producers wrote, and
+// the next input starts if nothing runs.
 func (c *Coordinator) wake(projectID string) {
-	c.mu.Lock()
-	q, ok := c.queues[projectID]
-	if !ok {
-		q = &queue{}
-		c.queues[projectID] = q
+	if !c.live() {
+		return
 	}
-	q.woken = true
-	start := !q.running
-	q.running = true
-	c.mu.Unlock()
-	if start {
-		go c.work(projectID, q)
-	}
-}
-
-// work drains a project's queue. Wake-ups that arrive while a turn runs are
-// coalesced: each drain takes every pending input in order.
-func (c *Coordinator) work(projectID string, q *queue) {
-	c.publishState(projectID)
-	for {
-		c.mu.Lock()
-		if !q.woken {
-			q.running = false
-			c.mu.Unlock()
-			c.publishState(projectID)
-			return
-		}
-		q.woken = false
-		c.mu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-		if err := c.drainSessionInputs(ctx, projectID); err != nil {
-			c.final(c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvError, Content: err.Error()}))
-		}
-		cancel()
-	}
-}
-
-func (c *Coordinator) drainSessionInputs(ctx context.Context, projectID string) error {
-	if c.sessions == nil {
-		return errNoSessions
-	}
-	for {
-		if c.stopping.Load() {
-			return nil
-		}
-		p, err := c.store.GetProject(projectID)
-		if err != nil {
-			return err
-		}
-		if p.Paused || p.ArchivedAt != nil {
-			return nil
-		}
-		// Take the claim under the insert lock: a forced insert of a queued
-		// input must not race with the queue claiming it (it would otherwise
-		// be delivered twice).
-		insertLock := c.insertLock(projectID)
-		insertLock.Lock()
-		input, err := c.store.ClaimCoordinatorInput(projectID)
-		insertLock.Unlock()
-		if errors.Is(err, db.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("coordinator input: %w; review prior activity, then resolve it with the project coordinator recovery API", err)
-		}
-		event, err := c.store.GetThreadEvent(input.EventID)
-		if err == nil && !isSettingsNotice(event) {
-			// Read the settings at dispatch, after claiming the real input.
-			p, err = c.store.GetProject(projectID)
-			if err == nil {
-				err = c.sessions.turn(ctx, p, event, input.ID)
-			}
-		} else if err == nil {
-			err = c.store.FinishCoordinatorInput(input.ID, true)
-		}
-		if err != nil {
-			if errors.Is(err, errStopTurn) {
-				// The user stopped the turn on purpose: the message and its
-				// partial reply stay, the queue serves what is behind it.
-				if ferr := c.store.FinishCoordinatorInput(input.ID, true); ferr != nil {
-					return ferr
-				}
-				continue
-			}
-			if finishErr := c.store.FinishCoordinatorInput(input.ID, false); finishErr != nil {
-				return finishErr
-			}
-			return fmt.Errorf("coordinator session interrupted; input %s needs recovery after reviewing its effects (project coordinator recovery API): %w", input.ID, err)
-		}
+	if main := c.main(projectID); main != "" {
+		c.threads.syncInputs(main)
 	}
 }
 
@@ -450,10 +410,7 @@ func (c *Coordinator) RecoverInput(projectID, inputID string, retry bool) error 
 	if c.sessions == nil {
 		return errNoSessions
 	}
-	if c.Busy(projectID) {
-		return fmt.Errorf("coordinator is still running")
-	}
-	if err := c.store.ResolveCoordinatorInput(projectID, inputID, retry); err != nil {
+	if err := c.store.ResolveWorkerInput(c.main(projectID), inputID, retry); err != nil {
 		return err
 	}
 	c.wake(projectID)

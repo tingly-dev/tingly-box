@@ -84,17 +84,23 @@ func shutdownAndSettle(th *Threads) {
 func settleCoordinator(c *Coordinator) {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		c.mu.Lock()
-		idle := true
-		for _, q := range c.queues {
-			if q.running {
-				idle = false
-			}
-		}
-		c.mu.Unlock()
-		if idle {
+		if c.threads.coordinatorsIdle() {
 			return
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// occupyCoordinator makes the loop read a coordinator turn as running, so
+// inputs posted meanwhile wait behind it; freeCoordinator ends that.
+func occupyCoordinator(svc *Service, mainThreadID string) {
+	svc.Threads.mu.Lock()
+	svc.Threads.active[mainThreadID] = &activeThread{current: &queued{}}
+	svc.Threads.mu.Unlock()
+}
+
+func freeCoordinator(svc *Service, mainThreadID string) {
+	svc.Threads.mu.Lock()
+	delete(svc.Threads.active, mainThreadID)
+	svc.Threads.mu.Unlock()
 }

@@ -19,13 +19,14 @@ import { ProjectImTags, useProjectIm } from '../components/im/ProjectImBindings'
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
 import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
+import { WaitNotice } from '../components/project/WaitNotice';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
 import { mergeDecisions, pendingDecisionMessages } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { ExpandMore, FloatWindow, Folder, Pause, Settings, Star, StarBorder } from '../components/icons';
+import { ExpandMore, FloatWindow, Folder, Pause, Refresh, Settings, Star, StarBorder } from '../components/icons';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
@@ -89,6 +90,8 @@ export default function ProjectPage() {
     const [recovery, setRecovery] = useState('');
     const [recoveryAction, setRecoveryAction] = useState<'retry' | 'skip' | null>(null);
     const [recovering, setRecovering] = useState(false);
+    const [confirmRestart, setConfirmRestart] = useState(false);
+    const [restarting, setRestarting] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const pane = useWorkspacePane();
     // IM chats bound to this project (null when the host has no IM).
@@ -288,6 +291,33 @@ export default function ProjectPage() {
     const interruptQueued = async (event: ThreadEvent) => {
         applyQueueState(await unwrap(api.POST('/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt', { params: { path: { id, eid: event.id } } })));
         notify(t('queue.interrupted'), 'info');
+    };
+
+    // Restarting closes the coordinator's process: a running turn is stopped
+    // (its message and partial reply stay), the conversation and session are
+    // kept, and the next message resumes in a fresh process.
+    const restartCoordinator = async () => {
+        setRestarting(true);
+        try {
+            const d = await unwrap(api.POST('/api/v1/projects/{id}/coordinator/restart', { params: { path: { id } } }));
+            applyQueueState(d);
+            setRecovery(d.coordinator_recovery ?? '');
+            setConfirmRestart(false);
+            notify(t('conversation.restartDone'), 'info');
+            await conversation.catchUp().catch(() => undefined);
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        } finally { setRestarting(false); }
+    };
+    const askRestart = () => { if (busy) setConfirmRestart(true); else void restartCoordinator(); };
+
+    // Clear takes back the user's queued messages (Stop leaves them waiting);
+    // the pane puts their text back in the box.
+    const clearQueued = async (): Promise<string[]> => {
+        const d = await unwrap(api.DELETE('/api/v1/threads/{id}/queue', { params: { path: { id: mainThreadId } } }));
+        const returned = d.returned ?? [];
+        if (returned.length > 0) notify(t('queue.returned'), 'info');
+        return returned;
     };
 
     // Stopping the coordinator's turn ends it without recovery: the reply it
@@ -542,6 +572,9 @@ export default function ProjectPage() {
                         <Tooltip title={project.starred ? t('common.unstar') : t('common.star')}>
                             <IconButton size="small" onClick={() => void patch({ starred: !project.starred })}>{project.starred ? <Star fontSize="small" color="primary" /> : <StarBorder fontSize="small" />}</IconButton>
                         </Tooltip>
+                        <Tooltip title={t('conversation.restart')}>
+                            <span><IconButton size="small" onClick={askRestart} disabled={restarting} aria-label={t('conversation.restart')}><Refresh fontSize="small" /></IconButton></span>
+                        </Tooltip>
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
@@ -560,7 +593,7 @@ export default function ProjectPage() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults || !!recovery} />}
+                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3 }}><Skeleton variant="rounded" height={80} /></Box>
                 ) : (
@@ -578,10 +611,19 @@ export default function ProjectPage() {
                         onInsertQueued={insertQueued}
                         canInterruptQueued={busy}
                         onInterruptQueued={interruptQueued}
-                        disabled={blocked || !project || savingDefaults || !!recovery}
+                        onClearQueued={clearQueued}
+                        // An interrupted message never holds the conversation back: a
+                        // new one goes on and skips it (.design/worker-loop.md Q4).
+                        disabled={blocked || !project || savingDefaults}
                         disabledReason={<>
                             {banner}
-                            {recovery && <Alert severity="warning" sx={{ mb: 1 }} action={<Stack direction="row"><Button color="inherit" size="small" onClick={() => setRecoveryAction('retry')}>{t('conversation.recoveryRetry')}</Button><Button color="inherit" size="small" onClick={() => setRecoveryAction('skip')}>{t('conversation.recoverySkip')}</Button></Stack>}>{t('conversation.recoveryMessage')}</Alert>}
+                            {/* The coordinator's interrupted message reads like a thread's wait (.design/worker-loop.md Q5). */}
+                            {recovery && <Box sx={{ mb: 1 }}><WaitNotice status="waiting" actions={<><Button color="inherit" size="small" variant="outlined" onClick={() => setRecoveryAction('retry')}>{t('conversation.recoveryRetry')}</Button><Button color="inherit" size="small" variant="outlined" onClick={() => setRecoveryAction('skip')}>{t('conversation.recoverySkip')}</Button><Button color="inherit" size="small" variant="outlined" disabled={restarting} onClick={askRestart}>{t('conversation.restart')}</Button></>}>{t('conversation.recoveryMessage')}</WaitNotice></Box>}
+                            <Dialog open={confirmRestart} onClose={() => setConfirmRestart(false)}>
+                                <DialogTitle>{t('conversation.restartTitle')}</DialogTitle>
+                                <DialogContent><DialogContentText>{t('conversation.restartConfirm')}</DialogContentText></DialogContent>
+                                <DialogActions><Button onClick={() => setConfirmRestart(false)}>{t('common.cancel')}</Button><Button disabled={restarting} onClick={() => void restartCoordinator()}>{t('conversation.restart')}</Button></DialogActions>
+                            </Dialog>
                             <Dialog open={recoveryAction !== null} onClose={() => setRecoveryAction(null)}>
                                 <DialogTitle>{t('conversation.recoveryTitle')}</DialogTitle>
                                 <DialogContent><DialogContentText>{t(recoveryAction === 'retry' ? 'conversation.recoveryRetryConfirm' : 'conversation.recoverySkipConfirm')}</DialogContentText></DialogContent>
@@ -673,6 +715,8 @@ export default function ProjectPage() {
                                     writeLocal('worktreeNoticeSeen', '1');
                                 }
                                 await unwrap(api.POST('/api/v1/threads/{id}/messages', { params: { path: { id: mainThreadId } }, body: { content: text, attachments: attachments.map((a) => a.path), mode } }));
+                                // Going on skipped the interrupted message, if one waited.
+                                setRecovery('');
                                 // /clear rotates the session synchronously, without a coordinator turn.
                                 if (text.trim() !== '/clear' || attachments.length > 0) setBusy(true);
                                 // The message shows at once; the reply streams in over the event stream.

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -295,10 +297,10 @@ func TestCoordinatorRecoveryEndpoint(t *testing.T) {
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Recovery"}, &p))
 	event := &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "interrupted"}
-	require.NoError(t, store.AddCoordinatorInput(p.ID, event))
-	input, err := store.ClaimCoordinatorInput(p.ID)
+	require.NoError(t, store.AddWorkerInput(event))
+	input, err := store.ClaimWorkerInput(p.MainThreadID)
 	require.NoError(t, err)
-	require.NoError(t, store.FinishCoordinatorInput(input.ID, false))
+	require.NoError(t, store.FinishWorkerInput(input.ID, false))
 	var before struct {
 		Recovery string `json:"coordinator_recovery"`
 	}
@@ -332,6 +334,26 @@ func TestCoordinatorStopEndpoint(t *testing.T) {
 	require.Equal(t, db.ThreadIdle, got.Coordinator.Status)
 }
 
+// Restart answers with the refreshed detail, leaves an interrupted input for
+// the user to decide, and an idle coordinator takes it as a no-op.
+func TestCoordinatorRestartEndpoint(t *testing.T) {
+	store, c := newServer(t, commitAgents())
+	var p db.Project
+	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Restartable"}, &p))
+	require.NoError(t, store.AddWorkerInput(&db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "interrupted"}))
+	input, err := store.ClaimWorkerInput(p.MainThreadID)
+	require.NoError(t, err)
+	require.NoError(t, store.FinishWorkerInput(input.ID, false))
+	var got struct {
+		Busy     bool   `json:"coordinator_busy"`
+		Recovery string `json:"coordinator_recovery"`
+	}
+	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/coordinator/restart", nil, &got))
+	require.False(t, got.Busy)
+	require.Equal(t, input.ID, got.Recovery)
+	require.Equal(t, 404, c.do("POST", "/projects/nope/coordinator/restart", nil, nil))
+}
+
 func TestProjectDetailCarriesTheCoordinatorStatus(t *testing.T) {
 	store, c := newServer(t, commitAgents())
 	var p db.Project
@@ -341,8 +363,8 @@ func TestProjectDetailCarriesTheCoordinatorStatus(t *testing.T) {
 	main.Turns, main.ReportedModel = 3, "cc-model"
 	main.AddUsage(db.Usage{Input: 900, Output: 50, CacheRead: 700, ContextTokens: 800, ContextWindow: 200000, DurationMS: 2500}, time.Now().UTC())
 	require.NoError(t, store.SaveThread(main))
-	require.NoError(t, store.AddCoordinatorInput(p.ID, &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "one"}))
-	require.NoError(t, store.AddCoordinatorInput(p.ID, &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "two"}))
+	require.NoError(t, store.AddWorkerInput(&db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "one"}))
+	require.NoError(t, store.AddWorkerInput(&db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "two"}))
 	var got struct {
 		Coordinator struct {
 			Turns         int    `json:"turns"`
@@ -367,7 +389,16 @@ func TestProjectDetailCarriesTheCoordinatorStatus(t *testing.T) {
 }
 
 func TestCoordinatorStatusReadsLikeAThreadsStatus(t *testing.T) {
-	store, c := newServer(t, commitAgents())
+	var failed atomic.Bool
+	failing := &enginetest.Agent{Script: func(turn *enginetest.Turn) error {
+		// Once: a later turn's prompt may carry the conversation before it.
+		if strings.Contains(turn.Prompt, "please fail") && failed.CompareAndSwap(false, true) {
+			return errors.New("scripted failure")
+		}
+		turn.Say("ok", 1, 1)
+		return nil
+	}}
+	_, c := newServer(t, &project.Agents{Service: failing.Service()})
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "State"}, &p))
 	var detail struct {
@@ -379,14 +410,28 @@ func TestCoordinatorStatusReadsLikeAThreadsStatus(t *testing.T) {
 	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID, nil, &detail))
 	require.Equal(t, db.ThreadIdle, detail.Coordinator.Status)
 
-	event := &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "interrupted"}
-	require.NoError(t, store.AddCoordinatorInput(p.ID, event))
-	input, err := store.ClaimCoordinatorInput(p.ID)
-	require.NoError(t, err)
-	require.NoError(t, store.FinishCoordinatorInput(input.ID, false))
-	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID, nil, &detail))
-	require.Equal(t, db.ThreadWaiting, detail.Coordinator.Status, "an interrupted input waits on the user, as a thread's question does")
+	// The main thread's row carries the status (worker-loop.md Q5): a turn
+	// that fails leaves its message interrupted, which waits on the user, as
+	// a thread's question does.
+	require.Equal(t, 200, c.do("POST", "/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "please fail"}, nil))
+	require.Eventually(t, func() bool {
+		return c.do("GET", "/projects/"+p.ID, nil, &detail) == 200 && detail.Coordinator.Status == db.ThreadWaiting
+	}, 5*time.Second, 10*time.Millisecond)
 	require.NotEmpty(t, detail.Coordinator.WaitReason)
+	var row struct {
+		Thread db.Thread `json:"thread"`
+	}
+	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID, nil, &row))
+	require.Equal(t, db.ThreadWaiting, row.Thread.Status, "the thread read says the same")
+
+	// A new message goes on (Q4): it skips the interrupted one, and the
+	// coordinator rests again.
+	require.Equal(t, 200, c.do("POST", "/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "go on"}, nil))
+	require.Eventually(t, func() bool {
+		detail.Coordinator.Status, detail.Coordinator.WaitReason = "", ""
+		return c.do("GET", "/projects/"+p.ID, nil, &detail) == 200 && detail.Coordinator.Status == db.ThreadIdle
+	}, 5*time.Second, 10*time.Millisecond)
+	require.Empty(t, detail.Coordinator.WaitReason)
 }
 
 func TestProjectEndToEnd(t *testing.T) {

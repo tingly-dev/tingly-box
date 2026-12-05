@@ -99,7 +99,7 @@ func (s *Store) DeleteProjectCascade(projectID string) error {
 		if err := tx.Where("target_project_id = ?", projectID).Delete(&ChannelBinding{}).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("project_id = ?", projectID).Delete(&CoordinatorInput{}).Error; err != nil {
+		if err := tx.Where("project_id = ?", projectID).Delete(&WorkerInput{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("project_id = ?", projectID).Delete(&Schedule{}).Error; err != nil {
@@ -338,6 +338,13 @@ func (s *Store) SaveThreadUsage(t *Thread) error {
 	}).Error
 }
 
+// SetThreadStatus writes only a thread's status and wait reason, so it
+// cannot undo a concurrent write of its other columns (the coordinator's
+// session, turns and usage are written by their own calls).
+func (s *Store) SetThreadStatus(id, status, waitReason string) error {
+	return s.db.Model(&Thread{}).Where("id = ?", id).UpdateColumns(map[string]any{"status": status, "wait_reason": waitReason}).Error
+}
+
 // SetThreadTitle renames a thread without bumping its UpdatedAt: a metadata
 // edit keeps the thread's place in "recently updated".
 func (s *Store) SetThreadTitle(id, title string) error {
@@ -371,6 +378,14 @@ func (s *Store) MainThreadBySession(sessionID string) (*Thread, error) {
 func (s *Store) ListThreadsByStatus(statuses ...string) ([]Thread, error) {
 	var out []Thread
 	err := s.db.Where("status IN ? AND agent <> ? AND archived_at IS NULL", statuses, AgentLLM).Find(&out).Error
+	return out, err
+}
+
+// ListMainThreadsByStatus returns the projects' main threads (their
+// coordinators) in one of statuses.
+func (s *Store) ListMainThreadsByStatus(statuses ...string) ([]Thread, error) {
+	var out []Thread
+	err := s.db.Where("status IN ? AND agent = ?", statuses, AgentLLM).Find(&out).Error
 	return out, err
 }
 

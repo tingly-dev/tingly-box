@@ -28,7 +28,7 @@ func TestCoordinatorForcedInsertMovesAQueuedMessageIntoTheRunningTurn(t *testing
 
 	queued, err := svc.Coordinator.Post(p.ID, "also check staging", nil, Source{})
 	require.NoError(t, err)
-	ids, err := store.PendingCoordinatorInputEventIDs(p.ID)
+	ids, err := store.PendingWorkerInputEventIDs(p.MainThreadID)
 	require.NoError(t, err)
 	require.Equal(t, []string{queued.ID}, ids)
 
@@ -36,7 +36,7 @@ func TestCoordinatorForcedInsertMovesAQueuedMessageIntoTheRunningTurn(t *testing
 	require.NoError(t, err)
 	assert.True(t, inserted)
 	assert.Contains(t, fc.next(t), "also check staging", "the process was written the queued message mid-turn")
-	ids, err = store.PendingCoordinatorInputEventIDs(p.ID)
+	ids, err = store.PendingWorkerInputEventIDs(p.MainThreadID)
 	require.NoError(t, err)
 	assert.Empty(t, ids, "the input is handled, so the queue does not run it again")
 	assert.True(t, svc.Coordinator.Busy(p.ID), "the turn keeps running")
@@ -65,7 +65,7 @@ func TestCoordinatorForcedInsertWithoutARunningTurnStaysQueued(t *testing.T) {
 	main, err := store.GetThread(p.MainThreadID)
 	require.NoError(t, err)
 	queued := &db.ThreadEvent{Kind: db.EvUser, Content: "no turn yet", ThreadID: main.ID}
-	require.NoError(t, store.AddCoordinatorInput(p.ID, queued))
+	require.NoError(t, store.AddWorkerInput(queued))
 
 	inserted, err := svc.Coordinator.InsertQueued(p.ID, queued.ID)
 	require.ErrorIs(t, err, ErrNotInsertable)
