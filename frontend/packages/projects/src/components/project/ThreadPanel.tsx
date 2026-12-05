@@ -227,14 +227,16 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const insertHeld = async (h: ThreadEvent) => {
         await ops.insertQueued(h.id);
     };
-    // Stop drops the held chips: put their text back in the box rather than
-    // lose it. Returns whether any text moved.
-    const returnHeld = (exceptId?: string) => {
-        const text = held.filter((h) => h.id !== exceptId).map((h) => h.content).filter((c) => c.trim() !== '').join('\n\n');
+    // Putting dropped messages' text back in the box rather than losing it.
+    // Returns whether any text moved.
+    const addHeldText = (texts: string[]) => {
+        const text = texts.filter((c) => c.trim() !== '').join('\n\n');
         if (!text) return false;
         composer.current?.addToDraft(text);
         return true;
     };
+    // Stop drops the held chips: their text goes back to the box.
+    const returnHeld = (exceptId?: string) => addHeldText(held.filter((h) => h.id !== exceptId).map((h) => h.content));
     const stopTurn = () => {
         if (returnHeld()) notify(t('queue.returned'), 'info');
         void act(ops.stop);
@@ -255,10 +257,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         } catch (err) {
             // The turn may already have been stopped; the server hands back
             // the other held messages it had to drop, for the box.
-            const dropped = (err as { body?: { held?: string[] } }).body?.held ?? [];
-            const text = dropped.filter((s) => s.trim() !== '').join('\n\n');
-            if (text) {
-                composer.current?.addToDraft(text);
+            if (addHeldText((err as { body?: { held?: string[] } }).body?.held ?? [])) {
                 notify(t('queue.returned'), 'info');
             }
             throw err;
