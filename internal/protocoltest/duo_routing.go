@@ -98,6 +98,11 @@ type DuoRoutingBody struct {
 	// SizeKB pads the conversation with filler user text (drives the token
 	// position: tokens ≈ SizeKB*1024/4).
 	SizeKB int `yaml:"size_kb,omitempty" json:"size_kb,omitempty"`
+	// FirstUserText, when set, adds an opening user message followed by a
+	// short assistant reply before the final user message. Use it to make the
+	// first user turn differ from the latest one — the first_user position
+	// reads the opening message, latest_user reads the final one.
+	FirstUserText string `yaml:"first_user_text,omitempty" json:"first_user_text,omitempty"`
 	// UserText is the final user message ("duo routing probe" if empty).
 	UserText string `yaml:"user_text,omitempty" json:"user_text,omitempty"`
 	// System sets the system prompt (e.g. Claude Code fingerprints).
@@ -293,6 +298,18 @@ func buildRoutingBody(sc *DuoRoutingScenario, r DuoRoutingRequest) ([]byte, erro
 			"role":    "user",
 			"content": []map[string]any{{"type": "text", "text": pad}},
 		})
+	}
+	if r.Body.FirstUserText != "" {
+		messages = append(messages,
+			map[string]any{
+				"role":    "user",
+				"content": []map[string]any{{"type": "text", "text": r.Body.FirstUserText}},
+			},
+			map[string]any{
+				"role":    "assistant",
+				"content": []map[string]any{{"type": "text", "text": "understood"}},
+			},
+		)
 	}
 	messages = append(messages, map[string]any{
 		"role":    "user",
