@@ -2,7 +2,7 @@
 // rendering anything: routes.contract.test.ts walks it to check that every
 // path another surface links to (Wails tray, legacy redirects) lands on a
 // real page instead of falling through to the catch-all.
-import { lazy } from 'react';
+import { lazy, type ComponentType } from 'react';
 import { Navigate, Route, useLocation } from 'react-router-dom';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import ExperimentalFeatureGate from '@/components/ExperimentalFeatureGate';
@@ -12,6 +12,7 @@ import Layout from '@/layout/Layout';
 // is a normal post-auth route and is lazy-loaded below.
 import Login from '@/pages/Login';
 import OnboardingGate from './OnboardingGate';
+import { dashboardPage, projectsPages, projectsShell } from './routeChunks';
 
 // Every route below this point is reached only after auth + navigation, so it
 // is lazy-loaded: each becomes its own chunk that downloads on first visit
@@ -55,7 +56,7 @@ const GuardrailsRulesPage = lazy(() => import('@/pages/guardrails/RulesPage'));
 const GuardrailsCredentialsPage = lazy(() => import('@/pages/guardrails/CredentialsPage'));
 const GuardrailsGroupsPage = lazy(() => import('@/pages/guardrails/GroupsPage'));
 const GuardrailsHistoryPage = lazy(() => import('@/pages/guardrails/HistoryPage'));
-const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
+const DashboardPage = lazy(dashboardPage);
 const UserUsagePage = lazy(() => import('@/pages/userUsage/UserUsagePage'));
 const QuotaHistoryPage = lazy(() => import('@/pages/QuotaHistoryPage'));
 const ModelTestPage = lazy(() => import('@/pages/ModelTestPage'));
@@ -72,7 +73,17 @@ const QQPage = lazy(() => import('@/pages/bots/QQPage'));
 const BotOverviewPage = lazy(() => import('@/pages/bots/BotOverviewPage'));
 // Projects' pages come from @tingly/projects; this wrapper gives them Tingly
 // Box's fetch, routes and strings (.design/projects.md §3).
-const ProjectsRoute = lazy(() => import('@/pages/projects/ProjectsRoute'));
+// A Projects page in the host's wiring: the shell and the page are fetched
+// together, so neither waits for the other.
+const projectsRoute = <P extends object>(load: () => Promise<{ default: ComponentType<P> }>, props: P) => lazy(async () => {
+    const [{ default: Shell }, { default: Page }] = await Promise.all([projectsShell(), load()]);
+    return { default: () => <Shell><Page {...props} /></Shell> };
+});
+const WorkspaceHome = projectsRoute(projectsPages.home, {});
+const ProjectsList = projectsRoute(projectsPages.list, {});
+const ProjectsFolder = projectsRoute(projectsPages.folder, {});
+const ProjectsIm = projectsRoute(projectsPages.im, { setupPath: '/bots/overview' });
+const ProjectsProject = projectsRoute(projectsPages.project, {});
 const MCPServerToolsPage = lazy(() => import('@/pages/mcp/MCPServerToolsPage'));
 const MCPToolsPage = lazy(() => import('@/pages/mcp/MCPToolsPage'));
 const MCPProfilesPage = lazy(() => import('@/pages/mcp/MCPProfilesPage'));
@@ -197,11 +208,11 @@ export const appRoutes = (
             <Route path="/notify" element={<Navigate to="/bots/overview" replace />} />
             {/* Projects — a coordinator running Claude Code threads; its own
                 rail item (useActivityItems). */}
-            <Route path="/workspace" element={<ExperimentalFeatureGate feature="projects"><ProjectsRoute page="home" /></ExperimentalFeatureGate>} />
-            <Route path="/projects" element={<ExperimentalFeatureGate feature="projects"><ProjectsRoute page="list" /></ExperimentalFeatureGate>} />
-            <Route path="/projects/folder" element={<ExperimentalFeatureGate feature="projects"><ProjectsRoute page="folder" /></ExperimentalFeatureGate>} />
-            <Route path="/projects/im" element={<ExperimentalFeatureGate feature="projects"><ProjectsRoute page="im" /></ExperimentalFeatureGate>} />
-            <Route path="/projects/:id" element={<ExperimentalFeatureGate feature="projects"><ProjectsRoute page="project" /></ExperimentalFeatureGate>} />
+            <Route path="/workspace" element={<ExperimentalFeatureGate feature="projects"><WorkspaceHome /></ExperimentalFeatureGate>} />
+            <Route path="/projects" element={<ExperimentalFeatureGate feature="projects"><ProjectsList /></ExperimentalFeatureGate>} />
+            <Route path="/projects/folder" element={<ExperimentalFeatureGate feature="projects"><ProjectsFolder /></ExperimentalFeatureGate>} />
+            <Route path="/projects/im" element={<ExperimentalFeatureGate feature="projects"><ProjectsIm /></ExperimentalFeatureGate>} />
+            <Route path="/projects/:id" element={<ExperimentalFeatureGate feature="projects"><ProjectsProject /></ExperimentalFeatureGate>} />
             {/* Legacy Remote Control URL. */}
             <Route path="/remote-agent" element={<LegacyBotsRedirect />} />
             {/* Back-compat: per-platform pages and the pre-split /remote-control/* */}
