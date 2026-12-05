@@ -96,14 +96,14 @@ const threads = [
     threadWithUsage({ id: 't-sdk', seq: 3, title: 'Retry budget in the SDK', status: 'working', task: 'Cap client retries with a token bucket so retries cannot amplify an outage.', repo_path: '/Users/me/code/payments-sdk', turns: 5, input_tokens: 64_000, output_tokens: 3_100, files_changed: 1, uncommitted: true, updated_at: ago(1),
         links: [link({ number: 37, head: 'projects/t-sdk', base: 'main', repo: 'acme/payments-sdk', url: 'https://github.com/acme/payments-sdk/pull/37', title: 'Retry budget in the SDK', draft: true, ci: 'pending', merge_state: 'unknown', created_at: ago(6) })] }),
     // Over the project's limit: its turn waits for a free slot.
-    threadWithUsage({ id: 't-queued', seq: 4, title: 'Audit logging for refunds', status: 'working', queued: true, task: 'Add audit log entries for every refund path.', updated_at: ago(0) }),
+    threadWithUsage({ id: 't-queued', seq: 4, title: 'Audit logging for refunds', status: 'working', queued: true, queue: { position: 2, waiting: 3, running: 4, limit: 4 }, task: 'Add audit log entries for every refund path.', updated_at: ago(0) }),
     threadWithUsage({ id: 't-backoff', seq: 5, title: 'Pick a retry backoff', status: 'waiting', task: 'Choose how the SDK backs off between retries and wire it in.', repo_path: '/Users/me/code/payments-sdk', wait_reason: 'Which backoff should retries use?', turns: 3, input_tokens: 38_000, output_tokens: 1_900, updated_at: ago(2) }),
     threadWithUsage({ id: 't-trace', seq: 6, title: 'Add tracing spans to /charge', status: 'resolved', task: 'Add OpenTelemetry spans around each downstream call in /charge.', turns: 7, input_tokens: 90_000, output_tokens: 6_200, commits_ahead: 2, files_changed: 4, merged_at: ago(60 * 20), resolved_at: ago(60 * 20), updated_at: ago(60 * 20),
         links: [link({ number: 201, title: 'Add tracing spans to /charge', head: 'projects/t-trace', base: 'main', state: 'merged', refreshed_at: ago(60 * 20), created_at: ago(60 * 22) })] }),
     // A long conversation for the phone's ClampedText / code-cap screenshots.
     threadWithUsage({ id: 't-long', seq: 7, title: 'Write the migration notes', status: 'ready', task: 'Turn the migration review into notes the team can follow at cutover.', turns: 4, input_tokens: 60_000, output_tokens: 4_200, files_changed: 1, updated_at: ago(30) }),
     // A turn that failed: the card shows the last error and offers Retry / Restart.
-    threadWithUsage({ id: 't-build', seq: 8, title: 'Fix the flaky export test', status: 'failed', task: 'Make the export test stop flaking under the race detector.', wait_reason: 'Failed: agentboot: claude-code process exited with code 1: No conversation found with session ID 4c1f9a2e', turns: 2, input_tokens: 18_000, output_tokens: 900, updated_at: ago(3) }),
+    threadWithUsage({ id: 't-build', seq: 8, title: 'Fix the flaky export test', status: 'failed', task: 'Make the export test stop flaking under the race detector.', wait_reason: 'Failed: Claude Code exited with code 1: Error: Session ID 4c1f9a2e-7d0b-4e8a-9b51-0c6f3e2a1d77 is already in use.', turns: 2, input_tokens: 18_000, output_tokens: 900, updated_at: ago(3) }),
 ]
 
 // A worker thread whose held chip was joined to its running turn (the demo's

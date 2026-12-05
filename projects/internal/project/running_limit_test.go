@@ -251,7 +251,7 @@ func TestResolvingALimiterFromAnOlderProjectDoesNotUndoARaisedLimit(t *testing.T
 	slot := g.threads.slot(older)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	require.NoError(t, slot.acquire(ctx, nil), "the stale snapshot lowered the limit again")
+	require.NoError(t, slot.acquire(ctx, "", nil), "the stale snapshot lowered the limit again")
 	running, _ := slot.counts()
 	assert.Equal(t, 3, running)
 	slot.release()

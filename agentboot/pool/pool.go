@@ -111,6 +111,9 @@ type Pool struct {
 
 	mu      sync.Mutex
 	entries map[string]*entry
+	// reserved is room claimed by Reserve for a session not yet opened; it
+	// counts toward MaxSessions.
+	reserved map[string]struct{}
 
 	stopOnce sync.Once
 	stopCh   chan struct{}
@@ -123,9 +126,10 @@ type Pool struct {
 func New(cfg Config) *Pool {
 	cfg = normalizeConfig(cfg)
 	p := &Pool{
-		cfg:     cfg,
-		entries: make(map[string]*entry),
-		stopCh:  make(chan struct{}),
+		cfg:      cfg,
+		entries:  make(map[string]*entry),
+		reserved: make(map[string]struct{}),
+		stopCh:   make(chan struct{}),
 	}
 	if cfg.IdleTimeout > 0 {
 		p.wg.Add(1)
@@ -164,20 +168,54 @@ func (p *Pool) Touch(key string) {
 }
 
 // Open registers session under key. Returns ErrKeyAlreadyOpen if key
-// already has a live session. If the pool is at MaxSessions capacity, the
+// already has a live session. A key with room reserved (Reserve) takes it.
+// Otherwise, if the pool is at MaxSessions capacity, the
 // least-recently-touched Idle entry (excluding key) is closed and evicted
 // first to make room; if no entry is safely evictable (every resident
-// session is Running), Open returns ErrFull and session is not registered
-// — closing session in that case is the caller's responsibility.
+// session is Running), Open returns ErrFull and session is not registered.
 func (p *Pool) Open(ctx context.Context, key string, session agentboot.PersistentSession) error {
-	for {
-		p.mu.Lock()
+	p.mu.Lock()
+	if _, ok := p.reserved[key]; ok {
+		delete(p.reserved, key)
 		if existing, ok := p.entries[key]; ok && existing.session.Status() != agentboot.SessionStateTerminated {
 			p.mu.Unlock()
 			return ErrKeyAlreadyOpen
 		}
-		if p.cfg.MaxSessions <= 0 || len(p.entries) < p.cfg.MaxSessions {
-			p.entries[key] = &entry{session: session, lastActivity: time.Now()}
+		p.entries[key] = &entry{session: session, lastActivity: time.Now()}
+		p.mu.Unlock()
+		return nil
+	}
+	p.mu.Unlock()
+	return p.makeRoom(ctx, key, func() { p.entries[key] = &entry{session: session, lastActivity: time.Now()} })
+}
+
+// Reserve claims room for key before its session exists, so a caller can
+// learn the pool is full before it launches a process, rather than after the
+// process has already taken the work (and an agent session id) it was given.
+// The next Open of key fills the reservation; Unreserve gives it back. It
+// evicts like Open and returns ErrFull or ErrKeyAlreadyOpen as Open does.
+func (p *Pool) Reserve(ctx context.Context, key string) error {
+	return p.makeRoom(ctx, key, func() { p.reserved[key] = struct{}{} })
+}
+
+// Unreserve gives back room Reserve claimed for key and Open did not take.
+func (p *Pool) Unreserve(key string) {
+	p.mu.Lock()
+	delete(p.reserved, key)
+	p.mu.Unlock()
+}
+
+// makeRoom runs place under p.mu once the pool has room for key, evicting the
+// least-recently-touched Idle entry Hold does not keep if it must.
+func (p *Pool) makeRoom(ctx context.Context, key string, place func()) error {
+	for {
+		p.mu.Lock()
+		if p.takenLocked(key) {
+			p.mu.Unlock()
+			return ErrKeyAlreadyOpen
+		}
+		if p.cfg.MaxSessions <= 0 || len(p.entries)+len(p.reserved) < p.cfg.MaxSessions {
+			place()
 			p.mu.Unlock()
 			return nil
 		}
@@ -196,17 +234,27 @@ func (p *Pool) Open(ctx context.Context, key string, session agentboot.Persisten
 			p.mu.Unlock()
 			continue
 		}
-		if existing, ok := p.entries[key]; ok && existing.session.Status() != agentboot.SessionStateTerminated {
+		if p.takenLocked(key) {
 			p.mu.Unlock()
 			return ErrKeyAlreadyOpen
 		}
 		delete(p.entries, victim.key)
-		p.entries[key] = &entry{session: session, lastActivity: time.Now()}
+		place()
 		p.mu.Unlock()
 
 		_ = p.closeEntry(ctx, victim.e)
 		return nil
 	}
+}
+
+// takenLocked reports whether key has a live session or reserved room.
+// Caller holds p.mu.
+func (p *Pool) takenLocked(key string) bool {
+	if _, ok := p.reserved[key]; ok {
+		return true
+	}
+	existing, ok := p.entries[key]
+	return ok && existing.session.Status() != agentboot.SessionStateTerminated
 }
 
 type candidate struct {

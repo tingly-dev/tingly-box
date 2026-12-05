@@ -358,6 +358,8 @@ func TestConfigurationChangeDuringResponseRejectsStaleToolsAndUsesNewModel(t *te
 	defer mu.Unlock()
 	assert.True(t, stale.IsError, "the stale turn's tool was refused")
 	assert.Contains(t, stale.Out, "settings changed")
+	assert.Contains(t, stale.Out, "start_thread did nothing: no thread was started", "the refusal says nothing happened")
+	assert.Contains(t, stale.Out, "instructions", "and names what changed")
 	assert.Equal(t, "new-model", models[1])
 	assert.Contains(t, turnPrompts[1], f.project.Repos[0].Path)
 	assert.NotContains(t, turnPrompts[1], f.repo+" (base branch")

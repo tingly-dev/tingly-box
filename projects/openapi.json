@@ -6657,6 +6657,9 @@
             "type": "string",
             "description": "Field project_id"
           },
+          "queue": {
+            "$ref": "#/components/schemas/ThreadQueue"
+          },
           "queued": {
             "type": "boolean",
             "description": "Field queued"
@@ -7034,6 +7037,37 @@
           "refreshed_at",
           "attempted_at",
           "created_at"
+        ]
+      },
+      "ThreadQueue": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field limit"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field position"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field running"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field waiting"
+          }
+        },
+        "required": [
+          "position",
+          "waiting",
+          "running",
+          "limit"
         ]
       },
       "ThreadRespondRequest": {

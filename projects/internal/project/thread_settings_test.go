@@ -54,7 +54,7 @@ func TestWorkerLaunchKeepsDefaultsOfItsStartAfterWaitingForCapacity(t *testing.T
 	require.NoError(t, f.store.SaveProject(f.project))
 	slot := f.threads.slot(f.project)
 	for range limit {
-		require.NoError(t, slot.acquire(context.Background(), nil))
+		require.NoError(t, slot.acquire(context.Background(), "", nil))
 	}
 	// Cleanup must release blocked launches even if an assertion fails.
 	released := false

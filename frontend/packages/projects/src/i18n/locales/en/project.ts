@@ -103,6 +103,7 @@ export const project = {
         commits_one: '{{count}} commit', commits_other: '{{count}} commits',
         files_one: '{{count}} file', files_other: '{{count}} files',
         queuedSubtitle: 'Waiting for a free slot — starts when another thread finishes',
+        queuedPlace: 'Queued #{{position}} of {{waiting}} · limit {{running}}/{{limit}} running',
         tasksSubtitle_one: '{{count}} background task running', tasksSubtitle_other: '{{count}} background tasks running',
         tasksBadge_one: '{{count}} task', tasksBadge_other: '{{count}} tasks',
         noRepo: 'No repository — files go to the Library', fromBase: 'from {{base}}', uncommitted: 'uncommitted changes',

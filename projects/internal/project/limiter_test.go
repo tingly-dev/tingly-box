@@ -13,7 +13,7 @@ import (
 // grab acquires in a goroutine and reports when the slot is held.
 func grab(l *limiter, ctx context.Context) <-chan error {
 	done := make(chan error, 1)
-	go func() { done <- l.acquire(ctx, nil) }()
+	go func() { done <- l.acquire(ctx, "", nil) }()
 	return done
 }
 
@@ -50,7 +50,7 @@ func TestLimiterNeverRunsMoreThanTheLimit(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			require.NoError(t, l.acquire(context.Background(), nil))
+			require.NoError(t, l.acquire(context.Background(), "", nil))
 			mu.Lock()
 			cur++
 			peak = max(peak, cur)
@@ -73,7 +73,7 @@ func TestLimiterNeverRunsMoreThanTheLimit(t *testing.T) {
 
 func TestLimiterQueuedWorkStartsInOrderWhenASlotFrees(t *testing.T) {
 	l := newLimiter(1)
-	require.NoError(t, l.acquire(context.Background(), nil))
+	require.NoError(t, l.acquire(context.Background(), "", nil))
 	var order []int
 	var mu sync.Mutex
 	var dones []<-chan error
@@ -81,7 +81,7 @@ func TestLimiterQueuedWorkStartsInOrderWhenASlotFrees(t *testing.T) {
 		done := make(chan error, 1)
 		dones = append(dones, done)
 		go func() {
-			err := l.acquire(context.Background(), nil)
+			err := l.acquire(context.Background(), "", nil)
 			mu.Lock()
 			order = append(order, i)
 			mu.Unlock()
@@ -100,10 +100,10 @@ func TestLimiterQueuedWorkStartsInOrderWhenASlotFrees(t *testing.T) {
 func TestLimiterOnWaitRunsOnlyWhenTheCallerHadToQueue(t *testing.T) {
 	l := newLimiter(1)
 	called := 0
-	require.NoError(t, l.acquire(context.Background(), func() { called++ }))
+	require.NoError(t, l.acquire(context.Background(), "", func() { called++ }))
 	assert.Zero(t, called)
 	done := make(chan error, 1)
-	go func() { done <- l.acquire(context.Background(), func() { called++ }) }()
+	go func() { done <- l.acquire(context.Background(), "", func() { called++ }) }()
 	waitingIs(t, l, 1)
 	l.release()
 	requireHeld(t, done)
@@ -112,7 +112,7 @@ func TestLimiterOnWaitRunsOnlyWhenTheCallerHadToQueue(t *testing.T) {
 
 func TestLimiterRaisingTheLimitStartsWaitingWork(t *testing.T) {
 	l := newLimiter(1)
-	require.NoError(t, l.acquire(context.Background(), nil))
+	require.NoError(t, l.acquire(context.Background(), "", nil))
 	a, b := grab(l, context.Background()), grab(l, context.Background())
 	waitingIs(t, l, 2)
 	l.setLimit(3)
@@ -126,7 +126,7 @@ func TestLimiterRaisingTheLimitStartsWaitingWork(t *testing.T) {
 func TestLimiterLoweringTheLimitKeepsRunningWorkAndHoldsNewWork(t *testing.T) {
 	l := newLimiter(3)
 	for range 3 {
-		require.NoError(t, l.acquire(context.Background(), nil))
+		require.NoError(t, l.acquire(context.Background(), "", nil))
 	}
 	l.setLimit(1)
 	running, _ := l.counts()
@@ -145,7 +145,7 @@ func TestLimiterLoweringTheLimitKeepsRunningWorkAndHoldsNewWork(t *testing.T) {
 func TestLimiterUnlimitedNeverQueues(t *testing.T) {
 	l := newLimiter(0)
 	for range 50 {
-		require.NoError(t, l.acquire(context.Background(), func() { t.Error("queued") }))
+		require.NoError(t, l.acquire(context.Background(), "", func() { t.Error("queued") }))
 	}
 	running, waiting := l.counts()
 	assert.Equal(t, 50, running)
@@ -164,7 +164,7 @@ func TestLimiterUnlimitedNeverQueues(t *testing.T) {
 
 func TestLimiterCancelledWaiterLeavesTheQueueWithoutASlot(t *testing.T) {
 	l := newLimiter(1)
-	require.NoError(t, l.acquire(context.Background(), nil))
+	require.NoError(t, l.acquire(context.Background(), "", nil))
 	ctx, cancel := context.WithCancel(context.Background())
 	gone := grab(l, ctx)
 	later := grab(l, context.Background())
@@ -199,7 +199,7 @@ func TestLimiterChangingTheLimitUnderLoadDrainsEveryWaiter(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := l.acquire(context.Background(), nil); err != nil {
+			if err := l.acquire(context.Background(), "", nil); err != nil {
 				return
 			}
 			mu.Lock()

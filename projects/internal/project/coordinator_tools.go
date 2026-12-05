@@ -77,7 +77,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 				"limit":    map[string]any{"type": "integer", "description": "How many messages, up to 40. Default 20."},
 				"full":     map[string]any{"type": "boolean", "description": "Show each message up to 4000 characters instead of 600 (fewer fit in one result)."}}, Handle: textTool(c.readConversationTool)},
 		{Name: "list_threads", CoordinatorOnly: true, Description: "List the project's threads, including old and archived ones the thread table in your prompt leaves out. Capped like ls output: when too many match, the oldest are hidden and you are told to narrow it.",
-			Properties: map[string]any{"status": strProp("Optional. Only threads with this status, e.g. working, waiting, ready, resolved."),
+			Properties: map[string]any{"status": strProp("Optional. Only threads with this status, e.g. working, queued (waiting for the thread concurrency limit), waiting, ready, resolved."),
 				"contains": strProp("Optional. Only threads whose title, task or last report contains this text."),
 				"limit":    map[string]any{"type": "integer", "description": "How many threads, up to 40. Default 20."}}, Handle: textTool(c.listThreadsTool)},
 		{Name: "resolve_thread", CoordinatorOnly: true, Description: "Mark a thread resolved (done). Only when the user asks for it: a merged PR alone does not mean the thread is done.",
@@ -126,14 +126,20 @@ type startThreadInput struct {
 type startThreadResult struct {
 	ThreadID string `json:"thread_id"`
 	Seq      int    `json:"seq"`
+	// State is "started", or "queued" when the thread waits for the project's
+	// thread concurrency limit; Position is then its place in line (1 is next).
+	State    string `json:"state"`
+	Position int    `json:"position,omitempty"`
 }
 
 // startThreadOutput is the JSON Schema of startThreadResult.
 var startThreadOutput = map[string]any{
-	"type": "object", "additionalProperties": false, "required": []string{"thread_id", "seq"},
+	"type": "object", "additionalProperties": false, "required": []string{"thread_id", "seq", "state"},
 	"properties": map[string]any{
 		"thread_id": map[string]any{"type": "string"},
 		"seq":       map[string]any{"type": "integer"},
+		"state":     map[string]any{"type": "string", "enum": []string{"started", "queued"}},
+		"position":  map[string]any{"type": "integer"},
 	},
 }
 
@@ -148,10 +154,21 @@ func (c *Coordinator) startThreadTool(ctx context.Context, call ToolCall) (*mcp.
 	if err != nil {
 		return textResult(err.Error(), true), nil
 	}
-	out := textResult(fmt.Sprintf("started thread %s %q (branch %s, base %s)", threadName(t), t.Title, orNone(t.Branch), orNone(t.BaseBranch)), false)
-	out.StructuredContent = startThreadResult{ThreadID: t.ID, Seq: t.Seq}
+	res := startThreadResult{ThreadID: t.ID, Seq: t.Seq, State: "started"}
+	text := fmt.Sprintf("started thread %s %q (branch %s, base %s)", threadName(t), t.Title, orNone(t.Branch), orNone(t.BaseBranch))
+	if at, queued := c.threads.Admission(call.Project, t.ID, admissionWait); queued {
+		res.State, res.Position = "queued", at.Position
+		text = fmt.Sprintf("queued thread %s %q (branch %s, base %s); it has not started. %s Its status in list_threads and get_thread says queued until then.",
+			threadName(t), t.Title, orNone(t.Branch), orNone(t.BaseBranch), queuedNote(call.Project, at))
+	}
+	out := textResult(text, false)
+	out.StructuredContent = res
 	return out, nil
 }
+
+// admissionWait bounds how long start_thread waits to learn whether the new
+// thread started or was queued; the decision takes no I/O, so this is slack.
+const admissionWait = 2 * time.Second
 
 func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in startThreadInput) (*db.Thread, error) {
 	if strings.TrimSpace(in.Task) == "" {
@@ -296,13 +313,13 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 	}
 	lines, oldest, hidden := fit(entries, in.Full, func(id string) string { return "get_thread full for the whole" })
 	lines += footer(hidden, more, oldest, "get_thread")
-	t.RunningTasks = c.threads.RunningTasks(t.ID)
+	c.threads.AnnotateOne(t)
 	links := ""
 	if len(t.Links) > 0 {
 		links = "issues and PRs (read from GitHub by the thread's tools):\n" + linksDetail(t.Links, time.Now())
 	}
 	return envelope(trustRelay, fmt.Sprintf("thread %s %q status=%s%s branch=%s base=%s commits_ahead=%d files_changed=%d waiting_on=%q\ntask: %s\nlast report: %s\n%srecent transcript:\n%s",
-		threadName(t), t.Title, t.Status, tasksNote(t.RunningTasks), orNone(t.Branch), orNone(t.BaseBranch), t.CommitsAhead, t.FilesChanged, t.WaitReason,
+		threadName(t), t.Title, coordinatorStatus(t), tasksNote(t.RunningTasks), orNone(t.Branch), orNone(t.BaseBranch), t.CommitsAhead, t.FilesChanged, t.WaitReason,
 		clip(t.Task, 1500), clip(t.LastReport, 2000), links, lines), "source", "thread", "kind", "get_thread"), nil
 }
 

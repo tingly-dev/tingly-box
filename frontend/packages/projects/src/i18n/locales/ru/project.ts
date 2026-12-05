@@ -106,6 +106,7 @@ export const project: PluralDict<typeof en> = {
         commits_one: '{{count}} коммит', commits_few: '{{count}} коммита', commits_many: '{{count}} коммитов', commits_other: '{{count}} коммитов',
         files_one: '{{count}} файл', files_few: '{{count}} файла', files_many: '{{count}} файлов', files_other: '{{count}} файлов',
         queuedSubtitle: 'Ждёт свободного слота — начнётся, когда завершится другой поток',
+        queuedPlace: 'В очереди {{position}} из {{waiting}} · лимит {{running}}/{{limit}}',
         tasksSubtitle_one: '{{count}} фоновая задача выполняется', tasksSubtitle_few: '{{count}} фоновые задачи выполняются', tasksSubtitle_many: '{{count}} фоновых задач выполняются', tasksSubtitle_other: '{{count}} фоновых задач выполняются',
         tasksBadge_one: '{{count}} задача', tasksBadge_few: '{{count}} задачи', tasksBadge_many: '{{count}} задач', tasksBadge_other: '{{count}} задач',
         noRepo: 'Нет репозитория — файлы попадают в Библиотеку', fromBase: 'от {{base}}', uncommitted: 'незафиксированные изменения',

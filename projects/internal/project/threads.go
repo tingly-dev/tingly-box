@@ -185,10 +185,13 @@ type Threads struct {
 type activeThread struct {
 	cancelCurrent bool
 	cancel        context.CancelFunc // gives up waiting for a slot
-	current       *queued            // the message of the turn in flight
-	slot          *limiter           // held while current runs
-	queue         []queued
-	stopped       bool
+	// admitted is closed once the turn being begun holds a slot or waits for
+	// one (or gave up first), so a caller can tell which (Admission).
+	admitted chan struct{}
+	current  *queued  // the message of the turn in flight
+	slot     *limiter // held while current runs
+	queue    []queued
+	stopped  bool
 	// stoppedBy is who stopped the turn, for the "Stopped" note.
 	stoppedBy Source
 	// ending is a stop on the way to resolving or archiving the thread: that
@@ -445,12 +448,47 @@ func threadPermissionMode(p *db.Project, t *db.Thread) string {
 	return permissionMode(p)
 }
 
-func queuedNote(p *db.Project) string {
-	n := RunningLimit(p)
-	if p.Type == db.ProjectFolder {
-		return fmt.Sprintf("Queued: %d folder threads are already running.", n)
+// queuedNote is what a thread waiting for a slot shows and the coordinator
+// reads: why it has not started, where it stands, and that it starts by
+// itself.
+func queuedNote(p *db.Project, at Place) string {
+	limit := at.Limit
+	if limit <= 0 {
+		limit = RunningLimit(p)
 	}
-	return fmt.Sprintf("Queued: %d threads are already running in this project (its limit). It starts when one finishes.", n)
+	where := "in this project (its thread concurrency limit)"
+	if p.Type == db.ProjectFolder {
+		where = "across all folders (their shared limit)"
+	}
+	line := ""
+	if at.Position > 0 {
+		line = fmt.Sprintf(", position %d of %d in line", at.Position, at.Waiting)
+	}
+	return fmt.Sprintf("Queued: %d/%d threads running %s%s. It starts on its own when one finishes.", at.Running, limit, where, line)
+}
+
+// Admission waits up to wait for threadID's turn to get a slot or join the
+// line for one, then reports whether it waits and where. A thread with no turn
+// being begun reports false at once.
+func (m *Threads) Admission(p *db.Project, threadID string, wait time.Duration) (Place, bool) {
+	m.mu.Lock()
+	var admitted chan struct{}
+	if a := m.active[threadID]; a != nil {
+		admitted = a.admitted
+	}
+	m.mu.Unlock()
+	if admitted != nil {
+		select {
+		case <-admitted:
+		case <-time.After(wait):
+		}
+	}
+	return m.slot(p).place(threadID)
+}
+
+// QueuePlace reports where threadID waits for a slot under p, if it does.
+func (m *Threads) QueuePlace(p *db.Project, threadID string) (Place, bool) {
+	return m.slot(p).place(threadID)
 }
 
 // pinThreadDefaults copies the project's current thread defaults onto t, so
@@ -983,7 +1021,7 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 		}
 		return nil
 	}
-	a := &activeThread{current: &q}
+	a := &activeThread{current: &q, admitted: make(chan struct{})}
 	m.active[threadID] = a
 	m.mu.Unlock()
 	// The turn ended while the message was being held: it goes now.
@@ -1075,6 +1113,16 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 // begin waits for a slot in the project, then starts a's current message
 // as a turn.
 func (m *Threads) begin(threadID string, a *activeThread) {
+	m.mu.Lock()
+	admitted := a.admitted
+	m.mu.Unlock()
+	var admitOnce sync.Once
+	admit := func() {
+		if admitted != nil {
+			admitOnce.Do(func() { close(admitted) })
+		}
+	}
+	defer admit()
 	t, err := m.store.GetThread(threadID)
 	if err != nil {
 		m.drop(threadID)
@@ -1098,11 +1146,14 @@ func (m *Threads) begin(threadID string, a *activeThread) {
 	m.mu.Unlock()
 	slot := m.slot(p)
 	waited := false
-	err = slot.acquire(ctx, func() {
+	err = slot.acquire(ctx, threadID, func() {
 		waited = true
-		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: queuedNote(p)})
+		at, _ := slot.place(threadID)
+		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: queuedNote(p, at)})
 		m.setQueued(threadID, true)
+		admit()
 	})
+	admit()
 	if waited {
 		m.setQueued(threadID, false)
 	}
@@ -1412,6 +1463,7 @@ func (m *Threads) next(threadID string) {
 	a.queue = a.queue[1:]
 	a.current = &q
 	a.cancelCurrent = false
+	a.admitted = make(chan struct{})
 	m.mu.Unlock()
 	if t, err := m.store.GetThread(threadID); err == nil {
 		m.releaseHeld(t, &q)

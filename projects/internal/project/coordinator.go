@@ -631,6 +631,12 @@ Current date: %s
 			break
 		}
 	}
+	for _, t := range threads {
+		if t.Queued && t.Status == db.ThreadWorking {
+			b.WriteString("(status=queued: the thread has not started because the project's thread concurrency limit is reached; it starts on its own when a running thread finishes. It has not failed: do not restart it.)\n")
+			break
+		}
+	}
 	if len(threads) == 0 {
 		b.WriteString("(none yet)\n")
 	}
@@ -639,7 +645,7 @@ Current date: %s
 			fmt.Fprintf(&b, "(%d older threads omitted; list_threads finds them)\n", len(threads)-i)
 			break
 		}
-		fmt.Fprintf(&b, "- %s %q status=%s", threadName(&t), t.Title, t.Status)
+		fmt.Fprintf(&b, "- %s %q status=%s", threadName(&t), t.Title, coordinatorStatus(&t))
 		b.WriteString(tasksNote(t.RunningTasks))
 		if t.Branch != "" {
 			fmt.Fprintf(&b, " branch=%s commits=%d", t.Branch, t.CommitsAhead)
@@ -796,4 +802,20 @@ func (c *Coordinator) StartSuggestions(ctx context.Context, mainThreadID, eventI
 		return nil, startErr
 	}
 	return m, nil
+}
+
+// statusQueued is how the coordinator reads a working thread whose turn has not
+// started: it waits for the project's thread concurrency limit.
+const statusQueued = "queued"
+
+// coordinatorStatus is t's status as the coordinator reads it: a thread
+// waiting for a running slot is queued, with its place in line (t annotated).
+func coordinatorStatus(t *db.Thread) string {
+	if t.Status != db.ThreadWorking || !t.Queued {
+		return t.Status
+	}
+	if q := t.Queue; q != nil {
+		return fmt.Sprintf("%s(position %d of %d in line, %d/%d threads running; starts on its own)", statusQueued, q.Position, q.Waiting, q.Running, q.Limit)
+	}
+	return statusQueued
 }
