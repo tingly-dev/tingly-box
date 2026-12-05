@@ -28,6 +28,7 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	router.GET("/mcp/profiles", h.ListProfiles, swagger.WithTags("mcp"), swagger.WithResponseModel(MCPProfilesResponse{}))
 	router.PUT("/mcp/profiles/:profile_id", h.SaveProfile, swagger.WithTags("mcp"), swagger.WithRequestModel(typ.MCPProfile{}), swagger.WithResponseModel(MCPRuntimeConfigResponse{}))
 	router.DELETE("/mcp/profiles/:profile_id", h.DeleteProfile, swagger.WithTags("mcp"), swagger.WithResponseModel(MCPRuntimeConfigResponse{}))
+	router.POST("/mcp/default-retirement/ack", h.AckDefaultRetirement, swagger.WithTags("mcp"), swagger.WithDescription("Dismiss the one-time notice about Default-profile exclusions kept global after the Default profile was retired"), swagger.WithResponseModel(MCPRuntimeConfigResponse{}))
 
 	router.GET("/mcp/config", h.GetMCPRuntimeConfig,
 		swagger.WithDescription("Get global MCP runtime configuration"),

@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -209,33 +208,23 @@ func TestListEnabledServerToolNames_AdvisorDisabledByDefault(t *testing.T) {
 	}
 }
 
-func TestListEnabledServerToolNames_AdvisorEnabledWhenSourceEnabled(t *testing.T) {
-	r := NewRuntime(func() *typ.MCPRuntimeConfig {
-		return &typ.MCPRuntimeConfig{
-			Sources: []typ.MCPSourceConfig{{
-				ID:         mcptools.BuiltinAdvisorSourceID,
-				Enabled:    typ.BoolPtr(true),
-				Visibility: typ.ToolVisibilityServer,
-				Tools:      []string{"advisor"},
-			}},
-		}
-	})
+func TestAdvisorIsCallableOnlyWhenSelected(t *testing.T) {
+	r := NewRuntime(func() *typ.MCPRuntimeConfig { return &typ.MCPRuntimeConfig{} })
 	if r == nil {
 		t.Fatal("expected runtime")
 	}
-
 	r.RegisterAdviser(typ.AdvisorConfig{
-		ProviderUUID:     "test",
 		ProviderResolver: testAdvisorProviderResolver(protocol.APIStyleAnthropic),
-		Model:            "claude-opus-4-6",
 	}, nil)
 
-	names := r.ListEnabledServerToolNames(context.Background())
-	if _, ok := names[NormalizeToolName("builtin", "advisor")]; !ok {
-		t.Fatalf("expected %q to be enabled", NormalizeToolName("builtin", "advisor"))
+	if _, ok := r.ListCallableServerToolNames(context.Background())[NormalizeToolName("builtin", "advisor")]; ok {
+		t.Fatal("advisor must not be callable without a rule selecting it")
 	}
-	if _, ok := names[NormalizeToolName("advisor", "advisor")]; !ok {
-		t.Fatalf("expected %q to be enabled for backward compatibility", NormalizeToolName("advisor", "advisor"))
+	ctx := typ.WithRuleFlags(context.Background(), typ.RuleFlags{
+		AdvisorService: &typ.AdvisorService{Provider: "test", Model: "claude-opus-4-6"},
+	})
+	if _, ok := r.ListCallableServerToolNames(ctx)[NormalizeToolName("builtin", "advisor")]; !ok {
+		t.Fatalf("expected %q to be callable when selected", NormalizeToolName("builtin", "advisor"))
 	}
 }
 
@@ -261,25 +250,45 @@ func TestBuiltinWebtoolsRemainClientVisibleOnly(t *testing.T) {
 	}
 }
 
-func TestBuiltinServerToolsNeedAProviderNotTheMCPFlag(t *testing.T) {
-	cfg := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{{
-		ID: "advisor", Name: "advisor", Transport: "advisor", Enabled: typ.BoolPtr(true),
-		Visibility: typ.ToolVisibilityServer, Tools: []string{"advisor"}, Advisor: &typ.AdvisorConfig{},
-	}}}
+func TestAdvisorFollowsTheRuleFlag(t *testing.T) {
+	cfg := &typ.MCPRuntimeConfig{}
 	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	t.Cleanup(r.Close)
 	r.VirtualRegistry().Register(coretool.VirtualTool{
 		Name: "advisor", Description: "advisor", InputSchema: map[string]any{"type": "object"}, Visibility: typ.ToolVisibilityServer,
 	})
-	if r.HasBuiltinServerTools() || len(r.ListBuiltinServerToolsForInjection(context.Background())) != 0 {
-		t.Fatal("Advisor without a consultation provider must not be offered to the model")
+	if len(r.ListServerToolsForInjectionForFlags(context.Background(), typ.RuleFlags{})) != 0 {
+		t.Fatal("the Advisor must not be offered without a selecting rule flag")
 	}
-	cfg.Sources[0].Advisor.ProviderUUID = "p"
-	if !r.HasBuiltinServerTools() || len(r.ListBuiltinServerToolsForInjection(context.Background())) != 1 {
-		t.Fatal("Advisor with a provider is offered without any MCP connection")
+	selected := typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: "p", Model: "m"}}
+	if len(r.ListServerToolsForInjectionForFlags(context.Background(), selected)) != 1 {
+		t.Fatal("the Advisor is offered to a request whose flag selects it")
 	}
-	cfg.Sources[0].Enabled = typ.BoolPtr(false)
-	if r.HasBuiltinServerTools() {
-		t.Fatal("a switched-off Server Tool is not offered")
+}
+
+func TestHasServerToolsForFlags(t *testing.T) {
+	cfg := &typ.MCPRuntimeConfig{}
+	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
+	t.Cleanup(r.Close)
+
+	if r.HasServerToolsForFlags(typ.RuleFlags{}) {
+		t.Fatal("no server tool without a selecting flag or an unconditional virtual tool")
+	}
+	r.VirtualRegistry().Register(coretool.VirtualTool{
+		Name: "client-echo", Description: "client-visible", InputSchema: map[string]any{"type": "object"},
+		Visibility: typ.ToolVisibilityClient,
+	})
+	if r.HasServerToolsForFlags(typ.RuleFlags{}) {
+		t.Fatal("a client-visible virtual tool must not open the server-tool path")
+	}
+	r.VirtualRegistry().Register(coretool.VirtualTool{
+		Name: "echo", Description: "server-visible", InputSchema: map[string]any{"type": "object"},
+		Visibility: typ.ToolVisibilityServer,
+	})
+	if !r.HasServerToolsForFlags(typ.RuleFlags{}) {
+		t.Fatal("an unconditionally registered server tool opens the path")
+	}
+	if !r.HasServerToolsForFlags(typ.RuleFlags{WebTool: "mcp_web_search"}) {
+		t.Fatal("a rule selecting a web tool opens the path")
 	}
 }

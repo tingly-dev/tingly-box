@@ -215,7 +215,6 @@ func TestWebtoolsFollowTheRuleFlagOnly(t *testing.T) {
 	r := NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	defer r.Close()
 
-	require.False(t, r.HasBuiltinServerTools())
 	require.Empty(t, r.ListServerToolsForInjectionForFlags(context.Background(), typ.RuleFlags{}))
 	require.Len(t, r.ListServerToolsForInjectionForFlags(context.Background(), bothWebTools), 2)
 	fetch := typ.RuleFlags{WebTool: mcptools.BuiltinWebFetchToolName}

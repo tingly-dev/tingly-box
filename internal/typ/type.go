@@ -314,6 +314,12 @@ type RuleFlags struct {
 	// narrower in scope; when both are set the rule-level service wins.
 	VisionProxyService *VisionProxyService `json:"vision_proxy_service,omitempty" yaml:"vision_proxy_service,omitempty"`
 
+	// AdvisorService selects the built-in Advisor for this rule's requests and
+	// names the model it consults. The Advisor has no user-facing
+	// configuration: no UI writes this flag yet, so in practice no request
+	// selects it until the rule-flag UI ships. The request path is wired.
+	AdvisorService *AdvisorService `json:"advisor,omitempty" yaml:"advisor,omitempty"`
+
 	// Context1M enables Anthropic's 1M token context window for supported models
 	// (Sonnet 4.6+, Opus 4.6+). When enabled, the gateway injects the
 	// context-1m-2025-08-07 beta flag into the upstream request's
@@ -431,6 +437,12 @@ func (f RuleFlags) SelectsWebTool(toolName string) bool {
 	return false
 }
 
+// SelectsAdvisor reports whether the resolved flags turn the built-in Advisor
+// on: a {provider, model} is set. No UI writes it yet.
+func (f RuleFlags) SelectsAdvisor() bool {
+	return f.AdvisorService.Configured()
+}
+
 // Values of the claude_code_version flag.
 const (
 	ClaudeCodeVersionDefault = ""        // follows ClaudeCodeVersionLatest
@@ -472,6 +484,19 @@ func (f RuleFlags) IsZero() bool {
 type VisionProxyService struct {
 	Provider string `json:"provider" yaml:"provider"`
 	Model    string `json:"model" yaml:"model"`
+}
+
+// AdvisorService is the rule flag that selects the built-in Advisor: a provider
+// UUID plus the consultation model. It is the only Advisor configuration the
+// backend reads; the retired source and its settings are gone.
+type AdvisorService struct {
+	Provider string `json:"provider,omitempty" yaml:"provider,omitempty"`
+	Model    string `json:"model,omitempty" yaml:"model,omitempty"`
+}
+
+// Configured reports whether this value names a usable {provider, model}.
+func (a *AdvisorService) Configured() bool {
+	return a != nil && a.Provider != "" && a.Model != ""
 }
 
 // ProfileMeta stores metadata for a scenario profile.
@@ -632,6 +657,16 @@ type MCPRuntimeConfig struct {
 	Profiles              []MCPProfile      `json:"profiles,omitempty"`
 	RequestTimeout        int               `json:"request_timeout,omitempty"`          // seconds, default: 30
 	StripDisabledMCPTools bool              `json:"strip_disabled_mcp_tools,omitempty"` // dangerous: strip disabled MCP declarations/tool_calls
+
+	// DefaultEndpointEnabled keeps the "/api/v1/mcp/default" endpoint switch
+	// that used to live on the retired Default profile. nil/true = on.
+	DefaultEndpointEnabled *bool `json:"default_endpoint_enabled,omitempty"`
+
+	// DefaultRetirementConflicts lists tools that were switched off in the
+	// retired Default profile but are still enabled in a custom profile. They
+	// were kept globally available so no custom profile silently loses a tool;
+	// the UI shows a one-time notice and clears this list when acknowledged.
+	DefaultRetirementConflicts []string `json:"default_retirement_conflicts,omitempty"`
 }
 
 // MCPSourceConfig defines one MCP source connection.
@@ -664,7 +699,6 @@ type MCPSourceConfig struct {
 	ToolsAutoExec       []string          `json:"tools_to_auto_execute,omitempty"` // auto-execute tools (agent mode)
 	IsPingAvailable     *bool             `json:"is_ping_available,omitempty"`     // health check method
 	AutoRegistered      bool              `json:"auto_registered,omitempty"`       // true if auto-registered on first connect
-	Advisor             *AdvisorConfig    `json:"advisor,omitempty" yaml:"advisor,omitempty"`
 }
 
 // AdvisorConfig configures the in-process advisor tool source.
@@ -729,21 +763,6 @@ func ApplyMCPRuntimeDefaults(config *MCPRuntimeConfig) {
 		}
 		if config.Sources[i].Visibility == "" {
 			config.Sources[i].Visibility = ToolVisibilityClient
-			if config.Sources[i].ID == "advisor" || config.Sources[i].Transport == "advisor" || config.Sources[i].Advisor != nil {
-				config.Sources[i].Visibility = ToolVisibilityServer
-			}
-		}
-		// Apply defaults for in-process advisor source.
-		if config.Sources[i].Transport == "advisor" || config.Sources[i].Advisor != nil {
-			if config.Sources[i].Advisor == nil {
-				config.Sources[i].Advisor = &AdvisorConfig{}
-			}
-			if config.Sources[i].Advisor.MaxUsesPerRequest <= 0 {
-				config.Sources[i].Advisor.MaxUsesPerRequest = 3
-			}
-			if config.Sources[i].Advisor.MaxTokens <= 0 {
-				config.Sources[i].Advisor.MaxTokens = 4096
-			}
 		}
 	}
 }

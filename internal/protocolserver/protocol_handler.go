@@ -155,17 +155,19 @@ func (ph *ProtocolHandler) guardrailsEnabledForScenario(scenario string) bool {
 
 // serverToolsActive reports whether the request-path Server Tool logic
 // (injection, native-tool replacement, the strip guard and the tool round)
-// runs for a request. There is no feature flag: it runs only when Tingly Box has a Server
-// Tool to offer, i.e. a ready one (Advisor) or the rule's web_tool selection
-// (.design/rule-flags.md). Connected MCP sources are never injected into model
-// requests; agents reach them through a profile endpoint, which needs no gate.
-// Readiness is enforced later, when the selected tools are actually injected.
+// runs for a request. There is no feature flag: it runs only when the runtime
+// has a Server Tool to offer — the flags select the Advisor and/or web tools,
+// or an unconditional server-visible virtual tool is registered
+// (.design/rule-flags.md, .design/server-tool.md). Connected MCP sources are
+// never injected into model requests; agents reach them through a profile
+// endpoint, which needs no gate. Readiness is enforced later, when the selected
+// tools are actually injected.
 func (ph *ProtocolHandler) serverToolsActive(flags typ.RuleFlags) bool {
 	rt := ph.deps.MCPRuntime
 	if rt == nil {
 		return false
 	}
-	return rt.HasBuiltinServerTools() || flags.SelectsAnyWebTool()
+	return rt.HasServerToolsForFlags(flags)
 }
 
 // mcpStripDisabledToolsEnabled returns whether dangerous disabled MCP strip

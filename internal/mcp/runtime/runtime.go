@@ -169,59 +169,40 @@ func (r *Runtime) ListServerToolsForInjection(ctx context.Context) []openai.Chat
 	return r.listServerToolsForInjection(ctx, typ.RuleFlags{})
 }
 
-// ListServerToolsForInjectionForFlags is the per-request variant: web tools are
-// offered exactly as the rule's web_tool selection names them, gated by backend
-// readiness (.design/rule-flags.md §4.1).
+// ListServerToolsForInjectionForFlags is the per-request variant: the request
+// gets exactly the built-ins its resolved flags select — the Advisor model and
+// the web tools named by web_tool — gated by readiness
+// (.design/rule-flags.md §4.1, .design/webtool.md).
 func (r *Runtime) ListServerToolsForInjectionForFlags(ctx context.Context, flags typ.RuleFlags) []openai.ChatCompletionToolUnionParam {
 	return r.listServerToolsForInjection(ctx, flags)
 }
 
 func (r *Runtime) listServerToolsForInjection(ctx context.Context, flags typ.RuleFlags) []openai.ChatCompletionToolUnionParam {
-	return r.listBuiltinServerToolsForInjection(ctx, flags.WebToolSelection())
+	return r.listBuiltinServerToolsForInjection(ctx, flags)
 }
 
-// ListBuiltinServerToolsForInjection returns Tingly Box's own injectable Server
-// Tools under the global config (no per-rule web_tool opt-in). Callers that
-// inspect the global set use this; the request path uses
+// ListBuiltinServerToolsForInjection returns only Tingly Box's own injectable
+// built-ins under an empty flag set: with no rule selection it is empty. Kept
+// as the "global" inspection helper; the request path uses
 // ListServerToolsForInjectionForFlags.
 func (r *Runtime) ListBuiltinServerToolsForInjection(ctx context.Context) []openai.ChatCompletionToolUnionParam {
-	return r.listBuiltinServerToolsForInjection(ctx, nil)
+	return r.listBuiltinServerToolsForInjection(ctx, typ.RuleFlags{})
 }
 
-// HasBuiltinServerTools reports whether any Tingly Box Server Tool would be
-// offered to a model right now. It lets the request path serve Server Tools
-// without any connected MCP tool.
-func (r *Runtime) HasBuiltinServerTools() bool {
-	if r == nil {
-		return false
-	}
-	// Web tools are not counted: they are offered only to a request whose
-	// rule selects them (ProtocolHandler.serverToolsActive).
-	if r.virtualRegistry != nil {
-		for _, vt := range r.virtualRegistry.ListVirtualTools() {
-			if r.isVirtualServerToolInjectable(vt) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// ListBuiltinServerToolsForInjection returns only Tingly Box's own Server
-// Tools (Advisor, Search and Fetch), which need no user-connected MCP.
-//
-// selection is the rule's web_tool flag (already resolved with the agent's
-// default): web tools are offered only when it selects them and they are ready.
-// There is no global switch for them (.design/webtool.md).
-func (r *Runtime) listBuiltinServerToolsForInjection(ctx context.Context, selection []string) []openai.ChatCompletionToolUnionParam {
+// listBuiltinServerToolsForInjection returns the built-in tools a request with
+// these resolved flags gets: the Advisor when the rule selects a model, and the
+// web tools the web_tool selection names and the backend is ready for. There is
+// no global switch for either (.design/webtool.md).
+func (r *Runtime) listBuiltinServerToolsForInjection(ctx context.Context, flags typ.RuleFlags) []openai.ChatCompletionToolUnionParam {
 	if r == nil {
 		return nil
 	}
+	selection := flags.WebToolSelection()
 	out := make([]openai.ChatCompletionToolUnionParam, 0, 2)
 	if r.virtualRegistry != nil {
 		virtualTools := r.virtualRegistry.ListVirtualTools()
 		for _, vt := range virtualTools {
-			if !r.isVirtualServerToolInjectable(vt) {
+			if !r.isVirtualServerToolInjectableForFlags(vt, flags) {
 				continue
 			}
 			// Virtual tools use "builtin" as source ID for normalization
@@ -279,38 +260,54 @@ func (r *Runtime) listBuiltinServerToolsForInjection(ctx context.Context, select
 	return out
 }
 
+// HasServerToolsForFlags is the cheap gate for the request path: true when the
+// runtime could offer a Server Tool for these flags. That is the case when the
+// rule selects the Advisor or a web tool, or when a server-visible virtual tool
+// is registered unconditionally (the harness's echo provider; the Advisor is
+// never unconditional). Connected MCP sources do not count. Readiness is
+// enforced later, when the selected tools are actually injected.
+func (r *Runtime) HasServerToolsForFlags(flags typ.RuleFlags) bool {
+	if r == nil {
+		return false
+	}
+	if flags.SelectsAdvisor() || flags.SelectsAnyWebTool() {
+		return true
+	}
+	if r.virtualRegistry == nil {
+		return false
+	}
+	for _, vt := range r.virtualRegistry.ListVirtualTools() {
+		if r.isVirtualServerToolInjectableForFlags(vt, typ.RuleFlags{}) {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Runtime) isVirtualServerToolInjectable(vt coretool.VirtualTool) bool {
 	if strings.TrimSpace(vt.Name) == "" || !IsServerVisibleVirtualTool(vt) {
 		return false
 	}
 
-	// Builtin adviser injection must follow source enablement and server-tool semantics.
+	// The Advisor is offered only when a rule selects it; there is no source
+	// or global switch that turns it on.
 	if vt.Name == mcptools.BuiltinAdvisorToolName {
-		cfg := r.getConfigOrDefault()
-		if cfg == nil {
-			return false
-		}
-		for _, source := range cfg.Sources {
-			if source.ID != mcptools.BuiltinAdvisorSourceID {
-				continue
-			}
-			if !typ.IsMCPSourceEnabled(source) {
-				return false
-			}
-			if !IsServerVisibleSource(source) {
-				return false
-			}
-			// On by default, but without a consultation provider a call can only
-			// fail, so the tool is offered once one is chosen.
-			if source.Advisor == nil || source.Advisor.ProviderUUID == "" {
-				return false
-			}
-			enabled, usage := EffectiveToolPolicy(source, vt.Name)
-			return enabled && usage.Gateway
-		}
 		return false
 	}
 
+	return true
+}
+
+// isVirtualServerToolInjectableForFlags is the per-request variant: a virtual
+// tool is offered when the resolved flags select it (the Advisor) or when it is
+// an unconditional server-visible built-in.
+func (r *Runtime) isVirtualServerToolInjectableForFlags(vt coretool.VirtualTool, flags typ.RuleFlags) bool {
+	if strings.TrimSpace(vt.Name) == "" || !IsServerVisibleVirtualTool(vt) {
+		return false
+	}
+	if vt.Name == mcptools.BuiltinAdvisorToolName {
+		return flags.SelectsAdvisor()
+	}
 	return true
 }
 
@@ -474,8 +471,9 @@ func (r *Runtime) ListSourceTools(ctx context.Context) (map[string][]SourceTool,
 			continue
 		}
 
-		// Skip virtual-only sources (e.g., adviser) — they are not remote tool sources.
-		if source.Advisor != nil {
+		// Skip virtual-only legacy sources (the retired adviser transport) —
+		// they are not remote tool sources.
+		if source.Transport == "advisor" {
 			continue
 		}
 
@@ -633,22 +631,13 @@ func (r *Runtime) RegisterAdviser(cfg typ.AdvisorConfig, cp *client.ClientPool) 
 	r.virtualRegistry.Register(tool)
 }
 
-// GetAdvisorMaxUses returns the MaxUsesPerRequest from the advisor source config.
-// Returns 0 if no advisor is configured or the value is not positive.
+// DefaultAdvisorMaxUses is the per-request Advisor consultation quota. The
+// Advisor has no configuration, so this is a constant.
+const DefaultAdvisorMaxUses = 3
+
+// GetAdvisorMaxUses returns the per-request Advisor quota.
 func (r *Runtime) GetAdvisorMaxUses() int {
-	if r == nil {
-		return 0
-	}
-	cfg := r.GetConfig()
-	if cfg == nil {
-		return 0
-	}
-	for _, source := range cfg.Sources {
-		if source.Advisor != nil && source.Advisor.MaxUsesPerRequest > 0 {
-			return source.Advisor.MaxUsesPerRequest
-		}
-	}
-	return 0
+	return DefaultAdvisorMaxUses
 }
 
 // HasServerTools returns true if there are any server tools configured
@@ -730,25 +719,12 @@ func (r *Runtime) listCallableServerToolNames(ctx context.Context, flags typ.Rul
 	if r == nil {
 		return out
 	}
-	cfg := r.getConfigOrDefault()
-	if cfg != nil {
-		for _, source := range cfg.Sources {
-			if source.ID != mcptools.BuiltinAdvisorSourceID || !typ.IsMCPSourceEnabled(source) || !IsServerVisibleSource(source) {
-				continue
-			}
-			allowAll, allowSet := buildAllowList(source.Tools)
-			if allowAll || allowSet[mcptools.BuiltinAdvisorToolName] {
-				out[NormalizeToolName("builtin", mcptools.BuiltinAdvisorToolName)] = struct{}{}
-				out[NormalizeToolName(mcptools.BuiltinAdvisorSourceID, mcptools.BuiltinAdvisorToolName)] = struct{}{}
-			}
-		}
-	}
 	if r.virtualRegistry != nil {
 		for _, vt := range r.virtualRegistry.ListVirtualTools() {
 			if !IsServerVisibleVirtualTool(vt) || strings.TrimSpace(vt.Name) == "" {
 				continue
 			}
-			if !r.isVirtualServerToolInjectable(vt) {
+			if !r.isVirtualServerToolInjectableForFlags(vt, flags) {
 				continue
 			}
 			out[NormalizeToolName("builtin", vt.Name)] = struct{}{}

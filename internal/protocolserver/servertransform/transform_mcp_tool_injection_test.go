@@ -13,16 +13,7 @@ import (
 )
 
 func TestMCPToolInjectionTransform_AdvisorNativeGuard(t *testing.T) {
-	cfg := &typ.MCPRuntimeConfig{
-		Sources: []typ.MCPSourceConfig{{
-			ID:        "advisor",
-			Name:      "advisor",
-			Transport: "advisor",
-			Enabled:   typ.BoolPtr(true),
-			Tools:     []string{"advisor"},
-			Advisor:   &typ.AdvisorConfig{ProviderUUID: "p"},
-		}},
-	}
+	cfg := &typ.MCPRuntimeConfig{}
 	rt := runtime.NewRuntime(func() *typ.MCPRuntimeConfig { return cfg })
 	t.Cleanup(rt.Close)
 	rt.VirtualRegistry().Register(coretool.VirtualTool{
@@ -31,6 +22,7 @@ func TestMCPToolInjectionTransform_AdvisorNativeGuard(t *testing.T) {
 		InputSchema: map[string]any{"type": "object"},
 		Visibility:  typ.ToolVisibilityServer,
 	})
+	advisorFlags := typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: "p", Model: "m"}}
 
 	tr := NewMCPToolInjectionTransform(rt)
 
@@ -45,6 +37,7 @@ func TestMCPToolInjectionTransform_AdvisorNativeGuard(t *testing.T) {
 			Context:          context.Background(),
 			Request:          req,
 			HasNativeAdvisor: true,
+			RuleFlags:        advisorFlags,
 		}
 
 		if err := tr.Apply(ctx); err != nil {
@@ -66,15 +59,16 @@ func TestMCPToolInjectionTransform_AdvisorNativeGuard(t *testing.T) {
 			},
 		}
 		ctx := &protocoltransform.TransformContext{
-			Context: context.Background(),
-			Request: req,
+			Context:   context.Background(),
+			Request:   req,
+			RuleFlags: advisorFlags,
 		}
 
 		if err := tr.Apply(ctx); err != nil {
 			t.Fatalf("apply failed: %v", err)
 		}
 		if !hasToolName(req.Tools, advisorInjectedToolName) {
-			t.Fatalf("advisor tool should be injected without native advisor history")
+			t.Fatalf("advisor tool should be injected for a rule that selects it")
 		}
 		if len(req.Messages) < 2 {
 			t.Fatalf("advisor system prompt should be appended for non-claude providers")
@@ -83,7 +77,7 @@ func TestMCPToolInjectionTransform_AdvisorNativeGuard(t *testing.T) {
 
 	t.Run("anthropic_v1_native_advisor_filters_advisor", func(t *testing.T) {
 		req := &anthropic.MessageNewParams{Model: "m"}
-		ctx := &protocoltransform.TransformContext{Context: context.Background(), Request: req, HasNativeAdvisor: true}
+		ctx := &protocoltransform.TransformContext{Context: context.Background(), Request: req, HasNativeAdvisor: true, RuleFlags: advisorFlags}
 
 		if err := tr.Apply(ctx); err != nil {
 			t.Fatalf("apply failed: %v", err)
@@ -95,7 +89,7 @@ func TestMCPToolInjectionTransform_AdvisorNativeGuard(t *testing.T) {
 
 	t.Run("anthropic_beta_native_advisor_filters_advisor", func(t *testing.T) {
 		req := &anthropic.BetaMessageNewParams{Model: "m"}
-		ctx := &protocoltransform.TransformContext{Context: context.Background(), Request: req, HasNativeAdvisor: true}
+		ctx := &protocoltransform.TransformContext{Context: context.Background(), Request: req, HasNativeAdvisor: true, RuleFlags: advisorFlags}
 
 		if err := tr.Apply(ctx); err != nil {
 			t.Fatalf("apply failed: %v", err)

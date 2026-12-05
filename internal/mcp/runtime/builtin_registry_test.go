@@ -62,7 +62,6 @@ func TestRegisterBuiltinTools_RestartPreservesAccessPolicies(t *testing.T) {
 			ToolPolicies: map[string]typ.MCPToolPolicy{mcptools.BuiltinAdvisorToolName: {
 				Enabled: typ.BoolPtr(false), Usage: &typ.MCPToolUsage{Client: false, Gateway: true},
 			}},
-			Advisor: &typ.AdvisorConfig{ProviderUUID: "reviewer", Model: "review-model", TimeoutSeconds: 90},
 		},
 	}}
 	webUsage, webPolicies := *cfg.Sources[0].Usage, cfg.Sources[0].ToolPolicies
@@ -80,13 +79,11 @@ func TestRegisterBuiltinTools_RestartPreservesAccessPolicies(t *testing.T) {
 		require.Equal(t, "Private reviewer", cfg.Sources[1].Name)
 		require.Equal(t, advisorUsage, *cfg.Sources[1].Usage)
 		require.Equal(t, advisorPolicies, cfg.Sources[1].ToolPolicies)
-		require.Equal(t, "review-model", cfg.Sources[1].Advisor.Model)
-		require.Equal(t, 90, cfg.Sources[1].Advisor.TimeoutSeconds)
 		require.Equal(t, profiles, cfg.Profiles)
 	}
 }
 
-func TestRegisterBuiltinTools_RegistersWebtoolsAndAdvisor(t *testing.T) {
+func TestRegisterBuiltinTools_RegistersWebtoolsSources(t *testing.T) {
 	var saved *typ.MCPRuntimeConfig
 	err := RegisterBuiltinTools(
 		func() *typ.MCPRuntimeConfig { return &typ.MCPRuntimeConfig{} },
@@ -99,66 +96,18 @@ func TestRegisterBuiltinTools_RegistersWebtoolsAndAdvisor(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.NotNil(t, saved)
-	require.Len(t, saved.Sources, 3)
+	// The Advisor is no longer a source; only the two web-tool sources are seeded.
+	require.Len(t, saved.Sources, 2)
 
-	var webtools, advisor *typ.MCPSourceConfig
+	var webtools, serverWebtools *typ.MCPSourceConfig
 	for i := range saved.Sources {
 		switch saved.Sources[i].ID {
 		case mcptools.BuiltinWebtoolsSourceID:
 			webtools = &saved.Sources[i]
-		case mcptools.BuiltinAdvisorSourceID:
-			advisor = &saved.Sources[i]
+		case mcptools.ServerWebtoolsSourceID:
+			serverWebtools = &saved.Sources[i]
 		}
 	}
 	require.NotNil(t, webtools)
-	require.NotNil(t, advisor)
-	require.True(t, *advisor.Enabled, "the Server Tool is on by default")
-	require.NotNil(t, advisor.Advisor)
-	// No placeholder strings — fields are empty by default
-	require.Empty(t, advisor.Advisor.ProviderUUID)
-	require.Empty(t, advisor.Advisor.Model)
-}
-
-func TestRegisterBuiltinTools_PreservesExistingAdvisorSettings(t *testing.T) {
-	enabled := typ.BoolPtr(true)
-	advisorCfg := &typ.AdvisorConfig{
-		ProviderUUID: "some-provider-uuid",
-		Model:        "gpt-4.1",
-	}
-
-	input := &typ.MCPRuntimeConfig{
-		Sources: []typ.MCPSourceConfig{
-			{
-				ID:      mcptools.BuiltinAdvisorSourceID,
-				Enabled: enabled,
-				Advisor: advisorCfg,
-			},
-		},
-	}
-
-	var saved *typ.MCPRuntimeConfig
-	err := RegisterBuiltinTools(
-		func() *typ.MCPRuntimeConfig { return input },
-		func(_ string, config interface{}) error {
-			cfg, ok := config.(*typ.MCPRuntimeConfig)
-			require.True(t, ok)
-			saved = cfg
-			return nil
-		},
-	)
-	require.NoError(t, err)
-	require.NotNil(t, saved)
-
-	var advisor *typ.MCPSourceConfig
-	for i := range saved.Sources {
-		if saved.Sources[i].ID == mcptools.BuiltinAdvisorSourceID {
-			advisor = &saved.Sources[i]
-			break
-		}
-	}
-	require.NotNil(t, advisor)
-	require.True(t, *advisor.Enabled)
-	require.NotNil(t, advisor.Advisor)
-	require.Equal(t, advisorCfg.ProviderUUID, advisor.Advisor.ProviderUUID)
-	require.Equal(t, advisorCfg.Model, advisor.Advisor.Model)
+	require.NotNil(t, serverWebtools)
 }
