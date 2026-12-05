@@ -1,11 +1,10 @@
-// Rebuilds a GFM Markdown table from its rendered DOM. Neither parser
-// (react-markdown here, @ant-design/x-markdown in the transcript) hands a
-// component the table's source text, so copying "the original markdown"
+// Rebuilds a GFM Markdown table from its rendered DOM. The parser
+// (@ant-design/x-markdown) does not hand a component the table's source text, so copying "the original markdown"
 // means rebuilding it from the cells. The rules are deliberately small and
 // follow what GFM itself parses:
 //   - one line per row, cells joined by " | " and wrapped in pipes;
 //   - the second line is the alignment row, read from each header cell's own
-//     text-align (react-markdown) or align (marked/x-markdown) — the source's
+//     align attribute (or an inline text-align) — the source's
 //     alignment is not preserved anywhere else;
 //   - inline markers are restored for the inline elements a cell can hold:
 //     code, strong/b, em/i, del/s, links and images; a line break is <br>;

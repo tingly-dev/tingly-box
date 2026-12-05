@@ -483,6 +483,12 @@ export default {
       }
     }
   },
+  "appError": {
+    "title": "This page could not load",
+    "updated": "Tingly Box was updated while this tab was open. Reload to use the new version.",
+    "text": "Something went wrong while showing this page.",
+    "reload": "Reload"
+  },
   "health": {
     "connected": "Connected",
     "disconnected": "Disconnected",

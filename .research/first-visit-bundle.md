@@ -64,6 +64,7 @@ read its feature flags, because the route element is behind
 | idle prefetch | with the Workspace on, `Layout` prefetches the Workspace pages one at a time once the current page's code is in and the network has been quiet for 2 s. |
 | boot splash | `index.html` shows the logo until React renders (was a blank page). |
 | update dialog | `UpdatePanelDialog` loads on first open. |
+| a tab older than the build | chunks are content-hashed, so after an upgrade a tab opened before it gets a 404 for any chunk it had not fetched, and the page went blank (on `main` too, for every lazy page). `AppErrorBoundary` around the routes reloads once on a chunk-load error (the URL is already the page asked for) and otherwise shows a message with a Reload button instead of a blank page. Background preloads catch their own failures and never trigger it. |
 
 ## After
 

@@ -479,6 +479,12 @@ export default {
       }
     }
   },
+  "appError": {
+    "title": "页面无法加载",
+    "updated": "此标签页打开期间 Tingly Box 已更新，重新加载即可使用新版本。",
+    "text": "显示此页面时出错。",
+    "reload": "重新加载"
+  },
   "health": {
     "connected": "已连接",
     "disconnected": "已断开",
