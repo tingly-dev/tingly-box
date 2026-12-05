@@ -368,7 +368,9 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
             name, goal, coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
             thread_permission_mode: mode, max_running_threads: runningValue,
-            ...dirPayload,
+            // The directory list goes only when it changed: the server checks
+            // the directories a save names, so a rename need not wait on them.
+            ...(dirDirty ? dirPayload : {}),
         };
         if (session?.launchPickers) {
             body.coordinator_profile = coordProfile;

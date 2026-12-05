@@ -118,6 +118,20 @@ it('saves a newly selected primary without changing other modes', async () => {
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', expect.objectContaining({ params: { path: { id: 'p' } }, body: expect.objectContaining({ directories: [{ path: '/git', workspace_mode: 'worktree' }, { path: '/docs', workspace_mode: 'shared' }], primary_repo_path: '/docs' }) })));
 });
 
+it('leaves the directories out of a save that did not change them', async () => {
+    const p = { ...project, primary_repo_path: '/git', repos: [{ path: '/git', base_branch: 'main', kind: 'git', workspace_mode: 'worktree' }] };
+    m.get.mockResolvedValue({ data: {}, response: new Response() });
+    m.patch.mockResolvedValue({ data: p, response: new Response() });
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="basic" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    fireEvent.change(screen.getByDisplayValue(p.name), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    await waitFor(() => expect(m.patch).toHaveBeenCalled());
+    const sent = m.patch.mock.calls[0][1].body;
+    expect(sent.name).toBe('Renamed');
+    expect(sent).not.toHaveProperty('directories');
+    expect(sent).not.toHaveProperty('primary_repo_path');
+});
+
 const sw = (g: string) => screen.getByRole('switch', { name: `projectSettings.githubGroups.${g}` });
 const body = (b: Record<string, unknown>) => ({ params: { path: { id: 'p' } }, body: expect.objectContaining(b) });
 

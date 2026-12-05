@@ -260,6 +260,12 @@ type DirectoryInfo struct {
 }
 
 func InspectDirectory(ctx context.Context, raw string) (DirectoryInfo, error) {
+	return inspectDirectory(ctx, raw, true)
+}
+
+// inspectDirectory is InspectDirectory; dirty says whether to run `git
+// status` for Dirty, which only the inspect endpoint shows.
+func inspectDirectory(ctx context.Context, raw string, dirty bool) (DirectoryInfo, error) {
 	path, err := CleanFolder(raw)
 	if err != nil {
 		return DirectoryInfo{}, err
@@ -275,10 +281,7 @@ func InspectDirectory(ctx context.Context, raw string) (DirectoryInfo, error) {
 		}
 		return DirectoryInfo{}, err
 	}
-	info, err := InspectRepo(ctx, root)
-	if err != nil {
-		return DirectoryInfo{}, err
-	}
+	info := inspectRoot(ctx, root, dirty)
 	root, err = filepath.EvalSymlinks(info.Root)
 	if err != nil {
 		return DirectoryInfo{}, err
@@ -303,7 +306,7 @@ func checkWorkspace(ctx context.Context, repo db.Repo) (string, error) {
 	if repo.WorkspaceMode == db.WorkspaceShared {
 		return workspace, nil
 	}
-	info, err := InspectDirectory(ctx, workspace)
+	info, err := inspectDirectory(ctx, workspace, false)
 	if err != nil {
 		return "", fmt.Errorf("directory %q is no longer a Git repository (%v); switch it to shared mode or select a Git repository in the project's settings", repo.Path, err)
 	}
@@ -316,36 +319,79 @@ func checkWorkspace(ctx context.Context, repo db.Repo) (string, error) {
 	return workspace, nil
 }
 
+// probeLimit bounds the directories inspected at once (a new project, or a
+// paste of several paths): each inspection is up to three git processes.
+const probeLimit = 4
+
 // ResolveDirectories checks paths and applies defaults, preserving previously
 // configured modes and base branches for unchanged directories.
+//
+// A directory already configured, named by its saved path and kept in its saved
+// mode, is taken as saved without looking at it again: a save then costs only
+// the directories it adds or switches, not every one the project has (a project
+// with a hundred directories made each added one wait on a hundred `git
+// status`es, and a configured directory that had gone away blocked every
+// edit). Whether such a directory is still usable is checked where it matters,
+// when a thread starts in it (checkWorkspace).
 func ResolveDirectories(ctx context.Context, specs []DirectorySpec, previous []db.Repo, disabled bool) ([]db.Repo, error) {
+	oldProject := db.Project{DisableWorktree: disabled}
+	saved := make(map[string]db.Repo, len(previous))
+	for _, old := range previous {
+		key := db.FoldPath(old.Path)
+		if _, ok := saved[key]; !ok {
+			saved[key] = oldProject.EffectiveRepo(old)
+		}
+	}
+	keep := func(spec DirectorySpec) (db.Repo, bool) {
+		old, ok := saved[db.FoldPath(filepath.Clean(strings.TrimSpace(spec.Path)))]
+		return old, ok && (spec.WorkspaceMode == "" || spec.WorkspaceMode == old.WorkspaceMode)
+	}
+	infos, errs := make([]DirectoryInfo, len(specs)), make([]error, len(specs))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, probeLimit)
+	for i, spec := range specs {
+		if _, ok := keep(spec); ok {
+			continue
+		}
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			infos[i], errs[i] = inspectDirectory(ctx, spec.Path, false)
+		}()
+	}
+	wg.Wait()
+
 	seen := map[string]bool{}
 	result := []db.Repo{}
-	oldProject := db.Project{DisableWorktree: disabled}
-	for _, spec := range specs {
-		info, err := InspectDirectory(ctx, spec.Path)
-		if err != nil {
-			return nil, err
-		}
-		key := db.PathKey(info.Root)
-		if seen[key] {
-			if spec.WorkspaceMode != "" {
-				for _, existing := range result {
-					if db.PathKey(existing.Path) == key && existing.WorkspaceMode != spec.WorkspaceMode {
-						return nil, fmt.Errorf("conflicting modes for directory %q", info.Root)
-					}
+	for i, spec := range specs {
+		if old, ok := keep(spec); ok {
+			key := db.FoldPath(old.Path)
+			if seen[key] {
+				if err := conflictingMode(result, key, spec, old.Path); err != nil {
+					return nil, err
 				}
+				continue
+			}
+			seen[key] = true
+			result = append(result, old)
+			continue
+		}
+		if errs[i] != nil {
+			return nil, errs[i]
+		}
+		info := infos[i]
+		key := db.FoldPath(info.Root)
+		if seen[key] {
+			if err := conflictingMode(result, key, spec, info.Root); err != nil {
+				return nil, err
 			}
 			continue
 		}
 		seen[key] = true
 		r := db.Repo{Path: info.Root, BaseBranch: info.Branch, Kind: info.Kind}
-		for _, old := range previous {
-			if db.PathKey(old.Path) == key && oldProject.EffectiveRepo(old).Kind == r.Kind {
-				old = oldProject.EffectiveRepo(old)
-				r.BaseBranch, r.WorkspaceMode = old.BaseBranch, old.WorkspaceMode
-				break
-			}
+		if old, ok := saved[key]; ok && old.Kind == r.Kind {
+			r.BaseBranch, r.WorkspaceMode = old.BaseBranch, old.WorkspaceMode
 		}
 		if spec.WorkspaceMode != "" {
 			r.WorkspaceMode = spec.WorkspaceMode
@@ -374,7 +420,21 @@ func ResolveDirectories(ctx context.Context, specs []DirectorySpec, previous []d
 	return result, nil
 }
 
+// conflictingMode refuses a directory listed twice in two different modes.
+func conflictingMode(result []db.Repo, key string, spec DirectorySpec, path string) error {
+	if spec.WorkspaceMode == "" {
+		return nil
+	}
+	for _, existing := range result {
+		if db.FoldPath(existing.Path) == key && existing.WorkspaceMode != spec.WorkspaceMode {
+			return fmt.Errorf("conflicting modes for directory %q", path)
+		}
+	}
+	return nil
+}
+
 // SetProjectDirectories atomically validates the selected primary before mutation.
+// repos are resolved (canonical) paths; only primary needs resolving.
 func SetProjectDirectories(p *db.Project, repos []db.Repo, primary string) error {
 	if len(repos) == 0 {
 		if primary != "" {
@@ -386,8 +446,9 @@ func SetProjectDirectories(p *db.Project, repos []db.Repo, primary string) error
 	if primary == "" {
 		primary = repos[0].Path
 	}
+	key := db.PathKey(primary)
 	for _, r := range repos {
-		if db.PathKey(r.Path) == db.PathKey(primary) {
+		if db.FoldPath(r.Path) == key {
 			p.Repos, p.PrimaryRepoPath = repos, r.Path
 			return nil
 		}
