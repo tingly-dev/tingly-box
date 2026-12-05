@@ -12,6 +12,7 @@ import { Add, Close, Delete, Description, Duplicate, Info, Pencil } from '../ico
 import { ForkProjectDialog } from './ForkProjectDialog';
 import { ScheduleEditDialog } from './ScheduleEditDialog';
 import { useModels } from '../../hooks/useModels';
+import { subscribeProjectList } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
@@ -679,9 +680,12 @@ function scheduleTime(iso: string | undefined, timezone: string, locale: string)
     }
 }
 
+const SCHEDULES_SAFETY_MS = 5 * 60_000;
+
 // Scheduled prompts, applied as they are edited: no Save bar. Each row shows
-// its expression, message, next run and last result; the tab refreshes itself
-// so a fire that happened while it was open shows up.
+// its expression, message, next run and last result; the tab reads the list
+// again when the stream says a schedule of the project changed or ran, so a
+// fire that happened while it was open shows up.
 function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyChange: (dirty: boolean) => void }) {
     const { t, i18n } = useTranslation('projects');
     const notify = useNotify();
@@ -713,7 +717,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
             });
     }, [project.id]);
 
-    // Poll only while the tab is visible and no edit is in flight.
+    // Only while the tab is visible and no edit is in flight.
     const refresh = useCallback(() => {
         if (document.visibilityState === 'hidden' || mutating.current) return;
         load();
@@ -721,16 +725,23 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
 
     useEffect(() => {
         refresh();
-        const timer = window.setInterval(refresh, 30_000);
+        // The page's shared all-projects stream (the sidebar's); a reconnect
+        // may have dropped an event, so it reads again then too. The slow
+        // poll only catches what the stream may have dropped.
+        const leave = subscribeProjectList(() => undefined, (ev) => {
+            if (ev.type === 'schedules' && ev.project_id === project.id) refresh();
+        }, refresh);
+        const timer = window.setInterval(refresh, SCHEDULES_SAFETY_MS);
         const onVisible = () => {
             if (document.visibilityState === 'visible') refresh();
         };
         document.addEventListener('visibilitychange', onVisible);
         return () => {
+            leave();
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisible);
         };
-    }, [refresh]);
+    }, [refresh, project.id]);
 
     const beginMutation = () => {
         mutating.current = true;

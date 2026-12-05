@@ -8,6 +8,16 @@ const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn(), del: 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { max?: number }) => (o?.max != null ? `${key}:${o.max}` : key), i18n: { language: 'en' } }) }));
 vi.mock('../../client', async (actual) => ({ ...await actual<typeof import('../../client')>(), api: { GET: m.get, PATCH: m.patch, POST: m.post, DELETE: m.del } }));
 vi.mock('../../hooks/useModels', () => ({ useModels: () => ({ models: [] }) }));
+// The page's all-projects stream, as the schedule tab joins it.
+const stream = vi.hoisted(() => ({ emit: undefined as undefined | ((ev: { type: string; project_id: string; data: unknown }) => void), reopen: undefined as undefined | (() => void) }));
+vi.mock('../../hooks/projectListStore', async (actual) => ({
+    ...await actual<typeof import('../../hooks/projectListStore')>(),
+    subscribeProjectList: (_onChange: () => void, onEvent: typeof stream.emit, onReopen: () => void) => {
+        stream.emit = onEvent;
+        stream.reopen = onReopen;
+        return () => undefined;
+    },
+}));
 const host = { paths: { list: '/projects', project: (id: string) => `/projects/${id}`, folder: () => '/folders' } };
 const project = { id: 'p', type: 'project', name: 'P', goal: '', instructions: '', repos: [], coordinator_model: '', thread_model: '', max_running_threads: 4 };
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -298,4 +308,27 @@ it('creates a schedule from the editor, previewing the cron expression', async (
         params: { path: { id: 'p' } },
         body: expect.objectContaining({ prompt: 'Morning brief', cron: '0 9 * * *', timezone: 'UTC', enabled: true }),
     })));
+});
+
+it('reads the schedules again when the stream says one of this project changed or ran, and after a reconnect', async () => {
+    openSchedule([scheduleItem]);
+    expect(await screen.findByText('Daily brief')).toBeTruthy();
+    const reads = () => m.get.mock.calls.filter(([path]) => String(path).endsWith('/schedules')).length;
+    expect(reads()).toBe(1);
+
+    stream.emit?.({ type: 'schedules', project_id: 'other', data: null });
+    stream.emit?.({ type: 'thread', project_id: 'p', data: {} });
+    expect(reads()).toBe(1);
+
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/schedules')
+            ? { data: { schedules: [{ ...scheduleItem, prompt: 'Ran just now' }] }, response: new Response() }
+            : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    stream.emit?.({ type: 'schedules', project_id: 'p', data: null });
+    expect(await screen.findByText('Ran just now')).toBeTruthy();
+    expect(reads()).toBe(2);
+
+    stream.reopen?.();
+    await waitFor(() => expect(reads()).toBe(3));
 });

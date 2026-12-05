@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROJECTS_CHANGED } from '../host/ProjectsHost';
-import { getProjectList, POLL_MS, RELOAD_DEBOUNCE_MS, reloadProjectListSoon, subscribeProjectList } from './projectListStore';
+import { getProjectList, POLL_MS, RELOAD_DEBOUNCE_MS, reloadProjectListSoon, setAllEventsSource, subscribeProjectList } from './projectListStore';
 import { useProjectList } from './useProjectList';
 import type { ProjectEvent } from './useProjectEvents';
 
@@ -138,5 +138,33 @@ describe('shared project list', () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(getProjectList()?.map((p) => [p.id, p.threads.waiting])).toEqual([['f1', 3], ['f2', 0]]);
         leave();
+    });
+});
+
+describe('the host\'s shared stream', () => {
+    it('joins the host\'s all-projects stream instead of opening its own, and resyncs on its reconnect', async () => {
+        let emit: ((ev: ProjectEvent) => void) | undefined;
+        let reopen: (() => void) | undefined;
+        const leaveHost = vi.fn();
+        setAllEventsSource((on, again) => {
+            emit = on;
+            reopen = again;
+            return leaveHost;
+        });
+        try {
+            const seen = vi.fn();
+            const leave = subscribeProjectList(() => undefined, seen);
+            expect(m.open).not.toHaveBeenCalled();
+            expect(m.get).toHaveBeenCalledTimes(1);
+            const ev: ProjectEvent = { type: 'channel_bindings', project_id: '', data: null };
+            emit?.(ev);
+            expect(seen).toHaveBeenCalledWith(ev);
+            reopen?.();
+            expect(m.get).toHaveBeenCalledTimes(2);
+            leave();
+            expect(leaveHost).toHaveBeenCalledTimes(1);
+        } finally {
+            setAllEventsSource(undefined);
+        }
     });
 });

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import { setApiFetch, type Thread, type ThreadEvent } from '../client';
 import { HostNotifyProvider, type Notify } from '../hooks/useNotify';
+import { setAllEventsSource } from '../hooks/projectListStore';
+import type { ProjectEvent } from '../hooks/useProjectEvents';
 
 /**
  * What the Projects pages need from the app they run in. The standalone app
@@ -23,6 +25,14 @@ export interface ProjectsHost {
         /** The IM settings view. Only with `im`. */
         im?: string;
     };
+    /**
+     * Joins the host's all-projects event stream (`/api/v1/projects/events`),
+     * when it keeps one open anyway (Tingly Box's nav reads it on every
+     * page): the pages share that connection instead of opening their own.
+     * onReopen runs after each reconnect. Returns the leave function. Without
+     * it the pages open the stream themselves.
+     */
+    allEvents?: (onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;
     /** A project was created, changed or deleted: refresh any navigation that lists projects. */
     onProjectsChanged?: () => void;
     /**
@@ -140,6 +150,7 @@ export function ProjectsHostProvider({ host, children }: { host: ProjectsHost; c
     // The API client is module-level, so it learns the host's fetch here,
     // before any page below renders and requests anything.
     setApiFetch(host.fetch);
+    setAllEventsSource(host.allEvents);
     const content = <Ctx.Provider value={host}>{children}</Ctx.Provider>;
     return host.notify ? <HostNotifyProvider notify={host.notify}>{content}</HostNotifyProvider> : content;
 }

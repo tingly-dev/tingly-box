@@ -108,6 +108,20 @@ function applyEvent(ev: ProjectEvent) {
     }
 }
 
+type AllEvents = (onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;
+
+const ALL_EVENTS_URL = '/api/v1/projects/events';
+let allEvents: AllEvents = (on, reopen) => openEventStream(ALL_EVENTS_URL, on, reopen);
+
+/**
+ * Where the stream comes from: the host's shared one (ProjectsHost.allEvents)
+ * or, without it, a connection of the list's own. Takes effect on the next
+ * start; the provider sets it before any page subscribes.
+ */
+export function setAllEventsSource(source: AllEvents | undefined): void {
+    allEvents = source ?? ((on, reopen) => openEventStream(ALL_EVENTS_URL, on, reopen));
+}
+
 const onEvent = (ev: ProjectEvent) => {
     applyEvent(ev);
     store.eventListeners.forEach((l) => l(ev));
@@ -123,7 +137,7 @@ function start(): () => void {
     const poll = window.setInterval(reloadProjectList, POLL_MS);
     window.addEventListener(PROJECTS_CHANGED, reloadProjectListSoon);
     document.addEventListener('visibilitychange', reloadProjectListSoon);
-    const close = openEventStream('/api/v1/projects/events', onEvent, onOpen);
+    const close = allEvents(onEvent, onOpen);
     return () => {
         store.latest++;
         store.sinceFetch = null;

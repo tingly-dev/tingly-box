@@ -38,6 +38,8 @@ const scenarios = {
     project: { path: `/projects/${env.PROJECT}` },
     'project-thread': { path: `/projects/${env.PROJECT}?thread=${env.THREAD}` },
     'folder-session': { path: folderURL(env.SESSION) },
+    // A host page outside Projects: only the nav (the rail's dot) reads Projects there.
+    host: { path: env.HOST_PAGE ?? '/credentials/virtual-models' },
     // Open a session, switch to another and back: what a switch costs.
     'folder-switch': {
         path: folderURL(env.SESSION),

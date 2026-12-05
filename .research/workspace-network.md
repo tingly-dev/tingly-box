@@ -155,10 +155,49 @@ the throttled cached rows where the payload decides, are the comparison.
    env: token, ids, `THROTTLE`, `WARM`, `STEADY`).
 5. The clip-limit table: `PERF_SEED_DB=<copy of the seed> go test ./internal/project -run TestPerfClipLimits -v`.
 
+## Idle: polls replaced by the event stream (2026-12)
+
+The rail's waiting dot (`GET /projects` every 30 s), the IM bindings
+(`GET /projects/channel-bindings` every 15 s) and the open Schedule settings
+tab (`GET /projects/:id/schedules` every 30 s) now follow the all-projects
+event stream: new `channel_bindings` and `schedules` events, and the rail reads
+the counts thread events already carry. One stream per page, held by the host
+and shared with the Projects pages. Each keeps a 5-minute safety read and
+re-reads after a reconnect and when the tab comes back. Design:
+[`projects/.design/live-updates.md`](../projects/.design/live-updates.md)
+"推送代替轮询".
+
+Method as above: the same seeded database copied for each binary, the page
+open and untouched for 5 minutes (`STEADY=300`), no throttle. `host` is a
+Tingly Box page outside Projects (`/credentials/virtual-models`), where only
+the rail reads Projects. KB = API bytes on the wire plus stream bytes.
+
+| page | requests / 5 min | requests / min | KB / min | of which Projects |
+|---|---|---|---|---|
+| workspace | 41 → 13 | 8.2 → 2.6 | 3.5 → 1.3 | 31 → 3 requests |
+| project | 41 → 13 | 8.2 → 2.6 | 3.6 → 1.4 | 31 → 3 |
+| folder session | 41 → 13 | 8.2 → 2.6 | 3.6 → 1.4 | 31 → 3 |
+| host page | 20 → 11 | 4.0 → 2.2 | 1.8 → 1.1 | 10 → 1 |
+
+Before, per 5 minutes: 20 × channel-bindings, 11 × `/projects`, 10 × the
+host's `/info/health`. After: 10 × `/info/health` (the host's own, every 30 s)
+and the three 5-minute safety reads, which fire once in a 5-minute window
+(the rail's and the list's `/projects`, the bindings). The stream adds its
+20-second keep-alive comments (0.3–0.7 KB in 5 minutes, also before on
+Projects pages); outside Projects the stream is new, and still costs less than
+the poll it replaces. Page loads are unchanged (same requests and bytes: the
+pages join the stream the rail already opened instead of opening their own).
+
+Checked on the real server in a browser as well: binding a chat through the
+API showed it on the open project page with one bindings read and no other;
+40 idle seconds made no Projects request; after a server restart the one
+stream reconnected and the page read the list (rail and sidebar) and the
+bindings once each.
+
 ## Not done (candidates)
 
-- The rail's waiting dot and the IM bindings still poll (30 s / 15 s); they are
-  304s now, but the requests remain. Event-driven would remove them.
+- The host's `/info/health` poll (every 30 s) is now the only idle request;
+  while the event stream is connected it says the same thing.
 - Each page load still asks for the host's flags, version, teams and catalog
   (~14 requests) before Projects' own reads; under Slow 3G cold most of the
   remaining 20 s is JS (680 KB brotli), not data.

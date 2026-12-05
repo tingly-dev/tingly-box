@@ -8,7 +8,7 @@ import (
 )
 
 // AllProjects subscribes to every project's events (the sidebar's stream); it
-// carries thread, project and coordinator events, but neither streamed
+// carries thread, project, coordinator, binding and schedule events, but neither streamed
 // coordinator text nor thread transcript entries (tool results and payloads,
 // which only the project's own stream needs).
 const AllProjects = "*"
@@ -20,6 +20,12 @@ const (
 	EventThreadEvent  = "thread_event"  // a thread transcript entry was added or changed (the project conversation is its main thread's)
 	EventProject      = "project"       // project settings or state changed
 	EventCoordinator  = "coordinator"   // the coordinator started or finished working, or a message would now join its turn ({"busy": bool, "insertable": bool})
+	// EventChannelBindings: an IM binding was added, moved, changed or
+	// removed, anywhere; no project_id and no data, the page reads the list.
+	EventChannelBindings = "channel_bindings"
+	// EventSchedules: a schedule of the project was added, edited, removed,
+	// or started or finished a run; no data, the page reads the list.
+	EventSchedules = "schedules"
 )
 
 // Event is one SSE payload.

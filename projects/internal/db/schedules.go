@@ -104,9 +104,19 @@ func (s *Store) CreateSchedule(sc *Schedule, limit int) error {
 		sc.ID = newID()
 	}
 	sc.Version = 1
+	var err error
 	if limit <= 0 {
-		return s.db.Create(sc).Error
+		err = s.db.Create(sc).Error
+	} else {
+		err = s.createScheduleLimited(sc, limit)
 	}
+	if err == nil {
+		s.schedulesChanged(sc.ProjectID)
+	}
+	return err
+}
+
+func (s *Store) createScheduleLimited(sc *Schedule, limit int) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		var n int64
 		if err := tx.Model(&Schedule{}).Where("project_id = ?", sc.ProjectID).Count(&n).Error; err != nil {
@@ -146,6 +156,7 @@ func (s *Store) UpdateSchedule(sc *Schedule, expectedVersion int) error {
 		}
 		return ErrVersionConflict
 	}
+	s.schedulesChanged(sc.ProjectID)
 	return nil
 }
 
@@ -158,6 +169,7 @@ func (s *Store) DeleteSchedule(projectID, id string) error {
 	if res.RowsAffected == 0 {
 		return ErrNotFound
 	}
+	s.schedulesChanged(projectID)
 	return nil
 }
 
@@ -207,6 +219,9 @@ func (s *Store) ClaimSchedule(id string, now time.Time, lease time.Duration) (bo
 		Where("next_run_at IS NOT NULL AND unixepoch(next_run_at) <= unixepoch(?)", now.UTC()).
 		Where("running_at IS NULL OR unixepoch(running_at) < unixepoch(?)", now.Add(-lease).UTC()).
 		UpdateColumn("running_at", now.UTC())
+	if res.RowsAffected == 1 {
+		s.scheduleChanged(id)
+	}
 	return res.RowsAffected == 1, res.Error
 }
 
@@ -229,7 +244,11 @@ func (s *Store) FinishSchedule(id string, at time.Time, next time.Time, cron, ti
 	} else {
 		updates["next_run_at"] = gorm.Expr("CASE WHEN cron = ? AND timezone = ? THEN ? ELSE next_run_at END", cron, timezone, next.UTC())
 	}
-	return s.db.Model(&Schedule{}).Where("id = ?", id).Updates(updates).Error
+	res := s.db.Model(&Schedule{}).Where("id = ?", id).Updates(updates)
+	if res.RowsAffected > 0 {
+		s.scheduleChanged(id)
+	}
+	return res.Error
 }
 
 // TableName keeps the table name explicit for the migration list.

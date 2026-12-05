@@ -9,6 +9,7 @@ import { zh as projectsZh } from '@tingly/projects/locales/zh';
 import i18n from '@/i18n';
 import { notify } from '@/utils/notify';
 import { notifyProjectsChanged, projectsFetch } from '@/services/projectsApi';
+import { subscribeProjectsEvents } from '@/services/projectsEvents';
 import { imHost } from './imHost';
 import { sessionSlots } from './session/sessionSlots';
 
@@ -32,6 +33,9 @@ export const projectsHost: ProjectsHost = {
         folder: (path) => (path ? `/projects/folder?path=${encodeURIComponent(path)}` : '/projects/folder'),
         im: '/projects/im',
     },
+    // The rail's waiting dot keeps the all-projects stream open on every
+    // page; the Projects pages share that one connection.
+    allEvents: (onEvent, onReopen) => subscribeProjectsEvents((ev) => onEvent(ev as Parameters<typeof onEvent>[0]), onReopen),
     // The rail's waiting dot is the nav that reflects projects.
     onProjectsChanged: notifyProjectsChanged,
     notify: (message, severity = 'info') => {

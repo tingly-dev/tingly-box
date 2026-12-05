@@ -102,8 +102,9 @@ were already visibility-gated.
 
 ## Not done (candidates, need an API or product decision)
 
-- Rail "waiting" dot reads the whole project list (`GET /api/v1/projects`,
-  3–10 KB) every 30 s; a count-only endpoint would make it ~100 B.
+- ~~Rail "waiting" dot reads the whole project list every 30 s~~: it follows
+  the all-projects event stream now (2026-12, `projects/.design/live-updates.md`
+  "推送代替轮询"); the IM bindings and schedules polls went the same way.
 - Five separate `GET /scenario/_global/flag/<name>` calls at startup; a batch
   read would make it one request. Same for `info/version/check`, `mcp/config`,
   `teams`, `scenario-descriptors` which every page load sends once.
