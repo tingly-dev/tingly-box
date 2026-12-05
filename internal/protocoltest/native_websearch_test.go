@@ -134,8 +134,6 @@ func nativeToolsRequest(t *testing.T, body []byte, tools ...string) []byte {
 		}
 	}
 	req["tools"] = list
-	// Claude Code's search sub-request forces the native tool.
-	req["tool_choice"] = map[string]any{"type": "tool", "name": "web_search"}
 	out, err := json.Marshal(req)
 	require.NoError(t, err)
 	return out
