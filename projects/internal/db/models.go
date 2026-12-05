@@ -123,6 +123,11 @@ type Project struct {
 	// card. A new project has none; a project from before the setting was
 	// migrated to what thread_github_access gave it.
 	GitHubAuto []string `gorm:"column:github_auto;serializer:json" json:"github_auto"`
+	// NotifyPRConflicts sends the coordinator a pr_conflicts event when a
+	// thread's PR enters merge conflicts. Off (the default, and what a project
+	// from before the setting gets): the conflict shows on the thread's card,
+	// where the user resolves it, and the coordinator is not woken.
+	NotifyPRConflicts bool `json:"notify_pr_conflicts"`
 	// DisableWorktree makes new threads share the selected repository checkout.
 	DisableWorktree bool `json:"disable_worktree,omitempty"`
 	// MaxRunningThreads caps how many of the project's threads run at once

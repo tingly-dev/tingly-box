@@ -113,6 +113,13 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 			svc.globalCommands = ValidateCustomCommands(cmds)
 		}
 	}
+	// A turn that had the Resolve of a PR's conflicts moves it on.
+	threads.OnReply = func(r Report) {
+		relay.ThreadReply(r)
+		if l := svc.Links; l != nil {
+			l.turnEnded(r)
+		}
+	}
 	svc.Scheduler = NewScheduler(store, svc)
 	svc.SetGitHub(nil)
 	threads.links = func() *Links { return svc.Links }

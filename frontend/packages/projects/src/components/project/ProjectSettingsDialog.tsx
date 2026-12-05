@@ -480,14 +480,17 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
     const [github, setGithub] = useState<string[]>(savedGithub);
 
     useEffect(() => setGithub(GITHUB_GROUPS.filter((g) => (project.github_auto ?? []).includes(g))), [project.github_auto]);
+    const savedNotify = !!project.notify_pr_conflicts;
+    const [notify, setNotify] = useState(savedNotify);
+    useEffect(() => setNotify(!!project.notify_pr_conflicts), [project.notify_pr_conflicts]);
 
-    const dirty = github.join() !== savedGithub.join();
+    const dirty = github.join() !== savedGithub.join() || notify !== savedNotify;
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
     const roots = projectDirectories(project).map((r) => r.root);
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github })} onDiscard={() => setGithub(savedGithub)} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); }} />}>
             <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
                 action={roots.length > 0 ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
                 {roots.length === 0 ? (
@@ -525,6 +528,16 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
                     </>
                 )}
             </Card>
+            {roots.length > 0 && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
+                        <Typography sx={{ color: 'text.primary' }}>{t('projectSettings.githubConflictsNotify')}</Typography>
+                        <Hint text={t('projectSettings.githubConflictsHelp')} />
+                    </Box>
+                    <Switch checked={notify} onChange={(_, on) => setNotify(on)}
+                        slotProps={{ input: { 'aria-label': t('projectSettings.githubConflictsNotify') } }} />
+                </Box>
+            </Card>}
         </TabPage>
     );
 }

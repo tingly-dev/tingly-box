@@ -80,6 +80,13 @@ type SubagentsResponse struct {
 	Subagents []db.Subagent `json:"subagents"`
 }
 
+// ResolveConflictsRequest names the repository of the PR whose conflicts the
+// user asks the thread to resolve (the number is in the path).
+type ResolveConflictsRequest struct {
+	// Repo is owner/name, as the link says.
+	Repo string `json:"repo" binding:"required"`
+}
+
 // RefreshLinksRequest picks one of the thread's issues or PRs to read from
 // GitHub again; with no field set, all of them are read.
 type RefreshLinksRequest struct {
@@ -415,6 +422,11 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link."),
 		swagger.WithRequestModel(RefreshLinksRequest{}),
 		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
+	api.POST("/threads/:id/prs/:number/resolve-conflicts", h.resolveConflicts, tag,
+		swagger.WithDescription("The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message"),
+		swagger.WithRequestModel(ResolveConflictsRequest{}),
+		swagger.WithResponseModel(db.Thread{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "no conflict to resolve now, or the thread cannot take a message"}))
 	api.GET("/threads/:id/prs/:number/diff/file", h.prDiffFile, tag,
 		swagger.WithDescription("One file of a PR's changes: its patch, left out when it is binary or too large"),
 		swagger.WithQuery("path", "string", "File path as listed by the diff"),
@@ -424,6 +436,37 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout."),
 		swagger.WithRequestModel(MergeRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
+}
+
+// resolveConflicts sends the thread the user's Resolve of a PR's conflicts.
+func (h *Handler) resolveConflicts(c *gin.Context) {
+	cur, ok := h.worker(c)
+	if !ok {
+		return
+	}
+	number, err := strconv.Atoi(c.Param("number"))
+	if err != nil || number <= 0 {
+		apierr.BadRequest(c, "invalid PR number")
+		return
+	}
+	var req ResolveConflictsRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	t, err := h.svc.ResolveConflicts(c.Request.Context(), cur.ID, req.Repo, number)
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		apierr.Message(c, http.StatusNotFound, "this thread has no such PR")
+		return
+	case errors.Is(err, rt.ErrNoConflict):
+		apierr.Message(c, http.StatusConflict, err.Error())
+		return
+	case err != nil:
+		fail(c, err)
+		return
+	}
+	h.svc.Threads.AnnotateOne(t)
+	c.JSON(http.StatusOK, t)
 }
 
 // refreshLinks reads a thread's issues and PRs from GitHub on request.

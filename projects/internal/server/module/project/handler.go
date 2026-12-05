@@ -122,6 +122,10 @@ type UpdateProjectRequest struct {
 	// turns publish on, ask turns every group off.
 	ThreadGitHubAccess *string `json:"thread_github_access,omitempty" enum:"ask,allow"`
 	DisableWorktree    *bool   `json:"disable_worktree,omitempty"`
+	// NotifyPRConflicts wakes the coordinator when a thread's PR enters merge
+	// conflicts (it asks the user on a decision card). Off by default: the
+	// conflict shows on the thread's card, with a Resolve button.
+	NotifyPRConflicts *bool `json:"notify_pr_conflicts,omitempty"`
 	// MaxRunningThreads is how many threads of the project may run at once;
 	// the rest wait. 1..100; a new project starts at 4.
 	MaxRunningThreads *int  `json:"max_running_threads,omitempty"`
@@ -928,6 +932,9 @@ func (h *Handler) update(c *gin.Context) {
 			}
 		}
 		p.GitHubAuto = auto
+	}
+	if req.NotifyPRConflicts != nil {
+		p.NotifyPRConflicts = *req.NotifyPRConflicts
 	}
 	if req.DisableWorktree != nil {
 		for i := range p.Repos {

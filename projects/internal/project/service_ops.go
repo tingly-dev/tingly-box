@@ -176,6 +176,9 @@ func configurationChanges(a, b *db.Project) []string {
 			fields = append(fields, field.name)
 		}
 	}
+	if a.NotifyPRConflicts != b.NotifyPRConflicts {
+		fields = append(fields, "PR conflict notifications")
+	}
 	if a.DisableWorktree != b.DisableWorktree {
 		fields = append(fields, "thread worktree mode")
 	}

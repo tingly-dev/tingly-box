@@ -133,6 +133,10 @@ func conflictFixture(t *testing.T, reply func(*coordtest.Turn) error) (*testFixt
 	svc.SetGitHub(gh)
 	_, err := svc.BindChannel("telegram", "42", "Me", "", f.project.ID)
 	require.NoError(t, err)
+	p, err := f.store.GetProject(f.project.ID)
+	require.NoError(t, err)
+	p.NotifyPRConflicts = true
+	require.NoError(t, f.store.SaveProject(p))
 	w := &db.Thread{ProjectID: f.project.ID, ParentID: f.project.MainThreadID, Agent: db.AgentClaudeCode, Title: "Fix export", Status: db.ThreadReady}
 	require.NoError(t, f.store.CreateThread(w))
 	it := gh.add(db.LinkPR, "Fix export", func(it *GitHubItem) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
