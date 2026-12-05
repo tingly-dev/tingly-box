@@ -178,11 +178,11 @@ func TestCoordinatorPublishedInsertableWhenTheProcessComesLive(t *testing.T) {
 		select {
 		case b := <-ch:
 			var ev struct {
-				Type string          `json:"type"`
-				Data map[string]bool `json:"data"`
+				Type string         `json:"type"`
+				Data map[string]any `json:"data"`
 			}
 			require.NoError(t, json.Unmarshal(b, &ev))
-			if ev.Type == EventCoordinator && ev.Data["insertable"] {
+			if ev.Type == EventCoordinator && ev.Data["insertable"] == true {
 				fc.endTurn(t, "done")
 				return
 			}

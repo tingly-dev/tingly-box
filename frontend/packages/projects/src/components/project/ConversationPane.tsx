@@ -9,6 +9,7 @@ import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer } from '../ThreadComposer';
+import { HeldMessages } from './HeldMessages';
 import type { BtwAnswer, SendMode } from '../Composer';
 import { ModelPicker } from '../ModelPicker';
 import { EffortPicker } from '../EffortPicker';
@@ -321,6 +322,16 @@ interface Props {
     busy: boolean;
     /** False while the coordinator's turn cannot take a message (waiting, compacting): Enter then sends for the next turn. */
     insertable?: boolean;
+    /** Messages waiting behind the coordinator's running turn, oldest first: each is offered a forced insert. */
+    queued?: ThreadEvent[];
+    /** The running turn can take a queued message now. */
+    canInsertQueued?: boolean;
+    /** Forces a queued message into the running turn now; rejects with the reason to show. */
+    onInsertQueued?: (e: ThreadEvent) => Promise<void>;
+    /** A coordinator turn runs: a queued message can interrupt it. */
+    canInterruptQueued?: boolean;
+    /** Stops the running turn and answers a queued message right away; rejects with the reason to show. */
+    onInterruptQueued?: (e: ThreadEvent) => Promise<void>;
     disabled: boolean;
     disabledReason?: React.ReactNode;
     /** mode is only set when the user chose one: the default inserts into the coordinator's running turn. */
@@ -356,7 +367,7 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -539,6 +550,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         </Collapse>
                     </Box>
                 )}
+                <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} />
                 <ThreadComposer
                     // Per conversation: its draft starts fresh.
                     key={threadId}

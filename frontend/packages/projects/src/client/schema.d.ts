@@ -372,6 +372,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/coordinator/queue/{eid}/insert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.
+         * @description Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.
+         */
+        post: operations["apiV1ProjectsIdCoordinatorQueueEidInsertPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting.
+         * @description Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting.
+         */
+        post: operations["apiV1ProjectsIdCoordinatorQueueEidInterruptPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/coordinator/recover": {
         parameters: {
             query?: never;
@@ -1347,6 +1387,46 @@ export interface paths {
          * @description Take back a message held for after the running turn
          */
         delete: operations["apiV1ThreadsIdQueueQidDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/queue/{qid}/insert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back
+         * @description Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back
+         */
+        post: operations["apiV1ThreadsIdQueueQidInsertPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/queue/{qid}/interrupt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting
+         * @description Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting
+         */
+        post: operations["apiV1ThreadsIdQueueQidInterruptPost"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2383,6 +2463,8 @@ export interface components {
             coordinator_busy: boolean;
             /** @description Field coordinator_insertable */
             coordinator_insertable: boolean;
+            /** @description Field coordinator_queue */
+            coordinator_queue: string[];
             /**
              * Format: int64
              * @description Field coordinator_queued
@@ -3833,6 +3915,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdCoordinatorQueueEidInsertPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description the message is no longer waiting, or the running turn cannot take it now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdCoordinatorQueueEidInterruptPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description the message is no longer waiting */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -5323,6 +5473,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdQueueQidInsertPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                qid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description the message is no longer waiting, or the running turn cannot take it now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdQueueQidInterruptPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                qid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description the message is no longer waiting */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

@@ -55,6 +55,10 @@ type Coordinator struct {
 
 	mu     sync.Mutex
 	queues map[string]*queue
+	// insertLocks serialise a forced insert of a queued input with the queue's
+	// claim of the next input, per project, so a message cannot both join the
+	// running turn and start a turn of its own.
+	insertLocks map[string]*sync.Mutex
 	// choosing serialises Choose, so one card is answered once.
 	choosing sync.Mutex
 	// cards serialises changes to a proposal card's proposals: starting,
@@ -85,7 +89,7 @@ type queue struct {
 // NewCoordinator wires the coordinator to the thread manager's reports.
 // NewService gives it the sessions its turns run in.
 func NewCoordinator(store *db.Store, layout Layout, hub *Hub, threads *Threads) *Coordinator {
-	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, queues: map[string]*queue{}, autoTimers: map[string]*time.Timer{}, autoProjects: map[string]string{}}
+	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, queues: map[string]*queue{}, insertLocks: map[string]*sync.Mutex{}, autoTimers: map[string]*time.Timer{}, autoProjects: map[string]string{}}
 	threads.OnReport = c.onReport
 	return c
 }
@@ -199,6 +203,9 @@ func (c *Coordinator) post(projectID, text, payload string, src Source) (*db.Thr
 	c.publishEvent(projectID, m)
 	_ = c.store.TouchProject(projectID)
 	c.wake(projectID)
+	// A message that could not join the running turn is a queued input now;
+	// tell open pages so its chip appears without a reload.
+	c.publishState(projectID)
 	return m, nil
 }
 
@@ -397,7 +404,13 @@ func (c *Coordinator) drainSessionInputs(ctx context.Context, projectID string) 
 		if p.Paused || p.ArchivedAt != nil {
 			return nil
 		}
+		// Take the claim under the insert lock: a forced insert of a queued
+		// input must not race with the queue claiming it (it would otherwise
+		// be delivered twice).
+		insertLock := c.insertLock(projectID)
+		insertLock.Lock()
 		input, err := c.store.ClaimCoordinatorInput(projectID)
+		insertLock.Unlock()
 		if errors.Is(err, db.ErrNotFound) {
 			return nil
 		}

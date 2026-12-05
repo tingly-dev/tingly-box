@@ -79,11 +79,14 @@ interface TranscriptHost {
     // conversation can carry its cards); without one they show as text.
     renderCustom?: (message: TranscriptEntry) => ReactNode;
     responseRecovery?: ReactNode;
+    // Stops the running turn for a message inserted into it that looks unread;
+    // absent for hosts where that is not offered.
+    stopPending?: (message: TranscriptEntry) => void;
 }
 
 const HostContext = createContext<TranscriptHost>({drafts: memoryDrafts, detail: 'detailed'});
 
-export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, children}: {
+export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, children}: {
     detail?: MessageDetail;
     drafts?: DraftStorage;
     subagents?: SubagentSteps;
@@ -93,9 +96,10 @@ export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, 
     messageSource?: (message: TranscriptEntry) => ReactNode;
     renderCustom?: (message: TranscriptEntry) => ReactNode;
     responseRecovery?: ReactNode;
+    stopPending?: (message: TranscriptEntry) => void;
     children: ReactNode;
 }) => {
-    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom}), [detail, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom]);
+    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending}), [detail, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending]);
     return <HostContext.Provider value={value}>{children}</HostContext.Provider>;
 };
 

@@ -56,6 +56,9 @@ type ProjectDetailResponse struct {
 	// CoordinatorQueued counts inputs (messages, thread reports, settings
 	// changes) waiting behind the running turn.
 	CoordinatorQueued int `json:"coordinator_queued"`
+	// CoordinatorQueue lists the event ids of those inputs, oldest first, so
+	// the page can offer each one a force-insert (a person's messages only).
+	CoordinatorQueue []string `json:"coordinator_queue"`
 }
 
 // CreateProjectRequest is the New project dialog, or opens a folder.
@@ -315,6 +318,14 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.POST("/projects/:id/coordinator/stop", h.stopCoordinator, tag,
 		swagger.WithDescription("Interrupt the running coordinator turn the way the user's stop button means it: the message and the reply produced so far stay, nothing needs recovery"),
 		swagger.WithResponseModel(ProjectDetailResponse{}))
+	api.POST("/projects/:id/coordinator/queue/:eid/insert", h.insertCoordinatorQueued, tag,
+		swagger.WithDescription("Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent."),
+		swagger.WithResponseModel(ProjectDetailResponse{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting, or the running turn cannot take it now"}))
+	api.POST("/projects/:id/coordinator/queue/:eid/interrupt", h.interruptCoordinatorQueued, tag,
+		swagger.WithDescription("Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting."),
+		swagger.WithResponseModel(ProjectDetailResponse{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting"}))
 	api.PATCH("/projects/:id", h.update, tag,
 		swagger.WithDescription("Update project settings; pause, resume, archive, unarchive, star. A folder has no repos or thread model: setting either on a folder is a 400."),
 		swagger.WithRequestModel(UpdateProjectRequest{}),
@@ -571,6 +582,42 @@ func (h *Handler) stopCoordinator(c *gin.Context) {
 	h.get(c)
 }
 
+// insertCoordinatorQueued forces a queued coordinator message into the running
+// turn now.
+func (h *Handler) insertCoordinatorQueued(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if _, err := h.svc.Coordinator.InsertQueued(p.ID, c.Param("eid")); err != nil {
+		if errors.Is(err, rt.ErrNotQueued) || errors.Is(err, rt.ErrNotInsertable) {
+			apierr.Message(c, http.StatusConflict, err.Error())
+			return
+		}
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	h.get(c)
+}
+
+// interruptCoordinatorQueued stops the running coordinator turn and makes a
+// queued message the next one answered.
+func (h *Handler) interruptCoordinatorQueued(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.Coordinator.InterruptQueued(p.ID, c.Param("eid")); err != nil {
+		if errors.Is(err, rt.ErrNotQueued) {
+			apierr.Message(c, http.StatusConflict, err.Error())
+			return
+		}
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	h.get(c)
+}
+
 func (h *Handler) get(c *gin.Context) {
 	p, ok := h.project(c)
 	if !ok {
@@ -594,7 +641,7 @@ func (h *Handler) get(c *gin.Context) {
 		apierr.Store(c, err, "coordinator recovery")
 		return
 	}
-	queued, err := h.svc.Store.PendingCoordinatorInputs(p.ID)
+	queue, err := h.svc.Store.PendingCoordinatorInputEventIDs(p.ID)
 	if err != nil {
 		apierr.Store(c, err, "coordinator queue")
 		return
@@ -607,7 +654,7 @@ func (h *Handler) get(c *gin.Context) {
 		}
 	}
 	busy := h.svc.Coordinator.Busy(p.ID)
-	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinatorView(coordinator, busy, recovery), CoordinatorQueued: queued})
+	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinatorView(coordinator, busy, recovery), CoordinatorQueued: len(queue), CoordinatorQueue: queue})
 }
 
 // coordinatorView gives the main thread a thread's own status, so the page reads

@@ -1,10 +1,16 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ThreadEvent } from '../../client';
 import { HeldMessages, heldMessages } from './HeldMessages';
 
 vi.mock('react-i18next', () => ({
-    useTranslation: () => ({ t: (key: string) => ({ 'queue.edit': 'Edit', 'queue.remove': 'Remove', 'queue.heading': 'Sends after this turn' })[key] ?? key }),
+    useTranslation: () => ({ t: (key: string) => ({
+        'queue.edit': 'Edit', 'queue.remove': 'Remove', 'queue.heading': 'Waiting (sends after this turn)',
+        'queue.insertNow': 'Insert into this turn', 'queue.insertNowHint': 'Write it into the running turn',
+        'queue.insertFailed': 'Could not insert the message. Try again.',
+        'queue.interruptNow': 'Stop the current turn and send in a new turn', 'queue.interruptNowHint': 'Stop the running turn',
+        'queue.interruptFailed': 'Could not stop the turn. Try again.',
+    })[key] ?? key }),
 }));
 
 const ev = (id: string, kind: string, content: string, payload?: string): ThreadEvent => ({
@@ -42,5 +48,84 @@ describe('HeldMessages', () => {
         fireEvent.click(screen.getAllByLabelText('Remove')[1]);
         expect(onEdit).toHaveBeenCalledWith(held[0]);
         expect(onRemove).toHaveBeenCalledWith(held[1]);
+    });
+
+    it('only offers Insert into this turn while the running turn can take it', () => {
+        const held = [ev('1', 'queued', 'run the tests after this')];
+        const { rerender } = render(<HeldMessages held={held} onEdit={vi.fn()} onRemove={vi.fn()} />);
+        expect(screen.queryByLabelText('Insert into this turn')).not.toBeInTheDocument();
+        rerender(<HeldMessages held={held} canInsert onInsert={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} />);
+        expect(screen.getByLabelText('Insert into this turn')).toBeInTheDocument();
+    });
+
+    it('offers only the two actions when Edit and Remove do not apply (the coordinator queue)', () => {
+        const held = [ev('1', 'user', 'a message waiting behind the turn')];
+        render(<HeldMessages held={held} canInsert canInterrupt onInsert={vi.fn()} onInterrupt={vi.fn()} />);
+        expect(screen.getByLabelText('Insert into this turn')).toBeInTheDocument();
+        expect(screen.getByLabelText('Stop the current turn and send in a new turn')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Edit')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Remove')).not.toBeInTheDocument();
+        expect(screen.getByText('a message waiting behind the turn')).toBeInTheDocument();
+    });
+
+    it('adds the held message to the running turn and shows a failure to retry', async () => {
+        const held = [ev('1', 'queued', 'run the tests after this')];
+        const onInsert = vi.fn()
+            .mockRejectedValueOnce(new Error('the running turn cannot take a message now'))
+            .mockResolvedValueOnce(undefined);
+        render(<HeldMessages held={held} canInsert onInsert={onInsert} onEdit={vi.fn()} onRemove={vi.fn()} />);
+        const button = screen.getByLabelText('Insert into this turn');
+
+        fireEvent.click(button);
+        expect(await screen.findByRole('alert')).toHaveTextContent('the running turn cannot take a message now');
+        expect(onInsert).toHaveBeenCalledWith(held[0]);
+        expect(button).toBeInTheDocument();
+
+        fireEvent.click(button);
+        expect(onInsert).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+
+    it('stops the turn and sends on a single click', async () => {
+        const held = [ev('1', 'queued', 'do this instead')];
+        const onInterrupt = vi.fn().mockResolvedValue(undefined);
+        render(<HeldMessages held={held} canInterrupt onInterrupt={onInterrupt} />);
+
+        fireEvent.click(screen.getByLabelText('Stop the current turn and send in a new turn'));
+        await waitFor(() => expect(onInterrupt).toHaveBeenCalledWith(held[0]));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('keeps a failed stop on the chip to try again', async () => {
+        const held = [ev('1', 'queued', 'do this instead')];
+        const onInterrupt = vi.fn()
+            .mockRejectedValueOnce(new Error('the message was already sent'))
+            .mockResolvedValueOnce(undefined);
+        render(<HeldMessages held={held} canInterrupt onInterrupt={onInterrupt} />);
+
+        fireEvent.click(screen.getByLabelText('Stop the current turn and send in a new turn'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('the message was already sent');
+
+        fireEvent.click(screen.getByLabelText('Stop the current turn and send in a new turn'));
+        await waitFor(() => expect(onInterrupt).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+
+    it('does not offer Insert for a held /compact, which runs as its own turn', () => {
+        const held = [
+            ev('1', 'queued', '/compact', '{"state":"held","compact":true}'),
+            ev('2', 'queued', 'a message'),
+        ];
+        render(<HeldMessages held={held} canInsert canInterrupt onInsert={vi.fn()} onInterrupt={vi.fn()} />);
+        expect(screen.getAllByLabelText('Insert into this turn')).toHaveLength(1);
+        expect(within(screen.getByTestId('held-1')).queryByLabelText('Insert into this turn')).not.toBeInTheDocument();
+        expect(screen.getAllByLabelText('Stop the current turn and send in a new turn')).toHaveLength(2);
+    });
+
+    it('offers stopping the turn even when it cannot take a message mid-turn', () => {
+        const held = [ev('1', 'queued', 'do this instead')];
+        render(<HeldMessages held={held} canInterrupt onInterrupt={vi.fn()} />);
+        expect(screen.getByLabelText('Stop the current turn and send in a new turn')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Insert into this turn')).not.toBeInTheDocument();
     });
 });

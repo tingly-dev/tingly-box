@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -80,6 +81,220 @@ func (m *Threads) sendWith(_ context.Context, threadID, text string, atts []Atta
 	return t, joined, err
 }
 
+// Errors for InsertQueued.
+var (
+	// ErrNotQueued is a held message that is no longer waiting: it was sent or
+	// taken back. A repeated forced insert finds nothing to do.
+	ErrNotQueued = errors.New("the message is no longer waiting to be sent")
+	// ErrNotInsertable is a held message that cannot join the running turn now:
+	// the agent reads input only between turns, the turn has not reached the
+	// model yet, no turn is running, or it is a /compact, which runs only as a
+	// turn of its own. The message stays held for the next turn.
+	ErrNotInsertable = errors.New("the running turn cannot take a message now; it will be sent after this turn")
+)
+
+// InterruptQueuedError is an interrupt whose stop was already applied but whose
+// message could not start the new turn (the thread is restarting). The message
+// itself is held again; Held is the text of the other held messages the Stop
+// dropped, for the page to put back in the box.
+type InterruptQueuedError struct {
+	Err  error
+	Held []string
+}
+
+func (e *InterruptQueuedError) Error() string { return e.Err.Error() }
+func (e *InterruptQueuedError) Unwrap() error { return e.Err }
+
+// InsertQueued moves a message held for after the running turn into that turn
+// now, like an insert sent mid-turn: it is written to the agent without
+// ending the turn, and the model reads it at its next step. inserted is false
+// only when the turn ended between that check and the write, in which case the
+// message is held again and starts the next turn, so nothing is lost.
+//
+// ErrNotQueued means the message was already sent or taken back (so a repeated
+// click does nothing). ErrNotInsertable means the turn cannot take it now; the
+// message stays held and the page can say why and let the user retry.
+func (m *Threads) InsertQueued(threadID, eventID string) (*db.Thread, bool, error) {
+	lock := m.lifecycleLock(threadID)
+	lock.Lock()
+	defer lock.Unlock()
+	t, err := m.sendable(threadID)
+	if err != nil {
+		return nil, false, err
+	}
+	// The message is only forceable while it is still held: a second click, or
+	// one after it was sent or taken back, finds nothing and does nothing.
+	m.mu.Lock()
+	at, q := m.heldAt(threadID, eventID)
+	m.mu.Unlock()
+	if at < 0 {
+		return nil, false, ErrNotQueued
+	}
+	// A /compact is not a message: it asks the agent to compact as a turn of
+	// its own, so writing its line into this turn would run nothing.
+	if q.compact != nil {
+		return nil, false, ErrNotInsertable
+	}
+	sid := m.sessionOf(threadID)
+	if !m.engine.Injectable(sid) {
+		return nil, false, ErrNotInsertable
+	}
+	p, err := m.store.GetProject(t.ProjectID)
+	if err != nil {
+		return nil, false, err
+	}
+	// Take it out of the queue under the same lock next() takes, so it cannot
+	// start it as the next turn while we write it into this one.
+	m.mu.Lock()
+	q, taken := m.takeHeld(threadID, eventID)
+	m.mu.Unlock()
+	if !taken {
+		return nil, false, ErrNotQueued
+	}
+	if err := m.engine.Inject(sid, m.threadPrompt(q, p, t)); err != nil {
+		// Nothing was read: hold it again so it is not lost, and let next()
+		// send it now if the turn ended under us.
+		m.requeueHeld(threadID, q)
+		if errors.Is(err, engine.ErrAgentReadsBetweenTurns) {
+			return nil, false, ErrNotInsertable
+		}
+		if errors.Is(err, engine.ErrNotInjectable) {
+			// The turn ended between the check and the write; it now starts
+			// the next turn.
+			t2, gerr := m.store.GetThread(threadID)
+			return t2, false, gerr
+		}
+		return nil, false, err
+	}
+	// Delivered. The chip goes, and the transcript records the message as one
+	// that joined the running turn (the "read at its next step" mark), as a
+	// normal insert does.
+	m.setChip(t, eventID, "sent")
+	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: messagePayload(q.atts, true)}
+	q.src.stamp(ev)
+	m.addEvent(t, ev)
+	return t, true, nil
+}
+
+// InterruptQueued stops the running turn and starts the next one with a held
+// message, so the model takes that message up now instead of after the turn.
+// This is the deliberate, interrupting action: everything the stopped turn
+// already produced (its partial reply, the tool results it completed, the
+// files it wrote) stays in the conversation, and nothing else is re-run. The
+// message is the user's, not a recovery: the turn that follows is an ordinary
+// new turn.
+//
+// It is idempotent through the chip: a held message can be taken once, so a
+// second click (or one after it was sent or taken back) finds nothing and
+// answers ErrNotQueued. If the turn ends on its own first, the message still
+// starts a turn right away, and if it could not be queued it is held again, so
+// it is never lost.
+func (m *Threads) InterruptQueued(threadID, eventID string, by Source) (*db.Thread, error) {
+	lock := m.lifecycleLock(threadID)
+	lock.Lock()
+	defer lock.Unlock()
+	if _, err := m.sendable(threadID); err != nil {
+		return nil, err
+	}
+	// Take it out of the queue before stopping: Stop drops what is held, and
+	// this message is the one the user wants to keep.
+	m.mu.Lock()
+	q, taken := m.takeHeld(threadID, eventID)
+	m.mu.Unlock()
+	if !taken {
+		return nil, ErrNotQueued
+	}
+	// The same stop the button means: the turn ends with its output and
+	// completed tool results kept, and the message queued behind it runs.
+	others := m.heldContents(threadID, eventID)
+	if m.Running(threadID) {
+		m.stop(threadID, by)
+	}
+	q.held = false
+	if err := m.enqueue(threadID, q); err != nil {
+		// Nothing was sent: hold it again, it is still the compatible chip.
+		// The stop has already dropped the other held chips; hand their text
+		// back so the page can restore it.
+		q.held = true
+		m.requeueHeld(threadID, q)
+		return nil, &InterruptQueuedError{Err: err, Held: others}
+	}
+	// If the turn ended between the check above and the enqueue, nothing is
+	// left to pick the message up; next is a no-op while a turn still runs.
+	m.next(threadID)
+	t, err := m.store.GetThread(threadID)
+	if err != nil {
+		return nil, err
+	}
+	m.setChip(t, eventID, "sent")
+	return t, nil
+}
+
+// heldContents is the text of the held messages other than eventID, before a
+// Stop drops them. It is what InterruptQueued hands back when its new turn
+// cannot start.
+func (m *Threads) heldContents(threadID, eventID string) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.active[threadID]
+	if a == nil {
+		return nil
+	}
+	var out []string
+	for _, q := range a.queue {
+		if q.held && q.eventID != eventID && strings.TrimSpace(q.text) != "" {
+			out = append(out, q.text)
+		}
+	}
+	return out
+}
+
+// heldAt is the held message eventID in the thread's queue, if it is still
+// there. The caller holds m.mu.
+func (m *Threads) heldAt(threadID, eventID string) (int, queued) {
+	a := m.active[threadID]
+	if a == nil {
+		return -1, queued{}
+	}
+	for i := range a.queue {
+		if a.queue[i].held && a.queue[i].eventID == eventID {
+			return i, a.queue[i]
+		}
+	}
+	return -1, queued{}
+}
+
+// takeHeld removes and returns the held message eventID, if it is still there.
+// The caller holds m.mu.
+func (m *Threads) takeHeld(threadID, eventID string) (queued, bool) {
+	a := m.active[threadID]
+	if a == nil {
+		return queued{}, false
+	}
+	at, q := m.heldAt(threadID, eventID)
+	if at < 0 {
+		return queued{}, false
+	}
+	a.queue = append(a.queue[:at:at], a.queue[at+1:]...)
+	return q, true
+}
+
+// requeueHeld puts a held message back at the head of the queue and lets
+// next() take it up, so a failed forced insert loses nothing: the chip stays
+// held while a turn runs, and the message starts the next turn if the turn
+// already ended.
+func (m *Threads) requeueHeld(threadID string, q queued) {
+	m.mu.Lock()
+	a := m.active[threadID]
+	if a == nil {
+		a = &activeThread{}
+		m.active[threadID] = a
+	}
+	a.queue = append([]queued{q}, a.queue...)
+	m.mu.Unlock()
+	m.next(threadID)
+}
+
 // inject adds q to the turn in flight. False means it could not join (no
 // turn running, or the agent cannot take it) and the caller holds it.
 func (m *Threads) inject(threadID string, q queued) bool {
@@ -114,6 +329,9 @@ func (m *Threads) inject(threadID string, q queued) bool {
 type queuedPayload struct {
 	State       string       `json:"state"`
 	Attachments []Attachment `json:"attachments,omitempty"`
+	// Compact marks a held /compact: it runs as its own turn, so it cannot be
+	// written into a running one.
+	Compact bool `json:"compact,omitempty"`
 }
 
 // messagePayload records a user message's attachments, and that it joined a
@@ -128,7 +346,7 @@ func messagePayload(atts []Attachment, injected bool) string {
 
 // holdMessage records q as a chip above the composer and returns its id.
 func (m *Threads) holdMessage(t *db.Thread, q queued) string {
-	ev := &db.ThreadEvent{Kind: db.EvQueued, Content: q.text, Payload: jsonString(queuedPayload{State: "held", Attachments: q.atts})}
+	ev := &db.ThreadEvent{Kind: db.EvQueued, Content: q.text, Payload: jsonString(queuedPayload{State: "held", Attachments: q.atts, Compact: q.compact != nil})}
 	q.src.stamp(ev)
 	m.addEvent(t, ev)
 	return ev.ID

@@ -62,6 +62,10 @@ interface TranscriptProps {
     // Renders the host's own entries the transcript doesn't model (its
     // conversation cards); without one they show as quiet text.
     renderCustom?: (message: TranscriptEntry) => ReactNode;
+    // Stops the running turn for a just-inserted message that looks unread
+    // (the host offers this where a stop leaves the message to be read in a
+    // new turn); absent elsewhere.
+    onStopPending?: (message: TranscriptEntry) => void;
 }
 
 const mono = {fontFamily: fontMono, fontSize: fontSizes.sm};
@@ -73,7 +77,7 @@ const preBox = {
 
 const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?: boolean}) => {
     const {t} = useTranslation();
-    const {attachments: Attachments, messageSource} = useTranscriptHost();
+    const {attachments: Attachments, messageSource, stopPending} = useTranscriptHost();
     const files = message.attachments ?? [];
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
@@ -91,9 +95,18 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
             )}
             {messageSource?.(message)}
             {message.pending && (
-                <Typography sx={{color: 'text.secondary', fontSize: fontSizes.sm, mt: 0.25}}>
-                    {t('projects.transcript.readsNext', {defaultValue: 'Claude will read this at its next step'})}
-                </Typography>
+                <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25}}>
+                    <Typography sx={{color: 'text.secondary', fontSize: fontSizes.sm}}>
+                        {t('projects.transcript.readsNext', {defaultValue: 'In the current turn — read at its next step (cannot be withdrawn)'})}
+                    </Typography>
+                    {stopPending && (
+                        <Tooltip title={t('projects.transcript.stopPendingHint', {defaultValue: 'Send now: Stop only, no resend — the CLI reads this current-turn message in the new turn it starts afterwards. The current output is interrupted, but what was already produced and its tool results are kept. This is approximate — it depends on this note still showing.'})}>
+                            <Button size="small" color="error" aria-label={t('projects.transcript.stopPending', {defaultValue: 'Send now'})} onClick={() => stopPending(message)} sx={{minWidth: 0, px: 0.5, py: 0, fontSize: fontSizes.sm, lineHeight: 1.4}}>
+                                {t('projects.transcript.stopPending', {defaultValue: 'Send now'})}
+                            </Button>
+                        </Tooltip>
+                    )}
+                </Box>
             )}
         </Box>
     );
@@ -1302,7 +1315,7 @@ const backgroundCount = (blocks: TranscriptBlock[], turnLive: boolean, hostCount
     return Math.max(own, hostCount);
 };
 
-const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom}: TranscriptProps) => {
+const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
     // While a request waits, its card is the live part; otherwise the turn
     // gets a line saying what it does and for how long. Background work
     // outlives the turn: with the turn over, a line still says it runs. The
@@ -1316,7 +1329,7 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
     const currentGroup = groups.at(-1);
 
     return (
-        <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom}>
+        <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending}>
             <Stack spacing={messageSpacing}>
                 {!hideChecklist && currentGroup && <Box sx={{position: 'sticky', top: 0, zIndex: 1}}><ChecklistCard key={currentGroup.id} todos={currentGroup.todos} history={groups.slice(0, -1)} working={working}/></Box>}
                 <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
