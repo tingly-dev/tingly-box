@@ -990,6 +990,46 @@ var catalog = map[Key]translation{
 		zh: "\n关于 %s",
 		ru: "\nО %s",
 	},
+	KeyRelayDecisionClosedMerged: {
+		en: "No longer waiting: PR #%d was merged.",
+		zh: "不再等待：PR #%d 已合并。",
+		ru: "Больше не ожидает ответа: PR #%d слит.",
+	},
+	KeyRelayDecisionClosedPRClosed: {
+		en: "No longer waiting: PR #%d was closed.",
+		zh: "不再等待：PR #%d 已关闭。",
+		ru: "Больше не ожидает ответа: PR #%d закрыт.",
+	},
+	KeyRelayDecisionClosedConflictsGone: {
+		en: "No longer waiting: the conflicts on PR #%d are resolved.",
+		zh: "不再等待：PR #%d 的冲突已解决。",
+		ru: "Больше не ожидает ответа: конфликты в PR #%d устранены.",
+	},
+	KeyRelayDecisionClosedSuperseded: {
+		en: "No longer waiting: a newer card about the same work replaced it.",
+		zh: "不再等待：已被关于同一工作的新卡片取代。",
+		ru: "Больше не ожидает ответа: заменено более новой карточкой о той же работе.",
+	},
+	KeyRelayDecisionClosedExpired: {
+		en: "No longer waiting: it expired unanswered.",
+		zh: "不再等待：未回答，已过期。",
+		ru: "Больше не ожидает ответа: истёк срок без ответа.",
+	},
+	KeyRelayDecisionClosedWithdrawn: {
+		en: "No longer waiting: the coordinator withdrew it (%s).",
+		zh: "不再等待：协调者已撤回（%s）。",
+		ru: "Больше не ожидает ответа: координатор отозвал её (%s).",
+	},
+	KeyRelayDecisionClosedHandled: {
+		en: "Marked as handled.",
+		zh: "已标记为已处理。",
+		ru: "Отмечено как решённое.",
+	},
+	KeyRelayDecisionClosedDismissed: {
+		en: "Dismissed.",
+		zh: "已忽略。",
+		ru: "Отклонено.",
+	},
 	KeyRelayDecisionOption: {
 		en: "\n%d. %s",
 		zh: "\n%d. %s",

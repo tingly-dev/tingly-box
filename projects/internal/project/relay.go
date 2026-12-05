@@ -139,7 +139,7 @@ func (r *Relay) Message(e db.ThreadEvent) {
 // any request.
 func (r *Relay) decision(e db.ThreadEvent) {
 	var d Decision
-	if json.Unmarshal([]byte(e.Payload), &d) != nil || d.answered() || len(d.Options) == 0 {
+	if json.Unmarshal([]byte(e.Payload), &d) != nil || !d.waiting() || len(d.Options) == 0 {
 		return
 	}
 	choices := make([]agent.Choice, len(d.Options))
@@ -165,14 +165,24 @@ func (r *Relay) decision(e db.ThreadEvent) {
 }
 
 // Decided restates the decision card in the chats it was shown to, with the
-// option chosen and where, so none offers buttons for it any more, and stops
-// taking the chats' next message as its answer.
+// option chosen and where (or why it closed unanswered), so none offers
+// buttons for it any more, and stops taking the chats' next message as its
+// answer.
 func (r *Relay) Decided(e db.ThreadEvent, src Source) {
 	if r == nil || r.sink == nil {
 		return
 	}
 	var d Decision
-	if json.Unmarshal([]byte(e.Payload), &d) != nil || !d.answered() || (d.Chosen != nil && *d.Chosen >= len(d.Options)) {
+	if json.Unmarshal([]byte(e.Payload), &d) != nil {
+		return
+	}
+	if d.Closed != "" {
+		// Closed unanswered: the chats stop offering it and say why.
+		r.forget(e.ID)
+		r.enqueueJob(relayJob{settle: e.ID, text: d.closedReason()})
+		return
+	}
+	if !d.answered() || (d.Chosen != nil && *d.Chosen >= len(d.Options)) {
 		return
 	}
 	r.forget(e.ID)

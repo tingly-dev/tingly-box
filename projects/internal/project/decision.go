@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
@@ -42,7 +43,40 @@ type Decision struct {
 	// Auto says the recommended option was applied by the coordinator's
 	// auto-answer setting, not picked by the user.
 	Auto bool `json:"auto,omitempty"`
+	// Closed is why a card stopped waiting without an answer (a Decision*
+	// reason), empty while it waits or once answered. ClosedNote says it in
+	// words for the card ("PR #12 merged", the coordinator's reason), and
+	// SupersededBy names the newer card that replaced it. A closed card stays
+	// in the conversation, with its options and this state; nothing deletes it.
+	Closed       string     `json:"closed,omitempty"`
+	ClosedNote   string     `json:"closed_note,omitempty"`
+	ClosedAt     *time.Time `json:"closed_at,omitempty"`
+	SupersededBy string     `json:"superseded_by,omitempty"`
+	// ResolvedBy is the PR event (EventPRMerged, EventPRClosed,
+	// EventPRConflictsGone) that resolved the card, for a resolved one.
+	ResolvedBy string `json:"resolved_by,omitempty"`
+	// Conflicts says the card's PR had merge conflicts when it was asked, as
+	// the thread's links knew it: the card closes once they are gone.
+	Conflicts bool `json:"pr_conflicts,omitempty"`
 }
+
+// Why a decision card closed without an answer. The system closes a card when
+// what it asked about settled itself (resolved: its PR was merged or closed,
+// or its conflicts went away), when a newer card about the same thread and PR
+// replaced it (superseded) or when it waited longer than the project allows
+// (expired); the coordinator withdraws a card it asked (withdrawn); the user
+// marks one handled (answered in chat or done elsewhere) or dismisses it.
+const (
+	DecisionResolved   = "resolved"
+	DecisionSuperseded = "superseded"
+	DecisionExpired    = "expired"
+	DecisionWithdrawn  = "withdrawn"
+	DecisionHandled    = "handled"
+	DecisionDismissed  = "dismissed"
+)
+
+// ErrDecisionClosed is returned when a card closed before it was answered.
+var ErrDecisionClosed = errors.New("the decision card is closed")
 
 // MaxCustomAnswer caps a custom answer, in bytes.
 const MaxCustomAnswer = 2000
@@ -50,6 +84,10 @@ const MaxCustomAnswer = 2000
 // answered reports whether the user has answered the card, by an option or
 // in their own words.
 func (d Decision) answered() bool { return d.Chosen != nil || d.Custom != "" }
+
+// waiting reports whether the card still waits for the user: neither
+// answered nor closed.
+func (d Decision) waiting() bool { return !d.answered() && d.Closed == "" }
 
 // decisionAnswer is what a user message that answers a card carries in its
 // payload: the card's source, copied by the system when the user chose, so
@@ -169,7 +207,9 @@ type DecisionOption struct {
 
 // validate checks a decision the coordinator wants to ask.
 func (d *Decision) validate() error {
-	d.Chosen, d.Custom = nil, ""
+	// The state is the system's: a card is asked waiting.
+	d.Chosen, d.Custom, d.Auto = nil, "", false
+	d.Closed, d.ClosedNote, d.ClosedAt, d.SupersededBy, d.ResolvedBy, d.Conflicts = "", "", nil, "", "", false
 	d.Question = strings.TrimSpace(d.Question)
 	if d.Question == "" {
 		return errors.New("question is required")
@@ -250,6 +290,11 @@ func (c *Coordinator) resolveSource(p *db.Project, d *Decision) error {
 		}
 	}
 	d.LinkKind = linkKind(th.Links, d.Number)
+	for _, l := range th.Links {
+		if l.Kind == db.LinkPR && l.Number == d.Number && conflicting(&l) {
+			d.Conflicts = true
+		}
+	}
 	return nil
 }
 
@@ -270,7 +315,9 @@ func linkKind(links []db.ThreadLink, number int) string {
 	return kind
 }
 
-// ask posts a decision card to the conversation.
+// ask posts a decision card to the conversation. A card still waiting about
+// the same thread (and the same PR, when this one names one) is closed as
+// superseded by it: the newer question is the one to answer.
 func (c *Coordinator) ask(projectID string, d Decision) string {
 	// The content is the card in words, for chats that cannot show a card.
 	m := c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvDecision, Content: d.text(), Payload: jsonString(d)})
@@ -278,8 +325,186 @@ func (c *Coordinator) ask(projectID string, d Decision) string {
 	// With auto-answer on, the card answers itself with the recommended option
 	// if the user does not; off (the default) leaves it waiting for them.
 	c.scheduleAutoAnswer(projectID, m.ID, m.CreatedAt)
-	return fmt.Sprintf("asked the user. Keep working on %q as long as it can be undone; stop before any step that cannot be. The answer arrives as the user's next message.",
-		d.Options[d.Recommended].Label)
+	c.scheduleExpiry(projectID, m.ID, m.CreatedAt)
+	out := fmt.Sprintf("asked the user (card %s). Keep working on %q as long as it can be undone; stop before any step that cannot be. The answer arrives as the user's next message.",
+		short(m.ID), d.Options[d.Recommended].Label)
+	if replaced := c.supersede(m, d); len(replaced) > 0 {
+		out += fmt.Sprintf(" It replaces your earlier card %s about the same thread and PR, now closed as superseded.", strings.Join(replaced, ", "))
+	}
+	return out
+}
+
+// supersede closes the cards still waiting that card replaces: about the
+// same thread, and the same PR or issue when card names one. A card about no
+// thread replaces the waiting ones about its number alone. A card about
+// neither replaces none: nothing says it asks the same thing.
+func (c *Coordinator) supersede(card *db.ThreadEvent, d Decision) []string {
+	if d.ThreadID == "" && d.Number == 0 {
+		return nil
+	}
+	events, err := c.store.ListDecisionEvents(card.ThreadID)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range events {
+		if e.ID == card.ID {
+			continue
+		}
+		var old Decision
+		if json.Unmarshal([]byte(e.Payload), &old) != nil || !old.waiting() {
+			continue
+		}
+		if old.ThreadID != d.ThreadID || (d.Number > 0 && old.Number != d.Number) {
+			continue
+		}
+		if _, err := c.closeDecision(card.ThreadID, e.ID, decisionClose{Reason: DecisionSuperseded, By: card.ID}); err == nil {
+			out = append(out, short(e.ID))
+		}
+	}
+	return out
+}
+
+// decisionClose is how a card closes: the reason, its words, and for a
+// superseded card the card that replaced it.
+type decisionClose struct {
+	Reason, Note, By, Event string
+}
+
+// closeDecision closes a card of a main thread that still waits: its state
+// is kept on the card, which stays in the conversation, and the chats that
+// were shown it stop offering it. A card already answered or closed returns
+// ErrDecided or ErrDecisionClosed and is left as it is.
+func (c *Coordinator) closeDecision(mainThreadID, eventID string, cl decisionClose) (*db.ThreadEvent, error) {
+	c.choosing.Lock()
+	defer c.choosing.Unlock()
+	m, err := c.store.GetThreadEvent(eventID)
+	if err != nil {
+		return nil, err
+	}
+	if m.ThreadID != mainThreadID || m.Kind != db.EvDecision {
+		return nil, db.ErrNotFound
+	}
+	var d Decision
+	if err := json.Unmarshal([]byte(m.Payload), &d); err != nil {
+		return nil, err
+	}
+	if d.answered() {
+		return m, ErrDecided
+	}
+	if d.Closed != "" {
+		return m, ErrDecisionClosed
+	}
+	c.cancelAutoAnswer(eventID)
+	c.cancelAutoAnswer(expiryKey(eventID))
+	now := time.Now().UTC()
+	d.Closed, d.ClosedNote, d.SupersededBy, d.ResolvedBy, d.ClosedAt = cl.Reason, oneLine(cl.Note), cl.By, cl.Event, &now
+	m.Payload = jsonString(d)
+	if err := c.store.UpdateThreadEvent(m); err != nil {
+		return nil, err
+	}
+	if t, err := c.store.GetThread(mainThreadID); err == nil {
+		c.publishEvent(t.ProjectID, m)
+	}
+	if c.OnDecided != nil {
+		c.OnDecided(*m, Source{Kind: db.SourceSystem})
+	}
+	return m, nil
+}
+
+// DismissDecisions closes cards of a main thread for the user: handled (they
+// answered in the chat or did it elsewhere) or dismissed (no longer needed).
+// Cards already answered or closed are skipped; the cards it closed are
+// returned.
+func (c *Coordinator) DismissDecisions(mainThreadID string, ids []string, reason string) ([]db.ThreadEvent, error) {
+	if reason == "" {
+		reason = DecisionDismissed
+	}
+	if reason != DecisionHandled && reason != DecisionDismissed {
+		return nil, fmt.Errorf("reason must be %q or %q", DecisionHandled, DecisionDismissed)
+	}
+	if len(ids) == 0 {
+		return nil, errors.New("name the cards to dismiss")
+	}
+	out := make([]db.ThreadEvent, 0, len(ids))
+	for _, id := range ids {
+		m, err := c.closeDecision(mainThreadID, id, decisionClose{Reason: reason})
+		switch {
+		case errors.Is(err, ErrDecided), errors.Is(err, ErrDecisionClosed):
+			continue
+		case err != nil:
+			return out, err
+		}
+		out = append(out, *m)
+	}
+	return out, nil
+}
+
+// closeCardsForPR closes the waiting cards of a project about a PR that
+// settled: merged or closed closes every card about it, conflicts gone the
+// cards asked while it had them. A card about the PR names its thread or no
+// thread at all; one about another thread's PR of the same number (another
+// repository) is left alone.
+func (c *Coordinator) closeCardsForPR(t *db.Thread, ch prChange) {
+	var note string
+	switch ch.Kind {
+	case EventPRMerged:
+		note = fmt.Sprintf("PR #%d merged", ch.Link.Number)
+	case EventPRClosed:
+		note = fmt.Sprintf("PR #%d closed", ch.Link.Number)
+	case EventPRConflictsGone:
+		note = fmt.Sprintf("conflicts on PR #%d resolved", ch.Link.Number)
+	default:
+		return
+	}
+	p, err := c.store.GetProject(t.ProjectID)
+	if err != nil || p.MainThreadID == "" {
+		return
+	}
+	events, err := c.store.ListDecisionEvents(p.MainThreadID)
+	if err != nil {
+		return
+	}
+	for _, e := range events {
+		var d Decision
+		if json.Unmarshal([]byte(e.Payload), &d) != nil || !d.waiting() || d.Number != ch.Link.Number {
+			continue
+		}
+		if d.ThreadID != "" && d.ThreadID != t.ID {
+			continue
+		}
+		if ch.Kind == EventPRConflictsGone && !d.Conflicts {
+			continue
+		}
+		_, _ = c.closeDecision(p.MainThreadID, e.ID, decisionClose{Reason: DecisionResolved, Note: note, Event: ch.Kind})
+	}
+}
+
+// findCard finds a card of a project's conversation by its id or prefix, as
+// the coordinator's history names it ("card ef56ab78").
+func (c *Coordinator) findCard(p *db.Project, id string) (*db.ThreadEvent, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, errors.New("card is required")
+	}
+	events, err := c.store.ListDecisionEvents(p.MainThreadID)
+	if err != nil {
+		return nil, err
+	}
+	var found *db.ThreadEvent
+	for i := range events {
+		if !strings.HasPrefix(events[i].ID, id) {
+			continue
+		}
+		if found != nil {
+			return nil, fmt.Errorf("card %q is ambiguous; give more of its id", id)
+		}
+		found = &events[i]
+	}
+	if found == nil {
+		return nil, fmt.Errorf("no decision card %q in this conversation", id)
+	}
+	return found, nil
 }
 
 // Choose records the user's pick on a decision card of a main thread and
@@ -338,6 +563,9 @@ func (c *Coordinator) answerDecision(ctx context.Context, mainThreadID, eventID 
 	if d.answered() {
 		return m, ErrDecided
 	}
+	if d.Closed != "" {
+		return m, ErrDecisionClosed
+	}
 	answer := decisionAnswer{Card: m.ID, Question: d.Question, ThreadID: d.ThreadID, ThreadSeq: d.ThreadSeq, ThreadTitle: d.ThreadTitle, Number: d.Number, LinkKind: d.LinkKind, Auto: auto}
 	text := custom
 	if custom != "" {
@@ -359,6 +587,7 @@ func (c *Coordinator) answerDecision(ctx context.Context, mainThreadID, eventID 
 	if err := c.store.UpdateThreadEvent(m); err != nil {
 		return nil, err
 	}
+	c.cancelAutoAnswer(expiryKey(eventID))
 	c.publishEvent(main.ProjectID, m)
 	if c.OnDecided != nil {
 		c.OnDecided(*m, src)
@@ -374,21 +603,21 @@ func (c *Coordinator) pendingDecision(threadID, eventID string) (db.ThreadEvent,
 		return db.ThreadEvent{}, Decision{}, false
 	}
 	var d Decision
-	if json.Unmarshal([]byte(m.Payload), &d) != nil || d.answered() {
+	if json.Unmarshal([]byte(m.Payload), &d) != nil || !d.waiting() {
 		return db.ThreadEvent{}, Decision{}, false
 	}
 	return *m, d, true
 }
 
 // PendingDecision says a stored event is a decision card still waiting for an
-// answer. The answered state lives in the card's JSON payload, so a caller
+// answer: neither answered nor closed. The answered state lives in the card's JSON payload, so a caller
 // that reads decision rows filters them with this rather than by SQL.
 func PendingDecision(e db.ThreadEvent) bool {
 	if e.Kind != db.EvDecision {
 		return false
 	}
 	var d Decision
-	return json.Unmarshal([]byte(e.Payload), &d) == nil && !d.answered()
+	return json.Unmarshal([]byte(e.Payload), &d) == nil && d.waiting()
 }
 
 // choiceValue is the value of the button of option i of a decision.
@@ -459,7 +688,7 @@ func (d Decision) describe() string {
 			} else {
 				mark = ", chosen"
 			}
-		case !d.answered() && d.Recommended == i:
+		case d.waiting() && d.Recommended == i:
 			mark = ", recommended"
 		}
 		parts = append(parts, fmt.Sprintf("%d. %s%s", i+1, o.Label, mark))
@@ -468,7 +697,66 @@ func (d Decision) describe() string {
 	if d.Custom != "" {
 		out += "; answered in the user's own words: " + d.Custom
 	}
+	if s := d.closedText(); s != "" {
+		out += "; " + s
+	}
 	return out
+}
+
+// closedReason says to a chat why a card closed unanswered.
+func (d Decision) closedReason() string {
+	switch d.Closed {
+	case DecisionResolved:
+		switch d.ResolvedBy {
+		case EventPRMerged:
+			return msgcat.Text(msgcat.KeyRelayDecisionClosedMerged, d.Number)
+		case EventPRClosed:
+			return msgcat.Text(msgcat.KeyRelayDecisionClosedPRClosed, d.Number)
+		case EventPRConflictsGone:
+			return msgcat.Text(msgcat.KeyRelayDecisionClosedConflictsGone, d.Number)
+		}
+	case DecisionSuperseded:
+		return msgcat.Text(msgcat.KeyRelayDecisionClosedSuperseded)
+	case DecisionExpired:
+		return msgcat.Text(msgcat.KeyRelayDecisionClosedExpired)
+	case DecisionWithdrawn:
+		return msgcat.Text(msgcat.KeyRelayDecisionClosedWithdrawn, d.ClosedNote)
+	case DecisionHandled:
+		return msgcat.Text(msgcat.KeyRelayDecisionClosedHandled)
+	}
+	return msgcat.Text(msgcat.KeyRelayDecisionClosedDismissed)
+}
+
+// closedText says in English why a card closed unanswered, for the
+// coordinator's history and the chats; "" while it waits or once answered.
+func (d Decision) closedText() string {
+	if d.Closed == "" {
+		return ""
+	}
+	var s string
+	switch d.Closed {
+	case DecisionResolved:
+		s = "closed, resolved"
+	case DecisionSuperseded:
+		s = "closed, superseded by a newer card"
+		if d.SupersededBy != "" {
+			s += " " + short(d.SupersededBy)
+		}
+	case DecisionExpired:
+		s = "closed, expired unanswered"
+	case DecisionWithdrawn:
+		s = "closed, withdrawn by you"
+	case DecisionHandled:
+		s = "closed by the user as handled (answered in the chat or done elsewhere)"
+	case DecisionDismissed:
+		s = "dismissed by the user without an answer"
+	default:
+		s = "closed (" + d.Closed + ")"
+	}
+	if d.ClosedNote != "" {
+		s += ": " + d.ClosedNote
+	}
+	return s
 }
 
 // text renders the question and its options as a message.

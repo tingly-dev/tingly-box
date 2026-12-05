@@ -157,6 +157,32 @@ describe('CoordinatorStatus', () => {
         expect(within(cards[1]).getByText('Pick a phase')).toBeInTheDocument();
     });
 
+    it('closes one card from its menu, and every card but the newest after a confirmation', async () => {
+        const onDismissDecisions = vi.fn(async () => {});
+        render(<CoordinatorStatus {...props} coordinator={coordinator()} onDismissDecisions={onDismissDecisions}
+            decisions={[decision({ id: 'new', question: 'Newest?' }), decision({ id: 'mid', question: 'Middle?' }), decision({ id: 'old', question: 'Oldest?' })]} />);
+        open();
+        const cards = screen.getAllByTestId('decision-card');
+        expect(cards.map((c) => c.getAttribute('data-event-id'))).toEqual(['new', 'mid', 'old']); // listed as given: newest first
+
+        fireEvent.click(within(cards[1]).getByRole('button', { name: 'conversation.decisionCloseMenu' }));
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'conversation.decisionMarkHandled' }));
+        expect(onDismissDecisions).toHaveBeenCalledWith(['mid'], 'handled');
+
+        fireEvent.click(screen.getByRole('button', { name: 'conversation.decisionDismissOlder' }));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByText('conversation.decisionDismissOlderConfirm')).toBeInTheDocument();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'conversation.decisionDismissOlder' }));
+        expect(onDismissDecisions).toHaveBeenLastCalledWith(['mid', 'old'], 'dismissed');
+    });
+
+    it('offers no "dismiss older" with a single card', () => {
+        render(<CoordinatorStatus {...props} coordinator={coordinator()} onDismissDecisions={vi.fn(async () => {})} decisions={[decision({ id: 'd1' })]} />);
+        open();
+        expect(screen.queryByRole('button', { name: 'conversation.decisionDismissOlder' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'conversation.decisionCloseMenu' })).toBeInTheDocument();
+    });
+
     it('disables choosing while the conversation cannot take an answer', () => {
         render(<CoordinatorStatus {...props} coordinator={coordinator()} disabled decisions={[decision({ id: 'd1' })]} />);
         open();

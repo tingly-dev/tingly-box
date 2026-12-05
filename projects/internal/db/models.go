@@ -105,6 +105,10 @@ type Project struct {
 	// Empty is off: unlike a worker thread, the coordinator never answers for
 	// the user until they turn it on here.
 	CoordinatorAutoAnswer string `gorm:"size:20" json:"coordinator_auto_answer"`
+	// DecisionExpiryHours closes a decision card that waited this many hours
+	// unanswered, as expired (kept in the conversation). Zero, the default, is
+	// off: cards wait for the user.
+	DecisionExpiryHours int `json:"decision_expiry_hours"`
 	// ThreadPermissionMode is the Claude Code permission mode threads run in.
 	ThreadPermissionMode string `gorm:"size:40" json:"thread_permission_mode"`
 	// ThreadSandbox is the sandbox runtime threads run in (a name in the

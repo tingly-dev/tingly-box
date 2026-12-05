@@ -156,6 +156,8 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		// A project from before coordinator auto-answer keeps it off: the empty
 		// setting is off, and nothing turns it on by itself.
 		"UPDATE projects SET coordinator_auto_answer = '' WHERE coordinator_auto_answer IS NULL",
+		// Decision card expiry is off for a project from before the setting.
+		"UPDATE projects SET decision_expiry_hours = 0 WHERE decision_expiry_hours IS NULL",
 		fmt.Sprintf("UPDATE projects SET max_running_threads = %d WHERE type = 'project' AND (max_running_threads IS NULL OR max_running_threads < 1)", DefaultMaxRunningThreads),
 		"UPDATE threads SET parent_id = '' WHERE parent_id IS NULL",
 		// A project from before the GitHub settings keeps what it had: the tools

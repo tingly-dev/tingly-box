@@ -1080,12 +1080,32 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
-         * @description A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         * A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         * @description A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
          */
         get: operations["apiV1ThreadsIdDecisionsGet"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/decisions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed
+         * @description Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed
+         */
+        post: operations["apiV1ThreadsIdDecisionsDismissPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2103,6 +2123,15 @@ export interface components {
              */
             workspace_mode?: "" | "shared" | "worktree";
         };
+        DismissDecisionsRequest: {
+            /** @description Field ids */
+            ids: string[];
+            /**
+             * @description Field reason
+             * @enum {string}
+             */
+            reason?: "" | "handled" | "dismissed";
+        };
         EffortRequest: {
             /**
              * @description Field effort
@@ -2471,6 +2500,11 @@ export interface components {
              * @description Field created_at
              */
             created_at: string;
+            /**
+             * Format: int64
+             * @description Field decision_expiry_hours
+             */
+            decision_expiry_hours: number;
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */
@@ -2599,6 +2633,11 @@ export interface components {
              * @description Field created_at
              */
             created_at: string;
+            /**
+             * Format: int64
+             * @description Field decision_expiry_hours
+             */
+            decision_expiry_hours: number;
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */
@@ -3360,6 +3399,11 @@ export interface components {
             coordinator_model?: string;
             /** @description Field coordinator_profile */
             coordinator_profile?: string;
+            /**
+             * Format: int64
+             * @description Field decision_expiry_hours
+             */
+            decision_expiry_hours?: number;
             /** @description Field directories */
             directories?: components["schemas"]["DirectorySpec"][];
             /** @description Field disable_worktree */
@@ -5151,7 +5195,7 @@ export interface operations {
     apiV1ThreadsIdDecisionsGet: {
         parameters: {
             query?: {
-                /** @description Only cards still waiting for an answer */
+                /** @description Only cards still waiting for an answer (neither answered nor closed) */
                 pending?: boolean;
             };
             header?: never;
@@ -5162,6 +5206,34 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdDecisionsDismissPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissDecisionsRequest"];
+            };
+        };
         responses: {
             /** @description Successful response */
             200: {

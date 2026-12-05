@@ -104,7 +104,11 @@ type UpdateProjectRequest struct {
 	// card with the recommended option without the user: off, delay,
 	// delay:<minutes> or now. Empty is off (the default).
 	CoordinatorAutoAnswer *string `json:"coordinator_auto_answer,omitempty"`
-	ThreadPermissionMode  *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
+	// DecisionExpiryHours closes a decision card still waiting after this many
+	// hours, as expired (kept in the conversation). 0 is off (the default);
+	// at most 720.
+	DecisionExpiryHours  *int    `json:"decision_expiry_hours,omitempty"`
+	ThreadPermissionMode *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
 	// ThreadSandbox is the runtime threads run in: empty on the host, or a name
 	// from /projects/runtime's sandboxes.
 	ThreadSandbox *string `json:"thread_sandbox,omitempty"`
@@ -882,6 +886,13 @@ func (h *Handler) update(c *gin.Context) {
 			return
 		}
 		p.CoordinatorAutoAnswer = v
+	}
+	if req.DecisionExpiryHours != nil {
+		if h := *req.DecisionExpiryHours; h < 0 || h > rt.MaxDecisionExpiryHours {
+			apierr.BadRequest(c, fmt.Sprintf("decision expiry must be 0 (off) to %d hours", rt.MaxDecisionExpiryHours))
+			return
+		}
+		p.DecisionExpiryHours = *req.DecisionExpiryHours
 	}
 	if req.ThreadSandbox != nil {
 		if !rt.ValidSandbox(*req.ThreadSandbox) {

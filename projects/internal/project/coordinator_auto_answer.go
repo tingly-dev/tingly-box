@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -132,21 +133,21 @@ func (c *Coordinator) fireAutoAnswer(projectID, eventID string) {
 		return
 	}
 	var d Decision
-	if err := json.Unmarshal([]byte(m.Payload), &d); err != nil || d.answered() {
+	if err := json.Unmarshal([]byte(m.Payload), &d); err != nil || !d.waiting() {
 		return
 	}
 	if d.Recommended < 0 || d.Recommended >= len(d.Options) {
 		// No recommendation to apply: leave it for the user.
 		return
 	}
-	if _, err := c.answerDecisionAuto(context.Background(), p.MainThreadID, eventID, d.Recommended); err != nil && !errors.Is(err, ErrDecided) {
+	if _, err := c.answerDecisionAuto(context.Background(), p.MainThreadID, eventID, d.Recommended); err != nil && !errors.Is(err, ErrDecided) && !errors.Is(err, ErrDecisionClosed) {
 		logrus.WithError(err).Warn("coordinator auto-answer")
 	}
 }
 
 // RetimeAutoAnswers re-arms every pending decision card of a project under its
-// current setting: after the setting changed, after a pause, archive or
-// unarchive, and once at start. A card that is already answered or whose
+// current settings (auto-answer and expiry): after a setting changed, after a
+// pause, archive or unarchive, and once at start. A card that is already answered or whose
 // project is not active has its timer stopped. Only decision rows are read;
 // saving an unrelated setting must not page in the whole transcript.
 func (c *Coordinator) RetimeAutoAnswers(projectID string) {
@@ -168,11 +169,13 @@ func (c *Coordinator) RetimeAutoAnswers(projectID string) {
 		if json.Unmarshal([]byte(e.Payload), &d) != nil {
 			continue
 		}
-		if d.answered() || !active {
+		if !d.waiting() || !active {
 			c.cancelAutoAnswer(e.ID)
+			c.cancelAutoAnswer(expiryKey(e.ID))
 			continue
 		}
 		c.scheduleAutoAnswer(p.ID, e.ID, e.CreatedAt)
+		c.scheduleExpiry(p.ID, e.ID, e.CreatedAt)
 	}
 }
 
@@ -186,5 +189,78 @@ func (c *Coordinator) ReconcileAutoAnswers() {
 	}
 	for i := range projects {
 		c.RetimeAutoAnswers(projects[i].ID)
+	}
+}
+
+// Card expiry: a card still waiting DecisionExpiryHours after it was asked is
+// closed as expired, not answered and not deleted. Off (0) by default. The
+// timer shares the auto-answer timers' map under its own key, so pausing,
+// archiving and shutdown stop it with them, and RetimeAutoAnswers re-arms it
+// from the card's age after a restart or a setting change. Whichever of
+// auto-answer and expiry comes first settles the card.
+
+// MaxDecisionExpiryHours caps the expiry setting: thirty days.
+const MaxDecisionExpiryHours = 30 * 24
+
+// expiryKey is a card's expiry timer key in autoTimers.
+func expiryKey(eventID string) string { return "expire:" + eventID }
+
+// decisionExpiry is when a card asked at asked expires; ok is false when the
+// project's setting is off.
+func decisionExpiry(p *db.Project, asked time.Time) (time.Time, bool) {
+	if p.DecisionExpiryHours <= 0 {
+		return time.Time{}, false
+	}
+	return asked.Add(time.Duration(p.DecisionExpiryHours) * time.Hour), true
+}
+
+// scheduleExpiry (re)arms the expiry timer of one card.
+func (c *Coordinator) scheduleExpiry(projectID, eventID string, asked time.Time) {
+	key := expiryKey(eventID)
+	c.cancelAutoAnswer(key)
+	p, err := c.store.GetProject(projectID)
+	if err != nil || p.Paused || p.ArchivedAt != nil {
+		return
+	}
+	at, ok := decisionExpiry(p, asked)
+	if !ok {
+		return
+	}
+	delay := max(time.Until(at), 0)
+	timer := time.AfterFunc(delay, func() { c.fireExpiry(projectID, eventID) })
+	c.autoMu.Lock()
+	c.autoTimers[key] = timer
+	c.autoProjects[key] = projectID
+	c.autoMu.Unlock()
+}
+
+// fireExpiry closes a card as expired, reading the setting and the card
+// again: the setting may have changed or the card been settled meanwhile.
+func (c *Coordinator) fireExpiry(projectID, eventID string) {
+	key := expiryKey(eventID)
+	c.autoMu.Lock()
+	delete(c.autoTimers, key)
+	delete(c.autoProjects, key)
+	c.autoMu.Unlock()
+	p, err := c.store.GetProject(projectID)
+	if err != nil || p.Paused || p.ArchivedAt != nil {
+		return
+	}
+	m, err := c.store.GetThreadEvent(eventID)
+	if err != nil || m.ThreadID != p.MainThreadID || m.Kind != db.EvDecision {
+		return
+	}
+	at, ok := decisionExpiry(p, m.CreatedAt)
+	if !ok {
+		return
+	}
+	if wait := time.Until(at); wait > 0 {
+		// The setting grew since the timer was set.
+		c.scheduleExpiry(projectID, eventID, m.CreatedAt)
+		return
+	}
+	note := fmt.Sprintf("unanswered for %d h", p.DecisionExpiryHours)
+	if _, err := c.closeDecision(p.MainThreadID, eventID, decisionClose{Reason: DecisionExpired, Note: note}); err != nil && !errors.Is(err, ErrDecided) && !errors.Is(err, ErrDecisionClosed) {
+		logrus.WithError(err).Warn("coordinator decision expiry")
 	}
 }
