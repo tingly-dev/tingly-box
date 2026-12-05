@@ -275,7 +275,7 @@ it('answers a waiting decision from the coordinator status bar with the same cho
         id: 'dec1', kind: 'decision', content: 'Merge?', created_at: '', updated_at: '',
         payload: JSON.stringify({ question: 'Merge the PR?', options: [{ label: 'Merge main and push' }, { label: "I'll handle it" }], recommended: 0 }),
     };
-    transcript.mockReturnValue({ events: [decision], apply: vi.fn(), edit: vi.fn(), catchUp: vi.fn(async () => undefined) });
+    transcript.mockReturnValue({ events: [decision], apply: vi.fn(), edit: vi.fn(), catchUp: vi.fn(async () => undefined), subagents: {} });
     const main = { id: 'main', project_id: 'p', status: 'idle', turns: 1, input_tokens: 1, output_tokens: 1, cache_read_tokens: 0, cache_write_tokens: 0, context_tokens: 0, context_window: 0 };
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
         ? { project: p, threads: [], coordinator: main, coordinator_busy: false }
