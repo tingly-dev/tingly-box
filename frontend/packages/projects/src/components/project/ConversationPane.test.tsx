@@ -215,7 +215,8 @@ describe('conversation presentation', () => {
         expect(screen.getByText('conversation.decisionNumber')).toBeInTheDocument();
         cleanup();
         show(props([card({})]));
-        expect(screen.queryByText('conversation.decisionAbout')).toBeNull();
+        // A card about no single thread says so, instead of leaving the source blank.
+        expect(screen.getByText('conversation.decisionWholeProject')).toBeInTheDocument();
     });
 
     it('puts the card an answer is for in front of the picked option, apart from the user\'s words', () => {
@@ -312,6 +313,19 @@ describe('a thread asks to show the coordinator reply', () => {
         const input = event('thread_update', 'PR #11 was merged into main.', { payload: JSON.stringify({ thread_id: 't', title: 'Fix login', kind: 'github', status: 'ready' }) });
         const { container } = show({ ...props([input, event('assistant', 'PR #11 landed.')]), focusEventId: input.id, onFocused });
         const row = container.querySelector(`[data-event-id="${input.id}"]`);
+        expect(row).not.toBeNull();
+        expect(row!.hasAttribute('data-focused')).toBe(true);
+        expect(scrolled).toHaveBeenCalled();
+        expect(onFocused).toHaveBeenCalledTimes(1);
+    });
+
+    it('brings a decision card into view the same way', () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        const onFocused = vi.fn();
+        const decision = event('decision', 'Merge?', { payload: JSON.stringify({ question: 'Merge?', options: [{ label: 'a' }, { label: 'b' }], recommended: 0 }) });
+        const { container } = show({ ...props([decision]), focusEventId: decision.id, onFocused });
+        const row = container.querySelector(`[data-event-id="${decision.id}"]`);
         expect(row).not.toBeNull();
         expect(row!.hasAttribute('data-focused')).toBe(true);
         expect(scrolled).toHaveBeenCalled();

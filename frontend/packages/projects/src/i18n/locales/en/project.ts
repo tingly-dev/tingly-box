@@ -78,6 +78,9 @@ export const project = {
         decision: 'Needs your decision', recommended: 'Recommended', choose: 'Choose', chosen: 'Chosen', autoAnswered: 'Auto-answered', autoAnsweredBy: 'The coordinator answered this automatically.',
         customOption: 'Something else…', customPlaceholder: 'Or answer in your own words', customSend: 'Send', customCancel: 'Cancel', customAnswer: 'Your answer',
         decisionAbout: 'About', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Re: {{question}}',
+        decisionPending_one: '{{count}} decision waits on you', decisionPending_other: '{{count}} decisions wait on you',
+        showInConversation: 'Show in conversation',
+        decisionInbox: 'Decisions waiting on you', decisionWholeProject: 'the whole project',
     },
     overview: {
         view: { label: 'View', list: 'List', board: 'Board' },
@@ -184,6 +187,7 @@ export const project = {
         coordinatorOffHelp: 'Every decision waits for you.',
         coordinatorDelayHelp: 'If you don’t answer within 5 minutes, the coordinator goes with the recommended option and keeps working.',
         coordinatorNowHelp: 'The coordinator goes with the recommended option at once. You can still correct it with a message.',
+        coordinatorCustomHelp: 'Whole minutes, 1 to {{max}}. Applies to the coordinator’s decision cards in this project.',
     },
     tree: { loading: 'Loading…', emptyFolder: 'Empty folder', retry: 'Try again', failed: 'Could not load this folder.' },
     library: {

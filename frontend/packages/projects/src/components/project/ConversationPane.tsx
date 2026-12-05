@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Box, Button, Chip, Collapse, Paper, TextField, Typography } from '@mui/material';
+import { Box, Button, Chip, Collapse, Paper, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ConfirmDialog } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
@@ -22,12 +22,14 @@ import { CodeBlock, Markdown } from '../Markdown';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
 import { MessageDetailControl } from '../MessageDetailControl';
 import { useTranscriptHost } from '../../transcript/context';
-import { Check, Settings } from '../icons';
+import { Settings } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
 import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
+import { decisionSource, type DecisionSourceFields } from './decision';
+import { DecisionCard } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { readLocal, writeLocal } from '../../utils/storage';
 
@@ -293,41 +295,6 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
     );
 }
 
-interface DecisionPayload {
-    question: string;
-    context?: string;
-    options: { label: string; consequence?: string }[];
-    recommended: number;
-    reason?: string;
-    chosen?: number;
-    /** The recommended option was applied by the coordinator's auto-answer, not the user. */
-    auto?: boolean;
-    /** The user's own answer when none of the options fit. */
-    custom?: string;
-    /** What the card is about, as the system resolved it from the coordinator's ask. */
-    thread_id?: string;
-    /** The thread's number in its project, as chats name it ("#12"). */
-    thread_seq?: number;
-    thread_title?: string;
-    number?: number;
-    link_kind?: 'pr' | 'issue';
-}
-
-/** What a decision card is about, as the system resolved it (the card's payload, or an answer's copy of it). */
-type DecisionSourceFields = Pick<DecisionPayload, 'thread_id' | 'thread_seq' | 'thread_title' | 'number' | 'link_kind'>;
-
-/** A card's thread, named "#12 Fix login" as chats name it (current number and title, the card's copy as fallback), and its PR or issue. */
-function decisionSource(d: DecisionSourceFields, threads: Map<string, Thread>, t: TFunction) {
-    const th = d.thread_id ? threads.get(d.thread_id) : undefined;
-    const title = d.thread_id ? th?.title ?? d.thread_title : undefined;
-    const seq = th?.seq || d.thread_seq;
-    const thread = title ? (seq ? `#${seq} ${title}` : title) : undefined;
-    const item = d.number
-        ? t(d.link_kind === 'pr' ? 'conversation.decisionPR' : d.link_kind === 'issue' ? 'conversation.decisionIssue' : 'conversation.decisionNumber', { number: d.number })
-        : undefined;
-    return { thread, item };
-}
-
 /** The line in front of a picked option, saying which card it answers: its source, else its question. Written by the system, not the user. */
 function answerContext(e: ThreadEvent, threads: Map<string, Thread>, t: TFunction): string | undefined {
     if (e.kind !== 'user') return undefined;
@@ -338,124 +305,6 @@ function answerContext(e: ThreadEvent, threads: Map<string, Thread>, t: TFunctio
     const about = source ? `${t('conversation.decisionAbout')} ${source}` : a.question ? t('conversation.answerTo', { question: a.question }) : undefined;
     if (a.auto) return [t('conversation.autoAnsweredBy'), about].filter(Boolean).join(' ');
     return about;
-}
-
-/** The thread and PR or issue a card is about, with the thread a link to open it. */
-function DecisionSource({ d, threads, onOpen }: { d: DecisionPayload; threads: Map<string, Thread>; onOpen: (id: string) => void }) {
-    const { t } = useTranslation('projects');
-    const { thread: title, item } = decisionSource(d, threads, t);
-    if (!title && !item) return null;
-    return (
-        <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0, mb: 0.25 }}>
-            <span>{t('conversation.decisionAbout')}</span>
-            {title && d.thread_id && (
-                <Box component="button" type="button" onClick={() => onOpen(d.thread_id!)} title={t('conversation.openThread')}
-                    sx={{ minWidth: 0, p: 0, border: 0, bgcolor: 'transparent', font: 'inherit', fontWeight: 600, color: 'text.primary', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}>
-                    {title}
-                </Box>
-            )}
-            {title && item && <span>·</span>}
-            {item && <Box component="span" sx={{ flexShrink: 0 }}>{item}</Box>}
-        </Typography>
-    );
-}
-
-/**
- * A question the coordinator needs answered: a choice that changes the goal
- * or a step that cannot be undone. The recommended option leads; an answered
- * card keeps the pick and drops the buttons.
- */
-function DecisionCard({ message, threads, onChoose, onOpen, disabled }: {
-    message: TranscriptEntry;
-    threads: Map<string, Thread>;
-    onChoose: (messageId: string, index: number, custom?: string) => Promise<void>;
-    onOpen: (id: string) => void;
-    disabled: boolean;
-}) {
-    const { t } = useTranslation('projects');
-    const [busy, setBusy] = useState(false);
-    const [typing, setTyping] = useState(false);
-    const [text, setText] = useState('');
-    const d = parse<DecisionPayload>(message.payload);
-    if (!d) return null;
-    const answered = (d.chosen !== undefined && d.chosen !== null) || !!d.custom;
-    const choose = async (index: number, custom?: string) => {
-        setBusy(true);
-        try {
-            if (custom === undefined) await onChoose(message.id!, index);
-            else await onChoose(message.id!, index, custom);
-        } finally {
-            setBusy(false);
-        }
-    };
-    const words = text.trim();
-    const sendCustom = () => { if (words && !busy && !disabled) void choose(-1, words); };
-    return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: 1.5 }} data-testid="decision-card">
-            <Typography variant="overline" color="text.secondary">{t('conversation.decision')}</Typography>
-            <DecisionSource d={d} threads={threads} onOpen={onOpen} />
-            <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
-            {d.context && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{d.context}</Typography>}
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 1 }}>
-                {d.options.map((o, i) => {
-                    const picked = answered && d.chosen === i;
-                    const recommended = !answered && d.recommended === i;
-                    return (
-                        <Box key={i} data-testid={`decision-option-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: answered && !picked ? 0.55 : 1 }}>
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
-                                    {o.label}
-                                    {recommended && <Chip size="small" label={t('conversation.recommended')} sx={{ ml: 1, height: 18 }} />}
-                                </Typography>
-                                {o.consequence && <Typography variant="body2" color="text.secondary">{o.consequence}</Typography>}
-                                {recommended && d.reason && <Typography variant="caption" color="text.secondary">{d.reason}</Typography>}
-                            </Box>
-                            {picked ? (
-                                d.auto
-                                    ? <Chip size="small" label={t('conversation.autoAnswered')} aria-label={t('conversation.autoAnswered')} sx={{ height: 18 }} />
-                                    : <Check fontSize="small" color="primary" aria-label={t('conversation.chosen')} />
-                            ) : !answered && (
-                                <Button size="small" variant={recommended ? 'contained' : 'outlined'} disabled={busy || disabled} onClick={() => void choose(i)}>{t('conversation.choose')}</Button>
-                            )}
-                        </Box>
-                    );
-                })}
-                {d.custom && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover' }}>
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography variant="caption" color="text.secondary">{t('conversation.customAnswer')}</Typography>
-                            <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{d.custom}</Typography>
-                        </Box>
-                        <Check fontSize="small" color="primary" aria-label={t('conversation.chosen')} />
-                    </Box>
-                )}
-                {!answered && !typing && (
-                    <Button size="small" variant="outlined" color="inherit" disabled={busy || disabled} onClick={() => setTyping(true)} sx={{ alignSelf: 'flex-start' }}>
-                        {t('conversation.customOption')}
-                    </Button>
-                )}
-                {!answered && typing && (
-                    <Box component="form" onSubmit={(e: React.FormEvent) => { e.preventDefault(); sendCustom(); }} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                        <TextField
-                            autoFocus multiline maxRows={6} size="small" fullWidth
-                            value={text} disabled={busy || disabled}
-                            onChange={(e) => setText(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Escape') { setTyping(false); setText(''); }
-                                else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); sendCustom(); }
-                            }}
-                            placeholder={t('conversation.customPlaceholder')}
-                            slotProps={{ htmlInput: { 'aria-label': t('conversation.customPlaceholder'), maxLength: 2000 } }}
-                        />
-                        <Box sx={{ display: 'flex', gap: 1 }}>
-                            <Button type="submit" size="small" variant="contained" disabled={!words || busy || disabled}>{t('conversation.customSend')}</Button>
-                            <Button size="small" color="inherit" disabled={busy} onClick={() => { setTyping(false); setText(''); }}>{t('conversation.customCancel')}</Button>
-                        </Box>
-                    </Box>
-                )}
-            </Box>
-        </Paper>
-    );
 }
 
 const EXAMPLES = ['conversation.example1', 'conversation.example2', 'conversation.example3'];

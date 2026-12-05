@@ -81,6 +81,9 @@ export const project: Dict<typeof projectEn> = {
         decision: '需要你来决定', recommended: '推荐', choose: '选这个', chosen: '已选', autoAnswered: '已自动回答', autoAnsweredBy: '协调者已自动回答这张卡。',
         customOption: '其他回答…', customPlaceholder: '用你自己的话回答', customSend: '发送', customCancel: '取消', customAnswer: '你的回答',
         decisionAbout: '关于', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: '回复：{{question}}',
+        decisionPending_one: '{{count}} 个决定等你回答', decisionPending_other: '{{count}} 个决定等你回答',
+        showInConversation: '在对话中查看',
+        decisionInbox: '等你回答的决定', decisionWholeProject: '整个项目',
     },
     overview: {
         view: { label: '视图', list: '列表', board: '看板' },
@@ -187,6 +190,7 @@ export const project: Dict<typeof projectEn> = {
         coordinatorOffHelp: '每个决定都等你回答。',
         coordinatorDelayHelp: '5 分钟内没回答，协调者就按推荐选项继续工作。',
         coordinatorNowHelp: '协调者立即按推荐选项继续。之后仍可以发消息纠正。',
+        coordinatorCustomHelp: '整数分钟，1 到 {{max}}。对本项目的协调者决定卡生效。',
     },
     tree: { loading: '加载中…', emptyFolder: '空文件夹', retry: '重试', failed: '无法加载此文件夹。' },
     library: {

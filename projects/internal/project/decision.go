@@ -380,6 +380,17 @@ func (c *Coordinator) pendingDecision(threadID, eventID string) (db.ThreadEvent,
 	return *m, d, true
 }
 
+// PendingDecision says a stored event is a decision card still waiting for an
+// answer. The answered state lives in the card's JSON payload, so a caller
+// that reads decision rows filters them with this rather than by SQL.
+func PendingDecision(e db.ThreadEvent) bool {
+	if e.Kind != db.EvDecision {
+		return false
+	}
+	var d Decision
+	return json.Unmarshal([]byte(e.Payload), &d) == nil && !d.answered()
+}
+
 // choiceValue is the value of the button of option i of a decision.
 func choiceValue(i int) string { return "o" + strconv.Itoa(i) }
 

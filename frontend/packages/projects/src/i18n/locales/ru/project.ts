@@ -81,6 +81,9 @@ export const project: PluralDict<typeof en> = {
         decision: 'Нужно ваше решение', recommended: 'Рекомендуется', choose: 'Выбрать', chosen: 'Выбрано', autoAnswered: 'Отвечено автоматически', autoAnsweredBy: 'Координатор ответил на эту карточку автоматически.',
         customOption: 'Другое…', customPlaceholder: 'Или ответьте своими словами', customSend: 'Отправить', customCancel: 'Отмена', customAnswer: 'Ваш ответ',
         decisionAbout: 'Касается', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Ответ на: {{question}}',
+        decisionPending_one: '{{count}} решение ждёт вас', decisionPending_few: '{{count}} решения ждут вас', decisionPending_many: '{{count}} решений ждут вас', decisionPending_other: '{{count}} решения ждут вас',
+        showInConversation: 'Показать в диалоге',
+        decisionInbox: 'Решения, ждущие вас', decisionWholeProject: 'весь проект',
     },
     overview: {
         view: { label: 'Вид', list: 'Список', board: 'Доска' },
@@ -187,6 +190,7 @@ export const project: PluralDict<typeof en> = {
         coordinatorOffHelp: 'Каждое решение ждёт вас.',
         coordinatorDelayHelp: 'Если вы не ответите за 5 минут, координатор примет рекомендуемый вариант и продолжит работу.',
         coordinatorNowHelp: 'Координатор сразу принимает рекомендуемый вариант. Исправить можно сообщением.',
+        coordinatorCustomHelp: 'Целое число минут, от 1 до {{max}}. Для карточек решений координатора в этом проекте.',
     },
     tree: { loading: 'Загрузка…', emptyFolder: 'Пустая папка', retry: 'Повторить', failed: 'Не удалось загрузить эту папку.' },
     library: {
