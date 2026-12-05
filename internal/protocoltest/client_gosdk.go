@@ -184,6 +184,7 @@ func (c *goSDKClient) sendAnthropicBeta(ctx context.Context, spec SendSpec) (*Ro
 func (c *goSDKClient) openaiClient(spec SendSpec) openai.Client {
 	return openai.NewClient(
 		openaioption.WithBaseURL(spec.GatewayURL+"/tingly/openai/v1/"),
+		openaioption.WithUnsafeAllowPlainHTTP(), // gateway under test is plain HTTP
 		openaioption.WithAPIKey(spec.APIKey),
 		openaioption.WithMaxRetries(0),
 	)

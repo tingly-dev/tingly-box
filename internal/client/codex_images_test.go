@@ -188,6 +188,7 @@ func TestCodexImagesEdit_UpstreamRejectionKeepsStatusAndMessage(t *testing.T) {
 
 	oc := openai.NewClient(
 		option.WithBaseURL(srv.URL+"/backend-api/"),
+		option.WithUnsafeAllowPlainHTTP(), // httptest server is plain HTTP
 		option.WithAPIKey("test"),
 		option.WithHTTPClient(&http.Client{Transport: &codexRoundTripper{RoundTripper: http.DefaultTransport}}),
 	)

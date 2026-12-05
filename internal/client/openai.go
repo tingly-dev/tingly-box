@@ -86,6 +86,11 @@ func newOpenAIClientWithTransport(provider *typ.Provider, baseURL string, transp
 		// own OPENAI_* environment must never be sent upstream.
 		option.WithoutEnvironmentDefaults(),
 		option.WithBaseURL(baseURL),
+		// openai-go v4 rejects plain-HTTP base URLs by default. Provider base
+		// URLs are operator-configured (LAN gateways, local servers), so keep
+		// the pre-v4 behavior; unlike WithUnsafeAllowHTTP this keeps our
+		// transport chain. Fork patch, see libs/openai-go.
+		option.WithUnsafeAllowPlainHTTP(),
 		option.WithMaxRetries(0), // Disable automatic retries for 429 errors in test environments
 	}
 	// Azure providers authenticate via the azure adapter's api-key header
