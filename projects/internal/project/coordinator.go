@@ -210,12 +210,31 @@ func (c *Coordinator) post(projectID, text, payload string, src Source) (*db.Thr
 	return m, nil
 }
 
-// Busy reports whether a coordinator turn is running or queued.
+// Busy reports whether a coordinator turn is running or queued, including a
+// turn Claude Code started by itself, as Threads.Running does for a thread.
 func (c *Coordinator) Busy(projectID string) bool {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	q, ok := c.queues[projectID]
-	return ok && (q.running || q.woken)
+	queued := ok && (q.running || q.woken)
+	c.mu.Unlock()
+	return queued || c.sessionBusy(projectID)
+}
+
+// sessionBusy reports whether the project's coordinator session has a turn in
+// flight in the engine, whoever started it.
+func (c *Coordinator) sessionBusy(projectID string) bool {
+	if !c.live() {
+		return false
+	}
+	p, err := c.store.GetProject(projectID)
+	if err != nil {
+		return false
+	}
+	main, err := c.store.GetThread(p.MainThreadID)
+	if err != nil || main.SessionID == "" {
+		return false
+	}
+	return c.sessions.engine.Busy(main.SessionID)
 }
 
 // live reports whether the coordinator has sessions to run turns in (one
@@ -471,14 +490,14 @@ func (c *Coordinator) drainSessionInputs(ctx context.Context, projectID string) 
 			}
 			if errors.Is(err, errNotStarted) {
 				// Nothing was sent, so no effect is unknown and nobody has
-				// to decide: the message goes back in line and the queue
-				// tries again, the way a thread's does after its session's
-				// own turn.
+				// to decide: the message goes back in line. If Claude's own
+				// turn still holds the session, its end wakes the queue
+				// (coordinatorSessions.turnEnded); if it already ended, try
+				// again now.
 				if rerr := c.store.RequeueCoordinatorInput(input.ID); rerr != nil {
 					return rerr
 				}
-				if ctx.Err() != nil {
-					c.wake(projectID)
+				if c.sessionBusy(projectID) {
 					return nil
 				}
 				continue

@@ -48,11 +48,9 @@ func TestCoordinatorWaitsForABusySession(t *testing.T) {
 	require.Zero(t, countKind(waitMessages(t, f.store, f.project.ID, func([]db.ThreadEvent) bool { return true }), db.EvError))
 }
 
-// A session still held after the grace period is stopped for the message.
-func TestCoordinatorStopsAStuckSessionAfterTheGrace(t *testing.T) {
-	old := busyGrace
-	busyGrace = 100 * time.Millisecond
-	t.Cleanup(func() { busyGrace = old })
+// While Claude's own turn holds the session the coordinator reads as busy, as
+// a thread does, and the stop button stops that turn so the message runs.
+func TestCoordinatorStopEndsClaudesOwnTurnForAWaitingMessage(t *testing.T) {
 	f, svc := newServiceFixture(t, testHost{}, func(turn *enginetest.Turn) error {
 		turn.Init("m")
 		<-turn.Ctx.Done()
@@ -61,6 +59,12 @@ func TestCoordinatorStopsAStuckSessionAfterTheGrace(t *testing.T) {
 	occupySession(t, f, svc)
 	_, err := svc.Coordinator.Post(f.project.ID, "hello", nil, Source{})
 	require.NoError(t, err)
+	time.Sleep(200 * time.Millisecond)
+	require.True(t, svc.Coordinator.Busy(f.project.ID), "the page shows the coordinator working")
+	n, err := f.store.PendingCoordinatorInputs(f.project.ID)
+	require.NoError(t, err)
+	require.Equal(t, 1, n, "the message waits in line")
+	require.NoError(t, svc.Coordinator.StopTurn(f.project.ID))
 	waitMessages(t, f.store, f.project.ID, func(m []db.ThreadEvent) bool { return countKind(m, db.EvAssistant) == 1 })
 }
 
