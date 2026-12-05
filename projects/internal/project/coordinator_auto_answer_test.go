@@ -91,10 +91,59 @@ func TestCoordinatorAutoAnswerNowAppliesRecommended(t *testing.T) {
 	assert.Contains(t, head, `question="Merge?"`)
 	assert.Contains(t, out[0].Content, "auto-answer", "the lead line says it was the system")
 
+	// The card itself is replayed as auto-answered, never as a pick the user
+	// made: the coordinator's own history must not read its choice as theirs.
+	now, err := c.store.GetThreadEvent(card.ID)
+	require.NoError(t, err)
+	// A leading assistant turn is dropped from the history, so keep the user
+	// message that asked for the work in front of the card.
+	cardText := renderHistory([]db.ThreadEvent{{Kind: db.EvUser, Content: "go"}, *now}, "")
+	require.Len(t, cardText, 2)
+	assert.Contains(t, cardText[1].Content, "1. Merge base and push, auto-answered")
+	assert.NotContains(t, cardText[1].Content, "chosen")
+
 	// It is not the user's message: a thread cannot be told the user approved
 	// by citing it.
-	_, err := c.quoteUser(p, []string{ans.ID[:8]})
+	_, err = c.quoteUser(p, []string{ans.ID[:8]})
 	assert.Error(t, err, "an auto answer is never quoted as the user's")
+}
+
+// A free-text reply from the user cancels the project's waiting auto answers:
+// their recommendation was written before the user's words, which may change
+// what to do. A pick settles only its own card, and a message from a schedule
+// is not the user replying.
+func TestCoordinatorFreeTextReplyCancelsAutoAnswers(t *testing.T) {
+	old := AutoAnswerAfter
+	AutoAnswerAfter = time.Hour
+	t.Cleanup(func() { AutoAnswerAfter = old })
+
+	c, p := citeFixture(t)
+	setCoordinatorAutoAnswer(t, c, p, AutoAnswerDelay)
+	first := askAbout(t, c, p, `{"question":"Merge?",`+autoAnswerOptions+`}`)
+	second := askAbout(t, c, p, `{"question":"Ship?",`+autoAnswerOptions+`}`)
+	c.autoMu.Lock()
+	require.NotNil(t, c.autoTimers[first.ID])
+	require.NotNil(t, c.autoTimers[second.ID])
+	c.autoMu.Unlock()
+
+	_, err := c.Choose(t.Context(), p.MainThreadID, first.ID, 1, Source{})
+	require.NoError(t, err)
+	c.autoMu.Lock()
+	require.NotNil(t, c.autoTimers[second.ID], "a pick does not cancel another card")
+	c.autoMu.Unlock()
+
+	_, err = c.Post(p.ID, "run the nightly check", nil, Source{Kind: db.SourceSchedule})
+	require.NoError(t, err)
+	c.autoMu.Lock()
+	require.NotNil(t, c.autoTimers[second.ID], "a schedule is not the user replying")
+	c.autoMu.Unlock()
+
+	_, err = c.Post(p.ID, "wait, keep the PR open", nil, Source{})
+	require.NoError(t, err)
+	c.autoMu.Lock()
+	assert.Nil(t, c.autoTimers[second.ID], "the user's reply cancels the waiting auto answer")
+	c.autoMu.Unlock()
+	assert.False(t, decisionNow(t, c, second.ID).answered())
 }
 
 // delay waits the configured time, then answers; an unanswered question does

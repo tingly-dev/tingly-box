@@ -78,7 +78,7 @@ export const project: Dict<typeof projectEn> = {
         dismissConfirmTitle: '忽略这个提案？',
         dismissConfirm: '“{{title}}”不会启动；对话里仍保留这条记录。',
         dismissAllConfirm: '忽略全部 {{count}} 个提案？它们都不会启动。',
-        decision: '需要你来决定', recommended: '推荐', choose: '选这个', chosen: '已选',
+        decision: '需要你来决定', recommended: '推荐', choose: '选这个', chosen: '已选', autoAnswered: '已自动回答', autoAnsweredBy: '协调者已自动回答这张卡。',
         customOption: '其他回答…', customPlaceholder: '用你自己的话回答', customSend: '发送', customCancel: '取消', customAnswer: '你的回答',
         decisionAbout: '关于', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: '回复：{{question}}',
     },

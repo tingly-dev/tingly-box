@@ -78,7 +78,7 @@ export const project: PluralDict<typeof en> = {
         dismissConfirmTitle: 'Отклонить это предложение?',
         dismissConfirm: '«{{title}}» не будет запущено; запись останется в разговоре.',
         dismissAllConfirm: 'Отклонить все предложения ({{count}})? Ни одно не будет запущено.',
-        decision: 'Нужно ваше решение', recommended: 'Рекомендуется', choose: 'Выбрать', chosen: 'Выбрано',
+        decision: 'Нужно ваше решение', recommended: 'Рекомендуется', choose: 'Выбрать', chosen: 'Выбрано', autoAnswered: 'Отвечено автоматически', autoAnsweredBy: 'Координатор ответил на эту карточку автоматически.',
         customOption: 'Другое…', customPlaceholder: 'Или ответьте своими словами', customSend: 'Отправить', customCancel: 'Отмена', customAnswer: 'Ваш ответ',
         decisionAbout: 'Касается', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Ответ на: {{question}}',
     },

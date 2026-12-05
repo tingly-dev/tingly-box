@@ -443,7 +443,11 @@ func (d Decision) describe() string {
 		mark := ""
 		switch {
 		case d.Chosen != nil && *d.Chosen == i:
-			mark = ", chosen"
+			if d.Auto {
+				mark = ", auto-answered"
+			} else {
+				mark = ", chosen"
+			}
 		case !d.answered() && d.Recommended == i:
 			mark = ", recommended"
 		}

@@ -68,6 +68,7 @@ func (c *Coordinator) scheduleAutoAnswer(projectID, eventID string, asked time.T
 	timer := time.AfterFunc(delay, func() { c.fireAutoAnswer(projectID, eventID) })
 	c.autoMu.Lock()
 	c.autoTimers[eventID] = timer
+	c.autoProjects[eventID] = projectID
 	c.autoMu.Unlock()
 }
 
@@ -79,6 +80,22 @@ func (c *Coordinator) cancelAutoAnswer(eventID string) {
 		t.Stop()
 		delete(c.autoTimers, eventID)
 	}
+	delete(c.autoProjects, eventID)
+}
+
+// cancelProjectAutoAnswers stops the timers of one project, leaving the other
+// projects' pending cards alone.
+func (c *Coordinator) cancelProjectAutoAnswers(projectID string) {
+	c.autoMu.Lock()
+	defer c.autoMu.Unlock()
+	for id, t := range c.autoTimers {
+		if c.autoProjects[id] != projectID {
+			continue
+		}
+		t.Stop()
+		delete(c.autoTimers, id)
+		delete(c.autoProjects, id)
+	}
 }
 
 // cancelAllAutoAnswers stops every timer, for shutdown.
@@ -89,15 +106,19 @@ func (c *Coordinator) cancelAllAutoAnswers() {
 		t.Stop()
 		delete(c.autoTimers, id)
 	}
+	for id := range c.autoProjects {
+		delete(c.autoProjects, id)
+	}
 }
 
 // fireAutoAnswer applies the recommended option of a card when its timer
 // fires. It reads everything again at fire time: the setting may have been
-// turned off, the user may have answered, or the project may have been paused
-// or archived. Any of those leaves the card as it is (fail closed).
+// turned off, the user may have answered or replied, or the project may have
+// been paused or archived. Any of those leaves the card as it is (fail closed).
 func (c *Coordinator) fireAutoAnswer(projectID, eventID string) {
 	c.autoMu.Lock()
 	delete(c.autoTimers, eventID)
+	delete(c.autoProjects, eventID)
 	c.autoMu.Unlock()
 	p, err := c.store.GetProject(projectID)
 	if err != nil || p.Paused || p.ArchivedAt != nil {
@@ -126,13 +147,14 @@ func (c *Coordinator) fireAutoAnswer(projectID, eventID string) {
 // RetimeAutoAnswers re-arms every pending decision card of a project under its
 // current setting: after the setting changed, after a pause, archive or
 // unarchive, and once at start. A card that is already answered or whose
-// project is not active has its timer stopped.
+// project is not active has its timer stopped. Only decision rows are read;
+// saving an unrelated setting must not page in the whole transcript.
 func (c *Coordinator) RetimeAutoAnswers(projectID string) {
 	p, err := c.store.GetProject(projectID)
 	if err != nil || p.MainThreadID == "" {
 		return
 	}
-	events, err := c.store.ListThreadEvents(p.MainThreadID)
+	events, err := c.store.ListDecisionEvents(p.MainThreadID)
 	if err != nil {
 		return
 	}

@@ -67,10 +67,12 @@ type Coordinator struct {
 	// notifies are the times of each thread's recent notify_coordinator calls.
 	notifies map[string][]time.Time
 	// autoMu guards autoTimers, the pending auto-answer timers keyed by
-	// decision event id. Each fires the recommended option of a card when the
-	// project's setting says to, unless the user answers first.
-	autoMu     sync.Mutex
-	autoTimers map[string]*time.Timer
+	// decision event id, and autoProjects, the project each belongs to. Each
+	// fires the recommended option of a card when the project's setting says
+	// to, unless the user answers first.
+	autoMu       sync.Mutex
+	autoTimers   map[string]*time.Timer
+	autoProjects map[string]string
 }
 
 // queue is a project's wake-up state. What to work on is the project's
@@ -83,7 +85,7 @@ type queue struct {
 // NewCoordinator wires the coordinator to the thread manager's reports.
 // NewService gives it the sessions its turns run in.
 func NewCoordinator(store *db.Store, layout Layout, hub *Hub, threads *Threads) *Coordinator {
-	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, queues: map[string]*queue{}, autoTimers: map[string]*time.Timer{}}
+	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, queues: map[string]*queue{}, autoTimers: map[string]*time.Timer{}, autoProjects: map[string]string{}}
 	threads.OnReport = c.onReport
 	return c
 }
@@ -160,7 +162,17 @@ func (c *Coordinator) addEvent(projectID string, e *db.ThreadEvent) *db.ThreadEv
 
 // Post adds a user message to the project's conversation (its main thread)
 // and runs a coordinator turn. src says where the message came from.
+//
+// A reply from the user also cancels this project's pending auto-answer
+// timers: their recommendation was written before the user's words, which may
+// change what to do, so it is no longer trusted to stand in for them. A pick
+// (Choose) is not a reply; it settles its own card and leaves the others'
+// timers alone. Messages from a schedule, a thread or the system do not count
+// as the user replying.
 func (c *Coordinator) Post(projectID, text string, atts []Attachment, src Source) (*db.ThreadEvent, error) {
+	if src.Kind == "" || src.Kind == db.SourceIM {
+		c.cancelProjectAutoAnswers(projectID)
+	}
 	return c.post(projectID, text, AttachmentsPayload(atts), src)
 }
 

@@ -189,6 +189,17 @@ describe('conversation presentation', () => {
         expect(screen.getByLabelText('conversation.chosen')).toBeInTheDocument();
     });
 
+    it("marks an auto answer as the coordinator's, not the user's pick", () => {
+        const options = [{ label: 'Merge now' }, { label: 'Wait for review' }];
+        show(props([
+            event('decision', 'Merge?', { id: 'dec', payload: JSON.stringify({ question: 'Merge?', options, recommended: 0, chosen: 0, auto: true }) }),
+            event('user', 'Merge now', { id: 'ans', payload: JSON.stringify({ answer: { card: 'dec', question: 'Merge?', auto: true } }) }),
+        ]));
+        expect(screen.getByLabelText('conversation.autoAnswered')).toBeInTheDocument();
+        expect(screen.queryByLabelText('conversation.chosen')).toBeNull();
+        expect(screen.getByText(/conversation\.autoAnsweredBy/)).toBeInTheDocument();
+    });
+
     it('says which thread and PR a decision card is about, and opens the thread', () => {
         const options = [{ label: 'Merge base and push' }, { label: "I'll handle it" }];
         const card = (extra: object) => event('decision', 'Resolve?', { id: 'dec', payload: JSON.stringify({ question: 'Resolve?', options, recommended: 0, ...extra }) });
