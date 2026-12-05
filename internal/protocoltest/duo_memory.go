@@ -269,6 +269,35 @@ func forEachProbe(probes []*duoMemProbe, fn func(p *duoMemProbe) error) error {
 	return errors.Join(errs...)
 }
 
+// duoSettleDelay separates the two post-GC samples of a checkpoint; just past
+// the debug endpoint's one-per-second forced-GC throttle.
+const duoSettleDelay = 1100 * time.Millisecond
+
+// settledMemStats is a checkpoint's post-GC sample: the lower heap of two
+// forced-GC samples duoSettleDelay apart. The client has read the last
+// response when a checkpoint starts, but the instance can still be finishing
+// that request (handler teardown, the second upstream call of a Web Tool
+// round), and on a loaded runner one request body is then still live at the
+// first GC: ~0.7 MB with 512 KB bodies, i.e. ±90 KB/request on an 8-request
+// batch, a false leak or a negative slope. That request is gone by the second
+// sample, while a real pin is in both, so taking the lower one drops the
+// transient without hiding a leak.
+func settledMemStats(inst *DuoInstance) (*debugmodule.MemStatsResponse, error) {
+	first, err := inst.MemStats(true)
+	if err != nil {
+		return nil, err
+	}
+	time.Sleep(duoSettleDelay)
+	second, err := inst.MemStats(true)
+	if err != nil {
+		return nil, err
+	}
+	if second.HeapAllocBytes < first.HeapAllocBytes {
+		return second, nil
+	}
+	return first, nil
+}
+
 // RunMemoryPhase measures allocation churn, post-GC retention slope, and
 // concurrent-burst peak heap on one conversion route — separately for tb1
 // and tb2 — and records both instances' heap and RSS over the whole phase
@@ -345,7 +374,7 @@ func (env *DuoEnv) RunMemoryPhase(cfg DuoMemoryConfig) (*DuoMemoryReport, error)
 		tl.setPhase(phase)
 		var heap [2]uint64
 		err := forEachProbe(probes, func(p *duoMemProbe) error {
-			m, err := p.inst.MemStats(true)
+			m, err := settledMemStats(p.inst)
 			if err != nil {
 				return err
 			}

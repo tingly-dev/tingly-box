@@ -136,6 +136,16 @@ Per route, per instance (`DuoMemoryReport{TB1, TB2}`):
   growth (caches, pools) land in batch 1's delta and cancel out of the slope.
   Threshold: 32 KB/request per instance (`duo_test.go`; #1255 measured 823,
   healthy tb2 measures ~0.5).
+  Every post-GC sample is *settled*: the lower of two forced-GC samples 1.1 s
+  apart (`settledMemStats`). The client has read the last response when a
+  checkpoint starts, but the instance may still be finishing that request
+  (teardown, a Web Tool round's second upstream call); on a loaded 4-core
+  box one 512 KB body was then still live at the first GC in 2 of 10 runs of
+  `TestDuoAnthropicMemoryRegression` (±90 KB/request on 8-request batches: a
+  false LEAK, or a negative slope). The second sample never had it. A real
+  pin is in both samples, so the lower one cannot hide a leak. Enlarging the
+  batches would only divide that one body by more requests; the settle
+  removes it, so the test batches stayed as they were.
 - **Allocation churn** — `total_alloc` delta per request; context for slope,
   not a failure signal.
 - **Concurrent burst peak** — workers×per-worker requests while a sampler
@@ -178,6 +188,32 @@ detached copy (strings cloned, errors rendered, composites re-encoded as
 `json.RawMessage`, `Context` dropped — it chains to the live
 `*http.Request`). Slope back to ~2.5 KB/request; `TestFireDetachesValues`
 pins the detach semantics and the duo threshold guards the class.
+
+## 4a. The scheduled check (`memory.yml`)
+
+The memory phase used to stay out of CI on the theory that shared runners
+make slope thresholds flaky, and the Go memory tests ran in no workflow, so
+#2899 surfaced as a production OOM although `v1-to-anthropic` would have
+shown it. `.github/workflows/memory.yml` now runs nightly on `main`:
+`harness duo --skip-func --batch 30` over the default memory routes, and the
+three duo memory Go tests, both on mock upstreams only. Decisions:
+
+- **Own workflow, not a `daily.yml` job.** It needs `issues: write` for its
+  tracking issue and its own red/green history; the gate (skip when `main`
+  has not moved since the last green scheduled run) is the same.
+- **Batch 30 for the CLI run** (the CLI default is 15): it halves the noise
+  floor for about one more minute (four routes ≈ 3.7 min on a GitHub runner).
+  The threshold stays the shared 32 KB/request; on CI runners tb2 measured
+  0.6–4.6 (CLI) and 2.5–8.4 (Go tests), the #2899 pin 2050/4116.
+- **Artifacts on every run**, not only on failure: a red run's heap profiles
+  are read against a green run's (`pprof -diff_base`), and the green
+  timelines give the variance. 14-day retention.
+- **One issue, found by title.** A red scheduled run comments on the open
+  issue or opens it; the next green scheduled run closes it. Manual and PR
+  runs never touch it.
+
+How to read a failure: `cli/harness/README.md` → Tier Duo → Scheduled memory
+check.
 
 ## 5. Backpressure (`-slow` routes)
 
