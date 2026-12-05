@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"strconv"
 	"strings"
 	"sync"
@@ -261,6 +262,38 @@ func (c *Coordinator) StopTurn(projectID string) error {
 	return nil
 }
 
+// Restart closes the project's coordinator process, stopping a turn in flight
+// the way the stop button does (its message and partial reply stay), and lets
+// the next turn resume the same Claude session in a fresh process. It never
+// settles an interrupted input: that stays the user's decision.
+func (c *Coordinator) Restart(projectID string) error {
+	if !c.live() {
+		return errNoSessions
+	}
+	p, err := c.store.GetProject(projectID)
+	if err != nil {
+		return err
+	}
+	main, err := c.store.GetThread(p.MainThreadID)
+	if err != nil {
+		return err
+	}
+	if main.SessionID != "" {
+		c.sessions.stopRunning(main.SessionID)
+		if err := c.sessions.engine.Restart(main.SessionID); err != nil {
+			if errors.Is(err, engine.ErrBusy) {
+				return ErrBusy
+			}
+			return fmt.Errorf("could not stop the coordinator process: %w", err)
+		}
+	}
+	c.publishState(projectID)
+	if n, err := c.store.PendingCoordinatorInputs(projectID); err == nil && n > 0 {
+		c.wake(projectID)
+	}
+	return nil
+}
+
 func (c *Coordinator) shutdown(ctx context.Context) {
 	// Nothing answers a card after the service is down.
 	c.cancelAllAutoAnswers()
@@ -415,7 +448,7 @@ func (c *Coordinator) drainSessionInputs(ctx context.Context, projectID string) 
 			return nil
 		}
 		if err != nil {
-			return fmt.Errorf("coordinator input: %w; review prior activity, then resolve it with the project coordinator recovery API", err)
+			return fmt.Errorf("coordinator input: %w; choose Retry or Skip above the message box, or restart the coordinator", err)
 		}
 		event, err := c.store.GetThreadEvent(input.EventID)
 		if err == nil && !isSettingsNotice(event) {
@@ -436,10 +469,18 @@ func (c *Coordinator) drainSessionInputs(ctx context.Context, projectID string) 
 				}
 				continue
 			}
+			if errors.Is(err, errNotStarted) {
+				// Nothing was sent: no effect is unknown, so the message
+				// goes back in line instead of asking the user to decide.
+				if rerr := c.store.RequeueCoordinatorInput(input.ID); rerr != nil {
+					return rerr
+				}
+				return fmt.Errorf("the coordinator is busy and could not take your message yet; it stays queued: %w", err)
+			}
 			if finishErr := c.store.FinishCoordinatorInput(input.ID, false); finishErr != nil {
 				return finishErr
 			}
-			return fmt.Errorf("coordinator session interrupted; input %s needs recovery after reviewing its effects (project coordinator recovery API): %w", input.ID, err)
+			return fmt.Errorf("coordinator session interrupted; input %s needs recovery after reviewing its effects: choose Retry or Skip above the message box, or restart the coordinator: %w", input.ID, err)
 		}
 	}
 }
@@ -449,9 +490,6 @@ func (c *Coordinator) drainSessionInputs(ctx context.Context, projectID string) 
 func (c *Coordinator) RecoverInput(projectID, inputID string, retry bool) error {
 	if c.sessions == nil {
 		return errNoSessions
-	}
-	if c.Busy(projectID) {
-		return fmt.Errorf("coordinator is still running")
 	}
 	if err := c.store.ResolveCoordinatorInput(projectID, inputID, retry); err != nil {
 		return err

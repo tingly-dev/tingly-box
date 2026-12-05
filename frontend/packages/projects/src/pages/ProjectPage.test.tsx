@@ -64,6 +64,21 @@ it('asks before retrying an interrupted coordinator input', async () => {
     await waitFor(() => expect(screen.queryByText('conversation.recoveryMessage')).not.toBeInTheDocument());
 });
 
+it('restarts the coordinator from the interrupted banner, asking first while a turn runs', async () => {
+    m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: p, threads: [], coordinator_busy: true, coordinator_recovery: 'input-1' }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    m.post.mockResolvedValue({ data: { project: p, threads: [], coordinator_busy: false, coordinator_recovery: 'input-1' }, response: new Response() });
+    render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    const banner = (await screen.findByText('conversation.recoveryMessage')).closest('[role="alert"]') as HTMLElement;
+    fireEvent.click(within(banner).getByRole('button', { name: 'conversation.restart' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('conversation.restartConfirm')).toBeInTheDocument();
+    expect(m.post).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'conversation.restart' }));
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/coordinator/restart', { params: { path: { id: 'p' } } }));
+});
+
 it('lists a waiting decision the loaded transcript no longer holds', async () => {
     const card = { id: 'old', kind: 'decision', content: '', created_at: '2026-01-01T00:00:00Z', updated_at: '', payload: JSON.stringify({ question: 'Merge the old PR?', options: [{ label: 'Merge' }, { label: 'Wait' }], recommended: 0 }) };
     const main = { id: 'main', project_id: 'p', status: 'idle', turns: 3, input_tokens: 10, output_tokens: 2, cache_read_tokens: 0, cache_write_tokens: 0, context_tokens: 0, context_window: 0 };

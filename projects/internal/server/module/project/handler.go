@@ -318,6 +318,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.POST("/projects/:id/coordinator/stop", h.stopCoordinator, tag,
 		swagger.WithDescription("Interrupt the running coordinator turn the way the user's stop button means it: the message and the reply produced so far stay, nothing needs recovery"),
 		swagger.WithResponseModel(ProjectDetailResponse{}))
+	api.POST("/projects/:id/coordinator/restart", h.restartCoordinator, tag,
+		swagger.WithDescription("Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip."),
+		swagger.WithResponseModel(ProjectDetailResponse{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "a restart is already in progress"}))
 	api.POST("/projects/:id/coordinator/queue/:eid/insert", h.insertCoordinatorQueued, tag,
 		swagger.WithDescription("Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent."),
 		swagger.WithResponseModel(ProjectDetailResponse{}),
@@ -563,6 +567,24 @@ func (h *Handler) recoverCoordinator(c *gin.Context) {
 	}
 	if err := h.svc.Coordinator.RecoverInput(p.ID, req.InputID, req.Action == "retry"); err != nil {
 		apierr.Message(c, http.StatusConflict, err.Error())
+		return
+	}
+	h.get(c)
+}
+
+// restartCoordinator closes the coordinator's process so the next turn starts
+// a fresh one on the same session.
+func (h *Handler) restartCoordinator(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.Coordinator.Restart(p.ID); err != nil {
+		if errors.Is(err, rt.ErrBusy) {
+			apierr.Message(c, http.StatusConflict, err.Error())
+			return
+		}
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
 		return
 	}
 	h.get(c)
