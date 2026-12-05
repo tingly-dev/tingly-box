@@ -44,7 +44,13 @@ func CanonicalPath(p string) string {
 // PathKey is what two spellings of one folder have in common: the canonical
 // path, folded to lower case on file systems that ignore case.
 func PathKey(p string) string {
-	p = CanonicalPath(p)
+	return FoldPath(CanonicalPath(p))
+}
+
+// FoldPath is PathKey for a path already canonical (a stored directory, a
+// resolved Git root): it does not touch the file system, so a slow or
+// unmounted path costs nothing.
+func FoldPath(p string) string {
 	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 		p = strings.ToLower(p)
 	}

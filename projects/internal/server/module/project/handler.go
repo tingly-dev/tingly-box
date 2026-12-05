@@ -272,6 +272,14 @@ type Handler struct {
 // NewHandler builds the module.
 func NewHandler(svc *rt.Service) *Handler { return &Handler{svc: svc} }
 
+// resolved is a directory list inspected outside updateMu, against the
+// project's directories at the time.
+type resolved struct {
+	previous []db.Repo
+	disabled bool
+	repos    []db.Repo
+}
+
 var _ module.Module = (*Handler)(nil)
 
 // RegisterRoutes mounts the Projects endpoints.
@@ -682,12 +690,6 @@ func (h *Handler) update(c *gin.Context) {
 	if !apierr.Bind(c, &req) {
 		return
 	}
-	h.updateMu.Lock()
-	defer h.updateMu.Unlock()
-	p, ok := h.project(c)
-	if !ok {
-		return
-	}
 	if req.PrimaryDirectoryMode != nil && (req.Repos != nil || req.Directories != nil || req.PrimaryRepoPath != nil || req.DisableWorktree != nil) {
 		apierr.BadRequest(c, "primary_directory_mode cannot be combined with directory settings")
 		return
@@ -698,6 +700,41 @@ func (h *Handler) update(c *gin.Context) {
 	}
 	if req.Directories != nil && req.DisableWorktree != nil {
 		apierr.BadRequest(c, "directories cannot be combined with disable_worktree")
+		return
+	}
+	var specs []rt.DirectorySpec
+	if req.Repos != nil {
+		var err error
+		if specs, err = rt.LegacyDirectorySpecs(*req.Repos); err != nil {
+			apierr.BadRequest(c, err.Error())
+			return
+		}
+	} else if req.Directories != nil {
+		specs = *req.Directories
+	}
+	// Inspect the directories before taking updateMu: an added directory runs
+	// git, and a slow disk must not hold every project's settings. Under the
+	// lock the result is used if the project's directories did not change
+	// meanwhile.
+	var early *resolved
+	if specs != nil {
+		p, ok := h.project(c)
+		if !ok {
+			return
+		}
+		if p.Type != db.ProjectFolder {
+			repos, err := rt.ResolveDirectories(c.Request.Context(), specs, p.Repos, p.DisableWorktree)
+			if err != nil {
+				apierr.BadRequest(c, err.Error())
+				return
+			}
+			early = &resolved{previous: p.Repos, disabled: p.DisableWorktree, repos: repos}
+		}
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
 		return
 	}
 	if p.Type == db.ProjectFolder && (req.Repos != nil || req.Directories != nil || req.PrimaryRepoPath != nil || req.PrimaryDirectoryMode != nil || req.ThreadModel != nil || req.ThreadEffort != nil || req.ThreadProfile != nil || req.CoordinatorProfile != nil || req.DisableWorktree != nil || req.MaxRunningThreads != nil) {
@@ -720,20 +757,16 @@ func (h *Handler) update(c *gin.Context) {
 	}
 	if req.Repos != nil || req.Directories != nil || req.PrimaryRepoPath != nil {
 		repos := p.Repos
-		var err error
-		if req.Repos != nil {
-			specs, specErr := rt.LegacyDirectorySpecs(*req.Repos)
-			if specErr != nil {
-				apierr.BadRequest(c, specErr.Error())
-				return
+		if specs != nil {
+			if early != nil && early.disabled == p.DisableWorktree && slices.Equal(early.previous, p.Repos) {
+				repos = early.repos
+			} else {
+				var err error
+				if repos, err = rt.ResolveDirectories(c.Request.Context(), specs, p.Repos, p.DisableWorktree); err != nil {
+					apierr.BadRequest(c, err.Error())
+					return
+				}
 			}
-			repos, err = rt.ResolveDirectories(c.Request.Context(), specs, p.Repos, p.DisableWorktree)
-		} else if req.Directories != nil {
-			repos, err = rt.ResolveDirectories(c.Request.Context(), *req.Directories, p.Repos, p.DisableWorktree)
-		}
-		if err != nil {
-			apierr.BadRequest(c, err.Error())
-			return
 		}
 		primary := p.PrimaryRepoPath
 		if req.PrimaryRepoPath != nil {
