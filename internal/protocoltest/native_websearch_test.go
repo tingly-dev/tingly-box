@@ -379,20 +379,19 @@ func TestNativeWebSearch_WebToolShowsExecutedSearch(t *testing.T) {
 	}
 }
 
-// A search tingly-box could not run fails the request, naming tingly-box as
-// the source, instead of answering as if nothing was searched.
-func TestNativeWebSearch_WebToolFailureIsReported(t *testing.T) {
+// A search tingly-box ran but whose backend failed fails only that call: an
+// unavailable error block, the model carries on, the request succeeds.
+func TestNativeWebSearch_ServedBackendFailureFailsOnlyTheCall(t *testing.T) {
 	for _, pair := range searchGatewayPairs {
 		for _, streaming := range []bool{false, true} {
 			t.Run(string(pair.Source)+"->"+string(pair.Target)+map[bool]string{true: "/stream"}[streaming], func(t *testing.T) {
 				res := runNativeWeb(t, pair, streaming, nativeWebCase{tools: []string{"web_search"}, backend: "error",
 					selected: mcptools.BuiltinWebSearchToolName, key: "fixture-key-not-a-secret", call: nativeSearchWireNameForTest()})
-				require.NotContains(t, res.raw, OwnedToolFinalText)
-				require.Contains(t, res.raw, "tingly-box web search failed")
-				require.Contains(t, res.raw, "not by the upstream model provider")
-				if !streaming {
-					require.GreaterOrEqual(t, res.status, 400, res.raw)
-				}
+				require.Equal(t, http.StatusOK, res.status, res.raw)
+				require.Contains(t, res.raw, `"web_search_tool_result_error"`)
+				require.Contains(t, res.raw, `"error_code":"unavailable"`)
+				require.Contains(t, res.raw, OwnedToolFinalText)
+				require.NotContains(t, res.raw, `"web_search_requests"`, "a failed call is not a search")
 			})
 		}
 	}

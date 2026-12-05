@@ -91,8 +91,8 @@ type Config struct {
 	MaxRounds int
 	// WebSearchTool, when set, is the owned tool that serves the client's
 	// native web_search: each run is also shown to the client as server_tool_use,
-	// web_search_tool_result and usage.server_tool_use.web_search_requests, and
-	// a failed run fails the request instead of being left to the model.
+	// web_search_tool_result and usage.server_tool_use.web_search_requests. A
+	// failed run is shown as a web_search_tool_result_error and fails only that call.
 	WebSearchTool string
 	// Placeholders are function tools offered to the model in place of native
 	// web tools tingly-box cannot run. A call to one fails that call only, and
@@ -418,9 +418,6 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 			ctx, results, runs = e.execute(ctx, request, turn, p.execute)
 			committed = true
 			executedRounds++
-			if err := searchFailure(runs); err != nil {
-				return nil, stage.WrapCommitted(err, committed)
-			}
 			searches = append(searches, runs...)
 			if p.continueLoop {
 				request = continued(request, turn, results)

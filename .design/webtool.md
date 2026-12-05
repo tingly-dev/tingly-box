@@ -138,7 +138,8 @@ Claude Code 的 “Did N searches”（2.1.259 实测，读其二进制）不看
 
 - **rule 选了 Web Search 且就绪**：tb 替换原生定义并本地执行；Tool Round Stage
   （`protocol/stage/toolround/websearch.go`）把每次执行补成上述块和计数，流式、非流式都补。
-  搜索失败则整个请求失败，错误写明 “run by tingly-box, not by the upstream model provider”。
+  后端失败只让这一次调用失败：补发 `web_search_tool_result_error`（`unavailable`），模型收到后端
+  的错误文本照常继续，请求仍是 200；失败的调用不计入 `web_search_requests`。
 - **没选 / 没就绪，上游是 OpenAI 系**：原生工具无法转换，原先被静默丢掉后返回 200（显示 0 次）。
   现在对每个服务不了的原生 web 工具，给模型一个同名占位函数工具，其余工具和能服务的那个原样保留。
   模型没调用就不报错；调用了只让这一次调用失败：客户端收到 `server_tool_use` 加

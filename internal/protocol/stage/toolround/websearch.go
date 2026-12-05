@@ -22,12 +22,18 @@ type Placeholder struct {
 }
 
 // searchRun is one executed call shown to the client as a server tool run:
-// a call of Config.WebSearchTool, or a failed placeholder call.
+// a call of Config.WebSearchTool (served by tingly-box), or a placeholder call.
 type searchRun struct {
 	call        ToolCall
 	result      anthropic.BetaToolResultBlockParam
 	kind        string
 	placeholder bool
+}
+
+// failed reports a run the client must see as an error: a placeholder call, or
+// a served call whose result is an error.
+func (run searchRun) failed() bool {
+	return run.placeholder || run.result.IsError.Value
 }
 
 func (e *endpoint) isSearchCall(name string) bool {
@@ -53,22 +59,11 @@ func (e *endpoint) searchRuns(calls []ToolCall, results []anthropic.BetaToolResu
 func searchCount(runs []searchRun) int {
 	n := 0
 	for _, run := range runs {
-		if !run.placeholder && run.kind == "search" {
+		if !run.failed() && run.kind == "search" {
 			n++
 		}
 	}
 	return n
-}
-
-// searchFailure reports a failed server-run search as an error that names
-// tingly-box as its source, so the client can tell it from an upstream error.
-func searchFailure(runs []searchRun) error {
-	for _, run := range runs {
-		if !run.placeholder && run.result.IsError.Value {
-			return fmt.Errorf("tingly-box web search failed (the search was run by tingly-box, not by the upstream model provider): %s", resultText(run.result))
-		}
-	}
-	return nil
 }
 
 func resultText(result anthropic.BetaToolResultBlockParam) string {
@@ -114,7 +109,7 @@ func (run searchRun) blocks() (use, result string) {
 	use, _ = sjson.Set(use, "id", id)
 	use, _ = sjson.SetRaw(use, "input", run.input())
 
-	if run.placeholder {
+	if run.failed() {
 		result = `{"type":"web_search_tool_result","content":{"type":"web_search_tool_result_error","error_code":"unavailable"}}`
 		if run.kind == "fetch" {
 			result = `{"type":"web_fetch_tool_result","content":{"type":"web_fetch_tool_error","error_code":"unavailable"}}`

@@ -247,9 +247,6 @@ func (s *roundStream) runRound(pending *pendingRound) error {
 	s.ctx, results, runs = e.execute(s.ctx, s.request, pending.turn, pending.plan.execute)
 	s.committed = true
 	s.executedRounds++
-	if err := searchFailure(runs); err != nil {
-		return stage.WrapCommitted(err, true)
-	}
 	if err := s.emitSearches(runs); err != nil {
 		return stage.WrapCommitted(err, true)
 	}
