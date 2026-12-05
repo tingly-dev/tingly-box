@@ -92,9 +92,12 @@ Claude transcript、SQLite 和工具副作用不共享事务。例如进程可�
 **与线程不统一是根源。** 普通线程（`threads.go`）早就处理了这类情况：`Engine.Start` 返回 false 或回合以 `NotSent` 结束（Claude 抢先开了自己的回合）时，消息放回队列，等那个回合结束后由 `turnEnded → next` 接着发；`Unsolicited` 的结束事件不属于任何在途消息。线程没有“结果未知”的输入账本，所以几乎不会卡住。协调者有自己的一套回合循环和 `uncertain` 账本，却没有这两条处理：`Start` 失败或 `NotSent` 都被当成回合失败。本次让协调者对这两种情形与线程一致（放回队列、继续排空），并把 `OnTurnEnd` 抽成 `coordinatorSessions.turnEnded`，与线程同名同职责。
 
 **改动。**
-- 启动前等待而不是失败：`awaitStart` 每 50ms 重试 `Engine.Start`；占用超过 `busyGrace`（30s）后 `Engine.Stop` 一次；回合 context（10 分钟）到期仍未启动则返回 `errNotStarted`；引擎以 `NotSent` 结束回合（Start 成功但 Claude 抢先开了回合）时同样返回 `errNotStarted`。`errNotStarted` 表示没有发送任何内容，输入用 `RequeueCoordinatorInput` 放回 `pending` 并立即继续排空队列（context 已过期则重新唤醒），不进入 `uncertain`，也不要求用户决策。run 只在每次启动尝试期间登记到 `runs`，因此自发回合的输出和结束事件不会被误认为本回合的；`OnTurnEnd` 对 `Unsolicited` 的结束不再写入 `run.end`。
+- 与线程同一套派发规则：`Engine.Start` 返回 false，或回合以 `NotSent` 结束（Claude 抢先开了自己的回合），都返回 `errNotStarted`：没有发送任何内容，输入用 `RequeueCoordinatorInput` 放回 `pending`，不进入 `uncertain`，也不要求用户决策。若会话仍被那个回合占着，队列停下，等它结束；`coordinatorSessions.turnEnded` 收到一个不属于任何 run 的回合结束时唤醒有待处理输入的队列（对应线程的 `turnEnded → next`）。若占用已经结束，立即重试。没有轮询，也不会强行停掉 Claude 的回合。
+- `Coordinator.Busy` 与 `Threads.Running` 一致，包含引擎里该会话的在途回合（不论谁开的）：Claude 自己的回合运行时页面显示“工作中”，停止按钮会停掉它，排队的消息随后运行。
 - `RecoverInput` 不再检查 `Busy`：恢复只是对已存储状态的事务性修改（`uncertain → pending/done`），任何时候都可用，随后唤醒队列。
 - 真正结果未知的输入（回合中途出错、进程重启）仍为 `uncertain`，绝不静默重放；错误文字改为可操作：在输入框上方选择“重试/跳过”，或重启协调者。
+
+**仍未统一的部分。** 协调者和线程仍是两套回合循环：协调者有持久的输入账本（`coordinator_inputs`，`uncertain` 状态）、MCP 工具回合、设置摘要、历史迁移和 check-in；线程有并发槽位（limiter）、授权、工作树和报告。本次只把“消息怎样等待会话”统一了。彻底合并（协调者作为由 `Threads` 管理的一个会话，外加输入账本）是后续工作。
 
 **重启。** `POST /api/v1/projects/{id}/coordinator/restart`（`Coordinator.Restart`）：先按“停止”语义结束在途回合（消息与已产出的回复保留，输入记为已处理），再 `Engine.Restart` 关闭常驻 Claude 进程并释放 session 占用；会话 ID 与对话保留，下一条消息以 `--resume` 在新进程中继续；有待处理输入则唤醒队列。它不替用户决定 `uncertain` 输入。并发重启返回 409。界面：项目页头部的刷新图标按钮（任何时候可见）和“协调者被中断”提示条上的“重启协调者”；回合在运行时先弹确认框。
 

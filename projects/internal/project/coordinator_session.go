@@ -180,8 +180,10 @@ func (s coordinatorSessionStore) appendAssistant(id string, entry engine.Entry) 
 	}
 }
 
-// turnEnded hands a finished turn to the run waiting for it. A turn Claude
-// Code started by itself belongs to no run.
+// turnEnded hands a finished turn to the run waiting for it. A turn no run
+// owns (Claude Code started it by itself) may have held back a message, which
+// waits for it the way a thread's does: its end wakes the queue (threads'
+// turnEnded calls next for the same reason).
 func (s *coordinatorSessions) turnEnded(id string, end engine.TurnEnd) {
 	s.mu.Lock()
 	if end.Unsolicited {
@@ -191,6 +193,13 @@ func (s *coordinatorSessions) turnEnded(id string, end engine.TurnEnd) {
 	s.mu.Unlock()
 	if run != nil && !end.Unsolicited {
 		run.end <- end
+		return
+	}
+	if main, err := s.c.store.MainThreadBySession(id); err == nil {
+		s.c.publishState(main.ProjectID)
+		if n, err := s.c.store.PendingCoordinatorInputs(main.ProjectID); err == nil && n > 0 {
+			s.c.wake(main.ProjectID)
+		}
 	}
 }
 
@@ -271,44 +280,10 @@ func (s *coordinatorSessions) launchOptions(ctx context.Context, p *db.Project, 
 	return opts, nil
 }
 
-// errNotStarted: the turn never reached the session, so nothing was sent and
-// no effect is uncertain.
+// errNotStarted: the turn never reached the session, because Claude Code
+// was running a turn of its own. Nothing was sent and no effect is uncertain;
+// the message waits for that turn to end, as a thread's does.
 var errNotStarted = errors.New("coordinator session is busy")
-
-// busyGrace is how long a session another turn holds (Claude Code starts
-// turns by itself, for a background task's result) may finish before it is
-// stopped to let the user's message through.
-var busyGrace = 30 * time.Second
-
-// awaitStart starts the turn once the session is free. A busy session is not
-// a failure of the message: wait, then stop what holds it. The run is
-// registered only around a start attempt so a turn the session runs by
-// itself is never taken for this one.
-func (s *coordinatorSessions) awaitStart(ctx context.Context, main *db.Thread, run *coordinatorSessionRun, prompt string, opts agentboot.ExecutionOptions) error {
-	sid := main.SessionID
-	began := time.Now()
-	stopped := false
-	for {
-		s.mu.Lock()
-		s.runs[sid] = run
-		s.mu.Unlock()
-		if s.engine.Start(sid, main.Cwd, prompt, main.Turns > 0, func(context.Context) agentboot.ExecutionOptions { return opts }) {
-			return nil
-		}
-		s.mu.Lock()
-		delete(s.runs, sid)
-		s.mu.Unlock()
-		if !stopped && time.Since(began) >= busyGrace {
-			stopped = true
-			s.engine.Stop(sid)
-		}
-		select {
-		case <-ctx.Done():
-			return errNotStarted
-		case <-time.After(50 * time.Millisecond):
-		}
-	}
-}
 
 // requestStop ends the session's turn, or marks the input the queue is about
 // to claim as stopped on arrival. Only StopTurn calls it with inputs waiting,
@@ -484,8 +459,11 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 		s.mu.Unlock()
 		s.c.publishState(p.ID)
 	}()
-	if err := s.awaitStart(ctx, main, run, prompt.String(), opts); err != nil {
-		return err
+	s.mu.Lock()
+	s.runs[main.SessionID] = run
+	s.mu.Unlock()
+	if !s.engine.Start(main.SessionID, main.Cwd, prompt.String(), main.Turns > 0, func(context.Context) agentboot.ExecutionOptions { return opts }) {
+		return errNotStarted
 	}
 	// The page learns that a message sent now joins this turn.
 	s.c.publishState(p.ID)
