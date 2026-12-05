@@ -95,7 +95,7 @@ func (s *Store) GetProject(id string) (*Project, error) {
 // action deletes a project (archiving is the only removal the app offers);
 // Fork calls this to roll back a copy that failed midway.
 func (s *Store) DeleteProjectCascade(projectID string) error {
-	return s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("target_project_id = ?", projectID).Delete(&ChannelBinding{}).Error; err != nil {
 			return err
 		}
@@ -113,27 +113,36 @@ func (s *Store) DeleteProjectCascade(projectID string) error {
 		}
 		return tx.Where("id = ?", projectID).Delete(&Project{}).Error
 	})
+	if err == nil {
+		s.bindingsChanged()
+		s.schedulesChanged(projectID)
+	}
+	return err
 }
 
 // DeleteThreadCascade removes one thread and what is scoped to it: its
 // events, its coordinator settings delivery and the IM bindings that still
 // name it. Delete (of an archived thread) calls it; nothing else does.
 func (s *Store) DeleteThreadCascade(threadID string) error {
-	return s.db.Transaction(func(tx *gorm.DB) error {
+	var bound int64
+	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("thread_id = ?", threadID).Delete(&ThreadEvent{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("thread_id = ?", threadID).Delete(&CoordinatorSettingsDelivery{}).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("target_thread_id = ?", threadID).Delete(&ChannelBinding{}).Error; err != nil {
-			return err
+		res := tx.Where("target_thread_id = ? OR thread_id = ?", threadID, threadID).Delete(&ChannelBinding{})
+		if res.Error != nil {
+			return res.Error
 		}
-		if err := tx.Where("thread_id = ?", threadID).Delete(&ChannelBinding{}).Error; err != nil {
-			return err
-		}
+		bound = res.RowsAffected
 		return tx.Where("id = ?", threadID).Delete(&Thread{}).Error
 	})
+	if err == nil && bound > 0 {
+		s.bindingsChanged()
+	}
+	return err
 }
 
 // SaveProject writes all fields of p.

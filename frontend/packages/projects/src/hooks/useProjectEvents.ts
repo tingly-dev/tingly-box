@@ -2,7 +2,12 @@ import { useEffect, useEffectEvent } from 'react';
 import { apiFetch, type ThreadCounts } from '../client';
 
 export interface ProjectEvent {
-    type: 'message_delta' | 'thread' | 'thread_event' | 'project' | 'coordinator';
+    /**
+     * `channel_bindings` (an IM binding changed anywhere; no project) and
+     * `schedules` (a schedule of the project changed or ran) carry no data:
+     * the page reads its list again.
+     */
+    type: 'message_delta' | 'thread' | 'thread_event' | 'project' | 'coordinator' | 'channel_bindings' | 'schedules';
     project_id: string;
     data: unknown;
     /** On a thread event: the project's thread counts after the change. */

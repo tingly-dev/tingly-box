@@ -7,7 +7,7 @@ const site = vi.hoisted(() => ({ base: 'http://localhost:3000' }));
 vi.mock('./openapi', () => ({ getControlApiHeaders: async () => ({ Authorization: 'Bearer test' }) }));
 vi.mock('@/utils/protocol', () => ({ getApiBaseUrl: async () => site.base }));
 
-import { anythingWaiting, projectsFetch } from './projectsApi';
+import { projectsFetch, waitingByProject } from './projectsApi';
 
 // Node's Request does not resolve a relative URL against the page as a
 // browser does.
@@ -28,23 +28,19 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('anythingWaiting', () => {
-    it('is true for a waiting project thread', async () => {
-        respond([{ type: 'project', threads: { waiting: 1 } }, { type: 'folder', threads: { waiting: 0 } }]);
-        expect(await anythingWaiting()).toBe(true);
+describe('waitingByProject', () => {
+    it('counts waiting and failed threads of projects and folders alike', async () => {
+        respond([
+            { id: 'p1', type: 'project', threads: { waiting: 1, failed: 2 } },
+            { id: 'f1', type: 'folder', threads: { waiting: 0 } },
+            { id: 'f2', type: 'folder', threads: { waiting: 2 } },
+        ]);
+        expect(await waitingByProject()).toEqual(new Map([['p1', 3], ['f1', 0], ['f2', 2]]));
     });
 
-    it('is true for a waiting folder thread alone', async () => {
-        respond([{ type: 'project', threads: { waiting: 0 } }, { type: 'folder', threads: { waiting: 2 } }]);
-        expect(await anythingWaiting()).toBe(true);
-    });
-
-    it('is false when nothing waits, or the list is unreachable', async () => {
-        respond([]);
-        expect(await anythingWaiting()).toBe(false);
-        vi.restoreAllMocks();
+    it('rejects when the list is unreachable, so the dot keeps what it showed', async () => {
         vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 503 }));
-        expect(await anythingWaiting()).toBe(false);
+        await expect(waitingByProject()).rejects.toThrow('503');
     });
 });
 

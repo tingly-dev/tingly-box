@@ -28,7 +28,8 @@ var ErrScheduleLimit = errors.New("schedule limit reached")
 
 // Store wraps the gorm handle with the queries the modules need.
 type Store struct {
-	db *gorm.DB
+	db    *gorm.DB
+	hooks ChangeHooks
 }
 
 type openOptions struct{ projectsDir string }

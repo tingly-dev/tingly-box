@@ -104,6 +104,7 @@ func (s *Store) UpsertChannelBinding(b *ChannelBinding) error {
 	if err != nil {
 		return err
 	}
+	s.bindingsChanged()
 	if t, err := s.GetThread(b.ThreadID); err == nil {
 		b.ProjectID = t.ProjectID
 	}
@@ -119,6 +120,7 @@ func (s *Store) DeleteChannelBinding(id string) error {
 	if res.RowsAffected == 0 {
 		return ErrNotFound
 	}
+	s.bindingsChanged()
 	return nil
 }
 
@@ -127,6 +129,9 @@ func (s *Store) DeleteChannelBinding(id string) error {
 func (s *Store) DeleteProjectChannelBindings(projectID string) (int64, error) {
 	res := s.db.Where("target_project_id = ? OR (COALESCE(target_project_id, '') = '' AND ((COALESCE(folder, '') = '' AND thread_id IN (?)) OR folder IN (?)))", projectID, s.db.Model(&Thread{}).Select("id").Where("project_id = ?", projectID), s.db.Model(&Project{}).Select("path").Where("id = ? AND type = ?", projectID, ProjectFolder)).
 		Delete(&ChannelBinding{})
+	if res.RowsAffected > 0 {
+		s.bindingsChanged()
+	}
 	return res.RowsAffected, res.Error
 }
 
@@ -138,7 +143,7 @@ func (s *Store) SetChannelBindingFolder(platform, chatID, title, folder, profile
 	if len(botUUID) > 0 {
 		chosenBot = strings.TrimSpace(botUUID[0])
 	}
-	return s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.db.Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
 		var project Project
 		if err := tx.Where("type = ? AND path = ? AND archived_at IS NULL", ProjectFolder, folder).First(&project).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -162,20 +167,32 @@ func (s *Store) SetChannelBindingFolder(platform, chatID, title, folder, profile
 		}
 		return tx.Model(&cur).Updates(updates).Error
 	})
+	if err == nil {
+		s.bindingsChanged()
+	}
+	return err
 }
 
 // SetChannelBindingNewThread sets whether a chat's next message starts a new
 // thread (see ChannelBinding.NewThread).
 func (s *Store) SetChannelBindingNewThread(id string, on bool) error {
-	return s.db.Model(&ChannelBinding{}).Where("id = ?", id).
+	err := s.db.Model(&ChannelBinding{}).Where("id = ?", id).
 		Updates(map[string]any{"new_thread": on, "updated_at": time.Now()}).Error
+	if err == nil {
+		s.bindingsChanged()
+	}
+	return err
 }
 
 // SetChannelBindingVerbose sets whether a chat hears each step of its
 // thread's turns (see ChannelBinding.Verbose).
 func (s *Store) SetChannelBindingVerbose(id string, on bool) error {
-	return s.db.Model(&ChannelBinding{}).Where("id = ?", id).
+	err := s.db.Model(&ChannelBinding{}).Where("id = ?", id).
 		Updates(map[string]any{"verbose": on, "updated_at": time.Now()}).Error
+	if err == nil {
+		s.bindingsChanged()
+	}
+	return err
 }
 
 // MoveChannelBindings moves every chat bound to one thread to another, and
@@ -183,5 +200,8 @@ func (s *Store) SetChannelBindingVerbose(id string, on bool) error {
 func (s *Store) MoveChannelBindings(fromThreadID, toThreadID string) (int64, error) {
 	res := s.db.Model(&ChannelBinding{}).Where("thread_id = ?", fromThreadID).
 		Updates(map[string]any{"thread_id": toThreadID, "new_thread": false, "updated_at": time.Now()})
+	if res.RowsAffected > 0 {
+		s.bindingsChanged()
+	}
 	return res.RowsAffected, res.Error
 }

@@ -110,8 +110,32 @@ Projects 的项目列表（侧栏、文件夹页、IM 项目目录共用一份�
 - 每个 `thread` 事件多一次单项目计数查询。和原来"每个打开页面各做一次全表 `GROUP BY` + 整表传输"相比可以忽略。
 - `Event` 多一个可选字段，旧前端忽略它，行为不变；新前端遇到不带该字段的旧服务端回退到重拉。
 
+## 推送代替轮询（2026-12）
+
+ETag 之后空闲页面上的轮询都是 304，但请求还在：左栏红点每 30 秒读一次 `GET /projects`，IM 绑定每 15 秒读一次 `GET /projects/channel-bindings`，打开的定时任务设置页每 30 秒读一次 `GET /projects/:id/schedules`。空闲页面每分钟 8 个请求（另外 2 个是宿主自己的 `/info/health`）。
+
+| 轮询 | 间隔 | 看什么 | 服务端什么时候变 | 现在 |
+|---|---|---|---|---|
+| 左栏红点 `GET /projects` | 30 s | 有没有线程等用户（各项目 waiting + failed） | 线程状态变化（已有 `thread` 事件，带 `threads` 计数）、项目归档/新建（`project` 事件） | 跟随全部项目事件流 |
+| IM 绑定 `GET /projects/channel-bindings` | 15 s | 哪些聊天绑在哪 | 绑定的增删改移（网页、聊天命令、handoff、删除线程/项目），线程改名，文件夹归档 | 新事件 `channel_bindings`，线程事件就地改标题 |
+| 定时任务 `GET /projects/:id/schedules` | 30 s（设置页打开时） | 下次运行、上次结果 | 增删改、调度器领取和完成一次运行、协调者工具 | 新事件 `schedules` |
+| 后台命令输出 `GET /threads/:id/tasks/:tid/output` | 运行中、展开时 | 子进程写临时文件 | 服务端不经手（文件由子进程直接写） | 不变：只在用户看着一个运行中的命令时 |
+| 项目列表兜底 `GET /projects` | 5 min | 丢事件后的自愈 | — | 不变 |
+
+1. **存储层报告写入。** 绑定和定时任务的写入点很多（聊天命令、handoff、调度器、协调者工具、级联删除），在每个调用方发事件迟早漏一个。`db.Store.OnChange(ChangeHooks)`：绑定和定时任务的每个写方法在提交后调用钩子（没改到行的不报，例如 `MoveChannelBindings` 没有可移的、`ClaimSchedule` 没抢到），`NewService` 把它接到 Hub。只知道 id 的写入（调度器的领取和完成）多查一次 `project_id`。
+2. **事件不带数据。** `channel_bindings`（无 `project_id`）和 `schedules`（带 `project_id`）只说"变了"，页面重读一次（多半 304）。绑定变化很少，列表很小；线程标题、编号这些随线程变的字段由 `thread` 事件就地更新，不重读。
+3. **红点和 Projects 页面共用一条连接。** 红点在主 bundle 里，任何页面都在，所以全部项目事件流由宿主持有（`services/projectsEvents.ts`，引用计数，断线 2 秒起指数退避到 60 秒，重连后通知每个订阅者）。`ProjectsHost.allEvents` 把它交给 Projects 包，`projectListStore` 加入它而不是再开一条；独立运行的 Projects 应用没有这个字段，照旧自己开。HTTP/1.1 下每个源只有 6 个连接，多一条常驻流会挤占页面加载的并发。
+4. **兜底。** 每个订阅者在重连后、标签页回到前台时重读，另有 5 分钟一次的安全轮询（同项目列表）；事件在首次读取进行中到达时，读完后再读一次。
+
+结果（`.research/workspace-network.md`，种子工作区，页面空闲 5 分钟）：每分钟 8.2 → 2 个请求，剩下的是宿主的健康检查。
+
+被否决的：
+
+- **事件里带整个绑定列表 / 定时任务列表。** 每次变化所有订阅者收全量；而且列表里有按线程、文件夹联查出来的字段，Hub 那一层拿不到。
+- **红点在 Projects 页面上读 `projectListStore`。** 它在主 bundle，引用 Projects 包的 store 会把包拉进首屏；而且非 Projects 页面上仍要自己的流。反过来由宿主持有流，两边都只有一条。
+- **在 handler / service 里逐个发事件。** 写入点分散在 db、project、remote 三处，漏一个就是一个永不刷新的界面。
+
 ## 后续（#2182）
 
-- 左侧导航栏红点（`useProjectsWaiting`）仍独立每 30 秒拉 `GET /projects`；它在主 bundle 里，不能直接引用 Projects 包的 store。有了 ETag 之后没变化时是 304，只剩请求本身。
-- IM 绑定在每个项目 / 文件夹页上每 15 秒轮询，即使没有绑定任何聊天；应改为事件驱动（同样已是 304）。
 - "全部文件夹"视图对每个有线程的文件夹各发一次 `GET /projects/:id/threads`；应有一个跨文件夹的接口。
+- 宿主的 `/info/health` 每 30 秒一次（断线对话框用），不是 Projects 的；事件流连着时可以省掉。

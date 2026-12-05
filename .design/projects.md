@@ -55,9 +55,12 @@ toast 走 Tingly Box 的 `notify`。mock 数据在 `src/mocks/projectsHandlers.t
   `onProjectsChanged`。
 - 导航：Projects 是一级功能，左侧 rail 有自己的图标（文件夹，和 Projects 页面里一致），
   放在 Image 之后、Remote 之前；有等你处理的线程时图标上有一个点（和 Projects 里“等你处理”
-  同色，warning）。点的数据来自 `GET /api/v1/projects` 每个项目的 `threads.waiting`：
-  打开时、Projects 页面改动项目后（`onProjectsChanged` 发 `tingly:projects-changed`）、
-  标签页回到前台时和每 30 秒各读一次。Desk 留在 Remote 下。开关也在 Power-ups 菜单和
+  同色，warning）。点的数据来自 `GET /api/v1/projects` 每个项目的 `threads.waiting` +
+  `failed`：打开时读一次，之后跟随全部项目事件流（`thread` 事件带变化后的计数）；流重连、
+  Projects 页面改动项目后（`onProjectsChanged` 发 `tingly:projects-changed`）、标签页回到
+  前台时和每 5 分钟兜底各读一次。这条流由宿主持有（`services/projectsEvents.ts`），通过
+  `ProjectsHost.allEvents` 和 Projects 页面共用（见 `projects/.design/live-updates.md`
+  “推送代替轮询”）。Desk 留在 Remote 下。开关也在 Power-ups 菜单和
   System → Experimental 里。
 - 外边距：`/projects` 路由在宿主布局里没有内边距（项目页是满高的分栏），页面自己排；
   宿主传 `embedded: true`，页面去掉独立版为浮动侧栏按钮留的位置，项目页标题前加

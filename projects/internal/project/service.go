@@ -70,6 +70,12 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 		}
 		return one[0]
 	}
+	// Bindings and schedules change from many places (chat commands, handoffs,
+	// the scheduler, coordinator tools): the store reports every write.
+	store.OnChange(db.ChangeHooks{
+		Bindings:  func() { hub.Publish(Event{Type: EventChannelBindings}) },
+		Schedules: func(projectID string) { hub.Publish(Event{Type: EventSchedules, ProjectID: projectID}) },
+	})
 	threads := NewThreads(store, layout, hub, agents, host)
 	coord := NewCoordinator(store, layout, hub, threads)
 	// The chats bound to a project hear the coordinator when the host can

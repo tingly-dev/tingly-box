@@ -78,16 +78,21 @@ export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit
 
 /** The fields of GET /api/v1/projects the nav reads (projects and folders share the list). */
 interface ProjectSummaryLite {
+    id: string;
     threads?: { waiting?: number; failed?: number };
 }
 
+/** How many threads of a project wait on the user (waiting or failed): the rail dot's measure. */
+export const waitingOf = (threads: ProjectSummaryLite['threads']): number => (threads?.waiting ?? 0) + (threads?.failed ?? 0);
+
 /**
- * Whether anything in Projects waits on the user: a thread of a project or of
- * a working folder, which are one list. One signal for the rail's dot.
+ * How many threads wait on the user in each project and working folder (one
+ * list), by id. The rail's dot starts from it and keeps it current from the
+ * event stream. Rejects when the list cannot be read.
  */
-export async function anythingWaiting(signal?: AbortSignal): Promise<boolean> {
+export async function waitingByProject(signal?: AbortSignal): Promise<Map<string, number>> {
     const res = await projectsFetch('/api/v1/projects', { signal });
-    if (!res.ok) return false;
+    if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
     const body = (await res.json()) as { projects?: ProjectSummaryLite[] };
-    return (body.projects ?? []).some((p) => (p.threads?.waiting ?? 0) + (p.threads?.failed ?? 0) > 0);
+    return new Map((body.projects ?? []).map((p) => [p.id, waitingOf(p.threads)]));
 }
