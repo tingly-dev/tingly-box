@@ -12,10 +12,14 @@ import (
 func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, botUUID string) {
 	b := h.manager.GetBot(botUUID, platform)
 	if b == nil {
+		logrus.WithFields(logrus.Fields{"bot_uuid": botUUID, "platform": string(platform), "message_id": msg.ID}).
+			Warn("dropping inbound message: its bot is no longer running")
 		return
 	}
 	chatID := msg.GetReplyTarget()
 	if chatID == "" {
+		logrus.WithFields(logrus.Fields{"bot_uuid": botUUID, "platform": string(platform), "message_id": msg.ID}).
+			Warn("dropping inbound message: no chat to reply to")
 		return
 	}
 
@@ -95,6 +99,8 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		return
 	}
 	if text == "" {
+		logrus.WithFields(logrus.Fields{"bot_uuid": botUUID, "platform": string(platform), "chat_id": chatID, "message_id": msg.ID}).
+			Debug("ignoring inbound message: empty text")
 		return
 	}
 

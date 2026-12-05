@@ -202,6 +202,10 @@ func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorize
 		externalTarget := msg.GetReplyTarget()
 		externalActor := strings.TrimSpace(msg.Sender.ID)
 		if externalTarget == "" || externalActor == "" {
+			logrus.WithFields(logrus.Fields{
+				"bot_uuid": botUUID, "platform": string(platform), "message_id": msg.ID,
+				"external_target_id": externalTarget, "external_actor_id": externalActor,
+			}).Warn("bot access: dropping inbound message without a chat or sender ID")
 			return true
 		}
 		actor, err := store.UpsertActor(ctx, access.Actor{BotUUID: botUUID, Platform: string(platform), ExternalActorID: externalActor, DisplayName: msg.Sender.DisplayName})
@@ -245,6 +249,10 @@ func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorize
 				}
 			}
 		} else {
+			logrus.WithFields(logrus.Fields{
+				"bot_uuid": botUUID, "platform": string(platform), "message_id": msg.ID,
+				"external_target_id": externalTarget, "chat_type": string(msg.ChatType),
+			}).Warn("bot access: dropping inbound message that is neither direct nor group")
 			return true
 		}
 		var pendingCapability access.CapabilityName
