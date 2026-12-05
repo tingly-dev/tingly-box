@@ -1042,7 +1042,7 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 			logrus.WithError(err).Warn("projects: cannot start session tools")
 		}
 	}
-	if host, ok := m.env.(MCPLauncher); ok && profile != "" {
+	if host, ok := m.env.(MCPLauncher); ok {
 		if path, err := host.LaunchMCP(ctx, profile); err != nil {
 			m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("Cannot load MCP for profile %q: %v", profile, err)})
 		} else if path != "" {

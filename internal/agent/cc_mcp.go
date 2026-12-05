@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -30,6 +31,19 @@ func MaterializeCCProfileMCPConfig(cfg *serverconfig.Config, baseURL string, pro
 		return "", err
 	}
 	return MaterializeCCMCPConfig(cfg, baseURL, filepath.Dir(settingsPath), profile.MCPProfile)
+}
+
+// MaterializeCCDefaultMCPConfig is MaterializeCCProfileMCPConfig for launches
+// with no named profile: it connects them to the MCP profile chosen on the main
+// claude_code scenario, in the same artifact directory `tingly-box cc` uses
+// for its default settings. Nothing is connected until the user chooses one.
+func MaterializeCCDefaultMCPConfig(cfg *serverconfig.Config, baseURL string) (string, error) {
+	settingsPath, err := CCProfileSettingsPath("default", "")
+	if err != nil {
+		return "", err
+	}
+	id := cfg.GetScenarioStringFlag(typ.ScenarioClaudeCode, constant.FlagMCPProfile)
+	return MaterializeCCMCPConfig(cfg, baseURL, filepath.Dir(settingsPath), id)
 }
 
 // MaterializeCCMCPConfig is MaterializeCCProfileMCPConfig for any launch: it

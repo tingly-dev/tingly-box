@@ -66,6 +66,9 @@ func (h *Host) baseURL() string {
 }
 
 func (h *Host) LaunchMCP(_ context.Context, profile string) (string, error) {
+	if profile == "" {
+		return agent.MaterializeCCDefaultMCPConfig(h.cfg, h.baseURL())
+	}
 	meta, ok := h.cfg.GetProfile(typ.ScenarioClaudeCode, profile)
 	if !ok {
 		return "", fmt.Errorf("Claude Code profile %q not found", profile)
