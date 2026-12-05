@@ -130,8 +130,11 @@ Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 
 
 ## 5.1 Anthropic 原生 web_search 的客户端可见性
 
-Claude Code 的 “Did N searches” 来自响应里的 `server_tool_use` / `web_search_tool_result` 块和
-`usage.server_tool_use.web_search_requests`。
+Claude Code 的 “Did N searches”（2.1.259 实测，读其二进制）不看 `usage`：它的 WebSearch 工具另发一次
+子请求（只带原生 `web_search_20250305`），再数响应 content 里 `server_tool_use` /
+`web_search_tool_result` 块的个数，`searchCount = max(两者数量)`；`web_search_requests` 只用于它自己的
+费用统计。`web_search_tool_result` 的 content 不是数组时记为 `Web search error: <error_code>`。
+所以补发这两种块是关键，usage 计数是顺带。
 
 - **rule 选了 Web Search 且就绪**：tb 替换原生定义并本地执行；Tool Round Stage
   （`protocol/stage/toolround/websearch.go`）把每次执行补成上述块和计数，流式、非流式都补。
