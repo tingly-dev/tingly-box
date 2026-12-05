@@ -64,12 +64,20 @@ func (t *NativeWebSearchStripTransform) Apply(ctx *protocoltransform.TransformCo
 	case *openai.ChatCompletionNewParams:
 		stripSearch, stripFetch = replacementsPresent(extractOpenAIToolNames(req.Tools), stripSearch, stripFetch)
 		if choice := req.ToolChoice.OfFunctionToolChoice; choice != nil {
+			// An Anthropic client's native tool never reached this request (the
+			// conversion drops it), so its forced choice points at the replacement.
+			if wire, ok := replacementForDroppedNative(choice.Function.Name, extractOpenAIToolNames(req.Tools), stripSearch, stripFetch); ok {
+				choice.Function.Name = wire
+			}
 			stripSearch, stripFetch = retainSelectedNative(choice.Function.Name, stripSearch, stripFetch)
 		}
 		req.Tools = stripOpenAIWebTools(req.Tools, stripSearch, stripFetch)
 	case *anthropic.MessageNewParams:
 		stripSearch, stripFetch = replacementsPresent(extractAnthropicV1ToolNames(req.Tools), stripSearch, stripFetch)
 		if choice := req.ToolChoice.OfTool; choice != nil {
+			if wire, ok := replacementForTypedNative(choice.Name, stripSearch && hasNativeSearchV1(req.Tools), stripFetch); ok {
+				choice.Name = wire
+			}
 			stripSearch, stripFetch = retainSelectedNative(choice.Name, stripSearch, stripFetch)
 		}
 		markNativeSearchReplaced(ctx, stripSearch && hasNativeSearchV1(req.Tools))
@@ -77,6 +85,9 @@ func (t *NativeWebSearchStripTransform) Apply(ctx *protocoltransform.TransformCo
 	case *anthropic.BetaMessageNewParams:
 		stripSearch, stripFetch = replacementsPresent(extractAnthropicBetaToolNames(req.Tools), stripSearch, stripFetch)
 		if choice := req.ToolChoice.OfTool; choice != nil {
+			if wire, ok := replacementForTypedNative(choice.Name, stripSearch && hasNativeSearchBeta(req.Tools), stripFetch); ok {
+				choice.Name = wire
+			}
 			stripSearch, stripFetch = retainSelectedNative(choice.Name, stripSearch, stripFetch)
 		}
 		markNativeSearchReplaced(ctx, stripSearch && hasNativeSearchBeta(req.Tools))
@@ -104,6 +115,31 @@ func replacementsPresent(names []string, search, fetch bool) (bool, bool) {
 		hasFetch = hasFetch || name == runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName)
 	}
 	return search && hasSearch, fetch && hasFetch
+}
+
+// replacementForTypedNative maps a forced choice of an Anthropic typed native
+// tool (Claude Code forces web_search in its search sub-request) to the
+// replacement that is about to take its place.
+func replacementForTypedNative(name string, search, fetch bool) (string, bool) {
+	if search && isNativeWebToolName(name, true, false) {
+		return runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebSearchToolName), true
+	}
+	if fetch && isNativeWebToolName(name, false, true) {
+		return runtime.NormalizeToolName(mcptools.ServerWebtoolsSourceID, mcptools.BuiltinWebFetchToolName), true
+	}
+	return "", false
+}
+
+// replacementForDroppedNative is the same for an OpenAI-shaped request whose
+// tools list has no such function: the Anthropic-to-OpenAI conversion dropped
+// the typed tool but kept the choice naming it.
+func replacementForDroppedNative(name string, tools []string, search, fetch bool) (string, bool) {
+	for _, t := range tools {
+		if t == name {
+			return "", false
+		}
+	}
+	return replacementForTypedNative(name, search, fetch)
 }
 
 // An explicit native choice must remain valid. Retain that native definition
