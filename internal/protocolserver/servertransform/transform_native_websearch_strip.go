@@ -19,6 +19,29 @@ type NativeWebSearchStripTransform struct {
 	runtime *runtime.Runtime
 }
 
+// NativeSearchReplacedKey is set in the transform context's Extra when the
+// client's native Anthropic web_search definition was replaced by the builtin
+// Web Search, so the response can present that search as Anthropic's own.
+const NativeSearchReplacedKey = "native_web_search_replaced"
+
+func hasNativeSearchV1(tools []anthropic.ToolUnionParam) bool {
+	for _, tool := range tools {
+		if tool.OfWebSearchTool20250305 != nil || tool.OfWebSearchTool20260209 != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func hasNativeSearchBeta(tools []anthropic.BetaToolUnionParam) bool {
+	for _, tool := range tools {
+		if tool.OfWebSearchTool20250305 != nil || tool.OfWebSearchTool20260209 != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func NewNativeWebSearchStripTransform(rt *runtime.Runtime) *NativeWebSearchStripTransform {
 	return &NativeWebSearchStripTransform{runtime: rt}
 }
@@ -49,16 +72,28 @@ func (t *NativeWebSearchStripTransform) Apply(ctx *protocoltransform.TransformCo
 		if choice := req.ToolChoice.OfTool; choice != nil {
 			stripSearch, stripFetch = retainSelectedNative(choice.Name, stripSearch, stripFetch)
 		}
+		markNativeSearchReplaced(ctx, stripSearch && hasNativeSearchV1(req.Tools))
 		req.Tools = stripAnthropicV1WebTools(req.Tools, stripSearch, stripFetch)
 	case *anthropic.BetaMessageNewParams:
 		stripSearch, stripFetch = replacementsPresent(extractAnthropicBetaToolNames(req.Tools), stripSearch, stripFetch)
 		if choice := req.ToolChoice.OfTool; choice != nil {
 			stripSearch, stripFetch = retainSelectedNative(choice.Name, stripSearch, stripFetch)
 		}
+		markNativeSearchReplaced(ctx, stripSearch && hasNativeSearchBeta(req.Tools))
 		req.Tools = stripAnthropicBetaWebTools(req.Tools, stripSearch, stripFetch)
 	}
 
 	return nil
+}
+
+func markNativeSearchReplaced(ctx *protocoltransform.TransformContext, replaced bool) {
+	if !replaced {
+		return
+	}
+	if ctx.Extra == nil {
+		ctx.Extra = map[string]any{}
+	}
+	ctx.Extra[NativeSearchReplacedKey] = true
 }
 
 // Require both this request's injection marker and the resulting definition.

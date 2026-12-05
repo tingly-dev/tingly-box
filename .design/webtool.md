@@ -128,6 +128,29 @@ Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 
   Server Tools 页不列 Web Tool、Agent 行就地设置。
 - 变异检查：关键分支逐个改坏，测试全部报错。
 
+## 5.1 Anthropic 原生 web_search 的客户端可见性
+
+Claude Code 的 “Did N searches”（2.1.259 实测，读其二进制）不看 `usage`：它的 WebSearch 工具另发一次
+子请求（只带原生 `web_search_20250305`），再数响应 content 里 `server_tool_use` /
+`web_search_tool_result` 块的个数，`searchCount = max(两者数量)`；`web_search_requests` 只用于它自己的
+费用统计。`web_search_tool_result` 的 content 不是数组时记为 `Web search error: <error_code>`。
+所以补发这两种块是关键，usage 计数是顺带。
+
+- **rule 选了 Web Search 且就绪**：tb 替换原生定义并本地执行；Tool Round Stage
+  （`protocol/stage/toolround/websearch.go`）把每次执行补成上述块和计数，流式、非流式都补。
+  后端失败只让这一次调用失败：补发 `web_search_tool_result_error`（`unavailable`），模型收到后端
+  的错误文本照常继续，请求仍是 200；失败的调用不计入 `web_search_requests`。
+- **没选 / 没就绪，上游是 OpenAI 系**：原生工具无法转换，原先被静默丢掉后返回 200（显示 0 次）。
+  现在对每个服务不了的原生 web 工具，给模型一个同名占位函数工具，其余工具和能服务的那个原样保留。
+  模型没调用就不报错；调用了只让这一次调用失败：客户端收到 `server_tool_use` 加
+  `web_search_tool_result_error`（fetch 为 `web_fetch_tool_error`，`error_code: unavailable`），
+  模型收到写明 “from tingly-box, not the upstream” 的错误结果；来源另写入服务端 warn 日志和
+  `X-Tingly-Error-Source` 响应头（流式时头已发出，只有日志）。失败调用不计入
+  `web_search_requests`。
+- **上游是 Anthropic 协议**：原样透传，上游的错误原样返回。
+- 补出的 `encrypted_content` 为空、`page_age` 为 null；`web_search_tool_result` 的标题/URL 由
+  结果文本解析而来。
+
 ## 6. 以后
 
 - 按 rule / team 分账号：具名 key + rule 引用 key 名，rule 上仍只存引用。

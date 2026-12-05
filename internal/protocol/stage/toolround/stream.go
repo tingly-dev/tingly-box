@@ -60,6 +60,7 @@ type roundStream struct {
 	started        bool
 	nextIndex      int64
 	executedRounds int
+	searches       int // web searches shown to the client
 	committed      bool
 	usage          *protocol.TokenUsage
 
@@ -242,14 +243,20 @@ type pendingRound struct {
 func (s *roundStream) runRound(pending *pendingRound) error {
 	e := s.endpoint
 	var results []anthropic.BetaToolResultBlockParam
-	s.ctx, results = e.execute(s.ctx, s.request, pending.turn, pending.plan.execute)
+	var runs []searchRun
+	s.ctx, results, runs = e.execute(s.ctx, s.request, pending.turn, pending.plan.execute)
 	s.committed = true
 	s.executedRounds++
+	if err := s.emitSearches(runs); err != nil {
+		return stage.WrapCommitted(err, true)
+	}
 	if pending.plan.continueLoop {
 		s.request = continued(s.request, pending.turn, results)
 		return s.startRound()
 	}
-	e.config.Owner.Suspend(s.ctx, pending.turn, results)
+	if e.config.Owner != nil {
+		e.config.Owner.Suspend(s.ctx, pending.turn, results)
+	}
 	return s.emitRound(pending.plan)
 }
 
@@ -311,6 +318,15 @@ func (s *roundStream) emitEnd(stopReason string) error {
 		delta := *s.delta
 		if stopReason != "" && string(delta.Delta.StopReason) != stopReason {
 			raw, err := sjson.Set(rawEvent(delta), "delta.stop_reason", stopReason)
+			if err != nil {
+				return err
+			}
+			if delta, err = betaEvent(json.RawMessage(raw)); err != nil {
+				return err
+			}
+		}
+		if s.searches > 0 {
+			raw, err := sjson.Set(rawEvent(delta), "usage.server_tool_use.web_search_requests", s.searches)
 			if err != nil {
 				return err
 			}
