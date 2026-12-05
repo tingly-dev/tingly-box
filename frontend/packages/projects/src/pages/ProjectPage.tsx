@@ -20,7 +20,7 @@ import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
 import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
-import { pendingDecisionMessages } from '../components/project/decision';
+import { mergeDecisions, pendingDecisionMessages } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
@@ -131,6 +131,17 @@ export default function ProjectPage() {
     const opened = useTranscript(threadId);
     const { apply: applyOpened } = opened;
     const threadEvents = opened.events;
+    // The coordinator's cards still waiting, read whole rather than from the
+    // transcript window (a card can scroll past it).
+    const [serverDecisions, setServerDecisions] = useState<ThreadEvent[]>([]);
+    const refreshDecisions = useCallback(async (tid: string) => {
+        try {
+            const d = await unwrap(api.GET('/api/v1/threads/{id}/decisions', { params: { path: { id: tid }, query: { pending: true } } }));
+            setServerDecisions(d.decisions ?? []);
+        } catch {
+            // The transcript's own cards still show; this list only adds the ones outside the window.
+        }
+    }, []);
 
     const load = useCallback(async () => {
         try {
@@ -143,10 +154,12 @@ export default function ProjectPage() {
             setQueued(d.coordinator_queued ?? 0);
             setRecovery(d.coordinator_recovery ?? '');
             setError(null);
+            const mid = d.project?.main_thread_id;
+            if (mid) void refreshDecisions(mid);
         } catch (e) {
             setError((e as Error).message);
         }
-    }, [id]);
+    }, [id, refreshDecisions]);
 
     const loadThread = useCallback(async (tid: string) => {
         try {
@@ -162,6 +175,7 @@ export default function ProjectPage() {
     useEffect(() => {
         setProject(null);
         setThreads([]);
+        setServerDecisions([]);
         setBusy(false);
         void load();
     }, [load]);
@@ -194,8 +208,14 @@ export default function ProjectPage() {
             case 'thread_event': {
                 const e = ev.data as ThreadEvent;
                 if (e.thread_id !== mainThreadId) observeRequest(e);
-                if (e.thread_id === mainThreadId) applyMain(e);
-                else if (e.thread_id === threadId) {
+                if (e.thread_id === mainThreadId) {
+                    applyMain(e);
+                    // A new card or an answer changes what waits; the list is
+                    // read whole, not from the transcript window.
+                    if (e.kind === 'decision' || (e.kind === 'user' && typeof e.payload === 'string' && e.payload.includes('"answer"'))) {
+                        void refreshDecisions(mainThreadId);
+                    }
+                } else if (e.thread_id === threadId) {
                     applyOpened(e);
                     // The live tasks come with the thread, not its transcript.
                     if (changesLiveTasks(e)) void loadThread(threadId);
@@ -216,7 +236,7 @@ export default function ProjectPage() {
                 break;
             }
         }
-    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, applyOpened, load, loadThread]);
+    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, applyOpened, load, loadThread, refreshDecisions]);
 
     const resolveRecovery = async () => {
         if (!recovery || !recoveryAction) return;
@@ -250,6 +270,7 @@ export default function ProjectPage() {
         void load();
         refreshRequests();
         conversation.catchUp().catch(() => undefined);
+        if (mainThreadId) void refreshDecisions(mainThreadId);
         if (threadId) {
             void loadThread(threadId);
             opened.catchUp().catch(() => undefined);
@@ -266,8 +287,9 @@ export default function ProjectPage() {
 
     const threadMap = useMemo(() => new Map(threads.map((th) => [th.id, th])), [threads]);
     // The coordinator's cards still waiting for an answer, so the status bar
-    // can offer them without scrolling the conversation back.
-    const decisions = useMemo(() => pendingDecisionMessages(messages), [messages]);
+    // can offer them without scrolling the conversation back: the server's
+    // whole pending list, plus the transcript's copy of each.
+    const decisions = useMemo(() => mergeDecisions(serverDecisions, pendingDecisionMessages(messages)), [serverDecisions, messages]);
     const waiting = threads.filter((th) => needsUser(th.status)).length;
 
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {

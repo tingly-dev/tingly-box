@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { Thread, ThreadEvent } from '../../client';
-import { decisionAbout, isOpenDecision, pendingDecisionMessages } from './decision';
+import { decisionAbout, isOpenDecision, mergeDecisions, pendingDecisionMessages } from './decision';
 
 const t = ((key: string) => key) as unknown as TFunction;
 const threads = new Map<string, Thread>([['t1', { id: 't1', seq: 12, title: 'Fix login' } as Thread]]);
@@ -40,5 +40,14 @@ describe('decision helpers', () => {
         expect(isOpenDecision({ question: 'q', options, recommended: 0 })).toBe(true);
         expect(isOpenDecision({ question: 'q', options, recommended: 0, chosen: 0 })).toBe(false);
         expect(isOpenDecision({ question: 'q', options, recommended: 0, custom: 'x' })).toBe(false);
+    });
+
+    it('merges the server pending list with the transcript by id, oldest first', () => {
+        const older = { ...card({ question: 'Merge?', options, recommended: 0 }, 'a'), created_at: '2026-01-01T00:00:00Z' };
+        const newer = { ...card({ question: 'Ship?', options, recommended: 0 }, 'b'), created_at: '2026-01-02T00:00:00Z' };
+        const fromTranscript = [{ ...older, payload: JSON.stringify({ question: 'Merge? (live)', options, recommended: 0 }) }];
+        const merged = mergeDecisions([older, newer], fromTranscript);
+        expect(merged.map((e) => e.id)).toEqual(['a', 'b']); // a card both know is listed once, in order
+        expect(merged[0]).toBe(fromTranscript[0]); // the transcript copy wins
     });
 });

@@ -2343,6 +2343,48 @@
         }
       }
     },
+    "/api/v1/threads/{id}/decisions": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "description": "A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "operationId": "apiV1ThreadsIdDecisionsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pending",
+            "in": "query",
+            "description": "Only cards still waiting for an answer",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/effort": {
       "put": {
         "tags": [
@@ -4278,6 +4320,21 @@
           "description",
           "arguments",
           "source"
+        ]
+      },
+      "DecisionsResponse": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "description": "Field decisions",
+            "items": {
+              "$ref": "#/components/schemas/ThreadEvent"
+            }
+          }
+        },
+        "required": [
+          "decisions"
         ]
       },
       "DeleteThreadRequest": {

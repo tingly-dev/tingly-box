@@ -68,6 +68,13 @@ type RequestsResponse struct {
 	Requests []db.ThreadEvent `json:"requests"`
 }
 
+// DecisionsResponse is a thread's decision cards, oldest first: with pending
+// only those still waiting for an answer, so a status bar can list them
+// without reading the transcript.
+type DecisionsResponse struct {
+	Decisions []db.ThreadEvent `json:"decisions"`
+}
+
 // SubagentsResponse lists a thread's subagents.
 type SubagentsResponse struct {
 	Subagents []db.Subagent `json:"subagents"`
@@ -281,6 +288,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/threads/:id/requests", h.requests, tag,
 		swagger.WithDescription("The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond"),
 		swagger.WithResponseModel(RequestsResponse{}))
+	api.GET("/threads/:id/decisions", h.decisions, tag,
+		swagger.WithDescription("A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript"),
+		swagger.WithQuery("pending", "boolean", "Only cards still waiting for an answer"),
+		swagger.WithResponseModel(DecisionsResponse{}))
 	api.POST("/threads/:id/messages", h.send, tag,
 		swagger.WithDescription("Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream"),
 		swagger.WithRequestModel(SendRequest{}),
@@ -606,6 +617,28 @@ func (h *Handler) requests(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, RequestsResponse{Requests: h.svc.Threads.PendingRequests(t.ID)})
+}
+
+func (h *Handler) decisions(c *gin.Context) {
+	t, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	events, err := h.svc.Store.ListDecisionEvents(t.ID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if pending, _ := strconv.ParseBool(c.Query("pending")); pending {
+		out := make([]db.ThreadEvent, 0, len(events))
+		for _, e := range events {
+			if rt.PendingDecision(e) {
+				out = append(out, e)
+			}
+		}
+		events = out
+	}
+	c.JSON(http.StatusOK, DecisionsResponse{Decisions: events})
 }
 
 func (h *Handler) subagents(c *gin.Context) {

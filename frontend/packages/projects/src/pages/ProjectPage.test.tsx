@@ -64,6 +64,20 @@ it('asks before retrying an interrupted coordinator input', async () => {
     await waitFor(() => expect(screen.queryByText('conversation.recoveryMessage')).not.toBeInTheDocument());
 });
 
+it('lists a waiting decision the loaded transcript no longer holds', async () => {
+    const card = { id: 'old', kind: 'decision', content: '', created_at: '2026-01-01T00:00:00Z', updated_at: '', payload: JSON.stringify({ question: 'Merge the old PR?', options: [{ label: 'Merge' }, { label: 'Wait' }], recommended: 0 }) };
+    const main = { id: 'main', project_id: 'p', status: 'idle', turns: 3, input_tokens: 10, output_tokens: 2, cache_read_tokens: 0, cache_write_tokens: 0, context_tokens: 0, context_window: 0 };
+    m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: p, threads: [], coordinator: main, coordinator_busy: false }
+        : url === '/api/v1/threads/{id}/decisions' ? { decisions: [card] }
+            : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    const strip = await screen.findByRole('region', { name: 'rail.coordinatorStatus' });
+    await waitFor(() => expect(within(strip).getByTestId('decision-count')).toHaveTextContent('1'));
+    fireEvent.click(within(strip).getByRole('button', { name: 'rail.coordinatorStatusShow' }));
+    expect(await screen.findByTestId('decision-card')).toHaveTextContent('Merge the old PR?');
+});
+
 it('shows the coordinator status atop its conversation, not in the Overview', async () => {
     const main = { id: 'main', project_id: 'p', status: 'working', turns: 5, input_tokens: 1000, output_tokens: 200, cache_read_tokens: 500, cache_write_tokens: 0, context_tokens: 57500, context_window: 200000, last_turn_ms: 4200 };
     m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'

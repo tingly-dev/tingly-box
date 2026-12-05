@@ -1012,6 +1012,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/threads/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         * @description A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         */
+        get: operations["apiV1ThreadsIdDecisionsGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/threads/{id}/effort": {
         parameters: {
             query?: never;
@@ -1860,6 +1880,10 @@ export interface components {
             prompt?: string;
             /** @description Field source */
             source: string;
+        };
+        DecisionsResponse: {
+            /** @description Field decisions */
+            decisions: components["schemas"]["ThreadEvent"][];
         };
         DeleteThreadRequest: {
             /** @description Field confirm_branch */
@@ -4821,6 +4845,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommandsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdDecisionsGet: {
+        parameters: {
+            query?: {
+                /** @description Only cards still waiting for an answer */
+                pending?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionsResponse"];
                 };
             };
         };

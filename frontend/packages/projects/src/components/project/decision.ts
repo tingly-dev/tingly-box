@@ -79,3 +79,20 @@ export function pendingDecisionMessages(events: ThreadEvent[] | null | undefined
         return !!d && typeof d.question === 'string' && isOpenDecision(d);
     });
 }
+
+/**
+ * The cards the status bar lists: the server's pending list, which sees cards
+ * older than the loaded transcript, plus the transcript's own, keyed by id so a
+ * card both know is listed once (the transcript's copy wins, it is the one the
+ * conversation renders). Oldest first.
+ */
+export function mergeDecisions(server: ThreadEvent[], fromTranscript: ThreadEvent[]): ThreadEvent[] {
+    const byId = new Map<string, ThreadEvent>();
+    for (const e of server) if (e.id) byId.set(e.id, e);
+    for (const e of fromTranscript) if (e.id) byId.set(e.id, e);
+    return [...byId.values()].sort((a, b) => {
+        const at = a.created_at ?? '';
+        const bt = b.created_at ?? '';
+        return at === bt ? (a.id ?? '').localeCompare(b.id ?? '') : at.localeCompare(bt);
+    });
+}
