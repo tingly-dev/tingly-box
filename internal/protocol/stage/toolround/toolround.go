@@ -89,6 +89,11 @@ type Config struct {
 	Owner     Owner
 	Gate      Gate
 	MaxRounds int
+	// WebSearchTool, when set, is the owned tool that serves the client's
+	// native web_search: each run is also shown to the client as server_tool_use,
+	// web_search_tool_result and usage.server_tool_use.web_search_requests, and
+	// a failed run fails the request instead of being left to the model.
+	WebSearchTool string
 }
 
 // New returns the Tool Round Stage.
@@ -215,7 +220,7 @@ func (e *endpoint) decide(ctx context.Context, request *anthropic.BetaMessageNew
 // tool sees the conversation before turn, as in the existing tool loops; the
 // Gate screens each result against the conversation including turn, the
 // assistant message whose calls it answers.
-func (e *endpoint) execute(ctx context.Context, request *anthropic.BetaMessageNewParams, turn anthropic.BetaMessageParam, calls []ToolCall) (context.Context, []anthropic.BetaToolResultBlockParam) {
+func (e *endpoint) execute(ctx context.Context, request *anthropic.BetaMessageNewParams, turn anthropic.BetaMessageParam, calls []ToolCall) (context.Context, []anthropic.BetaToolResultBlockParam, []searchRun) {
 	results := make([]anthropic.BetaToolResultBlockParam, 0, len(calls))
 	var screened *anthropic.BetaMessageNewParams
 	if e.config.Gate != nil {
@@ -237,7 +242,7 @@ func (e *endpoint) execute(ctx context.Context, request *anthropic.BetaMessageNe
 		}
 		results = append(results, result)
 	}
-	return ctx, results
+	return ctx, results, e.searchRuns(calls, results)
 }
 
 // continued returns request extended with the assistant turn and its results.
@@ -369,6 +374,7 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 	var usage *protocol.TokenUsage
 	committed := false
 	executedRounds := 0
+	var searches []searchRun
 	for {
 		response, err := e.next.Complete(ctx, stage.Call{Request: request, State: call.State})
 		if err != nil {
@@ -384,9 +390,14 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 		if len(p.execute) > 0 {
 			turn := assistantTurn(message)
 			var results []anthropic.BetaToolResultBlockParam
-			ctx, results = e.execute(ctx, request, turn, p.execute)
+			var runs []searchRun
+			ctx, results, runs = e.execute(ctx, request, turn, p.execute)
 			committed = true
 			executedRounds++
+			if err := searchFailure(runs); err != nil {
+				return nil, stage.WrapCommitted(err, committed)
+			}
+			searches = append(searches, runs...)
 			if p.continueLoop {
 				request = continued(request, turn, results)
 				continue
@@ -402,6 +413,9 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 		}
 		if e.config.Gate != nil {
 			e.config.Gate.Response(ctx, request, out)
+		}
+		if out, err = withSearchBlocks(out, searches); err != nil {
+			return nil, stage.WrapCommitted(err, committed)
 		}
 		return &stage.Response{
 			Value: out,

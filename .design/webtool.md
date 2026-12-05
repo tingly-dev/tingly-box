@@ -128,6 +128,22 @@ Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 
   Server Tools 页不列 Web Tool、Agent 行就地设置。
 - 变异检查：关键分支逐个改坏，测试全部报错。
 
+## 5.1 Anthropic 原生 web_search 的客户端可见性
+
+Claude Code 的 “Did N searches” 来自响应里的 `server_tool_use` / `web_search_tool_result` 块和
+`usage.server_tool_use.web_search_requests`。
+
+- **rule 选了 Web Search 且就绪**：tb 替换原生定义并本地执行；Tool Round Stage
+  （`protocol/stage/toolround/websearch.go`）把每次执行补成上述块和计数，流式、非流式都补。
+  搜索失败则整个请求失败，错误写明 “run by tingly-box, not by the upstream model provider”。
+- **没选 / 没就绪，上游是 OpenAI 系**：原生工具无法转换，原先被静默丢掉后返回 200（显示 0 次）。
+  现在只要请求里的原生 web 工具一个都服务不了，就返回 400
+  `tingly_box_unsupported_server_tool`（响应头 `X-Tingly-Error-Source: tingly-box`），不发往上游；
+  能服务一部分时其余丢弃并 warn。
+- **上游是 Anthropic 协议**：原样透传，上游的错误原样返回。
+- 补出的 `encrypted_content` 为空、`page_age` 为 null；`web_search_tool_result` 的标题/URL 由
+  结果文本解析而来。
+
 ## 6. 以后
 
 - 按 rule / team 分账号：具名 key + rule 引用 key 名，rule 上仍只存引用。

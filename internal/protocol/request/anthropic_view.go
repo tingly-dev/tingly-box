@@ -10,7 +10,6 @@ import (
 	"github.com/openai/openai-go/v3/packages/param"
 	"github.com/openai/openai-go/v3/responses"
 	"github.com/openai/openai-go/v3/shared"
-	"github.com/sirupsen/logrus"
 	"google.golang.org/genai"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -181,7 +180,6 @@ func viewAnthropicBetaTools(tools []anthropic.BetaToolUnionParam) []anthropic.To
 	for _, t := range tools {
 		tool := t.OfTool
 		if tool == nil {
-			warnDroppedAnthropicServerTool(t.GetName(), t.GetType())
 			out = append(out, anthropic.ToolUnionParam{})
 			continue
 		}
@@ -687,21 +685,6 @@ func anthropicImageToOpenAIURL(image *anthropic.ImageBlockParam) string {
 	return ""
 }
 
-// warnDroppedAnthropicServerTool makes a tb-side drop visible: Anthropic
-// server tools (web_search_20250305, ...) have no OpenAI function form, so
-// the conversion omits them and the upstream never sees them. Without this
-// log the drop is indistinguishable from an upstream that ignored the tool.
-func warnDroppedAnthropicServerTool(name, toolType *string) {
-	if toolType == nil || *toolType == "" || *toolType == "custom" {
-		return
-	}
-	n := ""
-	if name != nil {
-		n = *name
-	}
-	logrus.Warnf("[protocol conversion] dropped Anthropic server tool %q (type=%s): no OpenAI equivalent, the upstream will not see it (tingly-box side, not an upstream error)", n, *toolType)
-}
-
 // convertAnthropicToolViewsToOpenAI converts normalized tool definitions to
 // OpenAI function tools.
 func convertAnthropicToolViewsToOpenAI(tools []anthropic.ToolUnionParam) []openai.ChatCompletionToolUnionParam {
@@ -716,7 +699,6 @@ func convertAnthropicToolViewsToOpenAI(tools []anthropic.ToolUnionParam) []opena
 	for _, union := range tools {
 		tool := union.OfTool
 		if tool == nil {
-			warnDroppedAnthropicServerTool(union.GetName(), union.GetType())
 			continue
 		}
 		// Convert Anthropic input schema to OpenAI function parameters
@@ -896,7 +878,6 @@ func convertAnthropicToolViewsToGoogle(tools []anthropic.ToolUnionParam) []*gena
 	for _, union := range tools {
 		tool := union.OfTool
 		if tool == nil {
-			warnDroppedAnthropicServerTool(union.GetName(), union.GetType())
 			continue
 		}
 		// Convert Anthropic input schema to Google parameters
