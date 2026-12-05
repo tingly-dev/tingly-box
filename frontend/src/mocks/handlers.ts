@@ -4497,7 +4497,7 @@ export const handlers = [
     http.get('/api/v1/config/dsh/status', () => HttpResponse.json({
         success: true, state: 'applied', path: '~/.dsh/settings.yaml', differences: [],
     })),
-    // WorkBuddy: starts "not applied" so Auto Config is the obvious next step.
+    // WorkBuddy: starts "not applied" so Apply Config is the obvious next step.
     http.get('/api/v1/config/workbuddy/status', () => HttpResponse.json({
         success: true, state: 'not_applied', path: '~/.workbuddy/models.json, ~/.workbuddy-ai/models.json', differences: [],
     })),
@@ -4729,7 +4729,7 @@ export const handlers = [
     // ============================================
     // Codex config preview / apply
     // Mirrors internal/server/module/configapply so the modal renders a real
-    // assembled config.toml (instead of "# Loading...") and Auto Config succeeds.
+    // assembled config.toml (instead of "# Loading...") and Apply Config succeeds.
     // ============================================
     http.post('/api/v1/config/preview/codex', async ({ request }) => {
         const body = await request.json().catch(() => ({})) as any

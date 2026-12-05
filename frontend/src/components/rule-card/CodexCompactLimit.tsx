@@ -14,7 +14,7 @@ import {
 import { radius } from '@tingly/ui/theme/radius';
 
 interface CodexCompactLimitProps {
-    /** The rule's own percent; 0 = follow the Auto Config default. */
+    /** The rule's own percent; 0 = follow the Apply Config default. */
     percent: number;
     /** Whether the rule's 1M flag is on (the catalog window is then 1M). */
     context1M: boolean;
@@ -24,7 +24,7 @@ interface CodexCompactLimitProps {
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
-// What Auto Config currently holds (the shared default every rule without its
+// What Apply Config currently holds (the shared default every rule without its
 // own value follows). Read lazily, when the popover opens.
 interface SharedDefaults {
     percent: number;
@@ -53,7 +53,7 @@ const NOTE_COLOR: Record<Exclude<CodexCompactStatus, 'ok'>, 'warning' | 'info'> 
 /**
  * Slider for the share of the context window at which Codex auto-compacts this
  * model. Config-only — it lands in the generated Codex model catalog the next
- * time Auto Config is applied and never touches request routing.
+ * time Apply Config is applied and never touches request routing.
  */
 export const CodexCompactLimit: React.FC<CodexCompactLimitProps> = ({
     percent,

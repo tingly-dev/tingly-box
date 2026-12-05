@@ -97,9 +97,9 @@ export default {
       "copied": "已复制！",
     },
     "apply": {
-      "label": "自动配置",
+      "label": "应用配置",
       "applied": "已应用",
-      "button": "自动配置",
+      "button": "应用配置",
       "success": "配置已应用！",
       "viewConfig": "配置",
       "viewConfigAdvanced": "{{label}}（高级）",
@@ -113,7 +113,7 @@ export default {
   "scenarioPage": {
     "setupGuide": "配置指南",
     "config": "配置",
-    "autoConfig": "自动配置",
+    "autoConfig": "应用配置",
     "quickStart": "快速开始",
     "unknownError": "未知错误",
     "codex": {
@@ -184,8 +184,8 @@ export default {
       "capabilityNote": "勾选「工具调用」。只有当规则路由到的模型支持时，才勾选「图片输入」或「推理」——勾错可能导致调用报错。",
       "restartNote": "保存后，在对话的模型选择器里「自定义」分组下选择该模型；若没有出现，请重启 WorkBuddy。",
       "applied": "已把模型写入 {{path}}",
-      "autoTitle": "自动配置",
-      "autoDescription": "自动配置会把下方每条规则对应的模型合并写入本机已安装的 WorkBuddy：国内版 ~/.workbuddy/models.json、国际版 ~/.workbuddy-ai/models.json（两个都装了就都写）。你已有的其他模型会保留，写入前会先备份原文件。",
+      "autoTitle": "应用配置",
+      "autoDescription": "应用配置会把下方每条规则对应的模型合并写入本机已安装的 WorkBuddy：国内版 ~/.workbuddy/models.json、国际版 ~/.workbuddy-ai/models.json（两个都装了就都写）。你已有的其他模型会保留，写入前会先备份原文件。",
       "autoCaveat": "写入后在 WorkBuddy 里没看到模型？请完全退出并重新打开 WorkBuddy；仍然没有的话，按下面的手动步骤配置。",
       "manualTitle": "手动配置",
       "previewLoading": "正在加载预览…",
@@ -231,11 +231,11 @@ export default {
     "applied": "已应用",
     "appliedTooltip": "{{path}} 已通过 Tingly Box 路由，使用的就是本页显示的模型。",
     "outdated_other": "配置已过期（{{count}} 处不同）",
-    "outdatedTooltip": "{{path}} 里还是上次 Auto Config 写入的值：",
+    "outdatedTooltip": "{{path}} 里还是上次 应用配置 写入的值：",
     "notApplied": "未应用",
     "notAppliedTooltip": "本机的 {{path}} 还没有通过 Tingly Box 路由。",
     "reapply": "重新应用",
-    "apply": "Auto Config"
+    "apply": "应用配置"
   },
   "claudeCode": {
     "slots": {
@@ -265,8 +265,8 @@ export default {
     "step1": "1. 配置模型",
     "step2": "2. 跳过入门 - 让 Claude Code 直接可用",
     "step3": "3. 状态行集成（可选）",
-    "quickApply": "自动配置",
-    "quickApplyWithStatusLine": "自动配置和状态行",
+    "quickApply": "应用配置",
+    "quickApplyWithStatusLine": "应用配置和状态行",
     "statusLine": {
       "description": "安装状态行集成以在您的终端中显示实时请求信息。",
       "jsonDescription": "配置状态行集成以在您的终端提示符中显示实时请求信息。",

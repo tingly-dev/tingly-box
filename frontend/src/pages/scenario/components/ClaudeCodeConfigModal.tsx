@@ -66,7 +66,7 @@ const MODAL_TEXT = {
         backupLabel: '已备份至',
     },
     en: {
-        tabQuick: 'Auto Config',
+        tabQuick: 'Apply Config',
         tabManual: 'Manual',
         previewButton: 'Preview generated env',
         resetTooltip: 'Reset to tb-recommended defaults',

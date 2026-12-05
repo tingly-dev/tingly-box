@@ -84,7 +84,7 @@ export interface FieldStruct {
     offValue?: string; // What a bool writes when switched off; default '' = not written
 }
 
-// Shared layout primitives for the main Auto Config form and profile
+// Shared layout primitives for the main Apply Config form and profile
 // overrides. Keeping the same label / key / control axes makes both surfaces
 // read as one configuration system instead of two unrelated forms.
 export const CLAUDE_CONFIG_ROW_COLUMNS = {
