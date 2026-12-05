@@ -19,9 +19,9 @@ import (
 // builtin:<scope>:<slot> identity under dst (generated Claude Code settings
 // and the slot logic look rules up by it).
 //
-// When src is dst's base (the main Claude Code config, the Default team), dst
-// already inherits src's scenario config live (scenarioConfigLocked), so it is
-// not snapshotted: the copy keeps following the base.
+// src's scenario config (plugins and flags) is snapshotted onto dst: a scope
+// never reads another's live, so a copy of the base starts equal and then
+// diverges.
 func (c *Config) cloneScopeLocked(src, dst typ.RuleScenario) (undo func(), err error) {
 	if slices.ContainsFunc(c.Rules, func(r typ.Rule) bool { return r.Scenario == dst }) ||
 		slices.ContainsFunc(c.Scenarios, func(sc typ.ScenarioConfig) bool { return sc.Scenario == dst }) {
@@ -50,16 +50,14 @@ func (c *Config) cloneScopeLocked(src, dst typ.RuleScenario) (undo func(), err e
 		c.Scenarios = c.Scenarios[:nScenarios]
 	}
 
-	if dst.Base() != src {
-		if i := slices.IndexFunc(c.Scenarios, func(sc typ.ScenarioConfig) bool { return sc.Scenario == src }); i >= 0 {
-			var cp typ.ScenarioConfig
-			if err := deepCopyJSON(c.Scenarios[i], &cp); err != nil {
-				undo()
-				return nil, err
-			}
-			cp.Scenario = dst
-			c.Scenarios = append(c.Scenarios, cp)
+	if i := slices.IndexFunc(c.Scenarios, func(sc typ.ScenarioConfig) bool { return sc.Scenario == src }); i >= 0 {
+		var cp typ.ScenarioConfig
+		if err := deepCopyJSON(c.Scenarios[i], &cp); err != nil {
+			undo()
+			return nil, err
 		}
+		cp.Scenario = dst
+		c.Scenarios = append(c.Scenarios, cp)
 	}
 	return undo, nil
 }

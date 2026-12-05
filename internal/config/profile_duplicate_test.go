@@ -163,8 +163,8 @@ func TestDuplicateProfile_FromMainConfig(t *testing.T) {
 		assert.NotEqual(t, "main-custom", r.UUID)
 	}
 
-	// The main config's flags are inherited by the profile, not snapshotted.
-	assert.Len(t, cfg.Scenarios, nScenarios)
+	// The main config's flags are copied once, then the profile is independent.
+	assert.Len(t, cfg.Scenarios, nScenarios+1)
 	assert.True(t, cfg.GetScenarioConfig(dst).Flags.SkipUsage)
 
 	// Main is unchanged, and the copy is independent of it.
