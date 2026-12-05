@@ -88,7 +88,8 @@ var (
 	ErrNotQueued = errors.New("the message is no longer waiting to be sent")
 	// ErrNotInsertable is a held message that cannot join the running turn now:
 	// the agent reads input only between turns, the turn has not reached the
-	// model yet, or no turn is running. The message stays held for the next turn.
+	// model yet, no turn is running, or it is a /compact, which runs only as a
+	// turn of its own. The message stays held for the next turn.
 	ErrNotInsertable = errors.New("the running turn cannot take a message now; it will be sent after this turn")
 )
 
@@ -124,10 +125,15 @@ func (m *Threads) InsertQueued(threadID, eventID string) (*db.Thread, bool, erro
 	// The message is only forceable while it is still held: a second click, or
 	// one after it was sent or taken back, finds nothing and does nothing.
 	m.mu.Lock()
-	at, _ := m.heldAt(threadID, eventID)
+	at, q := m.heldAt(threadID, eventID)
 	m.mu.Unlock()
 	if at < 0 {
 		return nil, false, ErrNotQueued
+	}
+	// A /compact is not a message: it asks the agent to compact as a turn of
+	// its own, so writing its line into this turn would run nothing.
+	if q.compact != nil {
+		return nil, false, ErrNotInsertable
 	}
 	sid := m.sessionOf(threadID)
 	if !m.engine.Injectable(sid) {
@@ -323,6 +329,9 @@ func (m *Threads) inject(threadID string, q queued) bool {
 type queuedPayload struct {
 	State       string       `json:"state"`
 	Attachments []Attachment `json:"attachments,omitempty"`
+	// Compact marks a held /compact: it runs as its own turn, so it cannot be
+	// written into a running one.
+	Compact bool `json:"compact,omitempty"`
 }
 
 // messagePayload records a user message's attachments, and that it joined a
@@ -337,7 +346,7 @@ func messagePayload(atts []Attachment, injected bool) string {
 
 // holdMessage records q as a chip above the composer and returns its id.
 func (m *Threads) holdMessage(t *db.Thread, q queued) string {
-	ev := &db.ThreadEvent{Kind: db.EvQueued, Content: q.text, Payload: jsonString(queuedPayload{State: "held", Attachments: q.atts})}
+	ev := &db.ThreadEvent{Kind: db.EvQueued, Content: q.text, Payload: jsonString(queuedPayload{State: "held", Attachments: q.atts, Compact: q.compact != nil})}
 	q.src.stamp(ev)
 	m.addEvent(t, ev)
 	return ev.ID

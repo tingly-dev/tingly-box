@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ThreadEvent } from '../../client';
 import { HeldMessages, heldMessages } from './HeldMessages';
@@ -109,6 +109,17 @@ describe('HeldMessages', () => {
         fireEvent.click(screen.getByLabelText('Stop the current turn and send in a new turn'));
         await waitFor(() => expect(onInterrupt).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+
+    it('does not offer Insert for a held /compact, which runs as its own turn', () => {
+        const held = [
+            ev('1', 'queued', '/compact', '{"state":"held","compact":true}'),
+            ev('2', 'queued', 'a message'),
+        ];
+        render(<HeldMessages held={held} canInsert canInterrupt onInsert={vi.fn()} onInterrupt={vi.fn()} />);
+        expect(screen.getAllByLabelText('Insert into this turn')).toHaveLength(1);
+        expect(within(screen.getByTestId('held-1')).queryByLabelText('Insert into this turn')).not.toBeInTheDocument();
+        expect(screen.getAllByLabelText('Stop the current turn and send in a new turn')).toHaveLength(2);
     });
 
     it('offers stopping the turn even when it cannot take a message mid-turn', () => {

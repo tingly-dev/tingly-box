@@ -215,7 +215,8 @@ or reply appears, and the user has nothing to do with it.
   shows why on the chip and lets the user retry. The chip offers the button
   only while the turn runs and is `insertable`. It never stops the turn:
   "now" is still the model's next step, and only Stop cuts a running request
-  short.
+  short. A held `/compact` is not a message (it runs as a turn of its own), so
+  its chip carries `compact: true` and offers no Insert.
 - A message that joined a running turn is a `user` event with
   `injected: true`; the page shows "In the current turn — read at its next
   step (cannot be withdrawn)" until a later tool result or reply of the main

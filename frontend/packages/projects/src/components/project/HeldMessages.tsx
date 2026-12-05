@@ -7,16 +7,18 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ListRow } from '../ListRow';
 import { ArrowUpward, Close, Pencil, Stop } from '../icons';
 
+/** A chip event's payload: its state, and whether it is a /compact (which runs only as its own turn). */
+function chipPayload(e: ThreadEvent): { state?: string; compact?: boolean } {
+    try {
+        return JSON.parse(e.payload ?? '{}') as { state?: string; compact?: boolean };
+    } catch {
+        return {};
+    }
+}
+
 /** The messages of a thread the user chose to send after the running turn, still held. */
 export function heldMessages(events: ThreadEvent[] | null | undefined): ThreadEvent[] {
-    return (events ?? []).flatMap((e) => {
-        if (e.kind !== 'queued') return [];
-        try {
-            return (JSON.parse(e.payload ?? '{}') as { state?: string }).state === 'held' ? [e] : [];
-        } catch {
-            return [];
-        }
-    });
+    return (events ?? []).filter((e) => e.kind === 'queued' && chipPayload(e).state === 'held');
 }
 
 type Action = 'insert' | 'interrupt';
@@ -83,7 +85,7 @@ export function HeldMessages({ held, canInsert = false, canInterrupt = false, on
                         title={<span title={h.content}>{h.content || t('queue.attachmentsOnly')}</span>}
                         end={(
                             <Box sx={{ display: 'flex', flexShrink: 0 }}>
-                                {canInsert && onInsert && (
+                                {canInsert && !chipPayload(h).compact && onInsert && (
                                     <Tooltip title={t('queue.insertNowHint')}>
                                         {/* A disabled child needs a span for the tooltip to still show. */}
                                         <span>
