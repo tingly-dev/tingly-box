@@ -1,0 +1,6 @@
+{
+  "error": {
+    "message": "Failed to forward request: tingly-box web search failed (the search was run by tingly-box, not by the upstream model provider): Error: search failed with status 401: {\"message\":\"invalid api key\"}\n",
+    "type": "api_error"
+  }
+}

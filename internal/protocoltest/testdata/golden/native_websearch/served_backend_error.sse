@@ -1,0 +1,9 @@
+event:message_start
+data:{"message":{"content":[],"id":"<ID1>","model":"pv-anthropic_beta-to-openai_chat-native_web_case","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"input_tokens":215,"output_tokens":0}},"type":"message_start"}
+
+: keep-alive
+
+event:error
+data:{"error":{"code":"stream_failed","message":"tingly-box web search failed (the search was run by tingly-box, not by the upstream model provider): Error: search failed with status 401: {\"message\":\"invalid api key\"}\n","type":"stream_error"},"type":"error"}
+
+
