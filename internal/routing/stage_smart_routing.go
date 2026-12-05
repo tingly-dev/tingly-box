@@ -91,6 +91,7 @@ func requestSnapshot(reqCtx *smartrouting.RequestContext) map[string]interface{}
 		"latest_type":      reqCtx.LatestContentType,
 		"estimated_tokens": reqCtx.EstimatedTokens,
 		"latest_user_head": requestHead(reqCtx.GetLatestUserMessage()),
+		"first_user_head":  requestHead(reqCtx.GetFirstUserMessage()),
 		"system_msg_count": len(reqCtx.SystemMessages),
 		"user_msg_count":   len(reqCtx.UserMessages),
 	}

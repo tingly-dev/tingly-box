@@ -112,6 +112,24 @@ var Operations = []SmartOp{
 		},
 	},
 
+	// First user message operations
+	{
+		Position:  PositionFirstUser,
+		Operation: OpFirstUserContains,
+		Meta: SmartOpMeta{
+			Description: "First user message (initial prompt in the provided history) contains the value",
+			Type:        ValueTypeString,
+		},
+	},
+	{
+		Position:  PositionFirstUser,
+		Operation: OpFirstUserRequestType,
+		Meta: SmartOpMeta{
+			Description: "First user message content type (e.g., 'image')",
+			Type:        ValueTypeString,
+		},
+	},
+
 	// Token operations
 	{
 		Position:  PositionToken,
@@ -277,6 +295,7 @@ const (
 	PositionContextSystem      SmartOpPosition = "context_system"      // System message content in context
 	PositionContextUser        SmartOpPosition = "context_user"        // User message content in context
 	PositionLatestUser         SmartOpPosition = "latest_user"         // Latest user message
+	PositionFirstUser          SmartOpPosition = "first_user"          // First user message (initial prompt in the provided history)
 	PositionToken              SmartOpPosition = "token"               // Token count
 	PositionServiceTTFT        SmartOpPosition = "service_ttft"        // Service TTFT characteristics
 	PositionServiceCapacity    SmartOpPosition = "service_capacity"    // Service seat capacity (affinity utilization)
@@ -311,6 +330,10 @@ const (
 	// Latest user message operations
 	OpLatestUserContains    SmartOpOperation = "contains" // Latest user message contains the value
 	OpLatestUserRequestType SmartOpOperation = "type"     // Latest user message content type
+
+	// First user message operations
+	OpFirstUserContains    SmartOpOperation = "contains" // First user message contains the value
+	OpFirstUserRequestType SmartOpOperation = "type"     // First user message content type
 
 	// Token operations
 	OpTokenGe SmartOpOperation = "ge" // Token count greater than or equal to value

@@ -48,3 +48,24 @@ func TestMigrate20260712_DropsUnsupportedPartitions(t *testing.T) {
 	assert.Len(t, clean.SmartRouting, 1, "untouched rule keeps its partition")
 	assert.True(t, clean.SmartEnabled)
 }
+
+// TestMigrate20260712_KeepsFirstUserPartition makes sure the first_user
+// position added alongside latest_user is part of the recognized set: the
+// startup migration must not drop a partition that uses it.
+func TestMigrate20260712_KeepsFirstUserPartition(t *testing.T) {
+	svc := []*loadbalance.Service{{Provider: "p", Model: "m", Weight: 1, Active: true}}
+	first := smartrouting.SmartRouting{
+		Description: "initial intent",
+		Ops:         []smartrouting.SmartOp{{Position: smartrouting.PositionFirstUser, Operation: smartrouting.OpFirstUserContains, Value: "refactor"}},
+		Services:    svc,
+	}
+
+	c := &Config{Rules: []typ.Rule{
+		{UUID: "first", SmartEnabled: true, SmartRouting: []smartrouting.SmartRouting{first}},
+	}}
+
+	migrate20260712(c)
+
+	assert.Len(t, c.Rules[0].SmartRouting, 1, "first_user partition must survive the unsupported-position migration")
+	assert.True(t, c.Rules[0].SmartEnabled)
+}

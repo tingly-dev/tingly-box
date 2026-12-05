@@ -1,6 +1,7 @@
 package smartrouting
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -839,4 +840,259 @@ func TestLatestContentType_NotBleededFromPreviousImage(t *testing.T) {
 	require.True(t, ctx.HasImage, "HasImage should still be true (cumulative)")
 	require.Equal(t, "", ctx.LatestContentType, "LatestContentType should be empty for the latest text-only user message")
 	require.True(t, ctx.LatestUserHasText)
+}
+
+// betaText is a one-block text content slice for building test requests.
+func betaText(text string) []anthropic.BetaContentBlockParamUnion {
+	return []anthropic.BetaContentBlockParamUnion{
+		{OfText: &anthropic.BetaTextBlockParam{Text: text}},
+	}
+}
+
+func betaUser(text string) anthropic.BetaMessageParam {
+	return anthropic.BetaMessageParam{
+		Role:    anthropic.BetaMessageParamRoleUser,
+		Content: betaText(text),
+	}
+}
+
+func betaAssistant(text string) anthropic.BetaMessageParam {
+	return anthropic.BetaMessageParam{
+		Role:    anthropic.BetaMessageParamRoleAssistant,
+		Content: betaText(text),
+	}
+}
+
+func evalOne(t *testing.T, position SmartOpPosition, operation SmartOpOperation, value string, req *anthropic.BetaMessageNewParams) (bool, OpEvalResult) {
+	t.Helper()
+	router, err := NewRouter([]SmartRouting{{
+		Description: "test rule",
+		Ops:         []SmartOp{{Position: position, Operation: operation, Value: value}},
+		Services:    []*loadbalance.Service{{Provider: "p", Model: "m", Weight: 1, Active: true}},
+	}})
+	require.NoError(t, err)
+	ctx := ExtractContextFromBetaRequest(req)
+	_, _, matched, trace := router.Evaluate(ctx)
+	require.Len(t, trace, 1)
+	require.Len(t, trace[0].Ops, 1)
+	return matched, trace[0].Ops[0]
+}
+
+// TestFirstUser_MatchesFirstNotLatest pins the distinction: first_user reads
+// the opening prompt, latest_user reads the final user turn. A needle that only
+// appears in the first message must match first_user and not latest_user; a
+// needle only in the final turn does the reverse.
+func TestFirstUser_MatchesFirstNotLatest(t *testing.T) {
+	req := &anthropic.BetaMessageNewParams{
+		Model: anthropic.Model("claude-sonnet-5"),
+		Messages: []anthropic.BetaMessageParam{
+			betaUser("please refactor the parser"),
+			betaAssistant("sure"),
+			betaUser("now run the tests"),
+		},
+	}
+
+	firstMatch, firstOp := evalOne(t, PositionFirstUser, OpFirstUserContains, "refactor", req)
+	require.True(t, firstMatch, "first_user should match the opening prompt")
+	require.Contains(t, firstOp.Actual, "refactor")
+
+	firstMiss, _ := evalOne(t, PositionFirstUser, OpFirstUserContains, "tests", req)
+	require.False(t, firstMiss, "first_user must not read the latest turn")
+
+	latestMatch, _ := evalOne(t, PositionLatestUser, OpLatestUserContains, "tests", req)
+	require.True(t, latestMatch, "latest_user matches the final user turn")
+
+	latestMiss, _ := evalOne(t, PositionLatestUser, OpLatestUserContains, "refactor", req)
+	require.False(t, latestMiss, "latest_user must not read the opening prompt")
+}
+
+// TestFirstUser_StableAcrossTurns verifies that the same first_user rule fires
+// on every turn of a conversation even as the latest message changes.
+func TestFirstUser_StableAcrossTurns(t *testing.T) {
+	first := betaUser("please refactor the parser")
+	router, err := NewRouter([]SmartRouting{{
+		Description: "initial intent is refactor",
+		Ops:         []SmartOp{{Position: PositionFirstUser, Operation: OpFirstUserContains, Value: "refactor"}},
+		Services:    []*loadbalance.Service{{Provider: "p", Model: "m", Weight: 1, Active: true}},
+	}})
+	require.NoError(t, err)
+
+	turns := [][]anthropic.BetaMessageParam{
+		{first},
+		{first, betaAssistant("sure"), betaUser("and the lexer too")},
+		{first, betaAssistant("sure"), betaUser("add a test")},
+	}
+	for i, messages := range turns {
+		ctx := ExtractContextFromBetaRequest(&anthropic.BetaMessageNewParams{
+			Model:    anthropic.Model("claude-sonnet-5"),
+			Messages: messages,
+		})
+		_, matched := router.EvaluateRequest(ctx)
+		require.Truef(t, matched, "turn %d should still match on first_user", i)
+	}
+}
+
+// TestFirstUser_MissingFirstMessageNeverMatches verifies the documented
+// "no first user message" behavior: an empty history, or a history whose first
+// message is not a user message, leaves FirstUserHasText false and the op never
+// matches — even for an empty needle (which would otherwise substring-match "").
+func TestFirstUser_MissingFirstMessageNeverMatches(t *testing.T) {
+	cases := []struct {
+		name     string
+		messages []anthropic.BetaMessageParam
+	}{
+		{"empty history", nil},
+		{"first message is assistant", []anthropic.BetaMessageParam{betaAssistant("no user yet")}},
+		{"system-style only", []anthropic.BetaMessageParam{
+			{Role: anthropic.BetaMessageParamRoleUser, Content: []anthropic.BetaContentBlockParamUnion{}},
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := ExtractContextFromBetaRequest(&anthropic.BetaMessageNewParams{
+				Model:    anthropic.Model("claude-sonnet-5"),
+				Messages: c.messages,
+			})
+			require.False(t, ctx.FirstUserHasText)
+
+			matched, op := evalOne(t, PositionFirstUser, OpFirstUserContains, "", &anthropic.BetaMessageNewParams{
+				Model:    anthropic.Model("claude-sonnet-5"),
+				Messages: c.messages,
+			})
+			require.False(t, matched, "first_user must not match without a first user message")
+			require.Contains(t, op.Reason, "no first user message")
+		})
+	}
+}
+
+// TestFirstUser_ToolResultFirstDoesNotMatch pins the no-promotion rule: when
+// history begins on a tool_result-only user message (truncation/compaction),
+// first_user stays empty instead of reading a later user text message.
+func TestFirstUser_ToolResultFirstDoesNotMatch(t *testing.T) {
+	req := &anthropic.BetaMessageNewParams{
+		Model: anthropic.Model("claude-sonnet-5"),
+		Messages: []anthropic.BetaMessageParam{
+			{
+				Role: anthropic.BetaMessageParamRoleUser,
+				Content: []anthropic.BetaContentBlockParamUnion{
+					{OfToolResult: &anthropic.BetaToolResultBlockParam{
+						ToolUseID: "toolu_01",
+						Content: []anthropic.BetaToolResultBlockParamContentUnion{
+							{OfText: &anthropic.BetaTextBlockParam{Text: "tool output"}},
+						},
+					}},
+				},
+			},
+			betaAssistant("thanks"),
+			betaUser("now refactor the parser"),
+		},
+	}
+
+	ctx := ExtractContextFromBetaRequest(req)
+	require.False(t, ctx.FirstUserHasText, "first user-role message is a tool_result; no text")
+	require.Equal(t, "", ctx.GetFirstUserMessage())
+	require.True(t, ctx.LatestUserHasText)
+
+	matched, op := evalOne(t, PositionFirstUser, OpFirstUserContains, "refactor", req)
+	require.False(t, matched, "a later user message must not be promoted to first")
+	require.Contains(t, op.Reason, "no first user message")
+}
+
+// TestFirstUser_BothFirstAndLatest verifies AND semantics across the two
+// positions: a rule requires the opening intent AND the current instruction.
+func TestFirstUser_BothFirstAndLatest(t *testing.T) {
+	router, err := NewRouter([]SmartRouting{{
+		Description: "refactor session, now testing",
+		Ops: []SmartOp{
+			{Position: PositionFirstUser, Operation: OpFirstUserContains, Value: "refactor"},
+			{Position: PositionLatestUser, Operation: OpLatestUserContains, Value: "tests"},
+		},
+		Services: []*loadbalance.Service{{Provider: "p", Model: "m", Weight: 1, Active: true}},
+	}})
+	require.NoError(t, err)
+
+	both := ExtractContextFromBetaRequest(&anthropic.BetaMessageNewParams{
+		Model:    anthropic.Model("claude-sonnet-5"),
+		Messages: []anthropic.BetaMessageParam{betaUser("please refactor the parser"), betaAssistant("ok"), betaUser("run the tests")},
+	})
+	_, matched := router.EvaluateRequest(both)
+	require.True(t, matched)
+
+	latestMiss := ExtractContextFromBetaRequest(&anthropic.BetaMessageNewParams{
+		Model:    anthropic.Model("claude-sonnet-5"),
+		Messages: []anthropic.BetaMessageParam{betaUser("please refactor the parser"), betaAssistant("ok"), betaUser("explain it")},
+	})
+	_, matched = router.EvaluateRequest(latestMiss)
+	require.False(t, matched, "latest op fails → rule must not match")
+
+	firstMiss := ExtractContextFromBetaRequest(&anthropic.BetaMessageNewParams{
+		Model:    anthropic.Model("claude-sonnet-5"),
+		Messages: []anthropic.BetaMessageParam{betaUser("please add a test"), betaAssistant("ok"), betaUser("run the tests")},
+	})
+	_, matched = router.EvaluateRequest(firstMiss)
+	require.False(t, matched, "first op fails → rule must not match")
+}
+
+// TestFirstUser_ImageType verifies first_user's `type` op and the [image]
+// text placeholder mirror latest_user's behavior.
+func TestFirstUser_ImageType(t *testing.T) {
+	img := anthropic.NewBetaImageBlock(anthropic.BetaBase64ImageSourceParam{
+		Data:      "/9j/4AAQ...",
+		MediaType: anthropic.BetaBase64ImageSourceMediaTypeImageJPEG,
+	})
+	req := &anthropic.BetaMessageNewParams{
+		Model: anthropic.Model("claude-sonnet-5"),
+		Messages: []anthropic.BetaMessageParam{
+			{Role: anthropic.BetaMessageParamRoleUser, Content: []anthropic.BetaContentBlockParamUnion{img}},
+			betaAssistant("describe it"),
+			betaUser("what is in the image?"),
+		},
+	}
+
+	ctx := ExtractContextFromBetaRequest(req)
+	require.Equal(t, "image", ctx.FirstUserContentType)
+	require.True(t, ctx.FirstUserHasText)
+	require.Equal(t, "[image]", ctx.GetFirstUserMessage())
+
+	byType, _ := evalOne(t, PositionFirstUser, OpFirstUserRequestType, "image", req)
+	require.True(t, byType)
+
+	byText, _ := evalOne(t, PositionFirstUser, OpFirstUserContains, "[image]", req)
+	require.True(t, byText)
+}
+
+// TestFirstUser_PersistenceRoundTrip verifies a first_user op survives the
+// rule JSON round-trip used by rule storage and still validates.
+func TestFirstUser_PersistenceRoundTrip(t *testing.T) {
+	rule := SmartRouting{
+		Description: "initial intent",
+		Ops: []SmartOp{{
+			UUID:      "op-first",
+			Position:  PositionFirstUser,
+			Operation: OpFirstUserContains,
+			Value:     "refactor",
+			Meta:      SmartOpMeta{Type: ValueTypeString},
+		}},
+		Services: []*loadbalance.Service{{Provider: "p", Model: "m", Weight: 1, Active: true}},
+	}
+
+	data, err := json.Marshal(rule)
+	require.NoError(t, err)
+	require.Contains(t, string(data), `"position":"first_user"`)
+
+	var got SmartRouting
+	require.NoError(t, json.Unmarshal(data, &got))
+	require.Len(t, got.Ops, 1)
+	require.Equal(t, PositionFirstUser, got.Ops[0].Position)
+	require.Equal(t, OpFirstUserContains, got.Ops[0].Operation)
+	require.Equal(t, "refactor", got.Ops[0].Value)
+	require.NoError(t, ValidateSmartRouting(&got))
+
+	// A type op is valid for first_user too.
+	typeOp := SmartOp{Position: PositionFirstUser, Operation: OpFirstUserRequestType, Value: "image", Meta: SmartOpMeta{Type: ValueTypeString}}
+	require.NoError(t, ValidateSmartOp(&typeOp))
+
+	// An operation from another position is rejected for first_user.
+	bad := SmartOp{Position: PositionFirstUser, Operation: OpModelGlob, Value: "x"}
+	require.Error(t, ValidateSmartOp(&bad))
 }
