@@ -1,0 +1,219 @@
+name: Memory regression
+
+run-name: 🧠 Memory regression (${{ github.event_name }}) ${{ github.sha }}
+
+# Scheduled memory check of the gateway: the duo memory phase (two real tb
+# processes, mock upstreams only, no model spend) plus the duo memory Go tests.
+# A per-request pin of the request body (#1255, #2899) shows as a post-GC
+# retention slope of hundreds to thousands of KB/request; healthy routes keep
+# under ~10. Either instance above --max-slope-kb fails the run.
+#
+#   duo-memory   `harness duo --skip-func` over the default memory routes
+#                (beta-to-chat, beta-to-chat-slow, v1-to-anthropic,
+#                v1-to-anthropic-web), JSON report, timeline CSVs, heap profiles
+#   go-test      TestDuoMemoryRegression, TestDuoAnthropicMemoryRegression,
+#                TestDuoBackpressure (otherwise run by no CI job)
+#   report       scheduled runs only: one tracking issue, commented on while red,
+#                closed by the next green run
+#
+# Artifacts are uploaded on every run (14 days): a green run's profiles are the
+# baseline to diff a red run's against. How to read a failure:
+# cli/harness/README.md → Tier Duo → Scheduled memory check. See .design/ci.md.
+on:
+  schedule:
+    # 20:47 UTC = 04:47 UTC+8, after daily.yml, off the :00/:30 marks.
+    - cron: '47 20 * * *'
+  workflow_dispatch:
+    inputs:
+      mem-routes:
+        description: 'Memory routes (comma-separated, or "all"); empty = the harness defaults'
+        required: false
+        default: ''
+      batch:
+        description: 'Requests per sequential batch'
+        required: false
+        default: '30'
+      body-mb:
+        description: 'Conversation size per request in MB'
+        required: false
+        default: '2'
+  # Only to verify changes to this workflow and its scripts.
+  pull_request:
+    paths:
+      - '.github/workflows/memory.yml'
+      - '.github/scripts/duo-memory-*.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: memory-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GO_VERSION: '1.26'
+  MAX_SLOPE_KB: '32'
+
+jobs:
+  # A scheduled run is skipped when the last green scheduled run already covered
+  # this commit. A manual dispatch or a PR always runs.
+  gate:
+    name: Anything new on main
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Compare with the last green run
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last=$(gh api "repos/$REPO/actions/workflows/memory.yml/runs?status=success&event=schedule&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""' || true)
+          if [ "$last" = "$GITHUB_SHA" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "⏭️ main is still at $GITHUB_SHA, already green — skipping."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  duo-memory:
+    name: Duo memory phase
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: '**/go.sum'
+
+      - name: Build harness
+        run: go build -o harness ./cli/harness
+
+      # The children get their own HOME under their config dirs; the parent's
+      # HOME is pointed at a scratch dir too, so nothing reads ~/.tingly-box.
+      - name: Run duo memory phase
+        env:
+          MEM_ROUTES: ${{ inputs.mem-routes }}
+          BATCH: ${{ inputs.batch || '30' }}
+          BODY_MB: ${{ inputs.body-mb || '2' }}
+        run: |
+          mkdir -p out home
+          args=(duo --skip-func --json --batch "$BATCH" --body-mb "$BODY_MB"
+                --max-slope-kb "$MAX_SLOPE_KB" --timeline-dir out --profile-dir out)
+          if [ -n "$MEM_ROUTES" ]; then args+=(--mem-routes "$MEM_ROUTES"); fi
+          rc=0
+          HOME="$PWD/home" ./harness "${args[@]}" > out/report.json 2> out/harness.log || rc=$?
+          tail -n 50 out/harness.log
+          .github/scripts/duo-memory-summary.sh out/report.json "$MAX_SLOPE_KB" > out/summary.md
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          cat out/summary.md
+          exit "$rc"
+
+      - name: Upload report, timelines and heap profiles
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: duo-memory
+          path: out/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  go-test:
+    name: Duo memory Go tests
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: '**/go.sum'
+
+      - name: Test
+        run: |
+          mkdir -p out home
+          rc=0
+          HOME="$PWD/home" OOM_PROFILE_DIR="$PWD/out" go test ./internal/protocoltest/ -count=1 -v -timeout 15m \
+            -run '^(TestDuoMemoryRegression|TestDuoAnthropicMemoryRegression|TestDuoBackpressure)$' \
+            > out/test.log 2>&1 || rc=$?
+          {
+            echo '**Duo memory Go tests**'
+            echo
+            echo '```'
+            grep -E 'retention slope|slope [0-9.]+ KB/request|^(--- |ok |FAIL)' out/test.log || true
+            echo '```'
+          } > out/summary.md
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          tail -n 80 out/test.log
+          exit "$rc"
+
+      - name: Upload test log and heap profiles
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: duo-memory-go-test
+          path: out/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  report:
+    name: Tracking issue
+    needs: [gate, duo-memory, go-test]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.gate.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Download summaries
+        uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          pattern: duo-memory*
+          path: artifacts
+
+      - name: Open, update or close the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DUO: ${{ needs.duo-memory.result }}
+          GOTEST: ${{ needs.go-test.result }}
+        run: |
+          {
+            echo "Jobs: duo memory phase **$DUO**, duo memory Go tests **$GOTEST**."
+            echo
+            cat artifacts/duo-memory/summary.md 2>/dev/null || true
+            echo
+            cat artifacts/duo-memory-go-test/summary.md 2>/dev/null || true
+          } > summary.md
+          if [ "$DUO" = "success" ] && [ "$GOTEST" = "success" ]; then
+            .github/scripts/duo-memory-issue.sh success summary.md
+          else
+            .github/scripts/duo-memory-issue.sh failure summary.md
+          fi
