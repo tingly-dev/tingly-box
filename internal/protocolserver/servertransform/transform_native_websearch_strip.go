@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	protocoltransform "github.com/tingly-dev/tingly-box/internal/protocol/transform"

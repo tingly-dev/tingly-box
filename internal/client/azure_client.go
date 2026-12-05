@@ -1,8 +1,8 @@
 package client
 
 import (
-	"github.com/openai/openai-go/v3/azure"
-	openaiOption "github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v4/azure"
+	openaiOption "github.com/openai/openai-go/v4/option"
 
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/typ"

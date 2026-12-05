@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
-	openaiOption "github.com/openai/openai-go/v3/option"
-	"github.com/openai/openai-go/v3/packages/param"
+	"github.com/openai/openai-go/v4"
+	openaiOption "github.com/openai/openai-go/v4/option"
+	"github.com/openai/openai-go/v4/packages/param"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -39,6 +39,7 @@ func TestOpenAIToAnthropicStream_VModelUsage(t *testing.T) {
 	client := openai.NewClient(
 		openaiOption.WithAPIKey("test-key"),
 		openaiOption.WithBaseURL(upstream.URL+"/virtual/openai/v1/"),
+		openaiOption.WithUnsafeAllowHTTP(), // v4 requires opt-in for loopback HTTP
 	)
 
 	stream := client.Chat.Completions.NewStreaming(context.Background(), openai.ChatCompletionNewParams{
@@ -114,6 +115,7 @@ func TestOpenAIToAnthropicStream_VModelFullUsage(t *testing.T) {
 	client := openai.NewClient(
 		openaiOption.WithAPIKey("test-key"),
 		openaiOption.WithBaseURL(upstream.URL+"/virtual/openai/v1/"),
+		openaiOption.WithUnsafeAllowHTTP(), // v4 requires opt-in for loopback HTTP
 	)
 
 	for _, modelID := range []string{"virtual-stream-test", "virtual-stream-test-tool"} {

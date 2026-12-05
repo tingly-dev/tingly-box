@@ -17,8 +17,8 @@ package stream
 import (
 	"fmt"
 
-	openaistream "github.com/openai/openai-go/v3/packages/ssestream"
-	"github.com/openai/openai-go/v3/responses"
+	openaistream "github.com/openai/openai-go/v4/packages/ssestream"
+	"github.com/openai/openai-go/v4/responses"
 )
 
 // ResponsesStreamIter is the iterator surface stream handlers consume.

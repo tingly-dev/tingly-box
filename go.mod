@@ -2,7 +2,7 @@ module github.com/tingly-dev/tingly-box
 
 go 1.26.0
 
-replace github.com/openai/openai-go/v3 => ./libs/openai-go
+replace github.com/openai/openai-go/v4 => ./libs/openai-go
 
 replace github.com/anthropics/anthropic-sdk-go => ./libs/anthropic-sdk-go
 
@@ -36,7 +36,7 @@ require (
 
 require (
 	github.com/anthropics/anthropic-sdk-go v1.57.0
-	github.com/openai/openai-go/v3 v3.42.0
+	github.com/openai/openai-go/v4 v4.2.0
 	google.golang.org/genai v1.63.0
 )
 
