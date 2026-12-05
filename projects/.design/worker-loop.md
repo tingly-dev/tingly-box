@@ -25,7 +25,7 @@
 | 工作目录 Session（文件夹会话） | 同一个 `db.Thread`，所属项目 `Type=folder` | **同一个** `Threads`（`sessions.go`：“shares the thread runtime”） |
 | 工作目录 Chat（IM chat 绑到文件夹） | IM 消息经 `remote/agent` 端口 → `App.Post` → `Service.SendWith` → 该文件夹会话线程 | **同一个** `Threads`，没有自己的循环 |
 | 协调者（项目主线程） | `db.Thread`（`Agent=llm`），每个项目一个 | **另一套**：`Coordinator.work/drainSessionInputs` + `coordinatorSessions.turn`，自己的引擎实例和进程池 |
-| （另有）`/chats` 对话页 | `/api/v1/conversations`，直接调 LLM API，SSE 按请求流式返回 | 没有 Claude Code、没有队列，一个 HTTP 请求就是一轮 |
+| （另有）`/chats` 对话页（只在独立版 tingly-project 里有） | `/api/v1/conversations`，经 `internal/llm` 直接调 LLM API，SSE 按请求流式返回 | 没有 Claude Code、没有队列，一个 HTTP 请求就是一轮 |
 
 结论：四种 Worker 里三种已经共用 `Threads`，**真正分叉的只有协调者**。业务层（`internal/project`、`internal/server`）有 21 处 `AgentLLM` 判断（`service_ops.go`、`launch.go`、`thread_cleanup.go`、`chat_commands.go`、`address.go`、`restart.go`、`background.go`……），每一处都是“协调者走另一条路”。`/chats` 不是 Claude Code 会话，是否纳入见开放问题 Q1。
 
