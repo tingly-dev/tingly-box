@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"model\":0,\"tools\":[{\"type\":\"000\",\"name\":true}],\"messages\":[{\"role\":\"0\",\"content\":\"\"}]}")

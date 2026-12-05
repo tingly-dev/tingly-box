@@ -74,7 +74,11 @@ endpoint, _ := stage.Compose(beta, betaStages...)                       // 工�
 横切逻辑需要稳定、表达力最强的消息模型（thinking、tool_use / tool_result、缓存控制）。Beta 是这些能力的超集，所以链内的 Anthropic 一律是 Beta。
 
 - **V1 不进入链**：客户端边缘把 V1 请求升级为 Beta（无损，V1/Beta 等价语料钉住）；provider 需要 V1 wire 时，终端 Endpoint 在转发前才降级。`Compose`、`Adapt` 遇到 `anthropic_v1` 直接拒绝。
-- **降级不静默丢字段**：`request.ConvertAnthropicBetaToV1Request` 遇到 `anthropic-beta` 头或 V1 无法表达的 Beta 字段时返回错误，而不是丢掉。
+- **降级不静默丢字段**：`request.ConvertAnthropicBetaToV1Request` 遇到 `anthropic-beta` 头或 V1 无法表达的 Beta 顶层字段时返回错误，而不是丢掉。嵌套的 Beta-only 内容目前仍会被丢掉或改判（如 `mcp_tool_use` 块变成空消息，未知 `type` 的 tool 被解成 `bash_20250124`），这是 JSON 往返原有的行为，见 `anthropic_beta_v1_copy_test.go` 的语料。
+- **降级按字段复制，不走 JSON**（#2899）：原先整请求 JSON 往返三次，1 MB 请求约 30 MB 分配。现在 `anthropic_beta_v1_copy.go` 按 JSON 往返本身的映射规则直接复制：解码按 JSON 名把键放进同名字段，按 `type` 常量选 union 变体，而 Beta 与 V1 的 param 类型字段名、JSON 名、叶子类型一致。字符串与 `any` 里的 JSON 叶子共享，结构体与切片新建。解码器做的不只是按名映射的地方，都交回 JSON 往返：
+  - `type` 定不下 V1 变体的 union 值（自定义 tool、未知 `type`、Beta-only 变体）只对这一个值做 JSON 往返，按 SDK 的打分选择。
+  - 复制无法逐字节复现 wire 的情况整请求退回：param 元数据（Omit 以外的 extra fields、override、显式 null）、V1 没有的非零 Beta 字段、多变体 union、空非 nil 切片/map、`any` 里的非 JSON 值、NaN/Inf、非法 UTF-8 字符串。
+  - 正确性：测试以 JSON 往返为基准逐字节比对（语料、Go 构造的请求、1 MB 请求、fuzz），另有一个测试遍历所有 V1 union，确认复制所用的判别表与 SDK 解码器的选择一致；升级 SDK 时它会先失败。
 
 ### 2. 协议转换只发生在 Bridge，且逐次调用
 

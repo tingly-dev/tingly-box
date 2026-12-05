@@ -3,6 +3,7 @@ package request
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/packages/param"
@@ -73,6 +74,18 @@ func ConvertAnthropicBetaToV1Request(req *anthropic.BetaMessageNewParams) (*anth
 		return nil, fmt.Errorf("downgrade Anthropic Beta request: anthropic-beta %v has no V1 form", req.Betas)
 	}
 
+	var v1 anthropic.MessageNewParams
+	if !copyBetaToV1(reflect.ValueOf(&v1).Elem(), reflect.ValueOf(req).Elem()) {
+		return convertAnthropicBetaToV1RequestJSON(req)
+	}
+	carryOmittedBudget(req, &v1)
+	return &v1, nil
+}
+
+// convertAnthropicBetaToV1RequestJSON is the downgrade by JSON round trip,
+// kept for the requests copyBetaToV1 does not take; it is also the reference
+// the fast path is tested against.
+func convertAnthropicBetaToV1RequestJSON(req *anthropic.BetaMessageNewParams) (*anthropic.MessageNewParams, error) {
 	data, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal Anthropic Beta request: %w", err)
@@ -81,14 +94,7 @@ func ConvertAnthropicBetaToV1Request(req *anthropic.BetaMessageNewParams) (*anth
 	if err := json.Unmarshal(data, &v1); err != nil {
 		return nil, fmt.Errorf("unmarshal Anthropic Beta request as v1: %w", err)
 	}
-	if req.Thinking.OfEnabled != nil && v1.Thinking.OfEnabled != nil && budgetExplicitlyOmitted(req.Thinking.OfEnabled.ExtraFields()) {
-		extra := v1.Thinking.OfEnabled.ExtraFields()
-		if extra == nil {
-			extra = make(map[string]any)
-		}
-		extra["budget_tokens"] = param.Omit
-		v1.Thinking.OfEnabled.SetExtraFields(extra)
-	}
+	carryOmittedBudget(req, &v1)
 	v1Data, err := json.Marshal(&v1)
 	if err != nil {
 		return nil, fmt.Errorf("marshal Anthropic v1 request: %w", err)
@@ -97,6 +103,19 @@ func ConvertAnthropicBetaToV1Request(req *anthropic.BetaMessageNewParams) (*anth
 		return nil, fmt.Errorf("downgrade Anthropic Beta request: Beta-only fields %v have no V1 form", dropped)
 	}
 	return &v1, nil
+}
+
+// carryOmittedBudget keeps an intentionally omitted thinking budget omitted;
+// the SDK models budget_tokens as required and would send it as zero.
+func carryOmittedBudget(req *anthropic.BetaMessageNewParams, v1 *anthropic.MessageNewParams) {
+	if req.Thinking.OfEnabled != nil && v1.Thinking.OfEnabled != nil && budgetExplicitlyOmitted(req.Thinking.OfEnabled.ExtraFields()) {
+		extra := v1.Thinking.OfEnabled.ExtraFields()
+		if extra == nil {
+			extra = make(map[string]any)
+		}
+		extra["budget_tokens"] = param.Omit
+		v1.Thinking.OfEnabled.SetExtraFields(extra)
+	}
 }
 
 func budgetExplicitlyOmitted(extra map[string]any) bool {
