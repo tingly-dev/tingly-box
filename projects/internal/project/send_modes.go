@@ -290,6 +290,9 @@ func (m *Threads) requeueHeld(threadID string, q queued) {
 		a = &activeThread{}
 		m.active[threadID] = a
 	}
+	// Like a message sent after Stop (enqueue), it is new work: the stopped
+	// turn's end must run it, not drop it with the queue the stop cleared.
+	a.stopped = false
 	a.queue = append([]queued{q}, a.queue...)
 	m.mu.Unlock()
 	m.next(threadID)
