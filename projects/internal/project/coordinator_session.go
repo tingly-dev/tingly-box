@@ -483,18 +483,18 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 	}
 	// A turn that failed or was stopped still spent tokens.
 	s.recordUsage(main, run)
-	if run.stopped.Load() {
+	out := outcomeOf(end, run.stopped.Load())
+	switch out {
+	case outcomeStopped, outcomeWithdrawn:
 		// The user stopped the turn: keep what it said so far and let the
 		// conversation move on; nothing is uncertain about that.
 		s.keepPartial(run)
 		return errStopTurn
-	}
-	if end.NotSent {
+	case outcomeNotSent:
 		// Claude started a turn of its own first: nothing reached it, so the
 		// message waits for that turn, as a thread's does.
 		return errNotStarted
-	}
-	if end.Err != nil {
+	case outcomeFailed:
 		return end.Err
 	}
 	s.mu.Lock()
@@ -504,7 +504,9 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 	if initErr != nil {
 		return fmt.Errorf("save coordinator session: %w", initErr)
 	}
-	if end.Stopped {
+	if out == outcomeInterrupted {
+		// Unlike a thread, which rests, the coordinator leaves the input
+		// uncertain (worker-loop.md Q4 unifies this).
 		return fmt.Errorf("coordinator session stopped before completion")
 	}
 	replied := false
