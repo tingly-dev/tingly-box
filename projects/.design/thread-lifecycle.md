@@ -203,6 +203,8 @@ close(t, mark)  写 resolved + ResolvedAt（已有则保留）+ mark 的附加�
 - 待答的审批 / 提问标为 expired，线程原因改为 “The question expired when tingly-project stopped. Send a message to continue.”
 - 排队中的消息保留（worker-loop.md Q2）：队列每次变化都写进 worker inputs 账本，启动后按原顺序放回，第一条随即开跑（线程回到 working）；held 卡片在轮到之前一直是 held，可以收回。暂停、归档或关闭了的线程则丢弃它们，与当时 Stop 的效果相同。正常退出时队列不再在旧进程里开跑。
 
+**协调者（项目主线程）。** 它也写真实的 `Status`（worker-loop.md Q5），只用其中一部分：有中断的输入等用户决定时是 waiting（原因 “An interrupted message needs your decision …”，优先于在跑的回合，同线程回合中途等审批一样），有回合在跑或排着时是 working，否则 idle。没有 failed（失败的回合让输入成为中断，Q4），也不会 resolved。只写 `status`、`wait_reason` 两列（`SetThreadStatus`），每次协调者状态变化（`publishState`）时重算；启动时 working / waiting 的主线程各重算一次。
+
 另有每分钟的 `CheckStalled`：working 且 20 分钟无活动时报告协调者，**不改状态**。
 
 ## 8 通知

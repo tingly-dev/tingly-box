@@ -54,6 +54,8 @@ type Coordinator struct {
 	OnCardSettled func(db.ThreadEvent, Source)
 
 	mu sync.Mutex
+	// statusMu serialises writes of the main threads' status (writeStatus).
+	statusMu sync.Mutex
 	// mains caches each project's main thread id (it never changes): the
 	// coordinator's inputs are keyed by it.
 	mains sync.Map

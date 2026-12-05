@@ -362,6 +362,16 @@ func (t *turnTally) addUsage(u engine.TurnUsage, main bool) {
 	}
 }
 
+// record adds the turn's usage to t and, when the turn reported one, the
+// model that answered: a turn stopped before it reported keeps the last
+// known model. Every Worker records a turn this way.
+func (tally *turnTally) record(t *db.Thread, at time.Time) {
+	t.AddUsage(tally.usage, at)
+	if tally.model != "" {
+		t.ReportedModel = tally.model
+	}
+}
+
 // NewThreads builds the thread manager.
 func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env ThreadEnv) *Threads {
 	m := &Threads{
@@ -1583,8 +1593,7 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 		// figures as they were.
 		if !tally.compact && !end.NotStarted {
 			t.Turns++
-			t.ReportedModel = tally.model
-			t.AddUsage(tally.usage, time.Now().UTC())
+			tally.record(t, time.Now().UTC())
 		}
 		// A session's Model is the owner's pick; a project thread shows the
 		// model that answered.

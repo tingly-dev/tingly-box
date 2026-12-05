@@ -85,7 +85,7 @@ it('restarts the coordinator from the interrupted banner, asking first while a t
         : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     m.post.mockResolvedValue({ data: { project: p, threads: [], coordinator_busy: false, coordinator_recovery: 'input-1' }, response: new Response() });
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
-    const banner = (await screen.findByText('conversation.recoveryMessage')).closest('[role="alert"]') as HTMLElement;
+    const banner = (await screen.findByText('conversation.recoveryMessage')).closest('[role="status"]') as HTMLElement;
     fireEvent.click(within(banner).getByRole('button', { name: 'conversation.restart' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('conversation.restartConfirm')).toBeInTheDocument();

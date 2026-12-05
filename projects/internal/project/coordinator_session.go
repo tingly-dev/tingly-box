@@ -694,9 +694,6 @@ func (s *coordinatorSessions) recordUsage(main *db.Thread, run *coordinatorSessi
 	s.mu.Lock()
 	tally := run.tally
 	s.mu.Unlock()
-	main.AddUsage(tally.usage, time.Now().UTC())
-	if tally.model != "" {
-		main.ReportedModel = tally.model
-	}
+	tally.record(main, time.Now().UTC())
 	_ = s.c.store.SaveThreadUsage(main)
 }
