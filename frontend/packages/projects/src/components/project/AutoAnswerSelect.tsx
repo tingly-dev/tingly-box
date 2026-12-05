@@ -82,7 +82,7 @@ export function AutoAnswerSelect({ thread, folder = false, value, fallback = 'of
                 label: t('autoAnswer.custom'),
                 dialogTitle: t('autoAnswer.customTitle'),
                 inputLabel: t('autoAnswer.customInput'),
-                helperText: t('autoAnswer.customHelp', { max: MAX_AUTO_ANSWER_MINUTES }),
+                helperText: t(surface === 'coordinator' ? 'autoAnswer.coordinatorCustomHelp' : 'autoAnswer.customHelp', { max: MAX_AUTO_ANSWER_MINUTES }),
                 unit: t('autoAnswer.minutes'),
                 inputMode: 'numeric',
                 confirmLabel: t('autoAnswer.customApply'),

@@ -89,10 +89,19 @@ describe('CoordinatorStatus', () => {
         const status = screen.getByRole('region', { name: 'rail.status' });
         expect(within(status).queryByText('rail.state')).not.toBeInTheDocument();
         expect(within(status).getByText('57.5k / 200k · 29%')).toBeInTheDocument();
+        expect(within(status).getByText('rail.lastModel')).toBeInTheDocument();
+        expect(within(status).getByText('sonnet-4')).toBeInTheDocument();
         const usage = screen.getByRole('region', { name: 'rail.usage' });
         expect(within(usage).getByText('90k / 6k')).toBeInTheDocument();
         expect(within(usage).getByText('72k / 3k')).toBeInTheDocument();
         expect(within(usage).getByText('80%')).toBeInTheDocument();
+    });
+
+    it('does not repeat the reported model when it is the one already on the line', () => {
+        render(<CoordinatorStatus {...props} project={{ ...project, coordinator_model: '' }} coordinator={coordinator()} />);
+        expect(within(strip()).getByText('sonnet-4')).toBeInTheDocument();
+        open();
+        expect(within(screen.getByRole('region', { name: 'rail.status' })).queryByText('rail.lastModel')).not.toBeInTheDocument();
     });
 
     it('still renders before the first turn, with nothing to count yet', () => {

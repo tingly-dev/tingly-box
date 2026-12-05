@@ -94,4 +94,12 @@ describe('AutoAnswerSelect', () => {
         render(<AutoAnswerSelect value="delay:45" fallback="off" surface="coordinator" onChange={vi.fn()} />);
         expect(screen.getByRole('combobox', { name: 'autoAnswer.title' })).toHaveTextContent('autoAnswer.delayCustomLabel 45m');
     });
+
+    it('describes a custom wait as the project’s setting on the coordinator, not a thread’s', () => {
+        render(<AutoAnswerSelect value={undefined} fallback="off" surface="coordinator" onChange={vi.fn()} />);
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'autoAnswer.title' }));
+        fireEvent.click(within(screen.getByRole('listbox')).getByText('autoAnswer.custom'));
+        expect(screen.getByText('autoAnswer.coordinatorCustomHelp')).toBeInTheDocument();
+        expect(screen.queryByText('autoAnswer.customHelp')).not.toBeInTheDocument();
+    });
 });

@@ -190,6 +190,7 @@ export const project: PluralDict<typeof en> = {
         coordinatorOffHelp: 'Каждое решение ждёт вас.',
         coordinatorDelayHelp: 'Если вы не ответите за 5 минут, координатор примет рекомендуемый вариант и продолжит работу.',
         coordinatorNowHelp: 'Координатор сразу принимает рекомендуемый вариант. Исправить можно сообщением.',
+        coordinatorCustomHelp: 'Целое число минут, от 1 до {{max}}. Для карточек решений координатора в этом проекте.',
     },
     tree: { loading: 'Загрузка…', emptyFolder: 'Пустая папка', retry: 'Повторить', failed: 'Не удалось загрузить эту папку.' },
     library: {

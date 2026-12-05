@@ -187,6 +187,7 @@ export const project = {
         coordinatorOffHelp: 'Every decision waits for you.',
         coordinatorDelayHelp: 'If you don’t answer within 5 minutes, the coordinator goes with the recommended option and keeps working.',
         coordinatorNowHelp: 'The coordinator goes with the recommended option at once. You can still correct it with a message.',
+        coordinatorCustomHelp: 'Whole minutes, 1 to {{max}}. Applies to the coordinator’s decision cards in this project.',
     },
     tree: { loading: 'Loading…', emptyFolder: 'Empty folder', retry: 'Try again', failed: 'Could not load this folder.' },
     library: {

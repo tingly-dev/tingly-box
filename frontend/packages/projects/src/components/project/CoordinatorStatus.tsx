@@ -99,6 +99,10 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
                     {/* No state row: the composer and the thread list already show it. */}
                     <StatusCard thread={coordinator} showState={false}>
                         {queued > 0 && <Fact label={t('rail.queued')} title={t('rail.queuedTitle')}>{queued}</Fact>}
+                        {/* The composer shows the configured model; when the session reports a different one (a fallback or the profile's default), it is still visible here. */}
+                        {coordinator.reported_model && coordinator.reported_model !== model && (
+                            <Fact label={t('rail.lastModel')}>{coordinator.reported_model}</Fact>
+                        )}
                     </StatusCard>
                     <UsageCard thread={coordinator} />
                     {decisions.length > 0 && (

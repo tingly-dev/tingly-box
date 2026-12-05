@@ -190,6 +190,7 @@ export const project: Dict<typeof projectEn> = {
         coordinatorOffHelp: '每个决定都等你回答。',
         coordinatorDelayHelp: '5 分钟内没回答，协调者就按推荐选项继续工作。',
         coordinatorNowHelp: '协调者立即按推荐选项继续。之后仍可以发消息纠正。',
+        coordinatorCustomHelp: '整数分钟，1 到 {{max}}。对本项目的协调者决定卡生效。',
     },
     tree: { loading: '加载中…', emptyFolder: '空文件夹', retry: '重试', failed: '无法加载此文件夹。' },
     library: {
