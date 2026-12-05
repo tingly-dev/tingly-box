@@ -2,8 +2,6 @@ module github.com/tingly-dev/tingly-box/ai
 
 go 1.26.0
 
-replace github.com/openai/openai-go/v4 => ../libs/openai-go
-
 require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
