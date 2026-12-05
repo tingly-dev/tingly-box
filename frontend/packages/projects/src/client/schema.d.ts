@@ -432,6 +432,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/coordinator/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip.
+         * @description Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip.
+         */
+        post: operations["apiV1ProjectsIdCoordinatorRestartPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/coordinator/stop": {
         parameters: {
             query?: never;
@@ -4011,6 +4031,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdCoordinatorRestartPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description a restart is already in progress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

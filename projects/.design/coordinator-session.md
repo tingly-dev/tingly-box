@@ -85,6 +85,17 @@ Claude transcript、SQLite 和工具副作用不共享事务。例如进程可�
 
 这是一种保守恢复策略，不提供工具副作用的幂等或恰好一次保证。缺少 CLI、连接不兼容、进程失败或手动暂停造成的中断同样可能需要用户恢复。服务关闭时停止 session 并等待 Coordinator 队列收尾；暂停、归档会停止对应正在运行的 Coordinator，恢复后重新唤醒队列。
 
+### 会话被占用、恢复与重启（卡在 busy / interrupted）
+
+**根因。** 引擎（`agentboot/engine`）对每个 session ID 只允许一个在途回合。Claude Code 可以自己启动回合（后台任务返回结果等，引擎里的 `unsolicited` run），这时 `Engine.Start` 返回 false。旧代码把这当作回合失败：输入被标为 `uncertain`，错误是“coordinator session interrupted … : coordinator session is busy”。但消息根本没有发给模型，没有任何副作用不确定；用户却被迫走恢复接口。此外 `RecoverInput` 在 `Busy()`（队列在跑或被唤醒）时直接拒绝，而新消息又会不断唤醒队列并产生“较早输入需要恢复”的错误，于是恢复本身也会以 busy 失败。
+
+**改动。**
+- 启动前等待而不是失败：`awaitStart` 每 50ms 重试 `Engine.Start`；占用超过 `busyGrace`（30s）后 `Engine.Stop` 一次；回合 context（10 分钟）到期仍未启动则返回 `errNotStarted`。`errNotStarted` 表示没有发送任何内容，输入用 `RequeueCoordinatorInput` 放回 `pending`，不进入 `uncertain`，也不要求用户决策。run 只在每次启动尝试期间登记到 `runs`，因此自发回合的输出和结束事件不会被误认为本回合的；`OnTurnEnd` 对 `Unsolicited` 的结束不再写入 `run.end`。
+- `RecoverInput` 不再检查 `Busy`：恢复只是对已存储状态的事务性修改（`uncertain → pending/done`），任何时候都可用，随后唤醒队列。
+- 真正结果未知的输入（回合中途出错、进程重启）仍为 `uncertain`，绝不静默重放；错误文字改为可操作：在输入框上方选择“重试/跳过”，或重启协调者。
+
+**重启。** `POST /api/v1/projects/{id}/coordinator/restart`（`Coordinator.Restart`）：先按“停止”语义结束在途回合（消息与已产出的回复保留，输入记为已处理），再 `Engine.Restart` 关闭常驻 Claude 进程并释放 session 占用；会话 ID 与对话保留，下一条消息以 `--resume` 在新进程中继续；有待处理输入则唤醒队列。它不替用户决定 `uncertain` 输入。并发重启返回 409。界面：项目页头部的刷新图标按钮（任何时候可见）和“协调者被中断”提示条上的“重启协调者”；回合在运行时先弹确认框。
+
 ## 连接与兼容性
 
 Coordinator 按项目的 profile、model、effort 启动。使用 profile 时由宿主的 `Launcher` 提供环境与设置；否则使用宿主提供的 Claude Code 环境和默认模型。嵌入 Tingly Box 时与工作线程一样通过宿主网关。独立版要求 Anthropic 兼容连接或可用 Claude Code profile；设置为 OpenAI 风格时明确报错，不静默改用本机的另一套登录。

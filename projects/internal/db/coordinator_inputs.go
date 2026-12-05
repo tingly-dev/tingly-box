@@ -233,6 +233,19 @@ func (s *Store) FinishCoordinatorInput(id string, success bool) error {
 	return nil
 }
 
+// RequeueCoordinatorInput puts a claimed input back in line when nothing was
+// sent for it, so no effect is unknown and no decision is needed.
+func (s *Store) RequeueCoordinatorInput(id string) error {
+	res := s.db.Model(&CoordinatorInput{}).Where("id = ? AND state = ?", id, CoordinatorRunning).Update("state", CoordinatorPending)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return errors.New("coordinator input is not running")
+	}
+	return nil
+}
+
 // RecoverCoordinatorInputs marks in-flight deliveries as uncertain at startup.
 func (s *Store) RecoverCoordinatorInputs() error {
 	return s.db.Model(&CoordinatorInput{}).Where("state = ?", CoordinatorRunning).Update("state", CoordinatorUncertain).Error

@@ -332,6 +332,26 @@ func TestCoordinatorStopEndpoint(t *testing.T) {
 	require.Equal(t, db.ThreadIdle, got.Coordinator.Status)
 }
 
+// Restart answers with the refreshed detail, leaves an interrupted input for
+// the user to decide, and an idle coordinator takes it as a no-op.
+func TestCoordinatorRestartEndpoint(t *testing.T) {
+	store, c := newServer(t, commitAgents())
+	var p db.Project
+	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Restartable"}, &p))
+	require.NoError(t, store.AddCoordinatorInput(p.ID, &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "interrupted"}))
+	input, err := store.ClaimCoordinatorInput(p.ID)
+	require.NoError(t, err)
+	require.NoError(t, store.FinishCoordinatorInput(input.ID, false))
+	var got struct {
+		Busy     bool   `json:"coordinator_busy"`
+		Recovery string `json:"coordinator_recovery"`
+	}
+	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/coordinator/restart", nil, &got))
+	require.False(t, got.Busy)
+	require.Equal(t, input.ID, got.Recovery)
+	require.Equal(t, 404, c.do("POST", "/projects/nope/coordinator/restart", nil, nil))
+}
+
 func TestProjectDetailCarriesTheCoordinatorStatus(t *testing.T) {
 	store, c := newServer(t, commitAgents())
 	var p db.Project
