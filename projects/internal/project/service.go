@@ -176,6 +176,15 @@ func (s *Service) recoverInterrupted() {
 		logrus.WithError(err).Error("recover coordinator inputs")
 	}
 	s.Threads.Recover()
+	// A coordinator whose row still says it works (a turn of Claude's own was
+	// cut off, with no input to wake it) or waits reads its state again.
+	mains, err := s.Store.ListMainThreadsByStatus(db.ThreadWorking, db.ThreadWaiting)
+	if err != nil {
+		logrus.WithError(err).Error("list coordinators to recover")
+	}
+	for _, t := range mains {
+		s.Coordinator.publishState(t.ProjectID)
+	}
 }
 
 // Stop ends every coordinator and thread turn, waits until their bookkeeping

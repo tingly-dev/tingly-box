@@ -19,6 +19,7 @@ import { ProjectImTags, useProjectIm } from '../components/im/ProjectImBindings'
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
 import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
+import { WaitNotice } from '../components/project/WaitNotice';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
 import { mergeDecisions, pendingDecisionMessages } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
@@ -612,7 +613,8 @@ export default function ProjectPage() {
                         disabled={blocked || !project || savingDefaults}
                         disabledReason={<>
                             {banner}
-                            {recovery && <Alert severity="warning" sx={{ mb: 1 }} action={<Stack direction="row"><Button color="inherit" size="small" onClick={() => setRecoveryAction('retry')}>{t('conversation.recoveryRetry')}</Button><Button color="inherit" size="small" onClick={() => setRecoveryAction('skip')}>{t('conversation.recoverySkip')}</Button><Button color="inherit" size="small" disabled={restarting} onClick={askRestart}>{t('conversation.restart')}</Button></Stack>}>{t('conversation.recoveryMessage')}</Alert>}
+                            {/* The coordinator's interrupted message reads like a thread's wait (.design/worker-loop.md Q5). */}
+                            {recovery && <Box sx={{ mb: 1 }}><WaitNotice status="waiting" actions={<><Button color="inherit" size="small" variant="outlined" onClick={() => setRecoveryAction('retry')}>{t('conversation.recoveryRetry')}</Button><Button color="inherit" size="small" variant="outlined" onClick={() => setRecoveryAction('skip')}>{t('conversation.recoverySkip')}</Button><Button color="inherit" size="small" variant="outlined" disabled={restarting} onClick={askRestart}>{t('conversation.restart')}</Button></>}>{t('conversation.recoveryMessage')}</WaitNotice></Box>}
                             <Dialog open={confirmRestart} onClose={() => setConfirmRestart(false)}>
                                 <DialogTitle>{t('conversation.restartTitle')}</DialogTitle>
                                 <DialogContent><DialogContentText>{t('conversation.restartConfirm')}</DialogContentText></DialogContent>

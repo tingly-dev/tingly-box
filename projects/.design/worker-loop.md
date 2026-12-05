@@ -304,3 +304,13 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 - 门面（`Service`）里按 `AgentLLM` 的分派保留：设计里写的是“逐步删掉”，它们是调用入口，不是循环；后续在 P8 和之后按需要收。两个记录适配器（`threadStore`、`coordinatorSessionStore`）也保留，因为挂在不同引擎上。
 - 测试：一致性套件、协调者的全部测试（停止、插入、打断、重启、恢复、压缩、配置变更、自发回合、汇报）不改期望即通过；只有直接拨弄旧 `queues` / `drainSessionInputs` 的五个测试改成用循环（`occupyCoordinator`、`wake`）。`-race -cpu 1,4` 跑整个包。顺手修了 `TestRepeatedFailureDoesNotLoop` 自身的数据竞争（计数器改为 atomic）。
 - 真实 CLI 验证（Claude Code 2.1.259，隔离 HOME，脚本化模型）：协调者上，慢回合后排两条消息，停止后按顺序回答；重启后排队的消息在同一会话回答；慢回合加排队消息时 `kill -9`，重启后排队的消息回答，被截断的不重放，中断输入出现在横幅；Q4 脚本（失败的回合、`kill -9`）通过；文件夹会话的 Q2 脚本通过。
+
+### P8 协调者写真实状态（Q5）
+
+- 主线程那一行的 `Status` / `WaitReason` 现在是真的：`Coordinator.publishState`（协调者状态每次变化都经过它）调用 `writeStatus`，按 thread-lifecycle 重算并写入。waiting（有中断的输入）优先于 working，同线程回合中途等审批一致；没有 failed（Q4 把失败变成中断）。项目详情接口直接返回这一行，`coordinatorView` 现推删除；`GET /threads/{主线程}` 读到的也一样。
+- 只写两列（`Store.SetThreadStatus`），不整行保存：协调者的会话、轮数、用量由各自的调用写，不走线程的行锁，整行保存会把它们写回旧值（一次实现里出现过：`TestConfigurationSessionResumeAndRecreation` 偶发失败，旧会话被写回）。写状态的调用串行，并在锁内重读状态，所以最后一次写的就是最新状态。
+- 启动：`recoverInterrupted` 对仍是 working / waiting 的主线程各重算一次，所以 Claude 自己开的回合在崩溃时被截断（没有输入去唤醒）也不会一直显示 working。
+- 用量落库统一：`turnTally.record` 给两种角色共用；只有回合报告了模型时才覆盖 `ReportedModel`。线程因此在一轮报告模型之前就被停下时，保留上一次的模型，不再变成空（P3 记下的差异）。
+- 前端：线程面板里“为什么在等你”的提示抽成 `WaitNotice`，协调者的中断提示也用它（等待标记、文字、带边框的按钮：重试 / 跳过 / 重启），不再是单独的警告条。文字仍走 i18n。
+- 测试：一致性用例 `StatusFollowsTheLifecycle`（三种角色：回合中 working、之后歇着、应用中途退出后 waiting、发新消息后歇着；关掉 `writeStatus` 时协调者失败，已验证）；服务器测试改为真的让一轮失败，再检查项目详情和 `GET /threads/{id}` 都是 waiting，新消息之后是 idle。
+- 真实 CLI（隔离 HOME，脚本化模型）：Q4 脚本在 P8 上通过，并直接读主线程那一行：失败后 waiting，新消息后 idle，慢回合中 working，`kill -9` 重启后 waiting（带原因），新消息后 idle。

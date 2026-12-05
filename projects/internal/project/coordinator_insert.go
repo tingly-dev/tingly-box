@@ -59,12 +59,57 @@ func (c *Coordinator) insertableMain(main *db.Thread) bool {
 // publishState tells open pages whether the coordinator works, whether a
 // message sent now would join its turn, and which inputs are still waiting
 // behind that turn (so each can be forced in without a reload).
+//
+// It is also where the main thread's Status is written, as a thread's is
+// (worker-loop.md Q5): every change of the coordinator's state ends here.
 func (c *Coordinator) publishState(projectID string) {
 	queued, err := c.store.PendingWorkerInputEventIDs(c.main(projectID))
 	if err != nil || queued == nil {
 		queued = []string{}
 	}
-	c.hub.Publish(Event{Type: EventCoordinator, ProjectID: projectID, Data: map[string]any{"busy": c.Busy(projectID), "insertable": c.Insertable(projectID), "queued": queued}})
+	busy := c.Busy(projectID)
+	c.writeStatus(projectID)
+	c.hub.Publish(Event{Type: EventCoordinator, ProjectID: projectID, Data: map[string]any{"busy": busy, "insertable": c.Insertable(projectID), "queued": queued}})
+}
+
+// coordinatorInterruptedReason is the coordinator's wait reason while an interrupted
+// input waits for the user.
+const coordinatorInterruptedReason = "An interrupted message needs your decision: retry it, skip it, or send a new message to go on."
+
+// writeStatus saves the coordinator's status on its main thread by the
+// thread lifecycle (.design/thread-lifecycle.md): waiting while an
+// interrupted input needs a decision (it outranks a running turn, as a
+// thread's pending approval does), working while a turn runs or waits to,
+// idle otherwise. A coordinator has no failed state: a failed turn leaves its
+// input interrupted (Q4). Writes are serialised and read the state afresh,
+// so the last one stands for the latest change.
+func (c *Coordinator) writeStatus(projectID string) {
+	main := c.main(projectID)
+	if main == "" || !c.live() {
+		return
+	}
+	c.statusMu.Lock()
+	defer c.statusMu.Unlock()
+	id, err := c.store.UncertainWorkerInput(main)
+	if err != nil {
+		return
+	}
+	status, reason := db.ThreadIdle, ""
+	switch {
+	case id != "":
+		status, reason = db.ThreadWaiting, coordinatorInterruptedReason
+	case c.Busy(projectID):
+		status = db.ThreadWorking
+	}
+	t, err := c.store.GetThread(main)
+	if err != nil || (t.Status == status && t.WaitReason == reason) {
+		return
+	}
+	if err := c.store.SetThreadStatus(main, status, reason); err != nil {
+		return
+	}
+	t.Status, t.WaitReason = status, reason
+	c.threads.publish(t)
 }
 
 // queuedPersonMessage is the project and the waiting message an action

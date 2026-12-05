@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -387,7 +389,16 @@ func TestProjectDetailCarriesTheCoordinatorStatus(t *testing.T) {
 }
 
 func TestCoordinatorStatusReadsLikeAThreadsStatus(t *testing.T) {
-	store, c := newServer(t, commitAgents())
+	var failed atomic.Bool
+	failing := &enginetest.Agent{Script: func(turn *enginetest.Turn) error {
+		// Once: a later turn's prompt may carry the conversation before it.
+		if strings.Contains(turn.Prompt, "please fail") && failed.CompareAndSwap(false, true) {
+			return errors.New("scripted failure")
+		}
+		turn.Say("ok", 1, 1)
+		return nil
+	}}
+	_, c := newServer(t, &project.Agents{Service: failing.Service()})
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "State"}, &p))
 	var detail struct {
@@ -399,14 +410,28 @@ func TestCoordinatorStatusReadsLikeAThreadsStatus(t *testing.T) {
 	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID, nil, &detail))
 	require.Equal(t, db.ThreadIdle, detail.Coordinator.Status)
 
-	event := &db.ThreadEvent{ThreadID: p.MainThreadID, Kind: db.EvUser, Content: "interrupted"}
-	require.NoError(t, store.AddWorkerInput(event))
-	input, err := store.ClaimWorkerInput(p.MainThreadID)
-	require.NoError(t, err)
-	require.NoError(t, store.FinishWorkerInput(input.ID, false))
-	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID, nil, &detail))
-	require.Equal(t, db.ThreadWaiting, detail.Coordinator.Status, "an interrupted input waits on the user, as a thread's question does")
+	// The main thread's row carries the status (worker-loop.md Q5): a turn
+	// that fails leaves its message interrupted, which waits on the user, as
+	// a thread's question does.
+	require.Equal(t, 200, c.do("POST", "/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "please fail"}, nil))
+	require.Eventually(t, func() bool {
+		return c.do("GET", "/projects/"+p.ID, nil, &detail) == 200 && detail.Coordinator.Status == db.ThreadWaiting
+	}, 5*time.Second, 10*time.Millisecond)
 	require.NotEmpty(t, detail.Coordinator.WaitReason)
+	var row struct {
+		Thread db.Thread `json:"thread"`
+	}
+	require.Equal(t, 200, c.do("GET", "/threads/"+p.MainThreadID, nil, &row))
+	require.Equal(t, db.ThreadWaiting, row.Thread.Status, "the thread read says the same")
+
+	// A new message goes on (Q4): it skips the interrupted one, and the
+	// coordinator rests again.
+	require.Equal(t, 200, c.do("POST", "/threads/"+p.MainThreadID+"/messages", map[string]any{"content": "go on"}, nil))
+	require.Eventually(t, func() bool {
+		detail.Coordinator.Status, detail.Coordinator.WaitReason = "", ""
+		return c.do("GET", "/projects/"+p.ID, nil, &detail) == 200 && detail.Coordinator.Status == db.ThreadIdle
+	}, 5*time.Second, 10*time.Millisecond)
+	require.Empty(t, detail.Coordinator.WaitReason)
 }
 
 func TestProjectEndToEnd(t *testing.T) {

@@ -676,27 +676,7 @@ func (h *Handler) get(c *gin.Context) {
 		}
 	}
 	busy := h.svc.Coordinator.Busy(p.ID)
-	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinatorView(coordinator, busy, recovery), CoordinatorQueued: len(queue), CoordinatorQueue: queue})
-}
-
-// coordinatorView gives the main thread a thread's own status, so the page reads
-// the coordinator like any thread: working during a turn, waiting on the user
-// while an interrupted input needs a decision, otherwise idle. The row itself
-// does not track this; the coordinator's queue does.
-func coordinatorView(main *db.Thread, busy bool, recovery string) *db.Thread {
-	if main == nil {
-		return nil
-	}
-	view := *main
-	switch {
-	case recovery != "":
-		view.Status, view.WaitReason = db.ThreadWaiting, "An interrupted message needs your decision."
-	case busy:
-		view.Status, view.WaitReason = db.ThreadWorking, ""
-	default:
-		view.Status, view.WaitReason = db.ThreadIdle, ""
-	}
-	return &view
+	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue})
 }
 
 func (h *Handler) update(c *gin.Context) {

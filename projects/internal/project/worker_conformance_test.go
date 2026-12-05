@@ -576,3 +576,30 @@ func TestConformanceQueueSurvivesAnAppRestart(t *testing.T) {
 		w.settle(t)
 	})
 }
+
+// Every Worker's row carries its status by the thread lifecycle
+// (worker-loop.md Q5): working while a turn runs, resting after it, waiting
+// after the app stopped mid-turn, and resting again once a new message has
+// gone on.
+func TestConformanceStatusFollowsTheLifecycle(t *testing.T) {
+	forEachRole(t, func(t *testing.T, w *worker) {
+		status := func() string { return w.thread(t).Status }
+		resting := func() bool { s := status(); return s == db.ThreadIdle || s == db.ThreadReady }
+		require.Eventuallyf(t, resting, 5*time.Second, 10*time.Millisecond, "%s rests after its first turn, got %s", w.role, status())
+		w.send(t, "block:a")
+		w.dir.waitStarted(t, "a")
+		require.Eventuallyf(t, func() bool { return status() == db.ThreadWorking }, 5*time.Second, 10*time.Millisecond, "%s: working during a turn, got %s", w.role, status())
+		w.dir.releaseTurn("a")
+		w.waitAnswered(t, "a")
+		w.settle(t)
+		require.Eventuallyf(t, resting, 5*time.Second, 10*time.Millisecond, "%s: resting after it, got %s", w.role, status())
+		w.crashMidTurn(t, "say:lost")
+		w.svc.recoverInterrupted()
+		require.Eventuallyf(t, func() bool { return status() == db.ThreadWaiting }, 5*time.Second, 10*time.Millisecond, "%s: waiting after the app stopped mid-turn, got %s", w.role, status())
+		require.NotEmpty(t, w.thread(t).WaitReason)
+		w.send(t, "say:b")
+		w.waitAnswered(t, "b")
+		w.settle(t)
+		require.Eventuallyf(t, resting, 5*time.Second, 10*time.Millisecond, "%s: resting once a new message went on, got %s", w.role, status())
+	})
+}
