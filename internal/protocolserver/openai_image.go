@@ -15,6 +15,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/internal/imagestore"
 
 	"github.com/tingly-dev/tingly-box/internal/forwarding"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -246,8 +247,8 @@ func buildImagePersistMeta(info imageMetaInfo) string {
 }
 
 // persistImages writes each base64 image in resp (plus an optional metadata
-// sidecar) under configDir/image/YYYYMMDD/. Shared by the generation and edit
-// surfaces.
+// sidecar) under configDir/image/YYYY-MM/ (see internal/imagestore for the
+// layout). Shared by the generation and edit surfaces.
 func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta string) {
 	if resp == nil || len(resp.Data) == 0 {
 		return
@@ -262,15 +263,15 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 	}
 
 	now := time.Now()
-	timestamp := now.Format("20060102-150405")
-	dateDir := filepath.Join(constant.GetImageDir(baseDir), now.Format("20060102"))
+	timestamp := now.Format(imagestore.FileStampLayout)
+	monthDir := imagestore.MonthDir(constant.GetImageDir(baseDir), now)
 
 	dirReady := false
 	ensureDir := func() bool {
 		if dirReady {
 			return true
 		}
-		if err := os.MkdirAll(dateDir, 0700); err != nil {
+		if err := os.MkdirAll(monthDir, 0700); err != nil {
 			logrus.Errorf("[ImageGen] Failed to create image directory: %v", err)
 			return false
 		}
@@ -288,21 +289,29 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 			return
 		}
 
-		var filename string
-		if i == 0 {
-			filename = fmt.Sprintf("%s.png", timestamp)
-		} else {
-			filename = fmt.Sprintf("%s-%d.png", timestamp, i)
-		}
-		imagePath := filepath.Join(dateDir, filename)
-
 		imageData, err := base64.StdEncoding.DecodeString(img.B64JSON)
 		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to decode base64 image data: %v", err)
 			continue
 		}
 
-		if err := os.WriteFile(imagePath, imageData, 0600); err != nil {
+		stem := timestamp
+		if i > 0 {
+			stem = fmt.Sprintf("%s-%d", timestamp, i)
+		}
+		// Exclusive create: two requests finishing in the same second get
+		// stem and stem_2 instead of one overwriting the other.
+		f, stem, err := imagestore.CreateUnique(monthDir, stem, ".png")
+		if err != nil {
+			logrus.Errorf("[ImageGen] Failed to create image file: %v", err)
+			continue
+		}
+		imagePath := f.Name()
+		_, err = f.Write(imageData)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to write image file: %v", err)
 			continue
 		}
@@ -313,7 +322,7 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 			continue
 		}
 
-		promptPath := filepath.Join(dateDir, strings.Replace(filename, ".png", ".txt", 1))
+		promptPath := filepath.Join(monthDir, stem+".txt")
 		if err := os.WriteFile(promptPath, []byte(promptMeta), 0600); err != nil {
 			logrus.Errorf("[ImageGen] Failed to write prompt file: %v", err)
 			continue

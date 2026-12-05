@@ -97,7 +97,8 @@ JSON 侧**拒绝** http(s) 远程 URL——网关不代为抓取任意 URL(SSRF)
 
 ### 2.2 持久化
 
-edit 结果与 generation 共用 `persistImages`(configDir/image/YYYYMMDD/,
+edit 结果与 generation 共用 `persistImages`(configDir/image/YYYY-MM/,按月分目录,
+旧版按天的 image/YYYYMMDD/ 照旧保留,可用 `tingly-box image migrate-layout` 合并,见 `internal/imagestore`;
 best-effort),sidecar 元数据多一行 `Operation: edit` 以便区分。
 
 ---

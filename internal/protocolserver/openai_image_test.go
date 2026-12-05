@@ -4,7 +4,9 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/openai/openai-go/v4"
 	"github.com/stretchr/testify/assert"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/internal/imagestore"
 )
 
 func TestPersistImageGeneration(t *testing.T) {
@@ -34,7 +37,8 @@ func TestPersistImageGeneration(t *testing.T) {
 		imageRoot := constant.GetImageDir(tmp)
 		dirs, err := os.ReadDir(imageRoot)
 		require.NoError(t, err)
-		require.Len(t, dirs, 1, "expected a single date directory")
+		require.Len(t, dirs, 1, "expected a single month directory")
+		assert.Equal(t, time.Now().Format(imagestore.MonthLayout), dirs[0].Name(), "new images go to image/YYYY-MM/")
 
 		dateDir := filepath.Join(imageRoot, dirs[0].Name())
 		entries, err := os.ReadDir(dateDir)
@@ -79,6 +83,48 @@ func TestPersistImageGeneration(t *testing.T) {
 			}
 		}
 		assert.Equal(t, 2, pngFiles)
+	})
+
+	t.Run("same-second writes never overwrite each other", func(t *testing.T) {
+		tmp := t.TempDir()
+		h := &ProtocolHandler{deps: ProtocolHandlerDeps{Config: &config.Config{ConfigDir: tmp}}}
+
+		resp := &openai.ImagesResponse{Data: []openai.Image{{B64JSON: b64}}}
+		for i := 0; i < 3; i++ {
+			h.persistImageGeneration(&openai.ImageGenerateParams{Prompt: "x"}, resp)
+		}
+
+		monthDir := imagestore.MonthDir(constant.GetImageDir(tmp), time.Now())
+		var pngFiles, txtFiles int
+		entries, err := os.ReadDir(monthDir)
+		require.NoError(t, err)
+		for _, e := range entries {
+			switch filepath.Ext(e.Name()) {
+			case ".png":
+				pngFiles++
+				assert.FileExists(t, filepath.Join(monthDir, strings.TrimSuffix(e.Name(), ".png")+".txt"), "each image keeps its own sidecar")
+			case ".txt":
+				txtFiles++
+			}
+		}
+		assert.Equal(t, 3, pngFiles)
+		assert.Equal(t, 3, txtFiles)
+	})
+
+	t.Run("legacy day directories are left readable next to the month directory", func(t *testing.T) {
+		tmp := t.TempDir()
+		imageRoot := constant.GetImageDir(tmp)
+		legacy := filepath.Join(imageRoot, "20251031", "20251031-235959.png")
+		require.NoError(t, os.MkdirAll(filepath.Dir(legacy), 0700))
+		require.NoError(t, os.WriteFile(legacy, pngBytes, 0600))
+
+		h := &ProtocolHandler{deps: ProtocolHandlerDeps{Config: &config.Config{ConfigDir: tmp}}}
+		h.persistImageGeneration(&openai.ImageGenerateParams{Prompt: "x"}, &openai.ImagesResponse{Data: []openai.Image{{B64JSON: b64}}})
+
+		data, err := os.ReadFile(legacy)
+		require.NoError(t, err)
+		assert.Equal(t, pngBytes, data)
+		assert.DirExists(t, imagestore.MonthDir(imageRoot, time.Now()))
 	})
 
 	t.Run("skips images without base64 data", func(t *testing.T) {
