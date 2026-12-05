@@ -7,11 +7,11 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 afterEach(cleanup);
 
 // One line the author wrote is one line on screen: a single newline is a hard
-// break (<br>), in both renderers, so the thread and the workspace agree.
+// break (<br>) on every surface, so the thread and the workspace agree.
 const renderers = {
-    'workspace Markdown (remark)': (text: string) => render(<Markdown text={text} />).container,
-    'workspace Markdown, conversation + safe (remark)': (text: string) => render(<Markdown text={text} conversation safe />).container,
-    'transcript Markdown (x-markdown)': (text: string) => render(<TranscriptMarkdown content={text} />).container,
+    'workspace Markdown': (text: string) => render(<Markdown text={text} />).container,
+    'workspace Markdown, conversation + safe': (text: string) => render(<Markdown text={text} conversation safe />).container,
+    'transcript Markdown': (text: string) => render(<TranscriptMarkdown content={text} />).container,
 };
 
 const count = (c: HTMLElement, selector: string) => c.querySelectorAll(selector).length;

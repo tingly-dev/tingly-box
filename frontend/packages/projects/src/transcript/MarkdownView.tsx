@@ -1,12 +1,15 @@
-// The markdown engine behind transcript/Markdown.tsx, in its own chunk: a page
-// that shows no agent reply (the Workspace home) never downloads it.
-import XMarkdown, {type ComponentProps} from '@ant-design/x-markdown';
+// The one markdown engine (x-markdown: marked, DOMPurify, html-react-parser)
+// behind every Markdown surface: transcript/Markdown.tsx's replies and
+// components/Markdown.tsx's conversation, chat and library documents. In its
+// own chunk: a page that shows no Markdown (the Workspace home) never
+// downloads it.
+import XMarkdown, {type ComponentProps, type XMarkdownProps} from '@ant-design/x-markdown';
 import {Box} from '@mui/material';
 import {TableBlock} from '../components/MarkdownTable';
 import {fontMono} from '@tingly/ui/theme/fonts';
 import {type ReactNode} from 'react';
 import {Children, isValidElement} from 'react';
-import {useTranscriptHost} from './context';
+import {type CodeBlockComponent, useTranscriptHost} from './context';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { autolinkBoundaryConfig } from './autolink';
@@ -31,8 +34,9 @@ const PlainCode = ({code}: {code: string; language: string}) => (
     </Box>
 );
 
-const Code = ({block, lang, children}: ComponentProps) => {
-    const {codeBlock: CodeBlock = PlainCode} = useTranscriptHost();
+const codeFor = (Block?: CodeBlockComponent) => function Code({block, lang, children}: ComponentProps) {
+    const {codeBlock: HostBlock = PlainCode} = useTranscriptHost();
+    const CodeBlock = Block ?? HostBlock;
     if (block) {
         const code = Children.toArray(children).map(textOf).join('').replace(/\n$/, '');
         return <CodeBlock code={code} language={lang?.split(/\s/)[0] ?? ''}/>;
@@ -51,19 +55,50 @@ const Code = ({block, lang, children}: ComponentProps) => {
 // would only add a second frame.
 const Pre = ({children}: ComponentProps) => <>{children}</>;
 
-// A table gets the same copyable card in both parsers; TableBlock draws the
-// <table> itself, so it takes the processed thead/tbody as children.
+// A table gets the copyable card; TableBlock draws the <table> itself, so it
+// takes the processed thead/tbody as children.
 const Table = ({children}: ComponentProps) => <TableBlock>{children}</TableBlock>;
 
-const components = {code: Code, pre: Pre, table: Table};
-const config = {...breaksConfig, ...autolinkBoundaryConfig};
+// `safe`: targets a document may link to; everything else (javascript:,
+// data:, file:, relative paths, anchors) loses its target and is shown as
+// plain text.
+const SAFE_URL = /^(https?|mailto):/i;
+const SafeLink = ({href, children}: ComponentProps<{href?: string}>) => href && SAFE_URL.test(href)
+    ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+    : <span>{children}</span>;
+// A remote image is a request the document's author chooses, so it is never
+// made: the alt text stands in.
+const SafeImage = ({alt, src}: ComponentProps<{alt?: string; src?: string}>) => (
+    <Box component="span" title={src && /^https?:/i.test(src) ? src : undefined} sx={{color: 'text.secondary', fontStyle: 'italic'}}>
+        {alt || '[image]'}
+    </Box>
+);
 
-// Raw HTML in the output is shown as text, never rendered: the reply comes
-// from a model reading arbitrary files.
-const MarkdownView = ({content}: {content: string}) => (
+const config = {...breaksConfig, ...autolinkBoundaryConfig};
+// Fixed per code block, so XMarkdown's parser and renderer are built once.
+type Components = NonNullable<XMarkdownProps['components']>;
+const componentSets = new Map<CodeBlockComponent | undefined, {plain: Components; safe: Components}>();
+const componentsFor = (codeBlock: CodeBlockComponent | undefined, safe: boolean) => {
+    let set = componentSets.get(codeBlock);
+    if (!set) {
+        const plain: Components = {code: codeFor(codeBlock), pre: Pre, table: Table};
+        set = {plain, safe: {...plain, a: SafeLink, img: SafeImage}};
+        componentSets.set(codeBlock, set);
+    }
+    return safe ? set.safe : set.plain;
+};
+
+/**
+ * Raw HTML in the text is shown as text, never rendered: replies come from a
+ * model reading arbitrary files. Fenced code goes to `codeBlock`, else the
+ * transcript host's, else a plain block. `safe` is for documents nobody here
+ * wrote (a file in the library): links are limited to http, https and mailto,
+ * and images are never loaded.
+ */
+const MarkdownView = ({content, safe = false, codeBlock}: {content: string; safe?: boolean; codeBlock?: CodeBlockComponent}) => (
     <XMarkdown
         content={content}
-        components={components}
+        components={componentsFor(codeBlock, safe)}
         escapeRawHtml
         config={config}
         openLinksInNewTab

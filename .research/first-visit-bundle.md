@@ -58,7 +58,7 @@ read its feature flags, because the route element is behind
 | one file each for vendor and app code | `codeSplitting.groups` with `tags: ['$initial']`: the entry's static graph goes into `vendor` (node_modules) and `app` (the rest), 5 files instead of 49. MUI modules that only lazy pages use now go with those pages. Under HTTP/1.1 (six connections) and 400 ms RTT every file is a round trip. |
 | one chunk per Projects page | `@tingly/projects/pages/*` export; `routes/routeChunks.ts` loads the host shell next to the page. The Workspace home no longer carries the thread view. |
 | Projects strings for the language in use | the i18n backend loads the `projects` namespace (current language + English fallback) instead of adding all three bundles. |
-| markdown and highlighting on use | `components/Markdown` and `transcript/Markdown` render through `lazyView`: react-markdown, x-markdown and prism are their own chunks. The thread and session pages preload them with the page; elsewhere (a pending-request card on the home) they load when a document first renders, plain text in its place meanwhile. |
+| markdown and highlighting on use | `components/Markdown` and `transcript/Markdown` render through `lazyView`: the markdown engine and prism are their own chunks (react-markdown and x-markdown here; one engine since `one-markdown-engine.md`). The thread and session pages preload them with the page; elsewhere (a pending-request card on the home) they load when a document first renders, plain text in its place meanwhile. |
 | logos as files | `assetsInlineLimit` keeps `@lobehub/icons-static-svg` and `src/assets/icons` out of the JS; the browser fetches only the logos on screen. |
 | route preload at boot | `main.tsx` starts the URL's page chunks (Workspace pages, dashboard) next to auth/flags/i18n when a token is stored. |
 | idle prefetch | with the Workspace on, `Layout` prefetches the Workspace pages one at a time once the current page's code is in and the network has been quiet for 2 s. |
@@ -116,11 +116,9 @@ Workspace with skeleton cards (its data lands at ~14 s).
 
 ## Not done (candidates)
 
-- **Two markdown engines.** The thread view renders agent replies with
-  `@ant-design/x-markdown` and the coordinator conversation and library with
-  `react-markdown`; a project page needs both (~73 KB brotli together). One
-  engine would save ~35 KB there, but their output and the `safe` mode differ,
-  so it is its own change.
+- ~~**Two markdown engines.**~~ Done: every surface renders through
+  `@ant-design/x-markdown`; a project page fetches ~40 KB less. See
+  `one-markdown-engine.md`.
 - **English strings are one 47 KB chunk** in `app`. Areas used by one page
   (bench, guardrails rules, bots, image) could load with their pages; it needs a
   check that no eager component reads their keys.

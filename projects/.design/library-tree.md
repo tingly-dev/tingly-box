@@ -68,18 +68,18 @@ Overview 的 Library 页把项目资料库显示成可展开的目录树，而�
 
 ### Markdown 预览
 
-`.md` / `.markdown` 用与项目对话（`ConversationPane`）相同的渲染器：`components/Markdown.tsx` 的 `<Markdown conversation safe>`（react-markdown + remark-gfm，代码块带高亮和复制按钮，样式是 `conversationStyles` 的 `conversationMarkdown`，和线程 Transcript 的 Markdown 是同一套阅读样式，已有测试逐项比对）。仍受 512 KB 上限约束；其余文本类型照旧 `<pre>`。
+`.md` / `.markdown` 用与项目对话（`ConversationPane`）相同的渲染器：`components/Markdown.tsx` 的 `<Markdown conversation safe>`（与线程同一个引擎 `@ant-design/x-markdown`，经 `transcript/MarkdownView`；代码块带高亮和复制按钮，样式是 `conversationStyles` 的 `conversationMarkdown`，和线程 Transcript 的 Markdown 是同一套阅读样式，已有测试逐项比对）。仍受 512 KB 上限约束；其余文本类型照旧 `<pre>`。
 
 文件是别人（线程里的 agent、上传者）写的，所以多了 `safe` 模式；对话里的渲染保持原样，不受影响。与对话渲染的差别：
 
 | | 对话回复 | 资料库预览（`safe`） |
 |---|---|---|
-| 原始 HTML | 作为文本显示，不执行（react-markdown 不带 rehype-raw） | 相同 |
-| 链接协议 | react-markdown 默认白名单（http、https、irc、ircs、mailto、xmpp，外加相对地址和锚点） | 只有 http、https、mailto；`javascript:`、`data:`、`file:`、`blob:`、相对路径、`//host`、`#锚点` 一律去掉目标，只留文字（渲染成 `<span>`） |
-| 链接属性 | `target=_blank rel="noreferrer"` | `target=_blank rel="noopener noreferrer"` |
+| 原始 HTML | 作为文本显示，不执行（x-markdown 的 `escapeRawHtml`） | 相同 |
+| 链接协议 | DOMPurify 默认白名单（http、https、mailto、ftp、tel 等，外加相对地址和锚点；`javascript:`、`data:` 去掉目标） | 只有 http、https、mailto；`javascript:`、`data:`、`file:`、`blob:`、相对路径、`//host`、`#锚点` 一律去掉目标，只留文字（渲染成 `<span>`） |
+| 链接属性 | `target=_blank rel="noopener noreferrer"` | `target=_blank rel="noopener noreferrer"` |
 | 图片 | 照常 `<img>`，会请求远程地址 | **从不渲染 `<img>`，也不发请求**：用斜体的 alt 文字占位（没有 alt 时是 `[image]`），http(s) 的地址只放在 `title` 提示里，不是链接——这样 `[![badge](…)](…)` 也不会出现嵌套 `<a>` |
 
-HTML 标签（`<script>`、`<iframe>`、`<img onerror>`、`<style>`、`<form>`、事件属性）因此只会作为文字出现。测试：`LibraryPreview.test.tsx` 里有原始 HTML、12 种链接协议变体、远程/内联/相对/引用式图片、嵌套徽章链接的用例；把 `safe` 去掉后这些用例会失败（已手动验证）。
+HTML 标签（`<script>`、`<iframe>`、`<img onerror>`、`<style>`、`<form>`、事件属性）因此只会作为文字出现。测试：`transcript/MarkdownView.safe.test.tsx` 直接测引擎的 `safe`（去掉后 27 条里 21 条失败）；`LibraryPreview.test.tsx` 里有原始 HTML、12 种链接协议变体、远程/内联/相对/引用式图片、嵌套徽章链接的用例；把 `safe` 去掉后这些用例会失败（已手动验证）。
 
 未做：渲染/源码切换。想看原文只能下载。
 
