@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ThreadEvent } from '../../client';
 import { HeldMessages, heldMessages } from './HeldMessages';
 
+// The interrupt-and-send controls are hidden by default; these tests cover them.
+vi.mock('../../features', () => ({ ENABLE_INTERRUPT_SEND: true }));
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => ({
         'queue.edit': 'Edit', 'queue.remove': 'Remove', 'queue.heading': 'Waiting (sends after this turn)',

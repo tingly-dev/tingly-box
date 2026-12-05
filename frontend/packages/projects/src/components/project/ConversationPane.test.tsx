@@ -13,6 +13,8 @@ import { ConversationPane } from './ConversationPane';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
 import { writeLocal } from '../../utils/storage';
 
+// The interrupt-and-send controls are hidden by default; these tests cover them.
+vi.mock('../../features', () => ({ ENABLE_INTERRUPT_SEND: true }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 const composer = vi.hoisted(() => vi.fn());
 vi.mock('../ThreadComposer', () => ({ ThreadComposer: (props: unknown) => { composer(props); return <div data-testid="composer" />; } }));
