@@ -1162,14 +1162,10 @@ func (m *Threads) begin(threadID string, a *activeThread) {
 	started := m.engine.Start(m.sessionOf(threadID), t.Cwd, prompt, t.Turns > 0, func(context.Context) agentboot.ExecutionOptions { return opts })
 	m.startMu.Unlock()
 	if !started {
-		// Claude started a turn of its own in the meantime: this message
-		// waits for it (turnEnded picks it up).
-		m.mu.Lock()
-		a.queue = append([]queued{*a.current}, a.queue...)
-		a.current, a.slot = nil, nil
-		m.mu.Unlock()
-		slot.release()
-		m.next(threadID)
+		// Claude started a turn of its own in the meantime: nothing was sent,
+		// which is what a NotSent end says too, so it is settled the same way
+		// (the message waits for that turn; next picks it up).
+		m.turnEnded(threadID, engine.TurnEnd{NotSent: true})
 		return
 	}
 	// A Stop that landed while the turn was launching found nothing to
@@ -1354,10 +1350,12 @@ func (m *Threads) stoppedBeforeTurn(threadID string, by Source, ending bool) {
 func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 	m.mu.Lock()
 	a := m.active[threadID]
+	own := a != nil && !end.Unsolicited
+	out := outcomeOf(end, own && a.cancelCurrent)
 	var slot *limiter
-	if a != nil && !end.Unsolicited {
+	if own {
 		slot, a.slot = a.slot, nil
-		if end.NotSent && a.current != nil && !a.cancelCurrent {
+		if out == outcomeNotSent && a.current != nil {
 			// Claude took the turn first; the message goes after it.
 			a.queue = append([]queued{*a.current}, a.queue...)
 		}
@@ -1370,7 +1368,7 @@ func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 		slot.release()
 	}
 
-	if !end.NotSent {
+	if out.reached() {
 		if t, err := m.store.GetThread(threadID); err == nil && len(t.Grants) > 0 {
 			var called map[string]bool
 			if tally != nil {
@@ -1378,7 +1376,7 @@ func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 			}
 			m.endTurnGrants(t, called)
 		}
-		m.settle(threadID, end, tally)
+		m.settle(threadID, end, out, tally)
 	}
 
 	m.next(threadID)
@@ -1420,7 +1418,7 @@ func (m *Threads) next(threadID string) {
 }
 
 // settle records a finished turn on the thread and reports it.
-func (m *Threads) settle(threadID string, end engine.TurnEnd, tally *turnTally) {
+func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally *turnTally) {
 	if tally == nil {
 		tally = &turnTally{}
 	}
@@ -1477,11 +1475,13 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, tally *turnTally) 
 			return
 		}
 		t.WaitReason = ""
-		switch {
-		case end.Stopped:
+		switch out {
+		case outcomeStopped, outcomeInterrupted:
+			// A thread rests either way; the coordinator leaves an
+			// interrupted input uncertain (worker-loop.md Q4 unifies this).
 			t.Status = db.RestingStatus(t)
 			report.Kind = ""
-		case end.Err != nil:
+		case outcomeFailed:
 			why := m.failureText(t, end.Err)
 			t.Status, t.WaitReason = db.ThreadFailed, "Failed: "+why
 			report.Kind, report.Text = ReportFailed, why

@@ -221,3 +221,23 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 差异用 `differs(t, w, "Q3", map[角色]期望, 实际)` 写出；把某个期望改掉，用例就会失败并指出是哪项决定（已验证）。落地 Q3、Q4 的 PR（P5、P6）把对应用例改成单一期望。
 
 暂未覆盖：压缩（`/compact`）、`/btw` 侧问、把消息插进当前轮。后两者需要常驻进程池，测试环境（一次性回合）里两种角色都不可插入；P3 前补上带进程池的夹具再加。
+
+### P2 回合结果判定（`internal/project/worker_turn.go`）
+
+`outcomeOf(TurnEnd, userStop)` 是两边唯一的结果判定，`TestOutcomeOf` 钉住整张表：
+
+| 引擎报告 | 用户停了这条消息 | outcome | 线程 | 协调者 |
+|---|---|---|---|---|
+| `NotSent`（或 `Start` 返回 false） | 否 | notSent | 放回队首 | 放回 pending |
+| `NotSent` | 是 | withdrawn | 丢弃 | 记为 done |
+| 任意 | 是 | stopped | 歇着，记“Stopped” | done，保留部分回复 |
+| `Err` | 否 | failed | failed | uncertain |
+| `Stopped`（暂停 / 归档 / 重启 / 关机 / 截止时间） | 否 | interrupted | 歇着 | uncertain（**Q4**） |
+| 其余 | 否 | done | 按 NEEDS_INPUT / 后台任务 / 歇着 | done |
+
+`userStop` 由角色给出：线程是 `activeThread.cancelCurrent`，协调者是 `run.stopped`。线程 `begin` 里 `Start` 返回 false 时不再自己放回队列，而是按 `TurnEnd{NotSent: true}` 交给 `turnEnded`，和真正的 NotSent 走同一段代码。
+
+与原计划的出入：
+- “`Start` 加等待结束”没有合成一个函数。线程靠 `OnTurnEnd` 回调结束回合，协调者阻塞等待 `run.end`，控制方式不同，合并属于 P7（单一 Loop）。P2 只共享了“`Start` 失败即 NotSent”的读法。
+- 两处对齐（都在竞态窗口里，测试未覆盖到差别）：线程的回合被用户停止、同时又以错误结束时，现在按“停止”处理（协调者原本就是这样）；线程在准入检查之后、`Start` 之前被停止的消息，现在会被丢弃，而不是在后面被重新拉起。
+- `NotStarted` 仍只影响线程是否计一轮，没有单列为 outcome（设计稿 4.2 的 NotStarted → pending 属于行为变化，留到 P6 一起做）。
