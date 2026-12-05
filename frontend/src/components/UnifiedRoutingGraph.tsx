@@ -22,6 +22,7 @@ import {
     TierNode,
 } from '@/components/nodes';
 import ModelRequestHeader from '@/components/ModelRequestHeader';
+import type { LimitField } from '@/components/rule-card/LimitsChip';
 import {TierGuideDialog} from '@/components/tier/TierGuideDialog';
 import type {Provider} from '../types/provider';
 import type {ConfigRecord} from './RoutingGraphTypes';
@@ -579,6 +580,28 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
         );
     };
 
+    // Only the scenario determines which limit controls are available. The
+    // editor supports any combination; rule flags keep their own semantics.
+    const limitFields: LimitField[] = [];
+    if (onUpdateRecord && !guideMode) {
+        const scenario = record.scenario?.split(':')[0];
+        if (scenario === 'claude_code') {
+            limitFields.push({
+                kind: 'maxOutput',
+                value: record.flags?.maxOutputTokens || 0,
+                onChange: (value) => onUpdateRecord('flags', { ...record.flags, maxOutputTokens: value || undefined }),
+            });
+        }
+        if (scenario === 'codex') {
+            limitFields.push({
+                kind: 'compact',
+                value: record.flags?.codexCompactPercent || 0,
+                context1M: record.flags?.context1m || false,
+                onChange: (value) => onUpdateRecord('flags', { ...record.flags, codexCompactPercent: value || undefined }),
+            });
+        }
+    }
+
     return (
         <StyledCard active={active}>
             {/* Header Section - Using ModelRequestHeader with all elements integrated */}
@@ -605,10 +628,8 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                 endpointSelection={endpointSelection}
                 responsesProbing={responsesProbing}
                 onEndpointSelect={handleEndpointSelect}
-                onCompactChange={record.scenario === 'codex' ? (percent) => {
-                    onUpdateRecord?.('flags', { ...record.flags, codexCompactPercent: percent || undefined });
-                } : undefined}
-                compactPercent={record.flags?.codexCompactPercent || 0}
+                limits={limitFields}
+                limitsSaving={saving}
                 endpointApplicable={endpointApplicable}
                 pluginsCount={pluginsCount}
                 onPluginsClick={onPluginsClick}

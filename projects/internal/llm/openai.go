@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
 )
 
 type openaiClient struct {
@@ -16,6 +16,7 @@ type openaiClient struct {
 func newOpenAI(conn Connection) *openaiClient {
 	opts := []option.RequestOption{
 		option.WithBaseURL(strings.TrimRight(conn.BaseURL, "/") + "/"),
+		option.WithUnsafeAllowPlainHTTP(), // operator-configured URL; v4 rejects http by default
 		option.WithMaxRetries(1),
 		// Never fall back to OPENAI_API_KEY from the environment.
 		option.WithAPIKey(conn.APIKey),

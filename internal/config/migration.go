@@ -9,6 +9,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
+	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	typ "github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -65,6 +66,8 @@ var migrationSteps = []migrationStep{
 	{"20260712-drop-unsupported-smart-routing", kindDated, "2026-07-12", migrate20260712},
 	{"20260606-xcode-skip-usage", kindOnce, "2026-06-06", defaultXcodeSkipUsageOnce},
 	{"20260610-builtin-rule-flags", kindOnce, "2026-06-10", defaultBuiltinRuleFlagsOnce},
+	{"20261203-remove-advisor-config", kindOnce, "2026-12-03", migrateRemoveAdvisorConfigOnce},
+	{"20261203-retire-default-mcp-profile", kindOnce, "2026-12-03", retireDefaultMCPProfileOnce},
 }
 
 // Migrate runs every registered migration step in order and persists the
@@ -902,4 +905,148 @@ func (c *Config) ccNameTakenLocked(name string) bool {
 		}
 	}
 	return false
+}
+
+// migrateRemoveAdvisorConfigOnce deletes the old built-in Advisor source and
+// its tool policy. The Advisor has no configuration any more: a rule's advisor
+// flag names the consultation model, and the code carries the default quota
+// and tokens. Nothing from the old source is preserved. One-time (marker).
+func migrateRemoveAdvisorConfigOnce(c *Config) bool {
+	const marker = "20261203-remove-advisor-config"
+	if c.hasMigrationCompleted(marker) {
+		return false
+	}
+	mcp := c.GetMCPRuntimeConfig()
+	if mcp == nil {
+		c.markMigrationCompleted(marker)
+		return true
+	}
+
+	hasAdvisor := false
+	for _, s := range mcp.Sources {
+		if s.ID == "advisor" || s.Transport == "advisor" {
+			hasAdvisor = true
+			break
+		}
+	}
+	if !hasAdvisor {
+		c.markMigrationCompleted(marker)
+		return true
+	}
+
+	if _, err := c.UpdateMCPRuntimeConfig(func(m *typ.MCPRuntimeConfig) error {
+		m.Sources = slices.DeleteFunc(m.Sources, func(s typ.MCPSourceConfig) bool {
+			return s.ID == "advisor" || s.Transport == "advisor"
+		})
+		for i := range m.Sources {
+			delete(m.Sources[i].ToolPolicies, "advisor")
+		}
+		return nil
+	}); err != nil {
+		logrus.WithError(err).Warn("migration: failed to remove the Advisor configuration; will retry")
+		return false
+	}
+
+	c.markMigrationCompleted(marker)
+	return true
+}
+
+// retireDefaultMCPProfileOnce turns the Default MCP profile into the implicit
+// "All tools" endpoint. Its endpoint switch is preserved in
+// DefaultEndpointEnabled; its off-exceptions fold into global tool policies.
+// A tool that a custom profile still enables is a conflict: folding it would
+// silently remove it there, so it stays globally available and is reported in
+// DefaultRetirementConflicts for a one-time notice.
+func retireDefaultMCPProfileOnce(c *Config) bool {
+	const marker = "20261203-retire-default-mcp-profile"
+	if c.hasMigrationCompleted(marker) {
+		return false
+	}
+	mcp := c.GetMCPRuntimeConfig()
+	if mcp == nil {
+		c.markMigrationCompleted(marker)
+		return true
+	}
+
+	var def typ.MCPProfile
+	found := false
+	for i := range mcp.Profiles {
+		if mcp.Profiles[i].ID == typ.MCPDefaultProfileID {
+			def = mcp.Profiles[i]
+			found = true
+			break
+		}
+	}
+	if !found {
+		c.markMigrationCompleted(marker)
+		return true
+	}
+
+	if _, err := c.UpdateMCPRuntimeConfig(func(m *typ.MCPRuntimeConfig) error {
+		m.DefaultEndpointEnabled = def.Enabled
+
+		custom := make([]typ.MCPProfile, 0, len(m.Profiles))
+		for _, p := range m.Profiles {
+			if p.ID != typ.MCPDefaultProfileID {
+				custom = append(custom, p)
+			}
+		}
+
+		conflicts := map[string]struct{}{}
+		for _, tool := range def.Tools {
+			if tool.Enabled == nil || *tool.Enabled {
+				continue // only switched-off entries need folding
+			}
+			name := tool.Name
+			conflict := false
+			for _, p := range custom {
+				for _, pt := range p.Tools {
+					if pt.Name == name && (pt.Enabled == nil || *pt.Enabled) {
+						conflict = true
+						break
+					}
+				}
+				if conflict {
+					break
+				}
+			}
+			if conflict {
+				conflicts[name] = struct{}{}
+				continue
+			}
+			srcID, rawTool, ok := coretool.ParseNormalizedToolName(name)
+			if !ok {
+				continue
+			}
+			for i := range m.Sources {
+				if m.Sources[i].ID != srcID {
+					continue
+				}
+				if m.Sources[i].ToolPolicies == nil {
+					m.Sources[i].ToolPolicies = map[string]typ.MCPToolPolicy{}
+				}
+				policy := m.Sources[i].ToolPolicies[rawTool]
+				policy.Enabled = typ.BoolPtr(false)
+				m.Sources[i].ToolPolicies[rawTool] = policy
+				break
+			}
+		}
+
+		if len(conflicts) > 0 {
+			list := make([]string, 0, len(conflicts))
+			for name := range conflicts {
+				list = append(list, name)
+			}
+			slices.Sort(list)
+			m.DefaultRetirementConflicts = list
+		}
+		m.Profiles = custom
+		return nil
+	}); err != nil {
+		logrus.WithError(err).Warn("migration: failed to retire the Default MCP profile; will retry")
+		return false
+	}
+
+	c.markMigrationCompleted(marker)
+	return true
 }

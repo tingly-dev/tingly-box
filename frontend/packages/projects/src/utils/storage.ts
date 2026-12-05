@@ -27,6 +27,30 @@ export function removeLocal(key: string) {
     }
 }
 
+/**
+ * Calls onChange when another tab writes (or clears) key. localStorage is
+ * shared by the tabs of one browser; a write from this tab has to tell its
+ * own readers itself.
+ */
+export function watchLocal(key: string, onChange: () => void): () => void {
+    const full = PREFIX + key;
+    const listener = (e: StorageEvent) => {
+        if (e.key === full || e.key === null) onChange();
+    };
+    try {
+        window.addEventListener('storage', listener);
+    } catch {
+        return () => undefined;
+    }
+    return () => {
+        try {
+            window.removeEventListener('storage', listener);
+        } catch {
+            // ignore
+        }
+    };
+}
+
 // sessionStorage holds the same kind of conveniences, but only for the
 // current tab's visit (a first-run hint that may still be pending).
 export function readSession(key: string): string | null {

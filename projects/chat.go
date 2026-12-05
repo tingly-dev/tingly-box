@@ -55,7 +55,18 @@ func (a *App) Post(ref ChatRef, text string, files []ChannelFile) (bool, error) 
 			return ref.AuthorizeAnswer()
 		}
 	}
-	return a.svc.PostFromChannel(ref.Platform, ref.ChatID, text, files, project.ChannelAuthorization{Answer: checkAnswer, Start: ref.AuthorizeStart})
+	actor := actorLabel(ref)
+	return a.svc.PostFromChannel(ref.Platform, ref.ChatID, text, files, project.ChannelAuthorization{
+		Answer: checkAnswer, Start: ref.AuthorizeStart, Privileged: ref.AuthorizePrivileged, Group: ref.Group, Actor: actor,
+	})
+}
+
+// actorLabel is the sender's audit identity for a chat action.
+func actorLabel(ref ChatRef) string {
+	if ref.ActorName != "" {
+		return ref.ActorName + " (" + ref.ActorID + ")"
+	}
+	return ref.ActorID
 }
 
 // Command runs a chat command for a bound IM chat; handled is false when the
@@ -68,7 +79,9 @@ func (a *App) Command(ref ChatRef, name, arg string) (bool, string, error) {
 // pressed (see agent.Prompt). reply, when set, is what to tell the chat;
 // otherwise the prompt is restated with the outcome.
 func (a *App) Answer(ref ChatRef, threadID, requestID, value string) (string, error) {
-	return a.svc.AnswerFromChannel(ref.Platform, ref.ChatID, threadID, requestID, value)
+	return a.svc.AnswerFromChannel(ref.Platform, ref.ChatID, threadID, requestID, value, project.ChannelAuthorization{
+		Privileged: ref.AuthorizePrivileged, Group: ref.Group, Actor: actorLabel(ref),
+	})
 }
 
 // Place says where a chat is: on a project, or on a folder (the one it is on,

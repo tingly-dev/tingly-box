@@ -18,6 +18,14 @@ import (
 // ErrNotFound is returned when a lookup by ID finds nothing.
 var ErrNotFound = errors.New("not found")
 
+// ErrVersionConflict is returned when an update names a version that is no
+// longer current: someone else edited the row first.
+var ErrVersionConflict = errors.New("version conflict")
+
+// ErrScheduleLimit is returned when a project already has the maximum number
+// of schedules and another create is attempted.
+var ErrScheduleLimit = errors.New("schedule limit reached")
+
 // Store wraps the gorm handle with the queries the modules need.
 type Store struct {
 	db *gorm.DB

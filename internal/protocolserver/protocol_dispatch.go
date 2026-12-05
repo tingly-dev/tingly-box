@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/forwarding"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -348,7 +348,7 @@ func (ph *ProtocolHandler) dispatchOpenAIChat(
 			// OpenAI passthrough: source and target are both OpenAI Chat format
 			disableStreamUsage := shouldStripChatUsage(reqCtx)
 
-			if HasDeclaredMCPTools(req) && ph.serverToolsEnabledForFlags(reqCtx.RuleFlags) {
+			if HasDeclaredMCPTools(req) && ph.serverToolsActive(reqCtx.RuleFlags) {
 				ph.DispatchGenericOpenAIChatStream(c, reqCtx, rule, provider)
 				return
 			}
@@ -367,7 +367,7 @@ func (ph *ProtocolHandler) dispatchOpenAIChat(
 			// OpenAI passthrough: delegate to handleNonStreamingRequest for tool interceptor support
 			stripUsage := shouldStripChatUsage(reqCtx)
 
-			if HasDeclaredMCPTools(req) && ph.serverToolsEnabledForFlags(reqCtx.RuleFlags) {
+			if HasDeclaredMCPTools(req) && ph.serverToolsActive(reqCtx.RuleFlags) {
 				ph.DispatchGenericOpenAIChatNonStream(c, reqCtx, rule, provider)
 				return
 			}

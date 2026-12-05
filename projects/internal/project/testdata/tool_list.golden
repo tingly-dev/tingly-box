@@ -9,7 +9,7 @@
   schema: {"properties":{"path":{"description":"Path in the project's library or memory","type":"string"}},"required":["path"],"type":"object"}
 [coordinator] list_threads
   description: List the project's threads, including old and archived ones the thread table in your prompt leaves out. Capped like ls output: when too many match, the oldest are hidden and you are told to narrow it.
-  schema: {"properties":{"contains":{"description":"Optional. Only threads whose title, task or last report contains this text.","type":"string"},"limit":{"description":"How many threads, up to 40. Default 20.","type":"integer"},"status":{"description":"Optional. Only threads with this status, e.g. working, waiting, ready, resolved.","type":"string"}},"type":"object"}
+  schema: {"properties":{"contains":{"description":"Optional. Only threads whose title, task or last report contains this text.","type":"string"},"limit":{"description":"How many threads, up to 40. Default 20.","type":"integer"},"status":{"description":"Optional. Only threads with this status, e.g. working, queued (waiting for the thread concurrency limit), waiting, ready, resolved.","type":"string"}},"type":"object"}
 [coordinator] message_thread
   description: Send a message to an existing thread (follow-up work, an answer to its question). While the thread works, it is added to the running turn and read at the thread's next step (so it can change course); an idle thread starts a turn on it.
   schema: {"properties":{"cite":{"description":"Ids (the msg attribute of the user's event) of the user's own messages that approve or decide what you are telling the thread. The system quotes them to the thread word for word; without a citation the thread treats your message as not approved.","items":{"type":"string"},"type":"array"},"message":{"description":"What to tell the thread.","type":"string"},"thread_id":{"description":"The thread: its number (#3) or its id (the 8-character prefix is enough).","type":"string"}},"required":["thread_id","message"],"type":"object"}
@@ -37,6 +37,15 @@
 [coordinator] resolve_thread
   description: Mark a thread resolved (done). Only when the user asks for it: a merged PR alone does not mean the thread is done.
   schema: {"properties":{"thread_id":{"description":"The thread: its number (#3), or its id or prefix.","type":"string"}},"required":["thread_id"],"type":"object"}
+[coordinator] schedule_create
+  description: Create a scheduled prompt sent to this coordinator at the cron times, in the given timezone. Only when the user asks. No tool deletes one; the user does that in project settings.
+  schema: {"additionalProperties":false,"properties":{"cron":{"description":"Standard 5-field cron: minute hour day-of-month month day-of-week.","type":"string"},"enabled":{"description":"Optional; default true.","type":"boolean"},"prompt":{"description":"Message sent to the coordinator at the scheduled time (max 8000 characters).","type":"string"},"timezone":{"description":"IANA zone the cron is read in, e.g. Asia/Shanghai. Required; never guess.","type":"string"}},"required":["prompt","cron","timezone"],"type":"object"}
+[coordinator] schedule_list
+  description: List this project's scheduled prompts: id, cron, timezone, prompt summary, enabled and next run.
+  schema: {"additionalProperties":false,"properties":{},"type":"object"}
+[coordinator] schedule_update
+  description: Change a scheduled prompt's message, cron, timezone or enabled switch. Pass the id and version from schedule_list. There is no delete.
+  schema: {"additionalProperties":false,"properties":{"cron":{"description":"Optional. New 5-field cron.","type":"string"},"enabled":{"description":"Optional. The on/off switch.","type":"boolean"},"id":{"description":"Schedule id (full, or its 8-character prefix) from schedule_list.","type":"string"},"prompt":{"description":"Optional. New message.","type":"string"},"timezone":{"description":"Optional. New IANA zone; never empty.","type":"string"},"version":{"description":"The version from schedule_list; a stale one is refused.","type":"integer"}},"required":["id","version"],"type":"object"}
 [coordinator] send_file
   description: Publish a file to this conversation so the user can see it. <guidance>
   schema: {"additionalProperties":false,"properties":{"caption":{"description":"Optional description shown with the file","type":"string"},"path":{"description":"Path to the file to publish in this conversation","type":"string"}},"required":["path"],"type":"object"}
@@ -44,6 +53,7 @@
 [coordinator] start_thread
   description: Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.
   schema: {"properties":{"base":{"description":"Optional. Existing local branch the thread's branch starts from, and that its work is merged back into. Default: the directory's base branch. Worktree-mode Git directories only. Use it for work that builds on a release or feature branch.","type":"string"},"branch":{"description":"Optional. Name for the thread's new branch; it must not exist yet. Default: generated from the title.","type":"string"},"repo":{"description":"Optional. Full path of a project directory; omitted uses the primary directory, \"none\" uses scratch.","type":"string"},"task":{"description":"Self-contained instructions for the thread: goal, context, acceptance criteria, how to verify.","type":"string"},"title":{"description":"Thread card title: starts with a verb that names the goal, three to six words, no ids or paths (for example \"Fix Safari export button\").","type":"string"}},"required":["title","task"],"type":"object"}
+  output: {"additionalProperties":false,"properties":{"position":{"type":"integer"},"seq":{"type":"integer"},"state":{"enum":["started","queued"],"type":"string"},"thread_id":{"type":"string"}},"required":["thread_id","seq","state"],"type":"object"}
 [coordinator] stop_thread
   description: Stop a thread's running turn and drop its queued messages, only because the user asked. Its session and history stay; message_thread continues it. A pending approval or question of the thread expires.
   schema: {"additionalProperties":false,"properties":{"cite":{"description":"Ids (the msg attribute of the user's event) of the user's own messages that ask to stop this thread.","items":{"type":"string"},"minItems":1,"type":"array"},"thread_id":{"description":"The thread: its number (#3), or its id or 8-character prefix.","type":"string"}},"required":["thread_id","cite"],"type":"object"}

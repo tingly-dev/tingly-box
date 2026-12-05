@@ -53,15 +53,24 @@ const localeLoaders: Record<Exclude<AppLanguage, 'en'>, () => Promise<{ default:
     ru: () => import('./locales/ru'),
 };
 
+// The embedded Projects pages keep their strings in their own `projects`
+// namespace (~190 KB of source over three languages). They load only when a
+// Projects page or the Projects sidebar asks for the namespace
+// (pages/projects/projectsHost.ts), and only for the languages in use.
+const projectsLocaleLoaders: Record<AppLanguage, () => Promise<{ default: object }>> = {
+    en: () => import('@tingly/projects/locales/en').then((m) => ({ default: m.en })),
+    zh: () => import('@tingly/projects/locales/zh').then((m) => ({ default: m.zh })),
+    ru: () => import('@tingly/projects/locales/ru').then((m) => ({ default: m.ru })),
+};
+
 const lazyLocales: BackendModule = {
     type: 'backend',
     init: () => {},
     read: (language, namespace, callback) => {
-        const load = localeLoaders[language as keyof typeof localeLoaders];
-        // Only the main `translation` namespace is a locale file; others (the
-        // Projects package adds its own with addResourceBundle) have nothing
-        // to fetch.
-        if (!load || namespace !== 'translation') {
+        const load = namespace === 'projects'
+            ? projectsLocaleLoaders[language as AppLanguage]
+            : namespace === 'translation' ? localeLoaders[language as keyof typeof localeLoaders] : undefined;
+        if (!load) {
             callback(null, {});
             return;
         }

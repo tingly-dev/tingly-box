@@ -28,6 +28,8 @@ export type LibraryFile = S['LibraryFile'];
 export type LibraryEntry = S['LibraryEntry'];
 export type LibraryTree = S['LibraryTreeResponse'];
 export type Attachment = S['Attachment'];
+export type CustomCommandInfo = S['CustomCommandInfo'];
+export type CustomCommand = S['CustomCommand'];
 export type Usage = S['UsageResponse'];
 export type Conversation = S['Conversation'];
 export type ConversationDetail = S['ConversationDetailResponse'];
@@ -46,6 +48,9 @@ export const isFolder = (p: { type: string }): boolean => p.type === 'folder';
 
 export type ProjectRuntime = S['ProjectRuntimeResponse'];
 export type SandboxRuntime = S['SandboxRuntime'];
+
+/** A scheduled prompt sent to a project's coordinator. */
+export type Schedule = S['Schedule'];
 
 export type BackgroundTask = S['BackgroundTask'];
 

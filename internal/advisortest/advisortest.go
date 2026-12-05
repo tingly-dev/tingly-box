@@ -1,11 +1,9 @@
-// Package advisortest provides shared helpers for building advisor MCP
-// source configurations in tests. It replaces per-package copies of the
-// same helpers in internal/server and internal/protocolserver.
+// Package advisortest provides shared helpers for wiring the built-in Advisor
+// in tests. The Advisor has no source configuration any more: a test registers
+// the tool with code defaults and selects it through the rule flag.
 package advisortest
 
 import (
-	"fmt"
-
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -14,13 +12,20 @@ import (
 // provider backed by the given URL, key, and API style.
 func Provider(url, key string, style protocol.APIStyle) func(string) (*typ.Provider, error) {
 	return func(string) (*typ.Provider, error) {
-		return &typ.Provider{
-			Name:     "test-advisor",
-			APIBase:  url,
-			Token:    key,
-			APIStyle: style,
-			Enabled:  true,
-		}, nil
+		return ProviderEntry(url, key, style), nil
+	}
+}
+
+// ProviderEntry returns the concrete provider the resolver points at. Add it to
+// a test config so ProviderResolver can find it by UUID.
+func ProviderEntry(url, key string, style protocol.APIStyle) *typ.Provider {
+	return &typ.Provider{
+		UUID:     "test",
+		Name:     "test-advisor",
+		APIBase:  url,
+		Token:    key,
+		APIStyle: style,
+		Enabled:  true,
 	}
 }
 
@@ -34,27 +39,8 @@ func Config(url, key, model string, style protocol.APIStyle, maxUses int) *typ.A
 	}
 }
 
-// SourceWithEnabled builds an advisor MCP source config with explicit enablement.
-func SourceWithEnabled(url, key, model string, style protocol.APIStyle, maxUses int, enabled bool) typ.MCPSourceConfig {
-	return typ.MCPSourceConfig{
-		ID:         "advisor",
-		Transport:  "advisor",
-		Enabled:    typ.BoolPtr(enabled),
-		Visibility: typ.ToolVisibilityServer,
-		Tools:      []string{"advisor"},
-		Advisor:    Config(url, key, model, style, maxUses),
-	}
-}
-
-// Source builds an enabled advisor MCP source config.
-func Source(url, key, model string, style protocol.APIStyle, maxUses int) typ.MCPSourceConfig {
-	return SourceWithEnabled(url, key, model, style, maxUses, true)
-}
-
-// ResolvedProvider resolves the synthetic provider from an advisor source config.
-func ResolvedProvider(source typ.MCPSourceConfig) (*typ.Provider, error) {
-	if source.Advisor == nil || source.Advisor.ProviderResolver == nil || source.Advisor.ProviderUUID == "" {
-		return nil, fmt.Errorf("advisor test source is missing ProviderResolver or ProviderUUID")
-	}
-	return source.Advisor.ProviderResolver(source.Advisor.ProviderUUID)
+// SelectFlags is the rule flags that select the synthetic advisor for provider
+// "test" and the given model.
+func SelectFlags(model string) typ.RuleFlags {
+	return typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: "test", Model: model}}
 }

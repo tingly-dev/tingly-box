@@ -38,8 +38,8 @@ func (c *Coordinator) coordinatorTools() []Tool {
 		"base":   strProp("Optional. Existing local branch the thread's branch starts from, and that its work is merged back into. Default: the directory's base branch. Worktree-mode Git directories only. Use it for work that builds on a release or feature branch."),
 		"branch": strProp("Optional. Name for the thread's new branch; it must not exist yet. Default: generated from the title."),
 	}
-	return []Tool{
-		{Name: "start_thread", CoordinatorOnly: true, Description: "Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.", Properties: threadSpec, Required: []string{"title", "task"}, Handle: textTool(c.startThread)},
+	tools := []Tool{
+		{Name: "start_thread", CoordinatorOnly: true, Description: "Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.", Properties: threadSpec, Required: []string{"title", "task"}, Output: startThreadOutput, Handle: c.startThreadTool},
 		{Name: "propose_threads", CoordinatorOnly: true, Description: "Propose threads for the user to start, instead of starting them. Use when the user wants to review a plan first.",
 			Properties: map[string]any{"threads": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": threadSpec, "required": []string{"title", "task"}}}},
 			Required:   []string{"threads"}, Handle: textTool(c.proposeThreads)},
@@ -77,7 +77,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 				"limit":    map[string]any{"type": "integer", "description": "How many messages, up to 40. Default 20."},
 				"full":     map[string]any{"type": "boolean", "description": "Show each message up to 4000 characters instead of 600 (fewer fit in one result)."}}, Handle: textTool(c.readConversationTool)},
 		{Name: "list_threads", CoordinatorOnly: true, Description: "List the project's threads, including old and archived ones the thread table in your prompt leaves out. Capped like ls output: when too many match, the oldest are hidden and you are told to narrow it.",
-			Properties: map[string]any{"status": strProp("Optional. Only threads with this status, e.g. working, waiting, ready, resolved."),
+			Properties: map[string]any{"status": strProp("Optional. Only threads with this status, e.g. working, queued (waiting for the thread concurrency limit), waiting, ready, resolved."),
 				"contains": strProp("Optional. Only threads whose title, task or last report contains this text."),
 				"limit":    map[string]any{"type": "integer", "description": "How many threads, up to 40. Default 20."}}, Handle: textTool(c.listThreadsTool)},
 		{Name: "resolve_thread", CoordinatorOnly: true, Description: "Mark a thread resolved (done). Only when the user asks for it: a merged PR alone does not mean the thread is done.",
@@ -94,6 +94,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 		c.sharedFileTool("read_shared_file", "Read a UTF-8 text file or image in this project's library or memory. Accepts the absolute path shown for an attachment, or a path beginning library/ or memory/.", false),
 		c.sharedFileTool("list_shared_files", "List a directory in this project's library or memory. Use library or memory as the root path.", true),
 	}
+	return append(tools, c.scheduleTools()...)
 }
 
 // sharedFileTool is read_shared_file or list_shared_files: they answer with
@@ -114,18 +115,71 @@ func (c *Coordinator) sharedFileTool(name, description string, list bool) Tool {
 		}}
 }
 
-func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in struct {
+// startThreadInput is start_thread's arguments.
+type startThreadInput struct {
 	Title, Task, Repo, Base, Branch string
-}) (string, error) {
+}
+
+// startThreadResult is start_thread's structured result: the new thread's id
+// and the number its project assigned it, so a client reads seq instead of
+// parsing the text.
+type startThreadResult struct {
+	ThreadID string `json:"thread_id"`
+	Seq      int    `json:"seq"`
+	// State is "started", or "queued" when the thread waits for the project's
+	// thread concurrency limit; Position is then its place in line (1 is next).
+	State    string `json:"state"`
+	Position int    `json:"position,omitempty"`
+}
+
+// startThreadOutput is the JSON Schema of startThreadResult.
+var startThreadOutput = map[string]any{
+	"type": "object", "additionalProperties": false, "required": []string{"thread_id", "seq", "state"},
+	"properties": map[string]any{
+		"thread_id": map[string]any{"type": "string"},
+		"seq":       map[string]any{"type": "integer"},
+		"state":     map[string]any{"type": "string", "enum": []string{"started", "queued"}},
+		"position":  map[string]any{"type": "integer"},
+	},
+}
+
+// startThreadTool runs start_thread, answering with the started thread's number
+// both in the text (#N) and in structured content (seq).
+func (c *Coordinator) startThreadTool(ctx context.Context, call ToolCall) (*mcp.CallToolResult, error) {
+	var in startThreadInput
+	if err := json.Unmarshal(call.Input, &in); err != nil {
+		return textResult("invalid input: "+err.Error(), true), nil
+	}
+	t, err := c.startThread(ctx, call.Project, in)
+	if err != nil {
+		return textResult(err.Error(), true), nil
+	}
+	res := startThreadResult{ThreadID: t.ID, Seq: t.Seq, State: "started"}
+	text := fmt.Sprintf("started thread %s %q (branch %s, base %s)", threadName(t), t.Title, orNone(t.Branch), orNone(t.BaseBranch))
+	if at, queued := c.threads.Admission(call.Project, t.ID, admissionWait); queued {
+		res.State, res.Position = "queued", at.Position
+		text = fmt.Sprintf("queued thread %s %q (branch %s, base %s); it has not started. %s Its status in list_threads and get_thread says queued until then.",
+			threadName(t), t.Title, orNone(t.Branch), orNone(t.BaseBranch), queuedNote(call.Project, at))
+	}
+	out := textResult(text, false)
+	out.StructuredContent = res
+	return out, nil
+}
+
+// admissionWait bounds how long start_thread waits to learn whether the new
+// thread started or was queued; the decision takes no I/O, so this is slack.
+const admissionWait = 2 * time.Second
+
+func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in startThreadInput) (*db.Thread, error) {
 	if strings.TrimSpace(in.Task) == "" {
-		return "", errors.New("task is required")
+		return nil, errors.New("task is required")
 	}
 	t, err := c.threads.Start(ctx, p, StartSpec{Title: in.Title, Task: in.Task, Repo: in.Repo, Base: in.Base, Branch: in.Branch, Origin: "coordinator"})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvThreadStarted, Payload: jsonString(map[string]any{"thread_ids": []string{t.ID}})})
-	return fmt.Sprintf("started thread %s %q (branch %s, base %s)", threadName(t), t.Title, orNone(t.Branch), orNone(t.BaseBranch)), nil
+	return t, nil
 }
 
 func (c *Coordinator) proposeThreads(ctx context.Context, p *db.Project, in struct{ Threads []Suggestion }) (string, error) {
@@ -259,13 +313,13 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 	}
 	lines, oldest, hidden := fit(entries, in.Full, func(id string) string { return "get_thread full for the whole" })
 	lines += footer(hidden, more, oldest, "get_thread")
-	t.RunningTasks = c.threads.RunningTasks(t.ID)
+	c.threads.AnnotateOne(t)
 	links := ""
 	if len(t.Links) > 0 {
 		links = "issues and PRs (read from GitHub by the thread's tools):\n" + linksDetail(t.Links, time.Now())
 	}
 	return envelope(trustRelay, fmt.Sprintf("thread %s %q status=%s%s branch=%s base=%s commits_ahead=%d files_changed=%d waiting_on=%q\ntask: %s\nlast report: %s\n%srecent transcript:\n%s",
-		threadName(t), t.Title, t.Status, tasksNote(t.RunningTasks), orNone(t.Branch), orNone(t.BaseBranch), t.CommitsAhead, t.FilesChanged, t.WaitReason,
+		threadName(t), t.Title, coordinatorStatus(t), tasksNote(t.RunningTasks), orNone(t.Branch), orNone(t.BaseBranch), t.CommitsAhead, t.FilesChanged, t.WaitReason,
 		clip(t.Task, 1500), clip(t.LastReport, 2000), links, lines), "source", "thread", "kind", "get_thread"), nil
 }
 

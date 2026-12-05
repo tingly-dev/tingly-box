@@ -7,9 +7,10 @@ const getScenarioConfig = vi.hoisted(() => vi.fn());
 
 vi.mock('@/services/api', () => ({ api: { getScenarioStringFlag, getScenarioConfig } }));
 
-function prime({ effort = '', record = '', vision = null }: { effort?: string; record?: string; vision?: { provider: string; model: string } | null } = {}) {
+function prime({ effort = '', record = '', mcp = '', vision = null }: { effort?: string; record?: string; mcp?: string; vision?: { provider: string; model: string } | null } = {}) {
+    const values: Record<string, string> = { thinking_effort: effort, recording_v2: record, mcp_profile: mcp };
     getScenarioStringFlag.mockImplementation((_scenario: string, flag: string) =>
-        Promise.resolve({ success: true, data: { value: flag === 'thinking_effort' ? effort : record } }));
+        Promise.resolve({ success: true, data: { value: values[flag] ?? '' } }));
     getScenarioConfig.mockResolvedValue({ success: true, data: { extensions: vision ? { vision_proxy_service: vision } : {} } });
 }
 
@@ -32,16 +33,9 @@ describe('usePluginsActive', () => {
         await waitFor(() => expect(result.current).toBe(true));
     });
 
-    it('counts a configured page extra (MCP) even when scenario plugins are default', async () => {
-        prime();
-        const { result } = renderHook(() => usePluginsActive('claude_code:p1', true));
+    it('counts a chosen MCP profile even when the other plugins are default', async () => {
+        prime({ mcp: 'default' });
+        const { result } = renderHook(() => usePluginsActive('claude_code:p1'));
         await waitFor(() => expect(result.current).toBe(true));
-    });
-
-    it('stays false when the page reports its extra inactive', async () => {
-        prime();
-        const { result } = renderHook(() => usePluginsActive('claude_code:p1', false));
-        await waitFor(() => expect(getScenarioConfig).toHaveBeenCalled());
-        expect(result.current).toBe(false);
     });
 });

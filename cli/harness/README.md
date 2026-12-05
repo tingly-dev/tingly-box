@@ -140,9 +140,9 @@ on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory`, and
 
 Deliberate carve-outs:
 
-- The duo **memory phase** stays out of shared-runner CI — noisy neighbors
-  make retention-slope thresholds flaky. `TestDuoMemoryRegression` guards the
-  slope in the Go suite instead (same `DuoDefaultMaxSlopeKB`).
+- The duo **memory phase** is not a leg here: it runs in its own nightly
+  workflow, [`memory.yml`](../../.github/workflows/memory.yml), with the duo
+  memory Go tests (see [Scheduled memory check](#scheduled-memory-check)).
 - `--upstream real` stays **manual / nightly** — it needs `providers.yaml`
   with live credentials and is non-deterministic. This includes the Claude
   Code OAuth entry (below), the only live check that Anthropic accepts the
@@ -579,20 +579,25 @@ deployment for incident diagnosis.)
 
 Every anthropic-source route the vmodel can back is wired:
 
-| route            | source          | target                      | tb1 endpoint                       |
-|------------------|-----------------|-----------------------------|------------------------------------|
-| `beta-chat`      | Anthropic beta  | OpenAI Chat                 | `/virtual/openai/v1/chat/completions` |
-| `beta-responses` | Anthropic beta  | OpenAI Responses            | `/virtual/openai/v1/responses`     |
-| `beta-anthropic` | Anthropic beta  | Anthropic (passthrough)     | `/virtual/anthropic/v1/messages`   |
-| `v1-chat`        | Anthropic v1    | OpenAI Chat                 | `/virtual/openai/v1/chat/completions` |
-| `v1-responses`   | Anthropic v1    | OpenAI Responses            | `/virtual/openai/v1/responses`     |
-| `v1-anthropic`   | Anthropic v1    | Anthropic (passthrough)     | `/virtual/anthropic/v1/messages`   |
+| route                 | client protocol         | upstream protocol         | Web Tool round | tb1 endpoint                          |
+|-----------------------|-------------------------|---------------------------|----------------|---------------------------------------|
+| `beta-to-chat`        | Anthropic Beta Messages | OpenAI Chat Completions   | no             | `/virtual/openai/v1/chat/completions` |
+| `beta-to-responses`   | Anthropic Beta Messages | OpenAI Responses          | no             | `/virtual/openai/v1/responses`        |
+| `beta-to-anthropic`   | Anthropic Beta Messages | Anthropic Messages        | no             | `/virtual/anthropic/v1/messages`      |
+| `v1-to-chat`          | Anthropic v1 Messages   | OpenAI Chat Completions   | no             | `/virtual/openai/v1/chat/completions` |
+| `v1-to-responses`     | Anthropic v1 Messages   | OpenAI Responses          | no             | `/virtual/openai/v1/responses`        |
+| `v1-to-anthropic`     | Anthropic v1 Messages   | Anthropic Messages        | no             | `/virtual/anthropic/v1/messages`      |
+| `beta-to-anthropic-web` | Anthropic Beta Messages | Anthropic Messages      | yes            | `/virtual/anthropic/v1/messages`      |
+| `v1-to-anthropic-web` | Anthropic v1 Messages   | Anthropic Messages        | yes            | `/virtual/anthropic/v1/messages`      |
+
+Route names read `<client>-to-<upstream>`. The `-web` routes run a Server
+Tool round per request (see `.design/harness-duo.md` §5a).
 
 (The Google target is deliberately not covered — the vmodel surface skips it
 for now.)
 
-Every route also has a **`-slow` backpressure variant** (e.g.
-`beta-chat-slow`): tb1 answers from a slow/large stream vmodel
+Every non-web route also has a **`-slow` backpressure variant** (e.g.
+`beta-to-chat-slow`): tb1 answers from a slow/large stream vmodel
 (`--stream-kb` KB over roughly 2×`--stream-ms` wall time) while the harness
 reads the SSE body slowly (`--read-delay-ms` between reads), so buffering
 and pinning under real TCP backpressure — invisible with instant mock
@@ -609,25 +614,92 @@ Two phases, both on by default:
   concurrent burst, and goroutine counts. This is the setup that pinned down
   #1255: 823 KB/request retained on the gateway before the fix, ~0.5 KB
   after. The run fails if **either instance's** slope exceeds
-  `--max-slope-kb` (default 32). Default routes: `beta-chat` (fast) +
-  `beta-chat-slow` (backpressure).
+  `--max-slope-kb` (default 32). Default routes: `beta-to-chat` (fast) +
+  `beta-to-chat-slow` (backpressure), `v1-to-anthropic` and
+  `v1-to-anthropic-web` (the Anthropic SDK upstream, plain and with a Web
+  Tool round). `--timeline-dir` writes each route's heap/RSS timeline as CSV.
 
 ```bash
-./harness duo                                   # functional: all routes; memory: beta-chat fast + backpressure
+./harness duo                                   # functional: all routes; memory: the four default routes
 ./harness duo --mem-routes all                  # memory slope on every fast route
-./harness duo --mem-routes beta-chat-slow --stream-kb 1024 --stream-ms 2000 --read-delay-ms 50   # heavy backpressure
-./harness duo --routes beta-responses,v1-responses --skip-memory
+./harness duo --mem-routes beta-to-chat-slow --stream-kb 1024 --stream-ms 2000 --read-delay-ms 50   # heavy backpressure
+./harness duo --routes beta-to-responses,v1-to-responses --skip-memory
 ./harness duo --body-mb 4 --batch 30            # heavier sweep
 ./harness duo --skip-func --profile-dir /tmp    # memory only, write per-instance pprof heap profiles
-go tool pprof -top -inuse_space /tmp/duo-beta-chat-tb2-final.pb.gz
+go tool pprof -top -inuse_space /tmp/duo-beta-to-chat-tb2-final.pb.gz
 ./harness duo --json                            # machine-readable report
 ./harness duo -v                                # relay both children's server logs
 ```
 
 The engine lives in `internal/protocoltest/duo*.go` and is shared with the
-`TestDuoFunctional` / `TestDuoMemoryRegression` / `TestDuoBackpressure` Go
-tests (whose `TestMain` re-executes the test binary as the child servers), so
-CI guards the same per-instance slope threshold.
+`TestDuoFunctional` / `TestDuoMemoryRegression` /
+`TestDuoAnthropicMemoryRegression` / `TestDuoBackpressure` Go tests (whose
+`TestMain` re-executes the test binary as the child servers), so CI guards
+the same per-instance slope threshold.
+
+### Scheduled memory check
+
+[`memory.yml`](../../.github/workflows/memory.yml) runs every night at 04:47
+UTC+8 on `main` (skipped when `main` has not moved since the last green
+scheduled run), on manual dispatch, and on PRs that change the workflow or its
+scripts. Mock upstreams only (tb1's vmodels and the DeepSeek fixture), so no
+model spend. Two parallel jobs; on a cold Go cache the duo job takes ~8
+minutes (half of it the build, ~3.7 minutes the four routes) and the test job
+~4:
+
+| job | runs | fails when |
+|---|---|---|
+| Duo memory phase | `harness duo --skip-func --batch 30 --json --timeline-dir out --profile-dir out` over the default memory routes (2 MB bodies) | either instance's slope on any route > 32 KB/request |
+| Duo memory Go tests | `TestDuoMemoryRegression`, `TestDuoAnthropicMemoryRegression`, `TestDuoBackpressure` | same threshold, smaller bodies and batches |
+
+Margins: healthy routes measure 0–10 KB/request (tb2) and the #2899 pin
+measured 2050 (`v1-to-anthropic`) and 4116 (`v1-to-anthropic-web`) KB/request,
+so the threshold sits ~3× over the noise and ~60× under the leak. Each
+post-GC checkpoint takes the lower of two forced-GC samples 1.1 s apart: a
+request the instance is still finishing when the checkpoint fires otherwise
+counts as one retained body (±90 KB/request on an 8-request batch on a
+loaded runner).
+
+A scheduled failure opens an issue titled *Scheduled memory regression check
+is failing* (or comments on the open one); the next green scheduled run
+comments and closes it. Every run uploads artifacts for 14 days, so a green
+run is the baseline for a red one:
+
+- `duo-memory/summary.md` — one row per route: tb1 and tb2 KB/request kept,
+  verdict, tb2 churn, burst peak and RSS (also in the run's step summary).
+- `duo-memory/report.json` — the full `--json` report, timeline included.
+- `duo-memory/duo-<route>-timeline.csv` — heap and RSS every 250 ms plus the
+  post-GC checkpoints (`post_gc=true`).
+- `duo-memory/duo-<route>-<tb1|tb2>-{baseline,final}.pb.gz` — heap profiles.
+- `duo-memory-go-test/` — the test log and its profiles.
+
+Reading a failure:
+
+1. Which instance and route: the summary row marked **LEAK**. tb2 is the
+   gateway (conversion, routing, logging, trace store), tb1 the vmodel
+   upstream. A slope near one body per request (2048 KB for 2 MB bodies;
+   double on `-web`, which makes two upstream calls) is a per-request pin of
+   the request body. A few hundred KB on only one run, gone on a rerun, is
+   noise; dispatch the workflow again to tell.
+2. Retention or a stuck request: in the timeline CSV, the `post_gc=true`
+   rows climb by batch (staircase) for a pin; a climbing RSS with a flat heap
+   points outside the Go heap (tb2's `tb2_child_rss_mb` is the `mcp-builtin`
+   subprocess on `-web` routes).
+3. What holds it: diff the final heap against the baseline, and against a
+   green run's final profile of the same route:
+
+   ```bash
+   go tool pprof -top -inuse_space -diff_base duo-v1-to-anthropic-tb2-baseline.pb.gz duo-v1-to-anthropic-tb2-final.pb.gz
+   ```
+
+   Then look for the store that keeps it past the request (span store, log
+   rings, caches holding a substring of a parsed body: see the case studies
+   in `.design/harness-duo.md` §4).
+4. Reproduce locally with the same settings and an isolated `HOME`:
+   `HOME=$(mktemp -d) ./harness duo --skip-func --batch 30 --mem-routes <route> --profile-dir out --timeline-dir out`.
+
+Dispatch inputs `mem-routes`, `batch` and `body-mb` override the defaults
+(e.g. `mem-routes=all` for a wider sweep).
 
 ## Tier Routing — `routing`
 

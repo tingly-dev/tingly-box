@@ -10,6 +10,8 @@ Scenarios (see .research/mid-turn-injection.md for what each answers):
   perm    inject while a tool permission prompt (can_use_tool) is unanswered
   multi   inject two messages during one tool call
   task    inject while a subagent (Task tool) runs
+  stop    inject during a tool call, then interrupt the turn: does the
+          queued message start a turn of its own?
 
 HOME is isolated, the API key is fake, and nothing leaves 127.0.0.1.
 """
@@ -69,6 +71,10 @@ def script(kind, n, req):
         if n == 1:
             return [("tool", "Bash", {"command": "sleep 6 && echo sub-done"})], 0
         return [("text", "SUBAGENT-FINISHED")], 0
+    if SC == "stop":
+        if n == 1:
+            return [("text", "Running the first command."), ("tool", "Bash", {"command": "sleep 6 && echo step1"})], 0
+        return [("text", "AFTER-STOP-ANSWER")], 0
     if SC == "tool" or SC == "multi":
         if n == 1:
             return [("text", "Running the first command."), ("tool", "Bash", {"command": "sleep 6 && echo step1"})], 0
@@ -244,6 +250,11 @@ if SC == "multi":
     user("Run the slow command, then the next one.")
     time.sleep(3); user("INJECT-ONE: say ONE in your answer.")
     time.sleep(1.5); user("INJECT-TWO: say TWO in your answer.")
+elif SC == "stop":
+    user("Do the work.")
+    time.sleep(3); user("INJECT-A: change of plan, say BANANA.")
+    time.sleep(1)
+    send({"type": "control_request", "request_id": "int-1", "request": {"subtype": "interrupt"}})
 elif SC == "perm":
     user("Run the command.")
     time.sleep(2.5); user("INJECT-A: change of plan, say BANANA.")
@@ -259,7 +270,7 @@ deadline = time.time() + 40
 while time.time() < deadline:
     time.sleep(0.5)
     n_results = sum(1 for e in EV if e["dir"] == "RECV" and e["d"].startswith("result"))
-    if time.time() - T0 > 12 and p.poll() is None and n_results >= (2 if SC == "final" else 1) and time.time() - [e["t"] + T0 for e in EV][-1] > 3:
+    if time.time() - T0 > 12 and p.poll() is None and n_results >= (2 if SC in ("final", "stop") else 1) and time.time() - [e["t"] + T0 for e in EV][-1] > 3:
         break
 try:
     p.stdin.close()

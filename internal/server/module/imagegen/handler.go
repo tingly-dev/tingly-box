@@ -21,8 +21,8 @@ func NewHandler() *Handler {
 
 // GetInfo handles GET /api/v1/imagegen/info: reports read-only facts about
 // the imagegen scenario, currently just the directory generated/edited
-// images are persisted to (~/.tingly-box/image/YYYYMMDD/*.png, see
-// persistImages). Side-effect-free — this server never reaches into the
+// images are persisted to (~/.tingly-box/image/YYYY-MM/*.png, see
+// persistImages and internal/imagestore). Side-effect-free — this server never reaches into the
 // local OS to open a file manager window; the path is handed to the
 // frontend so the user can navigate there themselves, which also works
 // whenever the browser isn't on the same machine as this server.

@@ -7,6 +7,26 @@ import FlagCatalogDialog from './FlagCatalogDialog';
 
 afterEach(cleanup);
 
+describe('Grok CLI version rule flag', () => {
+    it('edits and clears the version through the registry-driven editor', async () => {
+        const response = await getResponse(handlers, new Request(`${window.location.origin}/api/v1/rule/flags/registry`));
+        const { data } = await response!.json();
+        expect(data).toContainEqual(expect.objectContaining({
+            key: 'grok_cli_version', type: 'string', category: 'request_openai',
+        }));
+        const onSave = vi.fn();
+        const { rerender } = render(<FlagCatalogDialog open registry={data} onClose={() => {}} onSave={onSave} />);
+        fireEvent.click(screen.getByText('Request (O)'));
+        fireEvent.change(screen.getByPlaceholderText('e.g. 1.0.98'), { target: { value: '2.0.0' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(flagsToApi(onSave.mock.calls[0][0])).toMatchObject({ grok_cli_version: '2.0.0' });
+        rerender(<FlagCatalogDialog open registry={data} flags={{ grokCliVersion: '2.0.0' }} onClose={() => {}} onSave={onSave} />);
+        fireEvent.change(screen.getByPlaceholderText('e.g. 1.0.98'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(flagsToApi(onSave.mock.calls[1][0]).grok_cli_version).toBe('');
+    });
+});
+
 describe('thinking budget rule flag', () => {
     it('appears under Reasoning and saves the API flag', async () => {
         // Resolve the mock handler directly: a real fetch can leave the msw

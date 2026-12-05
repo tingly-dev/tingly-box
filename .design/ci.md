@@ -24,6 +24,7 @@
 |---|---|---|
 | `verify-frontend.yml` | PR：`frontend/**`（不含 md）、`openapi.json`、`setup-frontend`、自身 | 在用 |
 | `daily.yml` | 定时 + 手动 | 在用 |
+| `memory.yml` | 定时（04:47 UTC+8）+ 手动；PR 只在改到它自己或 `.github/scripts/duo-memory-*.sh` 时 | 在用：duo 内存阶段 + duo 内存 Go 测试，失败时开 / 更新一个跟踪 issue，转绿时关闭 |
 | `release.yml` | tag `v*` + 手动 | 在用，不要改名 |
 | `release-cli.yml`、`release-gui.yml`、`build-frontend.yml`、`harness-template.yml` | `workflow_call`（`release-*` 也可手动） | 在用 |
 | `verify-release-cli.yml`、`verify-release-gui.yml` | release 之后 / 手动 | 在用 |
@@ -82,7 +83,7 @@
 
 - 在 Actions 里停用 `verify-imbot-projects`、`harness-pr`、`harness-matrix`，稳定后删除文件，并同步
   更新 `cli/harness/README.md` 的 Triggers 段。
-- 每日 run 失败目前只有 GitHub 的默认通知；需要时加 issue / IM 通知。
+- 每日 run 失败目前只有 GitHub 的默认通知；需要时加 issue / IM 通知（`memory.yml` 已用跟踪 issue，见 [harness-duo.md](./harness-duo.md) §4a）。
 - `harness-docker.yml` 的 smoke test 还在 PR 上按路径触发；可并入 `daily.yml`。
 - `daily.yml` 只能靠合并后手动触发一次来验证；`actionlint` 由 `verify-ci.yml` 在 PR 上跑。
 - 度量的复现方法：

@@ -284,6 +284,15 @@ const mockStandardProviderCatalog: MockProviderCatalogEntry[] = [
             'google/gemini-3.1-pro-preview',
         ],
     },
+    {
+        provider: {
+            uuid: 'mock-provider-fireworks', name: 'Fireworks',
+            api_base: 'https://api.fireworks.ai/inference/v1', api_style: 'openai', auth_type: 'api_key',
+            token: 'fw_****wxyz', enabled: true, proxy_url: '',
+            api_base_openai: 'https://api.fireworks.ai/inference/v1', api_base_anthropic: 'https://api.fireworks.ai/inference',
+        },
+        models: ['kimi-k3', 'glm-5p3', 'deepseek-v4-flash'],
+    },
 ]
 
 const mockOAuthExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
@@ -709,6 +718,12 @@ const mockV1Rules: Record<string, any[]> = {
                     description: 'Compact → GLM cheap summarisation',
                     ops: [{ uuid: 'op-cc-bi-cmp', position: 'agent.claude_code', operation: 'equals', value: 'compact' }],
                     services: [{ uuid: 'svc-sm-cc-bi-cmp', provider: 'mock-provider-zai', model: 'glm-5.1', weight: 1, active: true }],
+                },
+                {
+                    uuid: 'smart-cc-bi-first',
+                    description: 'Initial prompt mentions refactor → Deepseek Pro',
+                    ops: [{ uuid: 'op-cc-bi-first', position: 'first_user', operation: 'contains', value: 'refactor' }],
+                    services: [{ uuid: 'svc-sm-cc-bi-first', provider: 'mock-provider-deepseek', model: 'deepseek-v4-pro', weight: 1, active: true }],
                 },
                 {
                     uuid: 'smart-cc-bi-tok',
@@ -1254,6 +1269,65 @@ const mockQuotas: Record<string, any> = {
                 { currency: 'USD', total_balance: '2.50', granted_balance: '1.00', topped_up_balance: '1.50' },
             ],
         },
+    },
+
+    // Month-to-date spend against the monthly-spend-usd quota, the account's
+    // other quotas as resources, and the billing summary's cost per model
+    // (build/Taskfile.quota.yml, ai/quota/fetcher/testdata/fireworks_sample.json).
+    'mock-provider-fireworks': {
+        provider_uuid: 'mock-provider-fireworks',
+        provider_name: 'Fireworks',
+        provider_type: 'fireworks',
+        fetched_at: now.toISOString(),
+        expires_at: inOneHour,
+        windows: [
+            {
+                key: 'monthly', type: 'monthly', kind: 'limit', unlimited: true,
+                used: 249118.73, limit: 0, used_percent: 0,
+                window_minutes: 43200, unit: 'currency', currency_code: 'USD',
+                label: 'Monthly Spend', description: '$249118.73 this month (no spend limit)',
+            },
+        ],
+        account: { id: 'acme', tier: '3' },
+        breakdowns: [
+            ...[
+                ['rpm', 1840, 6000],
+                ['tpm', 410000, 2000000],
+                ['h100-us-iowa-1', 2, 8],
+                ['h100-us-virginia-1', 4, 8],
+                ['h200-us-ohio-1', 1, 4],
+                ['b200-global-1', 0, 8],
+            ].map(([id, used, value]) => ({
+                key: id, label: id, group: 'quota',
+                windows: [{
+                    type: 'custom', kind: 'resource', used: ((used as number) / (value as number)) * 100, limit: 100,
+                    used_percent: ((used as number) / (value as number)) * 100,
+                    available: 100 - ((used as number) / (value as number)) * 100,
+                    unit: 'percent', label: id, description: `${used} of ${value}`,
+                }],
+            })),
+            ...[
+                ['DeepSeek V4.1 Flash 1017', 'LLM input tokens (cached)', 1028847673198, 0],
+                ['GLM 5.3', 'LLM input tokens (cached)', 54948565, 14.29],
+                ['GLM 5.3 Flash', 'LLM input tokens (cached)', 7415804, 0.22],
+                ['Kimi K3', 'LLM input tokens (cached)', 1930477400, 579.14],
+                ['Kimi K3.1 Pro', 'LLM input tokens (cached)', 603062407930, 0],
+                ['DeepSeek V4.1 Flash', 'LLM input tokens (uncached)', 3573, 0],
+                ['GLM 5.3', 'LLM input tokens (uncached)', 1670747, 2.34],
+                ['GLM 5.3 Flash', 'LLM input tokens (uncached)', 494066, 0.07],
+                ['Kimi K3', 'LLM input tokens (uncached)', 748074305, 2244.22],
+                ['Kimi K3 (Fast)', 'LLM input tokens (uncached)', 13567, 0.06],
+                ['GLM 5.3', 'LLM output tokens', 332464, 1.46],
+                ['Kimi K3', 'LLM output tokens', 108215598, 1623.23],
+            ].map(([model, category, quantity, cost], i) => ({
+                key: `billed-${i}`, label: model, group: 'billing',
+                windows: [{
+                    type: 'custom', unlimited: true, used: cost, limit: 0, used_percent: 0,
+                    unit: 'currency', currency_code: 'USD', label: category,
+                    description: `${category} · ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(quantity as number)} · $${(cost as number).toFixed(2)}`,
+                }],
+            })),
+        ],
     },
 
     // The balance is the account's credits (/api/v1/credits), not the key's
@@ -2043,8 +2117,8 @@ let mockLimitPolicies: Array<{ kind: string; ref: string; limits: Record<string,
     { kind: 'user', ref: 'user-design', limits: { max_concurrent: 1, max_requests: 200, window_seconds: 3600 }, overflow: 'reject' },
 ]
 let mockSharingKeys = [
-    { token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z' },
-    { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z' },
+    { token_id: 'tb-share-design0000000000000000000000000001', user_id: 'user-design', team_id: defaultMockTeamID, display_name: 'Design team', enabled: true, created_at: '2026-06-08T00:00:00Z', permissions: [] as string[] },
+    { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z', permissions: ['quota.read'] as string[] },
 ]
 
 // Shared by the imagegen fixtures below: SVG source -> data URL.
@@ -2070,6 +2144,47 @@ const mockUiPrefs: Record<string, unknown> = {};
 
 // Scenario string flags set during this mock session, keyed "scenario/flag".
 const mockScenarioStringFlags = new Map<string, string>()
+
+const mockWebTool: { backends: Record<string, string>; keys: Record<string, string> } = {
+    backends: { mcp_web_search: 'deepseek', mcp_web_fetch: 'deepseek' },
+    keys: {},
+};
+const mockWebToolSetup = () => {
+    const keyEnv: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY' };
+    const backends: Record<string, string[]> = { mcp_web_search: ['deepseek', 'serper'], mcp_web_fetch: ['deepseek', 'jina'] };
+    return {
+        tools: Object.keys(backends).map((name) => {
+            const backend = mockWebTool.backends[name];
+            const env = keyEnv[backend] ?? '';
+            return { name, backend, backends: backends[name], state: env && !mockWebTool.keys[env] ? 'needs_key' : 'ready' };
+        }),
+        keys: Object.fromEntries(['DEEPSEEK_API_KEY', 'SERPER_API_KEY'].map((key) => {
+            const value = mockWebTool.keys[key];
+            return [key, value ? { set: true, hint: value.length >= 12 ? `${value.slice(0, 3)}…${value.slice(-4)}` : undefined } : { set: false }];
+        })),
+    };
+};
+
+// Group invite codes are in-memory like the backend's; seeded for the mock
+// group so the panel has something to show without a click.
+const mockGroupInvites = new Map<string, {
+    id: string; code: string; bot_uuid: string; group_id: string;
+    created_by: string; created_at: string; expires_at: string;
+}>()
+const mockInviteKey = (bot: string, group: string) => `${bot}:${group}`
+const makeMockInvite = (bot: string, group: string) => {
+    const now = Date.now()
+    return {
+        id: `invite-${mockGroupInvites.size + 1}`,
+        code: 'K7Q2-M9XA',
+        bot_uuid: bot,
+        group_id: group,
+        created_by: 'operator',
+        created_at: new Date(now).toISOString(),
+        expires_at: new Date(now + 15 * 60 * 1000).toISOString(),
+    }
+}
+mockGroupInvites.set(mockInviteKey('mock-bot-001', 'group-1'), makeMockInvite('mock-bot-001', 'group-1'))
 
 export const handlers = [
     ...newcomerHandlers,
@@ -2892,7 +3007,7 @@ export const handlers = [
         return HttpResponse.json({ success: true, data: { scenario, ...body } })
     }),
 
-    // Experimental feature flags (guardrails, mcp, skill_ide) —
+    // Experimental feature flags (guardrails, skill_ide) —
     // enable them all in mock mode so their gated pages are screenshot-able.
     http.get('/api/v1/scenario/:scenario/flag/:flag', ({ params }) => {
         const { scenario, flag } = params as { scenario: string; flag: string }
@@ -3020,7 +3135,8 @@ export const handlers = [
             success: true,
             data: [
                 { key: 'extra_headers', label: 'Custom Headers', description: 'Append custom HTTP headers to the outbound upstream request for this rule. API-key providers only.', type: 'headers', category: 'request' },
-                { key: 'max_output_tokens', label: 'Max output tokens', description: 'Rule-level output-token limit (0 = unset, max 1000000). Caps outgoing requests at this value and fills a missing Anthropic max_tokens.', type: 'int', category: 'request', placeholder: 'e.g. 8192 (0 = unset, max 1000000)' },
+                { key: 'grok_cli_version', label: 'Grok CLI version', description: 'Override the Grok OAuth CLI version and matching User-Agent. Empty uses the built-in version.', type: 'string', category: 'request_openai', placeholder: 'e.g. 1.0.98' },
+                { key: 'max_output_tokens', label: 'Max output tokens', description: 'Rule-level output-token limit (0 = unset, max 1000000). Overrides outgoing output budgets in either direction and fills a missing Anthropic max_tokens.', type: 'int', category: 'request', placeholder: 'e.g. 8192 (0 = unset, max 1000000)' },
                 { key: 'custom_user_agent', label: 'Custom User-Agent', description: 'Override the outbound User-Agent header.', type: 'string', category: 'request_openai', placeholder: 'e.g. MyApp/1.0', suggestions: [{ value: 'claude-cli/2.1.86 (external, cli)', label: 'Claude Code (CLI)' }], shared: true, inheritance_mode: 'override' },
                 { key: 'openai_endpoint_override', label: 'OpenAI endpoint override', description: 'Auto follows the model Catalog, then the provider setting, and defaults to Chat. Force Chat or Responses overrides those defaults.', type: 'enum', category: 'request_openai', options: [{ value: 'auto', label: 'Auto (Catalog, then provider default)' }, { value: 'chat', label: 'Force Chat' }, { value: 'responses', label: 'Force Responses' }] },
                 { key: 'anthropic_endpoint_override', label: 'Anthropic endpoint override', description: 'Choose the upstream Anthropic endpoint style for this rule. Auto follows the inbound client protocol; Force Anthropic style always sends the request in Anthropic form (converted if needed). Only providers that support the Anthropic style can be forced; others fall back to Auto with a warning.', type: 'enum', category: 'request_anthropic', options: [{ value: 'auto', label: 'Auto (follow inbound client)' }, { value: 'anthropic', label: 'Force Anthropic style' }] },
@@ -3176,12 +3292,25 @@ export const handlers = [
     // ============================================
     // MCP (Model Context Protocol) runtime config
     // ============================================
+    // Web Tool rows (shared source + key per tool). Starts with no DeepSeek
+    // token so the rule Plugins catalog shows "Needs key".
+    http.get('/api/v1/webtool/setup', () => HttpResponse.json({ success: true, setup: mockWebToolSetup() })),
+    http.put('/api/v1/webtool/setup', async ({ request }) => {
+        const body = await request.json() as { backends?: Record<string, string>; keys?: Record<string, string> };
+        Object.assign(mockWebTool.backends, body.backends ?? {});
+        for (const [key, value] of Object.entries(body.keys ?? {})) mockWebTool.keys[key] = value;
+        return HttpResponse.json({ success: true, setup: mockWebToolSetup() });
+    }),
+    http.post('/api/v1/webtool/test', () => HttpResponse.json({ success: true, elapsed_ms: 842 })),
     http.get('/api/v1/mcp/config', () => {
         return HttpResponse.json({
             success: true,
             config: {
                 sources: [
-                    { id: 'webtools', enabled: true, transport: 'advisor', visibility: 'client' },
+                    { id: 'server-webtools', enabled: true, transport: 'stdio', visibility: 'server',
+                        command: 'tingly-box', args: ['mcp-builtin'],
+                        env: { WEB_SEARCH_BACKEND: 'deepseek', WEB_FETCH_BACKEND: 'deepseek', DEEPSEEK_API_KEY: '__set__' } },
+                    { id: 'advisor', enabled: true, transport: 'advisor', advisor: { model: 'claude-sonnet-5' } },
                     {
                         id: 'filesystem', enabled: true, transport: 'stdio', visibility: 'server',
                         command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem', '/home/user/projects'],
@@ -3209,6 +3338,60 @@ export const handlers = [
     http.put('/api/v1/mcp/config', async ({ request }) => {
         const body = await request.json() as any
         return HttpResponse.json({ success: true, config: body })
+    }),
+
+    // Applied MCP routing snapshot: the MCP Tools / Server Tools / profile pages
+    // read tool state from here, so mock mode needs it for the pages to populate.
+    http.get('/api/v1/mcp/routing', () => {
+        const tool = (sourceId: string, name: string, description: string, implementation = 'mcp', usage = { client: true, gateway: false }) => ({
+            source_id: sourceId,
+            name,
+            normalized_name: `tingly_box_mcp__${sourceId}__${name}`,
+            enabled: true,
+            implementation,
+            description,
+            usage,
+            input_schema: { type: 'object', properties: {} },
+        })
+        const filesystem = {
+            id: 'filesystem', name: 'Filesystem', origin: 'builtin', transport: 'stdio',
+            address: 'npx -y @modelcontextprotocol/server-filesystem', state: 'connected', processing: 'standard',
+            tools: [tool('filesystem', 'read_file', 'Read a file'), tool('filesystem', 'write_file', 'Write a file'), tool('filesystem', 'list_directory', 'List a directory')],
+        }
+        const github = {
+            id: 'github', name: 'GitHub', origin: 'external', transport: 'http',
+            address: 'https://api.githubcopilot.com/mcp', state: 'connected', processing: 'standard',
+            tools: [tool('github', 'search_repositories', 'Search repositories'), tool('github', 'create_issue', 'Create an issue'), tool('github', 'get_pull_request', 'Get a pull request')],
+        }
+        const postgres = {
+            id: 'postgres', name: 'Postgres', origin: 'external', transport: 'stdio',
+            address: 'npx -y @modelcontextprotocol/server-postgres', state: 'connected', processing: 'standard',
+            tools: [tool('postgres', 'query', 'Run a query')],
+        }
+        const serverWebtools = {
+            id: 'server-webtools', name: 'Web tools', origin: 'builtin', transport: 'stdio',
+            address: 'Runs inside Tingly Box', state: 'connected', processing: 'standard',
+            tools: [
+                { ...tool('server-webtools', 'mcp_web_search', 'Web search via DeepSeek', 'mcp', { client: false, gateway: true }), backend: 'deepseek', ready: true },
+                { ...tool('server-webtools', 'mcp_web_fetch', 'Fetch a URL via DeepSeek', 'mcp', { client: false, gateway: true }), backend: 'deepseek', ready: true },
+            ],
+        }
+        const advisor = {
+            id: 'advisor', name: 'Advisor', origin: 'builtin', transport: 'advisor',
+            address: '', state: 'connected', processing: 'standard',
+            tools: [tool('advisor', 'advisor', 'Consult a second model', 'virtual', { client: false, gateway: true })],
+        }
+        return HttpResponse.json({
+            success: true,
+            enabled: true,
+            routing: {
+                sources: [filesystem, github, postgres, serverWebtools, advisor],
+                profiles: [
+                    { id: 'default', name: 'MCP Integration', endpoint: '/api/v1/mcp/default', enabled: true, default: true, sources: [filesystem, github] },
+                    { id: 'prof-1a2b3c4d', name: 'Work repos', endpoint: '/api/v1/mcp/prof-1a2b3c4d', enabled: true, default: false, sources: [github] },
+                ],
+            },
+        })
     }),
 
     http.get('/api/v1/mcp/clients', () => {
@@ -3446,7 +3629,7 @@ export const handlers = [
 
     http.post('/api/v1/tokens', async ({request}) => {
         const body = await request.json() as any
-        const token = {token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString()}
+        const token = {token_id: `tb-share-${crypto.randomUUID().replaceAll('-', '')}`, user_id: crypto.randomUUID(), team_id: body.team_id || defaultMockTeamID, display_name: body.display_name, enabled: true, created_at: new Date().toISOString(), permissions: [] as string[]}
         mockSharingKeys = [token, ...mockSharingKeys]
         return HttpResponse.json({...token, token: token.token_id}, {status: 201})
     }),
@@ -3455,6 +3638,21 @@ export const handlers = [
         const body = await request.json() as any
         mockSharingKeys = mockSharingKeys.map((token) => token.token_id === params.tokenId ? {...token, team_id: body.team_id} : token)
         return HttpResponse.json(mockSharingKeys.find((token) => token.token_id === params.tokenId))
+    }),
+
+    http.put('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
+        const permission = params.permission as string
+        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+            ? {...key, permissions: Array.from(new Set([...(key.permissions ?? []), permission]))}
+            : key)
+        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
+    }),
+
+    http.delete('/api/v1/tokens/:tokenId/permissions/:permission', ({params}) => {
+        mockSharingKeys = mockSharingKeys.map((key) => key.token_id === params.tokenId
+            ? {...key, permissions: (key.permissions ?? []).filter((value) => value !== params.permission)}
+            : key)
+        return HttpResponse.json(mockSharingKeys.find((key) => key.token_id === params.tokenId))
     }),
 
     http.put('/api/v1/tokens/:tokenId/:action', ({params}) => {
@@ -4062,6 +4260,19 @@ export const handlers = [
         ],
     })),
     http.put('/api/v1/bots/:bot/groups/:group/actors/:actor/permissions/:capability/:action', () => HttpResponse.json({ok: true})),
+    http.get('/api/v1/bots/:bot/groups/:group/invites', ({ params }) => {
+        const invite = mockGroupInvites.get(mockInviteKey(String(params.bot), String(params.group)))
+        return HttpResponse.json(invite ? {active: true, invite} : {active: false})
+    }),
+    http.post('/api/v1/bots/:bot/groups/:group/invites', ({ params }) => {
+        const invite = makeMockInvite(String(params.bot), String(params.group))
+        mockGroupInvites.set(mockInviteKey(String(params.bot), String(params.group)), invite)
+        return HttpResponse.json({active: true, invite})
+    }),
+    http.delete('/api/v1/bots/:bot/groups/:group/invites', ({ params }) => {
+        mockGroupInvites.delete(mockInviteKey(String(params.bot), String(params.group)))
+        return HttpResponse.json({ok: true})
+    }),
     http.put('/api/v1/bots/:bot/groups/:group/capabilities/:capability', () => HttpResponse.json({ok: true})),
     http.put('/api/v1/bots/:bot/groups/:group/blocked', () => HttpResponse.json({ok: true})),
 
@@ -4292,7 +4503,7 @@ export const handlers = [
     http.get('/api/v1/config/dsh/status', () => HttpResponse.json({
         success: true, state: 'applied', path: '~/.dsh/settings.yaml', differences: [],
     })),
-    // WorkBuddy: starts "not applied" so Auto Config is the obvious next step.
+    // WorkBuddy: starts "not applied" so Apply Config is the obvious next step.
     http.get('/api/v1/config/workbuddy/status', () => HttpResponse.json({
         success: true, state: 'not_applied', path: '~/.workbuddy/models.json, ~/.workbuddy-ai/models.json', differences: [],
     })),
@@ -4524,7 +4735,7 @@ export const handlers = [
     // ============================================
     // Codex config preview / apply
     // Mirrors internal/server/module/configapply so the modal renders a real
-    // assembled config.toml (instead of "# Loading...") and Auto Config succeeds.
+    // assembled config.toml (instead of "# Loading...") and Apply Config succeeds.
     // ============================================
     http.post('/api/v1/config/preview/codex', async ({ request }) => {
         const body = await request.json().catch(() => ({})) as any

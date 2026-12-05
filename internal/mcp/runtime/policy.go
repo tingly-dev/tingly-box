@@ -79,6 +79,11 @@ func (r *Runtime) ProfileAllows(profileID, normalizedName string) bool {
 	if !ok || profile.Enabled != nil && !*profile.Enabled {
 		return false
 	}
+	// The Default profile is retired as an object; its endpoint switch survives
+	// as a config field so retiring it does not silently turn the endpoint on.
+	if profile.ID == typ.MCPDefaultProfileID && cfg.DefaultEndpointEnabled != nil && !*cfg.DefaultEndpointEnabled {
+		return false
+	}
 	return profileToolOn(profile, normalizedName)
 }
 
@@ -101,7 +106,10 @@ func (r *Runtime) ProfileExists(profileID string) bool {
 	return ok
 }
 
-// Profiles returns the saved profiles with Default always first.
+// Profiles returns the saved profiles with Default always first. The Default
+// profile is retired as a stored object ("All tools" is implicit), but its
+// endpoint keeps existing and is synthesized here so the endpoint and the
+// existing UI keep working until the Connections UI ships.
 func Profiles(cfg *typ.MCPRuntimeConfig) []typ.MCPProfile {
 	out := []typ.MCPProfile{}
 	def, _ := profileByID(cfg, typ.MCPDefaultProfileID)

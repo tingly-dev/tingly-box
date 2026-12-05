@@ -116,6 +116,21 @@ describe('Composer send modes', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'next_turn');
     });
 
+    it('sends for the next turn from the menu', async () => {
+        const send = running();
+        fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
+        await act(async () => fireEvent.click(screen.getByText('composer.sendNextTurnLabel')));
+        expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'next_turn');
+    });
+
+    it('while idle, sends with no mode so the host starts a turn', async () => {
+        const send = vi.fn().mockResolvedValue(true);
+        render(<Composer placeholder="Reply" onSend={send} />);
+        fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'start' } });
+        await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
+        expect(send).toHaveBeenCalledExactlyOnceWith('start', []);
+    });
+
     it('offers exactly insert and next turn in the menu, and no way to stop-and-send', async () => {
         const send = running();
         fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
@@ -126,16 +141,21 @@ describe('Composer send modes', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('change course', [], 'insert');
     });
 
-    it('falls back to the next turn, and says so, when the running turn cannot take input', async () => {
+    it('defaults to the next turn, but keeps Insert usable, when the running turn cannot take input', async () => {
         const send = vi.fn().mockResolvedValue(true);
         render(<Composer placeholder="Reply" streaming sendWhileStreaming sendModes insertable={false} onStop={vi.fn()} onSend={send} />);
         fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'later' } });
+        // Enter follows the real capability: with no insert possible, it sends for the next turn.
         await act(async () => fireEvent.keyDown(screen.getByPlaceholderText('Reply'), { key: 'Enter' }));
         expect(send).toHaveBeenCalledExactlyOnceWith('later', [], 'next_turn');
+        // Insert is still offered and usable — the server holds it for the next turn rather than the frontend locking it.
         fireEvent.change(screen.getByPlaceholderText('Reply'), { target: { value: 'again' } });
         fireEvent.click(screen.getByRole('button', { name: 'composer.sendOptions' }));
-        expect(screen.getByRole('menuitem', { name: /composer.sendInsert/ })).toHaveAttribute('aria-disabled', 'true');
-        expect(screen.getByText('composer.sendInsertUnavailable')).toBeInTheDocument();
+        const insert = screen.getByRole('menuitem', { name: /composer.sendInsert/ });
+        expect(insert).not.toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByText('composer.sendInsertWillQueue')).toBeInTheDocument();
+        await act(async () => fireEvent.click(insert));
+        expect(send).toHaveBeenLastCalledWith('again', [], 'insert');
     });
 
     it('shows no menu, and ignores Alt+Enter, when no turn runs or the host did not opt in', async () => {
@@ -272,6 +292,57 @@ describe('Composer slash menu', () => {
         const off = setup({ slashCommands: false });
         fireEvent.change(off.input, { target: { value: '/' } });
         expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    });
+
+    describe('custom commands', () => {
+        const custom = [
+            { name: 'review', description: 'Review the working diff', arguments: true },
+            { name: 'a2b', description: 'A name with a digit' },
+        ];
+
+        it('lists config-defined commands after the built-ins and inserts /name', async () => {
+            const { send, input } = setup({ commands: custom });
+            fireEvent.change(input, { target: { value: '/' } });
+            const options = screen.getAllByRole('option');
+            expect(options[0]).toHaveTextContent('/compact');
+            expect(screen.getByRole('option', { name: /review/ })).toHaveTextContent('Review the working diff');
+            expect(screen.getByRole('option', { name: /review/ })).toHaveTextContent('composer.commandsArgsHint');
+
+            fireEvent.change(input, { target: { value: '/rev' } });
+            fireEvent.keyDown(input, { key: 'Tab' });
+            expect(input).toHaveValue('/review ');
+            await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+            expect(send).toHaveBeenCalledExactlyOnceWith('/review', []);
+        });
+
+        it('filters names that contain digits', () => {
+            const { input } = setup({ commands: custom });
+            fireEvent.change(input, { target: { value: '/a2' } });
+            expect(screen.getByRole('option', { name: /a2b/ })).toHaveTextContent('A name with a digit');
+        });
+
+        it('opens the command list from the add button and inserts /name', () => {
+            const { input } = setup({ commands: custom });
+            fireEvent.click(screen.getByRole('button', { name: 'composer.add' }));
+            const row = screen.getByRole('menuitem', { name: /review/ });
+            expect(row).toHaveTextContent('Review the working diff');
+            fireEvent.click(row);
+            expect(input).toHaveValue('/review ');
+        });
+
+        it('offers files and commands from the same add button, files in the bottom action area', () => {
+            const attach = vi.fn().mockResolvedValue([]);
+            const click = vi.spyOn(HTMLInputElement.prototype, 'click');
+            setup({ commands: custom, attach });
+            expect(screen.queryByRole('button', { name: 'composer.attach' })).not.toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', { name: 'composer.add' }));
+            const items = screen.getAllByRole('menuitem');
+            expect(items[0]).toHaveTextContent('/compact', { normalizeWhitespace: false });
+            expect(items.at(-1)).toHaveTextContent('composer.attach');
+            fireEvent.click(screen.getByRole('menuitem', { name: 'composer.attach' }));
+            expect(click).toHaveBeenCalled();
+            click.mockRestore();
+        });
     });
 
     describe('/btw', () => {

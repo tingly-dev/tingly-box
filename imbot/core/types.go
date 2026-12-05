@@ -32,6 +32,12 @@ const (
 	ChatTypeGroup   ChatType = "group"
 	ChatTypeChannel ChatType = "channel"
 	ChatTypeThread  ChatType = "thread"
+	// ChatTypeUnknown is an inbound event whose chat kind the adapter could
+	// not establish. It exists so an adapter never falls back to
+	// ChatTypeDirect when it is unsure: Direct lets authorization treat the
+	// sender as a one-to-one peer, whereas an unknown type is neither a group
+	// nor a direct chat and is dropped fail-closed. See bot.AuthorizationGate.
+	ChatTypeUnknown ChatType = "unknown"
 )
 
 // ParseMode represents the parse mode for formatted text

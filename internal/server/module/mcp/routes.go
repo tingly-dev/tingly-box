@@ -20,11 +20,15 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	router.POST("/mcp/sources/:source_id/reconnect", h.ReconnectSource, swagger.WithTags("mcp"), swagger.WithResponseModel(MCPSourceStatusResponse{}))
 	router.POST("/mcp/profiles/:profile_id/probe", h.ProbeClient, swagger.WithTags("mcp"), swagger.WithDescription("Check initialize, discovery and optional tool call through the actual local MCP gateway"), swagger.WithRequestModel(MCPClientProbeRequest{}), swagger.WithResponseModel(MCPClientProbeResponse{}))
 	router.GET("/mcp/routing", h.GetRouting, swagger.WithTags("mcp"), swagger.WithDescription("Effective ordinary-tool and server-tool routes, including discovery status"), swagger.WithResponseModel(MCPRoutingResponse{}))
+	router.GET("/webtool/setup", h.GetWebToolSetup, swagger.WithTags("webtool"), swagger.WithDescription("Web Tool rows (source, key state, status) shared by every rule; keys are never returned"), swagger.WithResponseModel(WebToolSetupResponse{}))
+	router.PUT("/webtool/setup", h.UpdateWebToolSetup, swagger.WithTags("webtool"), swagger.WithDescription("Set the Web Tool source per tool and its keys (shared by every rule); an empty key removes it"), swagger.WithRequestModel(WebToolSetupRequest{}), swagger.WithResponseModel(WebToolSetupResponse{}))
+	router.POST("/webtool/test", h.TestWebTool, swagger.WithTags("webtool"), swagger.WithDescription("Run one real Web Tool call with a candidate source/key without saving it"), swagger.WithRequestModel(WebToolTestRequest{}), swagger.WithResponseModel(WebToolTestResponse{}))
 	router.GET("/mcp/catalog", h.GetCatalog, swagger.WithTags("mcp"), swagger.WithResponseModel(MCPCatalogResponse{}))
 	router.POST("/mcp/tools/call", h.CallTool, swagger.WithTags("mcp"), swagger.WithRequestModel(MCPToolCallRequest{}), swagger.WithResponseModel(MCPToolCallResponse{}))
 	router.GET("/mcp/profiles", h.ListProfiles, swagger.WithTags("mcp"), swagger.WithResponseModel(MCPProfilesResponse{}))
 	router.PUT("/mcp/profiles/:profile_id", h.SaveProfile, swagger.WithTags("mcp"), swagger.WithRequestModel(typ.MCPProfile{}), swagger.WithResponseModel(MCPRuntimeConfigResponse{}))
 	router.DELETE("/mcp/profiles/:profile_id", h.DeleteProfile, swagger.WithTags("mcp"), swagger.WithResponseModel(MCPRuntimeConfigResponse{}))
+	router.POST("/mcp/default-retirement/ack", h.AckDefaultRetirement, swagger.WithTags("mcp"), swagger.WithDescription("Dismiss the one-time notice about Default-profile exclusions kept global after the Default profile was retired"), swagger.WithResponseModel(MCPRuntimeConfigResponse{}))
 
 	router.GET("/mcp/config", h.GetMCPRuntimeConfig,
 		swagger.WithDescription("Get global MCP runtime configuration"),

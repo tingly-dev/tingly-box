@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import createAppTheme from '@tingly/ui/theme';
 import { MemoryRouter } from 'react-router-dom';
@@ -27,7 +27,8 @@ const props = (messages: ThreadEvent[] = []): ComponentProps<typeof Conversation
     projectId: 'p', threadId: 'coordinator', messages, threads: new Map(), busy: false, disabled: false,
     onSend: vi.fn().mockResolvedValue(true), onOpenThread: vi.fn(), onCardAction: vi.fn().mockResolvedValue(undefined), onChooseDecision: vi.fn().mockResolvedValue(undefined),
 });
-const show = (p: ComponentProps<typeof ConversationPane>) => render(<MemoryRouter><ProjectsHostProvider host={{ paths: { list: '/projects', project: (id) => `/projects/${id}`, folder: () => '/folders' } }}><ConversationPane {...p} /></ProjectsHostProvider></MemoryRouter>);
+const wrap = (p: ComponentProps<typeof ConversationPane>) => <MemoryRouter><ProjectsHostProvider host={{ paths: { list: '/projects', project: (id) => `/projects/${id}`, folder: () => '/folders' } }}><ConversationPane {...p} /></ProjectsHostProvider></MemoryRouter>;
+const show = (p: ComponentProps<typeof ConversationPane>) => render(wrap(p));
 
 describe('conversation presentation', () => {
     it.each(['light', 'dark', 'claude', 'ds'] as const)('matches Thread message and Markdown styles in %s', (mode) => {
@@ -61,6 +62,28 @@ describe('conversation presentation', () => {
         show(props([event('user', 'Earlier message'), event('command', 'clear', { payload: JSON.stringify({ name: 'clear', state: 'ok' }) })]));
         expect(screen.getByText('Earlier message')).toBeInTheDocument();
         expect(screen.getByText('projects.transcript.newStarted')).toBeInTheDocument();
+    });
+
+    it('offers a force-insert on each message waiting behind the coordinator turn', async () => {
+        const waiting = event('user', 'waiting behind the turn');
+        const onInsertQueued = vi.fn().mockResolvedValue(undefined);
+        show({ ...props([waiting]), busy: true, insertable: true, queued: [waiting], canInsertQueued: true, onInsertQueued });
+        expect(screen.getByText('queue.heading')).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('queue.insertNow'));
+        await waitFor(() => expect(onInsertQueued).toHaveBeenCalledWith(waiting));
+        // The coordinator's queued message is not edited or removed here.
+        expect(screen.queryByLabelText('queue.edit')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('queue.remove')).not.toBeInTheDocument();
+    });
+
+    it('offers stopping the coordinator turn for a queued message, on one click', async () => {
+        const waiting = event('user', 'waiting behind the turn');
+        const onInterruptQueued = vi.fn().mockResolvedValue(undefined);
+        show({ ...props([waiting]), busy: true, queued: [waiting], canInterruptQueued: true, onInterruptQueued });
+        expect(screen.queryByLabelText('queue.insertNow')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('queue.interruptNow'));
+        await waitFor(() => expect(onInterruptQueued).toHaveBeenCalledWith(waiting));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('offers a way back to the latest messages after scrolling up', () => {
@@ -188,6 +211,17 @@ describe('conversation presentation', () => {
         expect(screen.getByLabelText('conversation.chosen')).toBeInTheDocument();
     });
 
+    it("marks an auto answer as the coordinator's, not the user's pick", () => {
+        const options = [{ label: 'Merge now' }, { label: 'Wait for review' }];
+        show(props([
+            event('decision', 'Merge?', { id: 'dec', payload: JSON.stringify({ question: 'Merge?', options, recommended: 0, chosen: 0, auto: true }) }),
+            event('user', 'Merge now', { id: 'ans', payload: JSON.stringify({ answer: { card: 'dec', question: 'Merge?', auto: true } }) }),
+        ]));
+        expect(screen.getByLabelText('conversation.autoAnswered')).toBeInTheDocument();
+        expect(screen.queryByLabelText('conversation.chosen')).toBeNull();
+        expect(screen.getByText(/conversation\.autoAnsweredBy/)).toBeInTheDocument();
+    });
+
     it('says which thread and PR a decision card is about, and opens the thread', () => {
         const options = [{ label: 'Merge base and push' }, { label: "I'll handle it" }];
         const card = (extra: object) => event('decision', 'Resolve?', { id: 'dec', payload: JSON.stringify({ question: 'Resolve?', options, recommended: 0, ...extra }) });
@@ -203,7 +237,8 @@ describe('conversation presentation', () => {
         expect(screen.getByText('conversation.decisionNumber')).toBeInTheDocument();
         cleanup();
         show(props([card({})]));
-        expect(screen.queryByText('conversation.decisionAbout')).toBeNull();
+        // A card about no single thread says so, instead of leaving the source blank.
+        expect(screen.getByText('conversation.decisionWholeProject')).toBeInTheDocument();
     });
 
     it('puts the card an answer is for in front of the picked option, apart from the user\'s words', () => {
@@ -306,6 +341,19 @@ describe('a thread asks to show the coordinator reply', () => {
         expect(onFocused).toHaveBeenCalledTimes(1);
     });
 
+    it('brings a decision card into view the same way', () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        const onFocused = vi.fn();
+        const decision = event('decision', 'Merge?', { payload: JSON.stringify({ question: 'Merge?', options: [{ label: 'a' }, { label: 'b' }], recommended: 0 }) });
+        const { container } = show({ ...props([decision]), focusEventId: decision.id, onFocused });
+        const row = container.querySelector(`[data-event-id="${decision.id}"]`);
+        expect(row).not.toBeNull();
+        expect(row!.hasAttribute('data-focused')).toBe(true);
+        expect(scrolled).toHaveBeenCalled();
+        expect(onFocused).toHaveBeenCalledTimes(1);
+    });
+
     it('leaves an input that is not loaded alone', () => {
         const onFocused = vi.fn();
         show({ ...props([event('assistant', 'Hi.')]), focusEventId: 'older', onFocused });
@@ -370,6 +418,18 @@ describe('proposal cards', () => {
         expect(p.onCardAction).toHaveBeenCalledWith('suggest', 'start', [0]);
     });
 
+    it('names a started proposal by its number before the thread list catches up', async () => {
+        const p = props([suggestion({ suggestions: [{ title: 'Prepare 2.4', task: 'tag it', thread_id: 't9', seq: 7 }] })]);
+        show(p);
+        const row = screen.getByTestId('proposal-row-0');
+        // The seq the start response carried is shown right away, without a thread in the map.
+        expect(within(row).getByText('#7')).toBeInTheDocument();
+        expect(within(row).getByText('Prepare 2.4')).toBeInTheDocument();
+        expect(within(row).queryByRole('button', { name: 'conversation.start: Prepare 2.4' })).not.toBeInTheDocument();
+        await act(async () => fireEvent.click(within(row).getByRole('button', { name: 'conversation.openThread' })));
+        expect(p.onOpenThread).toHaveBeenCalledWith('t9');
+    });
+
     it('reads like a decision card: same card and row metrics', () => {
         const decision = event('decision', '', { id: 'dec', payload: JSON.stringify({ question: 'Q?', options: [{ label: 'One' }], recommended: 0 }) });
         show(props([suggestion({ suggestions: [{ title: 'A', task: 'a' }] }), decision]));
@@ -386,3 +446,98 @@ describe('proposal cards', () => {
         expect(getComputedStyle(screen.getByTestId('proposal-card-actions')).flexWrap).toBe('wrap');
     });
 });
+
+describe('conversation scroll position', () => {
+    // jsdom has no layout: give every element a transcript-sized scroller so
+    // the "at the bottom" maths behaves, and let a test grow the content.
+    const layout = { scrollHeight: 1000, clientHeight: 300 };
+    let restoreLayout: (() => void) | null = null;
+
+    beforeEach(() => {
+        layout.scrollHeight = 1000;
+        layout.clientHeight = 300;
+        const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+        const keys = ['scrollHeight', 'clientHeight', 'scrollTop'] as const;
+        const saved = new Map<string, PropertyDescriptor | undefined>();
+        for (const k of keys) saved.set(k, Object.getOwnPropertyDescriptor(proto, k));
+        Object.defineProperty(proto, 'scrollHeight', { configurable: true, get: () => layout.scrollHeight });
+        Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => layout.clientHeight });
+        Object.defineProperty(proto, 'scrollTop', { configurable: true, writable: true, value: 0 });
+        restoreLayout = () => {
+            for (const k of keys) {
+                const d = saved.get(k);
+                if (d) Object.defineProperty(proto, k, d);
+                else delete proto[k];
+            }
+        };
+    });
+    afterEach(() => { restoreLayout?.(); restoreLayout = null; });
+
+    it('opens at the latest entry', () => {
+        show(props([event('assistant', 'one'), event('user', 'two')]));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1000);
+        expect(screen.queryByRole('button', { name: /conversation.latest/ })).toBeNull();
+    });
+
+    it('keeps the position the user scrolled to when the chat is opened again', () => {
+        const p = props([event('assistant', 'one'), event('user', 'two')]);
+        const first = show(p);
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        // Leaving records the position (the throttled write flushes on unmount).
+        first.unmount();
+        show(p);
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(400);
+        expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
+    });
+
+    it('follows a new entry when the view is at the bottom', () => {
+        const first = event('assistant', 'one', { id: 'a1' });
+        const view = show(props([first]));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1000);
+        layout.scrollHeight = 1600;
+        view.rerender(wrap(props([first, event('user', 'two', { id: 'u2' })])));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1600);
+    });
+
+    it('leaves a reader who scrolled up where they are when a new entry arrives', () => {
+        const view = show(props([event('assistant', 'one', { id: 'a1' })]));
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        layout.scrollHeight = 1600;
+        view.rerender(wrap(props([event('assistant', 'one', { id: 'a1' }), event('user', 'two', { id: 'u2' })])));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(400);
+    });
+
+    it('returns to the latest when the user sends a message', async () => {
+        show(props([event('assistant', 'one', { id: 'a1' })]));
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        const configured = composer.mock.lastCall![0] as { onSend: (text: string, attachments: []) => Promise<boolean> };
+        await act(async () => { await configured.onSend('hello', []); });
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1000);
+    });
+
+    it('keeps a follower at the bottom when content grows without a new message', () => {
+        const triggers: (() => void)[] = [];
+        vi.stubGlobal('ResizeObserver', class {
+            constructor(cb: ResizeObserverCallback) {
+                // useElementWidth reads the entry's width; the scroll hook only needs the signal.
+                triggers.push(() => cb([{ contentRect: { width: 0, height: layout.scrollHeight } } as ResizeObserverEntry], this as unknown as ResizeObserver));
+            }
+            observe() { /* observed */ }
+            unobserve() { /* noop */ }
+            disconnect() { /* noop */ }
+        });
+        show(props([event('assistant', 'one', { id: 'a1' })]));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1000);
+        // An image finishes loading, say: the content box grows, no event changes.
+        layout.scrollHeight = 1800;
+        act(() => triggers.forEach((run) => run()));
+        expect(screen.getByTestId('conversation-scroll').scrollTop).toBe(1800);
+    });
+});
+

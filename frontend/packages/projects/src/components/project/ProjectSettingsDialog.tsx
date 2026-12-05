@@ -5,11 +5,12 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
-import { api, unwrap, type MemoryFile, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Usage } from '../../client';
+import { api, unwrap, type MemoryFile, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
-import { Add, Close, Delete, Description, Duplicate, Info } from '../icons';
+import { Add, Close, Delete, Description, Duplicate, Info, Pencil } from '../icons';
 import { ForkProjectDialog } from './ForkProjectDialog';
+import { ScheduleEditDialog } from './ScheduleEditDialog';
 import { useModels } from '../../hooks/useModels';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
@@ -21,7 +22,7 @@ import { directoryPayload, primaryPath, projectDirectories, RepoField, type Repo
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type SettingsTab = 'basic' | 'github' | 'runtime' | 'memory' | 'usage';
+export type SettingsTab = 'basic' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule';
 
 const MAX_INSTRUCTIONS = 16000;
 // Until the server reports its limit (/projects/runtime).
@@ -284,17 +285,27 @@ function TabPage({ children, footer }: { children: ReactNode; footer: ReactNode 
     );
 }
 
-function ModelEffort({ label, hint, value, onChange, effort, onEffort, launch }: { label: string; hint: string; value: string; onChange: (v: string) => void; effort: Effort; onEffort: (v: Effort) => void; launch?: ReactNode }) {
+// One scope's model and thinking effort, side by side: the model takes the
+// width, the effort sits at a fixed narrower width to its right. They share a
+// row (and bottom-aligned controls) from `sm` up; below it the two stack.
+function ModelEffort({ label, hint, effortLabel, value, onChange, effort, onEffort, launch }: {
+    label: string; hint: string; effortLabel: string; value: string; onChange: (v: string) => void;
+    effort: Effort; onEffort: (v: Effort) => void; launch?: ReactNode;
+}) {
     const { t } = useTranslation('projects');
     return (
-        <Stack spacing={2} sx={{ minWidth: 0 }}>
-            <Field label={label} hint={hint}>
-                {launch ? <Stack sx={pickerStackSx} title={value || undefined}>{launch}</Stack> : <ModelField label={label} value={value} onChange={onChange} />}
-            </Field>
-            <Field label={t('projectSettings.effort')} hint={t('projectSettings.effortHelp')}>
-                <Control><EffortPicker value={effort} onChange={(v) => onEffort(v as Effort)} /></Control>
-            </Field>
-        </Stack>
+        <Box role="group" aria-label={label} sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { sm: 'flex-end' }, gap: 2, minWidth: 0 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Field label={label} hint={hint}>
+                    {launch ? <Stack sx={pickerStackSx} title={value || undefined}>{launch}</Stack> : <ModelField label={label} value={value} onChange={onChange} />}
+                </Field>
+            </Box>
+            <Box sx={{ width: { xs: '100%', sm: NUMERIC_WIDTH }, flexShrink: 0 }}>
+                <Field label={effortLabel} hint={t('projectSettings.effortHelp')}>
+                    <Control><EffortPicker value={effort} onChange={(v) => onEffort(v as Effort)} /></Control>
+                </Field>
+            </Box>
+        </Box>
     );
 }
 
@@ -366,7 +377,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     };
 
     const launch = (value: { profile: string; model: string }, onChange: (next: { profile: string; model: string }) => void) =>
-        session?.launchPickers?.({ value, onChange });
+        session?.launchPickers?.({ value, onChange, variant: 'field' });
 
     return (
         <TabPage footer={<SaveBar dirty={dirty} canSave={canSave} onSave={save} onDiscard={discard} />}>
@@ -397,12 +408,18 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                     </Field>
                     {mode === 'bypassPermissions' && <Alert severity="warning">{t('projectSettings.bypassWarning')}</Alert>}
                     <FormGrid>
-                        <ModelEffort label={t('projectSettings.coordinatorModel')} hint={t('projectSettings.coordinatorModelHelp')}
-                            value={coord} onChange={setCoord} effort={coordEffort} onEffort={setCoordEffort}
-                            launch={launch({ profile: coordProfile, model: coord }, (next) => { setCoordProfile(next.profile); setCoord(next.model); })} />
-                        <ModelEffort label={t('projectSettings.threadModel')} hint={t('projectSettings.threadModelHelp')}
-                            value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
-                            launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
+                        <Span>
+                            <ModelEffort label={t('projectSettings.coordinatorModel')} hint={t('projectSettings.coordinatorModelHelp')}
+                                effortLabel={t('projectSettings.coordinatorEffort')}
+                                value={coord} onChange={setCoord} effort={coordEffort} onEffort={setCoordEffort}
+                                launch={launch({ profile: coordProfile, model: coord }, (next) => { setCoordProfile(next.profile); setCoord(next.model); })} />
+                        </Span>
+                        <Span>
+                            <ModelEffort label={t('projectSettings.threadModel')} hint={t('projectSettings.threadModelHelp')}
+                                effortLabel={t('projectSettings.threadEffort')}
+                                value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
+                                launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
+                        </Span>
                         <NumericField label={t('projectSettings.maxRunning')} hint={t('projectSettings.maxRunningHelp')} value={maxRunning} onChange={setMaxRunning}
                             inputMode="numeric" error={runningInvalid}
                             helperText={runningInvalid ? t('projectSettings.maxRunningInvalid', { max: maxLimit }) : undefined} />
@@ -651,6 +668,195 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
     );
 }
 
+// The times on a schedule are shown in the entry's own zone, the way the cron
+// is read. A missing or invalid zone falls back to the browser's formatting.
+function scheduleTime(iso: string | undefined, timezone: string, locale: string): string {
+    if (!iso) return '';
+    try {
+        return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone || undefined }).format(new Date(iso));
+    } catch {
+        return new Date(iso).toLocaleString();
+    }
+}
+
+// Scheduled prompts, applied as they are edited: no Save bar. Each row shows
+// its expression, message, next run and last result; the tab refreshes itself
+// so a fire that happened while it was open shows up.
+function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyChange: (dirty: boolean) => void }) {
+    const { t, i18n } = useTranslation('projects');
+    const notify = useNotify();
+    const [items, setItems] = useState<Schedule[]>([]);
+    const [loaded, setLoaded] = useState(false);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [editing, setEditing] = useState<Schedule | null | undefined>(undefined);
+    const [deleting, setDeleting] = useState<Schedule | null>(null);
+    const [busyId, setBusyId] = useState('');
+    // A poll that started before a write must not overwrite its result.
+    const loadSeq = useRef(0);
+    const mutating = useRef(false);
+
+    useEffect(() => onDirtyChange(false), [onDirtyChange]);
+
+    const load = useCallback(() => {
+        const seq = ++loadSeq.current;
+        unwrap(api.GET('/api/v1/projects/{id}/schedules', { params: { path: { id: project.id } } }))
+            .then((res) => {
+                if (seq !== loadSeq.current) return;
+                setItems(res.schedules);
+                setLoaded(true);
+                setLoadFailed(false);
+            })
+            .catch(() => {
+                if (seq !== loadSeq.current) return;
+                setLoaded(true);
+                setLoadFailed(true);
+            });
+    }, [project.id]);
+
+    // Poll only while the tab is visible and no edit is in flight.
+    const refresh = useCallback(() => {
+        if (document.visibilityState === 'hidden' || mutating.current) return;
+        load();
+    }, [load]);
+
+    useEffect(() => {
+        refresh();
+        const timer = window.setInterval(refresh, 30_000);
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') refresh();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
+    }, [refresh]);
+
+    const beginMutation = () => {
+        mutating.current = true;
+        loadSeq.current++; // drop reads already in flight
+    };
+
+    const toggle = async (sc: Schedule) => {
+        beginMutation();
+        setBusyId(sc.id);
+        try {
+            const saved = await unwrap(api.PATCH('/api/v1/projects/{id}/schedules/{scheduleId}', {
+                params: { path: { id: project.id, scheduleId: sc.id } }, body: { enabled: !sc.enabled, version: sc.version },
+            }));
+            setItems((list) => list.map((x) => (x.id === saved.id ? saved : x)));
+        } catch (e) {
+            notify((e as Error).message, 'error');
+            load(); // a stale version reloads instead of leaving a lying switch
+        } finally {
+            mutating.current = false;
+            setBusyId('');
+        }
+    };
+
+    const remove = async () => {
+        if (!deleting) return;
+        beginMutation();
+        try {
+            await unwrap(api.DELETE('/api/v1/projects/{id}/schedules/{scheduleId}', { params: { path: { id: project.id, scheduleId: deleting.id } } }));
+            setItems((list) => list.filter((x) => x.id !== deleting.id));
+            notify(t('projectSettings.scheduleDeleted'), 'success');
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        } finally {
+            mutating.current = false;
+            setDeleting(null);
+        }
+    };
+
+    const onSaved = (saved: Schedule) => {
+        setItems((list) => {
+            const i = list.findIndex((x) => x.id === saved.id);
+            if (i < 0) return [...list, saved];
+            return list.map((x) => (x.id === saved.id ? saved : x));
+        });
+    };
+
+    const lastLine = (sc: Schedule) => {
+        if (!sc.last_run_at) return t('projectSettings.scheduleNeverRun');
+        const status = t(`projectSettings.scheduleStatus.${sc.last_status || 'ok'}`, { defaultValue: sc.last_status || '' });
+        let line = t('projectSettings.scheduleLastRun', { when: scheduleTime(sc.last_run_at, sc.timezone, i18n.language), status });
+        if (sc.last_skipped > 0) line += ` · ${t('projectSettings.scheduleSkipped', { count: sc.last_skipped })}`;
+        if (sc.last_status === 'failed' && sc.last_error) line += ` — ${sc.last_error}`;
+        return line;
+    };
+
+    if (!loaded) {
+        return (
+            <Box sx={{ display: 'grid', placeItems: 'center', py: 6, flex: 1 }}>
+                <CircularProgress size={24} aria-label={t('projectSettings.scheduleLoading')} />
+            </Box>
+        );
+    }
+
+    return (
+        <>
+            <TabPage footer={<Box sx={{ pt: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}><Typography variant="caption" color="text.secondary">{t('projectSettings.scheduleFoot')}</Typography></Box>}>
+                <Stack spacing={2}>
+                    <Card title={t('projectSettings.scheduleTitle')} hint={t('projectSettings.scheduleHelp')}
+                        action={<Button size="small" variant="outlined" startIcon={<Add />} onClick={() => setEditing(null)}>{t('projectSettings.scheduleAdd')}</Button>}>
+                        {loadFailed ? (
+                            <Alert severity="error">{t('projectSettings.scheduleLoadFailed')}</Alert>
+                        ) : items.length === 0 ? (
+                            <EmptyState compact title={t('projectSettings.scheduleEmptyTitle')} description={t('projectSettings.scheduleEmptyBody')}
+                                primaryAction={{ label: t('projectSettings.scheduleAdd'), onClick: () => setEditing(null) }} />
+                        ) : (
+                            <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, '& > li + li': { borderTop: 1, borderColor: 'divider' } }}>
+                                {items.map((sc) => (
+                                    <Box component="li" key={sc.id} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, py: 1.5 }}>
+                                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                                <Box component="code" sx={{ ...mono, fontSize: fontSizes.base, bgcolor: 'action.hover', px: 0.75, py: 0.25, borderRadius: radius.row }}>{sc.cron}</Box>
+                                                <Typography variant="caption" color="text.secondary">{sc.timezone}</Typography>
+                                                {!sc.enabled && <Chip size="small" label={t('projectSettings.schedulePaused')} />}
+                                            </Box>
+                                            <Typography variant="body2" title={sc.prompt}
+                                                sx={{ color: 'text.primary', mt: 0.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                                                {sc.prompt}
+                                            </Typography>
+                                            <Typography variant="caption" sx={{ display: 'block', mt: 0.75, color: sc.enabled ? 'text.secondary' : 'text.disabled' }}>
+                                                {sc.enabled && sc.next_run_at
+                                                    ? t('projectSettings.scheduleNext', { when: scheduleTime(sc.next_run_at, sc.timezone, i18n.language) })
+                                                    : t('projectSettings.scheduleNotScheduled')}
+                                            </Typography>
+                                            <Typography variant="caption" sx={{ display: 'block', mt: 0.25, color: sc.last_status === 'failed' ? 'error.main' : 'text.disabled' }}>
+                                                {lastLine(sc)}
+                                            </Typography>
+                                        </Box>
+                                        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                                            <Switch checked={sc.enabled} disabled={busyId === sc.id} onChange={() => void toggle(sc)}
+                                                slotProps={{ input: { 'aria-label': t('projectSettings.scheduleEnabledFor', { cron: sc.cron }) } }} />
+                                            <IconButton size="small" aria-label={t('projectSettings.scheduleEdit')} onClick={() => setEditing(sc)}><Pencil fontSize="small" /></IconButton>
+                                            <IconButton size="small" aria-label={t('projectSettings.scheduleDelete')} onClick={() => setDeleting(sc)}><Delete fontSize="small" /></IconButton>
+                                        </Stack>
+                                    </Box>
+                                ))}
+                            </Box>
+                        )}
+                    </Card>
+                </Stack>
+            </TabPage>
+            <ScheduleEditDialog projectId={project.id} schedule={editing ?? undefined} open={editing !== undefined}
+                onClose={() => setEditing(undefined)} onSaved={onSaved} />
+            <ConfirmDialog
+                open={deleting !== null}
+                title={t('projectSettings.scheduleDeleteTitle')}
+                description={t('projectSettings.scheduleDeleteBody', { cron: deleting?.cron ?? '' })}
+                confirmLabel={t('projectSettings.scheduleDelete')}
+                cancelLabel={t('common.cancel')}
+                confirmColor="error"
+                onClose={() => setDeleting(null)}
+                onConfirm={() => void remove()}
+            />
+        </>
+    );
+}
+
 function UsageTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
     const { t } = useTranslation('projects');
     const [usage, setUsage] = useState<Usage | null>(null);
@@ -779,6 +985,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 <Tab value="basic" label={t('projectSettings.tabBasic')} />
                 <Tab value="github" label={t('projectSettings.tabGithub')} />
                 <Tab value="runtime" label={t('projectSettings.tabRuntime')} />
+                <Tab value="schedule" label={t('projectSettings.tabSchedule')} />
                 <Tab value="memory" label={t('projectSettings.tabMemory')} />
                 <Tab value="usage" label={t('projectSettings.tabUsage')} />
             </Tabs>
@@ -786,6 +993,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}
+                {tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
                 {tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}
                 {tab === 'usage' && <UsageTab projectId={project.id} onDirtyChange={onDirtyChange} />}
             </DialogContent>

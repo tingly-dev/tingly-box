@@ -46,8 +46,16 @@ type Service struct {
 	Coordinator *Coordinator
 	Relay       *Relay
 	// Links runs the thread's issue and PR tools; nil offers none.
-	Links           *Links
-	Host            Host
+	Links *Links
+	// Scheduler fires the projects' scheduled prompts while Start's ctx lives.
+	Scheduler *Scheduler
+	Host      Host
+	// globalCommands are the config.json commands the host supplied; the
+	// project's own skills override them (see commandSet).
+	globalCommands []CustomCommand
+	// skillLoaders holds one skills.Loader per project, so a repeated read
+	// reuses parsed files and an edit on disk is seen without a restart.
+	skillLoaders    sync.Map // projectID -> *skills.Loader
 	sessionToolsMCP *sessionToolsMCP
 	stopOnce        sync.Once
 }
@@ -55,6 +63,13 @@ type Service struct {
 // NewService wires the runtime. Call Start once the server is up.
 func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Service {
 	hub := NewHub()
+	hub.clip = func(e db.ThreadEvent) db.ThreadEvent {
+		one := []db.ThreadEvent{e}
+		if ClipEvents(store, e.ThreadID, one) != nil {
+			return e
+		}
+		return one[0]
+	}
 	threads := NewThreads(store, layout, hub, agents, host)
 	coord := NewCoordinator(store, layout, hub, threads)
 	// The chats bound to a project hear the coordinator when the host can
@@ -83,6 +98,16 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 		Coordinator: coord, Relay: relay,
 		Host: host,
 	}
+	// Global composer commands come from the embedding host (config.json);
+	// a project's own skills override them by name.
+	if cs, ok := host.(CommandSource); ok {
+		if cmds, err := cs.CustomCommands(context.Background()); err != nil {
+			logrus.WithError(err).Warn("read custom composer commands")
+		} else {
+			svc.globalCommands = ValidateCustomCommands(cmds)
+		}
+	}
+	svc.Scheduler = NewScheduler(store, svc)
 	svc.SetGitHub(nil)
 	threads.links = func() *Links { return svc.Links }
 	svc.sessionToolsMCP = &sessionToolsMCP{service: svc}
@@ -122,6 +147,12 @@ func (s *Service) Start(ctx context.Context) {
 	if s.Links != nil {
 		go s.Links.Run(ctx)
 	}
+	if s.Scheduler != nil {
+		go s.Scheduler.Run(ctx)
+	}
+	// Auto-answer timers live in memory; start them again from each pending
+	// card's age so a restart does not lose a wait that was already running.
+	s.Coordinator.ReconcileAutoAnswers()
 	go func() {
 		tick := time.NewTicker(time.Minute)
 		defer tick.Stop()

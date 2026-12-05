@@ -15,7 +15,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '@/services/api';
@@ -36,7 +36,8 @@ import {
 } from './styles';
 import type { NavItem } from './types';
 import { VersionDisplay } from '@/components/VersionDisplay';
-import { UpdatePanelDialog } from '@/components/UpdatePanelDialog';
+// Opened from the version line only: its own chunk, fetched on first open.
+const UpdatePanelDialog = lazy(() => import('@/components/UpdatePanelDialog'));
 import { overlay } from '@tingly/ui/theme/overlay';
 
 
@@ -71,6 +72,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
     const [newProfileName, setNewProfileName] = useState('');
     const [isCreating, setIsCreating] = useState(false);
     const [updatePanelOpen, setUpdatePanelOpen] = useState(false);
+    // Mounted from the first open on, so closing still plays the exit transition.
+    const [updatePanelUsed, setUpdatePanelUsed] = useState(false);
+    if (updatePanelOpen && !updatePanelUsed) setUpdatePanelUsed(true);
     const addProfileInputRef = useRef<HTMLInputElement>(null);
     const [addTeamAnchorEl, setAddTeamAnchorEl] = useState<HTMLElement | null>(null);
     const [newTeamName, setNewTeamName] = useState('');
@@ -367,10 +371,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                 </Tooltip>
             </Box>
             {/* Update Panel Dialog */}
-            <UpdatePanelDialog
-                open={updatePanelOpen}
-                onClose={() => setUpdatePanelOpen(false)}
-            />
+            {updatePanelUsed && (
+                <Suspense fallback={null}>
+                    <UpdatePanelDialog
+                        open={updatePanelOpen}
+                        onClose={() => setUpdatePanelOpen(false)}
+                    />
+                </Suspense>
+            )}
         </Box>
     );
 };

@@ -168,6 +168,44 @@ export const setBotGroupActorPermission = (botUUID: string, groupID: string, act
         body: {effect},
     }));
 
+// ========== Group invite codes ==========
+// A code the operator shows in a group; a member sends /bind CODE there and is
+// added with Start + Approve (never privileged). Single-use, in-memory, and it
+// expires, so the panel reveals, rotates (mint again) and revokes.
+
+export interface BotGroupInvite {
+    id: string;
+    code?: string;
+    bot_uuid: string;
+    group_id: string;
+    created_by?: string;
+    created_at: string;
+    expires_at: string;
+}
+
+export interface BotGroupInviteResponse {
+    active: boolean;
+    invite?: BotGroupInvite;
+}
+
+export const getBotGroupInvite = (botUUID: string, groupID: string): Promise<BotGroupInviteResponse> =>
+    botAccessCall((client, headers) => client.GET('/api/v1/bots/{bot}/groups/{group}/invites', {
+        headers,
+        params: {path: {bot: botUUID, group: groupID}},
+    })) as Promise<BotGroupInviteResponse>;
+
+export const mintBotGroupInvite = (botUUID: string, groupID: string): Promise<BotGroupInviteResponse> =>
+    botAccessCall((client, headers) => client.POST('/api/v1/bots/{bot}/groups/{group}/invites', {
+        headers,
+        params: {path: {bot: botUUID, group: groupID}},
+    })) as Promise<BotGroupInviteResponse>;
+
+export const revokeBotGroupInvite = (botUUID: string, groupID: string): Promise<{ok: boolean}> =>
+    botAccessCall((client, headers) => client.DELETE('/api/v1/bots/{bot}/groups/{group}/invites', {
+        headers,
+        params: {path: {bot: botUUID, group: groupID}},
+    })) as Promise<{ok: boolean}>;
+
 // ========== General bot interaction (notify / interact / wait) ==========
 // See .design/bot-interaction-api.md. Distinct from the access-control calls
 // above: these resolve with `{..., error}` rather than throwing, matching

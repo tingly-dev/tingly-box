@@ -1,6 +1,8 @@
 package project
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -15,6 +17,7 @@ type coordinatorToolTurn struct {
 	mu            sync.Mutex
 	snapshot      *db.Project
 	userTriggered bool
+	origin        ToolOrigin
 	quiet         atomic.Bool
 }
 
@@ -24,11 +27,18 @@ func cloneProject(p *db.Project) *db.Project {
 	return &c
 }
 
-func (t *coordinatorToolTurn) begin(p *db.Project, userTriggered bool) {
+func (t *coordinatorToolTurn) begin(p *db.Project, userTriggered bool, origin ToolOrigin) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.snapshot, t.userTriggered = cloneProject(p), userTriggered
+	t.snapshot, t.userTriggered, t.origin = cloneProject(p), userTriggered, origin
 	t.quiet.Store(false)
+}
+
+// toolOrigin is where the active turn came from, for a tool that audits it.
+func (t *coordinatorToolTurn) toolOrigin() ToolOrigin {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.origin
 }
 
 // adoptUser makes the turn one that must answer the user: a message of
@@ -43,6 +53,29 @@ func (t *coordinatorToolTurn) adoptUser() bool {
 	}
 	t.userTriggered = true
 	return true
+}
+
+// noteSource tightens the turn's origin when a less privileged IM group
+// message is inserted into it: the model reads that message at its next step,
+// so a schedule write after it must not ride on the turn's original sender.
+func (t *coordinatorToolTurn) noteSource(e *db.ThreadEvent) {
+	if e == nil || e.Source != db.SourceIM || !e.SourceGroup || e.SourceRole == db.SourceRolePrivileged {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.snapshot == nil {
+		return
+	}
+	// Already tainted by a group message: keep the first such origin.
+	if t.origin.Kind == db.SourceIM && t.origin.Group && t.origin.Role != db.SourceRolePrivileged {
+		return
+	}
+	t.origin = ToolOrigin{
+		Kind: e.Source, Platform: e.SourcePlatform, ChatID: e.SourceChatID,
+		Actor: e.SourceActor, Group: true, Role: e.SourceRole,
+		EventKind: e.Kind, EventID: e.ID, SessionID: t.origin.SessionID,
+	}
 }
 
 func (t *coordinatorToolTurn) end() {
@@ -79,8 +112,11 @@ func (t *coordinatorToolTurn) run(store *db.Store, tool string, editsProject boo
 	if current.Paused || current.ArchivedAt != nil {
 		return textResult("project is paused or archived", true), nil
 	}
-	if len(configurationChanges(snapshot, current)) > 0 {
-		return textResult("Project settings changed while this response was running. Re-evaluate using the current settings.", true), nil
+	if changed := configurationChanges(snapshot, current); len(changed) > 0 {
+		// Refuse once: the turn now holds the settings it was just told about, so
+		// the retry with the current settings goes through.
+		t.snapshot = cloneProject(current)
+		return textResult(settingsChangedText(tool, changed), true), nil
 	}
 	if tool == toolNoUpdate && userTriggered {
 		return textResult("A message from the user needs a reply. Answer it, or start or message a thread.", true), nil
@@ -95,4 +131,12 @@ func (t *coordinatorToolTurn) run(store *db.Store, tool string, editsProject boo
 		}
 	}
 	return res, err
+}
+
+// settingsChangedText refuses a tool call because the project's settings
+// changed during the turn: which ones, that the call did nothing, and that
+// calling it again goes through.
+func settingsChangedText(tool string, changed []string) string {
+	return fmt.Sprintf("Not done: the project's settings changed while this response was running (%s). %s did nothing: no thread was started, messaged or changed. This is not a failure of any thread. Check the change still fits, then call %s again; it will go through.",
+		strings.Join(changed, ", "), tool, tool)
 }

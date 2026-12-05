@@ -6,7 +6,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/protocol/ids"
 
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4/responses"
 )
 
 // ResponsesAssembler accumulates OpenAI Responses API streaming events.

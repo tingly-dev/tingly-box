@@ -147,6 +147,12 @@ func (c *Config) GetMCPRuntimeConfig() *typ.MCPRuntimeConfig {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
+	return c.mcpRuntimeConfigLocked()
+}
+
+// mcpRuntimeConfigLocked is GetMCPRuntimeConfig for callers that already hold
+// at least the read lock.
+func (c *Config) mcpRuntimeConfigLocked() *typ.MCPRuntimeConfig {
 	var config typ.MCPRuntimeConfig
 	if c.ToolConfigs != nil {
 		if data, ok := c.ToolConfigs[ToolTypeMCPRuntime]; ok {

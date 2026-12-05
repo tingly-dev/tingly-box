@@ -7,7 +7,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4/responses"
 
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/config"
@@ -53,10 +53,9 @@ var unknownAnthropicProvider = &typ.Provider{
 	Name: "custom-anthropic", APIStyle: protocol.APIStyleAnthropic, APIBase: "https://llm.internal.example",
 }
 
-// TestRuleMaxOutputTokensIsTheCap pins the single meaning: setting the rule
-// value makes it the effective output cap, overriding both a catalog-known
-// limit and the global unknown-model fallback. It is also the fill.
-func TestRuleMaxOutputTokensIsTheCap(t *testing.T) {
+// TestRuleMaxOutputTokensPriority pins the explicit rule value over both a
+// catalog-known limit and the global unknown-model fallback. It is also the fill.
+func TestRuleMaxOutputTokensPriority(t *testing.T) {
 	ph, cfg := newRuleMaxTokensHandler(t, 4096)
 	knownProvider := &typ.Provider{Name: "openai", APIStyle: protocol.APIStyleOpenAI, APIBase: "https://api.openai.com/v1"}
 	if err := cfg.SetUnknownModelMaxTokens(20000); err != nil {
@@ -92,8 +91,7 @@ func TestRuleMaxOutputTokensIsTheCap(t *testing.T) {
 	}
 }
 
-// TestRuleMaxOutputTokensClampsExplicitClientValue pins the cap semantics: the
-// gateway does not silently exceed the operator's ceiling.
+// TestRuleMaxOutputTokensClampsExplicitClientValue checks the downward override.
 func TestRuleMaxOutputTokensClampsExplicitClientValue(t *testing.T) {
 	ph, _ := newRuleMaxTokensHandler(t, 4096)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -156,5 +154,40 @@ func TestResponsesRuleMaxOutputTokensWinsOverGlobalFill(t *testing.T) {
 	}
 	if beta.MaxTokens != 3000 {
 		t.Errorf("converted Anthropic max_tokens = %d, want the rule fill 3000", beta.MaxTokens)
+	}
+}
+
+// TestRuleMaxOutputTokensRaisesClaudeCodeBudget exercises the beta wire path
+// used by Claude Code with a 128K client budget and a 256K rule.
+func TestRuleMaxOutputTokensRaisesClaudeCodeBudget(t *testing.T) {
+	ph, _ := newRuleMaxTokensHandler(t, 4096)
+	provider := &typ.Provider{Name: "anthropic", APIStyle: protocol.APIStyleAnthropic, APIBase: "https://api.anthropic.com"}
+	for _, tc := range []struct {
+		name   string
+		model  string
+		rule   int
+		client int64
+		want   int64
+	}{
+		{"explicit above catalog", "claude-sonnet-4-6", 256000, 128000, 256000},
+		{"explicit below client", "claude-sonnet-4-6", 64000, 128000, 64000},
+		{"auto catalog", "claude-sonnet-4-6", 0, 256000, 128000},
+		{"auto unknown", "unlisted-model", 0, 256000, 256000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest("POST", "/", nil)
+			rule := &typ.Rule{Flags: typ.RuleFlags{MaxOutputTokens: tc.rule}}
+			plan := planFor(t, ph, rule, provider, tc.model, protocol.TypeAnthropicBeta, typ.ScenarioClaudeCode)
+			req := &protocol.AnthropicBetaMessagesRequest{BetaMessageNewParams: &anthropic.BetaMessageNewParams{Model: anthropic.Model(tc.model), MaxTokens: tc.client}}
+			ctx, err := ph.TransformAnthropicBeta(c, req, plan, false, typ.ScenarioClaudeCode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			msg := ctx.Request.(*anthropic.BetaMessageNewParams)
+			if msg.MaxTokens != tc.want {
+				t.Fatalf("max_tokens=%d, want %d", msg.MaxTokens, tc.want)
+			}
+		})
 	}
 }

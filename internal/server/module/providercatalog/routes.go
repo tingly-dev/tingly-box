@@ -1,6 +1,7 @@
 package providercatalog
 
 import (
+	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/swagger"
 )
@@ -17,16 +18,19 @@ var _ module.Module = (*Handler)(nil)
 
 func (h *Handler) RegisterRoutes(rt *module.Routes) {
 	router := rt.V2
-	// GET /provider-catalog - Get all provider catalog entries
+	// GET /provider-catalog - Get all provider catalog entries. Every page of
+	// the app reads it (~95 KB of JSON), so it goes out compressed.
 	router.GET("/provider-catalog", h.ListProviderCatalogs,
 		swagger.WithDescription("Get all provider catalog entries"),
 		swagger.WithTags("providers"),
 		swagger.WithResponseModel(ProviderCatalogResponse{}),
+		swagger.WithMiddleware(middleware.Gzip()),
 	)
 	router.GET("/provider-templates", h.ListProviderCatalogs,
 		swagger.WithDescription("Get all provider catalog entries"),
 		swagger.WithTags("providers"),
 		swagger.WithDeprecated(deprecatedPathMsg),
+		swagger.WithMiddleware(middleware.Gzip()),
 	)
 
 	// GET /provider-catalog/:id - Get a specific provider catalog entry by ID

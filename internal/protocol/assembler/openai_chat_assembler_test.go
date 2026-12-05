@@ -3,7 +3,7 @@ package assembler
 import (
 	"testing"
 
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 )
 
 // TestOpenAIStreamAssembler_Basic tests basic chunk accumulation

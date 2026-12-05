@@ -809,6 +809,110 @@
         }
       }
     },
+    "/api/v1/projects/{id}/coordinator/queue/{eid}/insert": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.",
+        "description": "Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.",
+        "operationId": "apiV1ProjectsIdCoordinatorQueueEidInsertPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting, or the running turn cannot take it now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting.",
+        "description": "Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting.",
+        "operationId": "apiV1ProjectsIdCoordinatorQueueEidInterruptPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/coordinator/recover": {
       "post": {
         "tags": [
@@ -902,6 +1006,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "clip",
+            "in": "query",
+            "description": "Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -1461,6 +1574,218 @@
         }
       }
     },
+    "/api/v1/projects/{id}/schedules": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "List a project's scheduled prompts with their next and last run",
+        "description": "List a project's scheduled prompts with their next and last run",
+        "operationId": "apiV1ProjectsIdSchedulesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Add a scheduled prompt: at the times the cron expression names (in its timezone), the prompt is sent to the project's coordinator as a user message",
+        "description": "Add a scheduled prompt: at the times the cron expression names (in its timezone), the prompt is sent to the project's coordinator as a user message",
+        "operationId": "apiV1ProjectsIdSchedulesPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/schedules/preview": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Check a cron expression and list its next runs in its timezone; an invalid expression answers with error and no runs",
+        "description": "Check a cron expression and list its next runs in its timezone; an invalid expression answers with error and no runs",
+        "operationId": "apiV1ProjectsIdSchedulesPreviewPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewScheduleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/schedules/{scheduleId}": {
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Delete a scheduled prompt",
+        "description": "Delete a scheduled prompt",
+        "operationId": "apiV1ProjectsIdSchedulesScheduleIdDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed",
+        "description": "Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed",
+        "operationId": "apiV1ProjectsIdSchedulesScheduleIdPatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/threads": {
       "get": {
         "tags": [
@@ -1681,6 +2006,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
+        "description": "The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first",
+        "operationId": "apiV1ThreadsGet",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Comma-separated thread statuses, e.g. waiting,failed (required)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadsResponse"
                 }
               }
             }
@@ -2014,6 +2372,123 @@
         }
       }
     },
+    "/api/v1/threads/{id}/commands": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
+        "description": "The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor",
+        "operationId": "apiV1ThreadsIdCommandsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
+        "description": "Replace the project's own composer skills, writing its .agents/skills/\u003cname\u003e/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name",
+        "operationId": "apiV1ThreadsIdCommandsPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCommandsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/decisions": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "description": "A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "operationId": "apiV1ThreadsIdDecisionsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pending",
+            "in": "query",
+            "description": "Only cards still waiting for an answer",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/effort": {
       "put": {
         "tags": [
@@ -2115,7 +2590,7 @@
           {
             "name": "call",
             "in": "query",
-            "description": "A tool call's request id: that call's own events on the conversation (the call, its result, its task events); nothing else applies",
+            "description": "A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies",
             "required": false,
             "schema": {
               "type": "string"
@@ -2128,6 +2603,24 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "tools",
+            "in": "query",
+            "description": "Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clip",
+            "in": "query",
+            "description": "Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -2773,6 +3266,110 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/queue/{qid}/insert": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back",
+        "description": "Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back",
+        "operationId": "apiV1ThreadsIdQueueQidInsertPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting, or the running turn cannot take it now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/queue/{qid}/interrupt": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting",
+        "description": "Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting",
+        "operationId": "apiV1ThreadsIdQueueQidInterruptPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -3624,6 +4221,26 @@
           "report"
         ]
       },
+      "CommandsResponse": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Field commands",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommandInfo"
+            }
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Field editable"
+          }
+        },
+        "required": [
+          "commands",
+          "editable"
+        ]
+      },
       "ConnectionDraft": {
         "type": "object",
         "properties": {
@@ -3783,6 +4400,32 @@
           }
         }
       },
+      "CreateScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string",
+            "description": "Field cron"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Field timezone"
+          }
+        },
+        "required": [
+          "prompt",
+          "cron",
+          "timezone"
+        ]
+      },
       "CreateThreadRequest": {
         "type": "object",
         "properties": {
@@ -3827,6 +4470,79 @@
         },
         "required": [
           "content"
+        ]
+      },
+      "CustomCommand": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "boolean",
+            "description": "Field arguments"
+          },
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "prompt",
+          "arguments"
+        ]
+      },
+      "CustomCommandInfo": {
+        "type": "object",
+        "properties": {
+          "arguments": {
+            "type": "boolean",
+            "description": "Field arguments"
+          },
+          "description": {
+            "type": "string",
+            "description": "Field description"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "source": {
+            "type": "string",
+            "description": "Field source"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "arguments",
+          "source"
+        ]
+      },
+      "DecisionsResponse": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "description": "Field decisions",
+            "items": {
+              "$ref": "#/components/schemas/ThreadEvent"
+            }
+          }
+        },
+        "required": [
+          "decisions"
         ]
       },
       "DeleteThreadRequest": {
@@ -4686,6 +5402,42 @@
           "modes"
         ]
       },
+      "PreviewScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string",
+            "description": "Field cron"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Field timezone"
+          }
+        },
+        "required": [
+          "cron"
+        ]
+      },
+      "PreviewScheduleResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "next_runs": {
+            "type": "array",
+            "description": "Field next_runs",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "required": [
+          "next_runs"
+        ]
+      },
       "ProfileRequest": {
         "type": "object",
         "properties": {
@@ -4709,6 +5461,10 @@
             "type": "string",
             "format": "date-time",
             "description": "Field archived_at"
+          },
+          "coordinator_auto_answer": {
+            "type": "string",
+            "description": "Field coordinator_auto_answer"
           },
           "coordinator_effort": {
             "type": "string",
@@ -4848,6 +5604,7 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "coordinator_auto_answer",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -4874,6 +5631,13 @@
           "coordinator_insertable": {
             "type": "boolean",
             "description": "Field coordinator_insertable"
+          },
+          "coordinator_queue": {
+            "type": "array",
+            "description": "Field coordinator_queue",
+            "items": {
+              "type": "string"
+            }
           },
           "coordinator_queued": {
             "type": "integer",
@@ -4904,7 +5668,8 @@
           "counts",
           "coordinator_busy",
           "coordinator_insertable",
-          "coordinator_queued"
+          "coordinator_queued",
+          "coordinator_queue"
         ]
       },
       "ProjectListResponse": {
@@ -4980,6 +5745,10 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "coordinator_auto_answer": {
+            "type": "string",
+            "description": "Field coordinator_auto_answer"
+          },
           "coordinator_effort": {
             "type": "string",
             "description": "Field coordinator_effort"
@@ -5121,6 +5890,7 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "coordinator_auto_answer",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -5323,6 +6093,108 @@
           "levels"
         ]
       },
+      "Schedule": {
+        "type": "object",
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Field created_by"
+          },
+          "cron": {
+            "type": "string",
+            "description": "Field cron"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "last_error": {
+            "type": "string",
+            "description": "Field last_error"
+          },
+          "last_run_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field last_run_at"
+          },
+          "last_skipped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field last_skipped"
+          },
+          "last_status": {
+            "type": "string",
+            "description": "Field last_status"
+          },
+          "next_run_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field next_run_at"
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Field project_id"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Field timezone"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field updated_at"
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "Field updated_by"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field version"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "prompt",
+          "cron",
+          "timezone",
+          "enabled",
+          "last_skipped",
+          "version",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "ScheduleListResponse": {
+        "type": "object",
+        "properties": {
+          "schedules": {
+            "type": "array",
+            "description": "Field schedules",
+            "items": {
+              "$ref": "#/components/schemas/Schedule"
+            }
+          }
+        },
+        "required": [
+          "schedules"
+        ]
+      },
       "SendMessageRequest": {
         "type": "object",
         "properties": {
@@ -5360,6 +6232,21 @@
         },
         "required": [
           "content"
+        ]
+      },
+      "SetCommandsRequest": {
+        "type": "object",
+        "properties": {
+          "commands": {
+            "type": "array",
+            "description": "Field commands",
+            "items": {
+              "$ref": "#/components/schemas/CustomCommand"
+            }
+          }
+        },
+        "required": [
+          "commands"
         ]
       },
       "SettingsResponse": {
@@ -5770,6 +6657,9 @@
             "type": "string",
             "description": "Field project_id"
           },
+          "queue": {
+            "$ref": "#/components/schemas/ThreadQueue"
+          },
           "queued": {
             "type": "boolean",
             "description": "Field queued"
@@ -5935,6 +6825,10 @@
       "ThreadEvent": {
         "type": "object",
         "properties": {
+          "clipped": {
+            "type": "boolean",
+            "description": "Field clipped"
+          },
           "content": {
             "type": "string",
             "description": "Field content"
@@ -5968,9 +6862,17 @@
             "type": "string",
             "description": "Field source"
           },
+          "source_actor": {
+            "type": "string",
+            "description": "Field source_actor"
+          },
           "source_chat_id": {
             "type": "string",
             "description": "Field source_chat_id"
+          },
+          "source_group": {
+            "type": "boolean",
+            "description": "Field source_group"
           },
           "source_platform": {
             "type": "string",
@@ -5979,6 +6881,10 @@
           "source_ref": {
             "type": "string",
             "description": "Field source_ref"
+          },
+          "source_role": {
+            "type": "string",
+            "description": "Field source_role"
           },
           "thread_id": {
             "type": "string",
@@ -6133,6 +7039,37 @@
           "created_at"
         ]
       },
+      "ThreadQueue": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field limit"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field position"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field running"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field waiting"
+          }
+        },
+        "required": [
+          "position",
+          "waiting",
+          "running",
+          "limit"
+        ]
+      },
       "ThreadRespondRequest": {
         "type": "object",
         "properties": {
@@ -6277,6 +7214,10 @@
             "type": "boolean",
             "description": "Field archived"
           },
+          "coordinator_auto_answer": {
+            "type": "string",
+            "description": "Field coordinator_auto_answer"
+          },
           "coordinator_effort": {
             "type": "string",
             "description": "Field coordinator_effort",
@@ -6408,6 +7349,32 @@
             "type": "integer",
             "format": "int64",
             "description": "Field thread_tasks"
+          }
+        }
+      },
+      "UpdateScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string",
+            "description": "Field cron"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Field timezone"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field version"
           }
         }
       },

@@ -41,8 +41,11 @@ func (a *Adapter) AdaptMessage(ctx context.Context, m *discordgo.MessageCreate) 
 		return nil, fmt.Errorf("ignoring bot message")
 	}
 
-	// Determine chat type
-	chatType := a.getChatType(msg.ChannelID)
+	// Determine chat type. GuildID is the event's own signal that this is a
+	// guild (multi-person) chat; the channel lookup refines it to a channel or
+	// thread. It must never silently fall back to Direct: that would authorize
+	// a guild message as a one-to-one peer.
+	chatType := a.getChatType(msg.ChannelID, msg.GuildID)
 
 	// Build message using fluent builder
 	messageBuilder := core.NewMessageBuilder(core.PlatformDiscord).
@@ -65,9 +68,20 @@ func (a *Adapter) AdaptMessage(ctx context.Context, m *discordgo.MessageCreate) 
 	return messageBuilder.Build(), nil
 }
 
-// AdaptReaction converts a Discord reaction to core.Message
+// AdaptReaction converts a Discord reaction to core.Message.
+//
+// A reaction carries the same ChannelID/GuildID as a message, so it must be
+// typed the same way. Hardcoding "direct" here made a reaction in a guild
+// look like a one-to-one peer: with pairing off its first reactor would be
+// auto-paired into a phantom DirectChat instead of being checked against the
+// group's GroupActor rules.
+//
+// The bot does not currently subscribe to MessageReactionAdd (discord.go
+// registers only MessageCreate and Ready, and the reaction intents are not in
+// the default set), so this path is latent; keeping it truthful means wiring
+// reactions later cannot silently reopen the group/direct split.
 func (a *Adapter) AdaptReaction(ctx context.Context, emoji *discordgo.MessageReactionAdd) (*core.Message, error) {
-	if emoji == nil {
+	if emoji == nil || emoji.MessageReaction == nil {
 		return nil, fmt.Errorf("nil reaction")
 	}
 
@@ -80,11 +94,12 @@ func (a *Adapter) AdaptReaction(ctx context.Context, emoji *discordgo.MessageRea
 	// Get message info
 	channelID := emoji.ChannelID
 	messageID := emoji.MessageID
+	chatType := a.getChatType(channelID, emoji.GuildID)
 
 	messageBuilder := core.NewMessageBuilder(core.PlatformDiscord).
 		WithID(messageID).
 		WithTimestamp(time.Now().Unix()).
-		WithRecipient(channelID, "direct", "").
+		WithRecipient(channelID, string(chatType), a.getChannelName(channelID)).
 		WithSenderFrom(sender).
 		WithReactionContent(core.Reaction{
 			MessageID: messageID,
@@ -250,26 +265,43 @@ func (a *Adapter) getChannelName(channelID string) string {
 	return ""
 }
 
-// getChatType maps Discord channel type to core ChatType
-func (a *Adapter) getChatType(channelID string) core.ChatType {
-	if a.session == nil {
-		return core.ChatTypeDirect
+// getChatType maps a Discord channel (and the event's guild id) to core
+// ChatType. It is deliberately fail-closed: when neither the cached channel
+// type nor a guild id establishes what kind of chat this is, it returns
+// ChatTypeUnknown rather than Direct, because Direct would let authorization
+// treat the sender as a one-to-one peer. A guild id alone still proves a
+// multi-person guild chat, so that case is Group even before channel state is
+// synchronized.
+func (a *Adapter) getChatType(channelID, guildID string) core.ChatType {
+	if channelID == "" {
+		return core.ChatTypeUnknown
 	}
 
-	channel, err := a.session.State.Channel(channelID)
-	if err != nil {
-		return core.ChatTypeDirect
-	}
-
-	switch channel.Type {
-	case discordgo.ChannelTypeDM, discordgo.ChannelTypeGroupDM:
-		return core.ChatTypeDirect
-	case discordgo.ChannelTypeGuildCategory:
-		return core.ChatTypeChannel
-	default:
-		if channel.IsThread() {
-			return core.ChatTypeThread
+	if a.session != nil && a.session.State != nil {
+		if channel, err := a.session.State.Channel(channelID); err == nil && channel != nil {
+			switch channel.Type {
+			case discordgo.ChannelTypeDM:
+				return core.ChatTypeDirect
+			case discordgo.ChannelTypeGroupDM:
+				// A group DM has several participants, so it is a group, not a
+				// one-to-one peer.
+				return core.ChatTypeGroup
+			case discordgo.ChannelTypeGuildCategory:
+				return core.ChatTypeChannel
+			default:
+				if channel.IsThread() {
+					return core.ChatTypeThread
+				}
+				return core.ChatTypeGroup
+			}
 		}
+	}
+
+	// Channel state is unavailable (for example it has not synced yet). A
+	// guild event is still a guild chat; without a guild we cannot tell a DM
+	// from a group DM, so do not guess Direct.
+	if guildID != "" {
 		return core.ChatTypeGroup
 	}
+	return core.ChatTypeUnknown
 }

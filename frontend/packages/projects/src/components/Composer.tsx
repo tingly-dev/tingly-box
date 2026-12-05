@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Box, Button, CircularProgress, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Box, Button, CircularProgress, Divider, IconButton, InputBase, ListItemText, Menu, MenuItem, Paper, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment } from '../client';
 import { isLongText, lineCount, pastedTextFile } from './attachments';
 import { DisclosureChevron } from './common/Disclosure';
-import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Stop } from './icons';
+import { Add, ArrowUpward, Attach, Close, Description, ExpandMore, Settings, Stop } from './icons';
 import { ControlTooltip } from './ControlTooltip';
 import { ModelPicker } from './ModelPicker';
 import { EffortPicker } from './EffortPicker';
@@ -15,8 +15,21 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { elevation } from '@tingly/ui/theme/elevation';
 
+/** A command in the slash menu. Built-ins carry i18n keys; a custom command's
+ * description is the user's own text. */
+interface SlashCommand {
+    name: string;
+    /** i18n key for the argument hint, or '' */
+    hint: string;
+    /** i18n key, or the user's description when literal */
+    description: string;
+    literal?: boolean;
+    /** The prompt a custom command expands to, shown on hover. */
+    prompt?: string;
+}
+
 /** The commands the slash menu offers; the host runs them (Projects intercepts the text). */
-const SLASH_COMMANDS = [
+const SLASH_COMMANDS: SlashCommand[] = [
     { name: 'compact', hint: 'composer.compactHint', description: 'composer.compactDescription' },
     { name: 'btw', hint: '', description: 'composer.btwDescription' },
     { name: 'clear', hint: '', description: 'composer.clearDescription' },
@@ -135,12 +148,93 @@ export interface ComposerProps {
     /** Typing "/" at the start offers the slash commands the host runs. */
     slashCommands?: boolean;
     /**
+     * Skills to offer beside the built-ins, from GET /threads/{id}/commands.
+     * They come from the project's .agents/skills (Agent Skills), with Claude
+     * Code's files and config.json as read-compatible fallbacks. Selecting one
+     * inserts "/name "; the host expands it to its instructions.
+     */
+    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string; source?: string }>;
+    /**
+     * Opens the project's skill editor from the + menu's bottom area.
+     * Without it the menu lists the skills but offers no editing.
+     */
+    onManageCommands?: () => void;
+    /**
      * Answers a "/btw question" beside the conversation. The answer shows in
      * a dismissible card above the box and is never sent as a message; the
      * request is aborted when the card is closed.
      */
     onBtw?: (question: string, signal: AbortSignal) => Promise<BtwAnswer>;
 }
+
+/** A callback with a stable identity that always runs the latest closure, so memoized children are not re-rendered by it. */
+function useEvent<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+    const latest = useRef(fn);
+    useLayoutEffect(() => { latest.current = fn; });
+    return useCallback((...args: A) => latest.current(...args), []);
+}
+
+// Typing re-renders the Composer on every key; these buttons carry a
+// Tooltip + Popper each and do not depend on the text, so they are memoized
+// (the dev-build profile put them at about a third of a keystroke's render).
+const FileInput = memo(function FileInput({ onFiles, fileInput }: {
+    onFiles: (files: File[]) => void; fileInput: React.RefObject<HTMLInputElement | null>;
+}) {
+    return (
+        <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            data-testid="composer-file-input"
+            onChange={(e) => {
+                onFiles(Array.from(e.target.files ?? []));
+                e.target.value = '';
+            }}
+        />
+    );
+});
+
+const AttachButton = memo(function AttachButton({ title, label, disabled, thread, onPick, onFiles, fileInput }: {
+    title: string; label: string; disabled: boolean; thread: boolean;
+    onPick: () => void; onFiles: (files: File[]) => void; fileInput: React.RefObject<HTMLInputElement | null>;
+}) {
+    return (
+        <ControlTooltip title={title}>
+            <span>
+                <IconButton size="small" disabled={disabled} onClick={onPick} aria-label={label} sx={{ color: 'text.secondary' }}>
+                    {thread ? <Add fontSize="small" /> : <Attach fontSize="small" />}
+                </IconButton>
+                <FileInput onFiles={onFiles} fileInput={fileInput} />
+            </span>
+        </ControlTooltip>
+    );
+});
+
+const SendButton = memo(function SendButton({ title, label, disabled, sending, onClick }: {
+    title: string; label: string; disabled: boolean; sending: boolean; onClick: () => void;
+}) {
+    return (
+        <ControlTooltip title={title}>
+            <span>
+                <IconButton
+                    onClick={onClick}
+                    disabled={disabled}
+                    size="small"
+                    aria-label={label}
+                    sx={{
+                        bgcolor: 'primary.main',
+                        color: 'primary.contrastText',
+                        '&:hover': { bgcolor: 'primary.dark' },
+                        '&.Mui-disabled': { bgcolor: 'action.selected', color: 'text.disabled' },
+                    }}
+                >
+                    {sending ? <CircularProgress size={18} color="inherit" /> : <ArrowUpward fontSize="small" />}
+                </IconButton>
+            </span>
+        </ControlTooltip>
+    );
+});
 
 /**
  * The message box every Projects surface writes in. Enter sends on
@@ -149,7 +243,7 @@ export interface ComposerProps {
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, onBtw,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -221,24 +315,52 @@ export function Composer({
     const [stopping, setStopping] = useState(false);
     const stoppingRef = useRef(false);
     const inputRef = useRef<HTMLTextAreaElement>(null);
-    // Whether the text has grown past one line: the attach (+) and send group
-    // sit on the line while it is short, and drop to the bottom row when it
-    // wraps. Measured from the rendered textarea so a wrapped long line counts.
+    // Whether the text needs more than one line. The attach (+) and send group
+    // sit on the line while it is short and drop to a bottom row when it grows;
+    // the input is wider there, so measuring the rendered textarea would flip
+    // back as soon as the wider input fits the text on one line (a flicker on
+    // every keystroke). Decide from the text against the width the input has
+    // in the one-line layout instead, which does not depend on the mode.
     const [multi, setMulti] = useState(false);
-    const measureInput = useCallback(() => {
+    const gridRef = useRef<HTMLDivElement>(null);
+    const attachRef = useRef<HTMLDivElement>(null);
+    const actionsRef = useRef<HTMLDivElement>(null);
+    const oneLine = useRef({ width: 0, font: '' });
+    const canvasCtx = useRef<CanvasRenderingContext2D | null>(null);
+    const measureLayout = useCallback(() => {
+        const grid = gridRef.current;
         const el = inputRef.current;
-        if (!el) return;
-        const line = parseFloat(getComputedStyle(el).lineHeight) || 23;
-        setMulti(el.getBoundingClientRect().height > line * 1.5);
+        if (!grid || !el) return;
+        const cs = getComputedStyle(el);
+        const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+        oneLine.current = {
+            width: grid.clientWidth - (attachRef.current?.offsetWidth ?? 0) - (actionsRef.current?.offsetWidth ?? 0) - 2 * gap,
+            font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
+        };
     }, []);
-    useLayoutEffect(() => { measureInput(); }, [text, measureInput]);
+    const decideMulti = useCallback((value: string) => {
+        if (value.includes('\n')) return true;
+        const { width, font } = oneLine.current;
+        if (width <= 0 || value === '') return false;
+        canvasCtx.current ??= (() => { try { return document.createElement('canvas').getContext('2d'); } catch { return null; } })();
+        const ctx = canvasCtx.current;
+        if (!ctx) return false;
+        ctx.font = font;
+        return ctx.measureText(value).width > width;
+    }, []);
+    useLayoutEffect(() => {
+        if (oneLine.current.width === 0) measureLayout();
+        setMulti(decideMulti(text));
+    }, [text, measureLayout, decideMulti]);
     useEffect(() => {
-        const el = inputRef.current;
-        if (!el || typeof ResizeObserver === 'undefined') return;
-        const ro = new ResizeObserver(measureInput);
-        ro.observe(el);
+        const grid = gridRef.current;
+        if (!grid || typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(() => { measureLayout(); setMulti(decideMulti(inputRef.current?.value ?? '')); });
+        ro.observe(grid);
+        if (attachRef.current) ro.observe(attachRef.current);
+        if (actionsRef.current) ro.observe(actionsRef.current);
         return () => ro.disconnect();
-    }, [measureInput]);
+    }, [measureLayout, decideMulti]);
 
     useEffect(() => {
         if (autoFocus) inputRef.current?.focus();
@@ -301,9 +423,17 @@ export function Composer({
         );
     };
 
-    // The "/" menu: while the first word is a strict prefix of a command's
-    // name. A complete name closes it, so Enter sends the command.
-    const slash = slashCommands ? SLASH_COMMANDS.filter((c) => /^\/[a-z-]*$/.test(text) && c.name.startsWith(text.slice(1)) && c.name !== text.slice(1)) : [];
+    // The "/" menu: built-ins first, then the config-defined commands, while
+    // the first word is a strict prefix of a command's name. A complete name
+    // closes it, so Enter sends the command.
+    const allCommands: SlashCommand[] = [
+        ...SLASH_COMMANDS,
+        ...(commands ?? [])
+            .slice()
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map((c) => ({ name: c.name, hint: c.arguments ? 'composer.commandsArgsHint' : '', description: c.description, literal: true, prompt: c.prompt })),
+    ];
+    const slash = slashCommands ? allCommands.filter((c) => /^\/[a-z0-9-]*$/.test(text) && c.name.startsWith(text.slice(1)) && c.name !== text.slice(1)) : [];
     const [slashPick, setSlashPick] = useState(0);
     const [slashClosed, setSlashClosed] = useState('');
     const slashOpen = slash.length > 0 && slashClosed !== text && !disabled;
@@ -363,25 +493,9 @@ export function Composer({
     // A turn is running and the host offers modes: the button says what Enter does.
     const modesAvailable = sendModes && streaming && sendWhileStreaming && showSend;
     const sendTitle = isBtw ? t('composer.btwSend') : !modesAvailable ? t('composer.send') : insertable ? t('composer.insert') : t('composer.sendNextTurn');
+    const onSendClick = useEvent(() => void submit(modesAvailable && !insertable ? 'next_turn' : undefined));
     const sendButton = showSend && (
-        <ControlTooltip title={sendTitle}>
-            <span>
-                <IconButton
-                    onClick={() => void submit(modesAvailable && !insertable ? 'next_turn' : undefined)}
-                    disabled={!canSubmitNow}
-                    size="small"
-                    aria-label={t('composer.sendShort')}
-                    sx={{
-                        bgcolor: 'primary.main',
-                        color: 'primary.contrastText',
-                        '&:hover': { bgcolor: 'primary.dark' },
-                        '&.Mui-disabled': { bgcolor: 'action.selected', color: 'text.disabled' },
-                    }}
-                >
-                    {sending ? <CircularProgress size={18} color="inherit" /> : <ArrowUpward fontSize="small" />}
-                </IconButton>
-            </span>
-        </ControlTooltip>
+        <SendButton title={sendTitle} label={t('composer.sendShort')} disabled={!canSubmitNow} sending={sending} onClick={onSendClick} />
     );
     const modeButton = modesAvailable && (
         <>
@@ -400,8 +514,12 @@ export function Composer({
                 </span>
             </ControlTooltip>
             <Menu anchorEl={modeMenu} open={!!modeMenu} onClose={() => setModeMenu(null)} anchorOrigin={{ vertical: 'top', horizontal: 'right' }} transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
-                <MenuItem disabled={!insertable} onClick={() => { setModeMenu(null); void submit('insert'); }}>
-                    <ListItemText primary={t('composer.sendInsert')} secondary={t(insertable ? 'composer.sendInsertHint' : 'composer.sendInsertUnavailable')} slotProps={{ primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { fontSize: fontSizes.sm } } }} />
+                {/* Both modes stay usable while a turn runs. When the running
+                    turn cannot take a message, Insert still sends it and the
+                    server holds it for the next turn; the hint says so rather
+                    than the frontend locking the choice. */}
+                <MenuItem onClick={() => { setModeMenu(null); void submit('insert'); }}>
+                    <ListItemText primary={t('composer.sendInsert')} secondary={t(insertable ? 'composer.sendInsertHint' : 'composer.sendInsertWillQueue')} slotProps={{ primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { fontSize: fontSizes.sm } } }} />
                 </MenuItem>
                 <MenuItem onClick={() => { setModeMenu(null); void submit('next_turn'); }}>
                     <ListItemText primary={t('composer.sendNextTurnLabel')} secondary={t('composer.sendNextTurnHint')} slotProps={{ primary: { sx: { fontSize: fontSizes.base } }, secondary: { sx: { fontSize: fontSizes.sm } } }} />
@@ -433,25 +551,90 @@ export function Composer({
     // the model/mode rows sit outside it as a quiet toolbar.
     const threadLayout = !!modelSlot;
 
+    const onAttachPick = useEvent(() => fileInput.current?.click());
+    const onAttachFiles = useEvent((list: File[]) => { void addFiles(list); });
     const attachButton = attach && (
-        <ControlTooltip title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}>
+        <AttachButton
+            title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}
+            label={t('composer.attach')}
+            disabled={!!disabled || !!attachBlocked}
+            thread={threadLayout}
+            onPick={onAttachPick}
+            onFiles={onAttachFiles}
+            fileInput={fileInput}
+        />
+    );
+    // One "+" beside the box: it opens a menu with files and, when the host
+    // runs slash commands, the commands; picking one inserts "/name " into the
+    // box, so arguments can be added before sending. Hover shows a custom
+    // command's full prompt. Without commands it stays a direct attach button.
+    const [plusMenu, setPlusMenu] = useState<HTMLElement | null>(null);
+    const plusButton = slashCommands ? (
+        <ControlTooltip title={t('composer.add')}>
             <span>
-                <IconButton size="small" disabled={disabled || !!attachBlocked} onClick={() => fileInput.current?.click()} aria-label={t('composer.attach')} sx={{ color: 'text.secondary' }}>
-                    {threadLayout ? <Add fontSize="small" /> : <Attach fontSize="small" />}
+                <IconButton
+                    size="small"
+                    disabled={disabled}
+                    onClick={(e) => setPlusMenu(e.currentTarget)}
+                    aria-label={t('composer.add')}
+                    aria-haspopup="menu"
+                    sx={{ color: 'text.secondary' }}
+                >
+                    <Add fontSize="small" />
                 </IconButton>
-                <input
-                    ref={fileInput}
-                    type="file"
-                    multiple
-                    hidden
-                    data-testid="composer-file-input"
-                    onChange={(e) => {
-                        void addFiles(Array.from(e.target.files ?? []));
-                        e.target.value = '';
-                    }}
-                />
+                {attach && <FileInput onFiles={onAttachFiles} fileInput={fileInput} />}
             </span>
         </ControlTooltip>
+    ) : attachButton;
+    const plusMenuNode = slashCommands && (
+        <Menu
+            anchorEl={plusMenu}
+            open={!!plusMenu}
+            onClose={() => setPlusMenu(null)}
+            anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
+            transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+            slotProps={{ paper: { sx: { minWidth: 320, maxWidth: 460, maxHeight: '60vh' } } }}
+        >
+            {allCommands.map((c) => (
+                <Tooltip
+                    key={c.name}
+                    placement="right"
+                    enterDelay={400}
+                    title={(
+                        <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontFamily: c.prompt ? fontMono : undefined, fontSize: fontSizes.sm }}>
+                            {c.prompt ?? (c.literal ? c.description : t(c.description))}
+                        </Box>
+                    )}
+                >
+                    <MenuItem onClick={() => { setPlusMenu(null); pickSlash(c.name); }} sx={{ gap: 1 }}>
+                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base }}>/{c.name}</Box>
+                        {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
+                        <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220 }}>{c.literal ? c.description : t(c.description)}</Typography>
+                    </MenuItem>
+                </Tooltip>
+            ))}
+            {/* The bottom action area: commands are the list's content, the
+                actions that are not one of them stay fixed below it, so the
+                first row is always a command whether or not files can attach. */}
+            {(attach || onManageCommands) && <Divider sx={{ my: 0.5 }} />}
+            {attach && (
+                <MenuItem
+                    disabled={!!disabled || !!attachBlocked}
+                    title={attachBlocked || t('composer.attachHint', { limit: uploadLimitLabel() })}
+                    onClick={() => { setPlusMenu(null); onAttachPick(); }}
+                    sx={{ gap: 1 }}
+                >
+                    <Attach fontSize="small" sx={{ color: 'text.secondary' }} />
+                    <Box component="span">{t('composer.attach')}</Box>
+                </MenuItem>
+            )}
+            {onManageCommands && (
+                <MenuItem onClick={() => { setPlusMenu(null); onManageCommands(); }} sx={{ gap: 1 }}>
+                    <Settings fontSize="small" sx={{ color: 'text.secondary' }} />
+                    <Box component="span">{t('project.commands.manage')}</Box>
+                </MenuItem>
+            )}
+        </Menu>
     );
     const chips = (files.length > 0 || attachError !== '') && (
         <Box sx={{ mb: 1 }}>
@@ -548,13 +731,14 @@ export function Composer({
                     key={c.name}
                     role="option"
                     aria-selected={i === slashActive}
+                    title={c.prompt}
                     onMouseDown={(e) => { e.preventDefault(); pickSlash(c.name); }}
                     onMouseEnter={() => setSlashPick(i)}
                     sx={{ display: 'flex', alignItems: 'baseline', gap: 1, px: 1.5, py: 0.75, cursor: 'pointer', bgcolor: i === slashActive ? 'action.selected' : 'transparent' }}
                 >
                     <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600 }}>/{c.name}</Typography>
                     {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
-                    <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 'auto', textAlign: 'right' }}>{t(c.description)}</Typography>
+                    <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 'auto', textAlign: 'right' }}>{c.literal ? c.description : t(c.description)}</Typography>
                 </Box>
             ))}
         </Paper>
@@ -605,6 +789,7 @@ export function Composer({
     return (
         <Box sx={{ position: 'relative' }}>
         {slashMenu}
+        {plusMenuNode}
         {btwCard}
         <Paper
             variant="outlined"
@@ -644,7 +829,7 @@ export function Composer({
             {chips}
             {inline ? (
                 <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
-                    {attachButton}
+                    {plusButton}
                     {leftSlot}
                     {input}
                     {sendButton}
@@ -652,18 +837,18 @@ export function Composer({
                     {stopButton}
                 </Box>
             ) : threadLayout ? (
-                <Box sx={{
+                <Box ref={gridRef} sx={{
                     display: 'grid',
                     gridTemplateColumns: 'auto minmax(0, 1fr) auto',
-                    gridTemplateAreas: multi ? '". input ." "attach . actions"' : '"attach input actions"',
+                    gridTemplateAreas: multi ? '"input input input" "attach . actions"' : '"attach input actions"',
                     columnGap: 1,
                     rowGap: multi ? 0.75 : 0,
                     alignItems: 'center',
                     minWidth: 0,
                 }}>
-                    <Box sx={{ gridArea: 'attach', display: 'inline-flex', justifySelf: 'start' }}>{attachButton}</Box>
+                    <Box ref={attachRef} sx={{ gridArea: 'attach', display: 'inline-flex', justifySelf: 'start', gap: 0.25 }}>{plusButton}</Box>
                     <Box sx={{ gridArea: 'input', minWidth: 0 }}>{input}</Box>
-                    <Box sx={{ gridArea: 'actions', display: 'flex', alignItems: 'center', gap: 0.5, justifySelf: 'end' }}>
+                    <Box ref={actionsRef} sx={{ gridArea: 'actions', display: 'flex', alignItems: 'center', gap: 0.5, justifySelf: 'end' }}>
                         {sendButton}
                         {modeButton}
                         {stopButton}
@@ -674,7 +859,7 @@ export function Composer({
                     {input}
                     <Box sx={{ display: 'flex', alignItems: compactToolbar ? 'flex-end' : 'center', gap: compactToolbar ? 0.5 : 1, mt: 0.75 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: compactToolbar ? 0.25 : 1, flex: 1, minWidth: 0, flexWrap: 'wrap' }}>
-                            {attachButton}
+                            {plusButton}
                             {leftSlot}
                             {hint && <Typography variant="caption" color="text.secondary">{t('composer.keys')}</Typography>}
                         </Box>

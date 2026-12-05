@@ -40,6 +40,7 @@ func TestChatTypeConstants(t *testing.T) {
 		{"Group", ChatTypeGroup, "group"},
 		{"Channel", ChatTypeChannel, "channel"},
 		{"Thread", ChatTypeThread, "thread"},
+		{"Unknown", ChatTypeUnknown, "unknown"},
 	}
 
 	for _, tt := range tests {

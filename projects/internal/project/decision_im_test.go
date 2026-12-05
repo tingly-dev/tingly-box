@@ -227,6 +227,28 @@ func TestADecisionAnsweredOnTheWebIsRestatedInChats(t *testing.T) {
 	assert.False(t, waiting)
 }
 
+// An auto answer is restated in the chats as the coordinator's suggestion,
+// not as something the user answered on the web.
+func TestAnAutoAnsweredDecisionIsRestatedAsASuggestion(t *testing.T) {
+	f, svc, sink := promptFixture(t, approveScript)
+	_, err := svc.BindChannel("telegram", "up", "", "", f.project.ID)
+	require.NoError(t, err)
+	_, err = svc.BindChannel("telegram", "plain", "", "", f.project.ID)
+	require.NoError(t, err)
+	sink.plain["plain"] = true
+	card := askShip(t, svc, f.project.ID)
+	sink.nextPrompt(t)
+	sink.next(t)
+
+	d := decisionNow(t, svc.Coordinator, card.ID)
+	_, err = svc.Coordinator.answerDecisionAuto(t.Context(), f.project.MainThreadID, card.ID, d.Recommended)
+	require.NoError(t, err)
+
+	line := sink.nextRestate(t).text
+	assert.Contains(t, line, "Answered with its suggestion: Wait")
+	assert.NotContains(t, line, "on the web")
+}
+
 // A card the chat left open does not take the answer to a later approval.
 func TestAnOpenDecisionDoesNotBlockALaterApprovalInTheSameChat(t *testing.T) {
 	f, svc, sink := promptFixture(t, approveScript)

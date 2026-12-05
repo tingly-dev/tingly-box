@@ -108,12 +108,8 @@ func TestDeepSeekWebGatewayGatesAndSharedLimit(t *testing.T) {
 		router.ServeHTTP(out, req)
 		return out.Code
 	}
-	cfg.Sources[0].Enabled = typ.BoolPtr(false)
-	require.Equal(t, 403, call("/v1/tools/search"))
-	cfg.Sources[0].Enabled = typ.BoolPtr(true)
-	cfg.Sources[0].Tools = []string{"mcp_web_fetch"}
-	require.Equal(t, 403, call("/v1/tools/search"))
-	cfg.Sources[0].Tools = nil // empty allow list means all tools
+	// Web tools have no switch: the direct API is gated on configuration only
+	// (DeepSeek selected and a token set).
 	cfg.Sources[0].Env["WEB_SEARCH_BACKEND"] = "serper"
 	require.Equal(t, 403, call("/v1/tools/search"))
 	cfg.Sources[0].Env["WEB_SEARCH_BACKEND"] = "deepseek"

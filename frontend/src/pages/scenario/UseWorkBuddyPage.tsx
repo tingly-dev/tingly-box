@@ -40,7 +40,7 @@ const applyWorkBuddy = async (
     }
 };
 
-/** The dialog shows the entries Auto Config would write, fetched each time it opens. */
+/** The dialog shows the entries Apply Config would write, fetched each time it opens. */
 const WorkBuddySetupDialog: React.FC<{ slot: AgentPageSlot }> = ({ slot }) => {
     const { t } = useTranslation();
     const [previewJson, setPreviewJson] = useState('');
@@ -89,7 +89,7 @@ const WorkBuddySetupDialog: React.FC<{ slot: AgentPageSlot }> = ({ slot }) => {
 
 // WorkBuddy is wired through its "custom model" setting (an OpenAI-compatible
 // endpoint + key), not through a WorkBuddy account login — see
-// .design/workbuddy-agent.md. Auto Config merges into the models.json of every
+// .design/workbuddy-agent.md. Apply Config merges into the models.json of every
 // installed edition: ~/.workbuddy (China) and/or ~/.workbuddy-ai (international).
 const workbuddy: AgentPageDescriptor = {
     scenario: 'workbuddy',

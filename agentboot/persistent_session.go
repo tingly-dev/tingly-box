@@ -147,8 +147,11 @@ type persistentSession struct {
 	proc      process.Handle
 
 	shutdownGracePeriod time.Duration
-	shutdownOnce        sync.Once
-	shutdownWG          sync.WaitGroup
+	// stderr keeps the end of the process's stderr for the reason a crash
+	// gives (nil for a session not started by Runner.Open).
+	stderr       *stderrTail
+	shutdownOnce sync.Once
+	shutdownWG   sync.WaitGroup
 
 	terminateOnce sync.Once
 	done          chan struct{}
@@ -653,6 +656,11 @@ func (s *persistentSession) terminate(streamErr error) {
 			reason = fmt.Sprintf("protocol error: %v", streamErr)
 		case waitErr != nil:
 			reason = fmt.Sprintf("process exited: %v", waitErr)
+			if s.stderr != nil && s.Status() != SessionStateClosing {
+				if e := stderrExcerpt(s.stderr.String()); e != "" {
+					reason += "; stderr: " + e
+				}
+			}
 		}
 
 		s.mu.Lock()

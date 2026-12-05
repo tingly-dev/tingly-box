@@ -107,7 +107,7 @@ func probeThreadSandbox(ctx context.Context, runtime string) error {
 func (m *Threads) failureText(t *db.Thread, err error) string {
 	var exit *sandbox.ExitError
 	if !errors.As(err, &exit) || exit.Reason != sandbox.EndOOM {
-		return err.Error()
+		return crashText(err)
 	}
 	msg := "the sandbox ran out of memory"
 	if p, perr := m.store.GetProject(t.ProjectID); perr == nil && p.ThreadMemoryBytes > 0 {
@@ -385,4 +385,29 @@ func envValue(env []string, name string) string {
 		}
 	}
 	return os.Getenv(name)
+}
+
+// crashText says what ended a turn in the user's words: a Claude Code process
+// that exited says with what code and what it printed, so a crash is never
+// just "exit status 1". Other errors read as they are.
+func crashText(err error) string {
+	var proc *agentboot.ProcessError
+	var term *agentboot.SessionTerminatedError
+	switch {
+	case errors.As(err, &proc):
+		msg := fmt.Sprintf("Claude Code could not start: %v", proc.Err)
+		if proc.ExitCode >= 0 {
+			msg = fmt.Sprintf("Claude Code exited with code %d", proc.ExitCode)
+		}
+		if s := proc.StderrExcerpt(); s != "" {
+			return msg + ": " + s
+		}
+		if proc.ExitCode >= 0 {
+			return msg + " and printed no reason"
+		}
+		return msg
+	case errors.As(err, &term) && term.ProcessFailure:
+		return "Claude Code stopped before the turn finished (" + term.Reason + ")"
+	}
+	return err.Error()
 }

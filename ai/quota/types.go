@@ -27,6 +27,8 @@ const (
 	ProviderTypeMiniMaxCN  ProviderType = "minimaxi"
 	ProviderTypeCursor     ProviderType = "cursor"
 	ProviderTypeCodex      ProviderType = "codex"
+	ProviderTypeXAI        ProviderType = "xai"
+	ProviderTypeFireworks  ProviderType = "fireworks"
 	ProviderTypeOpenCode   ProviderType = "opencode"
 	ProviderTypeWorkBuddy  ProviderType = "workbuddy"  // both regions; the issuer picks the host
 	ProviderTypeTinglyBox  ProviderType = "tingly_box" // another tingly-box gateway (see gateway.go)

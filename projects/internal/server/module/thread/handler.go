@@ -68,6 +68,13 @@ type RequestsResponse struct {
 	Requests []db.ThreadEvent `json:"requests"`
 }
 
+// DecisionsResponse is a thread's decision cards, oldest first: with pending
+// only those still waiting for an answer, so a status bar can list them
+// without reading the transcript.
+type DecisionsResponse struct {
+	Decisions []db.ThreadEvent `json:"decisions"`
+}
+
 // SubagentsResponse lists a thread's subagents.
 type SubagentsResponse struct {
 	Subagents []db.Subagent `json:"subagents"`
@@ -110,6 +117,23 @@ type BtwResponse struct {
 	// Synthetic is set when the agent could not answer directly (it tried to
 	// call a tool, say).
 	Synthetic bool `json:"synthetic,omitempty"`
+}
+
+// CommandsResponse lists the composer commands a thread's composer offers.
+// Built-ins (/compact, /clear, /btw) are not included; their strings live in
+// the frontend. A custom command's prompt is included for the picker's hover
+// preview and the editor. Source says where a command comes from: "skill" (the
+// project's .agents/skills, editable), "claude-skill" or "claude-command"
+// (Claude Code's own files, read for compatibility), or "global" (config.json,
+// a read-only fallback).
+type CommandsResponse struct {
+	Commands []rt.CustomCommandInfo `json:"commands"`
+	Editable bool                   `json:"editable"`
+}
+
+// SetCommandsRequest replaces the project's own composer commands.
+type SetCommandsRequest struct {
+	Commands []rt.CustomCommand `json:"commands"`
 }
 
 // StartSuggestionsRequest starts proposed threads; empty indexes start all.
@@ -232,6 +256,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/threads", h.list, tag,
 		swagger.WithDescription("A project's threads, most recently updated first (not its main thread)"),
 		swagger.WithResponseModel(ThreadsResponse{}))
+	api.GET("/threads", h.needing, tag,
+		swagger.WithDescription("The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first"),
+		swagger.WithQuery("status", "string", "Comma-separated thread statuses, e.g. waiting,failed (required)"),
+		swagger.WithResponseModel(ThreadsResponse{}))
 	api.POST("/projects/:id/threads", h.create, tag,
 		swagger.WithDescription("Start a thread in a folder project"),
 		swagger.WithRequestModel(CreateThreadRequest{}),
@@ -249,8 +277,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("limit", "integer", "Latest N events (of those before `before`); on the conversation, every older usage event comes too"),
 		swagger.WithQuery("before", "string", "An event id: only events older than it"),
 		swagger.WithQuery("from", "string", "An event id: every event from it on (up to `before`), to extend a loaded page back to it in one read; limit does not apply"),
-		swagger.WithQuery("call", "string", "A tool call's request id: that call's own events on the conversation (the call, its result, its task events); nothing else applies"),
+		swagger.WithQuery("call", "string", "A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies"),
 		swagger.WithQuery("since", "string", "RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply"),
+		swagger.WithQuery("tools", "string", "Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies"),
+		swagger.WithQuery("clip", "boolean", "Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut"),
 		swagger.WithResponseModel(EventsResponse{}))
 	api.GET("/threads/:id/subagents", h.subagents, tag,
 		swagger.WithDescription("A thread's subagents (its Agent calls), oldest first: to find one in a long transcript without reading it"),
@@ -258,6 +288,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/threads/:id/requests", h.requests, tag,
 		swagger.WithDescription("The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond"),
 		swagger.WithResponseModel(RequestsResponse{}))
+	api.GET("/threads/:id/decisions", h.decisions, tag,
+		swagger.WithDescription("A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript"),
+		swagger.WithQuery("pending", "boolean", "Only cards still waiting for an answer"),
+		swagger.WithResponseModel(DecisionsResponse{}))
 	api.POST("/threads/:id/messages", h.send, tag,
 		swagger.WithDescription("Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream"),
 		swagger.WithRequestModel(SendRequest{}),
@@ -266,9 +300,24 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Ask a side question beside the conversation: one model call with the thread's context and prompt cache, not written to the transcript, not queued and not interrupting a running turn. Canceling the request withdraws the question"),
 		swagger.WithRequestModel(BtwRequest{}),
 		swagger.WithResponseModel(BtwResponse{}))
+	api.GET("/threads/:id/commands", h.commands, tag,
+		swagger.WithDescription("The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor"),
+		swagger.WithResponseModel(CommandsResponse{}))
+	api.PUT("/threads/:id/commands", h.setCommands, tag,
+		swagger.WithDescription("Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name"),
+		swagger.WithRequestModel(SetCommandsRequest{}),
+		swagger.WithResponseModel(CommandsResponse{}))
 	api.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
 		swagger.WithDescription("Take back a message held for after the running turn"),
 		swagger.WithResponseModel(db.Thread{}))
+	api.POST("/threads/:id/queue/:qid/insert", h.insertQueued, tag,
+		swagger.WithDescription("Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back"),
+		swagger.WithResponseModel(db.Thread{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting, or the running turn cannot take it now"}))
+	api.POST("/threads/:id/queue/:qid/interrupt", h.interruptQueued, tag,
+		swagger.WithDescription("Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting"),
+		swagger.WithResponseModel(db.Thread{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "the message is no longer waiting"}))
 	api.POST("/threads/:id/events/:eid/start", h.startSuggestions, tag,
 		swagger.WithDescription("Start threads the coordinator proposed in a suggestions event of a main thread"),
 		swagger.WithRequestModel(StartSuggestionsRequest{}),
@@ -411,6 +460,7 @@ func fail(c *gin.Context, err error) {
 		apierr.Store(c, err, "thread")
 	case errors.Is(err, rt.ErrPaused), errors.Is(err, rt.ErrArchived), errors.Is(err, rt.ErrThreadArchived), errors.Is(err, rt.ErrResolved), errors.Is(err, rt.ErrNoPrompt), errors.Is(err, rt.ErrRestarting),
 		errors.Is(err, rt.ErrTaskNotRunning), errors.Is(err, rt.ErrBusy), errors.Is(err, rt.ErrNoFailedTurn),
+		errors.Is(err, rt.ErrNotQueued), errors.Is(err, rt.ErrNotInsertable),
 		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported):
 		apierr.Message(c, http.StatusConflict, err.Error())
 	case errors.Is(err, rt.ErrTaskOutputUnset), errors.Is(err, os.ErrNotExist):
@@ -475,6 +525,29 @@ func (h *Handler) list(c *gin.Context) {
 	c.JSON(http.StatusOK, ThreadsResponse{Threads: threads})
 }
 
+func (h *Handler) needing(c *gin.Context) {
+	var statuses []string
+	for _, st := range strings.Split(c.Query("status"), ",") {
+		if st = strings.TrimSpace(st); st != "" {
+			statuses = append(statuses, st)
+		}
+	}
+	if len(statuses) == 0 {
+		apierr.BadRequest(c, "status is required")
+		return
+	}
+	threads, err := h.svc.Store.ListThreadsNeeding(statuses...)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if threads == nil {
+		threads = []db.Thread{}
+	}
+	h.svc.Threads.Annotate(threads)
+	c.JSON(http.StatusOK, ThreadsResponse{Threads: threads})
+}
+
 func (h *Handler) create(c *gin.Context) {
 	var req CreateThreadRequest
 	if !apierr.Bind(c, &req) {
@@ -515,6 +588,9 @@ func (h *Handler) events(c *gin.Context) {
 	}
 	page := db.EventPage{Parent: c.Query("parent"), Before: c.Query("before"), From: c.Query("from"), Call: c.Query("call")}
 	page.Limit, _ = strconv.Atoi(c.Query("limit"))
+	if v := c.Query("tools"); v != "" {
+		page.Tools = strings.Split(v, ",")
+	}
 	if v := c.Query("since"); v != "" {
 		since, err := time.Parse(time.RFC3339Nano, v)
 		if err != nil {
@@ -535,6 +611,12 @@ func (h *Handler) events(c *gin.Context) {
 	if events == nil {
 		events = []db.ThreadEvent{}
 	}
+	if clip, _ := strconv.ParseBool(c.Query("clip")); clip && page.Call == "" && len(page.Tools) == 0 {
+		if err := rt.ClipEvents(h.svc.Store, t.ID, events); err != nil {
+			fail(c, err)
+			return
+		}
+	}
 	c.JSON(http.StatusOK, EventsResponse{Events: events, More: more})
 }
 
@@ -544,6 +626,28 @@ func (h *Handler) requests(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, RequestsResponse{Requests: h.svc.Threads.PendingRequests(t.ID)})
+}
+
+func (h *Handler) decisions(c *gin.Context) {
+	t, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	events, err := h.svc.Store.ListDecisionEvents(t.ID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if pending, _ := strconv.ParseBool(c.Query("pending")); pending {
+		out := make([]db.ThreadEvent, 0, len(events))
+		for _, e := range events {
+			if rt.PendingDecision(e) {
+				out = append(out, e)
+			}
+		}
+		events = out
+	}
+	c.JSON(http.StatusOK, DecisionsResponse{Decisions: events})
 }
 
 func (h *Handler) subagents(c *gin.Context) {
@@ -620,6 +724,42 @@ func (h *Handler) btw(c *gin.Context) {
 	c.JSON(http.StatusOK, BtwResponse{Answer: ans.Answer, Synthetic: ans.Synthetic})
 }
 
+// commands lists the composer skills for the thread's composer: the project's
+// own .agents/skills, then its .claude/skills and .claude/commands for
+// compatibility, with config.json commands as the lowest fallback (a higher
+// source overrides by name).
+func (h *Handler) commands(c *gin.Context) {
+	t, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, CommandsResponse{Commands: h.svc.CommandsForThread(t), Editable: true})
+}
+
+// setCommands replaces the project's own composer skills, writing its
+// .agents/skills/<name>/SKILL.md. A validation problem is a 400 with the reason.
+func (h *Handler) setCommands(c *gin.Context) {
+	var req SetCommandsRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	t, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	cmds, err := h.svc.SetProjectCommands(t, req.Commands)
+	if err != nil {
+		var invalid *rt.CommandInvalidError
+		if errors.As(err, &invalid) {
+			apierr.BadRequest(c, err.Error())
+			return
+		}
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, CommandsResponse{Commands: cmds, Editable: true})
+}
+
 func (h *Handler) unqueue(c *gin.Context) {
 	cur, ok := h.thread(c)
 	if !ok {
@@ -627,6 +767,41 @@ func (h *Handler) unqueue(c *gin.Context) {
 	}
 	if !h.svc.Threads.RemoveQueued(cur.ID, c.Param("qid")) {
 		apierr.Message(c, http.StatusConflict, "the message was already sent")
+		return
+	}
+	h.reply(c, cur.ID)
+}
+
+// insertQueued writes a held message into the running turn now.
+func (h *Handler) insertQueued(c *gin.Context) {
+	cur, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	if _, _, err := h.svc.Threads.InsertQueued(cur.ID, c.Param("qid")); err != nil {
+		fail(c, err)
+		return
+	}
+	h.reply(c, cur.ID)
+}
+
+// interruptQueued stops the running turn and answers a held message in a new
+// turn right away.
+func (h *Handler) interruptQueued(c *gin.Context) {
+	cur, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	if _, err := h.svc.Threads.InterruptQueued(cur.ID, c.Param("qid"), rt.Source{}); err != nil {
+		// The turn was stopped, but the message could not start its new turn.
+		// Hand back the text of the other held messages the stop dropped, so
+		// the page can put them in the box instead of losing them.
+		var dropped *rt.InterruptQueuedError
+		if errors.As(err, &dropped) {
+			c.JSON(http.StatusConflict, map[string]any{"error": err.Error(), "held": dropped.Held})
+			return
+		}
+		fail(c, err)
 		return
 	}
 	h.reply(c, cur.ID)

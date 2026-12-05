@@ -55,3 +55,21 @@ describe('locale bundles', () => {
         }
     });
 });
+
+// Product terms that are deliberately not localized: every locale ships the
+// same English copy, so they read the same regardless of the UI language.
+describe('English product terms', () => {
+    const at = (bundle: Bundle, path: string) =>
+        path.split('.').reduce<any>((node, key) => (node == null ? node : node[key]), bundle);
+    const TERMS: Array<[string, string]> = [
+        ['agentPlugins.webTool.label', 'Web Tool'],
+        ['agentPlugins.webTool.on', 'On'],
+        ['agentPlugins.webTool.off', 'Off'],
+        ['mcp.workspace.defaultProfileName', 'Default MCP Server'],
+    ];
+    it.each(TERMS)('%s is the same English copy in en/zh/ru', (path, expected) => {
+        expect(at(en as Bundle, path)).toBe(expected);
+        expect(at(zh as Bundle, path)).toBe(expected);
+        expect(at(ru as Bundle, path)).toBe(expected);
+    });
+});

@@ -1,12 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
 
-const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
+const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn(), del: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { max?: number }) => (o?.max != null ? `${key}:${o.max}` : key), i18n: { language: 'en' } }) }));
-vi.mock('../../client', async (actual) => ({ ...await actual<typeof import('../../client')>(), api: { GET: m.get, PATCH: m.patch } }));
+vi.mock('../../client', async (actual) => ({ ...await actual<typeof import('../../client')>(), api: { GET: m.get, PATCH: m.patch, POST: m.post, DELETE: m.del } }));
 vi.mock('../../hooks/useModels', () => ({ useModels: () => ({ models: [] }) }));
 const host = { paths: { list: '/projects', project: (id: string) => `/projects/${id}`, folder: () => '/folders' } };
 const project = { id: 'p', type: 'project', name: 'P', goal: '', instructions: '', repos: [], coordinator_model: '', thread_model: '', max_running_threads: 4 };
@@ -135,10 +135,10 @@ it('starts the switches from project.github_auto and saves an empty list when al
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', body({ github_auto: [] })));
 });
 
-it('has five tabs in order: Basic, GitHub, Runtime, Memory, Usage', () => {
+it('has six tabs in order: Basic, GitHub, Runtime, Schedule, Memory, Usage', () => {
     open();
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabMemory', 'projectSettings.tabUsage',
+        'projectSettings.tabBasic', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabSchedule', 'projectSettings.tabMemory', 'projectSettings.tabUsage',
     ]);
 });
 
@@ -165,6 +165,33 @@ it('explains a missing working directory instead of showing dead GitHub toggles'
     expect(screen.getByText('projectSettings.githubNoReposTitle')).toBeTruthy();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'projectSettings.githubOpenBasic' })).toBeTruthy();
+});
+
+it('pairs each scope’s model and effort on one row, with a distinct effort label per scope', () => {
+    open();
+    for (const name of ['projectSettings.coordinatorModel', 'projectSettings.threadModel']) {
+        const group = screen.getByRole('group', { name });
+        // The model picker and its own scope's effort picker share this row container.
+        expect(within(group).getByRole('combobox', { name })).toBeTruthy();
+        expect(within(group).getByRole('button', { name: 'effort.default' })).toBeTruthy();
+    }
+    // Each effort label names its scope, so the two are no longer identical.
+    expect(screen.getByText('projectSettings.coordinatorEffort')).toBeTruthy();
+    expect(screen.getByText('projectSettings.threadEffort')).toBeTruthy();
+    expect(screen.queryByText('projectSettings.effort')).not.toBeInTheDocument();
+});
+
+it('saves each scope’s model and effort as before', async () => {
+    open();
+    const group = screen.getByRole('group', { name: 'projectSettings.coordinatorModel' });
+    fireEvent.change(within(group).getByRole('combobox', { name: 'projectSettings.coordinatorModel' }), { target: { value: 'cc[1m]' } });
+    fireEvent.click(within(group).getByRole('button', { name: 'effort.default' }));
+    fireEvent.click(await screen.findByText('effort.high'));
+    fireEvent.click(save());
+    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', expect.objectContaining({
+        params: { path: { id: 'p' } },
+        body: expect.objectContaining({ coordinator_model: 'cc[1m]', coordinator_effort: 'high', thread_model: '', thread_effort: '' }),
+    })));
 });
 
 it('puts each thread-default detail behind a labelled info icon', () => {
@@ -207,4 +234,68 @@ it('does not silently discard unsaved edits when switching tabs', async () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'projectSettings.tabRuntime' }));
     fireEvent.click(await screen.findByRole('button', { name: 'projectSettings.discardConfirm' }));
     expect(onTab).toHaveBeenCalledWith('runtime');
+});
+
+// ---- Schedule tab ----
+
+const scheduleItem = {
+    id: 's1', project_id: 'p', prompt: 'Daily brief', cron: '0 9 * * *', timezone: 'UTC', enabled: true,
+    next_run_at: '2026-01-05T09:00:00Z', last_run_at: '2026-01-04T09:00:00Z', last_status: 'ok', last_skipped: 0, version: 1,
+    created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-04T09:00:00Z',
+};
+
+function openSchedule(items: unknown[]) {
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/schedules')
+            ? { data: { schedules: items }, response: new Response() }
+            : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    m.patch.mockResolvedValue({ data: { ...scheduleItem, enabled: false }, response: new Response() });
+    m.post.mockImplementation((path: string, init?: { body?: Record<string, unknown> }) => Promise.resolve(
+        path.endsWith('/preview')
+            ? { data: { next_runs: ['2026-01-05T09:00:00Z'] }, response: new Response() }
+            : { data: { ...scheduleItem, id: 's2', prompt: init?.body?.prompt ?? '' }, response: new Response() },
+    ));
+    m.del.mockResolvedValue({ data: { ok: true }, response: new Response() });
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="schedule" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+}
+
+it('lists a schedule with its expression, next run, last result and an enable switch', async () => {
+    openSchedule([scheduleItem]);
+    expect(await screen.findByText('Daily brief')).toBeTruthy();
+    expect(screen.getByText('0 9 * * *')).toBeTruthy();
+    expect(screen.getByText('projectSettings.scheduleNext')).toBeTruthy();
+    expect(screen.getByText('projectSettings.scheduleLastRun')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'projectSettings.scheduleEnabledFor' }));
+    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}/schedules/{scheduleId}', {
+        params: { path: { id: 'p', scheduleId: 's1' } }, body: { enabled: false, version: 1 },
+    }));
+});
+
+it('deletes a schedule after asking', async () => {
+    openSchedule([scheduleItem]);
+    expect(await screen.findByText('Daily brief')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.scheduleDelete' }));
+    const confirm = await screen.findAllByRole('button', { name: 'projectSettings.scheduleDelete' });
+    fireEvent.click(confirm[confirm.length - 1]);
+    await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/{id}/schedules/{scheduleId}', {
+        params: { path: { id: 'p', scheduleId: 's1' } },
+    }));
+});
+
+it('creates a schedule from the editor, previewing the cron expression', async () => {
+    openSchedule([]);
+    expect(await screen.findByText('projectSettings.scheduleEmptyTitle')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'projectSettings.scheduleAdd' })[0]);
+    expect(await screen.findByText('projectSettings.scheduleNewTitle')).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'projectSettings.schedulePrompt' }), { target: { value: 'Morning brief' } });
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/schedules/preview', expect.anything()));
+
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/schedules', expect.objectContaining({
+        params: { path: { id: 'p' } },
+        body: expect.objectContaining({ prompt: 'Morning brief', cron: '0 9 * * *', timezone: 'UTC', enabled: true }),
+    })));
 });

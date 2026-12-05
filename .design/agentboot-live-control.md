@@ -118,6 +118,69 @@ dropped as a send mode (interrupting is the Stop button, which also hands
 held messages back to the box). Decided by the user the same day: every
 sender inserts by default, not only the web composer.
 
+### Two axes: the message and the session
+
+A message's state and the session's state are separate. "Stop and send" is not
+a message state: it changes both axes at once.
+
+**Message axis — which turn the message belongs to**
+
+| Message state | Where it is | Actions |
+| --- | --- | --- |
+| Waiting | a chip above the composer (worker); a queue row above the composer, the event already in the transcript (coordinator) | Insert into this turn; Stop the current turn and send in a new turn; Edit and Remove (worker) |
+| Current turn | written into the running turn (`injected: true`); a note "In the current turn — read at its next step (cannot be withdrawn)" until it is read | Send now (worker, only while the note shows) |
+| New turn | starts a new turn of its own (stop-and-send, the turn ended before it was read, or a queued message's delivery) | — |
+| Removed | worker only; the chip is marked removed and the text returns to the box | — |
+
+"Unread/read" is the note, not a state: it disappears when a later tool result
+or reply appears, and the user has nothing to do with it.
+
+**Session axis — the current turn**
+
+| Session state | Meaning |
+| --- | --- |
+| running | a turn is in flight |
+| stopping | Stop requested; the turn ends keeping its partial reply and completed tool results |
+| new turn / idle | the queue or the CLI carries on |
+
+**Actions across the two axes**
+
+| Action | Message axis | Session axis |
+| --- | --- | --- |
+| Insert into this turn | Waiting → Current turn | unchanged (running) |
+| Stop the current turn and send in a new turn | Waiting → New turn | running → stopping → new turn |
+| Send now | Current turn → New turn | running → stopping (Stop only; the message is not resent) |
+| Remove | Waiting → Removed | unchanged |
+| Stop button | Waiting → Removed / back to the box | running → stopping |
+
+### What the actions do
+
+- **Insert into this turn**: written into the running turn; the model reads it
+  at its next step (after the running tool call). It never interrupts and
+  cannot be withdrawn or moved to a new turn. If the turn cannot take it (the
+  agent reads only between turns, no resident process, no turn), 409
+  `ErrNotInsertable` and the message stays Waiting.
+- **Stop the current turn and send in a new turn**: the same Stop (partial
+  reply and completed tool results kept), then the message starts the new
+  turn. If the turn already ended it starts one anyway (nothing to stop). A
+  second click is 409 `ErrNotQueued`. If the new turn cannot start after the
+  stop (the thread starts restarting in between), the stop stands, the clicked
+  message is held again, and the error carries the text of the other held
+  messages the stop dropped, so the page puts them in the box instead of
+  losing them (`InterruptQueuedError`, 409 with `held`).
+- **Send now** (worker, on a Current turn message while its note still shows):
+  the plain Stop, no resend. Claude Code ends the interrupted turn and starts
+  a new one with the queued message, which is read exactly once. The note is
+  an approximation — it may have been read in a request the page has not seen
+  — and the tooltip says so. Measured with CLI 2.1.259
+  (`.research/mid-turn-injection.md`, `stop`): written at t=3.0 during a tool
+  call, interrupted at t=4.0; a new `system/init` at 4.05, and the request at
+  4.08 carried the message once. Host side:
+  `TestStopAfterAnInsertLetsTheMessageBeReadInTheNewTurn`.
+- Both Waiting actions are a single click with no confirmation; the tooltips
+  state the consequence (no interrupt / cannot be withdrawn; interrupts /
+  output kept).
+
 ### As built
 
 - `POST /threads/{id}/messages` takes `mode` (`insert` default,
@@ -134,15 +197,50 @@ sender inserts by default, not only the web composer.
 - **Fallback is honest.** An insert that cannot join (agent without the
   capability, turn still waiting for a project slot, one-shot turn, failed
   write) is held like next_turn. When the turn runs but the agent reads
-  input only between turns, a transcript note says so. The composer reads
-  `insertable === false`: Enter then sends `next_turn`, the menu shows
-  Insert disabled with the reason.
+  input only between turns, a transcript note says so. `insertable === false`
+  only picks Enter's default (`next_turn`): the menu still offers **Insert**,
+  and choosing it sends `insert`, which the server holds for the next turn —
+  the frontend never disables the choice itself (revised 2026-12-02: the
+  previous design greyed Insert out, which read as "cannot insert at all").
 - A held message is a `queued` thread event (`held`, then `sent` or
   `removed`); it becomes a `user` event only when its turn starts. Chips left
   over from a previous run are marked removed at startup (`Recover`).
+- **Forcing a held message in now.** `POST /threads/{id}/queue/{qid}/insert`
+  takes a held message out of the queue and writes it into the running turn
+  with the same `Engine.Inject` a send-now insert uses, records it as
+  `injected`, and marks the chip `sent`. It is idempotent: a second click
+  finds nothing and answers 409 (`ErrNotQueued`). When the turn cannot take it
+  (an agent that reads only between turns, no resident process yet, no turn)
+  it answers 409 (`ErrNotInsertable`) and the message stays held; the page
+  shows why on the chip and lets the user retry. The chip offers the button
+  only while the turn runs and is `insertable`. It never stops the turn:
+  "now" is still the model's next step, and only Stop cuts a running request
+  short. A held `/compact` is not a message (it runs as a turn of its own), so
+  its chip carries `compact: true` and offers no Insert.
 - A message that joined a running turn is a `user` event with
-  `injected: true`; the page shows "Claude will read this at its next step"
-  until a later tool result or reply of the main conversation appears.
+  `injected: true`; the page shows "In the current turn — read at its next
+  step (cannot be withdrawn)" until a later tool result or reply of the main
+  conversation appears. On a worker thread that note also offers **Move to a
+  new turn** (below); the coordinator does not yet.
+- **Stopping the current turn and sending in a new turn.** `POST /threads/{id}/queue/{qid}/interrupt`
+  takes the chip out of the queue, stops the running turn with the same Stop
+  path (the partial reply and completed tool results stay), and enqueues the
+  message as an ordinary new turn, so it is answered right away; the chip
+  becomes `sent`. It is idempotent (the chip can be taken once, then 409
+  `ErrNotQueued`), and when the turn ends on its own first the message still
+  starts a turn. It does not reuse Stop's "drop what is held": the clicked
+  message is taken before the stop, and the others are dropped as the Stop
+  button drops them (the page hands those back to the composer). Both chip
+  actions are a single click; the tooltips carry the consequence.
+- **Sending a current-turn worker message now.** While its "read at its
+  next step" note still shows, the page offers **Send now**.
+  It calls the ordinary Stop and does not resend: Claude Code ends the
+  interrupted turn and starts a new one with the queued message, which was
+  measured to be read once (`.research/mid-turn-injection.md`, `stop`, CLI
+  2.1.259). The host records that unsolicited turn through the engine's turn
+  tracking (`TestStopAfterAnInsertLetsTheMessageBeReadInTheNewTurn`). The note
+  is an approximation — the message may have been read in a request the page
+  has not seen yet — and its tooltip says so.
 - **Coordinator (main thread).** Same two modes. `Coordinator.PostWith`
   with insert writes the message into the coordinator turn in flight
   (`coordinatorSessions.insert`, in the same trust envelope the queue uses,
@@ -160,12 +258,40 @@ sender inserts by default, not only the web composer.
     that turn ends, when the insert fails, and when our next turn starts (a
     coordinator has no background tools, so it starts no other turn).
   - The page knows whether an insert would land: `coordinator_insertable` in
-    the project detail and `insertable` in the `coordinator` event, published
-    when a turn reaches the engine and when it ends.
+    the project detail and `insertable` in the `coordinator` event. It is
+    republished when the turn starts, when the engine's resident process is
+    actually registered (`Engine.Config.OnLive`, the moment `Inject` can
+    land), and when the turn ends. Without the `OnLive` republish the event
+    carried a stale `insertable=false` for a fresh process's whole first
+    turn, so "Insert" looked impossible until a page reload re-read the
+    live value; worker threads republish the same way.
   - Decision answers (`Choose`) still go through the input queue.
+  - **Forcing a queued coordinator input in now.**
+    `POST /projects/{id}/coordinator/queue/{eid}/insert` writes a waiting
+    user message into the running turn with the same `insertEvent` a send-now
+    insert uses, marks its `coordinator_input` done so the queue does not run
+    it again, and republishes `coordinator` with the remaining queued event
+    ids. It is idempotent (a second click is 409 `ErrNotQueued`) and honest
+    when the turn cannot take it (409 `ErrNotInsertable`; the message stays
+    queued). A per-project lock serialises it with the queue's claim, so a
+    message is never delivered twice. The page lists the queued user messages
+    above the composer (from `coordinator_queue` on the project and `queued`
+    on the `coordinator` event), each with Insert into this turn while the turn is
+    `insertable`.
+  - **Interrupting the coordinator turn for a queued input.**
+    `POST /projects/{id}/coordinator/queue/{eid}/interrupt` stops the running
+    turn with the user's own stop (`StopTurn`: the partial reply and completed
+    tool results stay, nothing needs recovery) and promotes the input ahead of
+    earlier ones, so the queue answers *this* message in the fresh turn
+    instead of the next message sent before it. It is idempotent (409
+    `ErrNotQueued` once the input is claimed or handled) and falls back to
+    just waking the queue when no turn runs. The promotion is a `created_at`
+    update on the pending input, done under the same per-project lock the
+    queue claims under.
 - Composer: Enter = insert (button tooltip says so while a turn runs); a
-  menu on the send button and Alt+Enter give "send after this turn"; `mode`
-  is only passed when chosen (or forced by `insertable=false`).
+  menu on the send button and Alt+Enter give "send after this turn"; with no
+  choice `mode` is left off (insert), except that `insertable=false` makes
+  Enter send `next_turn` directly. The menu itself always offers both modes.
 
 ## Not done
 
@@ -174,6 +300,11 @@ sender inserts by default, not only the web composer.
   its own with no run and no tool turn: its text is kept, but coordinator
   tools refuse ("No coordinator turn is active") and usage is not tallied.
   Fix: register that unsolicited turn as a run with a tool turn.
+- **Stop-and-send for an inserted coordinator message.** The action exists for
+  worker threads only. In the coordinator the same Stop leaves the queued
+  message answered in an unsolicited turn with no Projects tools (the item
+  above), so offering it there would be half-working. Add it once that turn is
+  registered with a tool turn.
 - **Inserted coordinator messages are not durable inputs.** If the turn
   fails or the app restarts, the turn's input is recovered but the inserted
   message is not replayed. Fix: record it as a coordinator input marked

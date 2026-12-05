@@ -21,8 +21,8 @@ const webtoolsFixtureEnv = "TINGLY_WEBTOOLS_E2E_FIXTURE"
 // source launches os.Executable() with the single argument "mcp-builtin", so
 // both the go test binary (TestMain) and the harness binary (main) call this at
 // startup. No endpoint override exists in production; only the subprocess's
-// DefaultTransport is swapped, so Serper/Jina request building and result
-// formatting all run through the real code.
+// DefaultTransport is swapped, so Serper/Jina/DeepSeek request building and
+// result formatting all run through the real code.
 //
 // Returns immediately (does not exit) for any other invocation; exits the
 // process once it has served as the builtin stdio server.
@@ -43,13 +43,21 @@ func MaybeRunWebtoolsFixture() {
 	os.Exit(0)
 }
 
+// webtoolsFixtureHosts are the public web-tool backends the fixture stands in
+// for; a request to one is served at <fixture>/<host><path>.
+var webtoolsFixtureHosts = map[string]bool{
+	"google.serper.dev": true, // Serper search
+	"r.jina.ai":         true, // Jina fetch
+	"api.deepseek.com":  true, // DeepSeek search + fetch (the default backend; duo Web Tool routes)
+}
+
 type webtoolsFixtureTransport struct {
 	fixture   *url.URL
 	transport *http.Transport
 }
 
 func (t *webtoolsFixtureTransport) RoundTrip(request *http.Request) (*http.Response, error) {
-	if request.URL.Scheme != "https" || (request.URL.Host != "google.serper.dev" && request.URL.Host != "r.jina.ai") {
+	if request.URL.Scheme != "https" || !webtoolsFixtureHosts[request.URL.Host] {
 		return nil, fmt.Errorf("webtools E2E blocked non-fixture destination %s", request.URL)
 	}
 	clone := request.Clone(request.Context())

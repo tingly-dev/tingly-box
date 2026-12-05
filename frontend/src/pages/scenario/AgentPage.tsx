@@ -32,7 +32,7 @@ import TemplatePage from './components/TemplatePage.tsx';
  * §3.3):
  * - `none`: nothing to configure on the client side (SDKs) — no button;
  * - `guide`: manual steps in a dialog — "Setup Guide";
- * - `auto`: the gateway writes the client's config files — "Auto Config".
+ * - `auto`: the gateway writes the client's config files — "Apply Config".
  */
 export type AgentSetup =
     | { kind: 'none' }
@@ -239,7 +239,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     const access = useAccessExpanded(scenario, !connected || clientConfigStatus?.state === 'outdated');
 
     // The Log look-in leads; the key actions (Quick Start,
-    // header links, Auto Config / Setup Guide) follow, with the config button
+    // header links, Apply Config / Setup Guide) follow, with the config button
     // always filled and rightmost so the next step is where the eye lands.
     const configButton = setup.kind !== 'none' && (
         <Button onClick={openDialog} variant="contained" size="small">

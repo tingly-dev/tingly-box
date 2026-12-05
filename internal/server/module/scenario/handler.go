@@ -3,7 +3,6 @@ package scenario
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 
@@ -463,7 +462,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 	}
 
 	if req.MCPProfile != nil && *req.MCPProfile != existing.MCPProfile {
-		if err := h.validateMCPProfileChoice(scenario, *req.MCPProfile); err != nil {
+		if err := h.config.ValidateMCPProfileChoice(*req.MCPProfile); err != nil {
 			apierr.Failure(c, http.StatusBadRequest, err.Error())
 			return
 		}
@@ -494,28 +493,6 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "profile updated", "data": updated})
-}
-
-// validateMCPProfileChoice accepts "" (none) or an existing MCP profile, and
-// only for Claude Code, whose launches are the ones that connect to it.
-func (h *Handler) validateMCPProfileChoice(scenario typ.RuleScenario, id string) error {
-	if id == "" {
-		return nil
-	}
-	if scenario != typ.ScenarioClaudeCode {
-		return fmt.Errorf("an MCP profile can only be chosen for Claude Code profiles")
-	}
-	if id == typ.MCPDefaultProfileID {
-		return nil
-	}
-	if runtime := h.config.GetMCPRuntimeConfig(); runtime != nil {
-		for _, p := range runtime.Profiles {
-			if p.ID == id {
-				return nil
-			}
-		}
-	}
-	return fmt.Errorf("unknown MCP profile %q", id)
 }
 
 func (h *Handler) resolveProfileClaudeConfig(c *gin.Context) (typ.ProfileMeta, string, agent.CCProfileSettingsResolution, bool) {

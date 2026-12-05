@@ -66,6 +66,9 @@ func (r *Runner) Execute(ctx context.Context, prompt string, opts ExecutionOptio
 		runCtx, cancel = context.WithTimeout(runCtx, opts.Timeout)
 	}
 
+	stderr := newStderrTail(spec.Stderr)
+	spec.Stderr = stderr
+
 	logrus.Infof("runner.Execute: starting %s", r.driver.Type())
 	proc, err := r.procFactory.Start(runCtx, *spec)
 	if err != nil {
@@ -278,6 +281,7 @@ func (r *Runner) Execute(ctx context.Context, prompt string, opts ExecutionOptio
 		// grace-period Kill is cleanup rather than a process failure.
 		if processWaitErr != nil && !terminalSucceeded {
 			state.processErr = newProcessError(r.driver.Type(), processWaitErr)
+			state.processErr.Stderr = stderr.String()
 			state.exitCode = state.processErr.ExitCode
 		}
 		if dErr != nil && !errors.Is(dErr, context.Canceled) && !errors.Is(dErr, context.DeadlineExceeded) {

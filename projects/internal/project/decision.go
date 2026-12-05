@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // ErrDecided is returned when a decision card was already answered.
@@ -38,6 +39,9 @@ type Decision struct {
 	// Custom is the user's own answer when none of the options fit; set
 	// instead of Chosen.
 	Custom string `json:"custom,omitempty"`
+	// Auto says the recommended option was applied by the coordinator's
+	// auto-answer setting, not picked by the user.
+	Auto bool `json:"auto,omitempty"`
 }
 
 // MaxCustomAnswer caps a custom answer, in bytes.
@@ -62,6 +66,9 @@ type decisionAnswer struct {
 	Option int `json:"option,omitempty"`
 	// Custom marks an answer in the user's own words, none of the options.
 	Custom bool `json:"custom,omitempty"`
+	// Auto marks an answer the coordinator applied itself, the recommended
+	// option, because the user turned auto-answer on and did not answer.
+	Auto bool `json:"auto,omitempty"`
 }
 
 // answerOf reads the card a user message answers from its payload.
@@ -94,6 +101,9 @@ func (a *decisionAnswer) attrs() []string {
 		}
 		out = append(out, key, strconv.Itoa(a.Number))
 	}
+	if a.Auto {
+		out = append(out, "auto", "true")
+	}
 	return out
 }
 
@@ -115,6 +125,11 @@ func (a *decisionAnswer) lead() string {
 	} else if a.Option > 0 {
 		pick = fmt.Sprintf("The user picked option %d:", a.Option)
 	}
+	if a.Auto {
+		// Not the user's words: the recommended option, applied by the
+		// setting they turned on. The label follows on its own line.
+		return escapeEnvelope(fmt.Sprintf("(System: auto-answer to your decision card %s%s, %q. The user did not answer, so the recommended option was applied automatically:)", short(a.Card), where, oneLine(a.Question)))
+	}
 	return escapeEnvelope(fmt.Sprintf("(System: answer to your decision card %s%s, %q. %s)", short(a.Card), where, oneLine(a.Question), pick))
 }
 
@@ -134,11 +149,11 @@ func about(threadSeq int, threadTitle string, number int, kind string) string {
 	if number > 0 {
 		switch kind {
 		case db.LinkPR:
-			parts = append(parts, "PR #"+strconv.Itoa(number))
+			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutPR, number))
 		case db.LinkIssue:
-			parts = append(parts, "issue #"+strconv.Itoa(number))
+			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutIssue, number))
 		default:
-			parts = append(parts, "#"+strconv.Itoa(number))
+			parts = append(parts, msgcat.Text(msgcat.KeyRelayAboutNumber, number))
 		}
 	}
 	return strings.Join(parts, " · ")
@@ -258,7 +273,11 @@ func linkKind(links []db.ThreadLink, number int) string {
 // ask posts a decision card to the conversation.
 func (c *Coordinator) ask(projectID string, d Decision) string {
 	// The content is the card in words, for chats that cannot show a card.
-	c.final(c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvDecision, Content: d.text(), Payload: jsonString(d)}))
+	m := c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvDecision, Content: d.text(), Payload: jsonString(d)})
+	c.final(m)
+	// With auto-answer on, the card answers itself with the recommended option
+	// if the user does not; off (the default) leaves it waiting for them.
+	c.scheduleAutoAnswer(projectID, m.ID, m.CreatedAt)
 	return fmt.Sprintf("asked the user. Keep working on %q as long as it can be undone; stop before any step that cannot be. The answer arrives as the user's next message.",
 		d.Options[d.Recommended].Label)
 }
@@ -269,7 +288,7 @@ func (c *Coordinator) ask(projectID string, d Decision) string {
 // The message's payload names the card and what it is about, which the
 // coordinator reads ahead of the label in the system's words.
 func (c *Coordinator) Choose(ctx context.Context, mainThreadID, eventID string, index int, src Source) (*db.ThreadEvent, error) {
-	return c.answerDecision(ctx, mainThreadID, eventID, index, "", src)
+	return c.answerDecision(ctx, mainThreadID, eventID, index, "", src, false)
 }
 
 // ChooseCustom records the user's own words as the answer of a decision card,
@@ -283,12 +302,24 @@ func (c *Coordinator) ChooseCustom(ctx context.Context, mainThreadID, eventID, t
 	if len(text) > MaxCustomAnswer {
 		return nil, fmt.Errorf("keep the answer under %d bytes", MaxCustomAnswer)
 	}
-	return c.answerDecision(ctx, mainThreadID, eventID, -1, text, src)
+	return c.answerDecision(ctx, mainThreadID, eventID, -1, text, src, false)
 }
 
-func (c *Coordinator) answerDecision(ctx context.Context, mainThreadID, eventID string, index int, custom string, src Source) (*db.ThreadEvent, error) {
+// answerDecisionAuto applies the recommended option of a card the user's
+// auto-answer setting gave the coordinator, from the system rather than the
+// user. It goes through the same path a pick does, so the card closes and the
+// coordinator is told in one place; auto marks the answer as the
+// coordinator's own so it is never read as the user's words.
+func (c *Coordinator) answerDecisionAuto(ctx context.Context, mainThreadID, eventID string, index int) (*db.ThreadEvent, error) {
+	return c.answerDecision(ctx, mainThreadID, eventID, index, "", Source{Kind: db.SourceSystem}, true)
+}
+
+func (c *Coordinator) answerDecision(ctx context.Context, mainThreadID, eventID string, index int, custom string, src Source, auto bool) (*db.ThreadEvent, error) {
 	c.choosing.Lock()
 	defer c.choosing.Unlock()
+	// The user's pick (or this timer) settles the card once: whatever answers
+	// first cancels the other.
+	c.cancelAutoAnswer(eventID)
 	main, err := c.store.GetThread(mainThreadID)
 	if err != nil {
 		return nil, err
@@ -307,7 +338,7 @@ func (c *Coordinator) answerDecision(ctx context.Context, mainThreadID, eventID 
 	if d.answered() {
 		return m, ErrDecided
 	}
-	answer := decisionAnswer{Card: m.ID, Question: d.Question, ThreadID: d.ThreadID, ThreadSeq: d.ThreadSeq, ThreadTitle: d.ThreadTitle, Number: d.Number, LinkKind: d.LinkKind}
+	answer := decisionAnswer{Card: m.ID, Question: d.Question, ThreadID: d.ThreadID, ThreadSeq: d.ThreadSeq, ThreadTitle: d.ThreadTitle, Number: d.Number, LinkKind: d.LinkKind, Auto: auto}
 	text := custom
 	if custom != "" {
 		answer.Custom = true
@@ -319,6 +350,7 @@ func (c *Coordinator) answerDecision(ctx context.Context, mainThreadID, eventID 
 		answer.Option = index + 1
 		text = d.Options[index].Label
 		d.Chosen = &index
+		d.Auto = auto
 	}
 	if _, err := c.post(main.ProjectID, text, jsonString(map[string]any{"answer": answer}), src); err != nil {
 		return nil, err
@@ -346,6 +378,17 @@ func (c *Coordinator) pendingDecision(threadID, eventID string) (db.ThreadEvent,
 		return db.ThreadEvent{}, Decision{}, false
 	}
 	return *m, d, true
+}
+
+// PendingDecision says a stored event is a decision card still waiting for an
+// answer. The answered state lives in the card's JSON payload, so a caller
+// that reads decision rows filters them with this rather than by SQL.
+func PendingDecision(e db.ThreadEvent) bool {
+	if e.Kind != db.EvDecision {
+		return false
+	}
+	var d Decision
+	return json.Unmarshal([]byte(e.Payload), &d) == nil && !d.answered()
 }
 
 // choiceValue is the value of the button of option i of a decision.
@@ -382,22 +425,14 @@ func (d Decision) chatText() string {
 	var b strings.Builder
 	b.WriteString(d.Question)
 	if a := d.about(); a != "" {
-		b.WriteString("\nAbout " + a)
+		b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionAbout, a))
 	}
 	if ctx := strings.TrimSpace(d.Context); ctx != "" {
 		b.WriteString("\n" + ctx)
 	}
-	for i, o := range d.Options {
-		fmt.Fprintf(&b, "\n%d. %s", i+1, o.Label)
-		if o.Consequence != "" {
-			b.WriteString(" — " + o.Consequence)
-		}
-		if i == d.Recommended {
-			b.WriteString(" (recommended)")
-		}
-	}
+	d.writeOptions(&b)
 	if reason := strings.TrimSpace(d.Reason); reason != "" {
-		b.WriteString("\nWhy " + fmt.Sprint(d.Recommended+1) + ": " + reason)
+		b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionWhy, strconv.Itoa(d.Recommended+1), reason))
 	}
 	return b.String()
 }
@@ -408,7 +443,8 @@ func (d Decision) replyHint() string {
 	for i := range d.Options {
 		nums[i] = strconv.Itoa(i + 1)
 	}
-	return "Reply " + strings.Join(nums[:len(nums)-1], ", ") + " or " + nums[len(nums)-1] + " to choose."
+	return msgcat.Text(msgcat.KeyRelayDecisionReplyHint,
+		strings.Join(nums[:len(nums)-1], ", "), nums[len(nums)-1])
 }
 
 // describe renders a decision for the coordinator's own history.
@@ -418,7 +454,11 @@ func (d Decision) describe() string {
 		mark := ""
 		switch {
 		case d.Chosen != nil && *d.Chosen == i:
-			mark = ", chosen"
+			if d.Auto {
+				mark = ", auto-answered"
+			} else {
+				mark = ", chosen"
+			}
 		case !d.answered() && d.Recommended == i:
 			mark = ", recommended"
 		}
@@ -436,16 +476,22 @@ func (d Decision) text() string {
 	var b strings.Builder
 	b.WriteString(d.Question)
 	if a := d.about(); a != "" {
-		b.WriteString("\nAbout " + a)
+		b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionAbout, a))
 	}
+	d.writeOptions(&b)
+	return b.String()
+}
+
+// writeOptions renders each option, its consequence and the recommendation.
+// The chat card and the stored event content share this so they cannot drift.
+func (d Decision) writeOptions(b *strings.Builder) {
 	for i, o := range d.Options {
-		fmt.Fprintf(&b, "\n%d. %s", i+1, o.Label)
+		b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionOption, i+1, o.Label))
 		if o.Consequence != "" {
-			b.WriteString(" — " + o.Consequence)
+			b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionConsequence, o.Consequence))
 		}
 		if i == d.Recommended {
-			b.WriteString(" (recommended)")
+			b.WriteString(msgcat.Text(msgcat.KeyRelayDecisionRecommended))
 		}
 	}
-	return b.String()
 }

@@ -25,8 +25,9 @@ type Launcher interface {
 	CheckLaunch(ctx context.Context, profile, model string) error
 }
 
-// MCPLauncher supplies the host's MCP configuration for a Claude Code profile.
-// A blank path means the profile has no available MCP connection.
+// MCPLauncher supplies the host's MCP configuration for a Claude Code profile
+// ("" for the host's default launch). A blank path means there is no available
+// MCP connection.
 type MCPLauncher interface {
 	LaunchMCP(ctx context.Context, profile string) (path string, err error)
 }

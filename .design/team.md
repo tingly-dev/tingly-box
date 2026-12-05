@@ -226,3 +226,55 @@ Primary regression coverage:
 回归覆盖：`internal/config/rule_test.go`（`TestAddRule_TeamSeedsCreateDefaults`、
 `TestAddRule_TeamScopesSeedAffinity`）、`internal/config/team_test.go`
 （`TestDuplicateTeam_CopiesAffinitySetting`、`TestMigrate_LeavesExistingTeamRuleAffinityAlone`）。
+
+## 13. Per-account permissions
+
+Sharing Key 就是这里的 **account**：一个 `api_tokens` 行、一把 `tb-share-*` 凭证。
+权限按 account 独立授予，第一批只有一个权限：
+
+| Permission | Grants | Checked at |
+|---|---|---|
+| `quota.read` | 该 account 可读 quota relay `GET /tingly/team[/v1]/quota` | `internal/protocolserver/quota.go` (`HandleScenarioQuota`) |
+
+模型遵循三条规则：
+
+1. **Typed constants + default deny。** `typ.AccountPermission` 是字符串类型；目录在
+   `internal/typ/account_permission.go`，`Valid()` 只认目录里的 key。key 采用与 remote bot
+   动作一致的 `<group>.<verb>` 命名（`quota.read`），但 account 权限是扁平的 presence grant，
+   不复用 `remote/access` 的 capability×action×effect 资源策略模型。未授予权限的 account
+   （包括所有升级前的存量 Key）行为不变：仍然 403。全局 model token 不受影响。
+2. **存储可扩展。** 权限存在 `api_tokens.permissions` 一列（`type:text;serializer:json`
+   的 JSON 数组），不新建表。授予/撤销只增删目标 key，其余 key（包括更新版本写入、
+   本版本不认识的未来 key）原样保留；未知 key 不会被当成已授予。
+3. **服务端强制。** 鉴权中间件把该 Key 的 `token_id` 写入请求上下文
+   (`CtxKeyAccountID`)；quota handler 再按已认证的 account 查权限。UI 只是权限入口，
+   不是权限来源。同一 Team 的两把 Key 权限互不影响。
+
+管理 API（控制面，按 account）：
+
+```text
+PUT    /api/v1/tokens/:token_id/permissions/:permission   # grant
+#   (permission = quota.read)
+DELETE /api/v1/tokens/:token_id/permissions/:permission   # revoke
+```
+
+两者都返回更新后的 `APITokenInfo`（含 `permissions` 数组）；`GET /api/v1/tokens` 也逐
+account 返回。未知权限名返回 400；不存在的 Key 返回 404。
+
+UI 位于每一条 Team Key 行右侧的 action 区：一个盾牌按钮（该账号有任一权限时使用主色，
+与 limits 图标相同的约定）打开 Permission 浮层，里面按 catalog 为每个权限渲染一个
+chip——未授予是灰色描边（点击授予），已授予是填充 + ✓（点击撤销）；未知/未来 key 只读显示。
+因此大表不再有 Permission 列/表头，权限变多时也只是浮层里的 chip 变多。桌面表格、
+Team 页 key 行、手机列表使用同一控件。
+
+**新增一个权限**：在 `internal/typ/account_permission.go` 的 catalog 加一个
+`AccountPermission` 常量和 descriptor，在接受它的服务端路径用
+`APITokenStore.HasPermission(tokenID, p)` / `APITokenRecord.HasPermission(p)` 做
+check（或经窄接口传入，例如 `protocolserver.AccountPermissionReader`），再在前端
+`constants/accountPermissions.ts` 补 labelKey/hintKey 与 i18n 文案。UI 的 chip 组自动多一个。
+不需要 schema migration，也不需要改 grant/revoke API。
+
+回归覆盖：`internal/typ/account_permission_test.go`、`internal/db/api_token_store_test.go`、
+`internal/protocolserver/quota_test.go`、`internal/server/module/sharing/team_handler_test.go`、
+`frontend/src/components/AccountPermissionChips.test.tsx`、
+`frontend/src/components/AccountPermissionsButton.test.tsx`。

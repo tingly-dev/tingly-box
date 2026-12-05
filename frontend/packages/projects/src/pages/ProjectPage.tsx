@@ -19,6 +19,8 @@ import { ProjectImTags, useProjectIm } from '../components/im/ProjectImBindings'
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
 import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
+import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
+import { mergeDecisions, pendingDecisionMessages } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
@@ -36,7 +38,13 @@ import { needsUser } from '../components/project/threadStatus';
 import { changesLiveTasks } from '../components/workdir/backgroundTasks';
 import { ControlTooltip } from '../components/ControlTooltip';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../components/composerPicker';
+import { preloadMarkdown } from '../components/Markdown';
+import { preloadMarkdown as preloadReplyMarkdown } from '../transcript/Markdown';
 
+// A transcript is markdown and code: fetch their engines with the page, next
+// to its data, rather than when the first reply renders.
+void preloadMarkdown();
+void preloadReplyMarkdown();
 
 // The permission modes a project can give its threads (the server refuses others).
 type ThreadMode = NonNullable<components['schemas']['UpdateProjectRequest']['thread_permission_mode']>;
@@ -77,6 +85,9 @@ export default function ProjectPage() {
     // The coordinator's own status, for the Overview's Status tab.
     const [coordinator, setCoordinator] = useState<Thread | undefined>(undefined);
     const [queued, setQueued] = useState(0);
+    // Event ids of the messages waiting behind the coordinator's running turn,
+    // oldest first: each is offered a force-insert above the message box.
+    const [queuedIds, setQueuedIds] = useState<string[]>([]);
     const [recovery, setRecovery] = useState('');
     const [recoveryAction, setRecoveryAction] = useState<'retry' | 'skip' | null>(null);
     const [recovering, setRecovering] = useState(false);
@@ -126,9 +137,29 @@ export default function ProjectPage() {
     const conversation = useTranscript(mainThreadId);
     const { apply: applyMain, edit: editMain } = conversation;
     const messages = conversation.events;
+    // The messages waiting behind the running coordinator turn, as the
+    // conversation already has them (each offered a force-insert).
+    const queuedEvents = useMemo(() => {
+        const byId = new Map((messages ?? []).map((m) => [m.id, m]));
+        return queuedIds.flatMap((id) => {
+            const m = byId.get(id);
+            return m && m.kind === 'user' ? [m] : [];
+        });
+    }, [messages, queuedIds]);
     const opened = useTranscript(threadId);
     const { apply: applyOpened } = opened;
     const threadEvents = opened.events;
+    // The coordinator's cards still waiting, read whole rather than from the
+    // transcript window (a card can scroll past it).
+    const [serverDecisions, setServerDecisions] = useState<ThreadEvent[]>([]);
+    const refreshDecisions = useCallback(async (tid: string) => {
+        try {
+            const d = await unwrap(api.GET('/api/v1/threads/{id}/decisions', { params: { path: { id: tid }, query: { pending: true } } }));
+            setServerDecisions(d.decisions ?? []);
+        } catch {
+            // The transcript's own cards still show; this list only adds the ones outside the window.
+        }
+    }, []);
 
     const load = useCallback(async () => {
         try {
@@ -139,12 +170,15 @@ export default function ProjectPage() {
             setInsertable(d.coordinator_insertable ?? true);
             setCoordinator(d.coordinator);
             setQueued(d.coordinator_queued ?? 0);
+            setQueuedIds(d.coordinator_queue ?? []);
             setRecovery(d.coordinator_recovery ?? '');
             setError(null);
+            const mid = d.project?.main_thread_id;
+            if (mid) void refreshDecisions(mid);
         } catch (e) {
             setError((e as Error).message);
         }
-    }, [id]);
+    }, [id, refreshDecisions]);
 
     const loadThread = useCallback(async (tid: string) => {
         try {
@@ -160,6 +194,7 @@ export default function ProjectPage() {
     useEffect(() => {
         setProject(null);
         setThreads([]);
+        setServerDecisions([]);
         setBusy(false);
         void load();
     }, [load]);
@@ -192,8 +227,14 @@ export default function ProjectPage() {
             case 'thread_event': {
                 const e = ev.data as ThreadEvent;
                 if (e.thread_id !== mainThreadId) observeRequest(e);
-                if (e.thread_id === mainThreadId) applyMain(e);
-                else if (e.thread_id === threadId) {
+                if (e.thread_id === mainThreadId) {
+                    applyMain(e);
+                    // A new card or an answer changes what waits; the list is
+                    // read whole, not from the transcript window.
+                    if (e.kind === 'decision' || (e.kind === 'user' && typeof e.payload === 'string' && e.payload.includes('"answer"'))) {
+                        void refreshDecisions(mainThreadId);
+                    }
+                } else if (e.thread_id === threadId) {
                     applyOpened(e);
                     // The live tasks come with the thread, not its transcript.
                     if (changesLiveTasks(e)) void loadThread(threadId);
@@ -201,9 +242,10 @@ export default function ProjectPage() {
                 break;
             }
             case 'coordinator': {
-                const state = ev.data as { busy: boolean; insertable?: boolean };
+                const state = ev.data as { busy: boolean; insertable?: boolean; queued?: string[] };
                 setBusy(state.busy);
                 setInsertable(state.insertable ?? true);
+                if (state.queued) setQueuedIds(state.queued);
                 if (!state.busy) void load();
                 break;
             }
@@ -214,7 +256,7 @@ export default function ProjectPage() {
                 break;
             }
         }
-    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, applyOpened, load, loadThread]);
+    }, [threadId, mainThreadId, observeRequest, applyMain, editMain, applyOpened, load, loadThread, refreshDecisions]);
 
     const resolveRecovery = async () => {
         if (!recovery || !recoveryAction) return;
@@ -230,13 +272,32 @@ export default function ProjectPage() {
         } finally { setRecovering(false); }
     };
 
+    // The queue state a coordinator action just produced.
+    const applyQueueState = (d: { coordinator_busy: boolean; coordinator_queued?: number; coordinator_queue?: string[] }) => {
+        setQueuedIds(d.coordinator_queue ?? []);
+        setQueued(d.coordinator_queued ?? 0);
+        setBusy(d.coordinator_busy);
+    };
+
+    // A waiting message forced into the coordinator's running turn: the reply
+    // answers it at the model's next step, and its chip goes.
+    const insertQueued = async (event: ThreadEvent) => {
+        applyQueueState(await unwrap(api.POST('/api/v1/projects/{id}/coordinator/queue/{eid}/insert', { params: { path: { id, eid: event.id } } })));
+    };
+
+    // A waiting message answered by stopping the coordinator's turn: the reply
+    // so far stays, and the message is answered in a new turn right away.
+    const interruptQueued = async (event: ThreadEvent) => {
+        applyQueueState(await unwrap(api.POST('/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt', { params: { path: { id, eid: event.id } } })));
+        notify(t('queue.interrupted'), 'info');
+    };
+
     // Stopping the coordinator's turn ends it without recovery: the reply it
     // got to stays, and the refreshed detail says whether it is busy still.
     const stopCoordinator = async () => {
         try {
             const d = await unwrap(api.POST('/api/v1/projects/{id}/coordinator/stop', { params: { path: { id } } }));
-            setBusy(d.coordinator_busy);
-            setQueued(d.coordinator_queued ?? 0);
+            applyQueueState(d);
             setRecovery(d.coordinator_recovery ?? '');
             await conversation.catchUp().catch(() => undefined);
         } catch (e) {
@@ -248,6 +309,7 @@ export default function ProjectPage() {
         void load();
         refreshRequests();
         conversation.catchUp().catch(() => undefined);
+        if (mainThreadId) void refreshDecisions(mainThreadId);
         if (threadId) {
             void loadThread(threadId);
             opened.catchUp().catch(() => undefined);
@@ -263,6 +325,10 @@ export default function ProjectPage() {
         || (selected?.status === 'waiting' && !!threadEvents?.some((e) => (e.kind === 'approval' || e.kind === 'ask') && e.payload?.includes('"state":"pending"')));
 
     const threadMap = useMemo(() => new Map(threads.map((th) => [th.id, th])), [threads]);
+    // The coordinator's cards still waiting for an answer, so the status bar
+    // can offer them without scrolling the conversation back: the server's
+    // whole pending list, plus the transcript's copy of each.
+    const decisions = useMemo(() => mergeDecisions(serverDecisions, pendingDecisionMessages(messages)), [serverDecisions, messages]);
     const waiting = threads.filter((th) => needsUser(th.status)).length;
 
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
@@ -313,7 +379,19 @@ export default function ProjectPage() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
-    const patch = async (body: Pick<components['schemas']['UpdateProjectRequest'], 'starred' | 'paused' | 'archived' | 'coordinator_model' | 'thread_model' | 'coordinator_profile' | 'thread_profile' | 'coordinator_effort' | 'thread_effort' | 'thread_permission_mode' | 'primary_directory_mode'>) => {
+    // One answer path for a decision: the conversation's card and the status
+    // bar's copy of it both call this.
+    const chooseDecision = async (mid: string, index: number, custom?: string) => {
+        try {
+            const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
+            conversation.apply(m);
+            // The pick is the user's next message; the reply streams in after it.
+            await conversation.catchUp().catch(() => undefined);
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+    const patch = async (body: Pick<components['schemas']['UpdateProjectRequest'], 'starred' | 'paused' | 'archived' | 'coordinator_model' | 'thread_model' | 'coordinator_profile' | 'thread_profile' | 'coordinator_effort' | 'thread_effort' | 'coordinator_auto_answer' | 'thread_permission_mode' | 'primary_directory_mode'>) => {
         if (projectSaving.current) return;
         projectSaving.current = true;
         setSavingDefaults(true);
@@ -484,7 +562,7 @@ export default function ProjectPage() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} extra={coordinator && session?.railCards?.({ thread: coordinator, launch: { profile: project.coordinator_profile ?? '', model: project.coordinator_model ?? '' } })} />}
+                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults || !!recovery} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3 }}><Skeleton variant="rounded" height={80} /></Box>
                 ) : (
@@ -493,9 +571,15 @@ export default function ProjectPage() {
                         messages={messages}
                         more={conversation.more}
                         onLoadEarlier={conversation.loadEarlier}
+                        onReadWhole={conversation.subagents.whole}
                         threads={threadMap}
                         busy={busy}
                         insertable={insertable}
+                        queued={queuedEvents}
+                        canInsertQueued={busy && insertable}
+                        onInsertQueued={insertQueued}
+                        canInterruptQueued={busy}
+                        onInterruptQueued={interruptQueued}
                         disabled={blocked || !project || savingDefaults || !!recovery}
                         disabledReason={<>
                             {banner}
@@ -518,6 +602,17 @@ export default function ProjectPage() {
                         quotaRing={coordinator && project && session?.quotaRing ? session.quotaRing({ session: { ...coordinator, profile: project.coordinator_profile || '', model: project.coordinator_model || '' }, events: messages ?? [] }) : undefined}
                         effort={project?.coordinator_effort}
                         onEffortChange={(e) => void patch({ coordinator_effort: e as EffortLevel })}
+                        autoAnswerControl={project && (
+                            // The coordinator's own decision cards, not the project's
+                            // thread defaults: off until the user turns it on.
+                            <AutoAnswerSelect
+                                value={project.coordinator_auto_answer}
+                                fallback="off"
+                                surface="coordinator"
+                                disabled={blocked || savingDefaults}
+                                onChange={(m) => void patch({ coordinator_auto_answer: m })}
+                            />
+                        )}
                         composerContext={project && (
                             // Defaults stay project-scoped; the selected worker's overrides are in its own panel.
                             <>
@@ -594,16 +689,7 @@ export default function ProjectPage() {
                             const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: mainThreadId } }, body: { question }, signal }));
                             return { answer: r.answer, synthetic: r.synthetic };
                         }}
-                        onChooseDecision={async (mid, index, custom) => {
-                            try {
-                                const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
-                                conversation.apply(m);
-                                // The pick is the user's next message; the reply streams in after it.
-                                await conversation.catchUp().catch(() => undefined);
-                            } catch (e) {
-                                notify((e as Error).message, 'error');
-                            }
-                        }}
+                        onChooseDecision={chooseDecision}
                         onCardAction={async (mid, action, indexes) => {
                             try {
                                 const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));

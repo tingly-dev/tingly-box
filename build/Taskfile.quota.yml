@@ -232,6 +232,74 @@ tasks:
         -H "Accept: application/json" \
         {{ if .PROXY }}--proxy "{{.PROXY}}"{{ end }} | jq
 
+  fireworks:
+    cmds:
+      - |
+        echo "example: GET /v1/accounts (the id is the part of name after accounts/; trimmed, full capture in ai/quota/fetcher/testdata/fireworks_sample.json)"
+        cat << EOF
+        {
+          "accounts": [
+            {
+              "accountType": "ENTERPRISE",
+              "name": "accounts/<id>",
+              "ratelimitTier": 3,
+              "state": "READY",
+              "suspendState": "UNSUSPENDED"
+            }
+          ],
+          "nextPageToken": "",
+          "totalSize": 0
+        }
+        EOF
+      - |
+        curl https://api.fireworks.ai/v1/accounts \
+        -H "Authorization: Bearer {{.FIREWORKS_API_KEY}}" \
+        -H "Accept: application/json" \
+        {{ if .PROXY }}--proxy "{{.PROXY}}"{{ end }} | jq
+      - |
+        echo "example: GET /v1/accounts/<id>/quotas (int64 fields are strings; usage is a number)"
+        cat << EOF
+        {
+          "quotas": [
+            {
+              "name": "accounts/<id>/quotas/monthly-spend-usd",
+              "value": "9999999",
+              "maxValue": "9999999",
+              "usage": 249118.73,
+              "updateTime": "2026-12-04T09:53:05.565816Z"
+            }
+          ]
+        }
+        EOF
+      - |
+        curl "https://api.fireworks.ai/v1/accounts/{{.FIREWORKS_ACCOUNT}}/quotas?pageSize=200" \
+        -H "Authorization: Bearer {{.FIREWORKS_API_KEY}}" \
+        -H "Accept: application/json" \
+        {{ if .PROXY }}--proxy "{{.PROXY}}"{{ end }} | jq
+      - |
+        echo "example: GET /v1/accounts/<id>/billing/summary (one row per model and category; asks for the month so far)"
+        cat << EOF
+        {
+          "lineItems": [
+            {
+              "category": "LLM output tokens",
+              "groupingKey": "model_bucket",
+              "groupingValue": "Kimi K3",
+              "quantity": 108215598,
+              "series": "SERVERLESS",
+              "totalCost": { "currencyCode": "USD", "nanos": 233970000, "units": "1623" },
+              "unitAmount": { "currencyCode": "USD", "nanos": 15000, "units": "0" }
+            }
+          ],
+          "usageBuckets": []
+        }
+        EOF
+      - |
+        curl "https://api.fireworks.ai/v1/accounts/{{.FIREWORKS_ACCOUNT}}/billing/summary?startTime=$(date -u +%Y-%m-01)T00:00:00Z&endTime=$(date -u -d tomorrow +%Y-%m-%d)T00:00:00Z" \
+        -H "Authorization: Bearer {{.FIREWORKS_API_KEY}}" \
+        -H "Accept: application/json" \
+        {{ if .PROXY }}--proxy "{{.PROXY}}"{{ end }} | jq
+
   codex:
     cmds:
       - |

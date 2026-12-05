@@ -25,16 +25,17 @@ interface Props {
 }
 
 /** One thread as an outlined card; the band's columns and the Overview's boards all draw it. */
-export function ThreadCard({ thread, selectedId, onOpen, onTasks, stacked, pinned, onTogglePin, subtitle, selecting, picked, onTogglePick }: { thread: Thread; /** The line under the title; what the thread's request or report says by default. */ subtitle?: ReactNode; selectedId?: string; onOpen: (id: string) => void; /** Opens the thread's running tasks from the count pill. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; stacked?: boolean; pinned?: boolean; /** Given only where a card can be pinned to the top: the Overview board. */ onTogglePin?: () => void; /** The select mode: clicks toggle the pick and the checkbox replaces the pin. */ selecting?: boolean; picked?: boolean; onTogglePick?: () => void }) {
+export function ThreadCard({ thread, selectedId, onOpen, onTasks, stacked, pinned, onTogglePin, subtitle, selecting, picked, onTogglePick }: { thread: Thread; /** The line under the title; what the thread's request or report says by default. */ subtitle?: ReactNode; selectedId?: string; onOpen: (id: string) => void; /** Opens the thread's running tasks from the count pill. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; stacked?: boolean; pinned?: boolean; /** Given only where a card can be pinned to the top: the Overview board. */ onTogglePin?: () => void; /** The select mode: clicks toggle the pick and the checkbox replaces the pin. */ selecting?: boolean; picked?: boolean; onTogglePick?: (shift: boolean) => void }) {
     const { t, i18n } = useTranslation('projects');
     return (
-        <ListRow outlined stacked={stacked} selected={thread.id === selectedId || picked} onClick={selecting && onTogglePick ? onTogglePick : () => onOpen(thread.id)}
+        <ListRow outlined stacked={stacked} selected={thread.id === selectedId || picked} data-pick-id={selecting && onTogglePick ? thread.id : undefined}
+            onClick={selecting && onTogglePick ? (e) => onTogglePick(!!e?.shiftKey) : () => onOpen(thread.id)}
             title={<NumberedTitle thread={thread} />} subtitle={subtitle ?? <ThreadRequestSubtitle thread={thread} />} badges={<ThreadBadges thread={thread} links onTasks={onTasks} />} meta={timeAgo(thread.updated_at, i18n.language)}
             footer={<ThreadRequestsStrip thread={thread} onOpen={onOpen} />}
             // The star stays quiet: an unpinned card shows it on hover or keyboard focus only.
             sx={{ '&:hover .pin-star, &:focus-within .pin-star': { opacity: 1, pointerEvents: 'auto' } }}
             end={selecting && onTogglePick != null ? (
-                <Checkbox size="small" checked={!!picked} onChange={() => onTogglePick()} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} />
+                <Checkbox size="small" checked={!!picked} onChange={(e) => onTogglePick((e.nativeEvent as MouseEvent).shiftKey)} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} />
             ) : onTogglePin != null && (
                 <Tooltip title={pinned ? t('overview.unpin') : t('overview.pin')}>
                     {/* The star must not open the thread. */}

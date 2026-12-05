@@ -39,16 +39,122 @@ const show = (h: ProjectsHost, path: string, props: Parameters<typeof ProjectsSi
     </MemoryRouter>,
 );
 
+/** The project rows of a region, in the order they are read (the title link is not one). */
+const projectNames = (region: HTMLElement) => within(region).getAllByRole('link')
+    .filter((link) => /^\/p\//.test(link.getAttribute('href') ?? ''))
+    .map((link) => link.textContent);
+
+/** The pin control beside a row's link. */
+const pinOf = (row: HTMLElement) => row.parentElement!.querySelector<HTMLElement>('.row-pin')!;
+
 describe('ProjectsSidebar', () => {
-    it('lists projects starred first, marks the open one and dots what waits', async () => {
+    it('lists projects in server order, marks the open one and dots what waits', async () => {
         show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 2, true), ...folders]), '/p/a');
         const projects = await screen.findByRole('region', { name: 'nav.projects' });
-        await waitFor(() => expect(within(projects).getAllByRole('link').map((l) => l.textContent)).toEqual(['nav.projects', 'Beta', 'Alpha']));
+        await waitFor(() => expect(within(projects).getAllByRole('link').map((l) => l.textContent)).toEqual(['nav.projects', 'Alpha', 'Beta']));
         expect(within(projects).getByRole('link', { name: 'Alpha' })).toHaveAttribute('aria-current', 'page');
         expect(within(projects).getByRole('link', { name: /Beta/ })).toHaveAttribute('href', '/p/b');
         // What waits in a project dots its row; nothing waiting, no dot.
-        expect(within(projects).getByRole('link', { name: /Beta/ }).querySelector('.MuiBadge-badge')).not.toHaveClass('MuiBadge-invisible');
-        expect(within(projects).getByRole('link', { name: 'Alpha' }).querySelector('.MuiBadge-badge')).toHaveClass('MuiBadge-invisible');
+        expect(within(projects).getByRole('link', { name: /Beta/ }).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'attention');
+        expect(within(projects).getByRole('link', { name: 'Alpha' }).querySelector('.row-status-dot')).toHaveAttribute('data-state', 'idle');
+        // The mark has its own slot before the icon and cannot be squeezed by
+        // the selected look (the open row is Alpha). The slot is centred with
+        // the icon, and the same width whether or not the mark is shown.
+        const dot = within(projects).getByRole('link', { name: 'Alpha' }).querySelector('.row-status-dot')!;
+        const slot = dot.parentElement!;
+        expect(slot).toHaveClass('MuiListItemIcon-root');
+        expect(getComputedStyle(slot).alignItems).toBe('center');
+        expect(dot.compareDocumentPosition(slot.querySelector('svg')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(getComputedStyle(dot).flexShrink).toBe('0');
+        const waitingDot = within(projects).getByRole('link', { name: /Beta/ }).querySelector('.row-status-dot')!;
+        expect(getComputedStyle(dot).width).toBe('6px');
+        expect(getComputedStyle(waitingDot).width).toBe('6px');
+    });
+
+    it('centres the status mark with the icon in short rows and rows with a subtitle', async () => {
+        const toggle = vi.fn();
+        const sections: ProjectsSidebarSection[] = [{
+            key: 'host', title: 'Host',
+            rows: [
+                { key: 'a', label: 'Alpha', subtitle: 'with a second line', to: '/host/a', selected: true, attention: true, pin: { pinned: true, label: 'sidebar.unpin', onToggle: toggle } },
+                { key: 'b', label: 'Beta', to: '/host/b', running: true, pin: { pinned: false, label: 'sidebar.pin', onToggle: toggle } },
+            ],
+        }];
+        show(host([summary('a', 'Alpha', 0)]), '/p', { showProjects: false, sections });
+        const region = await screen.findByRole('region', { name: 'Host' });
+        for (const name of [/Alpha/, /Beta/]) {
+            const dot = within(region).getByRole('link', { name }).querySelector('.row-status-dot')!;
+            expect(getComputedStyle(dot.parentElement!).alignItems).toBe('center');
+            expect(getComputedStyle(dot).width).toBe('6px');
+            // The pin sits in the same full-height, row-box-relative slot on a
+            // sub-titled row as on a short one.
+            const pin = pinOf(within(region).getByRole('link', { name }));
+            const slot = pin.parentElement!;
+            expect(slot).toHaveClass('row-pin-slot');
+            expect(getComputedStyle(slot).position).toBe('absolute');
+            expect(getComputedStyle(slot).top).toBe('0px');
+            expect(getComputedStyle(slot).bottom).toBe('0px');
+            expect(getComputedStyle(slot).alignItems).toBe('center');
+            expect(getComputedStyle(pin.parentElement!.parentElement!).marginLeft).toBe('8px');
+        }
+        // The button stays in the row whether pinned or not: only its opacity changes.
+        expect(within(region).getAllByRole('button', { name: /sidebar\.(pin|unpin)/ })).toHaveLength(2);
+    });
+
+    it('pins a project to the top on this device, and unpins it', async () => {
+        show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 0), summary('c', 'Gamma', 0)]), '/p');
+        const projects = await screen.findByRole('region', { name: 'nav.projects' });
+        await waitFor(() => expect(projectNames(projects)).toEqual(['Alpha', 'Beta', 'Gamma']));
+        const pin = pinOf(within(projects).getByRole('link', { name: 'Gamma' }));
+        expect(pin).toHaveAttribute('aria-pressed', 'false');
+
+        fireEvent.click(pin);
+        await waitFor(() => expect(projectNames(projects)).toEqual(['Gamma', 'Alpha', 'Beta']));
+        expect(localStorage.getItem('tingly-project.projects.pins.v1')).toBe(JSON.stringify(['c']));
+        expect(screen.getByRole('button', { name: 'sidebar.unpin' })).toHaveAttribute('aria-pressed', 'true');
+
+        fireEvent.click(screen.getByRole('button', { name: 'sidebar.unpin' }));
+        await waitFor(() => expect(projectNames(projects)).toEqual(['Alpha', 'Beta', 'Gamma']));
+        expect(localStorage.getItem('tingly-project.projects.pins.v1')).toBe('[]');
+    });
+
+    it('keeps the pin beside the row, hidden until hover or focus but always on touch', async () => {
+        show(host([summary('a', 'Alpha', 0)]), '/p');
+        const projects = await screen.findByRole('region', { name: 'nav.projects' });
+        const alpha = within(projects).getByRole('link', { name: 'Alpha' });
+        const pin = pinOf(alpha);
+        // A button cannot sit inside the row's link: it is the row's sibling.
+        expect(alpha.contains(pin)).toBe(false);
+        expect(pin).toHaveStyle({ opacity: '0' });
+        // The slot fills the row's height and centres the button; its right
+        // inset is measured from the row box (the margin moved to the wrapper).
+        const slot = pin.parentElement!;
+        expect(slot).toHaveClass('row-pin-slot');
+        expect(getComputedStyle(slot).display).toBe('flex');
+        expect(getComputedStyle(slot).alignItems).toBe('center');
+        expect(getComputedStyle(slot).top).toBe('0px');
+        expect(getComputedStyle(slot).bottom).toBe('0px');
+        expect(getComputedStyle(slot).right).toBe('4px');
+        expect(getComputedStyle(alpha.parentElement!).marginLeft).toBe('8px');
+        // Hidden is not disabled: it stays reachable by keyboard.
+        expect(pin).not.toHaveAttribute('tabindex', '-1');
+        const css = document.head.textContent ?? '';
+        expect(css).toContain(':hover .row-pin');
+        expect(css).toContain(':focus-within .row-pin');
+        expect(css).toContain('@media (hover: none)');
+    });
+
+    it('skips stale and unreadable pins', async () => {
+        localStorage.setItem('tingly-project.projects.pins.v1', JSON.stringify(['gone', 'c']));
+        show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 0), summary('c', 'Gamma', 0)]), '/p');
+        let projects = await screen.findByRole('region', { name: 'nav.projects' });
+        await waitFor(() => expect(projectNames(projects)).toEqual(['Gamma', 'Alpha', 'Beta']), { timeout: 2000 });
+
+        cleanup();
+        localStorage.setItem('tingly-project.projects.pins.v1', '{not json');
+        show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 0), summary('c', 'Gamma', 0)]), '/p');
+        projects = await screen.findByRole('region', { name: 'nav.projects' });
+        await waitFor(() => expect(projectNames(projects)).toEqual(['Alpha', 'Beta', 'Gamma']), { timeout: 2000 });
     });
 
     it('renders host sections after projects and can leave projects out', async () => {
@@ -133,15 +239,15 @@ describe('ProjectsSidebar', () => {
         expect(alpha).not.toHaveStyle({ opacity: '0.45' });
         // Paused wins over the dots: Gamma waits too, yet shows nothing,
         // while the active Alpha keeps its waiting dot.
-        expect(gamma.querySelector('.MuiBadge-badge')).toHaveClass('MuiBadge-invisible');
-        expect(alpha.querySelector('.MuiBadge-badge')).not.toHaveClass('MuiBadge-invisible');
+        expect(gamma.querySelector('.row-status-dot')).toHaveAttribute('data-state', 'idle');
+        expect(alpha.querySelector('.row-status-dot')).toHaveAttribute('data-state', 'attention');
         // The row icon itself becomes the pause mark — uncolored, like every row icon.
         const pauseSvg = render(<Pause />).container.querySelector('svg')!;
-        expect(gamma.querySelector('.MuiBadge-root > svg')!.innerHTML).toBe(pauseSvg.innerHTML);
+        expect(gamma.querySelector('.MuiListItemIcon-root svg')!.innerHTML).toBe(pauseSvg.innerHTML);
         expect(gamma.querySelector('svg.MuiSvgIcon-colorWarning')).toBeNull();
-        expect(alpha.querySelector('.MuiBadge-root > svg')!.innerHTML).not.toBe(pauseSvg.innerHTML);
+        expect(alpha.querySelector('.MuiListItemIcon-root svg')!.innerHTML).not.toBe(pauseSvg.innerHTML);
         // Hovering the mark explains the pause.
-        fireEvent.mouseOver(gamma.querySelector('.MuiBadge-root')!);
+        fireEvent.mouseOver(gamma.querySelector('.MuiListItemIcon-root > span:last-child')!);
         expect(await screen.findByText('sidebar.pausedTip')).toBeInTheDocument();
     });
     it('keeps the Workdirs section a plain tree: no view switch, no kanban', async () => {

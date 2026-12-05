@@ -99,6 +99,43 @@ func TestQueuedMessageCanBeTakenBack(t *testing.T) {
 	assert.Len(t, f.agent.Launches(), 1, "the removed message must not start a turn")
 }
 
+// A /compact held behind the running turn is a command for a turn of its own,
+// not a message: forcing it into the turn would write "/compact" as text and
+// run no compaction, so InsertQueued refuses and the chip stays held.
+func TestInsertQueuedRefusesAHeldCompaction(t *testing.T) {
+	release := make(chan struct{})
+	f := newFixture(t, func(turn *enginetest.Turn) error {
+		if turn.Prompt == "long" {
+			<-release
+			<-turn.Ctx.Done()
+			return turn.Ctx.Err()
+		}
+		turn.Say("did "+turn.Prompt, 1, 1)
+		return nil
+	})
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "long"})
+	require.NoError(t, err)
+	waitStatus(t, f.store, th.ID, db.ThreadWorking)
+
+	tf, err := f.store.GetThread(th.ID)
+	require.NoError(t, err)
+	compact := queued{text: "/compact", held: true, compact: &compactRequest{}}
+	chipID := f.threads.holdMessage(tf, compact)
+	compact.eventID = chipID
+	f.threads.mu.Lock()
+	f.threads.active[th.ID].queue = append(f.threads.active[th.ID].queue, compact)
+	f.threads.mu.Unlock()
+
+	_, inserted, err := f.threads.InsertQueued(th.ID, chipID)
+	require.ErrorIs(t, err, ErrNotInsertable)
+	assert.False(t, inserted)
+	held := chips(t, f, th.ID, "held")
+	require.Len(t, held, 1, "the compaction stays held for its own turn")
+	assert.Contains(t, held[0].Payload, `"compact":true`, "the chip says it is a compaction")
+	assert.NotContains(t, userTexts(t, f, th.ID), "/compact", "nothing was written into the running turn")
+	close(release)
+}
+
 func TestSendWhileIdleIsAPlainSend(t *testing.T) {
 	f := newFixture(t, func(turn *enginetest.Turn) error {
 		turn.Say("did "+turn.Prompt, 1, 1)

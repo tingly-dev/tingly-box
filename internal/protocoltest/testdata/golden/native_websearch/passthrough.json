@@ -1,0 +1,41 @@
+{
+  "content": [
+    {
+      "id":"<ID1>",
+      "input": {
+        "query": "a-share close"
+      },
+      "name": "web_search",
+      "type": "server_tool_use"
+    },
+    {
+      "content": [
+        {
+          "encrypted_content": "enc",
+          "page_age": "1 day",
+          "title": "result-title",
+          "type": "web_search_result",
+          "url": "https://example.test/a"
+        }
+      ],
+      "tool_use_id":"<ID1>",
+      "type": "web_search_tool_result"
+    },
+    {
+      "text": "native-search-final",
+      "type": "text"
+    }
+  ],
+  "id":"<ID2>",
+  "model": "pv-anthropic_beta-to-anthropic_beta-native_web_search",
+  "role": "assistant",
+  "stop_reason": "end_turn",
+  "type": "message",
+  "usage": {
+    "input_tokens": 12,
+    "output_tokens": 5,
+    "server_tool_use": {
+      "web_search_requests": 1
+    }
+  }
+}

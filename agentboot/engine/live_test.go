@@ -131,6 +131,46 @@ func TestEngine_InjectJoinsTheRunningTurn(t *testing.T) {
 	}
 }
 
+// A host is told the moment a session can take a mid-turn message: OnLive
+// fires once the resident process is registered, and the running turn is
+// injectable then, so a page need not keep a stale "cannot insert" until the
+// turn ends (a reload used to be the only way to see the live value).
+func TestEngine_OnLiveFiresOnceTheTurnIsInjectable(t *testing.T) {
+	p := newLiveProc(t, func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any) {
+		read(dec, in) // the turn's own message
+		send(t, h, map[string]any{"type": "system", "subtype": "init", "session_id": "s1"})
+		result(t, h)
+		read(dec, in) // stdin closes on shutdown
+		h.FinishOutput()
+		h.SignalExit(nil)
+	})
+	store := newMemStore()
+	svc, err := agentboot.NewAgentService(agentboot.DefaultConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.RegisterAgent(agentboot.AgentTypeClaude, claude.NewAgentWithFactory(claude.Config{}, p.factory))
+	live := make(chan bool, 4)
+	var e *Engine
+	e = New(Config{Agent: svc, Store: store, Pool: pool.New(pool.Config{}), OnLive: func(id string) {
+		if id == "id" {
+			live <- e.Injectable(id)
+		}
+	}})
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	if !e.Start("id", t.TempDir(), "first", false, nil) {
+		t.Fatal("Start refused")
+	}
+	select {
+	case injectable := <-live:
+		if !injectable {
+			t.Fatal("OnLive fired before the running turn could take a message")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("OnLive never fired for a resident process")
+	}
+}
+
 func TestEngine_RestartClosesProcessBlockedOnApproval(t *testing.T) {
 	var started atomic.Int32
 	p := newLiveProc(t, func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any) {

@@ -43,6 +43,28 @@ func (m *Threads) republish(threadID string) {
 func (m *Threads) AnnotateOne(t *db.Thread) {
 	t.RunningTasks = m.RunningTasks(t.ID)
 	t.Insertable = m.insertable(t)
+	t.Queue = m.queueOf(t)
+}
+
+// queueOf is where t's turn waits for a slot, or nil. A folder thread waits in
+// the shared folder limiter (key "").
+func (m *Threads) queueOf(t *db.Thread) *db.ThreadQueue {
+	if !t.Queued {
+		return nil
+	}
+	m.mu.Lock()
+	l := m.slots[t.ProjectID]
+	if l == nil {
+		l = m.slots[""]
+	}
+	m.mu.Unlock()
+	if l == nil {
+		return nil
+	}
+	if at, ok := l.place(t.ID); ok {
+		return &at
+	}
+	return nil
 }
 
 // insertable reports whether a message sent to t now would join its running
@@ -67,6 +89,7 @@ func (m *Threads) insertable(t *db.Thread) bool {
 func (m *Threads) Annotate(ts []db.Thread) {
 	for i := range ts {
 		ts[i].Insertable = m.insertable(&ts[i])
+		ts[i].Queue = m.queueOf(&ts[i])
 		if m.backgroundCount != nil {
 			ts[i].RunningTasks = m.backgroundCount(ts[i].ID)
 		} else {

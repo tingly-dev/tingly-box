@@ -24,10 +24,12 @@ config's "current mode" rule set, which no longer exists.
   legacy `built-in-cc-*` rule on main maps to its modern form); any other rule
   gets a fresh UUID. Services and smart routing are deep-copied; usage stats
   live outside the config and start empty.
-- **A base config is inherited, not snapshotted.** A profile/team falls back to
-  its base scenario's config (`scenarioConfigLocked`), so copying the main
-  config or the Default team copies rules only and the copy keeps following the
-  base. Copying anything else also copies its own scenario config.
+- **Scenario config is snapshotted, never inherited.** Plugins and flags
+  (`ScenarioConfig`) belong to one scope: `scenarioConfigLocked` is an exact
+  match, so a profile/team never reads its base's. A copy takes a one-time
+  snapshot of the source's config (the main config and the Default team
+  included), then diverges. A profile shares only Claude Code's base
+  configuration (settings overrides), not its plugins.
 - **Profile copy** also copies the Claude Code overrides (`env`, `unset_env`,
   `default_mode`) and writes the copy's settings file so it launches right away.
   A copy of the main config has no overrides (it inherits from main, like any

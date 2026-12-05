@@ -386,6 +386,15 @@ func (bm *BotManager) PairingManager() *bot.PairingManager {
 	return bm.manager.PairingManager()
 }
 
+// GroupInviteManager returns the in-memory group invite store used by the Web's
+// "Invite by code" action.
+func (bm *BotManager) GroupInviteManager() *bot.GroupInviteManager {
+	if bm == nil || bm.manager == nil {
+		return nil
+	}
+	return bm.manager.GroupInviteManager()
+}
+
 // ChatStore returns the chat store shared by every running bot.
 //
 // The store is owned by the StoreManager and must NOT be closed by callers:

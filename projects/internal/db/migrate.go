@@ -139,7 +139,7 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 			return fmt.Errorf("rename threads.worktree: %w", err)
 		}
 	}
-	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}, &CoordinatorInput{}, &CoordinatorSettingsDelivery{}); err != nil {
+	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}, &CoordinatorInput{}, &CoordinatorSettingsDelivery{}, &Schedule{}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	// Columns added to old rows are NULL, not "".
@@ -147,6 +147,9 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		"UPDATE projects SET type = 'project' WHERE type IS NULL OR type = ''",
 		"UPDATE projects SET path = '' WHERE path IS NULL",
 		"UPDATE projects SET main_thread_id = '' WHERE main_thread_id IS NULL",
+		// A project from before coordinator auto-answer keeps it off: the empty
+		// setting is off, and nothing turns it on by itself.
+		"UPDATE projects SET coordinator_auto_answer = '' WHERE coordinator_auto_answer IS NULL",
 		fmt.Sprintf("UPDATE projects SET max_running_threads = %d WHERE type = 'project' AND (max_running_threads IS NULL OR max_running_threads < 1)", DefaultMaxRunningThreads),
 		"UPDATE threads SET parent_id = '' WHERE parent_id IS NULL",
 		// A project from before the GitHub settings keeps what it had: the tools
@@ -168,7 +171,13 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		"UPDATE thread_events SET source_ref = '' WHERE source_ref IS NULL",
 		"UPDATE thread_events SET source_platform = '' WHERE source_platform IS NULL",
 		"UPDATE thread_events SET source_chat_id = '' WHERE source_chat_id IS NULL",
+		"UPDATE thread_events SET source_role = '' WHERE source_role IS NULL",
+		"UPDATE thread_events SET source_group = false WHERE source_group IS NULL",
+		"UPDATE thread_events SET source_actor = '' WHERE source_actor IS NULL",
 		"UPDATE thread_events SET parent = '' WHERE parent IS NULL",
+		"UPDATE schedules SET version = 1 WHERE version IS NULL OR version < 1",
+		"UPDATE schedules SET created_by = '' WHERE created_by IS NULL",
+		"UPDATE schedules SET updated_by = '' WHERE updated_by IS NULL",
 		"UPDATE channel_bindings SET new_thread = false WHERE new_thread IS NULL",
 		`UPDATE channel_bindings SET target_project_id = COALESCE(CASE WHEN COALESCE(folder, '') <> '' THEN
 			(SELECT id FROM projects WHERE type = 'folder' AND path = channel_bindings.folder AND archived_at IS NULL LIMIT 1)

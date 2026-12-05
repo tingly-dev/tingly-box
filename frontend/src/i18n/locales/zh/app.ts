@@ -374,18 +374,15 @@ export default {
       "description": "这些实验性功能适用于所有场景。各个场景可以覆盖这些设置。",
       "skills": "Skills",
       "guardrails": "Guardrails",
-      "mcp": "MCP",
       "bench": "Bench",
       "enableIdeSkills": "管理来自 IDE 的代码片段和技能",
       "enableGuardrails": "阻止有风险的工具调用并过滤敏感输出",
-      "enableMCP": "MCP（Model Context Protocol）工具，如网页搜索和网页获取",
       "enableBench": "探针测试工作台 —— 原始客户端请求、flag 覆盖与 payload 编辑",
       "on": "On",
       "off": "Off",
       "enabled": "已启用",
       "disabled": "已禁用 - 点击启用",
       "guardrailsEnabledInfo": "Guardrails 已启用。侧边栏中提供了「Guardrails」页面用于规则管理。",
-      "mcpEnabledInfo": "MCP Tools 已启用。侧边栏 System 下方提供了「MCP Tools」页面进行配置。",
       "requiredMessage": "{{feature}} 尚未开启，请在下方启用后继续。",
       "enableFailed": "无法启用此功能，请检查服务器连接后重试。"
     },
@@ -481,6 +478,12 @@ export default {
         "description": "从 GitHub Container Registry 拉取镜像"
       }
     }
+  },
+  "appError": {
+    "title": "页面无法加载",
+    "updated": "此标签页打开期间 Tingly Box 已更新，重新加载即可使用新版本。",
+    "text": "显示此页面时出错。",
+    "reload": "重新加载"
   },
   "health": {
     "connected": "已连接",

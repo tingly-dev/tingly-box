@@ -13,8 +13,8 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/gin-gonic/gin"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/shared"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/shared"
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/internal/client"
@@ -282,11 +282,16 @@ func runDispatch(
 	reqCtx.TargetAPI = target
 	reqCtx.RequestModel = "worker-model"
 	reqCtx.ResponseModel = "proxy-model"
+	// Built-ins are rule-flag driven; select one so the request enters the
+	// server-tools path. The test's runtime has no web-tool source, so only the
+	// registered virtual tool is injected.
+	reqCtx.RuleFlags = typ.RuleFlags{WebTool: "mcp_web_search"}
 
 	rule := &typ.Rule{Scenario: typ.ScenarioOpenAI}
 	w := &closeNotifyRecorder{httptest.NewRecorder()}
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/test", strings.NewReader("{}"))
+	c.Request = c.Request.WithContext(typ.WithRuleFlags(c.Request.Context(), reqCtx.RuleFlags))
 	protocolserver.SetTrackingContext(c, rule, provider, reqCtx.RequestModel, reqCtx.ResponseModel, streaming)
 
 	s.aiHandler.DispatchChainResult(c, reqCtx, rule, provider, streaming)
@@ -342,7 +347,6 @@ func newMCPDisabledTestServer(t *testing.T) *Server {
 
 	conf, err := serverconfig.NewConfig(serverconfig.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
-	require.NoError(t, conf.SetScenarioFlag(typ.ScenarioGlobal, "mcp", false))
 
 	s := &Server{clientPool: cp, mcpRuntime: rt, config: conf}
 	s.aiHandler = protocolserver.NewHandler(protocolserver.ProtocolHandlerDeps{

@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../client';
 import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, type Respond, type TrajectoryAnchor } from '../../transcript';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
+import { useCustomCommands } from '../../hooks/useCustomCommands';
+import { CustomCommandsDialog } from './CustomCommandsDialog';
 import { ControlTooltip } from '../ControlTooltip';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages, heldMessages } from './HeldMessages';
@@ -119,6 +121,8 @@ const anchorSelector = (anchor: TrajectoryAnchor): string => {
 };
 
 const EMPTY_TASKS: BackgroundTask[] = [];
+// The checklist tools whose calls the progress panel reads across the whole transcript.
+const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
 export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply }: Props) {
     const { t } = useTranslation('projects');
@@ -197,6 +201,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const owner = useMemo<AttachOwner>(() => (session ? { threadId } : { projectId }), [session, projectId, threadId]);
     const Attachments = useMemo(() => ({ items, align, captions }: { items: Attachment[]; align?: 'flex-start' | 'flex-end'; captions?: Record<string, string> }) => <AttachmentChips owner={owner} items={items} align={align} captions={captions} />, [owner]);
     const ops = useMemo(() => threadOps(threadId), [threadId]);
+    const customCommands = useCustomCommands(threadId);
+    const [manageCommands, setManageCommands] = useState(false);
     const composer = useRef<ThreadComposerHandle>(null);
     // The composer's usable width decides which controls stay inline. 0 means
     // "no layout yet" (or jsdom): keep them all, then measure before paint.
@@ -214,6 +220,49 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
             if (text) composer.current?.addToDraft(text);
         }
         await Promise.all(taken.map((h) => ops.unqueue(h.id).catch(() => undefined)));
+    };
+    // Adding a held message to the running turn now; a failure (the turn
+    // ended or cannot take it) is shown on the chip, which stays and can be
+    // tried again.
+    const insertHeld = async (h: ThreadEvent) => {
+        await ops.insertQueued(h.id);
+    };
+    // Putting dropped messages' text back in the box rather than losing it.
+    // Returns whether any text moved.
+    const addHeldText = (texts: string[]) => {
+        const text = texts.filter((c) => c.trim() !== '').join('\n\n');
+        if (!text) return false;
+        composer.current?.addToDraft(text);
+        return true;
+    };
+    // Stop drops the held chips: their text goes back to the box.
+    const returnHeld = (exceptId?: string) => addHeldText(held.filter((h) => h.id !== exceptId).map((h) => h.content));
+    const stopTurn = () => {
+        if (returnHeld()) notify(t('queue.returned'), 'info');
+        void act(ops.stop);
+    };
+    // A just-inserted message that still looks unread: stopping the turn lets
+    // it be read in the new turn Claude starts by itself; nothing is resent.
+    const stopPendingMessage = () => {
+        stopTurn();
+        notify(t('queue.convertStopped'), 'info');
+    };
+    // Stopping the running turn for a held message: what the turn already
+    // produced stays, and the message is answered in a new turn right away.
+    // The stop drops the other held messages as the Stop button does, so their
+    // text goes back to the box instead of being lost.
+    const interruptHeld = async (h: ThreadEvent) => {
+        try {
+            await ops.interruptQueued(h.id);
+        } catch (err) {
+            // The turn may already have been stopped; the server hands back
+            // the other held messages it had to drop, for the box.
+            if (addHeldText((err as { body?: { held?: string[] } }).body?.held ?? [])) {
+                notify(t('queue.returned'), 'info');
+            }
+            throw err;
+        }
+        notify(t(returnHeld(h.id) ? 'queue.returned' : 'queue.interrupted'), 'info');
     };
 
     useEffect(() => {
@@ -238,11 +287,10 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     useEffect(() => {
         if (!threadId || !more) return;
         let active = true;
-        unwrap(api.GET('/api/v1/threads/{id}/events', {params: {path: {id: threadId}}})).then((r) => {
+        // Only those calls and their results, not the whole transcript.
+        unwrap(api.GET('/api/v1/threads/{id}/events', {params: {path: {id: threadId}, query: {tools: PROGRESS_TOOLS.join(',')}}})).then((r) => {
             if (!active) return;
-            const names = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet']);
-            const ids = new Set(r.events.filter((e) => !e.parent && e.kind === 'tool_use' && names.has(e.content)).map((e) => e.request_id));
-            setProgressHistory({threadId, events: r.events.filter((e) => !e.parent && ((e.kind === 'tool_use' && names.has(e.content)) || (e.kind === 'tool_result' && ids.has(e.request_id))))});
+            setProgressHistory({threadId, events: r.events});
         }).catch(() => { /* The loaded transcript still supplies current progress. */ });
         return () => { active = false; };
     }, [threadId, more]);
@@ -702,7 +750,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     : focused && focusBlock
                         ? <SubagentFocus detail={phone ? 'detailed' : detail} block={focusBlock} subagents={host} working={running} pendingRequestId={pendingRequestId} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} />
                     : (phone || view === 'chat')
-                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={(message) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />} renderCustom={renderCustom} />
+                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={stopPendingMessage} messageSource={(message) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />} renderCustom={renderCustom} />
                         : <Trajectory blocks={blocks} working={running} pendingRequestId={pendingRequestId} project={thread.cwd} onOpen={(anchor) => void openInChat(anchor)} />}
                 </AttachmentGallery>
                 </Box>
@@ -738,7 +786,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 )}
                 {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
                 {!phone && <ComposerStrip thread={thread} />}
-                <HeldMessages held={held} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} />
+                <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} />
                 <ThreadComposer
                     ref={composer}
                     draftKey={threadId}
@@ -752,15 +800,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     streaming={running}
                     sendModes
                     insertable={thread.insertable !== false}
-                    onStop={() => {
-                        // Stop drops what was held: hand it back to the box rather than lose it.
-                        if (held.length > 0) {
-                            const text = held.map((h) => h.content).filter((c) => c.trim() !== '').join('\n\n');
-                            if (text) composer.current?.addToDraft(text);
-                            notify(t('queue.returned'), 'info');
-                        }
-                        void act(ops.stop);
-                    }}
+                    onStop={stopTurn}
                     canSubmit={!settingsSaving}
                     disabled={disabled || thread.status === 'resolved' || (acting && confirm === 'restart')}
                     placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : thread.archived_at ? t('session.archivedPlaceholder') : thread.status === 'resolved' ? t(session ? 'session.resolvedPlaceholder' : 'thread.resolvedPlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}
@@ -769,6 +809,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
                         return { answer: r.answer, synthetic: r.synthetic };
                     }}
+                    commands={customCommands.commands}
+                    onManageCommands={customCommands.editable && customCommands.ready ? () => setManageCommands(true) : undefined}
                     onSend={async (text, attachments, mode) => {
                         if (settingsSaving || (canSend && !canSend())) return false;
                         try {
@@ -780,6 +822,13 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             return false;
                         }
                     }}
+                />
+                <CustomCommandsDialog
+                    open={manageCommands}
+                    onClose={() => setManageCommands(false)}
+                    commands={customCommands.commands}
+                    ready={customCommands.ready}
+                    onSave={customCommands.save}
                 />
                 {!phone && belowComposer}
                 </Box>

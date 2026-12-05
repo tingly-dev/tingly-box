@@ -55,11 +55,7 @@ func validateConfigChange(prev, cfg *typ.MCPRuntimeConfig) error {
 		}
 		seen[s.ID] = true
 		if s.Transport == "" {
-			if s.Advisor != nil {
-				s.Transport = "advisor"
-			} else {
-				s.Transport = "stdio"
-			}
+			s.Transport = "stdio"
 		}
 		if s.Visibility != "" && s.Visibility != typ.ToolVisibilityClient && s.Visibility != typ.ToolVisibilityServer {
 			return invalid("invalid visibility for %s", s.ID)
@@ -168,6 +164,7 @@ func (h *Handler) mutate(c *gin.Context, change func(*typ.MCPRuntimeConfig) erro
 		if err := change(cfg); err != nil {
 			return err
 		}
+		keepMaskedSecrets(&prev, cfg)
 		return validateConfigChange(&prev, cfg)
 	})
 	if err != nil {
@@ -183,7 +180,7 @@ func (h *Handler) mutate(c *gin.Context, change func(*typ.MCPRuntimeConfig) erro
 		return
 	}
 	h.configChanged(c)
-	c.JSON(status, MCPRuntimeConfigResponse{Success: true, Config: next, Enabled: h.IsMCPEnabled()})
+	c.JSON(status, MCPRuntimeConfigResponse{Success: true, Config: maskConfig(next)})
 }
 
 func (h *Handler) CreateSource(c *gin.Context) {
@@ -272,7 +269,6 @@ func (h *Handler) DeleteSource(c *gin.Context) {
 
 type MCPCatalogResponse struct {
 	Success bool                      `json:"success"`
-	Enabled bool                      `json:"enabled"`
 	Sources []mcpruntime.SourceStatus `json:"sources"`
 	Error   string                    `json:"error,omitempty"`
 }
@@ -287,7 +283,7 @@ func (h *Handler) GetCatalog(c *gin.Context) {
 		c.JSON(503, MCPCatalogResponse{Error: "runtime unavailable"})
 		return
 	}
-	c.JSON(200, MCPCatalogResponse{Success: true, Enabled: h.IsMCPEnabled(), Sources: h.runtime.Catalog(c.Request.Context(), "")})
+	c.JSON(200, MCPCatalogResponse{Success: true, Sources: h.runtime.Catalog(c.Request.Context(), "")})
 }
 func (h *Handler) CheckSource(c *gin.Context)     { h.sourceStatus(c, false) }
 func (h *Handler) ReconnectSource(c *gin.Context) { h.sourceStatus(c, true) }
@@ -338,12 +334,6 @@ func (h *Handler) CallTool(c *gin.Context) {
 	var req MCPToolCallRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(400, MCPToolCallResponse{Error: err.Error()})
-		return
-	}
-	// The MCP flag gates connected MCP tools; Server Tools run on the gateway
-	// and are testable without it.
-	if !h.IsMCPEnabled() && !h.isServerToolSource(req.SourceID) {
-		c.JSON(403, MCPToolCallResponse{Error: "MCP execution is disabled"})
 		return
 	}
 	status, err := h.runtime.DiscoverSource(c.Request.Context(), req.SourceID)
@@ -432,21 +422,4 @@ func (h *Handler) DeleteProfile(c *gin.Context) {
 		}
 		return nil
 	}, 200)
-}
-
-// isServerToolSource reports whether the source is a virtual Server Tool source.
-func (h *Handler) isServerToolSource(id string) bool {
-	if h.cfg == nil {
-		return false
-	}
-	cfg := h.cfg.GetMCPRuntimeConfig()
-	if cfg == nil {
-		return false
-	}
-	for _, source := range cfg.Sources {
-		if source.ID == id {
-			return mcpruntime.IsServerToolSource(source)
-		}
-	}
-	return false
 }

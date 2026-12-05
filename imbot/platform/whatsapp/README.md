@@ -62,6 +62,13 @@ Incoming messages are parsed from Meta's
 [`MessageEvent`](whatsapp.go) structure which wraps the standard webhook
 payload format (`object → entry[].changes[].value.messages[]`).
 
+A group message arrives through the same `messages[]` field as a one-to-one
+message and carries `group_id`; `from` is then the participant who sent it.
+The adapter emits it as `core.ChatTypeGroup` with `group_id` as the chat
+target (and the participant as the sender). Without `group_id` the message is
+a one-to-one chat (`core.ChatTypeDirect`). Group messaging is a Groups API
+feature and must also be enabled for the business account.
+
 ## Capabilities
 
 | Feature | Supported |

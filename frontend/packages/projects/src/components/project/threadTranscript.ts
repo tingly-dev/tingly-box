@@ -92,12 +92,12 @@ export function threadTranscript(events: ThreadEvent[], running: boolean, author
             case 'tool_use': {
                 const id = e.request_id || `call:${e.id}`;
                 open.push(id);
-                entries.push({ kind: 'tool_use', content: e.content, request_id: id, payload: parse(e.payload), timestamp });
+                entries.push({ kind: 'tool_use', content: e.content, request_id: id, payload: parse(e.payload), clipped: e.clipped, timestamp });
                 break;
             }
             case 'tool_result':
                 if (!e.parent) markRead();
-                entries.push({ kind: 'tool_result', content: e.content, request_id: e.request_id || open.pop(), payload: parse(e.payload), timestamp });
+                entries.push({ kind: 'tool_result', content: e.content, request_id: e.request_id || open.pop(), payload: parse(e.payload), clipped: e.clipped, timestamp });
                 break;
             case 'task':
                 entries.push({ kind: 'task', content: '', request_id: e.request_id, payload: parse(e.payload), timestamp });

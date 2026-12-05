@@ -1,0 +1,148 @@
+# Agent config SSOT: one resolution pipeline
+
+Status: Phase 1 implemented in this PR (resolver + CLI/Projects/sandbox migration); later phases are proposals
+Date: 2026-12-02
+
+Related: `request-defaults-and-profile-resolution.md` is the audit of the request defaults, the
+cross-protocol field policy and the Profile chain. This document is the resolution design and its
+Phase 1.
+
+## 1. Problem
+
+The agent launch config (env, settings document, model) was composed in two places: the named
+profile path (`ResolveCCProfileSettings` -> `BuildCCProfileSettings`) and the connection-default
+path (`GenerateCCEnv` in the CLI, `DefaultClaudeCodePrefs().ToEnv` in tbclient). Each surface picked
+its own layers, and a new surface had to copy the composition. Consumers today: `tingly-box cc`,
+Projects threads, folder sessions, the coordinator, sandbox launch, and the standalone Projects
+settings service.
+
+## 2. Shape
+
+`internal/agent/agent_config.go`:
+
+```go
+type AgentConfigPreset int // AgentConfigCLIDefault, AgentConfigProjectDefault, AgentConfigProfile
+
+type AgentConfigRequest struct {
+    Preset       AgentConfigPreset
+    ScenarioPath string           // "claude_code" or "claude_code:<profileID>"
+    Profile      *typ.ProfileMeta // required for AgentConfigProfile
+    BaseURL, APIKey string
+}
+
+type ResolvedAgentConfig struct {
+    Env, BaseEnv, PreferencesEnv map[string]string
+    DefaultModel, DefaultMode, InheritedDefaultMode string
+    OverrideKeys []string; HasOverrides bool
+}
+
+func ResolveAgentConfig(cfg, req) (ResolvedAgentConfig, error)
+func MaterializeAgentConfig(cfg, req) (ResolvedAgentConfig, settingsPath string, error)
+```
+
+- **One resolver**: the composition order is fixed; the preset only selects which sources
+  participate.
+- **One writer**: `MaterializeAgentConfig` is the only path that writes a settings file (via
+  `BuildCCProfileSettings`). The CLI and Projects both call it; `AgentConfigProjectDefault` writes
+  nothing because its env is the carrier.
+- **One connection helper**: `agent.ApplyConnectionEnv` sets the gateway URL, token and NO_PROXY;
+  `GenerateRoutingEnv` adds the scenario path and model slots.
+
+Consumer mapping:
+
+| Consumer | Preset | Output used |
+|---|---|---|
+| `tingly-box cc` (no profile) | `CLIDefault` | settings file |
+| `tingly-box cc --profile p` | `Profile` | settings file + MCP config |
+| Projects worker/folder, no profile | `ProjectDefault` | env only |
+| Projects worker/folder, profile p | `Profile` | settings file |
+| Coordinator, no profile | `ProjectDefault` (`Host.ThreadEnv` / `CoordinatorEnv`) | env + default model |
+| Coordinator, profile p | `Profile` | settings file |
+| Sandbox launch | inherits the resolved env | `sandbox.FilterEnv` keeps `CLAUDE_CODE_*` + every `opts.Env` name |
+
+## 3. Precedence (who wins, and why)
+
+Env/settings composition, low to high:
+
+| # | Layer | Source | Why it sits here |
+|---|---|---|---|
+| 1 | Canonical defaults | `DefaultClaudeCodePrefs` | a fresh setup needs tb's timeouts/output/telemetry values |
+| 2 | User settings env | `~/.claude/settings.json` `env`, **all keys incl. unknown** | the user's file is the source of truth for preferences; no whitelist drop |
+| 3 | Rule-derived model slots + routing | `ClaudeCodeSlotModels`, `GenerateRoutingEnv` | rules are tb's own model routing; they must override a stale hand-written model |
+| 4 | Named-profile overrides | `ProfileMeta.ClaudeCode.Env` / `UnsetEnv` | a profile is a deliberate per-profile delta; its domain rules (no rule-owned model keys, no connection keys) still apply |
+| 5 | Connection values | `ApplyConnectionEnv` | the launch must reach this server, whatever the user or profile wrote |
+
+`CLIDefault` intentionally uses only layers 1 (the historical canonical switches), 3 and 5: the CLI
+can read `~/.claude/settings.json` itself, so tb injects routing without re-layering the user's
+preferences. `ProjectDefault` and `Profile` read layer 2 because a sandboxed thread cannot.
+
+Launch options sit on top of the env, as CLI flags from `agentboot.ExecutionOptions`:
+
+| Override | Source | Wins over |
+|---|---|---|
+| model | thread `ModelOverride` (worker) / `t.Model` (folder) / `CoordinatorModel`, else `DefaultModel` | the env `ANTHROPIC_MODEL` |
+| effort | thread `EffortOverride` / `CoordinatorEffort` | the env thinking settings |
+| permission mode | thread `PermissionMode` else project default `auto` | the profile/settings `defaultMode` |
+| project defaults | `pinThreadDefaults` copies profile/model/effort/mode onto the thread at creation | later project edits do not change existing threads |
+
+## 4. Unknown vs unset
+
+- **Unknown env keys** in the user's settings survive `ProjectDefault` and `Profile` untouched
+  (`maps.Copy`, no whitelist).
+- **Explicit unset** is the profile's `UnsetEnv`; it deletes the key and is reported in
+  `OverrideKeys`.
+- **Rule-owned keys** (`ANTHROPIC_MODEL`, the slot models) cannot be overridden by a profile; the
+  rule is the single source. A stored legacy override is ignored.
+- **defaultMode**: an invalid value falls back to the inherited mode (or `auto`); it is not written.
+- Known preservation, flagged for a later phase: when rule generation omits `ANTHROPIC_MODEL` (the
+  sonnet slot equals the default), the resolver still deletes a user's `ANTHROPIC_MODEL`
+  (`agent_config.go`, preserved from `cc_settings.go`). This is P7 in
+  `request-defaults-and-profile-resolution.md` §4.1; Phase 1 keeps it for identical behaviour.
+
+## 5. Effect timing
+
+| Timing | Fields | Mechanism |
+|---|---|---|
+| launch-time | env (sorted), settings path + non-permission content, effort, MCP content, sandbox, entrypoint | hashed into `launchSignature`; a change relaunches the resident process |
+| live | model, permission mode, `permissions` / `autoMode` | `SetModel`, `SetPermissionMode`, `apply_flag_settings` |
+| neither (gap) | `CustomSystemPrompt`, `AppendSystemPrompt`, `AllowedTools`, `DisallowedTools`, `FallbackModel`, `MaxTurns` | not in the signature and not live; a change waits for a natural restart (S5) |
+
+A default-routed resident process relaunches on an env change (env is in the signature); a profile
+process relaunches on a settings-file content change (the non-permission content is hashed).
+
+## 6. #2841 behaviour carried by the resolver
+
+- `ProjectDefault` seeds `DefaultClaudeCodePrefs().Values()`, overlays `~/.claude/settings.json`
+  key-for-key including unknown keys, then rule models, then connection values; `ApplyConnectionEnv`
+  is shared.
+- The resolved env is the sandboxed thread's only carrier; it survives `sandbox.FilterEnv` through
+  `CLAUDE_CODE_*` and every `opts.Env` name (asserted in the sandbox test).
+- Env is in `launchSignature`; the ported tests are `TestLaunchSignature_ChangesWhenEnvChanges` and
+  `TestRunPersistentTurn_RelaunchesWhenTheSettingsFileChanges`, plus
+  `TestGetClaudeCodeEnv_HonorsMainSettings`, `TestGetClaudeCodeEnv_DefaultsWithoutSettings` and
+  `TestThreadEnvHonorsMainClaudeSettings`.
+- **One deliberate deviation from the #2841 branch**: the resolver keeps
+  `CLAUDE_CODE_AUTO_MODE_SERVER=0`. The #2841 branch drops it; losing it would let Claude Code ask
+  the server to review auto-mode actions, which tb's gateway cannot pass through. This matches
+  today's `main` behaviour.
+
+## 7. Phase 1 status and deferred work
+
+Implemented: the resolver and its migrations (`internal/agent/agent_config.go`; CLI
+`internal/command/cc_command.go`; `internal/tbclient`; `internal/server/module/projects`), with
+golden/precedence tests and the #2841-intent tests.
+
+Deferred (deliberately, not copied into the resolver yet):
+
+- **MCP config**: `MaterializeCCProfileMCPConfig` is still its own writer. Fold it into
+  `ResolvedAgentConfig` (`MCPConfig`) in Phase 2.
+- **CLI flags**: `--model` / `--effort` / `--permission-mode` are still derived by `agentboot` from
+  `ExecutionOptions`; they are not part of the resolver output. The precedence table above is the
+  contract until they are.
+- **Standalone Projects settings service** (`projects/internal/server/module/settings`): it builds a
+  minimal env from its own saved connection (`ThreadEnv` / `CoordinatorEnv`), not the Tingly Box
+  config. Phase 2 either adapts it to the resolver shape or documents it as a separate connection.
+- **Non-Claude agents**: the preset/request/output shape is agent-agnostic. A new agent supplies its
+  own routing env builder and preset; it reuses the source precedence and writer rather than copying
+  Claude-specific composition. No non-Claude implementation yet.
+- The `ANTHROPIC_MODEL` deletion (section 4) and any further profile semantics changes.

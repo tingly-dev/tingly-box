@@ -42,7 +42,8 @@ export async function readEventStream(res: Response, onData: (data: string) => v
  * goes through the host's authentication like every other request.
  */
 export function useProjectEvents(projectId: string, onEvent: (ev: ProjectEvent) => void, onOpen?: () => void) {
-    useEventStream(projectId ? `/api/v1/projects/${projectId}/events` : '', onEvent, onOpen);
+    // Transcript entries come clipped, as the pages read them (useTranscript).
+    useEventStream(projectId ? `/api/v1/projects/${projectId}/events?clip=true` : '', onEvent, onOpen);
 }
 
 /**

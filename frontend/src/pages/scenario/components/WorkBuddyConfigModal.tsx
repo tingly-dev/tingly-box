@@ -12,7 +12,7 @@ interface WorkBuddyConfigModalProps {
     onClose: () => void;
     baseUrl: string;
     copyToClipboard: (text: string, label: string) => Promise<void>;
-    /** models.json entries Auto Config would write, API key masked. */
+    /** models.json entries Apply Config would write, API key masked. */
     previewJson: string;
     isPreviewLoading: boolean;
     onApply: () => Promise<void>;

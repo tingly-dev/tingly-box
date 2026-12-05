@@ -30,8 +30,29 @@ func MaterializeCCProfileMCPConfig(cfg *serverconfig.Config, baseURL string, pro
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(filepath.Dir(settingsPath), ccProfileMCPConfigFile)
-	mcp, ok := ccProfileMCPProfile(cfg, profile.MCPProfile)
+	return MaterializeCCMCPConfig(cfg, baseURL, filepath.Dir(settingsPath), profile.MCPProfile)
+}
+
+// MaterializeCCDefaultMCPConfig is MaterializeCCProfileMCPConfig for launches
+// with no named profile: it connects them to the MCP profile chosen on the main
+// claude_code scenario, in the same artifact directory `tingly-box cc` uses
+// for its default settings. Nothing is connected until the user chooses one.
+func MaterializeCCDefaultMCPConfig(cfg *serverconfig.Config, baseURL string) (string, error) {
+	settingsPath, err := CCProfileSettingsPath("default", "")
+	if err != nil {
+		return "", err
+	}
+	id := cfg.GetScenarioStringFlag(typ.ScenarioClaudeCode, constant.FlagMCPProfile)
+	return MaterializeCCMCPConfig(cfg, baseURL, filepath.Dir(settingsPath), id)
+}
+
+// MaterializeCCMCPConfig is MaterializeCCProfileMCPConfig for any launch: it
+// writes mcp.json next to that launch's settings.json, for the MCP profile
+// the user chose for it. `tingly-box cc` without a profile passes the main
+// claude_code scenario's choice and its own settings directory.
+func MaterializeCCMCPConfig(cfg *serverconfig.Config, baseURL, dir, mcpProfileID string) (string, error) {
+	path := filepath.Join(dir, ccProfileMCPConfigFile)
+	mcp, ok := ccProfileMCPProfile(cfg, mcpProfileID)
 	if !ok {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return "", fmt.Errorf("failed to remove stale MCP config: %w", err)
@@ -49,7 +70,7 @@ func MaterializeCCProfileMCPConfig(cfg *serverconfig.Config, baseURL string, pro
 	if err != nil {
 		return "", err
 	}
-	if err := ensureCCProfileArtifactDir(filepath.Dir(path)); err != nil {
+	if err := ensureCCProfileArtifactDir(dir); err != nil {
 		return "", fmt.Errorf("failed to create profile directory: %w", err)
 	}
 	// It holds the MCP token: readable by the user only.
@@ -60,12 +81,9 @@ func MaterializeCCProfileMCPConfig(cfg *serverconfig.Config, baseURL string, pro
 }
 
 // ccProfileMCPProfile resolves the MCP profile a Claude Code profile names,
-// when it can serve: MCP on, the profile present and not switched off.
+// when it can serve: the profile present and not switched off.
 func ccProfileMCPProfile(cfg *serverconfig.Config, id string) (typ.MCPProfile, bool) {
 	if cfg == nil || id == "" {
-		return typ.MCPProfile{}, false
-	}
-	if !cfg.GetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP) && !cfg.GetScenarioFlag(typ.ScenarioClaudeCode, constant.ExtensionMCP) {
 		return typ.MCPProfile{}, false
 	}
 	var profiles []typ.MCPProfile

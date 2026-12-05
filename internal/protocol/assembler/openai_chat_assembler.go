@@ -1,6 +1,6 @@
 package assembler
 
-import "github.com/openai/openai-go/v3"
+import "github.com/openai/openai-go/v4"
 
 // OpenAIChatStreamAssembler wraps the SDK's ChatCompletionAccumulator
 // providing a unified interface for stream accumulation.

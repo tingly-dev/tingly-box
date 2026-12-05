@@ -38,6 +38,7 @@
 | [protocol-client-boundary.md](./protocol-client-boundary.md) | internal/protocol 与 internal/client 的边界 | 设计说明；局部实施状态见正文 |
 | [protocol-transform.md](./protocol-transform.md) | protocol/transform 架构设计 | 设计说明；局部实施状态见正文 |
 | [usecase-layer.md](./usecase-layer.md) | internal/usecase | 设计说明；局部实施状态见正文 |
+| [agent-config-ssot.md](./agent-config-ssot.md) | Agent 配置单一来源：解析管线、优先级、生效时机与各 consumer 的迁移 | Phase 1（resolver + CLI/Projects 迁移）已实现；后续阶段为提案 |
 | [db.md](./db.md) | Database Layer (internal/db) | 设计说明；局部实施状态见正文 |
 | [config-migration.md](./config-migration.md) | Config Migration Pipeline | 设计说明；局部实施状态见正文 |
 | [rule-storage.md](./rule-storage.md) | Rule 存储迁移：config.json → SQLite | 设计说明；局部实施状态见正文 |
@@ -55,6 +56,7 @@
 | [anthropic-sdk-stream-tool-name-restoration.md](./anthropic-sdk-stream-tool-name-restoration.md) | Restoring tool names in Anthropic streaming responses | 设计说明；局部实施状态见正文 |
 | [openai-endpoint-routing.md](./openai-endpoint-routing.md) | OpenAI Endpoint Routing 设计 | 设计说明；局部实施状态见正文 |
 | [tier-routing.md](./tier-routing.md) | Tier-Based Service Routing | 设计说明；局部实施状态见正文 |
+| [smart-routing.md](./smart-routing.md) | Smart Routing 位置目录与 `first_user`/`latest_user` 语义 | 已实现；实现见 [package README](../internal/routing/smartrouting/README.md) |
 | [rule-flags.md](./rule-flags.md) | Rule Flags 设计与实操 | 设计说明；局部实施状态见正文 |
 | [provider-flags.md](./provider-flags.md) | Provider Extensions & Provider/Model/Rule Flags | rule headers 已实现；provider/model 提案 |
 | [user-agent.md](./user-agent.md) | User-Agent 处理与优先级 | 设计说明；局部实施状态见正文 |
@@ -120,6 +122,7 @@
 | [projects-im.md](./projects-im.md) | IM 聊天并入 Projects：chat 绑定到线程、IM 里审批、点名线程（TEP-2143；旧路径保留的决定见下一行） | 部分实施 |
 | [remote-into-projects.md](./remote-into-projects.md) | Remote 的聊天控制（`@cc`、`@tb`、`/cd` 等）逐项迁到 Projects 的文件夹或项目，Remote 只留接入层 | 已实施；`@tb`/`@cc` 已下线 |
 | [projects-sessions.md](./projects-sessions.md) | Projects 的统一模型：一切会话都是 Thread（项目对话、线程、文件夹会话、IM 聊天同构），Claude 调研、命名收拾、迁移与交付 | 提案 |
+| [custom-composer-commands.md](./custom-composer-commands.md) | 自定义 composer 斜杠命令，按 AAIF Agent Skills 标准：项目 `.agents/skills/<name>/SKILL.md` 为规范存储，`.claude/skills`、`.claude/commands` 只读兼容，`config.json` 的 `custom_commands` 为全局兜底；解析/发现/校验/监听在独立公共模块 `agentskills`（独立 go.mod、仅标准库），服务端展开、composer 管理对话框 | 已实施（v3：Agent Skills） |
 | [thread-cleanup.md](./thread-cleanup.md) | Projects 线程清理与 worktree 回收：Archive（释放 worktree、保留分支、可 Restore）、Delete、安全检查、批量清理与自动策略；含本机积压实测 | 提案，等待决定；未实施 |
 | [projects-ui.md](./projects-ui.md) | Projects 面板的 UI 对齐：对照 TB 页面和官方 Projects 的审查与分批计划 | 进行中 |
 | [sandbox.md](./sandbox.md) | 沙箱（`sandbox/` 模块）：安全模型 G1–G7、五轴行为模型与级别（含网络四个可达面、Expose）、原语接口、运行时映射、Projects 默认值、推进步骤 | 权威；bwrap/microvm/allowlist/limited 已实施，internet/Expose/记账为决定待实施 |
@@ -173,6 +176,12 @@
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
 | [ux-principles.md](./ux-principles.md) | UX-First 原则 | 设计说明；局部实施状态见正文 |
+| [server-tool.md](./server-tool.md) | **Server Tool 概念**：服务器内置、由网关在请求路径上执行并注入的工具；与 rule flag、MCP 无关；Advisor 与 Web Tool 的分类和边界 | 现行契约 |
+| [mcp.md](./mcp.md) | **MCP / Server Tool / Web Tool 总览（SSOT）**：来源、MCP profile、Server Tool、Advisor、Web Tool 的关系；各自在哪里启用；网关请求路径与 profile 端点路径；列表/分组 UI；被推翻的决定（历史） | 已实现（#2874 #2885 #2894）；合并了原 mcp-profiles / mcp-settings-ia / mcp-tool-groups |
+| [tools.md](./tools.md) | Tools 区目标信息架构：Connections + Access profile；Advisor 清理配置、保留为普通 server tool，由后端内部 rule flag 选择（暂无 UI）；Server Tools 页面/来源退役；Default profile 退役为隐式 All tools（含折叠 caveat 与迁移） | 后端已实现；前端暂存（独立分支） |
+| [github-mcp.md](./github-mcp.md) | GitHub MCP 预设：固定工具子集 + 每个 MCP profile 的仓库范围（TEP #2308） | 已实现 |
+| [mcp-paste-import.md](./mcp-paste-import.md) | 连接表单里粘贴命令/配置自动填字段（纯前端） | 已实现 |
+| [webtool.md](./webtool.md) | Web Tool 只在 rule flag 上（TEP #2889，无全局开关）：每个工具一行就地选来源、填 key；key 全局一份、只写，MCP 配置响应脱敏 | 已实现（#2885） |
 | [agent-quickstart.md](./agent-quickstart.md) | Agent 页 Quick Start 与安装入口 | 已实施（TEP-2336） |
 | [onboarding-ux.md](./onboarding-ux.md) | Onboarding UX — guidance for first-time users | 设计说明；局部实施状态见正文 |
 | [ui-redesign.md](./ui-redesign.md) | UI 重设计 — 决策、实施状态与后续 | 部分落地；有撤回及后续项 |

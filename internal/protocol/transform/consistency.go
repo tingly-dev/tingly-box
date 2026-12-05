@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/responses"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -340,8 +340,9 @@ func (t *ConsistencyTransform) applyResponseScenarioFlags(req *responses.Respons
 //   - MaxOutputTokens: Should be positive if specified
 //   - TopP: Must be between 0 and 1 (inclusive)
 func (t *ConsistencyTransform) validateResponses(req *responses.ResponseNewParams) error {
-	// Validate temperature: 0 <= temperature <= 2
-	if !req.Temperature.Valid() && (req.Temperature.Value < 0 || req.Temperature.Value > 2) {
+	// Validate temperature: 0 <= temperature <= 2. A set field is checked;
+	// an omitted one is not a value at all.
+	if req.Temperature.Valid() && (req.Temperature.Value < 0 || req.Temperature.Value > 2) {
 		return &ValidationError{
 			Field:   "temperature",
 			Message: "temperature must be between 0 and 2",
@@ -350,7 +351,7 @@ func (t *ConsistencyTransform) validateResponses(req *responses.ResponseNewParam
 	}
 
 	// Validate max_output_tokens: should be positive if specified
-	if !req.MaxOutputTokens.Valid() && req.MaxOutputTokens.Value < 0 {
+	if req.MaxOutputTokens.Valid() && req.MaxOutputTokens.Value < 0 {
 		return &ValidationError{
 			Field:   "max_output_tokens",
 			Message: "max_output_tokens must be non-negative",
@@ -359,7 +360,7 @@ func (t *ConsistencyTransform) validateResponses(req *responses.ResponseNewParam
 	}
 
 	// Validate top_p: 0 <= top_p <= 1
-	if !req.TopP.Valid() && (req.TopP.Value < 0 || req.TopP.Value > 1) {
+	if req.TopP.Valid() && (req.TopP.Value < 0 || req.TopP.Value > 1) {
 		return &ValidationError{
 			Field:   "top_p",
 			Message: "top_p must be between 0 and 1",

@@ -4,9 +4,9 @@ import (
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/packages/param"
-	"github.com/openai/openai-go/v3/shared"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/openai/openai-go/v4/shared"
 	"google.golang.org/genai"
 )
 
@@ -242,6 +242,44 @@ func TestConvertGooglePartsToString(t *testing.T) {
 		result := ConvertGooglePartsToString(parts)
 		if result != "Text more" {
 			t.Errorf("expected 'Text more', got '%s'", result)
+		}
+	})
+}
+
+// TestConvertOpenAIToGoogleRequest_ExplicitZeroSampling guards the
+// "explicit 0 vs unset" rule on the Chat → Google conversion.
+func TestConvertOpenAIToGoogleRequest_ExplicitZeroSampling(t *testing.T) {
+	t.Run("explicit zeros are preserved", func(t *testing.T) {
+		req := &openai.ChatCompletionNewParams{
+			Model:       openai.ChatModel("gpt-4"),
+			Messages:    []openai.ChatCompletionMessageParamUnion{openai.UserMessage("hi")},
+			Temperature: param.NewOpt(0.0),
+			TopP:        param.NewOpt(0.0),
+		}
+
+		_, _, config := ConvertOpenAIToGoogleRequest(req, 4096)
+
+		if config.Temperature == nil || *config.Temperature != 0 {
+			t.Fatalf("explicit temperature 0 must be kept, got %v", config.Temperature)
+		}
+		if config.TopP == nil || *config.TopP != 0 {
+			t.Fatalf("explicit top_p 0 must be kept, got %v", config.TopP)
+		}
+	})
+
+	t.Run("omitted fields stay nil", func(t *testing.T) {
+		req := &openai.ChatCompletionNewParams{
+			Model:    openai.ChatModel("gpt-4"),
+			Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("hi")},
+		}
+
+		_, _, config := ConvertOpenAIToGoogleRequest(req, 4096)
+
+		if config.Temperature != nil {
+			t.Fatalf("unset temperature must stay nil, got %v", *config.Temperature)
+		}
+		if config.TopP != nil {
+			t.Fatalf("unset top_p must stay nil, got %v", *config.TopP)
 		}
 	})
 }

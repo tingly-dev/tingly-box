@@ -7,7 +7,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -34,13 +33,7 @@ func TestMaterializeCCProfileMCPConfig(t *testing.T) {
 	require.Empty(t, path)
 	requirePathMissing(t, file)
 
-	// A choice does nothing while MCP is off: the endpoint would refuse it.
 	profile.MCPProfile = typ.MCPDefaultProfileID
-	path, err = MaterializeCCProfileMCPConfig(cfg, base, profile)
-	require.NoError(t, err)
-	require.Empty(t, path)
-
-	require.NoError(t, cfg.SetScenarioFlag(typ.ScenarioGlobal, constant.ExtensionMCP, true))
 	path, err = MaterializeCCProfileMCPConfig(cfg, base, profile)
 	require.NoError(t, err)
 	require.Equal(t, file, path)
@@ -71,4 +64,36 @@ func TestMaterializeCCProfileMCPConfig(t *testing.T) {
 		require.Empty(t, path, choice)
 		requirePathMissing(t, file)
 	}
+}
+
+// TestMaterializeCCMCPConfig covers `tingly-box cc` without a profile: the
+// main claude_code scenario's choice is written next to that launch's own
+// settings, and clearing it removes the file.
+func TestMaterializeCCMCPConfig(t *testing.T) {
+	cfg, err := serverconfig.NewConfig(serverconfig.WithConfigDir(t.TempDir()))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cfg.CloseStores() })
+	require.NoError(t, cfg.SetToolConfig(serverconfig.ToolTypeMCPRuntime, &typ.MCPRuntimeConfig{Profiles: []typ.MCPProfile{
+		{ID: "prof-1a2b3c4d", Name: "Work Repo"},
+	}}))
+	dir := filepath.Join(t.TempDir(), "default")
+	file := filepath.Join(dir, "mcp.json")
+	const base = "http://localhost:12580"
+
+	path, err := MaterializeCCMCPConfig(cfg, base, dir, "")
+	require.NoError(t, err)
+	require.Empty(t, path)
+	requirePathMissing(t, file)
+
+	path, err = MaterializeCCMCPConfig(cfg, base, dir, "prof-1a2b3c4d")
+	require.NoError(t, err)
+	require.Equal(t, file, path)
+	servers := readJSONMap(t, file)["mcpServers"].(map[string]any)
+	require.Contains(t, servers, "tb-work-repo")
+	require.Equal(t, base+"/api/v1/mcp/prof-1a2b3c4d", servers["tb-work-repo"].(map[string]any)["url"])
+
+	path, err = MaterializeCCMCPConfig(cfg, base, dir, "prof-off")
+	require.NoError(t, err)
+	require.Empty(t, path)
+	requirePathMissing(t, file)
 }

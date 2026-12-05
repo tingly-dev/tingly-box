@@ -21,6 +21,8 @@ import { radius } from '@tingly/ui/theme/radius';
 import { tableFrameSx } from '@tingly/ui/theme/table';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import SharingKeysList from './SharingKeysList';
+import AccountPermissionsButton from './AccountPermissionsButton';
+import AccountPermissionChips from './AccountPermissionChips';
 
 export interface SharingKey {
     token_id: string;
@@ -31,6 +33,8 @@ export interface SharingKey {
     last_used_at?: string;
     created_at: string;
     created_by?: string;
+    /** Per-account granted permissions; absent on older responses. */
+    permissions?: string[];
 }
 
 const formatDate = (dateStr?: string) => {
@@ -51,6 +55,10 @@ interface SharingKeysTableProps {
     onLimits?: (token: SharingKey) => void;
     /** user_ids that currently have a limit policy (icon turns primary). */
     limitedUserIds?: ReadonlySet<string>;
+    /** Toggles one account permission. Hidden when omitted. */
+    onTogglePermission?: (token: SharingKey, permission: string) => void;
+    /** Accounts whose permission toggle is in flight. */
+    permissionBusy?: ReadonlySet<string>;
 }
 
 const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
@@ -64,6 +72,8 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
     onMove,
     onLimits,
     limitedUserIds,
+    onTogglePermission,
+    permissionBusy,
 }) => {
     const { t } = useTranslation();
     const colSpan = 7;
@@ -81,6 +91,8 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                 onMove={onMove}
                 onLimits={onLimits}
                 limitedUserIds={limitedUserIds}
+                onTogglePermission={onTogglePermission}
+                permissionBusy={permissionBusy}
             />
         );
     }
@@ -91,22 +103,22 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                 page (one per Team) line their columns up; minWidth keeps the
                 columns readable and lets narrow screens scroll the table
                 instead of the page. */}
-            <Table sx={{ tableLayout: 'fixed', minWidth: 760 }}>
+            <Table sx={{ tableLayout: 'fixed', minWidth: 850 }}>
                 <colgroup>
-                    <col style={{ width: '20%' }} />
-                    <col style={{ width: '10%' }} />
-                    <col style={{ width: '22%' }} />
-                    <col style={{ width: 88 }} />
-                    <col style={{ width: '18%' }} />
-                    <col style={{ width: '18%' }} />
-                    <col style={{ width: onLimits ? 128 : 96 }} />
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '7%' }} />
+                    <col style={{ width: '16%' }} />
+                    <col style={{ width: 160 }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: '12%' }} />
+                    <col style={{ width: onLimits ? 204 : 176 }} />
                 </colgroup>
                 <TableHead>
                     <TableRow>
                         <TableCell>{t('sharingKeys.table.name')}</TableCell>
                         <TableCell>{t('sharingKeys.table.user')}</TableCell>
                         <TableCell>{t('sharingKeys.table.token')}</TableCell>
-                        <TableCell>{t('sharingKeys.table.status')}</TableCell>
+                        <TableCell>{t('sharingKeys.permission.column')}</TableCell>
                         <TableCell>{t('sharingKeys.table.created')}</TableCell>
                         <TableCell>{t('sharingKeys.table.lastUsed')}</TableCell>
                         <TableCell align="right">{t('sharingKeys.table.actions')}</TableCell>
@@ -242,14 +254,12 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                     </Box>
                                 </TableCell>
                                 <TableCell>
-                                    <Tooltip title={key.enabled ? t('sharingKeys.table.active') : t('sharingKeys.table.inactive')} placement="top">
-                                        <Switch
-                                            size="small"
-                                            checked={key.enabled}
-                                            onChange={() => onToggleEnabled(key)}
-                                            color="success"
-                                        />
-                                    </Tooltip>
+                                    <AccountPermissionChips
+                                        accountName={key.display_name}
+                                        permissions={key.permissions}
+                                        onToggle={() => {}}
+                                        readOnly
+                                    />
                                 </TableCell>
                                 <TableCell>
                                     <Stack direction="row" spacing={0.5} sx={{
@@ -271,7 +281,23 @@ const SharingKeysTable: React.FC<SharingKeysTableProps> = ({
                                     </Typography>
                                 </TableCell>
                                 <TableCell align="right">
-                                    <Stack direction="row" spacing={0.5} sx={{justifyContent: 'flex-end'}}>
+                                    <Stack direction="row" spacing={0.5} sx={{justifyContent: 'flex-end', alignItems: 'center'}}>
+                                        <Tooltip title={key.enabled ? t('sharingKeys.table.active') : t('sharingKeys.table.inactive')}>
+                                            <Switch
+                                                size="small"
+                                                checked={key.enabled}
+                                                onChange={() => onToggleEnabled(key)}
+                                                color="success"
+                                            />
+                                        </Tooltip>
+                                        {onTogglePermission && (
+                                            <AccountPermissionsButton
+                                                accountName={key.display_name}
+                                                permissions={key.permissions}
+                                                onToggle={(permission) => onTogglePermission(key, permission)}
+                                                busy={permissionBusy?.has(key.token_id)}
+                                            />
+                                        )}
                                         {onLimits && (
                                             <Tooltip title={t('sharingKeys.table.limitsTooltip')}>
                                                 <IconButton

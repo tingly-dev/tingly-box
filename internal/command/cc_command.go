@@ -103,15 +103,17 @@ func runCC(appManager *app.AppManager, profile string, portOverride int, claudeA
 
 	// Build settings file. Profile mode uses the profileID; default mode uses
 	// "default" as a stable, predictable name so the file is reused across runs.
+	// Both go through the one resolver/materializer.
 	var settingsPath string
 	var err error
+	agentReq := agent.AgentConfigRequest{ScenarioPath: scenarioPath, BaseURL: baseURL, APIKey: apiKey}
 	if profileMeta != nil {
-		settingsPath, err = agent.MaterializeCCProfileSettings(globalConfig, baseURL, apiKey, scenarioPath, *profileMeta)
+		agentReq.Preset = agent.AgentConfigProfile
+		agentReq.Profile = profileMeta
 	} else {
-		env := agent.GenerateCCEnv(globalConfig, baseURL, apiKey, scenarioPath, false)
-		settingsPath, err = agent.BuildCCProfileSettings("default", scenarioPath, "", env)
+		agentReq.Preset = agent.AgentConfigCLIDefault
 	}
-	if err != nil {
+	if _, settingsPath, err = agent.MaterializeAgentConfig(globalConfig, agentReq); err != nil {
 		return err
 	}
 
@@ -121,13 +123,19 @@ func runCC(appManager *app.AppManager, profile string, portOverride int, claudeA
 		return fmt.Errorf("claude CLI not found: %w", err)
 	}
 
-	// The MCP profile the user chose for this profile, as an ordinary MCP
-	// server next to the user's own (not strict).
+	// The MCP profile the user chose, as an ordinary MCP server next to the
+	// user's own (not strict). A named profile uses only its own choice and
+	// never inherits the main claude_code scenario's, like every other plugin.
+	// Always materialized: with no choice it removes the previous run's file,
+	// which holds the MCP token.
 	var mcpConfigPath string
 	if profileMeta != nil {
-		if mcpConfigPath, err = agent.MaterializeCCProfileMCPConfig(globalConfig, baseURL, *profileMeta); err != nil {
-			return err
-		}
+		mcpConfigPath, err = agent.MaterializeCCProfileMCPConfig(globalConfig, baseURL, *profileMeta)
+	} else {
+		mcpConfigPath, err = agent.MaterializeCCDefaultMCPConfig(globalConfig, baseURL)
+	}
+	if err != nil {
+		return err
 	}
 
 	execArgs := ccExecArgs(mcpConfigPath, settingsPath, claudeArgs)

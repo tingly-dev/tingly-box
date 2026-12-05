@@ -1,4 +1,10 @@
-import { BUILTIN_IDS, BUILTIN_SERVER_WEBTOOLS_ID, type MCPCatalogTool, type MCPSourceConfig } from '../../features/mcp/types';
+import {
+    BUILTIN_IDS,
+    BUILTIN_SERVER_WEBTOOLS_ID,
+    type MCPCatalogTool,
+    type MCPProfileRoute,
+    type MCPSourceConfig,
+} from '../../features/mcp/types';
 
 export type MCPToolPatch = { enabled?: boolean };
 
@@ -74,7 +80,7 @@ export const connectionSummary = (source: MCPSourceConfig, tools: MCPCatalogTool
     if (isServerWebtoolsSource(source)) {
         const search = tools.find((tool) => tool.name === 'mcp_web_search');
         const fetch = tools.find((tool) => tool.name === 'mcp_web_fetch');
-        const names: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', jina: 'Jina Reader' };
+        const names: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', jina: 'Jina Reader' };
         target = `Search → ${names[search?.backend || ''] || '—'} / Fetch → ${names[fetch?.backend || ''] || '—'}`;
         if (needsSearchKey(source, search)) missing.push('searchKey');
     } else if (source.transport === 'advisor' || source.advisor) {
@@ -96,3 +102,19 @@ export const connectionSummary = (source: MCPSourceConfig, tools: MCPCatalogTool
     if (source.proxy_url) details.push({ key: 'proxy', count: 1 });
     return { target, details, missing };
 };
+
+// Which MCP profiles expose at least one tool of this source, by id and name.
+// Server Tools are never in a profile, so callers pass connected sources only.
+// A tool also has to be on globally for its source to reach a profile at all, but
+// the routing snapshot already reflects that, so this only reads exposure.
+export const profilesExposingSource = (
+    profiles: MCPProfileRoute[] | undefined,
+    sourceId: string
+): Array<{ id: string; name: string }> =>
+    (profiles || [])
+        .filter(
+            (profile) =>
+                profile.enabled &&
+                profile.sources.some((source) => source.id === sourceId && source.tools.length > 0)
+        )
+        .map((profile) => ({ id: profile.id, name: profile.name || profile.id }));

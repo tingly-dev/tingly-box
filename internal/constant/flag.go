@@ -17,6 +17,7 @@ const (
 	FlagRecordingV2     = "recording_v2"
 	FlagCustomUserAgent = "custom_user_agent"
 	FlagWebTool         = "web_tool"
+	FlagMCPProfile      = "mcp_profile"
 )
 
 // ScenarioFlags int field keys. Same contract as above but for
@@ -33,7 +34,6 @@ const (
 const (
 	ExtensionVisionProxyService = "vision_proxy_service"
 	ExtensionGuardrails         = "guardrails"
-	ExtensionMCP                = "mcp"
 	ExtensionSkillIDE           = "skill_ide"
 	ExtensionBench              = "bench"
 	ExtensionProjects           = "projects"
@@ -63,7 +63,6 @@ const (
 // ScenarioConfig.Extensions rather than through Get/SetScenarioFlag.
 var KnownExtensionBoolFlags = map[string]bool{
 	ExtensionGuardrails: true,
-	ExtensionMCP:        true,
 	ExtensionSkillIDE:   true,
 	ExtensionBench:      true,
 	ExtensionProjects:   true,

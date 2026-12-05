@@ -14,6 +14,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage/toolround"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage/upstream"
 	"github.com/tingly-dev/tingly-box/internal/protocol/transform"
+	"github.com/tingly-dev/tingly-box/internal/protocolserver/servertransform"
 	"github.com/tingly-dev/tingly-box/internal/recording"
 	mcp "github.com/tingly-dev/tingly-box/internal/toolengine"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -54,7 +55,8 @@ func (ph *ProtocolHandler) serveAnthropicOnAnthropic(c *gin.Context, reqCtx *tra
 	ph.serveAnthropicPipeline(c, anthropicRoute{
 		Client: client, Request: req, Rule: rule, Provider: provider,
 		ActualModel: reqCtx.RequestModel, ResponseModel: reqCtx.ResponseModel, Streaming: isStreaming,
-		RuleFlags: reqCtx.RuleFlags,
+		RuleFlags:    reqCtx.RuleFlags,
+		NativeSearch: reqCtx.Extra[servertransform.NativeSearchReplacedKey] == true,
 	}, terminal)
 }
 
@@ -71,7 +73,12 @@ type anthropicRoute struct {
 	// inheritance); the Tool Round Stage reads web_tool to decide whether the
 	// MCP owner runs for this request.
 	RuleFlags typ.RuleFlags
-	Finish    func(*anthropic.BetaMessage) (*anthropic.BetaMessage, error)
+	// NativeSearch: the client's native web_search was replaced by the
+	// builtin Web Search, so its runs are presented as Anthropic's own.
+	NativeSearch bool
+	// Placeholders replace native web tools tingly-box cannot run.
+	Placeholders map[string]toolround.Placeholder
+	Finish       func(*anthropic.BetaMessage) (*anthropic.BetaMessage, error)
 }
 
 // serveAnthropicPipeline serves an Anthropic client's prepared Beta request
@@ -81,7 +88,15 @@ type anthropicRoute struct {
 // for the request, and is left out otherwise, so a plain request reaches the
 // provider and the client exactly as before.
 func (ph *ProtocolHandler) serveAnthropicPipeline(c *gin.Context, route anthropicRoute, providerSide stage.Endpoint) {
-	endpoint, err := stage.Compose(providerSide, toolround.New(ph.toolRoundConfig(c, route.Provider, route.ActualModel, true, route.RuleFlags)))
+	config := ph.toolRoundConfig(c, route.Provider, route.ActualModel, true, route.RuleFlags)
+	if route.NativeSearch && config.Owner != nil {
+		config.WebSearchTool = nativeSearchWireName()
+	}
+	config.Placeholders = route.Placeholders
+	if len(route.Placeholders) > 0 {
+		config.OnPlaceholderCall = onPlaceholderCall(c)
+	}
+	endpoint, err := stage.Compose(providerSide, toolround.New(config))
 	if err != nil {
 		ph.FailAttemptSetup(c, err)
 		return
@@ -105,7 +120,7 @@ func (ph *ProtocolHandler) serveAnthropicPipeline(c *gin.Context, route anthropi
 // guardrails before the transform chain, so the gate does not screen it again.
 func (ph *ProtocolHandler) toolRoundConfig(c *gin.Context, provider *typ.Provider, actualModel string, requestScreened bool, flags typ.RuleFlags) toolround.Config {
 	var config toolround.Config
-	if ph.serverToolsEnabledForFlags(flags) && ph.deps.MCPRuntime != nil {
+	if ph.serverToolsActive(flags) {
 		executor := mcp.NewServerToolExecutor(newServerOpsAdapter(ph, recording.FromGin(c)))
 		config.Owner = mcp.NewAnthropicBetaOwner(ph.deps.MCPRuntime.VirtualRegistry(), executor, provider.UUID)
 	}

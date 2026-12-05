@@ -73,9 +73,13 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 		"/projects", "/projects?archived=true", "/projects/channel-bindings", "/projects/runtime", "/projects/models",
 		"/projects/" + p.ID, "/projects/" + f.ID, "/projects/" + p.ID + "/threads", "/projects/" + f.ID + "/threads",
 		"/projects/" + p.ID + "/memory", "/projects/" + p.ID + "/library", "/projects/" + p.ID + "/library/tree", "/projects/" + p.ID + "/library/search?q=x", "/projects/" + p.ID + "/usage",
+		"/projects/" + p.ID + "/schedules",
 		"/threads/permission-modes", "/conversations", "/settings",
 		"/threads/" + th.ID, "/threads/" + fth.ID, "/threads/" + p.MainThreadID,
 		"/threads/" + th.ID + "/events", "/threads/" + th.ID + "/requests", "/threads/" + th.ID + "/subagents", "/threads/" + th.ID + "/cleanup",
+		"/threads/" + th.ID + "/commands", "/threads?status=waiting,failed",
+		"/threads/" + th.ID + "/decisions?pending=true",
+		"/threads/" + th.ID + "/events?clip=true", "/threads/" + th.ID + "/events?tools=TodoWrite",
 	} {
 		read("GET", path)
 	}

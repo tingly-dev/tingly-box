@@ -53,7 +53,12 @@ func NewTBClient(cfg *serverconfig.Config) *TBClientImpl {
 }
 
 // GetClaudeCodeEnv builds the env vars needed to route the Claude Code CLI
-// through the local tingly-box gateway.
+// through the local tingly-box gateway for the connection default (no named
+// profile). It runs the shared agent config resolver in its ProjectDefault
+// preset: tb's canonical defaults, then the user's main Claude Code settings
+// key-for-key (including unknown keys), then rule-derived model slots and the
+// server connection values. Basing it on the layered resolver also carries the
+// settings env into a sandboxed thread, whose HOME cannot read settings.json.
 func (c *TBClientImpl) GetClaudeCodeEnv(ctx context.Context) ([]string, error) {
 	port := c.config.GetServerPort()
 	if port == 0 {
@@ -61,28 +66,17 @@ func (c *TBClientImpl) GetClaudeCodeEnv(ctx context.Context) ([]string, error) {
 	}
 	host := c.config.GetServerHost()
 	baseURL := fmt.Sprintf("http://%s:%d", host, port)
-	apiKey := c.config.GetModelToken()
 
-	models := c.resolveClaudeCodeModels()
-	prefs := tbagent.DefaultClaudeCodePrefs()
-	prefs.AnthropicModel = models.def
-	prefs.AnthropicDefaultHaikuModel = models.haiku
-	prefs.AnthropicDefaultSonnetModel = models.sonnet
-	prefs.AnthropicDefaultOpusModel = models.opus
-	prefs.ClaudeCodeSubagentModel = models.subagent
-	prefs.AnthropicDefaultFableModel = models.fable
-
-	envMap, err := prefs.ToEnv(baseURL, apiKey)
+	resolved, err := tbagent.ResolveAgentConfig(c.config, tbagent.AgentConfigRequest{
+		Preset:       tbagent.AgentConfigProjectDefault,
+		ScenarioPath: string(typ.ScenarioClaudeCode),
+		BaseURL:      baseURL,
+		APIKey:       c.config.GetModelToken(),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("build claude code env: %w", err)
 	}
-	tbagent.OmitFollowedDefaultModel(envMap)
-
-	env := make([]string, 0, len(envMap))
-	for k, v := range envMap {
-		env = append(env, fmt.Sprintf("%s=%s", k, v))
-	}
-	return env, nil
+	return resolved.EnvList(), nil
 }
 
 // ClaudeCodeDefaultModel is the request model Claude Code is pointed at by
@@ -113,7 +107,13 @@ func (c *TBClientImpl) GetClaudeCodeSettingsPathForProfile(ctx context.Context, 
 	apiKey := c.config.GetModelToken()
 	scenarioPath := string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, meta.ID))
 
-	settingsPath, err := tbagent.MaterializeCCProfileSettings(c.config, baseURL, apiKey, scenarioPath, meta)
+	_, settingsPath, err := tbagent.MaterializeAgentConfig(c.config, tbagent.AgentConfigRequest{
+		Preset:       tbagent.AgentConfigProfile,
+		ScenarioPath: scenarioPath,
+		Profile:      &meta,
+		BaseURL:      baseURL,
+		APIKey:       apiKey,
+	})
 	if err != nil {
 		return "", fmt.Errorf("materialize claude code profile %q settings: %w", profileID, err)
 	}

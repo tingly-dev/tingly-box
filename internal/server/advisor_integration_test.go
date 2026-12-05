@@ -91,6 +91,7 @@ func TestAdvisorToolLoop(t *testing.T) {
 		UsesRemaining: &uses3,
 	}
 	ctx := coretool.WithAdvisorContext(context.Background(), actx)
+	ctx = typ.WithRuleFlags(ctx, typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: cfg.ProviderUUID, Model: cfg.Model}})
 
 	makeReq := func() coretool.ToolCall {
 		return coretool.ToolCall{Name: "advisor", Arguments: map[string]any{}}
@@ -241,6 +242,7 @@ func TestAdvisorToolLoop_Anthropic(t *testing.T) {
 		UsesRemaining: &uses2,
 	}
 	ctx := coretool.WithAdvisorContext(context.Background(), actx)
+	ctx = typ.WithRuleFlags(ctx, typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: cfg.ProviderUUID, Model: cfg.Model}})
 
 	makeReq := func() coretool.ToolCall {
 		return coretool.ToolCall{Name: "advisor", Arguments: map[string]any{}}
@@ -352,6 +354,7 @@ func TestAdvisorVirtualTool_WithSessionStore(t *testing.T) {
 		UsesRemaining: &uses1,
 	}
 	ctx := coretool.WithAdvisorContext(context.Background(), actx)
+	ctx = typ.WithRuleFlags(ctx, typ.RuleFlags{AdvisorService: &typ.AdvisorService{Provider: cfg.ProviderUUID, Model: cfg.Model}})
 
 	req := coretool.ToolCall{
 		Name: "advisor",

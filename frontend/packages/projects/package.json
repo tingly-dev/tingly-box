@@ -11,6 +11,7 @@
     "./locales/ru": "./src/i18n/ru.ts",
     "./workspace-im-hint": "./src/utils/imHint.ts",
     "./disclosure": "./src/components/common/Disclosure.tsx",
+    "./pages/*": "./src/pages/*.tsx",
     "./transcript": "./src/transcript/index.ts",
     "./transcript/locales/*": "./src/transcript/locales/*.ts"
   },

@@ -617,3 +617,56 @@ func TestCoAuthoredByToWrite(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyClaudeConfig_WebFetchPreflight(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want, initial string
+	}{
+		{"leave unset", `{"preferences":{}}`, "", ""},
+		{"preserve existing", `{"preferences":{}}`, "true", `,"skipWebFetchPreflight":true`},
+		{"enable", `{"preferences":{},"skipWebFetchPreflight":true}`, "true", ""},
+		{"disable", `{"preferences":{},"skipWebFetchPreflight":false}`, "false", `,"skipWebFetchPreflight":true`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			dir := filepath.Join(home, ".claude")
+			require.NoError(t, os.MkdirAll(dir, 0755))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"permissions":{"allow":["WebFetch"]},"other":"keep"`+tc.initial+`}`), 0644))
+			cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
+			require.NoError(t, err)
+			h := NewHandler(cfg, "localhost")
+			router := gin.New()
+			router.POST("/apply", h.ApplyClaudeConfig)
+			router.GET("/config", h.GetClaudeConfig)
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/apply", strings.NewReader(tc.input))
+			req.Header.Set("Content-Type", "application/json")
+			router.ServeHTTP(w, req)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+			require.NoError(t, err)
+			var settings map[string]any
+			require.NoError(t, json.Unmarshal(data, &settings))
+			assert.Equal(t, "keep", settings["other"])
+			assert.Equal(t, []any{"WebFetch"}, settings["permissions"].(map[string]any)["allow"])
+			if tc.want == "" {
+				assert.NotContains(t, settings, "skipWebFetchPreflight")
+			} else {
+				assert.Equal(t, tc.want == "true", settings["skipWebFetchPreflight"])
+			}
+			w = httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/config", nil))
+			require.Equal(t, http.StatusOK, w.Code)
+			var response ClaudeConfigResponse
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+			if tc.want == "" {
+				assert.Nil(t, response.SkipWebFetchPreflight)
+			} else {
+				require.NotNil(t, response.SkipWebFetchPreflight)
+				assert.Equal(t, tc.want == "true", *response.SkipWebFetchPreflight)
+			}
+		})
+	}
+}

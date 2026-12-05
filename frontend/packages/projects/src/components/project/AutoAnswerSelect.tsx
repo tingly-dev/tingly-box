@@ -22,36 +22,47 @@ export function customDelayMinutes(setting: string): number | undefined {
     return n >= 1 && n <= MAX_AUTO_ANSWER_MINUTES ? n : undefined;
 }
 
-/**
- * The setting a thread's questions follow: its own, else delay for a project
+/** A stored setting, or fallback when it is empty or not one we know. */
+export function autoAnswerSetting(setting: AutoAnswer | undefined, fallback: AutoAnswer = 'off'): AutoAnswer {
+    return setting && (AUTO_ANSWERS.includes(setting) || customDelayMinutes(setting) !== undefined) ? setting : fallback;
+}
+
+/** The setting a thread's questions follow: its own, else delay for a project
  * thread (its owner is usually away) and off for a folder session (its owner
- * is usually watching). Mirrors the server's autoAnswerMode.
- */
+ * is usually watching). Mirrors the server's autoAnswerMode. */
 export function autoAnswerOf(thread: Thread, folder = false): AutoAnswer {
-    const own = thread.auto_answer;
-    if (own && (AUTO_ANSWERS.includes(own) || customDelayMinutes(own) !== undefined)) return own;
-    return folder ? 'off' : 'delay';
+    return autoAnswerSetting(thread.auto_answer, folder ? 'off' : 'delay');
 }
 
 interface Props {
-    thread: Thread;
+    /** The thread whose questions the setting governs. */
+    thread?: Thread;
     /** The thread sits in a working folder (not a project's thread). */
     folder?: boolean;
+    /** An explicit setting (the coordinator's), used instead of a thread's. */
+    value?: AutoAnswer;
+    /** The default when value is empty; the coordinator's is off. */
+    fallback?: AutoAnswer;
+    /** Whose question the help describes: a thread's or the coordinator's card. */
+    surface?: 'thread' | 'coordinator';
     onChange: (mode: AutoAnswer) => void;
     disabled?: boolean;
 }
 
 /**
- * How the thread treats a question with a suggested answer, as a quiet picker
- * in the message box's strip beside the permission mode: both say how far the
- * thread goes without the user. Its label reads on its own ("auto-answer in
- * 5 min"); each choice says what it does.
+ * How a thread — or the project's coordinator — treats a question with a
+ * suggested answer, as a quiet picker in the message box's strip beside the
+ * permission mode: both say how far it goes without the user. Its label reads
+ * on its own ("auto-answer in 5 min"); each choice says what it does.
  */
-export function AutoAnswerSelect({ thread, folder = false, onChange, disabled }: Props) {
+export function AutoAnswerSelect({ thread, folder = false, value, fallback = 'off', surface = 'thread', onChange, disabled }: Props) {
     const { t } = useTranslation('projects');
-    const mode = autoAnswerOf(thread, folder);
+    const mode = thread ? autoAnswerOf(thread, folder) : autoAnswerSetting(value, fallback);
     const duration = (m: string) => formatDurationShort((customDelayMinutes(m) ?? 0) * 60);
-    const options = AUTO_ANSWERS.map((m) => ({ value: m, label: t(`autoAnswer.${m}`), secondary: t(`autoAnswer.${m}Help`) }));
+    const help = (m: string) => t(surface === 'coordinator'
+        ? `autoAnswer.coordinator${m[0].toUpperCase()}${m.slice(1)}Help`
+        : `autoAnswer.${m}Help`);
+    const options = AUTO_ANSWERS.map((m) => ({ value: m, label: t(`autoAnswer.${m}`), secondary: help(m) }));
     return (
         <SelectWithCustom<string>
             disabled={disabled}
@@ -71,7 +82,7 @@ export function AutoAnswerSelect({ thread, folder = false, onChange, disabled }:
                 label: t('autoAnswer.custom'),
                 dialogTitle: t('autoAnswer.customTitle'),
                 inputLabel: t('autoAnswer.customInput'),
-                helperText: t('autoAnswer.customHelp', { max: MAX_AUTO_ANSWER_MINUTES }),
+                helperText: t(surface === 'coordinator' ? 'autoAnswer.coordinatorCustomHelp' : 'autoAnswer.customHelp', { max: MAX_AUTO_ANSWER_MINUTES }),
                 unit: t('autoAnswer.minutes'),
                 inputMode: 'numeric',
                 confirmLabel: t('autoAnswer.customApply'),

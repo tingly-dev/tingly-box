@@ -104,6 +104,29 @@ func (s *Service) UnbindChannel(platform, chatID string) (*db.ChannelBinding, er
 type ChannelAuthorization struct {
 	Answer func() bool
 	Start  func() bool
+	// Privileged reports whether the current sender may use privileged actions.
+	// Nil means the role cannot be determined, so a schedule write from a group
+	// fails closed instead of guessing.
+	Privileged func() bool
+	// Group says the message came from a group chat (one shared by several
+	// people), and Actor is the sender's audit identity.
+	Group bool
+	Actor string
+}
+
+// channelSource is the source of a message or answer from an IM chat. The role
+// is fixed now, at delivery, for this sender: a coordinator tool that writes
+// schedules reads it later, from the event, and a role that cannot be
+// determined is unknown (fail closed).
+func channelSource(platform, chatID string, policy ChannelAuthorization) Source {
+	role := db.SourceRoleUnknown
+	if policy.Privileged != nil {
+		role = db.SourceRoleMember
+		if policy.Privileged() {
+			role = db.SourceRolePrivileged
+		}
+	}
+	return Source{Kind: db.SourceIM, Platform: platform, ChatID: chatID, Role: role, Group: policy.Group, Actor: policy.Actor}
 }
 
 // PostFromChannel delivers a message from an IM chat to the thread the chat is
@@ -132,7 +155,9 @@ func (s *Service) PostFromChannel(platform, chatID, text string, files []Channel
 	denyStart := func() (bool, error) {
 		return true, errors.New("you are not authorized to send messages to this session")
 	}
-	src := Source{Kind: db.SourceIM, Platform: platform, ChatID: chatID}
+	// The role is fixed now, at delivery, for the sender of this message: a
+	// coordinator tool that writes schedules reads it later, from the event.
+	src := channelSource(platform, chatID, policy)
 	// A chat that moved to a folder, or talks for the first time, starts a
 	// thread there with this message.
 	if b.Folder != "" {
@@ -602,7 +627,11 @@ func mayAnswer(store *db.Store, b *db.ChannelBinding, threadID string) error {
 // the thread (mayAnswer).
 // reply is what to tell the chat when there is nothing to answer any more;
 // on success the prompt is restated through the Relay instead.
-func (s *Service) AnswerFromChannel(platform, chatID, threadID, requestID, value string) (reply string, err error) {
+func (s *Service) AnswerFromChannel(platform, chatID, threadID, requestID, value string, policies ...ChannelAuthorization) (reply string, err error) {
+	var policy ChannelAuthorization
+	if len(policies) > 0 {
+		policy = policies[0]
+	}
 	b, err := s.Store.GetChannelBinding(platform, chatID)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
@@ -613,12 +642,13 @@ func (s *Service) AnswerFromChannel(platform, chatID, threadID, requestID, value
 	if err := s.mayAnswer(b, threadID); err != nil {
 		return "", err
 	}
+	src := channelSource(platform, chatID, policy)
 	if _, _, isDecision := s.Coordinator.pendingDecision(threadID, requestID); isDecision {
 		i, ok := optionOfChoice(value)
 		if !ok {
 			return "", fmt.Errorf("unknown choice %q", value)
 		}
-		_, err := s.Coordinator.Choose(context.Background(), threadID, requestID, i, Source{Kind: db.SourceIM, Platform: platform, ChatID: chatID})
+		_, err := s.Coordinator.Choose(context.Background(), threadID, requestID, i, src)
 		switch {
 		case errors.Is(err, ErrDecided):
 			return "This was already answered.", nil
@@ -628,7 +658,6 @@ func (s *Service) AnswerFromChannel(platform, chatID, threadID, requestID, value
 		return "", nil
 	}
 	if _, _, isSuggestion := s.Coordinator.pendingSuggestions(threadID, requestID); isSuggestion {
-		src := Source{Kind: db.SourceIM, Platform: platform, ChatID: chatID}
 		if indexes, ok := dismissOfChoice(value); ok {
 			_, err := s.Coordinator.DismissSuggestions(threadID, requestID, indexes, src)
 			return "", err

@@ -372,6 +372,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/coordinator/queue/{eid}/insert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.
+         * @description Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.
+         */
+        post: operations["apiV1ProjectsIdCoordinatorQueueEidInsertPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting.
+         * @description Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting.
+         */
+        post: operations["apiV1ProjectsIdCoordinatorQueueEidInterruptPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/coordinator/recover": {
         parameters: {
             query?: never;
@@ -628,6 +668,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a project's scheduled prompts with their next and last run
+         * @description List a project's scheduled prompts with their next and last run
+         */
+        get: operations["apiV1ProjectsIdSchedulesGet"];
+        put?: never;
+        /**
+         * Add a scheduled prompt: at the times the cron expression names (in its timezone), the prompt is sent to the project's coordinator as a user message
+         * @description Add a scheduled prompt: at the times the cron expression names (in its timezone), the prompt is sent to the project's coordinator as a user message
+         */
+        post: operations["apiV1ProjectsIdSchedulesPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/schedules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a cron expression and list its next runs in its timezone; an invalid expression answers with error and no runs
+         * @description Check a cron expression and list its next runs in its timezone; an invalid expression answers with error and no runs
+         */
+        post: operations["apiV1ProjectsIdSchedulesPreviewPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/schedules/{scheduleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a scheduled prompt
+         * @description Delete a scheduled prompt
+         */
+        delete: operations["apiV1ProjectsIdSchedulesScheduleIdDelete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed
+         * @description Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed
+         */
+        patch: operations["apiV1ProjectsIdSchedulesScheduleIdPatch"];
+        trace?: never;
+    };
     "/api/v1/projects/{id}/threads": {
         parameters: {
             query?: never;
@@ -730,6 +838,26 @@ export interface paths {
          * @description Send a real chat request through a draft connection
          */
         post: operations["apiV1SettingsTestPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first
+         * @description The threads in any of the given statuses across every project and folder that is not archived (archived threads and main threads left out), most recently updated first
+         */
+        get: operations["apiV1ThreadsGet"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -892,6 +1020,50 @@ export interface paths {
          * @description What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept
          */
         get: operations["apiV1ThreadsIdCleanupGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
+         * @description The composer commands (Agent Skills) for this thread: the project's .agents/skills, then its .claude/skills and .claude/commands for compatibility, with config.json commands as the lowest fallback. Built-ins are not included; a command's prompt is included for the picker's hover preview and the editor
+         */
+        get: operations["apiV1ThreadsIdCommandsGet"];
+        /**
+         * Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
+         * @description Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name
+         */
+        put: operations["apiV1ThreadsIdCommandsPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         * @description A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         */
+        get: operations["apiV1ThreadsIdDecisionsGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1215,6 +1387,46 @@ export interface paths {
          * @description Take back a message held for after the running turn
          */
         delete: operations["apiV1ThreadsIdQueueQidDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/queue/{qid}/insert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back
+         * @description Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back
+         */
+        post: operations["apiV1ThreadsIdQueueQidInsertPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/queue/{qid}/interrupt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting
+         * @description Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting
+         */
+        post: operations["apiV1ThreadsIdQueueQidInterruptPost"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1625,6 +1837,12 @@ export interface components {
         CleanupResponse: {
             report: components["schemas"]["CleanupReport"];
         };
+        CommandsResponse: {
+            /** @description Field commands */
+            commands: components["schemas"]["CustomCommandInfo"][];
+            /** @description Field editable */
+            editable: boolean;
+        };
         ConnectionDraft: {
             /** @description Field api_key */
             api_key?: string;
@@ -1692,6 +1910,16 @@ export interface components {
              */
             type?: "project" | "folder";
         };
+        CreateScheduleRequest: {
+            /** @description Field cron */
+            cron: string;
+            /** @description Field enabled */
+            enabled?: boolean;
+            /** @description Field prompt */
+            prompt: string;
+            /** @description Field timezone */
+            timezone: string;
+        };
         CreateThreadRequest: {
             /** @description Field attachments */
             attachments?: string[];
@@ -1710,6 +1938,32 @@ export interface components {
             profile?: string;
             /** @description Field title */
             title?: string;
+        };
+        CustomCommand: {
+            /** @description Field arguments */
+            arguments: boolean;
+            /** @description Field description */
+            description: string;
+            /** @description Field name */
+            name: string;
+            /** @description Field prompt */
+            prompt: string;
+        };
+        CustomCommandInfo: {
+            /** @description Field arguments */
+            arguments: boolean;
+            /** @description Field description */
+            description: string;
+            /** @description Field name */
+            name: string;
+            /** @description Field prompt */
+            prompt?: string;
+            /** @description Field source */
+            source: string;
+        };
+        DecisionsResponse: {
+            /** @description Field decisions */
+            decisions: components["schemas"]["ThreadEvent"][];
         };
         DeleteThreadRequest: {
             /** @description Field confirm_branch */
@@ -2102,6 +2356,18 @@ export interface components {
             /** @description Field modes */
             modes: string[];
         };
+        PreviewScheduleRequest: {
+            /** @description Field cron */
+            cron: string;
+            /** @description Field timezone */
+            timezone?: string;
+        };
+        PreviewScheduleResponse: {
+            /** @description Field error */
+            error?: string;
+            /** @description Field next_runs */
+            next_runs: string[];
+        };
         ProfileRequest: {
             /** @description Field inherit */
             inherit?: boolean;
@@ -2114,6 +2380,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
+            /** @description Field coordinator_auto_answer */
+            coordinator_auto_answer: string;
             /** @description Field coordinator_effort */
             coordinator_effort: string;
             /** @description Field coordinator_model */
@@ -2195,6 +2463,8 @@ export interface components {
             coordinator_busy: boolean;
             /** @description Field coordinator_insertable */
             coordinator_insertable: boolean;
+            /** @description Field coordinator_queue */
+            coordinator_queue: string[];
             /**
              * Format: int64
              * @description Field coordinator_queued
@@ -2236,6 +2506,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
+            /** @description Field coordinator_auto_answer */
+            coordinator_auto_answer: string;
             /** @description Field coordinator_effort */
             coordinator_effort: string;
             /** @description Field coordinator_model */
@@ -2395,6 +2667,62 @@ export interface components {
             /** @description Field reason */
             reason?: string;
         };
+        Schedule: {
+            /**
+             * Format: date-time
+             * @description Field created_at
+             */
+            created_at: string;
+            /** @description Field created_by */
+            created_by?: string;
+            /** @description Field cron */
+            cron: string;
+            /** @description Field enabled */
+            enabled: boolean;
+            /** @description Field id */
+            id: string;
+            /** @description Field last_error */
+            last_error?: string;
+            /**
+             * Format: date-time
+             * @description Field last_run_at
+             */
+            last_run_at?: string;
+            /**
+             * Format: int64
+             * @description Field last_skipped
+             */
+            last_skipped: number;
+            /** @description Field last_status */
+            last_status?: string;
+            /**
+             * Format: date-time
+             * @description Field next_run_at
+             */
+            next_run_at?: string;
+            /** @description Field project_id */
+            project_id: string;
+            /** @description Field prompt */
+            prompt: string;
+            /** @description Field timezone */
+            timezone: string;
+            /**
+             * Format: date-time
+             * @description Field updated_at
+             */
+            updated_at: string;
+            /** @description Field updated_by */
+            updated_by?: string;
+            /**
+             * Format: int64
+             * @description Field version
+             */
+            version: number;
+        };
+        ScheduleListResponse: {
+            /** @description Field schedules */
+            schedules: components["schemas"]["Schedule"][];
+        };
         SendMessageRequest: {
             /** @description Field content */
             content: string;
@@ -2408,6 +2736,10 @@ export interface components {
             content: string;
             /** @description Field mode */
             mode?: string;
+        };
+        SetCommandsRequest: {
+            /** @description Field commands */
+            commands: components["schemas"]["CustomCommand"][];
         };
         SettingsResponse: {
             /**
@@ -2633,6 +2965,7 @@ export interface components {
             profile_override: string;
             /** @description Field project_id */
             project_id: string;
+            queue?: components["schemas"]["ThreadQueue"];
             /** @description Field queued */
             queued?: boolean;
             /** @description Field repo_path */
@@ -2722,6 +3055,8 @@ export interface components {
             thread: components["schemas"]["Thread"];
         };
         ThreadEvent: {
+            /** @description Field clipped */
+            clipped?: boolean;
             /** @description Field content */
             content: string;
             /**
@@ -2741,12 +3076,18 @@ export interface components {
             request_id?: string;
             /** @description Field source */
             source?: string;
+            /** @description Field source_actor */
+            source_actor?: string;
             /** @description Field source_chat_id */
             source_chat_id?: string;
+            /** @description Field source_group */
+            source_group?: boolean;
             /** @description Field source_platform */
             source_platform?: string;
             /** @description Field source_ref */
             source_ref?: string;
+            /** @description Field source_role */
+            source_role?: string;
             /** @description Field thread_id */
             thread_id: string;
             /**
@@ -2829,6 +3170,28 @@ export interface components {
             /** @description Field url */
             url: string;
         };
+        ThreadQueue: {
+            /**
+             * Format: int64
+             * @description Field limit
+             */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Field position
+             */
+            position: number;
+            /**
+             * Format: int64
+             * @description Field running
+             */
+            running: number;
+            /**
+             * Format: int64
+             * @description Field waiting
+             */
+            waiting: number;
+        };
         ThreadRespondRequest: {
             /** @description Field allow */
             allow: boolean;
@@ -2894,6 +3257,8 @@ export interface components {
         UpdateProjectRequest: {
             /** @description Field archived */
             archived?: boolean;
+            /** @description Field coordinator_auto_answer */
+            coordinator_auto_answer?: string;
             /**
              * @description Field coordinator_effort
              * @enum {string}
@@ -2965,6 +3330,21 @@ export interface components {
              * @description Field thread_tasks
              */
             thread_tasks?: number;
+        };
+        UpdateScheduleRequest: {
+            /** @description Field cron */
+            cron?: string;
+            /** @description Field enabled */
+            enabled?: boolean;
+            /** @description Field prompt */
+            prompt?: string;
+            /** @description Field timezone */
+            timezone?: string;
+            /**
+             * Format: int64
+             * @description Field version
+             */
+            version?: number;
         };
         UsageResponse: {
             /** @description Field by_model */
@@ -3562,6 +3942,74 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsIdCoordinatorQueueEidInsertPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description the message is no longer waiting, or the running turn cannot take it now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdCoordinatorQueueEidInterruptPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description the message is no longer waiting */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
     apiV1ProjectsIdCoordinatorRecoverPost: {
         parameters: {
             query?: never;
@@ -3615,7 +4063,10 @@ export interface operations {
     };
     apiV1ProjectsIdEventsGet: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped */
+                clip?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Resource ID */
@@ -3972,6 +4423,140 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsIdSchedulesGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleListResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdSchedulesPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdSchedulesPreviewPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewScheduleResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdSchedulesScheduleIdDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdSchedulesScheduleIdPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                scheduleId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+        };
+    };
     apiV1ProjectsIdThreadsGet: {
         parameters: {
             query?: never;
@@ -4137,6 +4722,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsGet: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated thread statuses, e.g. waiting,failed (required) */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadsResponse"];
                 };
             };
         };
@@ -4363,6 +4971,83 @@ export interface operations {
             };
         };
     };
+    apiV1ThreadsIdCommandsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdCommandsPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCommandsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdDecisionsGet: {
+        parameters: {
+            query?: {
+                /** @description Only cards still waiting for an answer */
+                pending?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionsResponse"];
+                };
+            };
+        };
+    };
     apiV1ThreadsIdEffortPut: {
         parameters: {
             query?: never;
@@ -4402,10 +5087,14 @@ export interface operations {
                 before?: string;
                 /** @description An event id: every event from it on (up to `before`), to extend a loaded page back to it in one read; limit does not apply */
                 from?: string;
-                /** @description A tool call's request id: that call's own events on the conversation (the call, its result, its task events); nothing else applies */
+                /** @description A tool call's request id: that call's own events (the call, its result, its task events), on the conversation or among a subagent's steps, never clipped; nothing else applies */
                 call?: string;
                 /** @description RFC 3339 time: every event added or changed at or after it (its updated_at), subagent steps included; parent, limit, before and from do not apply */
                 since?: string;
+                /** @description Comma-separated tool names: every call of those tools on the conversation and its result; nothing else applies */
+                tools?: string;
+                /** @description Cut tool output to its first 256 bytes and, in a tool input over 512 bytes, the path, command and other summary fields to 512 bytes and every other string to 64, marking the event clipped; `call` returns one whole. Calls a page reads unopened (Agent, the checklist tools) are never cut */
+                clip?: boolean;
             };
             header?: never;
             path: {
@@ -4807,6 +5496,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdQueueQidInsertPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                qid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description the message is no longer waiting, or the running turn cannot take it now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdQueueQidInterruptPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Resource ID */
+                qid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description the message is no longer waiting */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

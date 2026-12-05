@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
-	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v4"
 )
 
 // IsThinkingEnabled checks if thinking mode is enabled in the Anthropic request

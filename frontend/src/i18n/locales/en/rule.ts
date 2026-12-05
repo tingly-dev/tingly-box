@@ -146,8 +146,8 @@ export default {
           "official": "Official",
           "mirror": "Mirror",
           "install": { "title": "Install {{agent}}", "content": "Install it with the command below (it is also in the Install row of the connection section), then come back here." },
-          "apply": { "title": "Apply the config", "content": "Auto Config in the page header writes the Base URL and key into {{agent}}'s config file. The existing file is backed up first and your other settings are kept." },
-          "applyHint": "Click Auto Config at the top right of the page. Config out of date in the header means it still needs applying.",
+          "apply": { "title": "Apply the config", "content": "Apply Config in the page header writes the Base URL and key into {{agent}}'s config file. The existing file is backed up first and your other settings are kept." },
+          "applyHint": "Click Apply Config at the top right of the page. Config out of date in the header means it still needs applying.",
           "verify": { "title": "Start {{agent}} and check", "content": "Run {{agent}} once. The header then shows the last request, which means the gateway is connected and the rules below are routing it." },
           "verifyHint": "No request yet after starting {{agent}}? Check that the Base URL in the connection section matches what {{agent}} uses."
         },
@@ -322,29 +322,42 @@ export default {
     "smartConditionOff": "Turn on smart condition",
     "smartConditionAdd": "Add smart condition",
     "ruleActions": "Rule actions",
-    "compact": {
-      "chip": "Compact: {{value}}",
+    "limits": {
+      "chip": "Limits: {{value}}",
       "auto": "Auto",
-      "aria": "Auto-compact for this model: {{value}}",
-      "tooltip": "Choose when Codex compacts this model's context",
+      "tooltip": "Configure this rule’s token limits",
+      "title": "Limits"
+    },
+    "maxTokens": {
+      "title": "Max output tokens",
+      "description": "Overrides the client’s output budget, including thinking. Auto caps by the catalog or optional global fallback; otherwise it passes through. Choose a value your upstream supports.",
+      "invalid": "Enter a whole number from 1 to 1,000,000.",
+      "range": "1–1,000,000 tokens",
+      "reset": "Use Auto"
+    },
+    "compact": {
       "title": "Auto-compact trigger",
       "description": "Codex compacts the conversation once the context reaches this share of the window. It only goes into the Codex config; requests are not affected.",
-      "following": "Following Auto Config ({{percent}}%). Drag to set a value for this model only.",
+      "following": "Following Apply Config ({{percent}}%). Drag to set a value for this model only.",
       "window": "Window",
       "line": "Compacts at",
       "remain": "Free when compacting",
       "low": "Only about {{remain}} tokens will be free when compacting (at least {{min}} recommended). A long tool output could overflow the window and make compaction fail.",
-      "limited": "Capped by the usable window ({{effective}}%), so {{applied}}% is what takes effect. To compact later, raise Usable window in Auto Config.",
+      "limited": "Capped by the usable window ({{effective}}%), so {{applied}}% is what takes effect. To compact later, raise Usable window in Apply Config.",
       "zoneLow": "{{from}}–{{to}}%: too few tokens left when compacting",
       "zoneCapped": "Above {{effective}}% counts as {{effective}}% (usable window)",
-      "needsApply": "Takes effect after Auto Config is applied.",
-      "reset": "Use Auto Config value ({{percent}}%)"
+      "needsApply": "Takes effect after Apply Config is applied.",
+      "reset": "Use Apply Config value ({{percent}}%)"
     }
   },
   "flags": {
+    "grokCliVersion": {
+      "label": "Grok CLI version",
+      "description": "Override the CLI version and matching User-Agent for Grok OAuth requests on this rule. Set a version such as 1.0.98 when Grok reports HTTP 426 (CLI version outdated). Empty uses the built-in version. API-key providers and background quota reads are unaffected."
+    },
     "maxOutputTokens": {
       "label": "Max output tokens",
-      "description": "Rule-level output-token limit (0 = unset, max 1000000). When set, outgoing requests are capped at this value, overriding the provider catalog limit and the global unknown-model fallback. An Anthropic request that arrives without max_tokens (required by the protocol) is filled with this value instead of the server default."
+      "description": "Rule-level output-token override (0 = unset, max 1000000). Sets the outgoing output budget to this value, raising or lowering it, instead of the catalog or global fallback. Fills a missing required Anthropic max_tokens; optional omitted fields remain omitted."
     },
     "webTool": {
       "label": "Web Tool",

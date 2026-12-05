@@ -7,7 +7,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4/responses"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage"
 	protocolstream "github.com/tingly-dev/tingly-box/internal/protocol/stream"

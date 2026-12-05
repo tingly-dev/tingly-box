@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
@@ -15,6 +16,7 @@ import (
 	"github.com/tingly-dev/tingly-box/remote/access"
 	"github.com/tingly-dev/tingly-box/remote/channel"
 	"github.com/tingly-dev/tingly-box/remote/channel/imchannel"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // runBotWithSettings starts a bot against the caller-supplied chat store.
@@ -36,7 +38,7 @@ import (
 // Returns nil when stopped via ctx, or the fatal error when a contained
 // receive-loop panic (imbot ErrPanic) forced the bot to close — the
 // supervisor's deferred cancel then unwinds everything exactly like a stop.
-func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatStoreInterface, consumers []Consumer, pairing *PairingManager, channels *channel.Registry, accessStore AccessStore, authorizer access.Authorizer, onAccountName func(string)) error {
+func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatStoreInterface, consumers []Consumer, pairing *PairingManager, invites *GroupInviteManager, channels *channel.Registry, accessStore AccessStore, authorizer access.Authorizer, onAccountName func(string)) error {
 	// Create platform-specific auth config
 	authConfig := buildAuthConfig(setting)
 	platform := imbot.Platform(setting.Platform)
@@ -132,8 +134,15 @@ func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatS
 	// returns false so the rest of the chain proceeds. Weixin-only; other
 	// platforms have no context_token semantics.
 	handlers = append(handlers, persistWeixinContextToken(chatStore))
+	// One limiter per running bot, and only when an access policy is installed:
+	// it throttles denial notices inside the gate and admits at most a burst of
+	// authorized triggers per sender (see TriggerRateLimit). A host with no
+	// policy keeps its previous, unthrottled behavior. Being per bot keeps one
+	// chat's flood from spending another's budget.
+	var limiter *RateLimiter
 	if accessStore != nil && authorizer != nil {
-		handlers = append(handlers, AuthorizationGate(accessStore, authorizer, chatStore, setting.IsRequirePairing(), func(chatID string) (access.CapabilityName, access.ActionName) {
+		limiter = NewRateLimiter(DefaultTriggerBurst, DefaultTriggerRefill, DefaultDenialNoticeWindow)
+		handlers = append(handlers, AuthorizationGateWithLimiter(accessStore, authorizer, chatStore, setting.IsRequirePairing(), func(chatID string) (access.CapabilityName, access.ActionName) {
 			pending := prompter.GetPendingRequestsForChat(chatID)
 			if len(pending) == 0 {
 				return "", ""
@@ -147,15 +156,111 @@ func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatS
 				action = access.ActionName(value)
 			}
 			return capability, action
-		}, func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName) {
+		}, func(msg imbot.Message, platform imbot.Platform, botUUID string, action access.ActionName, groupActor bool) {
 			b := manager.GetBot(botUUID, platform)
 			if b == nil {
 				return
 			}
-			opts := &imbot.SendMessageOptions{Text: DeniedActionText(action)}
+			opts := &imbot.SendMessageOptions{Text: DeniedActionTextFor(action, groupActor)}
 			ForwardReplyContext(opts, msg)
 			_, _ = b.SendMessage(ctx, msg.GetReplyTarget(), opts)
-		}, func(msg imbot.Message, platform imbot.Platform, botUUID string) bool {
+		}, func(msg imbot.Message, platform imbot.Platform, botUUID string) {
+			// A member of an enabled group that is not in the actor list typed
+			// a command or pressed a button. Answer with their own IDs so they
+			// can pass the member ID to the operator, who adds it under
+			// Remote > Who can control this bot. This is the bootstrap that
+			// makes an otherwise unusable group possible: the operator cannot
+			// know the member's platform ID, and /help would be denied.
+			b := manager.GetBot(botUUID, platform)
+			if b == nil {
+				return
+			}
+			opts := &imbot.SendMessageOptions{Text: UnknownGroupActorText(msg.Sender.ID, msg.GetReplyTarget())}
+			ForwardReplyContext(opts, msg)
+			_, _ = b.SendMessage(ctx, msg.GetReplyTarget(), opts)
+		}, func(msg imbot.Message, platform imbot.Platform, botUUID, groupID string) {
+			// An unregistered member redeemed /bind CODE. Verify against the
+			// group's invite (single-use, bound to this group), then add the
+			// sender — never a name or ID from the message text — with the
+			// default controller permissions (start + approve, privileged
+			// still denied). Every outcome is answered; the gate has already
+			// established that the group's Remote Control is enabled.
+			send := func(text string) {
+				b := manager.GetBot(botUUID, platform)
+				if b == nil {
+					return
+				}
+				opts := &imbot.SendMessageOptions{Text: text}
+				ForwardReplyContext(opts, msg)
+				_, _ = b.SendMessage(ctx, msg.GetReplyTarget(), opts)
+			}
+			code, ok := groupBindCode(msg.GetText())
+			if !ok {
+				send(msgcat.Text(msgcat.KeyAccessGroupBindUsage))
+				return
+			}
+			actorID := strings.TrimSpace(msg.Sender.ID)
+			if actorID == "" {
+				return
+			}
+			invite, err := invites.Verify(botUUID, groupID, actorID, code)
+			if err != nil {
+				reason := "mismatch"
+				switch {
+				case errors.Is(err, ErrGroupInviteLocked):
+					reason = "locked"
+				case errors.Is(err, ErrGroupInviteExpired):
+					reason = "expired"
+				case errors.Is(err, ErrGroupInviteMissing):
+					reason = "missing"
+				}
+				logrus.WithFields(logrus.Fields{
+					"action":            "imbot.group.bind.fail",
+					"bot_uuid":          botUUID,
+					"platform":          string(platform),
+					"group_id":          groupID,
+					"external_actor_id": actorID,
+					"sender_name":       msg.Sender.DisplayName,
+					"reason":            reason,
+				}).Warn("group invite rejected")
+				if errors.Is(err, ErrGroupInviteLocked) {
+					send(msgcat.Text(msgcat.KeyAccessGroupBindLocked))
+				} else {
+					// Missing, expired and mismatched all read the same, so a
+					// member cannot probe whether a code exists.
+					send(msgcat.Text(msgcat.KeyAccessGroupBindInvalid))
+				}
+				return
+			}
+			if accessStore == nil {
+				send(msgcat.Text(msgcat.KeyAccessGroupBindFailed))
+				return
+			}
+			if _, err := accessStore.AddGroupActor(ctx, botUUID, groupID, actorID, msg.Sender.DisplayName, "Controller"); err != nil {
+				logrus.WithError(err).WithFields(logrus.Fields{
+					"action":            "imbot.group.bind.fail",
+					"bot_uuid":          botUUID,
+					"platform":          string(platform),
+					"group_id":          groupID,
+					"external_actor_id": actorID,
+					"invite_id":         invite.ID,
+					"reason":            "store",
+				}).Error("group invite accepted but the actor could not be added")
+				send(msgcat.Text(msgcat.KeyAccessGroupBindFailed))
+				return
+			}
+			logrus.WithFields(logrus.Fields{
+				"action":            "imbot.group.bind.success",
+				"bot_uuid":          botUUID,
+				"platform":          string(platform),
+				"group_id":          groupID,
+				"external_actor_id": actorID,
+				"sender_name":       msg.Sender.DisplayName,
+				"invite_id":         invite.ID,
+				"created_by":        invite.CreatedBy,
+			}).Info("group actor bound by invite")
+			send(msgcat.Text(msgcat.KeyAccessGroupBindSuccess))
+		}, limiter, func(msg imbot.Message, platform imbot.Platform, botUUID string) bool {
 			for _, attached := range attachedList {
 				if attached.MayAnswerText != nil && attached.MayAnswerText(msg, platform, botUUID) {
 					return true
@@ -164,7 +269,14 @@ func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatS
 			return false
 		}))
 	}
+	// The prompt router runs before the limiter: an answer to this bot's own
+	// pending prompt is claimed there, so throttling can never hang a prompt.
+	// The limiter then protects the model from a flood by any other route,
+	// before the consumers.
 	handlers = append(handlers, promptReplyRouter(manager, prompter))
+	if limiter != nil {
+		handlers = append(handlers, TriggerRateLimit(manager, limiter))
+	}
 	for _, attached := range attachedList {
 		if attached.OnMessage != nil {
 			handlers = append(handlers, attached.OnMessage)
@@ -283,9 +395,10 @@ type Manager struct {
 	mu        sync.RWMutex
 	running   map[string]*runningBot // uuid -> runningBot
 	store     SettingsStore
-	consumers []Consumer        // Supply each bot's inbound behavior, in dispatch order (the decoupling seam)
-	pairing   *PairingManager   // Pairing-code (TOFU) manager
-	channels  *channel.Registry // Remote channel registry for /tingly/:scenario routing (optional)
+	consumers []Consumer          // Supply each bot's inbound behavior, in dispatch order (the decoupling seam)
+	pairing   *PairingManager     // Pairing-code (TOFU) manager
+	invites   *GroupInviteManager // Group-scoped invite codes for Actor self-binding
+	channels  *channel.Registry   // Remote channel registry for /tingly/:scenario routing (optional)
 
 	// chatStore is the ONE chat store every bot in this manager shares, and
 	// it is injected rather than opened here — the manager does not get to
@@ -318,6 +431,7 @@ func NewManager(store SettingsStore, consumers ...Consumer) *Manager {
 		store:     store,
 		consumers: consumers,
 		pairing:   NewPairingManager(),
+		invites:   NewGroupInviteManager(),
 	}
 }
 
@@ -392,6 +506,12 @@ func (m *Manager) SetChannelRegistry(reg *channel.Registry) {
 // helpers that mint, rotate, or revoke pairing codes.
 func (m *Manager) PairingManager() *PairingManager {
 	return m.pairing
+}
+
+// GroupInviteManager returns the manager's group invite state. Used by the
+// Web to mint, reveal, rotate and revoke a group's invite code.
+func (m *Manager) GroupInviteManager() *GroupInviteManager {
+	return m.invites
 }
 
 // ChatStore returns the chat store shared by every bot this manager runs.
@@ -492,13 +612,14 @@ func (m *Manager) Start(parentCtx context.Context, uuid string) error {
 
 	// Start bot in goroutine
 	pairing := m.pairing
+	invites := m.invites
 	channels := m.channels
 	accessStore, authorizer := m.accessStore, m.authorizer
 	var onAccountName func(string)
 	if sink := m.accountNameSink; sink != nil {
 		onAccountName = func(name string) { sink(uuid, name) }
 	}
-	go m.runBotSupervised(ctx, cancel, uuid, s, chatStore, mounted, pairing, channels, accessStore, authorizer, onAccountName, doneChan)
+	go m.runBotSupervised(ctx, cancel, uuid, s, chatStore, mounted, pairing, invites, channels, accessStore, authorizer, onAccountName, doneChan)
 
 	logrus.WithField("uuid", uuid).WithField("name", name).WithField("platform", platform).Info("Bot started")
 	return nil
@@ -523,6 +644,7 @@ func (m *Manager) runBotSupervised(
 	chatStore ChatStoreInterface,
 	consumers []Consumer,
 	pairing *PairingManager,
+	invites *GroupInviteManager,
 	channels *channel.Registry,
 	accessStore AccessStore,
 	authorizer access.Authorizer,
@@ -546,7 +668,7 @@ func (m *Manager) runBotSupervised(
 		}
 	}()
 
-	if err := runBotWithSettings(ctx, s, chatStore, consumers, pairing, channels, accessStore, authorizer, onAccountName); err != nil {
+	if err := runBotWithSettings(ctx, s, chatStore, consumers, pairing, invites, channels, accessStore, authorizer, onAccountName); err != nil {
 		if imbot.IsPanicError(err) {
 			logrus.WithError(err).WithField("uuid", uuid).Error("Bot receive loop panicked; closed for clean restart by reconcile")
 		} else {

@@ -21,6 +21,7 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // Errors returned to callers (mapped to HTTP statuses by the module).
@@ -83,6 +84,9 @@ type Report struct {
 	// Kind is finished, needs_input, failed, stalled or notify.
 	Kind string
 	Text string
+	// Cites are the user's messages the report says it answers, as the system
+	// verified them.
+	Cites []Cite
 	// Events are the PR changes of a github report (Thread is the first one's).
 	Events []prEvent
 }
@@ -181,10 +185,13 @@ type Threads struct {
 type activeThread struct {
 	cancelCurrent bool
 	cancel        context.CancelFunc // gives up waiting for a slot
-	current       *queued            // the message of the turn in flight
-	slot          *limiter           // held while current runs
-	queue         []queued
-	stopped       bool
+	// admitted is closed once the turn being begun holds a slot or waits for
+	// one (or gave up first), so a caller can tell which (Admission).
+	admitted chan struct{}
+	current  *queued  // the message of the turn in flight
+	slot     *limiter // held while current runs
+	queue    []queued
+	stopped  bool
 	// stoppedBy is who stopped the turn, for the "Stopped" note.
 	stoppedBy Source
 	// ending is a stop on the way to resolving or archiving the thread: that
@@ -217,13 +224,21 @@ type compactRequest struct{ instructions string }
 // Source says where a message to a thread came from. The zero value is the
 // web. It is stored on the user event the message becomes.
 type Source struct {
-	// Kind is db.SourceIM, db.SourceThread or db.SourceSystem; empty for the web.
+	// Kind is db.SourceIM, db.SourceThread, db.SourceSystem or
+	// db.SourceSchedule; empty for the web.
 	Kind string
-	// Ref is the sending thread's id for db.SourceThread.
+	// Ref is the sending thread's id for db.SourceThread and the schedule id
+	// for db.SourceSchedule.
 	Ref string
 	// Platform and ChatID name the IM chat for db.SourceIM.
 	Platform string
 	ChatID   string
+	// Role, Group and Actor audit an IM sender (db.SourceRole*): the role the
+	// chat had when the message arrived, whether it is a group, and who sent
+	// it. Empty for the web, which is the local owner.
+	Role  string
+	Group bool
+	Actor string
 }
 
 // coordinatorNote opens a message the coordinator sent to a thread, so the
@@ -273,6 +288,7 @@ func (s Source) actor() string {
 
 func (s Source) stamp(e *db.ThreadEvent) {
 	e.Source, e.SourceRef, e.SourcePlatform, e.SourceChatID = s.Kind, s.Ref, s.Platform, s.ChatID
+	e.SourceRole, e.SourceGroup, e.SourceActor = s.Role, s.Group, s.Actor
 }
 
 // isFolder reports whether a project is a folder.
@@ -338,6 +354,10 @@ func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env Thr
 		Store:     threadStore{m},
 		Prompter:  func(sid string) agentboot.Prompter { return m.prompter(m.threadOf(sid)) },
 		OnTurnEnd: func(sid string, end engine.TurnEnd) { m.turnEnded(m.threadOf(sid), end) },
+		// A thread's process becoming resident is what makes its running turn
+		// insertable; republish so an open page stops showing a stale "cannot
+		// insert" without a reload.
+		OnLive: func(sid string) { m.republish(m.threadOf(sid)) },
 		PermissionMode: func(sid string) string {
 			t, err := store.GetThread(m.threadOf(sid))
 			if err != nil {
@@ -428,12 +448,47 @@ func threadPermissionMode(p *db.Project, t *db.Thread) string {
 	return permissionMode(p)
 }
 
-func queuedNote(p *db.Project) string {
-	n := RunningLimit(p)
-	if p.Type == db.ProjectFolder {
-		return fmt.Sprintf("Queued: %d folder threads are already running.", n)
+// queuedNote is what a thread waiting for a slot shows and the coordinator
+// reads: why it has not started, where it stands, and that it starts by
+// itself.
+func queuedNote(p *db.Project, at Place) string {
+	limit := at.Limit
+	if limit <= 0 {
+		limit = RunningLimit(p)
 	}
-	return fmt.Sprintf("Queued: %d threads are already running in this project (its limit). It starts when one finishes.", n)
+	where := "in this project (its thread concurrency limit)"
+	if p.Type == db.ProjectFolder {
+		where = "across all folders (their shared limit)"
+	}
+	line := ""
+	if at.Position > 0 {
+		line = fmt.Sprintf(", position %d of %d in line", at.Position, at.Waiting)
+	}
+	return fmt.Sprintf("Queued: %d/%d threads running %s%s. It starts on its own when one finishes.", at.Running, limit, where, line)
+}
+
+// Admission waits up to wait for threadID's turn to get a slot or join the
+// line for one, then reports whether it waits and where. A thread with no turn
+// being begun reports false at once.
+func (m *Threads) Admission(p *db.Project, threadID string, wait time.Duration) (Place, bool) {
+	m.mu.Lock()
+	var admitted chan struct{}
+	if a := m.active[threadID]; a != nil {
+		admitted = a.admitted
+	}
+	m.mu.Unlock()
+	if admitted != nil {
+		select {
+		case <-admitted:
+		case <-time.After(wait):
+		}
+	}
+	return m.slot(p).place(threadID)
+}
+
+// QueuePlace reports where threadID waits for a slot under p, if it does.
+func (m *Threads) QueuePlace(p *db.Project, threadID string) (Place, bool) {
+	return m.slot(p).place(threadID)
 }
 
 // pinThreadDefaults copies the project's current thread defaults onto t, so
@@ -966,7 +1021,7 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 		}
 		return nil
 	}
-	a := &activeThread{current: &q}
+	a := &activeThread{current: &q, admitted: make(chan struct{})}
 	m.active[threadID] = a
 	m.mu.Unlock()
 	// The turn ended while the message was being held: it goes now.
@@ -1025,9 +1080,9 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 			logrus.WithError(err).Warn("projects: cannot start session tools")
 		}
 	}
-	if host, ok := m.env.(MCPLauncher); ok && profile != "" {
+	if host, ok := m.env.(MCPLauncher); ok {
 		if path, err := host.LaunchMCP(ctx, profile); err != nil {
-			m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("Cannot load MCP for profile %q: %v", profile, err)})
+			m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("Cannot load MCP%s: %v", mcpProfileLabel(profile), err)})
 		} else if path != "" {
 			opts.AdditionalMCPConfigPaths = []string{path}
 		}
@@ -1058,6 +1113,16 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 // begin waits for a slot in the project, then starts a's current message
 // as a turn.
 func (m *Threads) begin(threadID string, a *activeThread) {
+	m.mu.Lock()
+	admitted := a.admitted
+	m.mu.Unlock()
+	var admitOnce sync.Once
+	admit := func() {
+		if admitted != nil {
+			admitOnce.Do(func() { close(admitted) })
+		}
+	}
+	defer admit()
 	t, err := m.store.GetThread(threadID)
 	if err != nil {
 		m.drop(threadID)
@@ -1081,11 +1146,14 @@ func (m *Threads) begin(threadID string, a *activeThread) {
 	m.mu.Unlock()
 	slot := m.slot(p)
 	waited := false
-	err = slot.acquire(ctx, func() {
+	err = slot.acquire(ctx, threadID, func() {
 		waited = true
-		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: queuedNote(p)})
+		at, _ := slot.place(threadID)
+		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: queuedNote(p, at)})
 		m.setQueued(threadID, true)
+		admit()
 	})
+	admit()
 	if waited {
 		m.setQueued(threadID, false)
 	}
@@ -1395,6 +1463,7 @@ func (m *Threads) next(threadID string) {
 	a.queue = a.queue[1:]
 	a.current = &q
 	a.cancelCurrent = false
+	a.admitted = make(chan struct{})
 	m.mu.Unlock()
 	if t, err := m.store.GetThread(threadID); err == nil {
 		m.releaseHeld(t, &q)
@@ -1422,6 +1491,11 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, tally *turnTally) 
 		head = HeadBranch(context.Background(), t.Cwd)
 	}
 	report := Report{Kind: ReportFinished, Text: strings.TrimSpace(tally.text)}
+	if !session {
+		var ids []string
+		report.Text, ids = splitCites(report.Text)
+		report.Cites = m.resolveCites(t, ids)
+	}
 	held := false
 	t, _ = m.update(threadID, func(t *db.Thread) {
 		// A compaction is not a conversation turn and makes no model call: it
@@ -2610,7 +2684,7 @@ func describeTool(tool string, input map[string]any) string {
 	switch tool {
 	case "Bash":
 		if c := pick("command"); c != "" {
-			return "Run `" + firstLine(c, 200) + "`"
+			return msgcat.Text(msgcat.KeyRelayToolRun, firstLine(c, 200))
 		}
 	case "Write", "Edit", "MultiEdit", "NotebookEdit":
 		if f := pick("file_path", "notebook_path"); f != "" {
@@ -2618,13 +2692,13 @@ func describeTool(tool string, input map[string]any) string {
 		}
 	case "WebFetch":
 		if u := pick("url"); u != "" {
-			return "Fetch " + u
+			return msgcat.Text(msgcat.KeyRelayToolFetch, u)
 		}
 	}
 	if v := pick("command", "file_path", "path", "url", "pattern", "query"); v != "" {
 		return tool + ": " + firstLine(v, 200)
 	}
-	return "Use " + tool
+	return msgcat.Text(msgcat.KeyRelayToolUse, tool)
 }
 
 func describeQuestion(input map[string]any) string {
@@ -2635,5 +2709,14 @@ func describeQuestion(input map[string]any) string {
 			}
 		}
 	}
-	return "The thread has a question for you."
+	return msgcat.Text(msgcat.KeyRelayQuestionFallback)
+}
+
+// mcpProfileLabel names the profile in an MCP load failure; the default launch
+// has none.
+func mcpProfileLabel(profile string) string {
+	if profile == "" {
+		return ""
+	}
+	return fmt.Sprintf(" for profile %q", profile)
 }

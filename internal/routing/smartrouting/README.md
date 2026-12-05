@@ -89,12 +89,40 @@ An **op** (`SmartOp`) is `Position + Operation + Value`:
 | `context_system` | concatenated system messages | `contains`, `regex` |
 | `context_user` | concatenated user messages | `contains`, `regex` |
 | `latest_user` | latest user message + content type | `contains`, `type` |
+| `first_user` | first user message (initial prompt) + content type | `contains`, `type` |
 | `token` | estimated token count (chars/4) | `ge`, `gt`, `le`, `lt` |
 | `service_ttft` | rule services' TTFT stats (ms) | `avg_le`, `avg_ge`, `max_le`, `max_ge` |
 | `service_capacity` | rule services' seat utilization (%) | `util_le`, `util_ge`, `util_lt`, `util_gt` |
 | `service_quota` | rule services' upstream quota usage (%) | `pct_le`, `pct_ge`, `pct_lt`, `pct_gt` |
 | `agent.claude_code` | detected Claude Code request kind | `equals` (`main` / `subagent` / `compact`) |
 | `proxy_vision` | latest user content type (image?) | `enabled` (toggle — see Op-level processors) |
+
+### First vs latest user message
+
+`first_user` reads the opening prompt of the conversation — the earliest
+`role=user` message in the request's `messages` array. `latest_user` reads the
+most recent user turn. On a normal multi-turn conversation every request
+carries the full history, so `first_user` stays the same from turn to turn
+while `latest_user` changes every turn. Use `first_user` for the conversation's
+intent (e.g. "this is a refactor session") and `latest_user` for the current
+instruction.
+
+The two match under different conditions:
+
+- `first_user` matches only when the request's **earliest user-role message**
+  itself carries text. If the history is empty, starts on an assistant/tool
+  message, or was truncated/compacted so the earliest surviving user message is
+  a `tool_result`, there is no first user message: the op never matches and the
+  rule falls through to the default services. It deliberately does **not**
+  promote a later user message to "first" (unlike `latest_user`, which guards
+  the same way when its last user message is a `tool_result`).
+- A provider that sends only a delta rather than the full history may not carry
+  the opening prompt at all; `first_user` then never matches for those
+  requests. Smart routing is stateless across requests — it does not remember a
+  conversation's first message, it only reads what this request carries.
+- `contains` runs against text/image content only (`tool_result` blocks are not
+  text). An image block is represented as `[image]`, so `type` with value
+  `image` matches an image-bearing first message, mirroring `latest_user`.
 
 `service_ttft`, `service_capacity`, and `service_quota` are seeded per-rule
 before evaluation (`collectRuleStats` / `filterCapacityForRule` /

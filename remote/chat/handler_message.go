@@ -2,11 +2,11 @@ package chat
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/sirupsen/logrus"
 
 	"github.com/tingly-dev/tingly-box/imbot"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, botUUID string) {
@@ -74,7 +74,7 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 			h.dispatchAccessCommand(hCtx, text)
 			return
 		}
-		h.SendText(hCtx, chatControlOff)
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatProjectsOff))
 		return
 	}
 	cmd, isCommand := imbot.ParseSlashCommand(text, group)
@@ -91,15 +91,18 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 		return
 	}
 	if !msg.IsTextContent() {
-		h.SendText(hCtx, "Only text and media messages are supported.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnsupportedContent))
 		return
 	}
 	if text == "" {
 		return
 	}
 
-	// A chat typing a path for the directory browser.
-	if h.directoryBrowser.IsWaitingInput(hCtx.ChatID) && !isCommand {
+	// A chat typing a path for the directory browser. In a group the waiting
+	// state belongs to everyone, so a member who could not complete the bind
+	// keeps talking normally instead of having every message swallowed by a
+	// prompt someone else opened.
+	if h.directoryBrowser.IsWaitingInput(hCtx.ChatID) && !isCommand && (!hCtx.Group || h.privilegedAllowed(hCtx)) {
 		h.handleCustomPathInput(hCtx)
 		return
 	}
@@ -118,7 +121,7 @@ func (h *BotHandler) HandleMessage(msg imbot.Message, platform imbot.Platform, b
 			return
 		}
 		if !h.handleSlashCommand(hCtx, text) {
-			h.SendText(hCtx, "Unknown command /"+cmd.Name+". /help lists what works here.")
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnknownCommand, cmd.Name))
 		}
 		return
 	}
@@ -166,7 +169,7 @@ func (h *BotHandler) handleInboundGate(hCtx HandlerContext) bool {
 		return h.handleWhitelistGate(hCtx)
 	default:
 		logrus.Errorf("Unsupported message from upstream: %v", msg)
-		h.SendText(hCtx, fmt.Sprintf("Unsupported message from upstream %s %s.", msg.ChatType, hCtx.ChatID))
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyChatUnsupportedUpstream, msg.ChatType, hCtx.ChatID))
 		return true
 	}
 }
@@ -205,7 +208,11 @@ func (h *BotHandler) handlePairingGate(hCtx HandlerContext) bool {
 func (h *BotHandler) handleWhitelistGate(hCtx HandlerContext) bool {
 	if !h.chatStore.IsWhitelisted(hCtx.ChatID) {
 		logrus.Debugf("Group %s is not whitelisted, ignoring message", hCtx.ChatID)
-		h.SendText(hCtx, fmt.Sprintf("This group is not enabled. Please DM the bot with `%s %s` to enable.", cmdJoinPrimary, hCtx.ChatID))
+		if hCtx.Platform == imbot.PlatformTelegram {
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyAccessGroupNotEnabledJoin, cmdJoinPrimary, hCtx.ChatID))
+		} else {
+			h.SendText(hCtx, msgcat.Text(msgcat.KeyAccessGroupNotEnabledWeb))
+		}
 		return true
 	}
 	if h.botSetting.IsRequirePairing() && !h.isWhitelisterPaired(hCtx.ChatID, hCtx.BotUUID) {
@@ -216,7 +223,7 @@ func (h *BotHandler) handleWhitelistGate(hCtx HandlerContext) bool {
 			"chat_id":  hCtx.ChatID,
 			"platform": string(hCtx.Platform),
 		}).Warn("rejected group whitelisted by unpaired operator")
-		h.SendText(hCtx, "🔒 This group's operator has not paired with the bot. Ask them to send /pair <code> in a DM first.")
+		h.SendText(hCtx, msgcat.Text(msgcat.KeyAccessGroupOperatorUnpaired))
 		return true
 	}
 	return false
@@ -235,11 +242,5 @@ func (h *BotHandler) reactReceived(hCtx HandlerContext) {
 
 // BuildCustomPathPrompt returns the text for custom path input prompt
 func BuildCustomPathPrompt() string {
-	return "✏️ *Please type the path you want to /cd:*\n\n" +
-		"Examples:\n" +
-		"• my-project (relative to current)\n" +
-		"• ~/workspace/new-project\n" +
-		"• /home/user/my-project\n\n" +
-		"The directory will be created if it doesn't exist.\n\n" +
-		"Type your path or click Cancel below."
+	return msgcat.Text(msgcat.KeyFoldersCustomPrompt)
 }

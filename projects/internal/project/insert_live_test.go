@@ -144,6 +144,54 @@ func TestInsertReachesTheRunningTurnAndNextTurnWaits(t *testing.T) {
 	assert.Empty(t, chips(t, f, th.ID, "held"))
 }
 
+// The page learns that a running turn is insertable without a reload: when
+// the process becomes resident, the thread is republished with insertable
+// true (the live value a page fetch would compute).
+func TestThreadRepublishedInsertableWhenTheProcessComesLive(t *testing.T) {
+	fc := newFakeClaude(t)
+	f := liveThreads(t, fc)
+	ch, cancel := f.threads.hub.Subscribe(AllProjects)
+	defer cancel()
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "first"})
+	require.NoError(t, err)
+	fc.next(t)
+	got := nextThreadEvent(t, ch, func(x db.Thread) bool { return x.ID == th.ID && x.Insertable })
+	assert.True(t, got.Insertable, "the published thread says its running turn takes a message")
+	fc.endTurn(t, "done")
+}
+
+// The coordinator's page learns the same way: a coordinator event with
+// insertable true is published once the process is resident, so no reload is
+// needed to switch from "cannot insert" to "insert now".
+func TestCoordinatorPublishedInsertableWhenTheProcessComesLive(t *testing.T) {
+	fc := newFakeClaude(t)
+	svc, _ := liveService(t, fc)
+	p, err := svc.Create(context.Background(), NewProjectSpec{Name: "Project"})
+	require.NoError(t, err)
+	ch, cancel := svc.Coordinator.hub.Subscribe(AllProjects)
+	defer cancel()
+	_, err = svc.Coordinator.Post(p.ID, "start", nil, Source{})
+	require.NoError(t, err)
+	fc.next(t)
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case b := <-ch:
+			var ev struct {
+				Type string         `json:"type"`
+				Data map[string]any `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(b, &ev))
+			if ev.Type == EventCoordinator && ev.Data["insertable"] == true {
+				fc.endTurn(t, "done")
+				return
+			}
+		case <-deadline:
+			t.Fatal("no coordinator event said the running turn is insertable")
+		}
+	}
+}
+
 // Stop is not a send mode: an insert never interrupts the turn.
 func TestInsertDoesNotInterruptTheTurn(t *testing.T) {
 	fc := newFakeClaude(t)

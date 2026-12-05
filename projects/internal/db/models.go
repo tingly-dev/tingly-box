@@ -99,6 +99,12 @@ type Project struct {
 	ThreadModel        string `gorm:"size:200" json:"thread_model"`
 	CoordinatorEffort  string `gorm:"size:32" json:"coordinator_effort"`
 	ThreadEffort       string `gorm:"size:32" json:"thread_effort"`
+	// CoordinatorAutoAnswer says when the coordinator answers its own decision
+	// card with the recommended option, without the user: off, delay,
+	// delay:<minutes> or now, the same values a thread's AutoAnswer takes.
+	// Empty is off: unlike a worker thread, the coordinator never answers for
+	// the user until they turn it on here.
+	CoordinatorAutoAnswer string `gorm:"size:20" json:"coordinator_auto_answer"`
 	// ThreadPermissionMode is the Claude Code permission mode threads run in.
 	ThreadPermissionMode string `gorm:"size:40" json:"thread_permission_mode"`
 	// ThreadSandbox is the sandbox runtime threads run in (a name in the
@@ -150,9 +156,18 @@ const (
 
 // Event sources: where an event came from. Empty is the web.
 const (
-	SourceIM     = "im"     // an IM chat (SourcePlatform, SourceChatID)
-	SourceThread = "thread" // another thread (SourceRef is its id)
-	SourceSystem = "system"
+	SourceIM       = "im"     // an IM chat (SourcePlatform, SourceChatID)
+	SourceThread   = "thread" // another thread (SourceRef is its id)
+	SourceSystem   = "system"
+	SourceSchedule = "schedule" // a project schedule (SourceRef is the schedule id)
+)
+
+// Source roles: how far an IM sender may go. A group chat that cannot be
+// classified is unknown, and schedule writes fail closed rather than guess.
+const (
+	SourceRolePrivileged = "privileged"
+	SourceRoleMember     = "member"
+	SourceRoleUnknown    = "unknown"
 )
 
 // Thread agents: who runs a thread.
@@ -211,6 +226,10 @@ type Thread struct {
 	// it is false a message sent while the thread works waits for the next
 	// turn, whatever mode was asked for.
 	Insertable bool `gorm:"-" json:"insertable"`
+	// Queue is where the thread's turn waits for a running slot while Queued
+	// (the project's thread concurrency limit is reached). It is read from the
+	// live limiter like RunningTasks and never stored.
+	Queue *ThreadQueue `gorm:"-" json:"queue,omitempty"`
 	// Links are the issues and PRs the thread touched through its tools. They
 	// are a JSON column of this row that SaveThread leaves alone: only
 	// UpdateThreadLinks and what is built on it write it.
@@ -333,6 +352,12 @@ type ThreadEvent struct {
 	SourceRef      string `gorm:"size:36" json:"source_ref,omitempty"`
 	SourcePlatform string `gorm:"size:40" json:"source_platform,omitempty"`
 	SourceChatID   string `gorm:"size:200" json:"source_chat_id,omitempty"`
+	// SourceRole, SourceGroup and SourceActor audit an IM message: the sender's
+	// role at delivery time (privileged, member or unknown), whether the chat is
+	// a group, and who sent it. They are empty for the web.
+	SourceRole  string `gorm:"size:20" json:"source_role,omitempty"`
+	SourceGroup bool   `json:"source_group,omitempty"`
+	SourceActor string `gorm:"size:300" json:"source_actor,omitempty"`
 	// RequestID ties a tool call to its result and task events.
 	RequestID string `gorm:"size:100" json:"request_id,omitempty"`
 	// Parent is the Agent call whose subagent produced this event; empty for
@@ -342,6 +367,10 @@ type ThreadEvent struct {
 	// UpdatedAt moves on every write (an approval answered changes an old
 	// event), in UTC; a page catches up with ?since= on it.
 	UpdatedAt time.Time `gorm:"index" json:"updated_at"`
+	// Clipped says a read cut this event's long tool output or input
+	// (project.ClipEvents); reading its call (?call=) returns it whole. Never
+	// stored.
+	Clipped bool `gorm:"-" json:"clipped,omitempty"`
 }
 
 // Conversation is a standalone chat, outside any project.
@@ -459,4 +488,13 @@ func (t *Thread) AddUsage(u Usage, at time.Time) {
 	}
 	t.LastTurnMS = u.DurationMS
 	t.LastTurnAt = &at
+}
+
+// ThreadQueue is where a queued thread's turn waits: Position 1 starts next,
+// of Waiting in line, while Running of Limit turns run.
+type ThreadQueue struct {
+	Position int `json:"position"`
+	Waiting  int `json:"waiting"`
+	Running  int `json:"running"`
+	Limit    int `json:"limit"`
 }

@@ -73,7 +73,7 @@ describe('t() key coverage', () => {
 
 // Projects' pages (everything in @tingly/projects but the transcript) read the
 // `projects` namespace, which Tingly Box loads from the package's en, zh and ru
-// bundles when a Projects route opens (pages/projects/ProjectsRoute.tsx).
+// bundles when a Projects route opens (the i18n backend in src/i18n).
 const PROJECTS_SOURCES = import.meta.glob([
     '/packages/projects/src/**/*.{ts,tsx}',
     '!/packages/projects/src/transcript/**',

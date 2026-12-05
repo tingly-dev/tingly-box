@@ -3,12 +3,10 @@ package client
 import (
 	"context"
 	"fmt"
-	"net/http"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
-	"github.com/openai/openai-go/v3/packages/ssestream"
-	"github.com/openai/openai-go/v3/responses"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/ssestream"
+	"github.com/openai/openai-go/v4/responses"
 
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
@@ -37,15 +35,9 @@ func NewXAIClient(provider *typ.Provider, model string, sessionID typ.SessionID)
 	}
 
 	transport := newXAIRoundTripper(createSessionBoundTransport(provider, sessionID))
-	httpClient := &http.Client{
-		Transport: wrapWithLogging(transport, provider),
-	}
-
-	options := []option.RequestOption{
-		option.WithHTTPClient(httpClient),
-	}
-
-	base, err := NewOpenAIClient(provider, model, sessionID, options...)
+	// ListModels uses OpenAIClient.HttpClient directly, while inference uses
+	// the SDK. Both must retain the CLI headers, so assemble one shared chain.
+	base, err := newOpenAIClientWithTransport(provider, provider.APIBase, wrapWithLogging(transport, provider))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create base OpenAI client: %w", err)
 	}

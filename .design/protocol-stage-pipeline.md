@@ -153,21 +153,21 @@ run*Attempt（每个 failover attempt）
 
 ## 规则级 max_output_tokens
 
-`RuleFlags.MaxOutputTokens`（int，0 = 未设置）是单条 rule 的输出上限，入口是规则编辑器的 Request 分类。
+`RuleFlags.MaxOutputTokens`（int，0 = 未设置）是单条 rule 的输出预算覆盖值，入口是规则编辑器的 Request 分类及 Claude Code 标题栏 Limits 胶囊（Max output tokens 配置项）。
 校验在 `config.AddRule`/`UpdateRule`（`typ.RuleFlags.ValidateMaxOutputTokens`）：0..1,000,000。
 
 优先级（同一请求的 `max_tokens` / `max_output_tokens`）：
 
-| 层 | 填充（客户端未给） | 上限（Target 半段 `OutputLimitTransform`） |
+| 层 | 填充（客户端未给） | 覆盖 / 上限（Target 半段 `OutputLimitTransform`） |
 |----|-------------------|------------------------------------------|
-| rule `max_output_tokens` | 覆盖全局 `default_max_tokens`（`plan.FillMaxTokens`）；转换路径也优先于已知模型上限（`conversionFillMaxTokens`） | 成为 `MaxAllowed`，显式客户端值也会被裁到该值 |
+| rule `max_output_tokens` | 覆盖全局 `default_max_tokens`（`plan.FillMaxTokens`）；转换路径也优先于已知模型上限（`conversionFillMaxTokens`） | 成为 `MaxAllowed`，显式客户端值直接设置为该值（可向上或向下） |
 | catalog `MaxOutput` | 转换路径作为兜底填充 | rule 未设且模型已知时生效 |
 | 全局 `unknown_model_max_tokens` | — | rule 与 catalog 都没有时的兜底；rule 设置后由 rule 优先 |
 | 全局 `default_max_tokens` | rule 未设时兜底 | 不作为上限 |
-| 客户端显式值 | 不适用 | 被 rule（若设）或 catalog/全局上限约束 |
+| 客户端显式值 | 不适用 | 被 rule（若设）覆盖，否则受 catalog/全局上限约束 |
 
 理由：rule 值是运维对"这条路由"的明确决定，所以它优先于 catalog 的模型上限与全局兜底；设了它就是要在
-这条路由上生效，不再需要第二个开关。没有 rule 时保持 #2843 的行为：已知模型用 catalog 上限，未知模型
+这条路由上生效，不再需要第二个开关。可选的 OpenAI/Google 输出字段未提供时仍保持省略；Anthropic 必填字段仍补齐。没有 rule 时保持 #2843 的行为：已知模型用 catalog 上限，未知模型
 默认不设上限（除非运维打开 `unknown_model_max_tokens`）。
 
 跨协议转换同样适用：Responses / Chat → Anthropic 在客户端未给 limit 时，填充顺序是

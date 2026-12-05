@@ -146,8 +146,8 @@ export default {
           "official": "官方源",
           "mirror": "镜像源",
           "install": { "title": "安装 {{agent}}", "content": "用下面的命令安装（连接区的 Install 行里也有），装好再回来。" },
-          "apply": { "title": "应用配置", "content": "页面头部的自动配置会把 Base URL 和密钥写进 {{agent}} 的配置文件。写入前会先备份原文件，其他设置原样保留。" },
-          "applyHint": "点页面右上角的自动配置。头部显示“配置已过期”就说明还没应用。",
+          "apply": { "title": "应用配置", "content": "页面头部的应用配置会把 Base URL 和密钥写进 {{agent}} 的配置文件。写入前会先备份原文件，其他设置原样保留。" },
+          "applyHint": "点页面右上角的应用配置。头部显示“配置已过期”就说明还没应用。",
           "verify": { "title": "启动 {{agent}} 并确认", "content": "运行一次 {{agent}}。头部会显示最近一次请求，说明网关已连通，下面的规则正在转发。" },
           "verifyHint": "启动后还没有请求？检查连接区的 Base URL 与 {{agent}} 实际使用的是否一致。"
         },
@@ -322,23 +322,32 @@ export default {
     "smartConditionOff": "开启智能条件",
     "smartConditionAdd": "添加智能条件",
     "ruleActions": "规则操作",
+    "limits": {
+      "chip": "限制：{{value}}",
+      "auto": "自动",
+      "tooltip": "配置此规则的 token 限制",
+      "title": "限制"
+    },
+    "maxTokens": {
+      "title": "最大输出 tokens",
+      "description": "覆盖客户端输出预算（含思考 tokens）。自动模式按 Catalog 或可选全局兜底限制，均未设置则透传。请选择上游支持的值。",
+      "invalid": "请输入 1 至 1,000,000 的整数。",
+      "range": "1–1,000,000 tokens",
+      "reset": "恢复自动"
+    },
     "compact": {
-      "chip": "压缩：{{value}}",
-      "auto": "跟随默认",
-      "aria": "此模型的自动压缩：{{value}}",
-      "tooltip": "设置 Codex 在上下文用到多少时压缩这个模型的对话",
       "title": "自动压缩触发点",
       "description": "上下文用到窗口的这个比例时，Codex 会先压缩历史对话。只写入 Codex 配置，不影响请求转发。",
-      "following": "当前跟随 Auto Config（{{percent}}%）。拖动即只为这个模型单独设置。",
+      "following": "当前跟随 应用配置（{{percent}}%）。拖动即只为这个模型单独设置。",
       "window": "窗口",
       "line": "压缩线",
       "remain": "压缩时剩余",
       "low": "压缩时仅剩约 {{remain}} tokens（建议不低于 {{min}}）。长工具输出可能撞上窗口上限，导致压缩失败。",
-      "limited": "受「可用窗口 {{effective}}%」限制，实际按 {{applied}}% 生效。要更晚压缩，请先在 Auto Config 调高可用窗口。",
+      "limited": "受「可用窗口 {{effective}}%」限制，实际按 {{applied}}% 生效。要更晚压缩，请先在 应用配置 调高可用窗口。",
       "zoneLow": "{{from}}–{{to}}%：压缩时剩余太少",
       "zoneCapped": "超过 {{effective}}% 按 {{effective}}% 生效（可用窗口）",
-      "needsApply": "改动需点 Auto Config 应用后生效。",
-      "reset": "恢复为 Auto Config 的值（{{percent}}%）"
+      "needsApply": "改动需点 应用配置 应用后生效。",
+      "reset": "恢复为 应用配置 的值（{{percent}}%）"
     }
   },
   "templateActions": {
@@ -359,9 +368,13 @@ export default {
     "howRoutingWorks": "路由原理",
   },
   "flags": {
+    "grokCliVersion": {
+      "label": "Grok CLI 版本",
+      "description": "覆盖本规则的 Grok OAuth 请求版本头及匹配的 User-Agent。遇到 HTTP 426（CLI 版本过旧）时，可填写所需版本，如 1.0.98；留空使用内置版本。不影响 API-key 服务商和后台额度读取。"
+    },
     "maxOutputTokens": {
       "label": "最大输出 token",
-      "description": "规则级输出 token 上限（0 = 未设置，上限 1000000）。设置后，出站请求会被限制在该值以内，优先于 provider catalog 的上限和全局未知模型兜底。到达 Anthropic 兼容目标且未携带 max_tokens（该协议必填）时，用此值填充，而不是服务端默认值。"
+      "description": "规则级输出 token 覆盖值（0 = 未设置，最大 1000000）。可提高或降低出站请求预算，优先于 Catalog 和全局兜底。缺少 Anthropic 必填 max_tokens 时用此值补齐；未提供的可选字段保持省略。"
     },
     "webTool": {
       "label": "网页工具",

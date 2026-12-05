@@ -129,6 +129,51 @@ func (s *Store) PendingCoordinatorInputs(projectID string) (int, error) {
 	return int(n), err
 }
 
+// PendingCoordinatorInputEventIDs lists the events still waiting behind the
+// running turn, oldest first. The page maps them to the conversation it already
+// has, to offer each one a force-insert without fetching the text again.
+func (s *Store) PendingCoordinatorInputEventIDs(projectID string) ([]string, error) {
+	ids := []string{}
+	err := s.db.Model(&CoordinatorInput{}).Where("project_id = ? AND state = ?", projectID, CoordinatorPending).
+		Order("created_at ASC, rowid ASC").Pluck("event_id", &ids).Error
+	return ids, err
+}
+
+// PendingCoordinatorInputByEvent is the pending input for an event, if it is
+// still waiting (not claimed, done or uncertain).
+func (s *Store) PendingCoordinatorInputByEvent(projectID, eventID string) (*CoordinatorInput, error) {
+	var input CoordinatorInput
+	err := s.db.Where("project_id = ? AND event_id = ? AND state = ?", projectID, eventID, CoordinatorPending).First(&input).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, notFound(err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &input, nil
+}
+
+// CompletePendingCoordinatorInput marks a waiting input handled without a turn
+// of its own: a forced insert wrote it into the running turn. False when it is
+// no longer pending (already claimed or handled).
+func (s *Store) CompletePendingCoordinatorInput(projectID, eventID string) (bool, error) {
+	res := s.db.Model(&CoordinatorInput{}).
+		Where("project_id = ? AND event_id = ? AND state = ?", projectID, eventID, CoordinatorPending).
+		Update("state", CoordinatorDone)
+	return res.RowsAffected == 1, res.Error
+}
+
+// PromoteCoordinatorInput makes a still-pending input the queue's next one,
+// ahead of messages sent before it: the user asked for this one to be answered
+// right away. False when it is no longer pending (already claimed or handled).
+func (s *Store) PromoteCoordinatorInput(projectID, eventID string) (bool, error) {
+	res := s.db.Model(&CoordinatorInput{}).
+		Where("project_id = ? AND event_id = ? AND state = ?", projectID, eventID, CoordinatorPending).
+		// Earlier than any real input, so the queue's oldest-first claim takes it first.
+		UpdateColumn("created_at", time.Unix(1, 0))
+	return res.RowsAffected == 1, res.Error
+}
+
 func (s *Store) UncertainCoordinatorInput(projectID string) (string, error) {
 	var input CoordinatorInput
 	err := s.db.Where("project_id = ? AND state = ?", projectID, CoordinatorUncertain).Order("created_at ASC, rowid ASC").First(&input).Error

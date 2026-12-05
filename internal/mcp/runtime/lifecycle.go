@@ -80,7 +80,7 @@ func (r *Runtime) getOrCreateSourceAllow(ctx context.Context, id string, allowDi
 		r.detachSource(ctx, id)
 		return nil, fmt.Errorf("MCP source %s is missing or disabled", id)
 	}
-	if wanted.Advisor != nil {
+	if wanted.Transport == "advisor" {
 		return nil, fmt.Errorf("MCP source %s is virtual", id)
 	}
 	if issues := ValidateEnabledMCPSourceEnvRefs([]typ.MCPSourceConfig{*wanted}); len(issues) > 0 {

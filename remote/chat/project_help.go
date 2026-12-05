@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/remote/commands"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // helpText is /help: the commands this chat can run
@@ -14,7 +15,7 @@ import (
 // needs it, none of the three is. The lines come from commandSpecs, the same
 // list the platform menu is built from.
 func helpText(senderID, chatID string, privileged, group bool) string {
-	lines := []string{"Send a message to talk to Claude Code.", "/h: Shortcut for /help"}
+	lines := []string{msgcat.Text(msgcat.KeyHelpHeader), msgcat.Text(msgcat.KeyHelpShortcut)}
 	for _, c := range commandSpecs() {
 		if usage, ok := c.usageFor(privileged, group); ok {
 			if aliases := commands.Aliases(c.Name); len(aliases) > 0 {
@@ -24,12 +25,12 @@ func helpText(senderID, chatID string, privileged, group bool) string {
 		}
 	}
 	lines = append(lines,
-		"#N <message>: say one thing to session #N",
+		msgcat.Text(msgcat.KeyHelpThreadSyntax),
 		"",
-		"Your ID: "+senderID,
+		msgcat.Text(msgcat.KeyHelpYourID, senderID),
 	)
 	if chatID != "" {
-		lines = append(lines, "Chat ID: "+chatID)
+		lines = append(lines, msgcat.Text(msgcat.KeyHelpChatID, chatID))
 	}
 	return strings.Join(lines, "\n")
 }

@@ -210,20 +210,23 @@ export function TurnFacts({ thread }: { thread: Thread }) {
  * How a thread stands: its state, how full its context is, its turns. The
  * coordinator's main thread, a project thread and a folder session all read
  * through this card; `children` are facts only one of them has (the coordinator's queue).
+ * `showState` is false where the state is already in view (the coordinator's composer).
  */
-export function StatusCard({ thread, children }: { thread: Thread; children?: ReactNode }) {
+export function StatusCard({ thread, showState = true, children }: { thread: Thread; showState?: boolean; children?: ReactNode }) {
     const { t } = useTranslation('projects');
     return (
         <RailCard id="status" title={t('rail.status')}>
-            <Fact label={t('rail.state')}>
-                {/* The word, not the mark, gives the row its baseline: an icon-first box would line its bottom edge up with the label and push the row taller than its neighbours. */}
-                <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                    <ThreadStateMark status={thread.status} queued={thread.queued} />
-                    <Box component="span" sx={{ alignSelf: 'baseline' }}>
-                        {t(`thread.status.${thread.status === 'working' && thread.queued ? 'queued' : thread.status}`)}
+            {showState && (
+                <Fact label={t('rail.state')}>
+                    {/* The word, not the mark, gives the row its baseline: an icon-first box would line its bottom edge up with the label and push the row taller than its neighbours. */}
+                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+                        <ThreadStateMark status={thread.status} queued={thread.queued} />
+                        <Box component="span" sx={{ alignSelf: 'baseline' }}>
+                            {t(`thread.status.${thread.status === 'working' && thread.queued ? 'queued' : thread.status}`)}
+                        </Box>
                     </Box>
-                </Box>
-            </Fact>
+                </Fact>
+            )}
             {children}
             <ContextMeter thread={thread} />
             <TurnFacts thread={thread} />

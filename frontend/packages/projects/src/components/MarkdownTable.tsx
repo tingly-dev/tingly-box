@@ -5,6 +5,7 @@ import { useCopyFeedback } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { Check, ContentCopy, ErrorOutline } from './icons';
+import { markdownTableSx } from '../transcript/conversationStyles';
 import { tableToMarkdown } from './tableToMarkdown';
 
 /** A table in a reply, in its own card with a copy button in a header row.
@@ -35,16 +36,15 @@ export const TableBlock = memo(function TableBlock({ children }: { children?: Re
                     </IconButton>
                 </Tooltip>
             </Box>
-            {/* The card owns the spacing. The inner box scrolls sideways as a
-                whole and the table keeps its content width, so columns stay
-                readable instead of collapsing to one letter per line; the
+            {/* The card owns the spacing. The table fills the card and its cells
+                wrap (see markdownTableSx); the box only scrolls sideways as a
+                fallback when the columns' minimum widths exceed the card. The
                 inline styles override the shared `& table { display:block;
-                overflow-x:auto }` that would otherwise scroll and squash the
-                table itself. */}
-            <Box sx={{ overflowX: 'auto' }}>
+                overflow-x:auto }` of the prose styles. */}
+            <Box sx={{ overflowX: 'auto', ...markdownTableSx }}>
                 <table
                     ref={table}
-                    style={{ display: 'table', overflowX: 'visible', width: 'max-content', minWidth: '100%', borderCollapse: 'collapse', marginTop: 0, marginBottom: 0 }}
+                    style={{ display: 'table', overflowX: 'visible', width: '100%', borderCollapse: 'collapse', marginTop: 0, marginBottom: 0 }}
                 >
                     {children}
                 </table>

@@ -1,6 +1,7 @@
-import { Check as IconCheck } from '@/components/icons';
-import { ListItemText, Menu, MenuItem } from '@mui/material';
+import { Menu } from '@mui/material';
 import React, { useState } from 'react';
+import { MenuChoiceItem } from '@tingly/ui';
+import { fontSizes } from '@tingly/ui/theme/fonts';
 import PluginButton from './PluginButton';
 
 export interface PluginSelectOption {
@@ -56,21 +57,15 @@ const PluginSelect: React.FC<PluginSelectProps> = ({
                 transformOrigin={{ vertical: 'top', horizontal: 'left' }}
             >
                 {options.map((option) => (
-                    <MenuItem
+                    <MenuChoiceItem
                         key={option.value}
                         selected={option.value === value}
                         onClick={() => { setAnchor(null); if (option.value !== value) onChange(option.value); }}
-                    >
-                        <ListItemText
-                            primary={option.label}
-                            secondary={option.secondary}
-                            slotProps={{
-                                primary: { variant: 'body2', noWrap: true },
-                                ...(option.secondary ? { secondary: { variant: 'caption' } } : {}),
-                            }}
-                        />
-                        {option.value === value && <IconCheck sx={{ fontSize: 16 }} />}
-                    </MenuItem>
+                        label={option.label}
+                        description={option.secondary}
+                        labelSx={{ fontSize: fontSizes.md, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                        descriptionSx={option.secondary ? { fontSize: fontSizes.sm } : undefined}
+                    />
                 ))}
             </Menu>
         </>

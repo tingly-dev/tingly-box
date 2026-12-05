@@ -378,18 +378,15 @@ export default {
       "description": "These experimental features apply globally to all scenarios. Individual scenarios can override these settings.",
       "skills": "Skills",
       "guardrails": "Guardrails",
-      "mcp": "MCP",
       "bench": "Bench",
       "enableIdeSkills": "Manage code snippets and skills from your IDE",
       "enableGuardrails": "Block risky tool calls and filter sensitive outputs",
-      "enableMCP": "MCP (Model Context Protocol) tools such as web search and web fetch",
       "enableBench": "The probe test workbench — raw client requests, flag overlays and payload editing",
       "on": "On",
       "off": "Off",
       "enabled": "enabled",
       "disabled": "disabled - Click to enable",
       "guardrailsEnabledInfo": "Guardrails is enabled. A \"Guardrails\" page is available in the sidebar for rule management.",
-      "mcpEnabledInfo": "MCP Tools is enabled. An \"MCP Tools\" page is available under System in the sidebar for configuration.",
       "requiredMessage": "{{feature}} is off. Turn it on below to continue.",
       "enableFailed": "Could not enable this feature. Check the server connection and try again."
     },
@@ -485,6 +482,12 @@ export default {
         "description": "Pull from GitHub Container Registry"
       }
     }
+  },
+  "appError": {
+    "title": "This page could not load",
+    "updated": "Tingly Box was updated while this tab was open. Reload to use the new version.",
+    "text": "Something went wrong while showing this page.",
+    "reload": "Reload"
   },
   "health": {
     "connected": "Connected",

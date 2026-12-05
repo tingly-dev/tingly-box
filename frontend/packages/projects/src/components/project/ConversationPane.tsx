@@ -1,29 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Button, Chip, Collapse, Paper, TextField, Typography } from '@mui/material';
+import { useEffect, useMemo, useState } from 'react';
+import { Box, Button, Chip, Collapse, Paper, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ConfirmDialog } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { Attachment, Thread, ThreadEvent } from '../../client';
+import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer } from '../ThreadComposer';
+import { HeldMessages } from './HeldMessages';
 import type { BtwAnswer, SendMode } from '../Composer';
 import { ModelPicker } from '../ModelPicker';
 import { EffortPicker } from '../EffortPicker';
 import { ControlTooltip } from '../ControlTooltip';
 import { useElementWidth } from '../../hooks/useElementWidth';
+import { useCustomCommands } from '../../hooks/useCustomCommands';
+import { CustomCommandsDialog } from './CustomCommandsDialog';
+import { useConversationScroll } from '../../hooks/useConversationScroll';
 import { MoreControls } from './MoreControls';
 import { CodeBlock, Markdown } from '../Markdown';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
 import { MessageDetailControl } from '../MessageDetailControl';
 import { useTranscriptHost } from '../../transcript/context';
-import { Check, Settings } from '../icons';
+import { Settings } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
 import { LoadEarlier } from './LoadEarlier';
-import { NumberedTitle, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
+import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
+import { decisionSource, type DecisionSourceFields } from './decision';
+import { DecisionCard } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { readLocal, writeLocal } from '../../utils/storage';
 
@@ -132,6 +139,8 @@ interface Suggestion {
     task: string;
     repo?: string;
     thread_id?: string;
+    /** The started thread's number in the project, set with thread_id. */
+    seq?: number;
     /** Declined by the user; the proposal is left out of the card. */
     dismissed?: boolean;
     /** A newer instruction made the plan stale; still startable, shown weak. */
@@ -244,17 +253,23 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
                     const th = s.thread_id ? threads.get(s.thread_id) : undefined;
                     if (th) return <ThreadCard key={i} thread={th} onOpen={onOpen} onTasks={onTasks} />;
                     const expired = !!s.superseded;
+                    // Started but not in the thread list yet: name it from the
+                    // number the server returned instead of waiting for a reload.
+                    const started = !!s.thread_id;
                     return (
                         <Box key={i} data-testid={`proposal-row-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: expired ? 0.55 : 1 }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                 <Typography sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
+                                    <ThreadNumber seq={s.seq ?? 0} />
                                     {s.title}
                                     {expired && <Chip size="small" label={t('conversation.expired')} sx={{ height: 18 }} />}
                                 </Typography>
                                 <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{s.task}</Typography>
                             </Box>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
-                                {itemActions.map((a) => button(a, [i], s.title))}
+                                {started
+                                    ? <Button size="small" variant="text" onClick={() => onOpen(s.thread_id!)}>{t('conversation.openThread')}</Button>
+                                    : itemActions.map((a) => button(a, [i], s.title))}
                             </Box>
                         </Box>
                     );
@@ -281,164 +296,16 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
     );
 }
 
-interface DecisionPayload {
-    question: string;
-    context?: string;
-    options: { label: string; consequence?: string }[];
-    recommended: number;
-    reason?: string;
-    chosen?: number;
-    /** The user's own answer when none of the options fit. */
-    custom?: string;
-    /** What the card is about, as the system resolved it from the coordinator's ask. */
-    thread_id?: string;
-    /** The thread's number in its project, as chats name it ("#12"). */
-    thread_seq?: number;
-    thread_title?: string;
-    number?: number;
-    link_kind?: 'pr' | 'issue';
-}
-
-/** What a decision card is about, as the system resolved it (the card's payload, or an answer's copy of it). */
-type DecisionSourceFields = Pick<DecisionPayload, 'thread_id' | 'thread_seq' | 'thread_title' | 'number' | 'link_kind'>;
-
-/** A card's thread, named "#12 Fix login" as chats name it (current number and title, the card's copy as fallback), and its PR or issue. */
-function decisionSource(d: DecisionSourceFields, threads: Map<string, Thread>, t: TFunction) {
-    const th = d.thread_id ? threads.get(d.thread_id) : undefined;
-    const title = d.thread_id ? th?.title ?? d.thread_title : undefined;
-    const seq = th?.seq || d.thread_seq;
-    const thread = title ? (seq ? `#${seq} ${title}` : title) : undefined;
-    const item = d.number
-        ? t(d.link_kind === 'pr' ? 'conversation.decisionPR' : d.link_kind === 'issue' ? 'conversation.decisionIssue' : 'conversation.decisionNumber', { number: d.number })
-        : undefined;
-    return { thread, item };
-}
-
 /** The line in front of a picked option, saying which card it answers: its source, else its question. Written by the system, not the user. */
 function answerContext(e: ThreadEvent, threads: Map<string, Thread>, t: TFunction): string | undefined {
     if (e.kind !== 'user') return undefined;
-    const a = parse<{ answer?: DecisionSourceFields & { question?: string } }>(e.payload)?.answer;
+    const a = parse<{ answer?: DecisionSourceFields & { question?: string; auto?: boolean } }>(e.payload)?.answer;
     if (!a) return undefined;
     const { thread, item } = decisionSource(a, threads, t);
     const source = [thread, item].filter(Boolean).join(' · ');
-    if (source) return `${t('conversation.decisionAbout')} ${source}`;
-    return a.question ? t('conversation.answerTo', { question: a.question }) : undefined;
-}
-
-/** The thread and PR or issue a card is about, with the thread a link to open it. */
-function DecisionSource({ d, threads, onOpen }: { d: DecisionPayload; threads: Map<string, Thread>; onOpen: (id: string) => void }) {
-    const { t } = useTranslation('projects');
-    const { thread: title, item } = decisionSource(d, threads, t);
-    if (!title && !item) return null;
-    return (
-        <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0, mb: 0.25 }}>
-            <span>{t('conversation.decisionAbout')}</span>
-            {title && d.thread_id && (
-                <Box component="button" type="button" onClick={() => onOpen(d.thread_id!)} title={t('conversation.openThread')}
-                    sx={{ minWidth: 0, p: 0, border: 0, bgcolor: 'transparent', font: 'inherit', fontWeight: 600, color: 'text.primary', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}>
-                    {title}
-                </Box>
-            )}
-            {title && item && <span>·</span>}
-            {item && <Box component="span" sx={{ flexShrink: 0 }}>{item}</Box>}
-        </Typography>
-    );
-}
-
-/**
- * A question the coordinator needs answered: a choice that changes the goal
- * or a step that cannot be undone. The recommended option leads; an answered
- * card keeps the pick and drops the buttons.
- */
-function DecisionCard({ message, threads, onChoose, onOpen, disabled }: {
-    message: TranscriptEntry;
-    threads: Map<string, Thread>;
-    onChoose: (messageId: string, index: number, custom?: string) => Promise<void>;
-    onOpen: (id: string) => void;
-    disabled: boolean;
-}) {
-    const { t } = useTranslation('projects');
-    const [busy, setBusy] = useState(false);
-    const [typing, setTyping] = useState(false);
-    const [text, setText] = useState('');
-    const d = parse<DecisionPayload>(message.payload);
-    if (!d) return null;
-    const answered = (d.chosen !== undefined && d.chosen !== null) || !!d.custom;
-    const choose = async (index: number, custom?: string) => {
-        setBusy(true);
-        try {
-            if (custom === undefined) await onChoose(message.id!, index);
-            else await onChoose(message.id!, index, custom);
-        } finally {
-            setBusy(false);
-        }
-    };
-    const words = text.trim();
-    const sendCustom = () => { if (words && !busy && !disabled) void choose(-1, words); };
-    return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: 1.5 }} data-testid="decision-card">
-            <Typography variant="overline" color="text.secondary">{t('conversation.decision')}</Typography>
-            <DecisionSource d={d} threads={threads} onOpen={onOpen} />
-            <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
-            {d.context && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{d.context}</Typography>}
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 1 }}>
-                {d.options.map((o, i) => {
-                    const picked = answered && d.chosen === i;
-                    const recommended = !answered && d.recommended === i;
-                    return (
-                        <Box key={i} data-testid={`decision-option-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: answered && !picked ? 0.55 : 1 }}>
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
-                                    {o.label}
-                                    {recommended && <Chip size="small" label={t('conversation.recommended')} sx={{ ml: 1, height: 18 }} />}
-                                </Typography>
-                                {o.consequence && <Typography variant="body2" color="text.secondary">{o.consequence}</Typography>}
-                                {recommended && d.reason && <Typography variant="caption" color="text.secondary">{d.reason}</Typography>}
-                            </Box>
-                            {picked ? (
-                                <Check fontSize="small" color="primary" aria-label={t('conversation.chosen')} />
-                            ) : !answered && (
-                                <Button size="small" variant={recommended ? 'contained' : 'outlined'} disabled={busy || disabled} onClick={() => void choose(i)}>{t('conversation.choose')}</Button>
-                            )}
-                        </Box>
-                    );
-                })}
-                {d.custom && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover' }}>
-                        <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography variant="caption" color="text.secondary">{t('conversation.customAnswer')}</Typography>
-                            <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{d.custom}</Typography>
-                        </Box>
-                        <Check fontSize="small" color="primary" aria-label={t('conversation.chosen')} />
-                    </Box>
-                )}
-                {!answered && !typing && (
-                    <Button size="small" variant="outlined" color="inherit" disabled={busy || disabled} onClick={() => setTyping(true)} sx={{ alignSelf: 'flex-start' }}>
-                        {t('conversation.customOption')}
-                    </Button>
-                )}
-                {!answered && typing && (
-                    <Box component="form" onSubmit={(e: React.FormEvent) => { e.preventDefault(); sendCustom(); }} sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                        <TextField
-                            autoFocus multiline maxRows={6} size="small" fullWidth
-                            value={text} disabled={busy || disabled}
-                            onChange={(e) => setText(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Escape') { setTyping(false); setText(''); }
-                                else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); sendCustom(); }
-                            }}
-                            placeholder={t('conversation.customPlaceholder')}
-                            slotProps={{ htmlInput: { 'aria-label': t('conversation.customPlaceholder'), maxLength: 2000 } }}
-                        />
-                        <Box sx={{ display: 'flex', gap: 1 }}>
-                            <Button type="submit" size="small" variant="contained" disabled={!words || busy || disabled}>{t('conversation.customSend')}</Button>
-                            <Button size="small" color="inherit" disabled={busy} onClick={() => { setTyping(false); setText(''); }}>{t('conversation.customCancel')}</Button>
-                        </Box>
-                    </Box>
-                )}
-            </Box>
-        </Paper>
-    );
+    const about = source ? `${t('conversation.decisionAbout')} ${source}` : a.question ? t('conversation.answerTo', { question: a.question }) : undefined;
+    if (a.auto) return [t('conversation.autoAnsweredBy'), about].filter(Boolean).join(' ');
+    return about;
 }
 
 const EXAMPLES = ['conversation.example1', 'conversation.example2', 'conversation.example3'];
@@ -449,10 +316,22 @@ interface Props {
     /** Older messages exist than the loaded ones. */
     more?: boolean;
     onLoadEarlier?: () => Promise<void>;
+    /** Reads a call that was read clipped in full, when it is opened. */
+    onReadWhole?: (call: string) => Promise<void>;
     threads: Map<string, Thread>;
     busy: boolean;
     /** False while the coordinator's turn cannot take a message (waiting, compacting): Enter then sends for the next turn. */
     insertable?: boolean;
+    /** Messages waiting behind the coordinator's running turn, oldest first: each is offered a forced insert. */
+    queued?: ThreadEvent[];
+    /** The running turn can take a queued message now. */
+    canInsertQueued?: boolean;
+    /** Forces a queued message into the running turn now; rejects with the reason to show. */
+    onInsertQueued?: (e: ThreadEvent) => Promise<void>;
+    /** A coordinator turn runs: a queued message can interrupt it. */
+    canInterruptQueued?: boolean;
+    /** Stops the running turn and answers a queued message right away; rejects with the reason to show. */
+    onInterruptQueued?: (e: ThreadEvent) => Promise<void>;
     disabled: boolean;
     disabledReason?: React.ReactNode;
     /** mode is only set when the user chose one: the default inserts into the coordinator's running turn. */
@@ -470,6 +349,8 @@ interface Props {
     /** The coordinator's thinking effort, beside its model picker. */
     effort?: string;
     onEffortChange?: (effort: string) => void;
+    /** The coordinator's auto-answer picker, beside its effort. */
+    autoAnswerControl?: React.ReactNode;
     /** Pickers above the message box (what the project's threads start with). */
     composerContext?: React.ReactNode;
     onOpenThread: (id: string) => void;
@@ -486,13 +367,23 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, threads, busy, insertable = true, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
-    const scrollRef = useRef<HTMLDivElement>(null);
-    const stick = useRef(true);
-    const [awayFromBottom, setAwayFromBottom] = useState(false);
+    const customCommands = useCustomCommands(threadId);
+    const [manageCommands, setManageCommands] = useState(false);
     const [seed, setSeed] = useState('');
     const [detail, setDetail] = useMessageDetail('conversation');
+    // The conversation reads no subagent steps (they come with it); it only
+    // reads a clipped call whole when it is opened.
+    const wholeCalls = useMemo<SubagentSteps | undefined>(() => onReadWhole && ({
+        steps: () => ({ loaded: true, more: false }),
+        load: async () => undefined,
+        whole: onReadWhole,
+    }), [onReadWhole]);
+    // The conversation's scroll: the latest entry by default, a position the
+    // user scrolled to kept per conversation (it survives opening the chat
+    // again), and new entries followed only while the view is at the bottom.
+    const { scroller: scrollRef, contentRef, onScroll, awayFromBottom, toLatest, pause } = useConversationScroll({ conversationId: threadId, messages, busy, detail });
     const [settingsOpen, setSettingsOpen] = useState(() => readLocal('conversation.threadDefaultsOpen') === '1');
     const toggleSettings = () => {
         writeLocal('conversation.threadDefaultsOpen', settingsOpen ? '0' : '1');
@@ -509,8 +400,9 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     const modelNode = modelControl ?? (onModelChange ? <ModelPicker value={model ?? ''} onChange={onModelChange} disabled={disabled} source="projects" /> : undefined);
     const showEffort = !!effortControl && bucket !== 'narrow';
     const foldedEffort = !!effortControl && bucket === 'narrow';
+    const foldedAuto = !!autoAnswerControl && bucket === 'narrow';
     const nextTurn = t('threadSettings.nextTurn');
-    const toolbarRow = (quotaRing || modelNode || effortControl) ? (
+    const toolbarRow = (quotaRing || modelNode || effortControl || autoAnswerControl) ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
             {quotaRing}
             {modelNode && (
@@ -525,7 +417,13 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         <Box sx={{ display: 'inline-flex', minWidth: 0 }}>{effortControl}</Box>
                     </ControlTooltip>
                 )}
-                {foldedEffort && <MoreControls><Box sx={{ display: 'inline-flex' }}>{effortControl}</Box></MoreControls>}
+                {autoAnswerControl && !foldedAuto && <Box sx={{ display: 'inline-flex', minWidth: 0 }}>{autoAnswerControl}</Box>}
+                {(foldedEffort || foldedAuto) && (
+                    <MoreControls>
+                        {foldedEffort && <Box sx={{ display: 'inline-flex' }}>{effortControl}</Box>}
+                        {foldedAuto && <Box sx={{ display: 'inline-flex' }}>{autoAnswerControl}</Box>}
+                    </MoreControls>
+                )}
             </Box>
         </Box>
     ) : undefined;
@@ -572,10 +470,6 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     // A user message's files, fetched against the project like a thread's.
     const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
 
-    useEffect(() => {
-        const el = scrollRef.current;
-        if (el && stick.current) el.scrollTop = el.scrollHeight;
-    }, [messages, busy, detail]);
     // A thread asked to show the coordinator's answer to one of its events:
     // the input it was told as comes into view, marked for a moment, with the
     // reply under it. One not loaded (older than the page) is left alone.
@@ -583,29 +477,25 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
         if (!focusEventId) return;
         const row = scrollRef.current?.querySelector<HTMLElement>(`[data-event-id="${CSS.escape(focusEventId)}"]`);
         if (!row) return;
-        stick.current = false;
+        // Jumping to one entry stops following the latest; new entries must not
+        // pull the reader away from what was brought into view.
+        pause();
         row.scrollIntoView({ block: 'start', behavior: 'smooth' });
         row.setAttribute('data-focused', '');
         // Not cleared with the effect: onFocused ends it at once, the mark stays its moment.
         setTimeout(() => row.removeAttribute('data-focused'), 2000);
         onFocused?.();
-    }, [focusEventId, messages, onFocused]);
+    }, [focusEventId, messages, onFocused, pause, scrollRef]);
 
     return (
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
             <Box
                 ref={scrollRef}
                 data-testid="conversation-scroll"
-                onScroll={() => {
-                    const el = scrollRef.current;
-                    if (el) {
-                        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-                        setAwayFromBottom(!stick.current);
-                    }
-                }}
+                onScroll={onScroll}
                 sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: 2, py: 2, overscrollBehavior: 'contain' }}
             >
-                <Box sx={{ maxWidth: 800, mx: 'auto', width: '100%' }}>
+                <Box ref={contentRef} sx={{ maxWidth: 800, mx: 'auto', width: '100%' }}>
                     {more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                     {messages.length === 0 && (
                         <Box sx={{ py: { xs: 3, md: 6 }, maxWidth: 650 }}>
@@ -629,6 +519,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         <Transcript
                             blocks={blocks}
                             detail={detail}
+                            subagents={wholeCalls}
                             working={busy}
                             expandAll={false}
                             onRespond={async () => false}
@@ -643,11 +534,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
             </Box>
             <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
                 {awayFromBottom && (
-                    <Button size="small" variant="contained" onClick={() => {
-                        stick.current = true;
-                        scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-                        setAwayFromBottom(false);
-                    }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
+                    <Button size="small" variant="contained" onClick={() => toLatest('smooth')} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
                 <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
                 {disabledReason}
@@ -663,6 +550,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         </Collapse>
                     </Box>
                 )}
+                <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} />
                 <ThreadComposer
                     // Per conversation: its draft starts fresh.
                     key={threadId}
@@ -678,10 +566,20 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     sendModes
                     insertable={insertable}
                     onBtw={onBtw}
+                    commands={customCommands.commands}
+                    onManageCommands={customCommands.editable && customCommands.ready ? () => setManageCommands(true) : undefined}
                     onSend={async (text, attachments, mode) => {
-                        stick.current = true;
+                        // Sending puts the user back at the conversation's end.
+                        toLatest();
                         return mode ? onSend(text, attachments, mode) : onSend(text, attachments);
                     }}
+                />
+                <CustomCommandsDialog
+                    open={manageCommands}
+                    onClose={() => setManageCommands(false)}
+                    commands={customCommands.commands}
+                    ready={customCommands.ready}
+                    onSave={customCommands.save}
                 />
                 </Box>
             </Box>

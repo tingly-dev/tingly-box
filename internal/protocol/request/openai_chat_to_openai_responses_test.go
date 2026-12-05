@@ -3,10 +3,10 @@ package request
 import (
 	"testing"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/packages/param"
-	"github.com/openai/openai-go/v3/responses"
-	"github.com/openai/openai-go/v3/shared"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/packages/param"
+	"github.com/openai/openai-go/v4/responses"
+	"github.com/openai/openai-go/v4/shared"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -542,4 +542,36 @@ func createGetWeatherFunction() shared.FunctionDefinitionParam {
 			"required": []string{"location"},
 		}),
 	}
+}
+
+// TestConvertChatToOpenAIResponses_ExplicitZeroSampling guards the
+// "explicit 0 vs unset" rule on the Chat → Responses conversion.
+func TestConvertChatToOpenAIResponses_ExplicitZeroSampling(t *testing.T) {
+	t.Run("explicit zeros are preserved", func(t *testing.T) {
+		params := &openai.ChatCompletionNewParams{
+			Model:       openai.ChatModel("gpt-4"),
+			Messages:    []openai.ChatCompletionMessageParamUnion{openai.UserMessage("hi")},
+			Temperature: param.NewOpt(0.0),
+			TopP:        param.NewOpt(0.0),
+		}
+
+		result := ConvertChatToOpenAIResponses(params, 0)
+
+		assert.True(t, result.Temperature.Valid(), "explicit temperature 0 must be kept")
+		assert.Equal(t, 0.0, result.Temperature.Value)
+		assert.True(t, result.TopP.Valid(), "explicit top_p 0 must be kept")
+		assert.Equal(t, 0.0, result.TopP.Value)
+	})
+
+	t.Run("omitted fields stay omitted", func(t *testing.T) {
+		params := &openai.ChatCompletionNewParams{
+			Model:    openai.ChatModel("gpt-4"),
+			Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("hi")},
+		}
+
+		result := ConvertChatToOpenAIResponses(params, 0)
+
+		assert.False(t, result.Temperature.Valid())
+		assert.False(t, result.TopP.Valid())
+	})
 }

@@ -116,7 +116,7 @@ func TestAuthorizationGateDeniedPromptReplyNotifiesUser(t *testing.T) {
 	}
 	notified := 0
 	gate = bot.AuthorizationGate(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, pendingApprove,
-		func(imbot.Message, imbot.Platform, string, access.ActionName) { notified++ })
+		func(imbot.Message, imbot.Platform, string, access.ActionName, bool) { notified++ })
 
 	reply := msg
 	reply.Content = imbot.NewTextContent("2")
@@ -193,7 +193,7 @@ func TestAuthorizationGateReadsPairingCommandsAsDirectChatText(t *testing.T) {
 func TestAuthorizationGateTellsTheChatWhatItLacks(t *testing.T) {
 	sm, setting, msg := directAuthorizationFixture(t)
 	var told []access.ActionName
-	notify := func(_ imbot.Message, _ imbot.Platform, _ string, action access.ActionName) {
+	notify := func(_ imbot.Message, _ imbot.Platform, _ string, action access.ActionName, _ bool) {
 		told = append(told, action)
 	}
 	gate := bot.AuthorizationGate(sm.BotAccess(), access.NewEvaluator(sm.BotAccess()), sm.RemoteChats(), false, nil, notify)

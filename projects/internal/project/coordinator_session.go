@@ -196,6 +196,16 @@ func newCoordinatorSessions(c *Coordinator, host Host, tools *sessionToolsMCP, a
 		if run != nil {
 			run.end <- end
 		}
+	}, OnLive: func(id string) {
+		// The coordinator's process is now resident, so a message sent now
+		// joins its running turn: republish instead of leaving the page's
+		// insertable stale until the turn ends (a reload used to be needed).
+		s.mu.Lock()
+		run := s.runs[id]
+		s.mu.Unlock()
+		if run != nil {
+			s.c.publishState(run.projectID)
+		}
 	}})
 	return s
 }
@@ -352,7 +362,11 @@ func (s *coordinatorSessions) turn(ctx context.Context, p *db.Project, event *db
 		return fmt.Errorf("coordinator tools unavailable")
 	}
 	user := event.Kind == db.EvUser
-	toolTurn.begin(p, user)
+	toolTurn.begin(p, user, ToolOrigin{
+		Kind: event.Source, Platform: event.SourcePlatform, ChatID: event.SourceChatID,
+		Actor: event.SourceActor, Group: event.SourceGroup, Role: event.SourceRole,
+		EventKind: event.Kind, EventID: event.ID, SessionID: main.SessionID,
+	})
 	defer toolTurn.end()
 
 	settingsText := coordinatorCurrentSettings(p)

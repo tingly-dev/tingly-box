@@ -1,5 +1,6 @@
 import { MenuItem, Select, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { MenuChoiceContent } from '@tingly/ui';
 import { api, unwrap } from '../../client';
 import { ExpandMore, Lock } from '../icons';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../composerPicker';
@@ -42,8 +43,8 @@ export function PermissionModeSelect({ value, modes, onChange, disabled, allowIn
             sx={composerPickerSx}
             MenuProps={composerPickerMenuProps}
         >
-            {allowInherit && <MenuItem value="">{inherit}</MenuItem>}
-            {modes.map((m) => <MenuItem key={m} value={m}>{t(`session.mode.${m}`, { defaultValue: m })}</MenuItem>)}
+            {allowInherit && <MenuItem value=""><MenuChoiceContent selected={!value} label={inherit} /></MenuItem>}
+            {modes.map((m) => <MenuItem key={m} value={m}><MenuChoiceContent selected={value === m} label={t(`session.mode.${m}`, { defaultValue: m })} /></MenuItem>)}
         </Select>
     );
 }

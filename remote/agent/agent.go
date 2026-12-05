@@ -6,7 +6,11 @@
 // an implementation lives in another module.
 package agent
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
+)
 
 // ChatRef identifies the IM chat an inbound call comes from, and the bot it
 // came through.
@@ -24,6 +28,15 @@ type ChatRef struct {
 	// AuthorizeStart prevents a message admitted as a possible answer from
 	// starting or continuing a session if its request has settled meanwhile.
 	AuthorizeStart func() bool
+	// AuthorizePrivileged reports whether the current sender may use privileged
+	// actions (the same check a privileged command passes). Nil means the role
+	// cannot be determined; a schedule write from a group then fails closed.
+	AuthorizePrivileged func() bool
+	// Group says the message came from a group chat, and ActorID / ActorName
+	// identify the sender for audit.
+	Group     bool
+	ActorID   string
+	ActorName string
 }
 
 // ChatPlace says where a chat is. The zero value is a chat with no place yet.
@@ -130,15 +143,15 @@ const (
 )
 
 var commands = []CommandSpec{
-	{CommandSession, "/session [N|title]", "List the sessions here, or switch to #N", 80},
-	{CommandNew, "/new [message]", "Start a new session", 79},
-	{CommandStop, "/stop [#N]", "Stop the running session", 78},
-	{CommandClear, "/clear", "Stop, and start a new session with the next message", 77},
-	{CommandStatus, "/status", "Where this chat is and how its session runs", 76},
-	{CommandVerbose, "/verbose on|off", "Also see each step, not only the reply", 75},
-	{CommandYolo, "/yolo", "Use every tool without asking, or back", 74},
-	{CommandCompact, "/compact [instructions]", "Shrink the conversation to free up context", 73},
-	{CommandBtw, "/btw <question>", "Ask beside the session without adding to it", 72},
+	{CommandSession, msgcat.Text(msgcat.KeyCmdSessionUsage), msgcat.Text(msgcat.KeyCmdSessionHelp), 80},
+	{CommandNew, msgcat.Text(msgcat.KeyCmdNewUsage), msgcat.Text(msgcat.KeyCmdNewHelp), 79},
+	{CommandStop, msgcat.Text(msgcat.KeyCmdStopUsage), msgcat.Text(msgcat.KeyCmdStopHelp), 78},
+	{CommandClear, msgcat.Text(msgcat.KeyCmdClearUsage), msgcat.Text(msgcat.KeyCmdClearHelp), 77},
+	{CommandStatus, msgcat.Text(msgcat.KeyCmdStatusUsage), msgcat.Text(msgcat.KeyCmdStatusHelp), 76},
+	{CommandVerbose, msgcat.Text(msgcat.KeyCmdVerboseUsage), msgcat.Text(msgcat.KeyCmdVerboseHelp), 75},
+	{CommandYolo, msgcat.Text(msgcat.KeyCmdYoloUsage), msgcat.Text(msgcat.KeyCmdYoloHelp), 74},
+	{CommandCompact, msgcat.Text(msgcat.KeyCmdCompactUsage), msgcat.Text(msgcat.KeyCmdCompactHelp), 73},
+	{CommandBtw, msgcat.Text(msgcat.KeyCmdBtwUsage), msgcat.Text(msgcat.KeyCmdBtwHelp), 72},
 }
 
 // Commands are the session commands, in listing order.

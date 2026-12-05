@@ -201,6 +201,13 @@ type ScenarioFlags struct {
 	// when non-empty (subset narrowing); empty here leaves the global Server
 	// Tools switch in charge. See .design/rule-flags.md §4.1.
 	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
+
+	// MCPProfile is the MCP profile this scenario's agent connects to, as an
+	// ordinary MCP server; empty means none. It is the "MCP" choice in the
+	// agent's Plugins strip. A Claude Code profile stores its choice on
+	// ProfileMeta.MCPProfile instead (its launches read it from there), and
+	// the scenario flag endpoints bridge the two for the profiled name.
+	MCPProfile string `json:"mcp_profile,omitempty" yaml:"mcp_profile,omitempty"`
 }
 
 // RuleFlags represents per-rule feature flags.
@@ -227,8 +234,8 @@ type RuleFlags struct {
 	UseMaxTokens bool `json:"use_max_tokens,omitempty" yaml:"use_max_tokens,omitempty"`
 
 	// MaxOutputTokens is the rule-scoped output-token limit (0 = unset). When
-	// set it is the effective output cap for the rule's requests, overriding
-	// both the provider catalog's limit and the global unknown_model_max_tokens
+	// set it replaces the request output budget in either direction, taking
+	// precedence over the provider catalog limit and global unknown_model_max_tokens
 	// fallback. It also fills Anthropic's required max_tokens when the client
 	// omitted it. See .design/protocol-stage-pipeline.md.
 	MaxOutputTokens int `json:"max_output_tokens,omitempty" yaml:"max_output_tokens,omitempty"`
@@ -307,6 +314,12 @@ type RuleFlags struct {
 	// narrower in scope; when both are set the rule-level service wins.
 	VisionProxyService *VisionProxyService `json:"vision_proxy_service,omitempty" yaml:"vision_proxy_service,omitempty"`
 
+	// AdvisorService selects the built-in Advisor for this rule's requests and
+	// names the model it consults. The Advisor has no user-facing
+	// configuration: no UI writes this flag yet, so in practice no request
+	// selects it until the rule-flag UI ships. The request path is wired.
+	AdvisorService *AdvisorService `json:"advisor,omitempty" yaml:"advisor,omitempty"`
+
 	// Context1M enables Anthropic's 1M token context window for supported models
 	// (Sonnet 4.6+, Opus 4.6+). When enabled, the gateway injects the
 	// context-1m-2025-08-07 beta flag into the upstream request's
@@ -351,15 +364,17 @@ type RuleFlags struct {
 	// "2.1.86" keeps the legacy emulation. See .design/claude-code-oauth-compat.md.
 	ClaudeCodeVersion string `json:"claude_code_version,omitempty" yaml:"claude_code_version,omitempty"`
 
+	// GrokCLIVersion overrides the CLI compatibility version and matching
+	// User-Agent on Grok OAuth requests. Empty uses the client's built-in version.
+	GrokCLIVersion string `json:"grok_cli_version,omitempty" yaml:"grok_cli_version,omitempty"`
+
 	// WebTool selects which builtin web tools this rule offers the model on
 	// demand — a proxy for web search/fetch, like the Vision Proxy: a
 	// comma-separated subset of the supported tools (mcp_web_search /
-	// mcp_web_fetch). A non-empty selection makes those tools available to this
-	// rule's requests even when global Server Tools is off, without changing the
-	// global setting; readiness still gates each tool (Search needs a key or a
-	// DeepSeek provider; Fetch needs none). Empty (default) leaves the global
-	// Server Tools behavior untouched. If more Server Tools are added later,
-	// that is a separate extension. See .design/rule-flags.md.
+	// mcp_web_fetch), or "none" (WebToolNone). This flag is the only switch for
+	// them: a selection makes those tools available to this rule's requests,
+	// gated by readiness; empty inherits the scenario's Web Tool toggle, else
+	// none; "none" opts out. See .design/rule-flags.md §4.1.
 	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
 }
 
@@ -405,6 +420,13 @@ func (f RuleFlags) WebToolSelection() []string {
 	return out
 }
 
+// SelectsAnyWebTool reports whether the selection names at least one tool
+// ("none" names none).
+func (f RuleFlags) SelectsAnyWebTool() bool {
+	selection := f.WebToolSelection()
+	return len(selection) > 0 && !(len(selection) == 1 && selection[0] == WebToolNone)
+}
+
 // SelectsWebTool reports whether the web_tool flag names toolName.
 func (f RuleFlags) SelectsWebTool(toolName string) bool {
 	for _, name := range f.WebToolSelection() {
@@ -413,6 +435,12 @@ func (f RuleFlags) SelectsWebTool(toolName string) bool {
 		}
 	}
 	return false
+}
+
+// SelectsAdvisor reports whether the resolved flags turn the built-in Advisor
+// on: a {provider, model} is set. No UI writes it yet.
+func (f RuleFlags) SelectsAdvisor() bool {
+	return f.AdvisorService.Configured()
 }
 
 // Values of the claude_code_version flag.
@@ -456,6 +484,19 @@ func (f RuleFlags) IsZero() bool {
 type VisionProxyService struct {
 	Provider string `json:"provider" yaml:"provider"`
 	Model    string `json:"model" yaml:"model"`
+}
+
+// AdvisorService is the rule flag that selects the built-in Advisor: a provider
+// UUID plus the consultation model. It is the only Advisor configuration the
+// backend reads; the retired source and its settings are gone.
+type AdvisorService struct {
+	Provider string `json:"provider,omitempty" yaml:"provider,omitempty"`
+	Model    string `json:"model,omitempty" yaml:"model,omitempty"`
+}
+
+// Configured reports whether this value names a usable {provider, model}.
+func (a *AdvisorService) Configured() bool {
+	return a != nil && a.Provider != "" && a.Model != ""
 }
 
 // ProfileMeta stores metadata for a scenario profile.
@@ -616,6 +657,16 @@ type MCPRuntimeConfig struct {
 	Profiles              []MCPProfile      `json:"profiles,omitempty"`
 	RequestTimeout        int               `json:"request_timeout,omitempty"`          // seconds, default: 30
 	StripDisabledMCPTools bool              `json:"strip_disabled_mcp_tools,omitempty"` // dangerous: strip disabled MCP declarations/tool_calls
+
+	// DefaultEndpointEnabled keeps the "/api/v1/mcp/default" endpoint switch
+	// that used to live on the retired Default profile. nil/true = on.
+	DefaultEndpointEnabled *bool `json:"default_endpoint_enabled,omitempty"`
+
+	// DefaultRetirementConflicts lists tools that were switched off in the
+	// retired Default profile but are still enabled in a custom profile. They
+	// were kept globally available so no custom profile silently loses a tool;
+	// the UI shows a one-time notice and clears this list when acknowledged.
+	DefaultRetirementConflicts []string `json:"default_retirement_conflicts,omitempty"`
 }
 
 // MCPSourceConfig defines one MCP source connection.
@@ -648,7 +699,6 @@ type MCPSourceConfig struct {
 	ToolsAutoExec       []string          `json:"tools_to_auto_execute,omitempty"` // auto-execute tools (agent mode)
 	IsPingAvailable     *bool             `json:"is_ping_available,omitempty"`     // health check method
 	AutoRegistered      bool              `json:"auto_registered,omitempty"`       // true if auto-registered on first connect
-	Advisor             *AdvisorConfig    `json:"advisor,omitempty" yaml:"advisor,omitempty"`
 }
 
 // AdvisorConfig configures the in-process advisor tool source.
@@ -713,21 +763,6 @@ func ApplyMCPRuntimeDefaults(config *MCPRuntimeConfig) {
 		}
 		if config.Sources[i].Visibility == "" {
 			config.Sources[i].Visibility = ToolVisibilityClient
-			if config.Sources[i].ID == "advisor" || config.Sources[i].Transport == "advisor" || config.Sources[i].Advisor != nil {
-				config.Sources[i].Visibility = ToolVisibilityServer
-			}
-		}
-		// Apply defaults for in-process advisor source.
-		if config.Sources[i].Transport == "advisor" || config.Sources[i].Advisor != nil {
-			if config.Sources[i].Advisor == nil {
-				config.Sources[i].Advisor = &AdvisorConfig{}
-			}
-			if config.Sources[i].Advisor.MaxUsesPerRequest <= 0 {
-				config.Sources[i].Advisor.MaxUsesPerRequest = 3
-			}
-			if config.Sources[i].Advisor.MaxTokens <= 0 {
-				config.Sources[i].Advisor.MaxTokens = 4096
-			}
 		}
 	}
 }

@@ -286,9 +286,9 @@ pipeline, so it is deliberately not in `RuleFlagRegistry` (see `rule-flags.md`).
   window (third-party write-ups, unconfirmed), but that is deliberately not
   enforced: the practical limit in use is lower than that anyway (see below), so
   the warnings carry the guidance and nothing is clamped at 90.
-- **Editor.** A `Compact: 75% ▾` chip on the Codex rule header, next to `1M` and
-  `Endpoint`, opens a popover with a slider (`CodexCompactChip`). Unset reads
-  `Compact: Auto` and the popover shows the Auto Config value it follows; moving
+- **Editor.** A `Limits: 75% ▾` chip on the Codex rule header, next to `1M` and
+  `Endpoint`, opens a popover with a slider (`LimitsChip` with a compact field). Unset reads
+  `Limits: Auto` and the popover shows the Auto Config value it follows; moving
   the slider sets the override, "use Auto Config value" clears it.
 - **Slider layout.** The axis is labelled only at its ends (50% / 100%); zone
   boundaries are never placed as labels on the axis, because a boundary close to

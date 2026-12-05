@@ -135,6 +135,11 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 	view.Repos = append([]db.Repo(nil), saved.Repos...)
 	view.ApplyDirectoryDefaults()
 	s.Hub.Publish(Event{Type: EventProject, ProjectID: p.ID, Data: &view})
+	// An auto-answer setting change (or a pause/archive) re-times the cards
+	// still waiting, as a thread's setting does.
+	if s.Coordinator != nil {
+		s.Coordinator.RetimeAutoAnswers(p.ID)
+	}
 	if s.Threads != nil {
 		s.Threads.ApplyLimit(p)
 	}
@@ -258,16 +263,31 @@ func (s *Service) SendWith(ctx context.Context, threadID, text string, atts []At
 	if err != nil {
 		return nil, err
 	}
-	if cmd, ok := personCommand(text, src, len(atts)); ok {
-		return s.runCommand(ctx, t, cmd, src)
+	// Only a leading slash can be a command; the project's files are read then.
+	if strings.HasPrefix(strings.TrimSpace(text), "/") {
+		_, cmds := s.commandSet(t)
+		names := make(map[string]bool, len(cmds))
+		for name := range cmds {
+			names[name] = true
+		}
+		if cmd, ok := personCommandWith(text, src, len(atts), names); ok {
+			return s.runCommand(ctx, t, cmd, src, mode, cmds)
+		}
 	}
+	return s.deliver(ctx, t, text, atts, src, mode)
+}
+
+// deliver sends text to thread t through the path its agent takes: the
+// project conversation's coordinator, or the thread's own session. Commands
+// call it with their expanded text; ordinary messages reach it directly.
+func (s *Service) deliver(ctx context.Context, t *db.Thread, text string, atts []Attachment, src Source, mode SendMode) (*db.Thread, error) {
 	if t.Agent == db.AgentLLM {
 		if _, err := s.Coordinator.PostWith(t.ProjectID, text, atts, src, mode); err != nil {
 			return nil, err
 		}
-		return s.Store.GetThread(threadID)
+		return s.Store.GetThread(t.ID)
 	}
-	return s.Threads.SendWith(ctx, threadID, text, atts, src, mode)
+	return s.Threads.SendWith(ctx, t.ID, text, atts, src, mode)
 }
 
 // SideQuestion asks thread tID's live session a /btw question: one model
@@ -294,7 +314,16 @@ func (s *Service) SideQuestion(ctx context.Context, threadID, question string, s
 
 // runCommand runs a slash command a person typed to thread t. Unsupported
 // ones are refused with a reason; none is ever sent on to the agent as text.
-func (s *Service) runCommand(ctx context.Context, t *db.Thread, cmd command, src Source) (*db.Thread, error) {
+func (s *Service) runCommand(ctx context.Context, t *db.Thread, cmd command, src Source, mode SendMode, cmds map[string]CustomCommand) (*db.Thread, error) {
+	if cmd.kind == cmdCustom {
+		// A project/config command: send its prompt as the message, with the
+		// typed arguments folded in (.design/custom-composer-commands.md).
+		cc, ok := cmds[cmd.name]
+		if !ok {
+			return nil, &ErrCommandUnsupported{Name: cmd.name}
+		}
+		return s.deliver(ctx, t, expandCustomCommand(cc, cmd.args), nil, src, mode)
+	}
 	if cmd.kind == cmdUnsupported {
 		return nil, &ErrCommandUnsupported{Name: cmd.name}
 	}

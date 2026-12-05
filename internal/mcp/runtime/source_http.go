@@ -119,19 +119,8 @@ func (s *HTTPToolSource) ListTools(ctx context.Context) ([]ToolDefinition, error
 		return nil, err
 	}
 
-	result := make([]ToolDefinition, len(tools))
-	for i, tool := range tools {
-		result[i] = ToolDefinition{
-			Name:         tool.Name,
-			Description:  tool.Description,
-			InputSchema:  tool.schema(),
-			OutputSchema: tool.OutputSchema,
-			Annotations:  tool.Annotations,
-		}
-	}
-
-	logrus.Debugf("mcp: http source=%s listed %d tools", s.GetSourceID(), len(result))
-	return result, nil
+	logrus.Debugf("mcp: http source=%s listed %d tools", s.GetSourceID(), len(tools))
+	return tools, nil
 }
 
 // CallTool executes a tool from the HTTP MCP server.

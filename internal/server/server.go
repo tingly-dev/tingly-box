@@ -531,6 +531,7 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 		GetOrCreateScenarioSink: server.GetOrCreateScenarioSink,
 		GuardrailsState:         server.guardrailsState,
 		QuotaReader:             server.quotaManager,
+		AccountPermissions:      accountPermissions(server.config),
 	})
 
 	// Setup middleware
@@ -593,26 +594,18 @@ func (s *Server) Cancel() context.CancelFunc {
 	return s.cancel
 }
 
-// registerAdviserFromConfig reads the MCP config and registers the adviser
-// virtual tool if an enabled advisor source is found.
+// registerAdviserFromConfig registers the adviser virtual tool. The Advisor has
+// no user configuration: the rule's advisor flag names the consultation model
+// per request, and the code defaults below fill the rest.
 func (s *Server) registerAdviserFromConfig() {
 	pipeline := servertool.NewPipeline()
-	if mcpCfg := s.mcpRuntime.GetConfig(); mcpCfg != nil {
-		for _, source := range mcpCfg.Sources {
-			if source.Advisor == nil || source.Enabled == nil || !*source.Enabled {
-				continue
-			}
-			advisorCfg := *source.Advisor
-
-			if advisorCfg.ProviderResolver == nil {
-				advisorCfg.ProviderResolver = s.config.GetProviderByUUID
-			}
-
-			pipeline.Register(servertool.NewProvider(advisorCfg, s.clientPool, s.mcpRuntime.SessionStore()))
-			logrus.Info("mcp: registered adviser via servertool pipeline")
-			break
-		}
+	advisorCfg := typ.AdvisorConfig{
+		MaxUsesPerRequest: mcpruntime.DefaultAdvisorMaxUses,
+		MaxTokens:         4096,
+		ProviderResolver:  s.config.GetProviderByUUID,
 	}
+	pipeline.Register(servertool.NewProvider(advisorCfg, s.clientPool, s.mcpRuntime.SessionStore()))
+	logrus.Info("mcp: registered adviser via servertool pipeline")
 	for _, provider := range s.servertoolProviders {
 		if provider != nil {
 			pipeline.Register(provider)
@@ -694,4 +687,21 @@ func initQuotaManager(cfg *config.Config) (*quota.Manager, error) {
 // .design/vision-proxy.md for the design.
 func (s *Server) applyVisionProxy(c *gin.Context, scenarioType typ.RuleScenario, rule *typ.Rule, typedRequest any) {
 	s.visionProxyService.Apply(c.Request.Context(), s.config, scenarioType, rule, typedRequest)
+}
+
+// accountPermissions exposes the API token store's permission checks to the
+// model handler. nil means every permission is denied, which is what a config
+// without a store manager (tests, schema-only runs) should get.
+func accountPermissions(cfg *config.Config) protocolserver.AccountPermissionReader {
+	if cfg == nil {
+		return nil
+	}
+	sm := cfg.StoreManager()
+	if sm == nil {
+		return nil
+	}
+	if store := sm.APIToken(); store != nil {
+		return store
+	}
+	return nil
 }

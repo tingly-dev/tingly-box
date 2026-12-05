@@ -9,12 +9,13 @@ import OAuthTable from '@/pages/credential/OAuthTable.tsx';
 import PageHeader from '@tingly/ui/components/PageHeader';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import Surface from '@tingly/ui/components/Surface';
+import { MenuChoiceItem } from '@tingly/ui';
 import { useProviderQuota } from '@/hooks/useProviderQuota';
 import { useProviderEditDialog } from '@/hooks/useProviderEditDialog';
 import { useProviderProxy } from '@/pages/credential/useProviderProxy';
 import { useProviderDialog } from '@/hooks/useProviderDialog';
 import { IconArrowsSort, IconLayoutGrid, IconList, IconTable } from '@tabler/icons-react';
-import { Add, Check, VpnKey } from '@/components/icons';
+import { Add, VpnKey } from '@/components/icons';
 import {
     Alert,
     Box,
@@ -28,7 +29,6 @@ import {
     Stack,
     IconButton,
     Menu,
-    MenuItem,
     Typography,
     ToggleButton,
     ToggleButtonGroup,
@@ -227,7 +227,7 @@ const CredentialPage = () => {
                                 <IconButton aria-label={t('credentialPage.sortBy')} aria-haspopup="menu" aria-expanded={Boolean(sortAnchor)} onClick={event => setSortAnchor(event.currentTarget)} size="small" sx={{ border: 1, borderColor: 'divider', borderRadius: radius.row, p: 0.75 }}><IconArrowsSort size={18}/></IconButton>
                             </Tooltip>
                             <Menu anchorEl={sortAnchor} open={Boolean(sortAnchor)} onClose={() => setSortAnchor(null)}>
-                                {(['name', 'provider'] as const).map(option => <MenuItem key={option} selected={sort === option} onClick={() => { changeSort(option); setSortAnchor(null); }} sx={{ minWidth: 155, justifyContent: 'space-between', gap: 2 }}>{t(option === 'name' ? 'credentialPage.sortName' : 'credentialPage.sortProvider')}{sort === option && <Check fontSize="small"/>}</MenuItem>)}
+                                {(['name', 'provider'] as const).map(option => <MenuChoiceItem key={option} selected={sort === option} onClick={() => { changeSort(option); setSortAnchor(null); }} sx={{ minWidth: 155 }} label={t(option === 'name' ? 'credentialPage.sortName' : 'credentialPage.sortProvider')} />)}
                             </Menu>
                             <ToggleButtonGroup size="small" exclusive value={view} onChange={(_, next: CredentialView | null) => changeView(next)} aria-label={t('credentialPage.viewMode')}>
                                 <ToggleButton value="table" aria-label={t('credentialPage.tableView')}><Tooltip title={t('credentialPage.tableView')}><IconTable size={18}/></Tooltip></ToggleButton>

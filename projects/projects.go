@@ -65,6 +65,11 @@ type (
 	OutboxHost = project.OutboxHost
 	// ChannelFile is a file a chat sent with a message.
 	ChannelFile = project.ChannelFile
+	// CommandSource lets a host supply config-defined composer commands
+	// (custom slash commands); see .design/custom-composer-commands.md.
+	CommandSource = project.CommandSource
+	// CustomCommand is one config-defined composer command.
+	CustomCommand = project.CustomCommand
 )
 
 // DefaultDataDir is where Projects keeps its data when the host does not say

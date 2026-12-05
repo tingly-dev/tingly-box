@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { HTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { Box, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -26,7 +26,7 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'onClick'
     outlined?: boolean;
     /** Badges and meta under the text instead of beside it, for a narrow card. */
     stacked?: boolean;
-    onClick?: () => void;
+    onClick?: (e?: MouseEvent<HTMLDivElement>) => void;
 }
 
 /**
@@ -43,6 +43,7 @@ export function ListRow({ mark, title, subtitle, badges, meta, footer, trail, en
             tabIndex={onClick ? 0 : undefined}
             aria-current={selected ? 'page' : undefined}
             onClick={onClick}
+            onMouseDown={(e) => { if (e.shiftKey && onClick) e.preventDefault(); }}
             onKeyDown={onClick ? (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } } : undefined}
             {...rest}
             sx={{

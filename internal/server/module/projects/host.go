@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 
+	tbagent "github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/server/module/statusline"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
@@ -30,6 +31,7 @@ type Host struct {
 }
 
 var _ projectsapp.Host = (*Host)(nil)
+var _ projectsapp.CommandSource = (*Host)(nil)
 
 func NewHost(cfg *config.Config) *Host {
 	return &Host{cfg: cfg, cc: tbclient.NewTBClient(cfg)}
@@ -75,11 +77,30 @@ func (h *Host) Models(context.Context) ([]projectsapp.Model, error) {
 }
 
 // ThreadEnv points the coordinator's and each thread's Claude Code at the
-// gateway the same way @cc does.
+// gateway the same way @cc does, through the shared agent config resolver.
 func (h *Host) ThreadEnv(ctx context.Context) ([]string, string) {
-	env, err := h.cc.GetClaudeCodeEnv(ctx)
+	resolved, err := tbagent.ResolveAgentConfig(h.cfg, tbagent.AgentConfigRequest{
+		Preset:       tbagent.AgentConfigProjectDefault,
+		ScenarioPath: string(typ.ScenarioClaudeCode),
+		BaseURL:      h.baseURL(),
+		APIKey:       h.cfg.GetModelToken(),
+	})
 	if err != nil {
 		return nil, ""
 	}
-	return env, h.cc.ClaudeCodeDefaultModel()
+	return resolved.EnvList(), resolved.DefaultModel
+}
+
+// CustomCommands returns the user's config-defined composer commands
+// ("custom_commands" in config.json). They are the global fallback; a project's
+// own .agents/skills (and its Claude Code files) override them by name.
+// Projects validates names against its built-ins and computes whether each
+// takes arguments.
+func (h *Host) CustomCommands(context.Context) ([]projectsapp.CustomCommand, error) {
+	cmds := h.cfg.GetCustomCommands()
+	out := make([]projectsapp.CustomCommand, 0, len(cmds))
+	for _, c := range cmds {
+		out = append(out, projectsapp.CustomCommand{Name: c.Name, Description: c.Description, Prompt: c.Prompt})
+	}
+	return out, nil
 }

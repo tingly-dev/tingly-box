@@ -12,6 +12,7 @@ import {
     IconChevronsUp,
     IconCircleDashed,
     IconCircleDot,
+    IconCommand,
     IconFileArrowRight,
     IconFileDiff,
     IconFileMinus,
@@ -80,6 +81,7 @@ export const SidebarExpand = tablerMui(IconLayoutSidebarLeftExpand);
 export const Pencil = tablerMui(IconPencil);
 export const Attach = tablerMui(IconPaperclip);
 export const Add = tablerMui(IconPlus);
+export const Command = tablerMui(IconCommand);
 export const MemoryOff = tablerMui(IconHistoryToggle);
 export const Branch = tablerMui(IconGitBranch);
 export const Merge = tablerMui(IconGitMerge);
