@@ -68,9 +68,9 @@ type RequestsResponse struct {
 	Requests []db.ThreadEvent `json:"requests"`
 }
 
-// DecisionsResponse is a thread's decision cards, oldest first: with pending
-// only those still waiting for an answer, so a status bar can list them
-// without reading the transcript.
+// DecisionsResponse is a thread's decision cards, newest first: with pending
+// only those still waiting for an answer (neither answered nor closed), so a
+// status bar can list them without reading the transcript.
 type DecisionsResponse struct {
 	Decisions []db.ThreadEvent `json:"decisions"`
 }
@@ -163,6 +163,17 @@ type ChooseRequest struct {
 	// Custom answers in the user's own words, none of the options; it
 	// replaces Index.
 	Custom string `json:"custom,omitempty"`
+}
+
+// DismissDecisionsRequest closes decision cards of a main thread for the
+// user, without answering them.
+type DismissDecisionsRequest struct {
+	// IDs are the cards' event ids; cards already answered or closed are
+	// skipped.
+	IDs []string `json:"ids" binding:"required"`
+	// Reason is handled (answered in the chat or done elsewhere) or dismissed
+	// (no longer needed, the default).
+	Reason string `json:"reason,omitempty" enum:",handled,dismissed"`
 }
 
 // ThreadRespondRequest answers a pending approval or question.
@@ -296,8 +307,12 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond"),
 		swagger.WithResponseModel(RequestsResponse{}))
 	api.GET("/threads/:id/decisions", h.decisions, tag,
-		swagger.WithDescription("A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript"),
-		swagger.WithQuery("pending", "boolean", "Only cards still waiting for an answer"),
+		swagger.WithDescription("A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript"),
+		swagger.WithQuery("pending", "boolean", "Only cards still waiting for an answer (neither answered nor closed)"),
+		swagger.WithResponseModel(DecisionsResponse{}))
+	api.POST("/threads/:id/decisions/dismiss", h.dismissDecisions, tag,
+		swagger.WithDescription("Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed"),
+		swagger.WithRequestModel(DismissDecisionsRequest{}),
 		swagger.WithResponseModel(DecisionsResponse{}))
 	api.POST("/threads/:id/messages", h.send, tag,
 		swagger.WithDescription("Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream"),
@@ -684,16 +699,32 @@ func (h *Handler) decisions(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	if pending, _ := strconv.ParseBool(c.Query("pending")); pending {
-		out := make([]db.ThreadEvent, 0, len(events))
-		for _, e := range events {
-			if rt.PendingDecision(e) {
-				out = append(out, e)
-			}
+	pending, _ := strconv.ParseBool(c.Query("pending"))
+	// Newest first: the card most likely to be acted on leads.
+	out := make([]db.ThreadEvent, 0, len(events))
+	for i := len(events) - 1; i >= 0; i-- {
+		if !pending || rt.PendingDecision(events[i]) {
+			out = append(out, events[i])
 		}
-		events = out
 	}
-	c.JSON(http.StatusOK, DecisionsResponse{Decisions: events})
+	c.JSON(http.StatusOK, DecisionsResponse{Decisions: out})
+}
+
+func (h *Handler) dismissDecisions(c *gin.Context) {
+	var req DismissDecisionsRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	t, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	closed, err := h.svc.Coordinator.DismissDecisions(t.ID, req.IDs, req.Reason)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, DecisionsResponse{Decisions: closed})
 }
 
 func (h *Handler) subagents(c *gin.Context) {
@@ -905,7 +936,7 @@ func (h *Handler) chooseDecision(c *gin.Context) {
 		m, err = h.svc.Coordinator.Choose(c.Request.Context(), c.Param("id"), c.Param("eid"), req.Index, rt.Source{})
 	}
 	if err != nil {
-		if errors.Is(err, rt.ErrDecided) {
+		if errors.Is(err, rt.ErrDecided) || errors.Is(err, rt.ErrDecisionClosed) {
 			apierr.Message(c, http.StatusConflict, err.Error())
 			return
 		}

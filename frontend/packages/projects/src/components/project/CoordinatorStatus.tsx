@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, Collapse, Typography } from '@mui/material';
+import { Box, Button, Collapse, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -11,6 +11,8 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { Fact, StatusCard, UsageCard, shortSession } from './infoRail';
 import { Question } from '../icons';
 import { DecisionCard } from './DecisionCard';
+import { ConfirmDialog } from '../ConfirmDialog';
+import type { DismissReason } from './decision';
 
 interface Props {
     project: Project;
@@ -18,12 +20,14 @@ interface Props {
     coordinator?: Thread;
     /** Inputs waiting behind the running turn. */
     queued: number;
-    /** Decision cards still waiting for the user, newest last, as the conversation's own events. */
+    /** Decision cards still waiting for the user, newest first, as the conversation's own events. */
     decisions?: ThreadEvent[];
     /** The project's threads, so a card can name and link what it is about. */
     threads: Map<string, Thread>;
     /** Answers a decision the way the conversation does. */
     onChooseDecision: (messageId: string, index: number, custom?: string) => Promise<void>;
+    /** Closes cards without answering them: one from its menu, or every card but the newest. */
+    onDismissDecisions?: (ids: string[], reason: DismissReason) => Promise<void>;
     /** Opens a thread named on a decision card. */
     onOpenThread: (id: string) => void;
     /** Brings a card into view in the conversation. */
@@ -44,9 +48,13 @@ const NO_DECISIONS: ThreadEvent[] = [];
  * conversation it describes, not in the Overview, which lists what the project
  * holds (threads, files).
  */
-export function CoordinatorStatus({ project, coordinator, queued, decisions = NO_DECISIONS, threads, onChooseDecision, onOpenThread, onShowDecision, disabled = false }: Props) {
+export function CoordinatorStatus({ project, coordinator, queued, decisions = NO_DECISIONS, threads, onChooseDecision, onDismissDecisions, onOpenThread, onShowDecision, disabled = false }: Props) {
     const { t } = useTranslation('projects');
     const [open, setOpen] = useState(() => readLocal(KEY) === '1');
+    const [confirmOlder, setConfirmOlder] = useState(false);
+    // Newest first: everything after the first card is older.
+    const older = decisions.slice(1).map((e) => e.id!).filter(Boolean);
+    const dismissOne = onDismissDecisions && ((id: string, reason: DismissReason) => onDismissDecisions([id], reason));
     const toggle = () => {
         writeLocal(KEY, open ? '0' : '1');
         setOpen(!open);
@@ -111,10 +119,18 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
                         // through the same handler. The link back is explicit,
                         // so choosing an option never jumps.
                         <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
-                            <Typography variant="overline" color="text.secondary">{t('conversation.decisionInbox')}</Typography>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Typography variant="overline" color="text.secondary" sx={{ flex: 1 }}>{t('conversation.decisionInbox')}</Typography>
+                                {onDismissDecisions && older.length > 0 && (
+                                    <Button size="small" color="inherit" onClick={() => setConfirmOlder(true)}
+                                        sx={{ p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                                        {t('conversation.decisionDismissOlder', { count: older.length })}
+                                    </Button>
+                                )}
+                            </Box>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 0.5, maxHeight: '50vh', overflowY: 'auto' }}>
                                 {decisions.map((e) => (
-                                    <DecisionCard key={e.id} message={e} threads={threads} onChoose={onChooseDecision}
+                                    <DecisionCard key={e.id} message={e} threads={threads} onChoose={onChooseDecision} onDismiss={dismissOne}
                                         onOpen={onOpenThread} onShow={onShowDecision} disabled={disabled} />
                                 ))}
                             </Box>
@@ -122,6 +138,12 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
                     )}
                 </Box>
             </Collapse>
+            {onDismissDecisions && (
+                <ConfirmDialog open={confirmOlder} title={t('conversation.decisionDismissOlderTitle')}
+                    message={t('conversation.decisionDismissOlderConfirm', { count: older.length })}
+                    confirmLabel={t('conversation.decisionDismissOlder', { count: older.length })}
+                    onClose={() => setConfirmOlder(false)} onConfirm={() => void onDismissDecisions(older, 'dismissed')} />
+            )}
         </Box>
     );
 }

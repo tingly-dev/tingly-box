@@ -334,6 +334,10 @@ func (c *Coordinator) onPRChanges(changes []prChange) {
 		if err != nil {
 			continue
 		}
+		// A card about a PR that settled itself (merged, closed, its
+		// conflicts gone) no longer waits, whether or not the coordinator
+		// hears of the change.
+		c.closeCardsForPR(t, ch)
 		running := c.threads != nil && c.threads.Running(t.ID)
 		f := factsOf(t, ch.Link, running)
 		ev := prEvent{

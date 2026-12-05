@@ -21,7 +21,7 @@ import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { WaitNotice } from '../components/project/WaitNotice';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
-import { mergeDecisions, pendingDecisionMessages } from '../components/project/decision';
+import { decisionMessages, mergeDecisions, type DismissReason } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
@@ -356,7 +356,7 @@ export default function ProjectPage() {
     // The coordinator's cards still waiting for an answer, so the status bar
     // can offer them without scrolling the conversation back: the server's
     // whole pending list, plus the transcript's copy of each.
-    const decisions = useMemo(() => mergeDecisions(serverDecisions, pendingDecisionMessages(messages)), [serverDecisions, messages]);
+    const decisions = useMemo(() => mergeDecisions(serverDecisions, decisionMessages(messages)), [serverDecisions, messages]);
     const waiting = threads.filter((th) => needsUser(th.status)).length;
 
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
@@ -419,6 +419,19 @@ export default function ProjectPage() {
             notify((e as Error).message, 'error');
         }
     };
+    // Closing cards without an answer: a card's menu in the conversation or
+    // the status bar, or the bar's "dismiss older".
+    const dismissDecisions = async (ids: string[], reason: DismissReason) => {
+        if (!mainThreadId || ids.length === 0) return;
+        try {
+            const d = await unwrap(api.POST('/api/v1/threads/{id}/decisions/dismiss', { params: { path: { id: mainThreadId } }, body: { ids, reason } }));
+            for (const m of d.decisions ?? []) conversation.apply(m);
+            void refreshDecisions(mainThreadId);
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+    const dismissDecision = (id: string, reason: DismissReason) => dismissDecisions([id], reason);
     const patch = async (body: Pick<components['schemas']['UpdateProjectRequest'], 'starred' | 'paused' | 'archived' | 'coordinator_model' | 'thread_model' | 'coordinator_profile' | 'thread_profile' | 'coordinator_effort' | 'thread_effort' | 'coordinator_auto_answer' | 'thread_permission_mode' | 'primary_directory_mode'>) => {
         if (projectSaving.current) return;
         projectSaving.current = true;
@@ -593,7 +606,7 @@ export default function ProjectPage() {
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults} />}
+                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onDismissDecisions={dismissDecisions} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3 }}><Skeleton variant="rounded" height={80} /></Box>
                 ) : (
@@ -732,6 +745,7 @@ export default function ProjectPage() {
                             return { answer: r.answer, synthetic: r.synthetic };
                         }}
                         onChooseDecision={chooseDecision}
+                        onDismissDecision={dismissDecision}
                         onCardAction={async (mid, action, indexes) => {
                             try {
                                 const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));

@@ -367,3 +367,26 @@ func TestAReplyToACardAnsweredAMomentAgoIsToldSo(t *testing.T) {
 	}
 	t.Fatal("the chat was not told the card was answered")
 }
+
+// A card closed unanswered is restated in the chats with why, and a later "1"
+// in a chat is no longer its answer.
+func TestAClosedDecisionIsRestatedInChats(t *testing.T) {
+	f, svc, sink := promptFixture(t, approveScript)
+	_, err := svc.BindChannel("telegram", "up", "", "", f.project.ID)
+	require.NoError(t, err)
+	_, err = svc.BindChannel("telegram", "plain", "", "", f.project.ID)
+	require.NoError(t, err)
+	sink.plain["plain"] = true
+	card := askShip(t, svc, f.project.ID)
+	sink.nextPrompt(t)
+	sink.next(t)
+
+	_, err = svc.Coordinator.DismissDecisions(f.project.MainThreadID, []string{card.ID}, DecisionHandled)
+	require.NoError(t, err)
+
+	assert.Contains(t, sink.nextRestate(t).text, "Marked as handled.")
+	_, _, waiting := awaitingOf(svc.Relay, "telegram", "plain")
+	assert.False(t, waiting)
+	_, _, waiting = awaitingOf(svc.Relay, "telegram", "up")
+	assert.False(t, waiting)
+}

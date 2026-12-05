@@ -2495,8 +2495,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
-        "description": "A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "summary": "A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "description": "A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
         "operationId": "apiV1ThreadsIdDecisionsGet",
         "parameters": [
           {
@@ -2511,13 +2511,57 @@
           {
             "name": "pending",
             "in": "query",
-            "description": "Only cards still waiting for an answer",
+            "description": "Only cards still waiting for an answer (neither answered nor closed)",
             "required": false,
             "schema": {
               "type": "boolean"
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/decisions/dismiss": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed",
+        "description": "Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed",
+        "operationId": "apiV1ThreadsIdDecisionsDismissPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissDecisionsRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful response",
@@ -4837,6 +4881,30 @@
           "path"
         ]
       },
+      "DismissDecisionsRequest": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "description": "Field ids",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "description": "Field reason",
+            "enum": [
+              "",
+              "handled",
+              "dismissed"
+            ]
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
       "EffortRequest": {
         "type": "object",
         "properties": {
@@ -5665,6 +5733,11 @@
             "format": "date-time",
             "description": "Field created_at"
           },
+          "decision_expiry_hours": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field decision_expiry_hours"
+          },
           "disable_worktree": {
             "type": "boolean",
             "description": "Field disable_worktree"
@@ -5791,6 +5864,7 @@
           "coordinator_effort",
           "thread_effort",
           "coordinator_auto_answer",
+          "decision_expiry_hours",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -5953,6 +6027,11 @@
             "format": "date-time",
             "description": "Field created_at"
           },
+          "decision_expiry_hours": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field decision_expiry_hours"
+          },
           "disable_worktree": {
             "type": "boolean",
             "description": "Field disable_worktree"
@@ -6082,6 +6161,7 @@
           "coordinator_effort",
           "thread_effort",
           "coordinator_auto_answer",
+          "decision_expiry_hours",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -7448,6 +7528,11 @@
           "coordinator_profile": {
             "type": "string",
             "description": "Field coordinator_profile"
+          },
+          "decision_expiry_hours": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field decision_expiry_hours"
           },
           "directories": {
             "type": "array",
