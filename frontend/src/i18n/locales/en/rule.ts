@@ -146,8 +146,8 @@ export default {
           "official": "Official",
           "mirror": "Mirror",
           "install": { "title": "Install {{agent}}", "content": "Install it with the command below (it is also in the Install row of the connection section), then come back here." },
-          "apply": { "title": "Apply the config", "content": "Auto Config in the page header writes the Base URL and key into {{agent}}'s config file. The existing file is backed up first and your other settings are kept." },
-          "applyHint": "Click Auto Config at the top right of the page. Config out of date in the header means it still needs applying.",
+          "apply": { "title": "Apply the config", "content": "Apply Config in the page header writes the Base URL and key into {{agent}}'s config file. The existing file is backed up first and your other settings are kept." },
+          "applyHint": "Click Apply Config at the top right of the page. Config out of date in the header means it still needs applying.",
           "verify": { "title": "Start {{agent}} and check", "content": "Run {{agent}} once. The header then shows the last request, which means the gateway is connected and the rules below are routing it." },
           "verifyHint": "No request yet after starting {{agent}}? Check that the Base URL in the connection section matches what {{agent}} uses."
         },
@@ -338,16 +338,16 @@ export default {
     "compact": {
       "title": "Auto-compact trigger",
       "description": "Codex compacts the conversation once the context reaches this share of the window. It only goes into the Codex config; requests are not affected.",
-      "following": "Following Auto Config ({{percent}}%). Drag to set a value for this model only.",
+      "following": "Following Apply Config ({{percent}}%). Drag to set a value for this model only.",
       "window": "Window",
       "line": "Compacts at",
       "remain": "Free when compacting",
       "low": "Only about {{remain}} tokens will be free when compacting (at least {{min}} recommended). A long tool output could overflow the window and make compaction fail.",
-      "limited": "Capped by the usable window ({{effective}}%), so {{applied}}% is what takes effect. To compact later, raise Usable window in Auto Config.",
+      "limited": "Capped by the usable window ({{effective}}%), so {{applied}}% is what takes effect. To compact later, raise Usable window in Apply Config.",
       "zoneLow": "{{from}}–{{to}}%: too few tokens left when compacting",
       "zoneCapped": "Above {{effective}}% counts as {{effective}}% (usable window)",
-      "needsApply": "Takes effect after Auto Config is applied.",
-      "reset": "Use Auto Config value ({{percent}}%)"
+      "needsApply": "Takes effect after Apply Config is applied.",
+      "reset": "Use Apply Config value ({{percent}}%)"
     }
   },
   "flags": {

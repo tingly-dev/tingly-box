@@ -201,6 +201,13 @@ type ScenarioFlags struct {
 	// when non-empty (subset narrowing); empty here leaves the global Server
 	// Tools switch in charge. See .design/rule-flags.md §4.1.
 	WebTool string `json:"web_tool,omitempty" yaml:"web_tool,omitempty"`
+
+	// MCPProfile is the MCP profile this scenario's agent connects to, as an
+	// ordinary MCP server; empty means none. It is the "MCP" choice in the
+	// agent's Plugins strip. A Claude Code profile stores its choice on
+	// ProfileMeta.MCPProfile instead (its launches read it from there), and
+	// the scenario flag endpoints bridge the two for the profiled name.
+	MCPProfile string `json:"mcp_profile,omitempty" yaml:"mcp_profile,omitempty"`
 }
 
 // RuleFlags represents per-rule feature flags.

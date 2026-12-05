@@ -6580,6 +6580,218 @@
         }
       }
     },
+    "/api/v1/projects/{id}/schedules": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "List a project's scheduled prompts with their next and last run",
+        "description": "List a project's scheduled prompts with their next and last run",
+        "operationId": "apiV1ProjectsIdSchedulesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleListResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Add a scheduled prompt: at the times the cron expression names (in its timezone), the prompt is sent to the project's coordinator as a user message",
+        "description": "Add a scheduled prompt: at the times the cron expression names (in its timezone), the prompt is sent to the project's coordinator as a user message",
+        "operationId": "apiV1ProjectsIdSchedulesPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/schedules/preview": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Check a cron expression and list its next runs in its timezone; an invalid expression answers with error and no runs",
+        "description": "Check a cron expression and list its next runs in its timezone; an invalid expression answers with error and no runs",
+        "operationId": "apiV1ProjectsIdSchedulesPreviewPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewScheduleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/schedules/{scheduleId}": {
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Delete a scheduled prompt",
+        "description": "Delete a scheduled prompt",
+        "operationId": "apiV1ProjectsIdSchedulesScheduleIdDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed",
+        "description": "Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed",
+        "operationId": "apiV1ProjectsIdSchedulesScheduleIdPatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/threads": {
       "get": {
         "tags": [
@@ -14979,6 +15191,32 @@
           "smart_enabled"
         ]
       },
+      "CreateScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string",
+            "description": "Field cron"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Field timezone"
+          }
+        },
+        "required": [
+          "prompt",
+          "cron",
+          "timezone"
+        ]
+      },
       "CreateThreadRequest": {
         "type": "object",
         "properties": {
@@ -20150,6 +20388,42 @@
           "verdict"
         ]
       },
+      "PreviewScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string",
+            "description": "Field cron"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Field timezone"
+          }
+        },
+        "required": [
+          "cron"
+        ]
+      },
+      "PreviewScheduleResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "next_runs": {
+            "type": "array",
+            "description": "Field next_runs",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "required": [
+          "next_runs"
+        ]
+      },
       "ProfileClaudeConfigData": {
         "type": "object",
         "properties": {
@@ -22594,6 +22868,108 @@
           "data"
         ]
       },
+      "Schedule": {
+        "type": "object",
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "created_by": {
+            "type": "string",
+            "description": "Field created_by"
+          },
+          "cron": {
+            "type": "string",
+            "description": "Field cron"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "last_error": {
+            "type": "string",
+            "description": "Field last_error"
+          },
+          "last_run_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field last_run_at"
+          },
+          "last_skipped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field last_skipped"
+          },
+          "last_status": {
+            "type": "string",
+            "description": "Field last_status"
+          },
+          "next_run_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field next_run_at"
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Field project_id"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Field timezone"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field updated_at"
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "Field updated_by"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field version"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "prompt",
+          "cron",
+          "timezone",
+          "enabled",
+          "last_skipped",
+          "version",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "ScheduleListResponse": {
+        "type": "object",
+        "properties": {
+          "schedules": {
+            "type": "array",
+            "description": "Field schedules",
+            "items": {
+              "$ref": "#/components/schemas/Schedule"
+            }
+          }
+        },
+        "required": [
+          "schedules"
+        ]
+      },
       "Scope": {
         "type": "object",
         "properties": {
@@ -23951,9 +24327,17 @@
             "type": "string",
             "description": "Field source"
           },
+          "source_actor": {
+            "type": "string",
+            "description": "Field source_actor"
+          },
           "source_chat_id": {
             "type": "string",
             "description": "Field source_chat_id"
+          },
+          "source_group": {
+            "type": "boolean",
+            "description": "Field source_group"
           },
           "source_platform": {
             "type": "string",
@@ -23962,6 +24346,10 @@
           "source_ref": {
             "type": "string",
             "description": "Field source_ref"
+          },
+          "source_role": {
+            "type": "string",
+            "description": "Field source_role"
           },
           "thread_id": {
             "type": "string",
@@ -25197,6 +25585,32 @@
           "message",
           "data"
         ]
+      },
+      "UpdateScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "cron": {
+            "type": "string",
+            "description": "Field cron"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Field timezone"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field version"
+          }
+        }
       },
       "UsageAccount": {
         "type": "object",

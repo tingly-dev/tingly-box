@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"maps"
 
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -31,27 +30,15 @@ func (c *Config) GetScenarioConfig(scenario typ.RuleScenario) *typ.ScenarioConfi
 
 // scenarioConfigLocked returns the scenario config without acquiring the mutex.
 // Callers must hold at least a read lock.
-// For profiled scenarios (e.g., "claude_code:p1"):
-// 1. First looks for profiled scenario's own config
-// 2. Falls back to base scenario config if profiled config not found
+// It is an exact match: a profiled scenario (e.g., "claude_code:p1") never
+// reads its base's config. Plugins and flags are each scope's own; a profile
+// shares only Claude Code's base configuration, which lives outside this config.
 func (c *Config) scenarioConfigLocked(scenario typ.RuleScenario) *typ.ScenarioConfig {
-	// Try exact match first (for profiled scenarios with their own config)
 	for i := range c.Scenarios {
 		if c.Scenarios[i].Scenario == scenario {
 			return &c.Scenarios[i]
 		}
 	}
-
-	// For profiled scenarios, fallback to base scenario config
-	baseScenario, profileID := typ.ParseScenarioProfile(scenario)
-	if profileID != "" {
-		for i := range c.Scenarios {
-			if c.Scenarios[i].Scenario == baseScenario {
-				return &c.Scenarios[i]
-			}
-		}
-	}
-
 	return nil
 }
 
@@ -136,31 +123,20 @@ func (c *Config) HasScenarioFlag(scenario typ.RuleScenario, flagName string) boo
 }
 
 // findOrCreateScenarioConfigLocked returns the scenario config to mutate for a
-// Set*Flag call. If an exact-match entry doesn't exist yet, seeds a new one:
-// for a profiled scenario (e.g. "claude_code:p1") it copies Flags/Extensions
-// from the resolved base config (via scenarioConfigLocked's fallback) so the
-// profile starts as a fork of its base rather than silently losing flags that
-// were previously inherited from the base scenario on first write. For a
-// non-profiled (or otherwise unresolvable) scenario it creates a blank entry
-// as before. Callers must hold the write lock.
+// Set*Flag call, creating a blank entry when the scenario has none yet. A
+// profiled scenario starts blank too: it does not fork its base's flags.
+// Callers must hold the write lock.
 func (c *Config) findOrCreateScenarioConfigLocked(scenario typ.RuleScenario) *typ.ScenarioConfig {
 	for i := range c.Scenarios {
 		if c.Scenarios[i].Scenario == scenario {
 			return &c.Scenarios[i]
 		}
 	}
-
-	newConfig := typ.ScenarioConfig{
+	c.Scenarios = append(c.Scenarios, typ.ScenarioConfig{
 		Scenario:   scenario,
 		Flags:      typ.ScenarioFlags{},
 		Extensions: make(map[string]interface{}),
-	}
-	if seed := c.scenarioConfigLocked(scenario); seed != nil {
-		newConfig.Flags = seed.Flags
-		newConfig.Extensions = make(map[string]interface{}, len(seed.Extensions))
-		maps.Copy(newConfig.Extensions, seed.Extensions)
-	}
-	c.Scenarios = append(c.Scenarios, newConfig)
+	})
 	return &c.Scenarios[len(c.Scenarios)-1]
 }
 
@@ -184,7 +160,7 @@ func (c *Config) SetScenarioFlag(scenario typ.RuleScenario, flagName string, val
 		return c.saveLocked()
 	}
 
-	// Find or create scenario config (seeded from base config for profiles)
+	// Find or create the scenario's own config
 	config := c.findOrCreateScenarioConfigLocked(scenario)
 
 	// Set the specific flag
@@ -218,6 +194,10 @@ func (c *Config) GetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	config := c.scenarioConfigLocked(scenario)
+	if flagName == constant.FlagMCPProfile {
+		// A profile's choice is on the profile, whether or not it has a config.
+		return c.scenarioMCPProfileLocked(scenario, config)
+	}
 	if config == nil {
 		return ""
 	}
@@ -236,12 +216,71 @@ func (c *Config) GetScenarioStringFlag(scenario typ.RuleScenario, flagName strin
 	}
 }
 
+// scenarioMCPProfileLocked resolves the mcp_profile string flag. A Claude Code
+// profile keeps its choice on the profile (ProfileMeta.MCPProfile, the field
+// its launches read), so the profiled name reads it from there and never
+// inherits the base scenario's; every other scenario reads its own config.
+func (c *Config) scenarioMCPProfileLocked(scenario typ.RuleScenario, config *typ.ScenarioConfig) string {
+	if base, profileID := typ.ParseScenarioProfile(scenario); profileID != "" {
+		if profile, ok := c.profileLocked(base, profileID); ok {
+			return profile.MCPProfile
+		}
+	}
+	if config == nil {
+		return ""
+	}
+	return config.Flags.MCPProfile
+}
+
+// ValidateMCPProfileChoice accepts "" (none) or the id of an existing MCP
+// profile. The default profile exists before anything about it is saved.
+func (c *Config) ValidateMCPProfileChoice(id string) error {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.validateMCPProfileChoiceLocked(id)
+}
+
+func (c *Config) validateMCPProfileChoiceLocked(id string) error {
+	if id == "" || id == typ.MCPDefaultProfileID {
+		return nil
+	}
+	if runtime := c.mcpRuntimeConfigLocked(); runtime != nil {
+		for _, p := range runtime.Profiles {
+			if p.ID == id {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("unknown MCP profile %q", id)
+}
+
+// setScenarioMCPProfileLocked stores the mcp_profile choice. A profile's choice
+// goes on the profile, not into a scenario config next to it (see
+// scenarioMCPProfileLocked), and neither path creates a config entry before the
+// value is accepted.
+func (c *Config) setScenarioMCPProfileLocked(scenario typ.RuleScenario, value string) error {
+	if err := c.validateMCPProfileChoiceLocked(value); err != nil {
+		return err
+	}
+	if base, profileID := typ.ParseScenarioProfile(scenario); profileID != "" {
+		if _, ok := c.profileLocked(base, profileID); ok {
+			return c.setProfileMCPProfileLocked(base, profileID, value)
+		}
+	}
+	c.findOrCreateScenarioConfigLocked(scenario).Flags.MCPProfile = value
+	return c.saveLocked()
+}
+
 // SetScenarioStringFlag sets a string flag value for a scenario
 func (c *Config) SetScenarioStringFlag(scenario typ.RuleScenario, flagName string, value string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// Find or create scenario config (seeded from base config for profiles)
+	if flagName == constant.FlagMCPProfile {
+		return c.setScenarioMCPProfileLocked(scenario, value)
+	}
+
+	// Find or create the scenario's own config
 	config := c.findOrCreateScenarioConfigLocked(scenario)
 
 	// Set the specific flag
@@ -345,7 +384,7 @@ func (c *Config) SetScenarioExtensions(scenario typ.RuleScenario, values map[str
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// Find or create scenario config (seeded from base config for profiles)
+	// Find or create the scenario's own config
 	config := c.findOrCreateScenarioConfigLocked(scenario)
 
 	if config.Extensions == nil {

@@ -78,17 +78,11 @@ func TestScenarioAffinityDoesNotLeakIntoRules(t *testing.T) {
 	}
 }
 
-// TestProfileScenarioFlagWriteInheritsBaseConfig verifies that writing a flag
-// to a profiled scenario (e.g. "claude_code:p1") for the first time seeds the
-// new profile-scoped ScenarioConfig from the resolved base scenario config,
-// rather than a blank one. Before the fix, SetScenarioFlag/SetScenarioStringFlag/
-// SetScenarioIntFlag/SetScenarioExtensions did an exact-match-only lookup and
-// created an empty entry on miss, silently orphaning the profile from every
-// flag it previously inherited from the base scenario via scenarioConfigLocked's
-// fallback (used by the Get* counterparts). See .claude/plans -
-// "Fix: Claude Code profile page top flag panel doesn't read/write flags
-// correctly".
-func TestProfileScenarioFlagWriteInheritsBaseConfig(t *testing.T) {
+// TestProfileScenarioFlagsAreIndependentOfBase verifies that a profiled
+// scenario (e.g. "claude_code:p1") never reads its base's flags and that a
+// first write to the profile starts from a blank config, not a fork of the
+// base: plugins are each scope's own.
+func TestProfileScenarioFlagsAreIndependentOfBase(t *testing.T) {
 	cfg, err := NewConfig(WithConfigDir(t.TempDir()))
 	if err != nil {
 		t.Fatalf("NewConfig error: %v", err)
@@ -97,58 +91,42 @@ func TestProfileScenarioFlagWriteInheritsBaseConfig(t *testing.T) {
 	base := typ.ScenarioClaudeCode
 	profile := typ.RuleScenario("claude_code:p1")
 
-	// Base scenario has skip_usage on.
 	if err := cfg.SetScenarioFlag(base, constant.FlagSkipUsage, true); err != nil {
 		t.Fatalf("SetScenarioFlag(base, skip_usage) error: %v", err)
 	}
-
-	// Sanity: before any profile-local write, the profile reads through to
-	// base via scenarioConfigLocked's fallback.
-	if v := cfg.GetScenarioFlag(profile, constant.FlagSkipUsage); !v {
-		t.Fatalf("expected profile to inherit base skip_usage=true via fallback before any profile write, got false")
-	}
-
-	// Writing an unrelated flag on the profile (e.g. toggling guardrails
-	// from the profile page's plugin panel) must not orphan the profile from
-	// the base scenario's already-set flags.
-	if err := cfg.SetScenarioFlag(profile, constant.ExtensionGuardrails, true); err != nil {
-		t.Fatalf("SetScenarioFlag(profile, guardrails) error: %v", err)
-	}
-
-	if v := cfg.GetScenarioFlag(profile, constant.FlagSkipUsage); !v {
-		t.Errorf("profile lost inherited skip_usage=true after an unrelated profile-local flag write")
-	}
-	if v := cfg.GetScenarioFlag(profile, constant.ExtensionGuardrails); !v {
-		t.Errorf("profile-local guardrails write did not persist")
-	}
-	// Base scenario itself must be unaffected by the profile write.
-	if v := cfg.GetScenarioFlag(base, constant.ExtensionGuardrails); v {
-		t.Errorf("guardrails leaked into the base scenario config")
-	}
-
-	// Same guarantee for the string-flag setter (e.g. thinking_effort set on
-	// base, then a different flag toggled on the profile).
-	profile2 := typ.RuleScenario("claude_code:p2")
 	if err := cfg.SetScenarioStringFlag(base, constant.FlagThinkingEffort, "high"); err != nil {
 		t.Fatalf("SetScenarioStringFlag(base, thinking_effort) error: %v", err)
 	}
-	if err := cfg.SetScenarioStringFlag(profile2, constant.FlagRecordingV2, string(typ.RecordingModeRequestOnly)); err != nil {
-		t.Fatalf("SetScenarioStringFlag(profile2, recording_v2) error: %v", err)
-	}
-	if got := cfg.GetScenarioStringFlag(profile2, constant.FlagThinkingEffort); got != "high" {
-		t.Errorf("profile2 lost inherited thinking_effort=high after an unrelated profile-local string flag write, got %q", got)
+	if err := cfg.SetScenarioExtensions(base, map[string]interface{}{"some_extension": "x"}); err != nil {
+		t.Fatalf("SetScenarioExtensions(base) error: %v", err)
 	}
 
-	// Same guarantee for SetScenarioExtensions.
-	profile3 := typ.RuleScenario("claude_code:p3")
-	if err := cfg.SetScenarioFlag(base, constant.FlagSkipUsage, true); err != nil {
-		t.Fatalf("SetScenarioFlag(base, skip_usage) error: %v", err)
+	// Before any profile write, nothing reads through to base.
+	if cfg.GetScenarioFlag(profile, constant.FlagSkipUsage) {
+		t.Errorf("profile read base skip_usage")
 	}
-	if err := cfg.SetScenarioExtensions(profile3, map[string]interface{}{"some_extension": "x"}); err != nil {
-		t.Fatalf("SetScenarioExtensions(profile3) error: %v", err)
+	if got := cfg.GetScenarioStringFlag(profile, constant.FlagThinkingEffort); got != "" {
+		t.Errorf("profile read base thinking_effort=%q", got)
 	}
-	if v := cfg.GetScenarioFlag(profile3, constant.FlagSkipUsage); !v {
-		t.Errorf("profile3 lost inherited skip_usage=true after an unrelated SetScenarioExtensions write")
+	if got := cfg.GetScenarioExtensionString(profile, "some_extension"); got != "" {
+		t.Errorf("profile read base extension %q", got)
+	}
+
+	// A first profile write does not fork the base's flags either.
+	if err := cfg.SetScenarioFlag(profile, constant.ExtensionGuardrails, true); err != nil {
+		t.Fatalf("SetScenarioFlag(profile, guardrails) error: %v", err)
+	}
+	if !cfg.GetScenarioFlag(profile, constant.ExtensionGuardrails) {
+		t.Errorf("profile-local guardrails write did not persist")
+	}
+	if cfg.GetScenarioFlag(profile, constant.FlagSkipUsage) {
+		t.Errorf("profile forked base skip_usage on first write")
+	}
+	if got := cfg.GetScenarioStringFlag(profile, constant.FlagThinkingEffort); got != "" {
+		t.Errorf("profile forked base thinking_effort=%q on first write", got)
+	}
+	if cfg.GetScenarioFlag(base, constant.ExtensionGuardrails) {
+		t.Errorf("guardrails leaked into the base scenario config")
 	}
 }
 

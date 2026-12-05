@@ -17,6 +17,7 @@ const (
 	FlagRecordingV2     = "recording_v2"
 	FlagCustomUserAgent = "custom_user_agent"
 	FlagWebTool         = "web_tool"
+	FlagMCPProfile      = "mcp_profile"
 )
 
 // ScenarioFlags int field keys. Same contract as above but for

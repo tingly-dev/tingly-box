@@ -1,4 +1,4 @@
-import { ArrowForward } from '@/components/icons';
+import { Settings } from '@/components/icons';
 import { IconButton, Tooltip } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 
@@ -19,7 +19,7 @@ export default function PluginLabelLink({ to, label }: PluginLabelLinkProps) {
     return (
         <Tooltip title={label}>
             <IconButton size="small" aria-label={label} onClick={() => navigate(to)} sx={{ p: 0.25 }}>
-                <ArrowForward fontSize="small" />
+                <Settings fontSize="small" />
             </IconButton>
         </Tooltip>
     );

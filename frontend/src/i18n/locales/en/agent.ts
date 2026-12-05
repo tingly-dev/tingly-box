@@ -99,9 +99,9 @@ export default {
       "copied": "Copied!"
     },
     "apply": {
-      "label": "Auto Config",
+      "label": "Apply Config",
       "applied": "Applied",
-      "button": "Auto Config",
+      "button": "Apply Config",
       "success": "Config applied!",
       "viewConfig": "Config",
       "viewConfigAdvanced": "{{label}} (Advanced)",
@@ -115,7 +115,7 @@ export default {
   "scenarioPage": {
     "setupGuide": "Setup Guide",
     "config": "Config",
-    "autoConfig": "Auto Config",
+    "autoConfig": "Apply Config",
     "quickStart": "Quick Start",
     "unknownError": "Unknown error",
     "codex": {
@@ -186,8 +186,8 @@ export default {
       "capabilityNote": "Tick Tool calling. Tick Image input or Reasoning only if the model your rule routes to supports them — wrong flags can cause call errors.",
       "restartNote": "Save, then pick the model under the Custom group in the chat model picker. If it doesn't appear, restart WorkBuddy.",
       "applied": "Models written to {{path}}",
-      "autoTitle": "Auto Config",
-      "autoDescription": "Auto Config merges one model per rule below into each WorkBuddy edition installed on this machine: ~/.workbuddy/models.json (China) and ~/.workbuddy-ai/models.json (international) — both when both are installed. Your other models are kept, and each file is backed up first.",
+      "autoTitle": "Apply Config",
+      "autoDescription": "Apply Config merges one model per rule below into each WorkBuddy edition installed on this machine: ~/.workbuddy/models.json (China) and ~/.workbuddy-ai/models.json (international) — both when both are installed. Your other models are kept, and each file is backed up first.",
       "autoCaveat": "Not seeing the model in WorkBuddy afterwards? Quit and reopen WorkBuddy; if it is still missing, use the manual steps below.",
       "manualTitle": "Manual setup",
       "previewLoading": "Loading preview…",
@@ -255,11 +255,11 @@ export default {
     "appliedTooltip": "{{path}} routes through Tingly Box with the models shown on this page.",
     "outdated_one": "Config out of date ({{count}} difference)",
     "outdated_other": "Config out of date ({{count}} differences)",
-    "outdatedTooltip": "{{path}} still has the values from the last Auto Config:",
+    "outdatedTooltip": "{{path}} still has the values from the last Apply Config:",
     "notApplied": "Not applied",
     "notAppliedTooltip": "{{path}} on this machine doesn't route through Tingly Box yet.",
     "reapply": "Reapply",
-    "apply": "Auto Config"
+    "apply": "Apply Config"
   },
   "claudeCode": {
     "slots": {
@@ -289,8 +289,8 @@ export default {
     "step1": "1. Configure Model",
     "step2": "2. Skip Onboarding - Make Claude Code directly usable",
     "step3": "3. Status Line Integration (Optional)",
-    "quickApply": "Auto Config",
-    "quickApplyWithStatusLine": "Auto Config & Status Line",
+    "quickApply": "Apply Config",
+    "quickApplyWithStatusLine": "Apply Config & Status Line",
     "statusLine": {
       "description": "Install status line integration to show real-time request information in your terminal.",
       "jsonDescription": "Configure the status line integration to display real-time request information in your terminal prompt.",
@@ -331,7 +331,7 @@ export default {
       "deleteFailed": "Failed to delete profile",
       "mcpLabel": "MCP",
       "mcpNone": "None",
-      "mcpHint": "The MCP profile this profile's Claude Code connects to, as an ordinary MCP server. Claude Code's own permissions decide each call. Takes effect on the next launch.",
+      "mcpHint": "The MCP profile this Claude Code connects to, as an ordinary MCP server. Claude Code's own permissions decide each call. Takes effect on the next launch.",
       "mcpOpen": "Open MCP profile",
       "mcpSettings": "MCP settings",
       "mcpMissing": "MCP profile not found",

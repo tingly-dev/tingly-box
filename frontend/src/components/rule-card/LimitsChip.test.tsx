@@ -72,7 +72,7 @@ it('renders both editors in a single capsule when both fields are configured', (
     expect(onOutput).toHaveBeenCalledExactlyOnceWith(256000);
     // Saving one field does not close the combined editor or change the other.
     expect(screen.getByRole('slider', { name: 'Auto-compact trigger' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: /^Use Auto Config value/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Use Apply Config value/ }));
     expect(onCompact).toHaveBeenCalledExactlyOnceWith(0);
 });
 

@@ -1042,9 +1042,9 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 			logrus.WithError(err).Warn("projects: cannot start session tools")
 		}
 	}
-	if host, ok := m.env.(MCPLauncher); ok && profile != "" {
+	if host, ok := m.env.(MCPLauncher); ok {
 		if path, err := host.LaunchMCP(ctx, profile); err != nil {
-			m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("Cannot load MCP for profile %q: %v", profile, err)})
+			m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: fmt.Sprintf("Cannot load MCP%s: %v", mcpProfileLabel(profile), err)})
 		} else if path != "" {
 			opts.AdditionalMCPConfigPaths = []string{path}
 		}
@@ -2658,4 +2658,13 @@ func describeQuestion(input map[string]any) string {
 		}
 	}
 	return msgcat.Text(msgcat.KeyRelayQuestionFallback)
+}
+
+// mcpProfileLabel names the profile in an MCP load failure; the default launch
+// has none.
+func mcpProfileLabel(profile string) string {
+	if profile == "" {
+		return ""
+	}
+	return fmt.Sprintf(" for profile %q", profile)
 }
