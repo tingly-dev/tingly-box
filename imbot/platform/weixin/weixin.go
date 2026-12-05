@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
-	"github.com/tingly-dev/weixin/message/media"
-	"github.com/tingly-dev/weixin/types"
-	"github.com/tingly-dev/weixin/wechat"
+	"github.com/tingly-dev/weixin/v2/message/media"
+	"github.com/tingly-dev/weixin/v2/types"
+	"github.com/tingly-dev/weixin/v2/wechat"
 )
 
 // Bot implements the Weixin platform bot.

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
-	"github.com/tingly-dev/weixin/types"
-	"github.com/tingly-dev/weixin/wecom"
+	"github.com/tingly-dev/weixin/v2/types"
+	"github.com/tingly-dev/weixin/v2/wecom"
 )
 
 // ---------------------------------------------------------------------------

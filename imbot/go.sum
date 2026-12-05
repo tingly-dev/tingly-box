@@ -25,8 +25,8 @@ github.com/sirupsen/logrus v1.9.4/go.mod h1:ftWc9WdOfJ0a92nsE2jF5u5ZwH8Bv2zdeOC4
 github.com/slack-go/slack v0.27.0 h1:VWOpUzOK6UAPCCQlFxl79jhv8a/b+GOSJMnWziDJ8B8=
 github.com/slack-go/slack v0.27.0/go.mod h1:UEe+jmo9WLlwHB04qsOrTDvqM7Aa4rQL3O5wF3n0hx4=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
-github.com/tingly-dev/weixin v0.4.10 h1:ocdiYN5CY5H2/5N7u+sR3NHvl5O6Gl8EPxykNd06xuw=
-github.com/tingly-dev/weixin v0.4.10/go.mod h1:eHMpGUhU0qy3+BZEWfhZYJoqO78Z/Klf4K7TUdenCRQ=
+github.com/tingly-dev/weixin/v2 v2.4.10 h1:fdFXpqe5jmT4rh1RWhJ+7kJT9GRJgqIZbwAAdgHvKC4=
+github.com/tingly-dev/weixin/v2 v2.4.10/go.mod h1:sZKEjKeWNMLD5rz3Mr7BnAUcP3pzDEXlbNT1nQsQl0Q=
 github.com/yuin/goldmark v1.1.27/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
 github.com/yuin/goldmark v1.2.1/go.mod h1:3hX8gzYuyVAZsxl0MRgGTJEmQBFcNTphYh9decYSb74=
 github.com/yuin/goldmark v1.8.5 h1:r6N5afV5qj/5S4UTch8agZHJ8UxNCMwX7WjkkJam2NA=
