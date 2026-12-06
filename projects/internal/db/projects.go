@@ -160,6 +160,12 @@ func (s *Store) SetProjectInstructions(id, instructions string) error {
 	}).Error
 }
 
+// SetProjectRepos writes only the directories column: filling in what was read
+// about them (their remote's page) is not a settings change.
+func (s *Store) SetProjectRepos(id string, repos []Repo) error {
+	return s.db.Model(&Project{ID: id}).Select("repos").Updates(&Project{Repos: repos}).Error
+}
+
 // SaveProjectWithEvent keeps a configuration edit and its main-thread notice
 // together: the coordinator must never hear about a change that was not saved.
 // keep names fields (Go struct names) to leave as stored: a form that did not

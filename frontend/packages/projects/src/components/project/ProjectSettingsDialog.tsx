@@ -8,7 +8,7 @@ import { ConfirmDialog, EmptyState } from '@tingly/ui';
 import { api, unwrap, type MemoryFile, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
-import { Add, Close, Delete, Description, Duplicate, Info, Pencil } from '../icons';
+import { Add, Close, Delete, Description, Duplicate, Info, Pencil, Refresh } from '../icons';
 import { ForkProjectDialog } from './ForkProjectDialog';
 import { ScheduleEditDialog } from './ScheduleEditDialog';
 import { useModels } from '../../hooks/useModels';
@@ -319,6 +319,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
 }) {
     const { t } = useTranslation('projects');
     const { session } = useProjectsHost();
+    const notify = useNotify();
     const [name, setName] = useState(project.name);
     const [goal, setGoal] = useState(project.goal);
     const [coord, setCoord] = useState(project.coordinator_model);
@@ -346,6 +347,17 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     useEffect(() => setMaxRunning(String(project.max_running_threads)), [project.max_running_threads]);
     useEffect(() => setExpiry(String(project.decision_expiry_hours ?? 0)), [project.decision_expiry_hours]);
     useEffect(() => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); }, [project.repos, project.primary_repo_path]);
+    // A directory's remote page is recorded when it is added; a remote changed
+    // later (or a directory added before pages were recorded) is caught up here,
+    // by hand. The rows keep any edit begun meanwhile.
+    const [readingRemotes, setReadingRemotes] = useState(false);
+    const readRemotes = () => {
+        setReadingRemotes(true);
+        unwrap(api.POST('/api/v1/projects/{id}/directories/remotes', { params: { path: { id: project.id } } })).then((p) => {
+            const pages = new Map((p.repos ?? []).map((r) => [r.path, r.remote_url]));
+            setRepos((rows) => rows.map((r) => pages.has(r.root) ? { ...r, remote_url: pages.get(r.root) } : r));
+        }).catch((e: Error) => notify(e.message, 'error')).finally(() => setReadingRemotes(false));
+    };
 
     const runningValue = /^\d+$/.test(maxRunning.trim()) ? Number(maxRunning) : NaN;
     const runningInvalid = !(runningValue >= 1 && runningValue <= maxLimit);
@@ -441,7 +453,16 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                     </FormGrid>
                 </Card>
 
-                <Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}>
+                <Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
+                    action={repos.some((r) => r.kind === 'git') && (
+                        <Tooltip title={t('projectSettings.refreshRemotes')}>
+                            <span>
+                                <IconButton size="small" onClick={readRemotes} disabled={readingRemotes} aria-label={t('projectSettings.refreshRemotes')}>
+                                    {readingRemotes ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
+                                </IconButton>
+                            </span>
+                        </Tooltip>
+                    )}>
                     <RepoField value={repos} onChange={setRepos} primary={primary} onPrimaryChange={setPrimary} />
                 </Card>
 

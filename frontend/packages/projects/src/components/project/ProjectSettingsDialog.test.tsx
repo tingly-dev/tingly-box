@@ -367,3 +367,26 @@ it('reads the schedules again when the stream says one of this project changed o
     stream.reopen?.();
     await waitFor(() => expect(reads()).toBe(3));
 });
+
+it('reads the repository links again only when asked, without marking the form changed', async () => {
+    const linked = { ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/old' }] };
+    m.post.mockResolvedValue({ data: { ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/new' }] }, response: new Response() });
+    open(linked);
+    expect(m.post).not.toHaveBeenCalledWith('/api/v1/projects/{id}/directories/remotes', expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.refreshRemotes' }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'repo.openRemote' })).toHaveAttribute('href', 'https://github.com/acme/new'));
+    expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/directories/remotes', { params: { path: { id: 'p' } } });
+    expect(save()).toBeDisabled();
+});
+
+it('drops a link whose remote is gone after a refresh', async () => {
+    m.post.mockResolvedValue({ data: withRepos, response: new Response() });
+    open({ ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/old' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.refreshRemotes' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'repo.openRemote' })).not.toBeInTheDocument());
+});
+
+it('has no refresh button without a Git directory', () => {
+    open();
+    expect(screen.queryByRole('button', { name: 'projectSettings.refreshRemotes' })).not.toBeInTheDocument();
+});

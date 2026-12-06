@@ -40,7 +40,7 @@ export const project: Dict<typeof projectEn> = {
     repo: {
         placeholder: '/path/to/directory', add: '添加', invalid: '无法检查目录',
         mode: '工作目录模式', primary: '主目录', makePrimary: '设为主目录', primaryModeHelp: '仅影响主目录（{{path}}），其他目录保持各自设置。',
-        baseHint: '线程从这个分支切出', dirtyHint: '该工作区有未提交的改动；不影响线程，但合并需要干净的工作区。',
+        baseHint: '线程从这个分支切出', baseOnRemote: '线程从这个分支切出。在 {{host}} 上打开', openRemote: '打开仓库页面 {{url}}', dirtyHint: '该工作区有未提交的改动；不影响线程，但合并需要干净的工作区。',
         noCommits: '尚无提交', emptyHint: '该仓库还没有任何提交，线程会直接使用此目录（共享模式）。Worktree 模式需要先有一次初始提交；提交后可以切换模式。',
     },
     messageDetail: {
@@ -336,6 +336,7 @@ export const project: Dict<typeof projectEn> = {
         memoryHelp: 'Claude 记下的项目笔记——需求、决策、踩过的坑、你希望它怎么运作。在对话里让它记住或忘掉某件事，或直接在这里编辑。MEMORY.md 是每个线程都会读的索引。',
         newMemory: '新建记忆文件', memoryFileName: '文件名（例如 release-plan）',
         workingDir: '工作目录',
+        refreshRemotes: '重新读取仓库链接',
         reposHelp: '新线程会在这些仓库里工作。已有线程保留原工作目录。',
         runtimeDiagnostics: '运行时诊断（只读）',
         runtimeDiagnosticsHelp: '很少变化，仅供排查。',

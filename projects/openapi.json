@@ -1033,6 +1033,39 @@
         }
       }
     },
+    "/api/v1/projects/{id}/directories/remotes": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.",
+        "description": "Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.",
+        "operationId": "apiV1ProjectsIdDirectoriesRemotesPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/events": {
       "get": {
         "tags": [
@@ -5069,6 +5102,10 @@
             "type": "boolean",
             "description": "Field ok"
           },
+          "remote_url": {
+            "type": "string",
+            "description": "Field remote_url"
+          },
           "root": {
             "type": "string",
             "description": "Field root"
@@ -5118,6 +5155,10 @@
           "ok": {
             "type": "boolean",
             "description": "Field ok"
+          },
+          "remote_url": {
+            "type": "string",
+            "description": "Field remote_url"
           },
           "root": {
             "type": "string",
@@ -6284,6 +6325,10 @@
           "path": {
             "type": "string",
             "description": "Field path"
+          },
+          "remote_url": {
+            "type": "string",
+            "description": "Field remote_url"
           },
           "workspace_mode": {
             "type": "string",

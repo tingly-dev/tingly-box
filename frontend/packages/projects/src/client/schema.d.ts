@@ -472,6 +472,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/directories/remotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.
+         * @description Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.
+         */
+        post: operations["apiV1ProjectsIdDirectoriesRemotesPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/events": {
         parameters: {
             query?: never;
@@ -2202,6 +2222,8 @@ export interface components {
             kind: "" | "git" | "directory";
             /** @description Field ok */
             ok: boolean;
+            /** @description Field remote_url */
+            remote_url?: string;
             /** @description Field root */
             root: string;
         };
@@ -2220,6 +2242,8 @@ export interface components {
             error?: string;
             /** @description Field ok */
             ok: boolean;
+            /** @description Field remote_url */
+            remote_url?: string;
             /** @description Field root */
             root?: string;
         };
@@ -2760,6 +2784,8 @@ export interface components {
             kind?: "git" | "directory";
             /** @description Field path */
             path: string;
+            /** @description Field remote_url */
+            remote_url?: string;
             /**
              * @description Field workspace_mode
              * @enum {string}
@@ -4227,6 +4253,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdDirectoriesRemotesPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
                 };
             };
         };

@@ -37,7 +37,7 @@ export const project = {
     repo: {
         placeholder: '/path/to/directory', add: 'Add', invalid: 'Cannot inspect directory',
         mode: 'Workspace mode', primary: 'Primary', makePrimary: 'Make primary', primaryModeHelp: 'Only the primary directory ({{path}}) is affected. Other directories keep their settings.',
-        baseHint: 'Threads branch from this branch', dirtyHint: 'This checkout has uncommitted changes; threads are unaffected, but merging needs a clean checkout.',
+        baseHint: 'Threads branch from this branch', baseOnRemote: 'Threads branch from this branch. Open it on {{host}}', openRemote: 'Open the repository page {{url}}', dirtyHint: 'This checkout has uncommitted changes; threads are unaffected, but merging needs a clean checkout.',
         noCommits: 'No commits yet', emptyHint: 'This repository has no commits yet, so threads share this checkout. Worktree mode needs an initial commit; make one, then switch the mode.',
     },
     messageDetail: {
@@ -333,6 +333,7 @@ export const project = {
         memoryHelp: 'Notes Claude keeps about the project — requirements, decisions, pitfalls, how you want it to run. Ask in the conversation to remember or forget something, or edit the files here. MEMORY.md is the index every thread reads.',
         newMemory: 'New memory file', memoryFileName: 'File name (e.g. release-plan)',
         workingDir: 'Working directory',
+        refreshRemotes: 'Read the repository links again',
         reposHelp: 'New threads work in these. Existing threads keep their working directories.',
         runtimeDiagnostics: 'Runtime diagnostics (read-only)',
         runtimeDiagnosticsHelp: 'Rarely changes; for troubleshooting only.',
