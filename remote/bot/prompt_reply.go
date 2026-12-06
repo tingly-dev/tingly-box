@@ -33,7 +33,8 @@ func DisabledChatGate(chatStore ChatStoreInterface) OnMessage {
 			return false
 		}
 		if chatStore.IsChatDisabled(chatID) {
-			logrus.Debugf("chat %s is disabled, dropping message before dispatch", chatID)
+			logrus.WithFields(logrus.Fields{"bot_uuid": botUUID, "platform": string(platform), "chat_id": chatID}).
+				Info("dropping inbound message: the chat is disabled")
 			return true
 		}
 		return false
@@ -359,7 +360,17 @@ func persistWeixinContextToken(chatStore ChatStoreInterface) OnMessage {
 			return false
 		}
 		target := msg.GetReplyTarget()
-		if target == "" {
+		if target == "" || chatStore == nil {
+			return false
+		}
+		// A chat that reaches Projects through its DirectChat may have no chat
+		// row yet, and UpdateChat skips a missing row without an error: create
+		// it first, or the token is never kept.
+		if _, err := chatStore.GetOrCreateChat(target, string(platform)); err != nil {
+			logrus.WithError(err).WithFields(logrus.Fields{
+				"bot_uuid": botUUID,
+				"target":   target,
+			}).Warn("Failed to persist weixin context token")
 			return false
 		}
 		if err := chatStore.UpdateChat(target, func(c *Chat) {

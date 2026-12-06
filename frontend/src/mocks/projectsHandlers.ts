@@ -94,14 +94,18 @@ const threads = [
         links: [link({ number: 212, title: 'Read idempotency keys through an interface', head: 'projects/t-cache-iface', base: 'main', state: 'merged', refreshed_at: ago(10), created_at: ago(60) }), link({ number: 214, title: 'Cache idempotency keys in Redis', head: 'projects/t-cache', base: 'main', ci: 'failing', merge_state: 'blocked',
             checks: { passing: 11, failing: 2, pending: 1, failed: [{ name: 'go test ./... (race)', url: 'https://github.com/acme/payments-api/actions/runs/1' }, { name: 'lint / golangci', url: 'https://github.com/acme/payments-api/actions/runs/2' }] } }), link({ number: 209, kind: 'issue', title: 'Idempotency lookups dominate /charge p99', url: 'https://github.com/acme/payments-api/issues/209', created_at: ago(70) })] }),
     threadWithUsage({ id: 't-sdk', seq: 3, title: 'Retry budget in the SDK', status: 'working', task: 'Cap client retries with a token bucket so retries cannot amplify an outage.', repo_path: '/Users/me/code/payments-sdk', turns: 5, input_tokens: 64_000, output_tokens: 3_100, files_changed: 1, uncommitted: true, updated_at: ago(1),
-        links: [link({ number: 37, head: 'projects/t-sdk', base: 'main', repo: 'acme/payments-sdk', url: 'https://github.com/acme/payments-sdk/pull/37', title: 'Retry budget in the SDK', draft: true, ci: 'pending', merge_state: 'unknown', created_at: ago(6) })] }),
+        links: [link({ number: 37, head: 'projects/t-sdk', base: 'main', repo: 'acme/payments-sdk', url: 'https://github.com/acme/payments-sdk/pull/37', title: 'Retry budget in the SDK', ci: 'pending', merge_state: 'conflicts', created_at: ago(6),
+            // The user pressed Resolve: the thread is merging main in.
+            resolve: { state: 'resolving', at: ago(1) } })] }),
     // Over the project's limit: its turn waits for a free slot.
     threadWithUsage({ id: 't-queued', seq: 4, title: 'Audit logging for refunds', status: 'working', queued: true, queue: { position: 2, waiting: 3, running: 4, limit: 4 }, task: 'Add audit log entries for every refund path.', updated_at: ago(0) }),
     threadWithUsage({ id: 't-backoff', seq: 5, title: 'Pick a retry backoff', status: 'waiting', task: 'Choose how the SDK backs off between retries and wire it in.', repo_path: '/Users/me/code/payments-sdk', wait_reason: 'Which backoff should retries use?', turns: 3, input_tokens: 38_000, output_tokens: 1_900, updated_at: ago(2) }),
     threadWithUsage({ id: 't-trace', seq: 6, title: 'Add tracing spans to /charge', status: 'resolved', task: 'Add OpenTelemetry spans around each downstream call in /charge.', turns: 7, input_tokens: 90_000, output_tokens: 6_200, commits_ahead: 2, files_changed: 4, merged_at: ago(60 * 20), resolved_at: ago(60 * 20), updated_at: ago(60 * 20),
         links: [link({ number: 201, title: 'Add tracing spans to /charge', head: 'projects/t-trace', base: 'main', state: 'merged', refreshed_at: ago(60 * 20), created_at: ago(60 * 22) })] }),
     // A long conversation for the phone's ClampedText / code-cap screenshots.
-    threadWithUsage({ id: 't-long', seq: 7, title: 'Write the migration notes', status: 'ready', task: 'Turn the migration review into notes the team can follow at cutover.', turns: 4, input_tokens: 60_000, output_tokens: 4_200, files_changed: 1, updated_at: ago(30) }),
+    // Its PR conflicts with main since another PR merged: the card offers Resolve.
+    threadWithUsage({ id: 't-long', seq: 7, title: 'Write the migration notes', status: 'ready', task: 'Turn the migration review into notes the team can follow at cutover.', turns: 4, input_tokens: 60_000, output_tokens: 4_200, files_changed: 1, updated_at: ago(30),
+        links: [link({ number: 218, title: 'Migration notes for the cutover', head: 'projects/t-long', base: 'main', ci: 'passing', merge_state: 'conflicts', created_at: ago(35) })] }),
     // A turn that failed: the card shows the last error and offers Retry / Restart.
     threadWithUsage({ id: 't-build', seq: 8, title: 'Fix the flaky export test', status: 'failed', task: 'Make the export test stop flaking under the race detector.', wait_reason: 'Failed: Claude Code exited with code 1: Error: Session ID 4c1f9a2e-7d0b-4e8a-9b51-0c6f3e2a1d77 is already in use.', turns: 2, input_tokens: 18_000, output_tokens: 900, updated_at: ago(3) }),
 ]
@@ -278,7 +282,10 @@ const messages = [
     msg('m7e', 'file', 'The full report', 16.2, { attachments: [{ name: 'report.md', path: 'outputs/load-test-2026-10-14/report.md', type: 'text/markdown', size: 4_812 }] }),
     msg('m7f', 'thread_update', 'PR #212 was merged into main. Since then: PR #214 still open (base main) · no uncommitted changes.', 10, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'github', status: 'ready' }),
     msg('m7g', 'assistant', 'PR #212 (the lookup interface) is merged into main. PR #214 with the Redis cache is still open and its CI is failing; I asked the thread to check what is left and report back.', 9.8),
+    // A card that settled itself: its PR merged, so it closed with the reason.
+    msg('m7h', 'decision', '', 9.6, { question: 'Merge PR #212 (the lookup interface) into main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 212, link_kind: 'pr', options: [{ label: 'Merge it' }, { label: 'Wait for review' }], recommended: 0, closed: 'resolved', resolved_by: 'pr_merged', closed_note: 'PR #212 merged', closed_at: ago(9) }),
     msg('m8', 'thread_update', '', 4, { thread_id: 't-pool', title: 'Tune the DB connection pool', kind: 'needs_input' }),
+    msg('m8a', 'decision', '', 3.8, { question: 'Run the pool benchmark against staging now?', thread_id: 't-pool', thread_seq: 1, thread_title: 'Tune the DB connection pool', options: [{ label: 'Run it now', consequence: 'Staging sees load for about five minutes.' }, { label: 'Wait for tonight' }], recommended: 1, reason: 'Staging is shared during the day.' }),
     msg('m9', 'assistant', 'The Redis change is ready for review, and the tracing work is merged. Next, approve or deny the staging benchmark in the pool thread; I will keep the retry-budget work separate until its tests finish.', 3),
     msg('m9a', 'file', 'Pool saturation during the last run', 3.5, { attachments: [{ name: 'pool-saturation.png', path: 'outputs/pool-saturation.png', type: 'image/png', size: 40_220 }] }),
     // Two decision cards about two threads' PRs: each says which one it is
@@ -287,6 +294,8 @@ const messages = [
     msg('m10a', 'user', "I'll handle it", 2.4, { answer: { card: 'm10', question: 'Resolve the conflicts of the SDK PR with main?', thread_id: 't-sdk', thread_seq: 3, thread_title: 'Retry budget in the SDK', number: 37, link_kind: 'pr' } }),
     // A card answered in the user's own words.
     msg('m10b', 'decision', '', 2.2, { question: 'Cut the release branch today?', options: [{ label: 'Cut it now' }, { label: 'Wait for the freeze' }], recommended: 1, custom: 'Cut it after the Redis PR merges, then tag.' }),
+    // An older card about the same thread and PR, replaced by the next one.
+    msg('m10c', 'decision', '', 2.1, { question: 'Rebase the Redis PR on main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 214, link_kind: 'pr', options: [{ label: 'Rebase and force-push' }, { label: 'Leave it' }], recommended: 1, closed: 'superseded', superseded_by: 'm11', closed_at: ago(2) }),
     msg('m11', 'decision', '', 2, { question: 'Resolve the conflicts of the Redis PR with main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 214, link_kind: 'pr', options: [{ label: 'Merge main and push', consequence: 'The thread merges main into its branch; a plain push, no force.' }, { label: "I'll handle it" }, { label: 'Drop the PR', consequence: 'The thread closes it.' }], recommended: 0, reason: 'The branch is two commits behind and CI was green before.' }),
     // A proposal card with one thread: the plain default actions.
     msg('m12', 'suggestions', '', 1.8, { title: 'Next step', intent: 'One thread to finish the pool work while the Redis PR lands.', suggestions: [{ title: 'Add the pool saturation alert', task: 'Alert when the pool waits longer than 50 ms at peak, with a runbook link.' }] }),
@@ -294,6 +303,7 @@ const messages = [
     msg('m13', 'suggestions', '', 1.6, { suggestions: [{ title: 'Backfill the Redis cache', task: 'Warm idempotency keys from the last 24h so the first request after deploy is not a miss.' }, { title: 'Document the retry budget', task: 'Add a short section to the SDK README with the token-bucket defaults.' }] }),
     // A card a service drove itself: its own words, and its own extra action.
     msg('m14', 'suggestions', '', 1.4, { title: 'Release checklist', intent: 'Cut 2.4 after the Redis PR merges.', suggestions: [{ title: 'Prepare the 2.4 release', task: 'Collect the merged PRs, write the changelog and tag the release branch.' }, { title: 'Run the migration drill', task: 'Rehearse the Postgres 17 cutover in staging and note the timings.' }], actions: [{ id: 'start', style: 'primary', scope: 'item' }, { id: 'dismiss', style: 'default', scope: 'item' }, { id: 'remember', label: 'Remember this plan', style: 'default', scope: 'card' }] }),
+    msg('m14b', 'decision', '', 1.3, { question: 'Tag 2.4 as soon as the Redis PR merges?', options: [{ label: 'Tag it right away' }, { label: 'Wait for the release notes' }], recommended: 0, reason: 'Everything else for 2.4 is already on main.' }),
     // An instruction arrived after this card: its proposals are expired.
     msg('m15', 'suggestions', '', 1.2, { suggestions: [{ title: 'Tune the pool for 8 cores', task: 'Size the pool from the current peak, as asked before the plan changed.', superseded: true }, { title: 'Add a latency SLO dashboard', task: 'One Grafana row per route with the p99 target.', superseded: true }] }),
 ]
@@ -489,6 +499,17 @@ export const projectsHandlers = [
         await delay(700)
         return HttpResponse.json({ results: ((th as { links?: MockLink[] }).links ?? []).map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' })) })
     }),
+    // Resolve on a conflict badge: the thread takes the request and starts a turn.
+    http.post('/api/v1/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {
+        const th = findThread(params.tid as string) as ({ status: string; links?: (MockLink & { merge_state?: string; resolve?: unknown })[] } | undefined)
+        const l = th?.links?.find((x) => x.number === Number(params.number))
+        if (!th || !l) return HttpResponse.json({ error: 'this thread has no such PR' }, { status: 404 })
+        if (l.merge_state !== 'conflicts') return HttpResponse.json({ error: 'this PR has no merge conflict to resolve now' }, { status: 409 })
+        l.resolve = { state: 'resolving', at: new Date().toISOString() }
+        th.status = 'working'
+        await delay(300)
+        return HttpResponse.json(th)
+    }),
     http.post('/api/v1/projects/:id/links/refresh', async () => {
         await delay(700)
         return HttpResponse.json({ results: threads.flatMap((th) => ((th as { links?: MockLink[] }).links ?? []).filter((l) => l.state === 'open').map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' }))) })
@@ -570,6 +591,28 @@ export const projectsHandlers = [
         return HttpResponse.json({ answer: `Asked beside the conversation, with its context: “${question}” — this answer is not part of the thread.` })
     }),
     http.post('/api/v1/threads/:tid/events/:eid/start', () => HttpResponse.json(messages[2])),
+    // Decision cards, newest first; pending ones are neither answered nor closed.
+    http.get('/api/v1/threads/:tid/decisions', ({ params, request }) => {
+        const pending = new URL(request.url).searchParams.get('pending') === 'true'
+        const cards = messages.filter((m) => m.thread_id === params.tid && m.kind === 'decision').filter((m) => {
+            if (!pending) return true
+            const d = JSON.parse(m.payload ?? '{}') as { chosen?: number; custom?: string; closed?: string }
+            return d.chosen == null && !d.custom && !d.closed
+        })
+        return HttpResponse.json({ decisions: [...cards].sort((a, b) => b.created_at.localeCompare(a.created_at)) })
+    }),
+    http.post('/api/v1/threads/:tid/decisions/dismiss', async ({ request }) => {
+        const body = (await request.json()) as { ids: string[]; reason?: string }
+        const closed = []
+        for (const e of messages) {
+            if (e.kind !== 'decision' || !body.ids.includes(e.id) || !e.payload) continue
+            const d = JSON.parse(e.payload) as { chosen?: number; custom?: string; closed?: string }
+            if (d.chosen != null || d.custom || d.closed) continue
+            ;(e as { payload?: string }).payload = JSON.stringify({ ...d, closed: body.reason || 'dismissed', closed_at: new Date().toISOString() })
+            closed.push(e)
+        }
+        return HttpResponse.json({ decisions: closed })
+    }),
     // A proposal card's actions: dismiss records the declined proposals, as the server does.
     http.post('/api/v1/threads/:tid/events/:eid/action', async ({ params, request }) => {
         const e = messages.find((x) => x.id === params.eid) as (typeof messages)[number] | undefined
@@ -726,6 +769,14 @@ export const projectsHandlers = [
     }),
     // A queued message forced into the running turn: the mock answers with an
     // empty queue, so the chip goes.
+    // Clear takes the waiting messages back into the box: the docs
+    // coordinator's queued message comes back as text and leaves the queue.
+    http.delete('/api/v1/threads/:id/queue', ({ params }) => {
+        if (params.id !== 'main-p-docs') return HttpResponse.json({ returned: [] })
+        const returned = docsQueue.flatMap((id) => docsMessages.filter((m) => m.id === id).map((m) => m.content))
+        docsQueue = []
+        return HttpResponse.json({ returned })
+    }),
     http.post('/api/v1/projects/:id/coordinator/queue/:eid/insert', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()

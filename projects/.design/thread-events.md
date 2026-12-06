@@ -1,6 +1,6 @@
 # 事件如何触发流程：值得流转的信息
 
-> 状态：**第 1 步（E1 合并、E2 关闭）和第 2 步（E3 冲突）已实现，见 §8、§9；合并后的后续（经协调者）见 §10**（2026-11-22）。范围已由用户确定（§7）。与 [thread-lifecycle.md](thread-lifecycle.md) 互为补充：那里定义线程**处于什么状态、谁能改**；本文定义**什么信息会让谁去做决定**。
+> 状态：**第 1 步（E1 合并、E2 关闭）和第 2 步（E3 冲突）已实现，见 §8、§9；合并后的后续（经协调者）见 §10**（2026-11-22）。**2026-12-05 起冲突默认不经协调者：卡片上显示并一键解决，送协调者改为项目设置里的开关（默认关），见 §11**；§3.3、§4、§9 描述的是开关打开时的行为。范围已由用户确定（§7）。与 [thread-lifecycle.md](thread-lifecycle.md) 互为补充：那里定义线程**处于什么状态、谁能改**；本文定义**什么信息会让谁去做决定**。
 > 前提（用户决定）：系统不自动关闭线程，不替任何人做决定。事件只把事实送到能做决定的人手里，并且不改变线程状态。
 
 ## 1 第一性原理
@@ -53,7 +53,7 @@
 |---|---|---|---|---|
 | E1 | 线程开的 PR **被合并**（在 GitHub 上，或线程用 `merge` 工具合并） | 告知类 | 协调者核对剩余工作（其他开着的 PR、合并后的新提交、未提交改动、后续任务），告诉用户；用户决定下一步（继续、关闭线程、处理堆叠的上层 PR） | 线程一直停在 ready，用户不知道哪些已经落地；堆叠的上层 PR 的 base 失效 |
 | E2 | 线程开的 PR **被关闭但未合并** | 告知类 | 用户：是放弃了、被别的 PR 取代了，还是误关；工作要不要换个方式交付 | 工作悄悄丢掉 |
-| E3 | 线程开着的 PR **出现合并冲突**（`merge_state` 变成 `conflicts`） | **需要用户交互** | **用户**选择怎么处理（§3.3） | 到合并时才发现，返工更多；或者协调者自作主张改了分支 |
+| E3 | 线程开着的 PR **出现合并冲突**（`merge_state` 变成 `conflicts`） | **需要用户交互** | **用户**选择怎么处理：默认在线程卡片上点“解决”（§11）；打开“冲突通知协调者”后经协调者的决策卡（§3.3） | 到合并时才发现，返工更多；或者协调者自作主张改了分支 |
 
 用户在 Merge 对话框里自己合并的（`markMerged`）不算 E1：是用户自己做的，只记录，不唤醒。
 
@@ -68,7 +68,7 @@
 | 评审评论、issue 评论 | 读取成本和噪音都高；需要时由线程用 `view` 主动读 |
 | base 分支前进 | 不检测（要 `git fetch`）；会以冲突（E3）的形式出现 |
 
-### 3.3 冲突（E3）如何呈现给用户
+### 3.3 冲突（E3）如何呈现给用户（开关打开时；默认见 §11）
 
 冲突和合并 / 关闭的区别：
 
@@ -163,7 +163,7 @@ Thread now: status=ready running=no
 | 冲突消失 | 只记录 |
 | 项目暂停 / 归档 | 只记录，不投递（与线程报告相同）；E3 用 IM 折叠行兜底 |
 | 线程已 resolved 或已归档 | 只记录：用户已经收尾，不打扰协调者 |
-| 协调者正在跑一轮 | 输入排队；`Coordinator.work` 会把排队的输入并进下一轮 |
+| 协调者正在跑一轮 | 输入排队；循环在这一轮结束后逐条处理（worker-loop.md P7） |
 
 ### 4.4 去重、合并与频率上限
 
@@ -251,9 +251,9 @@ Thread now: status=ready running=no
 - **离开只记录**：线程里记 “Conflicts on PR #34 are resolved.”，不进协调者输入（`prChange.Quiet`）。
 - **30 分钟上限**：`Links.capConflicts`，同一个 PR 上次唤醒协调者后 30 分钟内再次进入，只在线程里记（Quiet），不唤醒。时间记在内存里（`conflictWoke`），重启后清空。它只是真正“离开再进入”来回变化时的兜底：同一个冲突一直在（中间夹着 unknown、跨重启）靠存下的 `merge_state` 只发一次，不靠这个上限。
 - **线程事件**：一行事实，例如 `PR #34 has merge conflicts with main. Thread: ready, no turn running, 0 unpushed commits, no uncommitted changes.`
-- **回退一行（IM）**：协调者离线、回合失败或被停、或回合结束时既没发卡也没回复，都发一行（`coordinatorSessions.turn` 的 defer）。
+- **回退一行（IM）**：协调者离线、回合失败或被停、或回合结束时既没发卡也没回复，都发一行（`coordinatorSessions.ended` / `begin`）。
 - **协调者输入**：`kind="pr_conflicts" needs_user="true"`（只有这一种带），仍按项目、按一次 Sweep 合并，与 merged / closed 可以在同一条输入里。提示词（`coordinatorSystemPrompt`）要求：用 `request_decision`，选项为“把 base 合进分支并推送（推荐，普通推送不需要强推）/ 我自己处理 / 放弃这个 PR（线程用 `close` 关闭，按项目设置弹卡或自动放行）”；只有用户选了之后才带 `cite` 给线程发消息，不得自行发，不得关闭线程。
-- **IM 兜底**：一行折叠消息 `[#2 标题] PR #34 has merge conflicts with main. Reply with #2 to tell the thread what to do.`（无序号时是 “Open Projects in the web UI to decide.”）。两种情况发：(i) 协调者离线（项目暂停 / 归档）：`onReport` 的离线分支对 `needs_user` 事件发；(ii) 协调者处理了这条输入，但回合结束时既没有发决策卡（回合开始之后主对话里没有新的 `EvDecision`）也没有回复文字（`no_update` 或空）：`coordinatorSessions.turn` 末尾判断。回合出错、被用户停止时不发（走已有的错误 / 恢复路径）。
+- **IM 兜底**：一行折叠消息 `[#2 标题] PR #34 has merge conflicts with main. Reply with #2 to tell the thread what to do.`（无序号时是 “Open Projects in the web UI to decide.”）。两种情况发：(i) 协调者离线（项目暂停 / 归档）：`onReport` 的离线分支对 `needs_user` 事件发；(ii) 协调者处理了这条输入，但回合结束时既没有发决策卡（回合开始之后主对话里没有新的 `EvDecision`）也没有回复文字（`no_update` 或空）：`coordinatorSessions.ended` 末尾判断。回合出错、被用户停止时不发（走已有的错误 / 恢复路径）。
 - **只记录且不兜底**：线程已 resolved / 归档；30 分钟内再次进入；离开。
 
 ### 与设计 / 要求的差别和限制
@@ -281,3 +281,66 @@ Thread now: status=ready running=no
 
 测试：`links_followup_test.go`（comment / update / create_pr 先看到合并各报一次且与 Sweep 去重；猜测的关闭不报；文件夹只记录且无 error 日志；记录带 `coordinator_event` 且晚于输入；暂停 / 已解决不带；脚本化协调者 `message_thread` 后线程跑一轮、未被 resolve；提示词）。harness 旅程 `TestJourneyAMergeOnGitHubIsFollowedUpThroughTheCoordinator`：线程开 PR 后 PR 在 GitHub 上被合并，线程的 `comment` 先看到 → 协调者收到一次 `pr_merged` → `message_thread` → 线程第二轮。前端：`GitHubEventNote.test.tsx`、`ConversationPane.test.tsx`（聚焦）。变异检查：comment 改回 `record`、`settleClosed` 改回 `record`、去掉文件夹判断、去掉 `coordinator_event`，各自的测试都失败；已恢复。
 
+
+## 11 冲突默认在卡片上处理（2026-12-05）
+
+**问题**：很多线程同时在跑时，main 每合进一个 PR，其余开着的 PR 会成批进入冲突。每个都是一条 `pr_conflicts`（`needs_user="true"`），协调者每个都要发一张决策卡：一次合并引出一阵事件风暴，用户被一串几乎一样的卡片打断，协调者为每条花一次回合。
+
+**按 §1 重新回答四个问题**：冲突需要的决定只有用户能做，但做这个决定**不需要协调者**：事实（哪个 PR、和哪个 base 冲突）已经在线程卡片上（`merge=conflicts`），推荐的处理方式只有一种（把 base 合进分支、解决、跑检查、普通推送）。所以默认让决定发生在卡片上，协调者不被唤醒。
+
+### 11.1 默认（开关关闭）
+
+| | 行为 |
+|---|---|
+| 进入冲突 | 照旧检测（§9 的进入 / 离开 / `keepMergeState` 规则不变），线程里记一行 “PR #34 has merge conflicts with main. …”，**不**写协调者输入，**不**推 IM 折叠行。记录不带 `coordinator_event`（线程面板不显示“已通知协调者”）。 |
+| 卡片 | 线程卡片（看板卡、列表行、打开线程的头部）在链接徽章旁显示红色 **“冲突 #34”** 标记和 **“解决”** 按钮。它只从 `Thread.links` 推出来（开着的 PR、`merge_state=conflicts`），不需要额外请求，SSE 刷新链接时随之出现和消失。 |
+| 协调者 | 不被唤醒。它的线程表照旧带 `prs=#34(open merge=conflicts)`，所以它下一轮自然知道；提示词说明：表里的 `merge=conflicts` 是卡片上的事，用户在那里解决，除非用户提起，协调者不需要做什么。 |
+| 冲突消失 | PR 变成可合并（GitHub 已确定的非 conflicts 值）、被合并或被关闭：标记消失；线程里记 “Conflicts on PR #34 are resolved.”（与 §9 相同）。 |
+
+### 11.2 开关：“冲突通知协调者”
+
+- 项目字段 `notify_pr_conflicts`（`db.Project.NotifyPRConflicts`），**默认关**；旧项目迁移为关（`UPDATE … WHERE notify_pr_conflicts IS NULL`），新项目也是关。文件夹没有协调者，不看这个字段。
+- 位置：项目设置的 GitHub 页，审批分组下面单独一张卡“冲突通知”，一个开关和一句说明（开：每个冲突让协调者发决策卡；关：只在线程卡片上显示，点“解决”处理）。与审批分组同一个保存栏。
+- 打开时恢复 §3.3 / §9 的行为：`pr_conflicts` 事件、决策卡、IM 兜底。卡片上的标记和“解决”按钮**也照样显示**：两条路径都可以用，用户在卡片上点了就不必再答卡。
+- 修改开关属于配置变化（`configurationChanges` 的 “PR conflict notifications”），按已有流程告诉协调者。
+
+### 11.3 开关打开时的防风暴
+
+- **去重持久化**：§9 的 30 分钟上限以前记在内存里（`conflictWoke`），重启就清空。现在记在链接记录上（`ThreadLink.ConflictsToldAt`，links JSON 列）：同一 PR 告诉过协调者之后 30 分钟内再次进入只在线程里记。同一个冲突一直在（含 unknown 读取、重启）仍然只发一次，靠的是存下的 `merge_state`（§9）。所以“同一 PR、状态没变就不再发”由两层保证：状态没离开 conflicts 不算新进入；离开再回来 30 分钟内也不发。
+- **按项目合并**：一次 Sweep 里同一项目的所有冲突仍是一条输入（§4.4）。提示词要求：一条输入里有多个 `pr_conflicts` 时，用**一张**决策卡问（选项“让这些线程各自把 base 合进分支并推送（推荐）/ 我自己处理 / 逐个决定”），不要一个 PR 一张卡。
+- 不用 head SHA 作键：读取里没有 SHA（多一次请求），而“离开再进入”已经说明状态变了；30 分钟上限兜住来回抖动。
+
+### 11.4 点“解决”
+
+**授权语义**：点击就是用户的明确授权。系统把它作为**用户自己发给线程的一条消息**送进线程（来源是网页，`Source{}`），没有 `[From the project coordinator…]` 前缀。这正是线程已经把“用户的话”当作授权的方式：线程提示词规定只有协调者转述的消息不算授权；用户直接在线程里说的话本来就是用户（principal）。不经过协调者、不需要 cite（cite 是协调者转述用户的话时用的；这里没有转述）。消息里写明是从卡片点的，线程和以后看记录的人都知道来源。
+
+**消息**（线程里显示为用户消息）：
+
+```
+Resolve the merge conflicts on PR #34 (tp/fix-export → main): merge origin/main into tp/fix-export (no rebase), resolve the conflicts, re-run the local checks, commit and push with a plain push (no force-push). If a conflict needs a judgement call, ask me before choosing.
+(Sent from the Resolve button on the thread card.)
+```
+
+用 insert 模式：线程正在跑时插进这一轮，下一步读到；空闲时开新一轮；排队时排队。
+
+**进度和结果**（`ThreadLink.Resolve`：`state`、`at`、`note`，存在链接记录上，随链接一起推送到页面）：
+
+| 状态 | 何时进入 | 卡片 |
+|---|---|---|
+| `resolving` | 点“解决”，消息已送进线程 | “解决中 #34”，转圈；线程停下来问用户（status=waiting）时显示“等你回答” |
+| `checking` | 这条消息所在的一轮正常结束（`OnReply`，kind=finished），并立即读一次 PR | “已推送，等 GitHub 确认” |
+| `needs_help` | 这一轮失败（failed）、结束在 NEEDS_INPUT（needs_input）、或已推送后 GitHub 读到的仍是确定的 `conflicts` | “需要处理 #34” + “重试”；note 写原因 |
+| （清除） | 读到冲突消失、PR 合并或关闭；或冲突重新进入（旧结果作废） | 标记消失 |
+
+- “这一轮”的判断：`OnReply` 到来时，线程里要能找到这条“解决”消息（内容带 `PR #34` 的固定开头，且不早于点击时间）。找不到说明消息还排在后面（点击时线程正在跑、消息排到下一轮），这次 `OnReply` 不算。
+- 用户停止那一轮不会有 `OnReply`：`resolving` 但线程既不在跑也不在等用户时，卡片当作 `needs_help` 显示（“已停止”），可以重试。
+- 需要判断的冲突：线程照今天的方式问用户（`ask` / NEEDS_INPUT），卡片随之显示“等你回答”或“需要处理”。
+- 接口：`POST /api/v1/threads/{id}/prs/{number}/resolve-conflicts`（body `repo`），返回线程。只接受线程自己开的、开着的、`merge_state=conflicts` 的 PR，线程未 resolved / 归档；否则 409。`resolving` 时再点是 409（不重复发消息）。
+- 不改线程状态的规则不变：线程因为这条消息跑一轮，状态变化属于那一轮。
+
+### 11.5 代码
+
+- 开关和去重：`db.Project.NotifyPRConflicts`、`db.ThreadLink.ConflictsToldAt`（迁移在 `migrate.go`），`Links.capConflicts` 读项目开关和链接上的时间（关：Quiet 且不记时间）。`onPRChanges` 不变（Quiet 的只记录）。
+- 解决：`Service.ResolveConflicts`、`Links.turnEnded`（`OnReply` 的包装，在 `service.go`）、`applyReading` 里清除 / 转 `needs_help`。`UpsertThreadLink` 保留 `Resolve` 和 `ConflictsToldAt`（工具记录不抹掉它们）。
+- 前端：`ConflictBadge`（`ThreadBadges` 里，卡片、列表、线程头部共用）、设置页 GitHub 卡里的开关。
+- 本节不改线程 / 协调者的回合循环（另一条线程在重构）：只用已有的 `OnReply` 回调和 `SendWith`。

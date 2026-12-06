@@ -133,6 +133,10 @@ func conflictFixture(t *testing.T, reply func(*coordtest.Turn) error) (*testFixt
 	svc.SetGitHub(gh)
 	_, err := svc.BindChannel("telegram", "42", "Me", "", f.project.ID)
 	require.NoError(t, err)
+	p, err := f.store.GetProject(f.project.ID)
+	require.NoError(t, err)
+	p.NotifyPRConflicts = true
+	require.NoError(t, f.store.SaveProject(p))
 	w := &db.Thread{ProjectID: f.project.ID, ParentID: f.project.MainThreadID, Agent: db.AgentClaudeCode, Title: "Fix export", Status: db.ThreadReady}
 	require.NoError(t, f.store.CreateThread(w))
 	it := gh.add(db.LinkPR, "Fix export", func(it *GitHubItem) { it.Head, it.Base, it.MergeState = "tp/x", "main", "conflicts" })
@@ -222,7 +226,7 @@ func TestPausedProjectGetsTheConflictLineAndNoInput(t *testing.T) {
 
 	got := sink.nextContaining(t, "has merge conflicts with main.")
 	assert.Contains(t, got.text, "Reply with #")
-	n, err := f.store.PendingCoordinatorInputs(f.project.ID)
+	n, err := f.store.PendingWorkerInputs(f.project.MainThreadID)
 	require.NoError(t, err)
 	assert.Equal(t, 0, n)
 	assert.Equal(t, db.ThreadReady, threadStatus(t, f, w.ID))

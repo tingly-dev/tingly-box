@@ -29,16 +29,81 @@
    - **网页**：回答气泡里，选项文字上面有一行灰色小字“关于 #3 Retry budget in the SDK · PR #37”（与卡片上的来源行同一写法），由 payload 渲染（`TranscriptEntry.context`），不是用户输入的文字；没有来源的卡显示“回复：<问题>”。
    - **IM**：卡片被答后的改写/确认消息带来源：`Answered in a chat: #2 Add export · PR #2682 — Drop the PR`。
 4. **转给线程时也带上问题**。协调者用 `message_thread` 带 `cite` 引用这条回答时，系统在引用的用户原话下面追加一行 `(the user's pick on the decision card "…", about #12 Fix login · PR #2728)`。单独一句“我自己处理”对线程没有意义，附上问题线程才知道答的是什么。这一行同样由系统写入（协调者写不出 `quoted by the system` 标记）。
-5. **协调者提示词**：问题涉及某个线程或它的 PR 时传 `thread_id`（以及 `number`）；收到 `kind="answer"` 的用户事件，按信封里的 `card` 和 `id` 处理、转给对应线程并 cite 这条消息；连续几条回答各自对应各自的卡，不按顺序配对。`pr_conflicts` 的指令改为“用事件里的线程作为 thread_id、PR 作为 number”。协调者自己历史里的卡片记录也带上卡片 id 和来源：`(I asked the user, card ef56ab78 about #12 Fix login · PR #2728: …)`，与回答里的 `card` 对得上。
+5. **协调者提示词**：问题涉及某个线程或它的 PR 时传 `thread_id`（以及 `number`）；收到 `kind="answer"` 的用户事件，按信封里的 `card` 和 `id` 处理、转给对应线程并 cite 这条消息；连续几条回答各自对应各自的卡，不按顺序配对。`pr_conflicts` 的指令改为“用事件里的线程作为 thread_id、PR 作为 number”（`pr_conflicts` 只在项目打开“冲突通知协调者”时才来，见 thread-events.md §11）。协调者自己历史里的卡片记录也带上卡片 id 和来源：`(I asked the user, card ef56ab78 about #12 Fix login · PR #2728: …)`，与回答里的 `card` 对得上。
 
 协调者的信封仍带 8 位 id（`id` 属性），与线程汇报、GitHub 事件的信封一致；`thread` 属性写成 `#12 Fix login`。自 #2749 起协调者的线程表写作 `#3 a1b2c3d4`，线程工具也接受 `#3`，所以协调者用编号或 id 都能直接转给线程。
 
 ## 没有做的
 
-- 用户在网页聊天框里**用文字**回答卡片（不点按钮）仍是一条普通消息，不带来源头，卡片也不会关闭（与之前一致，见 `projects.md` 的决策卡一节）。
+- 用户在网页聊天框里**用文字**回答卡片（不点按钮）仍是一条普通消息，不带来源头，系统也不自动关闭卡片（理由和替代做法见下文“卡片的生命周期” §5）。
 
 ## 测试
 
 - `decision_source_test.go`：两张卡两条回答各自带对的 card/thread/PR（网页 + IM 来源）；只给 PR 编号找到线程；没有来源的卡也带 card 和 question；别的项目的线程、主线程被拒绝，未知编号不猜；cite 一条回答时线程收到问题；IM 纯文字 chat 里两张同问题的卡按来源列出、用代码作答后回答带对的来源。
 - `links_conflicts_test.go` 的 `TestAConflictAnswerReachesItsOwnThread`：真实 MCP 路径的完整一轮：冲突 → 协调者带 `thread_id` 发卡 → 用户选择 → 协调者从信封读到 `kind="answer"` 和 `id` → `message_thread` + `cite` → 线程收到用户原话和问题。
 - `tool_calls.golden` / `tool_list.golden` 已更新；`ConversationPane.test.tsx` 覆盖网页卡片的来源行。
+
+# 卡片的生命周期：最新的在前，过时的会关闭
+
+## 问题
+
+协调者对话顶栏显示“8 个决定等你回答”，其中大多数已经没有意义：用户在聊天框里用文字答了、直接告诉了线程而线程已经做了、卡片问的 PR 后来被 rebase / 合并 / 关闭了、或者协调者又就同一线程问了一张新卡。卡片只有“等待 → 被回答”一条路，协调者也没有撤回卡片的工具，所以卡片只增不减；顶栏列表还按最旧在前排，最可能要处理的那张在最下面。
+
+## 现状（改动前）
+
+- **存储**：卡片是协调者主线程里 `kind=decision` 的 `ThreadEvent`，payload 是 `Decision`（问题、选项、推荐、来源 `thread_id/number/…`，回答后写 `chosen` / `custom` / `auto`）。状态全在 payload 的 JSON 里，没有单独的列（`PendingDecision` 用 Go 判断，不走 SQL）。
+- **发卡**：`request_decision` → `Coordinator.requestDecision` → `validate` + `resolveSource` → `ask`：写事件、`final`（IM relay 发卡）、`scheduleAutoAnswer`。
+- **回答**：网页 `POST /threads/{id}/events/{eid}/choose`、IM 按钮/文字回复都走 `answerDecision`：在 `choosing` 锁下检查未答，写一条带 `answer` payload 的用户消息给协调者（`kind="answer"` 信封），更新卡片 payload，发布事件，`OnDecided` 让 IM 改写卡片。自动回答（`coordinator_auto_answer`）走同一条路径。
+- **列表**：`GET /threads/{id}/decisions?pending=true` 读全部卡（`ListDecisionEvents`，按时间升序），过滤未答的。顶栏 `CoordinatorStatus` 把服务端列表和对话里已加载的卡按 id 合并（`mergeDecisions`），计数“N 个决定等你回答”，展开后渲染与对话里同一个 `DecisionCard`。卡片上的来源行链接到线程（`DecisionSource`），PR 编号只显示不链接。
+
+## 设计
+
+### 1. 状态
+
+卡片多一种终态：**关闭**（未回答）。`Decision` 新增系统写的字段，模型传进来的在 `validate` 里清掉：
+
+| 字段 | 含义 |
+| --- | --- |
+| `closed` | 关闭原因：`resolved` / `superseded` / `expired`（系统）、`withdrawn`（协调者）、`handled` / `dismissed`（用户） |
+| `closed_note` | 原因的文字：PR 事件的说明（`PR #12 merged`）、协调者的理由 |
+| `closed_at` | 关闭时间 |
+| `superseded_by` | 取代它的新卡 id |
+| `resolved_by` | 解决它的 PR 事件：`pr_merged` / `pr_closed` / `pr_conflicts_gone` |
+| `pr_conflicts` | 发卡时它的 PR 在冲突中（取自线程 links 的 `merge_state`），冲突消失时关闭 |
+
+“等待中” = 未回答且未关闭（`Decision.waiting()`；前端 `isOpenDecision`）。关闭和回答互斥、只发生一次：`closeDecision` 与 `answerDecision` 共用 `choosing` 锁，已答返回 `ErrDecided`，已关返回 `ErrDecisionClosed`（HTTP 409）。关闭会停掉这张卡的自动回答和过期计时器，发布事件更新，并经 `OnDecided` 让 IM 里的卡片改写成一句原因（`No longer waiting: PR #12 was merged.` 等，`msgcat` 的 `relay.decision.closed.*`），之后聊天里的“1”不再当作它的回答。**卡片从不删除**：关闭的卡留在对话里，选项变灰、没有按钮，题目下多一行“已关闭 · 已解决：PR #12 已合并”。
+
+### 2. 排序：最新的在前
+
+`GET /threads/{id}/decisions` 改为最新在前；前端 `mergeDecisions` 合并后按时间降序，并且只保留仍在等待的卡（对话里的副本优先：它最先收到卡片关闭的事件，服务端列表可能还没刷新）。顶栏列表即按此顺序。对话里卡片仍按时间线位置出现（那是对话历史，不重排）。
+
+### 3. 自动关闭
+
+- **PR 已了结**：`Coordinator.onPRChanges` 处理每个 PR 变化（包括不叫醒协调者的 quiet 变化）时先调用 `closeCardsForPR`：PR 合并或关闭 → 关闭所有关于这个编号、且线程是该线程或没有线程的等待卡（`resolved`，`resolved_by` = 事件）；冲突消失（`pr_conflicts_gone`）→ 只关闭 `pr_conflicts` 为真的卡。别的线程上同编号的 PR（另一个仓库）不动。只覆盖系统能观察到的 PR（`Links` 追踪的、线程自己开的 PR）；用户手动合并的也算，因为 links 刷新会读到合并状态。
+- **被新卡取代**：`ask` 发出新卡后调用 `supersede`：同一线程（新卡给了编号时还要同一编号）的等待卡被关闭为 `superseded`，`superseded_by` 指向新卡；新卡没有线程只有编号时按编号匹配；两样都没有的卡不取代任何卡（没有依据说它问的是同一件事）。工具结果告诉协调者“It replaces your earlier card …”。注意：只给线程、不给编号、而线程又有多个 open PR 时（`resolveSource` 补不出编号），新卡会取代该线程的所有等待卡——同一线程同时有两件事要问时，协调者应带上 `number`。
+- **过期**（可选）：项目设置 `decision_expiry_hours`（0 = 关，默认；最多 720）。等待超过这么久的卡关闭为 `expired`。计时器与自动回答共用 `autoTimers`（键 `expire:<id>`），所以暂停、归档、关机一起停；`RetimeAutoAnswers`（启动、设置变更、恢复时）按卡片年龄重新排。触发时重新读设置和卡片：设置变大则重排，已答/已关则不动。默认关，是因为过期不等于用户的决定；用户在项目设置“基本”页打开。
+
+### 4. 手动清理
+
+- **网页**：等待中的卡片右上角有“⋯”菜单（对话里和顶栏里都有）：“标记为已处理（已在聊天里回答或已办完）”→ `handled`；“忽略（不再需要）”→ `dismissed`。顶栏列表多于一张时，标题右侧有“忽略较早的（N）”：确认后保留最新一张，其余关闭为 `dismissed`。都走 `POST /threads/{id}/decisions/dismiss {ids, reason}`（已答/已关的跳过，返回实际关闭的卡）。
+- **协调者**：新工具 `close_decision {card, reason}`，撤回它自己发的卡（`withdrawn`，理由显示在卡上）。按 [[mcp-tool-granularity]]：一个动词一个工具，不带 action/method 参数；`card` 接受历史里的 8 位 id 或前缀。已答的卡报错（回答有效），已关的返回“already closed”。
+- **协调者知道发生了什么**：自己撤回、自己取代的，工具结果已说明；PR 了结的，它本来就会收到（或者按设置不收到）PR 事件；用户忽略或过期的不叫醒它，它在自己的历史里看到卡片描述带上 `closed, dismissed by the user …` 之类（`Decision.closedText`），关闭的卡不再标 `recommended`。提示词新增一条：卡片在用户回答前一直开着，变得没意义就用 `close_decision` 关；就同一线程和 PR 发新卡会自动关掉旧卡；被用户忽略/标记已处理的卡不是回答，不要按它的推荐行事。
+
+### 5. 用户在聊天里用文字回答：不猜，给轻量操作
+
+一条在卡片之后的用户消息是否在回答某张卡，系统判断不了：用户可能在聊别的事，可能同时有几张卡，可能是部分回答。猜错的代价不对称——把一张还需要回答的卡关掉，用户就看不到它了。所以系统不自动关闭，而是给两条轻量的路：
+
+1. **协调者**读得懂那条消息：它看到用户用文字回答了某张卡，就调用 `close_decision`（理由如 “answered in the chat”）。这是提示词里列出的第一种情形。
+2. **用户**自己点“⋯ → 标记为已处理”，一步完成。
+
+### 6. 历史
+
+回答和关闭都只改 payload，事件留在原处；`GET /threads/{id}/decisions`（不带 `pending`）返回全部卡及其终态。对话里的卡显示最终状态：已选项打勾 / 自己的回答 / 已自动回答 / 已关闭及原因。
+
+## 测试
+
+- `decision_close_test.go`：新卡取代同线程同 PR 的旧卡（另一 PR、无来源的卡不受影响；无编号的新卡取代该线程全部等待卡；工具结果和历史都说明）；PR 合并/关闭关掉关于它的卡（别的线程同编号的不动）；冲突消失只关冲突卡；过期（默认关、打开后关闭超龄卡、年轻的卡不动、卡仍在）；用户 handled / dismissed（已答、已关的跳过，关闭的卡不再接受回答，非法 reason 报错）；`close_decision`（缺理由、找不到、成功、重复、已答）。
+- `decision_im_test.go` 的 `TestAClosedDecisionIsRestatedInChats`：关闭后 IM 改写卡片并不再等待回答。
+- `internal/server/decisions_api_test.go` 的 `TestDecisionsNewestFirstAndDismiss`：列表最新在前；dismiss 接口；关闭的卡不再 pending 但保留；关闭的卡 choose 返回 409；非法 reason 400。
+- 前端：`decision.test.ts`（合并后最新在前、对话里已关闭的卡即使服务端列表过时也不显示、关闭原因文案）、`DecisionCard.test.tsx`（关闭态无按钮、无菜单、显示原因；已答卡无菜单）、`CoordinatorStatus.test.tsx`（列表顺序、单卡菜单“标记为已处理”、“忽略较早的”确认后只关较早的卡）。
+- `tool_list.golden` / `tool_calls.golden`、`TestToolsOfEachScope`、`TestCoordinatorSessionIsOfferedTheWholeToolTable` 加入 `close_decision`。

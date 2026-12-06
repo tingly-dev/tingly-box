@@ -44,7 +44,13 @@ func CanonicalPath(p string) string {
 // PathKey is what two spellings of one folder have in common: the canonical
 // path, folded to lower case on file systems that ignore case.
 func PathKey(p string) string {
-	p = CanonicalPath(p)
+	return FoldPath(CanonicalPath(p))
+}
+
+// FoldPath is PathKey for a path already canonical (a stored directory, a
+// resolved Git root): it does not touch the file system, so a slow or
+// unmounted path costs nothing.
+func FoldPath(p string) string {
 	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 		p = strings.ToLower(p)
 	}
@@ -139,7 +145,7 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 			return fmt.Errorf("rename threads.worktree: %w", err)
 		}
 	}
-	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}, &CoordinatorInput{}, &CoordinatorSettingsDelivery{}, &Schedule{}); err != nil {
+	if err = tx.AutoMigrate(&Project{}, &Thread{}, &ThreadEvent{}, &Conversation{}, &Message{}, &Setting{}, &ChannelBinding{}, &WorkerInput{}, &CoordinatorSettingsDelivery{}, &Schedule{}); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	// Columns added to old rows are NULL, not "".
@@ -150,12 +156,17 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		// A project from before coordinator auto-answer keeps it off: the empty
 		// setting is off, and nothing turns it on by itself.
 		"UPDATE projects SET coordinator_auto_answer = '' WHERE coordinator_auto_answer IS NULL",
+		// Decision card expiry is off for a project from before the setting.
+		"UPDATE projects SET decision_expiry_hours = 0 WHERE decision_expiry_hours IS NULL",
 		fmt.Sprintf("UPDATE projects SET max_running_threads = %d WHERE type = 'project' AND (max_running_threads IS NULL OR max_running_threads < 1)", DefaultMaxRunningThreads),
 		"UPDATE threads SET parent_id = '' WHERE parent_id IS NULL",
 		// A project from before the GitHub settings keeps what it had: the tools
 		// that publish ran without a card unless it asked for one.
 		`UPDATE projects SET github_auto = '["publish"]' WHERE github_auto IS NULL AND COALESCE(thread_git_hub_access, '') <> 'ask'`,
 		"UPDATE projects SET github_auto = '[]' WHERE github_auto IS NULL",
+		// A project from before the setting does not wake its coordinator about
+		// conflicts: they show on the thread's card.
+		"UPDATE projects SET notify_pr_conflicts = false WHERE notify_pr_conflicts IS NULL",
 		"UPDATE threads SET reported_model = '' WHERE reported_model IS NULL",
 		"UPDATE threads SET effort_override = '' WHERE effort_override IS NULL",
 		"UPDATE threads SET agent = '' WHERE agent IS NULL",
@@ -184,6 +195,10 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 			ELSE (SELECT project_id FROM threads WHERE id = channel_bindings.thread_id) END, '') WHERE target_project_id IS NULL`,
 		"UPDATE channel_bindings SET target_thread_id = '' WHERE target_thread_id IS NULL",
 		"CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_path ON projects(path) WHERE path <> ''",
+		// Inputs from before they were keyed by thread were all the
+		// coordinator's: the project's main thread.
+		`UPDATE coordinator_inputs SET thread_id = COALESCE((SELECT main_thread_id FROM projects WHERE projects.id = coordinator_inputs.project_id), '')
+			WHERE thread_id IS NULL OR thread_id = ''`,
 	} {
 		if err = tx.Exec(q).Error; err != nil {
 			return err

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, Chip, Collapse, Paper, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ConfirmDialog } from '@tingly/ui';
@@ -8,7 +8,7 @@ import type { Attachment, Thread, ThreadEvent } from '../../client';
 import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
-import { ThreadComposer } from '../ThreadComposer';
+import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages } from './HeldMessages';
 import type { BtwAnswer, SendMode } from '../Composer';
 import { ModelPicker } from '../ModelPicker';
@@ -29,7 +29,7 @@ import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
-import { decisionSource, type DecisionSourceFields } from './decision';
+import { decisionSource, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { readLocal, writeLocal } from '../../utils/storage';
@@ -332,6 +332,8 @@ interface Props {
     canInterruptQueued?: boolean;
     /** Stops the running turn and answers a queued message right away; rejects with the reason to show. */
     onInterruptQueued?: (e: ThreadEvent) => Promise<void>;
+    /** Takes every queued message back; resolves with their text, which goes back into the box. */
+    onClearQueued?: () => Promise<string[]>;
     disabled: boolean;
     disabledReason?: React.ReactNode;
     /** mode is only set when the user chose one: the default inserts into the coordinator's running turn. */
@@ -360,6 +362,8 @@ interface Props {
     onCardAction: (messageId: string, action: string, indexes: number[]) => Promise<void>;
     /** custom is set (index -1) when the user answers in their own words. */
     onChooseDecision: (messageId: string, index: number, custom?: string) => Promise<void>;
+    /** Closes a decision card without an answer, from its menu. */
+    onDismissDecision?: (messageId: string, reason: DismissReason) => Promise<void>;
     /** Interrupts the running coordinator turn, like a thread's stop. */
     onStop?: () => Promise<void>;
     /** An entry to bring into view and mark for a moment (a thread's "View reply"); onFocused says it was shown. */
@@ -367,10 +371,16 @@ interface Props {
     onFocused?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, onStop, focusEventId, onFocused }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
+    const composer = useRef<ThreadComposerHandle>(null);
+    // Clear takes the queued messages back: their text goes into the box.
+    const clearQueued = onClearQueued && (async () => {
+        const text = (await onClearQueued()).filter((c) => c.trim() !== '').join('\n\n');
+        if (text) composer.current?.addToDraft(text);
+    });
     const [seed, setSeed] = useState('');
     const [detail, setDetail] = useMessageDetail('conversation');
     // The conversation reads no subagent steps (they come with it); it only
@@ -453,7 +463,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
             case 'suggestions':
                 return <SuggestionsCard message={message} threads={threads} onAction={onCardAction} onOpen={onOpenThread} onTasks={onOpenTasks} disabled={disabled} />;
             case 'decision':
-                return <DecisionCard message={message} threads={threads} onChoose={onChooseDecision} onOpen={onOpenThread} disabled={disabled} />;
+                return <DecisionCard message={message} threads={threads} onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={onOpenThread} disabled={disabled} />;
             case 'thread_update':
                 return <Box data-event-id={message.id} sx={{ borderRadius: radius.row, transition: 'background-color 0.6s', '&[data-focused]': { bgcolor: 'action.selected' } }}><ThreadUpdateRow message={message} onOpen={onOpenThread} /></Box>;
             case 'system':
@@ -466,7 +476,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
             default:
                 return null;
         }
-    }, [threads, disabled, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, t]);
+    }, [threads, disabled, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, t]);
     // A user message's files, fetched against the project like a thread's.
     const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
 
@@ -550,8 +560,9 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                         </Collapse>
                     </Box>
                 )}
-                <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} />
+                <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} onClear={clearQueued} />
                 <ThreadComposer
+                    ref={composer}
                     // Per conversation: its draft starts fresh.
                     key={threadId}
                     draftKey={threadId}

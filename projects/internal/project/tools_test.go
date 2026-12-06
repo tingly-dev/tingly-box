@@ -99,7 +99,7 @@ func toolNames(tools []*mcp.Tool) []string {
 // it cannot become visible to a worker or a folder session by accident.
 func TestToolsOfEachScope(t *testing.T) {
 	f := newToolsFixture(t)
-	coordinator := []string{"forget", "get_thread", "list_shared_files", "list_threads", "message_thread", "no_update", "propose_threads",
+	coordinator := []string{"close_decision", "forget", "get_thread", "list_shared_files", "list_threads", "message_thread", "no_update", "propose_threads",
 		"read_conversation", "read_shared_file", "remember", "rename_thread", "request_decision", "resolve_thread",
 		"schedule_create", "schedule_list", "schedule_update", "send_file", "start_thread", "stop_thread", "update_instructions"}
 	// The GitHub tools are the thread's own: they act on its checkout, which the

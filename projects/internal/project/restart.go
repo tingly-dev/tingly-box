@@ -27,12 +27,25 @@ func (m *Threads) Restart(threadID string) (*db.Thread, error) {
 		a.ending = true
 	}
 	m.mu.Unlock()
-	m.stopQueued(threadID, Source{})
+	// What waits behind the stuck turn goes to the fresh process.
+	m.markStopped(threadID, Source{})
 	m.startMu.Unlock()
-	defer func() {
+	done := false
+	finish := func() {
+		if done {
+			return
+		}
+		done = true
 		m.mu.Lock()
 		delete(m.restarting, threadID)
 		m.mu.Unlock()
+	}
+	defer func() {
+		if !done {
+			// A restart that failed still lets the queue go on.
+			finish()
+			m.next(threadID)
+		}
 	}()
 
 	// A tool's HTTP call can be waiting independently of the agent turn.
@@ -53,7 +66,6 @@ func (m *Threads) Restart(threadID string) (*db.Thread, error) {
 			return nil, ctx.Err()
 		}
 	}
-	m.next(threadID)
 	m.dropHeldReport(threadID)
 	m.revokeTools(threadID)
 	if err := m.expireRequests(t); err != nil {
@@ -67,8 +79,22 @@ func (m *Threads) Restart(threadID string) (*db.Thread, error) {
 		cur.Status, cur.WaitReason = db.RestingStatus(cur), ""
 		restarted = true
 	})
+	m.mu.Lock()
+	waiting := m.active[threadID] != nil && len(m.active[threadID].queue) > 0
+	m.mu.Unlock()
 	if err == nil && restarted {
-		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: "Session stopped for restart. Send a message to continue."})
+		note := "Session stopped for restart. Send a message to continue."
+		if waiting {
+			note = "Session restarted. The messages that were waiting go to the new process."
+		}
+		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: note})
+	}
+	// Only now: the queue was held while the process was torn down, so the
+	// next turn gets the fresh process and its own tools.
+	finish()
+	m.next(threadID)
+	if err == nil && waiting {
+		t, err = m.store.GetThread(threadID)
 	}
 	return t, err
 }

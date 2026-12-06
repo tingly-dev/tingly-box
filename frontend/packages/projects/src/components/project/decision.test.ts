@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { Thread, ThreadEvent } from '../../client';
-import { decisionAbout, isOpenDecision, mergeDecisions, pendingDecisionMessages } from './decision';
+import { decisionAbout, decisionClosedText, decisionMessages, isOpenDecision, mergeDecisions, pendingDecisionMessages } from './decision';
 
 const t = ((key: string) => key) as unknown as TFunction;
 const threads = new Map<string, Thread>([['t1', { id: 't1', seq: 12, title: 'Fix login' } as Thread]]);
@@ -18,12 +18,13 @@ describe('decision helpers', () => {
         expect(decisionAbout({}, threads, t)).toBe('');
     });
 
-    it('lists only the cards still waiting, newest last, as the events the card renders', () => {
+    it('lists only the cards still waiting, in transcript order, as the events the card renders', () => {
         const events = [
             card({ question: 'Merge?', options, recommended: 0, thread_id: 't1', number: 2728, link_kind: 'pr', context: 'PR has conflicts' }, 'a'),
             card({ question: 'Pick a phase', options, recommended: 1 }, 'b'),
             card({ question: 'Done?', options, recommended: 0, chosen: 0 }, 'c'),
             card({ question: 'Own words?', options, recommended: 0, custom: 'later' }, 'd'),
+            card({ question: 'Moot?', options, recommended: 0, closed: 'dismissed' }, 'e'),
             { id: 'x', kind: 'user', payload: '{}', created_at: '', updated_at: '' } as ThreadEvent,
             { id: 'bad', kind: 'decision', payload: 'not json', created_at: '', updated_at: '' } as ThreadEvent,
         ];
@@ -42,12 +43,31 @@ describe('decision helpers', () => {
         expect(isOpenDecision({ question: 'q', options, recommended: 0, custom: 'x' })).toBe(false);
     });
 
-    it('merges the server pending list with the transcript by id, oldest first', () => {
+    it('merges the server pending list with the transcript by id, newest first', () => {
         const older = { ...card({ question: 'Merge?', options, recommended: 0 }, 'a'), created_at: '2026-01-01T00:00:00Z' };
         const newer = { ...card({ question: 'Ship?', options, recommended: 0 }, 'b'), created_at: '2026-01-02T00:00:00Z' };
-        const fromTranscript = [{ ...older, payload: JSON.stringify({ question: 'Merge? (live)', options, recommended: 0 }) }];
+        const newest = { ...card({ question: 'Tag?', options, recommended: 0 }, 'c'), created_at: '2026-01-03T00:00:00Z' };
+        const fromTranscript = [{ ...older, payload: JSON.stringify({ question: 'Merge? (live)', options, recommended: 0 }) }, newest];
         const merged = mergeDecisions([older, newer], fromTranscript);
-        expect(merged.map((e) => e.id)).toEqual(['a', 'b']); // a card both know is listed once, in order
-        expect(merged[0]).toBe(fromTranscript[0]); // the transcript copy wins
+        expect(merged.map((e) => e.id)).toEqual(['c', 'b', 'a']); // a card both know is listed once, the newest leads
+        expect(merged[2]).toBe(fromTranscript[0]); // the transcript copy wins
+    });
+
+    it('drops a card the transcript already knows is closed, even while the server list is stale', () => {
+        const open = { ...card({ question: 'Merge?', options, recommended: 0 }, 'a'), created_at: '2026-01-01T00:00:00Z' };
+        const closedLive = { ...open, payload: JSON.stringify({ question: 'Merge?', options, recommended: 0, closed: 'superseded' }) };
+        expect(mergeDecisions([open], decisionMessages([closedLive]))).toEqual([]);
+        expect(isOpenDecision({ question: 'q', options, recommended: 0, closed: 'expired' })).toBe(false);
+    });
+
+    it('says why a card closed', () => {
+        const base = { question: 'q', options, recommended: 0, number: 12 };
+        const tt = ((key: string, o?: Record<string, unknown>) => (o ? `${key} ${JSON.stringify(o)}` : key)) as unknown as TFunction;
+        expect(decisionClosedText(base, tt)).toBeUndefined();
+        expect(decisionClosedText({ ...base, closed: 'resolved', resolved_by: 'pr_merged' }, tt)).toBe('conversation.decisionClosed.merged {"number":12}');
+        expect(decisionClosedText({ ...base, closed: 'resolved', resolved_by: 'pr_conflicts_gone' }, tt)).toBe('conversation.decisionClosed.conflictsGone {"number":12}');
+        expect(decisionClosedText({ ...base, closed: 'superseded' }, tt)).toBe('conversation.decisionClosed.superseded');
+        expect(decisionClosedText({ ...base, closed: 'withdrawn', closed_note: 'answered in chat' }, tt)).toBe('conversation.decisionClosed.withdrawnWhy {"reason":"answered in chat"}');
+        expect(decisionClosedText({ ...base, closed: 'handled' }, tt)).toBe('conversation.decisionClosed.handled');
     });
 });

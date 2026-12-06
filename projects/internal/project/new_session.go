@@ -50,9 +50,8 @@ func (m *Threads) NewSession(threadID string, src Source) (*db.Thread, error) {
 	if err := m.store.RotateThreadSession(threadID, t.SessionID, newID, event); err != nil {
 		return nil, err
 	}
+	m.forgetSession(threadID, t.SessionID)
 	m.mu.Lock()
-	delete(m.threadOfSession, t.SessionID)
-	m.sessionOfThread[threadID], m.threadOfSession[newID] = newID, threadID
 	delete(m.allowed, threadID)
 	m.mu.Unlock()
 	fresh, err = m.store.GetThread(threadID)
@@ -62,4 +61,13 @@ func (m *Threads) NewSession(threadID string, src Source) (*db.Thread, error) {
 	m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: event})
 	m.publish(fresh)
 	return fresh, nil
+}
+
+// forgetSession drops the cached session of a thread whose session was
+// rotated away from old: the next lookup reads the new one.
+func (m *Threads) forgetSession(threadID, old string) {
+	m.mu.Lock()
+	delete(m.threadOfSession, old)
+	delete(m.sessionOfThread, threadID)
+	m.mu.Unlock()
 }

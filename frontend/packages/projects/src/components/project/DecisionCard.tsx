@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Box, Button, Chip, Paper, TextField, Typography } from '@mui/material';
+import { Box, Button, Chip, IconButton, Menu, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../client';
-import { ArrowForward, Check } from '../icons';
-import { decisionSource, parsePayload, type DecisionMessage, type DecisionPayload } from './decision';
+import { ArrowForward, Check, MoreHoriz } from '../icons';
+import { decisionClosedText, decisionSource, parsePayload, type DecisionMessage, type DecisionPayload, type DismissReason } from './decision';
 
 /**
  * The thread and PR or issue a card is about, with the thread a link to open
@@ -40,11 +40,19 @@ function DecisionSource({ d, threads, onOpen }: { d: DecisionPayload; threads: M
  * renders the same card in its expansion, so a waiting decision can be
  * answered without jumping; there onShow adds a link back to the entry in the
  * conversation. Both places call the same choose handler.
+ *
+ * A card that closed unanswered (its PR settled, a newer card replaced it, it
+ * expired, the coordinator withdrew it or the user dismissed it) stays, with
+ * its options dimmed and the reason in place of the buttons. A card still
+ * waiting can be closed by the user from its menu: handled (answered in the
+ * chat or done elsewhere) or dismissed.
  */
-export function DecisionCard({ message, threads, onChoose, onOpen, onShow, disabled }: {
+export function DecisionCard({ message, threads, onChoose, onDismiss, onOpen, onShow, disabled }: {
     message: DecisionMessage;
     threads: Map<string, Thread>;
     onChoose: (messageId: string, index: number, custom?: string) => Promise<void>;
+    /** Closes the card without an answer; no menu when unset. */
+    onDismiss?: (messageId: string, reason: DismissReason) => Promise<void>;
     onOpen: (id: string) => void;
     /** When set, a link back to the card's place in the conversation. */
     onShow?: (id: string) => void;
@@ -54,9 +62,22 @@ export function DecisionCard({ message, threads, onChoose, onOpen, onShow, disab
     const [busy, setBusy] = useState(false);
     const [typing, setTyping] = useState(false);
     const [text, setText] = useState('');
+    const [menu, setMenu] = useState<HTMLElement | null>(null);
     const d = parsePayload<DecisionPayload>(message.payload);
     if (!d) return null;
-    const answered = (d.chosen !== undefined && d.chosen !== null) || !!d.custom;
+    const closed = decisionClosedText(d, t);
+    // A closed card reads like an answered one: no buttons, the options dimmed.
+    const answered = (d.chosen !== undefined && d.chosen !== null) || !!d.custom || !!closed;
+    const dismiss = async (reason: DismissReason) => {
+        setMenu(null);
+        if (!onDismiss || !message.id) return;
+        setBusy(true);
+        try {
+            await onDismiss(message.id, reason);
+        } finally {
+            setBusy(false);
+        }
+    };
     const choose = async (index: number, custom?: string) => {
         setBusy(true);
         try {
@@ -73,6 +94,18 @@ export function DecisionCard({ message, threads, onChoose, onOpen, onShow, disab
             sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                 <Typography variant="overline" color="text.secondary" sx={{ flex: 1 }}>{t('conversation.decision')}</Typography>
+                {onDismiss && !answered && message.id && (
+                    <>
+                        <IconButton size="small" aria-label={t('conversation.decisionCloseMenu')} title={t('conversation.decisionCloseMenu')}
+                            disabled={busy} onClick={(e) => setMenu(e.currentTarget)} sx={{ p: 0.25, color: 'text.secondary' }}>
+                            <MoreHoriz sx={{ fontSize: 16 }} />
+                        </IconButton>
+                        <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
+                            <MenuItem onClick={() => void dismiss('handled')}>{t('conversation.decisionMarkHandled')}</MenuItem>
+                            <MenuItem onClick={() => void dismiss('dismissed')}>{t('conversation.decisionDismiss')}</MenuItem>
+                        </Menu>
+                    </>
+                )}
                 {onShow && message.id && (
                     // A link, not the card: choosing an option here never jumps.
                     <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />}
@@ -85,6 +118,12 @@ export function DecisionCard({ message, threads, onChoose, onOpen, onShow, disab
             <DecisionSource d={d} threads={threads} onOpen={onOpen} />
             <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
             {d.context && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{d.context}</Typography>}
+            {closed && (
+                <Box data-testid="decision-closed" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.75, minWidth: 0 }}>
+                    <Chip size="small" variant="outlined" label={t('conversation.decisionClosedLabel')} sx={{ height: 20, flexShrink: 0 }} />
+                    <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} title={closed}>{closed}</Typography>
+                </Box>
+            )}
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 1 }}>
                 {d.options.map((o, i) => {
                     const picked = answered && d.chosen === i;

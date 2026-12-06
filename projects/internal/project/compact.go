@@ -68,6 +68,7 @@ func (m *Threads) compactReturned(t *db.Thread, a *activeThread, slot *limiter, 
 		a.current, a.slot = nil, nil
 		m.mu.Unlock()
 		slot.release()
+		m.saveQueue(t.ID)
 		m.next(t.ID)
 	case errors.Is(err, agentboot.ErrCompactUnsupported):
 		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: "This agent cannot compact its conversation."})

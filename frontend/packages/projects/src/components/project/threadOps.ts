@@ -10,6 +10,8 @@ export interface ThreadOps {
     send: (content: string, attachments?: Attachment[], mode?: SendMode) => Promise<unknown>;
     /** Takes back a message held for after the running turn. */
     unqueue: (id: string) => Promise<unknown>;
+    /** Takes back every message of the user's waiting behind the running turn; resolves with their text, oldest first. */
+    clearQueue: () => Promise<string[]>;
     /** Adds a held message to the running turn now (the model reads it at its next step); rejects with why it could not. */
     insertQueued: (id: string) => Promise<unknown>;
     /** Stops the running turn and answers a held message in a new turn right away; rejects with why it could not. */
@@ -41,6 +43,7 @@ export function threadOps(id: string): ThreadOps {
     return {
         send: (content, attachments, mode) => unwrap(api.POST('/api/v1/threads/{id}/messages', { ...path, body: { content, attachments: attachments?.map((a) => a.path), mode } })),
         unqueue: (qid) => unwrap(api.DELETE('/api/v1/threads/{id}/queue/{qid}', { params: { path: { id, qid } } })),
+        clearQueue: async () => (await unwrap(api.DELETE('/api/v1/threads/{id}/queue', path))).returned ?? [],
         insertQueued: (qid) => unwrap(api.POST('/api/v1/threads/{id}/queue/{qid}/insert', { params: { path: { id, qid } } })),
         interruptQueued: (qid) => unwrap(api.POST('/api/v1/threads/{id}/queue/{qid}/interrupt', { params: { path: { id, qid } } })),
         respond: (request_id, allow, remember, answer, answers) => unwrap(api.POST('/api/v1/threads/{id}/respond', {

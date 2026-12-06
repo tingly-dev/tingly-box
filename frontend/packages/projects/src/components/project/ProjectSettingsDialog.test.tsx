@@ -118,6 +118,20 @@ it('saves a newly selected primary without changing other modes', async () => {
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', expect.objectContaining({ params: { path: { id: 'p' } }, body: expect.objectContaining({ directories: [{ path: '/git', workspace_mode: 'worktree' }, { path: '/docs', workspace_mode: 'shared' }], primary_repo_path: '/docs' }) })));
 });
 
+it('leaves the directories out of a save that did not change them', async () => {
+    const p = { ...project, primary_repo_path: '/git', repos: [{ path: '/git', base_branch: 'main', kind: 'git', workspace_mode: 'worktree' }] };
+    m.get.mockResolvedValue({ data: {}, response: new Response() });
+    m.patch.mockResolvedValue({ data: p, response: new Response() });
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab="basic" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    fireEvent.change(screen.getByDisplayValue(p.name), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    await waitFor(() => expect(m.patch).toHaveBeenCalled());
+    const sent = m.patch.mock.calls[0][1].body;
+    expect(sent.name).toBe('Renamed');
+    expect(sent).not.toHaveProperty('directories');
+    expect(sent).not.toHaveProperty('primary_repo_path');
+});
+
 const sw = (g: string) => screen.getByRole('switch', { name: `projectSettings.githubGroups.${g}` });
 const body = (b: Record<string, unknown>) => ({ params: { path: { id: 'p' } }, body: expect.objectContaining(b) });
 
@@ -145,6 +159,27 @@ it('starts the switches from project.github_auto and saves an empty list when al
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', body({ github_auto: [] })));
 });
 
+const conflictsSwitch = () => screen.getByRole('switch', { name: 'projectSettings.githubConflictsNotify' });
+
+it('has PR conflict notifications off by default and saves turning them on', async () => {
+    openTab('github', withRepos);
+    expect(conflictsSwitch()).not.toBeChecked();
+    expect(save()).toBeDisabled();
+    fireEvent.click(conflictsSwitch());
+    expect(save()).not.toBeDisabled();
+    fireEvent.click(save());
+    await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', body({ notify_pr_conflicts: true })));
+});
+
+it('starts the conflicts switch from the project and discards a change', () => {
+    openTab('github', { ...withRepos, notify_pr_conflicts: true });
+    expect(conflictsSwitch()).toBeChecked();
+    fireEvent.click(conflictsSwitch());
+    expect(conflictsSwitch()).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.discard' }));
+    expect(conflictsSwitch()).toBeChecked();
+});
+
 it('has six tabs in order: Basic, GitHub, Runtime, Schedule, Memory, Usage', () => {
     open();
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
@@ -162,9 +197,9 @@ it('keeps Basic to the non-GitHub cards, in order', () => {
     ]);
 });
 
-it('gives GitHub its own tab with the approval card and the directories it applies to', () => {
+it('gives GitHub its own tab with the approval card, the conflicts card and the directories they apply to', () => {
     openTab('github', withRepos);
-    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['projectSettings.githubAuto']);
+    expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual(['projectSettings.githubAuto', 'projectSettings.githubConflicts']);
     expect(screen.getByText('projectSettings.githubAppliesTo')).toBeTruthy();
     expect(screen.getByText('/git')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'projectSettings.githubChangeDir' })).toBeTruthy();

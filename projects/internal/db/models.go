@@ -105,6 +105,10 @@ type Project struct {
 	// Empty is off: unlike a worker thread, the coordinator never answers for
 	// the user until they turn it on here.
 	CoordinatorAutoAnswer string `gorm:"size:20" json:"coordinator_auto_answer"`
+	// DecisionExpiryHours closes a decision card that waited this many hours
+	// unanswered, as expired (kept in the conversation). Zero, the default, is
+	// off: cards wait for the user.
+	DecisionExpiryHours int `json:"decision_expiry_hours"`
 	// ThreadPermissionMode is the Claude Code permission mode threads run in.
 	ThreadPermissionMode string `gorm:"size:40" json:"thread_permission_mode"`
 	// ThreadSandbox is the sandbox runtime threads run in (a name in the
@@ -123,6 +127,11 @@ type Project struct {
 	// card. A new project has none; a project from before the setting was
 	// migrated to what thread_github_access gave it.
 	GitHubAuto []string `gorm:"column:github_auto;serializer:json" json:"github_auto"`
+	// NotifyPRConflicts sends the coordinator a pr_conflicts event when a
+	// thread's PR enters merge conflicts. Off (the default, and what a project
+	// from before the setting gets): the conflict shows on the thread's card,
+	// where the user resolves it, and the coordinator is not woken.
+	NotifyPRConflicts bool `json:"notify_pr_conflicts"`
 	// DisableWorktree makes new threads share the selected repository checkout.
 	DisableWorktree bool `json:"disable_worktree,omitempty"`
 	// MaxRunningThreads caps how many of the project's threads run at once

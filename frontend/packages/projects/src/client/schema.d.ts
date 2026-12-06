@@ -432,6 +432,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/coordinator/restart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip.
+         * @description Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip.
+         */
+        post: operations["apiV1ProjectsIdCoordinatorRestartPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/coordinator/stop": {
         parameters: {
             query?: never;
@@ -1060,12 +1080,32 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
-         * @description A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         * A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         * @description A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
          */
         get: operations["apiV1ThreadsIdDecisionsGet"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/decisions/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed
+         * @description Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed
+         */
+        post: operations["apiV1ThreadsIdDecisionsDismissPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1367,6 +1407,46 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/prs/{number}/resolve-conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message
+         * @description The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message
+         */
+        post: operations["apiV1ThreadsIdPrsNumberResolve-conflictsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back
+         * @description Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back
+         */
+        delete: operations["apiV1ThreadsIdQueueDelete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1837,6 +1917,10 @@ export interface components {
         CleanupResponse: {
             report: components["schemas"]["CleanupReport"];
         };
+        ClearQueueResponse: {
+            /** @description Field returned */
+            returned: string[];
+        };
         CommandsResponse: {
             /** @description Field commands */
             commands: components["schemas"]["CustomCommandInfo"][];
@@ -2039,6 +2123,15 @@ export interface components {
              */
             workspace_mode?: "" | "shared" | "worktree";
         };
+        DismissDecisionsRequest: {
+            /** @description Field ids */
+            ids: string[];
+            /**
+             * @description Field reason
+             * @enum {string}
+             */
+            reason?: "" | "handled" | "dismissed";
+        };
         EffortRequest: {
             /**
              * @description Field effort
@@ -2222,6 +2315,20 @@ export interface components {
              */
             pending: number;
         };
+        LinkResolve: {
+            /**
+             * Format: date-time
+             * @description Field at
+             */
+            at: string;
+            /** @description Field note */
+            note?: string;
+            /**
+             * @description Field state
+             * @enum {string}
+             */
+            state: "resolving" | "checking" | "needs_help";
+        };
         MemoryFile: {
             /** @description Field name */
             name: string;
@@ -2393,6 +2500,11 @@ export interface components {
              * @description Field created_at
              */
             created_at: string;
+            /**
+             * Format: int64
+             * @description Field decision_expiry_hours
+             */
+            decision_expiry_hours: number;
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */
@@ -2412,6 +2524,8 @@ export interface components {
             max_running_threads: number;
             /** @description Field name */
             name: string;
+            /** @description Field notify_pr_conflicts */
+            notify_pr_conflicts: boolean;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -2519,6 +2633,11 @@ export interface components {
              * @description Field created_at
              */
             created_at: string;
+            /**
+             * Format: int64
+             * @description Field decision_expiry_hours
+             */
+            decision_expiry_hours: number;
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */
@@ -2538,6 +2657,8 @@ export interface components {
             max_running_threads: number;
             /** @description Field name */
             name: string;
+            /** @description Field notify_pr_conflicts */
+            notify_pr_conflicts: boolean;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -2652,6 +2773,10 @@ export interface components {
         RequestsResponse: {
             /** @description Field requests */
             requests: components["schemas"]["ThreadEvent"][];
+        };
+        ResolveConflictsRequest: {
+            /** @description Field repo */
+            repo: string;
         };
         SandboxRuntime: {
             /** @description Field available */
@@ -3131,6 +3256,11 @@ export interface components {
             ci?: string;
             /**
              * Format: date-time
+             * @description Field conflicts_told_at
+             */
+            conflicts_told_at?: string;
+            /**
+             * Format: date-time
              * @description Field created_at
              */
             created_at: string;
@@ -3161,6 +3291,7 @@ export interface components {
             refreshed_at: string;
             /** @description Field repo */
             repo: string;
+            resolve?: components["schemas"]["LinkResolve"];
             /** @description Field role */
             role: string;
             /** @description Field state */
@@ -3268,6 +3399,11 @@ export interface components {
             coordinator_model?: string;
             /** @description Field coordinator_profile */
             coordinator_profile?: string;
+            /**
+             * Format: int64
+             * @description Field decision_expiry_hours
+             */
+            decision_expiry_hours?: number;
             /** @description Field directories */
             directories?: components["schemas"]["DirectorySpec"][];
             /** @description Field disable_worktree */
@@ -3285,6 +3421,8 @@ export interface components {
             max_running_threads?: number;
             /** @description Field name */
             name?: string;
+            /** @description Field notify_pr_conflicts */
+            notify_pr_conflicts?: boolean;
             /** @description Field paused */
             paused?: boolean;
             primary_directory_mode?: components["schemas"]["DirectorySpec"];
@@ -4034,6 +4172,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdCoordinatorRestartPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description a restart is already in progress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };
@@ -5025,7 +5195,7 @@ export interface operations {
     apiV1ThreadsIdDecisionsGet: {
         parameters: {
             query?: {
-                /** @description Only cards still waiting for an answer */
+                /** @description Only cards still waiting for an answer (neither answered nor closed) */
                 pending?: boolean;
             };
             header?: never;
@@ -5036,6 +5206,34 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdDecisionsDismissPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissDecisionsRequest"];
+            };
+        };
         responses: {
             /** @description Successful response */
             200: {
@@ -5471,6 +5669,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FileDiff"];
+                };
+            };
+        };
+    };
+    "apiV1ThreadsIdPrsNumberResolve-conflictsPost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+                /** @description Numeric count */
+                number: number;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveConflictsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            /** @description no conflict to resolve now, or the thread cannot take a message */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdQueueDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClearQueueResponse"];
                 };
             };
         };

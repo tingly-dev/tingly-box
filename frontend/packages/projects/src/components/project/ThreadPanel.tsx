@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Alert, Box, Button, ButtonBase, Dialog, DialogContent, DialogTitle, Divider, IconButton, Menu, MenuItem,
-    Popover, Skeleton, Stack, TextField, Tooltip, Typography,
+    Popover, Skeleton, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../client';
@@ -24,7 +24,8 @@ import { ThreadInfoRail } from './ThreadInfoRail';
 import { MoreControls } from './MoreControls';
 import { RAIL_MIN_PANEL, useInfoRail } from './infoRail';
 import { LoadEarlier } from './LoadEarlier';
-import { needsUser, ThreadBadges, ThreadState, ThreadStateMark } from './threadStatus';
+import { needsUser, ThreadBadges, ThreadState } from './threadStatus';
+import { WaitNotice } from './WaitNotice';
 import { ThreadRefButton, ThreadTitle, useCopyThreadRef } from './ThreadTitle';
 import { threadTranscript } from './threadTranscript';
 import { threadOps } from './threadOps';
@@ -236,11 +237,13 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         composer.current?.addToDraft(text);
         return true;
     };
-    // Stop drops the held chips: their text goes back to the box.
-    const returnHeld = (exceptId?: string) => addHeldText(held.filter((h) => h.id !== exceptId).map((h) => h.content));
+    // Stop ends the turn only: held messages stay and run after it
+    // (.design/worker-loop.md Q3). Clear takes them back into the box.
     const stopTurn = () => {
-        if (returnHeld()) notify(t('queue.returned'), 'info');
         void act(ops.stop);
+    };
+    const clearHeld = async () => {
+        if (addHeldText(await ops.clearQueue())) notify(t('queue.returned'), 'info');
     };
     // A just-inserted message that still looks unread: stopping the turn lets
     // it be read in the new turn Claude starts by itself; nothing is resent.
@@ -249,21 +252,11 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         notify(t('queue.convertStopped'), 'info');
     };
     // Stopping the running turn for a held message: what the turn already
-    // produced stays, and the message is answered in a new turn right away.
-    // The stop drops the other held messages as the Stop button does, so their
-    // text goes back to the box instead of being lost.
+    // produced stays, the message is answered in a new turn right away, and
+    // the other held messages keep waiting behind it.
     const interruptHeld = async (h: ThreadEvent) => {
-        try {
-            await ops.interruptQueued(h.id);
-        } catch (err) {
-            // The turn may already have been stopped; the server hands back
-            // the other held messages it had to drop, for the box.
-            if (addHeldText((err as { body?: { held?: string[] } }).body?.held ?? [])) {
-                notify(t('queue.returned'), 'info');
-            }
-            throw err;
-        }
-        notify(t(returnHeld(h.id) ? 'queue.returned' : 'queue.interrupted'), 'info');
+        await ops.interruptQueued(h.id);
+        notify(t('queue.interrupted'), 'info');
     };
 
     useEffect(() => {
@@ -664,21 +657,17 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 </Box>
                 {/* A pending request card is already the call to action. */}
                 {needsUser(thread.status) && thread.wait_reason && !pendingRequestId && (
-                    <Box sx={{ mt: 1, display: 'flex', alignItems: 'flex-start', gap: 1, px: 1.25, py: 0.75, borderRadius: radius.row, bgcolor: 'action.hover', fontSize: fontSizes.md, color: 'text.primary', overflowWrap: 'anywhere' }}>
-                        <Box sx={{ pt: '3px' }}><ThreadStateMark status={thread.status} /></Box>
-                        <Box sx={{ flex: 1 }}>{thread.wait_reason}</Box>
-                        {/* A failed turn is retried where it failed (the agent resumes it from its own transcript, or the last ask is re-sent); Restart closes a stuck process so the next message can continue. */}
-                        {thread.status === 'failed' && (
-                            <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-                                <Button size="small" color="inherit" variant="outlined" startIcon={<Refresh sx={{ fontSize: '16px !important' }} />}
-                                    disabled={acting}
-                                    onClick={() => { void act(ops.retry).then((ok) => { if (ok) onRefresh?.(); }); }}>
-                                    {t('thread.retry')}
-                                </Button>
-                                {responseRecovery}
-                            </Stack>
-                        )}
-                    </Box>
+                    // A failed turn is retried where it failed (the agent resumes it from its own transcript, or the last ask is re-sent); Restart closes a stuck process so the next message can continue.
+                    <WaitNotice status={thread.status} actions={thread.status === 'failed' && (
+                        <>
+                            <Button size="small" color="inherit" variant="outlined" startIcon={<Refresh sx={{ fontSize: '16px !important' }} />}
+                                disabled={acting}
+                                onClick={() => { void act(ops.retry).then((ok) => { if (ok) onRefresh?.(); }); }}>
+                                {t('thread.retry')}
+                            </Button>
+                            {responseRecovery}
+                        </>
+                    )}>{thread.wait_reason}</WaitNotice>
                 )}
             </Box>
 
@@ -787,7 +776,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 )}
                 {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
                 {!phone && <ComposerStrip thread={thread} />}
-                <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} />
+                <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} onClear={clearHeld} />
                 <ThreadComposer
                     ref={composer}
                     draftKey={threadId}
