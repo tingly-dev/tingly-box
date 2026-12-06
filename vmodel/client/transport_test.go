@@ -25,6 +25,7 @@ func TestNewTransport_SDKRoundTrip(t *testing.T) {
 	client := openai.NewClient(
 		openaiopt.WithBaseURL(vmodelclient.HTTPBase(apiBase, protocol.APIStyleOpenAI)),
 		openaiopt.WithAPIKey("EMPTY"),
+		openaiopt.WithUnsafeAllowPlainHTTP(), // in-memory listener, no TLS
 		openaiopt.WithHTTPClient(&http.Client{Transport: vmodelclient.NewTransport(srv.DialContext)}),
 		openaiopt.WithMaxRetries(0),
 	)

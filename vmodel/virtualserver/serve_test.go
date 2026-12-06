@@ -34,6 +34,7 @@ func openAISDK(t *testing.T) openai.Client {
 	return openai.NewClient(
 		openaiopt.WithBaseURL("http://vmodel.internal/openai/v1"),
 		openaiopt.WithAPIKey("EMPTY"),
+		openaiopt.WithUnsafeAllowPlainHTTP(), // in-memory listener, no TLS
 		openaiopt.WithHTTPClient(hc),
 		openaiopt.WithMaxRetries(0),
 	)
@@ -175,7 +176,8 @@ func TestServe_UnsimulatedEndpointsReturn501(t *testing.T) {
 	var oaiErr *openai.Error
 	require.ErrorAs(t, err, &oaiErr)
 	assert.Equal(t, http.StatusNotImplemented, oaiErr.StatusCode)
-	assert.Contains(t, err.Error(), "not supported by vmodel")
+	// v4's Error() is a status summary only; the server's message is in Message.
+	assert.Contains(t, oaiErr.Message, "not supported by vmodel")
 
 	ac := anthropicSDK(t)
 	_, err = ac.Messages.CountTokens(context.Background(), anthropicsdk.MessageCountTokensParams{
