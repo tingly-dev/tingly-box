@@ -2,7 +2,7 @@
 
 import { Box, Typography, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { getThemeChartStyles } from '../chartStyles';
+import { formatNumber, formatNumberWithExact, getThemeChartStyles } from '../chartStyles';
 import type { LegendItemProps, ChartDataPoint } from './types';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -138,13 +138,13 @@ export function CustomTooltip({ active, payload }: any) {
                         </Typography>
                     </Box>
                     <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                        {entry.value.toLocaleString()}
+                        {formatNumberWithExact(entry.value)}
                         {/* Cache writes are part of the input tokens already plotted,
                             so they annotate the Input row instead of getting their own
                             series — a fourth stacked band would count them twice. */}
                         {entry.dataKey === 'inputTokens' && data.cacheWriteTokens > 0 && (
                             <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary', ml: 0.5 }}>
-                                {t('dashboard.chart.inclWritten', { n: data.cacheWriteTokens.toLocaleString() })}
+                                {t('dashboard.chart.inclWritten', { n: formatNumber(data.cacheWriteTokens) })}
                             </Box>
                         )}
                     </Typography>

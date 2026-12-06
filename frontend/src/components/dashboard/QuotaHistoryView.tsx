@@ -18,6 +18,7 @@ import {
     YAxis,
 } from 'recharts';
 import { fetchUIAPI } from '@/services/api';
+import { formatNumber, formatNumberWithExact } from './chartStyles';
 import { ProviderLabel } from '@/components/ProviderLogo';
 import { QuotaRawResponseButton } from '@/components/credential/QuotaRawResponseButton';
 import {
@@ -238,10 +239,10 @@ function BandTooltip({ active, payload }: any) {
             {datum.hasData ? (
                 <>
                     <Typography variant="caption" sx={{ display: 'block' }}>
-                        {t('dashboard.quotaHistory.lowHigh', { low: number(datum.lowVal), high: number(datum.highVal), defaultValue: 'low {{low}} · high {{high}}' })}
+                        {t('dashboard.quotaHistory.lowHigh', { low: formatNumberWithExact(datum.lowVal), high: formatNumberWithExact(datum.highVal), defaultValue: 'low {{low}} · high {{high}}' })}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                        {t('dashboard.quotaHistory.latestValue', { value: number(datum.latest), defaultValue: 'latest {{value}}' })}
+                        {t('dashboard.quotaHistory.latestValue', { value: formatNumberWithExact(datum.latest), defaultValue: 'latest {{value}}' })}
                     </Typography>
                 </>
             ) : (
@@ -303,7 +304,7 @@ function QuotaChart({ series, language, daily }: { series: QuotaSeries; language
     const resetMarker = chart.kind === 'line' && Number.isFinite(resetsAt) && resetsAt >= chart.t0 && resetsAt <= chart.t1 ? resetsAt : undefined;
 
     const tickTime = (tm: number) => new Date(tm).toLocaleString(language, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    const yTick = isPercent ? (v: number) => `${v}%` : (v: number) => number(v);
+    const yTick = isPercent ? (v: number) => `${v}%` : formatNumber;
     const legendParts = [
         chart.kind === 'band' ? t('dashboard.quotaHistory.bandLegend', { defaultValue: 'Band = daily low–high · line = day’s latest' }) : '',
         chart.hasGap ? t('dashboard.quotaHistory.gapLegend', { defaultValue: 'Gaps = no data' }) : '',
