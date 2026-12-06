@@ -2,6 +2,12 @@
 
 Supplements the root `CLAUDE.md`. Covers frontend-specific build/bundle conventions.
 
+## Shared UI and icons
+
+- Use MUI for new components; take care of the layout when adding a page.
+- The theme, icons and page primitives (`PageLayout`, `PageHeader`, `Surface`, `EmptyState`, `DialogHeader`, `ConfirmDialog`, `CopyIconButton`) live in `packages/ui` (`@tingly/ui`), shared with the embedded Projects pages. Import them from `@tingly/ui` (`@tingly/ui/components/PageLayout`, `@tingly/ui/theme/fonts`, …) and change them there; `@/components/icons` is the one host path that stays as a re-export.
+- General UI icons come from `@/components/icons` (Tabler icons adapted to MUI via `tablerMui()`); don't import `@mui/icons-material`. Prefer the predefined MUI-named ones (`import { Close, Add } from '@/components/icons'`, same `fontSize` / `color` API); otherwise `const Foo = tablerMui(IconFoo)` from `@tabler/icons-react`, added to `index.tsx` if worth reusing. Brand / provider logos go through `BrandIcons.tsx` / `ProviderIcon.tsx`. Details: `.design/icon-hierarchy.md`.
+
 ## Code-splitting
 
 Every route element in `src/routes/appRoutes.tsx` (the route table `App.tsx` renders) must be `React.lazy(() => import('./pages/...'))`, not a static import — except `Login`, the only screen reachable before auth. Even `Onboarding` is a normal post-auth route (picked at runtime by `OnboardingGate`), so it's lazy too. Adding a new page means adding a new `lazy()` entry, not a static `import`.
