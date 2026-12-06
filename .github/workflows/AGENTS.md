@@ -21,4 +21,4 @@ Lint only `workflows/*.yml` (actionlint reads `actions/*/action.yml` as workflow
 - Shell shared by several steps or jobs goes in `.github/scripts/` (shellcheck-able, testable against a stub `npm`/`gh`), not copy-pasted `run:` blocks.
 - A job `needs:` a job that may be skipped (e.g. `frontend` when `orchestrated`) needs an explicit status check (`if: ${{ !failure() && !cancelled() }}`, or `!cancelled() && needs.x.result == 'success'`), and so does every job downstream of it: a skipped ancestor fails the default `success()`.
 - A called workflow's job permissions can only narrow its caller's: grant write scopes on the `uses:` job (see `release.yml`).
-- `npm.yml` is bound to npm Trusted Publishing by its file name and the `production` environment. Do not rename it.
+- `npm.yml` is bound to npm Trusted Publishing by its file name (no environment on the npm side). Do not rename it. Its approval gate is the `production` environment; only a `vX.Y.Z-rcN` tag published to dist-tag `rc` runs in the reviewer-less `npm-rc` environment instead.

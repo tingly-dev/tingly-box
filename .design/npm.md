@@ -9,7 +9,9 @@ Packages under `build/npx/`, published by `.github/workflows/npm.yml` on
 each GitHub release, started by hand (`workflow_dispatch` only, so the releaser
 picks tag, dist-tag and packages; `release-cli.yml` and `release-gui.yml` only
 announce suggested inputs in their job summary; the run then waits for the
-`production` environment approval):
+`production` environment approval, except a release candidate — tag
+`vX.Y.Z-rcN` published to dist-tag `rc` — which runs in the reviewer-less
+`npm-rc` environment and publishes without one):
 
 - **`tingly-box`** — thin shim (`bin.js` + `package.json`, ~1.4 MB published
   after esbuild bundling). It declares one `optionalDependency` per platform
@@ -329,10 +331,10 @@ This supports networks that can reach npm but cannot download GitHub assets.
   read-replica lag, not a bad build, so failing the whole run outright would
   be too blunt. `publish-cli-review` runs only when `publish-cli` failed,
   behind the `production` environment — its required reviewers are what
-  actually pause the run. It must reuse `production`: npm's trusted publisher
-  for `tingly-box` names that environment, and a separate
-  `production-smoke-review` made the shim's publish fail with a 404 on PUT
-  (run 39923757721) while the platform packages published fine.
+  actually pause the run, also for a release candidate. (When the trusted
+  publisher still named `production`, a separate `production-smoke-review`
+  environment made the shim's publish fail with a 404 on PUT, run
+  39923757721, while the platform packages published fine.)
   Approving lets it download the artifact and run `npm publish` itself;
   rejecting (or leaving it unanswered) fails that job too, so the release
   ends in error without publishing — no separate "did review pass" branching
@@ -391,11 +393,16 @@ and npm >= 11.5.1 exchanges it for a single-publish credential. There is no
 
 - **npmjs.com side.** Every package (`tingly-box`, `tingly-box-gui`, the five
   platform packages) has one Trusted Publisher: GitHub Actions, org
-  `tingly-dev`, repo `tingly-box`, workflow `npm.yml`, environment
-  `production`, with Allowed actions including `npm publish` (configs created
+  `tingly-dev`, repo `tingly-box`, workflow `npm.yml`, **no environment**,
+  with Allowed actions including `npm publish` (configs created
   after 2026-09-03 default to stage publish only, which makes `npm publish`
-  fail with a generic "package not found"). All fields are exact-match; renaming the workflow file or the
-  environment breaks publishing until the npm config is updated. Publishing
+  fail with a generic "package not found"). All fields are exact-match; renaming the workflow file
+  breaks publishing until the npm config is updated. The environment is left
+  empty so both `production` (stable, required reviewers) and `npm-rc`
+  (release candidates, no reviewers) can publish; a package can hold only one
+  trusted publisher, so it cannot name both. The approval gate therefore lives
+  in `npm.yml` (`setup` picks the environment: only `vX.Y.Z-rcN` + dist-tag
+  `rc` gets `npm-rc`), not on npmjs.com. Publishing
   access on each package is set to "Require two-factor authentication and
   disallow tokens".
 - **Provenance** is attached automatically for OIDC publishes from a public
