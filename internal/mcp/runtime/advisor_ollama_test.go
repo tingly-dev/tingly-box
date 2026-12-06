@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/client"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -26,7 +26,7 @@ func testOllamaAdvisorConfig(maxUses, maxTokens int) typ.AdvisorConfig {
 	}
 }
 
-// checkOllamaAvailable returns true if ollama is running and the model is available.
+// checkOllamaAvailable returns true if ollama is running and has ollamaModel pulled.
 func checkOllamaAvailable(t *testing.T) bool {
 	t.Helper()
 	c := &http.Client{Timeout: 3 * time.Second}
@@ -40,14 +40,29 @@ func checkOllamaAvailable(t *testing.T) bool {
 		t.Logf("ollama returned non-200: %d", resp.StatusCode)
 		return false
 	}
-	return true
+	var tags struct {
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&tags); err != nil {
+		t.Logf("ollama /api/tags: %v", err)
+		return false
+	}
+	for _, m := range tags.Models {
+		if m.Name == ollamaModel {
+			return true
+		}
+	}
+	t.Logf("ollama has no %s pulled", ollamaModel)
+	return false
 }
 
 // TestAdvisorVirtualTool_OllamaReal exercises the full advisor call against a real ollama instance.
 // It is skipped automatically when ollama is not running.
 func TestAdvisorVirtualTool_OllamaReal(t *testing.T) {
 	if !checkOllamaAvailable(t) {
-		t.Skip("ollama not running — skipping real advisor integration test")
+		t.Skip("ollama or its model unavailable — skipping real advisor integration test")
 	}
 
 	cp := client.NewClientPool()
@@ -104,7 +119,7 @@ func TestAdvisorVirtualTool_OllamaReal(t *testing.T) {
 // TestAdvisorVirtualTool_OllamaExhaustion verifies exhaustion behaviour against real ollama.
 func TestAdvisorVirtualTool_OllamaExhaustion(t *testing.T) {
 	if !checkOllamaAvailable(t) {
-		t.Skip("ollama not running — skipping real advisor integration test")
+		t.Skip("ollama or its model unavailable — skipping real advisor integration test")
 	}
 
 	cp := client.NewClientPool()
