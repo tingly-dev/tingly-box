@@ -5,12 +5,286 @@
 >
 > 相关：[projects.md](projects.md)（总体）、[worker-loop.md](worker-loop.md)（共用回合循环与输入账本）、[thread-lifecycle.md](thread-lifecycle.md)（线程状态机）、[coordinator-session.md](coordinator-session.md)、[thread-events.md](thread-events.md)、[project-schedules.md](project-schedules.md)、[thread-coordinator-channel.md](thread-coordinator-channel.md)、[proposal-cards.md](proposal-cards.md)、[decision-card-source.md](decision-card-source.md)、[library-tree.md](library-tree.md)、`../../.design/ux-principles.md`。
 
-## 0 结论先行（建议，待讨论）
+## 0 结论先行（第 3 轮修订，待讨论）
+
+第 3 轮用户澄清（m:b2a36052）：说的 workflow 就是 Claude Code 自带的 Workflow；要决定的是**复用它**还是**自己定义一种**。比较见 §R3，建议：
+
+- **先复用 Claude Code 的 Workflow**：线程运行一个保存在仓库 `.claude/workflows/` 里的脚本，关节是带 schema 的 `agent()`。Projects 只补薄的一层（允许 `Workflow`、显示每个 agent 的进度、按人工闸门把流程切成几段、重启后的“续跑”按钮）。
+- 实测（Claude Code 2.1.259，`-p`，经自定义网关）：Workflow 能用，schema 关节能用，`kill -9` 后 `--resume` 再 `resumeFromRunId` 能跳过已完成的 agent。文档明确：**运行中不能等人输入**，续跑**只在同一个会话里**，而且要模型自己发起。
+- 预期会断在：流程中间的人工批准、有副作用的长步骤被重跑、状态不在 Projects 的库里。用户的真实流程如果撞上这些，再加**混合方案**：Projects 管阶段和闸门（§R2 的驱动器，只做线性），阶段内部仍用 Workflow。
+- 第一步不写 Projects 代码：用户的一个真实流程写成 workflow 脚本，在 Projects 线程里跑一次，记录断在哪（§R3.5）。
+
+<details><summary>第 2 轮的结论（保留作记录）</summary>
+
+第 2 轮用户的看法（m:13fbcb54）：这就是一种 workflow；能不能**让一个线程去执行一个特定的 workflow，每个关节用一个模型来判定**？
+
+修订后的建议：**采用用户的形状作为第一版**，只补一条：**workflow 的状态和“下一步发什么”由 Projects 里的一小段确定的代码（驱动器）掌握，不放在模型的上下文里**。模型做每一步的活、在每个关节给出判定，但判定只能从定义列出的出口里选，由驱动器执行。具体见下面的 §R2。
+
+- 用户看到的就是**一个线程**（一张卡、一个 Overview 行），它的面板上多一条“第几步 / 第几轮”。不新增“运行”这个名词。
+- 原来的“引擎驱动多个线程、每步一个线程”（方案 C）降为第二版：只在需要**独立审阅**或**并行扇出**时，由这个 workflow 线程开**子线程**。
+- 下面 §1–§9 是第 1 轮的分析，仍然有效（积木、缺口、可靠性要点）；其中 §0 原结论和 §8 的计划被 §R2 取代。
+
+<details><summary>第 1 轮的结论（保留作记录）</summary>
 
 - 建议走 **混合方案（§4 方案 C）**：流程的**骨架是确定的**（步骤、顺序、循环上限、并行、闸门都写在一份声明式定义里，由 Projects 里的一个小引擎推进，状态存库）；**每一步的活由普通线程干**（沿用 Worker 循环、worktree、审批、汇报）；**LLM 的判断只出现在声明好的分支点**（审阅步骤给出枚举的结论 `accept / revise / reject`），它只能在定义列出的出口里选，不能自己发明下一步。
 - 协调者不再是流水线的“驱动者”，而是**作者和解说员**：帮用户把一段口述写成定义、启动运行、在运行完成 / 失败 / 需要用户时发一句话。每一步的汇报交给引擎，不再逐条唤醒协调者。
 - 第一版（§8）只做：线性步骤 + 一个“改到通过为止”的循环（有轮数上限）+ 人工 / AI 两种闸门 + 结构化的步骤结果 + 运行视图 + 重启后续跑。并行扇出 / 扇入、预算、自动重试、命令检查放第二版——**除非用户的第一个真实例子就是批量的（Q2、Q5）**。
 - 在写任何代码之前，先用用户的一个真实流程按“剧本”方式（方案 A）手动跑一次，记下哪里断（§8 P0）。
+
+</details>
+
+</details>
+
+## R3 复用 Claude Code 的 Workflow，还是自己定义一种（第 3 轮）
+
+用户澄清（m:b2a36052）：说的 workflow 就是 **Claude Code 自带的 Workflow**（`Workflow` 工具跑一段 JS 脚本，用 `agent()` / `parallel()` / `pipeline()` / `phase()` 编排子 agent，可保存到 `.claude/workflows/`、`/workflows` 看进度、`resumeFromRunId` 续跑）。核心问题：复用它，还是在 Projects 里自己定义流水线格式和引擎。本节的方案 A / B / C 是这一轮的三个选项，和 §4 里第 1 轮的方案字母无关。
+
+### R3.1 Claude Code Workflow 的事实
+
+来源：官方文档 <https://code.claude.com/docs/en/workflows>（2026-12-06 读）；本机实测 = Claude Code **2.1.259**，隔离 HOME，`claude -p --output-format stream-json`，`ANTHROPIC_BASE_URL` 指向本地脚本化的假 Anthropic 服务（和我们线程走 Tingly Box 网关的方式相同），`bypassPermissions`。
+
+| 问题 | 事实 | 依据 |
+|---|---|---|
+| 脚本 API | `agent(prompt, {schema, model, effort, isolation:'worktree', agentType, label, phase})`；`parallel()` 是屏障，`pipeline()` 逐项流水；`phase()`、`log()`、`args`、`budget`、`workflow()`（嵌套一层）。脚本里不能读写文件、不能跑命令、不能 `import`；`Date.now()` / `Math.random()` 会抛错（为了能重放） | 文档 |
+| 关节怎么判定 | `agent()` 带 `schema` 时，子 agent 被迫调用 `StructuredOutput` 工具，`agent()` 返回校验过的对象；不合 schema 会重试（默认 5 次）后失败 | 文档；**实测**：子 agent 的请求里出现 `StructuredOutput`，返回 `{"verdict":"revise"}` |
+| 在 `-p` / 自定义网关下能不能用 | 能。`Workflow` 在工具列表里，模型直接调用即可；`ultracode` 关键词在 `-p` 里**不**触发，但模型调用工具不受影响。文档说只受权限规则约束（`-p` 不弹确认），需要 `Workflow` 的 allow 规则、auto 模式、bypass、hook，或宿主的 `--permission-prompt-tool`（即 Projects 的审批卡） | **实测**（2.1.259 + 假网关）；文档 |
+| 运行方式 | 后台运行，工具立即返回 `Workflow launched in background. Task ID … Script file …`。stream-json 发出 `task_started`（`task_type: local_workflow`）、`task_progress`（带 `workflow_progress`：每个 agent 的 label、状态、模型、token、`resultPreview`）、`task_updated`、`task_notification`；完成后 CLI 自己开一轮把结果交给主模型 | **实测** |
+| 续跑 | 结果按运行记在会话目录（`~/.claude/projects/<cwd>/<session>/subagents/workflows/wf_…/journal.jsonl`）。**只能在同一个会话里**续：进程退出后，`--resume` 这个会话，CLI 会注入一条通知“上次的 workflow 没有完成记录，用 `Workflow({scriptPath, resumeFromRunId})` 续跑”，**要模型自己去调用**；新会话里没有可续的运行 | 文档；**实测**：第 2 个 agent 进行中 `kill -9`，`--resume` 后用 `resumeFromRunId` 重启，第 1 个 agent 直接返回缓存（假服务没收到它的请求），只有第 2 个重跑 |
+| 续跑的坑 | 失败的 agent 之后的所有 agent 都会重跑，哪怕已完成；2.1.305 以前，`parallel()` / `pipeline()` 的脚本续跑时会重跑已完成的 agent（社区报告过一次 40 个 Opus agent、2.31 亿 token 的重跑，[#95076](https://github.com/anthropics/claude-code/issues/95076)、[#74599](https://github.com/anthropics/claude-code/issues/74599)）。进行中的 agent 总是从头再来；卡住的 agent 自动重启最多 5 次，**已改的文件不回滚** | 文档；GitHub issue。我们本机是 2.1.259，属于有坑的版本 |
+| 人工闸门 | **不支持运行中等人输入**。文档原话的意思：运行只会因 agent 的权限确认和用量上限暂停；需要阶段之间签字，就把每个阶段做成单独的 workflow | 文档 |
+| 规模与成本护栏 | 并发 16（可调 1–256）、每次运行最多 1000 个 `agent()`、单次 `parallel/pipeline` 最多 4096 项；超过 25 个 agent 或预计 150 万 token 时显示“Large workflow”警告（只是提示）；`budget` 只在用户给了“+500k”这类目标时是硬上限 | 文档 |
+| 可见性 | `/workflows` 是交互界面，`-p` 里没有；我们能拿到的是上面的 stream-json 事件和会话目录里的 journal / 每个 agent 的记录 | 实测 + 文档 |
+| 开关与可用性 | 研究预览；付费计划、Anthropic API、Bedrock / Vertex / Foundry 可用；`disableWorkflows` / `CLAUDE_CODE_DISABLE_WORKFLOWS=1` 可关。经 Tingly Box 网关、换别的模型时以后是否仍可用 **UNVERIFIED**（本次实测用的模型名是 `claude-sonnet-4-6`） | 文档；实测一次 |
+| Projects 今天看到什么 | agentboot 已把 `task_*` 事件转成线程的后台任务（`agentboot/engine/convert.go`），所以 workflow 会显示成**一个**后台任务；`workflow_progress`（每个 agent 的进度）没有解析，丢掉了 | 代码 grep |
+| workflow 里的子 agent 的审批 | 子 agent 用会话的权限规则；它们的审批请求会不会走 Projects 的 `--permission-prompt-tool` 变成线程里的审批卡 **UNVERIFIED** | — |
+
+### R3.2 方案 A：复用——线程跑一个 Claude Code workflow 脚本
+
+形状：流程写成 `.claude/workflows/<name>.js`（在仓库里，随 git 版本化），每个关节是一个带 schema 的 `agent()`，循环是 `while (round < 3)`，扇出是 `pipeline()`。一个 Projects 线程收到“运行 `<name>`，参数 …”，它的模型调用 `Workflow`。
+
+```js
+export const meta = {name: 'task-pipeline', description: 'create → review → execute → analyse → revise'}
+const VERDICT = {type: 'object', required: ['verdict', 'reason'],
+  properties: {verdict: {enum: ['accept', 'revise', 'reject']}, reason: {type: 'string'}, issues: {type: 'array', items: {type: 'string'}}}}
+let review = null
+for (let round = 1; round <= 3; round++) {
+  phase('Create')
+  await agent(`按需求建任务包：${args.brief}。审阅意见：${review ? review.issues.join('; ') : '无'}`, {label: `create r${round}`})
+  phase('Review')
+  review = await agent('独立审阅任务包，按清单检查……', {schema: VERDICT, label: `review r${round}`})   // 关节
+  if (review.verdict !== 'revise') break
+}
+if (review.verdict !== 'accept') return {status: 'needs_user', review}   // 人工闸门 = workflow 在这里结束
+return {status: 'ready_to_execute', review}
+// 执行、分析是第二个 workflow（execute-analyse.js）：用户批准后线程再启动它
+```
+
+Projects 要补的（都是薄的一层）：
+
+| 补什么 | 怎么做 |
+|---|---|
+| 存放与版本 | 直接用仓库的 `.claude/workflows/`（团队共享，git 就是版本）；没有仓库的项目放在项目目录里，加进线程的 `additionalDirectories` |
+| 启动 | 协调者 / 用户开一个线程，任务写“用 Workflow 运行 `<name>`，args …”；线程设置里加 `Workflow` 的 allow 规则（或交给 Projects 的审批卡确认一次） |
+| 进度 | agentboot 解析 `workflow_progress`，线程卡和后台任务面板显示阶段和每个 agent 的状态 / 结论 / token |
+| 人工闸门 | 把流程**按闸门切成几个 workflow**；一个 workflow 返回 `needs_user` 时，线程以 `NEEDS_INPUT:` 结束（或发决策卡），用户回答后线程启动下一个 |
+| 崩溃 / 重启 | Projects 重启后线程按现有规则进入 waiting；横幅多一个“续跑 workflow”按钮，点了才发一条固定消息让模型用 `resumeFromRunId` 续跑（不自动续：进行中的 agent 会重做，可能重复副作用） |
+
+够用的地方：**一段没有人参与、步骤短、可以重做的流程**（审阅、分析、多角度评估、对很多项做同一件事）。Workflow 在这里比我们自己写的任何东西都强：并行、结构化输出、缓存续跑、prompt cache 共享，全是现成的，而且这正是用户说的“一个线程跑一个 workflow，关节由模型判定”。
+
+不够的地方：
+1. **人工闸门只能切在 workflow 之间**，切开之后，“批准后启动下一段”又回到线程模型自己去做——这一跳不是确定的。
+2. **状态在 Claude Code 的会话目录里**，不在 Projects 的库里：`/clear` 换会话、换 profile 重建会话、清理 `CLAUDE_CONFIG_DIR`，都会丢掉可续的运行；Projects 也查不到“跑到哪一步”，只能解析事件。
+3. **续跑要模型配合**，而且有已知的重跑坑（需要 ≥ 2.1.305；失败的 agent 后面全部重跑）。对“执行实验、推分支、开 PR”这种有副作用、跑很久的步骤，重跑很贵或者有害。
+4. **子 agent 不是线程**：没有自己的分支、Review、合并、审批身份、IM 卡片；全部占一个线程的并发名额，绕过项目的 `max_running_threads`（workflow 自己有 16 的上限）。`isolation: 'worktree'` 的分支和 Projects 的 worktree / Review 没有关联。
+5. **研究预览**：行为在版本之间会变（上面的续跑修复就是例子），在网关和非 Anthropic 模型上能不能用没有保证。
+
+### R3.3 方案 B：自己定义（第 1、2 轮的 YAML + 驱动器）
+
+形状见下面的 §R2：定义存项目里，驱动器在每轮 settle 后推进，状态在 `threads.workflow` 列，每一步是线程的一轮，关节是 `submit_result` 的枚举值。
+
+得到的：状态在我们自己的库里，任何重启、换会话、升级 CLI 都不丢；人工闸门可以在流程**中间**（决策卡 → waiting on you → 回答后驱动器继续），IM 里一样能答；每一步（第二版起每个子线程）都有分支、Review、合并、审批卡、Overview 行；不依赖研究预览功能，以后换非 Claude 的 agent 也能跑。
+
+代价：要自己写定义格式、校验、驱动器、`submit_result`、面板；并行扇出、结构化输出重试、缓存续跑这些 Workflow 已经有的，都要重写一遍（第二版）。粗估 P1 是一个中等子系统（一列、一个驱动器、一个工具、面板一行，加测试），扇出再一个。
+
+### R3.4 方案 C：混合——阶段之间我们管，阶段之内用 Workflow
+
+两者的长处正好不重叠：
+
+| | 擅长 | 不擅长 |
+|---|---|---|
+| Claude Code Workflow | 一个阶段**之内**：很多短 agent 并行、对抗式审阅、结构化结论、无人参与 | 人工闸门、长时间有副作用的步骤、跨会话的持久状态、和 Projects 的分支 / Review / IM 对接 |
+| Projects | 阶段**之间**：持久状态、人工闸门、线程 = 分支 = Review、可见性、IM | 一个阶段内部的大规模并行编排 |
+
+所以边界划在**人工闸门**和**会改代码 / 跑很久的步骤**上：Projects 只管“第几阶段、等谁批准、哪个线程在干”，每个阶段是一个线程的一轮，这一轮里线程可以跑一个 workflow 脚本（例如 review 阶段跑 3 个独立审阅者投票，analyse 阶段对 N 个结果并行分析）。这时 Projects 这一层可以很薄：§R2 的驱动器只需要线性阶段 + 闸门 + 轮数上限，不需要自己做扇出。
+
+这是有意义的组合，但不是第一步该建的东西：先要知道单靠 A 会在哪里断。
+
+### R3.5 建议
+
+1. **先复用（A），不先造引擎。** 用户要的形状正是 Workflow 的形状；它在 `-p`、经网关的线程里实测能跑，结构化关节和断点续跑都现成。我们只补最薄的一层：允许 `Workflow`、解析 `workflow_progress` 显示进度、按闸门切 workflow、重启后给一个“续跑”按钮。
+2. **预期会断在三处**：流程中间的人工批准、有副作用的长步骤被重跑、状态不在我们库里（换会话就丢）。如果实验证明这三处在用户的真实流程里确实发生，再加 **C**：Projects 管阶段和闸门（§R2 的驱动器，只做线性 + 闸门），阶段内部继续用 Workflow。
+3. **不做纯 B**（自己从头定义一套连并行都包的引擎），除非实验显示 Workflow 在我们的网关 / 模型上不可用或不稳定。
+
+**最小的第一个实验（不改 Projects 代码）：**
+1. 用户给一个真实流程；把它写成 1–2 个 `.claude/workflows/*.js`（在人工批准处切开）。
+2. 本机先把 Claude Code 升到 ≥ 2.1.305（续跑修复），在一个 Projects 线程里（真实网关、真实模型）让线程运行它。
+3. 记录：线程的权限模式下 `Workflow` 是否要审批、子 agent 的审批到哪去了；Projects 界面能看到什么；关节的判定稳不稳；在中途重启 Projects，能否按“续跑”恢复、哪些 agent 重跑了、花了多少 token；跑完的产物和分支在哪里。
+4. 结果写回本文，再决定是只做 A 的薄层，还是加 C。
+
+## R2 方案 B / C 里 Projects 这一层的具体形状（第 2 轮）
+
+> 第 3 轮起，这一节是方案 B 的完整形状，也是方案 C 里“阶段之间”那一层的形状（C 只需要其中的线性阶段、闸门和轮数上限）。
+
+### R2.1 三种实现，状态放在哪里
+
+用户的形状可以有三种做法，区别只在**谁记得“现在在第几步”**：
+
+| | U1 纯提示词：线程按写好的流程自己走 | U2 线程里跑脚本（Claude Code 的 Workflow 脚本 / 自写脚本，每步是一个子 agent） | **U3 workflow 线程 + Projects 驱动器（建议）** |
+|---|---|---|---|
+| workflow 状态在哪 | 模型的上下文 | 线程进程里那个脚本的内存（及该会话的结果缓存） | **库里**（线程行上一列）+ 产物文件 |
+| 关节谁调模型 | 同一个模型自己判断自己 | 脚本调一个子 agent 判断 | 驱动器在关节上发一个**判定回合**，判定只能交枚举值 |
+| 一步做完怎么知道 | 模型自己说 | 子 agent 返回 | 线程调 `submit_result`，且这一轮结束 |
+| 崩溃 / 重启 | 会话可 `--resume`，但“在第几步”要模型从记录里重读，压缩后可能读错 | CLI 进程退出时运行停止；同一会话 `--resume` 后可用 `resumeFromRunId` 续跑（第 3 轮已实测，见 §R3.1） | 状态在库；在途那一步按 Worker 循环规则变成“中断”，用户点重试 / 跳过，其余步骤不重跑 |
+| 长循环的上下文 | 一直变长、被压缩，越到后面越容易忘规则 | 每个子 agent 是新上下文，没问题 | 驱动器可以在每轮开始时换新会话，状态从库和文件带过去 |
+| 并行 | 子 agent，全挤在一个 worktree | 脚本里 `parallel()`，同上 | 第二版：开子线程，各自 worktree，受并发上限 |
+| 人工闸门 | 线程以 `NEEDS_INPUT` 停下，靠模型记得要停 | 脚本里很难停下来问人 | 驱动器发一张卡，线程进入 waiting on you，回答后驱动器继续 |
+| 进度可见 | 只能读对话 | 只能读子 agent 记录 | 线程卡和面板上的“步骤 / 轮次”，来自库 |
+| 审计 | 对话记录 | 对话记录 | 每次推进一条事件：哪一步、什么结论、谁批的 |
+| 成本 | 零代码 | 零代码（如果 Workflow 在线程里可用） | 一个驱动器 + 一个工具 + 一列 + 面板一行 |
+
+**哪里够用**：U1 对短的、线性的、人在旁边看着的流程完全够，今天就能用，就是 §8 的 P0。U2 适合“一次性并行读很多东西再汇总”的只读分析。**哪里会断**：几轮修改之后（上下文与压缩）、中途崩溃（状态在模型脑子里）、要人批准的地方、要独立审阅的地方（同一个模型审自己的作品）、事后追查“为什么走了这条路”。U3 只补这些缺口，形状仍是用户说的“一个线程跑一个 workflow”。
+
+### R2.2 定义（示意）
+
+```yaml
+# 存在项目里（.tingly/workflows/task-pipeline.yaml 或项目设置，见 Q7）
+name: task-pipeline
+inputs: {brief: string}
+steps:
+  create:
+    prompt: "按需求建任务包：{{inputs.brief}}。{{if last.review}}审阅意见：{{last.review.issues}}{{end}}"
+    result: {files: [string]}
+    next: review
+  review:
+    session: fresh            # 独立审阅：不看 create 的过程，只看产物
+    prompt: "审阅 {{steps.create.files}}，按清单检查……"
+    result: {verdict: [accept, revise, reject], issues: [string]}
+    next:                     # 关节：模型从这三个里选一个，驱动器照着走
+      accept: execute
+      revise: {to: create, max_rounds: 3, then: ask_user}
+      reject: stop
+  execute:
+    gate: user                # 先问用户
+    prompt: "执行任务包，结果写到 {{dir}}"
+    next: analyse
+  analyse:
+    prompt: "分析 {{dir}} 下的结果"
+    result: {verdict: [done, revise], suggestions: [string]}
+    next: {done: finish, revise: {to: create, max_rounds: 2, then: ask_user}}
+```
+
+### R2.3 存储
+
+不建新表（按“短列表用 JSON 列”的惯例）：`threads` 加一列 `workflow`（JSON），整条流程的状态都在里面，由一个事务方法 `AdvanceWorkflow(threadID, expectedRev, next)` 写（`rev` 不对就失败，防止同一个事件推进两次）：
+
+```json
+{ "def": "task-pipeline", "def_hash": "9f3a…",          // 启动时钉住的定义（整份快照存在库里）
+  "rev": 7, "status": "running",                       // running | waiting | failed | done | stopped
+  "step": "review", "rounds": {"create": 2},
+  "pending": {"kind": "step", "input_event": "evt_…"}, // 正在等哪一条输入的结果
+  "results": {"create": {"files": ["…"]}, "review": {"verdict": "revise", "issues": ["…"]}},
+  "history": [{"rev": 6, "step": "review", "verdict": "revise", "at": "…"}] }
+```
+
+每次推进另记一条线程事件 `workflow`（审计、渲染、IM 都读它）。产物放 `library/outputs/<thread-slug>/<step>/r<round>/`。
+
+### R2.4 驱动器（伪代码）
+
+```go
+// 在线程一轮 settle 之后、卡片被回答之后、用户点 Retry/Skip 之后、启动恢复时调用。
+func (d *Driver) Advance(threadID string) {
+    w := store.Workflow(threadID)
+    if w == nil || w.Status != "running" || !turnEndedFor(w.Pending) { return }
+
+    res := w.SubmittedResult()                  // 来自 submit_result，已按 schema 校验
+    if res == nil {                             // 这一轮结束却没交
+        if !w.Nudged { send(threadID, "这一步要用 submit_result 交结果"); save(w.nudged()); return }
+        save(w.fail("step ended without a result")); return   // 线程 → failed，用户 Retry
+    }
+    next := w.Def.Route(w.Step, res.Verdict)    // 只查表，不调模型
+    switch {
+    case next.Loop && w.Rounds[next.To] >= next.Max: save(w.askUser(next.Then)); return
+    case next.Gate == "user":                    save(w.askUser(next)); return      // 发卡 → waiting
+    case next.To == "finish" || next.To == "stop": save(w.end(next)); notifyCoordinator(w); return
+    }
+    ev := renderPrompt(w.Def.Steps[next.To], w.Results, w.Inputs)
+    tx(func() {                                  // 推进和下发在一个事务里
+        AdvanceWorkflow(threadID, w.Rev, w.moveTo(next, ev.ID))
+        AddWorkerInput(threadID, ev)             // 进现有的输入账本，由 Worker 循环送达
+    })
+    if next.Session == "fresh" { rotateSession(threadID) }   // 新上下文，状态在库里
+}
+```
+
+关键：**模型从不决定下一条提示词是什么，驱动器也从不自己判断工作的好坏。**
+
+### R2.5 一个“由模型判定的关节”长什么样
+
+判定就是这一步的结果里的那个枚举字段。线程看到的工具（只在 workflow 线程里出现）：
+
+```json
+{"name": "submit_result",
+ "input_schema": {"type": "object", "additionalProperties": false,
+   "required": ["verdict", "reason"],
+   "properties": {"verdict": {"enum": ["accept", "revise", "reject"]},
+                  "reason":  {"type": "string", "maxLength": 2000},
+                  "issues":  {"type": "array", "items": {"type": "string"}}}}}
+```
+
+- 输入：这一步的提示词（含要检查的清单、上一步的产物路径），`session: fresh` 时不带前面的过程。
+- 允许的输出：只有 schema 里的值；别的值工具直接拒绝并说明，模型改了再交。
+- 怎么保证照着走：路由表在驱动器里；模型没有“跳到某步”“开新线程”的工具。想做定义外的事只能 `NEEDS_INPUT` 或 `notify_coordinator`，由用户决定。
+- 需要更强的独立性时（第二版）：判定由一个**子线程**做，只给它产物和标准，不给创作过程。
+
+### R2.6 接到哪里
+
+```
+用户 / 协调者 start_workflow(def, inputs) ─▶ Threads.Start（普通线程，带 workflow 列）
+                                                  │ 第一步的提示词作为 task
+Worker 循环（不改）：enqueue → begin → turnEnded → settle ──▶ Driver.Advance
+       ▲                                                          │
+       └──────── AddWorkerInput(下一步提示词) ◀──────────────────┘
+决策卡回答 / Retry / Skip / 启动恢复 ─────────────────────────▶ Driver.Advance
+Driver ─▶ 协调者：只在 finish / stop / 需要用户 时一条 relay（不是每步）
+```
+
+- Worker 循环、线程状态机都不改：驱动器只做“读 settle 结果 → 往账本放下一条输入”。
+- 线程状态照旧：一步在跑 = working；等卡片或 `NEEDS_INPUT` = waiting；一步失败 = failed；流程走完 = 歇着（有提交就是 ready）。
+- 崩溃：在途那一步的输入是 uncertain，线程 waiting（“第 3 步 review 被中断：重试 / 跳过”）；已完成步骤的结果在库里，不重跑。
+- 协调者多两个工具：`start_workflow`、`get_workflow`（只读）。线程汇报按现在的规则：流程没走完时，settle 的汇报不唤醒协调者。
+
+### R2.7 界面
+
+```
+Overview                                  线程面板（输入框上方的信息面板多一行）
+┌───────────────────────────────────┐     ┌──────────────────────────────────────────┐
+│ ● Build task pack for X            │     │ ⛓ task-pipeline   ③ review · 第 2/3 轮    │
+│   task-pipeline · review · 2/3     │     │  ✓ create  ✓ review(revise)  ✓ create    │
+│ ◐ Waiting on you                   │     │  ● review  ○ execute(需你批准)  ○ analyse │
+│   Run experiments · 等你批准执行    │     │  [停止本步] [重试本步] [跳过本步]          │
+└───────────────────────────────────┘     └──────────────────────────────────────────┘
+对话记录里每次推进一行淡色系统行：“review → revise（理由…），回到 create，第 2 轮”
+等你批准：线程里一张卡（执行 / 不执行），IM 里同样一条文字卡
+```
+
+### R2.8 计划（第 2 轮；第 3 轮起由 §R3.5 的实验先行）
+
+| 阶段 | 内容 |
+|---|---|
+| P0（零代码） | U1：把一个真实流程写成线程的任务说明，跑一次，记录断在哪 |
+| P1 | U3：`workflow` 列、驱动器、`submit_result`、关节路由与轮数上限、用户闸门（线程内的卡）、`session: fresh`、面板一行、重启恢复、`start_workflow` |
+| P2 | 子线程：独立审阅者、并行扇出 / 扇入（`threads` 需要一个指向 workflow 线程的父引用；今天的 `ParentID` 指主线程）、预算、工作时间超时 |
+| P3 | 协调者从口述生成定义、定时 / 事件触发 |
 
 ## 1 今天的 Projects：可以复用的积木
 
@@ -221,21 +495,20 @@ UX 自检（ux-principles）：用户脑中的问题是“这次跑到哪了、�
 
 ## 10 需要用户回答的问题
 
-1. **真实例子**：请给 1–3 个你真正要跑的流程，越具体越好：每一步做什么、谁（哪个模型 / 角色）做、产出是什么（代码改动、库里的文件、一个结论）、什么情况退回哪一步。是不是类似“出 benchmark 任务 → 审查 → 跑 trial → 分析轨迹 → 修改任务”这一类（这是根据你常用的技能猜的）？
-2. **规模**：一次运行处理几项？1 项、10 项、上百项？多项时是每项走完整流程（扇出整条链），还是只在“执行”一步扇出？
-3. **确定性 vs 自由度**：你更想要哪一种——(a) 步骤和顺序完全固定，AI 只在审阅处给“通过 / 退回”；(b) 骨架固定，但允许 AI 在分析后提出“加一步 / 换一种做法”，由你确认；(c) 只要一个剧本，让协调者灵活执行就好？
-4. **闸门由谁批**：哪些步骤之前必须你本人点头（例如执行前、修改前、合并前）？允许按推荐项自动通过吗（像决策卡的自动回答）？IM 上批准可以吗？
-5. **循环**：“改到通过为止”的轮数上限你期望多少？超限时：停下等你、按最后一版继续、还是放弃这一项？
-6. **会话连续性**：修改一步要不要续用创建者的会话（记得上下文），审阅是否必须每轮新开（独立视角）？
-7. **定义写在哪、谁来写**：你愿意自己写 YAML，还是希望对协调者口述、它写好给你确认？定义需要进 git（随仓库版本化），还是存在项目设置里就够？
-8. **可复现**：同一份定义和输入，是否需要能“重跑一遍得到可比较的结果”（钉住模型、提示词、种子），还是只要能看到当时发生了什么？
-9. **失败处理**：一步失败（出错 / 超时）时，默认应该：等你决定、自动重试 N 次、还是跳过这一项继续其余的（批量时）？
-10. **预算**：需要每次运行的 token / 时间上限吗？到了上限是停下等你还是直接终止？
-11. **代码改动的落点**：流水线的代码改动最后要合到一个分支 / 一个 PR 吗？还是每一步各自一个分支，由你逐个审？
-12. **触发方式**：手动启动够吗？需要定时（每晚）或事件（新 issue、PR 合并、库里出现新文件）触发吗？
-13. **在哪里看**：你更希望在项目对话里看到运行卡、在 Overview 里按运行分组，还是一个单独的“运行”页？IM 上需要收到哪些通知（每步、只在等你时、只在结束时）？
-14. **第一步怎么走**：同意先做 P0（用剧本手动跑一次真实流程、记录问题），再决定 P1 的范围吗？
+第 3 轮后最关键的几个（决定 A 够不够、要不要 C）：
+
+1. **真实例子**：请给 1–3 个真正要跑的流程：每一步做什么、产出什么（代码改动、库里的文件、一个结论）、什么情况退回哪一步。是不是类似“出 benchmark 任务 → 审查 → 跑 trial → 分析轨迹 → 修改任务”（根据你常用的技能猜的）？
+2. **流程中间要不要你批准**：哪几处必须你本人点头？如果只在开头和结尾，方案 A 基本够；如果中间有（例如“执行前”），Workflow 只能在那里切成两段。
+3. **有没有长时间、有副作用的步骤**：例如跑几小时的实验、推分支、开 PR。这类步骤被续跑时重做会很贵或有害，是决定要不要 C 的主要因素。
+4. **规模**：一次处理几项（1 / 10 / 上百）？
+5. **脚本谁来写**：你愿意读写 JS 的 workflow 脚本（可以让 Claude 写、你审），还是更想要 YAML 这类声明式的定义？
+6. **第一个实验**：同意先按 §R3.5 用一个真实流程写成 workflow，在 Projects 线程里跑一次（会先把本机 Claude Code 升到 ≥ 2.1.305），再决定做 A 的薄层还是加 C 吗？
+
+第 1 轮的其余问题（循环上限、会话连续性、可复现、失败处理、预算、代码落点、触发方式、在哪里看）仍然有效，可在实验之后再定：
+
+7. 循环上限与超限处理；8. 修改是否续用创建者的会话、审阅是否每轮新开；9. 是否需要可复现；10. 一步失败时等你 / 自动重试 / 跳过；11. 每次运行的 token / 时间上限；12. 代码改动合到一个分支还是每步一个；13. 手动、定时还是事件触发；14. 进度在对话、Overview 还是单独页面看，IM 要哪些通知。
 
 ## 11 决定记录
 
-（尚无。每轮讨论后在这里记下用户的回答和据此改动的章节。）
+- 第 2 轮（m:13fbcb54）：用户提出“一个线程跑一个 workflow，关节由模型判定”的形状 → 新增 §R2（我们自己的驱动器的具体形状）。
+- 第 3 轮（m:b2a36052）：用户说明 workflow 指 Claude Code 自带的 Workflow，问复用还是自定义 → 新增 §R3（事实、实测、A / B / C、建议与实验），§0 改为“先复用，再视实验加混合”。**尚未定案。**
