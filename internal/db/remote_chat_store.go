@@ -43,6 +43,19 @@ func NewRemoteChatStore(db *gorm.DB) *RemoteChatStore {
 
 func (s *RemoteChatStore) ready() bool { return s != nil && s.db != nil }
 
+// rekeyWeixinChatOwners replaces the bot id that older weixin SDKs reported
+// as every WeChat sender (see rekeyWeixinDirectPeers) in owner_id and
+// paired_sender_id. A WeChat chat is one-to-one and its chat id is the user,
+// so the user is the chat id. Idempotent.
+func rekeyWeixinChatOwners(db *gorm.DB) error {
+	for _, column := range []string{"owner_id", "paired_sender_id"} {
+		if err := db.Exec(`UPDATE remote_chats SET `+column+` = chat_id WHERE platform = ? AND `+column+` <> '' AND `+column+` <> chat_id`, "weixin").Error; err != nil {
+			return fmt.Errorf("re-key weixin %s: %w", column, err)
+		}
+	}
+	return nil
+}
+
 // ---------- mapping ----------
 
 func encodeProjectHistory(paths []string) string {
