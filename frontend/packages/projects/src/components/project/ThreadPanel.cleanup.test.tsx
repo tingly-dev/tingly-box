@@ -50,9 +50,9 @@ describe('archiving a project thread', () => {
     it('shows restore and delete for an archived thread', async () => {
         render(<ThreadPanel {...props(th({ status: 'resolved', archived_at: '2026-11-01T00:00:00Z' }))} />);
         fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
-        expect(await screen.findByText('thread.restore')).toBeInTheDocument();
+        expect(await screen.findByRole('menuitem', { name: 'thread.restore' })).toBeInTheDocument();
         expect(screen.getByText('thread.delete')).toBeInTheDocument();
-        fireEvent.click(screen.getByText('thread.restore'));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'thread.restore' }));
         await waitFor(() => expect(m.ops!.restoreSession).toHaveBeenCalled());
     });
 

@@ -148,7 +148,7 @@ export const project: PluralDict<typeof en> = {
         showTrajectory: 'Показать траекторию', showChat: 'Показать разговор', expandTools: 'Развернуть все вызовы инструментов', collapseTools: 'Свернуть вызовы инструментов',
         fromCoordinator: 'Координатор', allowThread: 'Всегда разрешать {{tool}} здесь', loadEarlier: 'Показать более ранние сообщения',
         placeholder: 'Написать этому потоку напрямую…', queuePlaceholder: 'Сообщение потоку — он прочтёт его на следующем шаге…',
-        resolvedPlaceholder: 'Откройте поток заново, чтобы дать ему ещё работы',
+        closed: { resolved: 'Этот поток решён', archived: 'Этот поток в архиве' },
         mergeIt: 'Влить…', mergedInto: 'Влит в {{base}}', merged: '{{branch}} влита в {{base}} на GitHub (squash)', mergedBadge: 'Влит',
         merge: {
             title: 'Влить этот поток', squash: 'Squash', squashHint: 'Влить PR в {{base}} на GitHub через squash', mr: 'Merge request (PR)', mrHint: 'Открыть PR на GitHub, влить позже',

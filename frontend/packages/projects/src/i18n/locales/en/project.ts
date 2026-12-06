@@ -145,7 +145,7 @@ export const project = {
         showTrajectory: 'Show trajectory', showChat: 'Show conversation', expandTools: 'Expand all tool calls', collapseTools: 'Collapse tool calls',
         fromCoordinator: 'Coordinator', allowThread: 'Always allow {{tool}} here', loadEarlier: 'Show earlier messages',
         placeholder: 'Message this thread directly…', queuePlaceholder: 'Message this thread — it reads it at its next step…',
-        resolvedPlaceholder: 'Reopen the thread to send it more work',
+        closed: { resolved: 'This thread is resolved', archived: 'This thread is archived' },
         mergeIt: 'Merge…', mergedInto: 'Merged into {{base}}', merged: 'Squash-merged {{branch}} into {{base}} on GitHub', mergedBadge: 'Merged',
         merge: {
             title: 'Merge this thread', squash: 'Squash', squashHint: 'Squash-merge the PR on GitHub into {{base}}', mr: 'Merge request (PR)', mrHint: 'Open a PR on GitHub and leave the merge for later',
