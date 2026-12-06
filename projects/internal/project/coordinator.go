@@ -670,16 +670,35 @@ func threadName(t *db.Thread) string {
 
 // findThread finds a project's thread by its number ("#3", or "#3 a1b2c3d4"
 // and "#3 Title" as the prompt and a copied reference write it) or by its id
-// or an id prefix. Ids never start with "#", so the two cannot be confused.
+// or an id prefix.
 func (c *Coordinator) findThread(projectID, ref string) (*db.Thread, error) {
-	ref = strings.TrimSpace(ref)
 	threads, err := c.store.ListThreads(projectID)
 	if err != nil {
 		return nil, err
 	}
-	if f := strings.Fields(ref); len(f) > 0 && strings.HasPrefix(f[0], "#") {
-		n, err := strconv.Atoi(strings.TrimPrefix(f[0], "#"))
-		if err != nil || n <= 0 {
+	return pickThread(threads, ref)
+}
+
+// minThreadIDPrefix is the shortest id prefix findThread takes. A shorter one
+// is shared by many threads, and one or two digits are a thread number the
+// model forgot the "#" on.
+const minThreadIDPrefix = 4
+
+// pickThread reads ref the way findThread documents. Only its first field
+// counts. A number, with or without "#", is the thread with that number: "6"
+// is #6, never a thread whose id starts with 6. Digits that are no thread's
+// number but are long enough to be an id prefix ("12345678", the short id
+// threadName writes) fall through to the id. An id prefix must name exactly
+// one thread; several are listed back rather than one picked.
+func pickThread(threads []db.Thread, ref string) (*db.Thread, error) {
+	f := strings.Fields(ref)
+	if len(f) == 0 {
+		return nil, errors.New("thread_id is required: name the thread by its number (#3) or id")
+	}
+	head := f[0]
+	if num, hashed := strings.CutPrefix(head, "#"); hashed || isDigits(head) {
+		n, err := strconv.Atoi(num)
+		if err != nil || n <= 0 || !isDigits(num) {
 			return nil, fmt.Errorf("no thread %q in this project: name it by its number (#3) or id", ref)
 		}
 		for i := range threads {
@@ -687,14 +706,41 @@ func (c *Coordinator) findThread(projectID, ref string) (*db.Thread, error) {
 				return &threads[i], nil
 			}
 		}
-		return nil, fmt.Errorf("no thread #%d in this project", n)
-	}
-	for i := range threads {
-		if ref != "" && strings.HasPrefix(threads[i].ID, ref) {
-			return &threads[i], nil
+		if hashed || len(head) < minThreadIDPrefix {
+			return nil, fmt.Errorf("no thread #%d in this project", n)
 		}
 	}
-	return nil, fmt.Errorf("no thread %q in this project", ref)
+	var found []*db.Thread
+	for i := range threads {
+		if threads[i].ID == head {
+			return &threads[i], nil
+		}
+		if strings.HasPrefix(threads[i].ID, head) {
+			found = append(found, &threads[i])
+		}
+	}
+	switch {
+	case len(found) == 0:
+		return nil, fmt.Errorf("no thread %q in this project", ref)
+	case len(head) < minThreadIDPrefix:
+		return nil, fmt.Errorf("thread id prefix %q is too short: name the thread by its number (#3) or at least %d characters of its id", head, minThreadIDPrefix)
+	case len(found) > 1:
+		names := make([]string, len(found))
+		for i, t := range found {
+			names[i] = fmt.Sprintf("%s %q", threadName(t), t.Title)
+		}
+		return nil, fmt.Errorf("thread id prefix %q matches %d threads: %s; name one by its number", head, len(found), strings.Join(names, ", "))
+	}
+	return found[0], nil
+}
+
+func isDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return s != ""
 }
 
 func orNone(s string) string {
