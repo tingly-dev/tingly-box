@@ -57,9 +57,7 @@ type Service struct {
 	// reuses parsed files and an edit on disk is seen without a restart.
 	skillLoaders    sync.Map // projectID -> *skills.Loader
 	sessionToolsMCP *sessionToolsMCP
-	// repoNames caches each directory's GitHub repository (GitHubRepos).
-	repoNames repoNames
-	stopOnce  sync.Once
+	stopOnce        sync.Once
 }
 
 // NewService wires the runtime. Call Start once the server is up.

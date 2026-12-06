@@ -32,7 +32,7 @@ Never linked: inside code spans and fenced blocks, inside a link's text, raw HTM
 - In the coordinator conversation: the project's only GitHub repository, counting the git directories' origins and the repositories threads recorded links in. With two or more, there is none: only qualified references and recorded numbers link.
 - A folder session: the folder's sessions and their recorded links (folders have no `github_repos`).
 
-The server reads each git directory's origin (`Service.GitHubRepos`, `projects/internal/project/repo_names.go`, cached a minute per directory) into `ProjectDetailResponse.github_repos` (path → owner/name). No GitHub call is made for it, nor for a hover.
+The server derives `ProjectDetailResponse.github_repos` (path → owner/name) from the remote page each git directory saved when it was added (`Repo.RemoteURL`, see `RemoteURL`/`WebURL`; `GitHubRepos` in `projects/internal/project/github_repos.go`). Reading a project runs no git and makes no GitHub call, nor does a hover. A directory saved before remote pages were recorded, or whose origin is an SSH host alias, has no page until its remotes are read again (project settings), so its "PR #N" links only when a thread recorded that number.
 
 ## Wiring
 

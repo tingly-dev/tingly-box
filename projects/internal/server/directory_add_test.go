@@ -259,3 +259,24 @@ func TestReadRemotesCatchesUpByHand(t *testing.T) {
 	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/directories/remotes", nil, &after))
 	require.Empty(t, after.Repos[0].RemoteURL, "a removed remote takes its page away")
 }
+
+// Chat links read "PR #12" in the repository a directory's saved remote page
+// names (github_repos), so the project's detail answers it without git.
+func TestProjectDetailNamesGitHubReposFromSavedPages(t *testing.T) {
+	_, c := newServer(t, nil)
+	dirs := seedDirectories(t, 2, 0)
+	var p db.Project
+	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Links", "directories": dirs}, &p))
+	extra := seedDirectories(t, 1, 0)[0]
+	out, err := exec.Command("git", "-C", extra["path"], "remote", "add", "origin", "git@github.com:org/repo.git").CombinedOutput()
+	require.NoError(t, err, string(out))
+	addDirectory(t, c, p.ID, dirs, extra)
+
+	calls := gitCounter(t)
+	var detail struct {
+		GitHubRepos map[string]string `json:"github_repos"`
+	}
+	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID, nil, &detail))
+	require.Equal(t, map[string]string{extra["path"]: "org/repo"}, detail.GitHubRepos)
+	require.Zero(t, len(calls()), "reading a project runs no git")
+}
