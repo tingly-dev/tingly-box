@@ -1,6 +1,6 @@
 # Workflows: run a saved Claude Code Workflow script in any directory
 
-> Status: **DRAFT, round 3** (2026-12-06). Nothing is implemented. This round
+> Status: **DRAFT, round 3** (2026-12-06; storage decided, §9). Nothing is implemented. This round
 > **replaces** the round 1–2 design with a smaller one. The round 1–2 text is
 > kept at the end, collapsed, as a record. §8 lists the questions for the user,
 > and decisions go into §9.
@@ -21,8 +21,9 @@
 
 ## 0 The whole idea in five lines
 
-1. A **workflow** is a saved Claude Code Workflow script (`<name>.js`). It is
-   written and changed by an agent in a thread.
+1. A **workflow** is a saved Claude Code Workflow script, stored with the
+   project at `.agents/workflows/<name>.js` next to its skills. It is written
+   and changed by an agent in a thread.
 2. It runs **in a directory**: whatever directory the session works in. That
    can be a project thread's repo, or any folder opened as a folder project,
    plain or git. Projects adds no other restriction.
@@ -41,11 +42,33 @@
 - **One file**: a Workflow script whose `export const meta = {name,
   description, whenToUse, phases}` is its metadata. No sidecar, version index
   or summary store.
-- **Stored once, for all projects:** `$DATA/workflows/<name>.js` in Tingly
-  Box's data folder. A workflow is a reusable *process* (for example "iterate a
-  story until the goals pass"). The *instance* is the directory it runs in. So
-  definitions shouldn't be tied to a project if any directory can use them.
-  A repo's own `.claude/workflows/*.js` are listed too, read-only.
+- **Stored with the project, next to its skills** (decided, m:08009039):
+
+  ```
+  <project data dir>/.agents/skills/<name>/SKILL.md   ← skills (today)
+  <project data dir>/.agents/workflows/<name>.js      ← workflows
+  ```
+
+  The project data dir is `Layout.Dir(projectID)`. A new
+  `Layout.WorkflowsDir` sits beside `SkillsDir` (`layout.go`). A folder
+  project is a project too, with its own data dir, so a folder session gets
+  its folder project's workflows exactly as it gets its skills.
+  `<project>/.claude/workflows/*.js`, if present, is read for compatibility,
+  the way `.claude/skills` is for skills. It's never written.
+- **How it mirrors skills**:
+
+  | | Skills (today) | Workflows |
+  |---|---|---|
+  | Canonical path | `.agents/skills/<name>/SKILL.md` | `.agents/workflows/<name>.js` |
+  | Compatibility read | `.claude/skills`, `.claude/commands` | `.claude/workflows` |
+  | Listing | per-project `agentskills.Loader` (mtime watch) → `commandSet` → `GET /threads/:id/commands` | same loader pattern; same endpoint, entries with `kind: "workflow"` |
+  | Written by | the editor (`PUT /threads/:id/commands` → `SaveProjectSkills`) | the editor's code pane, and `save_workflow` from an authoring thread (§2) |
+  | Reaches the session | never as files: the server expands the body into the message | never by name lookup: the server copies the script into the thread's temp dir (`library/.tmp/<thread>/`, already mounted read-write in the sandbox) and passes that `scriptPath` (§3.3) |
+
+  So the project data dir is not mounted into the thread sandbox and isn't
+  added to `additionalDirectories`, which matches how skills work today. The
+  run's directory, wherever it is, is never written to with definitions.
+  The workflow's state (§3.2) lives in that directory. The definition doesn't.
 - **Changes:** saving overwrites the file. The previous file is kept as
   `<name>.prev.js` so one step can be undone. The authoring thread's
   transcript holds the diff and the reason. There is no version system.
@@ -224,7 +247,8 @@ command again. The next run continues from there.
 ## 6 Plan
 
 **v1**
-1. Storage (`$DATA/workflows`, repo listing), the Workflows section and menus,
+1. Storage (`.agents/workflows`, `Layout.WorkflowsDir`, a loader like the
+   skills one), the Workflows section and menus,
    the `/workflow:` command with the start check and the coordinator → thread
    path.
 2. Authoring: **New / Change** starting a thread, the `view_workflow` and
@@ -257,8 +281,7 @@ cross-agent skills folder.
 
 ## 8 Open questions
 
-1. **Where definitions live:** global for all projects and folders
-   (recommended, since any directory can run them), or per project?
+1. ~~Where definitions live~~: decided, with the project's `.agents` (§9).
 2. **State folder:** `.workflow/<name>/` inside the working directory is
    visible to git in a repo. Add it to `.gitignore` automatically, commit it
    with the work (the history travels with the repo), or leave it to the user?
@@ -271,7 +294,9 @@ cross-agent skills folder.
 
 ## 9 Decisions
 
-_None yet._
+- **2026-12-06, storage (m:08009039):** workflows go with the project's
+  `.agents` directory, like Projects' skills: `.agents/workflows/<name>.js`
+  in the project data dir. They are not global. Details are in §1.
 
 <details><summary>Rounds 1–2 (superseded by round 3; kept as a record)</summary>
 
