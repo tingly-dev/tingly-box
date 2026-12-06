@@ -168,14 +168,13 @@ func TestTinglyDirectChatReadsPlainCommandsOnly(t *testing.T) {
 	}
 }
 
-// newGroupSlashChat is a whitelisted group where alice is an authorized
+// newGroupSlashChat is an enabled group where alice is an authorized
 // controller (start and approve, no privileged).
 func newGroupSlashChat(t *testing.T) (h *tinglyProjectsHarness, chat *testenv.Chat, setPrivileged func(bool)) {
 	t.Helper()
 	h = newTinglyProjectsHarness(t)
 	alice, bob := h.env.NewUser("alice"), h.env.NewUser("bob")
 	chat = h.env.NewGroup("eng", alice, bob).Chat(h.chosenID)
-	require.NoError(t, h.stores.RemoteChats().AddToWhitelist(chat.ChatID, "tingly", alice.ID))
 
 	// A new group starts with no access; its first message only records it.
 	ctx, store := context.Background(), h.stores.BotAccess()

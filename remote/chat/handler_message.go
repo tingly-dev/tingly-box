@@ -155,6 +155,9 @@ func (h *BotHandler) dispatchAccessCommand(hCtx HandlerContext, text string) {
 // the legacy whitelist for a group. Target capability access is enforced by
 // the host authorization gate; ChatIDLock is deliberately not consulted here
 // because explicit DirectChat/Group access is the sole authorization source.
+// For the same reason the whitelist applies only without that gate (the
+// host-less harness): under the access model a group is enabled by its
+// Group policy and GroupActors, not by /join.
 // Returns true when the message is rejected (a
 // rejection reply was already sent).
 //
@@ -172,6 +175,13 @@ func (h *BotHandler) handleInboundGate(hCtx HandlerContext) bool {
 		return h.handlePairingGate(hCtx)
 	case msg.IsGroupMessage():
 		logrus.Infof("Group chat ID: %s", hCtx.ChatID)
+		if h.accessGated() {
+			// The host's authorization gate already admitted this group and
+			// this member under the access model (Remote > Who can control
+			// this bot), which never writes the legacy whitelist. Checking
+			// it here rejected every group the owner enabled on the Web.
+			return false
+		}
 		return h.handleWhitelistGate(hCtx)
 	default:
 		logrus.Errorf("Unsupported message from upstream: %v", msg)
@@ -213,7 +223,13 @@ func (h *BotHandler) handlePairingGate(hCtx HandlerContext) bool {
 // hint was sent).
 func (h *BotHandler) handleWhitelistGate(hCtx HandlerContext) bool {
 	if !h.chatStore.IsWhitelisted(hCtx.ChatID) {
-		logrus.Debugf("Group %s is not whitelisted, ignoring message", hCtx.ChatID)
+		logrus.WithFields(logrus.Fields{
+			"action":      "imbot.group.not_whitelisted",
+			"bot_uuid":    hCtx.BotUUID,
+			"platform":    string(hCtx.Platform),
+			"chat_id":     hCtx.ChatID,
+			"whitelisted": h.whitelistedGroups(hCtx.Platform),
+		}).Warn("rejected group message: the group is not in the legacy whitelist and the bot has no access policy")
 		if hCtx.Platform == imbot.PlatformTelegram {
 			h.SendText(hCtx, msgcat.Text(msgcat.KeyAccessGroupNotEnabledJoin, cmdJoinPrimary, hCtx.ChatID))
 		} else {
@@ -233,6 +249,32 @@ func (h *BotHandler) handleWhitelistGate(hCtx HandlerContext) bool {
 		return true
 	}
 	return false
+}
+
+// accessGated reports whether the host runs its access-model authorization
+// gate ahead of this handler. The host installs that gate and the start
+// checker together (bot.Manager, when it has an access store and authorizer),
+// so a handler with a start checker has had every inbound message authorized
+// already; the host-less harness has neither and keeps the legacy gates.
+func (h *BotHandler) accessGated() bool {
+	return h.startAllowed != nil
+}
+
+// whitelistedGroups lists the chat ids the legacy whitelist holds for a
+// platform, for the rejection log: comparing it with the rejected id shows a
+// format or key mismatch at a glance.
+func (h *BotHandler) whitelistedGroups(platform imbot.Platform) []string {
+	chats, err := h.chatStore.ListChats(string(platform), false)
+	if err != nil {
+		return nil
+	}
+	ids := []string{}
+	for _, c := range chats {
+		if c != nil && c.IsWhitelisted {
+			ids = append(ids, c.ChatID)
+		}
+	}
+	return ids
 }
 
 // reactReceived marks the user's message as taken.
