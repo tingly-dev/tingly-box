@@ -204,6 +204,13 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 			return err
 		}
 	}
+	// A project that had coordinator auto-answer on before its enable time
+	// was kept counts from now: cards already waiting stay for the user.
+	if err = tx.Model(&Project{}).
+		Where("coordinator_auto_answer NOT IN ('', 'off') AND coordinator_auto_answer_since IS NULL").
+		UpdateColumn("coordinator_auto_answer_since", time.Now()).Error; err != nil {
+		return fmt.Errorf("backfill coordinator auto-answer time: %w", err)
+	}
 
 	if !done {
 		if err = migrateData(tx, o, oldBindings); err != nil {

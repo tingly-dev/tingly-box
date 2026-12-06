@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/tingly-dev/tingly-box/agentboot/engine"
@@ -192,15 +193,25 @@ func (m *Threads) SetPermissionMode(id, mode string) (*db.Thread, error) {
 
 // SetAutoAnswer sets when the thread's questions with a suggested answer
 // are answered without the user. A question already waiting is timed
-// again under the new setting.
+// again under the new setting, but turning it on from off applies only to
+// questions asked from then on: one already waiting stays for the user.
 func (m *Threads) SetAutoAnswer(id, mode string) (*db.Thread, error) {
 	if !ValidAutoAnswer(mode) {
 		return nil, ErrBadAutoAnswer
 	}
-	if _, err := m.store.GetThread(id); err != nil {
+	cur, err := m.store.GetThread(id)
+	if err != nil {
 		return nil, err
 	}
-	out, err := m.update(id, func(t *db.Thread) { t.AutoAnswer = mode })
+	folder := m.isFolder(cur.ProjectID)
+	out, err := m.update(id, func(t *db.Thread) {
+		was, _ := autoAnswerMode(t, folder)
+		t.AutoAnswer = mode
+		if now, _ := autoAnswerMode(t, folder); !autoAnswerOn(was) && autoAnswerOn(now) {
+			at := time.Now()
+			t.AutoAnswerSince = &at
+		}
+	})
 	if err == nil {
 		m.prompter(id).retime()
 	}

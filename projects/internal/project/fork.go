@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -61,6 +62,12 @@ func (s *Service) Fork(sourceID, name string) (*db.Project, error) {
 	// A row from before the default existed forks like a new project starts;
 	// max_running_threads needs no such fill (migrate backfills rows to >= 1
 	// at every open, and Create stamps new ones).
+	// A fork starts with a new conversation: its auto-answer, if on, counts
+	// from now, as if turned on at creation.
+	if mode, _, _ := parseAutoAnswer(fork.CoordinatorAutoAnswer); autoAnswerOn(mode) {
+		now := time.Now()
+		fork.CoordinatorAutoAnswerSince = &now
+	}
 	if fork.ThreadPermissionMode == "" {
 		fork.ThreadPermissionMode = DefaultPermissionMode
 	}

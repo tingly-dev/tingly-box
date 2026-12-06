@@ -192,7 +192,7 @@ export const project: PluralDict<typeof en> = {
         openPrs_one: '{{count}} открытый PR', openPrs_few: '{{count}} открытых PR', openPrs_many: '{{count}} открытых PR', openPrs_other: '{{count}} открытых PR', needsLook: 'Есть упавшие проверки или конфликты',
     },
     autoAnswer: {
-        title: 'Автоответ', menuTitle: 'Если у вопроса есть предложенный ответ',
+        title: 'Автоответ', menuTitle: 'Если у вопроса есть предложенный ответ', menuHint: 'После включения действует только для новых вопросов; уже ожидающие остаются вам.',
         offLabel: 'Без автоответа', delayLabel: 'Автоответ через 5 мин', nowLabel: 'Автоответ сразу',
         off: 'Выкл.', offHelp: 'Каждый вопрос ждёт вас.',
         delay: 'Через 5 мин', delayHelp: 'Если вы не ответите за 5 минут, поток примет предложение и продолжит работу.',

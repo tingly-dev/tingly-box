@@ -189,7 +189,7 @@ export const project = {
         openPrs_one: '{{count}} open PR', openPrs_other: '{{count}} open PRs', needsLook: 'Failing checks or conflicts',
     },
     autoAnswer: {
-        title: 'Auto-answer', menuTitle: 'When a question has a suggested answer',
+        title: 'Auto-answer', menuTitle: 'When a question has a suggested answer', menuHint: 'Turning it on applies to new questions from now on; ones already waiting stay for you.',
         offLabel: 'No auto-answer', delayLabel: 'Auto-answer in 5 min', nowLabel: 'Auto-answer now',
         off: 'Off', offHelp: 'Every question waits for you.',
         delay: 'After 5 min', delayHelp: 'If you don’t answer within 5 minutes, the thread goes with the suggestion and keeps working.',

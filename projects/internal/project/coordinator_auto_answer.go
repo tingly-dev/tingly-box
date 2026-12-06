@@ -25,12 +25,26 @@ import (
 // user's own approval. Anything irreversible still passes the thread's own
 // approval card.
 
+// SetCoordinatorAutoAnswer changes the project's coordinator auto-answer
+// setting. Turning it on from off (or empty) stamps the time, so that only
+// cards asked from then on are answered; a change between two on values
+// (a different delay) keeps the stamp, and the cards it already covered.
+func SetCoordinatorAutoAnswer(p *db.Project, setting string, now time.Time) {
+	was, _, _ := parseAutoAnswer(p.CoordinatorAutoAnswer)
+	p.CoordinatorAutoAnswer = setting
+	if is, _, _ := parseAutoAnswer(setting); !autoAnswerOn(was) && autoAnswerOn(is) {
+		p.CoordinatorAutoAnswerSince = &now
+	}
+}
+
 // autoAnswerDeadline is when a decision card asked at asked is answered with
 // its recommendation under the project's setting; ok is false when the
-// setting is off, empty or not one parseAutoAnswer accepts (fail closed).
+// setting is off, empty or not one parseAutoAnswer accepts (fail closed), and
+// when the card was asked before the setting was turned on: the backlog
+// stays for the user.
 func autoAnswerDeadline(p *db.Project, asked time.Time) (mode string, at time.Time, ok bool) {
 	mode, after, valid := parseAutoAnswer(p.CoordinatorAutoAnswer)
-	if !valid {
+	if !valid || askedBeforeEnabled(p.CoordinatorAutoAnswerSince, asked) {
 		return "", time.Time{}, false
 	}
 	switch mode {
@@ -125,11 +139,11 @@ func (c *Coordinator) fireAutoAnswer(projectID, eventID string) {
 	if err != nil || p.Paused || p.ArchivedAt != nil {
 		return
 	}
-	if _, _, ok := autoAnswerDeadline(p, time.Now()); !ok {
-		return
-	}
 	m, err := c.store.GetThreadEvent(eventID)
 	if err != nil || m.ThreadID != p.MainThreadID || m.Kind != db.EvDecision {
+		return
+	}
+	if _, _, ok := autoAnswerDeadline(p, m.CreatedAt); !ok {
 		return
 	}
 	var d Decision
@@ -181,6 +195,8 @@ func (c *Coordinator) RetimeAutoAnswers(projectID string) {
 
 // ReconcileAutoAnswers re-arms the pending cards of every active project; the
 // timers live in memory, so a restart starts them again from each card's age.
+// The enable time is stored with the setting, so a backlog that predates it
+// stays unanswered across the restart as well.
 func (c *Coordinator) ReconcileAutoAnswers() {
 	projects, err := c.store.ListProjects("", false)
 	if err != nil {

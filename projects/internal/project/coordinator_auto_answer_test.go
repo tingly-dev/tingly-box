@@ -15,7 +15,7 @@ const autoAnswerOptions = `"options":[{"label":"Merge base and push"},{"label":"
 
 func setCoordinatorAutoAnswer(t *testing.T, c *Coordinator, p *db.Project, setting string) {
 	t.Helper()
-	p.CoordinatorAutoAnswer = setting
+	SetCoordinatorAutoAnswer(p, setting, time.Now())
 	require.NoError(t, c.store.SaveProject(p))
 }
 

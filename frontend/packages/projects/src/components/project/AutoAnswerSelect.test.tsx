@@ -27,6 +27,7 @@ describe('AutoAnswerSelect', () => {
         fireEvent.mouseDown(picker);
         const list = screen.getByRole('listbox');
         expect(within(list).getByText('autoAnswer.menuTitle')).toBeInTheDocument();
+        expect(within(list).getByText('autoAnswer.menuHint')).toBeInTheDocument();
         expect(within(list).getByText('autoAnswer.nowHelp')).toBeInTheDocument();
         fireEvent.click(within(list).getByText('autoAnswer.now'));
         expect(onChange).toHaveBeenCalledWith('now');

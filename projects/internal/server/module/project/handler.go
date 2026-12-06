@@ -885,7 +885,7 @@ func (h *Handler) update(c *gin.Context) {
 			apierr.BadRequest(c, "unknown auto-answer setting")
 			return
 		}
-		p.CoordinatorAutoAnswer = v
+		rt.SetCoordinatorAutoAnswer(p, v, time.Now())
 	}
 	if req.DecisionExpiryHours != nil {
 		if h := *req.DecisionExpiryHours; h < 0 || h > rt.MaxDecisionExpiryHours {
