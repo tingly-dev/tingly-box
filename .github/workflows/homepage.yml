@@ -14,6 +14,8 @@ on:
       - "homepage/**"
       - "frontend/src/assets/icons/**"
       - ".github/workflows/homepage.yml"
+      - "script/ci/lib.sh"
+      - "script/ci/checks/homepage-build.sh"
   workflow_dispatch:
 
 permissions:
@@ -45,11 +47,10 @@ jobs:
       - name: Install pnpm
         run: corepack enable
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build
-        run: pnpm build
+      # pnpm install --frozen-lockfile && pnpm build, as run locally.
+      - name: Install dependencies and build
+        working-directory: .
+        run: script/ci/checks/homepage-build.sh
 
       - name: Upload artifact
         if: github.event_name != 'pull_request'

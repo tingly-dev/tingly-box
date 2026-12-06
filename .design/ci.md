@@ -30,7 +30,7 @@
 | `verify-release-cli.yml`、`verify-release-gui.yml` | release 之后 / 手动 | 在用 |
 | `npm.yml` | 仅手动 | 在用；**文件名和 `production` 环境绑定了 npm Trusted Publishing，不能改名** |
 | `harness-npm.yml`、`docker-source.yml` | 仅手动 | 在用 |
-| `verify-ci.yml` | PR：`.github/` 下的 workflow / action / script | 在用（actionlint + shellcheck，0.2 分钟） |
+| `verify-ci.yml` | PR：`.github/` 下的 workflow / action / script，`script/ci/` | 在用（actionlint + shellcheck，0.2 分钟） |
 | `harness-docker.yml` | PR / push main：`build/docker/**` | 在用（只在 docker 路径变化时，<5 分钟） |
 | `homepage.yml` | PR / push main：`homepage/**` | 在用 |
 | `issue-area.yml` | issue 打开 | 在用 |
@@ -78,6 +78,82 @@
   所有者，目前没有别的告警渠道。
 - **缓存**：只用 `setup-go` / `setup-frontend` 自带的缓存，不再手写 `actions/cache` 条目。
   PR 引用上写入的 cache 只有该 PR 自己能读；`daily.yml` 在 `main` 上写入的 cache 才能被所有分支读到。
+- **检查逻辑写在 `script/ci/checks/`**：新检查先写成一个脚本，workflow 只调用它（见下节）；
+  YAML 里只留 checkout、工具链、缓存、`sudo apt`、secrets、matrix、artifact 和 step summary。
+
+## 本地跑 CI：`script/ci`
+
+CI 的检查逻辑以前只存在于 workflow YAML 里，想在本地复现只能照抄，于是大家等 GitHub。现在每个检查是
+`script/ci/checks/<name>.sh` 一个脚本，workflow 调用同一个脚本，本地和 CI 跑的是同一份代码。
+用法见 [`script/ci/README.md`](../script/ci/README.md)：
+
+```bash
+script/ci/run list              # 所有检查
+script/ci/run changed           # 本分支改到的路径对应的检查（对比 origin/main 的 merge-base，含未提交和未跟踪文件）
+script/ci/run frontend-lint go-projects --dry-run
+```
+
+### 放在哪
+
+用户最初的提议是 `.local/ci/`，核实后有两个具体问题：
+
+- `.gitignore` 的 `*.local`（为 `.env.local` 之类准备）也匹配 `.local` 本身（glob 的 `*` 可以匹配空串），
+  目录里的文件根本提交不上去；
+- `.local` 的约定含义是“本机的、不入库的”（`.env.local`、`~/.local`）；HOME 指向工作树时还会和
+  XDG 的 `~/.local/share` 撞在一起。
+
+用户随后定为 **`script/ci/`**（2026-12-06）。`script` 在 `.gitignore` 里同样是被忽略的（个人脚本放那里），
+所以只放开 `/script/ci/`，`script/` 下其他东西仍然不入库；`lib/` 也被 Python 模板忽略，所以公共函数是
+`script/ci/lib.sh` 而不是 `lib/` 目录。没选的：Taskfile 目标（项目规则不随便加 Taskfile；Taskfile 的
+`{{` 转义让 shell 难读；runner 上也没有 `task`）；`.github/scripts/`（那里是只给 workflow 用的、依赖
+`gh`/npm/`GITHUB_*` 的脚本，保持不变）。
+
+### 原则
+
+- **一个检查一个脚本**，名字即检查：`frontend-lint`、`go-projects`、`boundary-remote`…… 第 2 行是一句话说明，
+  `# CI:` 写哪个 workflow job 调它，`# paths:` 写 `run changed` 匹配的路径。
+- **本地和 CI 一样跑**：差异只通过环境变量：`CI`（GitHub 自动设置：报错变成 `::error::`，不做本地修补）、
+  `CI_WORKERS`（vitest worker 数，本地默认 4）、`CI_DRY_RUN` / `--dry-run`（只打印命令）、`CI_CACHE_DIR`。
+- **CI 专属的留在 YAML**：checkout（含 submodules）、setup-go / setup-node 与缓存、`sudo apt-get`、
+  secrets / OIDC、matrix、artifact、`$GITHUB_STEP_SUMMARY`、跳过逻辑（`gate`）。
+- **处理已知的本地坑**：`libs/*` submodule 为空时，Go 检查把锁定的提交浅拉到 `CI_CACHE_DIR/libs`，
+  生成一个外置 go.work 用 `replace` 指过去（不改工作树）；跑 Go 测试、catalog、swagger 时 HOME 指向临时目录
+  （保留 Go 的缓存和 env 文件），不碰真实的 `~/.tingly-box`；vitest 本地限 4 个 worker；`node_modules`
+  是软链时提示 “Denied ID”；本地 Go 版本与 go.work 不同时提示。
+- actionlint / shellcheck 按固定版本下载（本地和 CI 同一版本），PATH 上版本一致时直接用。
+
+### 清单
+
+每个 workflow 实际检查了什么、脚本化到哪一步（“现在”= 本 PR 已抽出并由 workflow 调用）：
+
+| Workflow / job | 检查 | 脚本 | 状态 | 依赖 GitHub 的部分（留在 YAML） |
+|---|---|---|---|---|
+| `verify-frontend` compile-frontend | 安装 + `gen:api`、typecheck、build、`@tingly/projects` typecheck/test/build、vitest、lint（oxlint + style-literal + api-array） | `setup/frontend.sh`、`frontend-typecheck` / `-build` / `-projects` / `-test` / `-lint` | 现在 | setup-node、corepack、pnpm store 缓存 |
+| `build-frontend`（发版） | typecheck、build | `frontend-typecheck`、`frontend-build` | 现在 | 删 dev 文件、上传 `frontend-dist` |
+| `verify-ci` | actionlint（含 run: 的 shellcheck）、shellcheck `.github/scripts` | `ci-lint`（另外检查 `script/ci`） | 现在 | — |
+| `daily` compile-cli / compile-gui | `go build` + `go vet` cli / gui | `compile-cli`、`compile-gui` | 现在 | GTK4/WebKitGTK 的 apt 安装 |
+| `daily` test-projects / remote / sandbox | 边界检查、vet、`test -race`；sandbox 还断言 bubblewrap 一致性测试没被跳过 | `boundary-*`、`go-projects` / `go-remote` / `go-sandbox` | 现在 | bubblewrap/passt/nftables 安装、sysctl |
+| `daily` test-agentskills | vet、`test -race` | `go-agentskills` | 现在 | — |
+| `daily` test-imbot | `TestTingly` 集成测试 | `imbot-harness` | 现在 | — |
+| `daily` catalog-check | `harness catalog check` | `catalog-check` | 现在 | — |
+| `homepage` build | `pnpm install` + build | `homepage-build` | 现在 | Pages 上传与部署 |
+| `harness-docker` | 构建镜像 + bind-mount 冒烟 | `docker-smoke build\|npm` | 现在 | — |
+| —（CI 里没有） | 重新生成 `openapi.json` 并 diff | `openapi-diff` | 仅本地 | 要进 CI 需先决定放 PR 还是每日 |
+| `harness-template`（每日 + 发版门禁） | 21 条 harness leg（matrix / replay / lb / duo / routing） | — | 以后 | 预编译二进制 artifact、matrix、Python/Node 驱动工具链。本地直接 `go run ./cli/harness <leg 的 cmd>` 已可复现 |
+| `memory` duo-memory / go-test | duo 内存阶段、三条内存回归 Go 测试 | — | 以后 | artifact、step summary、跟踪 issue（`duo-memory-issue.sh`） |
+| `verify-release-cli` / `-gui` | 校验和、二进制格式、npx shim 测试 | 已在 `.github/scripts/verify-binary.sh`、`build/npx/test-shim.sh` | 不动 | 下载 release 资产 |
+| `release-cli` / `release-gui` / `npm` / `harness-npm` / `docker-source` | 交叉编译、打包、签名、发布 | — | 不动 | secrets、OIDC、`production` 环境、多 OS matrix、artifact |
+| `verify-imbot-projects`、`harness-pr`、`harness-matrix` | 已被 `daily` 取代、应停用 | — | 不动 | — |
+| `issue-area` | issue 打标签 | — | 不适用 | — |
+
+CI 中**没有**前端 client 的生成 diff（`frontend/src/client` 不入库）；style-literal 检查是 `pnpm lint` 的一部分；
+Projects / Remote 的 Taskfile `boundary` 任务与 `boundary-*` 脚本重复，可以改为调用脚本。
+
+### `run changed`
+
+取 `merge-base(BASE, HEAD)` 以来的改动、未提交改动和未跟踪文件，与每个检查的 `# paths:` 匹配，
+外加检查自身的脚本。PR 级检查的 paths 与 workflow 的 `paths` 一致；每日检查的 paths 是该模块和它在
+仓库内依赖的模块。`lib.sh` 改了只提示，不自动跑全部（太重），需要时 `script/ci/run all`。
 
 ## 待办 / 未决
 
@@ -86,6 +162,8 @@
 - 每日 run 失败目前只有 GitHub 的默认通知；需要时加 issue / IM 通知（`memory.yml` 已用跟踪 issue，见 [harness-duo.md](./harness-duo.md) §4a）。
 - `harness-docker.yml` 的 smoke test 还在 PR 上按路径触发；可并入 `daily.yml`。
 - `daily.yml` 只能靠合并后手动触发一次来验证；`actionlint` 由 `verify-ci.yml` 在 PR 上跑。
+- `script/ci` 后续批次：harness leg（`harness-template.yml` 的 leg 表移到脚本，YAML 只留 matrix）、
+  `memory.yml` 的两个 job、`openapi-diff` 是否进 CI、Projects / Remote Taskfile 的 `boundary` 改为调用脚本。
 - 度量的复现方法：
 
 ```bash
@@ -101,6 +179,7 @@ gh api repos/tingly-dev/tingly-box/actions/cache/usage         # cache 用量
 | 文档 | 内容 |
 |---|---|
 | [`.github/workflows/AGENTS.md`](../.github/workflows/AGENTS.md) | 改 workflow 的规则和 actionlint 用法（面向 agent） |
+| [`script/ci/README.md`](../script/ci/README.md) | 本地跑 CI 检查的用法、环境变量、加检查的步骤 |
 | [harness-matrix.md](./harness-matrix.md)、[`cli/harness/README.md`](../cli/harness/README.md) | harness 本身：模式、场景、leg 与 CLI 的对应 |
 | [harness-npm.md](./harness-npm.md) | `harness-npm.yml` 演练 npm 发布的做法和限制 |
 | [npm.md](./npm.md)、[gui-packaging.md](./gui-packaging.md) | 包怎么构建、怎么发布；GUI 打包与发布后校验 |

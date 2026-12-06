@@ -17,6 +17,10 @@ on:
       - 'openapi.json'
       - '.github/actions/setup-frontend/**'
       - '.github/workflows/verify-frontend.yml'
+      # The checks themselves (script/ci/README.md).
+      - 'script/ci/lib.sh'
+      - 'script/ci/setup/frontend.sh'
+      - 'script/ci/checks/frontend-*.sh'
   workflow_dispatch:
 
 permissions:
@@ -30,9 +34,6 @@ jobs:
   compile-frontend:
     name: Compile frontend
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./frontend
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -41,21 +42,19 @@ jobs:
       - name: Set up frontend
         uses: ./.github/actions/setup-frontend
 
+      # Each step is one script under script/ci/checks; run the same locally.
       - name: Type check
-        run: pnpm typecheck
+        run: script/ci/checks/frontend-typecheck.sh
 
       - name: Build frontend
-        run: pnpm build
+        run: script/ci/checks/frontend-build.sh
 
       # @tingly/projects (the Projects web UI) is type-clean, so its checks block.
       - name: Projects web UI
-        run: |
-          pnpm --filter @tingly/projects typecheck
-          pnpm --filter @tingly/projects test
-          pnpm --filter @tingly/projects build
+        run: script/ci/checks/frontend-projects.sh
 
       - name: Unit tests
-        run: pnpm test
+        run: script/ci/checks/frontend-test.sh
 
       - name: Lint
-        run: pnpm lint
+        run: script/ci/checks/frontend-lint.sh

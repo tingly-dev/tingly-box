@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Run the CI checks under script/ci/checks/, the same scripts the workflows call.
+#
+#   script/ci/run list                  every check, with what it does
+#   script/ci/run CHECK...              the named checks (e.g. frontend-lint go-projects)
+#   script/ci/run changed [BASE]        the checks whose paths this branch touches,
+#                                       compared with merge-base(BASE, HEAD) plus
+#                                       uncommitted and untracked files (BASE: origin/main)
+#   script/ci/run all                   every check
+#
+# Flags: --dry-run (print the commands), --stop (stop at the first failure;
+# by default every check runs and a summary follows). Env: see script/ci/lib.sh.
+set -euo pipefail
+
+CI_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$CI_DIR/../.." && pwd)"
+CHECKS="$CI_DIR/checks"
+
+dry=() stop="" words=()
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) dry=(--dry-run) ;;
+    --stop) stop=1 ;;
+    -h | --help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0 ;;
+    *) words+=("$arg") ;;
+  esac
+done
+
+all_checks() { for f in "$CHECKS"/*.sh; do basename "$f" .sh; done; }
+describe() { sed -n '2s/^# //p' "$CHECKS/$1.sh"; }
+check_paths() { sed -n 's/^# paths: //p' "$CHECKS/$1.sh"; }
+
+# matches FILE PATTERN...: FILE matches a pattern (bash globs, * crosses /) and
+# no later !pattern excludes it.
+matches() {
+  local file="$1" hit="" p
+  shift
+  for p in "$@"; do
+    # shellcheck disable=SC2053 # $p is a glob on purpose
+    case "$p" in
+      !*) [[ $file == ${p#!} ]] && hit="" ;;
+      *) [[ $file == $p ]] && hit=1 ;;
+    esac
+  done
+  [ -n "$hit" ]
+}
+
+changed_checks() {
+  local base="${1:-origin/main}" mb files name
+  mb="$(git -C "$ROOT" merge-base "$base" HEAD)"
+  files="$( { git -C "$ROOT" diff --name-only "$mb"; git -C "$ROOT" ls-files --others --exclude-standard; } | sort -u)"
+  [ -n "$files" ] || return 0
+  if grep -qx 'script/ci/lib.sh' <<<"$files"; then
+    echo "note: script/ci/lib.sh changed; it is shared by every check, consider 'script/ci/run all'" >&2
+  fi
+  for name in $(all_checks); do
+    local -a pats
+    read -r -a pats <<<"$(check_paths "$name") script/ci/checks/$name.sh"
+    while IFS= read -r f; do
+      if matches "$f" "${pats[@]}"; then echo "$name"; break; fi
+    done <<<"$files"
+  done
+}
+
+cmd="${words[0]:-list}"
+case "$cmd" in
+  list)
+    for name in $(all_checks); do printf '%-20s %s\n' "$name" "$(describe "$name")"; done
+    exit 0
+    ;;
+  all) mapfile -t selected < <(all_checks) ;;
+  changed)
+    mapfile -t selected < <(changed_checks "${words[1]:-}")
+    if [ "${#selected[@]}" -eq 0 ]; then echo "No check covers the changed paths."; exit 0; fi
+    ;;
+  *)
+    selected=("${words[@]}")
+    for name in "${selected[@]}"; do
+      [ -f "$CHECKS/$name.sh" ] || { echo "unknown check: $name (script/ci/run list)" >&2; exit 2; }
+    done
+    ;;
+esac
+
+echo "Checks: ${selected[*]}"
+results=() failed=0
+for name in "${selected[@]}"; do
+  echo
+  echo "━━ $name — $(describe "$name")"
+  start=$SECONDS
+  if "$CHECKS/$name.sh" "${dry[@]}"; then
+    results+=("ok    $name ($((SECONDS - start))s)")
+  else
+    results+=("FAIL  $name ($((SECONDS - start))s)")
+    failed=1
+    [ -z "$stop" ] || break
+  fi
+done
+
+echo
+echo "━━ Summary"
+printf '%s\n' "${results[@]}"
+exit "$failed"
