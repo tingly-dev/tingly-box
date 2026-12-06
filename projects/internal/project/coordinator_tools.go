@@ -98,7 +98,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 		{Name: "update_instructions", CoordinatorOnly: true, EditsProject: true, Description: "Replace the project instructions (only when the user asks).",
 			Properties: map[string]any{"instructions": strProp("The full new instructions (max 16000 characters).")}, Required: []string{"instructions"}, Handle: textTool(c.updateInstructions)},
 		c.sharedFileTool("read_shared_file", "Read a UTF-8 text file or image in this project's library or memory. Accepts the absolute path shown for an attachment, or a path beginning library/ or memory/.", false),
-		c.sharedFileTool("list_shared_files", "List a directory in this project's library or memory. Use library or memory as the root path.", true),
+		c.sharedFileTool("list_shared_files", "List a directory in this project's library or memory, 200 entries at a time, every entry included (dot folders, and symlinks as name -> target). Use library or memory as the root path.", true),
 	}
 	return append(tools, c.scheduleTools()...)
 }
@@ -106,14 +106,21 @@ func (c *Coordinator) coordinatorTools() []Tool {
 // sharedFileTool is read_shared_file or list_shared_files: they answer with
 // content blocks (text or an image) rather than a line of text.
 func (c *Coordinator) sharedFileTool(name, description string, list bool) Tool {
+	props := map[string]any{"path": strProp("Path in the project's library or memory")}
+	if list {
+		props["offset"] = map[string]any{"type": "integer", "description": "Entry to start from, for the next page. Default 0."}
+	}
 	return Tool{Name: name, Description: description, CoordinatorOnly: true,
-		Properties: map[string]any{"path": strProp("Path in the project's library or memory")}, Required: []string{"path"},
+		Properties: props, Required: []string{"path"},
 		Handle: func(_ context.Context, call ToolCall) (*mcp.CallToolResult, error) {
-			var in struct{ Path string }
+			var in struct {
+				Path   string
+				Offset int
+			}
 			if err := json.Unmarshal(call.Input, &in); err != nil {
 				return nil, err
 			}
-			content, err := c.sharedFile(call.Project.ID, in.Path, list)
+			content, err := c.sharedFile(call.Project.ID, in.Path, list, in.Offset)
 			if err != nil {
 				return nil, err
 			}

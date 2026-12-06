@@ -58,9 +58,10 @@ func TestLibraryTreeListsOneLevelAndRefusesEscapes(t *testing.T) {
 	require.Len(t, sub.Entries, 1)
 	assert.Equal(t, "outputs/run/report.md", sub.Entries[0].Path)
 
-	for _, bad := range []string{"..", "outputs/../..", ".hidden"} {
+	for _, bad := range []string{"..", "outputs/../.."} {
 		assert.Equal(t, 400, c.do("GET", "/projects/"+p.ID+"/library/tree?path="+url.QueryEscape(bad), nil, nil), bad)
 	}
+	assert.Equal(t, 404, c.do("GET", "/projects/"+p.ID+"/library/tree?path=.hidden", nil, nil))
 	// A leading slash is not absolute: it stays inside the library.
 	assert.Equal(t, 404, c.do("GET", "/projects/"+p.ID+"/library/tree?path=%2Fetc", nil, nil))
 	assert.Equal(t, 404, c.do("GET", "/projects/"+p.ID+"/library/tree?path=nope", nil, nil))
@@ -147,9 +148,10 @@ func TestLibraryFileDownloadAndDeleteApplyTheSameChecksAsTheTree(t *testing.T) {
 	file := func(rel string) string { return "/projects/" + p.ID + "/library/file?path=" + url.QueryEscape(rel) }
 	assert.Equal(t, 200, c.do("GET", file("a.md"), nil, nil))
 	assert.Equal(t, 200, c.do("GET", file("outputs/run/report.md"), nil, nil))
-	// The scratch subtree is served like any other folder; hidden names outside it are not.
+	// Dot entries are served like any other file.
 	assert.Equal(t, 200, c.do("GET", file(".tmp/t/x"), nil, nil))
-	for _, bad := range []string{"..", "../x", "outputs/../../x", ".hidden", "linkdir/secret", "leak.txt"} {
+	assert.Equal(t, 404, c.do("GET", file(".hidden"), nil, nil))
+	for _, bad := range []string{"..", "../x", "outputs/../../x", "linkdir/secret", "leak.txt"} {
 		assert.Equal(t, 400, c.do("GET", file(bad), nil, nil), "GET "+bad)
 		assert.Equal(t, 400, c.do("DELETE", file(bad), nil, nil), "DELETE "+bad)
 	}

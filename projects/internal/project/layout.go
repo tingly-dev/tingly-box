@@ -71,10 +71,14 @@ func (l Layout) TmpDir(projectID, threadID string) string {
 }
 
 // ScratchDir is the library's dot directory holding the threads' scratch
-// (each thread's TmpDir). It is the one hidden path the library lists and
-// serves — origin "scratch" — so scratch files are not invisible; uploads
-// into it are still refused.
+// (each thread's TmpDir). It is listed and served like any folder — origin
+// "scratch" — so scratch files are not invisible; uploads into it are refused.
 const ScratchDir = ".tmp"
+
+// CacheDir is the library's dot directory the threads point their tool caches
+// at (GOMODCACHE, npm_config_cache, …). Listed with origin "cache"; uploads
+// into it are refused.
+const CacheDir = ".cache"
 
 // ThreadDir is a project thread's working directory: its worktree, or a
 // scratch directory when the project has no repository.
@@ -286,11 +290,13 @@ type LibraryFile struct {
 	Path      string    `json:"path"`
 	Size      int64     `json:"size"`
 	UpdatedAt time.Time `json:"updated_at"`
-	// Origin is "upload" or "output" (written by a thread).
+	// Origin is "upload", "output" (written by a thread), "scratch" (a
+	// thread's TMPDIR) or "cache" (the shared tool cache).
 	Origin string `json:"origin"`
 }
 
-// ListLibrary walks the library.
+// ListLibrary walks the whole library, dot folders included; symlinks are
+// not followed.
 func (l Layout) ListLibrary(projectID string) ([]LibraryFile, error) {
 	root := l.LibraryDir(projectID)
 	out := []LibraryFile{}
@@ -302,11 +308,6 @@ func (l Layout) ListLibrary(projectID string) ([]LibraryFile, error) {
 			return err
 		}
 		if d.IsDir() {
-			// Hidden directories are skipped, except the scratch subtree at
-			// the root (ScratchDir, a thread's TMPDIR).
-			if strings.HasPrefix(d.Name(), ".") && p != root && !(p == filepath.Join(root, ScratchDir) || strings.HasPrefix(p, filepath.Join(root, ScratchDir)+string(filepath.Separator))) {
-				return filepath.SkipDir
-			}
 			return nil
 		}
 		info, err := d.Info()
@@ -315,14 +316,7 @@ func (l Layout) ListLibrary(projectID string) ([]LibraryFile, error) {
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
-		origin := "upload"
-		if strings.HasPrefix(rel, "outputs/") {
-			origin = "output"
-		}
-		if inScratch(rel) {
-			origin = "scratch"
-		}
-		out = append(out, LibraryFile{Path: rel, Size: info.Size(), UpdatedAt: info.ModTime(), Origin: origin})
+		out = append(out, LibraryFile{Path: rel, Size: info.Size(), UpdatedAt: info.ModTime(), Origin: libraryOrigin(rel)})
 		return nil
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
@@ -341,7 +335,7 @@ func (l Layout) LibraryPath(projectID, rel string) (string, error) {
 }
 
 var (
-	// ErrInvalidLibraryPath is returned for a path outside the library or into a hidden directory.
+	// ErrInvalidLibraryPath is returned for a path outside the library, through a symlink, or (for a write) into a dot folder.
 	ErrInvalidLibraryPath = errors.New("invalid library path")
 	// ErrNotDirectory is returned when a listing is asked of a file.
 	ErrNotDirectory = errors.New("not a directory")
@@ -352,11 +346,15 @@ type LibraryEntry struct {
 	Name string `json:"name"`
 	// Path is relative to the library root, with forward slashes.
 	Path string `json:"path"`
-	// Kind is "dir" or "file".
+	// Kind is "dir", "file", "link" (a symlink, listed but not followed) or
+	// "other" (a FIFO, socket or device).
 	Kind      string    `json:"kind"`
 	Size      int64     `json:"size"`
 	UpdatedAt time.Time `json:"updated_at"`
 	// Origin is "upload" or "output" (under outputs/, written by a thread),
-	// or "scratch" (under ScratchDir/, a thread's TMPDIR).
+	// "scratch" (under ScratchDir/, a thread's TMPDIR) or "cache" (under
+	// CacheDir/, the threads' shared tool cache).
 	Origin string `json:"origin"`
+	// Target is where a link points, as written; it is only shown.
+	Target string `json:"target,omitempty"`
 }
