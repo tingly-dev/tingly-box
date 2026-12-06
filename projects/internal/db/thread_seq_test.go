@@ -221,3 +221,17 @@ func TestThreadWatermarkSurvivesReopenWithADeletedHighest(t *testing.T) {
 	defer store.Close()
 	assert.Equal(t, 4, seqTestThread(t, store, p.ID).Seq)
 }
+
+// The unique (project_id, seq) index is the backstop behind the watermark: a
+// number given twice in one project, by any path, fails the insert.
+func TestThreadNumberIsUniqueInAProject(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "threads.db"))
+	require.NoError(t, err)
+	defer store.Close()
+	p := seqTestProject(t, store)
+	other := seqTestProject(t, store)
+
+	require.NoError(t, store.CreateThread(&Thread{ProjectID: p.ID, Agent: AgentClaudeCode, Status: ThreadIdle, Seq: 7}))
+	assert.Error(t, store.CreateThread(&Thread{ProjectID: p.ID, Agent: AgentClaudeCode, Status: ThreadIdle, Seq: 7}))
+	assert.NoError(t, store.CreateThread(&Thread{ProjectID: other.ID, Agent: AgentClaudeCode, Status: ThreadIdle, Seq: 7}))
+}

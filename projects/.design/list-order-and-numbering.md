@@ -357,3 +357,20 @@ N1 是真正的缺陷：**编号“永不复用”的承诺目前只对“不是
   删除中间号后再建、空项目、跨项目独立、并发创建（`-race`）、老库回填（删列后重开、编号不变、初始化为
   `MAX(seq)`）、重启后删除最高号仍不复用。
 
+- **唯一索引兜底**：`idx_threads_project_seq ON threads(project_id, seq) WHERE seq > 0` 自统一迁移起就在每个库里；
+  `TestThreadNumberIsUniqueInAProject` 钉住它（同项目重复编号插入失败，跨项目可重复）。
+
+### 8.1 协调者按编号解析线程（`findThread` / `pickThread`）
+
+`thread_id` 只看第一个字段，规则：
+
+1. `#N` 或**纯数字** `N` 都是编号：`"6"` 就是 `#6`，绝不是 id 以 6 开头的某个线程（旧实现把裸数字当 id 前缀，会解析到
+   无关线程，且多个匹配时取 `updated_at` 最新的那个）。
+2. 纯数字但没有这个编号、且长度 ≥ 4（例如 `threadName` 写出的 8 位 id 恰好全是数字）时，才退回按 id 前缀找；`#N` 不退回。
+3. id：完整 id 直接命中；前缀至少 4 个字符，且必须唯一。多个线程共享前缀时返回错误并列出候选（`#3 a1b2c3d4 "标题"`），
+   从不随便挑一个。
+
+IM 侧（`threadByRef`：`/session N`、`/stop #N`；`parseMention` + `threadBySeq`：`#N 文本`）本来就是先按编号、再按标题，
+不做 id 前缀匹配，无需改动。日程、决策卡、引用消息的 id 前缀解析各自已做歧义检查。
+测试：`TestCoordinatorReadsABareNumberAsTheThreadNumber`、`TestPickThreadPrefersTheNumberAndRefusesAnAmbiguousPrefix`
+（`projects/internal/project/thread_number_test.go`）。
