@@ -223,28 +223,39 @@ func TestAddedDirectoryKeepsItsRemotePage(t *testing.T) {
 	require.Zero(t, len(calls()), "reading a project runs no git")
 }
 
-// A directory saved before remotes were recorded gets its page when the
-// settings ask for it, once: asking again runs no git.
-func TestReadRemotesFillsOlderDirectoriesOnce(t *testing.T) {
+// The refresh button reads the remotes again: it fills a directory saved
+// before pages were recorded, follows a changed or removed remote, and leaves
+// a directory that is not there as it was.
+func TestReadRemotesCatchesUpByHand(t *testing.T) {
 	store, c := newServer(t, nil)
-	dirs := seedDirectories(t, 3, 0)
+	dirs := seedDirectories(t, 4, 0)
+	git := func(dir string, args ...string) {
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+		require.NoError(t, err, string(out))
+	}
+	git(dirs[1]["path"], "remote", "add", "origin", "git@github.com:org/b.git")
+	git(dirs[3]["path"], "remote", "add", "origin", "git@github.com:org/d.git")
 	var p db.Project
 	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Old", "directories": dirs}, &p))
-	out, err := exec.Command("git", "-C", dirs[0]["path"], "remote", "add", "origin", "git@gitlab.com:group/repo.git").CombinedOutput()
-	require.NoError(t, err, string(out))
+	require.Equal(t, "https://github.com/org/d", p.Repos[3].RemoteURL)
+	git(dirs[0]["path"], "remote", "add", "origin", "git@gitlab.com:group/a.git")
+	git(dirs[1]["path"], "remote", "set-url", "origin", "https://tok@github.com/org/b2.git")
+	require.NoError(t, os.RemoveAll(dirs[3]["path"]))
 
 	calls := gitCounter(t)
 	var got db.Project
 	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/directories/remotes", nil, &got))
-	require.Len(t, calls(), 2, "one git call per Git directory without a page")
-	require.Equal(t, "https://gitlab.com/group/repo", got.Repos[0].RemoteURL)
-	require.Empty(t, got.Repos[1].RemoteURL)
+	require.Len(t, calls(), 2, "one git call per Git directory that is there")
+	require.Equal(t, "https://gitlab.com/group/a", got.Repos[0].RemoteURL)
+	require.Equal(t, "https://github.com/org/b2", got.Repos[1].RemoteURL)
+	require.Empty(t, got.Repos[2].RemoteURL, "a plain folder has no remote")
+	require.Equal(t, "https://github.com/org/d", got.Repos[3].RemoteURL, "a directory that is gone keeps its page")
 	stored, err := store.GetProject(p.ID)
 	require.NoError(t, err)
-	require.Equal(t, "https://gitlab.com/group/repo", stored.Repos[0].RemoteURL)
-	require.Equal(t, p.Name, stored.Name)
+	require.Equal(t, got.Repos, stored.Repos)
 
-	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/directories/remotes", nil, &got))
-	require.Empty(t, calls(), "directories read a moment ago are not read again")
-	require.Equal(t, "https://gitlab.com/group/repo", got.Repos[0].RemoteURL)
+	git(dirs[0]["path"], "remote", "remove", "origin")
+	var after db.Project
+	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/directories/remotes", nil, &after))
+	require.Empty(t, after.Repos[0].RemoteURL, "a removed remote takes its page away")
 }

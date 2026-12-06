@@ -482,8 +482,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Read the remote web page of the project's Git directories that have none recorded (directories added before it was recorded). A directory is read at most once in ten minutes; the answer is the project.
-         * @description Read the remote web page of the project's Git directories that have none recorded (directories added before it was recorded). A directory is read at most once in ten minutes; the answer is the project.
+         * Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.
+         * @description Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.
          */
         post: operations["apiV1ProjectsIdDirectoriesRemotesPost"];
         delete?: never;

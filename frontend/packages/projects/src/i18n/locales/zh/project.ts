@@ -336,6 +336,7 @@ export const project: Dict<typeof projectEn> = {
         memoryHelp: 'Claude 记下的项目笔记——需求、决策、踩过的坑、你希望它怎么运作。在对话里让它记住或忘掉某件事，或直接在这里编辑。MEMORY.md 是每个线程都会读的索引。',
         newMemory: '新建记忆文件', memoryFileName: '文件名（例如 release-plan）',
         workingDir: '工作目录',
+        refreshRemotes: '重新读取仓库链接',
         reposHelp: '新线程会在这些仓库里工作。已有线程保留原工作目录。',
         runtimeDiagnostics: '运行时诊断（只读）',
         runtimeDiagnosticsHelp: '很少变化，仅供排查。',

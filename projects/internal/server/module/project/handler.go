@@ -279,10 +279,6 @@ type OKResponse struct {
 type Handler struct {
 	svc      *rt.Service
 	updateMu sync.Mutex
-	// remotesRead is when each directory's remote was last read for
-	// readRemotes, so opening the settings again does not run git again.
-	remotesMu   sync.Mutex
-	remotesRead map[string]time.Time
 }
 
 // NewHandler builds the module.
@@ -333,7 +329,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Get a project with its threads"),
 		swagger.WithResponseModel(ProjectDetailResponse{}))
 	api.POST("/projects/:id/directories/remotes", h.readRemotes, tag,
-		swagger.WithDescription("Read the remote web page of the project's Git directories that have none recorded (directories added before it was recorded). A directory is read at most once in ten minutes; the answer is the project."),
+		swagger.WithDescription("Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project."),
 		swagger.WithResponseModel(db.Project{}))
 	api.POST("/projects/:id/links/refresh", h.refreshLinks, tag,
 		swagger.WithDescription("Read the project's open issues and PRs from GitHub again now: the least recently read first, at most 20 per call. An item read under 30 seconds ago answers recent without asking GitHub, and so does every item when the project was refreshed this way under a minute ago; while GitHub's request budget is nearly used up the answer is limited. The readings arrive on the threads' events; the answer only says what happened to each item."),
@@ -506,37 +502,24 @@ func (h *Handler) refreshLinks(c *gin.Context) {
 	c.JSON(http.StatusOK, rt.RefreshLinksResponse{Results: results})
 }
 
-// remoteRereadAfter is how long a directory with no remote page found is left
-// before readRemotes looks again.
-const remoteRereadAfter = 10 * time.Minute
-
-// readRemotes fills in RemoteURL for Git directories saved before it was
-// recorded. Adding a directory records it, so this reads only older ones, each
-// at most once per remoteRereadAfter: the settings dialog calls it when it
-// opens, and it must not put git calls on every open.
+// readRemotes reads the remote web page of the project's Git directories
+// again, for the settings' refresh button: adding a directory records it once,
+// so a remote changed later (or a directory added before pages were recorded)
+// is caught up by hand, not by a background job. A directory that is not
+// there now keeps what it had.
 func (h *Handler) readRemotes(c *gin.Context) {
 	p, ok := h.project(c)
 	if !ok {
 		return
 	}
-	now := time.Now()
 	var paths []string
-	h.remotesMu.Lock()
-	if h.remotesRead == nil {
-		h.remotesRead = map[string]time.Time{}
-	}
 	for _, r := range p.Repos {
-		key := db.FoldPath(r.Path)
-		if p.EffectiveRepo(r).Kind != db.RepoGit || r.RemoteURL != "" || now.Sub(h.remotesRead[key]) < remoteRereadAfter {
+		if p.EffectiveRepo(r).Kind != db.RepoGit {
 			continue
 		}
-		h.remotesRead[key] = now
-		paths = append(paths, r.Path)
-	}
-	h.remotesMu.Unlock()
-	if len(paths) == 0 {
-		c.JSON(http.StatusOK, projectView(*p))
-		return
+		if _, err := os.Stat(r.Path); err == nil {
+			paths = append(paths, r.Path)
+		}
 	}
 	urls := make([]string, len(paths))
 	var wg sync.WaitGroup
@@ -550,11 +533,9 @@ func (h *Handler) readRemotes(c *gin.Context) {
 		}()
 	}
 	wg.Wait()
-	found := map[string]string{}
+	found := make(map[string]string, len(paths))
 	for i, u := range urls {
-		if u != "" {
-			found[paths[i]] = u
-		}
+		found[paths[i]] = u
 	}
 	h.updateMu.Lock()
 	defer h.updateMu.Unlock()
@@ -563,7 +544,7 @@ func (h *Handler) readRemotes(c *gin.Context) {
 	}
 	changed := false
 	for i, r := range p.Repos {
-		if u := found[r.Path]; u != "" && r.RemoteURL == "" {
+		if u, ok := found[r.Path]; ok && u != r.RemoteURL {
 			p.Repos[i].RemoteURL, changed = u, true
 		}
 	}
