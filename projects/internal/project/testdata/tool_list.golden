@@ -1,3 +1,6 @@
+[coordinator] close_decision
+  description: Withdraw a decision card you asked that no longer needs an answer: the user answered it in their own words in the chat, the thread already acted, or what it asked about settled. The card stays in the conversation, closed with your reason; it is not an answer.
+  schema: {"properties":{"card":{"description":"The card's id, as your history and answers name it (card=\"ef56ab78\").","type":"string"},"reason":{"description":"Why it no longer needs an answer, one short sentence the user reads on the card.","type":"string"}},"required":["card","reason"],"type":"object"}
 [coordinator] forget
   description: Delete a memory file.
   schema: {"properties":{"file":{"description":"Memory file name, e.g. release-date.md.","type":"string"}},"required":["file"],"type":"object"}

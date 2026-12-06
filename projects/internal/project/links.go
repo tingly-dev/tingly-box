@@ -30,10 +30,7 @@ type Links struct {
 	// transitions serialises reading a record's state and writing the new one,
 	// so a sweep and a manual refresh cannot both see the same change.
 	transitions sync.Mutex
-	// conflictWoke is when the coordinator was last woken about each PR's
-	// conflicts (conflictWakeGap).
-	conflictWoke map[string]time.Time
-	now          func() time.Time
+	now         func() time.Time
 	// sweeping keeps two sweeps from overlapping.
 	sweeping sync.Mutex
 	// views are the last answers of View, for linkMinGap.
@@ -1253,6 +1250,7 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) (
 	before := *k
 	if cur, err := l.store.FindThreadLink(threadID, k.Repo, k.Number); err == nil {
 		before, k.Role = *cur, cur.Role
+		k.ConflictsToldAt, k.Resolve = cur.ConflictsToldAt, cur.Resolve
 	}
 	// A merge is final: a reading that says otherwise was taken before it (a
 	// sweep racing the merge tool) and would bring the record back to open, to
@@ -1260,6 +1258,7 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) (
 	if before.State == db.LinkStateMerged && it.State != db.LinkStateMerged {
 		return nil, nil
 	}
+	raw := it.MergeState
 	keepMergeState(&before, &it)
 	changed := k.State != it.State || k.Draft != it.Draft || k.CI != it.CI || k.MergeState != it.MergeState || k.Title != it.Title || (it.Head != "" && (k.Head != it.Head || k.Base != it.Base)) || k.LastError != ""
 	fillLink(k, it, l.now())
@@ -1270,6 +1269,7 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) (
 		l.publish(threadID)
 	}
 	ch := changeOf(threadID, before, k)
+	l.settleResolve(threadID, before, k, raw, ch)
 	l.capConflicts(ch)
 	return ch, nil
 }

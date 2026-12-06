@@ -104,7 +104,11 @@ type UpdateProjectRequest struct {
 	// card with the recommended option without the user: off, delay,
 	// delay:<minutes> or now. Empty is off (the default).
 	CoordinatorAutoAnswer *string `json:"coordinator_auto_answer,omitempty"`
-	ThreadPermissionMode  *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
+	// DecisionExpiryHours closes a decision card still waiting after this many
+	// hours, as expired (kept in the conversation). 0 is off (the default);
+	// at most 720.
+	DecisionExpiryHours  *int    `json:"decision_expiry_hours,omitempty"`
+	ThreadPermissionMode *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
 	// ThreadSandbox is the runtime threads run in: empty on the host, or a name
 	// from /projects/runtime's sandboxes.
 	ThreadSandbox *string `json:"thread_sandbox,omitempty"`
@@ -122,6 +126,10 @@ type UpdateProjectRequest struct {
 	// turns publish on, ask turns every group off.
 	ThreadGitHubAccess *string `json:"thread_github_access,omitempty" enum:"ask,allow"`
 	DisableWorktree    *bool   `json:"disable_worktree,omitempty"`
+	// NotifyPRConflicts wakes the coordinator when a thread's PR enters merge
+	// conflicts (it asks the user on a decision card). Off by default: the
+	// conflict shows on the thread's card, with a Resolve button.
+	NotifyPRConflicts *bool `json:"notify_pr_conflicts,omitempty"`
 	// MaxRunningThreads is how many threads of the project may run at once;
 	// the rest wait. 1..100; a new project starts at 4.
 	MaxRunningThreads *int  `json:"max_running_threads,omitempty"`
@@ -272,6 +280,14 @@ type Handler struct {
 // NewHandler builds the module.
 func NewHandler(svc *rt.Service) *Handler { return &Handler{svc: svc} }
 
+// resolved is a directory list inspected outside updateMu, against the
+// project's directories at the time.
+type resolved struct {
+	previous []db.Repo
+	disabled bool
+	repos    []db.Repo
+}
+
 var _ module.Module = (*Handler)(nil)
 
 // RegisterRoutes mounts the Projects endpoints.
@@ -318,6 +334,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.POST("/projects/:id/coordinator/stop", h.stopCoordinator, tag,
 		swagger.WithDescription("Interrupt the running coordinator turn the way the user's stop button means it: the message and the reply produced so far stay, nothing needs recovery"),
 		swagger.WithResponseModel(ProjectDetailResponse{}))
+	api.POST("/projects/:id/coordinator/restart", h.restartCoordinator, tag,
+		swagger.WithDescription("Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip."),
+		swagger.WithResponseModel(ProjectDetailResponse{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "a restart is already in progress"}))
 	api.POST("/projects/:id/coordinator/queue/:eid/insert", h.insertCoordinatorQueued, tag,
 		swagger.WithDescription("Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent."),
 		swagger.WithResponseModel(ProjectDetailResponse{}),
@@ -568,6 +588,24 @@ func (h *Handler) recoverCoordinator(c *gin.Context) {
 	h.get(c)
 }
 
+// restartCoordinator closes the coordinator's process so the next turn starts
+// a fresh one on the same session.
+func (h *Handler) restartCoordinator(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.Coordinator.Restart(p.ID); err != nil {
+		if errors.Is(err, rt.ErrBusy) {
+			apierr.Message(c, http.StatusConflict, err.Error())
+			return
+		}
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	h.get(c)
+}
+
 // stopCoordinator interrupts the running coordinator turn the way the stop
 // button means it: nothing is left uncertain, the conversation carries on.
 func (h *Handler) stopCoordinator(c *gin.Context) {
@@ -636,12 +674,12 @@ func (h *Handler) get(c *gin.Context) {
 		threads = []db.Thread{}
 	}
 	h.svc.Threads.Annotate(threads)
-	recovery, err := h.svc.Store.UncertainCoordinatorInput(p.ID)
+	recovery, err := h.svc.Store.UncertainWorkerInput(p.MainThreadID)
 	if err != nil {
 		apierr.Store(c, err, "coordinator recovery")
 		return
 	}
-	queue, err := h.svc.Store.PendingCoordinatorInputEventIDs(p.ID)
+	queue, err := h.svc.Store.PendingWorkerInputEventIDs(p.MainThreadID)
 	if err != nil {
 		apierr.Store(c, err, "coordinator queue")
 		return
@@ -654,38 +692,12 @@ func (h *Handler) get(c *gin.Context) {
 		}
 	}
 	busy := h.svc.Coordinator.Busy(p.ID)
-	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinatorView(coordinator, busy, recovery), CoordinatorQueued: len(queue), CoordinatorQueue: queue})
-}
-
-// coordinatorView gives the main thread a thread's own status, so the page reads
-// the coordinator like any thread: working during a turn, waiting on the user
-// while an interrupted input needs a decision, otherwise idle. The row itself
-// does not track this; the coordinator's queue does.
-func coordinatorView(main *db.Thread, busy bool, recovery string) *db.Thread {
-	if main == nil {
-		return nil
-	}
-	view := *main
-	switch {
-	case recovery != "":
-		view.Status, view.WaitReason = db.ThreadWaiting, "An interrupted message needs your decision."
-	case busy:
-		view.Status, view.WaitReason = db.ThreadWorking, ""
-	default:
-		view.Status, view.WaitReason = db.ThreadIdle, ""
-	}
-	return &view
+	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue})
 }
 
 func (h *Handler) update(c *gin.Context) {
 	var req UpdateProjectRequest
 	if !apierr.Bind(c, &req) {
-		return
-	}
-	h.updateMu.Lock()
-	defer h.updateMu.Unlock()
-	p, ok := h.project(c)
-	if !ok {
 		return
 	}
 	if req.PrimaryDirectoryMode != nil && (req.Repos != nil || req.Directories != nil || req.PrimaryRepoPath != nil || req.DisableWorktree != nil) {
@@ -698,6 +710,41 @@ func (h *Handler) update(c *gin.Context) {
 	}
 	if req.Directories != nil && req.DisableWorktree != nil {
 		apierr.BadRequest(c, "directories cannot be combined with disable_worktree")
+		return
+	}
+	var specs []rt.DirectorySpec
+	if req.Repos != nil {
+		var err error
+		if specs, err = rt.LegacyDirectorySpecs(*req.Repos); err != nil {
+			apierr.BadRequest(c, err.Error())
+			return
+		}
+	} else if req.Directories != nil {
+		specs = *req.Directories
+	}
+	// Inspect the directories before taking updateMu: an added directory runs
+	// git, and a slow disk must not hold every project's settings. Under the
+	// lock the result is used if the project's directories did not change
+	// meanwhile.
+	var early *resolved
+	if specs != nil {
+		p, ok := h.project(c)
+		if !ok {
+			return
+		}
+		if p.Type != db.ProjectFolder {
+			repos, err := rt.ResolveDirectories(c.Request.Context(), specs, p.Repos, p.DisableWorktree)
+			if err != nil {
+				apierr.BadRequest(c, err.Error())
+				return
+			}
+			early = &resolved{previous: p.Repos, disabled: p.DisableWorktree, repos: repos}
+		}
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
 		return
 	}
 	if p.Type == db.ProjectFolder && (req.Repos != nil || req.Directories != nil || req.PrimaryRepoPath != nil || req.PrimaryDirectoryMode != nil || req.ThreadModel != nil || req.ThreadEffort != nil || req.ThreadProfile != nil || req.CoordinatorProfile != nil || req.DisableWorktree != nil || req.MaxRunningThreads != nil) {
@@ -720,20 +767,16 @@ func (h *Handler) update(c *gin.Context) {
 	}
 	if req.Repos != nil || req.Directories != nil || req.PrimaryRepoPath != nil {
 		repos := p.Repos
-		var err error
-		if req.Repos != nil {
-			specs, specErr := rt.LegacyDirectorySpecs(*req.Repos)
-			if specErr != nil {
-				apierr.BadRequest(c, specErr.Error())
-				return
+		if specs != nil {
+			if early != nil && early.disabled == p.DisableWorktree && slices.Equal(early.previous, p.Repos) {
+				repos = early.repos
+			} else {
+				var err error
+				if repos, err = rt.ResolveDirectories(c.Request.Context(), specs, p.Repos, p.DisableWorktree); err != nil {
+					apierr.BadRequest(c, err.Error())
+					return
+				}
 			}
-			repos, err = rt.ResolveDirectories(c.Request.Context(), specs, p.Repos, p.DisableWorktree)
-		} else if req.Directories != nil {
-			repos, err = rt.ResolveDirectories(c.Request.Context(), *req.Directories, p.Repos, p.DisableWorktree)
-		}
-		if err != nil {
-			apierr.BadRequest(c, err.Error())
-			return
 		}
 		primary := p.PrimaryRepoPath
 		if req.PrimaryRepoPath != nil {
@@ -844,6 +887,13 @@ func (h *Handler) update(c *gin.Context) {
 		}
 		p.CoordinatorAutoAnswer = v
 	}
+	if req.DecisionExpiryHours != nil {
+		if h := *req.DecisionExpiryHours; h < 0 || h > rt.MaxDecisionExpiryHours {
+			apierr.BadRequest(c, fmt.Sprintf("decision expiry must be 0 (off) to %d hours", rt.MaxDecisionExpiryHours))
+			return
+		}
+		p.DecisionExpiryHours = *req.DecisionExpiryHours
+	}
 	if req.ThreadSandbox != nil {
 		if !rt.ValidSandbox(*req.ThreadSandbox) {
 			apierr.BadRequest(c, "unknown thread sandbox")
@@ -893,6 +943,9 @@ func (h *Handler) update(c *gin.Context) {
 			}
 		}
 		p.GitHubAuto = auto
+	}
+	if req.NotifyPRConflicts != nil {
+		p.NotifyPRConflicts = *req.NotifyPRConflicts
 	}
 	if req.DisableWorktree != nil {
 		for i := range p.Repos {

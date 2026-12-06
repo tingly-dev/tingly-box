@@ -105,7 +105,7 @@ func TestCoordinatorClearIsRefusedWhileItWorks(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestCoordinatorClearRefusesArgumentsAndAnInterruptedInput(t *testing.T) {
+func TestCoordinatorClearRefusesArgumentsAndSkipsAnInterruptedInput(t *testing.T) {
 	var seen prompts
 	f, svc := newServiceFixture(t, testHost{}, nil, func(c *coordtest.Turn) error { seen.add(c); c.Reply("answer"); return nil })
 	main := f.project.MainThreadID
@@ -114,13 +114,17 @@ func TestCoordinatorClearRefusesArgumentsAndAnInterruptedInput(t *testing.T) {
 	require.Empty(t, seen.all())
 
 	ev := &db.ThreadEvent{ThreadID: main, Kind: db.EvUser, Content: "interrupted"}
-	require.NoError(t, f.store.AddCoordinatorInput(f.project.ID, ev))
-	input, err := f.store.ClaimCoordinatorInput(f.project.ID)
+	require.NoError(t, f.store.AddWorkerInput(ev))
+	input, err := f.store.ClaimWorkerInput(f.project.MainThreadID)
 	require.NoError(t, err)
-	require.NoError(t, f.store.FinishCoordinatorInput(input.ID, false))
+	require.NoError(t, f.store.FinishWorkerInput(input.ID, false))
+	// A new session goes on as a new message does: the interrupted input
+	// counts as skipped (worker-loop.md Q4).
 	_, err = svc.SendWith(context.Background(), main, "/clear", nil, Source{}, SendInsert)
-	require.ErrorIs(t, err, ErrBusy)
-	require.ErrorContains(t, err, "recovery")
+	require.NoError(t, err)
+	id, err := f.store.UncertainWorkerInput(main)
+	require.NoError(t, err)
+	require.Empty(t, id)
 }
 
 func TestCoordinatorClearFollowsTheProjectState(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
+	"github.com/tingly-dev/weixin/v2/message"
 	"github.com/tingly-dev/weixin/v2/message/media"
 	"github.com/tingly-dev/weixin/v2/types"
 	"github.com/tingly-dev/weixin/v2/wechat"
@@ -239,14 +240,24 @@ func (b *Bot) GetAccount() *wechat.Account {
 }
 
 // getContextToken gets the context token for a reply.
+//
+// The iLink server refuses a message without one (ret=-2 "prepare failed"),
+// so a send that does not carry it (a later reply through the Projects
+// outbox, a notification) falls back to the latest token the target sent us.
+// GetUpdates caches it per account and user; WechatBot.Send does not look it
+// up on its own.
 func (b *Bot) getContextToken(target string, metadata map[string]interface{}) string {
 	if metadata != nil {
 		if ct, ok := metadata["context_token"].(string); ok && ct != "" {
 			return ct
 		}
 	}
-	// For new SDK, context token is managed internally.
-	// Return empty string to let SDK handle it.
+	if b.account != nil {
+		if ct := message.GetContextToken(b.account.ID(), target); ct != "" {
+			return ct
+		}
+	}
+	b.Logger().Warn("Weixin send to %s has no context_token: no message from this chat since the bot started; the server may refuse it", target)
 	return ""
 }
 
@@ -457,14 +468,10 @@ func (b *Bot) receiveMessages() {
 				b.handleMessage(msg)
 			}
 
-			// Use long-polling timeout if provided
-			if result.LongPollingTimeout > 0 {
-				select {
-				case <-time.After(time.Duration(result.LongPollingTimeout) * time.Millisecond):
-				case <-b.ctx.Done():
-					return
-				}
-			}
+			// Poll again right away. result.LongPollingTimeout is how long the
+			// server may hold the next poll (upstream uses it as that poll's
+			// timeout), not a pause: sleeping it here left every message
+			// waiting up to 35 s after the previous poll returned.
 		}
 	}
 }
@@ -472,13 +479,14 @@ func (b *Bot) receiveMessages() {
 // handleMessage processes an incoming message.
 func (b *Bot) handleMessage(msg *types.Message) {
 	if msg == nil {
+		b.Logger().Warn("Dropping nil Weixin message")
 		return
 	}
 
 	// Use adapter to convert types message to core message
 	coreMsg, err := b.adapter.AdaptMessage(b.ctx, msg)
 	if err != nil {
-		b.Logger().Error("Failed to adapt message: %v", err)
+		b.Logger().Error("Dropping Weixin message %s: adapt failed: %v", msg.MessageID, err)
 		return
 	}
 

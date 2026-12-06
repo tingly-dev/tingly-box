@@ -54,6 +54,14 @@ func InspectRepo(ctx context.Context, path string) (RepoInfo, error) {
 	if err != nil {
 		return RepoInfo{}, fmt.Errorf("%s is not a git repository", path)
 	}
+	return inspectRoot(ctx, root, true), nil
+}
+
+// inspectRoot reads the branch of the repository at root and, when dirty is
+// set, whether it has uncommitted changes. `git status` walks the whole work
+// tree, seconds on a large repository, so only the inspect endpoints (whose
+// answer shows the warning) ask for it.
+func inspectRoot(ctx context.Context, root string, dirty bool) RepoInfo {
 	info := RepoInfo{Root: root}
 	if _, err := git(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
 		// Unborn HEAD: there is no commit to resolve, but symbolic-ref still
@@ -66,9 +74,11 @@ func InspectRepo(ctx context.Context, path string) (RepoInfo, error) {
 		// Includes a detached HEAD ("HEAD"), which worktree mode can branch from.
 		info.Branch = branch
 	}
-	status, _ := git(ctx, root, "status", "--porcelain")
-	info.Dirty = status != ""
-	return info, nil
+	if dirty {
+		status, _ := git(ctx, root, "status", "--porcelain")
+		info.Dirty = status != ""
+	}
+	return info
 }
 
 // HeadBranch is the branch a folder is on; empty when the folder is not in

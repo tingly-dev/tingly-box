@@ -24,7 +24,7 @@ error=false
 saved to memory as note-87d080e7.md
 == request_decision {"options":[{"consequence":"ships","label":"Yes"},{"label":"No"}],"question":"Ship now?","reason":"safer","recommended":1}
 error=false
-asked the user. Keep working on "No" as long as it can be undone; stop before any step that cannot be. The answer arrives as the user's next message.
+asked the user (card E3(short)). Keep working on "No" as long as it can be undone; stop before any step that cannot be. The answer arrives as the user's next message.
 == request_decision {"options":[{"label":"Only"}],"question":"One option?","recommended":0}
 error=true
 invalid input: validating root: validating /properties/options: minItems: array length 1 is less than 2

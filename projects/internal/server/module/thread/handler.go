@@ -68,9 +68,9 @@ type RequestsResponse struct {
 	Requests []db.ThreadEvent `json:"requests"`
 }
 
-// DecisionsResponse is a thread's decision cards, oldest first: with pending
-// only those still waiting for an answer, so a status bar can list them
-// without reading the transcript.
+// DecisionsResponse is a thread's decision cards, newest first: with pending
+// only those still waiting for an answer (neither answered nor closed), so a
+// status bar can list them without reading the transcript.
 type DecisionsResponse struct {
 	Decisions []db.ThreadEvent `json:"decisions"`
 }
@@ -78,6 +78,13 @@ type DecisionsResponse struct {
 // SubagentsResponse lists a thread's subagents.
 type SubagentsResponse struct {
 	Subagents []db.Subagent `json:"subagents"`
+}
+
+// ResolveConflictsRequest names the repository of the PR whose conflicts the
+// user asks the thread to resolve (the number is in the path).
+type ResolveConflictsRequest struct {
+	// Repo is owner/name, as the link says.
+	Repo string `json:"repo" binding:"required"`
 }
 
 // RefreshLinksRequest picks one of the thread's issues or PRs to read from
@@ -156,6 +163,17 @@ type ChooseRequest struct {
 	// Custom answers in the user's own words, none of the options; it
 	// replaces Index.
 	Custom string `json:"custom,omitempty"`
+}
+
+// DismissDecisionsRequest closes decision cards of a main thread for the
+// user, without answering them.
+type DismissDecisionsRequest struct {
+	// IDs are the cards' event ids; cards already answered or closed are
+	// skipped.
+	IDs []string `json:"ids" binding:"required"`
+	// Reason is handled (answered in the chat or done elsewhere) or dismissed
+	// (no longer needed, the default).
+	Reason string `json:"reason,omitempty" enum:",handled,dismissed"`
 }
 
 // ThreadRespondRequest answers a pending approval or question.
@@ -289,8 +307,12 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond"),
 		swagger.WithResponseModel(RequestsResponse{}))
 	api.GET("/threads/:id/decisions", h.decisions, tag,
-		swagger.WithDescription("A thread's decision cards, oldest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript"),
-		swagger.WithQuery("pending", "boolean", "Only cards still waiting for an answer"),
+		swagger.WithDescription("A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript"),
+		swagger.WithQuery("pending", "boolean", "Only cards still waiting for an answer (neither answered nor closed)"),
+		swagger.WithResponseModel(DecisionsResponse{}))
+	api.POST("/threads/:id/decisions/dismiss", h.dismissDecisions, tag,
+		swagger.WithDescription("Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed"),
+		swagger.WithRequestModel(DismissDecisionsRequest{}),
 		swagger.WithResponseModel(DecisionsResponse{}))
 	api.POST("/threads/:id/messages", h.send, tag,
 		swagger.WithDescription("Send a message to the thread; while a turn runs, mode says whether it is inserted into the turn or waits for the next one. To a main thread it goes to the coordinator, whose reply arrives on the event stream"),
@@ -307,6 +329,9 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Replace the project's own composer skills, writing its .agents/skills/<name>/SKILL.md; effective at once. .claude/skills, .claude/commands and config.json commands remain readable fallbacks and are overridden by name"),
 		swagger.WithRequestModel(SetCommandsRequest{}),
 		swagger.WithResponseModel(CommandsResponse{}))
+	api.DELETE("/threads/:id/queue", h.clearQueue, tag,
+		swagger.WithDescription("Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back"),
+		swagger.WithResponseModel(ClearQueueResponse{}))
 	api.DELETE("/threads/:id/queue/:qid", h.unqueue, tag,
 		swagger.WithDescription("Take back a message held for after the running turn"),
 		swagger.WithResponseModel(db.Thread{}))
@@ -412,6 +437,11 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Read the thread's issues and PRs from GitHub again now (the one named in the body, or all). Finished ones are read too. An item read under 30 seconds ago, or being read, answers recent without asking GitHub; while GitHub's request budget is nearly used up nothing is asked and the answer is limited. The readings arrive on the thread's event, as the background refresh's do; the answer only says what happened to each item. 404 when the thread has no such link."),
 		swagger.WithRequestModel(RefreshLinksRequest{}),
 		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
+	api.POST("/threads/:id/prs/:number/resolve-conflicts", h.resolveConflicts, tag,
+		swagger.WithDescription("The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message"),
+		swagger.WithRequestModel(ResolveConflictsRequest{}),
+		swagger.WithResponseModel(db.Thread{}),
+		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "no conflict to resolve now, or the thread cannot take a message"}))
 	api.GET("/threads/:id/prs/:number/diff/file", h.prDiffFile, tag,
 		swagger.WithDescription("One file of a PR's changes: its patch, left out when it is binary or too large"),
 		swagger.WithQuery("path", "string", "File path as listed by the diff"),
@@ -421,6 +451,37 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Merge the thread's branch on GitHub: push it and open its PR (or find the open one), then squash-merge that PR, or leave it open as a merge request. The PR is recorded among the thread's links. Nothing changes in the local checkout."),
 		swagger.WithRequestModel(MergeRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
+}
+
+// resolveConflicts sends the thread the user's Resolve of a PR's conflicts.
+func (h *Handler) resolveConflicts(c *gin.Context) {
+	cur, ok := h.worker(c)
+	if !ok {
+		return
+	}
+	number, err := strconv.Atoi(c.Param("number"))
+	if err != nil || number <= 0 {
+		apierr.BadRequest(c, "invalid PR number")
+		return
+	}
+	var req ResolveConflictsRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	t, err := h.svc.ResolveConflicts(c.Request.Context(), cur.ID, req.Repo, number)
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		apierr.Message(c, http.StatusNotFound, "this thread has no such PR")
+		return
+	case errors.Is(err, rt.ErrNoConflict):
+		apierr.Message(c, http.StatusConflict, err.Error())
+		return
+	case err != nil:
+		fail(c, err)
+		return
+	}
+	h.svc.Threads.AnnotateOne(t)
+	c.JSON(http.StatusOK, t)
 }
 
 // refreshLinks reads a thread's issues and PRs from GitHub on request.
@@ -638,16 +699,32 @@ func (h *Handler) decisions(c *gin.Context) {
 		fail(c, err)
 		return
 	}
-	if pending, _ := strconv.ParseBool(c.Query("pending")); pending {
-		out := make([]db.ThreadEvent, 0, len(events))
-		for _, e := range events {
-			if rt.PendingDecision(e) {
-				out = append(out, e)
-			}
+	pending, _ := strconv.ParseBool(c.Query("pending"))
+	// Newest first: the card most likely to be acted on leads.
+	out := make([]db.ThreadEvent, 0, len(events))
+	for i := len(events) - 1; i >= 0; i-- {
+		if !pending || rt.PendingDecision(events[i]) {
+			out = append(out, events[i])
 		}
-		events = out
 	}
-	c.JSON(http.StatusOK, DecisionsResponse{Decisions: events})
+	c.JSON(http.StatusOK, DecisionsResponse{Decisions: out})
+}
+
+func (h *Handler) dismissDecisions(c *gin.Context) {
+	var req DismissDecisionsRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	t, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	closed, err := h.svc.Coordinator.DismissDecisions(t.ID, req.IDs, req.Reason)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, DecisionsResponse{Decisions: closed})
 }
 
 func (h *Handler) subagents(c *gin.Context) {
@@ -760,6 +837,27 @@ func (h *Handler) setCommands(c *gin.Context) {
 	c.JSON(http.StatusOK, CommandsResponse{Commands: cmds, Editable: true})
 }
 
+// ClearQueueResponse is the text of the messages taken back, oldest first.
+type ClearQueueResponse struct {
+	Returned []string `json:"returned"`
+}
+
+func (h *Handler) clearQueue(c *gin.Context) {
+	cur, ok := h.thread(c)
+	if !ok {
+		return
+	}
+	texts, err := h.svc.ClearQueued(cur.ID)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if texts == nil {
+		texts = []string{}
+	}
+	c.JSON(http.StatusOK, ClearQueueResponse{Returned: texts})
+}
+
 func (h *Handler) unqueue(c *gin.Context) {
 	cur, ok := h.thread(c)
 	if !ok {
@@ -793,14 +891,6 @@ func (h *Handler) interruptQueued(c *gin.Context) {
 		return
 	}
 	if _, err := h.svc.Threads.InterruptQueued(cur.ID, c.Param("qid"), rt.Source{}); err != nil {
-		// The turn was stopped, but the message could not start its new turn.
-		// Hand back the text of the other held messages the stop dropped, so
-		// the page can put them in the box instead of losing them.
-		var dropped *rt.InterruptQueuedError
-		if errors.As(err, &dropped) {
-			c.JSON(http.StatusConflict, map[string]any{"error": err.Error(), "held": dropped.Held})
-			return
-		}
 		fail(c, err)
 		return
 	}
@@ -846,7 +936,7 @@ func (h *Handler) chooseDecision(c *gin.Context) {
 		m, err = h.svc.Coordinator.Choose(c.Request.Context(), c.Param("id"), c.Param("eid"), req.Index, rt.Source{})
 	}
 	if err != nil {
-		if errors.Is(err, rt.ErrDecided) {
+		if errors.Is(err, rt.ErrDecided) || errors.Is(err, rt.ErrDecisionClosed) {
 			apierr.Message(c, http.StatusConflict, err.Error())
 			return
 		}

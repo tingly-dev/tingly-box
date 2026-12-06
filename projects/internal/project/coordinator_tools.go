@@ -57,6 +57,12 @@ func (c *Coordinator) coordinatorTools() []Tool {
 				"number":      map[string]any{"type": "integer", "description": "The PR or issue number."},
 			},
 			Required: []string{"question", "options", "recommended"}, Handle: textTool(c.requestDecision)},
+		{Name: "close_decision", CoordinatorOnly: true, Description: "Withdraw a decision card you asked that no longer needs an answer: the user answered it in their own words in the chat, the thread already acted, or what it asked about settled. The card stays in the conversation, closed with your reason; it is not an answer.",
+			Properties: map[string]any{
+				"card":   strProp("The card's id, as your history and answers name it (card=\"ef56ab78\")."),
+				"reason": strProp("Why it no longer needs an answer, one short sentence the user reads on the card."),
+			},
+			Required: []string{"card", "reason"}, Handle: textTool(c.closeDecisionTool)},
 		{Name: "message_thread", CoordinatorOnly: true, Description: "Send a message to an existing thread (follow-up work, an answer to its question). While the thread works, it is added to the running turn and read at the thread's next step (so it can change course); an idle thread starts a turn on it.",
 			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3) or its id (the 8-character prefix is enough)."), "message": strProp("What to tell the thread."),
 				"cite": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ids (the msg attribute of the user's event) of the user's own messages that approve or decide what you are telling the thread. The system quotes them to the thread word for word; without a citation the thread treats your message as not approved."}},
@@ -202,6 +208,27 @@ func (c *Coordinator) requestDecision(_ context.Context, p *db.Project, d Decisi
 	return c.ask(p.ID, d), nil
 }
 
+func (c *Coordinator) closeDecisionTool(_ context.Context, p *db.Project, in struct{ Card, Reason string }) (string, error) {
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		return "", errors.New("reason is required: the user reads it on the card")
+	}
+	m, err := c.findCard(p, in.Card)
+	if err != nil {
+		return "", err
+	}
+	_, err = c.closeDecision(p.MainThreadID, m.ID, decisionClose{Reason: DecisionWithdrawn, Note: reason})
+	switch {
+	case errors.Is(err, ErrDecided):
+		return "", fmt.Errorf("card %s was already answered; its answer stands", short(m.ID))
+	case errors.Is(err, ErrDecisionClosed):
+		return fmt.Sprintf("card %s was already closed", short(m.ID)), nil
+	case err != nil:
+		return "", err
+	}
+	return fmt.Sprintf("closed card %s; it no longer waits for the user", short(m.ID)), nil
+}
+
 func (c *Coordinator) messageThread(ctx context.Context, p *db.Project, in struct {
 	ThreadID string `json:"thread_id"`
 	Message  string
@@ -257,6 +284,9 @@ func (c *Coordinator) stopThread(ctx context.Context, p *db.Project, in struct {
 	if !c.threads.Running(t.ID) {
 		return "not running; nothing to stop", nil
 	}
+	// The user asked to stop the thread, not one turn of it: what waits
+	// behind the turn (the coordinator's own follow-ups among it) is dropped
+	// too, or the thread would carry on (worker-loop.md §8, P5).
 	if done := c.threads.stop(t.ID, fromThread(p.MainThreadID)); done != nil {
 		select {
 		case <-done:

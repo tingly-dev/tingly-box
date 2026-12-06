@@ -176,6 +176,9 @@ func configurationChanges(a, b *db.Project) []string {
 			fields = append(fields, field.name)
 		}
 	}
+	if a.NotifyPRConflicts != b.NotifyPRConflicts {
+		fields = append(fields, "PR conflict notifications")
+	}
 	if a.DisableWorktree != b.DisableWorktree {
 		fields = append(fields, "thread worktree mode")
 	}
@@ -288,6 +291,20 @@ func (s *Service) deliver(ctx context.Context, t *db.Thread, text string, atts [
 		return s.Store.GetThread(t.ID)
 	}
 	return s.Threads.SendWith(ctx, t.ID, text, atts, src, mode)
+}
+
+// ClearQueued takes back the user's messages waiting behind thread threadID's
+// running turn and returns their text for the box; a main thread's are the
+// coordinator's.
+func (s *Service) ClearQueued(threadID string) ([]string, error) {
+	t, err := s.Store.GetThread(threadID)
+	if err != nil {
+		return nil, err
+	}
+	if t.Agent == db.AgentLLM {
+		return s.Coordinator.ClearQueued(t.ProjectID)
+	}
+	return s.Threads.ClearQueued(threadID), nil
 }
 
 // SideQuestion asks thread tID's live session a /btw question: one model

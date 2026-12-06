@@ -49,6 +49,7 @@ func (s *Service) Fork(sourceID, name string) (*db.Project, error) {
 		CoordinatorEffort:     src.CoordinatorEffort,
 		ThreadEffort:          src.ThreadEffort,
 		CoordinatorAutoAnswer: src.CoordinatorAutoAnswer,
+		DecisionExpiryHours:   src.DecisionExpiryHours,
 		ThreadPermissionMode:  src.ThreadPermissionMode,
 		ThreadSandbox:         src.ThreadSandbox,
 		ThreadMemoryBytes:     src.ThreadMemoryBytes,

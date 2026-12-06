@@ -202,6 +202,10 @@ func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorize
 		externalTarget := msg.GetReplyTarget()
 		externalActor := strings.TrimSpace(msg.Sender.ID)
 		if externalTarget == "" || externalActor == "" {
+			logrus.WithFields(logrus.Fields{
+				"bot_uuid": botUUID, "platform": string(platform), "message_id": msg.ID,
+				"external_target_id": externalTarget, "external_actor_id": externalActor,
+			}).Warn("bot access: dropping inbound message without a chat or sender ID")
 			return true
 		}
 		actor, err := store.UpsertActor(ctx, access.Actor{BotUUID: botUUID, Platform: string(platform), ExternalActorID: externalActor, DisplayName: msg.Sender.DisplayName})
@@ -245,6 +249,10 @@ func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorize
 				}
 			}
 		} else {
+			logrus.WithFields(logrus.Fields{
+				"bot_uuid": botUUID, "platform": string(platform), "message_id": msg.ID,
+				"external_target_id": externalTarget, "chat_type": string(msg.ChatType),
+			}).Warn("bot access: dropping inbound message that is neither direct nor group")
 			return true
 		}
 		var pendingCapability access.CapabilityName
@@ -361,6 +369,10 @@ func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorize
 				// to ask the operator for, once per window for ordinary messages.
 				logrus.WithFields(fields).Warn("bot authorization denied a registered group actor")
 				notifyOnce()
+			case msg.IsGroupMessage() && (decision.FailedGate == access.GateTarget || decision.FailedGate == access.GateTargetCapability):
+				// Silent to the group, but the owner looking for why a group
+				// gets no answer finds the group id it was looked up by.
+				logrus.WithFields(fields).Info("bot authorization denied a group: not enabled or blocked under Remote > Who can control this bot (see reason)")
 			default:
 				logrus.WithFields(fields).Debug("bot authorization decision")
 			}

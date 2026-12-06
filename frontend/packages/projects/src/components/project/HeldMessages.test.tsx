@@ -12,6 +12,7 @@ vi.mock('react-i18next', () => ({
         'queue.insertFailed': 'Could not insert the message. Try again.',
         'queue.interruptNow': 'Stop the current turn and send in a new turn', 'queue.interruptNowHint': 'Stop the running turn',
         'queue.interruptFailed': 'Could not stop the turn. Try again.',
+        'queue.clear': 'Clear', 'queue.clearHint': 'Take every waiting message back',
     })[key] ?? key }),
 }));
 
@@ -129,5 +130,19 @@ describe('HeldMessages', () => {
         render(<HeldMessages held={held} canInterrupt onInterrupt={vi.fn()} />);
         expect(screen.getByLabelText('Stop the current turn and send in a new turn')).toBeInTheDocument();
         expect(screen.queryByLabelText('Insert into this turn')).not.toBeInTheDocument();
+    });
+
+    it('offers Clear only when the surface can take messages back, and waits for it', async () => {
+        const held = [ev('1', 'queued', 'one', '{"state":"held"}'), ev('2', 'queued', 'two', '{"state":"held"}')];
+        const { rerender } = render(<HeldMessages held={held} />);
+        expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
+        let finish!: () => void;
+        const onClear = vi.fn(() => new Promise<void>((r) => { finish = r; }));
+        rerender(<HeldMessages held={held} onClear={onClear} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+        expect(onClear).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
+        finish();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled());
     });
 });

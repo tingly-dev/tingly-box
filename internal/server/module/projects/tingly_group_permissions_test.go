@@ -14,7 +14,7 @@ import (
 	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
-// groupPermFixture is a whitelisted, remote-control-enabled group with alice
+// groupPermFixture is a remote-control-enabled group with alice
 // as a controller (start + approve, no privileged by default) and optionally
 // bob as a second controller. The group is bound explicitly to the bot's
 // working folder before the first message, because handing a group the
@@ -51,7 +51,6 @@ func newGroupPermFixture(t *testing.T, withBob bool) *groupPermFixture {
 	h := newTinglyProjectsHarness(t)
 	alice, bob := h.env.NewUser("alice"), h.env.NewUser("bob")
 	chat := h.env.NewGroup("eng", alice, bob).Chat(h.chosenID)
-	require.NoError(t, h.stores.RemoteChats().AddToWhitelist(chat.ChatID, "tingly", alice.ID))
 
 	ctx, store := context.Background(), h.stores.BotAccess()
 	// The first message discovers the group; access is deny until the

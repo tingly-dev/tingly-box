@@ -16,12 +16,11 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
-// notifyFixture is a tools fixture whose coordinator can take a wake-up (no
-// sessions: the drain reports an error event, which these tests ignore).
+// notifyFixture is a tools fixture whose coordinator has no sessions: its
+// inputs stay pending, which is what these tests read.
 func notifyFixture(t *testing.T) *toolsFixture {
 	f := newToolsFixture(t)
-	f.svc.Coordinator.queues = map[string]*queue{}
-	f.svc.Coordinator.stopping.Store(true)
+	f.svc.Coordinator.sessions = nil
 	return f
 }
 

@@ -34,37 +34,89 @@ func (s *coordinatorSessions) takeResend(projectID string) bool {
 	return was
 }
 
-// compact runs a /compact the user sent to the project conversation. Only a
-// session that is busy fails the queue, as it does for any turn: a compaction
-// is harmless to retry by hand, so every other problem is told to the user
-// instead of leaving the input needing recovery.
-func (s *coordinatorSessions) compact(ctx context.Context, p *db.Project, main *db.Thread, instructions string) error {
+// compactInput runs the /compact input q (claimed by the loop) as the
+// conversation's next turn. A compaction is harmless to retry by hand, so
+// every problem is told to the user instead of leaving the input needing
+// recovery; only a session busy with a turn of Claude's own puts it back in
+// line, as it does any input.
+func (s *coordinatorSessions) compactInput(ctx context.Context, a *activeThread, q queued, p *db.Project, main *db.Thread, instructions string) {
+	m := s.c.threads
+	// Compaction can discard prior settings even if interrupted; invalidate
+	// before invoking it so the next real input refreshes them.
+	if main.Turns > 0 {
+		if err := s.c.store.InvalidateCoordinatorSettings(main.ID); err != nil {
+			s.fail(p.ID, q, err)
+			s.moveOn(main.ID, a)
+			return
+		}
+	}
+	switch s.compact(ctx, p, main, instructions) {
+	case compactRan:
+		// Its end went through the loop (ended), which settles the input.
+	case compactBusy:
+		m.mu.Lock()
+		stopped := a.cancelCurrent
+		if !stopped {
+			a.queue = append([]queued{q}, a.queue...)
+		}
+		a.current = nil
+		m.mu.Unlock()
+		if stopped {
+			s.finish(q, true)
+		} else {
+			s.requeue(q)
+		}
+		m.next(main.ID)
+	default:
+		s.finish(q, true)
+		s.moveOn(main.ID, a)
+	}
+}
+
+// How a compaction ended for compactInput.
+const (
+	compactSkipped = iota // no turn: nothing to compact, or told why not
+	compactRan            // a turn ran; the loop saw its end
+	compactBusy           // a turn of Claude's own held the session
+)
+
+// compact runs a /compact the user sent to the project conversation.
+func (s *coordinatorSessions) compact(ctx context.Context, p *db.Project, main *db.Thread, instructions string) int {
 	tell := func(kind, text string) {
 		s.c.final(s.c.addEvent(p.ID, &db.ThreadEvent{Kind: kind, Content: text}))
 	}
 	if main.Turns == 0 {
 		s.c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvSystem, Content: ErrNothingToCompact.Error() + "."})
-		return nil
+		return compactSkipped
 	}
 	config, err := s.tools.config(main.ID)
 	if err != nil {
 		tell(db.EvError, fmt.Sprintf("Could not compact: coordinator tools: %v", err))
-		return nil
+		return compactSkipped
 	}
 	opts, err := s.launchOptions(ctx, p, config)
 	if err != nil {
 		tell(db.EvError, "Could not compact: "+err.Error())
-		return nil
+		return compactSkipped
 	}
-	run := &coordinatorSessionRun{end: make(chan engine.TurnEnd, 1), threadID: main.ID, projectID: p.ID, compact: true}
+	run := &coordinatorSessionRun{threadID: main.ID, projectID: p.ID, sessionID: main.SessionID, compact: true, settled: make(chan struct{})}
 	s.mu.Lock()
 	s.runs[main.SessionID] = run
 	s.mu.Unlock()
-	defer func() { s.mu.Lock(); delete(s.runs, main.SessionID); s.mu.Unlock() }()
+	// The turn's end waits for this, so the next input sees what the
+	// compaction left (the context to send again, the figures).
+	defer close(run.settled)
 
 	res, err := s.engine.Compact(ctx, main.SessionID, main.Cwd, instructions, func(context.Context) agentboot.ExecutionOptions { return opts })
 	var refused *agentboot.CompactFailedError
 	switch {
+	case errors.Is(err, engine.ErrBusy):
+		s.dropRun(run)
+		return compactBusy
+	case errors.Is(err, agentboot.ErrCompactUnsupported):
+		s.dropRun(run)
+		tell(db.EvError, "Could not compact: this agent cannot compact its conversation.")
+		return compactSkipped
 	case err == nil:
 		s.mu.Lock()
 		s.resend[p.ID] = true
@@ -72,14 +124,12 @@ func (s *coordinatorSessions) compact(ctx context.Context, p *db.Project, main *
 		s.refreshContext(main, res)
 	case errors.As(err, &refused):
 		// The card says why; nothing else to do.
-	case errors.Is(err, agentboot.ErrCompactUnsupported):
-		tell(db.EvError, "Could not compact: this agent cannot compact its conversation.")
-	case errors.Is(err, engine.ErrBusy), errors.Is(err, engine.ErrNotSent):
-		return fmt.Errorf("coordinator session is busy")
+	case errors.Is(err, engine.ErrNotSent):
+		// Nothing reached the session; the loop put the input back in line.
 	default:
 		tell(db.EvError, "Could not compact: "+err.Error())
 	}
-	return nil
+	return compactRan
 }
 
 // refreshContext sets the coordinator's context figures after a compaction,

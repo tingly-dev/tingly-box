@@ -54,6 +54,32 @@ type ThreadLink struct {
 	Failures    int       `json:"failures,omitempty"`
 	LastError   string    `json:"last_error,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
+	// ConflictsToldAt is when the coordinator was last told this PR entered
+	// conflicts; a new entry soon after is only recorded. Kept on the record so
+	// a restart does not forget it.
+	ConflictsToldAt *time.Time `json:"conflicts_told_at,omitempty"`
+	// Resolve is how resolving this PR's conflicts from the thread's card is
+	// going; nil when nobody asked or the conflict has cleared.
+	Resolve *LinkResolve `json:"resolve,omitempty"`
+}
+
+// States of resolving a PR's conflicts from the card (LinkResolve.State).
+const (
+	// ResolveRunning: the user pressed Resolve and the thread has the message.
+	ResolveRunning = "resolving"
+	// ResolveChecking: the turn that got it ended normally; GitHub has not yet
+	// said the conflict is gone.
+	ResolveChecking = "checking"
+	// ResolveNeedsHelp: the turn failed or stopped for the user, or GitHub
+	// still says conflicts after it; Note says which.
+	ResolveNeedsHelp = "needs_help"
+)
+
+// LinkResolve is the progress of the Resolve button of a conflicting PR.
+type LinkResolve struct {
+	State string    `json:"state" enum:"resolving,checking,needs_help"`
+	At    time.Time `json:"at"`
+	Note  string    `json:"note,omitempty"`
 }
 
 // LinkChecks is an open PR's checks as GitHub last said: how many of each, and
@@ -104,6 +130,13 @@ func (s *Store) UpsertThreadLink(threadID string, l ThreadLink) (ThreadLink, err
 		for i, old := range links {
 			if old.Is(l.Repo, l.Kind, l.Number) {
 				l.CreatedAt = old.CreatedAt
+				// A tool's reading knows nothing of these: keep them.
+				if l.ConflictsToldAt == nil {
+					l.ConflictsToldAt = old.ConflictsToldAt
+				}
+				if l.Resolve == nil {
+					l.Resolve = old.Resolve
+				}
 				if old.Role == LinkOpened {
 					l.Role = LinkOpened
 				}
@@ -133,6 +166,26 @@ func (s *Store) SaveThreadLinkReading(threadID string, k ThreadLink) error {
 		}
 		return links
 	})
+}
+
+// UpdateThreadLink lets fn change one of the thread's links in place; it
+// returns the link as stored, or ErrNotFound when the thread has none such.
+func (s *Store) UpdateThreadLink(threadID, repo, kind string, number int, fn func(*ThreadLink)) (ThreadLink, error) {
+	var out ThreadLink
+	found := false
+	err := s.UpdateThreadLinks(threadID, func(links []ThreadLink) []ThreadLink {
+		for i := range links {
+			if links[i].Is(repo, kind, number) {
+				fn(&links[i])
+				out, found = links[i], true
+			}
+		}
+		return links
+	})
+	if err == nil && !found {
+		err = ErrNotFound
+	}
+	return out, err
 }
 
 // ThreadLinks are one thread's links, oldest first.

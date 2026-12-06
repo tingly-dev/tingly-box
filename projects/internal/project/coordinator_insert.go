@@ -2,7 +2,7 @@ package project
 
 import (
 	"errors"
-	"sync"
+	"strings"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -24,6 +24,7 @@ func (c *Coordinator) PostWith(projectID, text string, atts []Attachment, src So
 			return nil, err
 		}
 		if p.ArchivedAt == nil && !p.Paused {
+			c.skipInterrupted(p, src)
 			if ev := c.sessions.insert(p, text, atts, src); ev != nil {
 				_ = c.store.TouchProject(projectID)
 				return ev, nil
@@ -58,32 +59,62 @@ func (c *Coordinator) insertableMain(main *db.Thread) bool {
 // publishState tells open pages whether the coordinator works, whether a
 // message sent now would join its turn, and which inputs are still waiting
 // behind that turn (so each can be forced in without a reload).
+//
+// It is also where the main thread's Status is written, as a thread's is
+// (worker-loop.md Q5): every change of the coordinator's state ends here.
 func (c *Coordinator) publishState(projectID string) {
-	queued, err := c.store.PendingCoordinatorInputEventIDs(projectID)
+	queued, err := c.store.PendingWorkerInputEventIDs(c.main(projectID))
 	if err != nil || queued == nil {
 		queued = []string{}
 	}
-	c.hub.Publish(Event{Type: EventCoordinator, ProjectID: projectID, Data: map[string]any{"busy": c.Busy(projectID), "insertable": c.Insertable(projectID), "queued": queued}})
+	busy := c.Busy(projectID)
+	c.writeStatus(projectID)
+	c.hub.Publish(Event{Type: EventCoordinator, ProjectID: projectID, Data: map[string]any{"busy": busy, "insertable": c.Insertable(projectID), "queued": queued}})
 }
 
-// insertLock serialises a forced insert with the queue's claim of the next
-// input, per project.
-func (c *Coordinator) insertLock(projectID string) *sync.Mutex {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.insertLocks == nil {
-		c.insertLocks = map[string]*sync.Mutex{}
+// coordinatorInterruptedReason is the coordinator's wait reason while an interrupted
+// input waits for the user.
+const coordinatorInterruptedReason = "An interrupted message needs your decision: retry it, skip it, or send a new message to go on."
+
+// writeStatus saves the coordinator's status on its main thread by the
+// thread lifecycle (.design/thread-lifecycle.md): waiting while an
+// interrupted input needs a decision (it outranks a running turn, as a
+// thread's pending approval does), working while a turn runs or waits to,
+// idle otherwise. A coordinator has no failed state: a failed turn leaves its
+// input interrupted (Q4). Writes are serialised and read the state afresh,
+// so the last one stands for the latest change.
+func (c *Coordinator) writeStatus(projectID string) {
+	main := c.main(projectID)
+	if main == "" || !c.live() {
+		return
 	}
-	l := c.insertLocks[projectID]
-	if l == nil {
-		l = &sync.Mutex{}
-		c.insertLocks[projectID] = l
+	c.statusMu.Lock()
+	defer c.statusMu.Unlock()
+	id, err := c.store.UncertainWorkerInput(main)
+	if err != nil {
+		return
 	}
-	return l
+	status, reason := db.ThreadIdle, ""
+	switch {
+	case id != "":
+		status, reason = db.ThreadWaiting, coordinatorInterruptedReason
+	case c.Busy(projectID):
+		status = db.ThreadWorking
+	}
+	t, err := c.store.GetThread(main)
+	if err != nil || (t.Status == status && t.WaitReason == reason) {
+		return
+	}
+	if err := c.store.SetThreadStatus(main, status, reason); err != nil {
+		return
+	}
+	t.Status, t.WaitReason = status, reason
+	c.threads.publish(t)
 }
 
 // queuedPersonMessage is the project and the waiting message an action
-// targets; the caller holds the project's insert lock. ErrNotQueued when the
+// targets; the caller holds the loop's claim lock (Threads.claimMu), so the
+// loop cannot take it up meanwhile. ErrNotQueued when the
 // event is no longer a pending input. person is false for a thread report or a
 // settings notice, which has no one waiting on it.
 func (c *Coordinator) queuedPersonMessage(projectID, eventID string) (p *db.Project, ev *db.ThreadEvent, person bool, err error) {
@@ -97,7 +128,7 @@ func (c *Coordinator) queuedPersonMessage(projectID, eventID string) (p *db.Proj
 	if p.Paused {
 		return nil, nil, false, ErrPaused
 	}
-	if _, err := c.store.PendingCoordinatorInputByEvent(projectID, eventID); err != nil {
+	if _, err := c.store.PendingWorkerInputByEvent(p.MainThreadID, eventID); err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			return nil, nil, false, ErrNotQueued
 		}
@@ -109,6 +140,49 @@ func (c *Coordinator) queuedPersonMessage(projectID, eventID string) (p *db.Proj
 	}
 	person = ev.ThreadID == p.MainThreadID && ev.Kind == db.EvUser && !isSettingsNotice(ev)
 	return p, ev, person, nil
+}
+
+// ClearQueued takes back every message of the user's still waiting for the
+// coordinator (worker-loop.md Q3: Stop keeps them, this drops them) and returns
+// their text, oldest first, for the page to put back in the box. Each becomes
+// a removed chip, as a thread's held message does, so no transcript or later
+// session reads it as sent. Thread reports and notices waiting with them still
+// run: they are not the user's to take back.
+func (c *Coordinator) ClearQueued(projectID string) ([]string, error) {
+	if !c.live() {
+		return nil, errNoSessions
+	}
+	// Whatever was taken back leaves the loop's queue too.
+	defer c.wake(projectID)
+	c.threads.claimMu.Lock()
+	defer c.threads.claimMu.Unlock()
+	ids, err := c.store.PendingWorkerInputEventIDs(c.main(projectID))
+	if err != nil {
+		return nil, err
+	}
+	texts := []string{}
+	for _, id := range ids {
+		p, ev, person, err := c.queuedPersonMessage(projectID, id)
+		if err != nil || !person || !byPerson(Source{Kind: ev.Source}) {
+			continue
+		}
+		done, err := c.store.CompletePendingWorkerInput(p.MainThreadID, id)
+		if err != nil {
+			return texts, err
+		}
+		if !done {
+			continue
+		}
+		ev.Kind = db.EvQueued
+		ev.Payload = jsonString(queuedPayload{State: "removed", Attachments: ParseAttachments(ev.Payload)})
+		if err := c.store.UpdateThreadEvent(ev); err == nil {
+			c.publishEvent(projectID, ev)
+		}
+		if strings.TrimSpace(ev.Content) != "" {
+			texts = append(texts, ev.Content)
+		}
+	}
+	return texts, nil
 }
 
 // InsertQueued forces a queued coordinator input (a message waiting behind the
@@ -125,9 +199,11 @@ func (c *Coordinator) InsertQueued(projectID, eventID string) (bool, error) {
 	if !c.live() {
 		return false, errNoSessions
 	}
-	lock := c.insertLock(projectID)
-	lock.Lock()
-	defer lock.Unlock()
+	// The message leaves the loop's queue once handled; if it could not join
+	// and no turn is left to run it (the turn just ended), it starts one.
+	defer c.wake(projectID)
+	c.threads.claimMu.Lock()
+	defer c.threads.claimMu.Unlock()
 	p, ev, person, err := c.queuedPersonMessage(projectID, eventID)
 	if err != nil {
 		return false, err
@@ -138,14 +214,9 @@ func (c *Coordinator) InsertQueued(projectID, eventID string) (bool, error) {
 		return false, ErrNotInsertable
 	}
 	if !c.sessions.insertEvent(p, ev) {
-		// The message stays queued. If no worker is left to run it (the turn
-		// just ended), wake one.
-		if !c.Busy(projectID) {
-			c.wake(projectID)
-		}
 		return false, ErrNotInsertable
 	}
-	done, err := c.store.CompletePendingCoordinatorInput(projectID, eventID)
+	done, err := c.store.CompletePendingWorkerInput(p.MainThreadID, eventID)
 	if err != nil {
 		return false, err
 	}
@@ -157,7 +228,6 @@ func (c *Coordinator) InsertQueued(projectID, eventID string) (bool, error) {
 	if err := c.store.UpdateThreadEvent(ev); err == nil {
 		c.publishEvent(projectID, ev)
 	}
-	c.publishState(projectID)
 	return true, nil
 }
 
@@ -174,36 +244,35 @@ func (c *Coordinator) InterruptQueued(projectID, eventID string) error {
 	if !c.live() {
 		return errNoSessions
 	}
-	lock := c.insertLock(projectID)
-	lock.Lock()
-	defer lock.Unlock()
+	main := c.main(projectID)
+	c.threads.claimMu.Lock()
 	_, _, person, err := c.queuedPersonMessage(projectID, eventID)
-	if err != nil {
-		return err
+	if err == nil && !person {
+		// Only a person's message is interrupted for: a thread report or a
+		// settings notice has no one waiting on it.
+		err = ErrNotQueued
 	}
-	// Only a person's message is interrupted for: a thread report or a
-	// settings notice has no one waiting on it.
-	if !person {
-		return ErrNotQueued
-	}
-	// The user's own stop: the turn keeps its partial reply and finished tool
-	// results, and the queue carries on with what is behind it.
-	if c.Busy(projectID) {
-		if err := c.StopTurn(projectID); err != nil {
-			return err
+	if err == nil {
+		// The user's own stop: the turn keeps its partial reply and finished
+		// tool results. Its end looks for the next input only once the claim
+		// lock is free, by when the message the user interrupted for goes
+		// first, ahead of messages sent before it.
+		if c.threads.Running(main) {
+			c.threads.Stop(main, Source{})
 		}
+		var promoted bool
+		promoted, err = c.store.PromoteWorkerInput(main, eventID)
+		if err == nil && !promoted {
+			err = ErrNotQueued
+		}
+		c.threads.alignInputs(main)
 	}
-	// The message the user interrupted for goes next, ahead of messages sent
-	// before it, so "interrupt and answer this" is what actually happens.
-	promoted, err := c.store.PromoteCoordinatorInput(projectID, eventID)
+	c.threads.claimMu.Unlock()
 	if err != nil {
 		return err
 	}
-	if !promoted {
-		return ErrNotQueued
-	}
-	c.wake(projectID)
-	c.publishState(projectID)
+	c.threads.changed(main)
+	c.threads.next(main)
 	return nil
 }
 

@@ -39,6 +39,9 @@ const GITHUB_PRESETS = [
 ] as const;
 const mono = { fontFamily: fontMono } as const;
 
+/** The server's cap on the decision card expiry (MaxDecisionExpiryHours): thirty days. */
+const MAX_DECISION_EXPIRY_HOURS = 720;
+
 type Patch = NonNullable<paths['/api/v1/projects/{id}']['patch']['requestBody']>['content']['application/json'];
 type Mode = NonNullable<Patch['thread_permission_mode']>;
 type Effort = '' | 'low' | 'medium' | 'high' | 'max';
@@ -326,6 +329,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [threadEffort, setThreadEffort] = useState<Effort>((project.thread_effort || '') as Effort);
     const [mode, setMode] = useState<Mode>((project.thread_permission_mode || 'auto') as Mode);
     const [maxRunning, setMaxRunning] = useState(String(project.max_running_threads));
+    const [expiry, setExpiry] = useState(String(project.decision_expiry_hours ?? 0));
     const initialRepos = projectDirectories(project);
     const [repos, setRepos] = useState<RepoEntry[]>(initialRepos);
     const [primary, setPrimary] = useState(primaryPath(project));
@@ -340,18 +344,22 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     useEffect(() => setThreadEffort((project.thread_effort || '') as Effort), [project.thread_effort]);
     useEffect(() => setMode((project.thread_permission_mode || 'auto') as Mode), [project.thread_permission_mode]);
     useEffect(() => setMaxRunning(String(project.max_running_threads)), [project.max_running_threads]);
+    useEffect(() => setExpiry(String(project.decision_expiry_hours ?? 0)), [project.decision_expiry_hours]);
     useEffect(() => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); }, [project.repos, project.primary_repo_path]);
 
     const runningValue = /^\d+$/.test(maxRunning.trim()) ? Number(maxRunning) : NaN;
     const runningInvalid = !(runningValue >= 1 && runningValue <= maxLimit);
+    // Empty reads as 0: off.
+    const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
+    const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
     const dirPayload = directoryPayload(repos, primary);
     const dirDirty = JSON.stringify(dirPayload) !== JSON.stringify(directoryPayload(projectDirectories(project), primaryPath(project)));
     const dirty = name !== project.name || goal !== project.goal || coord !== project.coordinator_model || threadModel !== project.thread_model
         || coordEffort !== (project.coordinator_effort || '') || threadEffort !== (project.thread_effort || '')
         || mode !== (project.thread_permission_mode || 'auto')
-        || runningValue !== project.max_running_threads || dirDirty
+        || runningValue !== project.max_running_threads || expiryValue !== (project.decision_expiry_hours ?? 0) || dirDirty
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
-    const canSave = !!name.trim() && !runningInvalid;
+    const canSave = !!name.trim() && !runningInvalid && !expiryInvalid;
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
@@ -360,15 +368,17 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
         setCoordProfile(project.coordinator_profile || ''); setThreadProfile(project.thread_profile || '');
         setCoordEffort((project.coordinator_effort || '') as Effort); setThreadEffort((project.thread_effort || '') as Effort);
         setMode((project.thread_permission_mode || 'auto') as Mode);
-        setMaxRunning(String(project.max_running_threads)); setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
+        setMaxRunning(String(project.max_running_threads)); setExpiry(String(project.decision_expiry_hours ?? 0)); setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
     };
 
     const save = () => {
         const body: Patch = {
             name, goal, coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
-            thread_permission_mode: mode, max_running_threads: runningValue,
-            ...dirPayload,
+            thread_permission_mode: mode, max_running_threads: runningValue, decision_expiry_hours: expiryValue,
+            // The directory list goes only when it changed: the server checks
+            // the directories a save names, so a rename need not wait on them.
+            ...(dirDirty ? dirPayload : {}),
         };
         if (session?.launchPickers) {
             body.coordinator_profile = coordProfile;
@@ -424,6 +434,10 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                         <NumericField label={t('projectSettings.maxRunning')} hint={t('projectSettings.maxRunningHelp')} value={maxRunning} onChange={setMaxRunning}
                             inputMode="numeric" error={runningInvalid}
                             helperText={runningInvalid ? t('projectSettings.maxRunningInvalid', { max: maxLimit }) : undefined} />
+                        <NumericField label={t('projectSettings.decisionExpiry')} hint={t('projectSettings.decisionExpiryHelp')} value={expiry} onChange={setExpiry}
+                            inputMode="numeric" error={expiryInvalid}
+                            unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5 }}>{t('projectSettings.hoursUnit')}</Typography>}
+                            helperText={expiryInvalid ? t('projectSettings.decisionExpiryInvalid', { max: MAX_DECISION_EXPIRY_HOURS }) : undefined} />
                     </FormGrid>
                 </Card>
 
@@ -478,14 +492,17 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
     const [github, setGithub] = useState<string[]>(savedGithub);
 
     useEffect(() => setGithub(GITHUB_GROUPS.filter((g) => (project.github_auto ?? []).includes(g))), [project.github_auto]);
+    const savedNotify = !!project.notify_pr_conflicts;
+    const [notify, setNotify] = useState(savedNotify);
+    useEffect(() => setNotify(!!project.notify_pr_conflicts), [project.notify_pr_conflicts]);
 
-    const dirty = github.join() !== savedGithub.join();
+    const dirty = github.join() !== savedGithub.join() || notify !== savedNotify;
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
     const roots = projectDirectories(project).map((r) => r.root);
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github })} onDiscard={() => setGithub(savedGithub)} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); }} />}>
             <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
                 action={roots.length > 0 ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
                 {roots.length === 0 ? (
@@ -523,6 +540,16 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
                     </>
                 )}
             </Card>
+            {roots.length > 0 && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
+                        <Typography sx={{ color: 'text.primary' }}>{t('projectSettings.githubConflictsNotify')}</Typography>
+                        <Hint text={t('projectSettings.githubConflictsHelp')} />
+                    </Box>
+                    <Switch checked={notify} onChange={(_, on) => setNotify(on)}
+                        slotProps={{ input: { 'aria-label': t('projectSettings.githubConflictsNotify') } }} />
+                </Box>
+            </Card>}
         </TabPage>
     );
 }

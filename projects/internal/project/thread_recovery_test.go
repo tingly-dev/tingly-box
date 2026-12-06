@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -260,9 +261,9 @@ func TestFailedThreadRetryRefusedWhenPaused(t *testing.T) {
 }
 
 func TestRepeatedFailureDoesNotLoop(t *testing.T) {
-	var launches int
+	var launches atomic.Int32
 	f := newFixture(t, func(turn *enginetest.Turn) error {
-		launches++
+		launches.Add(1)
 		if turn.Opts.Resume {
 			return noConversation(turn)
 		}
@@ -271,12 +272,12 @@ func TestRepeatedFailureDoesNotLoop(t *testing.T) {
 	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "break"})
 	require.NoError(t, err)
 	waitStatus(t, f.store, th.ID, db.ThreadFailed)
-	assert.Equal(t, 1, launches, "the first launch is not retried (it was not a resume)")
+	assert.EqualValues(t, 1, launches.Load(), "the first launch is not retried (it was not a resume)")
 
 	_, err = f.threads.Send(context.Background(), th.ID, "again", Source{}, nil)
 	require.NoError(t, err)
 	waitStatus(t, f.store, th.ID, db.ThreadFailed)
-	waitFor(t, "two launches for the second turn", func() bool { return launches == 3 })
+	waitFor(t, "two launches for the second turn", func() bool { return launches.Load() == 3 })
 	time.Sleep(100 * time.Millisecond)
-	assert.Equal(t, 3, launches, "one resume plus one fresh fallback, then stop")
+	assert.EqualValues(t, 3, launches.Load(), "one resume plus one fresh fallback, then stop")
 }

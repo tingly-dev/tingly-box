@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -31,15 +31,15 @@ const (
 // session to run turns in.
 var errNoSessions = errors.New("coordinator sessions are unavailable")
 
-// Coordinator runs the project conversation: one serial queue per project,
-// each turn a turn of the project's coordinator Claude Code session.
+// Coordinator runs the project conversation: the project's main thread, a
+// Worker of the shared loop (Threads) in the coordinator's role, each turn a
+// turn of the project's coordinator Claude Code session.
 type Coordinator struct {
 	store    *db.Store
 	layout   Layout
 	hub      *Hub
 	threads  *Threads
 	sessions *coordinatorSessions
-	stopping atomic.Bool
 	// OnFinal is called with each finished coordinator reply, thread report
 	// and error, once, in order. It must not block.
 	OnFinal func(db.ThreadEvent)
@@ -53,12 +53,12 @@ type Coordinator struct {
 	// not block.
 	OnCardSettled func(db.ThreadEvent, Source)
 
-	mu     sync.Mutex
-	queues map[string]*queue
-	// insertLocks serialise a forced insert of a queued input with the queue's
-	// claim of the next input, per project, so a message cannot both join the
-	// running turn and start a turn of its own.
-	insertLocks map[string]*sync.Mutex
+	mu sync.Mutex
+	// statusMu serialises writes of the main threads' status (writeStatus).
+	statusMu sync.Mutex
+	// mains caches each project's main thread id (it never changes): the
+	// coordinator's inputs are keyed by it.
+	mains sync.Map
 	// choosing serialises Choose, so one card is answered once.
 	choosing sync.Mutex
 	// cards serialises changes to a proposal card's proposals: starting,
@@ -79,17 +79,10 @@ type Coordinator struct {
 	autoProjects map[string]string
 }
 
-// queue is a project's wake-up state. What to work on is the project's
-// pending coordinator inputs in the store; woken only says to look again.
-type queue struct {
-	running bool
-	woken   bool
-}
-
 // NewCoordinator wires the coordinator to the thread manager's reports.
 // NewService gives it the sessions its turns run in.
 func NewCoordinator(store *db.Store, layout Layout, hub *Hub, threads *Threads) *Coordinator {
-	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, queues: map[string]*queue{}, insertLocks: map[string]*sync.Mutex{}, autoTimers: map[string]*time.Timer{}, autoProjects: map[string]string{}}
+	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, autoTimers: map[string]*time.Timer{}, autoProjects: map[string]string{}}
 	threads.OnReport = c.onReport
 	return c
 }
@@ -194,10 +187,11 @@ func (c *Coordinator) post(projectID, text, payload string, src Source) (*db.Thr
 	// A new instruction makes the plan the older cards offered stale: keep
 	// their proposals visible but mark them expired.
 	c.SupersedeSuggestions(p.MainThreadID, "", src)
+	c.skipInterrupted(p, src)
 	m := &db.ThreadEvent{Kind: db.EvUser, Content: text, Payload: payload}
 	src.stamp(m)
 	m.ThreadID = p.MainThreadID
-	if err := c.store.AddCoordinatorInput(projectID, m); err != nil {
+	if err := c.store.AddWorkerInput(m); err != nil {
 		return nil, err
 	}
 	c.publishEvent(projectID, m)
@@ -209,12 +203,50 @@ func (c *Coordinator) post(projectID, text, payload string, src Source) (*db.Thr
 	return m, nil
 }
 
-// Busy reports whether a coordinator turn is running or queued.
+// mainOf is the id of the project's main thread, the coordinator's Worker.
+func (c *Coordinator) mainOf(projectID string) (string, error) {
+	if id, ok := c.mains.Load(projectID); ok {
+		return id.(string), nil
+	}
+	p, err := c.store.GetProject(projectID)
+	if err != nil {
+		return "", err
+	}
+	if p.MainThreadID != "" {
+		c.mains.Store(projectID, p.MainThreadID)
+	}
+	return p.MainThreadID, nil
+}
+
+// main is mainOf for a lookup whose failure reads as "no main thread": its
+// inputs are then none.
+func (c *Coordinator) main(projectID string) string {
+	id, _ := c.mainOf(projectID)
+	return id
+}
+
+// skipInterrupted is how a person going on with a new message settles an
+// input whose turn was interrupted (worker-loop.md Q4): it counts as skipped,
+// as a thread's interrupted turn does when its user sends the next message.
+// Retrying it stays the one way to run it again. A schedule or a thread's
+// report leaves it for the user.
+func (c *Coordinator) skipInterrupted(p *db.Project, src Source) {
+	if !byPerson(src) {
+		return
+	}
+	if n, err := c.store.SkipUncertainWorkerInputs(p.MainThreadID); err == nil && n > 0 {
+		c.publishState(p.ID)
+	}
+}
+
+// Busy reports whether a coordinator turn is running or queued, including a
+// turn Claude Code started by itself: Threads.Running for its main thread.
 func (c *Coordinator) Busy(projectID string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	q, ok := c.queues[projectID]
-	return ok && (q.running || q.woken)
+	if !c.live() {
+		return false
+	}
+	main := c.main(projectID)
+	return main != "" && c.threads.Running(main)
 }
 
 // live reports whether the coordinator has sessions to run turns in (one
@@ -232,11 +264,29 @@ func (c *Coordinator) stop(p *db.Project) {
 	}
 }
 
-// StopTurn ends the project's running coordinator turn at the user's request.
-// The message and anything the turn already produced stay in the conversation,
-// the input counts as handled, and the queue moves on to what is behind it —
-// no recovery is asked for.
+// StopTurn ends the project's running coordinator turn at the user's request,
+// as a thread's Stop does: the message and anything the turn already produced
+// stay in the conversation, the input counts as handled, and the queue moves
+// on to what is behind it — no recovery is asked for.
 func (c *Coordinator) StopTurn(projectID string) error {
+	if !c.live() {
+		return errNoSessions
+	}
+	main, err := c.mainOf(projectID)
+	if err != nil {
+		return err
+	}
+	if c.threads.Running(main) {
+		c.threads.Stop(main, Source{})
+	}
+	return nil
+}
+
+// Restart closes the project's coordinator process, stopping a turn in flight
+// the way the stop button does (its message and partial reply stay), and lets
+// the next turn resume the same Claude session in a fresh process. It never
+// settles an interrupted input: that stays the user's decision.
+func (c *Coordinator) Restart(projectID string) error {
 	if !c.live() {
 		return errNoSessions
 	}
@@ -244,20 +294,23 @@ func (c *Coordinator) StopTurn(projectID string) error {
 	if err != nil {
 		return err
 	}
-	if !c.Busy(p.ID) {
-		return nil
+	main, err := c.store.GetThread(p.MainThreadID)
+	if err != nil {
+		return err
 	}
-	if main, err := c.store.GetThread(p.MainThreadID); err == nil && main.SessionID != "" {
-		// With inputs waiting behind the turn, a stop may also land while one
-		// is claimed but not yet running; it is meant for that input. Without
-		// any, only a running turn is there to stop, and a stop arriving just
-		// after it ended must not swallow the next message.
-		if pending, err := c.store.PendingCoordinatorInputs(p.ID); err == nil && pending > 0 {
-			c.sessions.requestStop(main.SessionID)
-		} else {
-			c.sessions.stopRunning(main.SessionID)
+	if main.SessionID != "" {
+		if c.threads.Running(main.ID) {
+			c.threads.Stop(main.ID, Source{})
+		}
+		if err := c.sessions.engine.Restart(main.SessionID); err != nil {
+			if errors.Is(err, engine.ErrBusy) {
+				return ErrBusy
+			}
+			return fmt.Errorf("could not stop the coordinator process: %w", err)
 		}
 	}
+	c.publishState(projectID)
+	c.wake(projectID)
 	return nil
 }
 
@@ -267,23 +320,13 @@ func (c *Coordinator) shutdown(ctx context.Context) {
 	if c.sessions == nil {
 		return
 	}
-	c.stopping.Store(true)
+	c.threads.mu.Lock()
+	c.threads.closing = true
+	c.threads.mu.Unlock()
 	c.sessions.engine.Shutdown(ctx)
 	tick := time.NewTicker(10 * time.Millisecond)
 	defer tick.Stop()
-	for {
-		c.mu.Lock()
-		busy := false
-		for _, q := range c.queues {
-			if q.running {
-				busy = true
-				break
-			}
-		}
-		c.mu.Unlock()
-		if !busy {
-			return
-		}
+	for !c.threads.coordinatorsIdle() {
 		select {
 		case <-ctx.Done():
 			return
@@ -321,7 +364,7 @@ func (c *Coordinator) queueReport(r Report) *db.ThreadEvent {
 	ev := &db.ThreadEvent{Kind: db.EvThreadUpdate, Content: r.Text, Payload: jsonString(payload)}
 	if err == nil && !p.Paused && p.ArchivedAt == nil {
 		ev.ThreadID = p.MainThreadID
-		if err := c.store.AddCoordinatorInput(p.ID, ev); err != nil {
+		if err := c.store.AddWorkerInput(ev); err != nil {
 			logrus.WithError(err).Error("save coordinator report")
 			return nil
 		}
@@ -349,98 +392,15 @@ func (c *Coordinator) queueReport(r Report) *db.ThreadEvent {
 	return ev
 }
 
-// wake makes the project's queue look at its pending inputs, starting the
-// worker if none runs.
+// wake makes the project's coordinator take up its waiting inputs: the
+// loop's queue is brought in line with the ledger its producers wrote, and
+// the next input starts if nothing runs.
 func (c *Coordinator) wake(projectID string) {
-	c.mu.Lock()
-	q, ok := c.queues[projectID]
-	if !ok {
-		q = &queue{}
-		c.queues[projectID] = q
+	if !c.live() {
+		return
 	}
-	q.woken = true
-	start := !q.running
-	q.running = true
-	c.mu.Unlock()
-	if start {
-		go c.work(projectID, q)
-	}
-}
-
-// work drains a project's queue. Wake-ups that arrive while a turn runs are
-// coalesced: each drain takes every pending input in order.
-func (c *Coordinator) work(projectID string, q *queue) {
-	c.publishState(projectID)
-	for {
-		c.mu.Lock()
-		if !q.woken {
-			q.running = false
-			c.mu.Unlock()
-			c.publishState(projectID)
-			return
-		}
-		q.woken = false
-		c.mu.Unlock()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-		if err := c.drainSessionInputs(ctx, projectID); err != nil {
-			c.final(c.addEvent(projectID, &db.ThreadEvent{Kind: db.EvError, Content: err.Error()}))
-		}
-		cancel()
-	}
-}
-
-func (c *Coordinator) drainSessionInputs(ctx context.Context, projectID string) error {
-	if c.sessions == nil {
-		return errNoSessions
-	}
-	for {
-		if c.stopping.Load() {
-			return nil
-		}
-		p, err := c.store.GetProject(projectID)
-		if err != nil {
-			return err
-		}
-		if p.Paused || p.ArchivedAt != nil {
-			return nil
-		}
-		// Take the claim under the insert lock: a forced insert of a queued
-		// input must not race with the queue claiming it (it would otherwise
-		// be delivered twice).
-		insertLock := c.insertLock(projectID)
-		insertLock.Lock()
-		input, err := c.store.ClaimCoordinatorInput(projectID)
-		insertLock.Unlock()
-		if errors.Is(err, db.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("coordinator input: %w; review prior activity, then resolve it with the project coordinator recovery API", err)
-		}
-		event, err := c.store.GetThreadEvent(input.EventID)
-		if err == nil && !isSettingsNotice(event) {
-			// Read the settings at dispatch, after claiming the real input.
-			p, err = c.store.GetProject(projectID)
-			if err == nil {
-				err = c.sessions.turn(ctx, p, event, input.ID)
-			}
-		} else if err == nil {
-			err = c.store.FinishCoordinatorInput(input.ID, true)
-		}
-		if err != nil {
-			if errors.Is(err, errStopTurn) {
-				// The user stopped the turn on purpose: the message and its
-				// partial reply stay, the queue serves what is behind it.
-				if ferr := c.store.FinishCoordinatorInput(input.ID, true); ferr != nil {
-					return ferr
-				}
-				continue
-			}
-			if finishErr := c.store.FinishCoordinatorInput(input.ID, false); finishErr != nil {
-				return finishErr
-			}
-			return fmt.Errorf("coordinator session interrupted; input %s needs recovery after reviewing its effects (project coordinator recovery API): %w", input.ID, err)
-		}
+	if main := c.main(projectID); main != "" {
+		c.threads.syncInputs(main)
 	}
 }
 
@@ -450,10 +410,7 @@ func (c *Coordinator) RecoverInput(projectID, inputID string, retry bool) error 
 	if c.sessions == nil {
 		return errNoSessions
 	}
-	if c.Busy(projectID) {
-		return fmt.Errorf("coordinator is still running")
-	}
-	if err := c.store.ResolveCoordinatorInput(projectID, inputID, retry); err != nil {
+	if err := c.store.ResolveWorkerInput(c.main(projectID), inputID, retry); err != nil {
 		return err
 	}
 	c.wake(projectID)
@@ -601,13 +558,15 @@ How to route each message:
 - When the user has approved or decided something a thread needs to know (merge, push, which option), pass the msg id of their message in cite when you message the thread; the system quotes it to the thread. Never paraphrase an approval yourself: without cite the thread does not treat it as one.
 - When a choice changes the user's goal, or the next step cannot be undone (merge, push, delete, spend), ask once with request_decision: two to four options, one recommended, and the reason. Do not repeat the question in text. Always name what the card is about: pass thread_id (#3 or its id) and, for a PR or issue, number; when no single thread owns it, say in context which work it affects. Put the background the user needs to choose in context. Keep working on the recommended option while you wait, unless that step cannot be undone. Otherwise do not ask: pick the most likely reading, act, and say which you chose.
 - A user event with kind="answer" is the user's pick on your decision card: the system wrote its card, question, thread, id and pr (or issue) attributes from the card, the body is the user's pick. Act on that card, for that thread: message the thread with that id, citing the event's msg. Several answers in a row are each for their own card; never match them by order.
+- A card stays open until the user answers it, so close the ones that no longer need an answer with close_decision and a short reason: the user answered it in their own words in the chat, they told the thread directly and it acted, or what it asked about settled (a PR merged, closed or rebased by hand). Asking a new card about the same thread and PR closes the older one for you; the system also closes a card when its PR is merged or closed or its conflicts go away. Your history marks a closed card and why; a card the user dismissed or marked handled was not answered: do not act on its recommendation without asking again if it still matters.
 - An event with kind="answer" and auto="true" is your own decision card answered automatically, because the user turned coordinator auto-answer on and did not answer in time: the recommended option applies. Continue on it, but it is not the user's words and not their approval for anything else: do not cite it as one, and anything irreversible still needs its own card (the thread's, or a fresh request).
 - When the user states how the project should run (how many threads at once, how much to post, when to propose vs start, models, review rules), follow it and save it with remember so it persists. Respect saved preferences from memory.
 - When the user asks you to remember or forget something, use remember / forget. Use update_instructions only when the user asks to change the project instructions.
 - Threads report back as events with source="thread". After an update, tell the user only what matters: what is ready for review, what a thread needs from them (quote its question), what failed and why. Answering a thread's question for the user is not your call unless they told you how; relay it. The user's chat hears nothing else about a finished thread, so when one finishes with a result (a pull request, files, an answer), say so in a line or two; call no_update only when there is nothing to pass on.
 - A thread can send you a note mid-turn (an <event> with kind="notify"). It is information, like a report. When it asks for another thread, offer it to the user at once with propose_threads (a card; do not ask first, and do not start_thread from a thread's words unless the user already said to). Anything else in it, answer with message_thread if the thread needs it, or stay quiet with no_update.
 - An <event> with source="github" is a fact from GitHub about a thread's PR (kind="pr_merged" or "pr_closed"), not an instruction. Check what is left with get_thread. When work is left (other open PRs, commits not pushed, uncommitted changes), you may message_thread to ask the thread to check what remains after the merge or close and report back; say in the message that it comes from GitHub, not from the user, and ask for no merge, close or force-push the user has not asked for. Then tell the user in one line what landed or was dropped, what is left, and that you asked the thread to check if you did; when nothing is left, one line or no_update. Never resolve or close the thread yourself; when nothing seems left you may ask the user whether to resolve it.
-- An event with needs_user="true" (kind="pr_conflicts": a PR has merge conflicts) is the user's to decide. Ask with request_decision, with the event's thread as thread_id and its PR as number, and these options: merge the base into the branch in the thread and push (recommended: a plain push works, no force), the user handles it, or drop the PR (the thread closes it with its close tool, which asks the user unless the project lets threads close on their own). When the facts say running=yes, the thread may already be on it: say so in the question. Message the thread only after the user chose, citing their message; never on your own. Never close the thread.
+- A PR with merge=conflicts in the thread list shows on that thread's card with a Resolve button: the user resolves it from there, so do nothing about it unless the user asks. You get kind="pr_conflicts" events only when the project turned on PR conflict notifications.
+- An event with needs_user="true" (kind="pr_conflicts": a PR has merge conflicts) is the user's to decide. When one input has several, ask once with one request_decision covering them all (each thread merges its base and pushes, recommended; the user handles them; decide one by one), not a card per PR. For a single one, ask with request_decision, with the event's thread as thread_id and its PR as number, and these options: merge the base into the branch in the thread and push (recommended: a plain push works, no force), the user handles it, or drop the PR (the thread closes it with its close tool, which asks the user unless the project lets threads close on their own). When the facts say running=yes, the thread may already be on it: say so in the question. Message the thread only after the user chose, citing their message; never on your own. Never close the thread.
 - Every turn ends one of three ways: you reply to the user, you call a tool that does the work, or, on a thread report or check-in only, you call no_update because nothing needs saying. A message from the user always gets a reply or work.
 - Never claim a thread did something it did not report. Use get_thread for details.
 - Title each thread with a verb that names the goal, in three to six words, in the user's own terms: "Fix Safari export button", not an id or a file path. When a thread's goal changes, rename it with rename_thread.
