@@ -21,12 +21,40 @@
 
 ## 0 The whole idea in five lines
 
+```
+ project data dir                         authoring thread
+ .agents/skills/<name>/SKILL.md           "New / Change workflow: <plain words>"
+ .agents/workflows/<name>.js  <──save──   write/edit script → smoke test → save_workflow
+        │
+        │ /workflow:<name> <new instructions>      (thread or folder session; any dir)
+        ▼
+ ┌──────────────────────── working dir ─────────────────────────────────┐
+ │ intake: merge instructions into .workflow/<name>/goals.md            │
+ │   ┌──────────────────────── round n (≤ cap) ───────────────────────┐ │
+ │   │ worker edits the work in place                                 │ │
+ │   │      ▼                                                         │ │
+ │   │ measure [measure:] goals ∥ independent judges, per goal        │ │
+ │   │ (raw value, code compares) (met / not met + evidence)          │ │
+ │   │      ▼                                                         │ │
+ │   │ all goals met? ──yes──> passed                                 │ │
+ │   │      │ no                                                      │ │
+ │   │      ▼                                                         │ │
+ │   │ lead agent: revise ──> round n+1 │ ask_user │ stop             │ │
+ │   │ (script: cap, no progress for 2 rounds → ask_user)             │ │
+ │   └────────────────────────────────────────────────────────────────┘ │
+ │ .workflow/<name>/ goals.md · log.md · state.json  ← next run resumes │
+ └──────────────────────────────────────────────────────────────────────┘
+        │ progress events
+        ▼
+ thread card:  novel-loop · round 3/4 · judging · goals 3/4 met
+```
+
 1. A **workflow** is a saved Claude Code Workflow script, stored with the
    project at `.agents/workflows/<name>.js` next to its skills. It is written
    and changed by an agent in a thread.
 2. It runs **in a directory**: whatever directory the session works in. That
-   can be a project thread's repo, or any folder opened as a folder project,
-   plain or git. Projects adds no other restriction.
+   can be a project thread's worktree, or any folder opened as a folder
+   project. Projects adds no other restriction.
 3. It **iterates in place**. The directory holds the work, the **goals** and a
    short **log**. Each run picks up where the last one stopped, and there are
    no per-run folders.
@@ -110,8 +138,8 @@ The run's directory is the session's working directory:
 
 | Session | Directory |
 |---|---|
-| Thread in a project | the thread's worktree (git) |
-| Folder project session | that folder: plain or git, any path the user chose when opening it |
+| Thread in a project | the thread's worktree |
+| Folder project session | that folder: any path the user chose when opening it |
 
 Folder projects already let Claude Code work in any folder. So "any
 directory" needs no new mount, option or check. To run in another folder, open
@@ -130,9 +158,8 @@ else.
 ```
 
 - There are **no per-run or per-round folders**. Each round improves the work
-  in place. History is `log.md`, and git commits too if the directory is a
-  git repo: the template commits once per round when it finds `.git`, and
-  doesn't otherwise.
+  in place, and history is `log.md`. Git is out of scope for now
+  (m:2a0bb2de): the workflow neither commits nor manages `.gitignore`.
 - **The next run continues** simply because the files are still there: it
   reads `state.json`, `goals.md` and the current work. Starting over = delete
   `.workflow/<name>/`, or run it in another directory. There's no
@@ -282,21 +309,21 @@ cross-agent skills folder.
 ## 8 Open questions
 
 1. ~~Where definitions live~~: decided, with the project's `.agents` (§9).
-2. **State folder:** `.workflow/<name>/` inside the working directory is
-   visible to git in a repo. Add it to `.gitignore` automatically, commit it
-   with the work (the history travels with the repo), or leave it to the user?
+2. ~~Git handling~~: out of scope for now (§9).
 3. **Goals:** is a plain `goals.md` with an optional `[measure: …]` tag the
    right level, or do you want a stricter format?
 4. **Lead decisions:** are `revise | ask_user | stop` enough, or should the
    lead also be able to change the plan's scope, for example by proposing a
    new goal for the user to approve?
-5. **Git commits per round** when the directory is a repo: on by default?
 
 ## 9 Decisions
 
 - **2026-12-06, storage (m:08009039):** workflows go with the project's
   `.agents` directory, like Projects' skills: `.agents/workflows/<name>.js`
   in the project data dir. They are not global. Details are in §1.
+- **2026-12-06, keep it simple (m:2a0bb2de):** no git handling for now: no
+  commits per round, no `.gitignore` management. The core flow is the
+  diagram in §0.
 
 <details><summary>Rounds 1–2 (superseded by round 3; kept as a record)</summary>
 
