@@ -263,6 +263,12 @@ export default {
     "pageSubtitle": "Who can use Claude Code from each bot's chats, and the profile it runs under."
   },
   "bots": {
+    "status": {
+      "sessionExpired": "Session expired",
+      "paused": "Paused",
+      "retryingAt": "{{reason}} · retrying at {{time}}",
+      "pausedHint": "Not receiving or sending messages until then. Restart the bot to retry now; if the session keeps expiring, edit the bot and re-bind the account."
+    },
     "activeCount": "active {{active}} / {{total}}",
     "card": {
       "notifyChip": "Notify",

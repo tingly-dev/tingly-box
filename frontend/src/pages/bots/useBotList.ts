@@ -1,5 +1,5 @@
 import {api, enrichBotsWithCapabilities} from '@/services/api';
-import type {BotSettings} from '@/types/bot';
+import type {BotRuntimeStatus, BotSettings} from '@/types/bot';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useEntityLabels} from '@/components/entity/useEntityLabels';
 import {useTranslation} from 'react-i18next';
@@ -47,7 +47,9 @@ export function useBotList({notify, spinnerOnRefresh = false}: UseBotListOptions
             if (spinnerOnRefresh) setLoading(true);
             const data = await api.getImBotSettingsList();
             if (data?.success && Array.isArray(data.settings)) {
-                setBots(await enrichBotsWithCapabilities(data.settings));
+                const statuses: Record<string, BotRuntimeStatus> = data.statuses ?? {};
+                const withRuntime = (data.settings as BotSettings[]).map((bot) => ({...bot, runtime: statuses[bot.uuid!]}));
+                setBots(await enrichBotsWithCapabilities(withRuntime));
             } else if (data?.success === false) {
                 notify(data.error || t('remoteControl.notify.loadFailed', {defaultValue: 'Failed to load bot settings'}), 'error');
             }

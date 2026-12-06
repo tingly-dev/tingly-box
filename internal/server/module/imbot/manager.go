@@ -34,6 +34,9 @@ type BotStatus struct {
 	Platform string `json:"platform"`
 	Running  bool   `json:"running"`
 	Error    string `json:"error,omitempty"`
+	// PausedUntil (Unix seconds) is set while a running bot holds off its
+	// platform, e.g. a WeChat session that expired; Error says why.
+	PausedUntil int64 `json:"paused_until,omitempty"`
 }
 
 // NewBotManager creates a new BotManager with all required dependencies.
@@ -316,16 +319,34 @@ func (bm *BotManager) GetStatus() []BotStatus {
 	statuses := make([]BotStatus, 0, len(settings))
 
 	for _, s := range settings {
-		status := BotStatus{
-			UUID:     s.UUID,
-			Name:     s.Name,
-			Platform: s.Platform,
-			Running:  bm.manager.IsRunning(s.UUID),
-		}
-		statuses = append(statuses, status)
+		statuses = append(statuses, bm.statusOf(s))
 	}
 
 	return statuses
+}
+
+// StatusOf returns the runtime status of one configured bot.
+func (bm *BotManager) StatusOf(s db.Settings) BotStatus {
+	if bm == nil {
+		return BotStatus{UUID: s.UUID, Name: s.Name, Platform: s.Platform}
+	}
+	bm.mu.RLock()
+	defer bm.mu.RUnlock()
+	return bm.statusOf(s)
+}
+
+func (bm *BotManager) statusOf(s db.Settings) BotStatus {
+	status := BotStatus{
+		UUID:     s.UUID,
+		Name:     s.Name,
+		Platform: s.Platform,
+		Running:  bm.manager.IsRunning(s.UUID),
+	}
+	if st := bm.manager.BotStatus(s.UUID); st != nil {
+		status.Error = st.Error
+		status.PausedUntil = st.PausedUntil
+	}
+	return status
 }
 
 // Sync ensures that running bots match the enabled settings.

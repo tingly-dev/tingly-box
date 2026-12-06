@@ -162,6 +162,15 @@ matters if the one above is true.
            unregistered on stop; it has no mount of its own
 ```
 
+A running bot can also be **paused**: still connected, but holding off its
+platform until a set time. Today only WeChat does this — on errcode -14
+(session expired) it stops polling and sending for `sessionPauseSeconds`
+(default 1h, as openclaw-weixin does), then polls again. The pause is in the
+platform bot's `core.BotStatus` (`Error` + `PausedUntil`); `remote/bot.Manager.BotStatus`
+exposes it, `GET /imbot-settings` returns it under `statuses`, and the bot
+table shows "Session expired · retrying at …" under the bot. Restarting the
+bot retries at once: `Connect` drops any pause the SDK still holds.
+
 ## 4. Mount semantics + decision table
 
 Each consumer decides for itself whether it is mounted, from the bot's

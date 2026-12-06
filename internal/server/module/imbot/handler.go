@@ -88,6 +88,12 @@ func (h *Handler) ListSettings(c *gin.Context) {
 		Success:  true,
 		Settings: settings,
 	}
+	if h.botMgr != nil && len(settings) > 0 {
+		response.Statuses = make(map[string]BotStatus, len(settings))
+		for _, s := range settings {
+			response.Statuses[s.UUID] = h.botMgr.StatusOf(s)
+		}
+	}
 
 	c.JSON(http.StatusOK, response)
 }

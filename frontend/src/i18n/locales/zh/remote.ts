@@ -283,6 +283,12 @@ export default {
     "pageSubtitle": "每个 bot 的聊天里谁能使用 Claude Code，以及它用哪个配置方案。"
   },
   "bots": {
+    "status": {
+      "sessionExpired": "会话已过期",
+      "paused": "已暂停",
+      "retryingAt": "{{reason}} · {{time}} 重试",
+      "pausedHint": "在此之前不收发消息。重启 bot 可立即重试；若会话反复过期，请编辑 bot 并重新绑定账号。"
+    },
     "activeCount": "启用 {{active}} / {{total}}",
     "card": {
       "remoteAgentChip": "远程控制",

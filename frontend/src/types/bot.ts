@@ -28,7 +28,18 @@ export type BotSettings = Omit<Settings, 'chat_id'> & {
     // chat_id_lock. Removed once codegen drops chat_id.
     chat_id?: string;
 	capabilities?: BotCapability[];
+	// Runtime status from the list response's `statuses`, joined in by useBotList.
+	runtime?: BotRuntimeStatus;
 };
+
+// What a configured bot is doing right now. paused_until (Unix seconds) is set
+// while a running bot holds off its platform, e.g. a WeChat session that
+// expired and is retried at that time; error says why.
+export interface BotRuntimeStatus {
+    running: boolean;
+    error?: string;
+    paused_until?: number;
+}
 
 export type CapabilityName = 'notify' | 'remote_control';
 export type AccessEffect = 'allow' | 'deny';

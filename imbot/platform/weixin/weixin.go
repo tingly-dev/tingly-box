@@ -14,10 +14,16 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/imbot/core"
+	"github.com/tingly-dev/weixin/v2/message"
 	"github.com/tingly-dev/weixin/v2/message/media"
 	"github.com/tingly-dev/weixin/v2/types"
 	"github.com/tingly-dev/weixin/v2/wechat"
 )
+
+// DefaultSessionPause is how long a bot whose session expired waits before
+// polling again, matching openclaw-weixin. Override it per bot with the
+// "sessionPauseSeconds" option.
+const DefaultSessionPause = time.Hour
 
 // Bot implements the Weixin platform bot.
 type Bot struct {
@@ -25,11 +31,14 @@ type Bot struct {
 	*wechat.WechatBot
 	accountID string
 	account   *wechat.Account
-	adapter   *Adapter
-	ctx       context.Context
-	cancel    context.CancelFunc
-	wg        sync.WaitGroup
-	mu        sync.RWMutex
+	// sessionPause is how long polling stops after the session expires
+	// (errcode -14) before it is tried again.
+	sessionPause time.Duration
+	adapter      *Adapter
+	ctx          context.Context
+	cancel       context.CancelFunc
+	wg           sync.WaitGroup
+	mu           sync.RWMutex
 }
 
 // NewBot creates a new Weixin bot.
@@ -89,10 +98,14 @@ func NewBot(config *core.Config) (*Bot, error) {
 	account := weixinBot.Account()
 
 	bot := &Bot{
-		BaseBot:   core.NewBaseBot(config),
-		WechatBot: weixinBot,
-		accountID: accountID,
-		account:   account,
+		BaseBot:      core.NewBaseBot(config),
+		WechatBot:    weixinBot,
+		accountID:    accountID,
+		account:      account,
+		sessionPause: time.Duration(config.GetOptionInt("sessionPauseSeconds", int(DefaultSessionPause/time.Second))) * time.Second,
+	}
+	if bot.sessionPause <= 0 {
+		bot.sessionPause = DefaultSessionPause
 	}
 
 	// Set platform info
@@ -123,6 +136,11 @@ func (b *Bot) Connect(ctx context.Context) error {
 	// Initialize adapter for message conversion
 	wcAccount := b.account.WeChatAccount()
 	b.adapter = NewAdapter(b.BaseBot.Config(), wcAccount)
+
+	// A (re)connect is the way to retry an expired session now: drop any
+	// pause an earlier run of this account left in the SDK.
+	message.ResumeSession(b.account.ID())
+	b.ClearPause()
 
 	// Mark as connected and start receiving messages
 	b.MarkConnected(true)
@@ -416,57 +434,78 @@ func (b *Bot) receiveMessages() {
 	b.Logger().Info("Weixin bot ready: account=%s", b.accountID)
 
 	var syncBuf string
+	// The server says how long the next long-poll may hang
+	// (longpolling_timeout_ms); zero keeps the SDK default.
+	var pollTimeout time.Duration
 
-	for {
-		select {
-		case <-b.ctx.Done():
-			return
-		default:
-			// Fetch updates using new SDK API
-			result, err := b.GetUpdates(b.ctx, syncBuf)
-			if err != nil {
-				b.Logger().Error("Failed to get updates: %v", err)
-				// Wait before retrying
-				select {
-				case <-time.After(5 * time.Second):
-				case <-b.ctx.Done():
-					return
-				}
-				continue
-			}
-
-			b.Logger().Debug("GetUpdates result: ErrCode=%d, Messages=%d", result.ErrCode, len(result.Messages))
-
-			// Check for session expiration
-			if result.ErrCode == -14 { // SessionExpiredErrCode
-				b.Logger().Error("Weixin session expired, need to re-authenticate")
-				// Emit session expired event
-				b.EmitError(core.NewAuthFailedError(core.PlatformWeixin, "session expired", nil))
+	for b.ctx.Err() == nil {
+		result, err := b.GetUpdates(b.ctx, syncBuf, wechat.WithPollTimeout(pollTimeout))
+		if err != nil {
+			if b.ctx.Err() != nil {
 				return
 			}
-
-			// Update sync buffer for next request
-			syncBuf = result.SyncBuf
-
-			// Process messages
-			if len(result.Messages) > 0 {
-				b.Logger().Info("Processing %d messages from Weixin", len(result.Messages))
+			b.Logger().Error("Failed to get updates: %v", err)
+			// Wait before retrying
+			select {
+			case <-time.After(5 * time.Second):
+			case <-b.ctx.Done():
+				return
 			}
-			for _, msg := range result.Messages {
-				b.Logger().Info("Handling message: ID=%s, From=%s, To=%s, Text=%s", msg.MessageID, msg.From, msg.To, msg.Text)
-				b.handleMessage(msg)
-			}
+			continue
+		}
 
-			// Use long-polling timeout if provided
-			if result.LongPollingTimeout > 0 {
-				select {
-				case <-time.After(time.Duration(result.LongPollingTimeout) * time.Millisecond):
-				case <-b.ctx.Done():
-					return
-				}
+		b.Logger().Debug("GetUpdates result: ErrCode=%d, Messages=%d", result.ErrCode, len(result.Messages))
+
+		if result.ErrCode == message.StaleTokenErrCode {
+			if !b.pauseExpiredSession() {
+				return
 			}
+			continue
+		}
+
+		// Update sync buffer for next request
+		syncBuf = result.SyncBuf
+		if result.LongPollingTimeout > 0 {
+			pollTimeout = time.Duration(result.LongPollingTimeout) * time.Millisecond
+		}
+
+		// Process messages
+		if len(result.Messages) > 0 {
+			b.Logger().Info("Processing %d messages from Weixin", len(result.Messages))
+		}
+		for _, msg := range result.Messages {
+			b.Logger().Info("Handling message: ID=%s, From=%s, To=%s, Text=%s", msg.MessageID, msg.From, msg.To, msg.Text)
+			b.handleMessage(msg)
 		}
 	}
+}
+
+// pauseExpiredSession handles errcode -14 the way openclaw-weixin does: hold
+// off every call to the account for sessionPause, then poll again. The bot
+// stays connected meanwhile and its status says when it retries. It returns
+// false when the bot is shut down during the pause.
+func (b *Bot) pauseExpiredSession() bool {
+	until := time.Now().Add(b.sessionPause)
+	// The SDK has already paused the account for its own fixed hour; line
+	// its guard up with ours so sends and polls resume together.
+	message.PauseSessionFor(b.accountID, b.sessionPause)
+	b.MarkPaused("session expired", until)
+	b.Logger().Error("Weixin session expired: account=%s, retrying at %s", b.accountID, until.Format(time.RFC3339))
+	b.EmitError(core.NewAuthFailedError(core.PlatformWeixin,
+		fmt.Sprintf("session expired, retrying at %s", until.Format(time.RFC3339)), nil))
+
+	timer := time.NewTimer(b.sessionPause)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-b.ctx.Done():
+		return false
+	}
+
+	message.ResumeSession(b.accountID)
+	b.ClearPause()
+	b.Logger().Info("Weixin session pause over, polling again: account=%s", b.accountID)
+	return true
 }
 
 // handleMessage processes an incoming message.

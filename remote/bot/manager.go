@@ -38,7 +38,9 @@ import (
 // Returns nil when stopped via ctx, or the fatal error when a contained
 // receive-loop panic (imbot ErrPanic) forced the bot to close — the
 // supervisor's deferred cancel then unwinds everything exactly like a stop.
-func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatStoreInterface, consumers []Consumer, pairing *PairingManager, invites *GroupInviteManager, channels *channel.Registry, accessStore AccessStore, authorizer access.Authorizer, onAccountName func(string)) error {
+//
+// onBot, when set, receives the platform bot once it is connected.
+func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatStoreInterface, consumers []Consumer, pairing *PairingManager, invites *GroupInviteManager, channels *channel.Registry, accessStore AccessStore, authorizer access.Authorizer, onBot func(imbot.Bot)) error {
 	// Create platform-specific auth config
 	authConfig := buildAuthConfig(setting)
 	platform := imbot.Platform(setting.Platform)
@@ -91,14 +93,9 @@ func runBotWithSettings(ctx context.Context, setting BotSetting, chatStore ChatS
 		return fmt.Errorf("failed to start %s bot: %w", setting.Platform, err)
 	}
 
-	// An unnamed bot takes the platform account name it just learned (e.g. a
-	// Telegram @username) as its default name. The host decides whether to
-	// persist it; it never replaces a name the user has set.
-	if onAccountName != nil && setting.Name == "" {
+	if onBot != nil {
 		if b := manager.GetBot(setting.UUID, platform); b != nil {
-			if st := b.Status(); st != nil && st.AccountName != "" {
-				onAccountName(st.AccountName)
-			}
+			onBot(b)
 		}
 	}
 
@@ -608,18 +605,29 @@ func (m *Manager) Start(parentCtx context.Context, uuid string) error {
 	// Create cancellable context for this bot
 	ctx, cancel := context.WithCancel(parentCtx)
 	doneChan := make(chan struct{})
-	m.running[uuid] = &runningBot{cancel: cancel, doneChan: doneChan}
+	rb := &runningBot{cancel: cancel, doneChan: doneChan}
+	m.running[uuid] = rb
 
 	// Start bot in goroutine
 	pairing := m.pairing
 	invites := m.invites
 	channels := m.channels
 	accessStore, authorizer := m.accessStore, m.authorizer
-	var onAccountName func(string)
-	if sink := m.accountNameSink; sink != nil {
-		onAccountName = func(name string) { sink(uuid, name) }
+	sink := m.accountNameSink
+	onBot := func(b imbot.Bot) {
+		m.mu.Lock()
+		rb.bot = b
+		m.mu.Unlock()
+		// An unnamed bot takes the platform account name it just learned
+		// (e.g. a Telegram @username) as its default name. The host decides
+		// whether to persist it; it never replaces a name the user has set.
+		if sink != nil && s.Name == "" {
+			if st := b.Status(); st != nil && st.AccountName != "" {
+				sink(uuid, st.AccountName)
+			}
+		}
 	}
-	go m.runBotSupervised(ctx, cancel, uuid, s, chatStore, mounted, pairing, invites, channels, accessStore, authorizer, onAccountName, doneChan)
+	go m.runBotSupervised(ctx, cancel, uuid, s, chatStore, mounted, pairing, invites, channels, accessStore, authorizer, onBot, doneChan)
 
 	logrus.WithField("uuid", uuid).WithField("name", name).WithField("platform", platform).Info("Bot started")
 	return nil
@@ -648,7 +656,7 @@ func (m *Manager) runBotSupervised(
 	channels *channel.Registry,
 	accessStore AccessStore,
 	authorizer access.Authorizer,
-	onAccountName func(string),
+	onBot func(imbot.Bot),
 	doneChan chan struct{},
 ) {
 	defer close(doneChan)
@@ -668,7 +676,7 @@ func (m *Manager) runBotSupervised(
 		}
 	}()
 
-	if err := runBotWithSettings(ctx, s, chatStore, consumers, pairing, invites, channels, accessStore, authorizer, onAccountName); err != nil {
+	if err := runBotWithSettings(ctx, s, chatStore, consumers, pairing, invites, channels, accessStore, authorizer, onBot); err != nil {
 		if imbot.IsPanicError(err) {
 			logrus.WithError(err).WithField("uuid", uuid).Error("Bot receive loop panicked; closed for clean restart by reconcile")
 		} else {
@@ -717,6 +725,23 @@ func (m *Manager) WaitForStop(uuid string, timeout time.Duration) bool {
 		}).Warn("Timeout waiting for bot to stop; goroutine may still be running and could leak resources or duplicate connections on restart")
 		return false
 	}
+}
+
+// BotStatus returns the platform-level status of a running bot (connected,
+// paused, last error), or nil when the bot is not running or has not
+// connected yet.
+func (m *Manager) BotStatus(uuid string) *imbot.BotStatus {
+	m.mu.RLock()
+	rb, ok := m.running[uuid]
+	var b imbot.Bot
+	if ok {
+		b = rb.bot
+	}
+	m.mu.RUnlock()
+	if b == nil {
+		return nil
+	}
+	return b.Status()
 }
 
 // IsRunning checks if a bot is running

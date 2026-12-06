@@ -13913,6 +13913,42 @@
           "ok"
         ]
       },
+      "BotStatus": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "paused_until": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field paused_until"
+          },
+          "platform": {
+            "type": "string",
+            "description": "Field platform"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Field running"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Field uuid"
+          }
+        },
+        "required": [
+          "uuid",
+          "name",
+          "platform",
+          "running"
+        ]
+      },
       "BrowseDirectoriesRequest": {
         "type": "object",
         "properties": {
@@ -17071,6 +17107,13 @@
             "description": "Field settings",
             "items": {
               "$ref": "#/components/schemas/Settings"
+            }
+          },
+          "statuses": {
+            "type": "object",
+            "description": "Field statuses",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BotStatus"
             }
           },
           "success": {
