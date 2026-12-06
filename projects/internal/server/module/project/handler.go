@@ -94,7 +94,7 @@ type ForkProjectRequest struct {
 // ForkProjectResponse is the new project and how far its library copy is
 // (empty state when the library was not copied).
 type ForkProjectResponse struct {
-	Project     db.Project                `json:"project"`
+	Project     db.Project           `json:"project"`
 	LibraryCopy rt.LibraryCopyStatus `json:"library_copy"`
 }
 
