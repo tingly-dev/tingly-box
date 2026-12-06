@@ -1,6 +1,10 @@
 package bot
 
-import "context"
+import (
+	"context"
+
+	"github.com/tingly-dev/tingly-box/imbot"
+)
 
 // SettingsStore is the read surface the bot lifecycle needs from the settings
 // store. It returns remote-owned BotSetting values; the host bridges its own
@@ -17,4 +21,5 @@ type runningBot struct {
 	cancel   context.CancelFunc
 	stopped  bool          // marker to indicate if the bot is being stopped
 	doneChan chan struct{} // closed when the goroutine finishes
+	bot      imbot.Bot     // the platform bot once connected; guarded by Manager.mu
 }

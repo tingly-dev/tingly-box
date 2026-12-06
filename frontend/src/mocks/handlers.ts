@@ -4130,7 +4130,20 @@ export const handlers = [
                     created_at: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(),
                     auth: { clientId: 'ding-mock-app-key' },
                 },
+                // A WeChat bot whose session expired: it keeps running but
+                // holds off polling until paused_until (see statuses below).
+                {
+                    uuid: 'mock-bot-004', name: 'Support Weixin', platform: 'weixin', enabled: true, auth_type: 'qr',
+                    default_cwd: '/home/user/support', default_agent: 'claude_code', chat_id_lock: '',
+                    created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(), auth: { bot_id: 'wx-mock-bot' },
+                },
             ],
+            statuses: {
+                'mock-bot-004': {
+                    uuid: 'mock-bot-004', name: 'Support Weixin', platform: 'weixin', running: true,
+                    error: 'session expired', paused_until: Math.floor(Date.now() / 1000) + 47 * 60,
+                },
+            },
         })
     }),
 
