@@ -1487,9 +1487,14 @@ Non-goals 排除的需求时才重新评估。
 
 ### 21.5 已知但未在本次修改的范围
 
-- 群仍受旧 `ChatStore` 白名单 gate（`handleWhitelistGate`）约束：仅在 access 模型里启用群、未 `/join`
-  白名单时，群消息会被拒。该 gate 是 fail-closed，不是越权；但与新模型重复，建议后续让 access 启用同时
-  materialize 白名单（功能一致性，不是安全问题）。
+- ~~群仍受旧 `ChatStore` 白名单 gate 约束~~（2026-12-06 已修）：这条「重复但 fail-closed」实际上让
+  所有平台（Telegram 以外没有 `/join`）在 Web 启用的群里每条消息都回「This group is not enabled」，
+  群聊完全不可用（用户在钉钉复现）。修法：宿主装了 access 闸门时（`BotHandler.accessGated`，与
+  `AuthorizationGate` 同条件安装的 start checker），`handleInboundGate` 不再查旧白名单，群的启用只看
+  Group policy + GroupActor；host-less harness 保持旧行为。不需要数据迁移：已在 Web 启用的群立即可用。
+  诊断：旧白名单拒绝记 Warn（含被查的 chat_id 与该平台已白名单的 id 列表）；access 闸门对未启用/
+  被屏蔽的群记 Info（`external_target_id`、`reason`）。回归测试
+  `internal/server/module/projects/tingly_group_enable_test.go`。
 - `outbox` 只检查 blocked/disabled，不检查 `notify.receive`；被解绑/降级前已建的线程仍会向绑定群发送回复。
   回复是线程自己的产出，不跨群泄露，但「关掉 Notify 仍收到回复」是策略不一致。
 - 平台角色（如 Telegram 群管理员）尚未作为诊断字段写入审计；不影响授权结论。
