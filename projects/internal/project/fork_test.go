@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -60,8 +61,10 @@ func TestForkCopiesAssetsButNotConversations(t *testing.T) {
 	require.NoError(t, store.AddThreadEvent(&db.ThreadEvent{ThreadID: worker.ID, Kind: db.EvAssistant, Content: "done"}))
 	require.NoError(t, store.AddThreadEvent(&db.ThreadEvent{ThreadID: mainThread(t, store, p.ID), Kind: db.EvUser, Content: "please draft the report"}))
 
-	fork, err := svc.Fork(p.ID, "")
+	fork, err := svc.Fork(p.ID, ForkOptions{Library: true, Memory: true})
 	require.NoError(t, err)
+	svc.libraryCopies.wait()
+	require.Equal(t, LibraryCopyStatus{State: LibraryCopyDone, SourceProjectID: p.ID, Files: 2, FilesTotal: 2, Bytes: 17, BytesTotal: 17}, svc.LibraryCopyStatus(fork.ID))
 
 	// Settings came along; the fork is an active, unstarred project.
 	require.Equal(t, "Origin (fork)", fork.Name)
@@ -140,7 +143,7 @@ func TestForkNamesExplicit(t *testing.T) {
 	svc, store, layout := forkFixture(t)
 	p := mkProject(t, store, &db.Project{Name: "Origin"})
 	require.NoError(t, layout.Ensure(p.ID))
-	fork, err := svc.Fork(p.ID, "  Custom name  ")
+	fork, err := svc.Fork(p.ID, ForkOptions{Name: "  Custom name  "})
 	require.NoError(t, err)
 	require.Equal(t, "Custom name", fork.Name)
 }
@@ -152,7 +155,7 @@ func TestForkFillsRowDefaults(t *testing.T) {
 	svc, store, layout := forkFixture(t)
 	p := mkProject(t, store, &db.Project{Name: "Origin"})
 	require.NoError(t, layout.Ensure(p.ID))
-	fork, err := svc.Fork(p.ID, "")
+	fork, err := svc.Fork(p.ID, ForkOptions{Library: true, Memory: true})
 	require.NoError(t, err)
 	require.Equal(t, DefaultPermissionMode, fork.ThreadPermissionMode)
 }
@@ -163,7 +166,7 @@ func TestForkRejectsFolder(t *testing.T) {
 	svc, store, _ := forkFixture(t)
 	folder, err := store.OpenFolder(realTempDir(t), "")
 	require.NoError(t, err)
-	_, err = svc.Fork(folder.ID, "")
+	_, err = svc.Fork(folder.ID, ForkOptions{})
 	require.Error(t, err)
 }
 
@@ -175,7 +178,7 @@ func TestForkRollsBackWhenCopyFails(t *testing.T) {
 	p := mkProject(t, store, &db.Project{Name: "Origin"})
 	require.NoError(t, os.RemoveAll(layout.Dir(p.ID)))
 
-	_, err := svc.Fork(p.ID, "")
+	_, err := svc.Fork(p.ID, ForkOptions{Library: true, Memory: true})
 	require.Error(t, err)
 
 	left, err := store.ListProjects("", false)
@@ -185,4 +188,229 @@ func TestForkRollsBackWhenCopyFails(t *testing.T) {
 	entries, err := os.ReadDir(layout.Root)
 	require.NoError(t, err)
 	require.Empty(t, entries, "the fork's directory must be cleaned up")
+}
+
+// readLib reads a library file of a project, or "" when it is missing.
+func readLib(t *testing.T, layout Layout, projectID, rel string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(layout.LibraryDir(projectID), filepath.FromSlash(rel)))
+	if os.IsNotExist(err) {
+		return ""
+	}
+	require.NoError(t, err)
+	return string(b)
+}
+
+// TestForkWithoutLibraryOrMemory leaves both behind: the fork's library is
+// empty and its memory is the fresh index, while the basics (settings,
+// GitHub actions, composer skills) still come along.
+func TestForkWithoutLibraryOrMemory(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	p := mkProject(t, store, &db.Project{Name: "Origin", GitHubAuto: []string{GitHubPublish, GitHubMerge}, NotifyPRConflicts: true})
+	require.NoError(t, layout.Ensure(p.ID))
+	require.NoError(t, os.MkdirAll(filepath.Join(layout.LibraryDir(p.ID), "uploads"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(layout.LibraryDir(p.ID), "uploads", "brief.md"), []byte("# brief"), 0o644))
+	require.NoError(t, layout.WriteMemory(p.ID, "style.md", "Keep it short."))
+	skill := filepath.Join(layout.SkillsDir(p.ID), "review", "SKILL.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(skill), 0o755))
+	require.NoError(t, os.WriteFile(skill, []byte("---\nname: review\n---\nReview it."), 0o644))
+
+	fork, err := svc.Fork(p.ID, ForkOptions{})
+	require.NoError(t, err)
+	svc.libraryCopies.wait()
+
+	require.Equal(t, LibraryCopyStatus{}, svc.LibraryCopyStatus(fork.ID), "no copy ran")
+	files, err := layout.ListLibrary(fork.ID)
+	require.NoError(t, err)
+	require.Empty(t, files)
+	mem, err := layout.ListMemory(fork.ID)
+	require.NoError(t, err)
+	require.Len(t, mem, 1)
+	idx, err := layout.ReadMemory(fork.ID, MemoryIndex)
+	require.NoError(t, err)
+	require.Equal(t, memoryIndexHeader, idx)
+
+	got, err := store.GetProject(fork.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{GitHubPublish, GitHubMerge}, got.GitHubAuto)
+	require.True(t, got.NotifyPRConflicts)
+	b, err := os.ReadFile(filepath.Join(layout.SkillsDir(fork.ID), "review", "SKILL.md"))
+	require.NoError(t, err)
+	require.Contains(t, string(b), "Review it.")
+}
+
+// TestForkPointsPathsAtTheFork rewrites a path into the source's directory,
+// in the instructions, the goal, memory and schedule prompts, to the fork's.
+func TestForkPointsPathsAtTheFork(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	p := mkProject(t, store, &db.Project{Name: "Origin"})
+	require.NoError(t, layout.Ensure(p.ID))
+	srcBrief := filepath.Join(layout.LibraryDir(p.ID), "uploads", "brief.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(srcBrief), 0o755))
+	require.NoError(t, os.WriteFile(srcBrief, []byte("# brief"), 0o644))
+	p.Instructions = "Read " + srcBrief + " first."
+	p.Goal = "Ship what " + srcBrief + " asks."
+	require.NoError(t, store.SaveProject(p))
+	require.NoError(t, layout.WriteMemory(p.ID, "where.md", "The brief is at "+srcBrief))
+	require.NoError(t, store.CreateSchedule(&db.Schedule{ProjectID: p.ID, Prompt: "Re-read " + srcBrief, Cron: "0 9 * * *", Timezone: "UTC", Enabled: true}, 0))
+
+	fork, err := svc.Fork(p.ID, ForkOptions{Library: true, Memory: true, Schedules: true})
+	require.NoError(t, err)
+	svc.libraryCopies.wait()
+
+	forkBrief := filepath.Join(layout.LibraryDir(fork.ID), "uploads", "brief.md")
+	got, err := store.GetProject(fork.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Read "+forkBrief+" first.", got.Instructions)
+	require.Equal(t, "Ship what "+forkBrief+" asks.", got.Goal)
+	mem, err := layout.ReadMemory(fork.ID, "where.md")
+	require.NoError(t, err)
+	require.Equal(t, "The brief is at "+forkBrief, mem)
+	scs, err := store.ListSchedules(fork.ID)
+	require.NoError(t, err)
+	require.Len(t, scs, 1)
+	require.Equal(t, "Re-read "+forkBrief, scs[0].Prompt)
+	// And the path names a file that is there.
+	b, err := os.ReadFile(forkBrief)
+	require.NoError(t, err)
+	require.Equal(t, "# brief", string(b))
+	// The source still names its own.
+	src, err := store.GetProject(p.ID)
+	require.NoError(t, err)
+	require.Equal(t, "Read "+srcBrief+" first.", src.Instructions)
+}
+
+// TestForkCopiesSchedulesOnlyWhenAsked copies each schedule with its enabled
+// state and a fresh next run, and none without the option.
+func TestForkCopiesSchedulesOnlyWhenAsked(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	p := mkProject(t, store, &db.Project{Name: "Origin"})
+	require.NoError(t, layout.Ensure(p.ID))
+	past := time.Now().Add(-48 * time.Hour)
+	require.NoError(t, store.CreateSchedule(&db.Schedule{ProjectID: p.ID, Prompt: "daily", Cron: "0 9 * * *", Timezone: "Asia/Shanghai", Enabled: true, NextRunAt: &past, LastRunAt: &past, LastStatus: db.ScheduleOK}, 0))
+	require.NoError(t, store.CreateSchedule(&db.Schedule{ProjectID: p.ID, Prompt: "weekly", Cron: "0 9 * * 1", Timezone: "UTC", Enabled: false}, 0))
+
+	without, err := svc.Fork(p.ID, ForkOptions{})
+	require.NoError(t, err)
+	none, err := store.ListSchedules(without.ID)
+	require.NoError(t, err)
+	require.Empty(t, none)
+
+	with, err := svc.Fork(p.ID, ForkOptions{Schedules: true})
+	require.NoError(t, err)
+	got, err := store.ListSchedules(with.ID)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	byPrompt := map[string]db.Schedule{}
+	for _, sc := range got {
+		byPrompt[sc.Prompt] = sc
+	}
+	daily, weekly := byPrompt["daily"], byPrompt["weekly"]
+	require.True(t, daily.Enabled)
+	require.False(t, weekly.Enabled)
+	require.Equal(t, "Asia/Shanghai", daily.Timezone)
+	require.Nil(t, daily.LastRunAt, "a copy has not run yet")
+	require.NotNil(t, daily.NextRunAt)
+	require.True(t, daily.NextRunAt.After(time.Now()), "no catch-up of the source's missed run")
+	srcList, err := store.ListSchedules(p.ID)
+	require.NoError(t, err)
+	require.Len(t, srcList, 2)
+}
+
+// TestForkPreviewCountsWhatACopyTakes counts the library files a fork would
+// copy (not scratch, cache or symlinks), the memory files and the schedules.
+func TestForkPreviewCountsWhatACopyTakes(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	p := mkProject(t, store, &db.Project{Name: "Origin"})
+	require.NoError(t, layout.Ensure(p.ID))
+	lib := layout.LibraryDir(p.ID)
+	for rel, content := range map[string]string{"uploads/a.md": "12345", "outputs/x/b.md": "123", ".tmp/t1/s.txt": "scratch", ".cache/c.bin": "cache"} {
+		path := filepath.Join(lib, filepath.FromSlash(rel))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	}
+	require.NoError(t, os.Symlink("/etc/passwd", filepath.Join(lib, "link")))
+	require.NoError(t, layout.WriteMemory(p.ID, "a.md", "a"))
+	require.NoError(t, store.CreateSchedule(&db.Schedule{ProjectID: p.ID, Prompt: "x", Cron: "0 9 * * *", Timezone: "UTC"}, 0))
+
+	got, err := svc.ForkPreview(p.ID)
+	require.NoError(t, err)
+	require.Equal(t, ForkPreview{LibraryFiles: 2, LibraryBytes: 8, MemoryFiles: 1, Schedules: 1}, got)
+}
+
+// TestLibraryCopyKeepsTheForksOwnFiles skips a file the fork already has:
+// its own upload (or a file a resumed copy wrote before) is not overwritten.
+func TestLibraryCopyKeepsTheForksOwnFiles(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	p := mkProject(t, store, &db.Project{Name: "Origin"})
+	require.NoError(t, layout.Ensure(p.ID))
+	fork := mkProject(t, store, &db.Project{Name: "Fork"})
+	require.NoError(t, layout.Ensure(fork.ID))
+	for _, side := range []struct{ id, content string }{{p.ID, "source"}, {fork.ID, "fork's own"}} {
+		path := filepath.Join(layout.LibraryDir(side.id), "uploads", "a.md")
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(side.content), 0o644))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(layout.LibraryDir(p.ID), "b.md"), []byte("b"), 0o644))
+
+	require.NoError(t, svc.libraryCopies.start(layout, p.ID, fork.ID))
+	svc.libraryCopies.wait()
+
+	require.Equal(t, "fork's own", readLib(t, layout, fork.ID, "uploads/a.md"))
+	require.Equal(t, "b", readLib(t, layout, fork.ID, "b.md"))
+	require.Equal(t, LibraryCopyDone, svc.LibraryCopyStatus(fork.ID).State)
+	_, err := os.Stat(filepath.Join(layout.LibraryDir(fork.ID), libraryCopyStaging))
+	require.True(t, os.IsNotExist(err), "the staging directory is removed")
+	_, err = os.Stat(filepath.Join(layout.Dir(fork.ID), libraryCopyMarker))
+	require.True(t, os.IsNotExist(err), "the marker is removed")
+}
+
+// TestLibraryCopyResumesAfterARestart leaves a marker as a stopped process
+// does; the next Start finishes the copy.
+func TestLibraryCopyResumesAfterARestart(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	p := mkProject(t, store, &db.Project{Name: "Origin"})
+	require.NoError(t, layout.Ensure(p.ID))
+	fork := mkProject(t, store, &db.Project{Name: "Fork"})
+	require.NoError(t, layout.Ensure(fork.ID))
+	for _, rel := range []string{"one.md", "deep/two.md"} {
+		path := filepath.Join(layout.LibraryDir(p.ID), filepath.FromSlash(rel))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(rel), 0o644))
+	}
+	// The stopped copy got one file in and left a half-written one in staging.
+	require.NoError(t, os.WriteFile(filepath.Join(layout.LibraryDir(fork.ID), "one.md"), []byte("one.md"), 0o644))
+	require.NoError(t, os.MkdirAll(filepath.Join(layout.LibraryDir(fork.ID), libraryCopyStaging), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(layout.LibraryDir(fork.ID), libraryCopyStaging, "1"), []byte("de"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(layout.Dir(fork.ID), libraryCopyMarker), []byte(`{"source":"`+p.ID+`"}`), 0o644))
+
+	svc.libraryCopies.resume(layout)
+	svc.libraryCopies.wait()
+
+	require.Equal(t, "deep/two.md", readLib(t, layout, fork.ID, "deep/two.md"))
+	st := svc.LibraryCopyStatus(fork.ID)
+	require.Equal(t, LibraryCopyDone, st.State)
+	require.Equal(t, 2, st.Files)
+	files, err := layout.ListLibrary(fork.ID)
+	require.NoError(t, err)
+	require.Len(t, files, 2, "no staging file shows in the Library")
+}
+
+// TestLibraryCopyStopsWithTheService cancels a running copy at Stop and
+// keeps the marker, so the copy resumes later rather than being lost.
+func TestLibraryCopyStopsWithTheService(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	p := mkProject(t, store, &db.Project{Name: "Origin"})
+	require.NoError(t, layout.Ensure(p.ID))
+	require.NoError(t, os.WriteFile(filepath.Join(layout.LibraryDir(p.ID), "a.md"), []byte("a"), 0o644))
+	fork := mkProject(t, store, &db.Project{Name: "Fork"})
+	require.NoError(t, layout.Ensure(fork.ID))
+
+	svc.libraryCopies.cancel() // as Stop does, before the copy gets going
+	require.NoError(t, svc.libraryCopies.start(layout, p.ID, fork.ID))
+	svc.libraryCopies.wait()
+
+	_, err := os.Stat(filepath.Join(layout.Dir(fork.ID), libraryCopyMarker))
+	require.NoError(t, err, "the marker stays for the next start")
+	require.Equal(t, "", readLib(t, layout, fork.ID, "a.md"))
 }
