@@ -113,11 +113,11 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 			svc.globalCommands = ValidateCustomCommands(cmds)
 		}
 	}
-	// A turn that had the Resolve of a PR's conflicts moves it on.
+	// A turn may have pushed to a PR whose card shows a conflict: read it again.
 	threads.OnReply = func(r Report) {
 		relay.ThreadReply(r)
 		if l := svc.Links; l != nil {
-			l.turnEnded(r)
+			l.afterTurn(r)
 		}
 	}
 	svc.Scheduler = NewScheduler(store, svc)

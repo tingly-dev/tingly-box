@@ -1422,8 +1422,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message
-         * @description The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message
+         * The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message
+         * @description The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message
          */
         post: operations["apiV1ThreadsIdPrsNumberResolve-conflictsPost"];
         delete?: never;
@@ -2314,20 +2314,6 @@ export interface components {
              * @description Field pending
              */
             pending: number;
-        };
-        LinkResolve: {
-            /**
-             * Format: date-time
-             * @description Field at
-             */
-            at: string;
-            /** @description Field note */
-            note?: string;
-            /**
-             * @description Field state
-             * @enum {string}
-             */
-            state: "resolving" | "checking" | "needs_help";
         };
         MemoryFile: {
             /** @description Field name */
@@ -3291,7 +3277,6 @@ export interface components {
             refreshed_at: string;
             /** @description Field repo */
             repo: string;
-            resolve?: components["schemas"]["LinkResolve"];
             /** @description Field role */
             role: string;
             /** @description Field state */

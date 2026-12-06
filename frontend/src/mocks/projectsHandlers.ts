@@ -94,9 +94,7 @@ const threads = [
         links: [link({ number: 212, title: 'Read idempotency keys through an interface', head: 'projects/t-cache-iface', base: 'main', state: 'merged', refreshed_at: ago(10), created_at: ago(60) }), link({ number: 214, title: 'Cache idempotency keys in Redis', head: 'projects/t-cache', base: 'main', ci: 'failing', merge_state: 'blocked',
             checks: { passing: 11, failing: 2, pending: 1, failed: [{ name: 'go test ./... (race)', url: 'https://github.com/acme/payments-api/actions/runs/1' }, { name: 'lint / golangci', url: 'https://github.com/acme/payments-api/actions/runs/2' }] } }), link({ number: 209, kind: 'issue', title: 'Idempotency lookups dominate /charge p99', url: 'https://github.com/acme/payments-api/issues/209', created_at: ago(70) })] }),
     threadWithUsage({ id: 't-sdk', seq: 3, title: 'Retry budget in the SDK', status: 'working', task: 'Cap client retries with a token bucket so retries cannot amplify an outage.', repo_path: '/Users/me/code/payments-sdk', turns: 5, input_tokens: 64_000, output_tokens: 3_100, files_changed: 1, uncommitted: true, updated_at: ago(1),
-        links: [link({ number: 37, head: 'projects/t-sdk', base: 'main', repo: 'acme/payments-sdk', url: 'https://github.com/acme/payments-sdk/pull/37', title: 'Retry budget in the SDK', ci: 'pending', merge_state: 'conflicts', created_at: ago(6),
-            // The user pressed Resolve: the thread is merging main in.
-            resolve: { state: 'resolving', at: ago(1) } })] }),
+        links: [link({ number: 37, head: 'projects/t-sdk', base: 'main', repo: 'acme/payments-sdk', url: 'https://github.com/acme/payments-sdk/pull/37', title: 'Retry budget in the SDK', ci: 'pending', merge_state: 'conflicts', created_at: ago(6) })] }),
     // Over the project's limit: its turn waits for a free slot.
     threadWithUsage({ id: 't-queued', seq: 4, title: 'Audit logging for refunds', status: 'working', queued: true, queue: { position: 2, waiting: 3, running: 4, limit: 4 }, task: 'Add audit log entries for every refund path.', updated_at: ago(0) }),
     threadWithUsage({ id: 't-backoff', seq: 5, title: 'Pick a retry backoff', status: 'waiting', task: 'Choose how the SDK backs off between retries and wire it in.', repo_path: '/Users/me/code/payments-sdk', wait_reason: 'Which backoff should retries use?', turns: 3, input_tokens: 38_000, output_tokens: 1_900, updated_at: ago(2) }),
@@ -499,13 +497,12 @@ export const projectsHandlers = [
         await delay(700)
         return HttpResponse.json({ results: ((th as { links?: MockLink[] }).links ?? []).map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' })) })
     }),
-    // Resolve on a conflict badge: the thread takes the request and starts a turn.
+    // Resolve on a conflict mark: the thread takes the request and starts a turn; the mark stays until GitHub says otherwise.
     http.post('/api/v1/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {
-        const th = findThread(params.tid as string) as ({ status: string; links?: (MockLink & { merge_state?: string; resolve?: unknown })[] } | undefined)
+        const th = findThread(params.tid as string) as ({ status: string; links?: (MockLink & { merge_state?: string })[] } | undefined)
         const l = th?.links?.find((x) => x.number === Number(params.number))
         if (!th || !l) return HttpResponse.json({ error: 'this thread has no such PR' }, { status: 404 })
         if (l.merge_state !== 'conflicts') return HttpResponse.json({ error: 'this PR has no merge conflict to resolve now' }, { status: 409 })
-        l.resolve = { state: 'resolving', at: new Date().toISOString() }
         th.status = 'working'
         await delay(300)
         return HttpResponse.json(th)
