@@ -20,8 +20,11 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	// could write must not get the host to run it (thread-runtime.md §10.5).
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
 	// Git diagnostics are interpreted by directory inspection; keep them stable
-	// even when the user's shell uses another locale.
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C")
+	// even when the user's shell uses another locale. GIT_OPTIONAL_LOCKS=0
+	// keeps the status probes from refreshing the index: that takes
+	// index.lock, and an agent's or the user's commit in the same work tree
+	// would fail on it meanwhile.
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C", "GIT_OPTIONAL_LOCKS=0")
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
