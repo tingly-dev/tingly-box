@@ -438,7 +438,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(RefreshLinksRequest{}),
 		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
 	api.POST("/threads/:id/prs/:number/resolve-conflicts", h.resolveConflicts, tag,
-		swagger.WithDescription("The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message"),
+		swagger.WithDescription("The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message"),
 		swagger.WithRequestModel(ResolveConflictsRequest{}),
 		swagger.WithResponseModel(db.Thread{}),
 		swagger.WithErrorResponses(swagger.ErrorResponseConfig{Code: http.StatusConflict, Message: "no conflict to resolve now, or the thread cannot take a message"}))

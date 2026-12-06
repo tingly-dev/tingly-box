@@ -293,7 +293,7 @@ Thread now: status=ready running=no
 | | 行为 |
 |---|---|
 | 进入冲突 | 照旧检测（§9 的进入 / 离开 / `keepMergeState` 规则不变），线程里记一行 “PR #34 has merge conflicts with main. …”，**不**写协调者输入，**不**推 IM 折叠行。记录不带 `coordinator_event`（线程面板不显示“已通知协调者”）。 |
-| 卡片 | 线程卡片（看板卡、列表行、打开线程的头部）在链接徽章旁显示红色 **“冲突 #34”** 标记和 **“解决”** 按钮。它只从 `Thread.links` 推出来（开着的 PR、`merge_state=conflicts`），不需要额外请求，SSE 刷新链接时随之出现和消失。 |
+| 卡片 | 线程卡片（看板卡、列表行、打开线程的头部）在链接胶囊旁显示一个 **“⚠ 有冲突”** 胶囊，点开是一张小卡片（PR 链接、“与 main 有冲突”、一句说明、**“解决冲突”** 按钮），见 11.4。它只从 `Thread.links` 推出来（线程自己开的、开着的 PR、`merge_state=conflicts`），**GitHub 说有冲突时就显示，不说了就消失**，SSE 刷新链接时随之出现和消失。 |
 | 协调者 | 不被唤醒。它的线程表照旧带 `prs=#34(open merge=conflicts)`，所以它下一轮自然知道；提示词说明：表里的 `merge=conflicts` 是卡片上的事，用户在那里解决，除非用户提起，协调者不需要做什么。 |
 | 冲突消失 | PR 变成可合并（GitHub 已确定的非 conflicts 值）、被合并或被关闭：标记消失；线程里记 “Conflicts on PR #34 are resolved.”（与 §9 相同）。 |
 
@@ -312,35 +312,38 @@ Thread now: status=ready running=no
 
 ### 11.4 点“解决”
 
+**样子**（2026-12-06 重做，用户选的方案 B）：原来的红色描边“冲突 #34 | 解决”分体按钮太抢眼，和其它胶囊格格不入，还重复了旁边 PR 胶囊上的编号。现在是和 PR、`+N`、任务胶囊同一种胶囊（22px 高、`radius.chip`、`divider` 边框、`text.secondary` 字、500 字重），只有警告图标是错误色；文字只写“有冲突”，一个线程有多个冲突 PR 时才带编号（“有冲突 #34”）。它是一个按钮（`aria-haspopup="dialog"`，aria-label 是“PR #34 和 main 有合并冲突”），点或触摸打开小卡片，不靠悬停。小卡片：PR 标题链接到 GitHub、“与 main 有冲突”、一句说明（合进 base、解决、重跑检查、普通推送，需要判断会先问你）、“解决冲突”按钮。
+
 **授权语义**：点击就是用户的明确授权。系统把它作为**用户自己发给线程的一条消息**送进线程（来源是网页，`Source{}`），没有 `[From the project coordinator…]` 前缀。这正是线程已经把“用户的话”当作授权的方式：线程提示词规定只有协调者转述的消息不算授权；用户直接在线程里说的话本来就是用户（principal）。不经过协调者、不需要 cite（cite 是协调者转述用户的话时用的；这里没有转述）。消息里写明是从卡片点的，线程和以后看记录的人都知道来源。
 
 **消息**（线程里显示为用户消息）：
 
 ```
-Resolve the merge conflicts on PR #34 (tp/fix-export → main): merge origin/main into tp/fix-export (no rebase), resolve the conflicts, re-run the local checks, commit and push with a plain push (no force-push). If a conflict needs a judgement call, ask me before choosing.
+Resolve the merge conflicts on PR #34 (tp/fix-export → main): merge origin/main into tp/fix-export (no rebase), resolve the conflicts, re-run the local checks, commit and push with a plain push (no force-push), then read the PR with view to see that GitHub no longer reports conflicts. If a conflict needs a judgement call, ask me before choosing.
 (Sent from the Resolve button on the thread card.)
 ```
 
-用 insert 模式：线程正在跑时插进这一轮，下一步读到；空闲时开新一轮；排队时排队。
+用 insert 模式：线程正在跑时插进这一轮，下一步读到；空闲时开新一轮；排队时排队。页面弹一句“已让线程解决 #34 的冲突”。
 
-**进度和结果**（`ThreadLink.Resolve`：`state`、`at`、`note`，存在链接记录上，随链接一起推送到页面）：
+**不记状态**（2026-12-06，用户的决定）：以前链接上存一份 `ThreadLink.Resolve`（resolving / checking / needs_help），卡片显示“解决中 / 等你回答 / 已推送 / 需要处理 + 重试”。现在全部去掉：标记**只**表示 GitHub 最后一次说这个 PR 有冲突。点完之后线程在跑（卡片的状态本来就显示），推送解决了冲突，下一次读取看到不冲突，标记自然消失；没解决，标记还在，再点一次就再发一次（不再有“已经在解决”的 409）。线程卡住或问用户，走线程本来的 waiting / failed，不需要另一套状态。
 
-| 状态 | 何时进入 | 卡片 |
+**怎么让标记及时（不加轮询）**：GitHub 在推送后几秒才算出能不能合并，这期间读到的是 unknown（`keepMergeState` 保留旧的 conflicts）。所以每次“线程可能推送了”之后补一次读取：
+
+| 触发 | 做什么 | 代价 |
 |---|---|---|
-| `resolving` | 点“解决”，消息已送进线程 | “解决中 #34”，转圈；线程停下来问用户（status=waiting）时显示“等你回答” |
-| `checking` | 这条消息所在的一轮正常结束（`OnReply`，kind=finished），并立即读一次 PR | “已推送，等 GitHub 确认” |
-| `needs_help` | 这一轮失败（failed）、结束在 NEEDS_INPUT（needs_input）、或已推送后 GitHub 读到的仍是确定的 `conflicts` | “需要处理 #34” + “重试”；note 写原因 |
-| （清除） | 读到冲突消失、PR 合并或关闭；或冲突重新进入（旧结果作废） | 标记消失 |
+| 线程调用任一 GitHub 工具（create_pr、merge、update、comment、close、create_issue、view） | 工具本身已经用 GitHub 的回答更新了它碰到的那一项；另外 `followUp` 在 15 秒后读一次这个线程**未定的** PR（自己开的、开着的、merge_state 是 conflicts / unknown / 空） | 每个线程同时只排一次；15 秒内的多次调用合并成一次；已确定可合并的 PR 不读 |
+| 线程的一轮结束（`OnReply`，覆盖不经过工具的 `git push`） | 线程有未定的 PR 时同上排一次 `followUp` | 没有未定 PR 的线程不花任何请求 |
+| 代理自己想确认 | `view`：直接读 GitHub 并更新卡片（30 秒内的重复调用复用上次结果）。工具说明里写明了这一点 | 按 MCP 工具粒度规则，不另加 refresh 工具：`view` 就是“读一个 PR”的那个读工具 |
+| 用户点开冲突小卡片 | 页面调用已有的 `POST /threads/{id}/links/refresh`（只这一个 PR）；已经不冲突就收到推送，胶囊连同卡片一起消失 | 服务端 30 秒内读过的不再读 |
 
-- “这一轮”的判断：`OnReply` 到来时，线程里要能找到这条“解决”消息（内容带 `PR #34` 的固定开头，且不早于点击时间）。找不到说明消息还排在后面（点击时线程正在跑、消息排到下一轮），这次 `OnReply` 不算。
-- 用户停止那一轮不会有 `OnReply`：`resolving` 但线程既不在跑也不在等用户时，卡片当作 `needs_help` 显示（“已停止”），可以重试。
-- 需要判断的冲突：线程照今天的方式问用户（`ask` / NEEDS_INPUT），卡片随之显示“等你回答”或“需要处理”。
-- 接口：`POST /api/v1/threads/{id}/prs/{number}/resolve-conflicts`（body `repo`），返回线程。只接受线程自己开的、开着的、`merge_state=conflicts` 的 PR，线程未 resolved / 归档；否则 409。`resolving` 时再点是 409（不重复发消息）。
+所有补读都走已有的限流：请求额度低于 300 时不读（`pausedUntil`），这次补读不留到以后，交给每 5 分钟的 Sweep。`followUp` 由 `Links.Run` 每 5 秒检查一次到期的（没有 Run 就不读，测试里直接调 `followUps`）。
+
+- 接口：`POST /api/v1/threads/{id}/prs/{number}/resolve-conflicts`（body `repo`），返回线程。只接受线程自己开的、开着的、`merge_state=conflicts` 的 PR，线程未 resolved / 归档；否则 409。
 - 不改线程状态的规则不变：线程因为这条消息跑一轮，状态变化属于那一轮。
 
 ### 11.5 代码
 
 - 开关和去重：`db.Project.NotifyPRConflicts`、`db.ThreadLink.ConflictsToldAt`（迁移在 `migrate.go`），`Links.capConflicts` 读项目开关和链接上的时间（关：Quiet 且不记时间）。`onPRChanges` 不变（Quiet 的只记录）。
-- 解决：`Service.ResolveConflicts`、`Links.turnEnded`（`OnReply` 的包装，在 `service.go`）、`applyReading` 里清除 / 转 `needs_help`。`UpsertThreadLink` 保留 `Resolve` 和 `ConflictsToldAt`（工具记录不抹掉它们）。
-- 前端：`ConflictBadge`（`ThreadBadges` 里，卡片、列表、线程头部共用）、设置页 GitHub 卡里的开关。
+- 解决：`Service.ResolveConflicts`（只发消息，`links_resolve.go`）。补读：`Links.followUp` / `followUps` / `afterTurn`（`OnReply` 的包装，在 `service.go`），GitHub 工具外面包一层 `followed`（`github_tools.go`），`Links.Run` 每 `followUpEvery` 处理到期的。`UpsertThreadLink` 保留 `ConflictsToldAt`（工具记录不抹掉它）。
+- 前端：`ConflictBadge`（`ThreadBadges` 里，卡片、列表、线程头部共用；打开小卡片时刷新这个 PR）、设置页 GitHub 卡里的开关。
 - 本节不改线程 / 协调者的回合循环（另一条线程在重构）：只用已有的 `OnReply` 回调和 `SendWith`。

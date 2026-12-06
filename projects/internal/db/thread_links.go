@@ -58,28 +58,6 @@ type ThreadLink struct {
 	// conflicts; a new entry soon after is only recorded. Kept on the record so
 	// a restart does not forget it.
 	ConflictsToldAt *time.Time `json:"conflicts_told_at,omitempty"`
-	// Resolve is how resolving this PR's conflicts from the thread's card is
-	// going; nil when nobody asked or the conflict has cleared.
-	Resolve *LinkResolve `json:"resolve,omitempty"`
-}
-
-// States of resolving a PR's conflicts from the card (LinkResolve.State).
-const (
-	// ResolveRunning: the user pressed Resolve and the thread has the message.
-	ResolveRunning = "resolving"
-	// ResolveChecking: the turn that got it ended normally; GitHub has not yet
-	// said the conflict is gone.
-	ResolveChecking = "checking"
-	// ResolveNeedsHelp: the turn failed or stopped for the user, or GitHub
-	// still says conflicts after it; Note says which.
-	ResolveNeedsHelp = "needs_help"
-)
-
-// LinkResolve is the progress of the Resolve button of a conflicting PR.
-type LinkResolve struct {
-	State string    `json:"state" enum:"resolving,checking,needs_help"`
-	At    time.Time `json:"at"`
-	Note  string    `json:"note,omitempty"`
 }
 
 // LinkChecks is an open PR's checks as GitHub last said: how many of each, and
@@ -130,12 +108,9 @@ func (s *Store) UpsertThreadLink(threadID string, l ThreadLink) (ThreadLink, err
 		for i, old := range links {
 			if old.Is(l.Repo, l.Kind, l.Number) {
 				l.CreatedAt = old.CreatedAt
-				// A tool's reading knows nothing of these: keep them.
+				// A tool's reading knows nothing of this: keep it.
 				if l.ConflictsToldAt == nil {
 					l.ConflictsToldAt = old.ConflictsToldAt
-				}
-				if l.Resolve == nil {
-					l.Resolve = old.Resolve
 				}
 				if old.Role == LinkOpened {
 					l.Role = LinkOpened

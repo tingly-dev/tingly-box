@@ -1,112 +1,95 @@
 import { useState } from 'react';
-import { Box } from '@mui/material';
+import { Box, Button, Link, Popover } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, unwrap, type Thread, type ThreadLink } from '../../client';
 import { useNotify } from '../../hooks/useNotify';
-import { CheckCircle, Spinner, Warning } from '../icons';
-import { colorOf, spin, type Tone } from './linkView';
+import { PullRequest, Warning } from '../icons';
+import { colorOf } from './linkView';
 
-/** Where resolving a conflicting PR from the card stands. `conflict`: nobody asked yet. */
-export type ConflictPhase = 'conflict' | 'resolving' | 'waiting' | 'checking' | 'needs_help';
-
-/** A PR of the thread's own that GitHub last said conflicts: what the card shows a badge for. */
+/** A PR of the thread's own that GitHub last said conflicts: what the card shows a mark for, for as long as GitHub says it. */
 export const conflicted = (l: ThreadLink) => l.kind === 'pr' && l.role === 'opened' && l.state === 'open' && l.merge_state === 'conflicts';
 
-/**
- * How a conflicting PR's Resolve stands, from its link and the thread: a
- * Resolve whose turn is no longer running and that is not waiting on the user
- * was stopped, and needs the user like a failed one.
- */
-export function conflictPhase(link: ThreadLink, thread: Pick<Thread, 'status'>): ConflictPhase {
-    switch (link.resolve?.state) {
-        case 'resolving':
-            if (thread.status === 'working') return 'resolving';
-            if (thread.status === 'waiting') return 'waiting';
-            return 'needs_help';
-        case 'checking':
-            return 'checking';
-        case 'needs_help':
-            return 'needs_help';
-    }
-    return 'conflict';
-}
-
-const toneOf: Record<ConflictPhase, Tone> = { conflict: 'error', resolving: 'info', waiting: 'warning', checking: 'success', needs_help: 'error' };
-
+// The same pill as the PR, `+N` and task pills beside it: only the icon is coloured.
 const pill = {
-    display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, pl: 0.75, borderRadius: radius.chip, flexShrink: 0,
-    fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, overflow: 'hidden',
-    '& svg': { fontSize: 13 },
+    display: 'inline-flex', alignItems: 'center', gap: 0.5, height: 22, px: 0.75, borderRadius: radius.chip, flexShrink: 0,
+    font: 'inherit', fontSize: fontSizes.sm, fontWeight: 500, whiteSpace: 'nowrap', border: 1, borderColor: 'divider', bgcolor: 'transparent',
+    color: 'text.secondary', cursor: 'pointer',
+    '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
+    '&:focus-visible': { outline: 'none', boxShadow: (th: { palette: { primary: { main: string } } }) => `0 0 0 2px ${th.palette.primary.main}` },
+    '& svg': { fontSize: 13, color: (th: Parameters<typeof colorOf>[0]) => colorOf(th, 'error') },
 } as const;
 
-const action = {
-    font: 'inherit', fontWeight: 600, height: '100%', px: 0.75, ml: 0.25, border: 0, borderLeft: 1, borderColor: 'inherit',
-    bgcolor: 'transparent', color: 'inherit', cursor: 'pointer',
-    '&:hover': { bgcolor: 'action.hover' },
-    '&:disabled': { cursor: 'default', opacity: 0.6 },
-    '&:focus-visible': { outline: 'none', boxShadow: (th: { palette: { primary: { main: string } } }) => `inset 0 0 0 2px ${th.palette.primary.main}` },
-} as const;
-
-// The card a badge sits on opens the thread: a click on the badge stays on it.
+// The card a mark sits on opens the thread: a click on the mark stays on it.
 const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
 
-/** One conflicting PR: what stands, and Resolve (or Retry) while the user can act. */
-export function ConflictBadge({ thread, link }: { thread: Thread; link: ThreadLink }) {
+/**
+ * One conflicting PR: a quiet "Conflicts" pill (the PR's own pill beside it
+ * already says which, so the number only shows when there are several), and
+ * on a tap a small card with the PR, what is wrong and Resolve. Opening the
+ * card reads the PR from GitHub again, so a conflict that is gone takes the
+ * pill with it.
+ */
+export function ConflictBadge({ thread, link, numbered = false }: { thread: Thread; link: ThreadLink; numbered?: boolean }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [sending, setSending] = useState(false);
-    const phase = sending ? 'resolving' : conflictPhase(link, thread);
-    const number = link.number;
-    const stopped = phase === 'needs_help' && link.resolve?.state === 'resolving';
-    const words: Record<ConflictPhase, string> = {
-        conflict: t('links.conflict.badge', { number }),
-        resolving: t('links.conflict.resolving', { number }),
-        waiting: t('links.conflict.waiting', { number }),
-        checking: t('links.conflict.checking', { number }),
-        needs_help: t('links.conflict.needsHelp', { number }),
+    const base = link.base || 'base';
+    const title = t('links.conflict.title', { number: link.number, base });
+    const open = (e: React.MouseEvent<HTMLElement>) => {
+        stop(e);
+        setAnchor(e.currentTarget);
+        // Fresh, not polled: the server skips an item read under 30 s ago.
+        void api.POST('/api/v1/threads/{id}/links/refresh', { params: { path: { id: thread.id } }, body: { repo: link.repo, kind: 'pr', number: link.number } }).catch(() => undefined);
     };
-    const why: Record<ConflictPhase, string> = {
-        conflict: t('links.conflict.conflictTitle', { number, base: link.base || 'base' }),
-        resolving: t('links.conflict.resolvingTitle'),
-        waiting: t('links.conflict.waitingTitle'),
-        checking: t('links.conflict.checkingTitle'),
-        needs_help: stopped ? t('links.conflict.stoppedTitle') : (link.resolve?.note || t('links.conflict.needsHelpTitle')),
-    };
-    const canAct = phase === 'conflict' || phase === 'needs_help';
     const resolve = async (e: { stopPropagation(): void }) => {
         stop(e);
         setSending(true);
         try {
-            await unwrap(api.POST('/api/v1/threads/{id}/prs/{number}/resolve-conflicts', { params: { path: { id: thread.id, number } }, body: { repo: link.repo } }));
+            await unwrap(api.POST('/api/v1/threads/{id}/prs/{number}/resolve-conflicts', { params: { path: { id: thread.id, number: link.number } }, body: { repo: link.repo } }));
+            notify(t('links.conflict.sent', { number: link.number }), 'success');
+            setAnchor(null);
         } catch (err) {
             notify(t('links.conflict.failed', { error: (err as Error).message }), 'error');
         } finally {
             setSending(false);
         }
     };
-    const tone = toneOf[phase];
-    let icon = <Warning />;
-    if (phase === 'resolving') icon = <Spinner sx={{ animation: `${spin} 1s linear infinite` }} />;
-    else if (phase === 'checking') icon = <CheckCircle />;
     return (
-        <Box component="span" data-conflict={`${number}`} data-phase={phase} title={why[phase]} onClick={stop} onKeyDown={stop}
-            sx={{ ...pill, pr: canAct ? 0 : 0.75, color: (th) => colorOf(th, tone), borderColor: (th) => colorOf(th, tone) }}>
-            {icon}{words[phase]}
-            {canAct && (
-                <Box component="button" type="button" disabled={sending} onClick={resolve} title={t('links.conflict.resolveTitle', { base: link.base || 'base' })}
-                    aria-label={t('links.conflict.resolveLabel', { number })} sx={action}>
-                    {phase === 'needs_help' ? t('links.conflict.retry') : t('links.conflict.resolve')}
+        <>
+            <Box component="button" type="button" data-conflict={`${link.number}`} aria-haspopup="dialog" aria-expanded={!!anchor} aria-label={title} title={title}
+                onClick={open} onKeyDown={stop} sx={pill}>
+                <Warning />{numbered ? t('links.conflict.labelNumbered', { number: link.number }) : t('links.conflict.label')}
+            </Box>
+            <Popover open={!!anchor} anchorEl={anchor} onClose={() => setAnchor(null)} onClick={stop} onKeyDown={stop}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+                slotProps={{ paper: { role: 'dialog', 'aria-label': title, sx: { p: 1.5, width: 300, maxWidth: '92vw', mt: 0.5 } } }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, fontSize: fontSizes.sm }}>
+                    <PullRequest sx={{ fontSize: 16, flexShrink: 0, color: (th) => colorOf(th, 'success') }} />
+                    <Link href={link.url} target="_blank" rel="noopener noreferrer" underline="hover" color="text.primary" noWrap title={`${link.repo}#${link.number} ${link.title}`} sx={{ fontWeight: 600 }}>
+                        #{link.number} {link.title}
+                    </Link>
                 </Box>
-            )}
-        </Box>
+                <Box sx={{ mt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: fontSizes.sm, color: 'text.primary', '& svg': { fontSize: 14, color: (th) => colorOf(th, 'error') } }}>
+                    <Warning />{t('links.conflict.with', { base })}
+                </Box>
+                <Box sx={{ mt: 0.5, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('links.conflict.explain', { base })}</Box>
+                <Box sx={{ mt: 1.25, display: 'flex', justifyContent: 'flex-end' }}>
+                    <Button size="small" variant="contained" disableElevation disabled={sending} onClick={resolve}
+                        aria-label={t('links.conflict.resolveLabel', { number: link.number })}>
+                        {t('links.conflict.resolve')}
+                    </Button>
+                </Box>
+            </Popover>
+        </>
     );
 }
 
-/** Every conflicting PR of a thread as a badge; nothing when there is none. */
+/** Every conflicting PR of a thread as a mark; nothing when there is none. */
 export function ConflictBadges({ thread }: { thread: Thread }) {
     const list = (thread.links ?? []).filter(conflicted);
     if (list.length === 0) return null;
-    return <>{list.map((l) => <ConflictBadge key={`${l.repo}#${l.number}`} thread={thread} link={l} />)}</>;
+    return <>{list.map((l) => <ConflictBadge key={`${l.repo}#${l.number}`} thread={thread} link={l} numbered={list.length > 1} />)}</>;
 }
