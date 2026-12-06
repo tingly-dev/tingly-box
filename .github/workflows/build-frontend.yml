@@ -34,16 +34,15 @@ jobs:
       - name: Set up frontend
         uses: ./.github/actions/setup-frontend
 
+      # The same scripts as verify-frontend.yml (script/ci/checks).
       - name: Type check
-        working-directory: ./frontend
-        run: pnpm typecheck
+        run: script/ci/checks/frontend-typecheck.sh
 
       - name: Build frontend
-        working-directory: ./frontend
         run: |
-          pnpm build
+          script/ci/checks/frontend-build.sh
           # Dev-only files: never embed them in a release binary.
-          rm -f dist/stats.html dist/mockServiceWorker.js
+          rm -f frontend/dist/stats.html frontend/dist/mockServiceWorker.js
 
       - name: Upload frontend artifact
         uses: actions/upload-artifact@v7
