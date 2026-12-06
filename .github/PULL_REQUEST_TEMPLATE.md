@@ -10,7 +10,9 @@ may add `## Details` for the semantics the diff cannot show (≤ 30 lines total,
 at most two optional sections). Put rationale, alternatives and long tables in
 a `.design/` doc and link it.
 
-Nothing above `## Summary`, no footer, badge or hidden marker.
+Nothing above `## Summary`, and nothing after the body: no requester note,
+thread / session links, `---` rule, badge or hidden marker. These HTML comments
+are guidance for filling the template in, not output.
 Title (GitHub field): type(scope): description. Put `Fixes #n` at the end of
 Summary only when the PR closes an issue.
 
