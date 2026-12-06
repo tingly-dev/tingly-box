@@ -30,9 +30,7 @@ Key design decisions and architecture notes are kept in `.design/`. Before imple
 
 # CI
 
-Before merging, run the CI checks for what you touched locally instead of waiting on GitHub: `script/ci/run changed` (`script/ci/run list` shows every check; usage in `script/ci/README.md`). The workflows call the same scripts, and the Go checks only run daily on `main`, so this is the only pre-merge signal for Go changes. New check logic goes into a `script/ci/checks/<name>.sh` that the workflow calls, not into a `run:` block.
-
-When changing `.github/workflows/` or `.github/actions/`, read `.github/workflows/AGENTS.md` first and lint with `script/ci/run ci-lint` (actionlint + shellcheck) before committing. What runs when, and the policy for adding checks: `.design/ci.md`.
+The CI checks live in `script/ci/` and can be run locally; when you change code, `script/ci/run changed` runs the ones your branch touches (Go checks don't run on PRs). Usage and adding a check: `script/ci/README.md`; what runs when: `.design/ci.md`; editing workflows: `.github/workflows/AGENTS.md`.
 
 # Pull Requests
 
