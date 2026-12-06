@@ -9,6 +9,9 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
+// anthropicVersion is the classic Anthropic API version this client speaks.
+const anthropicVersion = "2023-06-01"
+
 type anthropicClient struct {
 	client anthropic.Client
 }
@@ -22,9 +25,15 @@ func newAnthropic(conn Connection) *anthropicClient {
 		option.WithoutEnvironmentDefaults(),
 		option.WithBaseURL(strings.TrimRight(conn.BaseURL, "/") + "/"),
 		option.WithMaxRetries(1),
+		// The SDK defaults to the 2026-10-21 API version; the endpoints a user
+		// configures here (Tingly Box, third-party compatible APIs) speak the
+		// classic one, so pin it.
+		option.WithHeader("anthropic-version", anthropicVersion),
 	}
 	if conn.APIKey != "" {
-		opts = append(opts, option.WithAPIKey(conn.APIKey))
+		// WithAPIKey sends Authorization: Bearer on the SDK's v2; the classic
+		// API authenticates with x-api-key.
+		opts = append(opts, option.WithHeader("x-api-key", conn.APIKey))
 	}
 	return &anthropicClient{client: anthropic.NewClient(opts...)}
 }
