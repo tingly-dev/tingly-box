@@ -2,6 +2,7 @@
 
 > 调研：[`.research/claude-projects.md`](../.research/claude-projects.md)。本文是 tingly-project 对**新版 Claude Projects**（2026-09 重新设计）的复刻设计。
 > 旧版"文件夹式 Projects"（知识库、项目对话）的实现被本设计取代并移除。
+> 线程编号 `seq`、列表展示顺序与处理顺序的区分见 [list-order-and-numbering.md](list-order-and-numbering.md)。
 
 ## 1. 产品定位
 

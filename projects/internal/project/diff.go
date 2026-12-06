@@ -386,7 +386,7 @@ func gitCapped(ctx context.Context, dir string, limit int, args ...string) (out 
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C")
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C", "GIT_OPTIONAL_LOCKS=0")
 	w := &capWriter{limit: limit, cancel: cancel}
 	var errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = w, &errb

@@ -59,7 +59,9 @@ func TestAStoppedThreadWithCommitsIsReadyForReview(t *testing.T) {
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
 		_, err := os.Stat(filepath.Join(th.Cwd, "work.txt"))
-		return err == nil && run(t, th.Cwd, "git", "status", "--porcelain") == ""
+		// --no-optional-locks: a status that refreshes the index would hold
+		// index.lock while the turn commits.
+		return err == nil && run(t, th.Cwd, "git", "--no-optional-locks", "status", "--porcelain") == ""
 	}, 5*time.Second, 10*time.Millisecond, "the turn committed")
 
 	f.threads.Stop(th.ID, Source{})

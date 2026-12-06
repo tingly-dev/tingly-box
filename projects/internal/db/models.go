@@ -82,12 +82,19 @@ type Project struct {
 	Path string `gorm:"size:1000" json:"path,omitempty"`
 	// MainThreadID is the project's conversation, the thread its coordinator
 	// talks in; empty for a folder.
-	MainThreadID    string `gorm:"size:36" json:"main_thread_id,omitempty"`
-	Name            string `gorm:"size:200;not null" json:"name"`
-	Goal            string `gorm:"type:text" json:"goal"`
-	Instructions    string `gorm:"type:text" json:"instructions"`
-	Repos           []Repo `gorm:"serializer:json;type:text" json:"repos"`
-	PrimaryRepoPath string `gorm:"type:text" json:"primary_repo_path,omitempty"`
+	MainThreadID string `gorm:"size:36" json:"main_thread_id,omitempty"`
+	// ThreadSeqWatermark is the highest thread number ever handed out in this
+	// project (see CreateThread). Deleting a thread never lowers it, so #N is
+	// never reused. It is read-only to GORM (->): a settings save that holds an
+	// older copy of the project can never put an older watermark back, which
+	// would hand out a number twice. Only CreateThread's own UPDATE and the
+	// migration's backfill write it.
+	ThreadSeqWatermark int    `gorm:"->;not null;default:0" json:"-"`
+	Name               string `gorm:"size:200;not null" json:"name"`
+	Goal               string `gorm:"type:text" json:"goal"`
+	Instructions       string `gorm:"type:text" json:"instructions"`
+	Repos              []Repo `gorm:"serializer:json;type:text" json:"repos"`
+	PrimaryRepoPath    string `gorm:"type:text" json:"primary_repo_path,omitempty"`
 	// ThreadProfile, ThreadModel, ThreadEffort and ThreadPermissionMode are the
 	// defaults a new thread starts with: copied onto the thread, not followed.
 	// CoordinatorModel / ThreadModel are empty for "connection default".
@@ -223,6 +230,8 @@ type Thread struct {
 	// main thread and for a folder's threads.
 	ParentID string `gorm:"size:36;index" json:"parent_id,omitempty"`
 	// Seq numbers the project's threads from 1, never reused (0: a main thread).
+	// It is assigned at creation from the project's watermark and never changes;
+	// a deleted thread's number is retired, not handed to the next thread.
 	Seq int `json:"seq"`
 	// Agent is llm or claude-code.
 	Agent  string `gorm:"size:20" json:"agent"`
