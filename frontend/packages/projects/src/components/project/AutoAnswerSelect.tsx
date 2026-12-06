@@ -76,6 +76,11 @@ export function AutoAnswerSelect({ thread, folder = false, value, fallback = 'of
             menuHeader={(
                 <ListSubheader key="header" sx={{ lineHeight: 1.4, pt: 0.5, pb: 0.75, bgcolor: 'transparent', fontSize: fontSizes.sm, color: 'text.secondary' }}>
                     {t('autoAnswer.menuTitle')}
+                    {/* Turning it on never answers the backlog: the server only
+                        answers what is asked after the latest turn-on. */}
+                    <Typography component="span" sx={{ display: 'block', mt: 0.25, fontSize: fontSizes.micro, lineHeight: 1.4, color: 'text.disabled' }}>
+                        {t('autoAnswer.menuHint')}
+                    </Typography>
                 </ListSubheader>
             )}
             custom={{

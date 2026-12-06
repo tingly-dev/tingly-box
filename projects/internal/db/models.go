@@ -105,6 +105,10 @@ type Project struct {
 	// Empty is off: unlike a worker thread, the coordinator never answers for
 	// the user until they turn it on here.
 	CoordinatorAutoAnswer string `gorm:"size:20" json:"coordinator_auto_answer"`
+	// CoordinatorAutoAnswerSince is when the setting was last turned on (from
+	// off to any other value). Only cards asked at or after it are answered:
+	// the backlog from before stays for the user, after a restart too.
+	CoordinatorAutoAnswerSince *time.Time `json:"coordinator_auto_answer_since,omitempty"`
 	// DecisionExpiryHours closes a decision card that waited this many hours
 	// unanswered, as expired (kept in the conversation). Zero, the default, is
 	// off: cards wait for the user.
@@ -302,6 +306,10 @@ type Thread struct {
 	// without the user: off, delay, delay:<minutes> or now. Empty is the kind's default
 	// (delay for a project thread, off for a folder thread).
 	AutoAnswer string `gorm:"size:10" json:"auto_answer,omitempty"`
+	// AutoAnswerSince is when the user last turned AutoAnswer on from off;
+	// questions asked before it wait for the user. Nil when the thread's
+	// questions were never off (a project thread's default).
+	AutoAnswerSince *time.Time `json:"auto_answer_since,omitempty"`
 	// HeadBranch is the branch a folder thread's folder is on, read when
 	// the session starts and after each turn; empty outside a repository.
 	HeadBranch string `gorm:"size:200" json:"head_branch,omitempty"`

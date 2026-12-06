@@ -192,7 +192,7 @@ export const project: Dict<typeof projectEn> = {
         openPrs_one: '{{count}} 个 open PR', openPrs_other: '{{count}} 个 open PR', needsLook: '有失败的检查或冲突',
     },
     autoAnswer: {
-        title: '自动回答', menuTitle: '问题带有推荐答案时',
+        title: '自动回答', menuTitle: '问题带有推荐答案时', menuHint: '开启后只对之后的新问题生效，已在等待的仍由你回答。',
         offLabel: '不自动回答', delayLabel: '5 分钟后自动回答', nowLabel: '立即自动回答',
         off: '关闭', offHelp: '每个问题都等你回答。',
         delay: '5 分钟后', delayHelp: '5 分钟内没回答，线程就按推荐答案继续工作。',

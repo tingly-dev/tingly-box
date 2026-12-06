@@ -2475,6 +2475,11 @@ export interface components {
             archived_at?: string;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
+            /**
+             * Format: date-time
+             * @description Field coordinator_auto_answer_since
+             */
+            coordinator_auto_answer_since?: string;
             /** @description Field coordinator_effort */
             coordinator_effort: string;
             /** @description Field coordinator_model */
@@ -2608,6 +2613,11 @@ export interface components {
             archived_at?: string;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
+            /**
+             * Format: date-time
+             * @description Field coordinator_auto_answer_since
+             */
+            coordinator_auto_answer_since?: string;
             /** @description Field coordinator_effort */
             coordinator_effort: string;
             /** @description Field coordinator_model */
@@ -2980,6 +2990,11 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_answer */
             auto_answer?: string;
+            /**
+             * Format: date-time
+             * @description Field auto_answer_since
+             */
+            auto_answer_since?: string;
             /** @description Field base_branch */
             base_branch?: string;
             /** @description Field branch */

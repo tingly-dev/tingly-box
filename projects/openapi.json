@@ -5689,6 +5689,11 @@
             "type": "string",
             "description": "Field coordinator_auto_answer"
           },
+          "coordinator_auto_answer_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field coordinator_auto_answer_since"
+          },
           "coordinator_effort": {
             "type": "string",
             "description": "Field coordinator_effort"
@@ -5982,6 +5987,11 @@
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
+          },
+          "coordinator_auto_answer_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field coordinator_auto_answer_since"
           },
           "coordinator_effort": {
             "type": "string",
@@ -6775,6 +6785,11 @@
           "auto_answer": {
             "type": "string",
             "description": "Field auto_answer"
+          },
+          "auto_answer_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field auto_answer_since"
           },
           "base_branch": {
             "type": "string",
