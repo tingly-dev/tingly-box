@@ -20,8 +20,11 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	// could write must not get the host to run it (thread-runtime.md §10.5).
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false", "-C", dir}, args...)...)
 	// Git diagnostics are interpreted by directory inspection; keep them stable
-	// even when the user's shell uses another locale.
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C")
+	// even when the user's shell uses another locale. GIT_OPTIONAL_LOCKS=0
+	// keeps the status probes from refreshing the index: that takes
+	// index.lock, and an agent's or the user's commit in the same work tree
+	// would fail on it meanwhile.
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANGUAGE=C", "GIT_OPTIONAL_LOCKS=0")
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -43,7 +46,20 @@ type RepoInfo struct {
 	// It is still usable in shared mode; only worktree mode needs a commit to
 	// branch from.
 	Empty bool `json:"empty,omitempty"`
+	// RemoteURL is the web page of the repository's remote (RemoteURL).
+	RemoteURL string `json:"remote_url,omitempty"`
 }
+
+// What inspectRoot reads besides the branch.
+const (
+	// wantDirty runs `git status`, which walks the whole work tree (seconds
+	// on a large repository): only the inspect endpoints, whose answer shows
+	// the warning, ask for it.
+	wantDirty = 1 << iota
+	// wantRemote reads the remote's web page, kept with a directory when it is
+	// added; starting a thread does not need it.
+	wantRemote
+)
 
 // InspectRepo checks that path is inside a git work tree and returns its root
 // and current branch. A repository with no commits (a fresh `git init`, or a
@@ -54,29 +70,32 @@ func InspectRepo(ctx context.Context, path string) (RepoInfo, error) {
 	if err != nil {
 		return RepoInfo{}, fmt.Errorf("%s is not a git repository", path)
 	}
-	return inspectRoot(ctx, root, true), nil
+	return inspectRoot(ctx, root, wantDirty|wantRemote), nil
 }
 
-// inspectRoot reads the branch of the repository at root and, when dirty is
-// set, whether it has uncommitted changes. `git status` walks the whole work
-// tree, seconds on a large repository, so only the inspect endpoints (whose
-// answer shows the warning) ask for it.
-func inspectRoot(ctx context.Context, root string, dirty bool) RepoInfo {
+// inspectRoot reads the branch of the repository at root and what want asks
+// for besides.
+func inspectRoot(ctx context.Context, root string, want int) RepoInfo {
 	info := RepoInfo{Root: root}
-	if _, err := git(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
+	// --abbrev-ref fails only on an unborn HEAD, so it both resolves HEAD and
+	// names its branch; a detached HEAD ("HEAD") is one worktree mode can
+	// branch from.
+	if branch, err := git(ctx, root, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+		info.Branch = branch
+	} else {
 		// Unborn HEAD: there is no commit to resolve, but symbolic-ref still
 		// names the branch the first commit will go to.
 		info.Empty = true
 		if branch, err := git(ctx, root, "symbolic-ref", "--short", "HEAD"); err == nil {
 			info.Branch = branch
 		}
-	} else if branch, err := git(ctx, root, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
-		// Includes a detached HEAD ("HEAD"), which worktree mode can branch from.
-		info.Branch = branch
 	}
-	if dirty {
+	if want&wantDirty != 0 {
 		status, _ := git(ctx, root, "status", "--porcelain")
 		info.Dirty = status != ""
+	}
+	if want&wantRemote != 0 {
+		info.RemoteURL = RemoteURL(ctx, root)
 	}
 	return info
 }

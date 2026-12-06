@@ -9,7 +9,8 @@ export interface TreeNode {
     /** Slash-separated, relative to the root; unique in the tree. */
     path: string;
     name: string;
-    kind: 'dir' | 'file';
+    /** Only a 'dir' opens; any other kind ('file', or a caller's own such as 'link') is a leaf. */
+    kind: string;
 }
 
 interface Dir<N> { state: 'loading' | 'ok' | 'error'; items: N[]; error?: string }
@@ -23,7 +24,7 @@ const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf('/'),
  * move, Right/Left to open and close, Enter or Space to toggle or activate.
  * `load('')` lists the root.
  */
-export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, empty, sortItems, filter, noResults, revealPath, onRevealed }: {
+export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpandedChange, refreshKey = 0, onActivate, renderMeta, renderActions, renderIcon, muted, empty, sortItems, filter, noResults, revealPath, onRevealed }: {
     ariaLabel: string;
     load: (dir: string) => Promise<N[]>;
     expanded: string[];
@@ -34,6 +35,10 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
     renderMeta?: (node: N) => ReactNode;
     /** `tabIndex` is 0 only on the focused row, so the actions are not a tab stop per row. */
     renderActions?: (node: N, row: { tabIndex: 0 | -1 }) => ReactNode;
+    /** A leaf's icon, instead of the file icon (folders keep theirs). */
+    renderIcon?: (node: N) => ReactNode;
+    /** Rows shown quieter (their name in the secondary colour), still listed and browsable. */
+    muted?: (node: N) => boolean;
     /** Shown when the root has no entries. */
     empty?: ReactNode;
     /** Orders a folder's entries for display without reloading them. */
@@ -256,8 +261,8 @@ export function LazyTree<N extends TreeNode>({ ariaLabel, load, expanded, onExpa
                         <ChevronRight sx={{ fontSize: 16, color: 'text.disabled', visibility: isDir ? 'visible' : 'hidden', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 120ms' }} />
                         {isDir
                             ? (open ? <FolderOpen sx={{ fontSize: 18, color: 'primary.main' }} /> : <Folder sx={{ fontSize: 18, color: 'primary.main' }} />)
-                            : <Description sx={{ fontSize: 18, color: 'text.secondary' }} />}
-                        <Typography noWrap title={node.name} sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.base, color: 'text.primary', fontFamily: fontMono }}>{node.name}</Typography>
+                            : (renderIcon?.(node) ?? <Description sx={{ fontSize: 18, color: 'text.secondary' }} />)}
+                        <Typography noWrap title={node.name} sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.base, color: muted?.(node) ? 'text.secondary' : 'text.primary', fontFamily: fontMono }}>{node.name}</Typography>
                         {(renderMeta || renderActions) && (
                             // Meta and actions share one slot: the actions replace the meta while the row is hovered or focused.
                             <Box sx={{ position: 'relative', flexShrink: 0, minWidth: 100, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}>

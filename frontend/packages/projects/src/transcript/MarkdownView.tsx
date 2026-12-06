@@ -14,6 +14,9 @@ import { radius } from '@tingly/ui/theme/radius';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { autolinkBoundaryConfig } from './autolink';
 import { breaksConfig } from './breaks';
+import { MessageLink, ReferenceTag, SafeLink, useReferences } from './ReferenceLink';
+import { referencesConfig, REF_TAG } from './referenceTokens';
+import type { ReferenceIndex } from './references';
 
 // Plain text of a rendered node tree: a fenced block's code reaches the code
 // component as parsed children, but a code block takes a string.
@@ -59,13 +62,6 @@ const Pre = ({children}: ComponentProps) => <>{children}</>;
 // takes the processed thead/tbody as children.
 const Table = ({children}: ComponentProps) => <TableBlock>{children}</TableBlock>;
 
-// `safe`: targets a document may link to; everything else (javascript:,
-// data:, file:, relative paths, anchors) loses its target and is shown as
-// plain text.
-const SAFE_URL = /^(https?|mailto):/i;
-const SafeLink = ({href, children}: ComponentProps<{href?: string}>) => href && SAFE_URL.test(href)
-    ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
-    : <span>{children}</span>;
 // A remote image is a request the document's author chooses, so it is never
 // made: the alt text stands in.
 const SafeImage = ({alt, src}: ComponentProps<{alt?: string; src?: string}>) => (
@@ -75,13 +71,25 @@ const SafeImage = ({alt, src}: ComponentProps<{alt?: string; src?: string}>) => 
 );
 
 const config = {...breaksConfig, ...autolinkBoundaryConfig};
+// What the text refers to (references.ts) is linked outside `safe` documents.
+// One config per index: the page keeps its index until the project's
+// threads or repositories change, so messages are not parsed again for less.
+const configs = new WeakMap<ReferenceIndex, typeof config>();
+const configFor = (index: ReferenceIndex) => {
+    let c = configs.get(index);
+    if (!c) {
+        c = {...config, ...referencesConfig(index)};
+        configs.set(index, c);
+    }
+    return c;
+};
 // Fixed per code block, so XMarkdown's parser and renderer are built once.
 type Components = NonNullable<XMarkdownProps['components']>;
 const componentSets = new Map<CodeBlockComponent | undefined, {plain: Components; safe: Components}>();
 const componentsFor = (codeBlock: CodeBlockComponent | undefined, safe: boolean) => {
     let set = componentSets.get(codeBlock);
     if (!set) {
-        const plain: Components = {code: codeFor(codeBlock), pre: Pre, table: Table};
+        const plain: Components = {code: codeFor(codeBlock), pre: Pre, table: Table, a: MessageLink, [REF_TAG]: ReferenceTag};
         set = {plain, safe: {...plain, a: SafeLink, img: SafeImage}};
         componentSets.set(codeBlock, set);
     }
@@ -90,20 +98,25 @@ const componentsFor = (codeBlock: CodeBlockComponent | undefined, safe: boolean)
 
 /**
  * Raw HTML in the text is shown as text, never rendered: replies come from a
- * model reading arbitrary files. Fenced code goes to `codeBlock`, else the
- * transcript host's, else a plain block. `safe` is for documents nobody here
- * wrote (a file in the library): links are limited to http, https and mailto,
- * and images are never loaded.
+ * model reading arbitrary files. Links go to http, https and mailto only, in a
+ * new tab (MessageLink). Fenced code goes to `codeBlock`, else the transcript
+ * host's, else a plain block. Outside `safe`, threads, issues and PRs the text
+ * names are links (references.ts, resolved against the page's ReferenceProvider).
+ * `safe` is for documents nobody here wrote (a file in the library): nothing
+ * in the text is read as a reference, and images are never loaded.
  */
-const MarkdownView = ({content, safe = false, codeBlock}: {content: string; safe?: boolean; codeBlock?: CodeBlockComponent}) => (
-    <XMarkdown
-        content={content}
-        components={componentsFor(codeBlock, safe)}
-        escapeRawHtml
-        config={config}
-        openLinksInNewTab
-        disableDefaultStyles
-    />
-);
+const MarkdownView = ({content, safe = false, codeBlock}: {content: string; safe?: boolean; codeBlock?: CodeBlockComponent}) => {
+    const {index} = useReferences();
+    return (
+        <XMarkdown
+            content={content}
+            components={componentsFor(codeBlock, safe)}
+            escapeRawHtml
+            config={safe ? config : configFor(index)}
+            openLinksInNewTab
+            disableDefaultStyles
+        />
+    );
+};
 
 export default MarkdownView;

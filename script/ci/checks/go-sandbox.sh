@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# go vet and go test -race of the sandbox module, then assert that the bubblewrap
+# conformance suite really ran (it skips without bwrap, pasta and nft, or when
+# unprivileged user namespaces are restricted). CI installs those first; locally
+# SANDBOX_CONFORMANCE=0 turns the assertion into a warning.
+# CI: daily.yml (test-sandbox).
+# paths: sandbox/* go.work
+. "$(dirname "$0")/../lib.sh" "$@"
+go_workspace
+isolate_home
+xin sandbox go vet ./...
+xin sandbox go test -race -v ./...
+# Only bubblewrap's: the microVM suite needs KVM and a guest kernel and skips
+# in CI too (run it by hand, see sandbox/microvm).
+if [ -z "$DRY_RUN" ] && (cd "$ROOT/sandbox" && go test -count=1 -run TestConformance -v ./bwrap/) | grep -q 'SKIP: TestConformance'; then
+  if [ "${SANDBOX_CONFORMANCE:-1}" = 0 ]; then
+    warn "the bubblewrap conformance suite was skipped"
+  else
+    die "the bubblewrap conformance suite was skipped (needs bwrap, pasta, nft and unprivileged user namespaces; SANDBOX_CONFORMANCE=0 allows it locally)"
+  fi
+fi

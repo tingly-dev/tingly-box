@@ -40,7 +40,7 @@ export const project: Dict<typeof projectEn> = {
     repo: {
         placeholder: '/path/to/directory', add: '添加', invalid: '无法检查目录',
         mode: '工作目录模式', primary: '主目录', makePrimary: '设为主目录', primaryModeHelp: '仅影响主目录（{{path}}），其他目录保持各自设置。',
-        baseHint: '线程从这个分支切出', dirtyHint: '该工作区有未提交的改动；不影响线程，但合并需要干净的工作区。',
+        baseHint: '线程从这个分支切出', baseOnRemote: '线程从这个分支切出。在 {{host}} 上打开', openRemote: '打开仓库页面 {{url}}', dirtyHint: '该工作区有未提交的改动；不影响线程，但合并需要干净的工作区。',
         noCommits: '尚无提交', emptyHint: '该仓库还没有任何提交，线程会直接使用此目录（共享模式）。Worktree 模式需要先有一次初始提交；提交后可以切换模式。',
     },
     messageDetail: {
@@ -192,7 +192,7 @@ export const project: Dict<typeof projectEn> = {
         openPrs_one: '{{count}} 个 open PR', openPrs_other: '{{count}} 个 open PR', needsLook: '有失败的检查或冲突',
     },
     autoAnswer: {
-        title: '自动回答', menuTitle: '问题带有推荐答案时',
+        title: '自动回答', menuTitle: '问题带有推荐答案时', menuHint: '开启后只对之后的新问题生效，已在等待的仍由你回答。',
         offLabel: '不自动回答', delayLabel: '5 分钟后自动回答', nowLabel: '立即自动回答',
         off: '关闭', offHelp: '每个问题都等你回答。',
         delay: '5 分钟后', delayHelp: '5 分钟内没回答，线程就按推荐答案继续工作。',
@@ -211,7 +211,7 @@ export const project: Dict<typeof projectEn> = {
         intro: '你添加的文件每个线程都能读取。没有仓库的线程会把产出放在这里。',
         add: '添加文件', addHint: '添加文件（每个最大 {{limit}}）', uploadTooLarge: '{{name}} 为 {{size}}，超出单文件上限 {{limit}} 共 {{over}}', empty: '还没有文件。', download: '下载', downloadZip: '下载为 zip', copyPath: '复制文件夹路径',
         tree: '资料库文件', tooLarge: '文件太大，无法预览。', notPreviewable: '无法预览此文件，请下载查看。',
-        previousImage: '上一张', nextImage: '下一张', scratch: '线程临时文件',
+        previousImage: '上一张', nextImage: '下一张', scratch: '线程临时文件', cache: '共享工具缓存', special: '特殊文件', showMore: '显示更多（已显示 {{count}} 条）',
         sort: '文件排序', sortTimeDesc: '最新优先', sortTimeAsc: '最早优先', sortNameAsc: '名称 A–Z', sortNameDesc: '名称 Z–A',
         search: '搜索文件', noResults: '没有匹配的文件。',
         searchScope: '搜索范围', searchWholeTree: '整棵树', searchThisFolder: '当前目录',
@@ -355,6 +355,7 @@ export const project: Dict<typeof projectEn> = {
         memoryHelp: 'Claude 记下的项目笔记——需求、决策、踩过的坑、你希望它怎么运作。在对话里让它记住或忘掉某件事，或直接在这里编辑。MEMORY.md 是每个线程都会读的索引。',
         newMemory: '新建记忆文件', memoryFileName: '文件名（例如 release-plan）',
         workingDir: '工作目录',
+        refreshRemotes: '重新读取仓库链接',
         reposHelp: '新线程会在这些仓库里工作。已有线程保留原工作目录。',
         runtimeDiagnostics: '运行时诊断（只读）',
         runtimeDiagnosticsHelp: '很少变化，仅供排查。',

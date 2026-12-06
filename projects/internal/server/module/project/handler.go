@@ -59,6 +59,9 @@ type ProjectDetailResponse struct {
 	// CoordinatorQueue lists the event ids of those inputs, oldest first, so
 	// the page can offer each one a force-insert (a person's messages only).
 	CoordinatorQueue []string `json:"coordinator_queue"`
+	// GitHubRepos is owner/name on github.com of each git directory, by its
+	// path, from its saved remote page: what "PR #12" in a message links to.
+	GitHubRepos map[string]string `json:"github_repos"`
 }
 
 // CreateProjectRequest is the New project dialog, or opens a folder.
@@ -227,8 +230,10 @@ type InspectRepoResponse struct {
 	Branch string `json:"branch,omitempty"`
 	Dirty  bool   `json:"dirty,omitempty"`
 	// Empty is true when the repository has no commits yet.
-	Empty bool   `json:"empty,omitempty"`
-	Error string `json:"error,omitempty"`
+	Empty bool `json:"empty,omitempty"`
+	// RemoteURL is the web page of the repository's remote, if any.
+	RemoteURL string `json:"remote_url,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // InspectDirectoryResponse describes a Git repository or a plain directory.
@@ -239,8 +244,10 @@ type InspectDirectoryResponse struct {
 	Branch string `json:"branch"`
 	Dirty  bool   `json:"dirty"`
 	// Empty is true when a Git repository has no commits yet.
-	Empty bool   `json:"empty"`
-	Error string `json:"error"`
+	Empty bool `json:"empty"`
+	// RemoteURL is the web page of a Git repository's remote, if any.
+	RemoteURL string `json:"remote_url,omitempty"`
+	Error     string `json:"error"`
 }
 
 // ProjectModelsResponse lists the models the host offers. Error is set (and
@@ -337,6 +344,9 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id", h.get, tag,
 		swagger.WithDescription("Get a project with its threads"),
 		swagger.WithResponseModel(ProjectDetailResponse{}))
+	api.POST("/projects/:id/directories/remotes", h.readRemotes, tag,
+		swagger.WithDescription("Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project."),
+		swagger.WithResponseModel(db.Project{}))
 	api.POST("/projects/:id/links/refresh", h.refreshLinks, tag,
 		swagger.WithDescription("Read the project's open issues and PRs from GitHub again now: the least recently read first, at most 20 per call. An item read under 30 seconds ago answers recent without asking GitHub, and so does every item when the project was refreshed this way under a minute ago; while GitHub's request budget is nearly used up the answer is limited. The readings arrive on the threads' events; the answer only says what happened to each item."),
 		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
@@ -527,6 +537,63 @@ func (h *Handler) forkPreview(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// readRemotes reads the remote web page of the project's Git directories
+// again, for the settings' refresh button: adding a directory records it once,
+// so a remote changed later (or a directory added before pages were recorded)
+// is caught up by hand, not by a background job. A directory that is not
+// there now keeps what it had.
+func (h *Handler) readRemotes(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	var paths []string
+	for _, r := range p.Repos {
+		if p.EffectiveRepo(r).Kind != db.RepoGit {
+			continue
+		}
+		if _, err := os.Stat(r.Path); err == nil {
+			paths = append(paths, r.Path)
+		}
+	}
+	urls := make([]string, len(paths))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	for i, path := range paths {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			urls[i] = rt.RemoteURL(c.Request.Context(), path)
+		}()
+	}
+	wg.Wait()
+	found := make(map[string]string, len(paths))
+	for i, u := range urls {
+		found[paths[i]] = u
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	if p, ok = h.project(c); !ok {
+		return
+	}
+	changed := false
+	for i, r := range p.Repos {
+		if u, ok := found[r.Path]; ok && u != r.RemoteURL {
+			p.Repos[i].RemoteURL, changed = u, true
+		}
+	}
+	if changed {
+		if err := h.svc.Store.SetProjectRepos(p.ID, p.Repos); err != nil {
+			apierr.Store(c, err, "project")
+			return
+		}
+		view := projectView(*p)
+		h.svc.Hub.Publish(rt.Event{Type: rt.EventProject, ProjectID: p.ID, Data: &view})
+	}
+	c.JSON(http.StatusOK, projectView(*p))
+}
+
 func (h *Handler) fork(c *gin.Context) {
 	var req ForkProjectRequest
 	if !apierr.Bind(c, &req) {
@@ -598,7 +665,7 @@ func (h *Handler) inspectDirectory(c *gin.Context) {
 		c.JSON(http.StatusOK, InspectDirectoryResponse{Error: err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, InspectDirectoryResponse{OK: true, Root: info.Root, Kind: info.Kind, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty})
+	c.JSON(http.StatusOK, InspectDirectoryResponse{OK: true, Root: info.Root, Kind: info.Kind, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty, RemoteURL: info.RemoteURL})
 }
 
 func (h *Handler) inspectRepo(c *gin.Context) {
@@ -616,7 +683,7 @@ func (h *Handler) inspectRepo(c *gin.Context) {
 		c.JSON(http.StatusOK, InspectRepoResponse{Error: err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, InspectRepoResponse{OK: true, Root: info.Root, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty})
+	c.JSON(http.StatusOK, InspectRepoResponse{OK: true, Root: info.Root, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty, RemoteURL: info.RemoteURL})
 }
 
 func (h *Handler) recoverCoordinator(c *gin.Context) {
@@ -743,7 +810,7 @@ func (h *Handler) get(c *gin.Context) {
 		}
 	}
 	busy := h.svc.Coordinator.Busy(p.ID)
-	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue})
+	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue, GitHubRepos: rt.GitHubRepos(p)})
 }
 
 func (h *Handler) update(c *gin.Context) {
@@ -936,7 +1003,7 @@ func (h *Handler) update(c *gin.Context) {
 			apierr.BadRequest(c, "unknown auto-answer setting")
 			return
 		}
-		p.CoordinatorAutoAnswer = v
+		rt.SetCoordinatorAutoAnswer(p, v, time.Now())
 	}
 	if req.DecisionExpiryHours != nil {
 		if h := *req.DecisionExpiryHours; h < 0 || h > rt.MaxDecisionExpiryHours {

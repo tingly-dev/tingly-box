@@ -115,11 +115,11 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 			svc.globalCommands = ValidateCustomCommands(cmds)
 		}
 	}
-	// A turn that had the Resolve of a PR's conflicts moves it on.
+	// A turn may have pushed to a PR whose card shows a conflict: read it again.
 	threads.OnReply = func(r Report) {
 		relay.ThreadReply(r)
 		if l := svc.Links; l != nil {
-			l.turnEnded(r)
+			l.afterTurn(r)
 		}
 	}
 	svc.Scheduler = NewScheduler(store, svc)
@@ -282,15 +282,17 @@ type DirectoryInfo struct {
 	Dirty  bool   `json:"dirty,omitempty"`
 	// Empty is true for a Git repository with no commits yet.
 	Empty bool `json:"empty,omitempty"`
+	// RemoteURL is the web page of a Git repository's remote, if any.
+	RemoteURL string `json:"remote_url,omitempty"`
 }
 
 func InspectDirectory(ctx context.Context, raw string) (DirectoryInfo, error) {
-	return inspectDirectory(ctx, raw, true)
+	return inspectDirectory(ctx, raw, wantDirty|wantRemote)
 }
 
-// inspectDirectory is InspectDirectory; dirty says whether to run `git
-// status` for Dirty, which only the inspect endpoint shows.
-func inspectDirectory(ctx context.Context, raw string, dirty bool) (DirectoryInfo, error) {
+// inspectDirectory is InspectDirectory reading what want asks for
+// (inspectRoot): Dirty is only for the inspect endpoint to show.
+func inspectDirectory(ctx context.Context, raw string, want int) (DirectoryInfo, error) {
 	path, err := CleanFolder(raw)
 	if err != nil {
 		return DirectoryInfo{}, err
@@ -306,12 +308,12 @@ func inspectDirectory(ctx context.Context, raw string, dirty bool) (DirectoryInf
 		}
 		return DirectoryInfo{}, err
 	}
-	info := inspectRoot(ctx, root, dirty)
+	info := inspectRoot(ctx, root, want)
 	root, err = filepath.EvalSymlinks(info.Root)
 	if err != nil {
 		return DirectoryInfo{}, err
 	}
-	return DirectoryInfo{Root: root, Kind: db.RepoGit, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty}, nil
+	return DirectoryInfo{Root: root, Kind: db.RepoGit, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty, RemoteURL: info.RemoteURL}, nil
 }
 
 // checkWorkspace refuses a new thread that would not run where the project
@@ -331,7 +333,7 @@ func checkWorkspace(ctx context.Context, repo db.Repo) (string, error) {
 	if repo.WorkspaceMode == db.WorkspaceShared {
 		return workspace, nil
 	}
-	info, err := inspectDirectory(ctx, workspace, false)
+	info, err := inspectDirectory(ctx, workspace, 0)
 	if err != nil {
 		return "", fmt.Errorf("directory %q is no longer a Git repository (%v); switch it to shared mode or select a Git repository in the project's settings", repo.Path, err)
 	}
@@ -382,7 +384,7 @@ func ResolveDirectories(ctx context.Context, specs []DirectorySpec, previous []d
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			infos[i], errs[i] = inspectDirectory(ctx, spec.Path, false)
+			infos[i], errs[i] = inspectDirectory(ctx, spec.Path, wantRemote)
 		}()
 	}
 	wg.Wait()
@@ -414,7 +416,7 @@ func ResolveDirectories(ctx context.Context, specs []DirectorySpec, previous []d
 			continue
 		}
 		seen[key] = true
-		r := db.Repo{Path: info.Root, BaseBranch: info.Branch, Kind: info.Kind}
+		r := db.Repo{Path: info.Root, BaseBranch: info.Branch, Kind: info.Kind, RemoteURL: info.RemoteURL}
 		if old, ok := saved[key]; ok && old.Kind == r.Kind {
 			r.BaseBranch, r.WorkspaceMode = old.BaseBranch, old.WorkspaceMode
 		}

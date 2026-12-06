@@ -42,6 +42,8 @@
 
 **保存只检查变化的目录（2026-12）。** 整表保存里，按已保存路径列出、模式也未变的目录原样沿用（类型、基线分支、模式），不再跑 git；只有新加的目录和改了模式的目录会被检查（`rev-parse` 三次，不跑 `git status`——Dirty 只有 inspect 接口给 UI 提示用）。检查在全局 `updateMu` 之外进行，锁内若发现目录列表已被别的请求改过就重算。设置页只有目录列表改动时才发送 `directories`。因此加一个目录的代价与已有目录数无关；一个已消失的目录不再挡住其他修改，它在线程启动时由上面的核对报错。测量与根因见 `../.research/directory-add-scaling.md`。
 
+**远端网页链接（2026-12）。** 检查新目录时顺带读它的远端（`git config --get-regexp '^remote\..*\.url$'`，优先 origin，否则第一个；只读配置、不联网），由 `WebURL` 规整成网页地址存进 `Repo.RemoteURL`：`git@host:org/repo.git`、`ssh://…`、带凭据的 `https://token@…` 都变成 `https://host/org/repo`，凭据、query、fragment 一律丢掉；本地路径、file://、非 22 端口的 ssh、ssh 别名（`github.com-work`）、Azure DevOps 的 ssh 形式等认不出网页的一律不给链接。为了不让每次加目录多一次 git，`HEAD` 的两次 `rev-parse`（`--verify` + `--abbrev-ref`）合成了一次（`--abbrev-ref` 只在未出生 HEAD 时失败），所以加目录仍是三次 git 调用；线程启动的核对不读远端。地址只在加入（或切换模式）时算一次，不自动重算、也不做后台迁移：功能上线前保存的目录、或之后改过远端的目录，由用户在设置页「工作目录」卡片上点刷新按钮手工补（`POST /projects/{id}/directories/remotes`，对当前存在的 Git 目录各读一次，远端没了就去掉链接，目录不在时保留原值），只写 repos 列（`SetProjectRepos`），不算设置变更、不通知协调者。设置页目录行在分支 chip 旁显示外链图标（tooltip 为地址）；GitHub 的分支 chip 本身链到 `/tree/<branch>`。
+
 线程的其他项目目录继续通过 additionalDirectories 授权，因此模式只决定选中目录的线程 cwd，不为其他目录提供隔离。shared 线程必须协调并发改动；UI 和启动提示明确说明这一点。
 
 ## 验证与事实依据

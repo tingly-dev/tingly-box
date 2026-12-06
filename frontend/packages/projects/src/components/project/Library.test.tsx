@@ -312,3 +312,66 @@ it('uploads the acceptable files and drops only the oversized one', async () => 
     expect(body.getAll('files').map((f) => (f as File).name)).toEqual(['ok.txt']);
     expect(m.notify).toHaveBeenCalled();
 });
+
+it('shows every entry: dot folders and files (quieter, last), links with their target, special files', async () => {
+    const at = '2026-10-22T00:00:00Z';
+    m.fetch.mockImplementation((url: string) => {
+        const u = new URL(url, 'http://x');
+        const path = u.searchParams.get('path') ?? '';
+        const entries: Record<string, unknown[]> = {
+            '': [
+                { name: '.cache', path: '.cache', kind: 'dir', size: 0, updated_at: at, origin: 'cache' },
+                { name: '.tmp', path: '.tmp', kind: 'dir', size: 0, updated_at: at, origin: 'scratch' },
+                { name: 'outputs', path: 'outputs', kind: 'dir', size: 0, updated_at: at, origin: 'output' },
+                { name: '.env', path: '.env', kind: 'file', size: 3, updated_at: at, origin: 'upload' },
+                { name: 'etc-link', path: 'etc-link', kind: 'link', size: 0, updated_at: at, origin: 'upload', target: '/etc' },
+                { name: 'pipe', path: 'pipe', kind: 'other', size: 0, updated_at: at, origin: 'upload' },
+                { name: 'notes.md', path: 'notes.md', kind: 'file', size: 2, updated_at: at, origin: 'upload' },
+            ],
+            '.cache': [{ name: 'go-mod', path: '.cache/go-mod', kind: 'dir', size: 0, updated_at: at, origin: 'cache' }],
+        };
+        return Promise.resolve(json({ dir: '/lib', path, entries: entries[path] ?? [] }));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    // Dot entries are listed after the rest of their group.
+    expect(rowNames()).toEqual(['outputs', '.cache', '.tmp', 'etc-link', 'notes.md', 'pipe', '.env']);
+    expect(screen.getByText('library.cache')).toBeInTheDocument();
+    expect(screen.getByText('library.scratch')).toBeInTheDocument();
+    expect(screen.getByText('library.special')).toBeInTheDocument();
+    // A link shows its target and is not followed: no actions, nothing opens.
+    const link = screen.getByRole('treeitem', { name: 'etc-link' });
+    expect(within(link).getByText(/\/etc/)).toBeInTheDocument();
+    expect(within(link).queryAllByRole('button')).toHaveLength(0);
+    expect(link).not.toHaveAttribute('aria-expanded');
+    expect(within(screen.getByRole('treeitem', { name: 'pipe' })).queryAllByRole('button')).toHaveLength(0);
+    // A dotfile has the usual actions; .cache opens like any folder.
+    expect(within(screen.getByRole('treeitem', { name: '.env' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['library.download', 'common.delete']);
+    fireEvent.click(screen.getByRole('treeitem', { name: '.cache' }));
+    await screen.findByText('go-mod');
+    expect(requestedPaths()).toEqual(['', '.cache']);
+});
+
+it('pages whole-tree search hits with "show more" rather than dropping them', async () => {
+    const hit = (i: number) => ({ name: `f${i}.txt`, path: `big/f${i}.txt`, kind: 'file', size: 1, updated_at: '2026-10-22T00:00:00Z', origin: 'upload' });
+    m.fetch.mockImplementation((url: string) => {
+        const u = new URL(url, 'http://x');
+        if (u.pathname.endsWith('/library/search')) {
+            const from = Number(u.searchParams.get('cursor') ?? 0);
+            const entries = Array.from({ length: from === 0 ? 200 : 50 }, (_, i) => hit(from + i));
+            return Promise.resolve(json({ query: 'f', path: '', truncated: from === 0, next_cursor: from === 0 ? '200' : undefined, entries }));
+        }
+        return Promise.resolve(json({ dir: '/lib', path: '', entries: tree[''] }));
+    });
+    render(<Library projectId="p1" refreshKey={0} />);
+    await screen.findByText('notes.md');
+    fireEvent.change(screen.getByPlaceholderText('library.search'), { target: { value: 'f' } });
+    await screen.findByText('f199.txt');
+    expect(screen.getAllByRole('listitem')).toHaveLength(200);
+    fireEvent.click(screen.getByRole('button', { name: 'library.showMore' }));
+    await screen.findByText('f249.txt');
+    expect(screen.getAllByRole('listitem')).toHaveLength(250);
+    expect(String(m.fetch.mock.calls.at(-1)![0])).toContain('cursor=200');
+    expect(screen.queryByRole('button', { name: 'library.showMore' })).not.toBeInTheDocument();
+    expect(screen.queryByText('library.searchTruncated')).not.toBeInTheDocument();
+});

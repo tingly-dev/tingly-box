@@ -472,6 +472,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/directories/remotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.
+         * @description Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.
+         */
+        post: operations["apiV1ProjectsIdDirectoriesRemotesPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/events": {
         parameters: {
             query?: never;
@@ -1446,8 +1466,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message
-         * @description The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message
+         * The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message
+         * @description The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message
          */
         post: operations["apiV1ThreadsIdPrsNumberResolve-conflictsPost"];
         delete?: never;
@@ -2258,6 +2278,8 @@ export interface components {
             kind: "" | "git" | "directory";
             /** @description Field ok */
             ok: boolean;
+            /** @description Field remote_url */
+            remote_url?: string;
             /** @description Field root */
             root: string;
         };
@@ -2276,6 +2298,8 @@ export interface components {
             error?: string;
             /** @description Field ok */
             ok: boolean;
+            /** @description Field remote_url */
+            remote_url?: string;
             /** @description Field root */
             root?: string;
         };
@@ -2321,6 +2345,8 @@ export interface components {
              * @description Field size
              */
             size: number;
+            /** @description Field target */
+            target?: string;
             /**
              * Format: date-time
              * @description Field updated_at
@@ -2398,20 +2424,6 @@ export interface components {
              * @description Field pending
              */
             pending: number;
-        };
-        LinkResolve: {
-            /**
-             * Format: date-time
-             * @description Field at
-             */
-            at: string;
-            /** @description Field note */
-            note?: string;
-            /**
-             * @description Field state
-             * @enum {string}
-             */
-            state: "resolving" | "checking" | "needs_help";
         };
         MemoryFile: {
             /** @description Field name */
@@ -2573,6 +2585,11 @@ export interface components {
             archived_at?: string;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
+            /**
+             * Format: date-time
+             * @description Field coordinator_auto_answer_since
+             */
+            coordinator_auto_answer_since?: string;
             /** @description Field coordinator_effort */
             coordinator_effort: string;
             /** @description Field coordinator_model */
@@ -2671,6 +2688,10 @@ export interface components {
             /** @description Field coordinator_recovery */
             coordinator_recovery?: string;
             counts: components["schemas"]["ThreadCounts"];
+            /** @description Field github_repos */
+            github_repos: {
+                [key: string]: string;
+            };
             project: components["schemas"]["Project"];
             /** @description Field threads */
             threads: components["schemas"]["Thread"][];
@@ -2706,6 +2727,11 @@ export interface components {
             archived_at?: string;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
+            /**
+             * Format: date-time
+             * @description Field coordinator_auto_answer_since
+             */
+            coordinator_auto_answer_since?: string;
             /** @description Field coordinator_effort */
             coordinator_effort: string;
             /** @description Field coordinator_model */
@@ -2848,6 +2874,8 @@ export interface components {
             kind?: "git" | "directory";
             /** @description Field path */
             path: string;
+            /** @description Field remote_url */
+            remote_url?: string;
             /**
              * @description Field workspace_mode
              * @enum {string}
@@ -3078,6 +3106,11 @@ export interface components {
             archived_at?: string;
             /** @description Field auto_answer */
             auto_answer?: string;
+            /**
+             * Format: date-time
+             * @description Field auto_answer_since
+             */
+            auto_answer_since?: string;
             /** @description Field base_branch */
             base_branch?: string;
             /** @description Field branch */
@@ -3375,7 +3408,6 @@ export interface components {
             refreshed_at: string;
             /** @description Field repo */
             repo: string;
-            resolve?: components["schemas"]["LinkResolve"];
             /** @description Field role */
             role: string;
             /** @description Field state */
@@ -4311,6 +4343,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdDirectoriesRemotesPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
                 };
             };
         };

@@ -5,26 +5,40 @@ import { CopyIconButton } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { api, apiFetch, unwrap, type LibraryEntry, type LibraryTree } from '../../client';
-import { Delete, Description, Download, Folder, Search, UploadFile } from '../icons';
+import { Delete, Description, Download, FileUnknown, Folder, Link, Search, UploadFile } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { formatBytes, timeAgo } from '../../utils/format';
 import { precheckUploads, uploadLimitLabel } from '../../utils/uploadLimit';
 import { LazyTree } from '../common/LazyTree';
 import { LibraryPreview, previewKind, saveFile, type PreviewFile } from './LibraryPreview';
-import { ancestorsOf, displayName, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
+import { ancestorsOf, displayName, isHiddenPath, LIBRARY_SORTS, matchesQuery, sortLibraryEntries, type LibrarySort } from './libraryEntries';
 
 const mono = { fontFamily: fontMono } as const;
 
-type Node = LibraryEntry & { kind: 'dir' | 'file' };
+/**
+ * Nothing on disk is left out: besides folders and files the server lists
+ * symlinks ('link', with their target; never followed, so never opened) and
+ * FIFOs, sockets or devices ('other'). Only folders open and only files have
+ * actions.
+ */
+type Node = LibraryEntry & { kind: 'dir' | 'file' | 'link' | 'other' };
 
 /** Hits asked for at once from the server-side whole-tree search. */
 const SEARCH_LIMIT = 200;
 
-interface SearchResponse { entries: Node[]; truncated: boolean }
+interface SearchResponse { entries: Node[]; truncated: boolean; next_cursor?: string }
+
+/** A link or special file's icon; files and folders keep the tree's own. */
+const leafIcon = (n: Node) => n.kind === 'link'
+    ? <Link sx={{ fontSize: 18, color: 'text.secondary' }} />
+    : n.kind === 'other' ? <FileUnknown sx={{ fontSize: 18, color: 'text.disabled' }} /> : undefined;
 
 /** The search box looks either across the whole library (server) or in the loaded folders (browser). */
 type SearchScope = 'tree' | 'here';
+
+// The API returns stored names; show an upload's readable name.
+const searchName = (n: Node): Node => n.kind === 'file' ? { ...n, name: displayName(n.path) } : n;
 
 const toPreview = (n: Node): PreviewFile => ({ path: n.path, name: n.name, size: n.size });
 
@@ -71,7 +85,10 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
     // Whole-tree search runs on the server; results is null until one has run.
     const [results, setResults] = useState<Node[] | null>(null);
     const [truncated, setTruncated] = useState(false);
+    // Where the next page of hits starts, while there is one.
+    const [cursor, setCursor] = useState<string | null>(null);
     const [searching, setSearching] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
     // A node a search result asked to reveal (its ancestors are expanded first).
     const [reveal, setReveal] = useState<string | null>(null);
     const [expanded, setExpanded] = useExpanded(projectId);
@@ -111,6 +128,7 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
         if (!showResults) {
             setResults(null);
             setTruncated(false);
+            setCursor(null);
             setSearching(false);
             return;
         }
@@ -122,14 +140,33 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
                     if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
                     const body = (await res.json()) as SearchResponse;
                     // The API returns stored names; show an upload's readable name.
-                    setResults((body.entries ?? []).map((n) => n.kind === 'file' ? { ...n, name: displayName(n.path) } : n));
+                    setResults((body.entries ?? []).map(searchName));
                     setTruncated(Boolean(body.truncated));
+                    setCursor(body.next_cursor || null);
                 })
                 .catch((e: Error) => { if (e.name !== 'AbortError') notify(e.message, 'error'); })
                 .finally(() => setSearching(false));
         }, 250);
         return () => { clearTimeout(timer); ctrl.abort(); };
     }, [trimmed, showResults, projectId, refreshKey, tick, notify]);
+
+    // The next page of hits for the same query, appended below the ones shown.
+    const loadMore = () => {
+        if (!cursor) return;
+        setLoadingMore(true);
+        apiFetch(`/api/v1/projects/${projectId}/library/search?q=${encodeURIComponent(trimmed)}&limit=${SEARCH_LIMIT}&cursor=${encodeURIComponent(cursor)}`)
+            .then(async (res) => {
+                if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? res.statusText);
+                const body = (await res.json()) as SearchResponse;
+                const more = (body.entries ?? []).map(searchName);
+                setResults((r) => [...(r ?? []), ...more]);
+                setTruncated(Boolean(body.truncated));
+                // An empty page means the walk itself stopped short: nothing more to page.
+                setCursor(more.length ? body.next_cursor || null : null);
+            })
+            .catch((e: Error) => notify(e.message, 'error'))
+            .finally(() => setLoadingMore(false));
+    };
 
     // Reveal a search hit in the tree: open its folders, then let LazyTree
     // focus and scroll to it. Clearing the query brings the tree back into view.
@@ -268,20 +305,26 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
                                             display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 34, px: 1, borderRadius: radius.card, cursor: 'pointer', outline: 'none',
                                             '&:hover': { bgcolor: 'action.hover' }, '&:focus-visible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main', outlineOffset: -2 },
                                         }}>
-                                        {isDir ? <Folder sx={{ fontSize: 18, color: 'primary.main' }} /> : <Description sx={{ fontSize: 18, color: 'text.secondary' }} />}
+                                        {isDir ? <Folder sx={{ fontSize: 18, color: 'primary.main' }} /> : (leafIcon(n) ?? <Description sx={{ fontSize: 18, color: 'text.secondary' }} />)}
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
-                                            <Typography noWrap title={n.name} sx={{ fontSize: fontSizes.base, color: 'text.primary', fontFamily: fontMono }}>{n.name}</Typography>
+                                            <Typography noWrap title={n.name} sx={{ fontSize: fontSizes.base, color: isHiddenPath(n.path) ? 'text.secondary' : 'text.primary', fontFamily: fontMono }}>{n.name}</Typography>
                                             {parent && <Typography noWrap title={parent} sx={{ fontSize: fontSizes.micro, color: 'text.secondary', fontFamily: fontMono }}>{parent}</Typography>}
                                         </Box>
-                                        {!isDir && <Typography sx={{ fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>{formatBytes(n.size)}</Typography>}
+                                        {n.kind === 'file' && <Typography sx={{ fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>{formatBytes(n.size)}</Typography>}
+                                        {n.kind === 'link' && <Typography noWrap title={n.target} sx={{ fontSize: fontSizes.micro, color: 'text.secondary', fontFamily: fontMono, maxWidth: '40%' }}>→ {n.target}</Typography>}
                                     </Box>
                                 );
                             })}
                         </Box>
                     )}
-                    {truncated && (
+                    {!searching && cursor && (
+                        <Button size="small" onClick={loadMore} disabled={loadingMore} sx={{ mt: 1 }}>
+                            {loadingMore ? t('library.searching') : t('library.showMore', { count: results?.length ?? 0 })}
+                        </Button>
+                    )}
+                    {!searching && truncated && !cursor && (
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                            {t('library.searchTruncated', { count: results?.length ?? 0, limit: SEARCH_LIMIT })}
+                            {t('library.searchTruncated', { count: results?.length ?? 0 })}
                         </Typography>
                     )}
                 </Box>
@@ -296,7 +339,10 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
                 onRevealed={() => setReveal(null)}
                 sortItems={sortItems}
                 filter={filter}
+                renderIcon={leafIcon}
+                muted={(n) => isHiddenPath(n.path)}
                 onActivate={(n) => {
+                    if (n.kind !== 'file') return;
                     const kind = previewKind(n.name);
                     if (!kind) return;
                     const folder = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
@@ -306,18 +352,22 @@ export function Library({ projectId, refreshKey }: { projectId: string; refreshK
                 empty={<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.empty')}</Typography>}
                 noResults={<Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>{t('library.noResults')}</Typography>}
                 renderMeta={(n) => {
-                    // Scratch (a thread's TMPDIR under .tmp/) is labelled, but only down
-                    // to the thread folder: everything below it is scratch anyway, and
-                    // repeating the label on every level is noise.
+                    // Scratch (a thread's TMPDIR under .tmp/) and the shared tool cache
+                    // (.cache/) are labelled, but only down to the thread folder: everything
+                    // below it is the same anyway, and repeating the label on every level is noise.
                     const depth = n.path.split('/').length;
-                    const scratch = n.origin === 'scratch' && depth <= 2 ? t('library.scratch') : null;
+                    const scratch = n.origin === 'scratch' && depth <= 2 ? t('library.scratch')
+                        : n.origin === 'cache' && depth === 1 ? t('library.cache') : null;
+                    // A link shows where it points; it is never followed.
+                    if (n.kind === 'link') return <Box component="span" title={n.target} sx={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'bottom', fontFamily: fontMono }}>→ {n.target}</Box>;
+                    if (n.kind === 'other') return t('library.special');
                     if (n.kind === 'file') {
                         const meta = `${formatBytes(n.size)} · ${timeAgo(n.updated_at, i18n.language, true)}`;
                         return scratch ? `${scratch} · ${meta}` : meta;
                     }
                     return scratch;
                 }}
-                renderActions={(n, { tabIndex }) => n.kind === 'dir' ? (
+                renderActions={(n, { tabIndex }) => n.kind === 'link' || n.kind === 'other' ? null : n.kind === 'dir' ? (
                     <Tooltip title={t('library.downloadZip')}>
                         <IconButton size="small" tabIndex={tabIndex} aria-label={t('library.downloadZip')} onClick={() => void downloadZip(n)}><Download fontSize="small" /></IconButton>
                     </Tooltip>

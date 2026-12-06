@@ -13,6 +13,10 @@ type Repo struct {
 	BaseBranch    string `json:"base_branch"`
 	Kind          string `json:"kind,omitempty" enum:"git,directory"`
 	WorkspaceMode string `json:"workspace_mode,omitempty" enum:"shared,worktree"`
+	// RemoteURL is the web page of the repository's remote (origin, else the
+	// first one), read when the directory was added; empty when it has none
+	// or its shape is not one a browser can open.
+	RemoteURL string `json:"remote_url,omitempty"`
 }
 
 const (
@@ -82,12 +86,19 @@ type Project struct {
 	Path string `gorm:"size:1000" json:"path,omitempty"`
 	// MainThreadID is the project's conversation, the thread its coordinator
 	// talks in; empty for a folder.
-	MainThreadID    string `gorm:"size:36" json:"main_thread_id,omitempty"`
-	Name            string `gorm:"size:200;not null" json:"name"`
-	Goal            string `gorm:"type:text" json:"goal"`
-	Instructions    string `gorm:"type:text" json:"instructions"`
-	Repos           []Repo `gorm:"serializer:json;type:text" json:"repos"`
-	PrimaryRepoPath string `gorm:"type:text" json:"primary_repo_path,omitempty"`
+	MainThreadID string `gorm:"size:36" json:"main_thread_id,omitempty"`
+	// ThreadSeqWatermark is the highest thread number ever handed out in this
+	// project (see CreateThread). Deleting a thread never lowers it, so #N is
+	// never reused. It is read-only to GORM (->): a settings save that holds an
+	// older copy of the project can never put an older watermark back, which
+	// would hand out a number twice. Only CreateThread's own UPDATE and the
+	// migration's backfill write it.
+	ThreadSeqWatermark int    `gorm:"->;not null;default:0" json:"-"`
+	Name               string `gorm:"size:200;not null" json:"name"`
+	Goal               string `gorm:"type:text" json:"goal"`
+	Instructions       string `gorm:"type:text" json:"instructions"`
+	Repos              []Repo `gorm:"serializer:json;type:text" json:"repos"`
+	PrimaryRepoPath    string `gorm:"type:text" json:"primary_repo_path,omitempty"`
 	// ThreadProfile, ThreadModel, ThreadEffort and ThreadPermissionMode are the
 	// defaults a new thread starts with: copied onto the thread, not followed.
 	// CoordinatorModel / ThreadModel are empty for "connection default".
@@ -105,6 +116,10 @@ type Project struct {
 	// Empty is off: unlike a worker thread, the coordinator never answers for
 	// the user until they turn it on here.
 	CoordinatorAutoAnswer string `gorm:"size:20" json:"coordinator_auto_answer"`
+	// CoordinatorAutoAnswerSince is when the setting was last turned on (from
+	// off to any other value). Only cards asked at or after it are answered:
+	// the backlog from before stays for the user, after a restart too.
+	CoordinatorAutoAnswerSince *time.Time `json:"coordinator_auto_answer_since,omitempty"`
 	// DecisionExpiryHours closes a decision card that waited this many hours
 	// unanswered, as expired (kept in the conversation). Zero, the default, is
 	// off: cards wait for the user.
@@ -219,6 +234,8 @@ type Thread struct {
 	// main thread and for a folder's threads.
 	ParentID string `gorm:"size:36;index" json:"parent_id,omitempty"`
 	// Seq numbers the project's threads from 1, never reused (0: a main thread).
+	// It is assigned at creation from the project's watermark and never changes;
+	// a deleted thread's number is retired, not handed to the next thread.
 	Seq int `json:"seq"`
 	// Agent is llm or claude-code.
 	Agent  string `gorm:"size:20" json:"agent"`
@@ -302,6 +319,10 @@ type Thread struct {
 	// without the user: off, delay, delay:<minutes> or now. Empty is the kind's default
 	// (delay for a project thread, off for a folder thread).
 	AutoAnswer string `gorm:"size:10" json:"auto_answer,omitempty"`
+	// AutoAnswerSince is when the user last turned AutoAnswer on from off;
+	// questions asked before it wait for the user. Nil when the thread's
+	// questions were never off (a project thread's default).
+	AutoAnswerSince *time.Time `json:"auto_answer_since,omitempty"`
 	// HeadBranch is the branch a folder thread's folder is on, read when
 	// the session starts and after each turn; empty outside a repository.
 	HeadBranch string `gorm:"size:200" json:"head_branch,omitempty"`

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, IconButton, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +28,8 @@ import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { useProjectList } from '../hooks/useProjectList';
 import { useTranscript } from '../hooks/useTranscript';
 import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
+import { useProjectReferences } from '../components/project/useProjectReferences';
+import { ReferenceProvider } from '../transcript/ReferenceLink';
 import { folderName } from '../utils/format';
 import { needsUser } from '../components/project/threadStatus';
 import { preloadMarkdown } from '../components/Markdown';
@@ -64,7 +66,7 @@ const GROUPS: { key: string; collapsed?: boolean }[] = [
 export default function WorkdirPage() {
     const { t } = useTranslation('projects');
     const notify = useNotify();
-    const { onProjectsChanged: refresh, embedded, session: slots } = useProjectsHost();
+    const { onProjectsChanged: refresh, embedded, session: slots, paths } = useProjectsHost();
     const [params, setParams] = useSearchParams();
     const phone = usePhoneShell();
     const scope = params.get('path') ?? '';
@@ -228,6 +230,17 @@ export default function WorkdirPage() {
         go({ ...(scope && { path: scope }), session: id });
         pane.setDrawerOpen(false);
     };
+    // A session's messages name the other sessions of its folder (transcript/references.ts).
+    const folderSessions = useMemo(() => (sessions ?? []).filter((s) => s.project_id === selected?.project_id), [sessions, selected?.project_id]);
+    const references = useProjectReferences({
+        threads: folderSessions,
+        focus: selected,
+        openThread: openSession,
+        threadHref: (id) => {
+            const to = paths.folder(scope || undefined);
+            return `${to}${to.includes('?') ? '&' : '?'}session=${encodeURIComponent(id)}`;
+        },
+    });
     const openNew = (folder = scope) => go(folder ? { path: folder, new: '1' } : { new: '1' });
     const setAdding = (open: boolean) => setParams((p) => {
         const next = new URLSearchParams(p);
@@ -308,7 +321,7 @@ export default function WorkdirPage() {
             countLabel={(count) => t('session.count', { count })} empty={t('session.none')} />;
 
     return (
-        <>
+        <ReferenceProvider value={references}>
             <WorkspaceLayout
                 pane={pane}
                 hideHeader={phone && !!sessionId}
@@ -435,6 +448,6 @@ export default function WorkdirPage() {
                     }}
                 />
             )}
-        </>
+        </ReferenceProvider>
     );
 }

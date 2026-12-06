@@ -37,7 +37,7 @@ export const project = {
     repo: {
         placeholder: '/path/to/directory', add: 'Add', invalid: 'Cannot inspect directory',
         mode: 'Workspace mode', primary: 'Primary', makePrimary: 'Make primary', primaryModeHelp: 'Only the primary directory ({{path}}) is affected. Other directories keep their settings.',
-        baseHint: 'Threads branch from this branch', dirtyHint: 'This checkout has uncommitted changes; threads are unaffected, but merging needs a clean checkout.',
+        baseHint: 'Threads branch from this branch', baseOnRemote: 'Threads branch from this branch. Open it on {{host}}', openRemote: 'Open the repository page {{url}}', dirtyHint: 'This checkout has uncommitted changes; threads are unaffected, but merging needs a clean checkout.',
         noCommits: 'No commits yet', emptyHint: 'This repository has no commits yet, so threads share this checkout. Worktree mode needs an initial commit; make one, then switch the mode.',
     },
     messageDetail: {
@@ -189,7 +189,7 @@ export const project = {
         openPrs_one: '{{count}} open PR', openPrs_other: '{{count}} open PRs', needsLook: 'Failing checks or conflicts',
     },
     autoAnswer: {
-        title: 'Auto-answer', menuTitle: 'When a question has a suggested answer',
+        title: 'Auto-answer', menuTitle: 'When a question has a suggested answer', menuHint: 'Turning it on applies to new questions from now on; ones already waiting stay for you.',
         offLabel: 'No auto-answer', delayLabel: 'Auto-answer in 5 min', nowLabel: 'Auto-answer now',
         off: 'Off', offHelp: 'Every question waits for you.',
         delay: 'After 5 min', delayHelp: 'If you don’t answer within 5 minutes, the thread goes with the suggestion and keeps working.',
@@ -208,7 +208,7 @@ export const project = {
         intro: 'Files you add are readable by every thread. Threads without a repository deliver their files here.',
         add: 'Add files', addHint: 'Add files (up to {{limit}} each)', uploadTooLarge: '{{name}} is {{size}} — over the {{limit}} limit by {{over}}', empty: 'No files yet.', download: 'Download', downloadZip: 'Download as zip', copyPath: 'Copy folder path',
         tree: 'Library files', tooLarge: 'This file is too large to preview.', notPreviewable: 'This file can’t be previewed. Download it instead.',
-        previousImage: 'Previous image', nextImage: 'Next image', scratch: 'Scratch (TMPDIR)',
+        previousImage: 'Previous image', nextImage: 'Next image', scratch: 'Scratch (TMPDIR)', cache: 'Shared tool cache', special: 'Special file', showMore: 'Show more ({{count}} shown)',
         sort: 'Sort files', sortTimeDesc: 'Newest first', sortTimeAsc: 'Oldest first', sortNameAsc: 'Name A–Z', sortNameDesc: 'Name Z–A',
         search: 'Search files', noResults: 'No files match your search.',
         searchScope: 'Search range', searchWholeTree: 'Whole tree', searchThisFolder: 'This folder',
@@ -352,6 +352,7 @@ export const project = {
         memoryHelp: 'Notes Claude keeps about the project — requirements, decisions, pitfalls, how you want it to run. Ask in the conversation to remember or forget something, or edit the files here. MEMORY.md is the index every thread reads.',
         newMemory: 'New memory file', memoryFileName: 'File name (e.g. release-plan)',
         workingDir: 'Working directory',
+        refreshRemotes: 'Read the repository links again',
         reposHelp: 'New threads work in these. Existing threads keep their working directories.',
         runtimeDiagnostics: 'Runtime diagnostics (read-only)',
         runtimeDiagnosticsHelp: 'Rarely changes; for troubleshooting only.',

@@ -160,6 +160,12 @@ func (s *Store) SetProjectInstructions(id, instructions string) error {
 	}).Error
 }
 
+// SetProjectRepos writes only the directories column: filling in what was read
+// about them (their remote's page) is not a settings change.
+func (s *Store) SetProjectRepos(id string, repos []Repo) error {
+	return s.db.Model(&Project{ID: id}).Select("repos").Updates(&Project{Repos: repos}).Error
+}
+
 // SaveProjectWithEvent keeps a configuration edit and its main-thread notice
 // together: the coordinator must never hear about a change that was not saved.
 // keep names fields (Go struct names) to leave as stored: a form that did not
@@ -294,7 +300,11 @@ func (s *Store) GetMainThread(projectID string) (*Thread, error) {
 }
 
 // CreateThread inserts a thread. A thread that is not a main thread gets the
-// next number in its project, which is never reused.
+// next number from its project's watermark, which only ever moves up: a
+// deleted thread's number (even the highest) is retired for good, so #N always
+// names the same thread. The increment and the insert share one transaction, so
+// concurrent creates cannot take the same number and a failed insert gives its
+// number back rather than leaving a hole.
 func (s *Store) CreateThread(t *Thread) error {
 	t.ID = newID()
 	if t.Agent == "" {
@@ -302,11 +312,22 @@ func (s *Store) CreateThread(t *Thread) error {
 	}
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		if t.Agent != AgentLLM && t.Seq == 0 {
-			var max int
-			if err := tx.Model(&Thread{}).Where("project_id = ?", t.ProjectID).Select("COALESCE(MAX(seq), 0)").Scan(&max).Error; err != nil {
+			// A raw UPDATE, not a struct save: ThreadSeqWatermark is read-only to
+			// GORM so a stale project copy can never lower it (see models.go).
+			// UPDATE ... = x + 1 reads and writes the row under the transaction's
+			// write lock, so two creators cannot both see the same value.
+			res := tx.Exec("UPDATE projects SET thread_seq_watermark = COALESCE(thread_seq_watermark, 0) + 1 WHERE id = ?", t.ProjectID)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				return ErrNotFound
+			}
+			var wm int
+			if err := tx.Model(&Project{}).Where("id = ?", t.ProjectID).Pluck("thread_seq_watermark", &wm).Error; err != nil {
 				return err
 			}
-			t.Seq = max + 1
+			t.Seq = wm
 		}
 		return tx.Create(t).Error
 	})

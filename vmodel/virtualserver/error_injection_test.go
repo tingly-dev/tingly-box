@@ -174,7 +174,7 @@ func TestErrorInjection_MidStream_OpenAI_ErrorEvent(t *testing.T) {
 
 	// Each delta event is emitted as one `data:` SSE line. Count them.
 	// The mid-stream gate trips after 2, so we expect exactly 2 content chunks.
-	contentChunks := strings.Count(body, `"delta":{"content":`)
+	contentChunks := strings.Count(body, `"object":"chat.completion.chunk"`)
 	require.Equal(t, 2, contentChunks, "expected exactly 2 content chunks before mid-stream trip; body=%q", body)
 
 	require.Contains(t, body, `"message":"boom"`)
@@ -206,7 +206,7 @@ func TestErrorInjection_MidStream_OpenAI_ConnectionClose(t *testing.T) {
 
 	b, _ := io.ReadAll(resp.Body)
 	body := string(b)
-	require.Equal(t, 1, strings.Count(body, `"delta":{"content":`), "expected exactly 1 chunk before close; body=%q", body)
+	require.Equal(t, 1, strings.Count(body, `"object":"chat.completion.chunk"`), "expected exactly 1 chunk before close; body=%q", body)
 	require.NotContains(t, body, "[DONE]")
 	require.NotContains(t, body, `"error"`, "connection-close mode must not emit an SSE error frame")
 }

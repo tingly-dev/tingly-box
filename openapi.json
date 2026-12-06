@@ -6165,6 +6165,39 @@
         }
       }
     },
+    "/api/v1/projects/{id}/directories/remotes": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.",
+        "description": "Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.",
+        "operationId": "apiV1ProjectsIdDirectoriesRemotesPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/events": {
       "get": {
         "tags": [
@@ -10474,8 +10507,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message",
-        "description": "The user's Resolve on a PR's conflict badge: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force, and marks the PR resolving (its link's resolve follows the turn: checking, then cleared when GitHub says the conflict is gone, or needs_help). 404 when the thread has no such link; 409 when it is not the thread's own open PR in conflict, a Resolve of it is already running, or the thread cannot take a message",
+        "summary": "The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message",
+        "description": "The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message",
         "operationId": "apiV1ThreadsIdPrsNumberResolve-conflictsPost",
         "parameters": [
           {
@@ -18052,6 +18085,10 @@
             "type": "boolean",
             "description": "Field ok"
           },
+          "remote_url": {
+            "type": "string",
+            "description": "Field remote_url"
+          },
           "root": {
             "type": "string",
             "description": "Field root"
@@ -18101,6 +18138,10 @@
           "ok": {
             "type": "boolean",
             "description": "Field ok"
+          },
+          "remote_url": {
+            "type": "string",
+            "description": "Field remote_url"
           },
           "root": {
             "type": "string",
@@ -18260,6 +18301,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Field size"
+          },
+          "target": {
+            "type": "string",
+            "description": "Field target"
           },
           "updated_at": {
             "type": "string",
@@ -18874,33 +18919,6 @@
           "passing",
           "failing",
           "pending"
-        ]
-      },
-      "LinkResolve": {
-        "type": "object",
-        "properties": {
-          "at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Field at"
-          },
-          "note": {
-            "type": "string",
-            "description": "Field note"
-          },
-          "state": {
-            "type": "string",
-            "description": "Field state",
-            "enum": [
-              "resolving",
-              "checking",
-              "needs_help"
-            ]
-          }
-        },
-        "required": [
-          "state",
-          "at"
         ]
       },
       "ListQuotaResponse": {
@@ -21360,6 +21378,11 @@
             "type": "string",
             "description": "Field coordinator_auto_answer"
           },
+          "coordinator_auto_answer_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field coordinator_auto_answer_since"
+          },
           "coordinator_effort": {
             "type": "string",
             "description": "Field coordinator_effort"
@@ -21556,6 +21579,13 @@
           "counts": {
             "$ref": "#/components/schemas/ThreadCounts"
           },
+          "github_repos": {
+            "type": "object",
+            "description": "Field github_repos",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "project": {
             "$ref": "#/components/schemas/Project"
           },
@@ -21574,7 +21604,8 @@
           "coordinator_busy",
           "coordinator_insertable",
           "coordinator_queued",
-          "coordinator_queue"
+          "coordinator_queue",
+          "github_repos"
         ]
       },
       "ProjectListResponse": {
@@ -21653,6 +21684,11 @@
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
+          },
+          "coordinator_auto_answer_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field coordinator_auto_answer_since"
           },
           "coordinator_effort": {
             "type": "string",
@@ -22585,6 +22621,10 @@
           "path": {
             "type": "string",
             "description": "Field path"
+          },
+          "remote_url": {
+            "type": "string",
+            "description": "Field remote_url"
           },
           "workspace_mode": {
             "type": "string",
@@ -24761,6 +24801,11 @@
             "type": "string",
             "description": "Field auto_answer"
           },
+          "auto_answer_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field auto_answer_since"
+          },
           "base_branch": {
             "type": "string",
             "description": "Field base_branch"
@@ -25255,9 +25300,6 @@
           "repo": {
             "type": "string",
             "description": "Field repo"
-          },
-          "resolve": {
-            "$ref": "#/components/schemas/LinkResolve"
           },
           "role": {
             "type": "string",

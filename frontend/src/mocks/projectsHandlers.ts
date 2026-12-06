@@ -10,12 +10,12 @@ import { resolveMockDataProfile } from './mockConfig'
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
-const repo = (path: string) => ({ path, base_branch: 'main' })
+const repo = (path: string, remote_url?: string) => ({ path, base_branch: 'main', remote_url })
 
 type Proj = {
     id: string; type: 'project' | 'folder'; path?: string; main_thread_id?: string
     name: string; goal: string; instructions: string; paused: boolean; starred: boolean
-    repos: { path: string; base_branch: string }[]; coordinator_model: string; thread_model: string
+    repos: { path: string; base_branch: string; remote_url?: string }[]; coordinator_model: string; thread_model: string
     coordinator_effort: string; thread_effort: string
     thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string
 }
@@ -24,7 +24,7 @@ const projects: Proj[] = [
     {
         id: 'p-latency', type: 'project', main_thread_id: 'main-p-latency', name: 'Payments API latency', goal: 'Get p99 of /charge under 300 ms without dropping retries.',
         instructions: 'Keep changes behind the existing feature flags.', paused: false, starred: true,
-        repos: [repo('/Users/me/code/payments-api'), repo('/Users/me/code/payments-sdk')],
+        repos: [repo('/Users/me/code/payments-api', 'https://github.com/acme/payments-api'), repo('/Users/me/code/payments-sdk', 'https://gitlab.acme.dev/payments/sdk')],
         coordinator_model: 'sonnet', thread_model: 'claude-haiku-4-5', coordinator_effort: 'medium', thread_effort: 'high', thread_permission_mode: 'acceptEdits', thread_sandbox: 'bwrap', thread_memory_bytes: 4 * 1024 ** 3, thread_tasks: 512, thread_cpu: 2000, github_auto: ['publish'], max_running_threads: 4,
         created_at: ago(60 * 26), updated_at: ago(4),
     },
@@ -81,6 +81,10 @@ const pinned = (projectId: string) => {
 const threadWithUsage = (o: Parameters<typeof thread>[0]) => { const t = { ...thread(o), ...pinned((o.project_id as string | undefined) ?? 'p-latency') }; return { ...t, ...usageOf(t), ...o } }
 
 // Issues and PRs a thread opened through its tools, as the server last read them.
+// owner/name of each directory's origin (ProjectDetailResponse.github_repos).
+const githubReposOf = (p: { repos: { path: string }[] }): Record<string, string> =>
+    Object.fromEntries(p.repos.map((r) => [r.path, `acme/${r.path.split('/').pop()}`]))
+
 const link = (o: Partial<Record<string, unknown>> & { number: number; title: string }) => ({
     kind: 'pr', repo: 'acme/payments-api', url: `https://github.com/acme/payments-api/pull/${o.number}`,
     role: 'opened', state: 'open', refreshed_at: ago(3), attempted_at: ago(3), created_at: ago(40), ...o,
@@ -94,9 +98,7 @@ const threads = [
         links: [link({ number: 212, title: 'Read idempotency keys through an interface', head: 'projects/t-cache-iface', base: 'main', state: 'merged', refreshed_at: ago(10), created_at: ago(60) }), link({ number: 214, title: 'Cache idempotency keys in Redis', head: 'projects/t-cache', base: 'main', ci: 'failing', merge_state: 'blocked',
             checks: { passing: 11, failing: 2, pending: 1, failed: [{ name: 'go test ./... (race)', url: 'https://github.com/acme/payments-api/actions/runs/1' }, { name: 'lint / golangci', url: 'https://github.com/acme/payments-api/actions/runs/2' }] } }), link({ number: 209, kind: 'issue', title: 'Idempotency lookups dominate /charge p99', url: 'https://github.com/acme/payments-api/issues/209', created_at: ago(70) })] }),
     threadWithUsage({ id: 't-sdk', seq: 3, title: 'Retry budget in the SDK', status: 'working', task: 'Cap client retries with a token bucket so retries cannot amplify an outage.', repo_path: '/Users/me/code/payments-sdk', turns: 5, input_tokens: 64_000, output_tokens: 3_100, files_changed: 1, uncommitted: true, updated_at: ago(1),
-        links: [link({ number: 37, head: 'projects/t-sdk', base: 'main', repo: 'acme/payments-sdk', url: 'https://github.com/acme/payments-sdk/pull/37', title: 'Retry budget in the SDK', ci: 'pending', merge_state: 'conflicts', created_at: ago(6),
-            // The user pressed Resolve: the thread is merging main in.
-            resolve: { state: 'resolving', at: ago(1) } })] }),
+        links: [link({ number: 37, head: 'projects/t-sdk', base: 'main', repo: 'acme/payments-sdk', url: 'https://github.com/acme/payments-sdk/pull/37', title: 'Retry budget in the SDK', ci: 'pending', merge_state: 'conflicts', created_at: ago(6) })] }),
     // Over the project's limit: its turn waits for a free slot.
     threadWithUsage({ id: 't-queued', seq: 4, title: 'Audit logging for refunds', status: 'working', queued: true, queue: { position: 2, waiting: 3, running: 4, limit: 4 }, task: 'Add audit log entries for every refund path.', updated_at: ago(0) }),
     threadWithUsage({ id: 't-backoff', seq: 5, title: 'Pick a retry backoff', status: 'waiting', task: 'Choose how the SDK backs off between retries and wire it in.', repo_path: '/Users/me/code/payments-sdk', wait_reason: 'Which backoff should retries use?', turns: 3, input_tokens: 38_000, output_tokens: 1_900, updated_at: ago(2) }),
@@ -171,6 +173,8 @@ const threadEvents = (th: (typeof threads)[number]) => {
             ...call('TaskUpdate', { taskId: '2', status: 'in_progress' }, 'Updated task #2', 3),
             ...call('Read', { file_path: 'client/retry.go' }, 'for attempt := 0; attempt < max; attempt++ {', 3),
             ev('assistant', 'Adding a token bucket in front of the retry loop; refills at 10% of the request rate.', 2),
+            // References link (transcript/references.ts): the PR URL reads "PR #37", in this thread's repository.
+            ev('assistant', 'Opened the budget PR: https://github.com/acme/payments-sdk/pull/37. It conflicts with main since acme/payments-api#214 moved the client interface; thread #5 picks the backoff on top of it.', 2),
             ...call('Edit', { file_path: 'client/budget.go' }, 'Created budget.go', 2),
             ev('tool_use', 'Bash', 1, { payload: JSON.stringify({ command: 'go test ./client/...' }) }),
             // Sent while the turn runs: Claude reads it at its next step. The next one is held for after the turn, until the user joins it to this one.
@@ -286,6 +290,7 @@ const messages = [
     msg('m7h', 'decision', '', 9.6, { question: 'Merge PR #212 (the lookup interface) into main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 212, link_kind: 'pr', options: [{ label: 'Merge it' }, { label: 'Wait for review' }], recommended: 0, closed: 'resolved', resolved_by: 'pr_merged', closed_note: 'PR #212 merged', closed_at: ago(9) }),
     msg('m8', 'thread_update', '', 4, { thread_id: 't-pool', title: 'Tune the DB connection pool', kind: 'needs_input' }),
     msg('m8a', 'decision', '', 3.8, { question: 'Run the pool benchmark against staging now?', thread_id: 't-pool', thread_seq: 1, thread_title: 'Tune the DB connection pool', options: [{ label: 'Run it now', consequence: 'Staging sees load for about five minutes.' }, { label: 'Wait for tonight' }], recommended: 1, reason: 'Staging is shared during the day.' }),
+    msg('m9b', 'assistant', 'Where things stand:\n- #2 Cache idempotency keys in Redis: PR #214 is open and its CI is failing.\n- #3 Retry budget in the SDK: https://github.com/acme/payments-sdk/pull/37 conflicts with main.\n- #1 Tune the DB connection pool waits on you for the staging benchmark; the runbook is https://wiki.example.com/payments/pool。\n\nThe pool sizing landed in `fix(db): size the pool (#1)`.', 2.9),
     msg('m9', 'assistant', 'The Redis change is ready for review, and the tracing work is merged. Next, approve or deny the staging benchmark in the pool thread; I will keep the retry-budget work separate until its tests finish.', 3),
     msg('m9a', 'file', 'Pool saturation during the last run', 3.5, { attachments: [{ name: 'pool-saturation.png', path: 'outputs/pool-saturation.png', type: 'image/png', size: 40_220 }] }),
     // Two decision cards about two threads' PRs: each says which one it is
@@ -325,12 +330,22 @@ const library = [
     { path: 'charge-flamegraph.svg', origin: 'user', size: 182_330, updated_at: ago(60 * 22) },
 ]
 
-// The Library tree: path → one level of entries (folders first; the real
-// server hides dot entries such as the threads' .tmp).
-const entry = (path: string, kind: 'dir' | 'file', size = 0, min = 60) => ({ name: path.split('/').pop()!, path, kind, size, updated_at: ago(min), origin: path.startsWith('outputs') ? 'output' : 'upload' })
+// The Library tree: path → one level of entries (folders first). Like the
+// real server it hides nothing: the threads' scratch .tmp, the shared tool
+// .cache, dotfiles, symlinks (with their target) and a large folder.
+const entry = (path: string, kind: 'dir' | 'file' | 'link', size = 0, min = 60, target?: string) => ({
+    name: path.split('/').pop()!, path, kind, size, updated_at: ago(min), target,
+    origin: path.startsWith('outputs') ? 'output' : path.startsWith('.tmp') ? 'scratch' : path.startsWith('.cache') ? 'cache' : 'upload',
+})
 const libraryTree: Record<string, ReturnType<typeof entry>[]> = {
-    '': [entry('outputs', 'dir', 0, 18), entry('uploads', 'dir', 0, 60 * 22), entry('baseline-p99.csv', 'file', 31_204, 60 * 5), entry('charge-flamegraph.svg', 'file', 182_330, 60 * 22)],
-    outputs: [entry('outputs/load-test-2026-10-14', 'dir', 0, 18), entry('outputs/redis-keys', 'dir', 0, 60 * 3), entry('outputs/summary.md', 'file', 2_410, 40)],
+    '': [entry('.cache', 'dir', 0, 30), entry('.tmp', 'dir', 0, 12), entry('outputs', 'dir', 0, 18), entry('uploads', 'dir', 0, 60 * 22), entry('.env', 'file', 64, 60 * 30), entry('baseline-p99.csv', 'file', 31_204, 60 * 5), entry('charge-flamegraph.svg', 'file', 182_330, 60 * 22), entry('latest-report.md', 'link', 0, 18, 'outputs/load-test-2026-10-14/report.md')],
+    '.tmp': [{ ...entry('.tmp/3f9c2a10-thread', 'dir', 0, 12), name: 'Profile the charge pool' }],
+    '.tmp/3f9c2a10-thread': [entry('.tmp/3f9c2a10-thread/.git', 'dir', 0, 12), entry('.tmp/3f9c2a10-thread/pprof.out', 'file', 412_000, 12)],
+    '.tmp/3f9c2a10-thread/.git': [entry('.tmp/3f9c2a10-thread/.git/HEAD', 'file', 23, 12)],
+    '.cache': [entry('.cache/go-build', 'dir', 0, 30), entry('.cache/gomod', 'dir', 0, 30), entry('.cache/npm', 'dir', 0, 60 * 4)],
+    outputs: [entry('outputs/bulk', 'dir', 0, 25), entry('outputs/load-test-2026-10-14', 'dir', 0, 18), entry('outputs/redis-keys', 'dir', 0, 60 * 3), entry('outputs/summary.md', 'file', 2_410, 40)],
+    // A large folder is listed whole.
+    'outputs/bulk': Array.from({ length: 1200 }, (_, i) => entry(`outputs/bulk/sample-${String(i).padStart(4, '0')}.json`, 'file', 1_000 + i, 25 + i)),
     'outputs/load-test-2026-10-14': [entry('outputs/load-test-2026-10-14/charts', 'dir', 0, 18), entry('outputs/load-test-2026-10-14/report.md', 'file', 4_812, 18), entry('outputs/load-test-2026-10-14/results.json', 'file', 96_020, 19)],
     'outputs/load-test-2026-10-14/charts': [entry('outputs/load-test-2026-10-14/charts/p99.png', 'file', 54_300, 18), entry('outputs/load-test-2026-10-14/charts/throughput.png', 'file', 61_870, 18)],
     'outputs/redis-keys': [entry('outputs/redis-keys/design.md', 'file', 3_120, 60 * 3)],
@@ -509,16 +524,19 @@ export const projectsHandlers = [
         await delay(700)
         return HttpResponse.json({ results: ((th as { links?: MockLink[] }).links ?? []).map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' })) })
     }),
-    // Resolve on a conflict badge: the thread takes the request and starts a turn.
+    // Resolve on a conflict mark: the thread takes the request and starts a turn; the mark stays until GitHub says otherwise.
     http.post('/api/v1/threads/:tid/prs/:number/resolve-conflicts', async ({ params }) => {
-        const th = findThread(params.tid as string) as ({ status: string; links?: (MockLink & { merge_state?: string; resolve?: unknown })[] } | undefined)
+        const th = findThread(params.tid as string) as ({ status: string; links?: (MockLink & { merge_state?: string })[] } | undefined)
         const l = th?.links?.find((x) => x.number === Number(params.number))
         if (!th || !l) return HttpResponse.json({ error: 'this thread has no such PR' }, { status: 404 })
         if (l.merge_state !== 'conflicts') return HttpResponse.json({ error: 'this PR has no merge conflict to resolve now' }, { status: 409 })
-        l.resolve = { state: 'resolving', at: new Date().toISOString() }
         th.status = 'working'
         await delay(300)
         return HttpResponse.json(th)
+    }),
+    http.post('/api/v1/projects/:id/directories/remotes', ({ params }) => {
+        const p = find(params.id as string)
+        return p ? HttpResponse.json(p) : notFound()
     }),
     http.post('/api/v1/projects/:id/links/refresh', async () => {
         await delay(700)
@@ -775,7 +793,7 @@ export const projectsHandlers = [
     http.get('/api/v1/projects/:id', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
-        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : p.type === 'folder' ? sessions.filter((x) => x.project_id === p.id) : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: p.id === 'p-docs' ? docsQueue.length : 0, coordinator_queue: p.id === 'p-docs' ? docsQueue : [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : p.type === 'folder' ? sessions.filter((x) => x.project_id === p.id) : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: p.id === 'p-docs' ? docsQueue.length : 0, coordinator_queue: p.id === 'p-docs' ? docsQueue : [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p), github_repos: githubReposOf(p) })
     }),
     // A queued message forced into the running turn: the mock answers with an
     // empty queue, so the chip goes.
@@ -791,7 +809,7 @@ export const projectsHandlers = [
         const p = find(params.id as string)
         if (!p) return notFound()
         docsQueue = []
-        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p), github_repos: githubReposOf(p) })
     }),
     // The running turn was stopped for the queued message: the queue is empty
     // and the message is answered in the new turn that follows.
@@ -799,7 +817,7 @@ export const projectsHandlers = [
         const p = find(params.id as string)
         if (!p) return notFound()
         docsQueue = []
-        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: true, coordinator_insertable: false, coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: true, coordinator_insertable: false, coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p), github_repos: githubReposOf(p) })
     }),
     http.patch('/api/v1/projects/:id', async ({ params, request }) => {
         const p = find(params.id as string)

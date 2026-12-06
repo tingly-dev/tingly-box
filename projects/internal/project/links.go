@@ -48,6 +48,9 @@ type Links struct {
 	// files are the files of the PRs whose diff was asked for, for prFilesCacheFor.
 	filesMu sync.Mutex
 	files   map[string]prFilesEntry
+	// followDue is when each thread's pending followUp reading is due.
+	followMu  sync.Mutex
+	followDue map[string]time.Time
 }
 
 // Refresh timing (see the design doc): an open item is read again after
@@ -99,7 +102,7 @@ func NewLinks(store *db.Store, gh GitHub, changed func(threadID string)) *Links 
 	if gh == nil {
 		gh = ghCLI{}
 	}
-	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}}
+	return &Links{store: store, gh: gh, changed: changed, now: time.Now, views: map[string]viewed{}, reading: map[string]bool{}, projectAsked: map[string]time.Time{}, files: map[string]prFilesEntry{}, followDue: map[string]time.Time{}}
 }
 
 // linkContext is where a thread's call lands: decided from the thread, never
@@ -1250,7 +1253,7 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) (
 	before := *k
 	if cur, err := l.store.FindThreadLink(threadID, k.Repo, k.Number); err == nil {
 		before, k.Role = *cur, cur.Role
-		k.ConflictsToldAt, k.Resolve = cur.ConflictsToldAt, cur.Resolve
+		k.ConflictsToldAt = cur.ConflictsToldAt
 	}
 	// A merge is final: a reading that says otherwise was taken before it (a
 	// sweep racing the merge tool) and would bring the record back to open, to
@@ -1258,7 +1261,6 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) (
 	if before.State == db.LinkStateMerged && it.State != db.LinkStateMerged {
 		return nil, nil
 	}
-	raw := it.MergeState
 	keepMergeState(&before, &it)
 	changed := k.State != it.State || k.Draft != it.Draft || k.CI != it.CI || k.MergeState != it.MergeState || k.Title != it.Title || (it.Head != "" && (k.Head != it.Head || k.Base != it.Base)) || k.LastError != ""
 	fillLink(k, it, l.now())
@@ -1269,7 +1271,6 @@ func (l *Links) applyReading(threadID string, k *db.ThreadLink, it GitHubItem) (
 		l.publish(threadID)
 	}
 	ch := changeOf(threadID, before, k)
-	l.settleResolve(threadID, before, k, raw, ch)
 	l.capConflicts(ch)
 	return ch, nil
 }
@@ -1339,16 +1340,21 @@ func (l *Links) Sweep(ctx context.Context) {
 	}
 }
 
-// Run sweeps every minute until ctx ends.
+// Run sweeps every minute, and makes the followUp readings as they fall due,
+// until ctx ends.
 func (l *Links) Run(ctx context.Context) {
 	tick := time.NewTicker(linkSweepEvery)
 	defer tick.Stop()
+	follow := time.NewTicker(followUpEvery)
+	defer follow.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 			l.Sweep(ctx)
+		case <-follow.C:
+			l.followUps(ctx)
 		}
 	}
 }

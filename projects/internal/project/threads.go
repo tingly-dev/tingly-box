@@ -2344,6 +2344,18 @@ func autoAnswerMode(t *db.Thread, folder bool) (string, time.Duration) {
 	return AutoAnswerDelay, AutoAnswerAfter
 }
 
+// autoAnswerOn reports whether a mode answers by itself (delay or now).
+func autoAnswerOn(mode string) bool {
+	return mode == AutoAnswerDelay || mode == AutoAnswerNow
+}
+
+// askedBeforeEnabled reports whether a question asked at asked predates the
+// moment auto-answer was turned on (since): it waits for the user. Turning
+// the setting on applies to new questions, never to the backlog.
+func askedBeforeEnabled(since *time.Time, asked time.Time) bool {
+	return since != nil && asked.Before(*since)
+}
+
 var recommendedRe = regexp.MustCompile(`(?i)\s*\((recommended|推荐)\)\s*$`)
 
 // suggestedAnswers answers every question of an AskUserQuestion input with
@@ -2476,7 +2488,7 @@ func (p *threadPrompter) autoDeadline(asked time.Time, suggested bool) *time.Tim
 		return nil
 	}
 	t, err := p.m.store.GetThread(p.threadID)
-	if err != nil {
+	if err != nil || askedBeforeEnabled(t.AutoAnswerSince, asked) {
 		return nil
 	}
 	var at time.Time

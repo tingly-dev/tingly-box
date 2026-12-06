@@ -7,6 +7,7 @@ run-name: 🌙 Daily (${{ github.event_name }}) ${{ github.sha }}
 #
 #   compile-cli       go build/vet of ./cli/... (the tingly-box binary)
 #   compile-gui       go build/vet of the Wails3 GUI (Linux, GTK4 + WebKitGTK via cgo)
+#   test-root         go vet and go test -race of the root module (Tingly Box itself)
 #   test-agentskills  go vet and go test -race of agentskills/
 #   test-projects     boundary check, go vet and go test -race of projects/
 #   test-remote       boundary check, go vet and go test -race of remote/
@@ -16,6 +17,8 @@ run-name: 🌙 Daily (${{ github.event_name }}) ${{ github.sha }}
 #   catalog-check     offline validity check of the model catalogs
 #   harness           harness-template.yml, the full matrix (same as the release gate)
 #
+# Each check is a script under script/ci/checks (run the same locally, see
+# script/ci/README.md); the jobs keep only checkout, toolchain and apt setup.
 # The jobs are independent: the Go builds embed the committed PLACEHOLDER dist,
 # so none of them waits on the frontend, which has its own PR check
 # (verify-frontend.yml). Releases do not depend on this workflow: release.yml
@@ -83,11 +86,8 @@ jobs:
           go-version: '1.26'
           cache-dependency-path: '**/go.sum'
 
-      - name: Build CLI
-        run: go build ./cli/...
-
-      - name: Vet CLI
-        run: go vet ./cli/...
+      - name: Build and vet CLI
+        run: script/ci/checks/compile-cli.sh
 
   compile-gui:
     name: Compile gui/wails3 (Linux)
@@ -111,20 +111,14 @@ jobs:
           go-version: '1.26'
           cache-dependency-path: '**/go.sum'
 
-      - name: Build GUI package
-        run: go build ./gui/wails3/...
+      - name: Build and vet GUI package
+        run: script/ci/checks/compile-gui.sh
 
-      - name: Vet GUI package
-        run: go vet ./gui/wails3/...
-
-  test-agentskills:
-    name: Test agentskills
+  test-root:
+    name: Test root module
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./agentskills
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -137,20 +131,34 @@ jobs:
           go-version: '1.26'
           cache-dependency-path: '**/go.sum'
 
-      - name: Vet
-        run: go vet ./...
+      - name: Vet and test
+        run: script/ci/checks/go-root.sh
 
-      - name: Test
-        run: go test -race ./...
+  test-agentskills:
+    name: Test agentskills
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Vet and test
+        run: script/ci/checks/go-agentskills.sh
 
   test-projects:
     name: Test projects
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./projects
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -164,26 +172,16 @@ jobs:
           cache-dependency-path: '**/go.sum'
 
       - name: Boundary
-        run: |
-          if go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | grep -qx 'github.com/tingly-dev/tingly-box'; then
-            echo "::error::projects imports github.com/tingly-dev/tingly-box (the root module)"
-            exit 1
-          fi
+        run: script/ci/checks/boundary-projects.sh
 
-      - name: Vet
-        run: go vet ./...
-
-      - name: Test
-        run: go test -race ./...
+      - name: Vet and test
+        run: script/ci/checks/go-projects.sh
 
   test-remote:
     name: Test remote
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./remote
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -199,27 +197,16 @@ jobs:
       # Remote is a library: the root module and Projects import it, never the
       # other way round. Its ports live in remote/agent.
       - name: Boundary
-        run: |
-          deps=$(go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u)
-          if echo "$deps" | grep -qxE 'github.com/tingly-dev/tingly-box|github.com/tingly-dev/tingly-box/projects'; then
-            echo "::error::remote imports the root module or projects"
-            exit 1
-          fi
+        run: script/ci/checks/boundary-remote.sh
 
-      - name: Vet
-        run: go vet ./...
-
-      - name: Test
-        run: go test -race ./...
+      - name: Vet and test
+        run: script/ci/checks/go-remote.sh
 
   test-sandbox:
     name: Test sandbox
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./sandbox
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -233,11 +220,7 @@ jobs:
       # The sandbox module is the isolation layer every host uses: it imports no
       # other module of this repository.
       - name: Boundary
-        run: |
-          if go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | grep -v '^github.com/tingly-dev/tingly-box/sandbox$' | grep -q '^github.com/tingly-dev/tingly-box'; then
-            echo "::error::sandbox imports another module of this repository"
-            exit 1
-          fi
+        run: script/ci/checks/boundary-sandbox.sh
 
       # The conformance suite runs each runtime for real. bubblewrap needs
       # unprivileged user namespaces, which Ubuntu's AppArmor restricts; the
@@ -248,21 +231,10 @@ jobs:
           sudo apt-get install -y -q bubblewrap passt nftables
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
-      - name: Vet
-        run: go vet ./...
-
-      - name: Test
-        run: go test -race -v ./... 2>&1 | tee test.log; test "${PIPESTATUS[0]}" -eq 0
-
-      # Only bubblewrap's: the microVM runtime needs KVM, Cloud Hypervisor,
-      # virtiofsd and a guest kernel, which the runner does not set up, and
-      # skips (run it locally; see sandbox/microvm).
-      - name: The bubblewrap conformance suite ran
-        run: |
-          if go test -count=1 -run TestConformance -v ./bwrap/ | grep -q 'SKIP: TestConformance'; then
-            echo "::error::the bubblewrap conformance suite was skipped"
-            exit 1
-          fi
+      # Vet, test, and fail if the bubblewrap conformance suite skipped (the
+      # microVM one needs KVM and skips here; run it locally, see sandbox/microvm).
+      - name: Vet and test
+        run: script/ci/checks/go-sandbox.sh
 
   test-imbot:
     name: Tingly IM and Projects harness
@@ -282,7 +254,7 @@ jobs:
           cache-dependency-path: '**/go.sum'
 
       - name: Run Tingly integration harness
-        run: go test -race ./internal/server/module/projects -run '^TestTingly' -count=1
+        run: script/ci/checks/imbot-harness.sh
 
   harness:
     name: Harness
@@ -312,4 +284,4 @@ jobs:
           cache-dependency-path: '**/go.sum'
 
       - name: Catalog check
-        run: go run ./cli/harness catalog check
+        run: script/ci/checks/catalog-check.sh
