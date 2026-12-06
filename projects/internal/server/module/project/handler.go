@@ -59,6 +59,9 @@ type ProjectDetailResponse struct {
 	// CoordinatorQueue lists the event ids of those inputs, oldest first, so
 	// the page can offer each one a force-insert (a person's messages only).
 	CoordinatorQueue []string `json:"coordinator_queue"`
+	// GitHubRepos is owner/name on github.com of each git directory, by its
+	// path, as its origin says: what "PR #12" in a message links to.
+	GitHubRepos map[string]string `json:"github_repos"`
 }
 
 // CreateProjectRequest is the New project dialog, or opens a folder.
@@ -692,7 +695,7 @@ func (h *Handler) get(c *gin.Context) {
 		}
 	}
 	busy := h.svc.Coordinator.Busy(p.ID)
-	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue})
+	c.JSON(http.StatusOK, ProjectDetailResponse{Project: projectView(*p), Threads: threads, Counts: db.CountsOf(m), CoordinatorBusy: busy, CoordinatorInsertable: h.svc.Coordinator.Insertable(p.ID), CoordinatorRecovery: recovery, Coordinator: coordinator, CoordinatorQueued: len(queue), CoordinatorQueue: queue, GitHubRepos: h.svc.GitHubRepos(c.Request.Context(), p)})
 }
 
 func (h *Handler) update(c *gin.Context) {

@@ -1,0 +1,48 @@
+# References in chat: URLs, issues and PRs, threads
+
+> Status: **built**. Related: [thread-numbering.md](./thread-numbering.md) (PR #3002: why a bare `#N` is not a thread), [github-tools.md](./github-tools.md) (the issue and PR records the links read), [message-channel.md](./message-channel.md) (`#N` in IM). References are by file and function name.
+
+## Problem
+
+The coordinator conversation, a thread's transcript and a folder session say "PR #214", "#3 Retry budget in the SDK", "acme/app#12" and paste GitHub URLs, and none of it was clickable. `#N` is the hard part: GitHub writes PRs as a bare `#N` (commit titles, "(#2994)"), and threads are numbered `#N` too, in the same chat.
+
+## Rules
+
+All of them live in one module, `frontend/packages/projects/src/transcript/references.ts` (`linkify`, `githubLabel`), with its table tests in `references.test.ts`. A change of syntax (threads shown as `T13`, see thread-numbering.md stage 2) touches only that module.
+
+| Text | Links to | Only when |
+|---|---|---|
+| `https://…`, `[text](https://…)`, `mailto:` | the URL, new tab, `rel="noopener noreferrer"` | always; other schemes stay as before (`safe`: text only) |
+| bare `https://github.com/o/r/pull/N` or `/issues/N` (optionally `#fragment`) | the URL, shown as `PR #N` / `issue #N` in the repository in focus, else `o/r#N` | the link text is the URL itself; explicit link text is kept |
+| `owner/repo#N` | `github.com/owner/repo/issues/N` (GitHub redirects to the PR), or the recorded URL | always |
+| `PR #N`, `PR#N`, `pr #N`, `pull request #N`, `issue #N` | that item in the repository in focus | there is one (see below), else the one repository a thread recorded #N in |
+| `thread #N`, `线程 #N` | thread N | it exists in this project |
+| `#N <its exact title>` (also `[#N Title]`, the IM tag) | thread N, the title included | the title after `#N` is thread N's title, whole word |
+| `#N <id prefix>` (the coordinator's `#3 a1b2c3d4`) | thread N | thread N's id starts with that prefix (4+ hex) |
+| bare `#N` | GitHub, the recorded item | a thread of the project recorded an issue or PR #N, in one repository only |
+| bare `#N` otherwise | nothing (text) | |
+
+Never linked: inside code spans and fenced blocks, inside a link's text, raw HTML (escaped), in the middle of a word or path (`abc#1`, `a/b/c#1`), after `&`, `#`, `/`, `.` (`&#123;`, `##1`), before an ASCII word character (`#12ab`, so hex colours). CJK text and full-width punctuation around a reference are fine (`见PR #12，然后`). A qualified reference that resolves to nothing stays text as a whole: `thread #9` never falls back to PR #9.
+
+**Why a bare `#N` is not a thread.** This follows thread-numbering.md: a bare number is GitHub's in most text that reaches a chat, so taking it for a thread links commit titles to the wrong place. A thread is linked only when the text says so (`thread #N`) or carries proof (its title or id prefix, as the coordinator and IM write it). The one bare `#N` we can resolve is one a thread recorded, because then we know.
+
+### The repository in focus
+
+- In a thread's transcript: the repository of the thread (`Thread.repo_path` → the project's `github_repos`), else the one repository its own links are in.
+- In the coordinator conversation: the project's only GitHub repository, counting the git directories' origins and the repositories threads recorded links in. With two or more, there is none: only qualified references and recorded numbers link.
+- A folder session: the folder's sessions and their recorded links (folders have no `github_repos`).
+
+The server reads each git directory's origin (`Service.GitHubRepos`, `projects/internal/project/repo_names.go`, cached a minute per directory) into `ProjectDetailResponse.github_repos` (path → owner/name). No GitHub call is made for it, nor for a hover.
+
+## Wiring
+
+- `transcript/referenceTokens.ts`: a marked `processAllTokens` hook splits every text token (never `code`, `codespan`, `link`, `image`, `html`) with `linkify` into text and `tbref` tokens, rendered as `<tb-ref data-…>`. The character before a text token is passed in for the boundary rule. It re-runs on each parse, so a streaming reply links `PR #12` once its digits arrive.
+- `transcript/MarkdownView.tsx`: maps `tb-ref` to `ReferenceTag` and `a` to `MessageLink` / `SafeLink`; the config (with the hook) is built once per index (`WeakMap`). `safe` documents (Library preview) read no references.
+- `transcript/ReferenceLink.tsx`: `ReferenceProvider` / `useReferences` (index, `openThread`, `threadHref`, hover cards). A thread link is an `<a href="…?thread=id">`; a plain click opens it in the page, a modified click is left to the browser. Without a provider only URLs and `owner/repo#N` link.
+- `components/project/useProjectReferences.tsx`: builds the index from the project's threads, `github_repos` and recorded links. The index changes only when threads, titles, repositories or links change, not on a status change, so messages are not parsed again; the hover cards (thread: state mark, `#N title`, status; recorded PR or issue: icon, title, where it stands) read the latest data.
+- `ProjectPage` provides the project's index around the page and the focused one around `ThreadPanel`; `WorkdirPage` provides the folder's sessions.
+
+## Later
+
+- Threads as `T13` (thread-numbering.md stage 2): one more alternative in `PATTERN`, linked when the thread exists.
+- A hover card for a PR no thread recorded would need a GitHub read; not done (rate budget, PR #2999).

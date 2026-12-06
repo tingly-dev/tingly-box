@@ -81,6 +81,10 @@ const pinned = (projectId: string) => {
 const threadWithUsage = (o: Parameters<typeof thread>[0]) => { const t = { ...thread(o), ...pinned((o.project_id as string | undefined) ?? 'p-latency') }; return { ...t, ...usageOf(t), ...o } }
 
 // Issues and PRs a thread opened through its tools, as the server last read them.
+// owner/name of each directory's origin (ProjectDetailResponse.github_repos).
+const githubReposOf = (p: { repos: { path: string }[] }): Record<string, string> =>
+    Object.fromEntries(p.repos.map((r) => [r.path, `acme/${r.path.split('/').pop()}`]))
+
 const link = (o: Partial<Record<string, unknown>> & { number: number; title: string }) => ({
     kind: 'pr', repo: 'acme/payments-api', url: `https://github.com/acme/payments-api/pull/${o.number}`,
     role: 'opened', state: 'open', refreshed_at: ago(3), attempted_at: ago(3), created_at: ago(40), ...o,
@@ -169,6 +173,8 @@ const threadEvents = (th: (typeof threads)[number]) => {
             ...call('TaskUpdate', { taskId: '2', status: 'in_progress' }, 'Updated task #2', 3),
             ...call('Read', { file_path: 'client/retry.go' }, 'for attempt := 0; attempt < max; attempt++ {', 3),
             ev('assistant', 'Adding a token bucket in front of the retry loop; refills at 10% of the request rate.', 2),
+            // References link (transcript/references.ts): the PR URL reads "PR #37", in this thread's repository.
+            ev('assistant', 'Opened the budget PR: https://github.com/acme/payments-sdk/pull/37. It conflicts with main since acme/payments-api#214 moved the client interface; thread #5 picks the backoff on top of it.', 2),
             ...call('Edit', { file_path: 'client/budget.go' }, 'Created budget.go', 2),
             ev('tool_use', 'Bash', 1, { payload: JSON.stringify({ command: 'go test ./client/...' }) }),
             // Sent while the turn runs: Claude reads it at its next step. The next one is held for after the turn, until the user joins it to this one.
@@ -284,6 +290,7 @@ const messages = [
     msg('m7h', 'decision', '', 9.6, { question: 'Merge PR #212 (the lookup interface) into main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 212, link_kind: 'pr', options: [{ label: 'Merge it' }, { label: 'Wait for review' }], recommended: 0, closed: 'resolved', resolved_by: 'pr_merged', closed_note: 'PR #212 merged', closed_at: ago(9) }),
     msg('m8', 'thread_update', '', 4, { thread_id: 't-pool', title: 'Tune the DB connection pool', kind: 'needs_input' }),
     msg('m8a', 'decision', '', 3.8, { question: 'Run the pool benchmark against staging now?', thread_id: 't-pool', thread_seq: 1, thread_title: 'Tune the DB connection pool', options: [{ label: 'Run it now', consequence: 'Staging sees load for about five minutes.' }, { label: 'Wait for tonight' }], recommended: 1, reason: 'Staging is shared during the day.' }),
+    msg('m9b', 'assistant', 'Where things stand:\n- #2 Cache idempotency keys in Redis: PR #214 is open and its CI is failing.\n- #3 Retry budget in the SDK: https://github.com/acme/payments-sdk/pull/37 conflicts with main.\n- #1 Tune the DB connection pool waits on you for the staging benchmark; the runbook is https://wiki.example.com/payments/pool。\n\nThe pool sizing landed in `fix(db): size the pool (#1)`.', 2.9),
     msg('m9', 'assistant', 'The Redis change is ready for review, and the tracing work is merged. Next, approve or deny the staging benchmark in the pool thread; I will keep the retry-budget work separate until its tests finish.', 3),
     msg('m9a', 'file', 'Pool saturation during the last run', 3.5, { attachments: [{ name: 'pool-saturation.png', path: 'outputs/pool-saturation.png', type: 'image/png', size: 40_220 }] }),
     // Two decision cards about two threads' PRs: each says which one it is
@@ -762,7 +769,7 @@ export const projectsHandlers = [
     http.get('/api/v1/projects/:id', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
-        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : p.type === 'folder' ? sessions.filter((x) => x.project_id === p.id) : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: p.id === 'p-docs' ? docsQueue.length : 0, coordinator_queue: p.id === 'p-docs' ? docsQueue : [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : p.type === 'folder' ? sessions.filter((x) => x.project_id === p.id) : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: p.id === 'p-docs' ? docsQueue.length : 0, coordinator_queue: p.id === 'p-docs' ? docsQueue : [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p), github_repos: githubReposOf(p) })
     }),
     // A queued message forced into the running turn: the mock answers with an
     // empty queue, so the chip goes.
@@ -778,7 +785,7 @@ export const projectsHandlers = [
         const p = find(params.id as string)
         if (!p) return notFound()
         docsQueue = []
-        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: p.id === 'p-docs', coordinator_insertable: p.id === 'p-docs', coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p), github_repos: githubReposOf(p) })
     }),
     // The running turn was stopped for the queued message: the queue is empty
     // and the message is answered in the new turn that follows.
@@ -786,7 +793,7 @@ export const projectsHandlers = [
         const p = find(params.id as string)
         if (!p) return notFound()
         docsQueue = []
-        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: true, coordinator_insertable: false, coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p) })
+        return HttpResponse.json({ project: p, threads: p.id === 'p-latency' ? threads : [], counts: counts(p.id), coordinator_busy: true, coordinator_insertable: false, coordinator_queued: 0, coordinator_queue: [], coordinator: p.type === 'folder' ? undefined : coordinatorOf(p), github_repos: githubReposOf(p) })
     }),
     http.patch('/api/v1/projects/:id', async ({ params, request }) => {
         const p = find(params.id as string)
