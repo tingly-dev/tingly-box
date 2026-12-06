@@ -488,6 +488,10 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const taskTotal = currentGroup?.todos.length ?? 0;
     const taskCurrent = currentGroup?.todos.find((x) => x.status === 'in_progress');
     const canRestart = thread.status !== 'resolved' && !thread.archived_at;
+    // A resolved or archived thread takes no messages (the server refuses
+    // them): the box gives way to the one action that opens it again.
+    const closed = thread.archived_at ? 'archived' : thread.status === 'resolved' ? 'resolved' : null;
+    const reopenClosed = () => { void act(closed === 'archived' ? ops.restoreSession : ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); };
     const responseRecovery = canRestart && (
         <Button size="small" color="inherit" disabled={acting} onClick={offerRestart}>{t('session.restart')}</Button>
     );
@@ -777,7 +781,16 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
                 {!phone && <ComposerStrip thread={thread} />}
                 <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} onClear={clearHeld} />
-                <ThreadComposer
+                {closed ? (
+                    <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'action.hover' }}>
+                        <Typography variant="body2" sx={{ flex: 1, minWidth: 0, color: 'text.secondary' }}>
+                            {t(session ? `session.closed.${closed}` : `thread.closed.${closed}`)}
+                        </Typography>
+                        <Button size="small" variant="contained" disableElevation disabled={acting} onClick={reopenClosed} sx={{ flexShrink: 0 }}>
+                            {closed === 'archived' ? t(session ? 'session.restore' : 'thread.restore') : t(session ? 'session.reopen' : 'thread.reopen')}
+                        </Button>
+                    </Box>
+                ) : <ThreadComposer
                     ref={composer}
                     draftKey={threadId}
                     inlineRow={phone}
@@ -792,8 +805,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     insertable={thread.insertable !== false}
                     onStop={stopTurn}
                     canSubmit={!settingsSaving}
-                    disabled={disabled || thread.status === 'resolved' || (acting && confirm === 'restart')}
-                    placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : thread.archived_at ? t('session.archivedPlaceholder') : thread.status === 'resolved' ? t(session ? 'session.resolvedPlaceholder' : 'thread.resolvedPlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}
+                    disabled={disabled || (acting && confirm === 'restart')}
+                    placeholder={phone ? t(session ? 'phone.sessionPlaceholder' : 'phone.messagePlaceholder') : running ? t(session ? 'session.queuePlaceholder' : 'thread.queuePlaceholder') : t(session ? 'session.placeholder' : 'thread.placeholder')}
                     attach={(files) => uploadAttachments(owner, files)}
                     onBtw={async (question, signal) => {
                         const r = await unwrap(api.POST('/api/v1/threads/{id}/btw', { params: { path: { id: threadId } }, body: { question }, signal }));
@@ -812,7 +825,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             return false;
                         }
                     }}
-                />
+                />}
                 <CustomCommandsDialog
                     open={manageCommands}
                     onClose={() => setManageCommands(false)}

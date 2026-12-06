@@ -193,7 +193,8 @@ describe('folder session archive', () => {
         }));
         m.post.mockResolvedValue({ data: { ...archived, archived_at: undefined }, response: new Response() });
         show('/?path=%2Fhome%2Fme%2Fapp&session=t1');
-        expect(await screen.findByPlaceholderText('session.archivedPlaceholder')).toBeDisabled();
+        expect(await screen.findByText('session.closed.archived')).toBeInTheDocument();
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'common.more' }));
         expect(screen.queryByRole('menuitem', { name: 'session.reopen' })).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('menuitem', { name: 'session.restore' }));
