@@ -1,32 +1,22 @@
 # Thread numbers: `#N`, GitHub's `#N`, and what to change
 
-> Status: **decided** (2026-12-06): keep `#N`; the two bugs are fixed in PR #3003; the IM commands that target a thread by number are to be removed in favour of asking the coordinator (see [Decision](#decision)). The `T13` proposal below was **not adopted** and is kept as the record of what was weighed. Related: [message-channel.md](./message-channel.md) (`#N` addressing in IM), [decision-card-source.md](./decision-card-source.md) (`thread_id` + `number` on cards), [github-tools.md](./github-tools.md), `../../.design/ux-principles.md` §3 (split name collisions). References are by function name, not `file:line`.
+> Status: **decided** (2026-12-06): keep `#N` and every IM route that takes it; the two bugs are fixed in PR #3003 (see [Decision](#decision)). The `T13` proposal below was **not adopted** and is kept as the record of what was weighed. Related: [message-channel.md](./message-channel.md) (`#N` addressing in IM), [decision-card-source.md](./decision-card-source.md) (`thread_id` + `number` on cards), [github-tools.md](./github-tools.md), `../../.design/ux-principles.md` §3 (split name collisions). References are by function name, not `file:line`.
 
 ## Decision
 
-The user's call on the T13 card: don't change the numbering; fix the bugs; drop the special IM commands that name a thread by number, because the user can tell the coordinator in plain words which numbered thread to act on ("stop #3", "tell #2 to add tests"), and the coordinator already has the tools (`stop_thread`, `message_thread`, `get_thread`, …, all taking `#N` through `findThread`).
-
 - **Numbering:** stays `#N`, per project, as it is. No `T13`, no project keys.
 - **Bugs:** both fixed in PR #3003 (supersedes #2921): a per-project watermark (`projects.thread_seq_watermark`) so a deleted number is never handed out again, and `findThread` reads `#N` and bare digits as the number first, with id prefixes needing 4+ characters and a unique match.
-- **IM:** the number-targeting routes below go. A message that used to be caught by them reaches the chat's bound thread as ordinary text; in a project chat that is the coordinator, which acts with its tools.
+- **IM routes:** all kept. The user first proposed dropping the IM commands that name a thread by number (the coordinator can be told "stop #3" in plain words). Checking each route showed none can go, so the user kept them all ("看起来都是刚需"). Why each is needed:
 
-### IM routes that target a thread by number
-
-| Route | Code today | After |
+| Route | Code | Why it stays |
 |---|---|---|
-| `#N text` at the start of a message sends `text` to thread N once | `parseMention` → `threadBySeq` in `PostFromChannel` (runs before `answerWaiting` and before the binding); `MayAnswerChannelText` skips such messages | Removed. The whole message goes to the bound thread; the coordinator reads "#3 add tests" and calls `message_thread`. A pasted PR ref ("#2939 looks good") is no longer dropped or misrouted. |
-| `/session N`, `/session #N`, `/session <title>` moves the chat to that thread (`#0`/`0` = project conversation) | `ChannelCommand` → `focus` → `threadByRef` (project chats and, via `folderCommand`, folder chats) | Removed for project chats: ask the coordinator about a thread; `/project` returns a chat to a project's coordinator. **Folder chats: open, see below.** |
-| `/stop #N` stops thread N's turn | `ChannelCommand` `ChatStop` with an arg → `threadByRef` | Removed: `/stop` stops the chat's own thread; "stop #3" to the coordinator calls `stop_thread`. |
-| Hints that teach these | `threadList` footer ("/session N … switches to one; #N <message> talks to it once"), msgcat `#N <message>: say one thing to session #N`, `KeyCmdSessionHelp` ("or switch to #N"), `KeyCmdSessionUsage` (`/session [N\|title]`), `KeyCmdStopUsage` (`/stop [#N]`), relay `KeyRelayFoldNeedsYouReply` / `KeyRelayFoldGitHubReply` ("Reply with #N …") | Reworded: say it in the chat; the coordinator relays it with `message_thread`. |
+| `#N text` at the start of a message sends `text` to thread N once | `parseMention` → `threadBySeq` in `PostFromChannel` (before `answerWaiting` and the binding) | In a folder chat there is no coordinator to relay it. In a project chat it is the only direct IM answer to a thread's `NEEDS_INPUT` report ("Reply with #N …"): that report is not a pending request `answerWaiting` can match, and quote-reply routing (TEP #2412) was never built. It also works while the coordinator is busy or the project is paused. |
+| `/session N`, `/session #N`, `/session <title>` moves the chat to that thread (`0` = project conversation) | `ChannelCommand` / `folderCommand` → `focus` → `threadByRef` | In a folder chat it is the only way back to an earlier session after `/new`. In a project chat it lets the user talk to a thread directly, without the coordinator relaying every line. |
+| `/stop #N` stops thread N's turn | `ChannelCommand` `ChatStop` → `threadByRef` | Stops a runaway thread now; a request through the coordinator waits for the coordinator's turn. |
 
-Kept as they are: `/session` with no argument (lists the sessions, read-only), `answerWaiting` (the chat's next message answers a pending approval, question or card, which never named a number), `/stop` / `/clear` / `/compact` / `/btw` / `/status` / `/verbose` / `/yolo` / `/new` on the chat's own thread, and the coordinator's `thread_id` that accepts `#N`.
+Number-like arguments that are not thread numbers, unchanged: `/dir [N|path]` (N is the index in the folder list the last `/dir` printed), `/project [N|name]` (index in the project list); `/cd`, `/mute`, `/pair` / `/join` / `/help` take none.
 
-Separate concerns, not thread numbers, and unchanged: `/dir [N|path]` (N is the index in the folder list the last `/dir` printed), `/cd <path>`, `/project [N|name]` (N is the index in the project list), `/mute`, `/pair` / `/join` / `/help`, and the Telegram directory browser's buttons.
-
-### Open before removal
-
-- **Folder chats have no coordinator** (`threadByRef`: "a folder has no project conversation"). There, `/session N` is the only way to go back to an earlier session after `/new`, and `#N text` the only way to reach one without switching. Removing them strands earlier folder sessions in IM; nothing would read "#3 …" as an instruction. Proposal: remove the routes in project chats only and keep `/session N` (and `#N text`) in folder chats, or keep `/session N` everywhere as navigation and drop only `#N text` and `/stop #N`. Needs the user's decision.
-- **The coordinator can be busy or paused.** Today "#3 yes" answers thread #3's question even while the coordinator runs a long turn or the project is paused; after removal the answer waits for, or depends on, the coordinator. The "Needs you … Reply with #N" line is sent precisely when a thread waits on the user, and a `NEEDS_INPUT` report is not a pending request that `answerWaiting` can match, so after removal the only IM path to that thread is through the coordinator. Note: quote-reply routing to a thread (TEP #2412, `.design/projects-im.md`) was never built, so it can't replace `#N` today.
+What stays open from the analysis: a pasted PR ref at the start of an IM message ("#2939 looks good") is still read as a thread mention (error, message not delivered; or delivered to a thread that has that number). Stage 1 below (deliver to the bound thread and say so when no thread has that number) would soften it without removing anything; not scheduled.
 
 ## Summary (the analysis, before the decision)
 
