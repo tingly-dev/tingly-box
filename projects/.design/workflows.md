@@ -1,4 +1,281 @@
-# Workflows: run a saved Claude Code Workflow script from a project
+# Workflows: run a saved Claude Code Workflow script in any directory
+
+> Status: **DRAFT, round 3** (2026-12-06). Nothing is implemented. This round
+> **replaces** the round 1–2 design with a smaller one. The round 1–2 text is
+> kept at the end, collapsed, as a record. §8 lists the questions for the user,
+> and decisions go into §9.
+>
+> Round 3 feedback (the user's words, paraphrased):
+> - The design is too complex.
+> - A loop task should not create a new folder every time. It loops in its own
+>   directory, and the next task continues from the previous result.
+> - It doesn't have to be the project's directory. Any directory should work:
+>   a plain folder or a git repo, with no hard restriction.
+> - What we constrain is the flow: whether a step passes. Passing has
+>   standards. It is neither purely an agent's opinion nor purely hard-coded
+>   checks. There should be goals, and an agent can make decisions.
+>
+> Related: [pipelines.md](pipelines.md) (PR #3015, §R3), `../../.design/custom-composer-commands.md`,
+> [workspace.md](workspace.md). Evidence: the two experiment runs in the library
+> (`outputs/run-tiny-native-workflow-experim/`, `outputs/run-novel-writing-workflow-loop/`).
+
+## 0 The whole idea in five lines
+
+1. A **workflow** is a saved Claude Code Workflow script (`<name>.js`). It is
+   written and changed by an agent in a thread.
+2. It runs **in a directory**: whatever directory the session works in. That
+   can be a project thread's repo, or any folder opened as a folder project,
+   plain or git. Projects adds no other restriction.
+3. It **iterates in place**. The directory holds the work, the **goals** and a
+   short **log**. Each run picks up where the last one stopped, and there are
+   no per-run folders.
+4. A round **passes** against the goals. Independent judge agents decide each
+   goal (met / not met, with evidence), measurable goals are checked by
+   measurement, and a lead agent decides what to do next from a fixed set of
+   choices. The script enforces the round cap and the choices.
+5. `/workflow:<name> [new instructions]` starts or continues it. Projects only
+   makes sure the run really starts and shows its progress.
+
+## 1 What a workflow is, and where it lives
+
+- **One file**: a Workflow script whose `export const meta = {name,
+  description, whenToUse, phases}` is its metadata. No sidecar, version index
+  or summary store.
+- **Stored once, for all projects:** `$DATA/workflows/<name>.js` in Tingly
+  Box's data folder. A workflow is a reusable *process* (for example "iterate a
+  story until the goals pass"). The *instance* is the directory it runs in. So
+  definitions shouldn't be tied to a project if any directory can use them.
+  A repo's own `.claude/workflows/*.js` are listed too, read-only.
+- **Changes:** saving overwrites the file. The previous file is kept as
+  `<name>.prev.js` so one step can be undone. The authoring thread's
+  transcript holds the diff and the reason. There is no version system.
+- **Listed** in the Skills view as a second section, *Workflows*, and in the
+  composer's `/` and `+` menus as `/workflow:<name>`. Skills and workflows
+  share where you pick them and are kept apart by the prefix (§7).
+
+## 2 Authoring: an agent writes it, in a thread
+
+The user is right that this can't be avoided. It's code, it has to exist
+before it can be used, and every change is an agent editing it. So authoring
+is one action, and it's just a thread:
+
+- **New workflow…** (name and the flow in plain words) or **Change…** (what to
+  change) starts a thread, or messages the workflow's open authoring thread.
+  The thread gets a short fixed brief:
+  - read the `workflow-authoring` reference and the built-in template (§4.4);
+  - write or edit the script following the conventions in §4;
+  - test it once on a scratch folder with `args.smoke = true` (one round, low
+    effort);
+  - save it with `save_workflow` and report what it does in plain words, plus
+    the test's cost.
+- **Save from a run:** a script any thread wrote and ran inline can be saved
+  from its `Workflow` row in the transcript (**Save as workflow…**).
+- **Tools for threads:** `view_workflow` (read: list, or one script) and
+  `save_workflow` (write: `name`, `script` or `script_path`, `note`). That's
+  the only new Projects capability authoring needs. Threads can already write
+  and run scripts; the two experiments did.
+- **Most needs shouldn't need new code.** The built-in *iterate until goals
+  pass* template (§4.4) takes its roles and round cap as parameters, and the
+  goals live in the directory, not in the code. A new script is needed only
+  for a new *shape* of process.
+
+## 3 Running: in the session's directory, iterating in place
+
+### 3.1 Where it runs
+
+The run's directory is the session's working directory:
+
+| Session | Directory |
+|---|---|
+| Thread in a project | the thread's worktree (git) |
+| Folder project session | that folder: plain or git, any path the user chose when opening it |
+
+Folder projects already let Claude Code work in any folder. So "any
+directory" needs no new mount, option or check. To run in another folder, open
+a session there. Projects passes the directory as `args.dir` and adds nothing
+else.
+
+### 3.2 State lives in the directory
+
+```
+<dir>/
+  …the work itself (e.g. story.md, or the code)…
+  .workflow/<name>/
+    goals.md     ← the acceptance goals; the user and the intake step edit it
+    log.md       ← one entry per round: what changed, each goal's verdict, the decision
+    state.json   ← round count, last outcome, open question for the user (if any)
+```
+
+- There are **no per-run or per-round folders**. Each round improves the work
+  in place. History is `log.md`, and git commits too if the directory is a
+  git repo: the template commits once per round when it finds `.git`, and
+  doesn't otherwise.
+- **The next run continues** simply because the files are still there: it
+  reads `state.json`, `goals.md` and the current work. Starting over = delete
+  `.workflow/<name>/`, or run it in another directory. There's no
+  continue/fresh switch.
+- The script itself can't touch files. Agents read and write these, as in the
+  experiments.
+
+### 3.3 The command
+
+`/workflow:<name> [new instructions]`, in a thread or a folder session:
+
+1. Projects copies the current script into the session's temp folder (so an
+   edit during the run doesn't affect it), allows the `Workflow` tool for this
+   session, and sends a fixed message: "The user asked to run workflow
+   `<name>` in `<dir>`; call `Workflow({scriptPath, args})` once; don't do
+   the work yourself; report the outcome." This is the user's explicit
+   request, which is what Workflow's opt-in rule requires.
+2. The new instructions go in as `args.input`. The script's first step
+   (*intake*) merges them into `goals.md` and logs the change, so the
+   instructions persist for every later run, not just this one.
+3. After the turn, Projects checks that a `Workflow` call with that script
+   path really happened. If not, it says *"The workflow did not start"* and
+   offers **Retry**.
+
+In the **coordinator**, which has no Workflow tool, the command starts a
+thread in the project that runs it. Plain chat with the thread works before,
+between and during runs (a run is a background task). A second `/workflow:`
+while one is running is refused.
+
+## 4 The gate: goals, judges, a lead, and the cap
+
+This is the part Projects standardises. The process is the constraint: a
+round passes only by the rules below.
+
+### 4.1 Goals
+
+`goals.md` is a numbered list of plain-language goals, for example:
+
+```
+1. 3,000–4,500 Chinese characters.            [measure: character count of story.md]
+2. The ending is ambiguous, not neat.
+3. Lin Xiao's motive for returning the watches is believable.
+4. No preachy summary paragraph.
+```
+
+- The user writes them, or the first run's intake drafts them from the
+  request, and the user edits the file or asks the thread to change it.
+- A goal tagged `[measure: …]` is checked by measurement (§4.2). The others
+  are judged.
+
+### 4.2 Judging a round
+
+- **Measured goals:** a checker agent runs the measurement (a command, a
+  count, the tests) and returns the **raw value** in a schema. The script
+  compares it with the goal. The agent never says "pass" here: in the
+  experiments, self-reported counts were wrong.
+- **Judged goals:** N independent judge agents (fresh, reading only the work
+  and `goals.md`) return, for **each goal**, `met | not_met | unsure` with
+  evidence (quote and location). A goal is met when a majority says `met`.
+  Per-goal verdicts replace the 1–10 score, which plateaued at 7/7 in the
+  novel experiment and hid what was left to fix.
+- **Round passes** = every goal met.
+
+### 4.3 The lead decides the next step, from a fixed set
+
+When a round doesn't pass, a **lead** agent reads the verdicts and the log and
+picks exactly one of:
+
+| Decision | What the script does |
+|---|---|
+| `revise` + a plan | a worker revises the work per the plan; next round |
+| `ask_user` + a question | stop; the outcome is the question (e.g. two goals conflict) |
+| `stop` + a reason | stop; e.g. a goal is impossible in this setting |
+
+The script enforces the rest:
+- the **round cap** (a parameter, default 4) and the token budget, if one was
+  given;
+- **no progress for two rounds** (same goals unmet) → stop with
+  `ask_user`;
+- a decision outside the set → treated as `ask_user`.
+
+So control flow mixes all three, as the user said: **goals** set the target,
+**agents** judge and decide within fixed choices, and **code** enforces the
+rules, caps and measurements.
+
+### 4.4 One built-in template
+
+*Iterate until goals pass*: intake → (work → measure ∥ judges → lead) × up to
+the cap. Its parameters are the work's role ("short-story writer"), the
+judges' roles ("literary editor", "target reader"), the number of judges,
+and the cap. Most workflows should be this template with parameters, or a
+small change to it.
+
+### 4.5 Outcome
+
+The script returns a small object, `{status: passed | needs_user | stopped |
+cap_reached, round, unmet: [goal numbers], question?}`, and writes the same
+to `state.json`. The thread reports it, and `needs_user` ends the turn with
+the question. The user answers, possibly edits the goals, and runs the
+command again. The next run continues from there.
+
+## 5 What Projects shows
+
+- **Progress:** forward Claude Code's per-agent `workflow_progress` events
+  (dropped today in `agentboot/engine/convert.go`). The thread card gets one
+  line, `novel-loop · round 3/4 · judging · goals 3/4 met`, and the
+  `Workflow` row in the transcript expands into the round, phase and agent
+  list.
+- **History** is `log.md` in the directory. There is no runs table and no run
+  list in the UI.
+
+## 6 Plan
+
+**v1**
+1. Storage (`$DATA/workflows`, repo listing), the Workflows section and menus,
+   the `/workflow:` command with the start check and the coordinator → thread
+   path.
+2. Authoring: **New / Change** starting a thread, the `view_workflow` and
+   `save_workflow` tools, and **Save as workflow…** in the transcript.
+3. The built-in template with goals, measured goals, per-goal judges, the
+   lead's decision set and the cap.
+4. Progress forwarding and the card line.
+
+**Later:** a **Resume** button after a crash (same session only); token or
+time caps enforced by Projects; schedules or IM firing `/workflow:`.
+
+Files touched in v1:
+- `projects/internal/project`: new `workflows.go`, plus `commands.go`,
+  `service_ops.go`, the session tools and `threads.go` (settings allow,
+  start check);
+- `agentboot/engine/convert.go`;
+- the API and codegen;
+- `frontend/packages/projects`: the Skills view section, `Composer.tsx`, the
+  thread card, the transcript row.
+
+## 7 Skills vs workflows (unchanged conclusion, shorter)
+
+They are the same where they're picked: named, typed with `/`, expanded on the
+server. They differ in how they run: a skill is guidance the model may follow;
+a workflow is a process that must run, keeps state in a directory, and has a
+pass gate. Recommendation: the same list and the same management view, with
+separate files and the `/workflow:` prefix. Merging the storage (putting
+workflows inside `.agents/skills`) would put a Claude-only script into the
+cross-agent skills folder.
+
+## 8 Open questions
+
+1. **Where definitions live:** global for all projects and folders
+   (recommended, since any directory can run them), or per project?
+2. **State folder:** `.workflow/<name>/` inside the working directory is
+   visible to git in a repo. Add it to `.gitignore` automatically, commit it
+   with the work (the history travels with the repo), or leave it to the user?
+3. **Goals:** is a plain `goals.md` with an optional `[measure: …]` tag the
+   right level, or do you want a stricter format?
+4. **Lead decisions:** are `revise | ask_user | stop` enough, or should the
+   lead also be able to change the plan's scope, for example by proposing a
+   new goal for the user to approve?
+5. **Git commits per round** when the directory is a repo: on by default?
+
+## 9 Decisions
+
+_None yet._
+
+<details><summary>Rounds 1–2 (superseded by round 3; kept as a record)</summary>
+
+
 
 > Status: **DRAFT, for discussion** (round 2, 2026-12-06). Nothing is
 > implemented. §11 lists the questions for the user. Decisions go into §12
@@ -700,3 +977,5 @@ check; (3) progress + card/transcript UI.
 ## 12 Decisions
 
 _None yet._
+
+</details>
