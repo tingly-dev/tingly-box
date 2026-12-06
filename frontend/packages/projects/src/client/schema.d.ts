@@ -2602,6 +2602,10 @@ export interface components {
             /** @description Field coordinator_recovery */
             coordinator_recovery?: string;
             counts: components["schemas"]["ThreadCounts"];
+            /** @description Field github_repos */
+            github_repos: {
+                [key: string]: string;
+            };
             project: components["schemas"]["Project"];
             /** @description Field threads */
             threads: components["schemas"]["Thread"][];

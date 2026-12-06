@@ -5931,6 +5931,13 @@
           "counts": {
             "$ref": "#/components/schemas/ThreadCounts"
           },
+          "github_repos": {
+            "type": "object",
+            "description": "Field github_repos",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "project": {
             "$ref": "#/components/schemas/Project"
           },
@@ -5949,7 +5956,8 @@
           "coordinator_busy",
           "coordinator_insertable",
           "coordinator_queued",
-          "coordinator_queue"
+          "coordinator_queue",
+          "github_repos"
         ]
       },
       "ProjectListResponse": {

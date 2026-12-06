@@ -40,6 +40,8 @@ import { changesLiveTasks } from '../components/workdir/backgroundTasks';
 import { ControlTooltip } from '../components/ControlTooltip';
 import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from '../components/composerPicker';
 import { preloadMarkdown } from '../components/Markdown';
+import { useProjectReferences } from '../components/project/useProjectReferences';
+import { ReferenceProvider } from '../transcript/ReferenceLink';
 
 // A transcript is markdown and code: fetch the engine and the highlighter with
 // the page, next to its data, rather than when the first reply renders.
@@ -71,6 +73,8 @@ export default function ProjectPage() {
 
     const [project, setProject] = useState<Project | null>(null);
     const [threads, setThreads] = useState<Thread[]>([]);
+    // owner/name of each git directory's GitHub repository, by path: what "PR #12" in a message links to.
+    const [githubRepos, setGithubRepos] = useState<Record<string, string>>({});
     // What the threads wait on, answered from their cards.
     const requests = useThreadRequestsStore(threads);
     const { observe: observeRequest, refresh: refreshRequests } = requests;
@@ -167,6 +171,7 @@ export default function ProjectPage() {
             const d = await unwrap(api.GET('/api/v1/projects/{id}', { params: { path: { id } } }));
             setProject(d.project);
             setThreads(d.threads);
+            setGithubRepos(d.github_repos ?? {});
             setBusy(d.coordinator_busy);
             setInsertable(d.coordinator_insertable ?? true);
             setCoordinator(d.coordinator);
@@ -450,6 +455,12 @@ export default function ProjectPage() {
         }
     };
 
+    // Threads, issues and PRs a message names are links (transcript/references.ts):
+    // in the conversation against the project, in a thread against that thread's repository.
+    const threadHref = (tid: string) => `${routes.project(id)}?thread=${encodeURIComponent(tid)}`;
+    const references = useProjectReferences({ threads, repos: githubRepos, openThread: (tid) => openThread(tid), threadHref });
+    const threadReferences = useProjectReferences({ threads, repos: githubRepos, focus: selected, openThread: (tid) => openThread(tid), threadHref });
+
     const primary = project && projectDirectories(project).find((r) => r.root === primaryPath(project));
     const withPrimaryMode = (p: Project, mode: 'shared' | 'worktree') => ({ primary_directory_mode: { path: primaryPath(p), workspace_mode: mode } });
 
@@ -476,68 +487,70 @@ export default function ProjectPage() {
 
     const canPlace = !pane.narrow;
     const threadEl = threadId ? (
-        <ThreadPanel
-            // Per thread: its draft and menus start fresh.
-            key={threadId}
-            projectId={id}
-            threadId={threadId}
-            thread={selected}
-            events={threadEvents}
-            more={opened.more}
-            onLoadEarlier={opened.loadEarlier}
-            subagents={opened.subagents}
-            running={threadRunning}
-            liveTasks={liveTasks}
-            disabled={blocked}
-            settingsSaving={settings.saving}
-            canSend={settings.canSend}
-            railExtra={selected && session?.railCards?.({ thread: selected, launch: { profile: selected.profile_override ?? project?.thread_profile ?? '', model: selected.model_override || '' } })}
-            configuredModel={selected?.model_override || t('threadSettings.defaultModel')}
-            permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.projectDefault')} · ${t(`session.mode.${project?.thread_permission_mode || 'auto'}`)}`}
-            modelControl={selected && (
-                session?.workerLaunchPickers ? session.workerLaunchPickers({ profileOverride: selected.profile_override ?? null, projectProfile: project?.thread_profile ?? '', model: selected.model_override || '', disabled: blocked || selected.status === 'resolved' || settings.saving, onChange: (profile, model) => void settings.setWorkerLaunch(profile, model) }) : <ThreadSettingsPickers show="model" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
-                    modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
-                    followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
-                    onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
-            )}
-            belowComposer={selected && !session?.workerLaunchPickers && !!(selected.profile_override ?? project?.thread_profile) && (
-                <Alert severity="warning" action={<Button color="inherit" size="small" disabled={settings.saving} onClick={() => void settings.setWorkerLaunch('', '')}>{t('threadSettings.useConnection')}</Button>}>
-                    {t('threadSettings.threadProfileUnavailable')}
-                </Alert>
-            )}
-            effortControl={selected && (
-                <EffortPicker value={selected.effort_override || ''}
-                    defaultLabel={t('effort.default')}
-                    defaultDisplayLabel={t('effort.default')}
-                    disabled={blocked || selected.status === 'resolved' || settings.saving}
-                    onChange={(value) => void settings.setEffort(value as components['schemas']['EffortRequest']['effort'])} />
-            )}
-            composerContext={selected && (
-                <ThreadSettingsPickers show="permission" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
-                    modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
-                    followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
-                    onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
-            )}
-            onBack={closeThread}
-            backLabel={threadAt === 'side' ? t('project.overview') : t('thread.backCoordinator')}
-            hideTitle={threadAt === 'float'}
-            initialFocus={params.get('focus') ?? undefined}
-            initialTask={params.get('task') ?? undefined}
-            onDrillConsumed={clearDrill}
-            onShowCoordinatorReply={showCoordinatorReply}
-            actions={canPlace && overviewAt !== 'top' && (
-                <Tooltip title={t(threadAt === 'float' ? 'window.dock' : 'window.float')}>
-                    <IconButton
-                        size="small"
-                        onClick={() => {
-                            if (threadAt === 'float') dockThread();
-                            else placement.setThread('float');
-                        }}
-                        aria-label={t(threadAt === 'float' ? 'window.dock' : 'window.float')}
-                    ><FloatWindow fontSize="small" /></IconButton>
-                </Tooltip>
-            )}
-        />
+        <ReferenceProvider value={threadReferences}>
+            <ThreadPanel
+                // Per thread: its draft and menus start fresh.
+                key={threadId}
+                projectId={id}
+                threadId={threadId}
+                thread={selected}
+                events={threadEvents}
+                more={opened.more}
+                onLoadEarlier={opened.loadEarlier}
+                subagents={opened.subagents}
+                running={threadRunning}
+                liveTasks={liveTasks}
+                disabled={blocked}
+                settingsSaving={settings.saving}
+                canSend={settings.canSend}
+                railExtra={selected && session?.railCards?.({ thread: selected, launch: { profile: selected.profile_override ?? project?.thread_profile ?? '', model: selected.model_override || '' } })}
+                configuredModel={selected?.model_override || t('threadSettings.defaultModel')}
+                permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.projectDefault')} · ${t(`session.mode.${project?.thread_permission_mode || 'auto'}`)}`}
+                modelControl={selected && (
+                    session?.workerLaunchPickers ? session.workerLaunchPickers({ profileOverride: selected.profile_override ?? null, projectProfile: project?.thread_profile ?? '', model: selected.model_override || '', disabled: blocked || selected.status === 'resolved' || settings.saving, onChange: (profile, model) => void settings.setWorkerLaunch(profile, model) }) : <ThreadSettingsPickers show="model" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
+                        modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
+                        followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
+                        onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
+                )}
+                belowComposer={selected && !session?.workerLaunchPickers && !!(selected.profile_override ?? project?.thread_profile) && (
+                    <Alert severity="warning" action={<Button color="inherit" size="small" disabled={settings.saving} onClick={() => void settings.setWorkerLaunch('', '')}>{t('threadSettings.useConnection')}</Button>}>
+                        {t('threadSettings.threadProfileUnavailable')}
+                    </Alert>
+                )}
+                effortControl={selected && (
+                    <EffortPicker value={selected.effort_override || ''}
+                        defaultLabel={t('effort.default')}
+                        defaultDisplayLabel={t('effort.default')}
+                        disabled={blocked || selected.status === 'resolved' || settings.saving}
+                        onChange={(value) => void settings.setEffort(value as components['schemas']['EffortRequest']['effort'])} />
+                )}
+                composerContext={selected && (
+                    <ThreadSettingsPickers show="permission" value={{ profile: '', model: selected.model_override ?? '' }} permissionMode={selected.permission_mode ?? ''}
+                        modes={modes} disabled={blocked || selected.status === 'resolved' || settings.saving}
+                        followsProject={false} defaultPermissionMode={project?.thread_permission_mode || 'auto'}
+                        onLaunchChange={(next) => void settings.setLaunch(next)} onPermissionChange={(mode) => void settings.setPermission(mode)} />
+                )}
+                onBack={closeThread}
+                backLabel={threadAt === 'side' ? t('project.overview') : t('thread.backCoordinator')}
+                hideTitle={threadAt === 'float'}
+                initialFocus={params.get('focus') ?? undefined}
+                initialTask={params.get('task') ?? undefined}
+                onDrillConsumed={clearDrill}
+                onShowCoordinatorReply={showCoordinatorReply}
+                actions={canPlace && overviewAt !== 'top' && (
+                    <Tooltip title={t(threadAt === 'float' ? 'window.dock' : 'window.float')}>
+                        <IconButton
+                            size="small"
+                            onClick={() => {
+                                if (threadAt === 'float') dockThread();
+                                else placement.setThread('float');
+                            }}
+                            aria-label={t(threadAt === 'float' ? 'window.dock' : 'window.float')}
+                        ><FloatWindow fontSize="small" /></IconButton>
+                    </Tooltip>
+                )}
+            />
+        </ReferenceProvider>
     ) : null;
     const overviewEl = (initialTab?: OverviewTab) => (
         <OverviewPane key={initialTab} projectId={id} threads={threads} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab} />
@@ -553,7 +566,7 @@ export default function ProjectPage() {
             : undefined;
 
     return (
-        <ThreadRequestsProvider value={requests}>
+        <ThreadRequestsProvider value={requests}><ReferenceProvider value={references}>
             <WorkspaceLayout
                 pane={pane}
                 hideHeader={phone && !!threadId}
@@ -845,6 +858,6 @@ export default function ProjectPage() {
                     memoryKey={memoryKey}
                 />
             )}
-        </ThreadRequestsProvider>
+        </ReferenceProvider></ThreadRequestsProvider>
     );
 }
