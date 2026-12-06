@@ -346,6 +346,19 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     useEffect(() => setMaxRunning(String(project.max_running_threads)), [project.max_running_threads]);
     useEffect(() => setExpiry(String(project.decision_expiry_hours ?? 0)), [project.decision_expiry_hours]);
     useEffect(() => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); }, [project.repos, project.primary_repo_path]);
+    // A Git directory saved before its remote's page was recorded gets it when
+    // the settings open (the server reads each at most once in a while); the
+    // page is merged into the rows without undoing an edit begun meanwhile.
+    const needsRemotes = projectDirectories(project).some((r) => r.kind === 'git' && !r.remote_url);
+    useEffect(() => {
+        if (!needsRemotes) return;
+        void unwrap(api.POST('/api/v1/projects/{id}/directories/remotes', { params: { path: { id: project.id } } })).then((p) => {
+            const pages = new Map((p.repos ?? []).filter((r) => r.remote_url).map((r) => [r.path, r.remote_url]));
+            if (pages.size) setRepos((rows) => rows.map((r) => r.remote_url || !pages.has(r.root) ? r : { ...r, remote_url: pages.get(r.root) }));
+        }).catch(() => undefined);
+        // Once per opening of a project's settings.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [project.id]);
 
     const runningValue = /^\d+$/.test(maxRunning.trim()) ? Number(maxRunning) : NaN;
     const runningInvalid = !(runningValue >= 1 && runningValue <= maxLimit);

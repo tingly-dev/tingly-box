@@ -37,7 +37,7 @@ export const project = {
     repo: {
         placeholder: '/path/to/directory', add: 'Add', invalid: 'Cannot inspect directory',
         mode: 'Workspace mode', primary: 'Primary', makePrimary: 'Make primary', primaryModeHelp: 'Only the primary directory ({{path}}) is affected. Other directories keep their settings.',
-        baseHint: 'Threads branch from this branch', dirtyHint: 'This checkout has uncommitted changes; threads are unaffected, but merging needs a clean checkout.',
+        baseHint: 'Threads branch from this branch', baseOnRemote: 'Threads branch from this branch. Open it on {{host}}', openRemote: 'Open the repository page {{url}}', dirtyHint: 'This checkout has uncommitted changes; threads are unaffected, but merging needs a clean checkout.',
         noCommits: 'No commits yet', emptyHint: 'This repository has no commits yet, so threads share this checkout. Worktree mode needs an initial commit; make one, then switch the mode.',
     },
     messageDetail: {

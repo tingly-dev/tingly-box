@@ -95,3 +95,29 @@ it('treats a project without repos as having no directories, instead of crashing
     expect(projectDirectories({ repos: null as never, primary_repo_path: '' })).toEqual([]);
     expect(primaryPath({ repos: null as never, primary_repo_path: '' })).toBe('');
 });
+
+it('links a Git directory to its remote page and its GitHub branch, in a new tab', () => {
+    renderField([
+        { root: '/code/api', branch: 'feat/x', kind: 'git', workspace_mode: 'worktree', remote_url: 'https://github.com/acme/api' },
+        { root: '/code/sdk', branch: 'main', kind: 'git', workspace_mode: 'worktree', remote_url: 'https://gitlab.acme.dev/pay/sdk' },
+        { root: '/code/local', branch: 'main', kind: 'git', workspace_mode: 'worktree' },
+    ]);
+    const links = screen.getAllByRole('link', { name: 'repo.openRemote' });
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://github.com/acme/api', 'https://gitlab.acme.dev/pay/sdk']);
+    for (const a of links) {
+        expect(a.getAttribute('target')).toBe('_blank');
+        expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+    // Only GitHub's branch page has a known shape.
+    expect(screen.getByRole('link', { name: 'repo.baseOnRemote' }).getAttribute('href')).toBe('https://github.com/acme/api/tree/feat/x');
+    expect(screen.queryAllByRole('link')).toHaveLength(3);
+});
+
+it('reads the remote page from the project and from an inspected directory', async () => {
+    expect(projectDirectories({ repos: [{ path: '/code/api', base_branch: 'main', kind: 'git', remote_url: 'https://github.com/acme/api' }] })[0].remote_url).toBe('https://github.com/acme/api');
+    m.post.mockResolvedValue({ data: { ok: true, root: '/picked/repo', kind: 'git', branch: 'main', remote_url: 'https://github.com/acme/repo' }, response: new Response() });
+    const { change, browse } = renderField();
+    browse();
+    fireEvent.click(screen.getByRole('button', { name: 'stub-pick' }));
+    await waitFor(() => expect(change).toHaveBeenCalledWith([expect.objectContaining({ root: '/picked/repo', remote_url: 'https://github.com/acme/repo' })]));
+});

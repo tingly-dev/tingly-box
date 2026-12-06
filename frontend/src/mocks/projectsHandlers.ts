@@ -10,12 +10,12 @@ import { resolveMockDataProfile } from './mockConfig'
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
-const repo = (path: string) => ({ path, base_branch: 'main' })
+const repo = (path: string, remote_url?: string) => ({ path, base_branch: 'main', remote_url })
 
 type Proj = {
     id: string; type: 'project' | 'folder'; path?: string; main_thread_id?: string
     name: string; goal: string; instructions: string; paused: boolean; starred: boolean
-    repos: { path: string; base_branch: string }[]; coordinator_model: string; thread_model: string
+    repos: { path: string; base_branch: string; remote_url?: string }[]; coordinator_model: string; thread_model: string
     coordinator_effort: string; thread_effort: string
     thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string
 }
@@ -24,7 +24,7 @@ const projects: Proj[] = [
     {
         id: 'p-latency', type: 'project', main_thread_id: 'main-p-latency', name: 'Payments API latency', goal: 'Get p99 of /charge under 300 ms without dropping retries.',
         instructions: 'Keep changes behind the existing feature flags.', paused: false, starred: true,
-        repos: [repo('/Users/me/code/payments-api'), repo('/Users/me/code/payments-sdk')],
+        repos: [repo('/Users/me/code/payments-api', 'https://github.com/acme/payments-api'), repo('/Users/me/code/payments-sdk', 'https://gitlab.acme.dev/payments/sdk')],
         coordinator_model: 'sonnet', thread_model: 'claude-haiku-4-5', coordinator_effort: 'medium', thread_effort: 'high', thread_permission_mode: 'acceptEdits', thread_sandbox: 'bwrap', thread_memory_bytes: 4 * 1024 ** 3, thread_tasks: 512, thread_cpu: 2000, github_auto: ['publish'], max_running_threads: 4,
         created_at: ago(60 * 26), updated_at: ago(4),
     },
@@ -506,6 +506,10 @@ export const projectsHandlers = [
         th.status = 'working'
         await delay(300)
         return HttpResponse.json(th)
+    }),
+    http.post('/api/v1/projects/:id/directories/remotes', ({ params }) => {
+        const p = find(params.id as string)
+        return p ? HttpResponse.json(p) : notFound()
     }),
     http.post('/api/v1/projects/:id/links/refresh', async () => {
         await delay(700)

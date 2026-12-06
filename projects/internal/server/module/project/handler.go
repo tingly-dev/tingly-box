@@ -214,8 +214,10 @@ type InspectRepoResponse struct {
 	Branch string `json:"branch,omitempty"`
 	Dirty  bool   `json:"dirty,omitempty"`
 	// Empty is true when the repository has no commits yet.
-	Empty bool   `json:"empty,omitempty"`
-	Error string `json:"error,omitempty"`
+	Empty bool `json:"empty,omitempty"`
+	// RemoteURL is the web page of the repository's remote, if any.
+	RemoteURL string `json:"remote_url,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // InspectDirectoryResponse describes a Git repository or a plain directory.
@@ -226,8 +228,10 @@ type InspectDirectoryResponse struct {
 	Branch string `json:"branch"`
 	Dirty  bool   `json:"dirty"`
 	// Empty is true when a Git repository has no commits yet.
-	Empty bool   `json:"empty"`
-	Error string `json:"error"`
+	Empty bool `json:"empty"`
+	// RemoteURL is the web page of a Git repository's remote, if any.
+	RemoteURL string `json:"remote_url,omitempty"`
+	Error     string `json:"error"`
 }
 
 // ProjectModelsResponse lists the models the host offers. Error is set (and
@@ -275,6 +279,10 @@ type OKResponse struct {
 type Handler struct {
 	svc      *rt.Service
 	updateMu sync.Mutex
+	// remotesRead is when each directory's remote was last read for
+	// readRemotes, so opening the settings again does not run git again.
+	remotesMu   sync.Mutex
+	remotesRead map[string]time.Time
 }
 
 // NewHandler builds the module.
@@ -324,6 +332,9 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id", h.get, tag,
 		swagger.WithDescription("Get a project with its threads"),
 		swagger.WithResponseModel(ProjectDetailResponse{}))
+	api.POST("/projects/:id/directories/remotes", h.readRemotes, tag,
+		swagger.WithDescription("Read the remote web page of the project's Git directories that have none recorded (directories added before it was recorded). A directory is read at most once in ten minutes; the answer is the project."),
+		swagger.WithResponseModel(db.Project{}))
 	api.POST("/projects/:id/links/refresh", h.refreshLinks, tag,
 		swagger.WithDescription("Read the project's open issues and PRs from GitHub again now: the least recently read first, at most 20 per call. An item read under 30 seconds ago answers recent without asking GitHub, and so does every item when the project was refreshed this way under a minute ago; while GitHub's request budget is nearly used up the answer is limited. The readings arrive on the threads' events; the answer only says what happened to each item."),
 		swagger.WithResponseModel(rt.RefreshLinksResponse{}))
@@ -495,6 +506,78 @@ func (h *Handler) refreshLinks(c *gin.Context) {
 	c.JSON(http.StatusOK, rt.RefreshLinksResponse{Results: results})
 }
 
+// remoteRereadAfter is how long a directory with no remote page found is left
+// before readRemotes looks again.
+const remoteRereadAfter = 10 * time.Minute
+
+// readRemotes fills in RemoteURL for Git directories saved before it was
+// recorded. Adding a directory records it, so this reads only older ones, each
+// at most once per remoteRereadAfter: the settings dialog calls it when it
+// opens, and it must not put git calls on every open.
+func (h *Handler) readRemotes(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	now := time.Now()
+	var paths []string
+	h.remotesMu.Lock()
+	if h.remotesRead == nil {
+		h.remotesRead = map[string]time.Time{}
+	}
+	for _, r := range p.Repos {
+		key := db.FoldPath(r.Path)
+		if p.EffectiveRepo(r).Kind != db.RepoGit || r.RemoteURL != "" || now.Sub(h.remotesRead[key]) < remoteRereadAfter {
+			continue
+		}
+		h.remotesRead[key] = now
+		paths = append(paths, r.Path)
+	}
+	h.remotesMu.Unlock()
+	if len(paths) == 0 {
+		c.JSON(http.StatusOK, projectView(*p))
+		return
+	}
+	urls := make([]string, len(paths))
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	for i, path := range paths {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer func() { <-slots; wg.Done() }()
+			urls[i] = rt.RemoteURL(c.Request.Context(), path)
+		}()
+	}
+	wg.Wait()
+	found := map[string]string{}
+	for i, u := range urls {
+		if u != "" {
+			found[paths[i]] = u
+		}
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	if p, ok = h.project(c); !ok {
+		return
+	}
+	changed := false
+	for i, r := range p.Repos {
+		if u := found[r.Path]; u != "" && r.RemoteURL == "" {
+			p.Repos[i].RemoteURL, changed = u, true
+		}
+	}
+	if changed {
+		if err := h.svc.Store.SetProjectRepos(p.ID, p.Repos); err != nil {
+			apierr.Store(c, err, "project")
+			return
+		}
+		view := projectView(*p)
+		h.svc.Hub.Publish(rt.Event{Type: rt.EventProject, ProjectID: p.ID, Data: &view})
+	}
+	c.JSON(http.StatusOK, projectView(*p))
+}
+
 func (h *Handler) fork(c *gin.Context) {
 	var req ForkProjectRequest
 	if !apierr.Bind(c, &req) {
@@ -547,7 +630,7 @@ func (h *Handler) inspectDirectory(c *gin.Context) {
 		c.JSON(http.StatusOK, InspectDirectoryResponse{Error: err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, InspectDirectoryResponse{OK: true, Root: info.Root, Kind: info.Kind, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty})
+	c.JSON(http.StatusOK, InspectDirectoryResponse{OK: true, Root: info.Root, Kind: info.Kind, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty, RemoteURL: info.RemoteURL})
 }
 
 func (h *Handler) inspectRepo(c *gin.Context) {
@@ -565,7 +648,7 @@ func (h *Handler) inspectRepo(c *gin.Context) {
 		c.JSON(http.StatusOK, InspectRepoResponse{Error: err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, InspectRepoResponse{OK: true, Root: info.Root, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty})
+	c.JSON(http.StatusOK, InspectRepoResponse{OK: true, Root: info.Root, Branch: info.Branch, Dirty: info.Dirty, Empty: info.Empty, RemoteURL: info.RemoteURL})
 }
 
 func (h *Handler) recoverCoordinator(c *gin.Context) {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Box, Button, Chip, IconButton, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type components, type Project } from '../../client';
-import { Branch, Close, Warning } from '../icons';
+import { Branch, Close, OpenInNew, Warning } from '../icons';
 import { DirectoryPicker } from '../common/DirectoryPicker';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -15,18 +15,29 @@ export interface RepoEntry {
     empty?: boolean;
     kind: 'git' | 'directory';
     workspace_mode: 'shared' | 'worktree';
+    /** The web page of the repository's remote, when it has one. */
+    remote_url?: string;
 }
 
 export type DirectoryConfig = components['schemas']['DirectorySpec'];
 export type DirectoryProject = Pick<Project, 'primary_repo_path' | 'repos' | 'disable_worktree'>;
 export function projectDirectories(project: DirectoryProject): RepoEntry[] {
     // A project created before directory settings (or through the API alone) has no repos yet.
-    return (project.repos ?? []).map((r) => ({ root: r.path, branch: r.base_branch, kind: r.kind ?? 'git', workspace_mode: r.kind === 'directory' ? 'shared' : r.workspace_mode ?? (project.disable_worktree ? 'shared' : 'worktree') }));
+    return (project.repos ?? []).map((r) => ({ root: r.path, branch: r.base_branch, kind: r.kind ?? 'git', workspace_mode: r.kind === 'directory' ? 'shared' : r.workspace_mode ?? (project.disable_worktree ? 'shared' : 'worktree'), remote_url: r.remote_url }));
 }
 export function directoryPayload(entries: RepoEntry[], primary: string) {
     return { directories: entries.map((r): DirectoryConfig => ({ path: r.root, workspace_mode: r.kind === 'directory' ? 'shared' : r.workspace_mode })), primary_repo_path: primary };
 }
 export function primaryPath(project: DirectoryProject) { return project.primary_repo_path ?? project.repos?.[0]?.path ?? ''; }
+
+/** The branch's page, on GitHub only: other hosts spell it differently. A detached HEAD has none. */
+export function branchURL(remote: string | undefined, branch: string) {
+    if (!remote?.startsWith('https://github.com/') || !branch || branch === 'HEAD') return undefined;
+    return `${remote}/tree/${branch.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/** Makes a chip a link that opens in a new tab, when there is somewhere to go. */
+const newTab = (href?: string) => href ? { clickable: true, component: 'a' as const, href, target: '_blank', rel: 'noopener noreferrer' } : {};
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -58,7 +69,7 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
                 // A repository with no commits cannot branch a worktree yet, so
                 // it starts shared; the mode can be switched after a commit.
                 const mode = r.kind === 'directory' || r.empty ? 'shared' : 'worktree';
-                onChange([...value, { root: r.root, branch: r.branch ?? '', kind: r.kind, workspace_mode: mode, dirty: r.dirty, empty: r.empty }]);
+                onChange([...value, { root: r.root, branch: r.branch ?? '', kind: r.kind, workspace_mode: mode, dirty: r.dirty, empty: r.empty, remote_url: r.remote_url }]);
                 if (!value.length) onPrimaryChange?.(r.root);
             }
             setPath('');
@@ -77,11 +88,19 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
                     <Typography sx={{ ...mono, fontSize: fontSizes.base, flex: 1, flexBasis: { xs: '100%', sm: 0 }, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'text.primary' }} title={r.root}>
                         {r.root}
                     </Typography>
-                    {r.kind === 'git' && <Box sx={{ width: { xs: 64, sm: 88 }, flexShrink: 0, minWidth: 0 }}>
-                        <Tooltip title={t('repo.baseHint')}>
-                            <Chip size="small" variant="outlined" icon={<Branch sx={{ fontSize: 14 }} />} label={r.branch} title={r.branch}
-                                sx={{ ...mono, fontSize: fontSizes.sm, maxWidth: '100%', '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis', px: 0.75 } }} />
+                    {r.kind === 'git' && <Box sx={{ width: { xs: 'auto', sm: 116 }, maxWidth: { xs: 120, sm: 'none' }, flexShrink: 0, minWidth: 0, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <Tooltip title={branchURL(r.remote_url, r.branch) ? t('repo.baseOnRemote', { host: 'GitHub' }) : t('repo.baseHint')}>
+                            <Chip size="small" variant="outlined" icon={<Branch sx={{ fontSize: 14 }} />} label={r.branch} title={r.branch} {...newTab(branchURL(r.remote_url, r.branch))}
+                                sx={{ ...mono, fontSize: fontSizes.sm, minWidth: 0, maxWidth: '100%', '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis', px: 0.75 } }} />
                         </Tooltip>
+                        {r.remote_url && (
+                            <Tooltip title={r.remote_url}>
+                                <IconButton size="small" component="a" href={r.remote_url} target="_blank" rel="noopener noreferrer" aria-label={t('repo.openRemote', { url: r.remote_url })}
+                                    sx={{ flexShrink: 0, width: { xs: 32, sm: 24 }, height: { xs: 32, sm: 24 }, border: 1, borderColor: 'divider', borderRadius: radius.chip, color: 'text.secondary' }}>
+                                    <OpenInNew sx={{ fontSize: 14 }} />
+                                </IconButton>
+                            </Tooltip>
+                        )}
                     </Box>}
                     {r.dirty && (
                         <Tooltip title={t('repo.dirtyHint')}>

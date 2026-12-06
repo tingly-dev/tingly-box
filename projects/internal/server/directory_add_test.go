@@ -195,3 +195,56 @@ func TestAddDirectoryTiming(t *testing.T) {
 		t.Logf("dirs=%d files/repo=%d add=%v cpu/add=%v git calls/add=%d bytes/add≈%d", n, files, best, cpu/time.Duration(len(extras)), git/len(extras), bytes)
 	}
 }
+
+// An added Git directory keeps its remote's web page, credentials stripped,
+// read with the add's three git calls; the inspect endpoint shows it before
+// the save.
+func TestAddedDirectoryKeepsItsRemotePage(t *testing.T) {
+	_, c := newServer(t, nil)
+	dirs := seedDirectories(t, 2, 0)
+	var p db.Project
+	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Remote", "directories": dirs}, &p))
+	extra := seedDirectories(t, 1, 0)[0]
+	out, err := exec.Command("git", "-C", extra["path"], "remote", "add", "origin", "https://x-access-token:ghp_SECRET@github.com/org/repo.git").CombinedOutput()
+	require.NoError(t, err, string(out))
+
+	var inspected map[string]any
+	require.Equal(t, 200, c.do("POST", "/projects/directories/inspect", map[string]any{"path": extra["path"]}, &inspected))
+	require.Equal(t, "https://github.com/org/repo", inspected["remote_url"])
+
+	calls := gitCounter(t)
+	_, got := addDirectory(t, c, p.ID, dirs, extra)
+	require.LessOrEqual(t, len(calls()), 3)
+	require.Equal(t, "https://github.com/org/repo", got.Repos[2].RemoteURL)
+	require.Empty(t, got.Repos[0].RemoteURL)
+	var again struct{ Project db.Project }
+	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID, nil, &again))
+	require.Equal(t, "https://github.com/org/repo", again.Project.Repos[2].RemoteURL)
+	require.Zero(t, len(calls()), "reading a project runs no git")
+}
+
+// A directory saved before remotes were recorded gets its page when the
+// settings ask for it, once: asking again runs no git.
+func TestReadRemotesFillsOlderDirectoriesOnce(t *testing.T) {
+	store, c := newServer(t, nil)
+	dirs := seedDirectories(t, 3, 0)
+	var p db.Project
+	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Old", "directories": dirs}, &p))
+	out, err := exec.Command("git", "-C", dirs[0]["path"], "remote", "add", "origin", "git@gitlab.com:group/repo.git").CombinedOutput()
+	require.NoError(t, err, string(out))
+
+	calls := gitCounter(t)
+	var got db.Project
+	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/directories/remotes", nil, &got))
+	require.Len(t, calls(), 2, "one git call per Git directory without a page")
+	require.Equal(t, "https://gitlab.com/group/repo", got.Repos[0].RemoteURL)
+	require.Empty(t, got.Repos[1].RemoteURL)
+	stored, err := store.GetProject(p.ID)
+	require.NoError(t, err)
+	require.Equal(t, "https://gitlab.com/group/repo", stored.Repos[0].RemoteURL)
+	require.Equal(t, p.Name, stored.Name)
+
+	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/directories/remotes", nil, &got))
+	require.Empty(t, calls(), "directories read a moment ago are not read again")
+	require.Equal(t, "https://gitlab.com/group/repo", got.Repos[0].RemoteURL)
+}

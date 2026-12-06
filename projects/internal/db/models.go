@@ -13,6 +13,10 @@ type Repo struct {
 	BaseBranch    string `json:"base_branch"`
 	Kind          string `json:"kind,omitempty" enum:"git,directory"`
 	WorkspaceMode string `json:"workspace_mode,omitempty" enum:"shared,worktree"`
+	// RemoteURL is the web page of the repository's remote (origin, else the
+	// first one), read when the directory was added; empty when it has none
+	// or its shape is not one a browser can open.
+	RemoteURL string `json:"remote_url,omitempty"`
 }
 
 const (

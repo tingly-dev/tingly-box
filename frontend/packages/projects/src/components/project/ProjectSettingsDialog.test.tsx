@@ -367,3 +367,17 @@ it('reads the schedules again when the stream says one of this project changed o
     stream.reopen?.();
     await waitFor(() => expect(reads()).toBe(3));
 });
+
+it('asks once for the remote page of directories saved without one, and shows it without marking the form changed', async () => {
+    m.post.mockResolvedValue({ data: { ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/git' }] }, response: new Response() });
+    open(withRepos);
+    await waitFor(() => expect(screen.getByRole('link', { name: 'repo.openRemote' })).toHaveAttribute('href', 'https://github.com/acme/git'));
+    expect(m.post).toHaveBeenCalledTimes(1);
+    expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/directories/remotes', { params: { path: { id: 'p' } } });
+    expect(save()).toBeDisabled();
+});
+
+it('does not ask when every Git directory has its page', () => {
+    open({ ...project, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/git' }] });
+    expect(m.post).not.toHaveBeenCalledWith('/api/v1/projects/{id}/directories/remotes', expect.anything());
+});
