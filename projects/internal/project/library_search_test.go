@@ -36,22 +36,45 @@ func TestSearchLibraryFindsFilesInUnexpandedFolders(t *testing.T) {
 	assert.Contains(t, searchPaths(res), "outputs/run-2")
 }
 
-func TestSearchLibrarySkipsHiddenAndSymlinks(t *testing.T) {
+func TestSearchLibraryFindsDotEntriesAndLinks(t *testing.T) {
 	l, lib := seedLibrary(t)
 	outside := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(outside, "keep.txt"), []byte("x"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "deep.txt"), []byte("x"), 0o644))
 	require.NoError(t, os.Symlink(filepath.Join(outside, "keep.txt"), filepath.Join(lib, "keep-link.txt")))
+	require.NoError(t, os.Symlink(outside, filepath.Join(lib, "out-dir")))
 
-	for _, q := range []string{"cache", "hidden", "keep"} {
+	for q, want := range map[string]string{"cache.bin": ".cache/go-mod/cache.bin", "hidden": ".hidden", "scratch": ".tmp/t1/scratch"} {
 		res, err := l.SearchLibrary(context.Background(), "p", "", q, 0, 0)
 		require.NoError(t, err, q)
-		assert.Empty(t, searchPaths(res), "%q must not see hidden entries or symlinks", q)
+		assert.Contains(t, searchPaths(res), want, q)
 	}
-
-	// The scratch subtree (.tmp) is searched like any other folder.
-	res, err := l.SearchLibrary(context.Background(), "p", "", "scratch", 0, 0)
+	// A link is a hit of its own, with its target, and is never descended.
+	res, err := l.SearchLibrary(context.Background(), "p", "", "keep", 0, 0)
 	require.NoError(t, err)
-	assert.Contains(t, searchPaths(res), ".tmp/t1/scratch")
+	require.Equal(t, []string{"keep-link.txt"}, searchPaths(res))
+	assert.Equal(t, "link", res.Entries[0].Kind)
+	assert.Equal(t, filepath.Join(outside, "keep.txt"), res.Entries[0].Target)
+	res, err = l.SearchLibrary(context.Background(), "p", "", "deep", 0, 0)
+	require.NoError(t, err)
+	assert.Empty(t, searchPaths(res))
+}
+
+// Dot folders are walked after the rest of their folder, so a huge .cache
+// cannot use up the walk's budget before the user's own files are seen.
+func TestSearchLibraryWalksDotFoldersLast(t *testing.T) {
+	l := Layout{Root: t.TempDir()}
+	lib := l.LibraryDir("p")
+	require.NoError(t, os.MkdirAll(filepath.Join(lib, ".cache"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(lib, "z"), 0o755))
+	for i := 0; i < MaxSearchCollected+5; i++ {
+		require.NoError(t, os.WriteFile(filepath.Join(lib, ".cache", fmt.Sprintf("hit%05d", i)), nil, 0o644))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(lib, "z", "hit-mine"), nil, 0o644))
+	res, err := l.SearchLibrary(context.Background(), "p", "", "hit", MaxSearchResultsLimit, 0)
+	require.NoError(t, err)
+	assert.True(t, res.Truncated)
+	assert.Contains(t, searchPaths(res), "z/hit-mine")
 }
 
 func TestSearchLibraryOrdersExactThenPrefixThenSubstringByPath(t *testing.T) {

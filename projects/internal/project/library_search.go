@@ -39,14 +39,16 @@ type LibrarySearchResult struct {
 
 // SearchLibrary looks for query in the names of the library below scope (a
 // library-relative folder; "" is the root). It walks the tree through the
-// library Root, applying the same policy as ListLibraryDir: hidden (dot)
-// entries are left out except the scratch subtree .tmp at the root, symlinks
-// and non-regular files are left out. A name matches as a case-insensitive
-// substring; CJK matches as typed. Results are ordered exact name first, then
-// names that start with the query, then the rest, each by path. The walk stops
-// after MaxSearchVisited entries, MaxSearchDepth levels, MaxSearchCollected
-// hits or the context deadline; Truncated reports that it did not finish. An
-// empty query finds nothing. offset skips the first matches for paging.
+// library Root, applying the same policy as ListLibraryDir: every entry is a
+// candidate (dot entries, links and special files too), and symlinks are not
+// followed. Dot entries are walked after the rest of their folder, so a huge
+// .cache uses up the walk's budget only after everything else. A name matches
+// as a case-insensitive substring; CJK matches as typed. Results are ordered
+// exact name first, then names that start with the query, then the rest, each
+// with hits under a dot folder last, then by path. The walk stops after
+// MaxSearchVisited entries, MaxSearchDepth levels, MaxSearchCollected hits or
+// the context deadline; Truncated reports that it did not finish. An empty
+// query finds nothing. offset skips the first matches for paging.
 func (l Layout) SearchLibrary(ctx context.Context, projectID, scope, query string, limit, offset int) (LibrarySearchResult, error) {
 	q := strings.ToLower(strings.TrimSpace(query))
 	scope, err := cleanLibraryRel(scope)
@@ -95,10 +97,14 @@ func (l Layout) SearchLibrary(ctx context.Context, projectID, scope, query strin
 	}
 
 	// Exact name first, then prefix, then substring; each by path so the order
-	// is stable and a name match outranks a deep, incidental path.
+	// is stable and a name match outranks a deep, incidental path. Within a
+	// rank, hits under a dot folder (scratch, cache) come after the rest.
 	sort.SliceStable(w.hits, func(i, j int) bool {
 		if w.hits[i].rank != w.hits[j].rank {
 			return w.hits[i].rank < w.hits[j].rank
+		}
+		if hi, hj := w.hits[i].hidden, w.hits[j].hidden; hi != hj {
+			return hj
 		}
 		return w.hits[i].entry.Path < w.hits[j].entry.Path
 	})
@@ -119,8 +125,9 @@ func (l Layout) SearchLibrary(ctx context.Context, projectID, scope, query strin
 // searchHit is one match with the rank used to order matches: 0 exact name,
 // 1 prefix, 2 substring.
 type searchHit struct {
-	entry LibraryEntry
-	rank  int
+	entry  LibraryEntry
+	rank   int
+	hidden bool
 }
 
 type searchWalk struct {
@@ -163,8 +170,15 @@ func (w *searchWalk) walk(dir, rel string, depth int) error {
 		}
 		return nil
 	}
-	// A stable order decides which hits are kept first when a cap cuts the walk.
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	// A stable order decides which hits are kept first when a cap cuts the
+	// walk; dot entries (.cache can hold a module cache) go last.
+	sort.Slice(entries, func(i, j int) bool {
+		di, dj := strings.HasPrefix(entries[i].Name(), "."), strings.HasPrefix(entries[j].Name(), ".")
+		if di != dj {
+			return dj
+		}
+		return entries[i].Name() < entries[j].Name()
+	})
 	for _, e := range entries {
 		if w.truncated {
 			return nil
@@ -175,22 +189,15 @@ func (w *searchWalk) walk(dir, rel string, depth int) error {
 			return nil
 		}
 		name := e.Name()
-		// Hidden policy mirrors cleanLibraryRel: only the scratch root .tmp at
-		// the library root is visible, nothing else starting with a dot.
-		if strings.HasPrefix(name, ".") && !(rel == "" && name == ScratchDir) {
-			continue
-		}
 		if strings.ContainsAny(name, "\\\x00") {
 			continue
 		}
+		// Info is an lstat: a symlink is a hit of its own, never descended.
 		fi, err := e.Info()
-		if err != nil || fi.Mode()&fs.ModeSymlink != 0 {
+		if err != nil {
 			continue
 		}
 		isDir := fi.IsDir()
-		if !isDir && !fi.Mode().IsRegular() {
-			continue
-		}
 		childRel := name
 		if rel != "" {
 			childRel = rel + "/" + name
@@ -200,7 +207,7 @@ func (w *searchWalk) walk(dir, rel string, depth int) error {
 				w.truncated = true
 				return nil
 			}
-			w.hits = append(w.hits, searchHit{entry: searchEntry(childRel, name, fi, isDir), rank: rank})
+			w.hits = append(w.hits, searchHit{entry: libraryEntry(w.root, filepath.Join(dir, name), childRel, name, fi), rank: rank, hidden: hiddenRel(childRel)})
 		}
 		if isDir {
 			if err := w.walk(filepath.Join(dir, name), childRel, depth+1); err != nil {
@@ -226,22 +233,4 @@ func searchRank(name, query string) int {
 	default:
 		return -1
 	}
-}
-
-// searchEntry builds a search hit from a directory entry's info, with the same
-// origin rules as ListLibraryDir.
-func searchEntry(rel, name string, fi fs.FileInfo, isDir bool) LibraryEntry {
-	e := LibraryEntry{Name: name, Path: rel, Kind: "file", UpdatedAt: fi.ModTime(), Origin: "upload"}
-	if isDir {
-		e.Kind = "dir"
-	} else {
-		e.Size = fi.Size()
-	}
-	if inScratch(rel) {
-		e.Origin = "scratch"
-	}
-	if rel == "outputs" || strings.HasPrefix(rel, "outputs/") {
-		e.Origin = "output"
-	}
-	return e
 }

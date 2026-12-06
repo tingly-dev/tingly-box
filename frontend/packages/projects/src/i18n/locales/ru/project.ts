@@ -211,7 +211,7 @@ export const project: PluralDict<typeof en> = {
         intro: 'Добавленные файлы доступны для чтения каждому потоку. Потоки без репозитория сдают сюда свои файлы.',
         add: 'Добавить файлы', addHint: 'Добавить файлы (не больше {{limit}} каждый)', uploadTooLarge: '{{name}} — {{size}}, это на {{over}} больше лимита {{limit}}', empty: 'Файлов пока нет.', download: 'Скачать', downloadZip: 'Скачать в zip', copyPath: 'Скопировать путь к папке',
         tree: 'Файлы Библиотеки', tooLarge: 'Файл слишком велик для просмотра.', notPreviewable: 'Этот файл нельзя просмотреть. Скачайте его.',
-        previousImage: 'Предыдущее изображение', nextImage: 'Следующее изображение', scratch: 'Временные файлы (TMPDIR)',
+        previousImage: 'Предыдущее изображение', nextImage: 'Следующее изображение', scratch: 'Временные файлы (TMPDIR)', cache: 'Общий кэш инструментов', special: 'Специальный файл', showMore: 'Показать ещё (показано {{count}})',
         sort: 'Сортировка файлов', sortTimeDesc: 'Сначала новые', sortTimeAsc: 'Сначала старые', sortNameAsc: 'Имя А–Я', sortNameDesc: 'Имя Я–А',
         search: 'Поиск файлов', noResults: 'Нет файлов, подходящих под запрос.',
         searchScope: 'Область поиска', searchWholeTree: 'Всё дерево', searchThisFolder: 'Эта папка',

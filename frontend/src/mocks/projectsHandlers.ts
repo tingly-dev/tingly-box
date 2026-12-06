@@ -330,12 +330,22 @@ const library = [
     { path: 'charge-flamegraph.svg', origin: 'user', size: 182_330, updated_at: ago(60 * 22) },
 ]
 
-// The Library tree: path → one level of entries (folders first; the real
-// server hides dot entries such as the threads' .tmp).
-const entry = (path: string, kind: 'dir' | 'file', size = 0, min = 60) => ({ name: path.split('/').pop()!, path, kind, size, updated_at: ago(min), origin: path.startsWith('outputs') ? 'output' : 'upload' })
+// The Library tree: path → one level of entries (folders first). Like the
+// real server it hides nothing: the threads' scratch .tmp, the shared tool
+// .cache, dotfiles, symlinks (with their target) and a large folder.
+const entry = (path: string, kind: 'dir' | 'file' | 'link', size = 0, min = 60, target?: string) => ({
+    name: path.split('/').pop()!, path, kind, size, updated_at: ago(min), target,
+    origin: path.startsWith('outputs') ? 'output' : path.startsWith('.tmp') ? 'scratch' : path.startsWith('.cache') ? 'cache' : 'upload',
+})
 const libraryTree: Record<string, ReturnType<typeof entry>[]> = {
-    '': [entry('outputs', 'dir', 0, 18), entry('uploads', 'dir', 0, 60 * 22), entry('baseline-p99.csv', 'file', 31_204, 60 * 5), entry('charge-flamegraph.svg', 'file', 182_330, 60 * 22)],
-    outputs: [entry('outputs/load-test-2026-10-14', 'dir', 0, 18), entry('outputs/redis-keys', 'dir', 0, 60 * 3), entry('outputs/summary.md', 'file', 2_410, 40)],
+    '': [entry('.cache', 'dir', 0, 30), entry('.tmp', 'dir', 0, 12), entry('outputs', 'dir', 0, 18), entry('uploads', 'dir', 0, 60 * 22), entry('.env', 'file', 64, 60 * 30), entry('baseline-p99.csv', 'file', 31_204, 60 * 5), entry('charge-flamegraph.svg', 'file', 182_330, 60 * 22), entry('latest-report.md', 'link', 0, 18, 'outputs/load-test-2026-10-14/report.md')],
+    '.tmp': [{ ...entry('.tmp/3f9c2a10-thread', 'dir', 0, 12), name: 'Profile the charge pool' }],
+    '.tmp/3f9c2a10-thread': [entry('.tmp/3f9c2a10-thread/.git', 'dir', 0, 12), entry('.tmp/3f9c2a10-thread/pprof.out', 'file', 412_000, 12)],
+    '.tmp/3f9c2a10-thread/.git': [entry('.tmp/3f9c2a10-thread/.git/HEAD', 'file', 23, 12)],
+    '.cache': [entry('.cache/go-build', 'dir', 0, 30), entry('.cache/gomod', 'dir', 0, 30), entry('.cache/npm', 'dir', 0, 60 * 4)],
+    outputs: [entry('outputs/bulk', 'dir', 0, 25), entry('outputs/load-test-2026-10-14', 'dir', 0, 18), entry('outputs/redis-keys', 'dir', 0, 60 * 3), entry('outputs/summary.md', 'file', 2_410, 40)],
+    // A large folder is listed whole.
+    'outputs/bulk': Array.from({ length: 1200 }, (_, i) => entry(`outputs/bulk/sample-${String(i).padStart(4, '0')}.json`, 'file', 1_000 + i, 25 + i)),
     'outputs/load-test-2026-10-14': [entry('outputs/load-test-2026-10-14/charts', 'dir', 0, 18), entry('outputs/load-test-2026-10-14/report.md', 'file', 4_812, 18), entry('outputs/load-test-2026-10-14/results.json', 'file', 96_020, 19)],
     'outputs/load-test-2026-10-14/charts': [entry('outputs/load-test-2026-10-14/charts/p99.png', 'file', 54_300, 18), entry('outputs/load-test-2026-10-14/charts/throughput.png', 'file', 61_870, 18)],
     'outputs/redis-keys': [entry('outputs/redis-keys/design.md', 'file', 3_120, 60 * 3)],

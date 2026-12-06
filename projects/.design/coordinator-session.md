@@ -46,7 +46,7 @@ Coordinator 的 cwd 优先取主线程已有的 `cwd`；为空时使用 `Layout.
 └── threads/      项目线程设置及部分线程工作目录
 ```
 
-Coordinator 通过 `read_shared_file` 和 `list_shared_files` 读取本 Project 的 `library/`、`memory/`，接受这两个目录下的相对路径以及附件事件中的绝对路径。服务端使用 `os.OpenRoot` 限定各自的共享根目录，拒绝路径穿越、逃逸的符号链接和非普通文件；单次列表最多 200 项。读取支持最多 256 KiB 的 UTF-8 文本，以及最多 5 MiB 的 PNG、JPEG、GIF、WebP 图片。超出限制或其他格式需要交给工作线程处理；这不是任意格式的文件浏览器。
+Coordinator 通过 `read_shared_file` 和 `list_shared_files` 读取本 Project 的 `library/`、`memory/`，接受这两个目录下的相对路径以及附件事件中的绝对路径。服务端使用 `os.OpenRoot` 限定各自的共享根目录，拒绝路径穿越、逃逸的符号链接和非普通文件；列表每页 200 项，可用 `offset` 翻页，点目录照常列出，符号链接显示为 `name -> target`（不跟随）。读取支持最多 256 KiB 的 UTF-8 文本，以及最多 5 MiB 的 PNG、JPEG、GIF、WebP 图片。超出限制或其他格式需要交给工作线程处理；这不是任意格式的文件浏览器。
 
 工作线程可以按其自己的设置访问工作目录和共享资料。Coordinator 的 `Read`、`Glob`、`Grep`、`Bash`、`Write`、`Edit` 等内置工具被禁止；额外权限请求由 prompter 拒绝，Projects MCP 工具除外。可发布文件的 `send_file` 仍走原有服务端路径校验。
 

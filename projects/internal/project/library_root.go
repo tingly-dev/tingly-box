@@ -17,18 +17,19 @@ import (
 // any name that reaches outside the directory, by ".." or by a symlink, and it
 // does so while resolving the name, not before, so a file swapped for a link
 // between a check and the open cannot lead out. On top of that the library has
-// its own policy, checked here: no hidden (dot) segments except the threads'
-// scratch subtree (ScratchDir, listed and served like any other folder so what
-// a thread left in its TMPDIR stays reachable), no symlinks at all, and only
-// regular files. A link that stays inside the library is also refused, so a
-// thread cannot alias a hidden folder into view; if one is swapped in during a
-// request the Root still keeps the access inside the library.
+// its own policy, checked here. Everything on disk is listed — dot entries
+// (the threads' scratch ScratchDir, the shared CacheDir, .env, .git), symlinks
+// and special files alike — so the view never shows less than the folder
+// holds. A symlink is listed as a link with its target, never followed: no
+// path through one is listed, served or deleted, even one that stays inside
+// the library. Only regular files are served. Writes refuse dot segments: the
+// dot folders belong to the threads and their tools, not to uploads.
 
 // cleanLibraryRel trims the outer slashes of a library-relative path and
 // refuses what is not a plain relative path inside the library: empty, "." and
-// ".." segments, hidden (dot) segments — ScratchDir excepted — NUL bytes, and
-// whatever filepath.IsLocal rejects (reserved names and drive paths on
-// Windows). A leading "/" is dropped, so "/etc" names the library's own etc.
+// ".." segments, NUL bytes, and whatever filepath.IsLocal rejects (reserved
+// names and drive paths on Windows). Dot segments (".tmp", ".env") are plain
+// names. A leading "/" is dropped, so "/etc" names the library's own etc.
 func cleanLibraryRel(rel string) (string, error) {
 	rel = strings.Trim(filepath.ToSlash(rel), "/")
 	if rel == "" {
@@ -37,8 +38,8 @@ func cleanLibraryRel(rel string) (string, error) {
 	if strings.ContainsRune(rel, 0) || !filepath.IsLocal(filepath.FromSlash(rel)) {
 		return "", fmt.Errorf("%w %q", ErrInvalidLibraryPath, rel)
 	}
-	for i, part := range strings.Split(rel, "/") {
-		if part == "" || part == "." || part == ".." || (strings.HasPrefix(part, ".") && !(i == 0 && part == ScratchDir)) {
+	for _, part := range strings.Split(rel, "/") {
+		if part == "" || part == "." || part == ".." {
 			return "", fmt.Errorf("%w %q", ErrInvalidLibraryPath, rel)
 		}
 	}
@@ -49,6 +50,37 @@ func cleanLibraryRel(rel string) (string, error) {
 // subtree (a thread's TMPDIR).
 func inScratch(rel string) bool {
 	return rel == ScratchDir || strings.HasPrefix(rel, ScratchDir+"/")
+}
+
+// inCache reports whether a clean library-relative path is the project's
+// shared tool cache (CacheDir).
+func inCache(rel string) bool {
+	return rel == CacheDir || strings.HasPrefix(rel, CacheDir+"/")
+}
+
+// hiddenRel reports whether any segment of a clean library-relative path
+// starts with a dot.
+func hiddenRel(rel string) bool {
+	for _, part := range strings.Split(rel, "/") {
+		if strings.HasPrefix(part, ".") {
+			return true
+		}
+	}
+	return false
+}
+
+// libraryOrigin is where a library-relative path comes from: "scratch" under
+// ScratchDir, "cache" under CacheDir, "output" under outputs/, else "upload".
+func libraryOrigin(rel string) string {
+	switch {
+	case inScratch(rel):
+		return "scratch"
+	case inCache(rel):
+		return "cache"
+	case rel == "outputs" || strings.HasPrefix(rel, "outputs/"):
+		return "output"
+	}
+	return "upload"
 }
 
 // openLibraryRoot opens the project's library directory as a Root. With
@@ -156,8 +188,8 @@ func (l Layout) RemoveLibraryFile(projectID, rel string) error {
 }
 
 // WriteLibraryFile copies src into the library at rel, creating its folders,
-// and returns the bytes written. It refuses a hidden name — the scratch
-// subtree included: scratch belongs to the threads — and any path that
+// and returns the bytes written. It refuses a hidden (dot) segment — the
+// scratch and cache folders included: they belong to the threads — and any path that
 // goes through a symlink, so a link a thread left in the library cannot send
 // an upload elsewhere. With exclusive an existing file is an error
 // (fs.ErrExist); otherwise it is replaced.
@@ -166,7 +198,7 @@ func (l Layout) WriteLibraryFile(projectID, rel string, src io.Reader, exclusive
 	if err != nil {
 		return 0, err
 	}
-	if rel == "" || inScratch(rel) {
+	if rel == "" || hiddenRel(rel) {
 		return 0, fmt.Errorf("%w %q", ErrInvalidLibraryPath, rel)
 	}
 	root, err := l.openLibraryRoot(projectID, true)
@@ -199,9 +231,10 @@ func (l Layout) WriteLibraryFile(projectID, rel string, src io.Reader, exclusive
 }
 
 // ListLibraryDir lists one level of the library: rel is a library-relative
-// directory ("" is the root). Folders come first, then files, each by name.
-// Hidden (dot) entries are left out, except the scratch subtree (ScratchDir
-// and everything under it), and symlinks are left out; a hidden, escaping or
+// directory ("" is the root). Folders come first, then everything else, each
+// by name. Nothing is left out: dot entries are listed, a symlink is listed as
+// kind "link" with its target (it is not followed, so it is neither expanded
+// nor served), and a FIFO, socket or device as kind "other". An escaping or
 // symlinked rel is refused, so the tree never leads outside the library. A
 // library that does not exist yet is empty.
 func (l Layout) ListLibraryDir(projectID, rel string) ([]LibraryEntry, error) {
@@ -240,32 +273,17 @@ func (l Layout) ListLibraryDir(projectID, rel string) ([]LibraryEntry, error) {
 	}
 	out := []LibraryEntry{}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".") && !(e.Name() == ScratchDir && rel == "") && !inScratch(rel) {
-			continue
-		}
-		fi, err := root.Lstat(filepath.Join(name, e.Name()))
-		if err != nil || fi.Mode()&fs.ModeSymlink != 0 {
+		child := filepath.Join(name, e.Name())
+		fi, err := root.Lstat(child)
+		if err != nil {
+			// Gone since ReadDir.
 			continue
 		}
 		p := e.Name()
 		if rel != "" {
 			p = rel + "/" + p
 		}
-		entry := LibraryEntry{Name: e.Name(), Path: p, Kind: "file", UpdatedAt: fi.ModTime(), Origin: "upload"}
-		if fi.IsDir() {
-			entry.Kind = "dir"
-		} else if fi.Mode().IsRegular() {
-			entry.Size = fi.Size()
-		} else {
-			continue
-		}
-		if inScratch(p) {
-			entry.Origin = "scratch"
-		}
-		if p == "outputs" || strings.HasPrefix(p, "outputs/") {
-			entry.Origin = "output"
-		}
-		out = append(out, entry)
+		out = append(out, libraryEntry(root, child, p, e.Name(), fi))
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if (out[i].Kind == "dir") != (out[j].Kind == "dir") {
@@ -274,4 +292,22 @@ func (l Layout) ListLibraryDir(projectID, rel string) ([]LibraryEntry, error) {
 		return out[i].Name < out[j].Name
 	})
 	return out, nil
+}
+
+// libraryEntry describes one directory entry from its Lstat info. name is the
+// entry's path inside root, rel its library-relative path. A symlink's target
+// is read (not followed) for display.
+func libraryEntry(root *os.Root, name, rel, base string, fi fs.FileInfo) LibraryEntry {
+	e := LibraryEntry{Name: base, Path: rel, Kind: "other", UpdatedAt: fi.ModTime(), Origin: libraryOrigin(rel)}
+	switch {
+	case fi.Mode()&fs.ModeSymlink != 0:
+		e.Kind = "link"
+		e.Target, _ = root.Readlink(name)
+	case fi.IsDir():
+		e.Kind = "dir"
+	case fi.Mode().IsRegular():
+		e.Kind = "file"
+		e.Size = fi.Size()
+	}
+	return e
 }

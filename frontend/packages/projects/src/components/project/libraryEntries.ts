@@ -18,9 +18,13 @@ export const LIBRARY_SORTS: LibrarySort[] = ['time-desc', 'time-asc', 'name-asc'
 interface SortableEntry {
     name: string;
     path: string;
-    kind: 'dir' | 'file';
+    /** 'dir' sorts as a folder; anything else ('file', 'link', 'other') with the files. */
+    kind: string;
     updated_at: string;
 }
+
+/** A dot entry (.tmp, .cache, .env) or anything inside one: shown, but quieter and last. */
+export const isHiddenPath = (path: string): boolean => path.split('/').some((p) => p.startsWith('.'));
 
 /**
  * Case-insensitive substring match on the name a person sees. toLowerCase
@@ -43,7 +47,8 @@ export const ancestorsOf = (path: string): string[] => {
 };
 
 /**
- * Folders first, then files, in the chosen order. Folders stay by name
+ * Folders first, then files, in the chosen order; within each, dot entries
+ * (scratch .tmp, the shared .cache, .env) come after the rest. Folders stay by name
  * unless names are being ordered (a folder's mtime moves whenever anything
  * inside it does, so it is a poor key); the same name falls back to path, so
  * the result is stable.
@@ -54,6 +59,8 @@ export const sortLibraryEntries = <N extends SortableEntry>(entries: N[], sort: 
     const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
     return [...entries].sort((a, b) => {
         if ((a.kind === 'dir') !== (b.kind === 'dir')) return a.kind === 'dir' ? -1 : 1;
+        const ah = a.name.startsWith('.');
+        if (ah !== b.name.startsWith('.')) return ah ? 1 : -1;
         if (a.kind === 'dir' && by !== 'name') {
             if (a.name !== b.name) return byName(a.name, b.name);
         } else if (by === 'name') {

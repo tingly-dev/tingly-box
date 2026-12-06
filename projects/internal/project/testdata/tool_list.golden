@@ -8,8 +8,8 @@
   description: Read a thread's status, branch, last report and recent transcript. Entries are cut and the result capped like read_conversation; page back with before, read entries whole with full.
   schema: {"properties":{"before":{"description":"Optional. 8-character id of a transcript entry to read back from.","type":"string"},"full":{"description":"Show each entry up to 4000 characters instead of 300.","type":"boolean"},"limit":{"description":"How many entries, up to 40. Default 15.","type":"integer"},"thread_id":{"description":"The thread: its number (#3), or its id or 8-character prefix.","type":"string"}},"required":["thread_id"],"type":"object"}
 [coordinator] list_shared_files
-  description: List a directory in this project's library or memory. Use library or memory as the root path.
-  schema: {"properties":{"path":{"description":"Path in the project's library or memory","type":"string"}},"required":["path"],"type":"object"}
+  description: List a directory in this project's library or memory, 200 entries at a time, every entry included (dot folders, and symlinks as name -> target). Use library or memory as the root path.
+  schema: {"properties":{"offset":{"description":"Entry to start from, for the next page. Default 0.","type":"integer"},"path":{"description":"Path in the project's library or memory","type":"string"}},"required":["path"],"type":"object"}
 [coordinator] list_threads
   description: List the project's threads, including old and archived ones the thread table in your prompt leaves out. Capped like ls output: when too many match, the oldest are hidden and you are told to narrow it.
   schema: {"properties":{"contains":{"description":"Optional. Only threads whose title, task or last report contains this text.","type":"string"},"limit":{"description":"How many threads, up to 40. Default 20.","type":"integer"},"status":{"description":"Optional. Only threads with this status, e.g. working, queued (waiting for the thread concurrency limit), waiting, ready, resolved.","type":"string"}},"type":"object"}

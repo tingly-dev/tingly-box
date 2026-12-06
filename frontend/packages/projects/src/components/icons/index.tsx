@@ -22,6 +22,7 @@ import {
     IconFolder,
     IconFolderOff,
     IconFolderOpen,
+    IconFileUnknown,
     IconFolderPlus,
     IconFolderShare,
     IconGitBranch,
@@ -70,6 +71,7 @@ export const Folder = tablerMui(IconFolder);
 export const DriveFileMove = tablerMui(IconFolderShare);
 export const FolderOff = tablerMui(IconFolderOff);
 export const FolderOpen = tablerMui(IconFolderOpen);
+export const FileUnknown = tablerMui(IconFileUnknown);
 export const ChatBubble = tablerMui(IconMessage);
 export const Forum = tablerMui(IconMessages);
 export const ArrowUpward = tablerMui(IconArrowUp);
