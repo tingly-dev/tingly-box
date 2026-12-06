@@ -369,6 +369,10 @@ func AuthorizationGateWithLimiter(store AccessStore, authorizer access.Authorize
 				// to ask the operator for, once per window for ordinary messages.
 				logrus.WithFields(fields).Warn("bot authorization denied a registered group actor")
 				notifyOnce()
+			case msg.IsGroupMessage() && (decision.FailedGate == access.GateTarget || decision.FailedGate == access.GateTargetCapability):
+				// Silent to the group, but the owner looking for why a group
+				// gets no answer finds the group id it was looked up by.
+				logrus.WithFields(fields).Info("bot authorization denied a group: not enabled or blocked under Remote > Who can control this bot (see reason)")
 			default:
 				logrus.WithFields(fields).Debug("bot authorization decision")
 			}
