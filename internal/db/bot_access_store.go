@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -185,6 +186,63 @@ func migrateBotAccessTables(db *gorm.DB) error {
 			return err
 		}
 	}
+	return rekeyWeixinDirectPeers(db)
+}
+
+// rekeyWeixinDirectPeers points every WeChat DirectChat at its real peer.
+//
+// Up to weixin SDK v2.4.10 an inbound WeChat message reported the bot's own
+// id (to_user_id) as its sender, so each paired WeChat chat recorded the bot
+// as its peer actor, shared by every user. The chat id was always the user
+// (from_user_id), and a WeChat chat is one-to-one, so the true peer of each
+// chat is the actor whose external id equals the chat id. Without this the
+// first message after the upgrade, now carrying the user's id, would fail the
+// peer check and lock every paired WeChat user out.
+//
+// Only peer_actor_id changes: pairing time, permissions and the chat's own
+// updated_at stay, and the old bot actor row is left in place (unreferenced,
+// it is shown nowhere). Idempotent: a re-keyed chat no longer matches.
+func rekeyWeixinDirectPeers(db *gorm.DB) error {
+	type stalePeer struct {
+		ChatID         string
+		BotUUID        string
+		ExternalChatID string
+		LastSeenAt     *time.Time
+	}
+	var stale []stalePeer
+	if err := db.Raw(`SELECT c.id AS chat_id, c.bot_uuid, c.external_chat_id, a.last_seen_at
+		FROM remote_direct_chats c JOIN remote_actors a ON a.id = c.peer_actor_id
+		WHERE c.platform = ? AND a.external_actor_id <> c.external_chat_id`, "weixin").Scan(&stale).Error; err != nil {
+		return err
+	}
+	if len(stale) == 0 {
+		return nil
+	}
+	err := db.Transaction(func(tx *gorm.DB) error {
+		now := time.Now().UTC()
+		for _, p := range stale {
+			lastSeen := now
+			if p.LastSeenAt != nil {
+				lastSeen = *p.LastSeenAt
+			}
+			row := remoteActorRecord{ID: uuid.NewString(), BotUUID: p.BotUUID, Platform: "weixin", ExternalActorID: p.ExternalChatID, LastSeenAt: lastSeen, CreatedAt: now, UpdatedAt: now}
+			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "bot_uuid"}, {Name: "platform"}, {Name: "external_actor_id"}}, DoNothing: true}).Create(&row).Error; err != nil {
+				return err
+			}
+			var actor remoteActorRecord
+			if err := tx.Where("bot_uuid = ? AND platform = ? AND external_actor_id = ?", p.BotUUID, "weixin", p.ExternalChatID).First(&actor).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&remoteDirectChatRecord{}).Where("id = ?", p.ChatID).UpdateColumn("peer_actor_id", actor.ID).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	logrus.WithField("chats", len(stale)).Info("bot access: re-keyed WeChat direct chats from the bot actor to their real peers")
 	return nil
 }
 

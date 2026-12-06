@@ -292,6 +292,32 @@ remote_bindings                   -- 取代 imbot_settings.scenarios JSON 列
 - `Session` 没有 json tag，导入时按现有的大写 key（`"ID"`/`"ChatID"`…）读，
   这段读逻辑随迁移代码一起在若干版本后删除。
 
+### 6.1 WeChat peer actor 重键（2026-12-06）
+
+weixin SDK v2.4.10 及以前把入站消息的 sender 报成 bot 自己（`to_user_id`，
+如 `xxx@im.bot`），而不是发消息的微信用户（`from_user_id`）。后果：每个 WeChat
+bot 只有一个 actor（bot 本身），它所有已配对 DirectChat 的 `peer_actor_id`
+都指向它；`remote_chats.owner_id` / `paired_sender_id` 也都是 bot id。
+
+能精确归属，不需要「标 legacy、只管以后」：chat id（`GetReplyTarget` =
+`Recipient` = SDK 的 `To`）一直是 `from_user_id`，而微信 chat 是一对一的，
+所以每个 chat 的真实 peer 就是 external id 等于 chat id 的 actor。
+
+修 SDK（`From`/`SenderID` = `from_user_id`，`To` 不变）后，不迁移的话升级后
+第一条消息的 actor 是用户、peer 是 bot，peer 检查失败，所有已配对的微信用户被锁在
+外面。所以 SDK 升级和迁移必须同一个版本发：
+
+- `rekeyWeixinDirectPeers`（`migrateBotAccessTables` 末尾）：platform=weixin 且
+  peer actor 的 external id ≠ chat id 的 DirectChat，建（或复用）以 chat id 为
+  external id 的 actor（`last_seen_at` 沿用旧 actor），改 `peer_actor_id`。配对时间、
+  权限、chat 的 `updated_at` 不动。
+- `rekeyWeixinChatOwners`（`initRemoteStores`）：weixin 的 `remote_chats` 里
+  非空且 ≠ chat_id 的 `owner_id` / `paired_sender_id` 改成 chat_id
+  （`ListChatsByOwner` 否则会把所有微信用户的 chat 当成同一个 owner 的）。
+- 不删任何行。旧的 bot actor 变成无引用，actor 只经 group 列出，微信没有 group，
+  所以它在哪儿都不显示；要不要清掉是单独的决定。
+- 两步都按条件筛选，重复启动是 no-op。
+
 ## 7. 分阶段落地
 
 **P0 · 止血**（不改 schema，可独立合入、独立发版）✅ 已完成
