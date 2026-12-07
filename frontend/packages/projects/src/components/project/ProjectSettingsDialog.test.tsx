@@ -194,7 +194,17 @@ it('keeps Basic to the non-GitHub cards, in order', () => {
         'projectSettings.workingDir',
         'projectSettings.runtimeDiagnostics',
         'projectSettings.projectManagement',
+        'deletion.dangerZone',
     ]);
+});
+
+it('keeps archive and delete in the danger zone, last on Basic', () => {
+    open();
+    const zone = screen.getByRole('region', { name: 'deletion.dangerZone' });
+    expect(within(zone).getByRole('button', { name: 'projectSettings.archive' })).toBeTruthy();
+    expect(within(zone).getByRole('button', { name: 'deletion.delete' })).toBeTruthy();
+    fireEvent.click(within(zone).getByRole('button', { name: 'deletion.delete' }));
+    expect(screen.getByRole('button', { name: 'deletion.confirm' })).toBeDisabled();
 });
 
 it('gives GitHub its own tab with the approval card, the conflicts card and the directories they apply to', () => {

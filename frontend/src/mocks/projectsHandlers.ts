@@ -17,7 +17,7 @@ type Proj = {
     name: string; goal: string; instructions: string; paused: boolean; starred: boolean
     repos: { path: string; base_branch: string; remote_url?: string }[]; coordinator_model: string; thread_model: string
     coordinator_effort: string; thread_effort: string
-    thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string
+    thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string; deleted_at?: string
 }
 
 const projects: Proj[] = [
@@ -41,6 +41,15 @@ const projects: Proj[] = [
         created_at: ago(60 * 24 * 12), updated_at: ago(60 * 24 * 2),
     },
 ]
+// A deleted project: gone from every list but the Deleted tab, its files
+// still on disk (the cleanup view below lists them).
+projects.push({
+    id: 'p-legacy', type: 'project', main_thread_id: 'main-p-legacy', name: 'Legacy billing export', goal: 'Retire the nightly CSV export.',
+    instructions: '', paused: false, starred: false, repos: [repo('/Users/me/code/billing')],
+    coordinator_model: 'sonnet', thread_model: 'sonnet', coordinator_effort: '', thread_effort: '', thread_permission_mode: 'default', github_auto: [], max_running_threads: 4,
+    created_at: ago(60 * 24 * 40), updated_at: ago(60 * 24 * 3), archived_at: ago(60 * 24 * 3), deleted_at: ago(60 * 24 * 2),
+})
+
 
 // Working folders: projects of type folder (no goal, memory or main thread).
 const folderProject = (id: string, path: string, min: number): Proj => ({
@@ -464,7 +473,38 @@ const mockChatTitles: Record<string, string> = {
 
 const findThread = (id: string) => [...threads, ...sessions].find((x) => x.id === id)
 const summary = (p: Proj) => ({ ...p, threads: counts(p.id) })
-const find = (id: string) => projects.find((p) => p.id === id)
+// A deleted project is gone from the app: only findAny (cleanup, restore) sees it.
+const find = (id: string) => projects.find((p) => p.id === id && !p.deleted_at)
+const findAny = (id: string) => projects.find((p) => p.id === id)
+// What is left on disk of a project, as GET /projects/:id/cleanup reports it.
+const cleanupOf = (p: Proj) => {
+    const repoPath = p.repos[0]?.path ?? '/Users/me/code/app'
+    const slug = p.id.replace(/^p-/, '')
+    const wt = `${repoPath}/.claude/worktrees/${slug}-fix-a1b2c3`
+    const clean = `${repoPath}/.claude/worktrees/${slug}-docs-d4e5f6`
+    const dir = `/Users/me/.tingly-box/projects/${p.id}`
+    const transcript = `/Users/me/.claude/projects/${wt.replace(/[^A-Za-z0-9]/g, '-')}/7f3c2a10-5b1e-4c8e-9d2a-1e6f0b9c4d21.jsonl`
+    const items = [
+        { kind: 'worktree', path: wt, repo: repoPath, branch: `tp/${slug}-fix-a1b2c3`, thread_id: 't1', thread_title: 'Fix the retry storm', thread_seq: 3, exists: true, bytes: 812 * 1024 ** 2, risky: true,
+            warnings: [{ code: 'uncommitted' }], command: `git -C ${repoPath} worktree remove --force ${wt}` },
+        { kind: 'worktree', path: clean, repo: repoPath, branch: `tp/${slug}-docs-d4e5f6`, thread_id: 't2', thread_title: 'Document the export format', thread_seq: 5, exists: true, bytes: 96 * 1024 ** 2,
+            warnings: [], command: `git -C ${repoPath} worktree remove ${clean}` },
+        { kind: 'branch', repo: repoPath, branch: `tp/${slug}-fix-a1b2c3`, thread_id: 't1', thread_title: 'Fix the retry storm', thread_seq: 3, exists: true, bytes: 0, risky: true,
+            warnings: [{ code: 'unmerged' }, { code: 'unpushed' }],
+            command: `git -C ${repoPath} update-ref refs/tingly/trash/tp/${slug}-fix-a1b2c3 refs/heads/tp/${slug}-fix-a1b2c3 && git -C ${repoPath} branch -D tp/${slug}-fix-a1b2c3` },
+        { kind: 'branch', repo: repoPath, branch: `tp/${slug}-docs-d4e5f6`, thread_id: 't2', thread_title: 'Document the export format', thread_seq: 5, exists: true, bytes: 0,
+            warnings: [{ code: 'open_pr', detail: '128' }], command: `git -C ${repoPath} branch -D tp/${slug}-docs-d4e5f6` },
+        { kind: 'branch', repo: repoPath, branch: `tp/${slug}-hotfix-0a9b8c`, thread_title: 'Hotfix the header row', thread_seq: 2, exists: true, bytes: 0,
+            warnings: [], note: { code: 'checked_out_elsewhere', detail: repoPath } },
+        { kind: 'transcript', path: transcript, thread_title: 'Fix the retry storm', thread_seq: 3, exists: true, bytes: 3_400_000, warnings: [], command: `rm -f ${transcript}` },
+        { kind: 'project_dir', path: dir, exists: true, bytes: Math.round(2.4 * 1024 ** 3), warnings: [], command: `chmod -R u+w ${dir} && rm -rf ${dir}` },
+        { kind: 'worktree', path: `${repoPath}/.claude/worktrees/${slug}-spike-9f8e7d`, repo: repoPath, exists: false, bytes: 0, warnings: [] },
+    ]
+    const left = items.filter((i) => i.exists)
+    const script = ['#!/bin/sh', `# Remove what is left on disk of the project "${p.name}" (${p.id}).`, 'set -e',
+        ...left.filter((i) => i.command).map((i) => (i.risky ? `\n# ${i.command}` : `\n${i.command}`))].join('\n') + '\n'
+    return { project_id: p.id, project_name: p.name, deleted: !!p.deleted_at, items, remaining: left.length, bytes_total: left.reduce((n, i) => n + i.bytes, 0), script }
+}
 const notFound = () => HttpResponse.json({ error: 'project not found' }, { status: 404 })
 
 export const projectsHandlers = [
@@ -743,7 +783,7 @@ export const projectsHandlers = [
         if (resolveMockDataProfile() === 'newcomer') return HttpResponse.json({ projects: [] })
         // Projects and folders in one list, each with its type.
         const list = projects
-            .filter((p) => !!p.archived_at === archived)
+            .filter((p) => !p.deleted_at && !!p.archived_at === archived)
             .filter((p) => !q || p.name.toLowerCase().includes(q) || p.goal.toLowerCase().includes(q))
         return HttpResponse.json({ projects: list.map(summary) })
     }),
@@ -781,6 +821,9 @@ export const projectsHandlers = [
             { name: 'macvm', isolation: 'vm', available: false, reason: 'the macOS VM runtime runs on macOS only (this is linux), where it uses Apple\'s Virtualization.framework; on Linux use microvm', levels: { storage: 'confined', network: 'internet', exec: 'confined', credentials: 'explicit', resources: 'unlimited' } },
             { name: 'seatbelt', isolation: 'process', available: false, reason: 'Seatbelt runs on macOS only (this is linux)', levels: { storage: 'confined', network: 'internet', exec: 'confined', credentials: 'explicit', resources: 'unlimited' } },
         ],
+    })),
+    http.get('/api/v1/projects/deleted', () => HttpResponse.json({
+        projects: projects.filter((p) => p.deleted_at).sort((a, b) => (b.deleted_at ?? '').localeCompare(a.deleted_at ?? '')),
     })),
     http.get('/api/v1/projects/:id', ({ params }) => {
         const p = find(params.id as string)
@@ -822,12 +865,28 @@ export const projectsHandlers = [
         }
         return HttpResponse.json(p)
     }),
-    // Removing a project or a folder is archiving it: there is no hard delete.
-    http.delete('/api/v1/projects/:id', ({ params }) => {
+    // Deleting is a soft delete with the name typed back; nothing on disk goes.
+    http.delete('/api/v1/projects/:id', async ({ params, request }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
-        p.archived_at = ago(0)
+        const body = (await request.json().catch(() => ({}))) as { confirm_name?: string }
+        if (!body.confirm_name) return HttpResponse.json({ error: 'confirm_name is required' }, { status: 400 })
+        if (p.type === 'folder') return HttpResponse.json({ error: 'a folder cannot be deleted; remove it from the sidebar instead' }, { status: 400 })
+        if (body.confirm_name.trim() !== p.name.trim()) return HttpResponse.json({ error: "type the project's name to confirm" }, { status: 400 })
+        p.archived_at ??= ago(0)
+        p.deleted_at = ago(0)
         return HttpResponse.json({ ok: true })
+    }),
+    http.get('/api/v1/projects/:id/cleanup', ({ params }) => {
+        const p = findAny(params.id as string)
+        if (!p) return notFound()
+        return HttpResponse.json(cleanupOf(p))
+    }),
+    http.post('/api/v1/projects/:id/restore', ({ params }) => {
+        const p = findAny(params.id as string)
+        if (!p) return notFound()
+        delete p.deleted_at
+        return HttpResponse.json(p)
     }),
     // A project's threads (not its main thread); a folder's, plain threads.
     http.get('/api/v1/projects/:id/threads', ({ params }) => {

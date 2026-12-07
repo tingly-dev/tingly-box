@@ -297,7 +297,7 @@ export default function WorkdirPage() {
     const removeFolder = async () => {
         try {
             if (!folder) return;
-            await unwrap(api.DELETE('/api/v1/projects/{id}', { params: { path: { id: folder.id } } }));
+            await unwrap(api.PATCH('/api/v1/projects/{id}', { params: { path: { id: folder.id } }, body: { archived: true } }));
             // Removing a folder archives it, which unbinds its IM chats.
             window.dispatchEvent(new Event(IM_BINDINGS_CHANGED));
             refresh();

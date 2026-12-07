@@ -46,3 +46,38 @@ func (s *Store) HasCoordinatorSessionBoundary(threadID, sessionID string) (bool,
 	err := s.db.Model(&ThreadEvent{}).Where("thread_id = ? AND kind = ? AND content IN ? AND json_extract(payload, '$.session_id') = ?", threadID, EvCommand, []string{"clear", "new"}, sessionID).Count(&count).Error
 	return count != 0, err
 }
+
+// ThreadSessionIDs returns every Claude Code session id a thread is known to
+// have had: its current one and those its events recorded (a /clear or /new
+// keeps the previous id in its payload). Oldest knowledge first, no
+// duplicates, no empty ids. The project cleanup report names their
+// transcript files by it.
+func (s *Store) ThreadSessionIDs(threadID string) ([]string, error) {
+	out := []string{}
+	seen := map[string]bool{}
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	var rows []struct{ Prev, Cur string }
+	if err := s.db.Model(&ThreadEvent{}).
+		Select("COALESCE(json_extract(payload, '$.previous_session_id'), '') AS prev, COALESCE(json_extract(payload, '$.session_id'), '') AS cur").
+		Where("thread_id = ? AND payload LIKE ? AND json_valid(payload)", threadID, "%session_id%").
+		Order("created_at, rowid").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		add(r.Prev)
+		add(r.Cur)
+	}
+	var cur []string
+	if err := s.db.Model(&Thread{}).Where("id = ?", threadID).Pluck("COALESCE(session_id, '')", &cur).Error; err != nil {
+		return nil, err
+	}
+	for _, id := range cur {
+		add(id)
+	}
+	return out, nil
+}

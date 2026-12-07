@@ -157,8 +157,15 @@ type Project struct {
 	Paused            bool       `json:"paused"`
 	Starred           bool       `json:"starred"`
 	ArchivedAt        *time.Time `json:"archived_at,omitempty"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
+	// DeletedAt marks a deleted project: a soft delete that hides it from
+	// everything the app reads (GetProject, lists, routing, schedules) while
+	// its rows stay, so the cleanup view can say what is left on disk and
+	// Restore can bring it back. It is read-only to GORM (->): a settings save
+	// holding an older copy can never undelete a project; only
+	// SetProjectDeleted writes it. See .design/project-deletion.md.
+	DeletedAt *time.Time `gorm:"->;index" json:"deleted_at,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 // DefaultThreadPermissionMode is the permission mode a thread starts in when

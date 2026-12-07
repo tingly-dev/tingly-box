@@ -7,7 +7,7 @@ import WorkdirPage from './WorkdirPage';
 
 type Frame = { type: string; data: unknown };
 const m = vi.hoisted(() => ({
-    get: vi.fn(), del: vi.fn(), post: vi.fn(), put: vi.fn(), folders: [] as unknown[], reload: vi.fn(),
+    get: vi.fn(), archive: vi.fn(), post: vi.fn(), put: vi.fn(), folders: [] as unknown[], reload: vi.fn(),
     // The two streams, split the way the real hub splits them.
     listCb: null as null | ((ev: Frame) => void),
     projectUrls: [] as string[],
@@ -16,7 +16,7 @@ const m = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key} ${JSON.stringify(o)}` : key), i18n: { language: 'en' } }),
 }));
-vi.mock('../client', async (actual) => ({ ...(await actual<typeof import('../client')>()), api: { GET: m.get, DELETE: m.del, POST: m.post, PUT: m.put } }));
+vi.mock('../client', async (actual) => ({ ...(await actual<typeof import('../client')>()), api: { GET: m.get, PATCH: m.archive, POST: m.post, PUT: m.put } }));
 vi.mock('../hooks/useProjectList', () => ({
     useProjectList: (_on: boolean, onEvent: (ev: Frame) => void) => {
         m.listCb = onEvent;
@@ -45,12 +45,12 @@ beforeEach(() => {
         data: url.endsWith('permission-modes') ? { modes: [] } : { threads: [] },
         response: new Response(),
     }));
-    m.del.mockResolvedValue({ data: {}, response: new Response() });
+    m.archive.mockResolvedValue({ data: {}, response: new Response() });
 });
 afterEach(() => {
     cleanup();
     forgetTranscripts();
-    for (const f of [m.get, m.del, m.post, m.put, m.reload]) f.mockReset();
+    for (const f of [m.get, m.archive, m.post, m.put, m.reload]) f.mockReset();
 });
 
 describe('WorkdirPage removing a folder', () => {
@@ -60,9 +60,11 @@ describe('WorkdirPage removing a folder', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'workdir.actions' }));
         fireEvent.click(screen.getByRole('menuitem', { name: 'workdir.remove' }));
         expect(await screen.findByText(/workdir\.removeRunning.*"count":2/)).toBeInTheDocument();
-        expect(m.del).not.toHaveBeenCalled();
+        expect(m.archive).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: 'workdir.removeConfirm' }));
-        await waitFor(() => expect(m.del).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(m.archive).toHaveBeenCalledTimes(1));
+        // Removing a folder archives it; a folder is never deleted.
+        expect(m.archive.mock.calls[0][1]).toMatchObject({ body: { archived: true } });
     });
 
     it('removes at once when nothing is running', async () => {
@@ -70,7 +72,7 @@ describe('WorkdirPage removing a folder', () => {
         show();
         fireEvent.click(await screen.findByRole('button', { name: 'workdir.actions' }));
         fireEvent.click(screen.getByRole('menuitem', { name: 'workdir.remove' }));
-        await waitFor(() => expect(m.del).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(m.archive).toHaveBeenCalledTimes(1));
         expect(screen.queryByText(/workdir\.removeRunning/)).not.toBeInTheDocument();
     });
 

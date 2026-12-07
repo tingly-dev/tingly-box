@@ -505,6 +505,28 @@
         }
       }
     },
+    "/api/v1/projects/deleted": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "List deleted projects, most recently deleted first",
+        "description": "List deleted projects, most recently deleted first",
+        "operationId": "apiV1ProjectsDeletedGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedProjectListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/directories": {
       "post": {
         "tags": [
@@ -706,8 +728,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted",
-        "description": "Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted",
+        "summary": "Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/cleanup lists what is left with the commands to remove it. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.",
+        "description": "Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/cleanup lists what is left with the commands to remove it. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.",
         "operationId": "apiV1ProjectsIdDelete",
         "parameters": [
           {
@@ -720,6 +742,17 @@
             }
           }
         ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteProjectRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful response",
@@ -802,6 +835,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AttachmentsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/cleanup": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "What of a project (deleted or not) is still on disk — thread worktrees, local branches, Claude Code transcripts, the project directory — with sizes, warnings and the shell command that removes each, in order, plus them all as a script. Read only: Projects runs none of them.",
+        "description": "What of a project (deleted or not) is still on disk — thread worktrees, local branches, Claude Code transcripts, the project directory — with sizes, warnings and the shell command that removes each, in order, plus them all as a script. Read only: Projects runs none of them.",
+        "operationId": "apiV1ProjectsIdCleanupGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCleanup"
                 }
               }
             }
@@ -1643,6 +1709,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/restore": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed.",
+        "description": "Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed.",
+        "operationId": "apiV1ProjectsIdRestorePost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
                 }
               }
             }
@@ -4819,6 +4918,18 @@
           "decisions"
         ]
       },
+      "DeleteProjectRequest": {
+        "type": "object",
+        "properties": {
+          "confirm_name": {
+            "type": "string",
+            "description": "Field confirm_name"
+          }
+        },
+        "required": [
+          "confirm_name"
+        ]
+      },
       "DeleteThreadRequest": {
         "type": "object",
         "properties": {
@@ -4831,6 +4942,21 @@
             "description": "Field force"
           }
         }
+      },
+      "DeletedProjectListResponse": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "description": "Field projects",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            }
+          }
+        },
+        "required": [
+          "projects"
+        ]
       },
       "Diff": {
         "type": "object",
@@ -5803,6 +5929,11 @@
             "format": "int64",
             "description": "Field decision_expiry_hours"
           },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field deleted_at"
+          },
           "disable_worktree": {
             "type": "boolean",
             "description": "Field disable_worktree"
@@ -5942,6 +6073,147 @@
           "starred",
           "created_at",
           "updated_at"
+        ]
+      },
+      "ProjectCleanup": {
+        "type": "object",
+        "properties": {
+          "bytes_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes_total"
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "Field deleted"
+          },
+          "items": {
+            "type": "array",
+            "description": "Field items",
+            "items": {
+              "$ref": "#/components/schemas/ProjectCleanupItem"
+            }
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Field project_id"
+          },
+          "project_name": {
+            "type": "string",
+            "description": "Field project_name"
+          },
+          "remaining": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field remaining"
+          },
+          "script": {
+            "type": "string",
+            "description": "Field script"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "deleted",
+          "items",
+          "remaining",
+          "bytes_total",
+          "script"
+        ]
+      },
+      "ProjectCleanupItem": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string",
+            "description": "Field branch"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes"
+          },
+          "bytes_capped": {
+            "type": "boolean",
+            "description": "Field bytes_capped"
+          },
+          "command": {
+            "type": "string",
+            "description": "Field command"
+          },
+          "exists": {
+            "type": "boolean",
+            "description": "Field exists"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Field kind",
+            "enum": [
+              "worktree",
+              "prune",
+              "branch",
+              "transcript",
+              "project_dir"
+            ]
+          },
+          "note": {
+            "$ref": "#/components/schemas/ProjectCleanupNote"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "repo": {
+            "type": "string",
+            "description": "Field repo"
+          },
+          "risky": {
+            "type": "boolean",
+            "description": "Field risky"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field thread_seq"
+          },
+          "thread_title": {
+            "type": "string",
+            "description": "Field thread_title"
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Field warnings",
+            "items": {
+              "$ref": "#/components/schemas/ProjectCleanupNote"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "exists",
+          "bytes",
+          "warnings"
+        ]
+      },
+      "ProjectCleanupNote": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Field code"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Field detail"
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "ProjectDetailResponse": {
@@ -6109,6 +6381,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Field decision_expiry_hours"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field deleted_at"
           },
           "disable_worktree": {
             "type": "boolean",

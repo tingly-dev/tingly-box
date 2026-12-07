@@ -12,6 +12,7 @@ function trim(x: number): string {
 }
 
 export function formatBytes(n: number): string {
+    if (n >= 1 << 30) return `${trim(n / (1 << 30))} GB`;
     if (n >= 1 << 20) return `${trim(n / (1 << 20))} MB`;
     if (n >= 1 << 10) return `${trim(n / (1 << 10))} KB`;
     return `${n} B`;

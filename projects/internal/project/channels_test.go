@@ -414,6 +414,15 @@ func TestArchivingAProjectUnbindsItsChats(t *testing.T) {
 	p, err := f.store.GetProject(f.project.ID)
 	require.NoError(t, err)
 	require.NoError(t, svc.SetArchived(p, true))
+	// Each chat that lost its binding is told why, once.
+	told := map[string]string{}
+	for range 2 {
+		m := sink.next(t)
+		told[m.chatID] = m.text
+	}
+	for _, chat := range []string{"main", "worker"} {
+		assert.Equal(t, `"Demo" was archived; this chat is no longer bound to it. Send /project to pick another.`, told[chat])
+	}
 
 	for _, chat := range []string{"main", "worker"} {
 		handled, err := svc.PostFromChannel("telegram", chat, "hi", nil)

@@ -1,7 +1,8 @@
 # Project deletion
 
-> Status: **DRAFT r2, 2026-12-07 — waiting for the user's OK (§10).** Nothing
-> here is implemented. r1 had the app remove files, worktrees and branches;
+> Status: **Implemented (r2), 2026-12-07.** The user approved r2 with the
+> recommended answers (§10). Where the code differs from an earlier line of
+> this design, §11 says so. r1 had the app remove files, worktrees and branches;
 > the user changed that (2026-12-07): **Projects removes nothing on disk.**
 > Delete is a soft delete that cuts the project off from the app, and the
 > app shows the user the paths and the exact commands to clean up, to run or
@@ -176,7 +177,7 @@ folder can be added again. Later, if wanted.
 
 Built per project from the rows plus a read-only look at the disk; **the app
 executes nothing**. Shown right after Delete (the success dialog turns into
-it) and any time later from **Settings → Deleted projects** (§6).
+it) and any time later from **Projects → Deleted** (§6).
 
 ### 4.1 Items
 
@@ -219,7 +220,7 @@ function.
 ### 4.3 Later access and CLI
 
 The view stays available for as long as the rows exist (§3.3), from
-Settings → Deleted projects. A CLI that only prints — `tingly-box project
+Projects → Deleted. A CLI that only prints — `tingly-box project
 cleanup <id|name> [--deleted]` printing the same script, and
 `tingly-project cleanup` for the standalone binary — is cheap on the same
 generator, but the web view already covers "later"; recommended as a
@@ -231,7 +232,7 @@ follow-up, not v1 (§10 Q4).
 |---|---|---|
 | DELETE | `/api/v1/projects/:id` | soft delete; body `{confirm_name}` required — 400 without it or on a mismatch; 200 `{ok}`. A bare DELETE (the old archive call) is a 400, never a delete. |
 | GET | `/api/v1/projects/:id/cleanup` | the cleanup report: `items[]` `{kind, path, repo?, branch?, thread_id?, exists, bytes, bytes_capped, command, risky, warnings[]}`, `script`, `bytes_total`. Works for any project (a preview before deleting, the cleanup view after). |
-| GET | `/api/v1/projects?deleted=true` | deleted projects (name, deleted_at), for Settings → Deleted projects |
+| GET | `/api/v1/projects/deleted` | deleted projects (name, deleted_at), for Projects → Deleted |
 | POST | `/api/v1/projects/:id/restore` | clears `deleted_at`; the project comes back archived |
 | DELETE | `/api/v1/projects/:id/records` | purge (later; §3.4) |
 
@@ -251,12 +252,11 @@ branch, a repository or anything on GitHub for this feature.
 - **Confirmation dialog** (`ConfirmDialog`): what happens — "The project
   disappears from Tingly Box: its conversation, threads, schedules and chat
   bindings. Nothing on disk is removed; next you'll see what is left and the
-  commands to remove it yourself. You can restore it from Settings → Deleted
-  projects." — then "Type **<name>** to confirm" and a red **Delete project**.
+  commands to remove it yourself. You can restore it from Projects → Deleted." — then "Type **<name>** to confirm" and a red **Delete project**.
 - **After delete**: the dialog becomes the cleanup view (§4.2) with a
   **Done** button that goes to the project list; a toast "Deleted <name>".
-- **Deleted projects**: a small list in the Projects settings/sidebar footer
-  ("Deleted projects (N)") → each opens its cleanup view with **Restore**
+- **Deleted projects**: a **Deleted** tab on the Projects page, beside Your
+  projects and Archived → each row has **Restore** and **Clean up…** (the cleanup view, with **Restore**
   (and later **Erase records**).
 - Vocabulary fixed (Project, Thread, Library, Memory); both `en.ts` and `zh.ts`.
 
@@ -308,7 +308,7 @@ Old archived projects are deletable like any other and get the same cleanup
 view; nothing migrates. Stray directories without a row (e.g. a failed fork)
 are out of scope (thread-cleanup.md §3.9 Storage view).
 
-## 10. Open questions
+## 10. Decisions (user, 2026-12-07: "按修订版开始实现", the recommended answers)
 
 1. Delete straight from an active project (recommended, it archives first in
    the same step), or only from Archived?
@@ -318,3 +318,29 @@ are out of scope (thread-cleanup.md §3.9 Storage view).
 5. IM notice when a binding is cut (recommended), or silent as today?
 6. Commands: POSIX only in v1 (recommended), or also PowerShell?
 7. Folders: projects only in v1 (recommended)?
+
+## 11. As built
+
+- `projects.deleted_at` is read-only to GORM (`->`), like the thread-number
+  watermark: only `Store.SetProjectDeleted` writes it, so a stale settings save
+  can never undelete. `GetProject` hides deleted projects; `GetProjectAny` is
+  for the cleanup report and Restore. `ListProjects`, the scheduler's due and
+  wake queries, the thread HTTP lookup and the memory/library file endpoints
+  all go through those, so a deleted project and its threads answer 404.
+- The deleted-project list is `GET /api/v1/projects/deleted` (not a query on
+  `/projects`), shown as a **Deleted** tab on the Projects page rather than in
+  settings: Settings is standalone-only, the Projects page is where both the
+  standalone app and Tingly Box show projects.
+- After a delete the settings dialog closes and the app moves to the project
+  list with `?cleanup=<id>`, which opens the cleanup view there: the project
+  page itself is gone, so the view cannot live on it.
+- The IM notice is `msgcat` `relay.unbound.archived` / `relay.unbound.deleted`
+  (en/zh/ru), sent at archive and at delete to each chat whose binding is cut.
+- The cleanup generator is `project.Service.CleanupPlan`
+  (`internal/project/project_cleanup.go`); `DeleteProjectCascade` gained the
+  two tables it missed (used by Fork's rollback, not by delete).
+- Tests: `internal/project/project_delete_test.go` (byte-for-byte disk
+  snapshots of the repo, the projects root and an isolated Claude config dir
+  around delete and around the report; the generated script run with `sh`;
+  guards; quoting; no project tool for any thread), `internal/db/project_delete_test.go`,
+  the server end-to-end in `server_test.go`, and the frontend dialogs.

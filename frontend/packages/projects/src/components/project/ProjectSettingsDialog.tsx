@@ -4,12 +4,14 @@ import {
     Tab, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
 import { api, unwrap, type MemoryFile, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
 import { Add, Close, Delete, Description, Duplicate, Info, Pencil, PlayArrow, Refresh } from '../icons';
 import { ForkProjectDialog } from './ForkProjectDialog';
+import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { ScheduleEditDialog } from './ScheduleEditDialog';
 import { useModels } from '../../hooks/useModels';
 import { subscribeProjectList } from '../../hooks/projectListStore';
@@ -221,6 +223,20 @@ function Card({ title, hint, action, children }: { title: string; hint?: string;
     );
 }
 
+/** The card of the actions that take the project away: outlined in red, last on the page. */
+function DangerZone({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+    return (
+        <Box component="section" aria-label={title}
+            sx={{ border: 1, borderColor: 'error.main', borderRadius: radius.card, bgcolor: 'background.paper' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 48, px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
+                <Typography sx={{ fontWeight: 600, color: 'error.main', flex: 1, minWidth: 0 }}>{title}</Typography>
+                <Hint text={hint} />
+            </Box>
+            <Stack spacing={2} sx={{ p: 2 }}>{children}</Stack>
+        </Box>
+    );
+}
+
 /** One settings action: what it does on the left, its button on the right. */
 function ActionRow({ title, hint, action }: { title: string; hint: string; action: ReactNode }) {
     return (
@@ -313,9 +329,9 @@ function ModelEffort({ label, hint, effortLabel, value, onChange, effort, onEffo
     );
 }
 
-function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange, onFork }: {
+function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange, onFork, onDelete }: {
     project: Project; patch: (p: Patch) => Promise<void>; runtime: ProjectRuntime | null; runtimeError: boolean;
-    maxLimit: number; onDirtyChange: (dirty: boolean) => void; onFork: () => void;
+    maxLimit: number; onDirtyChange: (dirty: boolean) => void; onFork: () => void; onDelete: () => void;
 }) {
     const { t } = useTranslation('projects');
     const { session } = useProjectsHost();
@@ -489,14 +505,23 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                     <Stack spacing={1.5} divider={<Divider />}>
                         <ActionRow title={project.paused ? t('projectSettings.resume') : t('projectSettings.pause')} hint={t('projectSettings.pauseHelp')}
                             action={<Button variant="outlined" onClick={() => void patch({ paused: !project.paused })}>{project.paused ? t('projectSettings.resume') : t('projectSettings.pause')}</Button>} />
-                        <ActionRow title={project.archived_at ? t('projectSettings.unarchive') : t('projectSettings.archive')} hint={t('projectSettings.archiveHelp')}
-                            action={<Button variant="outlined" color="error" onClick={() => void patch({ archived: !project.archived_at })}>{project.archived_at ? t('projectSettings.unarchive') : t('projectSettings.archive')}</Button>} />
                         {project.type !== 'folder' && (
                             <ActionRow title={t('projectSettings.fork')} hint={t('projectSettings.forkHelp')}
                                 action={<Button variant="outlined" startIcon={<Duplicate />} onClick={onFork}>{t('projectSettings.fork')}</Button>} />
                         )}
                     </Stack>
                 </Card>
+
+                <DangerZone title={t('deletion.dangerZone')} hint={t('deletion.dangerZoneHelp')}>
+                    <Stack spacing={1.5} divider={<Divider />}>
+                        <ActionRow title={project.archived_at ? t('projectSettings.unarchive') : t('projectSettings.archive')} hint={t('projectSettings.archiveHelp')}
+                            action={<Button variant="outlined" color="error" onClick={() => void patch({ archived: !project.archived_at })}>{project.archived_at ? t('projectSettings.unarchive') : t('projectSettings.archive')}</Button>} />
+                        {project.type !== 'folder' && (
+                            <ActionRow title={t('deletion.deleteTitle')} hint={t('deletion.deleteHelp')}
+                                action={<Button variant="contained" color="error" startIcon={<Delete />} onClick={onDelete}>{t('deletion.delete')}</Button>} />
+                        )}
+                    </Stack>
+                </DangerZone>
             </Stack>
         </TabPage>
     );
@@ -1019,6 +1044,9 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
     const notify = useNotify();
     const { onProjectsChanged } = useProjectsHost();
     const [forking, setForking] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const navigate = useNavigate();
+    const { paths: routes } = useProjectsHost();
     const [runtime, setRuntime] = useState<ProjectRuntime | null>(null);
     const [runtimeError, setRuntimeError] = useState(false);
     const [pending, setPending] = useState<SettingsTab | 'close' | null>(null);
@@ -1077,7 +1105,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 <Tab value="usage" label={t('projectSettings.tabUsage')} />
             </Tabs>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} />}
+                {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}
                 {tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
@@ -1086,6 +1114,15 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
             </DialogContent>
             {/* Forking can only be armed from Basic's guarded row above. */}
             <ForkProjectDialog project={project} open={forking} onClose={() => setForking(false)} onForked={onClose} />
+            <DeleteProjectDialog project={project} open={deleting} onClose={() => setDeleting(false)}
+                onDeleted={() => {
+                    // The project is gone from the app: leave it, and show what is
+                    // left on disk from the project list.
+                    setDeleting(false);
+                    onClose();
+                    onProjectsChanged();
+                    navigate(`${routes.list}?cleanup=${encodeURIComponent(project.id)}`);
+                }} />
             <ConfirmDialog
                 open={pending !== null}
                 title={t('projectSettings.discardTitle')}
