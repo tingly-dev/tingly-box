@@ -110,6 +110,11 @@ type Project struct {
 	ThreadModel        string `gorm:"size:200" json:"thread_model"`
 	CoordinatorEffort  string `gorm:"size:32" json:"coordinator_effort"`
 	ThreadEffort       string `gorm:"size:32" json:"thread_effort"`
+	// CoordinatorPrompt replaces the built-in system prompt of the project's
+	// coordinator (project.CoordinatorPrompt); empty follows the built-in one.
+	// It is read and written on its own route, so it stays out of the project
+	// JSON every list carries.
+	CoordinatorPrompt string `gorm:"type:text" json:"-"`
 	// CoordinatorAutoAnswer says when the coordinator answers its own decision
 	// card with the recommended option, without the user: off, delay,
 	// delay:<minutes> or now, the same values a thread's AutoAnswer takes.

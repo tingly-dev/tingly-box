@@ -814,5 +814,9 @@ func launchSignature(opts agentboot.ExecutionOptions) string {
 	if opts.PromptSuggestions {
 		suggest = "suggest"
 	}
-	return opts.Entrypoint + "\x00" + suggest + "\x00" + settings + "\x00" + opts.Effort + "\x00" + strings.Join(env, "\x00") + "\x00" + hex.EncodeToString(mcpHash[:]) + "\x00" + string(sandbox)
+	// A replaced system prompt is read once, at launch. Only a host that sets
+	// one on purpose (the Projects coordinator, edited by the user) has one,
+	// and it stays the same from turn to turn.
+	prompt := sha256.Sum256([]byte(opts.CustomSystemPrompt))
+	return opts.Entrypoint + "\x00" + suggest + "\x00" + settings + "\x00" + opts.Effort + "\x00" + strings.Join(env, "\x00") + "\x00" + hex.EncodeToString(mcpHash[:]) + "\x00" + string(sandbox) + "\x00" + hex.EncodeToString(prompt[:])
 }

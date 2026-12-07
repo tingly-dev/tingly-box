@@ -114,6 +114,17 @@ func TestLaunchSignature_ChangesWhenTheSettingsFileChanges(t *testing.T) {
 	}
 }
 
+func TestLaunchSignatureChangesWhenTheSystemPromptChanges(t *testing.T) {
+	a := agentboot.ExecutionOptions{CustomSystemPrompt: "You coordinate."}
+	b := agentboot.ExecutionOptions{CustomSystemPrompt: "You coordinate, briefly."}
+	if launchSignature(a) == launchSignature(b) {
+		t.Fatal("a replaced system prompt is read at launch: changing it must restart the resident process")
+	}
+	if launchSignature(a) != launchSignature(agentboot.ExecutionOptions{CustomSystemPrompt: "You coordinate."}) {
+		t.Fatal("the same prompt must not restart it")
+	}
+}
+
 func TestLaunchSignatureChangesWhenTheSandboxChanges(t *testing.T) {
 	off := agentboot.ExecutionOptions{}
 	on := agentboot.ExecutionOptions{Sandbox: &process.Sandbox{Runtime: "bwrap", Policy: sandbox.Policy{Storage: sandbox.Storage{Mounts: []sandbox.Mount{{Path: "/w"}}}}}}

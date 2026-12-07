@@ -24,6 +24,7 @@ export type Diff = S['Diff'];
 export type DiffFile = S['DiffFile'];
 export type FileDiff = S['FileDiff'];
 export type MemoryFile = S['MemoryFile'];
+export type CoordinatorPrompt = S['CoordinatorPromptResponse'];
 export type LibraryFile = S['LibraryFile'];
 export type LibraryEntry = S['LibraryEntry'];
 export type PublishedFile = S['PublishedFile'];

@@ -400,6 +400,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/coordinator-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The system prompt the project's coordinator runs with, and the built-in one
+         * @description The system prompt the project's coordinator runs with, and the built-in one
+         */
+        get: operations["apiV1ProjectsIdCoordinator-promptGet"];
+        /**
+         * Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one
+         * @description Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one
+         */
+        put: operations["apiV1ProjectsIdCoordinator-promptPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/coordinator/queue/{eid}/insert": {
         parameters: {
             query?: never;
@@ -2120,6 +2144,23 @@ export interface components {
         ConversationListResponse: {
             /** @description Field conversations */
             conversations: components["schemas"]["Conversation"][];
+        };
+        CoordinatorPromptRequest: {
+            /** @description Field prompt */
+            prompt: string;
+        };
+        CoordinatorPromptResponse: {
+            /** @description Field custom */
+            custom: boolean;
+            /** @description Field default */
+            default: string;
+            /**
+             * Format: int64
+             * @description Field max_length
+             */
+            max_length: number;
+            /** @description Field prompt */
+            prompt: string;
         };
         CreateConversationRequest: {
             /** @description Field model */
@@ -4480,6 +4521,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentsResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdCoordinator-promptGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdCoordinator-promptPut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinatorPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
                 };
             };
         };

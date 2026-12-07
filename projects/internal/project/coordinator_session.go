@@ -298,6 +298,23 @@ func newCoordinatorSessions(c *Coordinator, host Host, tools *sessionToolsMCP, a
 //go:embed coordinator_prompt.md
 var coordinatorSessionPrompt string
 
+// MaxCoordinatorPrompt is the longest coordinator system prompt a project may
+// set, in characters. It goes on Claude Code's command line, where one
+// argument is capped at 128 KiB.
+const MaxCoordinatorPrompt = 32000
+
+// DefaultCoordinatorPrompt is the built-in coordinator system prompt.
+func DefaultCoordinatorPrompt() string { return coordinatorSessionPrompt }
+
+// CoordinatorPrompt is the system prompt p's coordinator runs with: the
+// project's own, or the built-in one.
+func CoordinatorPrompt(p *db.Project) string {
+	if p.CoordinatorPrompt != "" {
+		return p.CoordinatorPrompt
+	}
+	return coordinatorSessionPrompt
+}
+
 func isSettingsNotice(event *db.ThreadEvent) bool {
 	if event == nil || event.Kind != db.EvSystem || event.Source != db.SourceSystem {
 		return false
@@ -355,7 +372,7 @@ func (s *coordinatorSessions) launchOptions(ctx context.Context, p *db.Project, 
 	if settings, err = s.c.layout.coordinatorSettings(p, settings); err != nil {
 		return agentboot.ExecutionOptions{}, err
 	}
-	opts := agentboot.ExecutionOptions{Model: model, Effort: p.CoordinatorEffort, PromptSuggestions: p.PromptSuggestions, Env: env, SettingsPath: settings, MCPConfigPath: config, StrictMcpConfig: true, CustomSystemPrompt: coordinatorSessionPrompt,
+	opts := agentboot.ExecutionOptions{Model: model, Effort: p.CoordinatorEffort, PromptSuggestions: p.PromptSuggestions, Env: env, SettingsPath: settings, MCPConfigPath: config, StrictMcpConfig: true, CustomSystemPrompt: CoordinatorPrompt(p),
 		AllowedTools: []string{"mcp__tingly-projects"}, DisallowedTools: append([]string{"Bash", "Write", "Edit", "Glob", "Grep", "Agent", "Task", "WebFetch", "WebSearch", "NotebookEdit", "AskUserQuestion", toolSendMessage, toolListAgents}, claudeSchedulingTools...)}
 	return opts, nil
 }

@@ -150,6 +150,21 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 	return nil
 }
 
+// SetCoordinatorPrompt sets the system prompt p's coordinator runs with from
+// its next turn. Empty, or the built-in text itself, follows the built-in
+// prompt, updates included.
+func (s *Service) SetCoordinatorPrompt(p *db.Project, text string) error {
+	text = strings.TrimSpace(text)
+	if text == strings.TrimSpace(coordinatorSessionPrompt) {
+		text = ""
+	}
+	if n := len([]rune(text)); n > MaxCoordinatorPrompt {
+		return fmt.Errorf("the coordinator system prompt has %d characters, more than %d", n, MaxCoordinatorPrompt)
+	}
+	p.CoordinatorPrompt = text
+	return s.SaveSettings(p, "Instructions")
+}
+
 // Navigation metadata does not change how work runs and must not wake a model.
 func configurationChanges(a, b *db.Project) []string {
 	var fields []string
@@ -164,6 +179,7 @@ func configurationChanges(a, b *db.Project) []string {
 		{"coordinator model", a.CoordinatorModel, b.CoordinatorModel},
 		{"thread model", a.ThreadModel, b.ThreadModel},
 		{"coordinator effort", a.CoordinatorEffort, b.CoordinatorEffort},
+		{"coordinator system prompt", a.CoordinatorPrompt, b.CoordinatorPrompt},
 		{"thread effort", a.ThreadEffort, b.ThreadEffort},
 		{"thread permission mode", a.ThreadPermissionMode, b.ThreadPermissionMode},
 		{"thread sandbox", a.ThreadSandbox, b.ThreadSandbox},
