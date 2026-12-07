@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+
+	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
 // Claude Code lets sessions on one machine message each other (ListAgents and
@@ -50,8 +52,9 @@ func sendMessageAllowed(input map[string]any) (bool, string) {
 
 // coordinatorSettings writes the settings file of a project's coordinator
 // session: the profile's settings, if the project has one, plus the closed
-// native channel. The coordinator has no other settings file.
-func (l Layout) coordinatorSettings(projectID, profile string) (string, error) {
+// native channel and Read over the project's own files. The coordinator has
+// no other settings file.
+func (l Layout) coordinatorSettings(p *db.Project, profile string) (string, error) {
 	doc := map[string]any{}
 	if profile != "" {
 		b, err := os.ReadFile(profile)
@@ -63,13 +66,39 @@ func (l Layout) coordinatorSettings(projectID, profile string) (string, error) {
 		}
 	}
 	grantNativeChannel(doc)
+	grantCoordinatorRead(doc, coordinatorReadRoots(l, p)...)
 	out, err := json.Marshal(doc)
 	if err != nil {
 		return profile, err
 	}
-	path := filepath.Join(l.Dir(projectID), "coordinator.settings.json")
+	path := filepath.Join(l.Dir(p.ID), "coordinator.settings.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return profile, err
 	}
 	return path, writeFileIfChanged(path, out, 0o644)
+}
+
+// coordinatorReadRoots are where the coordinator may Read without asking: the
+// project's own folder (library, memory, thread workspaces) and the
+// directories the project works in.
+func coordinatorReadRoots(l Layout, p *db.Project) []string {
+	roots := []string{l.Dir(p.ID)}
+	for _, r := range p.Repos {
+		if r.Path != "" {
+			roots = append(roots, r.Path)
+		}
+	}
+	return roots
+}
+
+// grantCoordinatorRead allows Read under each root, in every permission mode.
+// A Read anywhere else reaches the approval prompt, which refuses it
+// (coordinatorPrompter), so the coordinator reads the project's files and
+// nothing else on the machine.
+func grantCoordinatorRead(doc map[string]any, roots ...string) {
+	rules := make([]string, 0, len(roots))
+	for _, root := range roots {
+		rules = append(rules, "Read("+rulePath(filepath.Clean(root))+"/**)")
+	}
+	addRules(permissionsOf(doc), "allow", rules...)
 }

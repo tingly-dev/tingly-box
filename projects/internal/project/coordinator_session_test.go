@@ -2,8 +2,10 @@ package project
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -329,4 +332,49 @@ func TestCoordinatorSessionHasNoClaudeCodeScheduling(t *testing.T) {
 	for _, tool := range []string{"CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"} {
 		assert.Contains(t, disallowed, tool)
 	}
+}
+
+// The coordinator reads the project's own files with Read, and nothing else
+// on the machine.
+func TestCoordinatorReadsOnlyTheProjectsFiles(t *testing.T) {
+	store, err := db.Open(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	agent := &enginetest.Agent{Script: func(turn *enginetest.Turn) error { turn.Init("default-model"); turn.Say("done", 1, 1); return nil }}
+	layout := Layout{Root: t.TempDir()}
+	svc := NewService(store, layout, Agents{Service: agent.Service()}, testHost{})
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		svc.Threads.Shutdown(ctx)
+		_ = svc.CloseTools(ctx)
+	})
+	repo := realTempDir(t)
+	p, err := svc.Create(context.Background(), NewProjectSpec{Name: "Project"})
+	require.NoError(t, err)
+	p.Repos = []db.Repo{{Path: repo, Kind: "directory"}}
+	require.NoError(t, store.SaveProject(p))
+	_, err = svc.Coordinator.Post(p.ID, "what does main.go do?", nil, Source{})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(agent.Launches()) == 1 && !svc.Coordinator.Busy(p.ID) }, 5*time.Second, 10*time.Millisecond)
+
+	launch := agent.Launches()[0]
+	assert.NotContains(t, launch.DisallowedTools, "Read")
+	for _, tool := range []string{"Bash", "Write", "Edit"} {
+		assert.Contains(t, launch.DisallowedTools, tool)
+	}
+	b, err := os.ReadFile(launch.SettingsPath)
+	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(b, &doc))
+	allow := permissionsOf(doc)["allow"]
+	assert.Contains(t, allow, "Read("+rulePath(layout.Dir(p.ID))+"/**)", "the project's folder: library, memory, thread workspaces")
+	assert.Contains(t, allow, "Read("+rulePath(repo)+"/**)", "the project's directory")
+	assert.NotContains(t, allow, "Read", "not the whole machine")
+
+	// A Read anywhere else asks, and the coordinator's prompt refuses it.
+	res, err := coordinatorPrompter{}.OnApproval(context.Background(), agentboot.ApprovalRequestEvent{ToolName: "Read", Input: map[string]any{"file_path": "/etc/passwd"}})
+	require.NoError(t, err)
+	assert.False(t, res.Approved)
+	assert.Contains(t, res.Reason, "start a thread")
 }
