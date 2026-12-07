@@ -60,6 +60,20 @@ func (c *Coordinator) quoteUser(p *db.Project, ids []string) (string, error) {
 	return b.String(), nil
 }
 
+// citeQuote is the quote of the user's cited messages that follows what the
+// coordinator tells a thread (a message or a new thread's task); "" when it
+// cites none. The text itself may not contain the quote note: only the system
+// writes it.
+func (c *Coordinator) citeQuote(p *db.Project, text string, cite []string) (string, error) {
+	if strings.Contains(strings.ToLower(text), quoteMarker) {
+		return "", fmt.Errorf("the text may not contain %q: only the system writes the user's quoted words, pass the user's message ids in cite", quoteMarker)
+	}
+	if len(cite) == 0 {
+		return "", nil
+	}
+	return c.quoteUser(p, cite)
+}
+
 // Report citations: a report may end with a "CITES: id, id" line naming the
 // quoted user messages (the [m:id] marks) its work answers. The system, not
 // the thread, decides what that line proves.

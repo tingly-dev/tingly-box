@@ -146,8 +146,10 @@ func TestCoordinatorToolListStaysSmall(t *testing.T) {
 	t.Logf("coordinator tool list: %d bytes", len(b))
 	// Raised to 12500 when start_thread gained an output schema for its seq;
 	// raised to 15000 when the three schedule tools (list/create/update) were
-	// added at the user's request. Raise again on purpose, not by accident.
-	assert.Less(t, len(b), 15000)
+	// added at the user's request; raised to 15500 when start_thread and
+	// propose_threads took cite (the user's words in a new thread's task).
+	// Raise again on purpose, not by accident.
+	assert.Less(t, len(b), 15500)
 }
 
 // A settings change refuses the coordinator's next tool call once; the retry
