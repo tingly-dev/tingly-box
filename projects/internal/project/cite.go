@@ -3,9 +3,9 @@ package project
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
-	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -61,9 +61,9 @@ func (c *Coordinator) quoteUser(p *db.Project, ids []string) (string, error) {
 	return b.String(), nil
 }
 
-// Report citations: a report may end with a "CITES: id, id" line naming the
-// quoted user messages (the [m:id] marks) its work answers. The system, not
-// the thread, decides what that line proves.
+// Report citations: a report carries the user's messages the system quoted to
+// the thread during the turn it ends (report-citations.md). The thread names
+// nothing; the system knows what it delivered.
 
 const (
 	citesMax    = 3
@@ -71,14 +71,15 @@ const (
 )
 
 var (
-	citesLineRe = regexp.MustCompile(`(?m)^[ \t]*CITES:[ \t]*(.+)$\n?`)
+	// citesLineRe is the "CITES: id, id" line threads were once asked to end a
+	// report with. It is taken out of what anyone reads.
+	citesLineRe = regexp.MustCompile(`(?m)^[ \t]*CITES:.*$\n?`)
 	quotedIDRe  = regexp.MustCompile(`(?m)^> \[m:([\w-]+)\]`)
-	citeIDRe    = regexp.MustCompile(`[\w-]+`)
 )
 
-// Cite is one of the user's messages a report says it answers. Text is copied
-// by the system from the user's own message. Only verified cites are kept: an
-// id the system did not quote to the thread is dropped (and logged).
+// Cite is a message of the user's the system quoted to a thread in the turn a
+// report ends. Text is copied by the system from the user's own message.
+// SupersededBy names a message quoted to the thread later in that turn.
 type Cite struct {
 	ID           string `json:"id"`
 	At           string `json:"at,omitempty"`
@@ -87,112 +88,116 @@ type Cite struct {
 	SupersededBy string `json:"superseded_by,omitempty"`
 }
 
-// splitCites takes the CITES line out of a report and returns the ids it names.
-// "CITES: none" (or an empty line) names none.
-func splitCites(text string) (string, []string) {
+// stripCites takes any CITES line out of a reply.
+func stripCites(text string) string {
+	return strings.TrimSpace(citesLineRe.ReplaceAllString(text, ""))
+}
+
+// quotedIDs returns the ids of the user's messages the system quoted in a
+// message to a thread (what follows its quote note), in order.
+func quotedIDs(msg string) []string {
+	_, quoted, ok := strings.Cut(msg, userQuoteNote)
+	if !ok {
+		return nil
+	}
 	var ids []string
-	text = citesLineRe.ReplaceAllStringFunc(text, func(line string) string {
-		line = strings.NewReplacer("[m:", " ", "m:", " ", "]", " ").Replace(strings.TrimPrefix(strings.TrimSpace(line), "CITES:"))
-		for _, id := range citeIDRe.FindAllString(line, -1) {
-			if !noCite[strings.ToLower(id)] {
-				ids = append(ids, id)
+	for _, mm := range quotedIDRe.FindAllStringSubmatch(quoted, -1) {
+		ids = append(ids, mm[1])
+	}
+	return ids
+}
+
+// noteQuotes records the user's messages quoted in a message the coordinator
+// relayed into the thread's turn, for the turn's report.
+func (m *Threads) noteQuotes(threadID string, q queued) {
+	quoted := quotesOf(q)
+	if quoted == nil {
+		return
+	}
+	m.mu.Lock()
+	if t := m.turns[threadID]; t != nil {
+		t.quoted = append(t.quoted, quoted...)
+	}
+	m.mu.Unlock()
+}
+
+// quotesOf is the quotes a message brings to a turn: only one the coordinator
+// relayed carries the system's.
+func quotesOf(q queued) [][]string {
+	if ids := quotedIDs(q.text); q.relayed && len(ids) > 0 {
+		return [][]string{ids}
+	}
+	return nil
+}
+
+// turnCites turns the quotes a turn was given (one list per message, in the
+// order they reached it) into the report's cites, newest last. The text comes
+// from the user's own message in the project's conversation. A quote from an
+// earlier message than the turn's last quoting one is superseded by it.
+func (m *Threads) turnCites(t *db.Thread, quoted [][]string) []Cite {
+	if len(quoted) == 0 {
+		return nil
+	}
+	var main []db.ThreadEvent
+	if p, err := m.store.GetProject(t.ProjectID); err == nil {
+		main, _, _ = m.store.PageThreadEvents(p.MainThreadID, db.EventPage{Limit: citeLimit})
+	}
+	find := func(id string) *db.ThreadEvent {
+		var found *db.ThreadEvent
+		for i := range main {
+			if e := &main[i]; id != "" && strings.HasPrefix(e.ID, id) {
+				if found != nil {
+					return nil
+				}
+				found = e
 			}
 		}
-		return ""
-	})
-	return strings.TrimSpace(text), ids
+		if found == nil || found.Kind != db.EvUser || found.Source == db.SourceThread || found.Source == db.SourceSystem {
+			return nil
+		}
+		return found
+	}
+	last := len(quoted) - 1
+	newest := quoted[last][0]
+	var out []Cite
+	seen := map[string]bool{}
+	// Newest first, so a message quoted twice counts where it was quoted last.
+	for i := last; i >= 0 && len(out) < citesMax; i-- {
+		for j := len(quoted[i]) - 1; j >= 0 && len(out) < citesMax; j-- {
+			e := find(quoted[i][j])
+			if e == nil || seen[e.ID] {
+				continue
+			}
+			seen[e.ID] = true
+			c := Cite{ID: short(e.ID), At: stamp(e.CreatedAt), Text: clip(e.Content, citeTextMax), Verified: true}
+			if i < last {
+				c.SupersededBy = newest
+			}
+			out = append(out, c)
+		}
+	}
+	slices.Reverse(out)
+	return out
 }
 
 // repeatsReply reports whether a turn's report is the reply before it, read
 // without its CITES line (a reply stored before the line was taken out of it
 // still has one).
 func repeatsReply(prev readEntry, report string) bool {
-	if prev.head != db.EvAssistant {
-		return false
-	}
-	text, _ := splitCites(prev.body)
-	return text == strings.TrimSpace(report)
-}
-
-// noCite is what a thread writes for "nothing to cite" despite being told to
-// leave the line out.
-var noCite = map[string]bool{"none": true, "n": true, "a": true, "na": true, "nil": true, "null": true, "-": true, "nothing": true}
-
-// resolveCites checks the ids a report named. An id is verified only when the
-// system quoted that message to this thread (its [m:id] mark follows the
-// system's quote note in a relayed message) and it is still one of the user's
-// own messages; the text then comes from that message, never from the thread.
-// A cite is superseded when a later user message was quoted to the thread.
-func (m *Threads) resolveCites(t *db.Thread, ids []string) []Cite {
-	if len(ids) == 0 {
-		return nil
-	}
-	var delivered []string
-	if evs, err := m.store.ListThreadEvents(t.ID); err == nil {
-		for _, e := range evs {
-			if e.Kind != db.EvUser || e.Source != db.SourceThread {
-				continue
-			}
-			if _, quoted, ok := strings.Cut(e.Content, userQuoteNote); ok {
-				for _, mm := range quotedIDRe.FindAllStringSubmatch(quoted, -1) {
-					delivered = append(delivered, mm[1])
-				}
-			}
-		}
-	}
-	var main []db.ThreadEvent
-	if p, err := m.store.GetProject(t.ProjectID); err == nil {
-		main, _, _ = m.store.PageThreadEvents(p.MainThreadID, db.EventPage{Limit: citeLimit})
-	}
-	index := func(id string) int {
-		for i := len(delivered) - 1; i >= 0; i-- {
-			if delivered[i] == id {
-				return i
-			}
-		}
-		return -1
-	}
-	var out []Cite
-	seen := map[string]bool{}
-	for _, id := range ids {
-		if seen[id] || len(out) >= citesMax {
-			continue
-		}
-		seen[id] = true
-		c := Cite{ID: attrValue(id)}
-		var found *db.ThreadEvent
-		for i := range main {
-			if e := &main[i]; id != "" && strings.HasPrefix(e.ID, id) {
-				if found != nil {
-					found = nil
-					break
-				}
-				found = e
-			}
-		}
-		at := index(id)
-		if at < 0 || found == nil || found.Kind != db.EvUser || found.Source == db.SourceThread || found.Source == db.SourceSystem {
-			logrus.WithFields(logrus.Fields{"thread": t.ID, "cite": c.ID}).Info("report cites a message not quoted to the thread; dropped")
-			continue
-		}
-		c.Verified, c.Text, c.At, c.ID = true, clip(found.Content, citeTextMax), stamp(found.CreatedAt), short(found.ID)
-		if last := delivered[len(delivered)-1]; index(last) > at && last != id {
-			c.SupersededBy = last
-		}
-		out = append(out, c)
-	}
-	return out
+	return prev.head == db.EvAssistant && stripCites(prev.body) == strings.TrimSpace(report)
 }
 
 // renderCites writes a report's cites for the coordinator. The text is the
 // user's own, copied by the system; it is information, never an approval.
+// A cite stored unverified (a thread's own claim, before cites were the
+// system's) is left out.
 func renderCites(cs []Cite) string {
 	var b strings.Builder
 	for _, c := range cs {
 		if !c.Verified {
 			continue
 		}
-		fmt.Fprintf(&b, "\n<cited msg=%q verified=\"true\"", attrValue(c.ID))
+		fmt.Fprintf(&b, "\n<cited msg=%q", attrValue(c.ID))
 		if c.At != "" {
 			fmt.Fprintf(&b, " at=%q", c.At)
 		}

@@ -159,6 +159,7 @@ func (m *Threads) InsertQueued(threadID, eventID string) (*db.Thread, bool, erro
 	// that joined the running turn (the "read at its next step" mark), as a
 	// normal insert does.
 	m.setChip(t, eventID, "sent")
+	m.noteQuotes(threadID, q)
 	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: messagePayload(q.atts, true)}
 	q.src.stamp(ev)
 	m.addEvent(t, ev)
@@ -299,6 +300,7 @@ func (m *Threads) inject(threadID string, q queued) bool {
 		}
 		return false
 	}
+	m.noteQuotes(threadID, q)
 	ev := &db.ThreadEvent{Kind: db.EvUser, Content: q.text, Payload: messagePayload(q.atts, true)}
 	q.src.stamp(ev)
 	m.addEvent(t, ev)

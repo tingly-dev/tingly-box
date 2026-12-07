@@ -1,6 +1,6 @@
 # Thread reports cite the user's instructions
 
-> Status: **built** (option A, with the defaults below). Related: [thread-coordinator-channel.md](./thread-coordinator-channel.md), [message-channel.md](./message-channel.md).
+> Status: **superseded on 2026-12-07** by the system attaching each turn's quotes (option B, scoped to the turn; see the 2026-12-07 revision). Option A below was built first and is kept for the history. Related: [thread-coordinator-channel.md](./thread-coordinator-channel.md), [message-channel.md](./message-channel.md).
 
 ## Problem
 
@@ -60,14 +60,23 @@ A answers the real question ("which instruction does this answer"); the system-c
 
 Option A; relayed (`cite`d) messages only; unverified ids shown as `verified="false"` (since 2026-12-07: dropped, see the revision above); coordinator-only (no web/IM chip); 3 cites × 300 chars. The quote now reads `> [m:<id>] text`; verification is done against the thread's own relayed messages (what follows the system's quote note), so the thread cannot cite a message it was never quoted. Code: `cite.go` (`splitCites`, `resolveCites`, `renderCites`), `threads.go` (turn end), `coordinator.go` (payload + render), `envelope.go` (`<cited` escaped in any relayed text).
 
-## Revision (2026-12-07): no unchecked cites, one report in the transcript
+## Revision (2026-12-07): the system attaches the turn's quotes; threads name nothing
 
-Seen in use: threads wrote `CITES: none` (and made-up ids such as `ab12cd34`, a branch name, their own thread id) on most reports, so the coordinator got `<cited msg="none" verified="false"/>` noise, and the transcript showed the report twice: the turn's last reply (with the `CITES:` line) and the report event (without it), which the web only folds when the two texts are equal.
+What we saw with option A: most threads never get an id. `start_thread` has no `cite`, so a thread's task carries no quote, and the user's messages in the thread view have no ids. The only id most threads ever saw was the example `[m:ab12cd34]` in their rules, so they wrote `CITES: none`, copied `ab12cd34`, or made up branch names and their own thread id. The coordinator got `<cited … verified="false"/>` noise. In the transcript the report showed twice: the last reply (with the `CITES:` line) and the report event (without it). The web only folds the two when their texts are equal. The user: "why cite by id? the thread can't see them; quote the words instead" and picked option (c) below.
 
-- **Unverified ids are dropped**, not shown (`resolveCites` logs them). `none`, `n/a`, `-` or an empty line name nothing. The coordinator only ever sees `<cited … verified="true">`; no `<cited>` means the report cites nothing. This reverses decision 2 below.
-- **The line leaves the transcript too**: at turn end the turn's last reply event is rewritten to the report's text (`settle`, via `turnTally.reply`), so reply and report are equal and the web folds them into one entry; IM already gets only the report text. Replies stored before this still carry the line: the web (`threadTranscript.ts`) and `get_thread` (`repeatsReply`) compare without it and show the report once.
-- **Prompt**: "If none apply, or you were given none, write no CITES line at all (never "CITES: none")"; ids not quoted to the thread are dropped.
-- **Trailer vs a tool argument**: kept the trailer. A thread's report is its last text, not a tool call, and session threads have no Projects tool to call; a structured field would need a "report" tool every turn must end with. The system already decides what a cite proves, so the free-text line only needs to be parsed and taken out, which is now done everywhere it is shown.
+Options weighed:
+
+| | (a) system attaches what it quoted | (b) thread quotes an excerpt, system matches | (c) = (a), scoped to the turn (**built**) |
+|---|---|---|---|
+| Fake an approval | No: only quotes the system delivered | No: an excerpt must match a delivered quote | No |
+| Coordinator sees | every quote since the last report | the quotes the thread says it answers | the turn's quotes, `superseded_by` for earlier ones |
+| Thread must | nothing | copy exact words (models paraphrase, so the match fails) | nothing |
+
+**Built (c).** The turn's tally (`turnTally.quoted`) collects the ids the system quoted in each relayed message that reached the turn. That means the turn's starting message (`begin`) and any message inserted mid-turn (`inject`, `InsertQueued`), one list per message, in order. At turn end, `turnCites` builds the cites from the user's own messages in the project's conversation (unknown or non-user ids are left out). It puts the newest last and caps them at 3 × 300 chars. A quote from a message earlier than the turn's last quoting message gets `superseded_by` = the latest message's first id. A message quoted twice counts once, at its last position. No quote in the turn means no `<cited>`. A quote does not carry over to the next turn. It is rendered as `<cited msg at superseded_by>text</cited>`; there is no `verified` attribute, since every cite is the system's. Old payloads with `verified:false` are skipped.
+
+- The thread rule about `CITES` is gone. Any `CITES:` line a thread still writes is stripped from the report, from the last reply (rewritten at turn end so reply and report match and the web shows one entry) and, for replies stored before that, in the web transcript and `get_thread` (`repeatsReply`).
+- The coordinator prompt now says that `<cited>` is what the thread was told that turn, not proof it did it, and never an approval. `superseded_by` means "check that the result follows the later one".
+- Not done: `start_thread` taking `cite`, so a task's own approval is quoted too.
 
 ## Questions that were open
 
