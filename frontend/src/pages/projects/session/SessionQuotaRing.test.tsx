@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import createAppTheme from '@tingly/ui/theme';
 import type { Thread } from '@tingly/projects';
@@ -41,5 +41,45 @@ describe('the composer quota ring', () => {
         const view = show();
         await vi.waitFor(() => expect(getRoute).toHaveBeenCalled());
         expect(view.container.querySelector('button')).toBeNull();
+    });
+
+    // Regression: the ring's hover once stayed up over the popover after a click
+    // (a bare Tooltip with disableHoverListener lost its mouse-leave).
+    describe('its hover', () => {
+        const tip = () => document.querySelector('[role="tooltip"]');
+        const hovered = async () => {
+            getRoute.mockResolvedValue(route([{ type: 'session', balance: false, text: '58% left', used_percent: 42, limit_reached: false }]));
+            show();
+            const ring = await screen.findByRole('button', { name: /session 58% left/ });
+            fireEvent.mouseOver(ring);
+            await waitFor(() => expect(tip()).toHaveTextContent('Click for session status'));
+            return ring;
+        };
+        const stillHidden = async () => {
+            await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+            expect(tip()).not.toBeInTheDocument();
+        };
+
+        it('closes on a click and stays closed while the status popover is open', async () => {
+            const ring = await hovered();
+            fireEvent.mouseDown(ring);
+            fireEvent.click(ring);
+            expect(await screen.findByText('Session status')).toBeInTheDocument();
+            await waitFor(() => expect(tip()).not.toBeInTheDocument());
+            fireEvent.mouseOver(ring);
+            await stillHidden();
+        });
+
+        it('closes when the pointer leaves', async () => {
+            const ring = await hovered();
+            fireEvent.mouseLeave(ring);
+            await waitFor(() => expect(tip()).not.toBeInTheDocument());
+        });
+
+        it('closes on Escape', async () => {
+            await hovered();
+            fireEvent.keyDown(document, { key: 'Escape' });
+            await waitFor(() => expect(tip()).not.toBeInTheDocument());
+        });
     });
 });

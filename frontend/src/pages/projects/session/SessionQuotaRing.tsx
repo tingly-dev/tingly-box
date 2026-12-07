@@ -1,8 +1,8 @@
 import {useEffect, useMemo, useState} from 'react';
-import {Box, Button, Popover, Tooltip, Typography} from '@mui/material';
+import {Box, Button, Popover, Typography} from '@mui/material';
 import {useTheme} from '@mui/material/styles';
 import {useTranslation} from 'react-i18next';
-import type {Thread, ThreadEvent} from '@tingly/projects';
+import {ControlTooltip, type Thread, type ThreadEvent} from '@tingly/projects';
 import {QuotaRing, quotaRingColor, quotaRingSpinSx} from '@/components/credential/QuotaRing';
 import RouteStatusLine, {resetsIn, type RouteQuota} from '@/components/claudeCode/RouteStatusLine';
 import {sessionUsage} from '@/components/claudeCode/sessionUsage';
@@ -85,7 +85,10 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
 
     return (
         <>
-            <Tooltip title={tooltip} arrow placement="top" disableHoverListener={open} disableFocusListener={open} slotProps={{tooltip: {sx: {maxWidth: 340}}}}>
+            {/* ControlTooltip, not a bare Tooltip: a click dismisses the hover and it
+                stays away while the popover is open (a bare Tooltip with
+                disableHoverListener lost its mouse-leave and stuck open). */}
+            <ControlTooltip title={tooltip} arrow placement="top" suppressed={open} slotProps={{tooltip: {sx: {maxWidth: 340}}}}>
                 <Box
                     component="button"
                     type="button"
@@ -108,7 +111,7 @@ const SessionQuotaRing = ({session, events}: {session: Thread; events: ThreadEve
                         <QuotaRing remaining={refreshing ? 25 : remaining} color={color}/>
                     </Box>
                 </Box>
-            </Tooltip>
+            </ControlTooltip>
             <Popover
                 open={open}
                 anchorEl={anchor}
