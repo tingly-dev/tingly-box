@@ -202,7 +202,10 @@ it('keeps archive and delete in the danger zone, last on Basic', () => {
     open();
     const zone = screen.getByRole('region', { name: 'deletion.dangerZone' });
     expect(within(zone).getByRole('button', { name: 'projectSettings.archive' })).toBeTruthy();
-    expect(within(zone).getByRole('button', { name: 'deletion.delete' })).toBeTruthy();
+    // Like their neighbours, the actions carry no icon.
+    for (const name of ['projectSettings.archive', 'deletion.delete', 'projectSettings.fork']) {
+        expect(screen.getByRole('button', { name }).querySelector('svg')).toBeNull();
+    }
     fireEvent.click(within(zone).getByRole('button', { name: 'deletion.delete' }));
     expect(screen.getByRole('button', { name: 'deletion.confirm' })).toBeDisabled();
 });

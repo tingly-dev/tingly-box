@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, unwrap, type Project } from '../../client';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
-import { Check, Close, Duplicate } from '../icons';
+import { Check, Close } from '../icons';
 
 interface Props {
     project: Project;
@@ -88,7 +88,7 @@ export function ForkProjectDialog({ project, open, onClose, onForked }: Props) {
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
                 <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
-                <Button variant="contained" startIcon={<Duplicate />} onClick={() => void submit()} disabled={!name.trim() || busy}>
+                <Button variant="contained" onClick={() => void submit()} disabled={!name.trim() || busy}>
                     {t('projectSettings.fork')}
                 </Button>
             </DialogActions>

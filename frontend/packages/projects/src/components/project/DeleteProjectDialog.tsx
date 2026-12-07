@@ -3,7 +3,7 @@ import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, Di
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Project } from '../../client';
 import { useNotify } from '../../hooks/useNotify';
-import { Check, Close, Delete } from '../icons';
+import { Check, Close } from '../icons';
 
 interface Props {
     project: Project;
@@ -73,7 +73,7 @@ export function DeleteProjectDialog({ project, open, onClose, onDeleted }: Props
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 2 }}>
                 <Button onClick={onClose} color="inherit" disabled={busy}>{t('common.cancel')}</Button>
-                <Button variant="contained" color="error" startIcon={busy ? <CircularProgress size={16} color="inherit" /> : <Delete />}
+                <Button variant="contained" color="error" startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
                     onClick={() => void submit()} disabled={!matches || busy}>
                     {busy ? t('deletion.deleting') : t('deletion.confirm')}
                 </Button>

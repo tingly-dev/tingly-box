@@ -9,7 +9,7 @@ import { ConfirmDialog, EmptyState } from '@tingly/ui';
 import { api, unwrap, type MemoryFile, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
-import { Add, Close, Delete, Description, Duplicate, Info, Pencil, PlayArrow, Refresh } from '../icons';
+import { Add, Close, Delete, Description, Info, Pencil, PlayArrow, Refresh } from '../icons';
 import { ForkProjectDialog } from './ForkProjectDialog';
 import { DeleteProjectDialog } from './DeleteProjectDialog';
 import { ScheduleEditDialog } from './ScheduleEditDialog';
@@ -507,7 +507,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                             action={<Button variant="outlined" onClick={() => void patch({ paused: !project.paused })}>{project.paused ? t('projectSettings.resume') : t('projectSettings.pause')}</Button>} />
                         {project.type !== 'folder' && (
                             <ActionRow title={t('projectSettings.fork')} hint={t('projectSettings.forkHelp')}
-                                action={<Button variant="outlined" startIcon={<Duplicate />} onClick={onFork}>{t('projectSettings.fork')}</Button>} />
+                                action={<Button variant="outlined" onClick={onFork}>{t('projectSettings.fork')}</Button>} />
                         )}
                     </Stack>
                 </Card>
@@ -518,7 +518,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                             action={<Button variant="outlined" color="error" onClick={() => void patch({ archived: !project.archived_at })}>{project.archived_at ? t('projectSettings.unarchive') : t('projectSettings.archive')}</Button>} />
                         {project.type !== 'folder' && (
                             <ActionRow title={t('deletion.deleteTitle')} hint={t('deletion.deleteHelp')}
-                                action={<Button variant="contained" color="error" startIcon={<Delete />} onClick={onDelete}>{t('deletion.delete')}</Button>} />
+                                action={<Button variant="outlined" color="error" onClick={onDelete}>{t('deletion.delete')}</Button>} />
                         )}
                     </Stack>
                 </DangerZone>
