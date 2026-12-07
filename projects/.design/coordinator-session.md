@@ -101,6 +101,20 @@ Claude transcript、SQLite 和工具副作用不共享事务。例如进程可�
 
 **后来的统一。** 协调者和线程现在是同一个回合循环（worker-loop.md P7）：项目主线程由 `Threads` 的循环驱动，只有准备回合（提示词、工具闸门、设置摘要、`/compact`）和回合结束的处理（回复、no_update、用量、`FinishCoordinatorTurn`）属于协调者角色。上面提到的 `drainSessionInputs`、`errNotStarted`、队列唤醒已随之删除，规则不变。
 
+### 回合末尾插入的消息（Claude 自己开的回合也要有工具）
+
+**现象（2026-12-07，项目 f6f9110d）。** 用户在协调者回合给出答复约 30 ms 后发来一条消息。它按“插入”写进了正在结束的回合（`Engine.Inject`），但 Claude Code 在这一轮的 result 之后才读到它，于是自己开了一轮来回答（引擎的 `unsolicited` run，`ended` 里 `own=false`）。工具闸门在上一轮结束时已关闭，这一轮里每个 Projects 工具都返回“No coordinator turn is active.”，协调者只好改用 Claude Code 自带的工具（例如 CronCreate，应用看不到）。真实 CLI 2.1.259 可稳定复现：最后一次模型请求生成答案期间插入消息即可（`late_insert_probe.py`）。
+
+**为什么不靠“回合外不写入”。** 插入时回合确实在跑；Claude Code 什么时候读这条消息（本轮下一步，还是 result 之后另开一轮）由它自己决定，写入时无法知道。所以改为让那一轮成为协调者的回合：
+
+- **引擎：** 新回调 `Config.OnUnsolicitedTurn`，在 Claude 自己开的回合的第一条记录之前、在写记录的同一 goroutine 上调用，之后的记录都属于这一轮。Claude 的回合若在上一轮的 run 还没释放时开始（上一轮在 result 之后收尾，或宿主的 `Start` 刚好抢占、随后会被拒绝），以前它根本不登记，会话在它运行期间显示空闲，队列会去发下一条（得到 NotSent）。现在它先记在 `waiting`，上一轮释放 run 时接替（`releaseRun`），并在上一轮的结束报告之后记为运行中（`takeOver`，宿主可能刚把会话记成空闲），所以会话一直是忙的；`Stop` 也会停掉它。线程的循环同样受益。
+- **协调者收养这一轮（`coordinatorSessions.unsolicited`）：** 插入时记下 `answerOutsideRun`（带序号）。Claude 自己开的回合开始时若有这个标记，就登记一个 `adopted` run：工具闸门照旧打开（`coordinatorToolTurn.carry`，沿用上一轮的设置快照和插入时的来源，并且必须回复，`no_update` 被拒），回复流式推送，回合结束时由 `endAdopted` 落回复、记用量、关闸门。它没有领取任何输入，所以不动账本。
+- **闸门按代次关闭：** `begin` 返回代次，`end(gen)` 只关自己那一代，上一轮迟到的结束不会关掉被收养回合的闸门。
+- **标记什么时候清掉：** 被收养时、插入失败时，或我们后来某一轮的消息确实送达（该轮不是 NotSent）后结束时（Claude 在它之前已读到插入的消息）。我们的一轮仅仅“开始”不清标记：此时 Claude 可能已经先开了自己的回合，这一轮会以 NotSent 结束、放回队列。若这一轮的闸门在 Claude 回合已被收养后才打开，`begin` 把工具还给被收养的回合，并按 NotSent 处理。
+- 被收养回合里引擎写的“a background task finished; Claude is following up”和“not sent: … send it again”两条说明不记到协调者对话里：协调者没有后台任务，被挡住的消息也在队列里自动等待。
+
+测试：`coordinator_late_insert_test.go`（Claude 的回合紧跟 result 开始、在上一轮收尾之后开始、与队列里下一条消息赛跑三种顺序）、`agentboot/engine/unsolicited_follow_test.go`（上一轮释放 run 后会话仍忙、`Start` 被拒、回调先于该轮记录）。
+
 **重启。** `POST /api/v1/projects/{id}/coordinator/restart`（`Coordinator.Restart`）：先按“停止”语义结束在途回合（消息与已产出的回复保留，输入记为已处理），再 `Engine.Restart` 关闭常驻 Claude 进程并释放 session 占用；会话 ID 与对话保留，下一条消息以 `--resume` 在新进程中继续；有待处理输入则唤醒队列。它不替用户决定 `uncertain` 输入。并发重启返回 409。界面：项目页头部的刷新图标按钮（任何时候可见）和“协调者被中断”提示条上的“重启协调者”；回合在运行时先弹确认框。
 
 ## 连接与兼容性
@@ -135,6 +149,7 @@ Coordinator 按项目的 profile、model、effort 启动。使用 profile 时由
 - [coordinator_files_test.go](../internal/project/coordinator_files_test.go)：共享目录读取、跨项目路径和符号链接逃逸。
 - [server_test.go](../internal/server/server_test.go)：Projects MCP 启动线程的端到端流程及恢复接口；前端 ProjectPage 测试覆盖重试确认。
 - [coordinator_session_probe.py](../showcase/e2e-demo/coordinator_session_probe.py)：使用真实 Claude Code CLI 与本地脚本化 Anthropic 服务，验证 MCP 调用、共享记忆读取及第二轮保留上下文；不需要真实上游密钥。
+- [late_insert_probe.py](../showcase/e2e-demo/late_insert_probe.py)：真实 Claude Code CLI，在最后一次模型请求期间插入消息；Claude 自己开的回合必须能调用 Projects 工具（修复前返回“No coordinator turn is active.”）。
 
 上述探针不能验证生产网关或供应商的缓存命中率。共享读取目前不支持 PDF 等二进制文档，也没有大文件分页；应交由工作线程处理。全面的崩溃点注入、不同上游的缓存 token 指标和自动去重仍是后续工作。
 

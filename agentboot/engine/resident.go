@@ -92,6 +92,13 @@ func (e *Engine) record(sessionID string, conv *converter, raw any) {
 	}
 }
 
+// The transcript notes of a turn Claude Code started by itself: the one that
+// opens it, and the one for a message that turn kept from being sent.
+const (
+	UnsolicitedTurnNote = "a background task finished; Claude is following up"
+	NotSentNote         = "not sent: Claude is following up on a finished background task; send it again when that's done"
+)
+
 // beginUnsolicitedTurn registers the turn Claude Code started by itself as
 // the session's run, so the page shows it working and its approvals, Stop
 // and the "busy" check all behave as for any turn.
@@ -105,19 +112,26 @@ func (e *Engine) beginUnsolicitedTurn(residentCtx context.Context, sessionID str
 		cancel()
 		return ctx, nil
 	}
-	if existing, ok := e.runs[sessionID]; ok {
-		// A message from the host claimed the session in the same instant;
-		// its Send will be refused (the agent's turn came first), so this
-		// turn answers approvals through that run's prompter.
-		e.mu.Unlock()
-		cancel()
-		return residentCtx, e.prompterFor(sessionID, existing.prompter, e.currentMode(sessionID))
+	r := &run{cancel: cancel, prompter: wp, done: make(chan struct{}), unsolicited: true}
+	_, held := e.runs[sessionID]
+	if held {
+		// The session's run is still held: the previous turn is settling
+		// after its result, or a message from the host claimed the session
+		// in the same instant (its Send will be refused, the agent's turn
+		// came first). This turn takes the run over once it is released.
+		e.waiting[sessionID] = r
+	} else {
+		e.runs[sessionID] = r
 	}
-	e.runs[sessionID] = &run{cancel: cancel, prompter: wp, done: make(chan struct{}), unsolicited: true}
 	e.mu.Unlock()
 
-	e.appendSystem(sessionID, "a background task finished; Claude is following up")
-	e.store.SetRunning(sessionID)
+	if e.onUnsolicited != nil {
+		e.onUnsolicited(sessionID)
+	}
+	e.appendSystem(sessionID, UnsolicitedTurnNote)
+	if !held {
+		e.store.SetRunning(sessionID)
+	}
 
 	return ctx, e.prompterFor(sessionID, wp, e.currentMode(sessionID))
 }
@@ -131,24 +145,30 @@ func (e *Engine) currentMode(id string) string {
 
 func (e *Engine) endUnsolicitedTurn(sessionID string, res *agentboot.Result, err error) {
 	e.mu.Lock()
-	r, ok := e.runs[sessionID]
-	if e.restarting[sessionID] && (!ok || !r.unsolicited) {
+	// r is the turn's run: still waiting (it ended before the run it waited
+	// for was released) or the session's. Nil when it was not registered
+	// (the session was restarting when it began), but the status is still
+	// this turn's to settle.
+	var r *run
+	if w := e.waiting[sessionID]; w != nil {
+		delete(e.waiting, sessionID)
+		r = w
+	} else if cur := e.runs[sessionID]; cur != nil && cur.unsolicited {
+		delete(e.runs, sessionID)
+		r = cur
+	}
+	if e.restarting[sessionID] && r == nil {
 		e.mu.Unlock()
 		return
-	}
-	if ok && r.unsolicited {
-		delete(e.runs, sessionID)
-	} else {
-		// Adopted by a message's run in the same instant (see
-		// beginUnsolicitedTurn): that run cleans itself up, but the status
-		// is still this turn's to settle.
-		r = nil
 	}
 	e.startSettling(sessionID)
 	e.mu.Unlock()
 	defer e.finishSettling(sessionID)
 	interrupted := false
 	if r != nil {
+		r.statusMu.Lock()
+		r.ended = true
+		r.statusMu.Unlock()
 		interrupted = r.stopped.Load()
 		r.cancel()
 		close(r.done)

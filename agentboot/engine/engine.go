@@ -105,6 +105,13 @@ type Config struct {
 	// resident is opened without a turn (a side question), so it must be
 	// tolerant of no turn in flight.
 	OnLive func(id string)
+	// OnUnsolicitedTurn is called when Claude Code starts a turn by itself
+	// (a finished background task, or a message it read only after the
+	// previous turn's result), on the goroutine that appends the turn's
+	// entries and before the first of them: what follows belongs to that
+	// turn. Its end is reported through OnTurnEnd with Unsolicited set.
+	// Optional.
+	OnUnsolicitedTurn func(id string)
 }
 
 // TurnEnd is how a turn ended.
@@ -132,9 +139,16 @@ type Engine struct {
 	hostPrompter   func(id string) agentboot.Prompter
 	onTurnEnd      func(id string, end TurnEnd)
 	onLive         func(id string)
+	onUnsolicited  func(id string)
 
 	mu   sync.Mutex
 	runs map[string]*run // session id -> live turn, while one is in flight
+	// waiting is a turn Claude Code started by itself while the session's
+	// run was still held by another turn: the previous one settling after
+	// its result, or a Start that its Send will refuse. It takes that run's
+	// place once it is released (releaseRun), so the session never reads as
+	// free while Claude works.
+	waiting map[string]*run
 	// settling tracks callbacks after the engine has released the turn claim.
 	settling   map[string]int
 	settled    map[string]chan struct{}
@@ -174,6 +188,10 @@ type run struct {
 	compact *compactCapture
 	// end is how the turn ended; set before done closes.
 	end TurnEnd
+	// statusMu orders a waiting turn's takeOver with its end, which sets
+	// ended: a turn that has ended is not recorded running again.
+	statusMu sync.Mutex
+	ended    bool
 }
 
 var (
@@ -201,6 +219,8 @@ func New(cfg Config) *Engine {
 		hostPrompter:   cfg.Prompter,
 		onTurnEnd:      cfg.OnTurnEnd,
 		onLive:         cfg.OnLive,
+		onUnsolicited:  cfg.OnUnsolicitedTurn,
+		waiting:        map[string]*run{},
 		runs:           map[string]*run{},
 		settling:       map[string]int{},
 		settled:        map[string]chan struct{}{},
@@ -216,6 +236,29 @@ func New(cfg Config) *Engine {
 		go e.keepAlive(e.stopKeepAlive)
 	}
 	return e
+}
+
+// releaseRun ends id's run claim; a turn Claude Code started meanwhile
+// takes it over and is returned (see takeOver). The caller holds e.mu.
+func (e *Engine) releaseRun(id string) *run {
+	delete(e.runs, id)
+	w := e.waiting[id]
+	if w != nil {
+		delete(e.waiting, id)
+		e.runs[id] = w
+	}
+	return w
+}
+
+// takeOver records the turn that took id's released run over as running,
+// once the previous turn's end has been reported (its host may have recorded
+// the session idle), unless that turn has ended by now.
+func (e *Engine) takeOver(id string, w *run) {
+	w.statusMu.Lock()
+	defer w.statusMu.Unlock()
+	if !w.ended {
+		e.store.SetRunning(id)
+	}
 }
 
 // Busy reports whether id has a turn in flight.
@@ -268,13 +311,19 @@ func (e *Engine) Respond(id, requestID string, approved bool, answer string) err
 func (e *Engine) Stop(id string) (<-chan struct{}, bool) {
 	e.mu.Lock()
 	r, ok := e.runs[id]
+	w := e.waiting[id]
 	e.mu.Unlock()
 	if !ok {
 		return nil, false
 	}
 	r.stopped.Store(true)
 	r.cancel()
-	if r.unsolicited {
+	if w != nil {
+		// Claude's own turn waiting to take the run over is stopped too.
+		w.stopped.Store(true)
+		w.cancel()
+	}
+	if r.unsolicited || w != nil {
 		if res, ok := e.residentFor(id); ok {
 			ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
 			defer cancel()
@@ -350,7 +399,7 @@ func (e *Engine) Release(id string) error {
 	e.mu.Unlock()
 	defer func() {
 		e.mu.Lock()
-		delete(e.runs, id)
+		e.releaseRun(id)
 		e.mu.Unlock()
 		close(done)
 	}()

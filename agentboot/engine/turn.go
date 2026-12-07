@@ -109,12 +109,15 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 		if r := e.runs[sessionID]; r != nil && r.done == done {
 			r.end = end
 		}
-		delete(e.runs, sessionID)
+		next := e.releaseRun(sessionID)
 		e.startSettling(sessionID)
 		e.mu.Unlock()
 		cancel()
 		close(done)
 		e.turnEnded(sessionID, end)
+		if next != nil {
+			e.takeOver(sessionID, next)
+		}
 		e.finishSettling(sessionID)
 	}()
 
@@ -351,7 +354,7 @@ func (e *Engine) runPersistentTurn(ctx context.Context, sessionID, projectPath, 
 			// session now.
 			// Not a failure of this session: the note says what happened,
 			// and the status stays with the turn that is running.
-			e.appendSystem(sessionID, "not sent: Claude is following up on a finished background task; send it again when that's done")
+			e.appendSystem(sessionID, NotSentNote)
 			return werr, true
 		case errors.Is(werr, agentboot.ErrSessionClosed):
 			// The process ended before the message reached it: nothing was
