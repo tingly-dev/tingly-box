@@ -30,6 +30,10 @@ describe('rowState', () => {
         expect(rowState(s, { backends: { mcp_web_search: 'keenable' }, keys: { KEENABLE_API_KEY: 'k' } }, 'mcp_web_search')).toBe('ready');
         // DuckDuckGo needs no key at all.
         expect(rowState(s, { backends: { mcp_web_search: 'duckduckgo' }, keys: {} }, 'mcp_web_search')).toBe('ready');
+        // Jina Reader's key is optional: ready with or without it, even when removed.
+        expect(rowState(s, emptyDraft(), 'mcp_web_fetch')).toBe('ready');
+        expect(rowState(s, { backends: {}, keys: { JINA_API_KEY: '' } }, 'mcp_web_fetch')).toBe('ready');
+        expect(rowState(s, { backends: {}, keys: { JINA_API_KEY: 'j' } }, 'mcp_web_fetch')).toBe('ready');
     });
 });
 

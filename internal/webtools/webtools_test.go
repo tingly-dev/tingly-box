@@ -93,7 +93,8 @@ func TestKeyState(t *testing.T) {
 		{"keenable no key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "keenable", "SERPER_API_KEY": "k"}, StateNeedsKey},
 		{"keenable with key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "keenable", "KEENABLE_API_KEY": "k"}, StateReady},
 		{"duckduckgo needs nothing", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "duckduckgo"}, StateReady},
-		{"jina needs nothing", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, StateReady},
+		{"jina key is optional", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, StateReady},
+		{"jina with key", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina", "JINA_API_KEY": "k"}, StateReady},
 		{"invalid backend", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "serper"}, StateInvalidBackend},
 	}
 	for _, tc := range cases {
@@ -104,7 +105,9 @@ func TestKeyState(t *testing.T) {
 	require.Equal(t, []string{BackendDeepSeek, BackendSerper, BackendKeenable, BackendDuckDuckGo}, Backends(ToolWebSearch))
 	require.Equal(t, "", KeyEnv(BackendDuckDuckGo))
 	require.Equal(t, []string{BackendDeepSeek, BackendJina}, Backends(ToolWebFetch))
-	require.Equal(t, "", KeyEnv(BackendJina))
+	require.Equal(t, "JINA_API_KEY", KeyEnv(BackendJina))
+	require.True(t, KeyOptional(BackendJina))
+	require.False(t, KeyOptional(BackendSerper))
 	require.Equal(t, "KEENABLE_API_KEY", KeyEnv(BackendKeenable))
 }
 

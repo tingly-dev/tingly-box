@@ -54,9 +54,9 @@ key 的存放：**全局一份**（`server-webtools` 的 env），不按 rule �
   再应用这次点击（看到什么存什么），之后出现“仅对这条规则生效 · 恢复跟随 Agent”。取消最后一个
   勾：Agent 开着时存 `none`（rule 退出），否则存空。
 - **来源**：Search `DeepSeek / Serper / Keenable / DuckDuckGo`，Fetch `DeepSeek / Jina Reader`；全局一份。
-  下拉里不需要 key 的来源（DuckDuckGo、Jina Reader）标“No key”。
+  下拉里免 key 的来源（DuckDuckGo）标“No key”，key 可选的（Jina Reader）标“Key optional”。
 - **Token**：绑定所选来源需要的 key（DeepSeek → `DEEPSEEK_API_KEY`，Serper →
-  `SERPER_API_KEY`，Keenable → `KEENABLE_API_KEY`，DuckDuckGo、Jina 不需要）。已存的 key 只显示 hint；两行都用 DeepSeek 时是同一个
+  `SERPER_API_KEY`，Keenable → `KEENABLE_API_KEY`，Jina → `JINA_API_KEY`（可选），DuckDuckGo 不需要）。已存的 key 只显示 hint；两行都用 DeepSeek 时是同一个
   token。输入即替换；清空输入 = 不变；`×` = 保存时删除。
 - **状态**：按草稿计算，`Ready` / `Needs key` / `Invalid source`；只对 rule 实际用到的工具显示。
 - **Test**：用这一行当前（可未保存）的来源和 key 真实调用一次，结果显示在下方；保存时不自动
@@ -119,7 +119,14 @@ Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 
 - `PATCH /mcp/sources/server-webtools`、`PUT /mcp/config` 收到 `__set__` 时保留原值（原来没有
   就丢弃）。rule 上没有 secret，rule 导出、Probe overlay 不受影响。
 
-### 4.4 DuckDuckGo 搜索（`internal/webtools/duckduckgo`）
+### 4.4 Jina Reader 的可选 key
+
+Jina Reader 不带 key 也能用（匿名，按 IP 限流，官网写 20 RPM）；带 key（`Authorization: Bearer`）后按 key
+限流（免费 key 500 RPM）。所以 `JINA_API_KEY` 是**可选** key（`webtools.KeyOptional`）：没有 key 时状态
+仍是 Ready，key 输入框可填、占位写“Jina API key (optional)”；存法、脱敏、hint、Test 用候选 key 与其他
+key 相同。匿名调用遇到 429 时错误里提示“加 Jina API key 可提高限额”。
+
+### 4.5 DuckDuckGo 搜索（`internal/webtools/duckduckgo`）
 
 免 key、只做 Search、只在显式选择时生效（`WEB_SEARCH_BACKEND=duckduckgo`），与 Keenable 一样。
 

@@ -12,6 +12,7 @@ import {
     effectiveTools,
     keyEnvFor,
     keyInvalid,
+    keyNeed,
     rowState,
     toggleRuleTool,
     type Inherited,
@@ -54,6 +55,7 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
         if (saved?.set) return saved.hint ? t('webToolRows.savedHint', { hint: saved.hint }) : t('webToolRows.saved');
         if (keyEnv === 'SERPER_API_KEY') return t('mcp.workspace.serperAPIKey');
         if (keyEnv === 'KEENABLE_API_KEY') return t('mcp.workspace.keenableAPIKey');
+        if (keyEnv === 'JINA_API_KEY') return t('webToolRows.jinaKeyOptional');
         return t('mcp.workspace.deepseekAPIKey');
     };
 
@@ -122,10 +124,10 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
                             {(row?.backends ?? [backend]).map((choice) => (
                                 <MenuItem key={choice} value={choice}>
                                     {BACKEND_LABELS[choice] ?? choice}
-                                    {!keyEnvFor(choice) && ' '}
-                                    {!keyEnvFor(choice) && (
+                                    {keyNeed(choice) && ' '}
+                                    {keyNeed(choice) && (
                                         <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                                            {t('webToolRows.keyFree')}
+                                            {t(keyNeed(choice) === 'none' ? 'webToolRows.keyFree' : 'webToolRows.keyOptional')}
                                         </Typography>
                                     )}
                                 </MenuItem>

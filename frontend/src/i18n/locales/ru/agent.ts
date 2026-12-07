@@ -499,6 +499,8 @@ export default {
     "keyFor": "Ключ: {{tool}}",
     "noKey": "Ключ не нужен",
     "keyFree": "Без ключа",
+    "keyOptional": "Ключ по желанию",
+    "jinaKeyOptional": "API-ключ Jina (необязательно)",
     "saved": "Сохранён",
     "savedHint": "{{hint}} · сохранён",
     "remove": "Удалить сохранённый ключ",

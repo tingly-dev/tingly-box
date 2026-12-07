@@ -212,3 +212,31 @@ func TestWebToolSetupDuckDuckGoSearchIsKeyFree(t *testing.T) {
 	// DuckDuckGo serves search only.
 	managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_fetch":"duckduckgo"}}`, 400)
 }
+
+func TestWebToolSetupJinaKeyIsOptional(t *testing.T) {
+	r, cfg := webToolSetupFixture(t, map[string]string{"DEEPSEEK_API_KEY": testDeepSeekKey})
+	var seen map[string]string
+	webToolTestCall = func(_ context.Context, env map[string]string, _ string, _ map[string]any) (string, error) {
+		seen = env
+		return "result text", nil
+	}
+	t.Cleanup(func() { webToolTestCall = webtools.Call })
+
+	// Without a key Jina Reader is ready (anonymous).
+	setup := decodeSetup(t, managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_fetch":"jina"}}`, 200).Body.Bytes())
+	require.Equal(t, "ready", setup.Tools[1].State)
+	require.Equal(t, WebToolKey{}, setup.Keys["JINA_API_KEY"])
+
+	// A Test with a candidate key uses it without saving it.
+	managementRequest(t, r, "POST", "/test", `{"tool":"mcp_web_fetch","backend":"jina","key":"jina-candidate-key"}`, 200)
+	require.Equal(t, "jina-candidate-key", seen["JINA_API_KEY"])
+	require.NotContains(t, storedWebtoolsEnv(t, cfg), "JINA_API_KEY")
+
+	// A saved key is write-only like the others.
+	w := managementRequest(t, r, "PUT", "/setup", `{"keys":{"JINA_API_KEY":"jina_abcdefghijkl1234"}}`, 200)
+	require.NotContains(t, w.Body.String(), "jina_abcdefghijkl1234")
+	setup = decodeSetup(t, w.Body.Bytes())
+	require.Equal(t, WebToolKey{Set: true, Hint: "jin…1234"}, setup.Keys["JINA_API_KEY"])
+	require.Equal(t, "ready", setup.Tools[1].State)
+	require.Equal(t, "jina_abcdefghijkl1234", storedWebtoolsEnv(t, cfg)["JINA_API_KEY"])
+}

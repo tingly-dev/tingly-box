@@ -14,11 +14,15 @@ import (
 // readerEndpoint is a variable so tests can point it at a local server.
 var readerEndpoint = "https://r.jina.ai/"
 
-// Backend serves web fetch through the anonymous Jina Reader.
-type Backend struct{}
+// Backend serves web fetch through Jina Reader. The key is optional: without
+// one Reader is used anonymously (rate-limited per IP); with one the limit is
+// per key and much higher.
+type Backend struct {
+	apiKey string
+}
 
-// New builds a Jina Reader backend.
-func New() *Backend { return &Backend{} }
+// New builds a Jina Reader backend; apiKey may be empty.
+func New(apiKey string) *Backend { return &Backend{apiKey: strings.TrimSpace(apiKey)} }
 
 // Name returns the backend name used in selection and readiness.
 func (*Backend) Name() string { return "jina" }
@@ -28,8 +32,8 @@ func (*Backend) Search(context.Context, map[string]any) (string, error) {
 	return "", fmt.Errorf("jina backend does not support search")
 }
 
-// Fetch keeps the existing anonymous Reader path and prompt formatting.
-func (*Backend) Fetch(ctx context.Context, args map[string]any) (string, error) {
+// Fetch reads the URL through Reader, with the key when one is set.
+func (b *Backend) Fetch(ctx context.Context, args map[string]any) (string, error) {
 	// Extract URL
 	targetURL, ok := args["url"].(string)
 	if !ok || strings.TrimSpace(targetURL) == "" {
@@ -60,6 +64,9 @@ func (*Backend) Fetch(ctx context.Context, args map[string]any) (string, error) 
 
 	// Set user agent
 	req.Header.Set("User-Agent", "Tingly-Box/1.0")
+	if b.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+b.apiKey)
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -69,7 +76,11 @@ func (*Backend) Fetch(ctx context.Context, args map[string]any) (string, error) 
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return "", fmt.Errorf("fetch failed with status %d: %s", resp.StatusCode, string(body))
+		err := fmt.Errorf("fetch failed with status %d: %s", resp.StatusCode, string(body))
+		if resp.StatusCode == http.StatusTooManyRequests && b.apiKey == "" {
+			err = fmt.Errorf("%w (anonymous Jina Reader is rate-limited per IP; add a Jina API key to raise the limit)", err)
+		}
+		return "", err
 	}
 
 	// Read response

@@ -44,6 +44,7 @@ const (
 var envKeys = []string{
 	"SERPER_API_KEY",
 	"KEENABLE_API_KEY",
+	"JINA_API_KEY",
 	"DEEPSEEK_API_KEY",
 	"DEEPSEEK_BASE_URL",
 	"WEB_SEARCH_BACKEND",
@@ -105,7 +106,7 @@ func BackendName(env map[string]string, tool string) (string, error) {
 // Ready reports whether tool can serve given env. DeepSeek — the default — is
 // deliberately not a readiness gate (a missing token fails with an actionable
 // error on use, keeping the tool injectable); Serper and Keenable need their
-// keys; DuckDuckGo and Jina need none.
+// keys; DuckDuckGo needs none and Jina's key is optional.
 func Ready(env map[string]string, tool string) bool {
 	name, err := BackendName(env, tool)
 	if err != nil {
@@ -134,7 +135,7 @@ const (
 // SecretEnvKeys are the env keys holding credentials. They are write-only in
 // the settings API and masked wherever the source config is returned.
 func SecretEnvKeys() []string {
-	return []string{"DEEPSEEK_API_KEY", "SERPER_API_KEY", "KEENABLE_API_KEY"}
+	return []string{"DEEPSEEK_API_KEY", "SERPER_API_KEY", "KEENABLE_API_KEY", "JINA_API_KEY"}
 }
 
 // Backends lists the backends tool can be served by, default first.
@@ -145,7 +146,8 @@ func Backends(tool string) []string {
 	return []string{BackendDeepSeek, BackendSerper, BackendKeenable, BackendDuckDuckGo}
 }
 
-// KeyEnv names the env key backend needs, or "" when it needs none.
+// KeyEnv names the env key backend takes, or "" when it takes none. Whether
+// the key is required is KeyOptional.
 func KeyEnv(backend string) string {
 	switch backend {
 	case BackendDeepSeek:
@@ -154,9 +156,15 @@ func KeyEnv(backend string) string {
 		return "SERPER_API_KEY"
 	case BackendKeenable:
 		return "KEENABLE_API_KEY"
+	case BackendJina:
+		return "JINA_API_KEY"
 	}
 	return ""
 }
+
+// KeyOptional reports whether backend works without its key (Jina Reader is
+// anonymous without one, only rate-limited harder).
+func KeyOptional(backend string) bool { return backend == BackendJina }
 
 // KeyState is the honest display state of tool under env: unlike Ready, a
 // DeepSeek backend without a token is "needs_key". Ready stays the injection
@@ -166,7 +174,7 @@ func KeyState(env map[string]string, tool string) string {
 	if err != nil {
 		return StateInvalidBackend
 	}
-	if key := KeyEnv(name); key != "" && strings.TrimSpace(env[key]) == "" {
+	if key := KeyEnv(name); key != "" && !KeyOptional(name) && strings.TrimSpace(env[key]) == "" {
 		return StateNeedsKey
 	}
 	return StateReady
@@ -188,7 +196,7 @@ func Resolve(env map[string]string, tool string) (Backend, error) {
 	case BackendDuckDuckGo:
 		return duckduckgo.New(), nil
 	case BackendJina:
-		return jina.New(), nil
+		return jina.New(env["JINA_API_KEY"]), nil
 	}
 	return nil, fmt.Errorf("unknown web backend %q", name)
 }

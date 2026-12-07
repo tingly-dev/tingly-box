@@ -65,15 +65,20 @@ describe('WebToolRows', () => {
         expect(state('mcp_web_search')).toBe('webToolRows.state.needs_key');
     });
 
-    it('asks for the Serper key when Search switches source, and Jina needs none', () => {
+    it('asks for the Serper key when Search switches source, and Jina\'s key is optional', () => {
         render(<Harness value="mcp_web_search,mcp_web_fetch" />);
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'webToolRows.sourceFor:Web Search' }));
         fireEvent.click(screen.getByRole('option', { name: 'Serper' }));
         expect(state('mcp_web_search')).toBe('webToolRows.state.needs_key');
         expect(row('mcp_web_search').getByRole('button', { name: 'webToolRows.test' })).toBeDisabled();
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'webToolRows.sourceFor:Web Fetch' }));
-        fireEvent.click(screen.getByRole('option', { name: 'Jina Reader webToolRows.keyFree' }));
-        expect(row('mcp_web_fetch').getByLabelText('webToolRows.keyFor:Web Fetch')).toBeDisabled();
+        fireEvent.click(screen.getByRole('option', { name: 'Jina Reader webToolRows.keyOptional' }));
+        const jinaKey = row('mcp_web_fetch').getByLabelText('webToolRows.keyFor:Web Fetch');
+        expect(jinaKey).toBeEnabled();
+        expect(jinaKey).toHaveAttribute('placeholder', 'webToolRows.jinaKeyOptional');
+        expect(state('mcp_web_fetch')).toBe('webToolRows.state.ready');
+        fireEvent.change(jinaKey, { target: { value: 'jina-key' } });
+        expect(lastDraft.keys).toEqual({ JINA_API_KEY: 'jina-key' });
         expect(state('mcp_web_fetch')).toBe('webToolRows.state.ready');
     });
 
