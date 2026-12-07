@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -141,4 +142,46 @@ func TestProjectScheduleIsScopedToItsProject(t *testing.T) {
 	var e map[string]any
 	require.Equal(t, 404, c.do("PATCH", "/projects/"+b.ID+"/schedules/"+sc.ID, map[string]any{"prompt": "y"}, &e))
 	require.Equal(t, 404, c.do("DELETE", "/projects/"+b.ID+"/schedules/"+sc.ID, nil, &e))
+}
+
+// Run now fires an entry once, as a scheduled run does, and changes nothing
+// else about it; a run already in flight refuses a second.
+func TestProjectScheduleRunNow(t *testing.T) {
+	store, c := newServer(t, nil)
+	var p db.Project
+	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "P"}, &p))
+	var sc db.Schedule
+	require.Equal(t, 201, c.do("POST", "/projects/"+p.ID+"/schedules", map[string]any{
+		"prompt": "Report progress now", "cron": "0 9 * * *", "timezone": "Asia/Shanghai", "enabled": false,
+	}, &sc))
+
+	var ran db.Schedule
+	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/schedules/"+sc.ID+"/run", nil, &ran))
+	assert.Equal(t, db.ScheduleOK, ran.LastStatus)
+	require.NotNil(t, ran.LastRunAt)
+	assert.False(t, ran.Enabled, "a paused entry runs once and stays paused")
+	assert.Equal(t, sc.Version, ran.Version)
+	assert.Equal(t, sc.Cron, ran.Cron)
+	require.NotNil(t, ran.NextRunAt)
+	assert.True(t, sc.NextRunAt.Equal(*ran.NextRunAt), "next run stays %v, got %v", sc.NextRunAt, ran.NextRunAt)
+
+	events, err := store.ListThreadEvents(p.MainThreadID)
+	require.NoError(t, err)
+	sent := 0
+	for _, e := range events {
+		if e.Kind == db.EvUser && e.Source == db.SourceSchedule && e.Content == "Report progress now" {
+			sent++
+		}
+	}
+	assert.Equal(t, 1, sent, "the prompt went to the coordinator once, as the schedule")
+
+	// A run in flight (scheduled or not) holds the lease.
+	claimed, err := store.ClaimScheduleRun(p.ID, sc.ID, time.Now(), time.Hour)
+	require.NoError(t, err)
+	require.True(t, claimed)
+	var busy map[string]any
+	assert.Equal(t, 409, c.do("POST", "/projects/"+p.ID+"/schedules/"+sc.ID+"/run", nil, &busy))
+	assert.Contains(t, busy["error"], "running")
+
+	assert.Equal(t, 404, c.do("POST", "/projects/"+p.ID+"/schedules/nope/run", nil, nil))
 }

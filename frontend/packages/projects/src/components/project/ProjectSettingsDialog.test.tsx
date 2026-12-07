@@ -368,6 +368,46 @@ it('reads the schedules again when the stream says one of this project changed o
     await waitFor(() => expect(reads()).toBe(3));
 });
 
+it('reads the schedules each time the tab opens, so one the coordinator made while it was closed shows', async () => {
+    openSchedule([]);
+    expect(await screen.findByText('projectSettings.scheduleEmptyTitle')).toBeTruthy();
+    const reads = () => m.get.mock.calls.filter(([path]) => String(path).endsWith('/schedules')).length;
+    const dialog = (tab: string) => <ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab={tab as never} onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>;
+    cleanup();
+    const view = render(dialog('basic'));
+
+    // Created by schedule_create while the tab was not open: no event reached it.
+    const made = { ...scheduleItem, id: 's9', prompt: 'Report progress every 3 hours', created_by: 'web coordinator session:730a2858 source:269dc4d2' };
+    m.get.mockImplementation((path: string) => Promise.resolve(
+        path.endsWith('/schedules')
+            ? { data: { schedules: [made] }, response: new Response() }
+            : { data: { max_running_threads_limit: 100 }, response: new Response() },
+    ));
+    view.rerender(dialog('schedule'));
+    expect(await screen.findByText('Report progress every 3 hours')).toBeTruthy();
+    expect(reads()).toBe(2);
+});
+
+it('runs a schedule now, disabled while it runs, and shows its result as the last run', async () => {
+    openSchedule([scheduleItem]);
+    expect(await screen.findByText('Daily brief')).toBeTruthy();
+    let finish: (v: unknown) => void = () => undefined;
+    m.post.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const run = screen.getByRole('button', { name: 'projectSettings.scheduleRunNow' });
+    fireEvent.click(run);
+    await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/projects/{id}/schedules/{scheduleId}/run', {
+        params: { path: { id: 'p', scheduleId: 's1' } },
+    }));
+    expect(run).toBeDisabled();
+    expect(screen.getByLabelText('projectSettings.scheduleRunning')).toBeTruthy();
+
+    finish({ data: { ...scheduleItem, last_run_at: '2026-01-04T12:00:00Z', last_status: 'failed', last_error: 'project is paused' }, response: new Response() });
+    expect(await screen.findByText(/project is paused/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'projectSettings.scheduleRunNow' })).not.toBeDisabled();
+    // Nothing else about the entry changed: no edit was sent.
+    expect(m.patch).not.toHaveBeenCalled();
+});
+
 it('reads the repository links again only when asked, without marking the form changed', async () => {
     const linked = { ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/old' }] };
     m.post.mockResolvedValue({ data: { ...withRepos, repos: [{ ...repos[0], remote_url: 'https://github.com/acme/new' }] }, response: new Response() });

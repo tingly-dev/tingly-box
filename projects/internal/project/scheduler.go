@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -151,29 +152,77 @@ func (s *Scheduler) Tick(ctx context.Context) {
 			// Another instance (or an earlier tick) is firing it.
 			continue
 		}
-		result := s.Runner.RunSchedule(sc)
-		// previous is the occurrence just fired: on the fall-back day an
-		// ambiguous wall time occurs twice, and this skips the second one.
-		next, nextErr := NextScheduleRunAfter(sc.Cron, sc.Timezone, now, sc.NextRunAt)
-		if nextErr != nil {
-			// The stored expression became invalid (it was validated on
-			// write): record the failure and leave it unscheduled rather than
-			// spinning on it.
-			if result.Status == db.ScheduleOK {
-				result = ScheduleResult{Status: db.ScheduleFailed, Error: nextErr.Error()}
-			}
-			next = time.Time{}
+		s.finishDue(sc, now, s.Runner.RunSchedule(sc))
+	}
+}
+
+// finishDue records the fire of a due entry and moves it to its next run.
+func (s *Scheduler) finishDue(sc *db.Schedule, now time.Time, result ScheduleResult) {
+	// previous is the occurrence just fired: on the fall-back day an
+	// ambiguous wall time occurs twice, and this skips the second one.
+	next, nextErr := NextScheduleRunAfter(sc.Cron, sc.Timezone, now, sc.NextRunAt)
+	if nextErr != nil {
+		// The stored expression became invalid (it was validated on
+		// write): record the failure and leave it unscheduled rather than
+		// spinning on it.
+		if result.Status == db.ScheduleOK {
+			result = ScheduleResult{Status: db.ScheduleFailed, Error: nextErr.Error()}
 		}
-		skipped := 0
-		if sc.NextRunAt != nil {
-			skipped = CountScheduleMissed(sc.Cron, sc.Timezone, *sc.NextRunAt, now)
+		next = time.Time{}
+	}
+	skipped := 0
+	if sc.NextRunAt != nil {
+		skipped = CountScheduleMissed(sc.Cron, sc.Timezone, *sc.NextRunAt, now)
+	}
+	if err := s.Store.FinishSchedule(sc.ID, now, next, sc.Cron, sc.Timezone, result.Status, result.Error, skipped); err != nil {
+		logrus.WithError(err).Warn("record project schedule run")
+	}
+	logFailed(sc, result)
+}
+
+func logFailed(sc *db.Schedule, result ScheduleResult) {
+	if result.Status == db.ScheduleFailed {
+		logrus.WithField("schedule", sc.ID).WithField("project", sc.ProjectID).
+			Warnf("project schedule failed: %s", result.Error)
+	}
+}
+
+// ErrScheduleRunning refuses a run now while the entry is already running.
+var ErrScheduleRunning = errors.New("this schedule is running now")
+
+// RunNow fires one entry of a project once, now, the way a scheduled fire
+// does: the same runner and the same lease, so it cannot overlap a scheduled
+// fire of the entry (ErrScheduleRunning). It is recorded as the last run; the
+// next run, switch and expression stay as they are. An entry that is due
+// anyway is fired as that occurrence and moves on to its next run, so the
+// scheduler does not send it a second time right after.
+func (s *Scheduler) RunNow(projectID, id string) (*db.Schedule, error) {
+	if s.Store == nil || s.Runner == nil {
+		return nil, errors.New("the scheduler is not running")
+	}
+	now := s.now()
+	claimed, err := s.Store.ClaimScheduleRun(projectID, id, now, s.lease())
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		if _, err := s.Store.GetSchedule(projectID, id); err != nil {
+			return nil, err
 		}
-		if err := s.Store.FinishSchedule(sc.ID, now, next, sc.Cron, sc.Timezone, result.Status, result.Error, skipped); err != nil {
+		return nil, ErrScheduleRunning
+	}
+	sc, err := s.Store.GetSchedule(projectID, id)
+	if err != nil {
+		return nil, err
+	}
+	result := s.Runner.RunSchedule(sc)
+	if sc.Enabled && sc.NextRunAt != nil && !sc.NextRunAt.After(now) {
+		s.finishDue(sc, now, result)
+	} else {
+		if err := s.Store.FinishScheduleRun(sc.ID, now, result.Status, result.Error); err != nil {
 			logrus.WithError(err).Warn("record project schedule run")
 		}
-		if result.Status == db.ScheduleFailed {
-			logrus.WithField("schedule", sc.ID).WithField("project", sc.ProjectID).
-				Warnf("project schedule failed: %s", result.Error)
-		}
+		logFailed(sc, result)
 	}
+	return s.Store.GetSchedule(projectID, id)
 }

@@ -31,7 +31,7 @@ model:
                 - id: start
                   name: mcp__tingly-projects__start_thread
                   arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md and commit it."}
-                  expect_result: {contains: "No coordinator turn is active", is_error: true}
+                  expect_result: {contains: "no coordinator turn is active", is_error: true}
           - id: answered
             reply: {content: "I could not start the thread."}
 steps:
