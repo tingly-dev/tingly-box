@@ -363,6 +363,10 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 		if e.Kind == db.EvUsage || e.Kind == db.EvTask {
 			continue
 		}
+		if n := len(entries); n > 0 && e.Kind == db.EvReport && repeatsReply(entries[n-1], e.Content) {
+			// The report repeats the turn's last reply: read it once, as the report.
+			entries = entries[:n-1]
+		}
 		entries = append(entries, readEntry{short(e.ID), e.Kind, e.Content})
 	}
 	lines, oldest, hidden := fit(entries, in.Full, func(id string) string { return "get_thread full for the whole" })

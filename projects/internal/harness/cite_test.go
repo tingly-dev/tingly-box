@@ -127,24 +127,14 @@ func TestForgedQuoteHeadingIsRefused(t *testing.T) {
 
 var quoteMark = regexp.MustCompile(`\[m:([\w-]+)\]`)
 
-// citesQuoted reports with a CITES line naming the marks quoted in its prompt.
-func citesQuoted(a *ActorCtx) error {
-	a.Commit("change.txt", a.Prompt+"\n")
-	report := "done"
-	if m := quoteMark.FindStringSubmatch(a.Prompt); m != nil {
-		report += "\nCITES: " + m[1]
-	}
-	a.Say(report)
-	return nil
-}
-
 // C4: the user's request a new thread starts on reaches it word for word,
-// after the coordinator's task, and the thread's first report can cite it.
+// after the coordinator's task, and the system attaches it to the thread's
+// first report (the thread names nothing).
 func TestStartThreadQuotesTheCitedRequest(t *testing.T) {
 	var checkIn string
 	w := New(t, Options{
 		Files: projectsRepo,
-		Actor: citesQuoted,
+		Actor: Diligent("done"),
 		Brain: func(c *coordtest.Turn) error {
 			switch {
 			case c.CheckIn():
@@ -175,20 +165,21 @@ func TestStartThreadQuotesTheCitedRequest(t *testing.T) {
 	assert.Contains(t, first, "[m:"+m[1]+"] Add an end-of-turn tool, and open a PR")
 	assert.Contains(t, w.Thread(endTool).Task, "] Add an end-of-turn tool, and open a PR", "a retry re-sends the quote too")
 
-	assert.Contains(t, checkIn, `<cited msg="`+m[1]+`" verified="true"`, "the first report carries the cite")
+	assert.Contains(t, checkIn, `<cited msg="`+m[1]+`" at=`, "the first report carries the quote")
 	assert.Contains(t, checkIn, ">Add an end-of-turn tool, and open a PR</cited>")
 }
 
 // C5: a proposed thread quotes the user when the user starts it from the
 // card; a task that writes the quote heading itself is refused.
 func TestProposedThreadQuotesTheCitedRequest(t *testing.T) {
-	var forged string
+	var forged, checkIn string
 	w := New(t, Options{
 		Files: projectsRepo,
 		Actor: Diligent("done"),
 		Brain: func(c *coordtest.Turn) error {
 			switch {
 			case c.CheckIn():
+				checkIn = c.Prompt
 				c.Call("no_update", map[string]string{})
 			default:
 				id := eventID.FindStringSubmatch(c.InputEnvelope())
@@ -224,4 +215,5 @@ func TestProposedThreadQuotesTheCitedRequest(t *testing.T) {
 	assert.Contains(t, w.Prompts()[0], "Add the no_update tool.")
 	assert.Contains(t, w.Prompts()[0], "quoted by the system")
 	assert.Contains(t, w.Prompts()[0], "] Plan an end-of-turn tool first")
+	assert.Contains(t, checkIn, ">Plan an end-of-turn tool first</cited>", "the first report carries the quote")
 }
