@@ -60,6 +60,21 @@ export const rowState = (setup: WebToolSetup, draft: WebToolDraft, tool: string)
     return keyOptional(backend) || willHaveKey(setup, draft, tool) ? 'ready' : 'needs_key';
 };
 
+/** The tools whose source would not work after Save (what turning Web Tool on needs first). */
+export const unreadyTools = (setup: WebToolSetup, draft: WebToolDraft, tools: readonly string[] = WEB_TOOLS) =>
+    tools.filter((tool) => rowState(setup, draft, tool) !== 'ready');
+
+/** The sources a tool can use without entering a key, by label (to suggest instead). */
+export const keyFreeSources = (setup: WebToolSetup, tool: string) =>
+    (savedRow(setup, tool)?.backends ?? []).filter((backend) => keyNeed(backend) !== '').map((backend) => BACKEND_LABELS[backend] ?? backend);
+
+/** "DuckDuckGo / Jina Reader": the saved source of each tool, for the plugin chip. */
+export const sourceSummary = (setup: WebToolSetup, tools: readonly string[] = WEB_TOOLS) =>
+    tools.map((tool) => {
+        const backend = draftBackend(setup, emptyDraft(), tool);
+        return BACKEND_LABELS[backend] ?? backend;
+    }).join(' / ');
+
 /** The rule's web_tool value meaning "no web tool for this rule" (typ.WebToolNone). */
 export const WEB_TOOL_NONE = 'none';
 
