@@ -21,13 +21,16 @@ export default function WebToolSettingsForm({ onSaved, toggle }: { onSaved?: () 
     const { t } = useTranslation();
     const { setup, setSetup, error: loadError } = useWebToolSetup();
     const [draft, setDraft] = useState(emptyDraft);
-    const [on, setOn] = useState(toggle?.on ?? false);
+    // null = untouched: follow toggle.on, which the panel refreshes on open
+    // (another tab may have changed it since the page loaded).
+    const [onEdit, setOnEdit] = useState<boolean | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     if (loadError) return <Alert severity="error">{t('webToolRows.loadFailed', { error: loadError })}</Alert>;
     if (!setup) return <CircularProgress size={20} />;
     const request = draftRequest(setup, draft);
-    const toggleChanged = !!toggle && on !== toggle.on;
+    const on = onEdit ?? toggle?.on ?? false;
+    const toggleChanged = !!toggle && onEdit !== null && onEdit !== toggle.on;
     const missing = toggle && on ? unreadyTools(setup, draft) : [];
     const missingText = (tool: string) => {
         const backend = draftBackend(setup, draft, tool);
@@ -49,7 +52,16 @@ export default function WebToolSettingsForm({ onSaved, toggle }: { onSaved?: () 
                 setSetup(await saveWebToolSetup(request));
                 setDraft(emptyDraft());
             }
-            if (toggleChanged) await toggle.save(on);
+            if (toggleChanged) {
+                try {
+                    await toggle.save(on);
+                } catch (e) {
+                    // The sources went through: say only the switch failed, so Save retries just that.
+                    throw new Error(request
+                        ? t('webToolRows.switchFailed', { error: e instanceof Error ? e.message : String(e) })
+                        : (e instanceof Error ? e.message : String(e)));
+                }
+            }
             onSaved?.();
         } catch (e) {
             setError(e instanceof Error ? e.message : String(e));
@@ -63,7 +75,7 @@ export default function WebToolSettingsForm({ onSaved, toggle }: { onSaved?: () 
             {toggle && (
                 <Box>
                     <FormControlLabel
-                        control={<Switch checked={on} disabled={saving} onChange={(e) => setOn(e.target.checked)} />}
+                        control={<Switch checked={on} disabled={saving} onChange={(e) => setOnEdit(e.target.checked)} />}
                         label={t('webToolRows.enable')}
                     />
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
@@ -76,7 +88,11 @@ export default function WebToolSettingsForm({ onSaved, toggle }: { onSaved?: () 
                     {missing.map((tool) => <div key={tool}>{missingText(tool)}</div>)}
                 </Alert>
             )}
-            <WebToolRows setup={setup} draft={draft} onDraftChange={setDraft} disabled={saving} />
+            {/* The rows need ~600px: on a phone only they scroll sideways,
+                not the switch, the hint and Save. */}
+            <Box sx={{ overflowX: 'auto' }}>
+                <WebToolRows setup={setup} draft={draft} onDraftChange={setDraft} disabled={saving} />
+            </Box>
             <Button
                 variant="contained"
                 disabled={saving || (!request && !toggleChanged) || Object.values(draft.keys).some(keyInvalid) || missing.length > 0}

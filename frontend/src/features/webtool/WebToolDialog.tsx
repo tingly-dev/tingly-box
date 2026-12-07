@@ -8,11 +8,10 @@ import WebToolSettingsForm, { type WebToolToggle } from './WebToolSettingsForm';
  * The agent's Web Tool in one place: the on/off switch with the shared source,
  * token and status rows, applied by one Save (agent Plugins panel).
  */
-export default function WebToolDialog({ open, onClose, toggle, onSaved }: {
+export default function WebToolDialog({ open, onClose, toggle }: {
     open: boolean;
     onClose: () => void;
     toggle: WebToolToggle;
-    onSaved?: () => void;
 }) {
     const { t } = useTranslation();
     const titleId = useId();
@@ -20,7 +19,7 @@ export default function WebToolDialog({ open, onClose, toggle, onSaved }: {
         <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth aria-labelledby={titleId}>
             <DialogHeader title={t('webToolRows.dialogTitle')} titleId={titleId} closeLabel={t('common.close')} onClose={onClose} />
             <DialogContent>
-                {open && <WebToolSettingsForm toggle={toggle} onSaved={() => { onSaved?.(); onClose(); }} />}
+                {open && <WebToolSettingsForm toggle={toggle} onSaved={onClose} />}
             </DialogContent>
         </Dialog>
     );

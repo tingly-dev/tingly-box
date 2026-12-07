@@ -9,7 +9,7 @@ import { useMCPProfiles } from '@/features/mcp/profileStore';
 import PluginButton from './flags/PluginButton';
 import WebToolDialog from '@/features/webtool/WebToolDialog';
 import { useWebToolSetup } from '@/features/webtool/useWebToolSetup';
-import { WEB_TOOLS, emptyDraft, parseWebTool, sourceSummary, unreadyTools } from '@/features/webtool/webToolUtils';
+import { WEB_TOOLS, emptyDraft, parseWebTool, rowState, sourceSummary, unreadyTools } from '@/features/webtool/webToolUtils';
 import type { VisionService } from './flags';
 import type { MCPProfileChoice } from './flags/MCPProfileControl';
 import { normalizePoints, RECORDING_POINTS } from './flags/RecordingV2Control';
@@ -154,12 +154,28 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     };
     const webToolTools = parseWebTool(webTool).filter((tool) => (WEB_TOOLS as readonly string[]).includes(tool));
     // On but a tool's source lacks its key: say so instead of the sources.
-    const webToolBroken = webToolOn && !!webToolSetup && unreadyTools(webToolSetup, emptyDraft(), webToolTools).length > 0;
+    const webToolUnready = webToolOn && webToolSetup ? unreadyTools(webToolSetup, emptyDraft(), webToolTools) : [];
+    const webToolBroken = webToolUnready.length > 0;
     const webToolValue = !webToolOn
         ? t('agentPlugins.webTool.off')
         : webToolBroken
-            ? t('webToolRows.state.needs_key')
+            ? t(`webToolRows.state.${rowState(webToolSetup!, emptyDraft(), webToolUnready[0])}`)
             : webToolSetup ? sourceSummary(webToolSetup, webToolTools) : t('agentPlugins.webTool.on');
+    // Open with what the server has now: another tab or user may have changed
+    // the switch or the sources since this page loaded.
+    const openWebTool = () => {
+        setPanelAnchor(null);
+        setWebToolOpen(true);
+        void api.getScenarioStringFlag(scenario, WEB_TOOL_FLAG).then((result) => {
+            if (result?.success && result.data?.value !== undefined) setWebTool(result.data.value);
+        }).catch(() => {});
+    };
+    // Reload on close, not only on a full save: the sources may have been
+    // saved even when the switch then failed.
+    const closeWebTool = () => {
+        setWebToolOpen(false);
+        void reloadWebToolSetup();
+    };
 
     const mcpMissing = mcpProfileMissing(mcpProfile, mcpProfiles);
     const mcpChoice: MCPProfileChoice = {
@@ -308,8 +324,11 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                             color={item.warn ? 'warning' : item.active ? 'primary' : 'default'}
                                             variant={item.active ? 'filled' : 'outlined'}
                                             // A plugin at its default is quiet: a light hairline, not the dark default outline.
-                                            sx={item.active ? undefined : { borderColor: 'divider', color: 'text.secondary' }}
-                                            onClick={(e) => (item.key === 'webTool' ? setWebToolOpen(true) : setPanelAnchor(e.currentTarget))}
+                                            // maxWidth lets a long value ("DuckDuckGo / Jina Reader") end in an
+                                            // ellipsis on a narrow card; the tooltip has it in full.
+                                            sx={item.active ? { maxWidth: '100%' } : { maxWidth: '100%', borderColor: 'divider', color: 'text.secondary' }}
+                                            aria-haspopup={item.key === 'webTool' ? 'dialog' : 'true'}
+                                            onClick={(e) => (item.key === 'webTool' ? openWebTool() : setPanelAnchor(e.currentTarget))}
                                         />
                                     </Tooltip>
                                 ))}
@@ -366,7 +385,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                             active={webToolOn}
                                             ariaLabel={t('agentPlugins.webTool.label')}
                                             maxWidth={360}
-                                            onClick={() => { setPanelAnchor(null); setWebToolOpen(true); }}
+                                            onClick={openWebTool}
                                         >
                                             {webToolOn ? `${t('agentPlugins.webTool.on')} · ${webToolValue}` : webToolValue}
                                         </PluginButton>
@@ -398,9 +417,8 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                             {isChatShaped && (
                                 <WebToolDialog
                                     open={webToolOpen}
-                                    onClose={() => setWebToolOpen(false)}
+                                    onClose={closeWebTool}
                                     toggle={{ on: webToolOn, save: saveWebTool }}
-                                    onSaved={() => void reloadWebToolSetup()}
                                 />
                             )}
                         </>

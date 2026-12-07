@@ -140,6 +140,52 @@ describe('Web Tool', () => {
         expect(await screen.findByText('Web Tool: Off')).toBeInTheDocument();
     });
 
+    it('keeps the saved sources and says only the switch failed when the switch save fails', async () => {
+        prime({ webTool: '' });
+        setScenarioStringFlag.mockResolvedValue({ success: false, error: 'boom' });
+        updateWebToolSetup.mockResolvedValue({ success: true, setup: webToolSetup('duckduckgo', 'jina') });
+        render(<PluginFeatures scenario="claude_code" />);
+        fireEvent.click(await screen.findByText('Web Tool: Off'));
+
+        fireEvent.click(await screen.findByRole('switch', { name: 'webToolRows.enable' }));
+        await pickSource(0, /DuckDuckGo/);
+        await pickSource(1, /Jina Reader/);
+        fireEvent.click(screen.getByRole('button', { name: 'webToolRows.save' }));
+
+        expect(await screen.findByText('webToolRows.switchFailed')).toBeInTheDocument();
+        // The dialog stays open with the switch still on, and Save retries just the switch.
+        expect(screen.getByRole('switch', { name: 'webToolRows.enable' })).toBeChecked();
+        setScenarioStringFlag.mockResolvedValue({ success: true, data: {} });
+        fireEvent.click(screen.getByRole('button', { name: 'webToolRows.save' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(updateWebToolSetup).toHaveBeenCalledTimes(1);
+        expect(setScenarioStringFlag).toHaveBeenCalledTimes(2);
+    });
+
+    it('opens with the switch as the server has it now, not as the page loaded it', async () => {
+        prime({ webTool: '' });
+        render(<PluginFeatures scenario="claude_code" />);
+        const chip = await screen.findByText('Web Tool: Off');
+
+        // Another tab turned it on meanwhile.
+        prime({ webTool: 'mcp_web_search,mcp_web_fetch', setup: webToolSetup('duckduckgo', 'jina') });
+        fireEvent.click(chip);
+
+        await waitFor(() => expect(screen.getByRole('switch', { name: 'webToolRows.enable' })).toBeChecked());
+    });
+
+    it('reloads the chip sources when the dialog closes', async () => {
+        prime({ webTool: 'mcp_web_search,mcp_web_fetch', setup: webToolSetup('duckduckgo', 'jina') });
+        render(<PluginFeatures scenario="claude_code" />);
+        fireEvent.click(await screen.findByText('Web Tool: DuckDuckGo / Jina Reader'));
+        await screen.findByRole('switch', { name: 'webToolRows.enable' });
+
+        getWebToolSetup.mockResolvedValue({ success: true, setup: webToolSetup('serper', 'jina') });
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+
+        expect(await screen.findByText('Web Tool: webToolRows.state.needs_key')).toBeInTheDocument();
+    });
+
     it('reflects an already-on scenario toggle with its sources', async () => {
         prime({ webTool: 'mcp_web_search,mcp_web_fetch', setup: webToolSetup('duckduckgo', 'jina') });
         render(<PluginFeatures scenario="claude_code" />);

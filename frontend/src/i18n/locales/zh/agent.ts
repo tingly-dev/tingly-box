@@ -495,6 +495,7 @@ export default {
     "enable": "为该 Agent 启用 Web Tool",
     "enableHint": "该 Agent 的每条规则都可联网搜索和抓取；规则自己的插件设置优先。",
     "missingKey": "{{tool}} 需要 {{source}} 的密钥。请在下方填写，或改用 {{free}}（无需密钥）。",
+    "switchFailed": "来源和密钥已保存，但开关没有保存成功：{{error}}。请再点一次保存。",
     "missingKeyNoFree": "{{tool}} 需要 {{source}} 的密钥。请在下方填写。",
     "missingSource": "{{tool}} 没有可用的来源，请在下方选择。",
     "save": "保存"
