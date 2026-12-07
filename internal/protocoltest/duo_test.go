@@ -231,3 +231,26 @@ func TestDuoWriteTimeoutSurvivesClearedDeadline(t *testing.T) {
 		}
 	}
 }
+
+// TestDuoUsageChain guards #3017: usage, cache reads and writes included,
+// must survive every hop of a tb chain in every link/provider format.
+func TestDuoUsageChain(t *testing.T) {
+	if testing.Short() {
+		t.Skip("duo e2e is not a -short test")
+	}
+	chain, err := NewDuoChain(DuoChainConfig{Hops: 3})
+	if err != nil {
+		t.Fatalf("boot duo chain: %v", err)
+	}
+	defer chain.Close()
+
+	for _, route := range AllDuoUsageRoutes() {
+		t.Run(route.Name(), func(t *testing.T) {
+			for _, c := range chain.RunUsageChecks(route) {
+				if !c.Pass {
+					t.Errorf("check %s failed: %s", c.Name, c.Detail)
+				}
+			}
+		})
+	}
+}

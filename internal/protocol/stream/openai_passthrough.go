@@ -99,13 +99,28 @@ func HandleOpenAIChatStream(hc *protocol.HandleContext, streamResp *openaistream
 			}
 
 			// Accumulate usage from chunks (if present).
-			if chunkHasUsage(chunk.Usage) {
+			chunkUsage := chunkHasUsage(chunk.Usage)
+			if chunkUsage {
 				usage = protocolusage.FromOpenAIChatCompletion(chunk.Usage)
 				hasUsage = true
 			}
 
-			// Check if we have choices and they're not empty
 			if len(chunk.Choices) == 0 {
+				// With include_usage, OpenAI reports usage in a final chunk
+				// with no choices. Forward it: dropping it left the client —
+				// often another tb, recording what it receives — with no
+				// usage at all, since hasUsage also suppresses the estimated
+				// chunk below (#3017).
+				if chunkUsage && !hc.DisableStreamUsage {
+					OpenAISSE(c, map[string]interface{}{
+						"id":      chunk.ID,
+						"object":  "chat.completion.chunk",
+						"created": chunk.Created,
+						"model":   hc.ResponseModel,
+						"choices": []map[string]interface{}{},
+						"usage":   protocolusage.ToChatStreamUsageWire(usage),
+					})
+				}
 				return nil
 			}
 
@@ -212,8 +227,8 @@ func HandleOpenAIChatStream(hc *protocol.HandleContext, streamResp *openaistream
 			}
 
 			// Add usage if present (usually only in the last chunk) and not disabled
-			if !hc.DisableStreamUsage && (chunk.Usage.PromptTokens != 0 || chunk.Usage.CompletionTokens != 0) {
-				chunkMap["usage"] = chunk.Usage
+			if !hc.DisableStreamUsage && chunkUsage {
+				chunkMap["usage"] = protocolusage.ToChatStreamUsageWire(usage)
 			}
 
 			// Add system fingerprint if present

@@ -289,6 +289,22 @@ func TestConsistencyTransform_applyScenarioFlags_NonStreaming(t *testing.T) {
 	assert.True(t, req.StreamOptions.IncludeUsage.Value) // Should not modify
 }
 
+// A streaming Chat request always asks for usage, whatever the client sent:
+// without include_usage the upstream reports none, and a Responses client or
+// a Chat client that did not ask is recorded with estimated tokens and no
+// cache usage (#3017).
+func TestConsistencyTransform_StreamingAsksForUsage(t *testing.T) {
+	ct := NewConsistencyTransform(protocol.TypeOpenAIChat)
+
+	req := newOpenAIRequest("gpt-4", 1024)
+	require.NoError(t, ct.Apply(&TransformContext{Request: req, IsStreaming: true}))
+	assert.True(t, req.StreamOptions.IncludeUsage.Value)
+
+	nonStream := newOpenAIRequest("gpt-4", 1024)
+	require.NoError(t, ct.Apply(&TransformContext{Request: nonStream}))
+	assert.True(t, param.IsOmitted(nonStream.StreamOptions.IncludeUsage), "stream_options is for streaming requests only")
+}
+
 func TestConsistencyTransform_normalizeMessages_NoMessages(t *testing.T) {
 	ct := NewConsistencyTransform(protocol.TypeOpenAIChat)
 	req := newOpenAIRequest("gpt-4", 1024)

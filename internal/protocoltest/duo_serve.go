@@ -85,6 +85,12 @@ func runDuoServe(spec duoInstanceSpec) error {
 		// deterministic instead of inheriting a zero-value immediate recovery.
 		appCfg.GetGlobalConfig().HealthMonitor = loadbalance.DefaultHealthMonitorConfig()
 	}
+	// Hop role: one link of a usage chain (duo_usage.go).
+	if spec.Role == duoRoleHop {
+		if err := seedDuoHop(appCfg, spec); err != nil {
+			return fmt.Errorf("seed hop wiring: %w", err)
+		}
+	}
 
 	// Production boots with a MultiLogger; without it the smart-routing and
 	// model-request memory sinks don't exist and /api/v1/requests has nothing

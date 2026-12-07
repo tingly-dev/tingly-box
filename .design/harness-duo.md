@@ -267,6 +267,67 @@ Web routes have no `-slow` variant. Every child also gets an isolated `HOME`
 under its config dir, so neither tb nor its subprocesses touch the
 developer's `~/.tingly-box`.
 
+## 5b. Multi-hop usage (`DuoChain`, #3017)
+
+Users stack tb instances: Claude Code → tb A (an OpenAI-format provider that
+is really tb B) → tb B → the real provider. Each tb records usage from what
+its upstream answers, so a hop that loses usage — on the wire it emits
+downstream, or when parsing what it receives — shows only on the hops in
+front of it. The report was "tb B's stats are right, cache included; tb A's
+cache usage is always 0".
+
+Topology. The tb1/tb2 pair above has a vmodel as its "provider", and the
+builtin vmodels report no cache usage, so the chain is its own environment
+(`duo_usage.go`):
+
+```
+client ──Anthropic v1/beta──▶ hop1 ──link──▶ hop2 ──link──▶ … hopN ──provider──▶ mock
+```
+
+- **Hops are duo children with their own role** (`duoRoleHop` in the boot
+  spec): each seeds one provider per format pointing at the next hop's
+  `/tingly/openai/v1` / `/tingly/anthropic` (or the mock's `/v1`) and, per
+  link/provider pair, one rule per client scenario (`anthropic`, `openai`)
+  for the model `duo-usage-<link>-to-<provider>`. The last hop sends it to
+  the provider format, the others over the link. Hops boot back to front.
+  The tb1/tb2 roles are unchanged; the chain does not reuse their names
+  because "tb1" means the upstream there and the client-facing tb in the
+  report — hops are numbered from the client.
+- **The mock provider is parent-side** (`duo_usage_mock.go`, never
+  measured): OpenAI Chat, OpenAI Responses and Anthropic Messages, stream and
+  not, always reporting the same numbers — 120 uncached, 2048 cache read, 320
+  cache write, 64 output — in each protocol's shape. It behaves like the real
+  APIs where they differ: Chat sends usage only when
+  `stream_options.include_usage` is set, and in a final chunk with no
+  choices; Anthropic puts the input side and cache in `message_start` and
+  only `output_tokens` in `message_delta`.
+- **What is checked**: per route, stream and non-stream, the Anthropic usage
+  the client gets (120 / 2048 / 320 / 64) and every hop's newest usage record
+  over `/api/v1/usage/records` in tb's normalized accounting (input 440 =
+  uncached + written, cache read 2048, cache write 320, output 64, and the
+  `streamed` flag). Requests run one at a time, so "newest record for the
+  route's model, newer than before the request" identifies it.
+- **Default 3 hops**: hop2 is then a pure passthrough of the link format
+  (Chat → Chat, Responses → Responses, Anthropic → Anthropic), a path a 2-hop
+  chain never takes and where two of the bugs below were. `--hops N` takes
+  any N ≥ 1.
+
+What it found on `068113c50` (2 hops reproduce the report exactly:
+`v1/beta-to-chat-to-chat` stream, hop1 cache 0):
+
+| Hop, format | Loss | Fix |
+|---|---|---|
+| Chat → Chat passthrough, stream (`stream.HandleOpenAIChatStream`) | The usage-only final chunk (no choices) was recorded and then dropped, and having usage also suppressed the estimated usage chunk, so the client — the hop in front — got no usage at all and recorded its own estimate, cache 0. This is the reported case. | Forward it, through `usage.ToChatStreamUsageWire` |
+| any → Chat, stream (`ConsistencyTransform`) | Only the Anthropic → Chat request converter set `stream_options.include_usage`; a Responses client, or a Chat client that did not ask, got no usage from the provider (recorded input 0). | Every streaming Chat request asks for usage; the `skip_usage` flag still turns it off |
+| Chat → Chat passthrough, non-stream (`nonstreamOpenAIChat`) | Recorded `prompt_tokens` as input without subtracting cache hits, and no cache write (input 2488, write 0). The response on the wire was right. | `usage.FromOpenAIChatCompletion`, like every other Chat path |
+
+The Anthropic-provider variant of the report (`*-to-chat-to-anthropic`) did
+not reproduce with this mock, in either `message_delta` shape (output only,
+or cumulative with input and cache).
+
+Not covered: the Web Tool / MCP tool-loop path (its `toolengine` usage
+carries cache reads only) and Google targets.
+
 ## 6. Routing scenarios (`harness routing`)
 
 The duo topology also carries **smart-routing e2e verification**: does a
@@ -361,7 +422,8 @@ suspected in a block-type-specific conversion branch.
 ./harness duo --skip-func --timeline-dir /tmp   # heap/RSS curves per route as CSV
 ./harness duo --mem-routes all         # slope on every fast route
 ./harness duo --skip-func --profile-dir /tmp -v
-go test ./internal/protocoltest/ -run 'TestDuoFunctional|TestDuoMemoryRegression|TestDuoAnthropicMemoryRegression|TestDuoBackpressure' -v
+./harness duo --skip-func --skip-memory          # multi-hop usage only (§5b)
+go test ./internal/protocoltest/ -run 'TestDuoFunctional|TestDuoMemoryRegression|TestDuoAnthropicMemoryRegression|TestDuoBackpressure|TestDuoUsageChain' -v
 ```
 
 Code map: `internal/protocoltest/duo.go` (parent: routes, spawning, request
@@ -370,6 +432,7 @@ driving) · `duo_spec.go` (parent↔child boot contract) · `duo_serve.go`
 `duo_webtool.go` (tb1 web-tool vmodel + DeepSeek fixture) ·
 `duo_checks.go` (functional phase — parses responses into the shared
 `RoundTripResult` and runs the `vmodel/benchmark/check` assertion library,
-same vocabulary as matrix/replay) · `duo_memory.go` (per-instance memory
+same vocabulary as matrix/replay) · `duo_usage.go` + `duo_usage_mock.go` (multi-hop usage chain and its mock
+provider) · `duo_memory.go` (per-instance memory
 phase) · `internal/server/module/debug/` (observation endpoints) ·
 `cli/harness/duo.go` (CLI + side-by-side report).

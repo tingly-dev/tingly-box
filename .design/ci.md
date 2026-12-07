@@ -141,6 +141,7 @@ script/ci/run frontend-lint go-projects --dry-run
 | `harness-docker` | 构建镜像 + bind-mount 冒烟 | `docker-smoke build\|npm` | 现在 | — |
 | —（CI 里没有） | 重新生成 `openapi.json` 并 diff | `openapi-diff` | 仅本地 | 要进 CI 需先决定放 PR 还是每日 |
 | `harness-template`（每日 + 发版门禁） | 21 条 harness leg（matrix / replay / lb / duo / routing） | — | 以后 | 预编译二进制 artifact、matrix、Python/Node 驱动工具链。本地直接 `go run ./cli/harness <leg 的 cmd>` 已可复现 |
+| `harness-template` 的 duo-functional leg（`duo --skip-memory` 含多跳 usage 阶段） | 多跳 usage（3 个 tb 串联 + mock provider，每跳记录的 usage 含 cache 读写） | `harness-duo-usage`（只跑 usage 阶段） | 本地现在；CI 仍是 leg | — |
 | `memory` duo-memory / go-test | duo 内存阶段、三条内存回归 Go 测试 | — | 以后 | artifact、step summary、跟踪 issue（`duo-memory-issue.sh`） |
 | `verify-release-cli` / `-gui` | 校验和、二进制格式、npx shim 测试 | 已在 `.github/scripts/verify-binary.sh`、`build/npx/test-shim.sh` | 不动 | 下载 release 资产 |
 | `release-cli` / `release-gui` / `npm` / `harness-npm` / `docker-source` | 交叉编译、打包、签名、发布 | — | 不动 | secrets、OIDC、`production` 环境、多 OS matrix、artifact |

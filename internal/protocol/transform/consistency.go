@@ -66,15 +66,24 @@ func (t *ConsistencyTransform) normalizeChatCompletion(ctx *TransformContext) er
 	// 1. Normalize tool schemas (all providers)
 	t.normalizeToolSchemas(req)
 
-	// 2. Apply scenario flags (all providers)
+	// 2. Ask for stream usage (all providers): Chat streams carry usage only
+	// when stream_options.include_usage is set, and without it every source
+	// that is not Anthropic (a Responses client, a Chat client that did not
+	// ask) is recorded with estimated tokens and no cache usage (#3017).
+	// SkipUsage below still turns it off.
+	if ctx.IsStreaming {
+		req.StreamOptions.IncludeUsage = openai.Bool(true)
+	}
+
+	// 3. Apply scenario flags (all providers)
 	if ctx.ScenarioFlags != nil {
 		t.applyScenarioFlags(req, ctx.ScenarioFlags, ctx.IsStreaming)
 	}
 
-	// 3. Normalize messages (e.g., tool_call_id truncation - all providers)
+	// 4. Normalize messages (e.g., tool_call_id truncation - all providers)
 	t.normalizeMessages(req)
 
-	// 4. Validate (all providers)
+	// 5. Validate (all providers)
 	if err := t.validateChatCompletion(req); err != nil {
 		return err
 	}

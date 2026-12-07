@@ -328,9 +328,10 @@ type DuoEnv struct {
 	TB1 *DuoInstance // upstream: serves /virtual vmodel endpoints
 	TB2 *DuoInstance // gateway under test: converts + proxies to tb1
 
-	client *http.Client
-	dirs   []string
-	web    *duoWebFixture
+	client    *http.Client
+	dirs      []string
+	instances []*DuoInstance // every spawned child, in boot order
+	web       *duoWebFixture
 }
 
 // NewDuoEnv boots tb1 (vmodel upstream) and tb2 (gateway under test) as two
@@ -429,6 +430,7 @@ func (env *DuoEnv) startInstance(spec duoInstanceSpec, cfg DuoEnvConfig) (*DuoIn
 		return nil, fmt.Errorf("spawn %s: %w", spec.Name, err)
 	}
 	inst.cmd = cmd
+	env.instances = append(env.instances, inst)
 	go func() {
 		inst.exitErr = cmd.Wait()
 		close(inst.done)
@@ -486,10 +488,10 @@ func (inst *DuoInstance) readTokens() error {
 	return nil
 }
 
-// Close terminates both instances and removes their config dirs.
+// Close terminates every spawned instance and removes their config dirs.
 func (env *DuoEnv) Close() {
-	for _, inst := range []*DuoInstance{env.TB1, env.TB2} {
-		if inst == nil || inst.cmd == nil || inst.cmd.Process == nil {
+	for _, inst := range env.instances {
+		if inst.cmd == nil || inst.cmd.Process == nil {
 			continue
 		}
 		if !inst.exited() {
