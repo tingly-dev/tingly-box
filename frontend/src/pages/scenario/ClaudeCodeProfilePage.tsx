@@ -10,7 +10,6 @@ import { isCredentialProvider } from '@/pages/scenario/utils/providers';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, agentPageHeaderSx } from './components/ScenarioCardHeader';
 import PluginFeatures from '@/components/PluginFeatures';
-import { usePluginsActive } from '@/hooks/usePluginsActive';
 import ProviderConfigCard from "@/components/ProviderConfigCard.tsx";
 import { useSlotRouting } from "@/pages/scenario/hooks/useSlotRouting";
 import ConfigRow from "@/components/ConfigRow.tsx";
@@ -215,10 +214,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
     const providerConnected = isLoading ? null : providers.some((p: any) => p.enabled && isCredentialProvider(p));
     const access = useAccessExpanded(scenario, launched !== true);
     const accessUrl = `${baseUrl}/tingly/${scenario}`;
-    // Whether any plugin is on, read independently of the connection card's
-    // fold state, so the folded card can surface the row only when it matters.
-    // A chosen MCP profile counts too — its chip lives in this same strip.
-    const pluginsActive = usePluginsActive(scenario);
+    // Shown folded and open alike; a chosen MCP profile's chip lives in this same strip.
     const pluginsRow = <PluginFeatures scenario={scenario} />;
 
     return (
@@ -301,11 +297,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                             onTabChange={() => {}}
                         />
                     )}
-                    foldedExtras={(
-                        <>
-                            {pluginsActive && pluginsRow}
-                        </>
-                    )}
+                    plugins={pluginsRow}
                 >
                   <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
                     <Box sx={{ px: 2, pb: 0.5 }}>
@@ -436,11 +428,11 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                         compact={true}
                         showPlugins={false}
                     />
-                    {/* Slots and plugins live in the connection card: they are
-                        per-connection settings, set alongside the URL. Rows use
-                        pt:1 so the gaps match the card's edge rhythm. */}
+                    {/* Slots live in the connection card (plugins are added by
+                        the section itself): they are per-connection settings, set
+                        alongside the URL. Rows use pt:1 so the gaps match the
+                        card's edge rhythm. */}
                     <Box sx={{ px: 2, pt: 1 }}>{slots.slotsRow}</Box>
-                    <Box sx={{ px: 2, pt: 1 }}>{pluginsRow}</Box>
                   </Box>
                 </AgentAccessSection>
             <CardGrid>

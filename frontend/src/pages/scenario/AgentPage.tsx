@@ -21,7 +21,6 @@ import AgentStatusRow, { AgentLogButton } from './components/AgentStatusRow';
 import { type AgentApplyResult, type AgentInstallAction, hasModelOnAnyRule } from './components/agentSetup';
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, ScenarioCardHeader, agentPageHeaderSx } from './components/ScenarioCardHeader';
 import PluginFeatures from '@/components/PluginFeatures';
-import { usePluginsActive } from '@/hooks/usePluginsActive';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
 import ClaudeCodeUseProfile from './components/ClaudeCodeUseProfile';
 import TemplatePage from './components/TemplatePage.tsx';
@@ -231,9 +230,6 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     // The connection section: open until connected, or while the client's config is
     // out of date; the user's own open / close (kept locally) wins over that.
     const [envMode, setEnvMode] = useState<EnvironmentMode>('local');
-    // Whether any plugin is on, read independently of the connection card's
-    // fold state, so the folded card can surface the row only when it matters.
-    const pluginsActive = usePluginsActive(scenario);
     const pluginsRow = <PluginFeatures scenario={scenario} />;
     const accessUrl = transformUrlByMode(`${baseUrl}/tingly/${scenario}`, envMode);
     const access = useAccessExpanded(scenario, !connected || clientConfigStatus?.state === 'outdated');
@@ -289,17 +285,12 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                 {/* Connection: always here, between the status row and the rules; open
                     until the agent is connected (or while its config is out of date),
                     then folded to just the URL. Slots and plugins are part of the
-                    connection; folded, they surface only when they deviate from the
-                    default (a plugin on). Slots stay in the expanded card. */}
+                    connection; plugins show folded and open alike, slots only open. */}
                 <AgentAccessSection
                     expanded={access.expanded}
                     onToggle={access.toggle}
                     url={accessUrl}
-                    foldedExtras={(
-                        <>
-                            {!agent.directModels && pluginsActive && pluginsRow}
-                        </>
-                    )}
+                    plugins={!agent.directModels && pluginsRow}
                 >
                     <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
                         <ProviderConfigCard
@@ -323,16 +314,16 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                                 onCopy={copyToClipboard}
                             />
                         )}
-                        {/* Slots and plugins live in the connection card: they are
-                            per-connection settings, set alongside the URL. Rows
-                            use pt:1 so the gaps match the card's edge rhythm. */}
+                        {/* Slots live in the connection card (plugins are added
+                            by the section itself): they are per-connection settings,
+                            set alongside the URL. Rows use pt:1 so the gaps match
+                            the card's edge rhythm. */}
                         {slotRouting && agent.useProfileRow && (
                             <ClaudeCodeUseProfile onChanged={slots.reload} />
                         )}
                         {slotRouting && (
                             <Box sx={{ px: 2, pt: 1 }}>{slots.slotsRow}</Box>
                         )}
-                        {!agent.directModels && <Box sx={{ px: 2, pt: 1 }}>{pluginsRow}</Box>}
                     </Box>
                 </AgentAccessSection>
 
