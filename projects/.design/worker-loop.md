@@ -314,3 +314,8 @@ Worker 的显示状态仍按 thread-lifecycle 推出：有在途回合是 workin
 - 前端：线程面板里“为什么在等你”的提示抽成 `WaitNotice`，协调者的中断提示也用它（等待标记、文字、带边框的按钮：重试 / 跳过 / 重启），不再是单独的警告条。文字仍走 i18n。
 - 测试：一致性用例 `StatusFollowsTheLifecycle`（三种角色：回合中 working、之后歇着、应用中途退出后 waiting、发新消息后歇着；关掉 `writeStatus` 时协调者失败，已验证）；服务器测试改为真的让一轮失败，再检查项目详情和 `GET /threads/{id}` 都是 waiting，新消息之后是 idle。
 - 真实 CLI（隔离 HOME，脚本化模型）：Q4 脚本在 P8 上通过，并直接读主线程那一行：失败后 waiting，新消息后 idle，慢回合中 working，`kill -9` 重启后 waiting（带原因），新消息后 idle。
+
+### 补记：Claude 自己开的回合与插入的消息（2026-12-07）
+
+- 引擎：Claude 自己开的回合若在上一轮的 run 尚未释放时开始，先记在 `waiting`，上一轮释放时接替（`releaseRun`），会话不会在它运行时显示空闲；所有角色共用。新回调 `OnUnsolicitedTurn` 在该轮第一条记录之前调用。
+- 协调者：回答“插入得太晚、上一轮没读到”的消息的那一轮被收养为协调者回合（工具闸门打开、必须回复、结束时落回复），不再拒绝所有 Projects 工具。线程的工具不按回合发放，不需要这一步。详见 [coordinator-session.md](coordinator-session.md)“回合末尾插入的消息”。

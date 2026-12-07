@@ -20,6 +20,7 @@ export {
 } from './components/ProjectsSidebar';
 export { WorkspaceLayout, useWorkspacePane, type WorkspacePane } from './components/workspace/WorkspaceLayout';
 export { Composer, type ComposerProps } from './components/Composer';
+export { ControlTooltip } from './components/ControlTooltip';
 export { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from './components/composerPicker';
 export { TailText, keepTailChars } from './components/TailText';
 export { StatusGroups, StatusHeading, type StatusGroup, type StatusRow } from './components/workspace/StatusGroups';

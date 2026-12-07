@@ -91,7 +91,8 @@ CI 的检查逻辑以前只存在于 workflow YAML 里，想在本地复现只�
 
 ```bash
 script/ci/run list              # 所有检查
-script/ci/run changed           # 本分支改到的路径对应的检查（对比 origin/main 的 merge-base，含未提交和未跟踪文件）
+script/ci/run changed           # 本分支改到的路径对应的检查（对比 origin/main 的 merge-base，含未提交和未跟踪文件）；快速模式、3 个并行
+script/ci/run changed --full    # 同样的检查，按 CI 的方式完整地跑
 script/ci/run frontend-lint go-projects --dry-run
 ```
 
@@ -159,6 +160,69 @@ Projects / Remote 的 Taskfile `boundary` 任务与 `boundary-*` 脚本重复，
 取 `merge-base(BASE, HEAD)` 以来的改动、未提交改动和未跟踪文件，与每个检查的 `# paths:` 匹配，
 外加检查自身的脚本。PR 级检查的 paths 与 workflow 的 `paths` 一致；每日检查的 paths 是该模块和它在
 仓库内依赖的模块。`lib.sh` 改了只提示，不自动跑全部（太重），需要时 `script/ci/run all`。
+
+2026-12-07 的调整（实测见下）。原则：只改本地选哪些检查、怎么报结果，CI 跑的内容一项不少。
+
+- **每个被选中的检查打印原因**：第一个命中的改动文件和命中的 glob，选错一眼可见。
+- **文档不触发 Go 检查**：Go 检查的 paths 末尾统一加 `!*.md !*/.design/* !*/.research/*`（含 AGENTS.md、
+  CLAUDE.md）；`internal/web/dist/*` 再加回来，因为二进制 `go:embed` 了里面的 PLACEHOLDER.md。之前改一行
+  `projects/.design/*.md` 会跑约 11 分钟的 Go 检查。
+- **`openapi-diff` 加 `projects/*`**：根 `openapi.json` 含 Projects 的 API，之前 projects 的 API 改动
+  （如 #2991 的 `notify_pr_conflicts`）不触发它，main 上的 `openapi.json` 因此过期，后来的分支全被它标红。
+- **`# covered-by:`**：`changed` / `all` 里若覆盖它的检查也在跑就略过。目前只有 `imbot-harness`
+  （covered-by `go-root`：`go test ./...` 已含 `TestTingly`，之前同一批测试跑两遍，约 45s）。按名字跑仍会跑；
+  daily 直接调脚本，不受影响。
+- **前端测试拆开**：根 vitest 的 include 含 `packages/*/src`，所以 `frontend-test` 把 `@tingly/projects`
+  的 113 个测试文件又跑了一遍（`frontend-projects` 已跑过，约 130s）。现在 `frontend-test` 传
+  `--exclude 'packages/projects/**'`；`frontend-projects` 的 paths 收窄到 `frontend/packages/{projects,ui}/`
+  和工作区清单（package.json、pnpm-lock.yaml、pnpm-workspace.yaml），因为该包在 `frontend/` 里只 import
+  `@tingly/ui`。`verify-frontend` 同一个 job 里两个检查都跑，所以 CI 仍是每个测试文件跑一次。
+- **跳过 ≠ 失败**：`lib.sh` 的 `skip`：本机缺环境（`compile-gui` 没有 gtk4；`docker-smoke` 没有 docker、
+  免密 sudo 或 `libs/*` submodule；`go-sandbox` 的 bubblewrap 一致性测试被跳过）时退出码 3，`run` 记为
+  `skip`、在汇总下单列原因、不算失败。原因经 `CI_SKIP_FILE` 传回，所以别的退出码 3 不会被误判为跳过。
+  CI 里（`CI` 已设置）`skip` 等同 `die`：workflow 会装好环境，缺了就是 CI 的问题。
+
+实测（80 核，缓存是热的，同一种改动前后各跑一次 `run changed`）：
+
+| 改动 | 之前 | 之后 |
+|---|---|---|
+| 一行 `projects/.design/*.md` | 6 个 Go 检查，约 11 分钟 | 只有 `case-collisions`，<1s |
+| 一个 Go 文件（`internal/loadbalance`） | 10:33，2 个失败（compile-gui 缺 gtk4、openapi-diff） | 7:39，compile-gui 记为 skip，少跑 imbot-harness；openapi-diff 仍失败（main 上的 openapi.json 过期，需单独 `task codegen`）；其余差别是缓存和机器负载 |
+| 一个前端文件（`frontend/src`） | 8:42（frontend-test 285 个文件 286s + frontend-projects 158s） | 4:07（frontend-test 171 个文件 162s，不跑 frontend-projects） |
+
+### 快速模式与并行（第二步，2026-12-07）
+
+本地默认**快速模式**，`--full`（或 `CI_MODE=full`）跑的和 CI 一样；CI 永远是完整模式：workflow 直接调检查脚本、
+`CI` 已设置，`lib.sh` 的 `quick` 在 CI 里恒为假，所以 workflow 一行没改。快速模式只改三处，每处在汇总的
+note 列写明：
+
+- Go 测试检查加 `-short`：跳过检查 `testing.Short()` 的测试，主要是 Duo 内存回归（go-root 里约 170s，
+  `memory.yml` 每天也跑）。`go-root` 的 `internal/protocoltest` 是整个 Go 运行的瓶颈（约 400s），
+  按包定向测试救不了它（改 `internal/` 里被广泛依赖的包时它总在受影响范围内），`-short` 能。
+- vitest 加 `--changed <merge-base>`：只跑 import 了改动文件的测试文件（含未提交、未跟踪文件）。vitest 自己
+  在 package.json、vite/vitest 配置或 setup 文件改动时退回全跑；`pnpm-lock.yaml` 改了检查脚本也退回全跑；
+  找不到 merge-base 时同样全跑。漏掉的是不经 import 关联的测试（例如只靠 mock 路径字符串关联的），由 `--full`
+  和 PR 上的 `verify-frontend` 兜底。
+- `tsc --incremental`，build info 放 `CI_CACHE_DIR/tsbuildinfo/<worktree>/`：结果与完整 tsc 一致，只有
+  每个 worktree 的第一次是完整检查。
+
+**并行**：`-j N`（默认 3，或 `CI_JOBS`）个检查同时跑，各自输出到 `$TMPDIR/tingly-box-ci.*/<name>.log`；
+失败的检查结束时打印其日志（最后 200 行），最后一张表列出状态、耗时和 note（快速模式的范围、跳过原因、
+日志路径）。为了并行安全：
+
+- 开跑前先串行做一次共享的准备（`go_workspace` 拉 `libs/*`、`frontend_ready` 安装依赖），避免几个检查同时
+  `pnpm install` 或往同一个 libs 目录 fetch；生成的 go.work 先写临时文件再 `mv`，不会读到半个文件。
+- 每个检查在自己的进程组里（`set -m`），`--stop` 或 Ctrl-C 时整组杀掉，不留下 `go test` 子进程。
+- 两个 build（主前端 `frontend/dist`、Projects `packages/projects/dist`）写不同目录，且包之间按源码导入
+  （exports 指向 `src/`），互不读对方的产物。
+- `--dry-run` 一次一个，按顺序打印每个检查的命令。
+
+实测（同一台机器、同样的探针改动，`run changed HEAD`；“之前”= `--full -j 1`，即上一版的行为）：
+
+| 改动 | 之前 | `--full`（-j 3） | 快速（默认） |
+|---|---|---|---|
+| 一个 Go 文件（`internal/loadbalance`） | 7:23（go-root 423s） | 6:57（瓶颈仍是 go-root） | 2:52（go-root `-short` 171s） |
+| 一行 `frontend/src/utils/datetime.ts` | 4:24（frontend-test 172s、typecheck 65s） | 2:46 | 1:07（tsc 首次全量 60s），之后 0:18（vitest 6 个相关文件 17s、tsc 9s） |
 
 ## 待办 / 未决
 

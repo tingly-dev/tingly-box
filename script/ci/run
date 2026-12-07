@@ -5,45 +5,72 @@
 #   script/ci/run CHECK...              the named checks (e.g. frontend-lint go-projects)
 #   script/ci/run changed [BASE]        the checks whose paths this branch touches,
 #                                       compared with merge-base(BASE, HEAD) plus
-#                                       uncommitted and untracked files (BASE: origin/main)
+#                                       uncommitted and untracked files (BASE: origin/main);
+#                                       prints, per check, the file and glob that picked it
 #   script/ci/run all                   every check
 #
-# Flags: --dry-run (print the commands), --stop (stop at the first failure;
-# by default every check runs and a summary follows). Env: see script/ci/lib.sh.
+# Quick mode is the default: go test -short, vitest only on the test files that
+# import a changed file, incremental tsc. --full runs what CI runs (CI itself
+# always does). Checks run in parallel, -j N at a time (default 3, or CI_JOBS),
+# each into its own log; a failed check's log is printed, and a table of status,
+# time and notes (quick-mode scope, skip reason, log) ends the run.
+#
+# Flags: --full, --quick, -j N / --jobs N, --dry-run (print the commands, one
+# check at a time), --stop (stop at the first failure and kill the running
+# checks; by default every check runs). A check that exits through skip (its
+# environment is missing locally, e.g. no gtk4) is listed as skipped and does
+# not fail the run. `changed` and `all` leave out a check whose `# covered-by:`
+# check also runs. Env: see script/ci/lib.sh.
 set -euo pipefail
 
 CI_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$CI_DIR/../.." && pwd)"
 CHECKS="$CI_DIR/checks"
 
-dry=() stop="" words=()
-for arg in "$@"; do
-  case "$arg" in
+dry=() stop="" words=() mode="${CI_MODE:-quick}" jobs="${CI_JOBS:-3}"
+while [ $# -gt 0 ]; do
+  case "$1" in
     --dry-run) dry=(--dry-run) ;;
     --stop) stop=1 ;;
+    --full) mode=full ;;
+    --quick) mode=quick ;;
+    -j | --jobs) jobs="${2:-}"; shift ;;
+    --jobs=*) jobs="${1#--jobs=}" ;;
+    -j*) jobs="${1#-j}" ;;
     -h | --help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0 ;;
-    *) words+=("$arg") ;;
+    *) words+=("$1") ;;
   esac
+  shift
 done
+[[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo "-j wants a positive number, not '$jobs'" >&2; exit 2; }
+# CI runs full whatever the flags say (lib.sh's quick agrees).
+if [ -n "${CI:-}" ] && [ "${CI:-}" != false ]; then mode=full; fi
+[ "${#dry[@]}" -eq 0 ] || jobs=1
+export CI_MODE="$mode"
 
 all_checks() { for f in "$CHECKS"/*.sh; do basename "$f" .sh; done; }
 describe() { sed -n '2s/^# //p' "$CHECKS/$1.sh"; }
 check_paths() { sed -n 's/^# paths: //p' "$CHECKS/$1.sh"; }
+covered_by() { sed -n 's/^# covered-by: \([^ ]*\).*/\1/p' "$CHECKS/$1.sh"; }
 
 # matches FILE PATTERN...: FILE matches a pattern (bash globs, * crosses /) and
-# no later !pattern excludes it.
+# no later !pattern excludes it. MATCHED is the pattern that took it in.
 matches() {
-  local file="$1" hit="" p
+  local file="$1" p
   shift
+  MATCHED=""
   for p in "$@"; do
     # shellcheck disable=SC2053 # $p is a glob on purpose
     case "$p" in
-      !*) [[ $file == ${p#!} ]] && hit="" ;;
-      *) [[ $file == $p ]] && hit=1 ;;
+      !*) [[ $file == ${p#!} ]] && MATCHED="" ;;
+      *) [[ $file == $p ]] && MATCHED="$p" ;;
     esac
   done
-  [ -n "$hit" ]
+  [ -n "$MATCHED" ]
 }
+
+# changed_checks [BASE]: one "CHECK<tab>FILE<tab>GLOB" line per check the
+# changed files select, with the first file that matched and its glob.
 
 changed_checks() {
   local base="${1:-origin/main}" mb files name
@@ -57,7 +84,7 @@ changed_checks() {
     local -a pats
     read -r -a pats <<<"$(check_paths "$name") script/ci/checks/$name.sh"
     while IFS= read -r f; do
-      if matches "$f" "${pats[@]}"; then echo "$name"; break; fi
+      if matches "$f" "${pats[@]}"; then printf '%s\t%s\t%s\n' "$name" "$f" "$MATCHED"; break; fi
     done <<<"$files"
   done
 }
@@ -70,8 +97,11 @@ case "$cmd" in
     ;;
   all) mapfile -t selected < <(all_checks) ;;
   changed)
-    mapfile -t selected < <(changed_checks "${words[1]:-}")
-    if [ "${#selected[@]}" -eq 0 ]; then echo "No check covers the changed paths."; exit 0; fi
+    [ -z "${words[1]:-}" ] || export CI_BASE="${words[1]}"
+    mapfile -t picks < <(changed_checks "${words[1]:-}")
+    if [ "${#picks[@]}" -eq 0 ]; then echo "No check covers the changed paths."; exit 0; fi
+    selected=()
+    for line in "${picks[@]}"; do selected+=("${line%%$'\t'*}"); done
     ;;
   *)
     selected=("${words[@]}")
@@ -81,22 +111,152 @@ case "$cmd" in
     ;;
 esac
 
-echo "Checks: ${selected[*]}"
-results=() failed=0
+# Leave out a check whose covered-by check runs anyway (changed and all only:
+# checks named on the command line all run).
+declare -A dropped=()
+if [ "$cmd" = changed ] || [ "$cmd" = all ]; then
+  kept=()
+  for name in "${selected[@]}"; do
+    by="$(covered_by "$name")"
+    if [ -n "$by" ] && [[ " ${selected[*]} " == *" $by "* ]]; then dropped[$name]="$by"; else kept+=("$name"); fi
+  done
+  selected=("${kept[@]}")
+fi
+
+if [ "$cmd" = changed ]; then
+  echo "Selected by (first changed file → glob):"
+  for line in "${picks[@]}"; do
+    IFS=$'\t' read -r name file glob <<<"$line"
+    note=""
+    [ -z "${dropped[$name]:-}" ] || note="  (left out: ${dropped[$name]} runs it too)"
+    printf '  %-20s %s → %s%s\n' "$name" "$file" "$glob" "$note"
+  done
+elif [ "${#dropped[@]}" -gt 0 ]; then
+  for name in "${!dropped[@]}"; do echo "Left out $name: ${dropped[$name]} runs it too"; done
+fi
+
+logs="$(mktemp -d "${TMPDIR:-/tmp}/tingly-box-ci.XXXXXX")"
+echo "Checks ($mode mode, -j $jobs, logs in $logs): ${selected[*]}"
+
+# Set up what several checks share once, before they run side by side: the Go
+# workspace (pinned libs/* copies) and the frontend install.
+prepare=()
 for name in "${selected[@]}"; do
-  echo
-  echo "━━ $name — $(describe "$name")"
-  start=$SECONDS
-  if "$CHECKS/$name.sh" "${dry[@]}"; then
-    results+=("ok    $name ($((SECONDS - start))s)")
+  grep -q '^go_workspace' "$CHECKS/$name.sh" && prepare+=(go_workspace)
+  grep -q '^frontend_ready' "$CHECKS/$name.sh" && prepare+=(frontend_ready)
+done
+mapfile -t prepare < <(printf '%s\n' "${prepare[@]}" | sort -u | sed '/^$/d')
+if [ "${#prepare[@]}" -gt 0 ] && [ "${#dry[@]}" -eq 0 ]; then
+  echo "━━ prepare: ${prepare[*]}"
+  # shellcheck disable=SC2016 # expanded by the inner bash
+  bash -c '. "$1/lib.sh"; shift; for f in "$@"; do "$f"; done' prepare "$CI_DIR" "${prepare[@]}" \
+    || { echo "prepare failed (${prepare[*]})" >&2; exit 1; }
+fi
+
+# Each check runs in the background in its own process group (set -m), so a
+# --stop or Ctrl-C can kill everything it started.
+set -m
+declare -A pid=() began=() status=() took=() notes=()
+queue=("${selected[@]}") running=() failed=0 stopping=""
+t0=$SECONDS
+
+kill_running() {
+  local name
+  for name in "${running[@]}"; do kill -TERM -- "-${pid[$name]}" 2>/dev/null || true; done
+}
+trap 'kill_running; exit 130' INT TERM
+
+start_check() {
+  local name="$1" f="$logs/$1"
+  : >"$f.skip"
+  : >"$f.note"
+  (
+    rc=0
+    CI_SKIP_FILE="$f.skip" CI_NOTE_FILE="$f.note" "$CHECKS/$name.sh" "${dry[@]}" >"$f.log" 2>&1 </dev/null || rc=$?
+    echo "$rc" >"$f.rc"
+  ) &
+  pid[$name]=$!
+  began[$name]=$SECONDS
+  running+=("$name")
+  [ "${#dry[@]}" -gt 0 ] || echo "▶ $name"
+}
+
+# finish_check NAME [RC]: record a check that ended (RC when it left no status).
+finish_check() {
+  local name="$1" f="$logs/$1" rc lines
+  rc="${2:-$(cat "$f.rc")}"
+  took[$name]=$((SECONDS - began[$name]))
+  notes[$name]="$(paste -sd ';' "$f.note" | sed 's/;/; /g')"
+  if [ "$rc" = 0 ]; then
+    status[$name]=ok
+  elif [ "$rc" = 3 ] && [ -s "$f.skip" ]; then
+    status[$name]=skip notes[$name]="$(cat "$f.skip")"
   else
-    results+=("FAIL  $name ($((SECONDS - start))s)")
-    failed=1
-    [ -z "$stop" ] || break
+    status[$name]=FAIL notes[$name]="log: $f.log" failed=1
+  fi
+  if [ "${#dry[@]}" -gt 0 ]; then
+    echo
+    echo "━━ $name — $(describe "$name")"
+    cat "$f.log"
+    return
+  fi
+  printf '%-5s %s (%ss)\n' "${status[$name]}" "$name" "${took[$name]}"
+  if [ "${status[$name]}" = FAIL ]; then
+    lines="$(wc -l <"$f.log")"
+    echo "━━ $name log$([ "$lines" -le 200 ] || echo " (last 200 of $lines lines)"): $f.log"
+    tail -n 200 "$f.log"
+    echo "━━ end of $name log"
+  fi
+}
+
+while [ "${#queue[@]}" -gt 0 ] || [ "${#running[@]}" -gt 0 ]; do
+  while [ -z "$stopping" ] && [ "${#queue[@]}" -gt 0 ] && [ "${#running[@]}" -lt "$jobs" ]; do
+    start_check "${queue[0]}"
+    queue=("${queue[@]:1}")
+  done
+  [ "${#running[@]}" -gt 0 ] || break
+  wrc=0
+  wait -n 2>/dev/null || wrc=$?
+  still=()
+  for name in "${running[@]}"; do
+    if [ -f "$logs/$name.rc" ]; then
+      finish_check "$name"
+    elif [ "$wrc" = 127 ]; then
+      finish_check "$name" 127 # no child left, yet no status: it was killed
+    else
+      still+=("$name")
+    fi
+  done
+  running=("${still[@]}")
+  if [ -n "$stop" ] && [ "$failed" = 1 ] && [ -z "$stopping" ]; then
+    stopping=1
+    kill_running
+    for name in "${running[@]}"; do status[$name]=stopped took[$name]=$((SECONDS - began[$name])) notes[$name]="--stop: killed"; done
+    wait || true
+    running=()
   fi
 done
+for name in "${queue[@]}"; do status[$name]="not run" took[$name]=0 notes[$name]="--stop"; done
 
+wall=$((SECONDS - t0))
 echo
-echo "━━ Summary"
-printf '%s\n' "${results[@]}"
+printf '━━ Summary: %s mode, -j %s, %dm%02ds\n' "$mode" "$jobs" $((wall / 60)) $((wall % 60))
+printf '%-8s %-20s %6s  %s\n' status check time note
+for name in "${selected[@]}"; do
+  printf '%-8s %-20s %5ss  %s\n' "${status[$name]}" "$name" "${took[$name]}" "${notes[$name]}"
+done
+for name in "${selected[@]}"; do
+  if [ "${status[$name]}" = skip ]; then
+    echo
+    echo "skip: the environment is missing on this machine, not a failure (CI provides it)."
+    break
+  fi
+done
+if [ "$mode" = quick ] && cat "$logs"/*.note 2>/dev/null | grep -q .; then
+  echo
+  echo "Quick mode (see the notes): tests skipped by go test -short, test files that"
+  echo "import no changed file and a full tsc run only with --full and in CI"
+  echo "(frontend on every PR, Go in the daily run)."
+fi
+[ "$failed" = 0 ] || [ "${#dry[@]}" -gt 0 ] || echo "Logs: $logs"
 exit "$failed"

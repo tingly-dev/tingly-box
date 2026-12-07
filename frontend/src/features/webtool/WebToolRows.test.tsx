@@ -14,7 +14,7 @@ vi.mock('@/services/api', () => ({ api: { testWebTool: (...args: unknown[]) => t
 
 const setup: WebToolSetup = {
     tools: [
-        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper'], state: 'ready' },
+        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'duckduckgo'], state: 'ready' },
         { name: 'mcp_web_fetch', backend: 'deepseek', backends: ['deepseek', 'jina'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: true, hint: 'sk-…3f9a' }, SERPER_API_KEY: { set: false } },
@@ -66,16 +66,35 @@ describe('WebToolRows', () => {
         expect(state('mcp_web_search')).toBe('webToolRows.state.needs_key');
     });
 
-    it('asks for the Serper key when Search switches source, and Jina needs none', () => {
+    it('asks for the Serper key when Search switches source, and Jina\'s key is optional', () => {
         render(<Harness value="mcp_web_search,mcp_web_fetch" />);
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'webToolRows.sourceFor:Web Search' }));
         fireEvent.click(screen.getByRole('option', { name: 'Serper' }));
         expect(state('mcp_web_search')).toBe('webToolRows.state.needs_key');
         expect(row('mcp_web_search').getByRole('button', { name: 'webToolRows.test' })).toBeDisabled();
         fireEvent.mouseDown(screen.getByRole('combobox', { name: 'webToolRows.sourceFor:Web Fetch' }));
-        fireEvent.click(screen.getByRole('option', { name: 'Jina Reader' }));
-        expect(row('mcp_web_fetch').getByLabelText('webToolRows.keyFor:Web Fetch')).toBeDisabled();
+        fireEvent.click(screen.getByRole('option', { name: 'Jina Reader webToolRows.keyOptional' }));
+        const jinaKey = row('mcp_web_fetch').getByLabelText('webToolRows.keyFor:Web Fetch');
+        expect(jinaKey).toBeEnabled();
+        expect(jinaKey).toHaveAttribute('placeholder', 'webToolRows.jinaKeyOptional');
         expect(state('mcp_web_fetch')).toBe('webToolRows.state.ready');
+        fireEvent.change(jinaKey, { target: { value: 'jina-key' } });
+        expect(lastDraft.keys).toEqual({ JINA_API_KEY: 'jina-key' });
+        expect(state('mcp_web_fetch')).toBe('webToolRows.state.ready');
+    });
+
+    it('marks DuckDuckGo key-free: no key field, ready, and testable', async () => {
+        testWebTool.mockResolvedValue({ success: true, elapsed_ms: 12 });
+        render(<Harness value="mcp_web_search" />);
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: 'webToolRows.sourceFor:Web Search' }));
+        expect(screen.getByRole('option', { name: 'Serper' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('option', { name: 'DuckDuckGo webToolRows.keyFree' }));
+        expect(screen.getByRole('combobox', { name: 'webToolRows.sourceFor:Web Search' })).toHaveTextContent(/^DuckDuckGo$/);
+        expect(row('mcp_web_search').getByLabelText('webToolRows.keyFor:Web Search')).toBeDisabled();
+        expect(state('mcp_web_search')).toBe('webToolRows.state.ready');
+        fireEvent.click(row('mcp_web_search').getByRole('button', { name: 'webToolRows.test' }));
+        expect(testWebTool).toHaveBeenCalledWith({ tool: 'mcp_web_search', backend: 'duckduckgo', key: undefined });
+        expect(await screen.findByText(/webToolRows.testOk/)).toBeInTheDocument();
     });
 
     it('tests with the unsaved key and shows the result', async () => {

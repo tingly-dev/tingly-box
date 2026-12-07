@@ -468,6 +468,9 @@ export default {
     "sourceFor": "{{tool}} 来源",
     "keyFor": "{{tool}} 密钥",
     "noKey": "无需密钥",
+    "keyFree": "免密钥",
+    "keyOptional": "可选密钥",
+    "jinaKeyOptional": "Jina API key（可选）",
     "saved": "已保存",
     "savedHint": "{{hint}} · 已保存",
     "remove": "删除已保存的密钥",
@@ -512,7 +515,14 @@ export default {
       "ready": "就绪",
       "needs_key": "缺少密钥",
       "invalid": "来源无效"
-    }
+    },
+    "enable": "为该 Agent 启用 Web Tool",
+    "enableHint": "该 Agent 的每条规则都可联网搜索和抓取；规则自己的插件设置优先。",
+    "missingKey": "{{tool}} 需要 {{source}} 的密钥。请在下方填写，或改用 {{free}}（无需密钥）。",
+    "switchFailed": "来源和密钥已保存，但开关没有保存成功：{{error}}。请再点一次保存。",
+    "missingKeyNoFree": "{{tool}} 需要 {{source}} 的密钥。请在下方填写。",
+    "missingSource": "{{tool}} 没有可用的来源，请在下方选择。",
+    "save": "保存"
   },
   "mcp": {
     "pageTitle": "MCP 工具",

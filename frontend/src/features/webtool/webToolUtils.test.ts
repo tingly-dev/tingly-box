@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { draftInvalid, draftRequest, effectiveTools, emptyDraft, keyInvalid, proxyError, rowState, toggleRuleTool, type Inherited, type WebToolSetup } from './webToolUtils';
+import { draftInvalid, draftRequest, effectiveTools, emptyDraft, keyFreeSources, keyInvalid, proxyError, rowState, sourceSummary, toggleRuleTool, unreadyTools, type Inherited, type WebToolSetup } from './webToolUtils';
 
 const setup = (over: Partial<WebToolSetup> = {}): WebToolSetup => ({
     tools: [
-        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'keenable'], state: 'needs_key' },
+        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'keenable', 'duckduckgo'], state: 'needs_key' },
         { name: 'mcp_web_fetch', backend: 'jina', backends: ['deepseek', 'jina'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: false }, SERPER_API_KEY: { set: false } },
@@ -29,6 +29,12 @@ describe('rowState', () => {
         // Keenable (opt-in) needs its own key.
         expect(rowState(s, { backends: { mcp_web_search: 'keenable' }, keys: {} }, 'mcp_web_search')).toBe('needs_key');
         expect(rowState(s, { backends: { mcp_web_search: 'keenable' }, keys: { KEENABLE_API_KEY: 'k' } }, 'mcp_web_search')).toBe('ready');
+        // DuckDuckGo needs no key at all.
+        expect(rowState(s, { backends: { mcp_web_search: 'duckduckgo' }, keys: {} }, 'mcp_web_search')).toBe('ready');
+        // Jina Reader's key is optional: ready with or without it, even when removed.
+        expect(rowState(s, emptyDraft(), 'mcp_web_fetch')).toBe('ready');
+        expect(rowState(s, { backends: {}, keys: { JINA_API_KEY: '' } }, 'mcp_web_fetch')).toBe('ready');
+        expect(rowState(s, { backends: {}, keys: { JINA_API_KEY: 'j' } }, 'mcp_web_fetch')).toBe('ready');
     });
 });
 
@@ -96,5 +102,20 @@ describe('web tool proxy draft', () => {
         // The redacted URL with a new port goes back as-is; the server keeps the password.
         expect(draftRequest(s, { ...emptyDraft(), proxy: { url: ' http://alice:***@proxy:9090 ' } })?.proxy).toEqual({ url: 'http://alice:***@proxy:9090' });
         expect(draftRequest(s, { ...emptyDraft(), proxy: { no_proxy: '' } })?.proxy).toEqual({ no_proxy: '' });
+    });
+});
+
+describe('agent switch helpers', () => {
+    it('lists the tools that cannot run yet, and the key-free sources to suggest', () => {
+        const s = setup();
+        expect(unreadyTools(s, emptyDraft())).toEqual(['mcp_web_search']);
+        expect(unreadyTools(s, { backends: { mcp_web_search: 'duckduckgo' }, keys: {} })).toEqual([]);
+        expect(keyFreeSources(s, 'mcp_web_search')).toEqual(['DuckDuckGo']);
+        expect(keyFreeSources(s, 'mcp_web_fetch')).toEqual(['Jina Reader']);
+    });
+
+    it('names the saved sources for the chip', () => {
+        expect(sourceSummary(setup())).toBe('DeepSeek / Jina Reader');
+        expect(sourceSummary(setup(), ['mcp_web_fetch'])).toBe('Jina Reader');
     });
 });

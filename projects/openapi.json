@@ -1862,6 +1862,48 @@
         }
       }
     },
+    "/api/v1/projects/{id}/schedules/{scheduleId}/run": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Run a scheduled prompt once now, as a scheduled run does: its prompt goes to the coordinator and the result is its last run. Its next run, switch and cron stay as they are; 409 while it is already running",
+        "description": "Run a scheduled prompt once now, as a scheduled run does: its prompt goes to the coordinator and the result is its last run. Its next run, switch and cron stay as they are; 409 while it is already running",
+        "operationId": "apiV1ProjectsIdSchedulesScheduleIdRunPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/threads": {
       "get": {
         "tags": [

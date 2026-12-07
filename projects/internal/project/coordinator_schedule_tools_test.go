@@ -269,3 +269,48 @@ func TestInsertedGroupMessageTightensTurnOrigin(t *testing.T) {
 	priv.noteSource(&db.ThreadEvent{ID: "e3", Source: db.SourceIM, SourceGroup: true, SourceRole: db.SourceRolePrivileged})
 	assert.Equal(t, db.SourceRolePrivileged, priv.toolOrigin().Role)
 }
+
+// A schedule the coordinator creates is the one the settings tab reads
+// (GET /projects/:id/schedules lists the store's schedules) and the open tab
+// hears about it on both streams.
+func TestScheduleToolCreateReachesTheSettingsTab(t *testing.T) {
+	store, err := db.Open(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	svc := NewService(store, Layout{Root: t.TempDir()}, Agents{}, testHost{})
+	t.Cleanup(func() { svc.Stop(context.Background()) })
+	p, err := svc.Create(context.Background(), NewProjectSpec{Name: "Project"})
+	require.NoError(t, err)
+	all, cancelAll := svc.Hub.Subscribe(AllProjects)
+	defer cancelAll()
+	own, cancelOwn := svc.Hub.Subscribe(p.ID)
+	defer cancelOwn()
+	cs, _ := connectTools(t, svc, p.MainThreadID, true)
+
+	out, isErr := callTool(t, cs, "schedule_create", map[string]any{
+		"prompt": "Report progress.", "cron": "7 */3 * * *", "timezone": "Asia/Shanghai",
+	})
+	require.False(t, isErr, out)
+
+	listed, err := store.ListSchedules(p.ID)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, "7 */3 * * *", listed[0].Cron)
+	for name, ch := range map[string]<-chan []byte{"all-projects": all, "project": own} {
+		assert.True(t, waitHubEvent(ch, EventSchedules, p.ID), "%s stream: no schedules event after schedule_create", name)
+	}
+}
+
+func waitHubEvent(ch <-chan []byte, typ, projectID string) bool {
+	deadline := time.After(time.Second)
+	for {
+		select {
+		case b := <-ch:
+			if strings.Contains(string(b), `"type":"`+typ+`"`) && strings.Contains(string(b), projectID) {
+				return true
+			}
+		case <-deadline:
+			return false
+		}
+	}
+}

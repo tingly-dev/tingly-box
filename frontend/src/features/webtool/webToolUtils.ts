@@ -12,12 +12,20 @@ export const WEB_TOOLS = ['mcp_web_search', 'mcp_web_fetch'] as const;
 /** The rule flag that selects web tools for a rule. */
 export const WEB_TOOL_FLAG = 'web_tool';
 
-export const BACKEND_LABELS: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', jina: 'Jina Reader' };
+export const BACKEND_LABELS: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', duckduckgo: 'DuckDuckGo', jina: 'Jina Reader' };
 export const TOOL_LABELS: Record<string, string> = { mcp_web_search: 'Web Search', mcp_web_fetch: 'Web Fetch' };
 
-// The key each backend needs (mirrors webtools.KeyEnv); '' = none.
-const BACKEND_KEY: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY', keenable: 'KEENABLE_API_KEY' };
+// The key each backend takes (mirrors webtools.KeyEnv); '' = none.
+const BACKEND_KEY: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY', keenable: 'KEENABLE_API_KEY', jina: 'JINA_API_KEY' };
 export const keyEnvFor = (backend: string) => BACKEND_KEY[backend] ?? '';
+
+// Backends that work without their key (mirrors webtools.KeyOptional).
+const OPTIONAL_KEY = new Set(['jina']);
+export const keyOptional = (backend: string) => OPTIONAL_KEY.has(backend);
+
+/** How a source stands on keys, for the source menu: none, optional, or required (''). */
+export const keyNeed = (backend: string): 'none' | 'optional' | '' =>
+    !keyEnvFor(backend) ? 'none' : keyOptional(backend) ? 'optional' : '';
 
 // Unsaved edits. A key absent from `keys` is unchanged; '' removes it. A
 // proxy field absent from `proxy` is unchanged.
@@ -96,9 +104,25 @@ export const keyInvalid = (value: string | undefined) => !!value && /\s/.test(va
 
 /** The row's status with the draft applied: whether its source has what it needs. */
 export const rowState = (setup: WebToolSetup, draft: WebToolDraft, tool: string): RowState => {
-    if (!savedRow(setup, tool)?.backends?.includes(draftBackend(setup, draft, tool))) return 'invalid';
-    return willHaveKey(setup, draft, tool) ? 'ready' : 'needs_key';
+    const backend = draftBackend(setup, draft, tool);
+    if (!savedRow(setup, tool)?.backends?.includes(backend)) return 'invalid';
+    return keyOptional(backend) || willHaveKey(setup, draft, tool) ? 'ready' : 'needs_key';
 };
+
+/** The tools whose source would not work after Save (what turning Web Tool on needs first). */
+export const unreadyTools = (setup: WebToolSetup, draft: WebToolDraft, tools: readonly string[] = WEB_TOOLS) =>
+    tools.filter((tool) => rowState(setup, draft, tool) !== 'ready');
+
+/** The sources a tool can use without entering a key, by label (to suggest instead). */
+export const keyFreeSources = (setup: WebToolSetup, tool: string) =>
+    (savedRow(setup, tool)?.backends ?? []).filter((backend) => keyNeed(backend) !== '').map((backend) => BACKEND_LABELS[backend] ?? backend);
+
+/** "DuckDuckGo / Jina Reader": the saved source of each tool, for the plugin chip. */
+export const sourceSummary = (setup: WebToolSetup, tools: readonly string[] = WEB_TOOLS) =>
+    tools.map((tool) => {
+        const backend = draftBackend(setup, emptyDraft(), tool);
+        return BACKEND_LABELS[backend] ?? backend;
+    }).join(' / ');
 
 /** The rule's web_tool value meaning "no web tool for this rule" (typ.WebToolNone). */
 export const WEB_TOOL_NONE = 'none';

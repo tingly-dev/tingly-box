@@ -2,7 +2,7 @@
 # Regenerate openapi.json (the swagger command, under an isolated HOME so it never
 # touches ~/.tingly-box) and fail if it differs from the committed one: a changed
 # API needs `task codegen`. Local only for now; no workflow runs it.
-# paths: internal/* pkg/* swagger/* cli/tingly-box/* openapi.json
+# paths: internal/* pkg/* swagger/* projects/* cli/tingly-box/* openapi.json !*.md !*/.design/* !*/.research/* internal/web/dist/*
 . "$(dirname "$0")/../lib.sh" "$@"
 go_workspace
 isolate_home

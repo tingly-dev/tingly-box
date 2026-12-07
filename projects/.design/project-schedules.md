@@ -99,6 +99,20 @@ by a reboot would stay silent for a whole day.
   `Post` refuses it; a send failure is `failed` with the error.
 - A fire never writes into a thread, only the coordinator conversation.
 
+### Run now
+
+Each entry in the Schedule tab has a **Run now** button
+(`POST /projects/:id/schedules/:scheduleId/run`, `Scheduler.RunNow`). It fires
+the entry once through the same runner as a scheduled fire, under the same
+`running_at` lease (claimed whatever the entry's next run or switch, so a
+paused entry can be run by hand too), and records the result as the last run.
+Its next run, switch, cron and version stay as they are. A live lease (a
+scheduled or manual run in flight) refuses it with 409, so the two cannot
+overlap. An entry that is already due when it is run now is fired as that
+occurrence and moves on to its next run, so the scheduler does not send the
+same prompt again right after. The button is disabled while a run it started
+is in flight, and the result shows as a toast and on the entry's last-run line.
+
 ## Coordinator tools
 
 The coordinator gets three tools; there is deliberately **no delete tool** —
@@ -115,6 +129,15 @@ removing an entry stays a human action in the settings card.
 All three are `CoordinatorOnly` (`tool_server.go` filters them out of every
 worker and folder session), so a thread's model never sees them. They are
 `Strict`, so an unlisted argument (such as `delete`) is rejected.
+
+These tools are the coordinator's only way to schedule. Claude Code's own
+schedulers (`CronCreate`, `CronDelete`, `CronList`, `ScheduleWakeup`,
+`RemoteTrigger`) are disallowed in its session: a job made with them lives in
+the session (or in a `.claude/scheduled_tasks.json` nothing reads), the
+session exits after its turn so it never fires, and the Schedule settings tab
+never shows it. Before they were blocked, a coordinator whose
+`schedule_create` call was refused fell back to `CronCreate` and told the user
+the schedule was set.
 
 - **Permissions.** The local web (the app owner) may write. An **IM group**
   write needs a **privileged** sender: the IM bridge records the sender's role

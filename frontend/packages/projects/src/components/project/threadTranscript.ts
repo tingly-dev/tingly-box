@@ -28,6 +28,13 @@ function parse<T>(s?: string): T | undefined {
     }
 }
 
+// A "CITES: id, id" line is for the system, which takes it out of a report.
+const citesLine = /^[ \t]*CITES:.*$\n?/gm;
+
+function withoutCites(text: string): string {
+    return text.replace(citesLine, '').trim();
+}
+
 export interface ThreadTranscript {
     entries: TranscriptEntry[];
     /** The request the live turn waits on, if any. */
@@ -83,9 +90,14 @@ export function threadTranscript(events: ThreadEvent[], running: boolean, author
                 entries.push({ role: 'assistant', content: e.content, attachments: parse<{ attachments?: TranscriptEntry['attachments'] }>(e.payload)?.attachments, timestamp });
                 break;
             case 'report': {
-                // The turn's summary repeats its last reply: show it once.
+                // The turn's summary repeats its last reply: show it once. A
+                // reply stored before the system took its CITES line out
+                // still has one; the report's text, without it, is shown.
                 const last = entries.at(-1);
-                if (last?.role === 'assistant' && !last.kind && last.content.trim() === e.content.trim()) break;
+                if (last?.role === 'assistant' && !last.kind && withoutCites(last.content) === e.content.trim()) {
+                    last.content = e.content;
+                    break;
+                }
                 entries.push({ role: 'assistant', content: e.content, timestamp });
                 break;
             }

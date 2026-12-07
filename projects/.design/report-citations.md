@@ -1,6 +1,6 @@
 # Thread reports cite the user's instructions
 
-> Status: **built** (option A, with the defaults below). Related: [thread-coordinator-channel.md](./thread-coordinator-channel.md), [message-channel.md](./message-channel.md).
+> Status: **superseded on 2026-12-07** by the system attaching each turn's quotes (option B, scoped to the turn; see the 2026-12-07 revision). Option A below was built first and is kept for the history. Related: [thread-coordinator-channel.md](./thread-coordinator-channel.md), [message-channel.md](./message-channel.md).
 
 ## Problem
 
@@ -58,7 +58,34 @@ A answers the real question ("which instruction does this answer"); the system-c
 
 ## Decisions (user: "pick yours")
 
-Option A; relayed (`cite`d) messages only; unverified ids shown as `verified="false"`; coordinator-only (no web/IM chip); 3 cites × 300 chars. The quote now reads `> [m:<id>] text`; verification is done against the thread's own relayed messages (what follows the system's quote note), so the thread cannot cite a message it was never quoted. Code: `cite.go` (`splitCites`, `resolveCites`, `renderCites`), `threads.go` (turn end), `coordinator.go` (payload + render), `envelope.go` (`<cited` escaped in any relayed text).
+Option A; relayed (`cite`d) messages only; unverified ids shown as `verified="false"` (since 2026-12-07: dropped, see the revision above); coordinator-only (no web/IM chip); 3 cites × 300 chars. The quote now reads `> [m:<id>] text`; verification is done against the thread's own relayed messages (what follows the system's quote note), so the thread cannot cite a message it was never quoted. Code: `cite.go` (`splitCites`, `resolveCites`, `renderCites`), `threads.go` (turn end), `coordinator.go` (payload + render), `envelope.go` (`<cited` escaped in any relayed text).
+
+## Revision (2026-12-07): the system attaches the turn's quotes; threads name nothing
+
+What we saw with option A: most threads never get an id. `start_thread` has no `cite`, so a thread's task carries no quote, and the user's messages in the thread view have no ids. The only id most threads ever saw was the example `[m:ab12cd34]` in their rules, so they wrote `CITES: none`, copied `ab12cd34`, or made up branch names and their own thread id. The coordinator got `<cited … verified="false"/>` noise. In the transcript the report showed twice: the last reply (with the `CITES:` line) and the report event (without it). The web only folds the two when their texts are equal. The user: "why cite by id? the thread can't see them; quote the words instead" and picked option (c) below.
+
+Options weighed:
+
+| | (a) system attaches what it quoted | (b) thread quotes an excerpt, system matches | (c) = (a), scoped to the turn (**built**) |
+|---|---|---|---|
+| Fake an approval | No: only quotes the system delivered | No: an excerpt must match a delivered quote | No |
+| Coordinator sees | every quote since the last report | the quotes the thread says it answers | the turn's quotes, `superseded_by` for earlier ones |
+| Thread must | nothing | copy exact words (models paraphrase, so the match fails) | nothing |
+
+**Built (c).** The turn's tally (`turnTally.quoted`) collects the ids the system quoted in each relayed message that reached the turn. That means the turn's starting message (`begin`) and any message inserted mid-turn (`inject`, `InsertQueued`), one list per message, in order. At turn end, `turnCites` builds the cites from the user's own messages in the project's conversation (unknown or non-user ids are left out). It puts the newest last and caps them at 3 × 300 chars. A quote from a message earlier than the turn's last quoting message gets `superseded_by` = the latest message's first id. A message quoted twice counts once, at its last position. No quote in the turn means no `<cited>`. A quote does not carry over to the next turn. It is rendered as `<cited msg at superseded_by>text</cited>`; there is no `verified` attribute, since every cite is the system's. Old payloads with `verified:false` are skipped.
+
+- The thread rule about `CITES` is gone. Any `CITES:` line a thread still writes is stripped from the report, from the last reply (rewritten at turn end so reply and report match and the web shows one entry) and, for replies stored before that, in the web transcript and `get_thread` (`repeatsReply`).
+- The coordinator prompt now says that `<cited>` is what the thread was told that turn, not proof it did it, and never an approval. `superseded_by` means "check that the result follows the later one".
+- A new thread's task can carry quotes too (next section). It is sent from the main thread (`SourceThread`), so `quotesOf` counts it like a relayed message, and the first report carries them. A thread the user starts themselves (`Origin: "user"`) does not.
+
+## A new thread's task cites too (2026-12-07)
+
+Before this, only `message_thread` could carry the user's words; a thread's first task was always the coordinator's paraphrase, so the thread could not tell what the user decided from what the coordinator added, and its first report had no quoted mark to cite.
+
+- `start_thread` and `propose_threads` (each proposed thread) take `cite`, same ids and same check as `message_thread` (`Coordinator.citeQuote` → `quoteUser`). The quote follows the task in the same `> [m:id]` form under `userQuoteNote`, and a task containing `quoted by the system` is refused.
+- The quote is part of `Thread.Task`, so the first user event, a retry of the first turn and `get_thread` all carry it. The first message is sent from the main thread (`SourceThread`), so its quotes attach to the first report like any relayed message's (`quotesOf`; the CITES line this first relied on is gone, see the revision above).
+- A proposal is quoted **when it is proposed** (the cited message must still be within `citeLimit` then; it may not be by the time the user clicks) and stored in `Suggestion.Quote`, apart from `Task`, so the card shows the task alone; `StartSuggestions` joins the two. The user's click starts the thread; the quote is what they asked for.
+- Coordinator prompt: cite on `start_thread` / `propose_threads` the messages that ask for, approve, or decide part of the work; the task stays self-contained.
 
 ## Questions that were open
 

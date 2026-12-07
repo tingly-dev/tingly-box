@@ -37,6 +37,7 @@ func (c *Coordinator) coordinatorTools() []Tool {
 		"repo":   strProp("Optional. Full path of a project directory; omitted uses the primary directory, \"none\" uses scratch."),
 		"base":   strProp("Optional. Existing local branch the thread's branch starts from, and that its work is merged back into. Default: the directory's base branch. Worktree-mode Git directories only. Use it for work that builds on a release or feature branch."),
 		"branch": strProp("Optional. Name for the thread's new branch; it must not exist yet. Default: generated from the title."),
+		"cite":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Msg ids of the user's messages that ask for or approve this work; quoted to the thread verbatim."},
 	}
 	tools := []Tool{
 		{Name: "start_thread", CoordinatorOnly: true, Description: "Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.", Properties: threadSpec, Required: []string{"title", "task"}, Output: startThreadOutput, Handle: c.startThreadTool},
@@ -131,6 +132,7 @@ func (c *Coordinator) sharedFileTool(name, description string, list bool) Tool {
 // startThreadInput is start_thread's arguments.
 type startThreadInput struct {
 	Title, Task, Repo, Base, Branch string
+	Cite                            []string
 }
 
 // startThreadResult is start_thread's structured result: the new thread's id
@@ -187,7 +189,11 @@ func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in startTh
 	if strings.TrimSpace(in.Task) == "" {
 		return nil, errors.New("task is required")
 	}
-	t, err := c.threads.Start(ctx, p, StartSpec{Title: in.Title, Task: in.Task, Repo: in.Repo, Base: in.Base, Branch: in.Branch, Origin: "coordinator"})
+	quote, err := c.citeQuote(p, in.Task, in.Cite)
+	if err != nil {
+		return nil, err
+	}
+	t, err := c.threads.Start(ctx, p, StartSpec{Title: in.Title, Task: in.Task + quote, Repo: in.Repo, Base: in.Base, Branch: in.Branch, Origin: "coordinator"})
 	if err != nil {
 		return nil, err
 	}
@@ -195,11 +201,29 @@ func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in startTh
 	return t, nil
 }
 
-func (c *Coordinator) proposeThreads(ctx context.Context, p *db.Project, in struct{ Threads []Suggestion }) (string, error) {
+// proposedThread is one of propose_threads' threads: a proposal and the
+// user's messages it cites.
+type proposedThread struct {
+	Suggestion
+	Cite []string `json:"cite"`
+}
+
+func (c *Coordinator) proposeThreads(ctx context.Context, p *db.Project, in struct{ Threads []proposedThread }) (string, error) {
 	if len(in.Threads) == 0 {
 		return "", errors.New("threads is empty")
 	}
-	if _, err := c.ProposeCard(ctx, p, ProposalCard{Suggestions: in.Threads}); err != nil {
+	card := ProposalCard{Suggestions: make([]Suggestion, len(in.Threads))}
+	for i, s := range in.Threads {
+		// Quoted now, while the cited messages are within reach; the quote
+		// joins the task when the user starts the thread.
+		quote, err := c.citeQuote(p, s.Task, s.Cite)
+		if err != nil {
+			return "", fmt.Errorf("thread %d: %w", i+1, err)
+		}
+		s.Quote = quote
+		card.Suggestions[i] = s.Suggestion
+	}
+	if _, err := c.ProposeCard(ctx, p, card); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("proposed %d threads; the user can start them from the card", len(in.Threads)), nil
@@ -246,18 +270,11 @@ func (c *Coordinator) messageThread(ctx context.Context, p *db.Project, in struc
 		return "", err
 	}
 	busy := c.threads.Running(t.ID)
-	msg := in.Message
-	if strings.Contains(strings.ToLower(msg), quoteMarker) {
-		return "", fmt.Errorf("the message may not contain %q: only the system writes the user's quoted words, pass the user's message ids in cite", quoteMarker)
+	quote, err := c.citeQuote(p, in.Message, in.Cite)
+	if err != nil {
+		return "", err
 	}
-	if len(in.Cite) > 0 {
-		quote, err := c.quoteUser(p, in.Cite)
-		if err != nil {
-			return "", err
-		}
-		msg += quote
-	}
-	_, joined, err := c.threads.sendWith(ctx, t.ID, msg, nil, fromThread(p.MainThreadID), SendInsert)
+	_, joined, err := c.threads.sendWith(ctx, t.ID, in.Message+quote, nil, fromThread(p.MainThreadID), SendInsert)
 	if err != nil {
 		return "", err
 	}
@@ -345,6 +362,10 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 	for _, e := range events {
 		if e.Kind == db.EvUsage || e.Kind == db.EvTask {
 			continue
+		}
+		if n := len(entries); n > 0 && e.Kind == db.EvReport && repeatsReply(entries[n-1], e.Content) {
+			// The report repeats the turn's last reply: read it once, as the report.
+			entries = entries[:n-1]
 		}
 		entries = append(entries, readEntry{short(e.ID), e.Kind, e.Content})
 	}

@@ -231,3 +231,54 @@ func TestSchedulerDoesNotFireEarlyOrMissTheNext(t *testing.T) {
 	sched.Tick(context.Background())
 	require.Len(t, runner.calls, 2)
 }
+
+func TestSchedulerRunNowKeepsTheNextRun(t *testing.T) {
+	now := time.Date(2026, 1, 1, 3, 30, 0, 0, time.UTC)
+	store, p, sched, runner := newScheduleFixture(t, now)
+	next := time.Date(2026, 1, 1, 4, 0, 0, 0, time.UTC)
+	sc := addSchedule(t, store, p, next, true)
+	runner.results = map[string]ScheduleResult{sc.ID: {Status: db.ScheduleFailed, Error: "boom"}}
+
+	got, err := sched.RunNow(p.ID, sc.ID)
+	require.NoError(t, err)
+	require.Len(t, runner.calls, 1)
+	assert.Equal(t, db.ScheduleFailed, got.LastStatus, "the result is recorded as a scheduled run's is")
+	assert.Equal(t, "boom", got.LastError)
+	assert.Equal(t, now, got.LastRunAt.UTC())
+	assert.Equal(t, next, got.NextRunAt.UTC())
+	assert.True(t, got.Enabled)
+	assert.Equal(t, sc.Version, got.Version)
+	assert.Nil(t, got.RunningAt, "the lease is released")
+
+	// Another project's id does not reach it.
+	other := mkProject(t, store, &db.Project{Name: "Q"})
+	_, err = sched.RunNow(other.ID, sc.ID)
+	assert.ErrorIs(t, err, db.ErrNotFound)
+}
+
+// An entry due at the moment it is run now is fired as that occurrence: the
+// scheduler does not send it again right after.
+func TestSchedulerRunNowOfADueEntryIsThatOccurrence(t *testing.T) {
+	now := time.Date(2026, 1, 1, 3, 30, 0, 0, time.UTC)
+	store, p, sched, runner := newScheduleFixture(t, now)
+	sc := addSchedule(t, store, p, time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC), true)
+
+	got, err := sched.RunNow(p.ID, sc.ID)
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2026, 1, 1, 4, 0, 0, 0, time.UTC), got.NextRunAt.UTC())
+	sched.Tick(context.Background())
+	assert.Len(t, runner.calls, 1)
+}
+
+func TestSchedulerRunNowRefusedWhileRunning(t *testing.T) {
+	now := time.Date(2026, 1, 1, 3, 30, 0, 0, time.UTC)
+	store, p, sched, runner := newScheduleFixture(t, now)
+	sc := addSchedule(t, store, p, now.Add(-time.Minute), true)
+	ok, err := store.ClaimSchedule(sc.ID, now, time.Minute)
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	_, err = sched.RunNow(p.ID, sc.ID)
+	assert.ErrorIs(t, err, ErrScheduleRunning)
+	assert.Empty(t, runner.calls)
+}

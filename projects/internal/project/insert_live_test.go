@@ -302,7 +302,7 @@ func TestInsertedMessageAnsweredOutsideTheTurnIsKept(t *testing.T) {
 	require.NoError(t, err)
 	fc.next(t)
 	svc.Coordinator.sessions.mu.Lock()
-	assert.True(t, svc.Coordinator.sessions.answerOutsideRun[main.SessionID])
+	assert.NotZero(t, svc.Coordinator.sessions.answerOutsideRun[main.SessionID])
 	svc.Coordinator.sessions.mu.Unlock()
 
 	fc.endTurn(t, "First answer.")
@@ -312,7 +312,7 @@ func TestInsertedMessageAnsweredOutsideTheTurnIsKept(t *testing.T) {
 	assert.Eventually(t, func() bool {
 		svc.Coordinator.sessions.mu.Lock()
 		defer svc.Coordinator.sessions.mu.Unlock()
-		return !svc.Coordinator.sessions.answerOutsideRun[main.SessionID]
+		return svc.Coordinator.sessions.answerOutsideRun[main.SessionID] == 0
 	}, 5*time.Second, 10*time.Millisecond, "the flag goes once that reply's turn ends")
 	require.Eventually(t, func() bool {
 		events, _ := store.ListThreadEvents(p.MainThreadID)

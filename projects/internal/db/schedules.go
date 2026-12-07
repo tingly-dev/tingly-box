@@ -253,3 +253,34 @@ func (s *Store) FinishSchedule(id string, at time.Time, next time.Time, cron, ti
 
 // TableName keeps the table name explicit for the migration list.
 func (*Schedule) TableName() string { return "schedules" }
+
+// ClaimScheduleRun takes the lease on an entry for a run the user asked for
+// now, whatever its next run or switch: only a live lease (a run in flight,
+// scheduled or not) refuses it. It reports whether this caller won.
+func (s *Store) ClaimScheduleRun(projectID, id string, now time.Time, lease time.Duration) (bool, error) {
+	res := s.db.Model(&Schedule{}).
+		Where("id = ? AND project_id = ?", id, projectID).
+		Where("running_at IS NULL OR unixepoch(running_at) < unixepoch(?)", now.Add(-lease).UTC()).
+		UpdateColumn("running_at", now.UTC())
+	if res.RowsAffected == 1 {
+		s.scheduleChanged(id)
+	}
+	return res.RowsAffected == 1, res.Error
+}
+
+// FinishScheduleRun records the outcome of a run the user asked for and
+// releases its lease. The next run, switch and expression stay as they are.
+func (s *Store) FinishScheduleRun(id string, at time.Time, status, errText string) error {
+	res := s.db.Model(&Schedule{}).Where("id = ?", id).Updates(map[string]any{
+		"running_at":   nil,
+		"last_run_at":  at.UTC(),
+		"last_status":  status,
+		"last_error":   errText,
+		"last_skipped": 0,
+		"updated_at":   at.UTC(),
+	})
+	if res.RowsAffected > 0 {
+		s.scheduleChanged(id)
+	}
+	return res.Error
+}

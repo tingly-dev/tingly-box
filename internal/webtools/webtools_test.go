@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
+	"github.com/tingly-dev/tingly-box/internal/webtools/duckduckgo"
 	"github.com/tingly-dev/tingly-box/internal/webtools/jina"
 	"github.com/tingly-dev/tingly-box/internal/webtools/keenable"
 	"github.com/tingly-dev/tingly-box/internal/webtools/serper"
@@ -33,6 +34,8 @@ func TestBackendNameSelection(t *testing.T) {
 		{"search explicit deepseek no token", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "deepseek"}, BackendDeepSeek, false},
 		{"search serper", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper"}, BackendSerper, false},
 		{"search keenable", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "Keenable"}, BackendKeenable, false},
+		{"search duckduckgo", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": " DuckDuckGo "}, BackendDuckDuckGo, false},
+		{"fetch duckduckgo invalid", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "duckduckgo"}, "", true},
 		{"fetch keenable invalid", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "keenable"}, "", true},
 		// A Keenable key alone never changes the default.
 		{"search keenable key only", ToolWebSearch, map[string]string{"KEENABLE_API_KEY": "k"}, BackendDeepSeek, false},
@@ -67,6 +70,7 @@ func TestReady(t *testing.T) {
 		{"search serper with key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper", "SERPER_API_KEY": "k"}, true},
 		{"search keenable no key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "keenable"}, false},
 		{"search keenable with key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "keenable", "KEENABLE_API_KEY": "k"}, true},
+		{"search duckduckgo needs no key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "duckduckgo"}, true},
 		{"fetch jina always ready", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, true},
 		// Explicit DeepSeek without a token is still ready (not gated); it errors
 		// on use rather than disappearing from injection.
@@ -94,7 +98,9 @@ func TestKeyState(t *testing.T) {
 		{"serper with key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper", "SERPER_API_KEY": "k"}, StateReady},
 		{"keenable no key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "keenable", "SERPER_API_KEY": "k"}, StateNeedsKey},
 		{"keenable with key", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "keenable", "KEENABLE_API_KEY": "k"}, StateReady},
-		{"jina needs nothing", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, StateReady},
+		{"duckduckgo needs nothing", ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "duckduckgo"}, StateReady},
+		{"jina key is optional", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, StateReady},
+		{"jina with key", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina", "JINA_API_KEY": "k"}, StateReady},
 		{"invalid backend", ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "serper"}, StateInvalidBackend},
 	}
 	for _, tc := range cases {
@@ -102,9 +108,12 @@ func TestKeyState(t *testing.T) {
 			require.Equal(t, tc.want, KeyState(tc.env, tc.tool))
 		})
 	}
-	require.Equal(t, []string{BackendDeepSeek, BackendSerper, BackendKeenable}, Backends(ToolWebSearch))
+	require.Equal(t, []string{BackendDeepSeek, BackendSerper, BackendKeenable, BackendDuckDuckGo}, Backends(ToolWebSearch))
+	require.Equal(t, "", KeyEnv(BackendDuckDuckGo))
 	require.Equal(t, []string{BackendDeepSeek, BackendJina}, Backends(ToolWebFetch))
-	require.Equal(t, "", KeyEnv(BackendJina))
+	require.Equal(t, "JINA_API_KEY", KeyEnv(BackendJina))
+	require.True(t, KeyOptional(BackendJina))
+	require.False(t, KeyOptional(BackendSerper))
 	require.Equal(t, "KEENABLE_API_KEY", KeyEnv(BackendKeenable))
 }
 
@@ -117,6 +126,7 @@ func TestResolveReturnsSelectedBackendName(t *testing.T) {
 		{ToolWebSearch, nil, BackendDeepSeek},
 		{ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "serper"}, BackendSerper},
 		{ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "keenable"}, BackendKeenable},
+		{ToolWebSearch, map[string]string{"WEB_SEARCH_BACKEND": "duckduckgo"}, BackendDuckDuckGo},
 		{ToolWebFetch, map[string]string{"WEB_FETCH_BACKEND": "jina"}, BackendJina},
 	}
 	for _, tc := range cases {
@@ -211,6 +221,8 @@ func TestResolveAppliesProxyToEveryBackend(t *testing.T) {
 			return v.Transport
 		case *jina.Backend:
 			return v.Transport
+		case *duckduckgo.Backend:
+			return v.Transport
 		}
 		t.Fatalf("unknown backend %T", b)
 		return nil
@@ -219,6 +231,7 @@ func TestResolveAppliesProxyToEveryBackend(t *testing.T) {
 		{ToolWebSearch, "WEB_SEARCH_BACKEND", BackendDeepSeek},
 		{ToolWebSearch, "WEB_SEARCH_BACKEND", BackendSerper},
 		{ToolWebSearch, "WEB_SEARCH_BACKEND", BackendKeenable},
+		{ToolWebSearch, "WEB_SEARCH_BACKEND", BackendDuckDuckGo},
 		{ToolWebFetch, "WEB_FETCH_BACKEND", BackendJina},
 	} {
 		env := maps.Clone(proxied)
