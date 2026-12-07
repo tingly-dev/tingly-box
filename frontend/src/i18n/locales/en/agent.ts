@@ -492,6 +492,7 @@ export default {
     "sourceFor": "{{tool}} source",
     "keyFor": "{{tool}} key",
     "noKey": "No key needed",
+    "keyFree": "No key",
     "saved": "Saved",
     "savedHint": "{{hint}} · saved",
     "remove": "Remove the saved key",

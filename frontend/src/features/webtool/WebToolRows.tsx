@@ -45,7 +45,7 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
     const following = !!rule && rule.value.trim() === '' && rule.inherited.tools.length > 0;
     const own = !!rule && rule.value.trim() !== '';
     const selected = rule ? effectiveTools(rule.value, rule.inherited) : undefined;
-    const columns = `${selected ? '28px ' : ''}84px 128px minmax(180px, 1fr) 116px 44px`;
+    const columns = `${selected ? '28px ' : ''}84px 148px minmax(180px, 1fr) 116px 44px`;
 
     const keyPlaceholder = (keyEnv: string) => {
         if (!keyEnv) return t('webToolRows.noKey');
@@ -112,10 +112,23 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
                             value={backend}
                             disabled={disabled}
                             onChange={(e) => onDraftChange({ ...draft, backends: { ...draft.backends, [tool]: e.target.value } })}
-                            slotProps={{ select: { SelectDisplayProps: { 'aria-label': t('webToolRows.sourceFor', { tool: TOOL_LABELS[tool] }) } } }}
+                            slotProps={{
+                                select: {
+                                    SelectDisplayProps: { 'aria-label': t('webToolRows.sourceFor', { tool: TOOL_LABELS[tool] }) },
+                                    renderValue: (value) => BACKEND_LABELS[value as string] ?? (value as string),
+                                },
+                            }}
                         >
                             {(row?.backends ?? [backend]).map((choice) => (
-                                <MenuItem key={choice} value={choice}>{BACKEND_LABELS[choice] ?? choice}</MenuItem>
+                                <MenuItem key={choice} value={choice}>
+                                    {BACKEND_LABELS[choice] ?? choice}
+                                    {!keyEnvFor(choice) && ' '}
+                                    {!keyEnvFor(choice) && (
+                                        <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                                            {t('webToolRows.keyFree')}
+                                        </Typography>
+                                    )}
+                                </MenuItem>
                             ))}
                         </TextField>
                         <TextField

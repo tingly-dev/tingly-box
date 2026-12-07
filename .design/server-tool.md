@@ -49,7 +49,7 @@ the concept itself is not. In code, a Server Tool is a virtual tool with
 
 - `mcp_web_search` / `mcp_web_fetch`, implemented by the `server-webtools`
   source over the `internal/webtools` backends (DeepSeek / Serper / Keenable /
-  Jina).
+  DuckDuckGo / Jina).
 - Selection: the rule's `web_tool` flag (else the agent's Web Tool toggle,
   else off); there is no global switch.
 - Details live in `webtool.md` (rule-flag semantics, per-tool rows, keys) and

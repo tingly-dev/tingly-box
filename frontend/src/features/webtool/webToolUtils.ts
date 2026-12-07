@@ -12,7 +12,7 @@ export const WEB_TOOLS = ['mcp_web_search', 'mcp_web_fetch'] as const;
 /** The rule flag that selects web tools for a rule. */
 export const WEB_TOOL_FLAG = 'web_tool';
 
-export const BACKEND_LABELS: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', jina: 'Jina Reader' };
+export const BACKEND_LABELS: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', duckduckgo: 'DuckDuckGo', jina: 'Jina Reader' };
 export const TOOL_LABELS: Record<string, string> = { mcp_web_search: 'Web Search', mcp_web_fetch: 'Web Fetch' };
 
 // The key each backend needs (mirrors webtools.KeyEnv); '' = none.

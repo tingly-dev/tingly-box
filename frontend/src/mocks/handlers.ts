@@ -2150,15 +2150,15 @@ const mockWebTool: { backends: Record<string, string>; keys: Record<string, stri
     keys: {},
 };
 const mockWebToolSetup = () => {
-    const keyEnv: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY' };
-    const backends: Record<string, string[]> = { mcp_web_search: ['deepseek', 'serper'], mcp_web_fetch: ['deepseek', 'jina'] };
+    const keyEnv: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY', keenable: 'KEENABLE_API_KEY' };
+    const backends: Record<string, string[]> = { mcp_web_search: ['deepseek', 'serper', 'keenable', 'duckduckgo'], mcp_web_fetch: ['deepseek', 'jina'] };
     return {
         tools: Object.keys(backends).map((name) => {
             const backend = mockWebTool.backends[name];
             const env = keyEnv[backend] ?? '';
             return { name, backend, backends: backends[name], state: env && !mockWebTool.keys[env] ? 'needs_key' : 'ready' };
         }),
-        keys: Object.fromEntries(['DEEPSEEK_API_KEY', 'SERPER_API_KEY'].map((key) => {
+        keys: Object.fromEntries(['DEEPSEEK_API_KEY', 'SERPER_API_KEY', 'KEENABLE_API_KEY'].map((key) => {
             const value = mockWebTool.keys[key];
             return [key, value ? { set: true, hint: value.length >= 12 ? `${value.slice(0, 3)}…${value.slice(-4)}` : undefined } : { set: false }];
         })),

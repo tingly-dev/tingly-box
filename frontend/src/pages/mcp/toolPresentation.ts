@@ -80,7 +80,7 @@ export const connectionSummary = (source: MCPSourceConfig, tools: MCPCatalogTool
     if (isServerWebtoolsSource(source)) {
         const search = tools.find((tool) => tool.name === 'mcp_web_search');
         const fetch = tools.find((tool) => tool.name === 'mcp_web_fetch');
-        const names: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', jina: 'Jina Reader' };
+        const names: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', duckduckgo: 'DuckDuckGo', jina: 'Jina Reader' };
         target = `Search → ${names[search?.backend || ''] || '—'} / Fetch → ${names[fetch?.backend || ''] || '—'}`;
         if (needsSearchKey(source, search)) missing.push('searchKey');
     } else if (source.transport === 'advisor' || source.advisor) {

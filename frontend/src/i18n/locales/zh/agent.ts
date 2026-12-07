@@ -468,6 +468,7 @@ export default {
     "sourceFor": "{{tool}} 来源",
     "keyFor": "{{tool}} 密钥",
     "noKey": "无需密钥",
+    "keyFree": "免密钥",
     "saved": "已保存",
     "savedHint": "{{hint}} · 已保存",
     "remove": "删除已保存的密钥",

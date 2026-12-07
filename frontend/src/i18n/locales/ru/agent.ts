@@ -498,6 +498,7 @@ export default {
     "sourceFor": "Источник: {{tool}}",
     "keyFor": "Ключ: {{tool}}",
     "noKey": "Ключ не нужен",
+    "keyFree": "Без ключа",
     "saved": "Сохранён",
     "savedHint": "{{hint}} · сохранён",
     "remove": "Удалить сохранённый ключ",
