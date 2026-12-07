@@ -70,6 +70,9 @@ func (h *Handler) registerScheduleRoutes(api *swagger.RouteGroup, tag func(*swag
 		swagger.WithDescription("Change a scheduled prompt, its schedule, timezone or enabled switch; the next run is recomputed"),
 		swagger.WithRequestModel(UpdateScheduleRequest{}),
 		swagger.WithResponseModel(db.Schedule{}))
+	api.POST("/projects/:id/schedules/:scheduleId/run", h.runSchedule, tag,
+		swagger.WithDescription("Run a scheduled prompt once now, as a scheduled run does: its prompt goes to the coordinator and the result is its last run. Its next run, switch and cron stay as they are; 409 while it is already running"),
+		swagger.WithResponseModel(db.Schedule{}))
 	api.DELETE("/projects/:id/schedules/:scheduleId", h.deleteSchedule, tag,
 		swagger.WithDescription("Delete a scheduled prompt"),
 		swagger.WithResponseModel(OKResponse{}))
@@ -216,6 +219,27 @@ func (h *Handler) deleteSchedule(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, OKResponse{OK: true})
+}
+
+func (h *Handler) runSchedule(c *gin.Context) {
+	p, ok := h.scheduleProject(c)
+	if !ok {
+		return
+	}
+	if h.svc.Scheduler == nil {
+		apierr.Message(c, http.StatusServiceUnavailable, "schedules are not running")
+		return
+	}
+	sc, err := h.svc.Scheduler.RunNow(p.ID, c.Param("scheduleId"))
+	if err != nil {
+		if errors.Is(err, rt.ErrScheduleRunning) {
+			apierr.Message(c, http.StatusConflict, "this schedule is running now; wait for it to finish")
+			return
+		}
+		apierr.Store(c, err, "schedule")
+		return
+	}
+	c.JSON(http.StatusOK, sc)
 }
 
 func (h *Handler) previewSchedule(c *gin.Context) {
