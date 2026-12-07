@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/openai/openai-go/v4"
 
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -106,7 +107,7 @@ func TestStreamInterceptor_OpenAIChatFinalTextReachesClient(t *testing.T) {
 // dereferences it unconditionally at the end of Run.
 type noopServerOps struct{}
 
-func (noopServerOps) TrackUsage(*gin.Context, int, int, int) {}
+func (noopServerOps) TrackUsage(*gin.Context, *protocol.TokenUsage) {}
 func (noopServerOps) CallMCPTool(context.Context, string, string, []map[string]any) (string, error) {
 	return "", nil
 }

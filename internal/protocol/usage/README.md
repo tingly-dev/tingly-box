@@ -40,6 +40,9 @@ usage.FromOpenAIChatCompletion(resp.Usage)   // openai.CompletionUsage
 usage.FromOpenAIResponses(resp.Usage)        // responses.ResponseUsage
 usage.FromAnthropicMessage(resp.Usage)       // anthropic.Usage
 usage.FromAnthropicBetaMessage(resp.Usage)   // anthropic.BetaUsage
+usage.FromGoogle(resp.UsageMetadata)         // *genai.GenerateContentResponseUsageMetadata
+usage.Add(total, round)                      // sum of tool-loop rounds
+usage.HasChatUsage(chunk.Usage)              // does a Chat usage block carry anything
 ```
 
 ### Streaming — Anthropic accumulator
@@ -90,6 +93,8 @@ return protocol.ZeroTokenUsage(), nil
 | `protocol_dispatch` — OpenAI Responses non-stream (×2) | `FromOpenAIResponses` |
 | `anthropic_message_v1` — Responses → Anthropic v1 | `FromOpenAIResponses` |
 | `anthropic_message_beta` — Responses → Anthropic Beta | `FromOpenAIResponses` |
+| `protocol_dispatch` — Google (stream and non-stream) | `FromGoogle` |
+| `mcp_anthropic_v1_helper` — O→O server tool loop | `FromOpenAIChatCompletion` per round, summed with `Add` |
 
 ### Intentional inline extraction (not migrated)
 
@@ -98,7 +103,5 @@ return protocol.ZeroTokenUsage(), nil
 | `stream/openai_passthrough.go` | Per-chunk accumulation + estimated usage injection fallback |
 | `stream/openai_to_anthropic*.go` | Uses `StreamTokenCounter` (incremental counting, not extraction) |
 | `stream/openai_{chat,responses}_to_*.go` | `state` fields are dual-use: also build the wire response body |
-| `stream/google_to_any.go` | Google SDK has no structured cache sub-fields |
 | `nonstream/anthropic_to_openai.go` | Returns wire format (`map[string]interface{}`), not `*TokenUsage` |
 | `nonstream/openai_to_anthropic.go` | Same |
-| `server/protocol_dispatch` — Google non-stream | Google schema, no cached tokens in SDK struct |

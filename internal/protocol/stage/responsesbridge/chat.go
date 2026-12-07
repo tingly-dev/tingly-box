@@ -49,6 +49,11 @@ func (b *openAIChatBridge) Open(_ context.Context, call stage.Call, operation st
 	if targetRequest == nil {
 		return nil, fmt.Errorf("open OpenAI Responses to Chat bridge: request conversion returned nil")
 	}
+	if operation == stage.OperationStream {
+		// A Chat stream carries usage only when asked for; the converter
+		// reads the trailing usage chunk for response.completed and the record.
+		targetRequest.StreamOptions.IncludeUsage = openai.Bool(true)
+	}
 	targetCall := call
 	targetCall.Request = targetRequest
 	targetCall.State.OpenAIChat = request.OpenAIConfigFromResponses(responsesRequest)

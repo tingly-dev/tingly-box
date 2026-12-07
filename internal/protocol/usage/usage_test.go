@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
+	"google.golang.org/genai"
 
 	protocol "github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/protocol/usage"
@@ -606,4 +607,46 @@ func TestToAnthropicUsageMap_ReasoningTokens(t *testing.T) {
 		t.Fatalf("expected output_tokens_details map, got %T", m["output_tokens_details"])
 	}
 	assert.Equal(t, 30, details["thinking_tokens"])
+}
+
+// ---------------------------------------------------------------------------
+// FromGoogle
+// ---------------------------------------------------------------------------
+
+// Gemini's promptTokenCount already includes cachedContentTokenCount, and
+// candidatesTokenCount leaves out thoughtsTokenCount, which is billed as
+// output. Recording the prompt as input counted every cached token twice.
+func TestFromGoogle(t *testing.T) {
+	got := usage.FromGoogle(&genai.GenerateContentResponseUsageMetadata{
+		PromptTokenCount:        1000,
+		CachedContentTokenCount: 800,
+		CandidatesTokenCount:    50,
+		ThoughtsTokenCount:      20,
+		TotalTokenCount:         1070,
+	})
+	require.NotNil(t, got)
+	assert.Equal(t, 200, got.InputTokens)
+	assert.Equal(t, 800, got.CacheReadTokens)
+	assert.Equal(t, 0, got.CacheWriteTokens)
+	assert.Equal(t, 70, got.OutputTokens)
+	assert.Equal(t, 20, got.ReasoningTokens)
+	assert.Equal(t, 1000, got.PromptTotalTokens())
+
+	assert.Nil(t, usage.FromGoogle(nil))
+}
+
+func TestAdd(t *testing.T) {
+	a := protocol.NewTokenUsageFull(40, 10, 60, 30, 0)
+	b := protocol.NewTokenUsageFull(60, 5, 90, 0, 2)
+	got := usage.Add(usage.Add(nil, a), b)
+	assert.Equal(t, protocol.NewTokenUsageFull(100, 15, 150, 30, 2), got)
+	assert.Equal(t, 40, a.InputTokens, "Add must not modify its arguments")
+	assert.Same(t, got, usage.Add(got, nil))
+}
+
+func TestHasChatUsage(t *testing.T) {
+	assert.False(t, usage.HasChatUsage(openai.CompletionUsage{}))
+	var writeOnly openai.CompletionUsage
+	writeOnly.PromptTokensDetails.CacheWriteTokens = 5
+	assert.True(t, usage.HasChatUsage(writeOnly))
 }

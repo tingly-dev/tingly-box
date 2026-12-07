@@ -15,6 +15,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 )
 
 // errTruncatedRound is returned when an upstream round ends without
@@ -379,7 +380,7 @@ func (s *roundStream) absorb() {
 		return
 	}
 	result := s.current.Result()
-	s.usage = addUsage(s.usage, result.Usage)
+	s.usage = protocolusage.Add(s.usage, result.Usage)
 	_ = s.current.Close()
 	s.current = nil
 }
@@ -396,7 +397,7 @@ func (s *roundStream) Close() error {
 func (s *roundStream) Result() stage.StreamResult {
 	usage := s.usage
 	if s.current != nil {
-		usage = addUsage(usage, s.current.Result().Usage)
+		usage = protocolusage.Add(usage, s.current.Result().Usage)
 	}
 	return stage.StreamResult{Usage: usage}
 }

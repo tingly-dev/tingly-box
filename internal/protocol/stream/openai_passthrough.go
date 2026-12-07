@@ -28,17 +28,10 @@ import (
 // OpenAI Handle Functions
 // ===================================================================
 
-// chunkHasUsage reports whether an OpenAI Chat chunk carries a usage block.
-// Every field that can be the ONLY non-zero one must be listed: a usage chunk
-// reporting nothing but cache writes is real, and omitting cache_write_tokens
-// here would silently drop it. Keep this the single home for that decision —
-// it was previously copy-pasted across three converters, which is exactly how
-// a new usage field gets picked up in some paths and dropped in others.
+// chunkHasUsage reports whether an OpenAI Chat chunk carries a usage block;
+// see protocolusage.HasChatUsage, the single home for that decision.
 func chunkHasUsage(u openai.CompletionUsage) bool {
-	return u.PromptTokens != 0 || u.CompletionTokens != 0 ||
-		u.PromptTokensDetails.CachedTokens != 0 ||
-		u.PromptTokensDetails.CacheWriteTokens != 0 ||
-		u.CompletionTokensDetails.ReasoningTokens != 0
+	return protocolusage.HasChatUsage(u)
 }
 
 // HandleOpenAIChatStream handles OpenAI chat streaming response.

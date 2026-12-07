@@ -67,7 +67,7 @@ func TestHandleGoogleToOpenAIStreamResponse(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest("GET", "/", nil)
 
-		err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
+		_, err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
 
 		assert.NoError(t, err)
 		assert.Equal(t, "text/event-stream", w.Header().Get("Content-Type"))
@@ -120,7 +120,7 @@ func TestHandleGoogleToOpenAIStreamResponse(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest("GET", "/", nil)
 
-		err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
+		_, err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
 
 		assert.NoError(t, err)
 		body := w.Body.String()
@@ -150,7 +150,7 @@ func TestHandleGoogleToOpenAIStreamResponse(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest("GET", "/", nil)
 
-		err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
+		_, err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
 
 		assert.NoError(t, err) // Error is handled internally
 	})
@@ -174,7 +174,7 @@ func TestHandleGoogleToOpenAIStreamResponse(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest("GET", "/", nil)
 
-		err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
+		_, err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
 
 		assert.NoError(t, err)
 		body := w.Body.String()
@@ -222,7 +222,7 @@ func TestHandleGoogleToOpenAIStreamResponse(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest("GET", "/", nil)
 
-		err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
+		_, err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
 
 		assert.NoError(t, err)
 		body := w.Body.String()
@@ -627,7 +627,7 @@ func TestStreamChunkFormatValidation(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest("GET", "/", nil)
 
-		HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
+		_, _ = HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
 
 		body := w.Body.String()
 		// Check SSE format
@@ -721,7 +721,7 @@ func TestStreamIterHelper(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest("GET", "/", nil)
 
-	err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
+	_, err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
 
 	assert.NoError(t, err)
 	assert.Contains(t, w.Body.String(), "Test")

@@ -16,6 +16,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -40,9 +41,12 @@ type GenericStreamInterceptor struct {
 	config          InterceptorConfig
 
 	// Cross-round state (not reset)
-	totalInputTokens  int64
-	totalOutputTokens int64
-	totalCacheTokens  int64
+	usage *protocol.TokenUsage
+
+	// lastUsageChunk is the latest OpenAI Chat usage-only chunk, held back
+	// from the client: each round has one, and the client gets a single
+	// chunk carrying the summed usage before [DONE] instead.
+	lastUsageChunk *openai.ChatCompletionChunk
 
 	// sentMessageStart records that the client has already been given the
 	// message envelope. The loop may run several upstream rounds, but the
@@ -213,7 +217,7 @@ func (i *GenericStreamInterceptor) run(req any) error {
 // message (e.g. [DONE] for OpenAI Chat).
 func (i *GenericStreamInterceptor) sendFinalEvents() error {
 	if i.roundMessageDelta == nil {
-		return i.adapter.SendFinalMessage(i.c)
+		return i.sendFinalMessage()
 	}
 	if err := i.sendEvent("message_delta", i.roundMessageDelta); err != nil {
 		return err
@@ -233,6 +237,9 @@ func (i *GenericStreamInterceptor) handlePureExternal(response any) error {
 
 func (i *GenericStreamInterceptor) finishClientNativeToolUse() error {
 	i.stopAfterRound = true
+	if err := i.sendHeldUsage(); err != nil {
+		return err
+	}
 	if i.roundMessageDelta != nil {
 		if err := i.sendEvent("message_delta", i.roundMessageDelta); err != nil {
 			return err
@@ -363,6 +370,11 @@ func (i *GenericStreamInterceptor) accumulateOpenAIChunk(chunk openai.ChatComple
 	if i.roundOpenAI == nil {
 		i.roundOpenAI = &openai.ChatCompletion{}
 	}
+	// With stream_options.include_usage the usage comes in a trailing chunk
+	// that has no choices, so it is taken before the choices check.
+	if protocolusage.HasChatUsage(chunk.Usage) {
+		i.roundOpenAI.Usage = chunk.Usage
+	}
 	if len(chunk.Choices) == 0 {
 		return
 	}
@@ -421,15 +433,6 @@ func (i *GenericStreamInterceptor) accumulateOpenAIChunk(chunk openai.ChatComple
 	if choice.FinishReason != "" {
 		i.roundOpenAI.Choices[0].FinishReason = choice.FinishReason
 	}
-	if chunk.Usage.PromptTokens != 0 {
-		i.roundOpenAI.Usage.PromptTokens = chunk.Usage.PromptTokens
-	}
-	if chunk.Usage.CompletionTokens != 0 {
-		i.roundOpenAI.Usage.CompletionTokens = chunk.Usage.CompletionTokens
-	}
-	if chunk.Usage.PromptTokensDetails.CachedTokens != 0 {
-		i.roundOpenAI.Usage.PromptTokensDetails.CachedTokens = chunk.Usage.PromptTokensDetails.CachedTokens
-	}
 }
 
 // routeEvent routes a single event based on its type
@@ -479,6 +482,10 @@ func (i *GenericStreamInterceptor) routeEvent(event any, eventType EventType) er
 		return nil
 
 	default:
+		if chunk, ok := event.(openai.ChatCompletionChunk); ok && len(chunk.Choices) == 0 && protocolusage.HasChatUsage(chunk.Usage) {
+			i.lastUsageChunk = &chunk
+			return nil
+		}
 		// Pass through unknown events (e.g. thinking deltas) with their
 		// original payload. Replacing them with an empty frame breaks real
 		// SDK consumers: an `event:` line with empty JSON data aborts the
@@ -664,19 +671,51 @@ func (i *GenericStreamInterceptor) handleMixed(response, req any) error {
 	normalizedResults, err := validateAndNormalizeMixedStash(externalIDs, results)
 	if err != nil {
 		logrus.WithError(err).Warn("[MCP-Interceptor] mixed consistency validation failed; ending current round for continuation")
-		return i.adapter.SendFinalMessage(i.c)
+		return i.sendFinalMessage()
 	}
 
 	segment, err := i.adapter.BuildContinuationSegment(response, normalizedResults)
 	if err != nil {
 		logrus.WithError(err).Warn("[MCP-Interceptor] failed to build mixed continuation segment; ending current round for continuation")
-		return i.adapter.SendFinalMessage(i.c)
+		return i.sendFinalMessage()
 	}
 	key := continuationKey(typ.GetSessionID(i.c.Request.Context()), i.provider.UUID, i.adapterID())
 	mixedContinuationStore.put(key, segment)
 
 	// Send final message (external tools already streamed to client)
+	return i.sendFinalMessage()
+}
+
+// sendFinalMessage ends the client stream with the adapter's final message,
+// after the summed usage when upstream usage chunks were held back.
+func (i *GenericStreamInterceptor) sendFinalMessage() error {
+	if err := i.sendHeldUsage(); err != nil {
+		return err
+	}
 	return i.adapter.SendFinalMessage(i.c)
+}
+
+// sendHeldUsage sends the one usage chunk the client gets for the request,
+// carrying the usage of every round, in place of the per-round chunks held
+// back in routeEvent.
+func (i *GenericStreamInterceptor) sendHeldUsage() error {
+	held := i.lastUsageChunk
+	if held == nil || i.usage == nil {
+		return nil
+	}
+	i.lastUsageChunk = nil
+	payload, err := json.Marshal(map[string]any{
+		"id":      held.ID,
+		"object":  "chat.completion.chunk",
+		"created": held.Created,
+		"model":   held.Model,
+		"choices": []any{},
+		"usage":   protocolusage.ToChatStreamUsageWire(i.usage),
+	})
+	if err != nil {
+		return err
+	}
+	return i.sendEvent("", payload)
 }
 
 // executeTool executes a single virtual tool
@@ -775,15 +814,13 @@ func (i *GenericStreamInterceptor) accumulateUsage(response any) error {
 		return err
 	}
 
-	i.totalInputTokens += int64(usage.InputTokens)
-	i.totalOutputTokens += int64(usage.OutputTokens)
-	i.totalCacheTokens += int64(usage.CacheTokens)
+	i.usage = protocolusage.Add(i.usage, usage)
 	return nil
 }
 
 func (i *GenericStreamInterceptor) reportUsage() {
 	if i.c != nil {
-		i.s.TrackUsage(i.c, int(i.totalInputTokens), int(i.totalOutputTokens), int(i.totalCacheTokens))
+		i.s.TrackUsage(i.c, i.usage)
 	}
 }
 

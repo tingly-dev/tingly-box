@@ -34,8 +34,7 @@ func newServerOpsAdapter(handler *ProtocolHandler, recorder *recording.ProtocolR
 	}
 }
 
-func (a *serverOpsAdapter) TrackUsage(c *gin.Context, input, output, cache int) {
-	usage := protocol.NewTokenUsageWithCache(input, output, cache)
+func (a *serverOpsAdapter) TrackUsage(c *gin.Context, usage *protocol.TokenUsage) {
 	a.handler.trackUsageWithTokenUsage(c, usage, nil)
 }
 
@@ -119,7 +118,7 @@ func (ph *ProtocolHandler) RunGenericOpenAIChatNonStream(
 	provider *typ.Provider,
 	req *openai.ChatCompletionNewParams,
 	recorder *recording.ProtocolRecorder,
-) (*openai.ChatCompletion, *mcp.TokenUsage, error) {
+) (*openai.ChatCompletion, *protocol.TokenUsage, error) {
 	adapter := mcp.NewOpenAIChatAdapter()
 	forwarder := mcp.NewOpenAIChatForwarder(ph.deps.ClientPool, &forwardContextProvider{})
 	virtualRegistry := ph.deps.MCPRuntime.VirtualRegistry()
@@ -154,11 +153,8 @@ func (ph *ProtocolHandler) RunGenericOpenAIChatNonStream(
 		return nil, nil, fmt.Errorf("unexpected generic response type: %T", response)
 	}
 
-	usage, err := adapter.ExtractUsage(response)
-	if err != nil {
-		return openaiResp, nil, nil
-	}
-	return openaiResp, &usage, nil
+	// Every round is billed, not only the one whose answer is returned.
+	return openaiResp, processor.Usage(), nil
 }
 
 // DispatchGenericOpenAIChatNonStream handles O→O non-streaming with generic processor
@@ -179,8 +175,7 @@ func (ph *ProtocolHandler) DispatchGenericOpenAIChatNonStream(
 	}
 
 	if usage != nil {
-		tokenUsage := protocol.NewTokenUsageWithCache(usage.InputTokens, usage.OutputTokens, usage.CacheTokens)
-		ph.trackUsageWithTokenUsage(c, tokenUsage, nil)
+		ph.trackUsageWithTokenUsage(c, usage, nil)
 	}
 
 	// Update affinity

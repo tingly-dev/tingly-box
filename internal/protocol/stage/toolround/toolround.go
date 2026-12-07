@@ -30,6 +30,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stage"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 )
 
 // DefaultMaxRounds bounds how many rounds may execute owned tools in one
@@ -404,7 +405,7 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 		if err != nil {
 			return nil, stage.WrapCommitted(err, committed)
 		}
-		usage = addUsage(usage, response.Usage)
+		usage = protocolusage.Add(usage, response.Usage)
 		message, ok := response.Value.(*anthropic.BetaMessage)
 		if !ok {
 			return nil, stage.WrapCommitted(fmt.Errorf("tool round: response has type %T, want *anthropic.BetaMessage", response.Value), committed)
@@ -445,22 +446,4 @@ func (e *endpoint) Complete(ctx context.Context, call stage.Call) (*stage.Respon
 			Usage: usage,
 		}, nil
 	}
-}
-
-func addUsage(total, round *protocol.TokenUsage) *protocol.TokenUsage {
-	if round == nil {
-		return total
-	}
-	if total == nil {
-		copied := *round
-		return &copied
-	}
-	sum := *total
-	sum.InputTokens += round.InputTokens
-	sum.OutputTokens += round.OutputTokens
-	sum.CacheReadTokens += round.CacheReadTokens
-	sum.CacheWriteTokens += round.CacheWriteTokens
-	sum.ReasoningTokens += round.ReasoningTokens
-	sum.SystemTokens += round.SystemTokens
-	return &sum
 }

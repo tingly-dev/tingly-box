@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol/ids"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"google.golang.org/genai"
@@ -89,12 +90,8 @@ func HandleGoogleToOpenAI(googleResp *genai.GenerateContentResponse, responseMod
 	}
 
 	// Add usage info if available
-	if googleResp.UsageMetadata != nil {
-		response["usage"] = map[string]interface{}{
-			"prompt_tokens":     googleResp.UsageMetadata.PromptTokenCount,
-			"completion_tokens": googleResp.UsageMetadata.CandidatesTokenCount,
-			"total_tokens":      googleResp.UsageMetadata.TotalTokenCount,
-		}
+	if usage := protocolusage.FromGoogle(googleResp.UsageMetadata); usage != nil {
+		response["usage"] = usage.ToOpenAIChatUsageMap()
 	}
 
 	return response
@@ -176,18 +173,10 @@ func HandleGoogleToAnthropic(googleResp *genai.GenerateContentResponse, response
 
 	responseJSON["content"] = contentBlocks
 
-	// Add usage info if available
-	if googleResp.UsageMetadata != nil {
-		usage := map[string]interface{}{
-			"input_tokens":  googleResp.UsageMetadata.PromptTokenCount,
-			"output_tokens": googleResp.UsageMetadata.CandidatesTokenCount,
-		}
-		// Gemini's cached-content tokens map to Anthropic cache-read so the
-		// client-facing response reports the cache hit instead of dropping it.
-		if googleResp.UsageMetadata.CachedContentTokenCount > 0 {
-			usage["cache_read_input_tokens"] = googleResp.UsageMetadata.CachedContentTokenCount
-		}
-		responseJSON["usage"] = usage
+	// Add usage info if available. Gemini's prompt count includes the cached
+	// content; Anthropic's input_tokens leaves the cache reads out.
+	if usage := protocolusage.FromGoogle(googleResp.UsageMetadata); usage != nil {
+		responseJSON["usage"] = usage.ToAnthropicUsageMap()
 	}
 
 	// Marshal and unmarshal to create proper Message struct
@@ -274,18 +263,10 @@ func HandleGoogleToAnthropicBeta(googleResp *genai.GenerateContentResponse, resp
 
 	responseJSON["content"] = contentBlocks
 
-	// Add usage info if available
-	if googleResp.UsageMetadata != nil {
-		usage := map[string]interface{}{
-			"input_tokens":  googleResp.UsageMetadata.PromptTokenCount,
-			"output_tokens": googleResp.UsageMetadata.CandidatesTokenCount,
-		}
-		// Gemini's cached-content tokens map to Anthropic cache-read so the
-		// client-facing response reports the cache hit instead of dropping it.
-		if googleResp.UsageMetadata.CachedContentTokenCount > 0 {
-			usage["cache_read_input_tokens"] = googleResp.UsageMetadata.CachedContentTokenCount
-		}
-		responseJSON["usage"] = usage
+	// Add usage info if available. Gemini's prompt count includes the cached
+	// content; Anthropic's input_tokens leaves the cache reads out.
+	if usage := protocolusage.FromGoogle(googleResp.UsageMetadata); usage != nil {
+		responseJSON["usage"] = usage.ToAnthropicUsageMap()
 	}
 
 	// Marshal and unmarshal to create proper BetaMessage struct

@@ -17,10 +17,11 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/nonstream"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 )
 
 // HandleGoogleToOpenAIStreamResponse processes Google streaming events and converts them to OpenAI format
-func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.GenerateContentResponse, error], responseModel string) error {
+func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.GenerateContentResponse, error], responseModel string) (*protocol.TokenUsage, error) {
 	logrus.WithContext(c.Request.Context()).Info("Starting Google to OpenAI streaming response handler")
 	defer func() {
 		if r := recover(); r != nil {
@@ -44,7 +45,7 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 
 	flusher, ok := c.Writer.(http.Flusher)
 	if !ok {
-		return errors.New("Streaming not supported by this connection")
+		return nil, errors.New("Streaming not supported by this connection")
 	}
 
 	// Track streaming state
@@ -53,6 +54,7 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 		created    = time.Now().Unix()
 		toolCalls  []map[string]interface{}
 		hasStarted bool
+		usage      *protocol.TokenUsage
 	)
 
 	// Process the stream
@@ -61,7 +63,7 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 		select {
 		case <-c.Request.Context().Done():
 			logrus.WithContext(c.Request.Context()).Debug("Client disconnected, stopping Google to OpenAI stream")
-			return nil
+			return usage, nil
 		default:
 		}
 
@@ -69,10 +71,14 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 			// Check if it was a client cancellation
 			if errors.Is(err, context.Canceled) {
 				logrus.WithContext(c.Request.Context()).Debug("Google stream canceled by client")
-				return nil
+				return usage, nil
 			}
 			logrus.WithContext(c.Request.Context()).Errorf("Google stream error: %v", err)
-			return nil
+			return usage, nil
+		}
+
+		if u := protocolusage.FromGoogle(googleResp.UsageMetadata); u != nil {
+			usage = u
 		}
 
 		// Send initial chunk if not already sent
@@ -186,24 +192,20 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 				}
 
 				// Add usage if available
-				if googleResp.UsageMetadata != nil {
-					chunk["usage"] = map[string]interface{}{
-						"prompt_tokens":     googleResp.UsageMetadata.PromptTokenCount,
-						"completion_tokens": googleResp.UsageMetadata.CandidatesTokenCount,
-						"total_tokens":      googleResp.UsageMetadata.TotalTokenCount,
-					}
+				if usage != nil {
+					chunk["usage"] = usage.ToOpenAIChatUsageMap()
 				}
 
 				sendOpenAIStreamChunkForce(c, chunk)
 				// Send final [DONE] message
 				c.Writer.Write([]byte("data: [DONE]\n\n"))
 				flusher.Flush()
-				return nil
+				return usage, nil
 			}
 		}
 	}
 
-	return nil
+	return usage, nil
 }
 
 // HandleGoogleToAnthropicStreamResponse processes Google streaming events and converts them to Anthropic format.
@@ -333,11 +335,7 @@ func HandleGoogleToAnthropicStreamResponse(c *gin.Context, stream iter.Seq2[*gen
 
 				// Collect usage info
 				if googleResp.UsageMetadata != nil {
-					usage = protocol.NewTokenUsageWithCache(
-						int(googleResp.UsageMetadata.PromptTokenCount),
-						int(googleResp.UsageMetadata.CandidatesTokenCount),
-						int(googleResp.UsageMetadata.CachedContentTokenCount),
-					)
+					usage = protocolusage.FromGoogle(googleResp.UsageMetadata)
 				}
 
 				// Send message_delta with stop reason and usage
@@ -359,11 +357,7 @@ func HandleGoogleToAnthropicStreamResponse(c *gin.Context, stream iter.Seq2[*gen
 
 		// Track usage
 		if googleResp.UsageMetadata != nil {
-			usage = protocol.NewTokenUsageWithCache(
-				int(googleResp.UsageMetadata.PromptTokenCount),
-				int(googleResp.UsageMetadata.CandidatesTokenCount),
-				int(googleResp.UsageMetadata.CachedContentTokenCount),
-			)
+			usage = protocolusage.FromGoogle(googleResp.UsageMetadata)
 		}
 	}
 
@@ -497,11 +491,7 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 
 				// Collect usage info
 				if googleResp.UsageMetadata != nil {
-					usage = protocol.NewTokenUsageWithCache(
-						int(googleResp.UsageMetadata.PromptTokenCount),
-						int(googleResp.UsageMetadata.CandidatesTokenCount),
-						int(googleResp.UsageMetadata.CachedContentTokenCount),
-					)
+					usage = protocolusage.FromGoogle(googleResp.UsageMetadata)
 				}
 
 				// Send message_delta with stop reason and usage
@@ -540,11 +530,7 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 
 		// Track usage
 		if googleResp.UsageMetadata != nil {
-			usage = protocol.NewTokenUsageWithCache(
-				int(googleResp.UsageMetadata.PromptTokenCount),
-				int(googleResp.UsageMetadata.CandidatesTokenCount),
-				int(googleResp.UsageMetadata.CachedContentTokenCount),
-			)
+			usage = protocolusage.FromGoogle(googleResp.UsageMetadata)
 		}
 	}
 
