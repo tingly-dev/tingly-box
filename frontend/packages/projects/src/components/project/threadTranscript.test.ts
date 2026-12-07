@@ -58,6 +58,18 @@ describe('threadTranscript', () => {
         expect(entries.map((e) => e.kind)).toEqual(['approval_request']);
     });
 
+    it('shows a report once, without the CITES line a reply stored before it was taken out', () => {
+        const { entries } = threadTranscript([
+            ev('assistant', 'PR #3018 is merged.\n\nCITES: none'),
+            ev('report', 'PR #3018 is merged.'),
+            ev('assistant', 'Fixed.\nCITES: ab12cd34\nNEEDS_INPUT: merge?'),
+            ev('report', 'Fixed.\nNEEDS_INPUT: merge?'),
+            ev('assistant', 'Same.'),
+            ev('report', 'Same.'),
+        ], false, author);
+        expect(entries.map((e) => e.content)).toEqual(['PR #3018 is merged.', 'Fixed.\nNEEDS_INPUT: merge?', 'Same.']);
+    });
+
     it('keeps a question with its answer and a report that adds to the last reply', () => {
         const { entries } = threadTranscript([
             ev('ask', 'Which branch?', { payload: request('answered', { answer: 'main' }) }),

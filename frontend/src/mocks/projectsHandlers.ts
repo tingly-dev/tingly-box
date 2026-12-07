@@ -244,7 +244,9 @@ const threadEvents = (th: (typeof threads)[number]) => {
             ev('approval', 'Run go test ./store/...', 30, { payload: JSON.stringify({ request_id: 'req-cache', tool: 'Bash', input: { command: 'go test ./store/...' }, state: 'allowed', scope: 'thread' }) }),
             ev('tool_result', 'ok  store 1.8s', 29, { payload: '{"is_error":false}' }),
             ev('user', 'Also keep the Postgres path as a fallback.', 25),
-            ev('assistant', report, 18),
+            // A reply stored before the system took its CITES line out: the
+            // transcript still shows the report once, without the line.
+            ev('assistant', report + '\n\nCITES: none', 18),
             ev('report', report, 18, { payload: '{"commits_ahead":3,"files_changed":6}' }),
             // Its first PR merged on GitHub: the coordinator was told (m7f) and answered (m7g).
             ev('system', 'PR #212 was merged into main. Since then: PR #214 still open (base main) · no uncommitted changes.', 10, { payload: JSON.stringify({ github: 'pr_merged', item: 'acme/payments-api#212', status: 'ready', resolved: false, coordinator_event: 'm7f' }) }),

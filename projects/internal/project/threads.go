@@ -335,6 +335,9 @@ func (m *Threads) isFolder(projectID string) bool {
 // turnTally is what a turn's transcript entries add up to, for its report.
 type turnTally struct {
 	text        string // the main conversation's last text
+	// reply is the event that recorded text, rewritten at turn end when
+	// its CITES line is taken out.
+	reply *db.ThreadEvent
 	usage       db.Usage
 	model       string
 	launchModel string
@@ -1585,6 +1588,15 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 		var ids []string
 		report.Text, ids = splitCites(report.Text)
 		report.Cites = m.resolveCites(t, ids)
+		if r := tally.reply; r != nil && report.Text != strings.TrimSpace(r.Content) && strings.TrimSpace(r.Content) == strings.TrimSpace(tally.text) {
+			// The CITES line is for the system: the reply in the transcript
+			// reads as the report does, so the two show as one.
+			e := *r
+			e.Content = report.Text
+			if err := m.store.UpdateThreadEvent(&e); err == nil {
+				m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: &e})
+			}
+		}
 	}
 	held := false
 	t, _ = m.update(threadID, func(t *db.Thread) {

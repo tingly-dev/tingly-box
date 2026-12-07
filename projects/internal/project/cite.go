@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -72,11 +73,12 @@ const (
 var (
 	citesLineRe = regexp.MustCompile(`(?m)^[ \t]*CITES:[ \t]*(.+)$\n?`)
 	quotedIDRe  = regexp.MustCompile(`(?m)^> \[m:([\w-]+)\]`)
+	citeIDRe    = regexp.MustCompile(`[\w-]+`)
 )
 
 // Cite is one of the user's messages a report says it answers. Text is copied
-// by the system from the user's own message; a cite the system could not
-// verify has an ID only.
+// by the system from the user's own message. Only verified cites are kept: an
+// id the system did not quote to the thread is dropped (and logged).
 type Cite struct {
 	ID           string `json:"id"`
 	At           string `json:"at,omitempty"`
@@ -86,15 +88,35 @@ type Cite struct {
 }
 
 // splitCites takes the CITES line out of a report and returns the ids it names.
+// "CITES: none" (or an empty line) names none.
 func splitCites(text string) (string, []string) {
 	var ids []string
 	text = citesLineRe.ReplaceAllStringFunc(text, func(line string) string {
 		line = strings.NewReplacer("[m:", " ", "m:", " ", "]", " ").Replace(strings.TrimPrefix(strings.TrimSpace(line), "CITES:"))
-		ids = append(ids, regexp.MustCompile(`[\w-]+`).FindAllString(line, -1)...)
+		for _, id := range citeIDRe.FindAllString(line, -1) {
+			if !noCite[strings.ToLower(id)] {
+				ids = append(ids, id)
+			}
+		}
 		return ""
 	})
 	return strings.TrimSpace(text), ids
 }
+
+// repeatsReply reports whether a turn's report is the reply before it, read
+// without its CITES line (a reply stored before the line was taken out of it
+// still has one).
+func repeatsReply(prev readEntry, report string) bool {
+	if prev.head != db.EvAssistant {
+		return false
+	}
+	text, _ := splitCites(prev.body)
+	return text == strings.TrimSpace(report)
+}
+
+// noCite is what a thread writes for "nothing to cite" despite being told to
+// leave the line out.
+var noCite = map[string]bool{"none": true, "n": true, "a": true, "na": true, "nil": true, "null": true, "-": true, "nothing": true}
 
 // resolveCites checks the ids a report named. An id is verified only when the
 // system quoted that message to this thread (its [m:id] mark follows the
@@ -148,11 +170,14 @@ func (m *Threads) resolveCites(t *db.Thread, ids []string) []Cite {
 				found = e
 			}
 		}
-		if at := index(id); at >= 0 && found != nil && found.Kind == db.EvUser && found.Source != db.SourceThread && found.Source != db.SourceSystem {
-			c.Verified, c.Text, c.At, c.ID = true, clip(found.Content, citeTextMax), stamp(found.CreatedAt), short(found.ID)
-			if last := delivered[len(delivered)-1]; index(last) > at && last != id {
-				c.SupersededBy = last
-			}
+		at := index(id)
+		if at < 0 || found == nil || found.Kind != db.EvUser || found.Source == db.SourceThread || found.Source == db.SourceSystem {
+			logrus.WithFields(logrus.Fields{"thread": t.ID, "cite": c.ID}).Info("report cites a message not quoted to the thread; dropped")
+			continue
+		}
+		c.Verified, c.Text, c.At, c.ID = true, clip(found.Content, citeTextMax), stamp(found.CreatedAt), short(found.ID)
+		if last := delivered[len(delivered)-1]; index(last) > at && last != id {
+			c.SupersededBy = last
 		}
 		out = append(out, c)
 	}
@@ -164,19 +189,17 @@ func (m *Threads) resolveCites(t *db.Thread, ids []string) []Cite {
 func renderCites(cs []Cite) string {
 	var b strings.Builder
 	for _, c := range cs {
-		switch {
-		case !c.Verified:
-			fmt.Fprintf(&b, "\n<cited msg=%q verified=\"false\"/>", attrValue(c.ID))
-		default:
-			fmt.Fprintf(&b, "\n<cited msg=%q verified=\"true\"", attrValue(c.ID))
-			if c.At != "" {
-				fmt.Fprintf(&b, " at=%q", c.At)
-			}
-			if c.SupersededBy != "" {
-				fmt.Fprintf(&b, " superseded_by=%q", attrValue(c.SupersededBy))
-			}
-			fmt.Fprintf(&b, ">%s</cited>", escapeEnvelope(c.Text))
+		if !c.Verified {
+			continue
 		}
+		fmt.Fprintf(&b, "\n<cited msg=%q verified=\"true\"", attrValue(c.ID))
+		if c.At != "" {
+			fmt.Fprintf(&b, " at=%q", c.At)
+		}
+		if c.SupersededBy != "" {
+			fmt.Fprintf(&b, " superseded_by=%q", attrValue(c.SupersededBy))
+		}
+		fmt.Fprintf(&b, ">%s</cited>", escapeEnvelope(c.Text))
 	}
 	return b.String()
 }

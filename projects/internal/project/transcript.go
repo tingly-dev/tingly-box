@@ -130,6 +130,9 @@ func (s threadStore) Append(sid string, e engine.Entry) {
 	}
 	ev.Parent = e.Parent
 	s.m.addEvent(t, ev)
+	if ev.Kind == db.EvAssistant && ev.Parent == "" && ev.ID != "" {
+		s.tally(id, func(t *turnTally) { t.reply = ev })
+	}
 	if ev.Parent == "" && (ev.Kind == db.EvAssistant || ev.Kind == db.EvToolUse) && s.m.OnStep != nil {
 		s.m.OnStep(*t, *ev)
 	}

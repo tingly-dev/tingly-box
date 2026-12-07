@@ -58,7 +58,16 @@ A answers the real question ("which instruction does this answer"); the system-c
 
 ## Decisions (user: "pick yours")
 
-Option A; relayed (`cite`d) messages only; unverified ids shown as `verified="false"`; coordinator-only (no web/IM chip); 3 cites × 300 chars. The quote now reads `> [m:<id>] text`; verification is done against the thread's own relayed messages (what follows the system's quote note), so the thread cannot cite a message it was never quoted. Code: `cite.go` (`splitCites`, `resolveCites`, `renderCites`), `threads.go` (turn end), `coordinator.go` (payload + render), `envelope.go` (`<cited` escaped in any relayed text).
+Option A; relayed (`cite`d) messages only; unverified ids shown as `verified="false"` (since 2026-12-07: dropped, see the revision above); coordinator-only (no web/IM chip); 3 cites × 300 chars. The quote now reads `> [m:<id>] text`; verification is done against the thread's own relayed messages (what follows the system's quote note), so the thread cannot cite a message it was never quoted. Code: `cite.go` (`splitCites`, `resolveCites`, `renderCites`), `threads.go` (turn end), `coordinator.go` (payload + render), `envelope.go` (`<cited` escaped in any relayed text).
+
+## Revision (2026-12-07): no unchecked cites, one report in the transcript
+
+Seen in use: threads wrote `CITES: none` (and made-up ids such as `ab12cd34`, a branch name, their own thread id) on most reports, so the coordinator got `<cited msg="none" verified="false"/>` noise, and the transcript showed the report twice: the turn's last reply (with the `CITES:` line) and the report event (without it), which the web only folds when the two texts are equal.
+
+- **Unverified ids are dropped**, not shown (`resolveCites` logs them). `none`, `n/a`, `-` or an empty line name nothing. The coordinator only ever sees `<cited … verified="true">`; no `<cited>` means the report cites nothing. This reverses decision 2 below.
+- **The line leaves the transcript too**: at turn end the turn's last reply event is rewritten to the report's text (`settle`, via `turnTally.reply`), so reply and report are equal and the web folds them into one entry; IM already gets only the report text. Replies stored before this still carry the line: the web (`threadTranscript.ts`) and `get_thread` (`repeatsReply`) compare without it and show the report once.
+- **Prompt**: "If none apply, or you were given none, write no CITES line at all (never "CITES: none")"; ids not quoted to the thread are dropped.
+- **Trailer vs a tool argument**: kept the trailer. A thread's report is its last text, not a tool call, and session threads have no Projects tool to call; a structured field would need a "report" tool every turn must end with. The system already decides what a cite proves, so the free-text line only needs to be parsed and taken out, which is now done everywhere it is shown.
 
 ## Questions that were open
 
