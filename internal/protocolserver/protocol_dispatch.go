@@ -15,6 +15,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/protocol/request"
 	"github.com/tingly-dev/tingly-box/internal/protocol/stream"
 	"github.com/tingly-dev/tingly-box/internal/protocol/transform"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 	"github.com/tingly-dev/tingly-box/internal/recording"
 	mcp "github.com/tingly-dev/tingly-box/internal/toolengine"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -248,7 +249,7 @@ func (ph *ProtocolHandler) dispatchGoogle(
 		case protocol.TypeAnthropicBeta:
 			usage, err = stream.HandleGoogleToAnthropicBetaStreamResponse(c, streamResp, responseModel)
 		case protocol.TypeOpenAIChat:
-			err = stream.HandleGoogleToOpenAIStreamResponse(c, streamResp, responseModel)
+			usage, err = stream.HandleGoogleToOpenAIStreamResponse(c, streamResp, responseModel)
 		default:
 			err = fmt.Errorf("google target does not support %s clients", reqCtx.SourceAPI)
 		}
@@ -273,15 +274,12 @@ func (ph *ProtocolHandler) dispatchGoogle(
 			return
 		}
 
-		inputTokens := 0
-		outputTokens := 0
-		cacheTokens := 0
-		if resp.UsageMetadata != nil {
-			inputTokens = int(resp.UsageMetadata.PromptTokenCount)
-			outputTokens = int(resp.UsageMetadata.CandidatesTokenCount)
-			cacheTokens = int(resp.UsageMetadata.CachedContentTokenCount)
+		// promptTokenCount includes the cached content: normalize so the cache
+		// reads are not counted as input too.
+		usage := protocolusage.FromGoogle(resp.UsageMetadata)
+		if usage == nil {
+			usage = protocol.ZeroTokenUsage()
 		}
-		usage := protocol.NewTokenUsageWithCache(inputTokens, outputTokens, cacheTokens)
 		ph.trackUsageWithTokenUsage(c, usage, nil)
 
 		switch reqCtx.SourceAPI {

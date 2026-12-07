@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/mcp/runtime"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 )
 
@@ -14,7 +15,7 @@ type MockFormatAdapter struct {
 	// Mock data to return
 	ToolsToReturn  []Tool
 	EventsToReturn []any
-	UsageToReturn  TokenUsage
+	UsageToReturn  *protocol.TokenUsage
 	RequestType    any
 	ResponseType   any
 
@@ -34,7 +35,6 @@ func NewMockFormatAdapter() *MockFormatAdapter {
 	return &MockFormatAdapter{
 		ToolsToReturn:    []Tool{},
 		EventsToReturn:   []any{},
-		UsageToReturn:    TokenUsage{},
 		SuppressedEvents: make(map[int]bool),
 	}
 }
@@ -157,7 +157,7 @@ func (m *MockFormatAdapter) RewriteEventIndex(event any, offset int) ([]byte, er
 }
 
 // Usage extraction
-func (m *MockFormatAdapter) ExtractUsage(response any) (TokenUsage, error) {
+func (m *MockFormatAdapter) ExtractUsage(response any) (*protocol.TokenUsage, error) {
 	return m.UsageToReturn, nil
 }
 
@@ -235,9 +235,7 @@ type MockServerOps struct {
 	ToolErrorsToReturn  map[string]error
 	Recorder            *MockProtocolRecorder
 	UsageTracked        bool
-	InputTokens         int
-	OutputTokens        int
-	CacheTokens         int
+	Usage               *protocol.TokenUsage
 }
 
 func NewMockServerOps() *MockServerOps {
@@ -248,11 +246,9 @@ func NewMockServerOps() *MockServerOps {
 	}
 }
 
-func (m *MockServerOps) TrackUsage(c *gin.Context, input, output, cache int) {
+func (m *MockServerOps) TrackUsage(c *gin.Context, usage *protocol.TokenUsage) {
 	m.UsageTracked = true
-	m.InputTokens = input
-	m.OutputTokens = output
-	m.CacheTokens = cache
+	m.Usage = usage
 }
 
 func (m *MockServerOps) CallMCPTool(ctx context.Context, toolName, arguments string, messages []map[string]any) (string, error) {

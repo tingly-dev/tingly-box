@@ -232,3 +232,33 @@ func TestResponsesToOpenAIChatNamespaceTools(t *testing.T) {
 		t.Fatalf("output = %#v", response.Output)
 	}
 }
+
+// Chat streams carry usage only when stream_options.include_usage is set.
+// Without it the Responses client, and the usage record, get no usage at all.
+func TestResponsesToOpenAIChatStreamAsksForUsage(t *testing.T) {
+	t.Parallel()
+
+	var sent *openai.ChatCompletionNewParams
+	terminal := &chatMemoryEndpoint{stream: func(_ context.Context, call stage.Call) (stage.EventStream, error) {
+		sent, _ = call.Request.(*openai.ChatCompletionNewParams)
+		return &memoryStream{}, nil
+	}}
+	adapted, err := stage.Adapt(terminal, NewToOpenAIChat(ChatOptions{}))
+	if err != nil {
+		t.Fatalf("Adapt() error = %v", err)
+	}
+	stream, err := adapted.Stream(context.Background(), stage.Call{Request: &responses.ResponseNewParams{
+		Model: "provider-model",
+		Input: responses.ResponseNewParamsInputUnion{OfString: param.NewOpt("hello")},
+	}})
+	if err != nil {
+		t.Fatalf("Stream() error = %v", err)
+	}
+	_ = stream.Close()
+	if sent == nil {
+		t.Fatal("the Chat endpoint got no *openai.ChatCompletionNewParams")
+	}
+	if !sent.StreamOptions.IncludeUsage.Valid() || !sent.StreamOptions.IncludeUsage.Value {
+		t.Fatalf("stream_options.include_usage = %+v, want true", sent.StreamOptions.IncludeUsage)
+	}
+}

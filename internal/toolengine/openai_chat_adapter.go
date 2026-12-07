@@ -6,6 +6,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/openai/openai-go/v4"
 
+	"github.com/tingly-dev/tingly-box/internal/protocol"
+	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 )
 
@@ -274,24 +276,12 @@ func (o *OpenAIChatAdapter) RewriteEventIndex(event any, offset int) ([]byte, er
 
 // Usage extraction
 
-func (o *OpenAIChatAdapter) ExtractUsage(response any) (TokenUsage, error) {
+func (o *OpenAIChatAdapter) ExtractUsage(response any) (*protocol.TokenUsage, error) {
 	completion, ok := response.(*openai.ChatCompletion)
 	if !ok {
-		return TokenUsage{}, fmt.Errorf("expected *openai.ChatCompletion, got %T", response)
+		return nil, fmt.Errorf("expected *openai.ChatCompletion, got %T", response)
 	}
-
-	cacheTokens := 0
-	// PromptTokensDetails is a struct, not a pointer
-	// Check if CachedTokens field has a value
-	if completion.Usage.PromptTokensDetails.CachedTokens > 0 {
-		cacheTokens = int(completion.Usage.PromptTokensDetails.CachedTokens)
-	}
-
-	return TokenUsage{
-		InputTokens:  int(completion.Usage.PromptTokens),
-		OutputTokens: int(completion.Usage.CompletionTokens),
-		CacheTokens:  cacheTokens,
-	}, nil
+	return protocolusage.FromOpenAIChatCompletion(completion.Usage), nil
 }
 
 // OpenAIMessageTool implements Tool interface for OpenAI ChatCompletionMessage tool calls
