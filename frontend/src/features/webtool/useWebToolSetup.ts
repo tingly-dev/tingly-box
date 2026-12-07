@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/services/api';
 import type { WebToolSetup } from './webToolUtils';
 
-/** Loads the shared Web Tool setup (sources, key states, global switches). */
-export function useWebToolSetup() {
+/** Loads the shared Web Tool setup (sources, key states, global switches); skipped while not enabled. */
+export function useWebToolSetup(enabled = true) {
     const [setup, setSetup] = useState<WebToolSetup | null>(null);
     const [error, setError] = useState('');
     const reload = useCallback(async () => {
@@ -16,8 +16,8 @@ export function useWebToolSetup() {
         }
     }, []);
     useEffect(() => {
-        void reload();
-    }, [reload]);
+        if (enabled) void reload();
+    }, [reload, enabled]);
     return { setup, setSetup, error, reload };
 }
 

@@ -76,8 +76,17 @@ key 的存放：**全局一份**（`server-webtools` 的 env），不按 rule �
 
 ### 3.2 Agent 的 Web Tool 行与 Server Tools 页
 
-Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 Server Tools）改为就地打开同一组
-行（不带勾选列）。Server Tools 页只剩 Advisor。
+Agent 的 Web Tool 只有一个入口：点 Plugins 行里的 Web Tool chip（或面板里的 Web Tool 行）
+直接打开一个弹窗，里面是开关 + 同一组行（不带勾选列），一个 Save 先写来源 / key、再写开关。
+不再有单独的 Off/On 下拉和齿轮按钮（以前要先找到齿轮才能配置，容易只开开关、没配
+可用来源）。
+
+- 打开开关时，若有工具的来源还缺 key（或来源无效），弹窗里立即列出缺什么，并提示无需 key 的
+  来源（Search → DuckDuckGo，Fetch → Jina Reader）；补齐前 Save 不可点。关闭开关不需要来源。
+- chip 一眼看出状态：关 = `Web Tool: Off`；开 = `Web Tool: DuckDuckGo / Jina Reader`（已存
+  的来源）；开但来源缺 key = 黄色 `Web Tool: Needs key`。
+
+Server Tools 页只剩 Advisor。下面 PR #2885 的截图是旧的 Off/On + 齿轮版本。
 
 ![Agent 的 Web Tool 行](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-8-agent-toggle.png)
 

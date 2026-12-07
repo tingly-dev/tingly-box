@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PluginFeatures from './PluginFeatures';
 
@@ -6,9 +6,11 @@ const getScenarioStringFlag = vi.hoisted(() => vi.fn());
 const setScenarioStringFlag = vi.hoisted(() => vi.fn());
 const getScenarioConfig = vi.hoisted(() => vi.fn());
 const getProviders = vi.hoisted(() => vi.fn());
+const getWebToolSetup = vi.hoisted(() => vi.fn());
+const updateWebToolSetup = vi.hoisted(() => vi.fn());
 
 vi.mock('../services/api', () => ({
-    api: { getScenarioStringFlag, setScenarioStringFlag, getScenarioConfig, getProviders },
+    api: { getScenarioStringFlag, setScenarioStringFlag, getScenarioConfig, getProviders, getWebToolSetup, updateWebToolSetup },
 }));
 // The MCP profile list comes from the shared store; the sidebar loads it app-wide.
 vi.mock('@/features/mcp/profileStore', () => ({
@@ -19,8 +21,6 @@ vi.mock('@/features/mcp/profileStore', () => ({
 }));
 // Rows render without a Router here.
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
-// The Web Tool row sets its source and token in place through the shared form.
-vi.mock('@/features/webtool/WebToolSettingsForm', () => ({ default: () => <div>web-tool-settings-form</div> }));
 
 // Minimal English string map. The Web Tool keys carry this same English copy in
 // every locale (see localeParity.test.ts), so these are what render in zh/ru too.
@@ -43,7 +43,17 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => STRINGS[key] ?? key }),
 }));
 
-function prime(opts: { webTool?: string; mcp?: string } = {}) {
+// The shared Web Tool sources: DeepSeek by default, which needs a key.
+const webToolSetup = (search = 'deepseek', fetch = 'deepseek', deepseekKey = false) => ({
+    tools: [
+        { name: 'mcp_web_search', backend: search, backends: ['deepseek', 'serper', 'duckduckgo'] },
+        { name: 'mcp_web_fetch', backend: fetch, backends: ['deepseek', 'jina'] },
+    ],
+    keys: { DEEPSEEK_API_KEY: { set: deepseekKey }, SERPER_API_KEY: { set: false }, JINA_API_KEY: { set: false } },
+});
+
+function prime(opts: { webTool?: string; mcp?: string; setup?: ReturnType<typeof webToolSetup> } = {}) {
+    getWebToolSetup.mockResolvedValue({ success: true, setup: opts.setup ?? webToolSetup() });
     const values: Record<string, string> = { web_tool: opts.webTool ?? '', mcp_profile: opts.mcp ?? '' };
     getScenarioStringFlag.mockImplementation((_scenario: string, flag: string) =>
         Promise.resolve({ success: true, data: { value: values[flag] ?? '' } }));
@@ -56,41 +66,94 @@ beforeEach(() => {
     setScenarioStringFlag.mockReset();
     getScenarioConfig.mockReset();
     getProviders.mockReset();
+    getWebToolSetup.mockReset();
+    updateWebToolSetup.mockReset();
 });
 
-describe('Web Tool quick toggle', () => {
-    it('shows the Web Tool segment off and turns on the full builtin set', async () => {
-        prime({ webTool: '' });
-        setScenarioStringFlag.mockResolvedValue({ success: true, data: {} });
+// Pick a source in one of the rows' MUI selects (Web Search first, then Web Fetch).
+async function pickSource(row: number, name: RegExp) {
+    fireEvent.mouseDown(screen.getAllByRole('combobox', { name: 'webToolRows.sourceFor' })[row]);
+    fireEvent.click(await screen.findByRole('option', { name }));
+}
 
+describe('Web Tool', () => {
+    it('opens the switch and the sources together in one click on the chip', async () => {
+        prime({ webTool: '' });
         render(<PluginFeatures scenario="claude_code" />);
 
-        // Summary chip is "Web Tool: Off" until toggled.
-        const chip = await screen.findByText('Web Tool: Off');
-        fireEvent.click(chip);
+        fireEvent.click(await screen.findByText('Web Tool: Off'));
 
-        // The row is a dropdown (aligned with Vision Proxy): open it, then pick On.
-        fireEvent.click(await screen.findByRole('button', { name: 'Web Tool' }));
-        fireEvent.click(await screen.findByRole('menuitem', { name: 'On' }));
-
-        await waitFor(() =>
-            expect(setScenarioStringFlag).toHaveBeenCalledWith('claude_code', 'web_tool', 'mcp_web_search,mcp_web_fetch'));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('switch', { name: 'webToolRows.enable' })).not.toBeChecked();
+        expect(await within(dialog).findByTestId('webtool-row-mcp_web_search')).toBeInTheDocument();
+        expect(within(dialog).getByTestId('webtool-row-mcp_web_fetch')).toBeInTheDocument();
+        // No second, hidden settings step.
+        expect(screen.queryByRole('button', { name: 'webToolRows.setUp' })).not.toBeInTheDocument();
     });
 
-    it('sets the Web Tool source and token in place', async () => {
+    it('says what is missing when turned on without a usable source, and holds Save', async () => {
         prime({ webTool: '' });
         render(<PluginFeatures scenario="claude_code" />);
         fireEvent.click(await screen.findByText('Web Tool: Off'));
-        fireEvent.click(await screen.findByRole('button', { name: 'webToolRows.setUp' }));
-        expect(await screen.findByText('web-tool-settings-form')).toBeInTheDocument();
+
+        fireEvent.click(await screen.findByRole('switch', { name: 'webToolRows.enable' }));
+
+        const hint = await screen.findByTestId('webtool-missing');
+        expect(hint).toHaveTextContent('webToolRows.missingKey');
+        expect(screen.getByRole('button', { name: 'webToolRows.save' })).toBeDisabled();
+        expect(setScenarioStringFlag).not.toHaveBeenCalled();
     });
 
-    it('reflects an already-on scenario toggle', async () => {
-        prime({ webTool: 'mcp_web_search,mcp_web_fetch' });
-
+    it('saves the switch and the sources with one Save, and names the sources on the chip', async () => {
+        prime({ webTool: '' });
+        setScenarioStringFlag.mockResolvedValue({ success: true, data: {} });
+        updateWebToolSetup.mockResolvedValue({ success: true, setup: webToolSetup('duckduckgo', 'jina') });
         render(<PluginFeatures scenario="claude_code" />);
+        fireEvent.click(await screen.findByText('Web Tool: Off'));
 
-        expect(await screen.findByText('Web Tool: On')).toBeInTheDocument();
+        fireEvent.click(await screen.findByRole('switch', { name: 'webToolRows.enable' }));
+        await pickSource(0, /DuckDuckGo/);
+        await pickSource(1, /Jina Reader/);
+        await waitFor(() => expect(screen.queryByTestId('webtool-missing')).not.toBeInTheDocument());
+
+        getWebToolSetup.mockResolvedValue({ success: true, setup: webToolSetup('duckduckgo', 'jina') });
+        fireEvent.click(screen.getByRole('button', { name: 'webToolRows.save' }));
+
+        await waitFor(() => expect(setScenarioStringFlag).toHaveBeenCalledWith('claude_code', 'web_tool', 'mcp_web_search,mcp_web_fetch'));
+        expect(updateWebToolSetup).toHaveBeenCalledWith({ backends: { mcp_web_search: 'duckduckgo', mcp_web_fetch: 'jina' }, keys: {} });
+        // Sources are saved before the switch turns them on.
+        expect(updateWebToolSetup.mock.invocationCallOrder[0]).toBeLessThan(setScenarioStringFlag.mock.invocationCallOrder[0]);
+        expect(await screen.findByText('Web Tool: DuckDuckGo / Jina Reader')).toBeInTheDocument();
+    });
+
+    it('turns off without asking for a source', async () => {
+        prime({ webTool: 'mcp_web_search,mcp_web_fetch' });
+        setScenarioStringFlag.mockResolvedValue({ success: true, data: {} });
+        render(<PluginFeatures scenario="claude_code" />);
+        fireEvent.click(await screen.findByText('Web Tool: webToolRows.state.needs_key'));
+
+        fireEvent.click(await screen.findByRole('switch', { name: 'webToolRows.enable' }));
+        fireEvent.click(screen.getByRole('button', { name: 'webToolRows.save' }));
+
+        await waitFor(() => expect(setScenarioStringFlag).toHaveBeenCalledWith('claude_code', 'web_tool', ''));
+        expect(updateWebToolSetup).not.toHaveBeenCalled();
+        expect(await screen.findByText('Web Tool: Off')).toBeInTheDocument();
+    });
+
+    it('reflects an already-on scenario toggle with its sources', async () => {
+        prime({ webTool: 'mcp_web_search,mcp_web_fetch', setup: webToolSetup('duckduckgo', 'jina') });
+        render(<PluginFeatures scenario="claude_code" />);
+        expect(await screen.findByText('Web Tool: DuckDuckGo / Jina Reader')).toBeInTheDocument();
+    });
+
+    it('opens the same dialog from the Plugins panel row', async () => {
+        prime({ webTool: '' });
+        render(<PluginFeatures scenario="claude_code" />);
+        fireEvent.click(await screen.findByText('Thinking: By Client'));
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Web Tool' }));
+
+        expect(await screen.findByRole('switch', { name: 'webToolRows.enable' })).toBeInTheDocument();
     });
 });
 

@@ -4,9 +4,12 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 import { ConfigRow } from './ConfigRow';
-import { PluginSelect, VisionProxyControl, MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing, MCP_PROFILE_FLAG, supportsMCPProfile } from './flags';
+import { VisionProxyControl, MCPProfileControl, MCPProfileSettingsLink, mcpChipLabel, mcpProfileMissing, MCP_PROFILE_FLAG, supportsMCPProfile } from './flags';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
-import WebToolSetupButton from '@/features/webtool/WebToolSetupButton';
+import PluginButton from './flags/PluginButton';
+import WebToolDialog from '@/features/webtool/WebToolDialog';
+import { useWebToolSetup } from '@/features/webtool/useWebToolSetup';
+import { WEB_TOOLS, emptyDraft, parseWebTool, sourceSummary, unreadyTools } from '@/features/webtool/webToolUtils';
 import type { VisionService } from './flags';
 import type { MCPProfileChoice } from './flags/MCPProfileControl';
 import { normalizePoints, RECORDING_POINTS } from './flags/RecordingV2Control';
@@ -76,6 +79,9 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     const [visionService, setVisionService] = useState<VisionService | null>(null);
     const [providers, setProviders] = useState<Provider[]>([]);
     const [panelAnchor, setPanelAnchor] = useState<HTMLElement | null>(null);
+    const [webToolOpen, setWebToolOpen] = useState(false);
+    // The shared sources, for the chip's "DuckDuckGo / Jina Reader".
+    const { setup: webToolSetup, reload: reloadWebToolSetup } = useWebToolSetup(isChatShaped);
 
     const loadData = async () => {
         try {
@@ -135,12 +141,25 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
 
     const setEffortLevel = makeStringFlagSetter('thinking_effort', effort, setEffort);
     const setRecordV2 = makeStringFlagSetter('recording_v2', recordV2Mode, setRecordV2Mode);
-    const setWebToolFlag = makeStringFlagSetter(WEB_TOOL_FLAG, webTool, setWebTool);
 
-    // Quick toggle: on stores the full builtin web tool set, off clears it.
-    // A rule's own web_tool selection still narrows this on that rule's requests.
+    // The Web Tool dialog's switch: on stores the full builtin web tool set,
+    // off clears it. A rule's own web_tool selection still narrows this on
+    // that rule's requests. Saved by the dialog's Save, after the sources.
     const webToolOn = webTool !== '';
-    const toggleWebTool = (on: boolean) => setWebToolFlag(on ? WEB_TOOL_ALL : '');
+    const saveWebTool = async (on: boolean) => {
+        const next = on ? WEB_TOOL_ALL : '';
+        const result = await api.setScenarioStringFlag(scenario, WEB_TOOL_FLAG, next);
+        if (!result?.success) throw new Error(result?.error || 'Request failed');
+        setWebTool(next);
+    };
+    const webToolTools = parseWebTool(webTool).filter((tool) => (WEB_TOOLS as readonly string[]).includes(tool));
+    // On but a tool's source lacks its key: say so instead of the sources.
+    const webToolBroken = webToolOn && !!webToolSetup && unreadyTools(webToolSetup, emptyDraft(), webToolTools).length > 0;
+    const webToolValue = !webToolOn
+        ? t('agentPlugins.webTool.off')
+        : webToolBroken
+            ? t('webToolRows.state.needs_key')
+            : webToolSetup ? sourceSummary(webToolSetup, webToolTools) : t('agentPlugins.webTool.on');
 
     const mcpMissing = mcpProfileMissing(mcpProfile, mcpProfiles);
     const mcpChoice: MCPProfileChoice = {
@@ -186,7 +205,7 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     const offeredRecordPoints = recordPoints.filter(p => RECORDING_POINTS.some(o => o.value === p));
     // One segment per plugin: name, value. `active` = doing something beyond
     // the pass-through default; only then does the value light up.
-    const summary: { key: string; label: string; value: string; active: boolean }[] = [];
+    const summary: { key: string; label: string; value: string; active: boolean; warn?: boolean }[] = [];
     if (isChatShaped) {
         summary.push({
             key: 'thinking', label: 'Thinking',
@@ -211,11 +230,11 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
     }
     // Web Tool sits just above the page-supplied MCP row: both jump out to their
     // own config, so they stay together at the end of the strip and panel.
+    // Its chip names the sources it uses; a click opens its own dialog.
     if (isChatShaped) {
         summary.push({
             key: 'webTool', label: t('agentPlugins.webTool.label'),
-            value: webToolOn ? t('agentPlugins.webTool.on') : t('agentPlugins.webTool.off'),
-            active: webToolOn,
+            value: webToolValue, active: webToolOn, warn: webToolBroken,
         });
     }
     // MCP sits apart from the plugins above: it is not a rule flag, and only
@@ -286,11 +305,11 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                             // ("Vision Proxy: Off"), which a bare space blurs once the
                                             // value is more than one word ("Thinking By Client").
                                             label={`${item.label}: ${item.value}`}
-                                            color={item.active ? 'primary' : 'default'}
+                                            color={item.warn ? 'warning' : item.active ? 'primary' : 'default'}
                                             variant={item.active ? 'filled' : 'outlined'}
                                             // A plugin at its default is quiet: a light hairline, not the dark default outline.
                                             sx={item.active ? undefined : { borderColor: 'divider', color: 'text.secondary' }}
-                                            onClick={(e) => setPanelAnchor(e.currentTarget)}
+                                            onClick={(e) => (item.key === 'webTool' ? setWebToolOpen(true) : setPanelAnchor(e.currentTarget))}
                                         />
                                     </Tooltip>
                                 ))}
@@ -341,24 +360,17 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                         </ToggleButtonGroup>
                                     ), t('agentPlugins.record.hint'))}
                                     {isChatShaped && panelRow(t('agentPlugins.webTool.label'), (
-                                        // A boolean reads fine as a dropdown too, and this
-                                        // keeps Web Tool aligned with the Vision Proxy and
-                                        // MCP rows (the same outlined button + menu).
-                                        <PluginSelect
-                                            value={webToolOn ? 'on' : 'off'}
-                                            options={[
-                                                { value: 'off', label: t('agentPlugins.webTool.off') },
-                                                { value: 'on', label: t('agentPlugins.webTool.on') },
-                                            ]}
-                                            onChange={(v) => toggleWebTool(v === 'on')}
+                                        // The switch, sources and tokens live in one
+                                        // dialog: this button (like the chip) opens it.
+                                        <PluginButton
                                             active={webToolOn}
-                                            disabled={updating[WEB_TOOL_FLAG]}
                                             ariaLabel={t('agentPlugins.webTool.label')}
-                                        />
-                                    ), t('agentPlugins.webTool.hint'), (
-                                        // Source and token are set in place (the same rows a rule's Plugins shows).
-                                        <WebToolSetupButton />
-                                    ))}
+                                            maxWidth={360}
+                                            onClick={() => { setPanelAnchor(null); setWebToolOpen(true); }}
+                                        >
+                                            {webToolOn ? `${t('agentPlugins.webTool.on')} · ${webToolValue}` : webToolValue}
+                                        </PluginButton>
+                                    ), t('agentPlugins.webTool.hint'))}
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                         Apply to every rule of this agent; a rule's own Plugins override them.
                                     </Typography>
@@ -383,6 +395,14 @@ const PluginFeatures: React.FC<PluginFeaturesProps> = ({ scenario }) => {
                                     )}
                                 </Stack>
                             </Popover>
+                            {isChatShaped && (
+                                <WebToolDialog
+                                    open={webToolOpen}
+                                    onClose={() => setWebToolOpen(false)}
+                                    toggle={{ on: webToolOn, save: saveWebTool }}
+                                    onSaved={() => void reloadWebToolSetup()}
+                                />
+                            )}
                         </>
                     ),
                 },

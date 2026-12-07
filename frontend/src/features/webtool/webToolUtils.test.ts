@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftRequest, effectiveTools, emptyDraft, keyInvalid, rowState, toggleRuleTool, type Inherited, type WebToolSetup } from './webToolUtils';
+import { draftRequest, effectiveTools, emptyDraft, keyFreeSources, keyInvalid, rowState, sourceSummary, toggleRuleTool, unreadyTools, type Inherited, type WebToolSetup } from './webToolUtils';
 
 const setup = (over: Partial<WebToolSetup> = {}): WebToolSetup => ({
     tools: [
@@ -72,5 +72,20 @@ describe('rule selection', () => {
     it('stores none only when empty would turn the inherited tools back on', () => {
         expect(toggleRuleTool('mcp_web_search', agent, 'mcp_web_search')).toBe('none');
         expect(toggleRuleTool('mcp_web_search', off, 'mcp_web_search')).toBe('');
+    });
+});
+
+describe('agent switch helpers', () => {
+    it('lists the tools that cannot run yet, and the key-free sources to suggest', () => {
+        const s = setup();
+        expect(unreadyTools(s, emptyDraft())).toEqual(['mcp_web_search']);
+        expect(unreadyTools(s, { backends: { mcp_web_search: 'duckduckgo' }, keys: {} })).toEqual([]);
+        expect(keyFreeSources(s, 'mcp_web_search')).toEqual(['DuckDuckGo']);
+        expect(keyFreeSources(s, 'mcp_web_fetch')).toEqual(['Jina Reader']);
+    });
+
+    it('names the saved sources for the chip', () => {
+        expect(sourceSummary(setup())).toBe('DeepSeek / Jina Reader');
+        expect(sourceSummary(setup(), ['mcp_web_fetch'])).toBe('Jina Reader');
     });
 });

@@ -515,7 +515,13 @@ export default {
       "ready": "Ready",
       "needs_key": "Needs key",
       "invalid": "Invalid source"
-    }
+    },
+    "enable": "Use Web Tool on this agent",
+    "enableHint": "Every rule of this agent gets web search and fetch; a rule's own Plugins override it.",
+    "missingKey": "{{tool}} needs a {{source}} key. Enter it below, or pick {{free}} (no key needed).",
+    "missingKeyNoFree": "{{tool}} needs a {{source}} key. Enter it below.",
+    "missingSource": "{{tool}} has no usable source. Pick one below.",
+    "save": "Save"
   },
   "mcp": {
     "pageTitle": "MCP Tools",
