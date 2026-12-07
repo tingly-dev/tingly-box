@@ -419,6 +419,7 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 		logrus.WithError(err).Warn("mcp: failed to register builtin tools")
 	}
 	server.mcpRuntime = mcpruntime.NewRuntime(cfg.GetMCPRuntimeConfig)
+	server.mcpRuntime.SetWebToolGlobalProxy(cfg.GetGlobalProxyURL)
 	server.mcpRuntime.SetClientPool(server.clientPool)
 
 	// Register adviser as virtual tool if configured

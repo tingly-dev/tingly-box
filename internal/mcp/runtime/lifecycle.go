@@ -89,6 +89,11 @@ func (r *Runtime) getOrCreateSourceAllow(ctx context.Context, id string, allowDi
 	expanded := &typ.MCPRuntimeConfig{Sources: []typ.MCPSourceConfig{*wanted}}
 	ExpandMCPRuntimeEnvRefs(expanded)
 	wanted = &expanded.Sources[0]
+	if isWebtoolSource(id) {
+		// Part of the connection key: changing the global proxy restarts a
+		// web-tool process that follows it.
+		r.injectWebGlobalProxy(wanted.Env)
+	}
 	r.sourcesMu.RLock()
 	source := r.activeSources[id]
 	closed := r.closed

@@ -47,7 +47,7 @@ import { radius } from '@tingly/ui/theme/radius';
 import { ModelPickerDialog } from '@/components/model-select/ModelPickerDialog';
 import { api } from '@/services/api';
 import WebToolRows from '@/features/webtool/WebToolRows';
-import { WEB_TOOL_FLAG, draftRequest, emptyDraft, keyInvalid, parseWebTool, type Inherited, type WebToolSetup } from '@/features/webtool/webToolUtils';
+import { WEB_TOOL_FLAG, draftInvalid, draftRequest, emptyDraft, parseWebTool, type Inherited, type WebToolSetup } from '@/features/webtool/webToolUtils';
 import { saveWebToolSetup } from '@/features/webtool/useWebToolSetup';
 
 export interface FlagCatalogDialogProps {
@@ -613,7 +613,7 @@ export const FlagCatalogDialog: React.FC<FlagCatalogDialogProps> = ({
                     onClick={() => void handleSave()}
                     color="primary"
                     variant="contained"
-                    disabled={saving || Object.values(webDraft.keys).some(keyInvalid)}
+                    disabled={saving || (!!webSetup && draftInvalid(webSetup, webDraft))}
                 >
                     Save
                 </Button>

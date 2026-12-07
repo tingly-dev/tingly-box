@@ -18,6 +18,7 @@ const setup: WebToolSetup = {
         { name: 'mcp_web_fetch', backend: 'deepseek', backends: ['deepseek', 'jina'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: true, hint: 'sk-…3f9a' }, SERPER_API_KEY: { set: false } },
+    proxy: { mode: 'none', global_url: 'http://g:***@global.lan:3128' },
 };
 
 let lastDraft: WebToolDraft = emptyDraft();

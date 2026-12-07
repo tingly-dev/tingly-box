@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, CircularProgress, Stack } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import WebToolRows from './WebToolRows';
-import { draftRequest, emptyDraft, keyInvalid } from './webToolUtils';
+import { draftInvalid, draftRequest, emptyDraft } from './webToolUtils';
 import { saveWebToolSetup, useWebToolSetup } from './useWebToolSetup';
 
 /**
@@ -38,7 +38,7 @@ export default function WebToolSettingsForm({ onSaved }: { onSaved?: () => void 
             <WebToolRows setup={setup} draft={draft} onDraftChange={setDraft} disabled={saving} />
             <Button
                 variant="contained"
-                disabled={saving || !request || Object.values(draft.keys).some(keyInvalid)}
+                disabled={saving || !request || draftInvalid(setup, draft)}
                 onClick={() => void save()}
             >
                 {t('mcp.workspace.saveWebtools')}

@@ -15,7 +15,10 @@ import (
 var readerEndpoint = "https://r.jina.ai/"
 
 // Backend serves web fetch through the anonymous Jina Reader.
-type Backend struct{}
+type Backend struct {
+	// Transport carries the requests; nil uses the default (process env proxy).
+	Transport http.RoundTripper
+}
 
 // New builds a Jina Reader backend.
 func New() *Backend { return &Backend{} }
@@ -29,7 +32,7 @@ func (*Backend) Search(context.Context, map[string]any) (string, error) {
 }
 
 // Fetch keeps the existing anonymous Reader path and prompt formatting.
-func (*Backend) Fetch(ctx context.Context, args map[string]any) (string, error) {
+func (b *Backend) Fetch(ctx context.Context, args map[string]any) (string, error) {
 	// Extract URL
 	targetURL, ok := args["url"].(string)
 	if !ok || strings.TrimSpace(targetURL) == "" {
@@ -52,7 +55,7 @@ func (*Backend) Fetch(ctx context.Context, args map[string]any) (string, error) 
 	}
 
 	// Make HTTP request
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: b.Transport}
 	req, err := http.NewRequestWithContext(ctx, "GET", fetchURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)

@@ -44,6 +44,10 @@ type Runtime struct {
 	// envRefWarnedOnce ensures unresolved environment reference warnings
 	// are only logged once per runtime instance to avoid log spam.
 	envRefWarnedOnce sync.Once
+
+	// webGlobalProxy returns the System global proxy URL for web-tool sources
+	// set to follow it (see web_tools.go); nil means none is known.
+	webGlobalProxy func() string
 }
 
 // NewRuntime creates a new MCP runtime.
