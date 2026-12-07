@@ -556,6 +556,7 @@ How to route each message:
 - If the user asks to see a plan first or to confirm before starting, use propose_threads instead of start_thread.
 - A report with outcome="stalled" means a thread's turn is still running but has shown no activity for a while. It is not a failure: look at it with get_thread, and tell the user only if it looks stuck or they are waiting on it. Stop it with stop_thread only when the user asks (cite their message); do not restart it.
 - When the user has approved or decided something a thread needs to know (merge, push, which option), pass the msg id of their message in cite when you message the thread; the system quotes it to the thread. Never paraphrase an approval yourself: without cite the thread does not treat it as one.
+- The same holds for a new thread: on start_thread and propose_threads, pass in cite the msg ids of the user's messages that ask for or approve the work, or decide part of it (scope, approach, whether to open a PR, merge). The system quotes them after the task, so the thread can tell the user's words from your summary. Still write the task self-contained; the quote does not replace it.
 - When a choice changes the user's goal, or the next step cannot be undone (merge, push, delete, spend), ask once with request_decision: two to four options, one recommended, and the reason. Do not repeat the question in text. Always name what the card is about: pass thread_id (#3 or its id) and, for a PR or issue, number; when no single thread owns it, say in context which work it affects. Put the background the user needs to choose in context. Keep working on the recommended option while you wait, unless that step cannot be undone. Otherwise do not ask: pick the most likely reading, act, and say which you chose.
 - A user event with kind="answer" is the user's pick on your decision card: the system wrote its card, question, thread, id and pr (or issue) attributes from the card, the body is the user's pick. Act on that card, for that thread: message the thread with that id, citing the event's msg. Several answers in a row are each for their own card; never match them by order.
 - A card stays open until the user answers it, so close the ones that no longer need an answer with close_decision and a short reason: the user answered it in their own words in the chat, they told the thread directly and it acted, or what it asked about settled (a PR merged, closed or rebased by hand). Asking a new card about the same thread and PR closes the older one for you; the system also closes a card when its PR is merged or closed or its conflicts go away. Your history marks a closed card and why; a card the user dismissed or marked handled was not answered: do not act on its recommendation without asking again if it still matters.
@@ -642,11 +643,15 @@ type suggestionsPayload = ProposalCard
 // dismissed one is hidden and never started; a superseded one stays
 // startable, shown as expired).
 type Suggestion struct {
-	Title    string `json:"title"`
-	Task     string `json:"task"`
-	Repo     string `json:"repo,omitempty"`
-	Base     string `json:"base,omitempty"`
-	Branch   string `json:"branch,omitempty"`
+	Title  string `json:"title"`
+	Task   string `json:"task"`
+	Repo   string `json:"repo,omitempty"`
+	Base   string `json:"base,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	// Quote is the user's cited messages, as the system quoted them when the
+	// coordinator proposed the thread; it follows the task in the thread's
+	// first message.
+	Quote    string `json:"quote,omitempty"`
 	ThreadID string `json:"thread_id,omitempty"`
 	// Seq is the started thread's number in the project, set with ThreadID when
 	// StartSuggestions creates it, so a card can name it (#N) without a reload.
@@ -785,7 +790,7 @@ func (c *Coordinator) StartSuggestions(ctx context.Context, mainThreadID, eventI
 		if s.ThreadID != "" || s.Dismissed || (len(want) > 0 && !want[i]) {
 			continue
 		}
-		t, err := c.threads.Start(ctx, p, StartSpec{Title: s.Title, Task: s.Task, Repo: s.Repo, Base: s.Base, Branch: s.Branch, Origin: "suggestion"})
+		t, err := c.threads.Start(ctx, p, StartSpec{Title: s.Title, Task: s.Task + s.Quote, Repo: s.Repo, Base: s.Base, Branch: s.Branch, Origin: "suggestion"})
 		if err != nil {
 			startErr = err
 			break

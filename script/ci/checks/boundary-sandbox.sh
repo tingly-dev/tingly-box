@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The sandbox module (the isolation layer every host uses) imports no other module of this repository.
 # CI: daily.yml (test-sandbox).
-# paths: sandbox/* go.work
+# paths: sandbox/* go.work !*.md !*/.design/* !*/.research/*
 . "$(dirname "$0")/../lib.sh" "$@"
 go_workspace
 deps="$(xin sandbox go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./...)"

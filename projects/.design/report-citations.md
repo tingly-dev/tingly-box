@@ -76,7 +76,16 @@ Options weighed:
 
 - The thread rule about `CITES` is gone. Any `CITES:` line a thread still writes is stripped from the report, from the last reply (rewritten at turn end so reply and report match and the web shows one entry) and, for replies stored before that, in the web transcript and `get_thread` (`repeatsReply`).
 - The coordinator prompt now says that `<cited>` is what the thread was told that turn, not proof it did it, and never an approval. `superseded_by` means "check that the result follows the later one".
-- Not done: `start_thread` taking `cite`, so a task's own approval is quoted too.
+- A new thread's task can carry quotes too (next section). It is sent from the main thread (`SourceThread`), so `quotesOf` counts it like a relayed message, and the first report carries them. A thread the user starts themselves (`Origin: "user"`) does not.
+
+## A new thread's task cites too (2026-12-07)
+
+Before this, only `message_thread` could carry the user's words; a thread's first task was always the coordinator's paraphrase, so the thread could not tell what the user decided from what the coordinator added, and its first report had no quoted mark to cite.
+
+- `start_thread` and `propose_threads` (each proposed thread) take `cite`, same ids and same check as `message_thread` (`Coordinator.citeQuote` → `quoteUser`). The quote follows the task in the same `> [m:id]` form under `userQuoteNote`, and a task containing `quoted by the system` is refused.
+- The quote is part of `Thread.Task`, so the first user event, a retry of the first turn and `get_thread` all carry it. The first message is sent from the main thread (`SourceThread`), so its quotes attach to the first report like any relayed message's (`quotesOf`; the CITES line this first relied on is gone, see the revision above).
+- A proposal is quoted **when it is proposed** (the cited message must still be within `citeLimit` then; it may not be by the time the user clicks) and stored in `Suggestion.Quote`, apart from `Task`, so the card shows the task alone; `StartSuggestions` joins the two. The user's click starts the thread; the quote is what they asked for.
+- Coordinator prompt: cite on `start_thread` / `propose_threads` the messages that ask for, approve, or decide part of the work; the task stays self-contained.
 
 ## Questions that were open
 
