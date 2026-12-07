@@ -121,10 +121,11 @@ func (m *Threads) noteQuotes(threadID string, q queued) {
 	m.mu.Unlock()
 }
 
-// quotesOf is the quotes a message brings to a turn: only one the coordinator
-// relayed carries the system's.
+// quotesOf is the quotes a message brings to a turn: only one from the
+// coordinator (a relayed message, or the task of a thread it started) carries
+// the system's.
 func quotesOf(q queued) [][]string {
-	if ids := quotedIDs(q.text); q.relayed && len(ids) > 0 {
+	if ids := quotedIDs(q.text); q.src.Kind == db.SourceThread && len(ids) > 0 {
 		return [][]string{ids}
 	}
 	return nil

@@ -189,6 +189,21 @@ func TestTurnEndCites(t *testing.T) {
 
 	rep, _, _ = next("check CI", "Green.")
 	assert.Empty(t, rep.Cites, "a quote does not carry over to the next turn")
+
+	// A thread the coordinator starts with the user's words in its task.
+	replies <- "Started."
+	th, err = f.threads.Start(context.Background(), f.project, StartSpec{Task: "merge it" + userQuoteNote + "\n> [m:" + short(asked.ID) + "] yes, merge it", Origin: "coordinator"})
+	require.NoError(t, err)
+	rep, _, _ = turn()
+	require.Len(t, rep.Cites, 1, "the first task's quote")
+	assert.Equal(t, "yes, merge it", rep.Cites[0].Text)
+
+	// The user's own words typed in the thread are not the system's quote.
+	replies <- "Typed."
+	th, err = f.threads.Start(context.Background(), f.project, StartSpec{Task: "x" + userQuoteNote + "\n> [m:" + short(asked.ID) + "] yes, merge it", Origin: "user"})
+	require.NoError(t, err)
+	rep, _, _ = turn()
+	assert.Empty(t, rep.Cites)
 }
 
 // A quote corrected by another relayed into the running turn: the report
