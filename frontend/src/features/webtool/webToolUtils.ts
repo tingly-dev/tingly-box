@@ -12,12 +12,20 @@ export const WEB_TOOLS = ['mcp_web_search', 'mcp_web_fetch'] as const;
 /** The rule flag that selects web tools for a rule. */
 export const WEB_TOOL_FLAG = 'web_tool';
 
-export const BACKEND_LABELS: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', jina: 'Jina Reader' };
+export const BACKEND_LABELS: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', duckduckgo: 'DuckDuckGo', jina: 'Jina Reader' };
 export const TOOL_LABELS: Record<string, string> = { mcp_web_search: 'Web Search', mcp_web_fetch: 'Web Fetch' };
 
-// The key each backend needs (mirrors webtools.KeyEnv); '' = none.
-const BACKEND_KEY: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY', keenable: 'KEENABLE_API_KEY' };
+// The key each backend takes (mirrors webtools.KeyEnv); '' = none.
+const BACKEND_KEY: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY', keenable: 'KEENABLE_API_KEY', jina: 'JINA_API_KEY' };
 export const keyEnvFor = (backend: string) => BACKEND_KEY[backend] ?? '';
+
+// Backends that work without their key (mirrors webtools.KeyOptional).
+const OPTIONAL_KEY = new Set(['jina']);
+export const keyOptional = (backend: string) => OPTIONAL_KEY.has(backend);
+
+/** How a source stands on keys, for the source menu: none, optional, or required (''). */
+export const keyNeed = (backend: string): 'none' | 'optional' | '' =>
+    !keyEnvFor(backend) ? 'none' : keyOptional(backend) ? 'optional' : '';
 
 // Unsaved edits. A key absent from `keys` is unchanged; '' removes it.
 export interface WebToolDraft {
@@ -47,8 +55,9 @@ export const keyInvalid = (value: string | undefined) => !!value && /\s/.test(va
 
 /** The row's status with the draft applied: whether its source has what it needs. */
 export const rowState = (setup: WebToolSetup, draft: WebToolDraft, tool: string): RowState => {
-    if (!savedRow(setup, tool)?.backends?.includes(draftBackend(setup, draft, tool))) return 'invalid';
-    return willHaveKey(setup, draft, tool) ? 'ready' : 'needs_key';
+    const backend = draftBackend(setup, draft, tool);
+    if (!savedRow(setup, tool)?.backends?.includes(backend)) return 'invalid';
+    return keyOptional(backend) || willHaveKey(setup, draft, tool) ? 'ready' : 'needs_key';
 };
 
 /** The rule's web_tool value meaning "no web tool for this rule" (typ.WebToolNone). */

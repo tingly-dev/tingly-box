@@ -53,9 +53,10 @@ key 的存放：**全局一份**（`server-webtools` 的 env），不按 rule �
   说明“跟随这个 Agent 的 Web Tool 开关”。第一次改动先把继承来的集合复制成 rule 自己的选择
   再应用这次点击（看到什么存什么），之后出现“仅对这条规则生效 · 恢复跟随 Agent”。取消最后一个
   勾：Agent 开着时存 `none`（rule 退出），否则存空。
-- **来源**：Search `DeepSeek / Serper / Keenable`，Fetch `DeepSeek / Jina Reader`；全局一份。
+- **来源**：Search `DeepSeek / Serper / Keenable / DuckDuckGo`，Fetch `DeepSeek / Jina Reader`；全局一份。
+  下拉里免 key 的来源（DuckDuckGo）标“No key”，key 可选的（Jina Reader）标“Key optional”。
 - **Token**：绑定所选来源需要的 key（DeepSeek → `DEEPSEEK_API_KEY`，Serper →
-  `SERPER_API_KEY`，Keenable → `KEENABLE_API_KEY`，Jina 不需要）。已存的 key 只显示 hint；两行都用 DeepSeek 时是同一个
+  `SERPER_API_KEY`，Keenable → `KEENABLE_API_KEY`，Jina → `JINA_API_KEY`（可选），DuckDuckGo 不需要）。已存的 key 只显示 hint；两行都用 DeepSeek 时是同一个
   token。输入即替换；清空输入 = 不变；`×` = 保存时删除。
 - **状态**：按草稿计算，`Ready` / `Needs key` / `Invalid source`；只对 rule 实际用到的工具显示。
 - **Test**：用这一行当前（可未保存）的来源和 key 真实调用一次，结果显示在下方；保存时不自动
@@ -117,6 +118,37 @@ Agent 的 Plugins 面板保留 Off/On；旁边的设置按钮（原来跳转到 
   `DEEPSEEK_API_KEY` / `SERPER_API_KEY` 换成 `__set__`（`${VAR}` 引用原样保留）。
 - `PATCH /mcp/sources/server-webtools`、`PUT /mcp/config` 收到 `__set__` 时保留原值（原来没有
   就丢弃）。rule 上没有 secret，rule 导出、Probe overlay 不受影响。
+
+### 4.4 Jina Reader 的可选 key
+
+Jina Reader 不带 key 也能用（匿名，按 IP 限流，官网写 20 RPM）；带 key（`Authorization: Bearer`）后按 key
+限流（免费 key 500 RPM）。所以 `JINA_API_KEY` 是**可选** key（`webtools.KeyOptional`）：没有 key 时状态
+仍是 Ready，key 输入框可填、占位写“Jina API key (optional)”；存法、脱敏、hint、Test 用候选 key 与其他
+key 相同。匿名调用遇到 429 时错误里提示“加 Jina API key 可提高限额”。
+
+### 4.5 DuckDuckGo 搜索（`internal/webtools/duckduckgo`）
+
+免 key、只做 Search、只在显式选择时生效（`WEB_SEARCH_BACKEND=duckduckgo`），与 Keenable 一样。
+
+- **为什么抓 HTML**：DuckDuckGo 没有完整网页搜索 API，`api.duckduckgo.com` 只返回 Instant Answer。
+  免 key 的做法只能是解析无 JS 页面。选 `html.duckduckgo.com/html/`（POST `q`、`kl=wt-wt`）而非
+  `lite.duckduckgo.com`：前者结果块带稳定的 `result` / `result__a` / `result__snippet` class，后者是按
+  位置排的表格行。安全搜索用 DuckDuckGo 默认（moderate）；地区固定为全部地区——只有在界面上给出入口
+  才值得做成可选，目前没有。
+- **反爬**：HTTP 202/403/429 或页面含 `challenge-form` / `anomaly-modal`（“bots use DuckDuckGo too”）
+  直接返回可读错误（建议稍后再试、换网络或换来源），**不重试**（重试只会让该 IP 信誉更差）。只有 5xx 和网络
+  错误重试一次；单次超时 15s，整个调用受调用方 ctx 约束，Test 不会卡住。2026-12-07 实测：同一台机器上
+  curl 拿到 202 挑战页，Go 客户端（浏览器 UA）拿到正常结果——挑战与客户端指纹和 IP 都有关，无法保证。
+- **解析**：`golang.org/x/net/html` 遍历，只认上述几个 class。跳过广告（`result--ad`、`/y.js` 链接）和非
+  http(s) 链接；`//duckduckgo.com/l/?uddg=<目标>` 解包一次（`Query().Get` 已解码，再解码会破坏目标里的
+  `%xx`）。目前线上直接给目标 URL，`uddg` 解包为兼容保留。既没有结果也没有 `no-results` 提示的页面报
+  “markup 可能变了”，而不是假装“无结果”。fixture：`testdata/results_live.html`、`no_results.html`、
+  `anti_bot.html` 是真实响应，`results_wrapped.html` 是手写（uddg、广告、不安全链接）。
+- `count`（≤10）截断结果；`allowed_domains` / `blocked_domains` 转成 `site:` / `-site:`。
+- **代理**：后端有 `Transport` 字段（nil = 默认，即进程环境代理），与 PR #3025 给其他后端加的字段同形；
+  #3025 合入后在 `webtools.Resolve` 里给它赋上 `webproxy.Transport(env)` 即可。
+- 真实冒烟：`TB_LIVE_DUCKDUCKGO=1 go test -run TestLiveSearch ./internal/webtools/duckduckgo/`（默认跳过；
+  遇到挑战页记为 skip）。
 
 ## 5. 验证
 

@@ -53,7 +53,7 @@ func TestWebToolSetupReportsRowsWithoutRevealingKeys(t *testing.T) {
 	w := managementRequest(t, r, "GET", "/setup", "", 200)
 	require.NotContains(t, w.Body.String(), testDeepSeekKey)
 	setup := decodeSetup(t, w.Body.Bytes())
-	require.Equal(t, WebToolStatus{Name: "mcp_web_search", Backend: "deepseek", Backends: []string{"deepseek", "serper", "keenable"}, State: "ready"}, setup.Tools[0])
+	require.Equal(t, WebToolStatus{Name: "mcp_web_search", Backend: "deepseek", Backends: []string{"deepseek", "serper", "keenable", "duckduckgo"}, State: "ready"}, setup.Tools[0])
 	require.Equal(t, WebToolStatus{Name: "mcp_web_fetch", Backend: "jina", Backends: []string{"deepseek", "jina"}, State: "ready"}, setup.Tools[1])
 	require.Equal(t, WebToolKey{Set: true, Hint: "sk-…1234"}, setup.Keys["DEEPSEEK_API_KEY"])
 	require.Equal(t, WebToolKey{}, setup.Keys["SERPER_API_KEY"])
@@ -182,4 +182,61 @@ func TestWebToolSetupKeenableSearch(t *testing.T) {
 
 	// Keenable serves search only.
 	managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_fetch":"keenable"}}`, 400)
+}
+
+func TestWebToolSetupDuckDuckGoSearchIsKeyFree(t *testing.T) {
+	r, cfg := webToolSetupFixture(t, map[string]string{"DEEPSEEK_API_KEY": testDeepSeekKey})
+	var seen map[string]string
+	webToolTestCall = func(_ context.Context, env map[string]string, _ string, _ map[string]any) (string, error) {
+		seen = env
+		return "result text", nil
+	}
+	t.Cleanup(func() { webToolTestCall = webtools.Call })
+
+	// Picking DuckDuckGo needs no key: the row is ready at once.
+	setup := decodeSetup(t, managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_search":"DuckDuckGo"}}`, 200).Body.Bytes())
+	require.Equal(t, "duckduckgo", setup.Tools[0].Backend)
+	require.Equal(t, "ready", setup.Tools[0].State)
+	require.Equal(t, "duckduckgo", storedWebtoolsEnv(t, cfg)["WEB_SEARCH_BACKEND"])
+
+	// Test runs it; a stray key in the request is not stored anywhere.
+	var resp WebToolTestResponse
+	w := managementRequest(t, r, "POST", "/test", `{"tool":"mcp_web_search","backend":"duckduckgo","key":"ignored-key"}`, 200)
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.True(t, resp.Success)
+	require.Equal(t, "duckduckgo", seen["WEB_SEARCH_BACKEND"])
+	for _, v := range seen {
+		require.NotEqual(t, "ignored-key", v)
+	}
+
+	// DuckDuckGo serves search only.
+	managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_fetch":"duckduckgo"}}`, 400)
+}
+
+func TestWebToolSetupJinaKeyIsOptional(t *testing.T) {
+	r, cfg := webToolSetupFixture(t, map[string]string{"DEEPSEEK_API_KEY": testDeepSeekKey})
+	var seen map[string]string
+	webToolTestCall = func(_ context.Context, env map[string]string, _ string, _ map[string]any) (string, error) {
+		seen = env
+		return "result text", nil
+	}
+	t.Cleanup(func() { webToolTestCall = webtools.Call })
+
+	// Without a key Jina Reader is ready (anonymous).
+	setup := decodeSetup(t, managementRequest(t, r, "PUT", "/setup", `{"backends":{"mcp_web_fetch":"jina"}}`, 200).Body.Bytes())
+	require.Equal(t, "ready", setup.Tools[1].State)
+	require.Equal(t, WebToolKey{}, setup.Keys["JINA_API_KEY"])
+
+	// A Test with a candidate key uses it without saving it.
+	managementRequest(t, r, "POST", "/test", `{"tool":"mcp_web_fetch","backend":"jina","key":"jina-candidate-key"}`, 200)
+	require.Equal(t, "jina-candidate-key", seen["JINA_API_KEY"])
+	require.NotContains(t, storedWebtoolsEnv(t, cfg), "JINA_API_KEY")
+
+	// A saved key is write-only like the others.
+	w := managementRequest(t, r, "PUT", "/setup", `{"keys":{"JINA_API_KEY":"jina_abcdefghijkl1234"}}`, 200)
+	require.NotContains(t, w.Body.String(), "jina_abcdefghijkl1234")
+	setup = decodeSetup(t, w.Body.Bytes())
+	require.Equal(t, WebToolKey{Set: true, Hint: "jin…1234"}, setup.Keys["JINA_API_KEY"])
+	require.Equal(t, "ready", setup.Tools[1].State)
+	require.Equal(t, "jina_abcdefghijkl1234", storedWebtoolsEnv(t, cfg)["JINA_API_KEY"])
 }

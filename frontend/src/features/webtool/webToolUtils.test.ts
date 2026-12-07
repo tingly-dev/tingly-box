@@ -3,7 +3,7 @@ import { draftRequest, effectiveTools, emptyDraft, keyInvalid, rowState, toggleR
 
 const setup = (over: Partial<WebToolSetup> = {}): WebToolSetup => ({
     tools: [
-        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'keenable'], state: 'needs_key' },
+        { name: 'mcp_web_search', backend: 'deepseek', backends: ['deepseek', 'serper', 'keenable', 'duckduckgo'], state: 'needs_key' },
         { name: 'mcp_web_fetch', backend: 'jina', backends: ['deepseek', 'jina'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: false }, SERPER_API_KEY: { set: false } },
@@ -28,6 +28,12 @@ describe('rowState', () => {
         // Keenable (opt-in) needs its own key.
         expect(rowState(s, { backends: { mcp_web_search: 'keenable' }, keys: {} }, 'mcp_web_search')).toBe('needs_key');
         expect(rowState(s, { backends: { mcp_web_search: 'keenable' }, keys: { KEENABLE_API_KEY: 'k' } }, 'mcp_web_search')).toBe('ready');
+        // DuckDuckGo needs no key at all.
+        expect(rowState(s, { backends: { mcp_web_search: 'duckduckgo' }, keys: {} }, 'mcp_web_search')).toBe('ready');
+        // Jina Reader's key is optional: ready with or without it, even when removed.
+        expect(rowState(s, emptyDraft(), 'mcp_web_fetch')).toBe('ready');
+        expect(rowState(s, { backends: {}, keys: { JINA_API_KEY: '' } }, 'mcp_web_fetch')).toBe('ready');
+        expect(rowState(s, { backends: {}, keys: { JINA_API_KEY: 'j' } }, 'mcp_web_fetch')).toBe('ready');
     });
 });
 

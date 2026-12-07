@@ -1,5 +1,5 @@
 // Package webtools is the single home for the builtin web-tool backends
-// (DeepSeek, Serper, Keenable, Jina): backend selection, readiness, tool schemas and
+// (DeepSeek, Serper, Keenable, DuckDuckGo, Jina): backend selection, readiness, tool schemas and
 // text rendering. It is the web-tool analog of internal/vision/visionproxy — a
 // self-contained package with one entry point (Call), consumed by the stdio MCP
 // server (internal/mcp/builtin_server) and the MCP runtime. It imports only
@@ -15,6 +15,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/constant"
 	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
+	"github.com/tingly-dev/tingly-box/internal/webtools/duckduckgo"
 	"github.com/tingly-dev/tingly-box/internal/webtools/jina"
 	"github.com/tingly-dev/tingly-box/internal/webtools/keenable"
 	"github.com/tingly-dev/tingly-box/internal/webtools/serper"
@@ -29,10 +30,11 @@ const (
 
 // Backend names.
 const (
-	BackendDeepSeek = "deepseek"
-	BackendSerper   = "serper"
-	BackendKeenable = "keenable"
-	BackendJina     = "jina"
+	BackendDeepSeek   = "deepseek"
+	BackendSerper     = "serper"
+	BackendKeenable   = "keenable"
+	BackendDuckDuckGo = "duckduckgo"
+	BackendJina       = "jina"
 )
 
 // envKeys is the web-tool connection's env contract. Search and Fetch share one
@@ -42,6 +44,7 @@ const (
 var envKeys = []string{
 	"SERPER_API_KEY",
 	"KEENABLE_API_KEY",
+	"JINA_API_KEY",
 	"DEEPSEEK_API_KEY",
 	"DEEPSEEK_BASE_URL",
 	"WEB_SEARCH_BACKEND",
@@ -75,7 +78,7 @@ func IsTool(name string) bool {
 // it. This is the one selection rule shared by discovery, readiness and
 // execution: unset (or obsolete "auto") and an explicit DeepSeek both select
 // DeepSeek for both tools; the legacy explicit Serper/Jina choices are honored,
-// and an explicit Keenable choice selects Keenable for search.
+// and an explicit Keenable or DuckDuckGo choice selects it for search.
 // A missing DeepSeek token is deliberately NOT an error here — the tool stays
 // selectable and the call fails with an actionable "enter a token" error on use
 // (see .design/arch/web-server-tools-arch.md); gating it would drop the tool
@@ -91,8 +94,8 @@ func BackendName(env map[string]string, tool string) (string, error) {
 		return BackendDeepSeek, nil
 	case legacy:
 		return backend, nil
-	case BackendKeenable:
-		// Opt-in search backend: only an explicit choice selects it.
+	case BackendKeenable, BackendDuckDuckGo:
+		// Opt-in search backends: only an explicit choice selects it.
 		if tool == ToolWebSearch {
 			return backend, nil
 		}
@@ -102,8 +105,8 @@ func BackendName(env map[string]string, tool string) (string, error) {
 
 // Ready reports whether tool can serve given env. DeepSeek — the default — is
 // deliberately not a readiness gate (a missing token fails with an actionable
-// error on use, keeping the tool injectable); Serper needs its key; Jina has no
-// external key requirement.
+// error on use, keeping the tool injectable); Serper and Keenable need their
+// keys; DuckDuckGo needs none and Jina's key is optional.
 func Ready(env map[string]string, tool string) bool {
 	name, err := BackendName(env, tool)
 	if err != nil {
@@ -116,7 +119,7 @@ func Ready(env map[string]string, tool string) bool {
 		return env["SERPER_API_KEY"] != ""
 	case BackendKeenable:
 		return env["KEENABLE_API_KEY"] != ""
-	case BackendJina:
+	case BackendDuckDuckGo, BackendJina:
 		return true
 	}
 	return false
@@ -132,7 +135,7 @@ const (
 // SecretEnvKeys are the env keys holding credentials. They are write-only in
 // the settings API and masked wherever the source config is returned.
 func SecretEnvKeys() []string {
-	return []string{"DEEPSEEK_API_KEY", "SERPER_API_KEY", "KEENABLE_API_KEY"}
+	return []string{"DEEPSEEK_API_KEY", "SERPER_API_KEY", "KEENABLE_API_KEY", "JINA_API_KEY"}
 }
 
 // Backends lists the backends tool can be served by, default first.
@@ -140,10 +143,11 @@ func Backends(tool string) []string {
 	if tool == ToolWebFetch {
 		return []string{BackendDeepSeek, BackendJina}
 	}
-	return []string{BackendDeepSeek, BackendSerper, BackendKeenable}
+	return []string{BackendDeepSeek, BackendSerper, BackendKeenable, BackendDuckDuckGo}
 }
 
-// KeyEnv names the env key backend needs, or "" when it needs none.
+// KeyEnv names the env key backend takes, or "" when it takes none. Whether
+// the key is required is KeyOptional.
 func KeyEnv(backend string) string {
 	switch backend {
 	case BackendDeepSeek:
@@ -152,9 +156,15 @@ func KeyEnv(backend string) string {
 		return "SERPER_API_KEY"
 	case BackendKeenable:
 		return "KEENABLE_API_KEY"
+	case BackendJina:
+		return "JINA_API_KEY"
 	}
 	return ""
 }
+
+// KeyOptional reports whether backend works without its key (Jina Reader is
+// anonymous without one, only rate-limited harder).
+func KeyOptional(backend string) bool { return backend == BackendJina }
 
 // KeyState is the honest display state of tool under env: unlike Ready, a
 // DeepSeek backend without a token is "needs_key". Ready stays the injection
@@ -164,7 +174,7 @@ func KeyState(env map[string]string, tool string) string {
 	if err != nil {
 		return StateInvalidBackend
 	}
-	if key := KeyEnv(name); key != "" && strings.TrimSpace(env[key]) == "" {
+	if key := KeyEnv(name); key != "" && !KeyOptional(name) && strings.TrimSpace(env[key]) == "" {
 		return StateNeedsKey
 	}
 	return StateReady
@@ -183,8 +193,10 @@ func Resolve(env map[string]string, tool string) (Backend, error) {
 		return serper.New(env["SERPER_API_KEY"]), nil
 	case BackendKeenable:
 		return keenable.New(env["KEENABLE_API_KEY"]), nil
+	case BackendDuckDuckGo:
+		return duckduckgo.New(), nil
 	case BackendJina:
-		return jina.New(), nil
+		return jina.New(env["JINA_API_KEY"]), nil
 	}
 	return nil, fmt.Errorf("unknown web backend %q", name)
 }
