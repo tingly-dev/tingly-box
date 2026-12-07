@@ -160,6 +160,35 @@ Projects / Remote 的 Taskfile `boundary` 任务与 `boundary-*` 脚本重复，
 外加检查自身的脚本。PR 级检查的 paths 与 workflow 的 `paths` 一致；每日检查的 paths 是该模块和它在
 仓库内依赖的模块。`lib.sh` 改了只提示，不自动跑全部（太重），需要时 `script/ci/run all`。
 
+2026-12-07 的调整（实测见下）。原则：只改本地选哪些检查、怎么报结果，CI 跑的内容一项不少。
+
+- **每个被选中的检查打印原因**：第一个命中的改动文件和命中的 glob，选错一眼可见。
+- **文档不触发 Go 检查**：Go 检查的 paths 末尾统一加 `!*.md !*/.design/* !*/.research/*`（含 AGENTS.md、
+  CLAUDE.md）；`internal/web/dist/*` 再加回来，因为二进制 `go:embed` 了里面的 PLACEHOLDER.md。之前改一行
+  `projects/.design/*.md` 会跑约 11 分钟的 Go 检查。
+- **`openapi-diff` 加 `projects/*`**：根 `openapi.json` 含 Projects 的 API，之前 projects 的 API 改动
+  （如 #2991 的 `notify_pr_conflicts`）不触发它，main 上的 `openapi.json` 因此过期，后来的分支全被它标红。
+- **`# covered-by:`**：`changed` / `all` 里若覆盖它的检查也在跑就略过。目前只有 `imbot-harness`
+  （covered-by `go-root`：`go test ./...` 已含 `TestTingly`，之前同一批测试跑两遍，约 45s）。按名字跑仍会跑；
+  daily 直接调脚本，不受影响。
+- **前端测试拆开**：根 vitest 的 include 含 `packages/*/src`，所以 `frontend-test` 把 `@tingly/projects`
+  的 113 个测试文件又跑了一遍（`frontend-projects` 已跑过，约 130s）。现在 `frontend-test` 传
+  `--exclude 'packages/projects/**'`；`frontend-projects` 的 paths 收窄到 `frontend/packages/{projects,ui}/`
+  和工作区清单（package.json、pnpm-lock.yaml、pnpm-workspace.yaml），因为该包在 `frontend/` 里只 import
+  `@tingly/ui`。`verify-frontend` 同一个 job 里两个检查都跑，所以 CI 仍是每个测试文件跑一次。
+- **跳过 ≠ 失败**：`lib.sh` 的 `skip`：本机缺环境（`compile-gui` 没有 gtk4；`docker-smoke` 没有 docker、
+  免密 sudo 或 `libs/*` submodule；`go-sandbox` 的 bubblewrap 一致性测试被跳过）时退出码 3，`run` 记为
+  `skip`、在汇总下单列原因、不算失败。原因经 `CI_SKIP_FILE` 传回，所以别的退出码 3 不会被误判为跳过。
+  CI 里（`CI` 已设置）`skip` 等同 `die`：workflow 会装好环境，缺了就是 CI 的问题。
+
+实测（80 核，缓存是热的，同一种改动前后各跑一次 `run changed`）：
+
+| 改动 | 之前 | 之后 |
+|---|---|---|
+| 一行 `projects/.design/*.md` | 6 个 Go 检查，约 11 分钟 | 只有 `case-collisions`，<1s |
+| 一个 Go 文件（`internal/loadbalance`） | 10:33，2 个失败（compile-gui 缺 gtk4、openapi-diff） | 7:39，compile-gui 记为 skip，少跑 imbot-harness；openapi-diff 仍失败（main 上的 openapi.json 过期，需单独 `task codegen`）；其余差别是缓存和机器负载 |
+| 一个前端文件（`frontend/src`） | 8:42（frontend-test 285 个文件 286s + frontend-projects 158s） | 4:07（frontend-test 171 个文件 162s，不跑 frontend-projects） |
+
 ## 待办 / 未决
 
 - 在 Actions 里停用 `verify-imbot-projects`、`harness-pr`、`harness-matrix`，稳定后删除文件，并同步

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # go vet and go test -race of the sandbox module, then assert that the bubblewrap
 # conformance suite really ran (it skips without bwrap, pasta and nft, or when
-# unprivileged user namespaces are restricted). CI installs those first; locally
-# SANDBOX_CONFORMANCE=0 turns the assertion into a warning.
+# unprivileged user namespaces are restricted). CI installs those first and fails
+# without them; locally the check ends as skipped (environment missing), or ok
+# with a warning under SANDBOX_CONFORMANCE=0.
 # CI: daily.yml (test-sandbox).
-# paths: sandbox/* go.work
+# paths: sandbox/* go.work !*.md !*/.design/* !*/.research/*
 . "$(dirname "$0")/../lib.sh" "$@"
 go_workspace
 isolate_home
@@ -16,6 +17,6 @@ if [ -z "$DRY_RUN" ] && (cd "$ROOT/sandbox" && go test -count=1 -run TestConform
   if [ "${SANDBOX_CONFORMANCE:-1}" = 0 ]; then
     warn "the bubblewrap conformance suite was skipped"
   else
-    die "the bubblewrap conformance suite was skipped (needs bwrap, pasta, nft and unprivileged user namespaces; SANDBOX_CONFORMANCE=0 allows it locally)"
+    skip "vet and tests passed, but the bubblewrap conformance suite was skipped (needs bwrap, pasta, nft and unprivileged user namespaces; SANDBOX_CONFORMANCE=0 accepts that)"
   fi
 fi

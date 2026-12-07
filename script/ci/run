@@ -5,11 +5,15 @@
 #   script/ci/run CHECK...              the named checks (e.g. frontend-lint go-projects)
 #   script/ci/run changed [BASE]        the checks whose paths this branch touches,
 #                                       compared with merge-base(BASE, HEAD) plus
-#                                       uncommitted and untracked files (BASE: origin/main)
+#                                       uncommitted and untracked files (BASE: origin/main);
+#                                       prints, per check, the file and glob that picked it
 #   script/ci/run all                   every check
 #
 # Flags: --dry-run (print the commands), --stop (stop at the first failure;
-# by default every check runs and a summary follows). Env: see script/ci/lib.sh.
+# by default every check runs and a summary follows). A check that exits through
+# skip (its environment is missing locally, e.g. no gtk4) is listed as skipped
+# and does not fail the run. `changed` and `all` leave out a check whose
+# `# covered-by:` check also runs. Env: see script/ci/lib.sh.
 set -euo pipefail
 
 CI_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -29,21 +33,26 @@ done
 all_checks() { for f in "$CHECKS"/*.sh; do basename "$f" .sh; done; }
 describe() { sed -n '2s/^# //p' "$CHECKS/$1.sh"; }
 check_paths() { sed -n 's/^# paths: //p' "$CHECKS/$1.sh"; }
+covered_by() { sed -n 's/^# covered-by: \([^ ]*\).*/\1/p' "$CHECKS/$1.sh"; }
 
 # matches FILE PATTERN...: FILE matches a pattern (bash globs, * crosses /) and
-# no later !pattern excludes it.
+# no later !pattern excludes it. MATCHED is the pattern that took it in.
 matches() {
-  local file="$1" hit="" p
+  local file="$1" p
   shift
+  MATCHED=""
   for p in "$@"; do
     # shellcheck disable=SC2053 # $p is a glob on purpose
     case "$p" in
-      !*) [[ $file == ${p#!} ]] && hit="" ;;
-      *) [[ $file == $p ]] && hit=1 ;;
+      !*) [[ $file == ${p#!} ]] && MATCHED="" ;;
+      *) [[ $file == $p ]] && MATCHED="$p" ;;
     esac
   done
-  [ -n "$hit" ]
+  [ -n "$MATCHED" ]
 }
+
+# changed_checks [BASE]: one "CHECK<tab>FILE<tab>GLOB" line per check the
+# changed files select, with the first file that matched and its glob.
 
 changed_checks() {
   local base="${1:-origin/main}" mb files name
@@ -57,7 +66,7 @@ changed_checks() {
     local -a pats
     read -r -a pats <<<"$(check_paths "$name") script/ci/checks/$name.sh"
     while IFS= read -r f; do
-      if matches "$f" "${pats[@]}"; then echo "$name"; break; fi
+      if matches "$f" "${pats[@]}"; then printf '%s\t%s\t%s\n' "$name" "$f" "$MATCHED"; break; fi
     done <<<"$files"
   done
 }
@@ -70,8 +79,10 @@ case "$cmd" in
     ;;
   all) mapfile -t selected < <(all_checks) ;;
   changed)
-    mapfile -t selected < <(changed_checks "${words[1]:-}")
-    if [ "${#selected[@]}" -eq 0 ]; then echo "No check covers the changed paths."; exit 0; fi
+    mapfile -t picks < <(changed_checks "${words[1]:-}")
+    if [ "${#picks[@]}" -eq 0 ]; then echo "No check covers the changed paths."; exit 0; fi
+    selected=()
+    for line in "${picks[@]}"; do selected+=("${line%%$'\t'*}"); done
     ;;
   *)
     selected=("${words[@]}")
@@ -81,16 +92,48 @@ case "$cmd" in
     ;;
 esac
 
+# Leave out a check whose covered-by check runs anyway (changed and all only:
+# checks named on the command line all run).
+declare -A dropped=()
+if [ "$cmd" = changed ] || [ "$cmd" = all ]; then
+  kept=()
+  for name in "${selected[@]}"; do
+    by="$(covered_by "$name")"
+    if [ -n "$by" ] && [[ " ${selected[*]} " == *" $by "* ]]; then dropped[$name]="$by"; else kept+=("$name"); fi
+  done
+  selected=("${kept[@]}")
+fi
+
+if [ "$cmd" = changed ]; then
+  echo "Selected by (first changed file → glob):"
+  for line in "${picks[@]}"; do
+    IFS=$'\t' read -r name file glob <<<"$line"
+    note=""
+    [ -z "${dropped[$name]:-}" ] || note="  (left out: ${dropped[$name]} runs it too)"
+    printf '  %-20s %s → %s%s\n' "$name" "$file" "$glob" "$note"
+  done
+elif [ "${#dropped[@]}" -gt 0 ]; then
+  for name in "${!dropped[@]}"; do echo "Left out $name: ${dropped[$name]} runs it too"; done
+fi
+
 echo "Checks: ${selected[*]}"
-results=() failed=0
+results=() skipped=() failed=0
+skip_file="$(mktemp "${TMPDIR:-/tmp}/ci-skip.XXXXXX")"
+trap 'rm -f "$skip_file"' EXIT
 for name in "${selected[@]}"; do
   echo
   echo "━━ $name — $(describe "$name")"
-  start=$SECONDS
-  if "$CHECKS/$name.sh" "${dry[@]}"; then
-    results+=("ok    $name ($((SECONDS - start))s)")
+  start=$SECONDS rc=0
+  : >"$skip_file"
+  CI_SKIP_FILE="$skip_file" "$CHECKS/$name.sh" "${dry[@]}" || rc=$?
+  took="$((SECONDS - start))s"
+  if [ "$rc" = 0 ]; then
+    results+=("ok    $name ($took)")
+  elif [ "$rc" = 3 ] && [ -s "$skip_file" ]; then
+    results+=("skip  $name ($took)")
+    skipped+=("$name: $(cat "$skip_file")")
   else
-    results+=("FAIL  $name ($((SECONDS - start))s)")
+    results+=("FAIL  $name ($took)")
     failed=1
     [ -z "$stop" ] || break
   fi
@@ -99,4 +142,9 @@ done
 echo
 echo "━━ Summary"
 printf '%s\n' "${results[@]}"
+if [ "${#skipped[@]}" -gt 0 ]; then
+  echo
+  echo "Skipped, environment missing on this machine (not failures; CI provides it):"
+  printf '  %s\n' "${skipped[@]}"
+fi
 exit "$failed"
