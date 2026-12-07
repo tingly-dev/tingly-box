@@ -1,6 +1,6 @@
 # CI workflows: agent notes
 
-See [`.design/ci.md`](../../.design/ci.md) for which workflow runs when and why (PR = frontend only; Go and harness run daily; releases gate on the full harness).
+See [`.design/ci.md`](../../.design/ci.md) for which workflow runs when and why (PR = frontend, plus the cheap repo-wide `verify-repo.yml` on every PR; Go and harness run daily; releases gate on the full harness).
 
 ## Run the checks locally before merging
 

@@ -48,6 +48,10 @@ first one. Each check can also be run directly: `script/ci/checks/<name>.sh`.
   “Denied ID”); run `script/ci/setup/frontend.sh` to install in the tree.
 - **Go version**: a warning when the local Go differs from the go.work version CI uses.
 
+`case-collisions` matches every path, so `run changed` always runs it (one
+`git ls-files`, ~0.15s on the whole repo); `verify-repo.yml` runs it with
+`--self-test` on every PR. Paths limit it: `checks/case-collisions.sh frontend/`.
+
 ## Not covered here
 
 `compile-gui` needs `libgtk-4-dev libwebkitgtk-6.0-dev`; `docker-smoke build`
