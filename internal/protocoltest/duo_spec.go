@@ -31,6 +31,10 @@ const (
 	// duoRoleUpstream is tb1: serves the /virtual vmodel endpoints the
 	// gateway's providers point at.
 	duoRoleUpstream duoRole = "upstream"
+	// duoRoleHop is one tb of a usage chain (duo_usage.go): it forwards every
+	// usage-chain model to the next hop, or to the mock provider when
+	// UpstreamIsProvider is set.
+	duoRoleHop duoRole = "hop"
 )
 
 // duoInstanceSpec is the typed boot contract between the duo parent and one
@@ -47,6 +51,9 @@ type duoInstanceSpec struct {
 	// Gateway (tb2) wiring: where the upstream instance (tb1) lives.
 	UpstreamURL   string `json:"upstream_url,omitempty"`
 	UpstreamToken string `json:"upstream_token,omitempty"`
+	// UpstreamIsProvider marks a hop's upstream as the mock provider
+	// (OpenAI / Anthropic wire paths) instead of another tb (/tingly/...).
+	UpstreamIsProvider bool `json:"upstream_is_provider,omitempty"`
 	// WebFixtureURL is the parent's loopback stand-in for the public web-tool
 	// backends; the gateway's web-tool source routes to it (see duo_webtool.go).
 	WebFixtureURL string `json:"web_fixture_url,omitempty"`
@@ -96,9 +103,16 @@ func (s *duoInstanceSpec) validate() error {
 		if s.WebFixtureURL == "" {
 			missing = append(missing, "web_fixture_url")
 		}
+	case duoRoleHop:
+		if s.UpstreamURL == "" {
+			missing = append(missing, "upstream_url")
+		}
+		if s.UpstreamToken == "" {
+			missing = append(missing, "upstream_token")
+		}
 	case duoRoleUpstream:
 	default:
-		return fmt.Errorf("unknown duo role %q (want %q or %q)", s.Role, duoRoleGateway, duoRoleUpstream)
+		return fmt.Errorf("unknown duo role %q (want %q, %q or %q)", s.Role, duoRoleGateway, duoRoleUpstream, duoRoleHop)
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("duo spec for role %q missing/invalid: %s", s.Role, strings.Join(missing, ", "))

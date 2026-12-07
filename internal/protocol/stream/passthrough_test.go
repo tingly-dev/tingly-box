@@ -265,6 +265,50 @@ func TestHandleOpenAIChatStream_UsageTokens(t *testing.T) {
 	require.NotNil(t, usage)
 }
 
+// TestHandleOpenAIChatStream_ForwardsUsageOnlyChunk: with include_usage,
+// OpenAI reports usage in a final chunk with no choices. The handler must
+// record it AND forward it, cache reads and writes included: the client is
+// often another tb that records what it receives (#3017).
+func TestHandleOpenAIChatStream_ForwardsUsageOnlyChunk(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+
+	usageChunk := `{"id":"chatcmpl-test","object":"chat.completion.chunk","created":1000,"model":"gpt-4o","choices":[],` +
+		`"usage":{"prompt_tokens":2488,"completion_tokens":64,"total_tokens":2552,` +
+		`"prompt_tokens_details":{"cached_tokens":2048,"cache_write_tokens":320}}}`
+	dec := &fakeChatDecoder{events: []string{
+		buildChatContentChunkJSON(t, "Hi"),
+		buildChatFinishChunkJSON(t),
+		usageChunk,
+	}, current: -1}
+	stream := openaistream.NewStream[openai.ChatCompletionChunk](dec, nil)
+
+	usage, err := HandleOpenAIChatStream(newTestHandleContext(c), stream)
+	require.NoError(t, err)
+	assert.Equal(t, 440, usage.InputTokens)
+	assert.Equal(t, 2048, usage.CacheReadTokens)
+	assert.Equal(t, 320, usage.CacheWriteTokens)
+	assert.Equal(t, 64, usage.OutputTokens)
+
+	var forwarded []gjson.Result
+	for _, line := range strings.Split(w.Body.String(), "\n") {
+		data, ok := strings.CutPrefix(line, "data:")
+		if !ok || strings.TrimSpace(data) == "[DONE]" {
+			continue
+		}
+		if u := gjson.Get(data, "usage"); u.Exists() {
+			forwarded = append(forwarded, u)
+		}
+	}
+	require.Len(t, forwarded, 1, "exactly one usage chunk reaches the client:\n%s", w.Body.String())
+	assert.Equal(t, int64(2488), forwarded[0].Get("prompt_tokens").Int())
+	assert.Equal(t, int64(64), forwarded[0].Get("completion_tokens").Int())
+	assert.Equal(t, int64(2048), forwarded[0].Get("prompt_tokens_details.cached_tokens").Int())
+	assert.Equal(t, int64(320), forwarded[0].Get("prompt_tokens_details.cache_write_tokens").Int())
+}
+
 func TestHandleOpenAIChatStream_ZeroReasoningTokens(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}

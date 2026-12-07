@@ -26,8 +26,11 @@ type DuoCmd struct {
 	StreamKB    int     `kong:"name='stream-kb',default='256',help='Backpressure (-slow) routes: tb1 vmodel response size in KB'"`
 	StreamMS    int     `kong:"name='stream-ms',default='500',help='Backpressure (-slow) routes: tb1 vmodel delay parameter in ms (stream wall time is roughly 2x)'"`
 	ReadDelayMS int     `kong:"name='read-delay-ms',default='15',help='Backpressure (-slow) routes: client-side pause between SSE reads in ms'"`
-	SkipMemory  bool    `kong:"name='skip-memory',help='Run only the functional checks'"`
-	SkipFunc    bool    `kong:"name='skip-func',help='Run only the memory phase'"`
+	UsageRoutes string  `kong:"name='usage-routes',default='all',help='Comma-separated usage-chain routes (<client>-to-<link>-to-<provider>, e.g. beta-to-chat-to-anthropic), or \"all\"'"`
+	Hops        int     `kong:"name='hops',default='3',help='Usage phase: tb instances chained in front of the mock provider (3 puts a pure passthrough hop in the middle)'"`
+	SkipMemory  bool    `kong:"name='skip-memory',help='Skip the memory phase'"`
+	SkipFunc    bool    `kong:"name='skip-func',help='Skip the functional checks'"`
+	SkipUsage   bool    `kong:"name='skip-usage',help='Skip the multi-hop usage phase'"`
 	ProfileDir  string  `kong:"name='profile-dir',help='Write per-instance pprof heap profiles (duo-<route>-<tb>-{baseline,final}.pb.gz) to this directory'"`
 	TimelineDir string  `kong:"name='timeline-dir',help='Write the heap/RSS timeline of each memory route (duo-<route>-timeline.csv) to this directory'"`
 	JSON        bool    `kong:"name='json',help='Emit results as JSON'"`
@@ -36,9 +39,10 @@ type DuoCmd struct {
 
 // duoResult is the JSON output shape.
 type duoResult struct {
-	TB1URL     string                          `json:"tb1_url"`
-	TB2URL     string                          `json:"tb2_url"`
+	TB1URL     string                          `json:"tb1_url,omitempty"`
+	TB2URL     string                          `json:"tb2_url,omitempty"`
 	Functional []protocoltest.DuoCheck         `json:"functional,omitempty"`
+	Usage      []protocoltest.DuoCheck         `json:"usage,omitempty"`
 	Memory     []*protocoltest.DuoMemoryReport `json:"memory,omitempty"`
 	Pass       bool                            `json:"pass"`
 }
@@ -87,6 +91,30 @@ func (cmd *DuoCmd) Run() error {
 	if err != nil {
 		return err
 	}
+	usageRoutes, err := resolveUsageRoutes(cmd.UsageRoutes)
+	if err != nil {
+		return err
+	}
+
+	result := duoResult{Pass: true}
+	// The usage phase runs on its own chain of tb instances, before the
+	// tb1+tb2 pair boots, so the two never run side by side.
+	if !cmd.SkipUsage {
+		checks, err := cmd.runUsage(usageRoutes)
+		if err != nil {
+			return err
+		}
+		result.Usage = checks
+		for _, c := range checks {
+			if !c.Pass {
+				result.Pass = false
+			}
+		}
+	}
+
+	if cmd.SkipFunc && cmd.SkipMemory {
+		return emitDuoOutcome(cmd.JSON, result, result.Pass, "duo")
+	}
 
 	env, err := bootDuoEnv("duo", cmd.JSON, cmd.Verbose,
 		protocoltest.DuoEnvConfig{Upstream: protocoltest.DuoUpstreamConfig{
@@ -101,7 +129,7 @@ func (cmd *DuoCmd) Run() error {
 	defer env.Close()
 
 	bodyBytes := int(cmd.BodyMB * 1024 * 1024)
-	result := duoResult{TB1URL: env.TB1.BaseURL, TB2URL: env.TB2.BaseURL, Pass: true}
+	result.TB1URL, result.TB2URL = env.TB1.BaseURL, env.TB2.BaseURL
 
 	progress := func(format string, args ...any) {
 		if !cmd.JSON {
@@ -169,6 +197,57 @@ func (cmd *DuoCmd) Run() error {
 	}
 
 	return emitDuoOutcome(cmd.JSON, result, result.Pass, "duo")
+}
+
+// runUsage boots a chain of cmd.Hops tb instances in front of the mock
+// provider and checks, per route, that the usage the client got and every
+// hop recorded match the mock's numbers, cache reads and writes included.
+func (cmd *DuoCmd) runUsage(routes []protocoltest.DuoUsageRoute) ([]protocoltest.DuoCheck, error) {
+	cfg := protocoltest.DuoChainConfig{Hops: cmd.Hops}
+	if cmd.Verbose {
+		cfg.ChildLog = os.Stderr
+	}
+	if !cmd.JSON {
+		fmt.Printf("duo: usage phase (client → hop1 → … → hop%d → mock provider, cache read %d / write %d)\n",
+			cmd.Hops, protocoltest.DuoUsageCacheRead, protocoltest.DuoUsageCacheWrite)
+	}
+	chain, err := protocoltest.NewDuoChain(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("boot usage chain: %w", err)
+	}
+	defer chain.Close()
+	var all []protocoltest.DuoCheck
+	for _, route := range routes {
+		checks := chain.RunUsageChecks(route)
+		all = append(all, checks...)
+		if !cmd.JSON {
+			printCheckBlock(route.Name(), checks, cmd.Verbose)
+		}
+	}
+	return all, nil
+}
+
+// resolveUsageRoutes parses a comma-separated usage route list ("all" = every route).
+func resolveUsageRoutes(spec string) ([]protocoltest.DuoUsageRoute, error) {
+	if strings.TrimSpace(spec) == "all" {
+		return protocoltest.AllDuoUsageRoutes(), nil
+	}
+	var routes []protocoltest.DuoUsageRoute
+	for name := range strings.SplitSeq(spec, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		r, ok := protocoltest.FindDuoUsageRoute(name)
+		if !ok {
+			return nil, fmt.Errorf("unknown usage route %q (<v1|beta>-to-<link>-to-<provider>, link and provider each chat, responses or anthropic)", name)
+		}
+		routes = append(routes, r)
+	}
+	if len(routes) == 0 {
+		return nil, fmt.Errorf("no usage routes selected")
+	}
+	return routes, nil
 }
 
 // printMemoryReport renders one route's memory outcome, tb1 and tb2 side by

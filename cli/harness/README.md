@@ -135,7 +135,7 @@ Every hermetic mode runs in
 / flags / content_shapes / cache_controls / cache_prefix / vendor /
 servertool / webtools / thinking_limits / flag_paths), one
 matrix leg per client driver (gosdk / python / node / aisdk), `replay batch`
-on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory`, and
+on the virtual and vmodel upstreams, `lb --all`, `duo --skip-memory` (functional + multi-hop usage), and
 `routing` — gated by a single required `Harness result` status check.
 
 Deliberate carve-outs:
@@ -603,7 +603,7 @@ reads the SSE body slowly (`--read-delay-ms` between reads), so buffering
 and pinning under real TCP backpressure — invisible with instant mock
 responses — are on the measured path.
 
-Two phases, both on by default:
+Three phases, all on by default:
 
 - **Functional** — SSE event shape (`message_start` … `message_stop`),
   assembled content, `stop_reason`, usage propagation, and the non-streaming
@@ -618,6 +618,25 @@ Two phases, both on by default:
   `beta-to-chat-slow` (backpressure), `v1-to-anthropic` and
   `v1-to-anthropic-web` (the Anthropic SDK upstream, plain and with a Web
   Tool round). `--timeline-dir` writes each route's heap/RSS timeline as CSV.
+- **Usage** (multi-hop, #3017) — its own chain of `--hops` tb processes
+  (default 3) in front of a mock provider that reports cache reads **and**
+  cache writes:
+
+  ```
+  client ──Anthropic v1/beta──▶ hop1 ──link──▶ hop2 ──link──▶ hop3 ──provider──▶ mock
+  ```
+
+  Routes read `<client>-to-<link>-to-<provider>` (`beta-to-chat-to-anthropic`
+  = Claude Code beta client, hops talk OpenAI Chat to each other, the last
+  hop talks Anthropic to the provider); link and provider are each `chat`,
+  `responses` or `anthropic`, 18 routes in all. Per route, one streaming and
+  one non-streaming request; the client's Anthropic usage and **every hop's
+  usage record** (`/api/v1/usage/records`: input, output, cache read, cache
+  write) must equal the mock's numbers. With 3 hops the middle one is a pure
+  passthrough of the link format, which a 2-hop chain never exercises.
+  `--usage-routes` picks routes, `--skip-usage` skips the phase. Without
+  functional and memory phases (`--skip-func --skip-memory`) the tb1+tb2
+  pair is not booted at all.
 
 ```bash
 ./harness duo                                   # functional: all routes; memory: the four default routes
@@ -627,13 +646,16 @@ Two phases, both on by default:
 ./harness duo --body-mb 4 --batch 30            # heavier sweep
 ./harness duo --skip-func --profile-dir /tmp    # memory only, write per-instance pprof heap profiles
 go tool pprof -top -inuse_space /tmp/duo-beta-to-chat-tb2-final.pb.gz
+./harness duo --skip-func --skip-memory         # usage only: 3 hops × 18 routes, seconds once built
+./harness duo --skip-func --skip-memory --hops 5 --usage-routes beta-to-chat-to-chat -v
 ./harness duo --json                            # machine-readable report
 ./harness duo -v                                # relay both children's server logs
 ```
 
 The engine lives in `internal/protocoltest/duo*.go` and is shared with the
 `TestDuoFunctional` / `TestDuoMemoryRegression` /
-`TestDuoAnthropicMemoryRegression` / `TestDuoBackpressure` Go tests (whose
+`TestDuoAnthropicMemoryRegression` / `TestDuoBackpressure` /
+`TestDuoUsageChain` Go tests (whose
 `TestMain` re-executes the test binary as the child servers), so CI guards
 the same per-instance slope threshold.
 
@@ -775,7 +797,8 @@ cli/harness/
   matrix_definitions.go  --config: definition files → matrix scenarios
   replay.go          Tier B command — fixture replay, upstream selection
   duo.go             Tier Duo command — wraps protocoltest.DuoEnv (function +
-                     per-instance memory); child mode via MaybeRunDuoServe in main.go
+                     per-instance memory) and protocoltest.DuoChain (multi-hop
+                     usage); child mode via MaybeRunDuoServe in main.go
   routing.go         Tier Routing command — smart-routing scenarios on the duo
                      topology (built-ins, --file YAML, wire + trace assertions)
   duo_report.go      shared duo-topology CLI scaffolding (boot line, check
