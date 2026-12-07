@@ -1,0 +1,44 @@
+name: coordinator-read
+description: >
+  The coordinator answers a question about the code by reading a file in the
+  project's directory with Read. A Read outside the project's folder and
+  directories is refused with a reason that says to start a thread.
+project:
+  name: Demo
+  goal: Ship the demo app
+  files:
+    README.md: "Demo app\n\nThe release codename is pineapple.\n"
+model:
+  id: coordinator-read
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        capture:
+          repo: {from: first_user, regex: "\\n- (/[^ ]+) \\("}
+        steps:
+          - id: read
+            expect: {last_text_contains: "codename"}
+            reply:
+              tool_calls:
+                - id: readme
+                  name: Read
+                  arguments: {file_path: "{{repo}}/README.md"}
+                  expect_result: {contains: "pineapple", is_error: false}
+          - id: outside
+            reply:
+              tool_calls:
+                - id: elsewhere
+                  name: Read
+                  arguments: {file_path: "/etc/hostname"}
+                  expect_result: {contains: "start a thread", is_error: true}
+          - id: answer
+            reply: {content: "The release codename is pineapple."}
+steps:
+  - say: What is the release codename?
+  - served: coordinator.answer
+expect:
+  threads: 0
+  conversation_contains: ["pineapple"]

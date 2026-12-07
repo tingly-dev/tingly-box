@@ -48,6 +48,8 @@ Coordinator 的 cwd 优先取主线程已有的 `cwd`；为空时使用 `Layout.
 
 Coordinator 通过 `read_shared_file` 和 `list_shared_files` 读取本 Project 的 `library/`、`memory/`，接受这两个目录下的相对路径以及附件事件中的绝对路径。服务端使用 `os.OpenRoot` 限定各自的共享根目录，拒绝路径穿越、逃逸的符号链接和非普通文件；列表每页 200 项，可用 `offset` 翻页，点目录照常列出，符号链接显示为 `name -> target`（不跟随）。读取支持最多 256 KiB 的 UTF-8 文本，以及最多 5 MiB 的 PNG、JPEG、GIF、WebP 图片。超出限制或其他格式需要交给工作线程处理；这不是任意格式的文件浏览器。
 
+Coordinator 还可以用 Claude Code 的 `Read` 读取本 Project 自己的文件：Project 目录（`library/`、`memory/`、线程工作区）和 Project 的各个目录（repos）。用于回答关于代码的问题，或在派活前看清代码以写好任务。`coordinatorSettings` 为这些根目录写入 `Read(//<dir>/**)` allow 规则，任何权限模式下都直接放行；其他路径的 `Read` 会走到审批，`coordinatorPrompter` 拒绝并提示交给线程。`Bash`、`Write`、`Edit`、`Glob`、`Grep` 等仍然禁用：Coordinator 只读、不执行。真实 CLI 验证见 harness journey `coordinator-read`。
+
 工作线程可以按其自己的设置访问工作目录和共享资料。Coordinator 的 `Read`、`Glob`、`Grep`、`Bash`、`Write`、`Edit` 等内置工具被禁止；额外权限请求由 prompter 拒绝，Projects MCP 工具除外。可发布文件的 `send_file` 仍走原有服务端路径校验。
 
 ## 一个回合的生命周期
