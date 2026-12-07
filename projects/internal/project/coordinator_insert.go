@@ -286,7 +286,7 @@ func (s *coordinatorSessions) joinable(sid string) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	run := s.runs[sid]
+	run := s.runOfLocked(sid)
 	return run != nil && !run.compact && (run.tools == nil || !run.tools.quiet.Load())
 }
 
@@ -312,9 +312,7 @@ func (s *coordinatorSessions) insertEvent(p *db.Project, ev *db.ThreadEvent) boo
 	}
 	// The turn now has a user message to answer: no_update is refused and its
 	// reply streams, as for a turn the user started.
-	s.mu.Lock()
-	run := s.runs[main.SessionID]
-	s.mu.Unlock()
+	run := s.runOf(main.SessionID)
 	if run == nil || run.tools == nil || !run.tools.adoptUser() {
 		return false
 	}
@@ -325,7 +323,8 @@ func (s *coordinatorSessions) insertEvent(p *db.Project, ev *db.ThreadEvent) boo
 	// answer it before this returns: say so first.
 	s.mu.Lock()
 	run.userTriggered = true
-	s.answerOutsideRun[main.SessionID] = true
+	s.lateSeq++
+	s.answerOutsideRun[main.SessionID] = s.lateSeq
 	s.mu.Unlock()
 	if err := s.engine.Inject(main.SessionID, msgs[0].Content); err != nil {
 		s.mu.Lock()

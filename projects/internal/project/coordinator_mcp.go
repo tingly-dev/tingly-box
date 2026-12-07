@@ -19,6 +19,12 @@ type coordinatorToolTurn struct {
 	userTriggered bool
 	origin        ToolOrigin
 	quiet         atomic.Bool
+	// gen counts the turns the gate was opened for: a turn closes it only
+	// while it is still the gate's turn, so the end of a turn that settles
+	// late does not close it under the next one (carry).
+	gen uint64
+	// last is the snapshot of the turn that closed the gate, for carry.
+	last *db.Project
 }
 
 func cloneProject(p *db.Project) *db.Project {
@@ -27,11 +33,32 @@ func cloneProject(p *db.Project) *db.Project {
 	return &c
 }
 
-func (t *coordinatorToolTurn) begin(p *db.Project, userTriggered bool, origin ToolOrigin) {
+// begin opens the gate for a turn and returns the turn's generation, which
+// closes it (end).
+func (t *coordinatorToolTurn) begin(p *db.Project, userTriggered bool, origin ToolOrigin) uint64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.snapshot, t.userTriggered, t.origin = cloneProject(p), userTriggered, origin
 	t.quiet.Store(false)
+	t.gen++
+	return t.gen
+}
+
+// carry opens the gate for the turn Claude Code started by itself to answer
+// a user's message inserted into the previous turn too late for it to read:
+// the settings of that turn, the origin it had when the message joined it
+// (adoptUser, noteSource), and one that must reply. The previous turn's end,
+// whenever it comes, no longer closes it.
+func (t *coordinatorToolTurn) carry(origin ToolOrigin) uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.snapshot == nil {
+		t.snapshot = t.last
+	}
+	t.origin, t.userTriggered = origin, true
+	t.quiet.Store(false)
+	t.gen++
+	return t.gen
 }
 
 // toolOrigin is where the active turn came from, for a tool that audits it.
@@ -78,10 +105,14 @@ func (t *coordinatorToolTurn) noteSource(e *db.ThreadEvent) {
 	}
 }
 
-func (t *coordinatorToolTurn) end() {
+// end closes the gate opened for turn gen, unless another turn holds it now.
+func (t *coordinatorToolTurn) end(gen uint64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.snapshot = nil
+	if gen != t.gen || t.snapshot == nil {
+		return
+	}
+	t.last, t.snapshot = t.snapshot, nil
 }
 
 // run is the gate every coordinator-scope tool call passes. Calls are
