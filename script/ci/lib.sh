@@ -14,6 +14,7 @@
 #   CI_WORKERS=N   test worker count (vitest --maxWorkers); default 4 locally
 #   CI_CACHE_DIR   where downloaded tools, pinned libs/* and the generated
 #                  go.work live; default ${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci
+#   CI_SKIP_FILE   set by script/ci/run: skip writes its reason there
 
 set -euo pipefail
 
@@ -47,6 +48,17 @@ warn() {
 die() {
   if is_ci; then echo "::error::$CHECK_NAME: $*" >&2; else printf '\033[1;31m[%s] error:\033[0m %s\n' "$CHECK_NAME" "$*" >&2; fi
   exit 1
+}
+
+# skip REASON: what this check needs is missing from the machine (a library, sudo,
+# a kernel feature), which says nothing about the code. Locally the check stops
+# with exit 3 and `run` lists it as skipped, not failed; in CI, which provisions
+# the environment, it fails like die.
+skip() {
+  is_ci && die "$*"
+  printf '\033[1;33m[%s] skipped:\033[0m %s\n' "$CHECK_NAME" "$*" >&2
+  [ -z "${CI_SKIP_FILE:-}" ] || printf '%s\n' "$*" >"$CI_SKIP_FILE"
+  exit 3
 }
 
 # x CMD...: print the command, then run it (only print it under --dry-run).
