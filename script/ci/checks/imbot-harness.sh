@@ -6,4 +6,5 @@
 . "$(dirname "$0")/../lib.sh" "$@"
 go_workspace
 isolate_home
-x go test -race ./internal/server/module/projects -run '^TestTingly' -count=1
+# shellcheck disable=SC2046 # go_short prints one word or nothing
+x go test -race $(go_short) ./internal/server/module/projects -run '^TestTingly' -count=1
