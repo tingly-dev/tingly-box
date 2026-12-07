@@ -7,7 +7,8 @@ See [`.design/ci.md`](../../.design/ci.md) for which workflow runs when and why 
 The check logic lives in [`script/ci/checks/`](../../script/ci/README.md), one script per check, and the workflows call those scripts. Before merging, run the checks for what you touched instead of waiting on GitHub:
 
 ```bash
-script/ci/run changed            # the checks whose paths this branch touches (vs origin/main)
+script/ci/run changed            # the checks whose paths this branch touches (vs origin/main), quick mode
+script/ci/run changed --full     # the same checks the way CI runs them (no go test -short, every vitest file)
 script/ci/run list               # all checks; run any by name: script/ci/run go-projects frontend-lint
 ```
 

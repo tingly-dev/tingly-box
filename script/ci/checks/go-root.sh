@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# go vet and go test -race of the root module (Tingly Box itself, without gui/wails3).
+# go vet and go test -race of the root module (Tingly Box itself, without gui/wails3; -short in quick mode).
 # ./... from the root covers only the root module's packages; gui/wails3 and the
 # other workspace modules are their own modules with their own checks.
 # CI: daily.yml (test-root).
@@ -8,4 +8,5 @@
 go_workspace
 isolate_home
 x go vet ./...
-x go test -race ./...
+# shellcheck disable=SC2046 # go_short prints one word or nothing
+x go test -race $(go_short) ./...

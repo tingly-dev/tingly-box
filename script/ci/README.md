@@ -6,14 +6,51 @@ GitHub. Design and the full inventory: [`.design/ci.md`](../../.design/ci.md) �
 
 ```bash
 script/ci/run list                 # every check and what it does
-script/ci/run changed              # the checks this branch touches (vs origin/main)
-script/ci/run frontend-lint go-projects
+script/ci/run changed              # the checks this branch touches (vs origin/main), quick, 3 at a time
+script/ci/run changed --full       # the same checks as CI runs them
+script/ci/run frontend-lint go-projects -j 1
 script/ci/run changed --dry-run    # print the commands only
 script/ci/checks/go-sandbox.sh -h  # one check's help (its header comment)
 ```
 
-`run` keeps going after a failure and prints a summary; `--stop` stops at the
-first one. Each check can also be run directly: `script/ci/checks/<name>.sh`.
+`run` keeps going after a failure; `--stop` stops at the first one and kills
+the checks still running. Each check can also be run directly:
+`script/ci/checks/<name>.sh` (quick locally too; `CI_MODE=full` for full).
+
+### Quick and full
+
+Locally `run` is quick unless `--full` is given; CI is always full (the
+workflows call the checks with `CI` set, and `quick` in `lib.sh` is false
+there). Quick mode changes three things and notes each in the summary:
+
+| Check | Quick | Left for `--full` and CI |
+|---|---|---|
+| `go-root`, `go-projects`, `go-remote`, `go-sandbox`, `go-agentskills`, `imbot-harness` | `go test -race -short` | tests that skip under `testing.Short()`, e.g. the Duo memory regressions (about 170 s of `go-root`) |
+| `frontend-test`, `frontend-projects` | `vitest --changed <merge-base>`: only the test files that import a changed file | test files that import nothing changed. Vitest runs them all when a `package.json`, a vite/vitest config or a setup file changed, and the check does when `pnpm-lock.yaml` did |
+| `frontend-typecheck`, `frontend-projects` | `tsc --incremental`, the build info in `CI_CACHE_DIR/tsbuildinfo/<worktree>/` | nothing (incremental tsc reports the same errors); the first run in a worktree is a full check |
+
+Everything else (vet, builds, lint, the boundary checks, harnesses) is the same
+in both modes. Quick compares with the merge-base of `CI_BASE` (default
+`origin/main`; `run changed BASE` sets it) and runs every test file when there
+is none.
+
+### Parallel, logs and the summary
+
+Checks run `-j N` at a time (default 3, or `CI_JOBS`); each one's output goes to
+its own log under `$TMPDIR/tingly-box-ci.*/<name>.log`. Before they start, `run`
+sets up what they share once (the Go workspace and the frontend install), so
+parallel checks never install or fetch at the same time. A failed check's log
+(its last 200 lines) is printed when it ends. `--dry-run` runs one check at a
+time and prints every command. The run ends with a table:
+
+```
+━━ Summary: quick mode, -j 3, 3m05s
+status   check                  time  note
+ok       compile-cli             19s
+skip     compile-gui              0s  gtk4 / webkitgtk-6.0 headers missing: apt install …
+ok       go-root                160s  go test -short
+FAIL     openapi-diff             2s  log: …/tingly-box-ci.Ab12Cd/openapi-diff.log
+```
 
 `run changed` prints, for each check it picks, the first changed file that
 matched and the glob that took it in, so a surprising pick is easy to trace:
@@ -42,7 +79,7 @@ Selected by (first changed file → glob):
 A check whose environment is missing on this machine (no gtk4 for
 `compile-gui`; no docker, passwordless sudo or `libs/*` submodules for
 `docker-smoke`; the bubblewrap suite skipped by `go-sandbox`) stops through
-`skip` in `lib.sh`: exit 3, listed as `skip` with its reason under the summary,
+`skip` in `lib.sh`: exit 3, listed as `skip` with its reason in the summary,
 and the run still passes. In CI (`CI` set) `skip` fails like `die`, since the
 workflow installs what the check needs.
 
@@ -53,7 +90,7 @@ workflow installs what the check needs.
 | `run` | Entry: `list`, `changed [BASE]`, `all`, or check names |
 | `checks/<name>.sh` | One check. Line 2 is its summary; `# CI:` names the workflow job that runs it; `# paths:` the globs `run changed` matches (`*` crosses `/`, `!glob` excludes, a later glob takes a file back in); optional `# covered-by:` |
 | `setup/frontend.sh` | `pnpm install --frozen-lockfile` + `pnpm gen:api`; the `setup-frontend` action runs it in CI, the frontend checks run it locally when `frontend/node_modules` is missing |
-| `lib.sh` | Shared helpers: `x`/`xin` (print, then run unless `--dry-run`), `die`, `skip`, `go_workspace`, `isolate_home`, `frontend_ready`, `tool` |
+| `lib.sh` | Shared helpers: `x`/`xin` (print, then run unless `--dry-run`), `die`, `skip`, `note`, `quick` and the quick-mode flags (`go_short`, `vitest_scope`, `tsc_flags`), `go_workspace`, `isolate_home`, `frontend_ready`, `tool` |
 
 ## Environment
 
@@ -61,6 +98,9 @@ workflow installs what the check needs.
 |---|---|
 | `CI` | Set by GitHub Actions. Errors become `::error::` annotations and nothing is fixed up |
 | `CI_DRY_RUN=1` | Same as `--dry-run` |
+| `CI_MODE=full` | Same as `--full`; quick is the local default, CI is always full |
+| `CI_JOBS=N` | How many checks `run` runs at a time (default 3; `-j N` wins) |
+| `CI_BASE` | The ref quick mode compares with (default `origin/main`) |
 | `CI_WORKERS=N` | vitest `--maxWorkers`. Default 4 locally (a full run flakes on a busy machine), the tool's own default in CI |
 | `CI_CACHE_DIR` | Downloaded actionlint/shellcheck, pinned `libs/*` copies, the generated go.work. Default `${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci` |
 | `SANDBOX_CONFORMANCE=0` | `go-sandbox`: ok with a warning, instead of skipped, when the bubblewrap conformance suite skips |
@@ -74,7 +114,9 @@ workflow installs what the check needs.
 - **`~/.tingly-box`**: the Go test checks, `catalog-check` and `openapi-diff`
   run with `HOME` set to a scratch dir (Go's caches and env file are kept), so
   nothing boots against your real data.
-- **Busy machine**: vitest runs with 4 workers locally.
+- **Busy machine**: vitest runs with 4 workers locally. Under `-j`, `frontend-test`
+  and `frontend-projects` can run side by side; if tests time out, use `-j 1` or
+  `CI_WORKERS=2`.
 - **Symlinked `frontend/node_modules`**: warned about (vitest fails with
   “Denied ID”); run `script/ci/setup/frontend.sh` to install in the tree.
 - **Go version**: a warning when the local Go differs from the go.work version CI uses.

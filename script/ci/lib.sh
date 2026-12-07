@@ -14,7 +14,10 @@
 #   CI_WORKERS=N   test worker count (vitest --maxWorkers); default 4 locally
 #   CI_CACHE_DIR   where downloaded tools, pinned libs/* and the generated
 #                  go.work live; default ${XDG_CACHE_HOME:-~/.cache}/tingly-box-ci
+#   CI_MODE=full   run what CI runs; the local default is quick (see `quick`)
+#   CI_BASE        the ref quick mode compares with (default origin/main)
 #   CI_SKIP_FILE   set by script/ci/run: skip writes its reason there
+#   CI_NOTE_FILE   set by script/ci/run: note appends there for the summary
 
 set -euo pipefail
 
@@ -59,6 +62,62 @@ skip() {
   printf '\033[1;33m[%s] skipped:\033[0m %s\n' "$CHECK_NAME" "$*" >&2
   [ -z "${CI_SKIP_FILE:-}" ] || printf '%s\n' "$*" >"$CI_SKIP_FILE"
   exit 3
+}
+
+# quick: true in quick mode, the local default: go test -short, vitest only on
+# the test files that import a changed file, incremental tsc. CI always runs
+# full, and so does `run --full` (CI_MODE=full).
+quick() { ! is_ci && [ "${CI_MODE:-quick}" != full ]; }
+
+# note TEXT: log TEXT and keep it for run's summary (e.g. what quick mode left out).
+note() {
+  log "$*"
+  [ -z "${CI_NOTE_FILE:-}" ] || printf '%s\n' "$*" >>"$CI_NOTE_FILE"
+}
+
+# changed_since: merge-base(CI_BASE, HEAD), the commit quick mode compares
+# with; empty when there is none (e.g. no origin/main).
+changed_since() { git -C "$ROOT" merge-base "${CI_BASE:-origin/main}" HEAD 2>/dev/null || true; }
+
+# worktree_key: a per-worktree directory name for state kept in CI_CACHE_DIR.
+worktree_key() { printf '%s' "$ROOT" | cksum | cut -d' ' -f1; }
+
+# go_short: "-short" in quick mode (tests that check testing.Short() skip, e.g.
+# the Duo memory regressions), nothing in full mode.
+go_short() {
+  quick || return 0
+  note "go test -short"
+  echo -short
+}
+
+# vitest_scope: the vitest flags of quick mode, one per line: --changed
+# <merge-base> runs only the test files that import a changed file (vitest
+# itself runs them all when a package.json, a vite/vitest config or a setup file
+# changed). Nothing in full mode, without a merge-base, or when pnpm-lock.yaml changed.
+vitest_scope() {
+  quick || return 0
+  local base
+  base="$(changed_since)"
+  if [ -z "$base" ]; then
+    note "every test file (no merge-base with ${CI_BASE:-origin/main})"
+  elif { git -C "$ROOT" diff --name-only "$base"; git -C "$ROOT" ls-files --others --exclude-standard; } | grep -qx 'frontend/pnpm-lock.yaml'; then
+    note "every test file (pnpm-lock.yaml changed)"
+  else
+    note "vitest --changed: only the test files that import a changed file"
+    printf '%s\n' --changed "$base" --passWithNoTests
+  fi
+}
+
+# tsc_flags NAME: the extra tsc flags of quick mode: --incremental, with the
+# build info kept in CI_CACHE_DIR per worktree under NAME (the first run is a
+# full check). Nothing in full mode.
+tsc_flags() {
+  quick || return 0
+  local info
+  info="$CI_CACHE_DIR/tsbuildinfo/$(worktree_key)/$1.tsbuildinfo"
+  mkdir -p "$(dirname "$info")"
+  note "tsc --incremental"
+  printf '%s\n' --incremental --tsBuildInfoFile "$info"
 }
 
 # x CMD...: print the command, then run it (only print it under --dry-run).
@@ -131,8 +190,10 @@ go_workspace() {
   done < <(git -C "$ROOT" ls-tree HEAD libs/)
 
   local work
-  work="$CI_CACHE_DIR/gowork/$(printf '%s' "$ROOT" | cksum | cut -d' ' -f1)/go.work"
+  work="$CI_CACHE_DIR/gowork/$(worktree_key)/go.work"
   mkdir -p "$(dirname "$work")"
+  # Written aside and moved into place: checks run in parallel, and one must
+  # never read another's half-written go.work.
   # The repo's go.work with absolute use paths (the root module as the bare
   # path: "<root>/." is "not one of the workspace modules"), plus the replaces.
   awk -v root="$ROOT" '
@@ -142,8 +203,9 @@ go_workspace() {
     inuse && NF { print "\t" abs($1); next }
     /^use / { print "use " abs($2); next }
     { print }
-  ' "$ROOT/go.work" > "$work"
-  printf '\n%s' "$replaces" >> "$work"
+  ' "$ROOT/go.work" > "$work.$$"
+  printf '\n%s' "$replaces" >> "$work.$$"
+  mv -f "$work.$$" "$work"
   export GOWORK="$work"
   log "GOWORK=$GOWORK"
 }

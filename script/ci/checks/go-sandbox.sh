@@ -10,7 +10,8 @@
 go_workspace
 isolate_home
 xin sandbox go vet ./...
-xin sandbox go test -race -v ./...
+# shellcheck disable=SC2046 # go_short prints one word or nothing
+xin sandbox go test -race $(go_short) -v ./...
 # Only bubblewrap's: the microVM suite needs KVM and a guest kernel and skips
 # in CI too (run it by hand, see sandbox/microvm).
 if [ -z "$DRY_RUN" ] && (cd "$ROOT/sandbox" && go test -count=1 -run TestConformance -v ./bwrap/) | grep -q 'SKIP: TestConformance'; then
