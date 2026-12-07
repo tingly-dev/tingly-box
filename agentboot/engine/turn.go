@@ -109,12 +109,15 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 		if r := e.runs[sessionID]; r != nil && r.done == done {
 			r.end = end
 		}
-		e.releaseRun(sessionID)
+		next := e.releaseRun(sessionID)
 		e.startSettling(sessionID)
 		e.mu.Unlock()
 		cancel()
 		close(done)
 		e.turnEnded(sessionID, end)
+		if next != nil {
+			e.takeOver(sessionID, next)
+		}
 		e.finishSettling(sessionID)
 	}()
 

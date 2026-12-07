@@ -188,6 +188,10 @@ type run struct {
 	compact *compactCapture
 	// end is how the turn ended; set before done closes.
 	end TurnEnd
+	// statusMu orders a waiting turn's takeOver with its end, which sets
+	// ended: a turn that has ended is not recorded running again.
+	statusMu sync.Mutex
+	ended    bool
 }
 
 var (
@@ -235,12 +239,25 @@ func New(cfg Config) *Engine {
 }
 
 // releaseRun ends id's run claim; a turn Claude Code started meanwhile
-// takes it over. The caller holds e.mu.
-func (e *Engine) releaseRun(id string) {
+// takes it over and is returned (see takeOver). The caller holds e.mu.
+func (e *Engine) releaseRun(id string) *run {
 	delete(e.runs, id)
-	if w := e.waiting[id]; w != nil {
+	w := e.waiting[id]
+	if w != nil {
 		delete(e.waiting, id)
 		e.runs[id] = w
+	}
+	return w
+}
+
+// takeOver records the turn that took id's released run over as running,
+// once the previous turn's end has been reported (its host may have recorded
+// the session idle), unless that turn has ended by now.
+func (e *Engine) takeOver(id string, w *run) {
+	w.statusMu.Lock()
+	defer w.statusMu.Unlock()
+	if !w.ended {
+		e.store.SetRunning(id)
 	}
 }
 

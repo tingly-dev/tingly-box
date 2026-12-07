@@ -105,7 +105,7 @@ Claude transcript、SQLite 和工具副作用不共享事务。例如进程可�
 
 **为什么不靠“回合外不写入”。** 插入时回合确实在跑；Claude Code 什么时候读这条消息（本轮下一步，还是 result 之后另开一轮）由它自己决定，写入时无法知道。所以改为让那一轮成为协调者的回合：
 
-- **引擎：** 新回调 `Config.OnUnsolicitedTurn`，在 Claude 自己开的回合的第一条记录之前、在写记录的同一 goroutine 上调用，之后的记录都属于这一轮。Claude 的回合若在上一轮的 run 还没释放时开始（上一轮在 result 之后收尾，或宿主的 `Start` 刚好抢占、随后会被拒绝），以前它根本不登记，会话在它运行期间显示空闲，队列会去发下一条（得到 NotSent）。现在它先记在 `waiting`，上一轮释放 run 时接替（`releaseRun`），所以会话一直是忙的；`Stop` 也会停掉它。线程的循环同样受益。
+- **引擎：** 新回调 `Config.OnUnsolicitedTurn`，在 Claude 自己开的回合的第一条记录之前、在写记录的同一 goroutine 上调用，之后的记录都属于这一轮。Claude 的回合若在上一轮的 run 还没释放时开始（上一轮在 result 之后收尾，或宿主的 `Start` 刚好抢占、随后会被拒绝），以前它根本不登记，会话在它运行期间显示空闲，队列会去发下一条（得到 NotSent）。现在它先记在 `waiting`，上一轮释放 run 时接替（`releaseRun`），并在上一轮的结束报告之后记为运行中（`takeOver`，宿主可能刚把会话记成空闲），所以会话一直是忙的；`Stop` 也会停掉它。线程的循环同样受益。
 - **协调者收养这一轮（`coordinatorSessions.unsolicited`）：** 插入时记下 `answerOutsideRun`（带序号）。Claude 自己开的回合开始时若有这个标记，就登记一个 `adopted` run：工具闸门照旧打开（`coordinatorToolTurn.carry`，沿用上一轮的设置快照和插入时的来源，并且必须回复，`no_update` 被拒），回复流式推送，回合结束时由 `endAdopted` 落回复、记用量、关闸门。它没有领取任何输入，所以不动账本。
 - **闸门按代次关闭：** `begin` 返回代次，`end(gen)` 只关自己那一代，上一轮迟到的结束不会关掉被收养回合的闸门。
 - **标记什么时候清掉：** 被收养时、插入失败时，或我们后来某一轮的消息确实送达（该轮不是 NotSent）后结束时（Claude 在它之前已读到插入的消息）。我们的一轮仅仅“开始”不清标记：此时 Claude 可能已经先开了自己的回合，这一轮会以 NotSent 结束、放回队列。若这一轮的闸门在 Claude 回合已被收养后才打开，`begin` 把工具还给被收养的回合，并按 NotSent 处理。

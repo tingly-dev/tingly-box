@@ -145,30 +145,30 @@ func (e *Engine) currentMode(id string) string {
 
 func (e *Engine) endUnsolicitedTurn(sessionID string, res *agentboot.Result, err error) {
 	e.mu.Lock()
-	r, ok := e.runs[sessionID]
+	// r is the turn's run: still waiting (it ended before the run it waited
+	// for was released) or the session's. Nil when it was not registered
+	// (the session was restarting when it began), but the status is still
+	// this turn's to settle.
+	var r *run
 	if w := e.waiting[sessionID]; w != nil {
-		// It ended before the run it waited for was released.
 		delete(e.waiting, sessionID)
-		r, ok = w, true
-	} else if ok && r.unsolicited {
+		r = w
+	} else if cur := e.runs[sessionID]; cur != nil && cur.unsolicited {
 		delete(e.runs, sessionID)
-	} else {
-		ok = false
+		r = cur
 	}
-	if e.restarting[sessionID] && !ok {
+	if e.restarting[sessionID] && r == nil {
 		e.mu.Unlock()
 		return
-	}
-	if !ok {
-		// Not registered (the session was restarting when it began), but
-		// the status is still this turn's to settle.
-		r = nil
 	}
 	e.startSettling(sessionID)
 	e.mu.Unlock()
 	defer e.finishSettling(sessionID)
 	interrupted := false
 	if r != nil {
+		r.statusMu.Lock()
+		r.ended = true
+		r.statusMu.Unlock()
 		interrupted = r.stopped.Load()
 		r.cancel()
 		close(r.done)

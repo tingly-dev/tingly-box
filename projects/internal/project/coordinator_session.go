@@ -198,7 +198,6 @@ func (s *coordinatorSessions) runOfLocked(id string) *coordinatorSessionRun {
 func (s *coordinatorSessions) unsolicited(id string) {
 	s.mu.Lock()
 	late := s.answerOutsideRun[id] != 0
-	delete(s.answerOutsideRun, id)
 	s.mu.Unlock()
 	if !late {
 		return
@@ -214,6 +213,7 @@ func (s *coordinatorSessions) unsolicited(id string) {
 	origin := tools.toolOrigin()
 	run := &coordinatorSessionRun{threadID: main.ID, projectID: main.ProjectID, sessionID: id, userTriggered: true, tools: tools, origin: origin, gen: tools.carry(origin)}
 	s.mu.Lock()
+	delete(s.answerOutsideRun, id)
 	s.adopted[id] = run
 	s.mu.Unlock()
 	s.c.publishState(main.ProjectID)
@@ -223,11 +223,6 @@ func (s *coordinatorSessions) unsolicited(id string) {
 // Worker loop, whoever started it: a turn Claude Code started by itself may
 // have held back a message, which then goes (as a thread's does).
 func (s *coordinatorSessions) turnEnded(id string, end engine.TurnEnd) {
-	if end.Unsolicited {
-		s.mu.Lock()
-		delete(s.answerOutsideRun, id)
-		s.mu.Unlock()
-	}
 	if main, err := s.c.store.MainThreadBySession(id); err == nil {
 		s.c.threads.turnEnded(main.ID, end)
 	}
@@ -655,10 +650,7 @@ func (s *coordinatorSessions) reply(run *coordinatorSessionRun) (bool, error) {
 	if run.tools.quiet.Load() {
 		return false, nil
 	}
-	s.mu.Lock()
-	text := strings.TrimSpace(strings.Join(run.text, "\n\n"))
-	live := run.live
-	s.mu.Unlock()
+	text, live := s.said(run)
 	if live != nil {
 		live.Content = text
 		if err := s.c.store.UpdateThreadEvent(live); err != nil {
@@ -672,6 +664,13 @@ func (s *coordinatorSessions) reply(run *coordinatorSessionRun) (bool, error) {
 	return text != "" && text != noUpdate, nil
 }
 
+// said is what the run's turn has said so far, joined, and its live reply.
+func (s *coordinatorSessions) said(run *coordinatorSessionRun) (string, *db.ThreadEvent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return strings.TrimSpace(strings.Join(run.text, "\n\n")), run.live
+}
+
 // endAdopted settles a turn Claude Code started by itself. One that answered
 // a late message (unsolicited) leaves its reply and usage and closes its tool
 // gate; it took up no input, so there is none to settle. Any other is not
@@ -683,15 +682,13 @@ func (s *coordinatorSessions) endAdopted(threadID string, end engine.TurnEnd, ou
 	}
 	s.mu.Lock()
 	run := s.adopted[main.SessionID]
-	delete(s.adopted, main.SessionID)
-	var gen uint64
-	if run != nil {
-		gen = run.gen
-	}
-	s.mu.Unlock()
 	if run == nil {
+		s.mu.Unlock()
 		return
 	}
+	delete(s.adopted, main.SessionID)
+	gen := run.gen
+	s.mu.Unlock()
 	defer run.tools.end(gen)
 	s.recordUsage(main, run)
 	if out != outcomeDone {
@@ -813,10 +810,7 @@ func (s *coordinatorSessions) checkIn(mainThreadID string, event *db.ThreadEvent
 // the full text to survive a reload. Chats hear nothing: the turn did not
 // finish saying it.
 func (s *coordinatorSessions) keepPartial(run *coordinatorSessionRun) {
-	s.mu.Lock()
-	text := strings.TrimSpace(strings.Join(run.text, "\n\n"))
-	live := run.live
-	s.mu.Unlock()
+	text, live := s.said(run)
 	if live == nil || live.Content == text {
 		return
 	}
