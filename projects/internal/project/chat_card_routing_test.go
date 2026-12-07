@@ -170,8 +170,8 @@ func TestWordsWithoutACodeDoNotAnswerAnApprovalOrAQuestion(t *testing.T) {
 
 func proposeTwo(t *testing.T, f *testFixture, svc *Service) db.ThreadEvent {
 	t.Helper()
-	_, err := svc.Coordinator.proposeThreads(context.Background(), f.project, struct{ Threads []Suggestion }{[]Suggestion{
-		{Title: "Docs", Task: "write the docs", Repo: "none"}, {Title: "Tests", Task: "add the tests", Repo: "none"},
+	_, err := svc.Coordinator.proposeThreads(context.Background(), f.project, struct{ Threads []proposedThread }{[]proposedThread{
+		{Suggestion: Suggestion{Title: "Docs", Task: "write the docs", Repo: "none"}}, {Suggestion: Suggestion{Title: "Tests", Task: "add the tests", Repo: "none"}},
 	}})
 	require.NoError(t, err)
 	events, err := f.store.ListThreadEvents(f.project.MainThreadID)
