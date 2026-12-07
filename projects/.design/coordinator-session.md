@@ -140,6 +140,17 @@ Coordinator 按项目的 profile、model、effort 启动。使用 profile 时由
 - **回收后照旧恢复**：被回收的协调者下次需要时走原有的 resume（同一 session ID），不是重启；没有新增任何重启路径。
 - **取舍**：两个池各有上限 10，所以进程总数可到 20（原先协调者和线程共用 10）；若所有空闲的协调者都被挂住，新进程拿不到位置时，`Open` 返回 `ErrFull`，该轮退回一次性进程。
 
+## System prompt（2026-12-07）
+
+Coordinator 用 `--system-prompt` 整个替换 Claude Code 的默认 system prompt（线程用的是 `--append-system-prompt`）。默认 prompt 的大部分是写代码的指引（Bash、Read/Edit、git、TodoWrite），而 Coordinator 禁用了这些工具，所以不整段保留。
+
+- **规则放进 system prompt**：`coordinator_prompt.md`（go:embed，变量 `coordinatorSessionPrompt`）放 Coordinator 一直要遵守的规则。以前这些规则作为 "Current project context" 写在 user 消息里，只在首个回合、系统事件回合和手动 `/compact` 之后发送：Claude Code 自动压缩后规则只剩摘要，改了规则也到不了已在运行的会话。现在规则每次请求都在，压缩不会动它。
+- **动态内容留在输入里**：`coordinatorContext` 只放日期、记忆索引和线程表，发送时机不变（首个回合、系统事件、`/compact` 之后）。system prompt 对所有项目、所有回合逐字节相同，便于缓存，不能放项目名、时间等会变的东西（`TestCoordinatorRulesAreTheSystemPromptAndTheInputCarriesTheState`）。
+- **从 Claude Code 搬来的部分**：模型对 Claude Code 自己的 system prompt 最熟。我们参照 2.1.329 抓包（`vmodel/examples/capture/claude-code-2.1.329`）挑出与协调相关的几节，改写后用在 Coordinator 上，没有整段照抄：开头的身份句、安全与 URL 两条 IMPORTANT、System（输出给谁看、注入、工具被拒、自动压缩）、Executing actions with care（可逆性、授权只管当次）、Doing tasks（探索性问题先给建议、不扩大范围、有信息就行动）、Tone and style / Text output（无 emoji、不叙述思考、读者冷启动可读、代词、隐私）。我们自己的规则在 "# How to route each message" 一节，内容不变。
+- **删掉的部分**：写代码与 git 细节、Bash/工具偏好、TaskCreate、hooks、权限模式、skills、auto memory（Coordinator 用 `remember`，有自己的规则）、模型列表、`file_path:line_number`。
+- **生效时机**：`CustomSystemPrompt` 不在启动签名里（`../../.design/agent-config-ssot.md`），所以已在运行的常驻进程要等下次启动才用新 prompt。服务重启后进程会重新启动，`--resume` 的旧会话从下一回合起就用新 system prompt；它的 transcript 里还留着旧的规则副本，内容一致，无害。
+- **身份块还在**（2.1.259 抓包验证）：用 `--system-prompt` 时，Claude Code 仍先发 billing 头和身份块 "You are a Claude agent, built on Anthropic's Claude Agent SDK."，我们的 prompt 原样作为第三个块发送，带 cache_control，订阅渠道的识别不受影响。约 14 KB，作为命令行参数远低于单个参数 128 KB 的上限。
+
 ## 验证与已知边界
 
 - [coordinator_session_test.go](../internal/project/coordinator_session_test.go)：连续两条消息使用相同 session ID，第二轮设置 resume。

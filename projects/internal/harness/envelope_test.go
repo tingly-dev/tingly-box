@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project"
 )
@@ -37,7 +38,7 @@ func TestEnvelopeMarksEverySourceAndContainsForgery(t *testing.T) {
 
 // V2: check-ins say how many replies the coordinator has made since the user
 // last wrote, and how long ago that was; the rule that uses them is in the
-// project context the session starts with.
+// coordinator's system prompt.
 func TestEnvelopeCarriesTheReplyBudget(t *testing.T) {
 	w := New(t, Options{Files: projectsRepo, Brain: quietStart(endTool), Actor: Diligent("done")})
 
@@ -51,5 +52,11 @@ func TestEnvelopeCarriesTheReplyBudget(t *testing.T) {
 	assert.Contains(t, checkIn, `kind="check-in"`)
 	assert.Contains(t, checkIn, `replies_since_user="1"`, "the coordinator said 'Started.' once")
 	assert.Contains(t, checkIn, `minutes_since_user="0"`)
-	assert.Contains(t, w.Requests()[0].Prompt, "replies_since_user", "the rule that uses it is in the prompt")
+	var system string
+	for _, l := range w.Agent.Launches() {
+		if coordtest.IsCoordinator(l) {
+			system = l.CustomSystemPrompt
+		}
+	}
+	assert.Contains(t, system, "replies_since_user", "the rule that uses it is in the system prompt")
 }
