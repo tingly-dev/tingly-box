@@ -28,6 +28,20 @@ describe('AgentAccessSection', () => {
         expect(screen.getByText('details')).toBeInTheDocument();
         expect(screen.queryByText('http://localhost:1/tingly/x')).toBeNull();
     });
+
+    it.each([false, true])('shows the plugins row whether folded or open (expanded=%s)', (expanded) => {
+        const onToggle = vi.fn();
+        render(
+            <AgentAccessSection expanded={expanded} onToggle={onToggle} url="http://localhost:1/tingly/x"
+                plugins={<button type="button">plugin</button>}>
+                <div>details</div>
+            </AgentAccessSection>,
+        );
+        expect(screen.getAllByRole('button', { name: 'plugin' })).toHaveLength(1);
+        // its controls sit outside the fold toggle
+        fireEvent.click(screen.getByRole('button', { name: 'plugin' }));
+        expect(onToggle).not.toHaveBeenCalled();
+    });
 });
 
 describe('useAccessExpanded', () => {

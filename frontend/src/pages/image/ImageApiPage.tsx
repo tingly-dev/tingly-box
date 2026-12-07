@@ -10,7 +10,6 @@ import PageHeader from '@tingly/ui/components/PageHeader';
 import ScenarioLogDialog from '@/components/RuleLogDialog';
 import { AgentStatusRow, AgentLogButton } from '@/pages/scenario/components/AgentStatusRow';
 import AgentAccessSection, { useAccessExpanded } from '@/pages/scenario/components/AgentAccessSection';
-import { usePluginsActive } from '@/hooks/usePluginsActive';
 import PluginFeatures from '@/components/PluginFeatures';
 import { useAgentObservation } from '@/pages/scenario/hooks/useAgentObservation';
 import ScenarioPageSkeleton from '@/pages/scenario/components/ScenarioPageSkeleton';
@@ -48,9 +47,6 @@ const ImageApiPageContent: React.FC = () => {
     const observation = useAgentObservation(scenario);
     const launched = !!observation.data?.lastRequestAt;
     const access = useAccessExpanded(scenario, !launched);
-    // Whether any plugin is on, independent of the connection card's fold
-    // state, so the folded card can surface the row only when it matters.
-    const pluginsActive = usePluginsActive(scenario);
     const pluginsRow = <PluginFeatures scenario={scenario} />;
 
     const firstModel = rules.find((rule) => rule.active !== false && rule.request_model)?.request_model;
@@ -89,7 +85,7 @@ const ImageApiPageContent: React.FC = () => {
                     expanded={access.expanded}
                     onToggle={access.toggle}
                     url={`${baseUrl}/tingly/${scenario}`}
-                    foldedExtras={pluginsActive && pluginsRow}
+                    plugins={pluginsRow}
                 >
                     <Box sx={{ maxWidth: SCENARIO_HEADER_CONTENT_MAX_WIDTH }}>
                         <ProviderConfigCard
@@ -100,7 +96,6 @@ const ImageApiPageContent: React.FC = () => {
                             scenario={scenario}
                             showPlugins={false}
                         />
-                        <Box sx={{ px: 2, pt: 1 }}>{pluginsRow}</Box>
                     </Box>
                 </AgentAccessSection>
                 <CardGrid>
