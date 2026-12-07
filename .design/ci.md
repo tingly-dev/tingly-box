@@ -14,6 +14,7 @@
 | 层 | 何时 | 跑什么 | Workflow |
 |---|---|---|---|
 | PR | 每次 push（只在改到前端时） | 前端 build / lint / `@tingly/projects` 检查 | `verify-frontend.yml` |
+| PR | 每次 push（不限路径，秒级） | 只差大小写的路径冲突（`case-collisions`） | `verify-repo.yml` |
 | 每日 | 03:23（UTC+8），`main` 与上次绿色 run 同一提交则跳过；可手动触发 | cli / gui 编译、根模块 / projects / remote / sandbox 测试（sandbox 装上 bubblewrap 跑一致性测试；microVM 的一致性测试 runner 上没有 KVM 环境，跳过，本地跑）、IM 集成测试、catalog check、完整 harness | `daily.yml` |
 | 发版 | tag `v*` 或手动 | 前端构建 → 完整 harness（门禁）→ CLI 与 GUI 全平台构建、发布、发布后校验 | `release.yml` → `release-cli.yml` / `release-gui.yml` / `verify-release-*.yml` |
 | 手动 | `workflow_dispatch` | npm 发布、npm 发布演练、源码镜像、harness 子集 | `npm.yml`、`harness-npm.yml`、`docker-source.yml` |
@@ -30,6 +31,7 @@
 | `verify-release-cli.yml`、`verify-release-gui.yml` | release 之后 / 手动 | 在用 |
 | `npm.yml` | 仅手动 | 在用；**文件名和 `production` 环境绑定了 npm Trusted Publishing，不能改名** |
 | `harness-npm.yml`、`docker-source.yml` | 仅手动 | 在用 |
+| `verify-repo.yml` | 每个 PR（无 paths 过滤）+ 手动 | 在用：`case-collisions`，仓库级的廉价检查放这里 |
 | `verify-ci.yml` | PR：`.github/` 下的 workflow / action / script，`script/ci/` | 在用（actionlint + shellcheck，0.2 分钟） |
 | `harness-docker.yml` | PR / push main：`build/docker/**` | 在用（只在 docker 路径变化时，<5 分钟） |
 | `homepage.yml` | PR / push main：`homepage/**` | 在用 |
@@ -131,6 +133,7 @@ script/ci/run frontend-lint go-projects --dry-run
 | `verify-frontend` compile-frontend | 安装 + `gen:api`、typecheck、build、`@tingly/projects` typecheck/test/build、vitest、lint（oxlint + style-literal + api-array） | `setup/frontend.sh`、`frontend-typecheck` / `-build` / `-projects` / `-test` / `-lint` | 现在 | setup-node、corepack、pnpm store 缓存 |
 | `build-frontend`（发版） | typecheck、build | `frontend-typecheck`、`frontend-build` | 现在 | 删 dev 文件、上传 `frontend-dist` |
 | `verify-ci` | actionlint（含 run: 的 shellcheck）、shellcheck `.github/scripts` | `ci-lint`（另外检查 `script/ci`） | 现在 | — |
+| `verify-repo`（每个 PR，无 paths 过滤） | 同一目录下只差大小写的路径：任意文件/目录同名（`README.md`/`readme.md`、`Docs/`/`docs/`），以及代码文件去掉最后一个扩展名（`.d.ts` 算一个）后的导入名（`Button.tsx`/`button.ts`、`foo.test.ts`/`Foo.test.tsx`）。只看 `git ls-files`，所以 node_modules、未入库的生成 client、`libs/*` submodule 内容天然不在范围内；可传目录限定范围（递归），全仓约 0.15s；`--self-test` 先用临时 git 仓库 fixture 验证规则（CI 带上） | `case-collisions`（`paths: *`，`run changed` 总会跑） | 现在 | — |
 | `daily` compile-cli / compile-gui | `go build` + `go vet` cli / gui | `compile-cli`、`compile-gui` | 现在 | GTK4/WebKitGTK 的 apt 安装 |
 | `daily` test-projects / remote / sandbox | 边界检查、vet、`test -race`；sandbox 还断言 bubblewrap 一致性测试没被跳过 | `boundary-*`、`go-projects` / `go-remote` / `go-sandbox` | 现在 | bubblewrap/passt/nftables 安装、sysctl |
 | `daily` test-root | 根模块（Tingly Box 本体，不含 gui/wails3）的 vet、`test -race` | `go-root` | 现在 | — |

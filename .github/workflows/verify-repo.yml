@@ -1,0 +1,26 @@
+name: Verify repo
+
+# Cheap repository-wide checks on every PR (no paths filter: any file can
+# break them). Each is a script under script/ci/checks/.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-repo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  case-collisions:
+    name: case-only path collisions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      # Tracked paths that differ only by letter case break macOS/Windows checkouts.
+      - name: Case-only path collisions
+        run: script/ci/checks/case-collisions.sh --self-test
