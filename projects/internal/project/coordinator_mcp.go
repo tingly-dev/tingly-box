@@ -100,7 +100,9 @@ func (t *coordinatorToolTurn) run(store *db.Store, tool string, editsProject boo
 	defer t.mu.Unlock()
 	snapshot, userTriggered := t.snapshot, t.userTriggered
 	if snapshot == nil {
-		return textResult("No coordinator turn is active.", true), nil
+		// Say it did nothing, so the model reports that instead of doing the
+		// thing another way (a schedule made with Claude Code's own cron).
+		return textResult("Not done: no coordinator turn is active, so this tool did nothing. Tell the user it was not done and ask them to send the request again.", true), nil
 	}
 	if t.quiet.Load() {
 		return textResult("This coordinator turn has already ended with no_update.", true), nil

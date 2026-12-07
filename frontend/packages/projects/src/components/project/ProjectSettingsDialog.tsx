@@ -8,7 +8,7 @@ import { ConfirmDialog, EmptyState } from '@tingly/ui';
 import { api, unwrap, type MemoryFile, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
-import { Add, Close, Delete, Description, Duplicate, Info, Pencil, Refresh } from '../icons';
+import { Add, Close, Delete, Description, Duplicate, Info, Pencil, PlayArrow, Refresh } from '../icons';
 import { ForkProjectDialog } from './ForkProjectDialog';
 import { ScheduleEditDialog } from './ScheduleEditDialog';
 import { useModels } from '../../hooks/useModels';
@@ -743,6 +743,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
     const [editing, setEditing] = useState<Schedule | null | undefined>(undefined);
     const [deleting, setDeleting] = useState<Schedule | null>(null);
     const [busyId, setBusyId] = useState('');
+    const [runningId, setRunningId] = useState('');
     // A poll that started before a write must not overwrite its result.
     const loadSeq = useRef(0);
     const mutating = useRef(false);
@@ -810,6 +811,26 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
         } finally {
             mutating.current = false;
             setBusyId('');
+        }
+    };
+
+    // Runs the entry once now, as its schedule would: same prompt, recorded
+    // as its last run; the next run and the switch stay as they are.
+    const runNow = async (sc: Schedule) => {
+        beginMutation();
+        setRunningId(sc.id);
+        try {
+            const ran = await unwrap(api.POST('/api/v1/projects/{id}/schedules/{scheduleId}/run', {
+                params: { path: { id: project.id, scheduleId: sc.id } },
+            }));
+            setItems((list) => list.map((x) => (x.id === ran.id ? ran : x)));
+            if (ran.last_status === 'ok') notify(t('projectSettings.scheduleRunSent'), 'success');
+            else notify(t('projectSettings.scheduleRunNotSent', { reason: ran.last_error || ran.last_status }), ran.last_status === 'failed' ? 'error' : 'warning');
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        } finally {
+            mutating.current = false;
+            setRunningId('');
         }
     };
 
@@ -890,6 +911,13 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
                                         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
                                             <Switch checked={sc.enabled} disabled={busyId === sc.id} onChange={() => void toggle(sc)}
                                                 slotProps={{ input: { 'aria-label': t('projectSettings.scheduleEnabledFor', { cron: sc.cron }) } }} />
+                                            <Tooltip title={t('projectSettings.scheduleRunNow')}>
+                                                <span>
+                                                    <IconButton size="small" aria-label={t('projectSettings.scheduleRunNow')} disabled={runningId !== ''} onClick={() => void runNow(sc)}>
+                                                        {runningId === sc.id ? <CircularProgress size={16} aria-label={t('projectSettings.scheduleRunning')} /> : <PlayArrow fontSize="small" />}
+                                                    </IconButton>
+                                                </span>
+                                            </Tooltip>
                                             <IconButton size="small" aria-label={t('projectSettings.scheduleEdit')} onClick={() => setEditing(sc)}><Pencil fontSize="small" /></IconButton>
                                             <IconButton size="small" aria-label={t('projectSettings.scheduleDelete')} onClick={() => setDeleting(sc)}><Delete fontSize="small" /></IconButton>
                                         </Stack>

@@ -208,6 +208,13 @@ func isSettingsNotice(event *db.ThreadEvent) bool {
 	return json.Unmarshal([]byte(event.Payload), &payload) == nil && payload.SettingsChanged
 }
 
+// claudeSchedulingTools are Claude Code's own schedulers. A job made with them
+// lives in the session (or in a .claude/scheduled_tasks.json nothing reads),
+// and the session exits after its turn, so it never runs and the project's
+// Schedule settings never show it. The coordinator schedules with
+// schedule_create instead, which writes the project's schedules.
+var claudeSchedulingTools = []string{"CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"}
+
 // launchOptions are the options every coordinator launch uses, a turn and a
 // compaction alike: the model and its environment (the project's profile or
 // the host's default), the Projects tools and what the coordinator may not do.
@@ -249,7 +256,7 @@ func (s *coordinatorSessions) launchOptions(ctx context.Context, p *db.Project, 
 		return agentboot.ExecutionOptions{}, err
 	}
 	opts := agentboot.ExecutionOptions{Model: model, Effort: p.CoordinatorEffort, Env: env, SettingsPath: settings, MCPConfigPath: config, StrictMcpConfig: true, CustomSystemPrompt: coordinatorSessionPrompt,
-		AllowedTools: []string{"mcp__tingly-projects"}, DisallowedTools: []string{"Bash", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "Task", "WebFetch", "WebSearch", "NotebookEdit", "AskUserQuestion", toolSendMessage, toolListAgents}}
+		AllowedTools: []string{"mcp__tingly-projects"}, DisallowedTools: append([]string{"Bash", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "Task", "WebFetch", "WebSearch", "NotebookEdit", "AskUserQuestion", toolSendMessage, toolListAgents}, claudeSchedulingTools...)}
 	return opts, nil
 }
 

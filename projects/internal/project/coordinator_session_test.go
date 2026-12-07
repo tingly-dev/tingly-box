@@ -303,3 +303,30 @@ func TestCoordinatorFirstTurnFailureRecoversByRetry(t *testing.T) {
 	})
 	assert.Equal(t, []bool{false, true, false}, resumes, "the retry resumes, finds no session, and starts fresh")
 }
+
+// Claude Code's own scheduling tools keep their jobs in the session (or in a
+// .claude/scheduled_tasks.json nothing reads) and the session exits after the
+// turn, so a job made with them never runs and is not in the settings tab. The
+// coordinator has only schedule_create for that.
+func TestCoordinatorSessionHasNoClaudeCodeScheduling(t *testing.T) {
+	store, err := db.Open(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	agent := &enginetest.Agent{Script: func(turn *enginetest.Turn) error { turn.Init("default-model"); turn.Say("done", 1, 1); return nil }}
+	svc := NewService(store, Layout{Root: t.TempDir()}, Agents{Service: agent.Service()}, testHost{})
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		svc.Threads.Shutdown(ctx)
+		_ = svc.CloseTools(ctx)
+	})
+	p, err := svc.Create(context.Background(), NewProjectSpec{Name: "Project"})
+	require.NoError(t, err)
+	_, err = svc.Coordinator.Post(p.ID, "report every 3 hours", nil, Source{})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(agent.Launches()) == 1 && !svc.Coordinator.Busy(p.ID) }, 5*time.Second, 10*time.Millisecond)
+	disallowed := agent.Launches()[0].DisallowedTools
+	for _, tool := range []string{"CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"} {
+		assert.Contains(t, disallowed, tool)
+	}
+}
