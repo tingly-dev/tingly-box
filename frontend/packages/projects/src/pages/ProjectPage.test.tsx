@@ -18,7 +18,7 @@ vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ 
 vi.mock('../components/project/OverviewPane', () => ({ OverviewPane: ({ onOpen }: { onOpen: (id: string) => void }) => <button onClick={() => onOpen('a')}>open thread</button> }));
 vi.mock('../components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main, side }: { main: React.ReactNode; side: React.ReactNode }) => <>{main}{side}</> }));
 vi.mock('../hooks/usePlacement', () => ({ usePlacement: () => m.placement }));
-vi.mock('../components/project/ThreadPanel', () => ({ ThreadPanel: ({ composerContext, modelControl, effortControl, belowComposer, settingsSaving, canSend, onBack, liveTasks }: { liveTasks?: unknown[]; composerContext: React.ReactNode; modelControl: React.ReactNode; effortControl: React.ReactNode; belowComposer: React.ReactNode; settingsSaving: boolean; canSend: () => boolean; onBack: () => void }) => <div data-testid="thread" data-live-tasks={liveTasks?.length ?? 0} data-saving={settingsSaving} data-can-send={canSend()}><button onClick={onBack}>back</button>{modelControl}{effortControl}{composerContext}{belowComposer}</div> }));
+vi.mock('../components/project/ThreadPanel', () => ({ ThreadPanel: ({ composerContext, modelControl, effortControl, belowComposer, quotaRing, settingsSaving, canSend, onBack, liveTasks }: { liveTasks?: unknown[]; quotaRing?: React.ReactNode; composerContext: React.ReactNode; modelControl: React.ReactNode; effortControl: React.ReactNode; belowComposer: React.ReactNode; settingsSaving: boolean; canSend: () => boolean; onBack: () => void }) => <div data-testid="thread" data-live-tasks={liveTasks?.length ?? 0} data-saving={settingsSaving} data-can-send={canSend()}><button onClick={onBack}>back</button>{quotaRing}{modelControl}{effortControl}{composerContext}{belowComposer}</div> }));
 vi.mock('../components/ModelPicker', () => ({ ModelPicker: ({ value, defaultLabel, disabled, onChange }: { value: string; defaultLabel?: string; disabled?: boolean; onChange: (v: string) => void }) => <button disabled={disabled} onClick={() => onChange('worker-choice')}>{value || defaultLabel}</button> }));
 const host = { paths: { list: '/projects', project: (id: string) => `/projects/${id}`, folder: () => '/folders' } };
 const p = { id: 'p', type: 'project', main_thread_id: 'main', name: 'Project', thread_model: 'project-choice', thread_permission_mode: 'auto', primary_repo_path: '/one', repos: [{ path: '/one', base_branch: 'main', kind: 'git', workspace_mode: 'worktree' }, { path: '/two', base_branch: 'main', kind: 'git', workspace_mode: 'shared' }] };
@@ -330,4 +330,23 @@ it('answers a waiting decision from the coordinator status bar with the same cho
     const cards = await screen.findAllByTestId('decision-card');
     fireEvent.click(within(cards[0]).getAllByRole('button', { name: 'conversation.choose' })[0]);
     await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: 'main', eid: 'dec1' } }, body: { index: 0 } }));
+});
+
+it('puts the host\'s quota ring in a worker\'s composer, for the route the worker launches with', async () => {
+    const worker = { ...a, profile_override: 'worker-profile', model_override: 'worker-model' };
+    const quotaRing = vi.fn(({ session }: { session: { profile?: string; model?: string } }) => <span data-testid="ring">{session.profile}/{session.model}</span>);
+    m.get.mockImplementation(async (url: string) => ({ data:
+        url === '/api/v1/projects/{id}' ? { project: { ...p, coordinator_profile: 'coordinator-profile' }, threads: [worker], coordinator_busy: false }
+            : url.endsWith('permission-modes') ? { modes: ['auto'] } : { thread: worker, running: false }, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?thread=a']}><ProjectsHostProvider host={{ ...host, session: { quotaRing } }}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    expect(await within(await screen.findByTestId('thread')).findByTestId('ring')).toHaveTextContent('worker-profile/worker-model');
+});
+
+it('leaves a worker\'s composer without a ring when the host has none', async () => {
+    m.get.mockImplementation(async (url: string) => ({ data:
+        url === '/api/v1/projects/{id}' ? { project: p, threads: [a], coordinator_busy: false }
+            : url.endsWith('permission-modes') ? { modes: ['auto'] } : { thread: a, running: false }, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?thread=a']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    await screen.findByTestId('thread');
+    expect(screen.queryByTestId('ring')).not.toBeInTheDocument();
 });

@@ -486,6 +486,8 @@ export default function ProjectPage() {
     ) : null;
 
     const canPlace = !pane.narrow;
+    // What the open worker launches with: its rail cards and its quota ring read the same route.
+    const workerLaunch = selected && { profile: selected.profile_override ?? project?.thread_profile ?? '', model: selected.model_override || '' };
     const threadEl = threadId ? (
         <ReferenceProvider value={threadReferences}>
             <ThreadPanel
@@ -503,7 +505,8 @@ export default function ProjectPage() {
                 disabled={blocked}
                 settingsSaving={settings.saving}
                 canSend={settings.canSend}
-                railExtra={selected && session?.railCards?.({ thread: selected, launch: { profile: selected.profile_override ?? project?.thread_profile ?? '', model: selected.model_override || '' } })}
+                railExtra={selected && workerLaunch && session?.railCards?.({ thread: selected, launch: workerLaunch })}
+                quotaRing={selected && workerLaunch && threadEvents && session?.quotaRing ? session.quotaRing({ session: { ...selected, ...workerLaunch }, events: threadEvents }) : undefined}
                 configuredModel={selected?.model_override || t('threadSettings.defaultModel')}
                 permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.projectDefault')} · ${t(`session.mode.${project?.thread_permission_mode || 'auto'}`)}`}
                 modelControl={selected && (
