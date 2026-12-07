@@ -64,7 +64,7 @@ Option A; relayed (`cite`d) messages only; unverified ids shown as `verified="fa
 
 Before this, only `message_thread` could carry the user's words; a thread's first task was always the coordinator's paraphrase, so the thread could not tell what the user decided from what the coordinator added, and its first report had no quoted mark to cite.
 
-- `start_thread` and `propose_threads` (each proposed thread) take `cite`, same ids and same check as `message_thread` (`Coordinator.citedText` → `quoteUser`). The quote follows the task in the same `> [m:id]` form under `userQuoteNote`, and a task containing `quoted by the system` is refused.
+- `start_thread` and `propose_threads` (each proposed thread) take `cite`, same ids and same check as `message_thread` (`Coordinator.citeQuote` → `quoteUser`). The quote follows the task in the same `> [m:id]` form under `userQuoteNote`, and a task containing `quoted by the system` is refused.
 - The quote is part of `Thread.Task`, so the first user event, a retry of the first turn and `get_thread` all carry it. The first message is sent from the main thread (`SourceThread`), so `resolveCites` verifies a first report's `CITES:` against it like any relayed message.
 - A proposal is quoted **when it is proposed** (the cited message must still be within `citeLimit` then; it may not be by the time the user clicks) and stored in `Suggestion.Quote`, apart from `Task`, so the card shows the task alone; `StartSuggestions` joins the two. The user's click starts the thread; the quote is what they asked for.
 - Coordinator prompt: cite on `start_thread` / `propose_threads` the messages that ask for, approve, or decide part of the work; the task stays self-contained.

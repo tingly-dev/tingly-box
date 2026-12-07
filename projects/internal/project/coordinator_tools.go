@@ -189,11 +189,11 @@ func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in startTh
 	if strings.TrimSpace(in.Task) == "" {
 		return nil, errors.New("task is required")
 	}
-	task, err := c.citedText(p, in.Task, in.Cite)
+	quote, err := c.citeQuote(p, in.Task, in.Cite)
 	if err != nil {
 		return nil, err
 	}
-	t, err := c.threads.Start(ctx, p, StartSpec{Title: in.Title, Task: task, Repo: in.Repo, Base: in.Base, Branch: in.Branch, Origin: "coordinator"})
+	t, err := c.threads.Start(ctx, p, StartSpec{Title: in.Title, Task: in.Task + quote, Repo: in.Repo, Base: in.Base, Branch: in.Branch, Origin: "coordinator"})
 	if err != nil {
 		return nil, err
 	}
@@ -216,11 +216,11 @@ func (c *Coordinator) proposeThreads(ctx context.Context, p *db.Project, in stru
 	for i, s := range in.Threads {
 		// Quoted now, while the cited messages are within reach; the quote
 		// joins the task when the user starts the thread.
-		quote, err := c.citedText(p, s.Task, s.Cite)
+		quote, err := c.citeQuote(p, s.Task, s.Cite)
 		if err != nil {
 			return "", fmt.Errorf("thread %d: %w", i+1, err)
 		}
-		s.Suggestion.Quote = strings.TrimPrefix(quote, s.Task)
+		s.Quote = quote
 		card.Suggestions[i] = s.Suggestion
 	}
 	if _, err := c.ProposeCard(ctx, p, card); err != nil {
@@ -270,11 +270,11 @@ func (c *Coordinator) messageThread(ctx context.Context, p *db.Project, in struc
 		return "", err
 	}
 	busy := c.threads.Running(t.ID)
-	msg, err := c.citedText(p, in.Message, in.Cite)
+	quote, err := c.citeQuote(p, in.Message, in.Cite)
 	if err != nil {
 		return "", err
 	}
-	_, joined, err := c.threads.sendWith(ctx, t.ID, msg, nil, fromThread(p.MainThreadID), SendInsert)
+	_, joined, err := c.threads.sendWith(ctx, t.ID, in.Message+quote, nil, fromThread(p.MainThreadID), SendInsert)
 	if err != nil {
 		return "", err
 	}
