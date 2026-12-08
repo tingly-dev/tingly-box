@@ -7,8 +7,8 @@ import { activityItemSx } from './styles';
 // Dev-only (`pnpm dev:mock`): which data the mock backend has, a new user's
 // fresh install or a general user's full set (mocks/mockConfig.ts). ActivityBar
 // loads it lazily, only when import.meta.env.DEV and mock mode are on, so
-// production builds drop it. Not translated: it is a developer tool, like the probe's
-// simulate buttons.
+// production builds drop it. Not translated: it is a developer tool, like the
+// probe's simulate buttons.
 const PROFILES: Record<MockDataProfile, { label: string; short: string; detail: string; Icon: typeof Person }> = {
     newcomer: { label: 'New user', short: 'New', detail: 'Fresh install, no data yet', Icon: Person },
     populated: { label: 'General user', short: 'General', detail: 'Used for a while, lots of config', Icon: Users },

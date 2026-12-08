@@ -6,9 +6,9 @@
 //
 // Default in mock mode: OFF for a general user, who has seen them all long
 // ago; ON for a new user (?mockData=newcomer). Automation gets a quiet app by
-// default and never needs to know these dialogs exist. A test that specifically wants
-// to exercise the first-run experience opts back in per-run via a query
-// param — no code change, no shared state between runs.
+// default and never needs to know these dialogs exist. A test that
+// specifically wants to exercise the first-run experience opts back in
+// per-run via a query param — no code change, no shared state between runs.
 //
 //   ?mockOnboarding=on   force the guide to show, as if never seen
 //   ?mockOnboarding=off  force it to stay hidden (the default — this param
@@ -52,8 +52,6 @@ export type MockDataProfile = 'populated' | 'newcomer';
 const QUERY_PARAM = 'mockOnboarding';
 const DATA_PARAM = 'mockData';
 const DATA_STORAGE_KEY = 'tb.mockDataProfile';
-
-export const MOCK_DATA_PROFILES: MockDataProfile[] = ['newcomer', 'populated'];
 
 export function resolveMockDataProfile(search: string = window.location.search): MockDataProfile {
     const fromQuery = new URLSearchParams(search).get(DATA_PARAM);
