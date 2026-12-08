@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
-	"github.com/tingly-dev/tingly-box/internal"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -90,28 +89,18 @@ func (aa *AgentApply) ApplyAgent(req *ApplyAgentRequest) (*ApplyAgentResult, err
 
 	switch req.AgentType {
 	case AgentTypeClaudeCode:
-		config, ok := aiagent.DefaultRegistry.Get(req.AgentType)
-		if !ok {
-			return nil, fmt.Errorf("claude code config not registered")
+		// The Web UI's apply, re-run on what the settings file holds now: the
+		// user's values stay, routing and connection follow the server.
+		applyReq, _, readErr := AppliedMainClaudeCodeApply()
+		if readErr != nil {
+			return nil, fmt.Errorf("read Claude Code settings: %w", readErr)
 		}
-		// Build env vars with business logic
-		modelConfig := BuildClaudeCodeModelConfig(aa.config)
-		var statusLineScript []byte
-		if req.InstallStatusLine {
-			statusLineScript, err = internal.ScriptAssets.ReadFile("script/tingly-statusline.sh")
-			if err != nil {
-				return nil, fmt.Errorf("failed to read status line script asset: %w", err)
-			}
+		applyReq.InstallStatusLine = applyReq.InstallStatusLine || req.InstallStatusLine
+		var main *MainClaudeCodeApplyResult
+		main, err = ApplyMainClaudeCodeSettings(aa.config, baseURL, applyReq)
+		if err == nil {
+			fileResult = mainClaudeCodeAgentResult(main)
 		}
-		fileResult, err = config.Apply(&aiagent.ClaudeCodeParams{
-			BaseURL:           baseURL + "/tingly/claude_code",
-			APIKey:            apiKey,
-			ModelConfig:       modelConfig,
-			InstallStatusLine: req.InstallStatusLine,
-			StatusLineScript:  statusLineScript,
-			ExtraEnv:          aa.claudeCodeWindowEnv(),
-			ExtraConfig:       nil,
-		})
 	case AgentTypeOpenCode:
 		config, ok := aiagent.DefaultRegistry.Get(req.AgentType)
 		if !ok {
@@ -258,19 +247,30 @@ func (aa *AgentApply) getBaseURLAndToken() (string, string) {
 	return aa.baseURL, aa.config.GetModelToken()
 }
 
-// claudeCodeWindowEnv is the auto-compact window the apply writes: the one in
-// ~/.claude/settings.json, moved to follow the rules' 1M flag when it is one
-// of tb's defaults (followContext1MWindow). Empty when there is nothing to set.
-func (aa *AgentApply) claudeCodeWindowEnv() map[string]string {
-	env := map[string]string{}
-	if snapshot, err := ReadMainClaudeCodeSettings(); err == nil {
-		if window, ok := snapshot.Env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]; ok {
-			env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = window
+// mainClaudeCodeAgentResult reports a main settings apply as an agent result.
+func mainClaudeCodeAgentResult(r *MainClaudeCodeApplyResult) *ApplyAgentResult {
+	out := &ApplyAgentResult{
+		AgentType: AgentTypeClaudeCode,
+		Success:   r.Settings.Success && r.Onboarding.Success,
+	}
+	if !r.Settings.Success {
+		out.Message = r.Settings.Message
+	}
+	for _, f := range []struct {
+		path   string
+		result serverconfig.ApplyResult
+	}{{"~/.claude/settings.json", r.Settings}, {"~/.claude.json", r.Onboarding}} {
+		if f.result.Success {
+			out.ConfigFiles = append(out.ConfigFiles, f.path)
+		}
+		if f.result.BackupPath != "" {
+			out.BackupPaths = append(out.BackupPaths, f.result.BackupPath)
 		}
 	}
-	_, context1M := ClaudeCodeSlotModels(aa.config, string(typ.ScenarioClaudeCode), false)
-	followContext1MWindow(env, context1M)
-	return env
+	if r.StatusLinePath != "" {
+		out.ConfigFiles = append(out.ConfigFiles, r.StatusLinePath)
+	}
+	return out
 }
 
 // buildResultMessage builds a human-readable result message

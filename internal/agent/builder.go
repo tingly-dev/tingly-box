@@ -2,33 +2,7 @@ package agent
 
 import (
 	"strings"
-
-	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
-	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/typ"
 )
-
-// BuildClaudeCodeModelConfig constructs the model configuration for Claude Code:
-// every slot uses the default model except the ones with a rule of their own
-// (config.SetClaudeCodeSlot).
-// Exported for use by HTTP handlers.
-func BuildClaudeCodeModelConfig(cfg *serverconfig.Config) aiagent.ClaudeCodeModelConfig {
-	m, _ := ClaudeCodeSlotModels(cfg, string(typ.ScenarioClaudeCode), false)
-	mc := aiagent.ClaudeCodeModelConfig{Default: m["ANTHROPIC_MODEL"]}
-	// A slot following the default stays empty ("uses Default").
-	own := func(key string) string {
-		if m[key] == mc.Default {
-			return ""
-		}
-		return m[key]
-	}
-	mc.Haiku = own(ccSlotEnvKeys["haiku"])
-	mc.Sonnet = own(ccSlotEnvKeys["sonnet"])
-	mc.Opus = own(ccSlotEnvKeys["opus"])
-	mc.Fable = own(ccSlotEnvKeys["fable"])
-	mc.SubAgent = own(ccSlotEnvKeys["subagent"])
-	return mc
-}
 
 // openCodeModelEntry builds a single OpenCode provider model entry.
 //

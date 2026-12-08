@@ -203,64 +203,16 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		return
 	}
 
-	// The server's own listen address, not the host the browser used.
-	baseURL := cfg.LocalBaseURL()
-	// Use the model token from config (tingly-box- prefixed JWT)
-	apiKey := h.config.GetModelToken()
-
-	// Materialize prefs to the env map written into settings.json.
-	env, prefsErr := req.Preferences.ToEnv(baseURL, apiKey)
-	if prefsErr != nil {
-		c.JSON(http.StatusBadRequest, config.ApplyResult{
-			Success: false,
-			Message: "Invalid preferences: " + prefsErr.Error(),
-		})
-		return
-	}
-	// Model slots and the 1M window come from the rules as they are now.
-	agent.ApplyMainClaudeCodeRouting(cfg, env)
-
-	// Always inject TINGLY_API_URL so the statusline script (if installed)
-	// targets the correct tingly-box port. It is one of the managed keys an
-	// apply rewrites, so it must be set unconditionally to survive re-applies.
-	env["TINGLY_API_URL"] = baseURL
-
-	// Install status line script if requested (before applying settings)
-	var err error
-
-	var statusLineInstalled bool
-	var statusLinePath string
-
-	// The user's own env keys survive; tb's keys are rewritten.
-	opts := []config.ApplyOption{config.WithManagedEnvKeys(agent.ClaudeCodeManagedEnvKeys())}
-	if req.SkipWebFetchPreflight != nil {
-		opts = append(opts, config.WithExtra("skipWebFetchPreflight", *req.SkipWebFetchPreflight))
-	}
-	opts = append(opts, config.WithDefaultMode(defaultMode))
-	opts = append(opts, config.WithShowThinkingSummaries(agent.NormalizeClaudeCodeShowThinkingSummaries(req.ShowThinkingSummaries)))
-	if snapshot, readErr := agent.ReadMainClaudeCodeSettings(); readErr == nil {
-		if include, write := coAuthoredByToWrite(req.CoAuthoredBy, snapshot.CoAuthoredBy); write {
-			opts = append(opts, config.WithCoAuthoredBy(include))
-		}
-	}
-	if req.InstallStatusLine {
-		var scriptCreated bool
-		statusLinePath, scriptCreated, err = config.InstallStatusLineScript()
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, config.ApplyResult{
-				Success: false,
-				Message: "Failed to install status line script: " + err.Error(),
-			})
-			return
-		}
-		statusLineInstalled = true
-		_ = scriptCreated // Used for tracking but not needed for response
-		statusLine := map[string]any{"type": "command", "command": "~/.claude/tingly-statusline.sh"}
-		opts = append(opts, config.WithExtra("statusLine", statusLine))
-	}
-
-	// Apply settings.json (now including statusLine config if requested)
-	settingsResult, err := config.ApplyClaudeSettingsFromEnv(env, opts...)
+	// The same apply as the CLI's: the rules' model slots and 1M window, the
+	// server's listen address, merged into the user's settings.
+	result, err := agent.ApplyMainClaudeCodeSettings(cfg, cfg.LocalBaseURL(), agent.MainClaudeCodeApply{
+		Prefs:                 *req.Preferences,
+		DefaultMode:           defaultMode,
+		ShowThinkingSummaries: req.ShowThinkingSummaries,
+		CoAuthoredBy:          req.CoAuthoredBy,
+		SkipWebFetchPreflight: req.SkipWebFetchPreflight,
+		InstallStatusLine:     req.InstallStatusLine,
+	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, config.ApplyResult{
 			Success: false,
@@ -268,70 +220,41 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		})
 		return
 	}
-
-	if !settingsResult.Success {
-		c.JSON(http.StatusInternalServerError, settingsResult)
+	if !result.Settings.Success {
+		c.JSON(http.StatusInternalServerError, result.Settings)
 		return
 	}
 
-	// Apply .claude.json
-	onboardingPayload := map[string]interface{}{
-		"hasCompletedOnboarding": true,
-	}
-	onboardingResult, err := config.ApplyClaudeOnboarding(onboardingPayload)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
-			Success: false,
-			Message: "Internal error: " + err.Error(),
-		})
-		return
-	}
-
-	// Combine results
-	combinedResult := config.ApplyResult{
-		Success: settingsResult.Success && onboardingResult.Success,
-		Message: "",
-	}
-
-	// Track backup paths
 	backupPaths := []string{}
-	if settingsResult.BackupPath != "" {
-		backupPaths = append(backupPaths, settingsResult.BackupPath)
+	for _, path := range []string{result.Settings.BackupPath, result.Onboarding.BackupPath} {
+		if path != "" {
+			backupPaths = append(backupPaths, path)
+		}
 	}
-	if onboardingResult.BackupPath != "" {
-		backupPaths = append(backupPaths, onboardingResult.BackupPath)
-	}
-
-	// Track created/updated
 	createdFiles := []string{}
 	updatedFiles := []string{}
-	if settingsResult.Created {
-		createdFiles = append(createdFiles, "~/.claude/settings.json")
-	} else {
-		updatedFiles = append(updatedFiles, "~/.claude/settings.json")
+	for _, f := range []struct {
+		name    string
+		created bool
+	}{{"~/.claude/settings.json", result.Settings.Created}, {"~/.claude.json", result.Onboarding.Created}} {
+		if f.created {
+			createdFiles = append(createdFiles, f.name)
+		} else {
+			updatedFiles = append(updatedFiles, f.name)
+		}
 	}
-	if onboardingResult.Created {
-		createdFiles = append(createdFiles, "~/.claude.json")
-	} else {
-		updatedFiles = append(updatedFiles, "~/.claude.json")
-	}
-
-	// Add status line script to created/updated files
-	if statusLineInstalled {
-		createdFiles = append(createdFiles, statusLinePath)
+	if result.StatusLinePath != "" {
+		createdFiles = append(createdFiles, result.StatusLinePath)
 	}
 
-	// Build response
-	response := ApplyConfigResponse{
-		Success:          combinedResult.Success,
-		SettingsResult:   *settingsResult,
-		OnboardingResult: *onboardingResult,
+	c.JSON(http.StatusOK, ApplyConfigResponse{
+		Success:          result.Settings.Success && result.Onboarding.Success,
+		SettingsResult:   result.Settings,
+		OnboardingResult: result.Onboarding,
 		CreatedFiles:     createdFiles,
 		UpdatedFiles:     updatedFiles,
 		BackupPaths:      backupPaths,
-	}
-
-	c.JSON(http.StatusOK, response)
+	})
 }
 
 // ApplyOpenCodeConfig generates and applies OpenCode configuration from system state
@@ -789,20 +712,4 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 // RestoreCodexConfig rolls back Codex config files to their most recent backup.
 func (h *Handler) RestoreCodexConfig(c *gin.Context) {
 	h.restoreAgent(c, agent.AgentTypeCodex)
-}
-
-// coAuthoredByToWrite decides whether an apply rewrites the Co-Authored-By
-// keys. What the user's settings.json already says wins: a request that
-// carries no choice (one-click apply, the 1M re-apply), or one that matches the
-// file, leaves includeCoAuthoredBy and attribution exactly as written, custom
-// attribution text included. Only a real flip, or a file that says nothing
-// (tb's default, off), writes them.
-func coAuthoredByToWrite(requested, current *bool) (include bool, write bool) {
-	if current == nil {
-		return agent.NormalizeClaudeCodeCoAuthoredBy(requested), true
-	}
-	if requested == nil || *requested == *current {
-		return false, false
-	}
-	return *requested, true
 }

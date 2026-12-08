@@ -14,7 +14,7 @@ ai/agent/                          # Pure config file writers
 ├── info.go                        # AgentInfo and helpers
 ├── parse.go                       # ParseAgentType with alias support
 ├── interface.go                   # AgentConfig interface and registry
-├── claude_code.go                 # Claude Code file writer
+├── claude_code.go                 # Claude Code registry entry (restore only)
 ├── opencode.go                    # OpenCode file writer
 ├── codex.go                       # Codex file writer
 ├── restore.go                     # Common restore logic
@@ -43,82 +43,11 @@ internal/agent/                    # Tingly-Box specific layer
 
 ### Claude Code
 
-```go
-type ClaudeCodeParams struct {
-    // BaseURL is the base URL for the Claude API
-    BaseURL string
-
-    // APIKey is the authentication token
-    APIKey string
-
-    // Model configuration - see ClaudeCodeModelConfig below
-    ModelConfig ClaudeCodeModelConfig
-
-    // InstallStatusLine installs the status line script
-    InstallStatusLine bool
-
-    // ExtraEnv contains additional environment variables
-    ExtraEnv map[string]string
-
-    // ExtraConfig contains additional config entries for settings.json
-    ExtraConfig map[string]interface{}
-}
-
-type ClaudeCodeModelConfig struct {
-    // Default is the default model to use
-    Default string
-
-    // Haiku is the model for Haiku requests (optional, uses Default if empty)
-    Haiku string
-
-    // Opus is the model for Opus requests (optional, uses Default if empty)
-    Opus string
-
-    // Sonnet is the model for Sonnet requests (optional, uses Default if empty)
-    Sonnet string
-
-    // SubAgent is the model for sub-agent tasks (optional, uses Default if empty)
-    SubAgent string
-}
-```
-
-**Usage examples:**
-
-```go
-// Unified mode - all slots use same model
-result, err := agent.DefaultRegistry.Get(agent.AgentTypeClaudeCode).Apply(&agent.ClaudeCodeParams{
-    BaseURL:  "http://localhost:12580/tingly/claude_code",
-    APIKey:   "your-token",
-    ModelConfig: agent.ClaudeCodeModelConfig{
-        Default: "tingly/cc",  // All slots use this model
-    },
-})
-
-// Separate mode - different models for different purposes
-result, err := agent.DefaultRegistry.Get(agent.AgentTypeClaudeCode).Apply(&agent.ClaudeCodeParams{
-    BaseURL:  "http://localhost:12580/tingly/claude_code",
-    APIKey:   "your-token",
-    ModelConfig: agent.ClaudeCodeModelConfig{
-        Default:  "tingly/cc-default",
-        Haiku:    "tingly/cc-haiku",
-        Opus:     "tingly/cc-opus",
-        Sonnet:   "tingly/cc-sonnet",
-        SubAgent: "tingly/cc-subagent",
-    },
-})
-
-// With custom env vars
-result, err := agent.DefaultRegistry.Get(agent.AgentTypeClaudeCode).Apply(&agent.ClaudeCodeParams{
-    BaseURL:  "http://localhost:12580/tingly/claude_code",
-    APIKey:   "your-token",
-    ModelConfig: agent.ClaudeCodeModelConfig{
-        Default: "tingly/cc",
-    },
-    ExtraEnv: map[string]string{
-        "CUSTOM_VAR": "value",
-    },
-})
-```
+Claude Code's settings are not written here. tingly-box builds and writes
+`~/.claude/settings.json` and `~/.claude.json` itself
+(`internal/agent.ApplyMainClaudeCodeSettings`), the same apply for the Web UI,
+the CLI and the config status check (`.design/agent-config-ssot.md` §8). This
+package keeps Claude Code in the registry for restoring from backup.
 
 ### OpenCode
 
@@ -162,8 +91,8 @@ result, err := agent.DefaultRegistry.Get(agent.AgentTypeCodex).Apply(&agent.Code
 `internal/agent/builder.go` contains all business logic:
 
 ```go
-// BuildClaudeCodeEnv - decides model names based on unified mode
-func BuildClaudeCodeEnv(baseURL, apiKey string, unified bool) map[string]string
+// Claude Code: internal/agent.ApplyMainClaudeCodeSettings builds and writes
+// the settings itself (rules-derived slots, merge into the user's file)
 
 // BuildOpenCodeConfig - constructs default OpenCode structure
 func BuildOpenCodeConfig(configBaseURL, apiKey string, models map[string]interface{}) map[string]interface{}
@@ -190,19 +119,7 @@ Config files written
 
 ### Claude Code
 
-```go
-type ClaudeCodeParams struct {
-    // Env is the COMPLETE environment variables map
-    // Caller is responsible for all model names and settings
-    Env map[string]string
-
-    // InstallStatusLine installs the status line script
-    InstallStatusLine bool
-
-    // ExtraConfig contains additional config entries
-    ExtraConfig map[string]interface{}
-}
-```
+Applied by tingly-box (`internal/agent.MainClaudeCodeApply`); see Usage.
 
 ### OpenCode
 

@@ -18,16 +18,10 @@ func TestRestoreAgent_PartialFailure(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 
 	// Claude Code manages two files: ~/.claude/settings.json and
-	// ~/.claude.json. Apply twice so settings.json has a backup, then delete
+	// ~/.claude.json. Both files have a backup (as after two applies), then delete
 	// .claude.json's backup directory so only one of the two files can be
 	// restored — RestoreAgent should report a partial (non-aborting) failure.
-	cfg := &ClaudeCodeConfig{}
-	if _, err := cfg.Apply(&ClaudeCodeParams{BaseURL: "https://first", APIKey: "key-1"}); err != nil {
-		t.Fatalf("first Apply returned error: %v", err)
-	}
-	if _, err := cfg.Apply(&ClaudeCodeParams{BaseURL: "https://second", APIKey: "key-2"}); err != nil {
-		t.Fatalf("second Apply returned error: %v", err)
-	}
+	writeClaudeFilesTwice(t, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-1"}}`, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-2"}}`)
 
 	onboardingBackupDir := home + "/backup"
 	if err := os.RemoveAll(onboardingBackupDir); err != nil {
