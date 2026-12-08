@@ -13,7 +13,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -391,7 +390,7 @@ func (h *Handler) CreateProfile(c *gin.Context) {
 // only logged.
 func (h *Handler) materializeNewProfileSettings(c *gin.Context, scenario typ.RuleScenario, meta typ.ProfileMeta) {
 	profiledScenario := string(typ.ProfiledScenarioName(scenario, meta.ID))
-	baseURL := middleware.BaseURLFromRequest(c, h.config.GetServerPort())
+	baseURL := h.config.LocalBaseURL()
 	apiKey := h.config.GetModelToken()
 	if _, err := agent.MaterializeCCProfileSettings(h.config, baseURL, apiKey, profiledScenario, meta); err != nil {
 		logrus.WithError(err).Warn("failed to create Claude Code settings for new profile")
@@ -483,7 +482,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 		// Profile directories are derived from config, so materialize the new
 		// canonical path first and only then remove the old generated artifacts.
 		profiledScenario := string(typ.ProfiledScenarioName(scenario, profileID))
-		baseURL := middleware.BaseURLFromRequest(c, h.config.GetServerPort())
+		baseURL := h.config.LocalBaseURL()
 		apiKey := h.config.GetModelToken()
 		if _, settingsErr := agent.MaterializeCCProfileSettings(h.config, baseURL, apiKey, profiledScenario, updated); settingsErr != nil {
 			logrus.WithError(settingsErr).Warn("failed to rebuild Claude Code settings after profile rename")
@@ -512,7 +511,7 @@ func (h *Handler) resolveProfileClaudeConfig(c *gin.Context) (typ.ProfileMeta, s
 		return typ.ProfileMeta{}, "", agent.CCProfileSettingsResolution{}, false
 	}
 	profiledScenario := string(typ.ProfiledScenarioName(scenario, profileID))
-	baseURL := middleware.BaseURLFromRequest(c, h.config.GetServerPort())
+	baseURL := h.config.LocalBaseURL()
 	resolved, err := agent.ResolveCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, profile)
 	if err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, err.Error())
@@ -552,7 +551,7 @@ func (h *Handler) materializeAndRespondProfileClaudeConfig(
 		apierr.Failure(c, http.StatusNotFound, "profile not found")
 		return
 	}
-	baseURL := middleware.BaseURLFromRequest(c, h.config.GetServerPort())
+	baseURL := h.config.LocalBaseURL()
 	if _, err := agent.MaterializeCCProfileSettings(h.config, baseURL, h.config.GetModelToken(), profiledScenario, updated); err != nil {
 		apierr.Failure(c, http.StatusInternalServerError, materializeErrorPrefix+err.Error())
 		return

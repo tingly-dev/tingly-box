@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"maps"
+	"reflect"
 	"strings"
 )
 
@@ -149,6 +150,22 @@ func (p ClaudeCodePrefs) Values() (map[string]string, error) {
 	}
 	maps.Copy(values, p.Extra)
 	return values, nil
+}
+
+// ClaudeCodeManagedEnvKeys are the settings.json env keys an apply owns: every
+// typed preference (an empty one is removed, so clearing a field in the form
+// clears it in the file) and the server-owned connection values. Any other
+// key in the user's env is theirs and survives an apply.
+func ClaudeCodeManagedEnvKeys() []string {
+	keys := []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "TINGLY_API_URL"}
+	t := reflect.TypeFor[ClaudeCodePrefs]()
+	for i := range t.NumField() {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		if name != "" && name != "-" {
+			keys = append(keys, name)
+		}
+	}
+	return keys
 }
 
 // ClaudeCodePrefsFromEnv selects the typed preference keys from an env map.

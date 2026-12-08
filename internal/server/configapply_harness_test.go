@@ -1,0 +1,497 @@
+package server
+
+// Config apply harness: drives the apply endpoints end to end the way the
+// Web UI does (real router, auth, rule and slot APIs, the same JSON bodies)
+// against a server built in-process, with HOME pointed at a temp dir, then
+// reads back the files written there. Every case also checks the invariant
+// the Agent page relies on: right after an apply, the status endpoint says
+// "applied".
+//
+// Add a case to configApplyCases: a name and a func driving an *applyHarness.
+// script/ci/checks/harness-config-apply.sh runs this file on its own.
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/pelletier/go-toml/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tingly-dev/tingly-box/internal/agent"
+	"github.com/tingly-dev/tingly-box/internal/config"
+)
+
+const (
+	ruleCC     = "builtin:claude_code:cc"
+	ruleSonnet = "builtin:claude_code:sonnet"
+	ruleHaiku  = "builtin:claude_code:haiku"
+)
+
+type applyHarness struct {
+	t      *testing.T
+	home   string
+	cfg    *config.Config
+	server *httptest.Server
+	token  string
+}
+
+type harnessOptions struct {
+	listenHost string // --host
+	port       int    // --port
+}
+
+func newApplyHarness(t *testing.T, opts harnessOptions) *applyHarness {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	cfg, err := config.NewConfig(config.WithConfigDir(filepath.Join(home, ".tingly-box")))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cfg.CloseStores() })
+	if opts.port != 0 {
+		require.NoError(t, cfg.SetServerPort(opts.port))
+	}
+
+	gateway := NewServer(cfg, WithHost(opts.listenHost), WithOpenBrowser(false))
+	t.Cleanup(gateway.CloseVirtualModelServer)
+	t.Cleanup(gateway.CloseMCPRuntime)
+	srv := httptest.NewServer(gateway.GetRouter())
+	t.Cleanup(srv.Close)
+	return &applyHarness{t: t, home: home, cfg: cfg, server: srv, token: cfg.GetUserToken()}
+}
+
+// request sends one control-plane call. browserHost, when set, is the Host
+// header the browser used (a forwarded port or a proxy in front of tb).
+func (h *applyHarness) request(method, path string, body any, browserHost string) (int, []byte) {
+	h.t.Helper()
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		require.NoError(h.t, err)
+		reader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, h.server.URL+path, reader)
+	require.NoError(h.t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+h.token)
+	if browserHost != "" {
+		req.Host = browserHost
+		req.Header.Set("Origin", "https://"+browserHost)
+		req.Header.Set("X-Forwarded-Proto", "https")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(h.t, err)
+	defer resp.Body.Close()
+	out, err := io.ReadAll(resp.Body)
+	require.NoError(h.t, err)
+	return resp.StatusCode, out
+}
+
+func (h *applyHarness) mustOK(method, path string, body any, browserHost string) map[string]any {
+	h.t.Helper()
+	code, out := h.request(method, path, body, browserHost)
+	require.Equal(h.t, http.StatusOK, code, "%s %s: %s", method, path, out)
+	var resp map[string]any
+	require.NoError(h.t, json.Unmarshal(out, &resp), string(out))
+	require.Equal(h.t, true, resp["success"], "%s %s: %s", method, path, out)
+	return resp
+}
+
+// editRule changes a rule through the rule API, as the rule card does.
+func (h *applyHarness) editRule(uuid string, edit func(rule map[string]any)) {
+	h.t.Helper()
+	got := h.mustOK(http.MethodGet, "/api/v1/rule/"+uuid, nil, "")
+	rule, ok := got["data"].(map[string]any)
+	require.True(h.t, ok, "rule %s: %v", uuid, got)
+	edit(rule)
+	h.mustOK(http.MethodPost, "/api/v1/rule/"+uuid, rule, "")
+}
+
+func (h *applyHarness) renameRule(uuid, model string) {
+	h.editRule(uuid, func(rule map[string]any) { rule["request_model"] = model })
+}
+
+func (h *applyHarness) setContext1M(uuid string, on bool) {
+	h.editRule(uuid, func(rule map[string]any) {
+		flags, _ := rule["flags"].(map[string]any)
+		if flags == nil {
+			flags = map[string]any{}
+		}
+		flags["context_1m"] = on
+		rule["flags"] = flags
+	})
+}
+
+func (h *applyHarness) splitSlot(slot string) {
+	h.mustOK(http.MethodPut, "/api/v1/scenario/claude_code/claude-code/slots/"+slot, map[string]any{"enabled": true}, "")
+}
+
+func (h *applyHarness) writeSettings(content string) {
+	h.t.Helper()
+	path := filepath.Join(h.home, ".claude", "settings.json")
+	require.NoError(h.t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(h.t, os.WriteFile(path, []byte(content), 0o644))
+}
+
+func (h *applyHarness) settings() map[string]any {
+	h.t.Helper()
+	raw, err := os.ReadFile(filepath.Join(h.home, ".claude", "settings.json"))
+	require.NoError(h.t, err)
+	var out map[string]any
+	require.NoError(h.t, json.Unmarshal(raw, &out))
+	return out
+}
+
+func (h *applyHarness) env() map[string]string {
+	h.t.Helper()
+	out := map[string]string{}
+	env, _ := h.settings()["env"].(map[string]any)
+	for k, v := range env {
+		out[k] = fmt.Sprint(v)
+	}
+	return out
+}
+
+// appliedPrefs reads GET /config/claude, what the dialog restores on open.
+func (h *applyHarness) appliedPrefs() map[string]any {
+	resp := h.mustOK(http.MethodGet, "/api/v1/config/claude", nil, "")
+	prefs, _ := resp["preferences"].(map[string]any)
+	return prefs
+}
+
+// applyClaude posts the body the Claude Code dialog / one-click apply sends.
+func (h *applyHarness) applyClaude(body map[string]any, browserHost string) {
+	h.t.Helper()
+	h.mustOK(http.MethodPost, "/api/v1/config/apply/claude", body, browserHost)
+}
+
+func (h *applyHarness) assertStatusApplied() {
+	h.t.Helper()
+	resp := h.mustOK(http.MethodGet, "/api/v1/config/claude/status", nil, "")
+	assert.Equal(h.t, "applied", resp["state"], "status right after apply: %v", resp["differences"])
+}
+
+// frontendPrefs is what derivePrefsFromRules (ClaudeCodeQuickConfig.tsx)
+// sends for one model on every slot.
+func frontendPrefs(model string, context1M bool) map[string]any {
+	if context1M {
+		model += "[1m]"
+	}
+	window := "200000"
+	if context1M {
+		window = "1000000"
+	}
+	return map[string]any{
+		"ANTHROPIC_MODEL":                          model,
+		"ANTHROPIC_DEFAULT_HAIKU_MODEL":            model,
+		"ANTHROPIC_DEFAULT_SONNET_MODEL":           model,
+		"ANTHROPIC_DEFAULT_OPUS_MODEL":             model,
+		"ANTHROPIC_DEFAULT_FABLE_MODEL":            model,
+		"CLAUDE_CODE_SUBAGENT_MODEL":               model,
+		"API_TIMEOUT_MS":                           "3000000",
+		"CLAUDE_CODE_MAX_OUTPUT_TOKENS":            "32000",
+		"CLAUDE_CODE_AUTO_COMPACT_WINDOW":          window,
+		"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":          "80",
+		"DISABLE_TELEMETRY":                        "1",
+		"DISABLE_ERROR_REPORTING":                  "1",
+		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+		"CLAUDE_CODE_AUTO_MODE_SERVER":             "0",
+	}
+}
+
+func applyBody(prefs map[string]any) map[string]any {
+	return map[string]any{
+		"preferences":           prefs,
+		"installStatusLine":     false,
+		"defaultMode":           "auto",
+		"showThinkingSummaries": true,
+	}
+}
+
+// slotModels returns the six model slots as written (ANTHROPIC_MODEL may be
+// left out when it follows the sonnet slot; it then reads as that slot).
+func slotModels(env map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, key := range []string{"ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_FABLE_MODEL", "CLAUDE_CODE_SUBAGENT_MODEL"} {
+		out[key] = env[key]
+	}
+	out["ANTHROPIC_MODEL"] = env["ANTHROPIC_MODEL"]
+	if out["ANTHROPIC_MODEL"] == "" {
+		out["ANTHROPIC_MODEL"] = env["ANTHROPIC_DEFAULT_SONNET_MODEL"]
+	}
+	return out
+}
+
+func allSlots(model string) map[string]string {
+	return map[string]string{
+		"ANTHROPIC_MODEL":                model,
+		"ANTHROPIC_DEFAULT_HAIKU_MODEL":  model,
+		"ANTHROPIC_DEFAULT_SONNET_MODEL": model,
+		"ANTHROPIC_DEFAULT_OPUS_MODEL":   model,
+		"ANTHROPIC_DEFAULT_FABLE_MODEL":  model,
+		"CLAUDE_CODE_SUBAGENT_MODEL":     model,
+	}
+}
+
+var configApplyCases = []struct {
+	name string
+	opts harnessOptions
+	run  func(t *testing.T, h *applyHarness)
+}{
+	{
+		name: "fresh apply writes the listen address, token and default models",
+		opts: harnessOptions{port: 23111},
+		run: func(t *testing.T, h *applyHarness) {
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "")
+			env := h.env()
+			assert.Equal(t, "http://localhost:23111/tingly/claude_code", env["ANTHROPIC_BASE_URL"])
+			assert.Equal(t, "http://localhost:23111", env["TINGLY_API_URL"])
+			assert.Equal(t, h.cfg.GetModelToken(), env["ANTHROPIC_AUTH_TOKEN"])
+			assert.Equal(t, allSlots("cc"), slotModels(env))
+			assert.Equal(t, "200000", env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+			assert.Contains(t, env["NO_PROXY"], "localhost")
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "UI reached through a forwarded port: base URL is the server's own",
+		opts: harnessOptions{port: 23112},
+		run: func(t *testing.T, h *applyHarness) {
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "devbox.example.com:8443")
+			env := h.env()
+			assert.Equal(t, "http://localhost:23112/tingly/claude_code", env["ANTHROPIC_BASE_URL"])
+			assert.Equal(t, "http://localhost:23112", env["TINGLY_API_URL"])
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "UI reached by another host name without a port",
+		opts: harnessOptions{port: 23113},
+		run: func(t *testing.T, h *applyHarness) {
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "tb.internal")
+			assert.Equal(t, "http://localhost:23113/tingly/claude_code", h.env()["ANTHROPIC_BASE_URL"])
+		},
+	},
+	{
+		name: "server listening on a specific address uses that address",
+		opts: harnessOptions{listenHost: "127.0.0.1", port: 23114},
+		run: func(t *testing.T, h *applyHarness) {
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "localhost:5173")
+			assert.Equal(t, "http://127.0.0.1:23114/tingly/claude_code", h.env()["ANTHROPIC_BASE_URL"])
+		},
+	},
+	{
+		name: "server listening on all interfaces is reached at localhost",
+		opts: harnessOptions{listenHost: "0.0.0.0", port: 23115},
+		run: func(t *testing.T, h *applyHarness) {
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "192.168.1.20:23115")
+			assert.Equal(t, "http://localhost:23115/tingly/claude_code", h.env()["ANTHROPIC_BASE_URL"])
+		},
+	},
+	{
+		name: "renamed default rule: apply writes the new name even from a stale page",
+		run: func(t *testing.T, h *applyHarness) {
+			h.renameRule(ruleCC, "team-route")
+			// The page still holds the rules it loaded before the rename.
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "")
+			assert.Equal(t, allSlots("team-route"), slotModels(h.env()))
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "renamed split slot survives the 1M re-apply",
+		run: func(t *testing.T, h *applyHarness) {
+			h.splitSlot("haiku")
+			h.renameRule(ruleHaiku, "fast-route")
+			h.setContext1M(ruleCC, true)
+			// applyContext1M derives prefs without the split slots: every slot
+			// gets the default rule's model.
+			h.applyClaude(applyBody(frontendPrefs("cc", true)), "")
+			env := h.env()
+			assert.Equal(t, "fast-route", env["ANTHROPIC_DEFAULT_HAIKU_MODEL"])
+			assert.Equal(t, "cc[1m]", env["ANTHROPIC_DEFAULT_OPUS_MODEL"])
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "1M on: model suffix and the 1M compact window",
+		run: func(t *testing.T, h *applyHarness) {
+			h.setContext1M(ruleCC, true)
+			// Reopened dialog: applied prefs (200000 window) win over the
+			// regenerated ones, so the window is sent unchanged.
+			prefs := frontendPrefs("cc", true)
+			prefs["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "200000"
+			h.applyClaude(applyBody(prefs), "")
+			env := h.env()
+			assert.Equal(t, allSlots("cc[1m]"), slotModels(env))
+			assert.Equal(t, "1000000", env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "1M off: suffix dropped even when the page still sends it",
+		run: func(t *testing.T, h *applyHarness) {
+			h.setContext1M(ruleCC, true)
+			h.applyClaude(applyBody(frontendPrefs("cc", true)), "")
+			h.setContext1M(ruleCC, false)
+			// The 1M-off toggle overlays flags.context1m=false but the rule
+			// still carries context_1m=true on the page: [1m] is sent again.
+			h.applyClaude(applyBody(frontendPrefs("cc", true)), "")
+			env := h.env()
+			assert.Equal(t, allSlots("cc"), slotModels(env))
+			assert.Equal(t, "200000", env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "1M on a split slot only",
+		run: func(t *testing.T, h *applyHarness) {
+			h.splitSlot("sonnet")
+			h.setContext1M(ruleSonnet, true)
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "")
+			env := h.env()
+			assert.Equal(t, "sonnet[1m]", env["ANTHROPIC_DEFAULT_SONNET_MODEL"])
+			assert.Equal(t, "cc", env["ANTHROPIC_MODEL"])
+			assert.Equal(t, "cc", env["ANTHROPIC_DEFAULT_HAIKU_MODEL"])
+			assert.Equal(t, "1000000", env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "a custom compact window is kept across 1M on and off",
+		run: func(t *testing.T, h *applyHarness) {
+			h.setContext1M(ruleCC, true)
+			prefs := frontendPrefs("cc", true)
+			prefs["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "700000"
+			h.applyClaude(applyBody(prefs), "")
+			assert.Equal(t, "700000", h.env()["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+			h.setContext1M(ruleCC, false)
+			h.applyClaude(applyBody(prefs), "")
+			assert.Equal(t, "700000", h.env()["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+		},
+	},
+	{
+		name: "re-apply keeps the user's own env keys and other settings (#3036)",
+		run: func(t *testing.T, h *applyHarness) {
+			h.writeSettings(`{
+				"env": {"MY_TOOL_TOKEN": "keep-me", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000", "ANTHROPIC_BASE_URL": "http://old:1/tingly/claude_code"},
+				"model": "opus[1m]",
+				"permissions": {"allow": ["Bash(ls:*)"], "defaultMode": "plan"},
+				"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "notify.sh"}]}]},
+				"statusLine": {"type": "command", "command": "mine.sh"},
+				"enabledPlugins": {"x@y": true}
+			}`)
+			prefs := frontendPrefs("cc", false)
+			prefs["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = "64000"
+			h.applyClaude(applyBody(prefs), "")
+			settings := h.settings()
+			env := h.env()
+			assert.Equal(t, "keep-me", env["MY_TOOL_TOKEN"])
+			assert.Equal(t, "64000", env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+			assert.Equal(t, "opus[1m]", settings["model"])
+			assert.Equal(t, map[string]any{"type": "command", "command": "mine.sh"}, settings["statusLine"])
+			assert.Contains(t, settings, "hooks")
+			assert.Contains(t, settings, "enabledPlugins")
+			perms, _ := settings["permissions"].(map[string]any)
+			assert.Equal(t, []any{"Bash(ls:*)"}, perms["allow"])
+			assert.Equal(t, "auto", perms["defaultMode"])
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "clearing a preference removes it, unknown keys stay",
+		run: func(t *testing.T, h *applyHarness) {
+			h.writeSettings(`{"env": {"MY_TOOL_TOKEN": "keep-me", "MAX_THINKING_TOKENS": "8000"}}`)
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "")
+			env := h.env()
+			assert.NotContains(t, env, "MAX_THINKING_TOKENS")
+			assert.Equal(t, "keep-me", env["MY_TOOL_TOKEN"])
+		},
+	},
+	{
+		name: "the user's NO_PROXY entries come back from the dialog, loopback is added once",
+		run: func(t *testing.T, h *applyHarness) {
+			h.writeSettings(`{"env": {"NO_PROXY": "corp.local,localhost"}}`)
+			prefs := frontendPrefs("cc", false)
+			prefs["NO_PROXY"] = h.appliedPrefs()["NO_PROXY"]
+			h.applyClaude(applyBody(prefs), "")
+			assert.Equal(t, "corp.local,localhost,127.0.0.1,::1", h.env()["NO_PROXY"])
+		},
+	},
+	{
+		name: "applied preferences round-trip through GET /config/claude",
+		run: func(t *testing.T, h *applyHarness) {
+			prefs := frontendPrefs("cc", false)
+			prefs["API_TIMEOUT_MS"] = "600000"
+			h.applyClaude(applyBody(prefs), "")
+			assert.Equal(t, "600000", h.appliedPrefs()["API_TIMEOUT_MS"])
+		},
+	},
+	{
+		name: "a profile's settings file uses the listen address too",
+		opts: harnessOptions{port: 23116},
+		run: func(t *testing.T, h *applyHarness) {
+			resp := h.mustOK(http.MethodPost, "/api/v1/scenario/claude_code/profiles", map[string]any{"name": "work"}, "devbox.example.com:8443")
+			meta, _ := resp["data"].(map[string]any)
+			path, err := agent.CCProfileSettingsPath(fmt.Sprint(meta["id"]), "work")
+			require.NoError(t, err)
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err)
+			var settings struct{ Env map[string]string }
+			require.NoError(t, json.Unmarshal(raw, &settings))
+			assert.True(t, strings.HasPrefix(settings.Env["ANTHROPIC_BASE_URL"], "http://localhost:23116/tingly/claude_code:"), settings.Env["ANTHROPIC_BASE_URL"])
+		},
+	},
+	{
+		name: "codex apply through a forwarded port uses the listen address",
+		opts: harnessOptions{port: 23117},
+		run: func(t *testing.T, h *applyHarness) {
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/codex", map[string]any{"preferences": map[string]any{}, "writeCatalog": true, "authMode": "apikey"}, "devbox.example.com:8443")
+			raw, err := os.ReadFile(filepath.Join(h.home, ".codex", "config.toml"))
+			require.NoError(t, err)
+			var doc struct {
+				ModelProviders map[string]struct {
+					BaseURL string `toml:"base_url"`
+				} `toml:"model_providers"`
+			}
+			require.NoError(t, toml.Unmarshal(raw, &doc))
+			assert.Equal(t, "http://localhost:23117/tingly/codex", doc.ModelProviders["tingly-box"].BaseURL)
+		},
+	},
+	{
+		name: "opencode apply through a forwarded port uses the listen address",
+		opts: harnessOptions{port: 23118},
+		run: func(t *testing.T, h *applyHarness) {
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/opencode", nil, "devbox.example.com:8443")
+			raw, err := os.ReadFile(filepath.Join(h.home, ".config", "opencode", "opencode.json"))
+			require.NoError(t, err)
+			var doc struct {
+				Provider map[string]struct {
+					Options struct {
+						BaseURL string `json:"baseURL"`
+					} `json:"options"`
+				} `json:"provider"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &doc))
+			assert.Equal(t, "http://localhost:23118/tingly/opencode", doc.Provider["tingly-box"].Options.BaseURL)
+		},
+	},
+}
+
+func TestConfigApplyHarness(t *testing.T) {
+	for _, tc := range configApplyCases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.run(t, newApplyHarness(t, tc.opts))
+		})
+	}
+}

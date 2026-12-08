@@ -9,7 +9,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -77,8 +76,7 @@ func (h *Handler) ApplyDshConfigFromState(c *gin.Context) {
 
 	models := collectDshRuleModels(cfg)
 
-	port := h.resolvedPort()
-	dshBaseURL := middleware.BaseURLFromRequest(c, port) + "/tingly/dsh"
+	dshBaseURL := cfg.LocalBaseURL() + "/tingly/dsh"
 	apiKey := h.config.GetModelToken()
 
 	settingsResult, err := config.ApplyDshSettings(dshBaseURL, models, prefs)
@@ -129,8 +127,7 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 
 	models := collectDshRuleModels(cfg)
 
-	port := h.resolvedPort()
-	dshBaseURL := middleware.BaseURLFromRequest(c, port) + "/tingly/dsh"
+	dshBaseURL := cfg.LocalBaseURL() + "/tingly/dsh"
 	apiKey := h.config.GetModelToken()
 
 	settingsYaml, err := config.RenderDshSettingsYAML(dshBaseURL, models, prefs)

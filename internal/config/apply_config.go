@@ -255,6 +255,10 @@ type applyOptions struct {
 	defaultMode           string
 	showThinkingSummaries *bool
 	coAuthoredBy          *bool
+	// managedEnvKeys, when set, makes the env a merge: these keys are
+	// replaced by the generated env (dropped when it has none), every other
+	// key already in the file stays.
+	managedEnvKeys []string
 }
 
 // WithBackup enables or disables backup when applying settings.
@@ -294,6 +298,15 @@ func WithShowThinkingSummaries(show bool) ApplyOption {
 func WithCoAuthoredBy(include bool) ApplyOption {
 	return func(opts *applyOptions) {
 		opts.coAuthoredBy = &include
+	}
+}
+
+// WithManagedEnvKeys merges the generated env into the file's env instead of
+// replacing it: the keys listed (the ones tb writes) take the generated value
+// or are removed, and the user's own keys are kept.
+func WithManagedEnvKeys(keys []string) ApplyOption {
+	return func(opts *applyOptions) {
+		opts.managedEnvKeys = keys
 	}
 }
 

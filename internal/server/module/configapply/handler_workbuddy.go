@@ -9,7 +9,6 @@ import (
 
 	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -51,7 +50,7 @@ func (h *Handler) ApplyWorkBuddyConfigFromState(c *gin.Context) {
 		return
 	}
 
-	baseURL := middleware.BaseURLFromRequest(c, h.resolvedPort()) + "/tingly/workbuddy"
+	baseURL := cfg.LocalBaseURL() + "/tingly/workbuddy"
 	result, err := config.ApplyWorkBuddyConfig(baseURL, cfg.GetModelToken(), models)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ApplyWorkBuddyConfigResponse{
@@ -76,7 +75,7 @@ func (h *Handler) GetWorkBuddyConfigPreview(c *gin.Context) {
 		return
 	}
 	models := collectWorkBuddyRuleModels(cfg)
-	baseURL := middleware.BaseURLFromRequest(c, h.resolvedPort()) + "/tingly/workbuddy"
+	baseURL := cfg.LocalBaseURL() + "/tingly/workbuddy"
 	entries := config.BuildWorkBuddyModelEntries(baseURL, maskSecret(cfg.GetModelToken()), models)
 	out, err := json.MarshalIndent(entries, "", "  ")
 	if err != nil {
