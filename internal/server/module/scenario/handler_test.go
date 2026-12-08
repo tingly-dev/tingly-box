@@ -363,8 +363,10 @@ func TestProfileClaudeConfigKeepsSelectedValuesEqualToBase(t *testing.T) {
 	mainDir := filepath.Join(homeDir, ".claude")
 	require.NoError(t, os.Mkdir(mainDir, 0700))
 	mainSettings := filepath.Join(mainDir, "settings.json")
+	// Settings tb applied (they route through it), with telemetry cleared: a
+	// profile inherits them as Apply wrote them.
 	require.NoError(t, os.WriteFile(mainSettings, []byte(`{
-		"env":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000","MCP_TIMEOUT":"1000"},
+		"env":{"ANTHROPIC_BASE_URL":"http://localhost:12580/tingly/claude_code","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000","MCP_TIMEOUT":"1000"},
 		"permissions":{"defaultMode":"plan"}
 	}`), 0600))
 
@@ -409,7 +411,7 @@ func TestProfileClaudeConfigKeepsSelectedValuesEqualToBase(t *testing.T) {
 	assert.Equal(t, "plan", stored.ClaudeCode.DefaultMode)
 
 	require.NoError(t, os.WriteFile(mainSettings, []byte(`{
-		"env":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"32000","DISABLE_TELEMETRY":"1","MCP_TIMEOUT":"2000"},
+		"env":{"ANTHROPIC_BASE_URL":"http://localhost:12580/tingly/claude_code","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"32000","DISABLE_TELEMETRY":"1","MCP_TIMEOUT":"2000"},
 		"permissions":{"defaultMode":"auto"}
 	}`), 0600))
 	reloaded := request(http.MethodGet, "")

@@ -67,13 +67,15 @@ Env/settings composition, low to high:
 
 | # | Layer | Source | Why it sits here |
 |---|---|---|---|
-| 1 | Canonical defaults | `DefaultClaudeCodePrefs` | a fresh setup needs tb's timeouts/output/telemetry values |
-| 2 | User settings env | `~/.claude/settings.json` `env`, **all keys incl. unknown** | the user's file is the source of truth for preferences; no whitelist drop |
-| 3 | Rule-derived model slots + routing | `ClaudeCodeSlotModels`, `GenerateRoutingEnv` | rules are tb's own model routing; they must override a stale hand-written model |
+| 1–2 | The main settings as `agent apply` leaves them | `mainClaudeCodeBaseEnv`: the user's env keys apply does not manage (**all, incl. unknown**), then the preferences `AppliedMainClaudeCodeApply` reproduces | Apply is the one source: a file tb has not applied gets tb's defaults (`DefaultClaudeCodePrefs`), a value cleared in a file tb applied stays cleared, the user's own value stays (2026-12-08) |
+| 3 | Rule-derived model slots + routing | `ApplyMainClaudeCodeRouting` (no profile, = `BuildMainClaudeCodeEnv`), `GenerateRoutingEnv` (a profile's own rules) | rules are tb's own model routing; they must override a stale hand-written model |
 | 4 | Named-profile overrides | `ProfileMeta.ClaudeCode.Env` / `UnsetEnv` | a profile is a deliberate per-profile delta; its domain rules (no rule-owned model keys, no connection keys) still apply |
 | 5 | Connection values | `ApplyConnectionEnv` | the launch must reach this server, whatever the user or profile wrote |
 
-Both presets read layer 2, because a sandboxed thread cannot read `~/.claude/settings.json`. The
+Both presets read layers 1–2, because a sandboxed thread cannot read `~/.claude/settings.json`, and
+a launch without a profile gets exactly the env Apply writes (harness: "launches without a profile
+… get exactly what Apply wrote"). A profile starts from the same base and differs only by its own
+rules, its overrides and its own plugins (MCP profile, scenario flags on `claude_code:<id>`). The
 former `CLIDefault` (`tingly-box cc`: layers 1 as four forced legacy switches, 3 and 5, passed with
 `--settings` above the user's own file) went with `cc` (2026-12-08); `profile default` uses
 `Default`.
@@ -114,9 +116,10 @@ process relaunches on a settings-file content change (the non-permission content
 
 ## 6. #2841 behaviour carried by the resolver
 
-- `Default` seeds `DefaultClaudeCodePrefs().Values()`, overlays `~/.claude/settings.json`
-  key-for-key including unknown keys, then rule models, then connection values; `ApplyConnectionEnv`
-  is shared.
+- `Default` starts from the main settings as Apply leaves them (the user's unknown keys included),
+  then rule models, then connection values; `ApplyConnectionEnv` is shared. (Until 2026-12-08 it
+  seeded `DefaultClaudeCodePrefs` under the file, which brought back values cleared on the Apply
+  page.)
 - The resolved env is the sandboxed thread's only carrier; it survives `sandbox.FilterEnv` through
   `CLAUDE_CODE_*` and every `opts.Env` name (asserted in the sandbox test).
 - Env is in `launchSignature`; the ported tests are `TestLaunchSignature_ChangesWhenEnvChanges` and
@@ -209,7 +212,8 @@ One pipeline per agent, used by every surface:
 | 2 | Claude Code main settings: `agent.ApplyMainClaudeCodeSettings` / `BuildMainClaudeCodeEnv` serve the Web UI apply, CLI `agent apply` (re-applying `AppliedMainClaudeCodeApply`, what the file holds) and the status check; `ai/agent`'s Claude writer, `BuildEnv` and `BuildClaudeCodeModelConfig` are gone | #3047 |
 | 3 | Codex / OpenCode / dsh: `agent.ApplyCodex` / `ApplyOpenCode` / `ApplyDsh` (`internal/agent/tool_apply.go`) serve the Web UI apply and CLI `agent apply`, which re-applies what the files hold (`AppliedCodexApply`, incl. hybrid auth; `AppliedDshPrefs`) and creates its rules before writing, so the files list the new rule's model; the status check and previews use the same `ScenarioRuleModels` / `CodexRuleInputs`. `ai/agent` keeps only agent types, info and restore from backup (its writers, the registry and `apply_support.go` are gone) | #3049 |
 | 4 | 1M window: `followContext1MWindow` is the one policy, in `GenerateRoutingEnv`, `projectDefaultEnv` and profiles (the window inherited from the main file follows the profile's rules; a user-picked window is no longer forced to `1000000`); status compares the window | #3050 |
-| 5 | Frontend: the Claude Code dialog's preferences and env come from `POST /config/claude/preview` (`agent.PreviewMainClaudeCode`; `defaults` for reset, `baseUrl` for the Manual tab); one-click Apply and the 1M toggle send `{reapply: true}` (the CLI's apply), and the toggle waits for the rule save; `derivePrefsFromRules`, `prefsToEnvPreview` and `claudeCodePrefsState.ts` are gone | this branch |
+| 5 | Frontend: the Claude Code dialog's preferences and env come from `POST /config/claude/preview` (`agent.PreviewMainClaudeCode`; `defaults` for reset, `baseUrl` for the Manual tab); one-click Apply and the 1M toggle send `{reapply: true}` (the CLI's apply), and the toggle waits for the rule save; `derivePrefsFromRules`, `prefsToEnvPreview` and `claudeCodePrefsState.ts` are gone | #3051 (+ e2e #3053) |
+| 6 | Launches: `tingly-box cc` removed, `tingly-box profile default` / `<name>` is the one launcher (#3054); every launch (profile default, Projects, remote, tbclient `@cc`, profiles) starts from what `agent apply` writes (`mainClaudeCodeBaseEnv`); a profile adds its own rules, overrides and plugins | this branch |
 
 Each step keeps the config apply harness (`internal/server/configapply_harness_test.go`) green and
 adds its cases there: the harness is the contract every surface is checked against.

@@ -29,6 +29,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
+	projectsmodule "github.com/tingly-dev/tingly-box/internal/server/module/projects"
 )
 
 const (
@@ -803,6 +804,66 @@ var configApplyCases = []struct {
 			h.applyClaude(applyBody(frontendPrefs("cc", false)), "")
 			h.mustOK(http.MethodPost, "/api/v1/config/apply/claude", map[string]any{"reapply": true, "installStatusLine": true}, "")
 			assert.NotNil(t, h.settings()["statusLine"])
+		},
+	},
+	{
+		name: "launches without a profile (Projects, remote, @cc, profile default) get exactly what Apply wrote",
+		run: func(t *testing.T, h *applyHarness) {
+			h.writeSettings(`{"env": {"MY_TOOL_TOKEN": "keep-me"}}`)
+			prefs := frontendPrefs("cc", false)
+			prefs["API_TIMEOUT_MS"] = "600000"
+			delete(prefs, "DISABLE_TELEMETRY")
+			h.applyClaude(applyBody(prefs), "")
+			h.renameRule(ruleCC, "team-route")
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/claude", map[string]any{"reapply": true}, "")
+			file := h.env()
+			require.NotContains(t, file, "DISABLE_TELEMETRY")
+
+			resp := h.mustOK(http.MethodGet, "/api/v1/config/claude/env", nil, "")
+			ccEnv := map[string]string{}
+			for _, kv := range resp["env"].([]any) {
+				k, v, _ := strings.Cut(fmt.Sprint(kv), "=")
+				ccEnv[k] = v
+			}
+			assert.Equal(t, file, ccEnv, "@cc / tbclient env")
+
+			list, _, err := projectsmodule.NewHost(h.cfg).LaunchEnv(t.Context(), "")
+			require.NoError(t, err)
+			thread := map[string]string{}
+			for _, kv := range list {
+				k, v, _ := strings.Cut(kv, "=")
+				thread[k] = v
+			}
+			assert.Equal(t, file, thread, "a Projects / remote thread without a profile")
+		},
+	},
+	{
+		name: "a profile starts from what Apply wrote, routes by its own rules, and overrides what it sets",
+		run: func(t *testing.T, h *applyHarness) {
+			prefs := frontendPrefs("cc", false)
+			prefs["API_TIMEOUT_MS"] = "600000"
+			delete(prefs, "DISABLE_TELEMETRY")
+			h.applyClaude(applyBody(prefs), "")
+			resp := h.mustOK(http.MethodPost, "/api/v1/scenario/claude_code/profiles", map[string]any{"name": "work"}, "")
+			meta, _ := resp["data"].(map[string]any)
+			id := fmt.Sprint(meta["id"])
+			h.mustOK(http.MethodPut, "/api/v1/scenario/claude_code/profiles/"+id+"/claude-config", map[string]any{
+				"preferences":  map[string]any{"CLAUDE_CODE_MAX_OUTPUT_TOKENS": "128000"},
+				"overrideKeys": []string{"CLAUDE_CODE_MAX_OUTPUT_TOKENS"},
+			}, "")
+
+			_, path, err := projectsmodule.NewHost(h.cfg).LaunchEnv(t.Context(), id)
+			require.NoError(t, err)
+			raw, err := os.ReadFile(path)
+			require.NoError(t, err)
+			var settings struct{ Env map[string]string }
+			require.NoError(t, json.Unmarshal(raw, &settings))
+			file := h.env()
+			assert.Equal(t, "600000", settings.Env["API_TIMEOUT_MS"], "inherited from Apply")
+			assert.NotContains(t, settings.Env, "DISABLE_TELEMETRY", "cleared in Apply, cleared here")
+			assert.Equal(t, file["CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"], settings.Env["CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"])
+			assert.Equal(t, "128000", settings.Env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "the profile's override")
+			assert.True(t, strings.HasSuffix(settings.Env["ANTHROPIC_BASE_URL"], "/tingly/claude_code:"+id), settings.Env["ANTHROPIC_BASE_URL"])
 		},
 	},
 }

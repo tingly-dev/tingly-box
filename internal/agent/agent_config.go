@@ -60,11 +60,13 @@ type ResolvedAgentConfig struct {
 	HasOverrides         bool
 }
 
-// ResolveAgentConfig is the one explicit resolution pipeline. Precedence, low
-// to high:
+// ResolveAgentConfig is the one explicit resolution pipeline. Every launch
+// starts from what `agent apply` writes to the main settings
+// (mainClaudeCodeBaseEnv); precedence, low to high:
 //
-//	canonical defaults < user's ~/.claude/settings.json < rule-derived model
-//	slots/routing < profile overrides (profile preset) < connection values
+//	the main settings as applied (the user's keys, the applied preferences)
+//	< rule-derived model slots/routing (the profile's own rules for a profile)
+//	< profile overrides (profile preset) < connection values
 //
 // The connection values (gateway URL, token, NO_PROXY) always win so the
 // launch reaches this server. Unknown env keys in the user's settings survive
@@ -74,68 +76,48 @@ func ResolveAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest) (Resol
 	if err != nil {
 		return ResolvedAgentConfig{}, err
 	}
+	base, applied, err := mainClaudeCodeBaseEnv(snapshot)
+	if err != nil {
+		return ResolvedAgentConfig{}, err
+	}
 
 	switch req.Preset {
 	case AgentConfigDefault:
-		env, err := projectDefaultEnv(cfg, req, snapshot)
-		if err != nil {
-			return ResolvedAgentConfig{}, err
-		}
 		return ResolvedAgentConfig{
-			Env:          env,
+			Env:          defaultLaunchEnv(cfg, req, base),
 			DefaultModel: defaultModelFor(cfg, req.ScenarioPath, false),
 		}, nil
 
 	case AgentConfigProfile:
-		return profileAgentConfig(cfg, req, snapshot)
+		return profileAgentConfig(cfg, req, base, applied.DefaultMode)
 
 	default:
 		return ResolvedAgentConfig{}, fmt.Errorf("unknown agent config preset %d", req.Preset)
 	}
 }
 
-// projectDefaultEnv is the connection default for a profile-less Projects
-// launch (#2841): canonical defaults, then the user's settings env including
-// unknown keys, then the rule-derived model slots, then connection values.
-func projectDefaultEnv(cfg *serverconfig.Config, req AgentConfigRequest, snapshot ClaudeCodeSettingsSnapshot) (map[string]string, error) {
-	env, err := DefaultClaudeCodePrefs().Values()
-	if err != nil {
-		return nil, err
-	}
-	maps.Copy(env, snapshot.Env)
-
-	models, context1M := ClaudeCodeSlotModels(cfg, req.ScenarioPath, false)
-	maps.Copy(env, models)
-	followContext1MWindow(env, context1M)
-
+// defaultLaunchEnv is a launch without a profile: the main settings exactly
+// as `agent apply` writes them (BuildMainClaudeCodeEnv: the rules' slots and
+// 1M window, the connection), and the user's other keys.
+func defaultLaunchEnv(cfg *serverconfig.Config, req AgentConfigRequest, base map[string]string) map[string]string {
+	env := maps.Clone(base)
+	ApplyMainClaudeCodeRouting(cfg, env)
 	ApplyConnectionEnv(env, req.BaseURL, req.APIKey)
 	env["TINGLY_API_URL"] = req.BaseURL
-	withAutoModeServerDefault(env)
-	OmitFollowedDefaultModel(env)
-	return env, nil
+	return env
 }
 
-// profileAgentConfig composes a named profile exactly as
-// ResolveCCProfileSettings always has.
-func profileAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest, snapshot ClaudeCodeSettingsSnapshot) (ResolvedAgentConfig, error) {
+// profileAgentConfig composes a named profile: the main settings as applied,
+// the profile's own rules (slots, 1M window), its stored overrides, then the
+// connection. Its plugins (MCP profile and the rest) are its own as well, on
+// its scenario.
+func profileAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest, base map[string]string, inheritedDefaultMode string) (ResolvedAgentConfig, error) {
 	if req.Profile == nil {
 		return ResolvedAgentConfig{}, fmt.Errorf("agent config profile preset requires a profile")
 	}
 	profile := *req.Profile
 
-	var baseEnv map[string]string
-	if snapshot.Exists {
-		baseEnv = maps.Clone(snapshot.Env)
-	} else {
-		defaults, err := DefaultClaudeCodePrefs().Values()
-		if err != nil {
-			return ResolvedAgentConfig{}, err
-		}
-		baseEnv = defaults
-	}
-	baseEnv = upgradeLegacyCCEnv(baseEnv)
-	// A main settings file written before this default existed lacks it.
-	withAutoModeServerDefault(baseEnv)
+	baseEnv := maps.Clone(base)
 
 	generated, context1M := routingEnv(cfg, req.BaseURL, req.APIKey, req.ScenarioPath, true)
 	maps.Copy(baseEnv, generated)
@@ -180,8 +162,7 @@ func profileAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest, snapsh
 	}
 	effectiveEnv["NO_PROXY"] = appendNoProxy(effectiveEnv["NO_PROXY"], "localhost", "127.0.0.1", "::1")
 
-	inheritedDefaultMode, ok := NormalizeClaudeCodeDefaultMode(snapshot.DefaultMode)
-	if !ok {
+	if inheritedDefaultMode == "" {
 		inheritedDefaultMode = DefaultClaudeCodeDefaultMode
 	}
 	effectiveDefaultMode := inheritedDefaultMode
