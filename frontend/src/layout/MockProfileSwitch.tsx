@@ -18,7 +18,7 @@ export function MockProfileSwitch() {
     const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
     const current = resolveMockDataProfile();
     const { label, short, Icon } = PROFILES[current];
-    const title = `Mock data: ${label}`;
+    const title = `Mock data: ${label} (dev only)`;
 
     return (
         // Stretch the native button to the rail width, like QuotaMenu above.
@@ -31,12 +31,11 @@ export function MockProfileSwitch() {
                     aria-haspopup="menu"
                     aria-expanded={Boolean(anchorEl)}
                     onClick={event => setAnchorEl(event.currentTarget)}
+                    // Looks like the rail items around it; the tooltip and the
+                    // menu say it is a dev control.
                     sx={activityItemSx({
-                        // Dashed: a dev control, not part of the product.
-                        border: '1px dashed',
-                        borderColor: 'warning.main',
-                        color: 'warning.dark',
-                        '&:hover': { bgcolor: 'action.hover' },
+                        '&:hover': { bgcolor: 'action.hover', color: 'primary.main' },
+                        ...(anchorEl && { color: 'primary.main', bgcolor: 'action.selected' }),
                     })}
                 >
                     <ListItemIcon sx={{ minWidth: 0, color: 'inherit', justifyContent: 'center' }}>
