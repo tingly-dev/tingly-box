@@ -226,3 +226,54 @@ func TestMaterializeAgentConfig_DefaultWritesItsSettingsFile(t *testing.T) {
 	assert.Equal(t, resolved.Env, doc.Env)
 	assert.Equal(t, "64000", doc.Env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
 }
+
+// Every launch inherits exactly what `agent apply` (the Web UI's Apply, the
+// CLI's `agent apply claude-code`) writes to the main settings: the same
+// preferences (a file tb has not applied gets tb's defaults, a value cleared
+// in a tb-applied file stays cleared, the user's own value stays), the
+// user's other keys, and the rules' routing. A profile starts from that base
+// and routes by its own rules.
+func TestLaunchesInheritWhatAgentApplyWrites(t *testing.T) {
+	const base = "http://localhost:9000"
+	profile := typ.ProfileMeta{ID: "p1", Name: "One"}
+	cases := []struct{ name, body string }{
+		{"tb-applied, telemetry cleared, own timeout", `{"env":{"ANTHROPIC_BASE_URL":"http://localhost:9000/tingly/claude_code","API_TIMEOUT_MS":"600000","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000","MY_KEY":"mine"}}`},
+		{"not applied by tb", `{"env":{"API_TIMEOUT_MS":"600000","MY_KEY":"mine"}}`},
+		{"no file", ``},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := useHome(t)
+			if tc.body != "" {
+				writeMainSettings(t, home, tc.body)
+			}
+			cfg := resolverConfig()
+			applied, _, err := AppliedMainClaudeCodeApply()
+			require.NoError(t, err)
+			want, err := BuildMainClaudeCodeEnv(cfg, applied.Prefs, base)
+			require.NoError(t, err)
+
+			def, err := ResolveAgentConfig(cfg, AgentConfigRequest{Preset: AgentConfigDefault, ScenarioPath: "claude_code", BaseURL: base, APIKey: cfg.GetModelToken()})
+			require.NoError(t, err)
+			prof, err := ResolveAgentConfig(cfg, AgentConfigRequest{Preset: AgentConfigProfile, ScenarioPath: "claude_code:p1", Profile: &profile, BaseURL: base, APIKey: cfg.GetModelToken()})
+			require.NoError(t, err)
+
+			routed := map[string]bool{"ANTHROPIC_BASE_URL": true, "ANTHROPIC_MODEL": true}
+			for _, key := range ccProfileRuleOwnedEnvKeys {
+				routed[key] = true
+			}
+			for _, key := range ClaudeCodeManagedEnvKeys() {
+				assert.Equal(t, want[key], def.Env[key], "default launch %s", key)
+				if !routed[key] {
+					assert.Equal(t, want[key], prof.Env[key], "profile %s", key)
+				}
+			}
+			if tc.body != "" {
+				assert.Equal(t, "mine", def.Env["MY_KEY"], "the user's own keys are kept")
+				assert.Equal(t, "mine", prof.Env["MY_KEY"])
+			}
+			assert.Equal(t, "p1-model", prof.Env["ANTHROPIC_DEFAULT_HAIKU_MODEL"], "a profile routes by its own rules")
+			assert.Equal(t, base+"/tingly/claude_code:p1", prof.Env["ANTHROPIC_BASE_URL"])
+		})
+	}
+}

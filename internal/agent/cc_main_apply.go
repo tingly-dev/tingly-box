@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
@@ -84,6 +85,12 @@ func AppliedMainClaudeCodeApply() (req MainClaudeCodeApply, exists bool, err err
 	if err != nil {
 		return MainClaudeCodeApply{}, false, err
 	}
+	return appliedMainClaudeCodeApplyFrom(snapshot)
+}
+
+// appliedMainClaudeCodeApplyFrom is AppliedMainClaudeCodeApply for a settings
+// file already read.
+func appliedMainClaudeCodeApplyFrom(snapshot ClaudeCodeSettingsSnapshot) (req MainClaudeCodeApply, exists bool, err error) {
 	if !snapshot.Exists {
 		return MainClaudeCodeApply{Prefs: DefaultClaudeCodePrefs()}, false, nil
 	}
@@ -110,6 +117,33 @@ func AppliedMainClaudeCodeApply() (req MainClaudeCodeApply, exists bool, err err
 		ShowThinkingSummaries: snapshot.ShowThinkingSummaries,
 		InstallStatusLine:     snapshot.StatusLine,
 	}, true, nil
+}
+
+// mainClaudeCodeBaseEnv is the env every Claude Code launch starts from, the
+// main settings as an apply leaves them: the user's own env keys (those an
+// apply does not manage) and the preferences AppliedMainClaudeCodeApply
+// reproduces (tb's defaults for a file tb has not applied; a value cleared in
+// a file tb applied stays cleared). Routing and connection come on top. It
+// also returns that apply, for its mode.
+func mainClaudeCodeBaseEnv(snapshot ClaudeCodeSettingsSnapshot) (map[string]string, MainClaudeCodeApply, error) {
+	applied, _, err := appliedMainClaudeCodeApplyFrom(snapshot)
+	if err != nil {
+		return nil, MainClaudeCodeApply{}, err
+	}
+	prefs, err := applied.Prefs.Values()
+	if err != nil {
+		return nil, MainClaudeCodeApply{}, err
+	}
+	env := map[string]string{}
+	managed := ClaudeCodeManagedEnvKeys()
+	for key, value := range upgradeLegacyCCEnv(snapshot.Env) {
+		if !slices.Contains(managed, key) {
+			env[key] = value
+		}
+	}
+	maps.Copy(env, prefs)
+	withAutoModeServerDefault(env)
+	return env, applied, nil
 }
 
 // ApplyMainClaudeCodeSettings writes req into the main settings file (a
