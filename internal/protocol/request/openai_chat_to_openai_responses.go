@@ -91,14 +91,36 @@ func ConvertChatToOpenAIResponses(params *openai.ChatCompletionNewParams, defaul
 	}
 
 	// Copy temperature. Validity (not Value > 0) distinguishes an explicit 0,
-	// which is a meaningful sampling setting, from an unset field.
+	// which is a meaningful sampling setting, from an unset field. Responses
+	// accepts 0..2, Chat accepts 0..2; clamp defensively.
 	if params.Temperature.Valid() {
-		result.Temperature = param.NewOpt(params.Temperature.Value)
+		v, clamped := clampFloat(params.Temperature.Value, 0, openAITemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "openai-responses", params.Temperature.Value, v)
+		}
+		result.Temperature = param.NewOpt(v)
 	}
 
 	// Copy top_p (same explicit-0 rule as temperature).
 	if params.TopP.Valid() {
-		result.TopP = param.NewOpt(params.TopP.Value)
+		v, clamped := clampFloat(params.TopP.Value, 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "openai-responses", params.TopP.Value, v)
+		}
+		result.TopP = param.NewOpt(v)
+	}
+
+	// Stop and seed have no Responses equivalent.
+	if seqs := chatStopSequences(params.Stop); len(seqs) > 0 {
+		warnDropped("stop", "openai-responses", "Responses API has no stop")
+	}
+	if params.Seed.Valid() {
+		warnDropped("seed", "openai-responses", "Responses API has no seed")
+	}
+
+	// response_format maps onto Responses' text.format.
+	if format, ok := chatResponseFormatToResponses(params.ResponseFormat); ok {
+		result.Text.Format = format
 	}
 
 	// Convert tools if present

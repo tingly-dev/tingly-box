@@ -50,6 +50,7 @@
 |---|---|---|
 | [protocol-stage.md](./protocol-stage.md) | Protocol Stage | 设计说明；局部实施状态见正文 |
 | [protocol-stage-pipeline.md](./protocol-stage-pipeline.md) | Protocol Stage 请求管线 | 设计说明；局部实施状态见正文 |
+| [request-defaults-and-profile-resolution.md](./request-defaults-and-profile-resolution.md) | 请求默认值/截断/丢字段与 Profile 配置链路审计、重构方案 | 审计与提案；explicit-zero 与 S2 跨协议字段映射已实现 |
 | [protocol-responses.md](./protocol-responses.md) | Responses Protocol Contract | 设计说明；局部实施状态见正文 |
 | [stream-converter-pipeline.md](./stream-converter-pipeline.md) | Stream Converter Pipeline | 设计说明；局部实施状态见正文 |
 | [multimodal-content.md](./multimodal-content.md) | Multimodal content — protocol catalog & conversion contract | 设计说明；局部实施状态见正文 |

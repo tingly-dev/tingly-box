@@ -208,3 +208,5 @@ rule → 已知 `MaxAllowed` → `DefaultMaxTokens`（`conversionFillMaxTokens`�
   本文决定这些手法在管线中的位置：Type 1b-pre = Source 半段，Type 1b-post = Target 半段，Type 4 = Plan。
   chain 的骨架与装配以本文为准，`rule-flags.md` 不再重复。
 - `protocol-stage.md` 描述 Stage / Bridge 的契约；本文描述 protocolserver 如何把 flag 与 Transform 接到这条管线上。
+- `request-defaults-and-profile-resolution.md` 审计各形态的默认值/截断/丢字段与 Profile 配置链路，
+  解释 `max_tokens_default` 与 `output_limit` 的语义边界（unset / explicit / unknown）以及跨协议字段覆盖。

@@ -171,6 +171,29 @@ func ConvertOpenAIToAnthropicRequest(req *openai.ChatCompletionNewParams, defaul
 		Messages:  messages,
 		MaxTokens: maxTokens,
 	}
+	if req.Temperature.Valid() {
+		v, clamped := clampFloat(req.Temperature.Value, 0, anthropicTemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "anthropic", req.Temperature.Value, v)
+		}
+		params.Temperature = anthropic.Opt(v)
+	}
+	if req.TopP.Valid() {
+		v, clamped := clampFloat(req.TopP.Value, 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "anthropic", req.TopP.Value, v)
+		}
+		params.TopP = anthropic.Opt(v)
+	}
+	if seqs := chatStopSequences(req.Stop); len(seqs) > 0 {
+		params.StopSequences = capAnthropicStopSequences("anthropic", seqs)
+	}
+	if req.Seed.Valid() {
+		warnDropped("seed", "anthropic", "Anthropic Messages API has no seed")
+	}
+	if hasChatResponseFormat(req.ResponseFormat) {
+		warnDropped("response_format", "anthropic", "Anthropic Messages API has no response_format")
+	}
 	if req.PromptCacheOptions.Mode == "implicit" {
 		params.CacheControl = anthropic.NewBetaCacheControlEphemeralParam()
 	}

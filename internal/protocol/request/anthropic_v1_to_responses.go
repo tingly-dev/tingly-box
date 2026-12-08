@@ -49,14 +49,31 @@ func ConvertAnthropicV1ToResponsesRequest(anthropicReq *anthropic.MessageNewPara
 	}
 
 	// Copy temperature. Validity (not Value > 0) distinguishes an explicit 0,
-	// which is a meaningful sampling setting, from an unset field.
+	// which is a meaningful sampling setting, from an unset field. Responses
+	// accepts 0..2, so an Anthropic value needs no clamp, but clamp defensively.
 	if anthropicReq.Temperature.Valid() {
-		params.Temperature = param.NewOpt(anthropicReq.Temperature.Value)
+		v, clamped := clampFloat(anthropicReq.Temperature.Value, 0, openAITemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "openai-responses", anthropicReq.Temperature.Value, v)
+		}
+		params.Temperature = param.NewOpt(v)
 	}
 
 	// Copy top_p (same explicit-0 rule as temperature).
 	if anthropicReq.TopP.Valid() {
-		params.TopP = param.NewOpt(anthropicReq.TopP.Value)
+		v, clamped := clampFloat(anthropicReq.TopP.Value, 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "openai-responses", anthropicReq.TopP.Value, v)
+		}
+		params.TopP = param.NewOpt(v)
+	}
+
+	// Responses has no top_k and no stop sequences.
+	if anthropicReq.TopK.Valid() {
+		warnDropped("top_k", "openai-responses", "Responses API has no top_k")
+	}
+	if len(anthropicReq.StopSequences) > 0 {
+		warnDropped("stop_sequences", "openai-responses", "Responses API has no stop")
 	}
 
 	applyAnthropicThinkingToResponses(params, viewAnthropicV1Request(anthropicReq))

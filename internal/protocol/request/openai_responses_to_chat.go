@@ -42,14 +42,27 @@ func ConvertOpenAIResponsesToChat(params *responses.ResponseNewParams, defaultMa
 		result.MaxTokens = openai.Opt(defaultMaxTokens)
 	}
 
-	// Copy temperature
+	// Copy temperature (Chat accepts 0..2; clamp defensively).
 	if !param.IsOmitted(params.Temperature) {
-		result.Temperature = openai.Opt(params.Temperature.Value)
+		v, clamped := clampFloat(params.Temperature.Value, 0, openAITemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "openai-chat", params.Temperature.Value, v)
+		}
+		result.Temperature = openai.Opt(v)
 	}
 
 	// Copy top_p
 	if !param.IsOmitted(params.TopP) {
-		result.TopP = openai.Opt(params.TopP.Value)
+		v, clamped := clampFloat(params.TopP.Value, 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "openai-chat", params.TopP.Value, v)
+		}
+		result.TopP = openai.Opt(v)
+	}
+
+	// text.format maps onto Chat's response_format.
+	if format, ok := responsesFormatToChat(params.Text.Format); ok {
+		result.ResponseFormat = format
 	}
 
 	// reasoning.effort is Chat's reasoning_effort; the same enum on both APIs.
@@ -240,7 +253,8 @@ func outputMessageText(msg *responses.ResponseOutputMessageParam) (string, bool)
 	return text, text != ""
 }
 
-func createMessageFromResponsesContent(role string, content responses.ResponseInputMessageContentListParam) (openai.ChatCompletionMessageParamUnion, bool) {	var text string
+func createMessageFromResponsesContent(role string, content responses.ResponseInputMessageContentListParam) (openai.ChatCompletionMessageParamUnion, bool) {
+	var text string
 	var hasImage, hasCacheBreakpoint bool
 	for _, item := range content {
 		switch {

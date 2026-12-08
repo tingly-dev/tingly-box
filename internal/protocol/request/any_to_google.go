@@ -3,6 +3,7 @@ package request
 import (
 	"encoding/base64"
 	"encoding/json"
+	"math"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -72,15 +73,36 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 	// Set temperature if provided - Google uses *float32. Validity (not
 	// Value > 0) distinguishes an explicit 0 from an unset field.
 	if req.Temperature.Valid() {
-		temp := float32(req.Temperature.Value)
+		v, clamped := clampFloat(req.Temperature.Value, 0, googleTemperatureMax)
+		if clamped {
+			warnClampedFloat("temperature", "google", req.Temperature.Value, v)
+		}
+		temp := float32(v)
 		config.Temperature = &temp
 	}
 
 	// Set top_p if provided - Google uses *float32 (same explicit-0 rule).
 	if req.TopP.Valid() {
-		topP := float32(req.TopP.Value)
+		v, clamped := clampFloat(req.TopP.Value, 0, topPMax)
+		if clamped {
+			warnClampedFloat("top_p", "google", req.TopP.Value, v)
+		}
+		topP := float32(v)
 		config.TopP = &topP
 	}
+
+	if seqs := chatStopSequences(req.Stop); len(seqs) > 0 {
+		config.StopSequences = seqs
+	}
+	if req.Seed.Valid() {
+		seed, clamped := clampInt64(req.Seed.Value, math.MinInt32, math.MaxInt32)
+		if clamped {
+			warnClampedInt("seed", "google", req.Seed.Value, seed)
+		}
+		s := int32(seed)
+		config.Seed = &s
+	}
+	chatResponseFormatToGoogle(req.ResponseFormat, config)
 
 	// Convert messages
 	var systemInstructions strings.Builder
