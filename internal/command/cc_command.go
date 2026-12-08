@@ -11,7 +11,6 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/app"
-	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/usecase"
 )
@@ -92,10 +91,7 @@ func runCC(appManager *app.AppManager, profile string, portOverride int, claudeA
 	// Build base URL and token. Without an explicit --port, prefer the port
 	// the running server actually listens on (runtime port file) over the
 	// configured default, so `--port` at server start doesn't need repeating.
-	baseURL := appManager.RuntimeBaseURL()
-	if portOverride > 0 {
-		baseURL = config.LocalBaseURLFor("", portOverride)
-	}
+	baseURL := appManager.RuntimeBaseURLWithPort(portOverride)
 	apiKey := globalConfig.GetModelToken()
 
 	// Build settings file. Profile mode uses the profileID; default mode uses
