@@ -143,9 +143,8 @@ func TestHandleGoogleToAnthropicStreamResponse(t *testing.T) {
 		assert.Error(t, err)
 		assert.Equal(t, 0, usage.InputTokens)
 		assert.Equal(t, 0, usage.OutputTokens)
-		body := w.Body.String()
-		assert.Contains(t, body, "event:error")
-		assert.Contains(t, body, "stream_error")
+		assert.False(t, c.Writer.Written())
+		assert.Empty(t, w.Body.String())
 	})
 
 	t.Run("max tokens stop reason", func(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/ids"
 	"github.com/tingly-dev/tingly-box/internal/protocol/nonstream"
 	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 )
@@ -72,7 +73,11 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 				return usage, nil
 			}
 			logrus.WithContext(c.Request.Context()).Errorf("Google stream error: %v", err)
-			return usage, nil
+			if hasStarted {
+				sendOpenAIStreamError(c, protocol.UpstreamMessage(err), "stream_error")
+				flusher.Flush()
+			}
+			return usage, err
 		}
 
 		if u := protocolusage.FromGoogle(googleResp.UsageMetadata); u != nil {
@@ -109,7 +114,7 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 			if candidate.Content != nil {
 				for _, part := range candidate.Content.Parts {
 					// Handle text parts
-					if part.Text != "" {
+					if part.Text != "" && !part.Thought {
 						// Send text delta
 						chunk := map[string]interface{}{
 							"id":      chatID,
@@ -131,9 +136,14 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 
 					// Handle function calls
 					if part.FunctionCall != nil {
+						callID := part.FunctionCall.ID
+						if callID == "" {
+							callID = ids.Call()
+						}
 						toolCall := map[string]interface{}{
-							"id":   part.FunctionCall.ID,
-							"type": "function",
+							"index": len(toolCalls),
+							"id":    callID,
+							"type":  "function",
 							"function": map[string]interface{}{
 								"name": part.FunctionCall.Name,
 							},
@@ -203,5 +213,10 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 		}
 	}
 
-	return usage, nil
+	err := fmt.Errorf("Google stream ended without a finish reason")
+	if hasStarted {
+		sendOpenAIStreamError(c, err.Error(), "stream_error")
+		flusher.Flush()
+	}
+	return usage, err
 }

@@ -3,6 +3,7 @@ package stream
 import (
 	"context"
 	"errors"
+	"fmt"
 	"iter"
 	"net/http"
 
@@ -52,8 +53,32 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 	var (
 		textBlockIndex = -1
 		toolBlockIndex = -1
+		hasTool        = false
 		usage          = protocol.ZeroTokenUsage()
 	)
+
+	// Prime the upstream before committing headers so authentication and
+	// other pre-stream failures retain their HTTP status and can fail over.
+	next, stop := iter.Pull2(stream)
+	defer stop()
+	first, firstErr, ok := next()
+	if firstErr != nil {
+		return usage, firstErr
+	}
+	if !ok {
+		return usage, fmt.Errorf("Google stream ended without a finish reason")
+	}
+	stream = func(yield func(*genai.GenerateContentResponse, error) bool) {
+		if !yield(first, nil) {
+			return
+		}
+		for {
+			value, err, more := next()
+			if !more || !yield(value, err) {
+				return
+			}
+		}
+	}
 
 	// Send message_start event first.
 	// First SSE byte for this stream — open the failover gate so buffered
@@ -91,10 +116,11 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 			if candidate.Content != nil {
 				for _, part := range candidate.Content.Parts {
 					// Handle text parts
-					if part.Text != "" {
+					if part.Text != "" && !part.Thought {
 						// Send content_block_start for text on first occurrence
 						if textBlockIndex == -1 {
-							textBlockIndex = 0
+							toolBlockIndex++
+							textBlockIndex = toolBlockIndex
 							sendAnthropicStreamEvent(c, eventTypeContentBlockStart, anthropicContentBlockStartEvent{
 								Type:         eventTypeContentBlockStart,
 								Index:        textBlockIndex,
@@ -112,12 +138,21 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 
 					// Handle function calls
 					if part.FunctionCall != nil {
+						if textBlockIndex != -1 {
+							sendAnthropicStreamEvent(c, eventTypeContentBlockStop, anthropicContentBlockStopEvent{Type: eventTypeContentBlockStop, Index: textBlockIndex}, flusher)
+							textBlockIndex = -1
+						}
 						toolBlockIndex++
+						hasTool = true
+						callID := part.FunctionCall.ID
+						if callID == "" {
+							callID = ids.New("toolu_")
+						}
 						// Send content_block_start for tool_use
 						sendAnthropicStreamEvent(c, eventTypeContentBlockStart, anthropicContentBlockStartEvent{
 							Type:         eventTypeContentBlockStart,
 							Index:        toolBlockIndex,
-							ContentBlock: anthropicToolUseBlockStartWithInput(part.FunctionCall.ID, part.FunctionCall.Name, part.FunctionCall.Args),
+							ContentBlock: anthropicToolUseBlockStartWithInput(callID, part.FunctionCall.Name, part.FunctionCall.Args),
 						}, flusher)
 
 						// Send content_block_stop for this tool block
@@ -132,6 +167,9 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 			// Check for finish reason
 			if candidate.FinishReason != "" {
 				stopReason := nonstream.MapGoogleFinishReasonToAnthropicBeta(candidate.FinishReason)
+				if hasTool && candidate.FinishReason == genai.FinishReasonStop {
+					stopReason = "tool_use"
+				}
 
 				// Send content_block_stop for text if applicable
 				if textBlockIndex != -1 {
@@ -186,5 +224,7 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 		}
 	}
 
-	return usage, nil
+	err := fmt.Errorf("Google stream ended without a finish reason")
+	sendAnthropicStreamEvent(c, "error", BuildErrorEvent(err, "stream_failed"), flusher)
+	return usage, err
 }

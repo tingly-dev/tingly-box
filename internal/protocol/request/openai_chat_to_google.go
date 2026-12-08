@@ -16,7 +16,9 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 	config := &genai.GenerateContentConfig{}
 
 	// Set max_tokens - Google uses int32 directly
-	if req.MaxTokens.Value > 0 {
+	if req.MaxCompletionTokens.Value > 0 {
+		config.MaxOutputTokens = int32(req.MaxCompletionTokens.Value)
+	} else if req.MaxTokens.Value > 0 {
 		config.MaxOutputTokens = int32(req.MaxTokens.Value)
 	} else {
 		config.MaxOutputTokens = int32(defaultMaxTokens)

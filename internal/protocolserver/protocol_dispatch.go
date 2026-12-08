@@ -259,12 +259,8 @@ func (ph *ProtocolHandler) dispatchGoogle(
 		}
 		if err != nil {
 			ph.trackUsageWithTokenUsage(c, usage, err)
-			if reqCtx.SourceAPI == protocol.TypeOpenAIResponses {
-				if !c.Writer.Written() {
-					stream.SendStreamingError(c, err)
-				}
-			} else {
-				stream.SendInternalError(c, err.Error())
+			if !c.Writer.Written() {
+				stream.SendStreamingError(c, err)
 			}
 			if recorder != nil {
 				recorder.RecordError(err)
