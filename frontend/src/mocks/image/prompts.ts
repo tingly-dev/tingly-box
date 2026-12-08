@@ -1,12 +1,13 @@
 import type { ImagePromptRun } from '@/pages/image/prompt/imagePromptStore';
 import { DEFAULT_INSTRUCTIONS, INSTRUCTION_STARTERS } from '@/pages/image/prompt/imagePromptTemplates';
 import { cat, portrait, svgDataUrl, swatch } from './profiles';
+import { populatedOnly } from '../mockConfig';
 
 const MINUTE = 60 * 1000;
 const now = Date.now();
 
 // Mock-mode seed (`pnpm dev:mock` only), never persisted.
-export const mockImagePromptRuns: ImagePromptRun[] = [
+export const mockImagePromptRuns: ImagePromptRun[] = populatedOnly([
     {
         id: 'seed-prompt-1',
         createdAt: now - 3 * MINUTE,
@@ -38,4 +39,4 @@ export const mockImagePromptRuns: ImagePromptRun[] = [
         prompt: '',
         error: '400: This model does not accept image input',
     },
-];
+]);

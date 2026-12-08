@@ -25,16 +25,22 @@
 // screenshot still showed 16 credentials and routed rules. The data profile
 // covers the other half:
 //
-//   ?mockData=populated  the full demo data set (the default)
-//   ?mockData=newcomer   a fresh install: no credentials, no quota, built-in
-//                        rules with no services — for checking that every page
-//                        lands sensibly before the user has added anything.
-//                        Also turns the first-run guides on, unless
+//   ?mockData=populated  "General user": someone who has used the app for a
+//                        while — the full demo data set (the default).
+//   ?mockData=newcomer   "New user": a fresh install. Nothing the user adds
+//                        exists yet (credentials, quota, usage, history,
+//                        projects, bots, teams, image library…); what a real
+//                        install ships with stays (built-in rules, with no
+//                        services). For checking that every page lands
+//                        sensibly before the user has added anything. Also
+//                        turns the first-run guides on, unless
 //                        ?mockOnboarding=off says otherwise.
 //
-// The profile sticks for the tab (sessionStorage), so in-app navigation and
-// reloads that drop the query string stay in the chosen world; pass
-// ?mockData=populated to switch back.
+// The profile is saved in localStorage, so in-app navigation, reloads and new
+// tabs stay in the chosen world. The dev-only switch under Quota in the
+// activity bar (layout/MockProfileSwitch.tsx) flips it; ?mockData=… does too.
+// The populated data is the one data set: the newcomer profile empties it
+// where it is defined (`populatedOnly`, `isMockNewcomer`), it is not a copy.
 import { ROUTING_GUIDE_SEEN_KEY } from '@/utils/onboardingFlags';
 
 export type MockOnboardingMode = 'on' | 'off';
@@ -44,21 +50,43 @@ const QUERY_PARAM = 'mockOnboarding';
 const DATA_PARAM = 'mockData';
 const DATA_STORAGE_KEY = 'tb.mockDataProfile';
 
+export const MOCK_DATA_PROFILES: MockDataProfile[] = ['newcomer', 'populated'];
+
 export function resolveMockDataProfile(search: string = window.location.search): MockDataProfile {
     const fromQuery = new URLSearchParams(search).get(DATA_PARAM);
     if (fromQuery === 'newcomer' || fromQuery === 'populated') {
         try {
-            sessionStorage.setItem(DATA_STORAGE_KEY, fromQuery);
+            localStorage.setItem(DATA_STORAGE_KEY, fromQuery);
         } catch {
             // Storage unavailable — the profile then lasts for this load only.
         }
         return fromQuery;
     }
     try {
-        return sessionStorage.getItem(DATA_STORAGE_KEY) === 'newcomer' ? 'newcomer' : 'populated';
+        return localStorage.getItem(DATA_STORAGE_KEY) === 'newcomer' ? 'newcomer' : 'populated';
     } catch {
         return 'populated';
     }
+}
+
+export const isMockNewcomer = (): boolean => resolveMockDataProfile() === 'newcomer';
+
+// The populated seed, or nothing for a newcomer.
+export const populatedOnly = <T,>(items: T[]): T[] => (isMockNewcomer() ? [] : items);
+
+// Saves the profile and reloads: the handlers read it once, when they load.
+// The query param is dropped so it cannot win over the new choice.
+export function switchMockDataProfile(profile: MockDataProfile): void {
+    const url = new URL(window.location.href);
+    url.searchParams.delete(DATA_PARAM);
+    url.searchParams.delete(QUERY_PARAM);
+    try {
+        localStorage.setItem(DATA_STORAGE_KEY, profile);
+    } catch {
+        // Storage unavailable — carry the choice in the URL instead.
+        url.searchParams.set(DATA_PARAM, profile);
+    }
+    window.location.assign(url.toString());
 }
 
 export function resolveMockOnboardingMode(search: string): MockOnboardingMode {

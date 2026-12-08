@@ -1,5 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
-import { resolveMockDataProfile } from './mockConfig'
+import { isMockNewcomer } from './mockConfig'
 
 // Mock-mode data for Projects (/api/v1/projects and /api/v1/threads,
 // @tingly/projects): a few projects in different states, one of them with a
@@ -467,6 +467,12 @@ const summary = (p: Proj) => ({ ...p, threads: counts(p.id) })
 const find = (id: string) => projects.find((p) => p.id === id)
 const notFound = () => HttpResponse.json({ error: 'project not found' }, { status: 404 })
 
+// A newcomer (?mockData=newcomer) has no projects, folders, threads or chat
+// bindings yet; what they create from here on is kept as usual.
+if (isMockNewcomer()) {
+    for (const list of [projects, threads, sessions, bindings]) list.length = 0
+}
+
 export const projectsHandlers = [
     // IM channel bindings. Before '/api/v1/projects/:id' so "channel-bindings" is not read as an id.
     http.get('/api/v1/projects/channel-bindings', () => HttpResponse.json({ bindings })),
@@ -739,8 +745,6 @@ export const projectsHandlers = [
         const url = new URL(request.url)
         const q = (url.searchParams.get('q') ?? '').toLowerCase()
         const archived = url.searchParams.get('archived') === 'true'
-        // A newcomer (?mockData=newcomer) has no projects or folders yet.
-        if (resolveMockDataProfile() === 'newcomer') return HttpResponse.json({ projects: [] })
         // Projects and folders in one list, each with its type.
         const list = projects
             .filter((p) => !!p.archived_at === archived)

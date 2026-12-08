@@ -87,16 +87,20 @@ The onboarding flag above only controls dialogs. What data the mock backend
 await page.goto('http://localhost:3000/credentials?mockData=newcomer', { waitUntil: 'networkidle' });
 ```
 
-- `?mockData=populated` (default): the full demo data set.
-- `?mockData=newcomer`: a fresh install. It has no credentials, quota, usage,
-  request logs or Claude Code profiles, and the built-in rules have no services.
-  Use it to check that each page lands sensibly before the user has added
-  anything. It also turns the first-run guides on, unless `?mockOnboarding=off`
-  is given.
+- `?mockData=populated` (default), "General user": the full demo data set,
+  including the bilingual Projects showcase.
+- `?mockData=newcomer`, "New user": a fresh install. Nothing the user adds
+  exists yet: no credentials, quota, usage, request logs, Claude Code profiles,
+  projects, threads, chat bindings, bots, extra teams or keys, guardrail
+  policies or history, MCP servers beyond the built-in ones, or image library
+  items; the built-in rules have no services. Use it to check that each page
+  lands sensibly before the user has added anything. It also turns the
+  first-run guides on, unless `?mockOnboarding=off` is given.
 
-The profile is kept in `sessionStorage` for the tab, so in-app navigation stays
-in the chosen world. Pass `?mockData=populated` to switch back, or use a fresh
-browser context.
+The profile is saved in `localStorage` (`tb.mockDataProfile`), so navigation,
+reloads and new tabs stay in the chosen world; a fresh browser context starts
+as the general user. On the dev server the dashed switch under Quota in the
+activity bar flips it (it reloads the page); production builds do not have it.
 
 ## Scripts
 
