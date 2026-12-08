@@ -558,6 +558,27 @@ var configApplyCases = []struct {
 			}
 		},
 	},
+	{
+		name: "CLI agent apply writes exactly what the Web UI apply wrote",
+		opts: harnessOptions{port: 23122},
+		run: func(t *testing.T, h *applyHarness) {
+			h.splitSlot("haiku")
+			h.renameRule(ruleHaiku, "fast-route")
+			h.setContext1M(ruleCC, true)
+			prefs := frontendPrefs("cc", true)
+			prefs["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = "64000"
+			prefs["DISABLE_TELEMETRY"] = ""
+			body := applyBody(prefs)
+			body["defaultMode"] = "plan"
+			h.applyClaude(body, "")
+			webSettings := h.settings()
+
+			_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&agent.ApplyAgentRequest{AgentType: agent.AgentTypeClaudeCode})
+			require.NoError(t, err)
+			assert.Equal(t, webSettings, h.settings())
+			h.assertStatusApplied()
+		},
+	},
 }
 
 func TestConfigApplyHarness(t *testing.T) {

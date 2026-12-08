@@ -203,8 +203,8 @@ One pipeline per agent, used by every surface:
 
 | # | Scope | Status |
 |---|---|---|
-| 1 | Gateway address: `LocalBaseURLFor`; tbclient, Projects launch and MCP use `LocalBaseURL`; the server records its listen host next to the port file; `agent apply` and `tingly-box cc` use `RuntimeBaseURL`; `AgentApply` takes a base URL | this branch |
-| 2 | Claude Code main settings: CLI `agent apply` and the status check use the web apply's builder and writer; delete `ai/agent` `BuildEnv` and its `buildClaudeSettings`; write `TINGLY_API_URL`/`NO_PROXY` from the CLI too | next |
+| 1 | Gateway address: `LocalBaseURLFor`; tbclient, Projects launch and MCP use `LocalBaseURL`; the server records its listen host next to the port file; `agent apply` and `tingly-box cc` use `RuntimeBaseURL`; `AgentApply` takes a base URL | #3040, #3043 |
+| 2 | Claude Code main settings: `agent.ApplyMainClaudeCodeSettings` / `BuildMainClaudeCodeEnv` serve the Web UI apply, CLI `agent apply` (re-applying `AppliedMainClaudeCodeApply`, what the file holds) and the status check; `ai/agent`'s Claude writer, `BuildEnv` and `BuildClaudeCodeModelConfig` are gone | this branch |
 | 3 | Codex / OpenCode / dsh: the CLI calls `internal/config` writers; delete the `ai/agent` copies; CLI creates rules before writing files | |
 | 4 | 1M window: `followContext1MWindow` in `GenerateRoutingEnv` and `projectDefaultEnv`; status compares the window | |
 | 5 | Frontend: backend preview endpoint for the Claude Code dialog; drop `derivePrefsFromRules`/`prefsToEnvPreview` copies | |

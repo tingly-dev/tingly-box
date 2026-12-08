@@ -9,7 +9,6 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/tbclient"
 )
 
 // Client config status: is the tool's config on this machine what the
@@ -93,23 +92,26 @@ func compareClaudeCodeEnv(exists bool, applied, expected map[string]string) (str
 }
 
 // GetClaudeConfigStatus compares ~/.claude/settings.json with what Auto
-// Config would write for the current mode and rules.
+// Config would write for the current rules (agent.BuildMainClaudeCodeEnv).
 func (h *Handler) GetClaudeConfigStatus(c *gin.Context) {
 	snapshot, err := agent.ReadMainClaudeCodeSettings()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	lines, err := tbclient.NewTBClient(h.config).GetClaudeCodeEnv(c.Request.Context())
+	// Expected is exactly what an apply would write now: the same builder,
+	// fed the preferences the file holds.
+	prefs, err := agent.ClaudeCodePrefsFromEnv(snapshot.Env)
+	if err == nil && !snapshot.Exists {
+		prefs = agent.DefaultClaudeCodePrefs()
+	}
+	var expected map[string]string
+	if err == nil {
+		expected, err = agent.BuildMainClaudeCodeEnv(h.config, prefs, h.config.LocalBaseURL())
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
-	}
-	expected := make(map[string]string, len(lines))
-	for _, line := range lines {
-		if k, v, ok := strings.Cut(line, "="); ok {
-			expected[k] = v
-		}
 	}
 	state, diffs := compareClaudeCodeEnv(snapshot.Exists, snapshot.Env, expected)
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{

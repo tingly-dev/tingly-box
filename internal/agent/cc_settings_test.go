@@ -840,18 +840,3 @@ func TestGenerateCCEnv_UnifiedProfileSlot(t *testing.T) {
 	}
 }
 
-func TestBuildClaudeCodeModelConfig_UnifiedFollowsSplitSlots(t *testing.T) {
-	cfg := &serverconfig.Config{
-		Rules: []typ.Rule{
-			{UUID: serverconfig.RuleUUIDCC, Scenario: typ.ScenarioClaudeCode, RequestModel: "cc", Active: true},
-			{UUID: serverconfig.RuleUUIDCCSubagent, Scenario: typ.ScenarioClaudeCode, RequestModel: "subagent", Active: true},
-		},
-	}
-	mc := BuildClaudeCodeModelConfig(cfg)
-	if mc.Default != "cc" || mc.SubAgent != "subagent" || mc.Haiku != "" {
-		t.Errorf("model config = %+v, want default cc, subagent subagent, the rest following default", mc)
-	}
-	if got := BuildClaudeCodeModelConfig(nil); got.Default != "cc" || got.SubAgent != "" {
-		t.Errorf("without config = %+v", got)
-	}
-}
