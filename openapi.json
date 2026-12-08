@@ -2241,7 +2241,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApplyCodexConfigRequest"
+                "$ref": "#/components/schemas/PreviewCodexConfigRequest"
               }
             }
           }
@@ -2274,7 +2274,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApplyDshConfigRequest"
+                "$ref": "#/components/schemas/PreviewDshConfigRequest"
               }
             }
           }
@@ -2298,9 +2298,20 @@
         "tags": [
           "config"
         ],
-        "summary": "Generate OpenCode configuration preview from system state",
-        "description": "Generate OpenCode configuration preview from system state",
+        "summary": "Generate the manual OpenCode configuration and setup scripts from system state",
+        "description": "Generate the manual OpenCode configuration and setup scripts from system state",
         "operationId": "apiV1ConfigPreviewOpencodeGet",
+        "parameters": [
+          {
+            "name": "baseUrl",
+            "in": "query",
+            "description": "Address the manual config points at (the one the browser reached tb at); empty means the server's listen address",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -5941,6 +5952,110 @@
         }
       }
     },
+    "/api/v1/projects/{id}/coordinator/queue/{eid}/insert": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.",
+        "description": "Force a queued coordinator message into the running turn now: the model reads it at its next step, without stopping the turn, and it no longer starts a turn of its own. 409 when nothing is running that can take it, or the message was already sent.",
+        "operationId": "apiV1ProjectsIdCoordinatorQueueEidInsertPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting, or the running turn cannot take it now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/coordinator/queue/{eid}/interrupt": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting.",
+        "description": "Stop the running coordinator turn and answer a queued message in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting.",
+        "operationId": "apiV1ProjectsIdCoordinatorQueueEidInterruptPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/coordinator/recover": {
       "post": {
         "tags": [
@@ -5985,6 +6100,49 @@
         }
       }
     },
+    "/api/v1/projects/{id}/coordinator/restart": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip.",
+        "description": "Restart the coordinator process: stop a running turn the way the stop button does, close the Claude process and release its session; the conversation and session are kept and the next message resumes in a fresh process. An interrupted input stays for the user to retry or skip.",
+        "operationId": "apiV1ProjectsIdCoordinatorRestartPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDetailResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "a restart is already in progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/coordinator/stop": {
       "post": {
         "tags": [
@@ -6011,6 +6169,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProjectDetailResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/directories/remotes": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.",
+        "description": "Read the remote web page of the project's Git directories again (adding a directory records it once; this catches up a changed remote). A directory that is not there keeps its page; the answer is the project.",
+        "operationId": "apiV1ProjectsIdDirectoriesRemotesPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
                 }
               }
             }
@@ -6800,6 +6991,48 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/schedules/{scheduleId}/run": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Run a scheduled prompt once now, as a scheduled run does: its prompt goes to the coordinator and the result is its last run. Its next run, switch and cron stay as they are; 409 while it is already running",
+        "description": "Run a scheduled prompt once now, as a scheduled run does: its prompt goes to the coordinator and the result is its last run. Its next run, switch and cron stay as they are; 409 while it is already running",
+        "operationId": "apiV1ProjectsIdSchedulesScheduleIdRunPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -9430,6 +9663,92 @@
         }
       }
     },
+    "/api/v1/threads/{id}/decisions": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "description": "A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "operationId": "apiV1ThreadsIdDecisionsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pending",
+            "in": "query",
+            "description": "Only cards still waiting for an answer (neither answered nor closed)",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/decisions/dismiss": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed",
+        "description": "Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed",
+        "operationId": "apiV1ThreadsIdDecisionsDismissPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissDecisionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/effort": {
       "put": {
         "tags": [
@@ -10172,6 +10491,103 @@
         }
       }
     },
+    "/api/v1/threads/{id}/prs/{number}/resolve-conflicts": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message",
+        "description": "The user's Resolve on a PR's conflict mark: sends the thread, as the user's own message, the request to merge the base into the PR's branch, resolve the conflicts, re-run its checks and push without force. Nothing else is recorded: the mark stays while GitHub says the PR conflicts, and the readings after the thread's turn and GitHub calls take it away. 404 when the thread has no such link; 409 when it is not the thread's own open PR that GitHub last said conflicts, or the thread cannot take a message",
+        "operationId": "apiV1ThreadsIdPrsNumberResolve-conflictsPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Numeric count",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveConflictsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no conflict to resolve now, or the thread cannot take a message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/queue": {
+      "delete": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back",
+        "description": "Take back every message of the user's waiting behind the running turn, a thread's or the coordinator's (a project's main thread), and return their text, oldest first, for the message box. Stop leaves them waiting; this is how they are dropped. Thread reports waiting for the coordinator are not taken back",
+        "operationId": "apiV1ThreadsIdQueueDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearQueueResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/queue/{qid}": {
       "delete": {
         "tags": [
@@ -10207,6 +10623,110 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/queue/{qid}/insert": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back",
+        "description": "Add a message held for after the running turn to that turn now: the model reads it at its next step, without stopping the turn. 409 when the turn cannot take it (an agent that reads only between turns), is not running, or the message was already sent or taken back",
+        "operationId": "apiV1ThreadsIdQueueQidInsertPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting, or the running turn cannot take it now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/queue/{qid}/interrupt": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting",
+        "description": "Stop the running turn and answer a message held for after it in a new turn right away: the stopped turn keeps its partial reply and completed tool results, and nothing else is re-run. 409 when the message is no longer waiting",
+        "operationId": "apiV1ThreadsIdQueueQidInterruptPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "qid",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "the message is no longer waiting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
                 }
               }
             }
@@ -12981,34 +13501,6 @@
           "message"
         ]
       },
-      "AdvisorConfig": {
-        "type": "object",
-        "properties": {
-          "max_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field max_tokens"
-          },
-          "max_uses_per_request": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field max_uses_per_request"
-          },
-          "model": {
-            "type": "string",
-            "description": "Field model"
-          },
-          "provider_uuid": {
-            "type": "string",
-            "description": "Field provider_uuid"
-          },
-          "timeout_seconds": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field timeout_seconds"
-          }
-        }
-      },
       "AdvisorService": {
         "type": "object",
         "properties": {
@@ -14675,6 +15167,21 @@
           "report"
         ]
       },
+      "ClearQueueResponse": {
+        "type": "object",
+        "properties": {
+          "returned": {
+            "type": "array",
+            "description": "Field returned",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "returned"
+        ]
+      },
       "ClientConfigDifference": {
         "type": "object",
         "properties": {
@@ -15530,6 +16037,21 @@
           "target_capability"
         ]
       },
+      "DecisionsResponse": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "description": "Field decisions",
+            "items": {
+              "$ref": "#/components/schemas/ThreadEvent"
+            }
+          }
+        },
+        "required": [
+          "decisions"
+        ]
+      },
       "DeleteOldRecordsRequest": {
         "type": "object",
         "properties": {
@@ -15911,6 +16433,30 @@
           "ides_found",
           "skills_found",
           "locations"
+        ]
+      },
+      "DismissDecisionsRequest": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "description": "Field ids",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "description": "Field reason",
+            "enum": [
+              "",
+              "handled",
+              "dismissed"
+            ]
+          }
+        },
+        "required": [
+          "ids"
         ]
       },
       "DshConfigPreviewResponse": {
@@ -17470,6 +18016,10 @@
             "type": "boolean",
             "description": "Field ok"
           },
+          "remote_url": {
+            "type": "string",
+            "description": "Field remote_url"
+          },
           "root": {
             "type": "string",
             "description": "Field root"
@@ -17519,6 +18069,10 @@
           "ok": {
             "type": "boolean",
             "description": "Field ok"
+          },
+          "remote_url": {
+            "type": "string",
+            "description": "Field remote_url"
           },
           "root": {
             "type": "string",
@@ -17634,6 +18188,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Field size"
+          },
+          "target": {
+            "type": "string",
+            "description": "Field target"
           },
           "updated_at": {
             "type": "string",
@@ -20474,6 +21032,49 @@
           "verdict"
         ]
       },
+      "PreviewCodexConfigRequest": {
+        "type": "object",
+        "properties": {
+          "authMode": {
+            "type": "string",
+            "description": "Field authMode"
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "Field baseUrl"
+          },
+          "oauthProviderUuid": {
+            "type": "string",
+            "description": "Field oauthProviderUuid"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/CodexPrefs"
+          },
+          "writeCatalog": {
+            "type": "boolean",
+            "description": "Field writeCatalog"
+          }
+        },
+        "required": [
+          "preferences",
+          "writeCatalog"
+        ]
+      },
+      "PreviewDshConfigRequest": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "description": "Field baseUrl"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/DshPrefs"
+          }
+        },
+        "required": [
+          "preferences"
+        ]
+      },
       "PreviewScheduleRequest": {
         "type": "object",
         "properties": {
@@ -20703,6 +21304,15 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "coordinator_auto_answer": {
+            "type": "string",
+            "description": "Field coordinator_auto_answer"
+          },
+          "coordinator_auto_answer_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field coordinator_auto_answer_since"
+          },
           "coordinator_effort": {
             "type": "string",
             "description": "Field coordinator_effort"
@@ -20719,6 +21329,11 @@
             "type": "string",
             "format": "date-time",
             "description": "Field created_at"
+          },
+          "decision_expiry_hours": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field decision_expiry_hours"
           },
           "disable_worktree": {
             "type": "boolean",
@@ -20755,6 +21370,10 @@
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "notify_pr_conflicts": {
+            "type": "boolean",
+            "description": "Field notify_pr_conflicts"
           },
           "path": {
             "type": "string",
@@ -20841,12 +21460,15 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "coordinator_auto_answer",
+          "decision_expiry_hours",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
           "thread_tasks",
           "thread_cpu",
           "github_auto",
+          "notify_pr_conflicts",
           "max_running_threads",
           "paused",
           "starred",
@@ -20868,6 +21490,13 @@
             "type": "boolean",
             "description": "Field coordinator_insertable"
           },
+          "coordinator_queue": {
+            "type": "array",
+            "description": "Field coordinator_queue",
+            "items": {
+              "type": "string"
+            }
+          },
           "coordinator_queued": {
             "type": "integer",
             "format": "int64",
@@ -20879,6 +21508,13 @@
           },
           "counts": {
             "$ref": "#/components/schemas/ThreadCounts"
+          },
+          "github_repos": {
+            "type": "object",
+            "description": "Field github_repos",
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "project": {
             "$ref": "#/components/schemas/Project"
@@ -20897,7 +21533,9 @@
           "counts",
           "coordinator_busy",
           "coordinator_insertable",
-          "coordinator_queued"
+          "coordinator_queued",
+          "coordinator_queue",
+          "github_repos"
         ]
       },
       "ProjectListResponse": {
@@ -20973,6 +21611,15 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "coordinator_auto_answer": {
+            "type": "string",
+            "description": "Field coordinator_auto_answer"
+          },
+          "coordinator_auto_answer_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field coordinator_auto_answer_since"
+          },
           "coordinator_effort": {
             "type": "string",
             "description": "Field coordinator_effort"
@@ -20989,6 +21636,11 @@
             "type": "string",
             "format": "date-time",
             "description": "Field created_at"
+          },
+          "decision_expiry_hours": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field decision_expiry_hours"
           },
           "disable_worktree": {
             "type": "boolean",
@@ -21025,6 +21677,10 @@
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "notify_pr_conflicts": {
+            "type": "boolean",
+            "description": "Field notify_pr_conflicts"
           },
           "path": {
             "type": "string",
@@ -21114,12 +21770,15 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "coordinator_auto_answer",
+          "decision_expiry_hours",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
           "thread_tasks",
           "thread_cpu",
           "github_auto",
+          "notify_pr_conflicts",
           "max_running_threads",
           "paused",
           "starred",
@@ -21893,6 +22552,10 @@
             "type": "string",
             "description": "Field path"
           },
+          "remote_url": {
+            "type": "string",
+            "description": "Field remote_url"
+          },
           "workspace_mode": {
             "type": "string",
             "description": "Field workspace_mode",
@@ -21920,6 +22583,18 @@
         },
         "required": [
           "requests"
+        ]
+      },
+      "ResolveConflictsRequest": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "Field repo"
+          }
+        },
+        "required": [
+          "repo"
         ]
       },
       "ResourceMatcher": {
@@ -22795,6 +23470,10 @@
           "custom_user_agent": {
             "type": "string",
             "description": "Field custom_user_agent"
+          },
+          "mcp_profile": {
+            "type": "string",
+            "description": "Field mcp_profile"
           },
           "recording_v2": {
             "type": "string",
@@ -24052,6 +24731,11 @@
             "type": "string",
             "description": "Field auto_answer"
           },
+          "auto_answer_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field auto_answer_since"
+          },
           "base_branch": {
             "type": "string",
             "description": "Field base_branch"
@@ -24189,6 +24873,9 @@
           "project_id": {
             "type": "string",
             "description": "Field project_id"
+          },
+          "queue": {
+            "$ref": "#/components/schemas/ThreadQueue"
           },
           "queued": {
             "type": "boolean",
@@ -24495,6 +25182,11 @@
             "type": "string",
             "description": "Field ci"
           },
+          "conflicts_told_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field conflicts_told_at"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -24567,6 +25259,37 @@
           "refreshed_at",
           "attempted_at",
           "created_at"
+        ]
+      },
+      "ThreadQueue": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field limit"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field position"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field running"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field waiting"
+          }
+        },
+        "required": [
+          "position",
+          "waiting",
+          "running",
+          "limit"
         ]
       },
       "ThreadRespondRequest": {
@@ -25276,6 +25999,10 @@
             "type": "boolean",
             "description": "Field archived"
           },
+          "coordinator_auto_answer": {
+            "type": "string",
+            "description": "Field coordinator_auto_answer"
+          },
           "coordinator_effort": {
             "type": "string",
             "description": "Field coordinator_effort",
@@ -25294,6 +26021,11 @@
           "coordinator_profile": {
             "type": "string",
             "description": "Field coordinator_profile"
+          },
+          "decision_expiry_hours": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field decision_expiry_hours"
           },
           "directories": {
             "type": "array",
@@ -25329,6 +26061,10 @@
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "notify_pr_conflicts": {
+            "type": "boolean",
+            "description": "Field notify_pr_conflicts"
           },
           "paused": {
             "type": "boolean",

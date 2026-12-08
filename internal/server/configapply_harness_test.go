@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -504,6 +505,51 @@ var configApplyCases = []struct {
 			}
 			require.NoError(t, json.Unmarshal(raw, &doc))
 			assert.Equal(t, "http://localhost:23118/tingly/opencode", doc.Provider["tingly-box"].Options.BaseURL)
+		},
+	},
+	{
+		name: "manual Codex config uses the address the browser sends; apply stays on the listen address",
+		opts: harnessOptions{port: 23120},
+		run: func(t *testing.T, h *applyHarness) {
+			body := map[string]any{"preferences": map[string]any{}, "writeCatalog": true, "authMode": "apikey", "baseUrl": "https://tb.example.com:8443/"}
+			resp := h.mustOK(http.MethodPost, "/api/v1/config/preview/codex", body, "tb.example.com:8443")
+			assert.Contains(t, fmt.Sprint(resp["configToml"]), "base_url = 'https://tb.example.com:8443/tingly/codex'")
+
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/codex", body, "tb.example.com:8443")
+			raw, err := os.ReadFile(filepath.Join(h.home, ".codex", "config.toml"))
+			require.NoError(t, err)
+			assert.Contains(t, string(raw), "base_url = 'http://localhost:23120/tingly/codex'")
+		},
+	},
+	{
+		name: "manual Codex config without an address falls back to the listen address",
+		opts: harnessOptions{port: 23121},
+		run: func(t *testing.T, h *applyHarness) {
+			resp := h.mustOK(http.MethodPost, "/api/v1/config/preview/codex", map[string]any{"preferences": map[string]any{}}, "")
+			assert.Contains(t, fmt.Sprint(resp["configToml"]), "base_url = 'http://localhost:23121/tingly/codex'")
+		},
+	},
+	{
+		name: "manual Codex config rejects an address that is not an http(s) URL",
+		run: func(t *testing.T, h *applyHarness) {
+			code, out := h.request(http.MethodPost, "/api/v1/config/preview/codex", map[string]any{"baseUrl": "javascript:alert(1)"}, "")
+			assert.Equal(t, http.StatusBadRequest, code, string(out))
+		},
+	},
+	{
+		name: "manual dsh config uses the address the browser sends",
+		run: func(t *testing.T, h *applyHarness) {
+			resp := h.mustOK(http.MethodPost, "/api/v1/config/preview/dsh", map[string]any{"preferences": map[string]any{}, "baseUrl": "https://tb.example.com:8443"}, "tb.example.com:8443")
+			assert.Contains(t, fmt.Sprint(resp["settingsYaml"]), "https://tb.example.com:8443/tingly/dsh")
+		},
+	},
+	{
+		name: "manual OpenCode config and scripts use the address the browser sends",
+		run: func(t *testing.T, h *applyHarness) {
+			resp := h.mustOK(http.MethodGet, "/api/v1/config/preview/opencode?baseUrl="+url.QueryEscape("https://tb.example.com:8443"), nil, "tb.example.com:8443")
+			for _, key := range []string{"configJson", "scriptWindows", "scriptUnix"} {
+				assert.Contains(t, fmt.Sprint(resp[key]), "https://tb.example.com:8443/tingly/opencode", key)
+			}
 		},
 	},
 }

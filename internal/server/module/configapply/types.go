@@ -132,12 +132,29 @@ type CodexConfigPreviewResponse struct {
 	Message     string   `json:"message,omitempty"`
 }
 
+// PreviewCodexConfigRequest is the body of the Codex preview: the apply body
+// plus the address the manual config points at.
+type PreviewCodexConfigRequest struct {
+	ApplyCodexConfigRequest
+	// BaseURL is where the user copies the manual config to: the address the
+	// browser reached tb at. Empty means the server's listen address. Apply
+	// never reads it (it writes this machine's files, see LocalBaseURL).
+	BaseURL string `json:"baseUrl,omitempty"`
+}
+
 // ApplyDshConfigRequest is the request body for the DeepSeek Harness (dsh)
 // apply and preview endpoints. `preferences` is the typed, whitelisted set of
 // settings.yaml provider-stanza keys (see config.DshPrefs). nil means "use
 // built-in defaults".
 type ApplyDshConfigRequest struct {
 	Preferences *config.DshPrefs `json:"preferences"`
+}
+
+// PreviewDshConfigRequest is the body of the dsh preview: the apply body plus
+// the address the manual config points at (see PreviewCodexConfigRequest).
+type PreviewDshConfigRequest struct {
+	ApplyDshConfigRequest
+	BaseURL string `json:"baseUrl,omitempty"`
 }
 
 // ApplyDshConfigResponse is the response for ApplyDshConfigFromState.

@@ -439,7 +439,12 @@ func (h *Handler) GetOpenCodeConfigPreview(c *gin.Context) {
 		return
 	}
 
-	configBaseURL := cfg.LocalBaseURL() + "/tingly/opencode"
+	baseURL, err := manualBaseURL(cfg, c.Query("baseUrl"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, OpenCodeConfigPreviewResponse{Success: false, Message: err.Error()})
+		return
+	}
+	configBaseURL := baseURL + "/tingly/opencode"
 
 	// Use the model token from config (tingly-box- prefixed JWT)
 	apiKey := h.config.GetModelToken()
@@ -706,8 +711,13 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 	}
 
 	// preferences is optional; an absent/empty body falls back to defaults.
-	var req ApplyCodexConfigRequest
+	var req PreviewCodexConfigRequest
 	_ = c.ShouldBindJSON(&req)
+	baseURL, err := manualBaseURL(cfg, req.BaseURL)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, CodexConfigPreviewResponse{Success: false, Message: err.Error()})
+		return
+	}
 	prefs := req.Preferences
 	if prefs == nil {
 		prefs = config.DefaultCodexPrefs()
@@ -719,7 +729,7 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 	contextWindows := config.BuildContextWindowsFromRules(cfg)
 	prefs.ModelAutoCompactPercent = config.BuildCompactPercentsFromRules(cfg)
 
-	codexBaseURL := cfg.LocalBaseURL() + "/tingly/codex"
+	codexBaseURL := baseURL + "/tingly/codex"
 	apiKey := h.config.GetModelToken()
 
 	writeCatalog := req.WriteCatalog == nil || *req.WriteCatalog
