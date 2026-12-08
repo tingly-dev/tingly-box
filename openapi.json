@@ -21516,6 +21516,11 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "auto_start_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field auto_start_per_day"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -21610,6 +21615,10 @@
             "type": "boolean",
             "description": "Field starred"
           },
+          "thread_auto_answer": {
+            "type": "string",
+            "description": "Field thread_auto_answer"
+          },
           "thread_cpu": {
             "type": "integer",
             "format": "int64",
@@ -21674,6 +21683,8 @@
           "thread_effort",
           "coordinator_auto_answer",
           "decision_expiry_hours",
+          "thread_auto_answer",
+          "auto_start_per_day",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -21823,6 +21834,11 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "auto_start_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field auto_start_per_day"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -21917,6 +21933,10 @@
             "type": "boolean",
             "description": "Field starred"
           },
+          "thread_auto_answer": {
+            "type": "string",
+            "description": "Field thread_auto_answer"
+          },
           "thread_cpu": {
             "type": "integer",
             "format": "int64",
@@ -21984,6 +22004,8 @@
           "thread_effort",
           "coordinator_auto_answer",
           "decision_expiry_hours",
+          "thread_auto_answer",
+          "auto_start_per_day",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -26294,6 +26316,11 @@
             "type": "boolean",
             "description": "Field archived"
           },
+          "auto_start_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field auto_start_per_day"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -26382,6 +26409,10 @@
           "starred": {
             "type": "boolean",
             "description": "Field starred"
+          },
+          "thread_auto_answer": {
+            "type": "string",
+            "description": "Field thread_auto_answer"
           },
           "thread_cpu": {
             "type": "integer",
