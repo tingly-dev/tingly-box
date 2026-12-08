@@ -31,6 +31,8 @@ import (
 type anthropicRequestView struct {
 	Model        anthropic.Model
 	MaxTokens    int64
+	Temperature  anthropicparam.Opt[float64]
+	TopP         anthropicparam.Opt[float64]
 	CacheControl anthropic.CacheControlEphemeralParam
 	System       []anthropic.TextBlockParam
 	Messages     []anthropic.MessageParam
@@ -61,6 +63,8 @@ func viewAnthropicV1Request(req *anthropic.MessageNewParams) anthropicRequestVie
 	return anthropicRequestView{
 		Model:          req.Model,
 		MaxTokens:      req.MaxTokens,
+		Temperature:    req.Temperature,
+		TopP:           req.TopP,
 		CacheControl:   req.CacheControl,
 		System:         req.System,
 		Messages:       req.Messages,
@@ -256,6 +260,8 @@ func viewAnthropicBetaRequest(req *anthropic.BetaMessageNewParams) anthropicRequ
 	view := anthropicRequestView{
 		Model:        req.Model,
 		MaxTokens:    req.MaxTokens,
+		Temperature:  req.Temperature,
+		TopP:         req.TopP,
 		CacheControl: viewAnthropicBetaCacheControl(&req.CacheControl),
 		Tools:        viewAnthropicBetaTools(req.Tools),
 		ToolChoice:   viewAnthropicBetaToolChoice(&req.ToolChoice),
@@ -741,6 +747,14 @@ func convertAnthropicViewToGoogleRequest(view anthropicRequestView) (string, []*
 
 	// Set max_tokens
 	config.MaxOutputTokens = int32(view.MaxTokens)
+	if view.Temperature.Valid() {
+		v := float32(view.Temperature.Value)
+		config.Temperature = &v
+	}
+	if view.TopP.Valid() {
+		v := float32(view.TopP.Value)
+		config.TopP = &v
+	}
 
 	// Convert system message (joined with newlines)
 	if len(view.System) > 0 {

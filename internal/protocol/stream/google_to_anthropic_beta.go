@@ -52,6 +52,7 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 	var (
 		textBlockIndex = -1
 		toolBlockIndex = -1
+		hasTool        = false
 		usage          = protocol.ZeroTokenUsage()
 	)
 
@@ -118,11 +119,16 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 							textBlockIndex = -1
 						}
 						toolBlockIndex++
+						hasTool = true
+						callID := part.FunctionCall.ID
+						if callID == "" {
+							callID = ids.New("toolu_")
+						}
 						// Send content_block_start for tool_use
 						sendAnthropicStreamEvent(c, eventTypeContentBlockStart, anthropicContentBlockStartEvent{
 							Type:         eventTypeContentBlockStart,
 							Index:        toolBlockIndex,
-							ContentBlock: anthropicToolUseBlockStartWithInput(part.FunctionCall.ID, part.FunctionCall.Name, part.FunctionCall.Args),
+							ContentBlock: anthropicToolUseBlockStartWithInput(callID, part.FunctionCall.Name, part.FunctionCall.Args),
 						}, flusher)
 
 						// Send content_block_stop for this tool block
@@ -137,6 +143,9 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 			// Check for finish reason
 			if candidate.FinishReason != "" {
 				stopReason := nonstream.MapGoogleFinishReasonToAnthropicBeta(candidate.FinishReason)
+				if hasTool && candidate.FinishReason == genai.FinishReasonStop {
+					stopReason = "tool_use"
+				}
 
 				// Send content_block_stop for text if applicable
 				if textBlockIndex != -1 {

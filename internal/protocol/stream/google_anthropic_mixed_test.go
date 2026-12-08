@@ -29,6 +29,9 @@ func TestGoogleAnthropicMixedContentIndices(t *testing.T) {
 				yield(&genai.GenerateContentResponse{Candidates: []*genai.Candidate{{Content: &genai.Content{Parts: []*genai.Part{{Text: "one"}, {FunctionCall: &genai.FunctionCall{ID: "call", Name: "f"}}, {Text: "two"}}}, FinishReason: genai.FinishReasonStop}}}, nil)
 			})
 			body := w.Body.String()
+			if !strings.Contains(body, `"stop_reason":"tool_use"`) {
+				t.Fatalf("missing tool stop reason: %s", body)
+			}
 			for _, v := range []string{`"index":0`, `"index":1`, `"index":2`} {
 				if !strings.Contains(body, v) {
 					t.Fatalf("missing %s: %s", v, body)
