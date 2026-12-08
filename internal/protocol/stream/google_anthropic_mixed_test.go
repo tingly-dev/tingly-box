@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"errors"
 	"github.com/gin-gonic/gin"
 	"google.golang.org/genai"
 	"net/http/httptest"
@@ -36,6 +37,33 @@ func TestGoogleAnthropicMixedContentIndices(t *testing.T) {
 				if !strings.Contains(body, v) {
 					t.Fatalf("missing %s: %s", v, body)
 				}
+			}
+		})
+	}
+}
+
+func TestGoogleAnthropicPreStreamErrorDoesNotCommit(t *testing.T) {
+	for _, handler := range []struct {
+		name string
+		fn   func(*gin.Context, func(func(*genai.GenerateContentResponse, error) bool)) error
+	}{
+		{"v1", func(c *gin.Context, s func(func(*genai.GenerateContentResponse, error) bool)) error {
+			_, err := HandleGoogleToAnthropicStreamResponse(c, s, "model")
+			return err
+		}},
+		{"beta", func(c *gin.Context, s func(func(*genai.GenerateContentResponse, error) bool)) error {
+			_, err := HandleGoogleToAnthropicBetaStreamResponse(c, s, "model")
+			return err
+		}},
+	} {
+		t.Run(handler.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest("GET", "/", nil)
+			upstream := errors.New("upstream failed")
+			err := handler.fn(c, func(yield func(*genai.GenerateContentResponse, error) bool) { yield(nil, upstream) })
+			if !errors.Is(err, upstream) || c.Writer.Written() {
+				t.Fatalf("err=%v committed=%v body=%s", err, c.Writer.Written(), w.Body.String())
 			}
 		})
 	}

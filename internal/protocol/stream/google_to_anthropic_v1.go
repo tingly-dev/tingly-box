@@ -3,6 +3,7 @@ package stream
 import (
 	"context"
 	"errors"
+	"fmt"
 	"iter"
 	"net/http"
 
@@ -55,6 +56,29 @@ func HandleGoogleToAnthropicStreamResponse(c *gin.Context, stream iter.Seq2[*gen
 		hasTool        = false
 		usage          = protocol.ZeroTokenUsage()
 	)
+
+	// Prime the upstream before committing headers so authentication and
+	// other pre-stream failures retain their HTTP status and can fail over.
+	next, stop := iter.Pull2(stream)
+	defer stop()
+	first, firstErr, ok := next()
+	if firstErr != nil {
+		return usage, firstErr
+	}
+	if !ok {
+		return usage, fmt.Errorf("Google stream ended without a finish reason")
+	}
+	stream = func(yield func(*genai.GenerateContentResponse, error) bool) {
+		if !yield(first, nil) {
+			return
+		}
+		for {
+			value, err, more := next()
+			if !more || !yield(value, err) {
+				return
+			}
+		}
+	}
 
 	// Send message_start event first.
 	// First SSE byte for this stream — open the failover gate so buffered
@@ -183,5 +207,7 @@ func HandleGoogleToAnthropicStreamResponse(c *gin.Context, stream iter.Seq2[*gen
 		}
 	}
 
-	return usage, nil
+	err := fmt.Errorf("Google stream ended without a finish reason")
+	sendAnthropicStreamEvent(c, "error", BuildErrorEvent(err, "stream_failed"), flusher)
+	return usage, err
 }
