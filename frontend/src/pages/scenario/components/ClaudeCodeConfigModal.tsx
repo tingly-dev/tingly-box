@@ -181,6 +181,7 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
                 ...rule,
                 flags: {
                     ...rule.flags,
+                    context_1m: pendingContext1MChange.enabled,
                     context1m: pendingContext1MChange.enabled,
                 },
             };

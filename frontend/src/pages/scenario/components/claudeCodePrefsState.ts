@@ -9,6 +9,8 @@ const MODEL_SLOT_KEYS = [
     'CLAUDE_CODE_SUBAGENT_MODEL',
 ] as const satisfies readonly (keyof ClaudeCodePrefs)[];
 
+const COMPACT_WINDOW_DEFAULTS = ['200000', '1000000'];
+
 interface RestoreAppliedPrefsInput {
     generated: ClaudeCodePrefs;
     applied?: ClaudeCodePrefs;
@@ -29,6 +31,13 @@ export const restoreAppliedClaudeCodePrefs = ({
         } else {
             restored[key] = generatedValue;
         }
+    }
+    // The compact window follows the rules' 1M flag while it holds one of tb's
+    // two defaults (the backend's followContext1MWindow); a window the user
+    // picked is kept.
+    const window = applied.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+    if (window === undefined || COMPACT_WINDOW_DEFAULTS.includes(window)) {
+        restored.CLAUDE_CODE_AUTO_COMPACT_WINDOW = generated.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
     }
     return restored;
 };

@@ -137,3 +137,21 @@ test('uses the default rule for unsplit slots and split slots with inactive rule
     // The split slot's 1M widens the compact window, as the backend does.
     expect(prefs.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('1000000');
 });
+
+test('a default compact window follows the rules 1M flag, a custom one is kept', () => {
+    const on1M = { ...defaultModels, CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000' };
+    expect(restoreAppliedClaudeCodePrefs({
+        generated: on1M,
+        applied: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' },
+    }).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('1000000');
+
+    expect(restoreAppliedClaudeCodePrefs({
+        generated: { ...defaultModels, CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' },
+        applied: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '1000000' },
+    }).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('200000');
+
+    expect(restoreAppliedClaudeCodePrefs({
+        generated: on1M,
+        applied: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '700000' },
+    }).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('700000');
+});
