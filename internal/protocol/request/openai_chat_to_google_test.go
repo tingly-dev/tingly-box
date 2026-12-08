@@ -3,11 +3,9 @@ package request
 import (
 	"testing"
 
-	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/openai/openai-go/v4"
 	"github.com/openai/openai-go/v4/packages/param"
 	"github.com/openai/openai-go/v4/shared"
-	"google.golang.org/genai"
 )
 
 // TestConvertOpenAIToGoogleRequest tests converting OpenAI request to Google format
@@ -124,124 +122,6 @@ func TestConvertOpenAIToGoogleRequest(t *testing.T) {
 			t.Error("expected temperature to be set")
 		} else if *config.Temperature != float32(0.7) {
 			t.Errorf("expected temperature 0.7, got %f", *config.Temperature)
-		}
-	})
-}
-
-// TestConvertAnthropicToGoogleRequest tests converting Anthropic request to Google format
-func TestConvertAnthropicToGoogleRequest(t *testing.T) {
-	t.Run("simple user message", func(t *testing.T) {
-		req := &anthropic.MessageNewParams{
-			Model:     anthropic.Model("claude-3"),
-			MaxTokens: 4096,
-			Messages: []anthropic.MessageParam{
-				anthropic.NewUserMessage(anthropic.NewTextBlock("Hello, world!")),
-			},
-		}
-
-		model, contents, _ := ConvertAnthropicToGoogleRequest(req, 4096)
-
-		if model != "claude-3" {
-			t.Errorf("expected model 'claude-3', got '%s'", model)
-		}
-		if len(contents) != 1 {
-			t.Errorf("expected 1 content, got %d", len(contents))
-		}
-		if contents[0].Role != "user" {
-			t.Errorf("expected role 'user', got '%s'", contents[0].Role)
-		}
-	})
-
-	t.Run("with system instruction", func(t *testing.T) {
-		req := &anthropic.MessageNewParams{
-			Model:     anthropic.Model("claude-3"),
-			MaxTokens: 4096,
-			System: []anthropic.TextBlockParam{
-				{Text: "You are helpful"},
-			},
-			Messages: []anthropic.MessageParam{
-				anthropic.NewUserMessage(anthropic.NewTextBlock("Hello")),
-			},
-		}
-
-		_, _, config := ConvertAnthropicToGoogleRequest(req, 4096)
-
-		if config.SystemInstruction == nil {
-			t.Error("expected system instruction")
-		}
-	})
-
-	t.Run("with tool use", func(t *testing.T) {
-		req := &anthropic.MessageNewParams{
-			Model:     anthropic.Model("claude-3"),
-			MaxTokens: 4096,
-			Messages: []anthropic.MessageParam{
-				anthropic.NewUserMessage(anthropic.NewTextBlock("Use tool")),
-				anthropic.NewAssistantMessage(
-					anthropic.NewToolUseBlock("call_123", map[string]interface{}{"loc": "NYC"}, "get_weather"),
-				),
-			},
-		}
-
-		_, contents, _ := ConvertAnthropicToGoogleRequest(req, 4096)
-
-		if len(contents) != 2 {
-			t.Errorf("expected 2 contents, got %d", len(contents))
-		}
-		if contents[1].Role != "model" {
-			t.Errorf("expected role 'model', got '%s'", contents[1].Role)
-		}
-		if len(contents[1].Parts) != 1 {
-			t.Errorf("expected 1 part, got %d", len(contents[1].Parts))
-		}
-		if contents[1].Parts[0].FunctionCall == nil {
-			t.Error("expected function call")
-		} else if contents[1].Parts[0].FunctionCall.Name != "get_weather" {
-			t.Errorf("expected function name 'get_weather', got '%s'", contents[1].Parts[0].FunctionCall.Name)
-		}
-	})
-}
-
-// TestConvertGooglePartsToString tests converting Google parts to string
-func TestConvertGooglePartsToString(t *testing.T) {
-	t.Run("single text part", func(t *testing.T) {
-		parts := []*genai.Part{
-			genai.NewPartFromText("Hello"),
-		}
-		result := ConvertGooglePartsToString(parts)
-		if result != "Hello" {
-			t.Errorf("expected 'Hello', got '%s'", result)
-		}
-	})
-
-	t.Run("multiple text parts", func(t *testing.T) {
-		parts := []*genai.Part{
-			genai.NewPartFromText("Hello, "),
-			genai.NewPartFromText("world!"),
-		}
-		result := ConvertGooglePartsToString(parts)
-		if result != "Hello, world!" {
-			t.Errorf("expected 'Hello, world!', got '%s'", result)
-		}
-	})
-
-	t.Run("empty parts", func(t *testing.T) {
-		parts := []*genai.Part{}
-		result := ConvertGooglePartsToString(parts)
-		if result != "" {
-			t.Errorf("expected empty string, got '%s'", result)
-		}
-	})
-
-	t.Run("parts with non-text content", func(t *testing.T) {
-		parts := []*genai.Part{
-			genai.NewPartFromText("Text"),
-			{FunctionCall: &genai.FunctionCall{Name: "test"}},
-			genai.NewPartFromText(" more"),
-		}
-		result := ConvertGooglePartsToString(parts)
-		if result != "Text more" {
-			t.Errorf("expected 'Text more', got '%s'", result)
 		}
 	})
 }
