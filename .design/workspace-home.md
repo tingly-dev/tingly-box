@@ -12,8 +12,8 @@ two and teach each side:
 
 - **Projects**: one line on what it is for, the primary action (New project), and either
   - a three-step guide when the user has no projects, or
-  - their three most recently active project cards (the same `ProjectCard` as the list) and an "All projects" link.
-- **Workdirs**: the same shape: one line, "Add working folder", then a three-step guide when there are no working
+  - their three most recently active project cards (the same `ProjectCard` as the list) and an "All projects" button (outlined, neutral: it goes somewhere, it does not create).
+- **Workdirs**: the same shape: one line, "New Workdir", then a three-step guide when there are no working
   folders, or the three most recently active folders (`WorkdirCard`) and "All workdirs".
 - **IM binding** (host with IM, TEP #2143): a third part. Until the first binding exists it is a section of the same
   shape — one line, "Bind a chat" (opens the IM settings view) and the three-step guide (connect → message & grant
@@ -49,7 +49,7 @@ The two sections are independent: a user with projects but no folders sees cards
 - **Always lands here.** No "remember last used" and no setting (ux-principles: smart defaults over toggles). The rail's
   `defaultPath` is `/workspace`; so is the Power-ups entry.
 - **Existing pages unchanged.** `/projects`, `/projects/folder`, `/projects/:id`, `/projects/im` and the sidebar are as
-  before. The home links to them: New project is `/projects?new=1`, Add working folder is `/projects/folder?add=1`,
+  before. The home links to them: New project is `/projects?new=1`, New Workdir is `/projects/folder?add=1`,
   "All …" is the list / Workdir page. The rail stays lit on the home and on every page under Workspace.
 - **Guide open while empty, one click after.** Education sits where the user would act (ux-principles #8). While a
   side is empty its guide stands in for the cards; once it has items the guide folds away behind a quiet **How it

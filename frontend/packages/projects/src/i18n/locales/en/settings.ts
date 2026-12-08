@@ -40,7 +40,7 @@ export const settings = {
     directory: { places: 'Locations', selectedLocation: 'Selected folder', home: 'Home', parent: 'Up one level', currentLocation: 'Current location', folders: 'Folders', blocked: 'The server rejected the directory request. Check the connection or proxy configuration.', unauthorized: 'Your session has expired. Sign in again.', retry: 'Try again', title: 'Choose a directory', browse: 'Browse', select: 'Select this directory', help: 'Browse non-hidden folders in the server user’s home directory. You can also type another path.', loading: 'Loading…', empty: 'No folders here.', failed: 'Could not browse this directory.' },
     worktreeNotice: { title: 'Where project threads work', description: 'Choose how new threads use the primary Git directory. Separate worktrees and branches keep changes out of your original checkout until merged.', worktree: 'Separate worktrees (default)', shared: 'Shared repository and current branch', changeLater: 'You can change this in project settings. Existing threads keep their working directories.', continue: 'Continue and send' },
     workdir: {
-        title: 'Workdirs', add: 'Add working folder', actions: 'Folder actions', remove: 'Remove from the sidebar',
+        title: 'Workdirs', add: 'New Workdir', actions: 'Folder actions', remove: 'Remove from the sidebar',
         removeTitle: 'Remove this folder?', removeConfirm: 'Remove',
         removeRunning_one: 'This stops {{count}} running session in {{name}} and takes the folder off the sidebar. Its past sessions are kept.',
         removeRunning_other: 'This stops {{count}} running sessions in {{name}} and takes the folder off the sidebar. Its past sessions are kept.',

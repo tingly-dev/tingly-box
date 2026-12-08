@@ -61,7 +61,7 @@ function Section({ icon, title, body, action, onAction, viewAll, onViewAll, head
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     {guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
                     {empty === false && onViewAll && (
-                        <Button size="small" color="inherit" endIcon={<ArrowForward />} onClick={onViewAll} sx={{ color: 'text.secondary' }}>{viewAll}</Button>
+                        <Button variant="outlined" color="inherit" endIcon={<ArrowForward />} onClick={onViewAll} sx={{ color: 'text.secondary', borderColor: 'divider' }}>{viewAll}</Button>
                     )}
                     {/* Solid only while the section is empty and this is its one next step. */}
                     <Button variant={empty ? 'contained' : 'outlined'} startIcon={<Add />} onClick={onAction}>{action}</Button>
@@ -111,7 +111,7 @@ function ImLine({ bindings, directory, headerRef, steps, onManage }: {
                             {t('workspace.imBound', { count: bindings.length })} · {places}
                         </Typography>
                         <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />
-                        <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />} sx={{ flexShrink: 0, color: 'text.secondary' }} onClick={onManage}>{t('workspace.imManage')}</Button>
+                        <Button size="small" variant="outlined" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />} sx={{ flexShrink: 0, color: 'text.secondary', borderColor: 'divider' }} onClick={onManage}>{t('workspace.imManage')}</Button>
                     </>
                 )}
             </Box>
