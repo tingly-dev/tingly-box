@@ -57,7 +57,9 @@ type Service struct {
 	// reuses parsed files and an edit on disk is seen without a restart.
 	skillLoaders    sync.Map // projectID -> *skills.Loader
 	sessionToolsMCP *sessionToolsMCP
-	stopOnce        sync.Once
+	// libraryCopies copies forks' libraries in the background.
+	libraryCopies *libraryCopies
+	stopOnce      sync.Once
 }
 
 // NewService wires the runtime. Call Start once the server is up.
@@ -102,7 +104,7 @@ func NewService(store *db.Store, layout Layout, agents Agents, host Host) *Servi
 	svc := &Service{
 		Store: store, Layout: layout, Hub: hub, Threads: threads,
 		Coordinator: coord, Relay: relay,
-		Host: host,
+		Host: host, libraryCopies: newLibraryCopies(),
 	}
 	// Global composer commands come from the embedding host (config.json);
 	// a project's own skills override them by name.
@@ -149,6 +151,7 @@ func (s *Service) SetGitHub(gh GitHub) {
 // then stops every thread's turn and process.
 func (s *Service) Start(ctx context.Context) {
 	s.recoverInterrupted()
+	s.libraryCopies.resume(s.Layout)
 	if s.Links != nil {
 		go s.Links.Run(ctx)
 	}
@@ -208,6 +211,7 @@ func (s *Service) Stop(ctx context.Context) {
 		s.Coordinator.shutdown(ctx)
 		s.Threads.Shutdown(ctx)
 		s.Threads.waitIdle(ctx)
+		s.libraryCopies.stop()
 		_ = s.CloseTools(ctx)
 	})
 }

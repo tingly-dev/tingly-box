@@ -1109,12 +1109,43 @@
       }
     },
     "/api/v1/projects/{id}/fork": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "What forking the project could copy: the library's files and size, the memory files and the schedules",
+        "description": "What forking the project could copy: the library's files and size, the memory files and the schedules",
+        "operationId": "apiV1ProjectsIdForkGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForkPreview"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "projects"
         ],
-        "summary": "Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked",
-        "description": "Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked",
+        "summary": "Fork a project into a new one. Its settings and composer skills are always copied; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked",
+        "description": "Fork a project into a new one. Its settings and composer skills are always copied; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked",
         "operationId": "apiV1ProjectsIdForkPost",
         "parameters": [
           {
@@ -1144,7 +1175,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Project"
+                  "$ref": "#/components/schemas/ForkProjectResponse"
                 }
               }
             }
@@ -1251,6 +1282,39 @@
               "application/json": {
                 "schema": {
                   "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/library/copy": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "How far a fork's library copy is; an empty state when no copy runs or ran since the server started",
+        "description": "How far a fork's library copy is; an empty state when no copy runs or ran since the server started",
+        "operationId": "apiV1ProjectsIdLibraryCopyGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryCopyStatus"
                 }
               }
             }
@@ -5073,14 +5137,72 @@
           "patch"
         ]
       },
+      "ForkPreview": {
+        "type": "object",
+        "properties": {
+          "library_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field library_bytes"
+          },
+          "library_files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field library_files"
+          },
+          "memory_files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field memory_files"
+          },
+          "schedules": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field schedules"
+          }
+        },
+        "required": [
+          "library_files",
+          "library_bytes",
+          "memory_files",
+          "schedules"
+        ]
+      },
       "ForkProjectRequest": {
         "type": "object",
         "properties": {
+          "library": {
+            "type": "boolean",
+            "description": "Field library"
+          },
+          "memory": {
+            "type": "boolean",
+            "description": "Field memory"
+          },
           "name": {
             "type": "string",
             "description": "Field name"
+          },
+          "schedules": {
+            "type": "boolean",
+            "description": "Field schedules"
           }
         }
+      },
+      "ForkProjectResponse": {
+        "type": "object",
+        "properties": {
+          "library_copy": {
+            "$ref": "#/components/schemas/LibraryCopyStatus"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "required": [
+          "project",
+          "library_copy"
+        ]
       },
       "HandoffResponse": {
         "type": "object",
@@ -5209,6 +5331,50 @@
         },
         "required": [
           "ok"
+        ]
+      },
+      "LibraryCopyStatus": {
+        "type": "object",
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes"
+          },
+          "bytes_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes_total"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field files"
+          },
+          "files_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field files_total"
+          },
+          "source_project_id": {
+            "type": "string",
+            "description": "Field source_project_id"
+          },
+          "state": {
+            "type": "string",
+            "description": "Field state"
+          }
+        },
+        "required": [
+          "state",
+          "files",
+          "files_total",
+          "bytes",
+          "bytes_total"
         ]
       },
       "LibraryEntry": {

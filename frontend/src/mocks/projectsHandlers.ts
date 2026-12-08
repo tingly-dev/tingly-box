@@ -467,6 +467,16 @@ const summary = (p: Proj) => ({ ...p, threads: counts(p.id) })
 const find = (id: string) => projects.find((p) => p.id === id)
 const notFound = () => HttpResponse.json({ error: 'project not found' }, { status: 404 })
 
+// Library copies of forks: when each started. A copy takes FORK_COPY_MS.
+const forkCopies = new Map<string, number>()
+const FORK_COPY_MS = 12_000
+function forkCopyStatus(id: string) {
+    const started = forkCopies.get(id)
+    if (started == null) return { state: '', files: 0, files_total: 0, bytes: 0, bytes_total: 0 }
+    const done = Math.min(1, (Date.now() - started) / FORK_COPY_MS)
+    return { state: done >= 1 ? 'done' : 'copying', source_project_id: 'p-latency', files: Math.floor(48 * done), files_total: 48, bytes: Math.floor(734_003_200 * done), bytes_total: 734_003_200 }
+}
+
 export const projectsHandlers = [
     // IM channel bindings. Before '/api/v1/projects/:id' so "channel-bindings" is not read as an id.
     http.get('/api/v1/projects/channel-bindings', () => HttpResponse.json({ bindings })),
@@ -847,6 +857,20 @@ export const projectsHandlers = [
     // reconnects later); mock data does not change on its own.
     http.get('/api/v1/projects/:id/events', () =>
         new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })),
+    // Forking: what a fork could copy, and a library copy that takes ~12s.
+    http.get('/api/v1/projects/:id/fork', () =>
+        HttpResponse.json({ library_files: 48, library_bytes: 734_003_200, memory_files: 6, schedules: 2 })),
+    http.post('/api/v1/projects/:id/fork', async ({ params, request }) => {
+        const src = projects.find((p) => p.id === params.id)
+        if (!src) return HttpResponse.json({ error: 'project not found' }, { status: 404 })
+        const body = (await request.json()) as { name?: string; library?: boolean }
+        const fork = { ...src, id: `p-fork-${Date.now()}`, name: body.name || `${src.name} (fork)`, starred: false, paused: false, archived_at: undefined }
+        projects.push(fork)
+        if (body.library === false) return HttpResponse.json({ project: fork, library_copy: { state: '', files: 0, files_total: 0, bytes: 0, bytes_total: 0 } }, { status: 201 })
+        forkCopies.set(fork.id, Date.now())
+        return HttpResponse.json({ project: fork, library_copy: forkCopyStatus(fork.id) }, { status: 201 })
+    }),
+    http.get('/api/v1/projects/:id/library/copy', ({ params }) => HttpResponse.json(forkCopyStatus(String(params.id)))),
     http.get('/api/v1/projects/:id/library', ({ params }) =>
         HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/library`, files: params.id === 'p-latency' ? library : [] })),
     http.get('/api/v1/projects/:id/library/tree', ({ params, request }) => {

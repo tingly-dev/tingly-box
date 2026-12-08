@@ -519,11 +519,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * What forking the project could copy: the library's files and size, the memory files and the schedules
+         * @description What forking the project could copy: the library's files and size, the memory files and the schedules
+         */
+        get: operations["apiV1ProjectsIdForkGet"];
         put?: never;
         /**
-         * Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked
-         * @description Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked
+         * Fork a project into a new one. Its settings and composer skills are always copied; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked
+         * @description Fork a project into a new one. Its settings and composer skills are always copied; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked
          */
         post: operations["apiV1ProjectsIdForkPost"];
         delete?: never;
@@ -568,6 +572,26 @@ export interface paths {
          * @description Download a library folder as a zip (at most 200 files and 40 MB uncompressed; over that is 413 with the reason). Hidden entries — the scratch subtree excepted — and symlinks are left out.
          */
         get: operations["apiV1ProjectsIdLibraryArchiveGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/library/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How far a fork's library copy is; an empty state when no copy runs or ran since the server started
+         * @description How far a fork's library copy is; an empty state when no copy runs or ran since the server started
+         */
+        get: operations["apiV1ProjectsIdLibraryCopyGet"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2209,9 +2233,41 @@ export interface components {
             /** @description Field too_large */
             too_large?: boolean;
         };
+        ForkPreview: {
+            /**
+             * Format: int64
+             * @description Field library_bytes
+             */
+            library_bytes: number;
+            /**
+             * Format: int64
+             * @description Field library_files
+             */
+            library_files: number;
+            /**
+             * Format: int64
+             * @description Field memory_files
+             */
+            memory_files: number;
+            /**
+             * Format: int64
+             * @description Field schedules
+             */
+            schedules: number;
+        };
         ForkProjectRequest: {
+            /** @description Field library */
+            library?: boolean;
+            /** @description Field memory */
+            memory?: boolean;
             /** @description Field name */
             name?: string;
+            /** @description Field schedules */
+            schedules?: boolean;
+        };
+        ForkProjectResponse: {
+            library_copy: components["schemas"]["LibraryCopyStatus"];
+            project: components["schemas"]["Project"];
         };
         HandoffResponse: {
             /** @description Field command */
@@ -2266,6 +2322,34 @@ export interface components {
             remote_url?: string;
             /** @description Field root */
             root?: string;
+        };
+        LibraryCopyStatus: {
+            /**
+             * Format: int64
+             * @description Field bytes
+             */
+            bytes: number;
+            /**
+             * Format: int64
+             * @description Field bytes_total
+             */
+            bytes_total: number;
+            /** @description Field error */
+            error?: string;
+            /**
+             * Format: int64
+             * @description Field files
+             */
+            files: number;
+            /**
+             * Format: int64
+             * @description Field files_total
+             */
+            files_total: number;
+            /** @description Field source_project_id */
+            source_project_id?: string;
+            /** @description Field state */
+            state: string;
         };
         LibraryEntry: {
             /** @description Field kind */
@@ -4332,6 +4416,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsIdForkGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForkPreview"];
+                };
+            };
+        };
+    };
     apiV1ProjectsIdForkPost: {
         parameters: {
             query?: never;
@@ -4355,7 +4462,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Project"];
+                    "application/json": components["schemas"]["ForkProjectResponse"];
                 };
             };
         };
@@ -4428,6 +4535,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLibraryCopyGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCopyStatus"];
                 };
             };
         };

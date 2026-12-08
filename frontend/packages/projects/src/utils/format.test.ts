@@ -12,6 +12,7 @@ test('formatTokens shows concrete compact values', () => {
 
 test('formatBytes', () => {
     expect(formatBytes(78)).toBe('78 B');
+    expect(formatBytes(3 * (1 << 30) + (1 << 29))).toBe('3.5 GB');
     expect(formatBytes(2048)).toBe('2 KB');
 });
 

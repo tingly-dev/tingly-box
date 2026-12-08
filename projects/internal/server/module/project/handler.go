@@ -83,9 +83,22 @@ type CreateProjectRequest struct {
 	DisableWorktree *bool               `json:"disable_worktree,omitempty"`
 }
 
-// ForkProjectRequest names the fork; empty is "<source name> (fork)".
+// ForkProjectRequest names the fork (empty is "<source name> (fork)") and
+// says what it copies besides the basics. An option left out keeps what a
+// fork copied before there were options: the library and memory, not the
+// schedules.
 type ForkProjectRequest struct {
-	Name string `json:"name,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Library   *bool  `json:"library,omitempty"`
+	Memory    *bool  `json:"memory,omitempty"`
+	Schedules *bool  `json:"schedules,omitempty"`
+}
+
+// ForkProjectResponse is the new project and how far its library copy is
+// (empty state when the library was not copied).
+type ForkProjectResponse struct {
+	Project     db.Project           `json:"project"`
+	LibraryCopy rt.LibraryCopyStatus `json:"library_copy"`
 }
 
 // UpdateProjectRequest changes the fields that are set.
@@ -363,10 +376,16 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.DELETE("/projects/:id", h.delete, tag,
 		swagger.WithDescription("Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted"),
 		swagger.WithResponseModel(OKResponse{}))
+	api.GET("/projects/:id/fork", h.forkPreview, tag,
+		swagger.WithDescription("What forking the project could copy: the library's files and size, the memory files and the schedules"),
+		swagger.WithResponseModel(rt.ForkPreview{}))
 	api.POST("/projects/:id/fork", h.fork, tag,
-		swagger.WithDescription("Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked"),
+		swagger.WithDescription("Fork a project into a new one. Its settings and composer skills are always copied; the library, memory and schedules as the request says. Its conversation, threads and usage are not (the fork starts like a new project). The library is copied in the background: follow it at GET /projects/{id}/library/copy. A folder cannot be forked"),
 		swagger.WithRequestModel(ForkProjectRequest{}),
-		swagger.WithResponseModel(db.Project{}))
+		swagger.WithResponseModel(ForkProjectResponse{}))
+	api.GET("/projects/:id/library/copy", h.libraryCopy, tag,
+		swagger.WithDescription("How far a fork's library copy is; an empty state when no copy runs or ran since the server started"),
+		swagger.WithResponseModel(rt.LibraryCopyStatus{}))
 
 	api.GET("/projects/events", h.allEvents, tag,
 		swagger.WithDescription("Server-sent events for every project, for the sidebar and lists: project, thread and coordinator frames only. Transcript entries (thread_event) and streamed coordinator text are not sent here; subscribe to /projects/{id}/events for those"),
@@ -505,6 +524,19 @@ func (h *Handler) refreshLinks(c *gin.Context) {
 	c.JSON(http.StatusOK, rt.RefreshLinksResponse{Results: results})
 }
 
+func (h *Handler) forkPreview(c *gin.Context) {
+	out, err := h.svc.ForkPreview(c.Param("id"))
+	if err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			apierr.Store(c, err, "project")
+			return
+		}
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
 // readRemotes reads the remote web page of the project's Git directories
 // again, for the settings' refresh button: adding a directory records it once,
 // so a remote changed later (or a directory added before pages were recorded)
@@ -567,7 +599,18 @@ func (h *Handler) fork(c *gin.Context) {
 	if !apierr.Bind(c, &req) {
 		return
 	}
-	fork, err := h.svc.Fork(c.Param("id"), req.Name)
+	on := func(b *bool, def bool) bool {
+		if b == nil {
+			return def
+		}
+		return *b
+	}
+	fork, err := h.svc.Fork(c.Param("id"), rt.ForkOptions{
+		Name:      req.Name,
+		Library:   on(req.Library, true),
+		Memory:    on(req.Memory, true),
+		Schedules: on(req.Schedules, false),
+	})
 	if err != nil {
 		// An unknown project is 404; everything else (a folder, a failed
 		// copy) is the caller's mistake in words.
@@ -578,7 +621,15 @@ func (h *Handler) fork(c *gin.Context) {
 		apierr.BadRequest(c, err.Error())
 		return
 	}
-	c.JSON(http.StatusCreated, projectView(*fork))
+	c.JSON(http.StatusCreated, ForkProjectResponse{Project: projectView(*fork), LibraryCopy: h.svc.LibraryCopyStatus(fork.ID)})
+}
+
+func (h *Handler) libraryCopy(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, h.svc.LibraryCopyStatus(p.ID))
 }
 
 func (h *Handler) models(c *gin.Context) {
