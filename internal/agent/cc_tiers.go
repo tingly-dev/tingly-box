@@ -48,7 +48,7 @@ type ClaudeCodeTiers struct {
 }
 
 // ClaudeCodeTiersFromEnv reads the tiers from the env Claude Code is given
-// (GenerateCCEnv's output, the main env or a profile's settings file), so
+// (GenerateRoutingEnv's output, the main env or a profile's settings file), so
 // they are exactly what the process will request. The "[1m]" marker is
 // dropped: Claude Code strips it before sending, so the gateway never sees it.
 func ClaudeCodeTiersFromEnv(env map[string]string) ClaudeCodeTiers {

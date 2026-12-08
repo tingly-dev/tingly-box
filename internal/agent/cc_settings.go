@@ -65,7 +65,7 @@ var ccSlotEnvKeys = map[string]string{
 // ClaudeCodeSlotModels resolves the model id Claude Code sends for each model
 // slot, keyed by env var, and reports whether any of them carries the 1M
 // context marker. It is the one place that maps the Claude Code rules onto the
-// env, shared by the settings file (GenerateCCEnv) and the tbclient env.
+// env, shared by the settings file (GenerateRoutingEnv) and the tbclient env.
 //
 // scenarioPath is "claude_code" for the main scenario or "claude_code:p1" for
 // a profile. isProfile=true → slot models resolved from profile-scoped built-in
@@ -131,19 +131,6 @@ func ClaudeCodeSlotModels(cfg *serverconfig.Config, scenarioPath string, isProfi
 	return models, context1M
 }
 
-// GenerateCCEnv builds the env map for Claude Code settings.json; the model
-// slots come from ClaudeCodeSlotModels, plus the historical canonical defaults
-// for the synthetic main profile.
-func GenerateCCEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, isProfile bool) map[string]string {
-	env := GenerateRoutingEnv(cfg, baseURL, apiKey, scenarioPath, isProfile)
-	// Named profiles inherit tunables from the main settings file. The main
-	// synthetic profile keeps the historical canonical defaults.
-	if !isProfile {
-		applyLegacyDefaultEnv(env)
-	}
-	return env
-}
-
 // GenerateRoutingEnv builds only the parts of the env tingly-box owns: the
 // scenario-aware gateway URL, the model slot, and the 1M-context auto-compact
 // window. It never adds the canonical preference defaults, so a caller that
@@ -203,16 +190,6 @@ func followContext1MWindow(env map[string]string, context1M bool) {
 	case !context1M && window == claudeCodeCompactWindow1M:
 		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = claudeCodeCompactWindow
 	}
-}
-
-// applyLegacyDefaultEnv adds the canonical defaults the synthetic main profile
-// has always carried. They are also in DefaultClaudeCodePrefs; this exists for
-// paths (the CLI default) that do not seed those preferences.
-func applyLegacyDefaultEnv(env map[string]string) {
-	env["DISABLE_TELEMETRY"] = "1"
-	env["DISABLE_ERROR_REPORTING"] = "1"
-	env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
-	env["API_TIMEOUT_MS"] = "3000000"
 }
 
 // ClaudeCodeSettingsSnapshot is the relevant subset of a Claude Code settings

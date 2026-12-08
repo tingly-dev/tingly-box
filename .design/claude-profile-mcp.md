@@ -2,7 +2,7 @@
 
 > Status: **partly built** (2026-11-20; §1–§2 refreshed 2026-12-03): MCP token, short client tool names, no
 > injection of connected MCP, Claude Code profile → `--mcp-config` for
-> `tingly-box profile`/`cc` (§4). Projects launches and the Default (no-profile)
+> `tingly-box profile` (§4). Projects launches and the Default (no-profile)
 > path are next (§5).
 > Builds on `mcp.md` (the MCP / Server Tool map, MCP profiles), `github-mcp.md`,
 > `remote-cc-profile.md` (how a Claude Code profile reaches the CLI),
@@ -233,8 +233,8 @@ MCP work to threads.
 ## 5. Next
 
 1. **Default (no profile)**: the main `claude_code` scenario has no
-   `ProfileMeta`; it needs its own `mcp_profile` (and `tingly-box cc` without
-   a profile the same file under `claude/default/`).
+   `ProfileMeta`; it needs its own `mcp_profile` (and `tingly-box profile
+   default` the same file under `claude/default/`).
 2. MCP profile page: "Used by Claude Code profiles: …".
 3. Later, on request: Codex/OpenCode equivalents; an "Add to Claude Code"
    button for `~/.claude.json`; per-MCP-profile tokens.

@@ -112,7 +112,7 @@ Normalizes existing configs:
   position too; that store was removed with the phantom CurrentServiceID
   pointer — the orphaned `rule_service_index` table is left in old DBs.)
 
-### Usage path (`tingly-box cc --profile`)
+### Usage path (`tingly-box profile <id>`, formerly `cc --profile`)
 
 `generateCCEnv` (internal/command/cc_command.go) resolves the per-tier
 `ANTHROPIC_*_MODEL` env vars from the rules the request will actually hit,

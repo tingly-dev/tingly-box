@@ -139,7 +139,7 @@ until phase 4.
      each task's output and stop; archive and handoff ask first while tasks run.
    - [x] Trajectory view and expand/collapse tools, remembered per browser.
    - [x] Continue in terminal: `POST …/handoff` releases the resident process
-     and returns the command; TB's `Handoffer` launches `tingly-box cc|profile`.
+     and returns the command; TB's `Handoffer` launches `tingly-box profile default|<id>`.
    - [x] Profile and model per session (`Launcher`; standalone rejects a
      profile), pickers through the `session.launchPickers` slot.
    - [x] Status line: `GET /scenario/:scenario/route` resolves the route and

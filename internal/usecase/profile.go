@@ -3,6 +3,7 @@ package usecase
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -101,10 +102,16 @@ type GetProfileResult struct {
 }
 
 // Get resolves a profile name or ID and assembles its routing details.
+// "default" is the base scenario itself (no named profile).
 func (uc *ProfileUseCase) Get(req GetProfileRequest) (GetProfileResult, error) {
-	resolved, err := uc.Resolve(req)
-	if err != nil {
-		return GetProfileResult{}, err
+	var resolved ResolveProfileResult
+	if strings.EqualFold(req.Identifier, "default") {
+		resolved = ResolveProfileResult{Profile: typ.ProfileMeta{ID: "default", Name: "main settings"}, Scenario: req.Scenario}
+	} else {
+		var err error
+		if resolved, err = uc.Resolve(req); err != nil {
+			return GetProfileResult{}, err
+		}
 	}
 
 	result := GetProfileResult{

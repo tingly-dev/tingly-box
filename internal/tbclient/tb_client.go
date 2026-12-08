@@ -63,7 +63,7 @@ func (c *TBClientImpl) GetClaudeCodeEnv(ctx context.Context) ([]string, error) {
 	baseURL := c.config.LocalBaseURL()
 
 	resolved, err := tbagent.ResolveAgentConfig(c.config, tbagent.AgentConfigRequest{
-		Preset:       tbagent.AgentConfigProjectDefault,
+		Preset:       tbagent.AgentConfigDefault,
 		ScenarioPath: string(typ.ScenarioClaudeCode),
 		BaseURL:      baseURL,
 		APIKey:       c.config.GetModelToken(),

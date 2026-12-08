@@ -342,7 +342,7 @@ func TestResolveClaudeCodeModels_MatchesSettingsFile(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			env := tbagent.GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
+			env := tbagent.GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
 			m := NewTBClient(cfg).resolveClaudeCodeModels()
 			// An unset ANTHROPIC_MODEL means the default is the sonnet slot.
 			wantDef := env["ANTHROPIC_MODEL"]

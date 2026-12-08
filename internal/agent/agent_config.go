@@ -12,24 +12,20 @@ import (
 
 // AgentConfigPreset selects which layers ResolveAgentConfig reads. The
 // composition order is the same for every preset; the preset only decides
-// which sources participate. This is the single pipeline behind the CLI
-// (`tingly-box cc`), Projects threads, folder sessions and the coordinator.
+// which sources participate. This is the single pipeline behind
+// `tingly-box profile`, Projects threads, folder sessions, the coordinator,
+// remote chats (Projects threads) and the tbclient env.
 //
 // See .design/agent-config-ssot.md.
 type AgentConfigPreset int
 
 const (
-	// AgentConfigCLIDefault is `tingly-box cc` with no named profile. It keeps
-	// Claude Code's own preference defaults and only injects tb's routing and
-	// the historical canonical switches; it does not layer the user's settings
-	// env (the CLI reads that file itself).
-	AgentConfigCLIDefault AgentConfigPreset = iota
-	// AgentConfigProjectDefault is a Projects thread, folder session or
-	// coordinator with no named profile. A sandboxed thread cannot read
-	// ~/.claude/settings.json, so the launch env must carry it: tb's canonical
-	// defaults, then the user's settings env key-for-key, then routing. This
-	// preserves PR #2841's behaviour.
-	AgentConfigProjectDefault
+	// AgentConfigDefault is a launch with no named profile: `tingly-box
+	// profile default`, and a Projects thread, folder session or coordinator
+	// without one. A sandboxed thread cannot read ~/.claude/settings.json, so
+	// the launch carries it: tb's canonical defaults, then the user's settings
+	// env key-for-key, then routing (PR #2841).
+	AgentConfigDefault AgentConfigPreset = iota
 	// AgentConfigProfile is a named Claude Code profile: the user's settings
 	// env (or tb's defaults when the file is absent), routing, then the
 	// profile's stored overrides.
@@ -74,23 +70,13 @@ type ResolvedAgentConfig struct {
 // launch reaches this server. Unknown env keys in the user's settings survive
 // untouched (no whitelist).
 func ResolveAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest) (ResolvedAgentConfig, error) {
-	if req.Preset == AgentConfigCLIDefault {
-		// The CLI default keeps Claude Code's own preferences; it does not read
-		// the main settings env, so it does not need the snapshot.
-		env := GenerateCCEnv(cfg, req.BaseURL, req.APIKey, req.ScenarioPath, false)
-		return ResolvedAgentConfig{
-			Env:          env,
-			DefaultModel: defaultModelFor(cfg, req.ScenarioPath, false),
-		}, nil
-	}
-
 	snapshot, err := ReadMainClaudeCodeSettings()
 	if err != nil {
 		return ResolvedAgentConfig{}, err
 	}
 
 	switch req.Preset {
-	case AgentConfigProjectDefault:
+	case AgentConfigDefault:
 		env, err := projectDefaultEnv(cfg, req, snapshot)
 		if err != nil {
 			return ResolvedAgentConfig{}, err
@@ -243,19 +229,17 @@ func (r ResolvedAgentConfig) EnvList() []string {
 	return list
 }
 
-// MaterializeAgentConfig resolves and, where the preset has a settings file,
-// writes it. It is the only writer: the CLI and Projects both call it (or
-// BuildCCProfileSettings through it). AgentConfigProjectDefault writes nothing
-// because its env is the carrier; the return path is "".
+// MaterializeAgentConfig resolves and writes the launch's settings file (the
+// "default" one for AgentConfigDefault, the profile's own otherwise), which
+// `claude --settings` reads. It is the only writer: `tingly-box profile` and
+// Projects both call it (or BuildCCProfileSettings through it). A Projects
+// launch without a profile passes the resolved env instead (a sandbox cannot
+// read the file's home).
 func MaterializeAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest) (ResolvedAgentConfig, string, error) {
 	resolved, err := ResolveAgentConfig(cfg, req)
 	if err != nil {
 		return resolved, "", err
 	}
-	if req.Preset == AgentConfigProjectDefault {
-		return resolved, "", nil
-	}
-
 	profileID, name := "default", ""
 	if req.Preset == AgentConfigProfile && req.Profile != nil {
 		profileID, name = req.Profile.ID, req.Profile.Name

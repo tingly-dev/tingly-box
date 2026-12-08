@@ -21,7 +21,7 @@ type BotSetting struct {
 
 	// DefaultAgent is the Claude Code profile the bot's chats run under:
 	// ""/"claude_code" = the main claude_code scenario, "claude_code:<id>" =
-	// profile <id>, as a local `tingly-box cc --profile <id>` launch. A chat's
+	// profile <id>, as a local `tingly-box profile <id>` launch. A chat's
 	// first session in Projects takes it; later sessions keep their own.
 	DefaultAgent string `json:"default_agent,omitempty"`
 

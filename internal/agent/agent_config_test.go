@@ -36,11 +36,11 @@ func writeMainSettings(t *testing.T, home, body string) {
 	writeTestFile(t, filepath.Join(home, ".claude", "settings.json"), body)
 }
 
-// TestResolveAgentConfig_ProjectDefaultLayersMainSettings is the #2841 intent:
-// a profile-less Projects launch seeds tb's defaults, then layers the user's
+// TestResolveAgentConfig_DefaultLayersMainSettings is the #2841 intent:
+// a profile-less launch (Projects, `tingly-box profile default`) seeds tb's defaults, then layers the user's
 // settings env key-for-key (unknown keys included), then rule models and
 // connection values.
-func TestResolveAgentConfig_ProjectDefaultLayersMainSettings(t *testing.T) {
+func TestResolveAgentConfig_DefaultLayersMainSettings(t *testing.T) {
 	home := useHome(t)
 	writeMainSettings(t, home, `{"env":{
 		"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000",
@@ -49,7 +49,7 @@ func TestResolveAgentConfig_ProjectDefaultLayersMainSettings(t *testing.T) {
 	}}`)
 
 	resolved, err := ResolveAgentConfig(resolverConfig(), AgentConfigRequest{
-		Preset: AgentConfigProjectDefault, ScenarioPath: "claude_code",
+		Preset: AgentConfigDefault, ScenarioPath: "claude_code",
 		BaseURL: "http://localhost:9000", APIKey: "tok",
 	})
 	require.NoError(t, err)
@@ -64,11 +64,11 @@ func TestResolveAgentConfig_ProjectDefaultLayersMainSettings(t *testing.T) {
 	assert.Contains(t, resolved.Env["NO_PROXY"], "localhost")
 }
 
-func TestResolveAgentConfig_ProjectDefaultWithoutSettings(t *testing.T) {
+func TestResolveAgentConfig_DefaultWithoutSettings(t *testing.T) {
 	useHome(t) // no .claude/settings.json
 
 	resolved, err := ResolveAgentConfig(resolverConfig(), AgentConfigRequest{
-		Preset: AgentConfigProjectDefault, ScenarioPath: "claude_code",
+		Preset: AgentConfigDefault, ScenarioPath: "claude_code",
 		BaseURL: "http://localhost:9000", APIKey: "tok",
 	})
 	require.NoError(t, err)
@@ -76,28 +76,6 @@ func TestResolveAgentConfig_ProjectDefaultWithoutSettings(t *testing.T) {
 	assert.Equal(t, "32000", resolved.Env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "canonical default seeds a fresh setup")
 	assert.Equal(t, "1", resolved.Env["DISABLE_TELEMETRY"])
 	assert.Equal(t, "my-default", resolved.Env["ANTHROPIC_MODEL"])
-}
-
-// TestResolveAgentConfig_CLIDefaultGolden pins today's `tb cc` default: routing
-// plus the historical canonical switches, and it does not layer the user's
-// settings env (Claude Code reads that file itself for this surface).
-func TestResolveAgentConfig_CLIDefaultGolden(t *testing.T) {
-	home := useHome(t)
-	writeMainSettings(t, home, `{"env":{"SOME_USER_KEY":"not-layered","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000"}}`)
-
-	resolved, err := ResolveAgentConfig(resolverConfig(), AgentConfigRequest{
-		Preset: AgentConfigCLIDefault, ScenarioPath: "claude_code",
-		BaseURL: "http://localhost:9000", APIKey: "tok",
-	})
-	require.NoError(t, err)
-
-	assert.Equal(t, "http://localhost:9000/tingly/claude_code", resolved.Env["ANTHROPIC_BASE_URL"])
-	assert.Equal(t, "tok", resolved.Env["ANTHROPIC_AUTH_TOKEN"])
-	assert.Equal(t, "1", resolved.Env["DISABLE_TELEMETRY"])
-	assert.Equal(t, "3000000", resolved.Env["API_TIMEOUT_MS"])
-	assert.Equal(t, "my-default", resolved.Env["ANTHROPIC_MODEL"])
-	assert.NotContains(t, resolved.Env, "SOME_USER_KEY", "the CLI default does not layer the settings env")
-	assert.NotContains(t, resolved.Env, "CLAUDE_CODE_MAX_OUTPUT_TOKENS", "the CLI keeps Claude Code's own output default")
 }
 
 // TestResolveAgentConfig_ProfileGolden pins the named-profile composition and
@@ -171,9 +149,9 @@ func TestResolveAgentConfig_CompactWindowFollows1M(t *testing.T) {
 		window string // in the main settings file
 		want   string
 	}{
-		{"project default, 1M window left from an earlier apply", resolverConfig(), AgentConfigProjectDefault, "1000000", "200000"},
-		{"project default, 1M on, user's window", with1M("claude_code"), AgentConfigProjectDefault, "700000", "700000"},
-		{"project default, 1M on, tb's 200000", with1M("claude_code"), AgentConfigProjectDefault, "200000", "1000000"},
+		{"project default, 1M window left from an earlier apply", resolverConfig(), AgentConfigDefault, "1000000", "200000"},
+		{"project default, 1M on, user's window", with1M("claude_code"), AgentConfigDefault, "700000", "700000"},
+		{"project default, 1M on, tb's 200000", with1M("claude_code"), AgentConfigDefault, "200000", "1000000"},
 		{"profile, main has 1M on, profile rules do not", resolverConfig(), AgentConfigProfile, "1000000", "200000"},
 		{"profile, 1M on, user's window", with1M("claude_code:p1"), AgentConfigProfile, "700000", "700000"},
 		{"profile, 1M on, tb's 200000", with1M("claude_code:p1"), AgentConfigProfile, "200000", "1000000"},
@@ -224,4 +202,27 @@ func TestMaterializeAgentConfig_WritesTheResolvedSettings(t *testing.T) {
 func TestResolvedAgentConfig_EnvListIsSorted(t *testing.T) {
 	resolved := ResolvedAgentConfig{Env: map[string]string{"B": "2", "A": "1"}}
 	assert.Equal(t, []string{"A=1", "B=2"}, resolved.EnvList())
+}
+
+// `tingly-box profile default` launches with the default preset's env in a
+// settings file of its own, the same env a Projects thread without a profile
+// gets.
+func TestMaterializeAgentConfig_DefaultWritesItsSettingsFile(t *testing.T) {
+	home := useHome(t)
+	writeMainSettings(t, home, `{"env":{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"64000"}}`)
+
+	resolved, path, err := MaterializeAgentConfig(resolverConfig(), AgentConfigRequest{
+		Preset: AgentConfigDefault, ScenarioPath: "claude_code",
+		BaseURL: "http://localhost:9000", APIKey: "tok",
+	})
+	require.NoError(t, err)
+	require.FileExists(t, path)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var doc struct {
+		Env map[string]string `json:"env"`
+	}
+	require.NoError(t, json.Unmarshal(data, &doc))
+	assert.Equal(t, resolved.Env, doc.Env)
+	assert.Equal(t, "64000", doc.Env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
 }

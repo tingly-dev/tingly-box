@@ -5,7 +5,7 @@
 The server port is intentionally **not persisted** in the config file
 (`Config.ServerPort` is `json:"-"`): starting with `--port 9000` must not
 silently rewrite the user's long-term configuration. The flip side is that
-other CLI processes (`cc`, `profile`, `log`, `status`, `open`) resolve the
+other CLI processes (`profile`, `log`, `status`, `open`) resolve the
 port from config and get the default (12580) — so after
 `tingly-box start --port 9000`, `tingly-box profile p1` connects to the wrong
 port unless the user remembers to repeat `--port 9000` every time.
@@ -63,7 +63,7 @@ takes the last occurrence, so it wins without stripping any earlier value.
 | `restart` | stopped | config → 12580 | no |
 | `restart --daemon` (bare) | running on X | **continues on X** | yes |
 | `stop` + `start` | — | config → 12580 | no |
-| `cc` / `profile` / `log` / `status` / `open` | running on X | **X** while lock held, else config | yes |
+| `profile` / `log` / `status` / `open` | running on X | **X** while lock held, else config | yes |
 | any | stale file, not running | config → 12580 | ignored |
 
 Invariant: an explicit `--port` always wins; binding never reads the port
@@ -96,6 +96,6 @@ opening the database, could not reach it.
 Next to the port, the server records the host it listens on (`--host` as given, empty for the
 default) in `tingly-server.host`, with the same lifetime and reader rules (`FileLock.WriteHost` /
 `ReadHost`, removed with the other runtime files). CLI processes that write client configs
-(`agent apply`, `tingly-box cc`) combine both through `AppManager.RuntimeBaseURL()` →
+(`agent apply`, `tingly-box profile`) combine both through `AppManager.RuntimeBaseURL()` →
 `config.LocalBaseURLFor`, the same rule the server uses (`Config.LocalBaseURL`): a wildcard or empty
 host becomes `localhost`. A server predating the host file reads as the default host.
