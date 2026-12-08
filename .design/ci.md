@@ -32,6 +32,7 @@
 | `npm.yml` | 仅手动 | 在用；**文件名和 `production` 环境绑定了 npm Trusted Publishing，不能改名** |
 | `harness-npm.yml`、`docker-source.yml` | 仅手动 | 在用 |
 | `verify-repo.yml` | 每个 PR（无 paths 过滤）+ 手动 | 在用：`case-collisions`，仓库级的廉价检查放这里 |
+| `verify-config-apply.yml` | PR：config apply 相关路径（`configapply`、`scenario` 模块、`internal/agent`、`internal/config/apply_config*`、`ai/agent` 等） | 在用：`harness-config-apply`，经真实路由把 Claude Code / Codex / OpenCode 的 apply 写进隔离 HOME 再校验 |
 | `verify-ci.yml` | PR：`.github/` 下的 workflow / action / script，`script/ci/` | 在用（actionlint + shellcheck，0.2 分钟） |
 | `harness-docker.yml` | PR / push main：`build/docker/**` | 在用（只在 docker 路径变化时，<5 分钟） |
 | `homepage.yml` | PR / push main：`homepage/**` | 在用 |

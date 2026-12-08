@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The config apply harness: Claude Code / Codex apply driven through the real router into an isolated HOME (renames, 1M, forwarded ports, re-apply over a user's settings).
-# CI: harness-config-apply.yml (PRs touching config apply).
+# CI: verify-config-apply.yml (PRs touching config apply); daily.yml runs it within go-root.
 # covered-by: go-root
-# paths: internal/server/* internal/config/* internal/agent/* internal/middleware/* internal/tbclient/* ai/agent/* script/ci/checks/harness-config-apply.sh !*.md !*/.design/* !*/.research/*
+# paths: internal/server/module/configapply/* internal/server/module/scenario/* internal/server/configapply_harness_test.go internal/server/server.go internal/agent/* internal/config/apply_config* internal/config/server_settings.go internal/config/cc_slots.go ai/agent/* !*.md !*/.design/* !*/.research/*
 . "$(dirname "$0")/../lib.sh" "$@"
 go_workspace
 isolate_home
