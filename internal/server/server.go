@@ -244,6 +244,8 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 	for _, opt := range allOpts {
 		opt(server)
 	}
+	// Config apply points local clients at the listen address (LocalBaseURL).
+	cfg.SetServerListenHost(server.host)
 
 	// Set gin mode based on debug flag
 	if server.debug {

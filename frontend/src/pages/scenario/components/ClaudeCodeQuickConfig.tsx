@@ -802,7 +802,7 @@ const SECTION_TEXT_ZH: SectionTextMap = {
     behavior: DEFAULT_MODE_SECTION_TEXT.zh,
     model: {
         title: '模型路由',
-        hint: '每个槽位对应 Claude Code 内部一个用途。只用一个模型时把 5 个槽位填成同一个值即可。',
+        hint: '每个槽位对应 Claude Code 内部一个用途，值来自页面上的路由规则：在 Slots 里拆分槽位，在规则卡片上改名或开关 1M。',
     },
     limits: {
         title: '性能与限制',
@@ -822,7 +822,7 @@ const SECTION_TEXT_EN: SectionTextMap = {
     behavior: DEFAULT_MODE_SECTION_TEXT.en,
     model: {
         title: 'Model routing',
-        hint: 'Each slot maps to one of Claude Code\'s internal uses. To use a single model, fill all 5 slots with the same value.',
+        hint: 'Each slot maps to one of Claude Code\'s internal uses. The values come from the routing rules on the page: split slots under Slots, rename a rule or switch its 1M on the rule card.',
     },
     limits: {
         title: 'Performance & limits',
@@ -842,7 +842,7 @@ const SECTION_TEXT_RU: SectionTextMap = {
     behavior: DEFAULT_MODE_SECTION_TEXT.ru,
     model: {
         title: 'Маршрутизация моделей',
-        hint: 'Каждый слот соответствует одному внутреннему назначению в Claude Code. Чтобы использовать одну модель, укажите одно и то же значение во всех 5 слотах.',
+        hint: 'Каждый слот соответствует одному внутреннему назначению в Claude Code. Значения берутся из правил маршрутизации на странице: разделяйте слоты в Slots, переименовывайте правило или переключайте 1M в его карточке.',
     },
     limits: {
         title: 'Производительность и ограничения',
@@ -860,18 +860,22 @@ const SECTION_TEXT_RU: SectionTextMap = {
 
 interface UIText {
     oneMTooltip: string;
+    modelFromRule: string;
 }
 
 const UI_TEXT_ZH: UIText = {
     oneMTooltip: '启用 1M 上下文窗口（在模型 ID 末尾追加 [1m]，需路由的目标模型支持）',
+    modelFromRule: '由路由规则决定：在规则卡片上改名或开关 1M，应用时写入的就是规则当前的值',
 };
 
 const UI_TEXT_EN: UIText = {
     oneMTooltip: 'Enable the 1M context window (appends [1m] to the model ID; the routed target model must support it).',
+    modelFromRule: 'Set by the routing rule: rename it or switch 1M on the rule card, and Apply writes what the rule says now.',
 };
 
 const UI_TEXT_RU: UIText = {
     oneMTooltip: 'Включить контекстное окно 1M (к ID модели добавляется [1m]; целевая модель маршрута должна это поддерживать).',
+    modelFromRule: 'Задаётся правилом маршрутизации: переименуйте его или переключите 1M в карточке правила, и «Применить» запишет текущее значение правила.',
 };
 
 export const CLAUDE_CODE_FIELDS_TEXT: Record<AppLanguage, FieldTextMap> = { zh: FIELDS_TEXT_ZH, en: FIELDS_TEXT_EN, ru: FIELDS_TEXT_RU };
@@ -981,11 +985,12 @@ interface FieldRowProps {
     field: FieldStruct;
     text: FieldText;
     oneMTooltip: string;
+    modelFromRule: string;
     prefs: ClaudeCodePrefs;
     setPrefs: (next: ClaudeCodePrefs) => void;
 }
 
-const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, prefs, setPrefs }) => {
+const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, modelFromRule, prefs, setPrefs }) => {
     const value = prefs[field.envName] ?? '';
     const setValue = (next: string) => setPrefs({ ...prefs, [field.envName]: next });
 
@@ -1034,16 +1039,13 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, prefs, se
                         onChange={(_, c) => setValue(c ? '1' : (field.offValue ?? ''))}
                     />
                 )}
-                {(field.kind === 'int' || field.kind === 'text' || field.kind === 'model') && (
+                {(field.kind === 'int' || field.kind === 'text') && (
                     <TextField
                         size="small"
-                        value={field.kind === 'model' ? value.replace(/\[1m\]$/, '') : value}
-                        onChange={(e) => {
-                            const next = e.target.value;
-                            setValue(field.kind === 'model' ? with1M(next, has1M(value)) : next);
-                        }}
+                        value={value}
+                        onChange={(e) => setValue(e.target.value)}
                         placeholder={text.placeholder}
-                        sx={{ width: field.kind === 'model' ? 280 : field.kind === 'text' ? 320 : 180 }}
+                        sx={{ width: field.kind === 'text' ? 320 : 180 }}
                         slotProps={{
                             input: {
                                 endAdornment: field.unit
@@ -1051,10 +1053,27 @@ const FieldRow: React.FC<FieldRowProps> = ({ field, text, oneMTooltip, prefs, se
                                     color: "text.disabled"
                                 }}>{field.unit}</Typography></InputAdornment>
                                     : undefined,
-                                sx: { fontFamily: field.kind === 'model' ? fontMono : undefined, fontSize: fontSizes.md },
+                                sx: { fontSize: fontSizes.md },
                             }
                         }}
                     />
+                )}
+                {/* A model slot is the rule's request_model (and its 1M flag):
+                    Apply writes what the rule says, so it is shown, not edited. */}
+                {field.kind === 'model' && (
+                    <Tooltip title={modelFromRule} arrow placement="top">
+                        <TextField
+                            size="small"
+                            value={value.replace(/\[1m\]$/, '')}
+                            sx={{ width: 280 }}
+                            slotProps={{
+                                input: {
+                                    readOnly: true,
+                                    sx: { fontFamily: fontMono, fontSize: fontSizes.md, color: 'text.secondary' },
+                                },
+                            }}
+                        />
+                    </Tooltip>
                 )}
                 {field.kind === 'model' && (
                     <Tooltip title={oneMTooltip} arrow placement="top">
@@ -1106,7 +1125,7 @@ const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compact
     const [expanded, setExpanded] = React.useState(group === 'model'); // Only model group expanded by default
     const meta = compaction ? COMPACTION_TEXT[lang] : SECTION_TEXT[lang][group];
     const fieldsText = CLAUDE_CODE_FIELDS_TEXT[lang];
-    const oneMTooltip = UI_TEXT[lang].oneMTooltip;
+    const { oneMTooltip, modelFromRule } = UI_TEXT[lang];
     const fields = CLAUDE_CODE_FIELD_STRUCT.filter(f => f.group === group && COMPACTION_KEYS.has(f.envName) === compaction);
     const hasAdvancedFields = fields.some(f => f.advanced);
 
@@ -1156,6 +1175,7 @@ const Section: React.FC<SectionProps> = ({ group, lang, prefs, setPrefs, compact
                             field={f}
                             text={fieldsText[f.envName]}
                             oneMTooltip={oneMTooltip}
+                            modelFromRule={modelFromRule}
                             prefs={prefs}
                             setPrefs={setPrefs}
                         />

@@ -108,7 +108,7 @@ func (aa *AgentApply) ApplyAgent(req *ApplyAgentRequest) (*ApplyAgentResult, err
 			ModelConfig:       modelConfig,
 			InstallStatusLine: req.InstallStatusLine,
 			StatusLineScript:  statusLineScript,
-			ExtraEnv:          nil,
+			ExtraEnv:          aa.claudeCodeWindowEnv(),
 			ExtraConfig:       nil,
 		})
 	case AgentTypeOpenCode:
@@ -258,6 +258,21 @@ func (aa *AgentApply) getBaseURLAndToken() (string, string) {
 	baseURL := fmt.Sprintf("http://%s:%d", aa.host, port)
 	apiKey := aa.config.GetModelToken()
 	return baseURL, apiKey
+}
+
+// claudeCodeWindowEnv is the auto-compact window the apply writes: the one in
+// ~/.claude/settings.json, moved to follow the rules' 1M flag when it is one
+// of tb's defaults (followContext1MWindow). Empty when there is nothing to set.
+func (aa *AgentApply) claudeCodeWindowEnv() map[string]string {
+	env := map[string]string{}
+	if snapshot, err := ReadMainClaudeCodeSettings(); err == nil {
+		if window, ok := snapshot.Env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]; ok {
+			env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = window
+		}
+	}
+	_, context1M := ClaudeCodeSlotModels(aa.config, string(typ.ScenarioClaudeCode), false)
+	followContext1MWindow(env, context1M)
+	return env
 }
 
 // buildResultMessage builds a human-readable result message

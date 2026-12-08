@@ -1,0 +1,50 @@
+name: Verify config apply
+
+# The config apply harness (internal/server/configapply_harness_test.go) on
+# PRs that touch how client configs are applied: Claude Code / Codex /
+# OpenCode apply driven through the real router into an isolated HOME. It is
+# signal only for these paths, so it is path-triggered; the daily go-root run
+# covers it for everything else (.design/ci.md "新检查放哪").
+on:
+  pull_request:
+    paths:
+      - 'internal/server/module/configapply/**'
+      - 'internal/server/module/scenario/**'
+      - 'internal/server/configapply_harness_test.go'
+      - 'internal/server/server.go'
+      - 'internal/agent/**'
+      - 'internal/config/apply_config*.go'
+      - 'internal/config/server_settings.go'
+      - 'internal/config/cc_slots.go'
+      - 'ai/agent/**'
+      - 'script/ci/checks/harness-config-apply.sh'
+      - 'script/ci/lib.sh'
+      - '.github/workflows/verify-config-apply.yml'
+      - '!**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-config-apply-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    name: Config apply harness
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Config apply harness
+        run: script/ci/checks/harness-config-apply.sh

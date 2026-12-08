@@ -307,8 +307,14 @@ func buildClaudeSettings(base []byte, env map[string]string, applyOpts *applyOpt
 		existingConfig = make(map[string]interface{})
 	}
 
-	// Replace the entire env key with the generated environment.
+	// Merge the generated environment into the file's: the keys it writes
+	// (and ANTHROPIC_MODEL, left out when it follows the sonnet slot) are
+	// replaced, the user's own keys stay.
 	envInterface := make(map[string]interface{}, len(env))
+	if existing, ok := existingConfig["env"].(map[string]interface{}); ok {
+		maps.Copy(envInterface, existing)
+	}
+	delete(envInterface, "ANTHROPIC_MODEL")
 	for k, v := range env {
 		envInterface[k] = v
 	}

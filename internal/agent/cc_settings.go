@@ -164,10 +164,44 @@ func GenerateRoutingEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath 
 	// 1M context flag, adjust the auto-compact window to match so Claude Code
 	// doesn't compact prematurely.
 	if context1M {
-		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
+		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = claudeCodeCompactWindow1M
 	}
 
 	return env
+}
+
+// Auto-compact windows tb writes for a model slot without and with the 1M
+// context flag.
+const (
+	claudeCodeCompactWindow   = "200000"
+	claudeCodeCompactWindow1M = "1000000"
+)
+
+// ApplyMainClaudeCodeRouting makes the main Claude Code env route the way the
+// rules do now, whatever the caller assembled: the six model slots come from
+// the claude_code rules (their request_model, with the [1m] suffix when the
+// rule has the 1M flag), not from the client, so a renamed rule or a 1M toggle
+// is written even when the page that applied had stale rules. The
+// auto-compact window follows the 1M flag when it holds one of tb's two
+// defaults (or nothing); a window the user picked is kept.
+func ApplyMainClaudeCodeRouting(cfg *serverconfig.Config, env map[string]string) {
+	models, context1M := ClaudeCodeSlotModels(cfg, string(typ.ScenarioClaudeCode), false)
+	delete(env, "ANTHROPIC_MODEL")
+	maps.Copy(env, models)
+	OmitFollowedDefaultModel(env)
+	followContext1MWindow(env, context1M)
+}
+
+// followContext1MWindow moves the auto-compact window to tb's default for the
+// 1M state when it holds the other state's default (or nothing, with 1M on).
+// Any other value is the user's own and is kept.
+func followContext1MWindow(env map[string]string, context1M bool) {
+	switch window := env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]; {
+	case context1M && (window == "" || window == claudeCodeCompactWindow):
+		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = claudeCodeCompactWindow1M
+	case !context1M && window == claudeCodeCompactWindow1M:
+		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = claudeCodeCompactWindow
+	}
 }
 
 // applyLegacyDefaultEnv adds the canonical defaults the synthetic main profile

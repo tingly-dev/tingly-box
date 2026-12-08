@@ -12,18 +12,9 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
-
-// defaultServerPort is used when no server port is configured.
-const defaultServerPort = 12580
-
-// resolvedPort returns the configured server port, falling back to the default.
-func (h *Handler) resolvedPort() int {
-	return cmp.Or(h.config.ServerPort, defaultServerPort)
-}
 
 // Handler handles config apply HTTP requests
 type Handler struct {
@@ -214,9 +205,8 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		return
 	}
 
-	// Get base URL from the user's request (respects reverse proxy headers)
-	port := h.resolvedPort()
-	baseURL := middleware.BaseURLFromRequest(c, port)
+	// The server's own listen address, not the host the browser used.
+	baseURL := cfg.LocalBaseURL()
 	// Use the model token from config (tingly-box- prefixed JWT)
 	apiKey := h.config.GetModelToken()
 
@@ -229,12 +219,13 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		})
 		return
 	}
+	// Model slots and the 1M window come from the rules as they are now.
+	agent.ApplyMainClaudeCodeRouting(cfg, env)
 
 	// Always inject TINGLY_API_URL so the statusline script (if installed)
-	// targets the correct tingly-box port.  The env section is replaced on
-	// every apply, so this must be set unconditionally to survive re-applies.
+	// targets the correct tingly-box port. It is one of the managed keys an
+	// apply rewrites, so it must be set unconditionally to survive re-applies.
 	env["TINGLY_API_URL"] = baseURL
-	agent.OmitFollowedDefaultModel(env)
 
 	// Install status line script if requested (before applying settings)
 	var err error
@@ -242,7 +233,8 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 	var statusLineInstalled bool
 	var statusLinePath string
 
-	var opts []config.ApplyOption
+	// The user's own env keys survive; tb's keys are rewritten.
+	opts := []config.ApplyOption{config.WithManagedEnvKeys(agent.ClaudeCodeManagedEnvKeys())}
 	if req.SkipWebFetchPreflight != nil {
 		opts = append(opts, config.WithExtra("skipWebFetchPreflight", *req.SkipWebFetchPreflight))
 	}
@@ -355,10 +347,7 @@ func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 		return
 	}
 
-	// Get base URL from the user's request (respects reverse proxy headers)
-	port := h.resolvedPort()
-	baseURL := middleware.BaseURLFromRequest(c, port)
-	configBaseURL := baseURL + "/tingly/opencode"
+	configBaseURL := cfg.LocalBaseURL() + "/tingly/opencode"
 
 	// Use the model token from config (tingly-box- prefixed JWT)
 	apiKey := h.config.GetModelToken()
@@ -455,10 +444,7 @@ func (h *Handler) GetOpenCodeConfigPreview(c *gin.Context) {
 		return
 	}
 
-	// Get base URL from the user's request (respects reverse proxy headers)
-	port := h.resolvedPort()
-	baseURL := middleware.BaseURLFromRequest(c, port)
-	configBaseURL := baseURL + "/tingly/opencode"
+	configBaseURL := cfg.LocalBaseURL() + "/tingly/opencode"
 
 	// Use the model token from config (tingly-box- prefixed JWT)
 	apiKey := h.config.GetModelToken()
@@ -621,8 +607,7 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	contextWindows := config.BuildContextWindowsFromRules(cfg)
 	prefs.ModelAutoCompactPercent = config.BuildCompactPercentsFromRules(cfg)
 
-	port := h.resolvedPort()
-	codexBaseURL := middleware.BaseURLFromRequest(c, port) + "/tingly/codex"
+	codexBaseURL := cfg.LocalBaseURL() + "/tingly/codex"
 	apiKey := h.config.GetModelToken()
 
 	writeCatalog := req.WriteCatalog == nil || *req.WriteCatalog
@@ -739,8 +724,7 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 	contextWindows := config.BuildContextWindowsFromRules(cfg)
 	prefs.ModelAutoCompactPercent = config.BuildCompactPercentsFromRules(cfg)
 
-	port := h.resolvedPort()
-	codexBaseURL := middleware.BaseURLFromRequest(c, port) + "/tingly/codex"
+	codexBaseURL := cfg.LocalBaseURL() + "/tingly/codex"
 	apiKey := h.config.GetModelToken()
 
 	writeCatalog := req.WriteCatalog == nil || *req.WriteCatalog
