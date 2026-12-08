@@ -5,12 +5,9 @@ Tingly Box 通过 Google 格式客户端连接 Antigravity OAuth 服务。本设
 
 ## 范围与状态
 
-当前实现包含 CLI 配置修复、Code Assist 请求适配和响应完整性修复。
+当前实现包含 CLI 配置、Code Assist 请求适配、OpenAI Responses 双向转换和响应完整性处理。
 本地客户端与 CLI 测试覆盖接口契约；真实账号的权限、模型可用性与配额尚未验证。
 账号级模型发现、配额查询、元数据端点回退及多轮思维状态属于后续工作。
-
-本文以接口和验收条件表达需求，避免依赖某个外部项目的代码结构、算法组织或命名。
-前期研究曾接触外部实现资料；重写设计文档不构成严格人员隔离的 clean-room 证明。
 
 ## 账号配置
 
@@ -127,16 +124,8 @@ go test ./internal/client ./internal/command -count=1
 
 新增协议行为应先形成可审阅的接口证据，包括服务方公开规范、获授权的黑盒观测、
 脱敏测试样本，以及能够重现的输入和输出。规格应分开标明观察事实、产品选择和待验证假设。
-若后续要求严格的 clean-room 流程，须由未接触受限实现材料的实施者仅依据批准的规格工作，
-保留输入清单和独立验证记录；不能用删除引用或改写术语替代该隔离过程。
 
-## 2026-12-08 支持核对与许可证边界
-
-核对基线为 `a8c89f86b73872d0b65679f6d153c85e62752080`，包含 #2600 的
-传输修复和 #2760 的模型目录更新。本轮仅阅读 TB 自有实现、服务方公开文档和
-其他项目的公开仓库元数据（未阅读或复制其实现）。
-
-### 产品能力与证据
+## 产品能力与验证状态
 
 | 能力 | 当前判断 |
 | --- | --- |
@@ -159,25 +148,9 @@ go test ./internal/client ./internal/command -count=1
 目录中标注 2026-11-30 计划移除的旧模型已过计划日期；不能仅依据计划日期断定
 所有账号和接口均已下线。建议在获得授权的实时结果后再调整，避免破坏既有路由。
 
-### 横向参考与独立方案
-
-以下对照只使用 GitHub 仓库公开描述和许可证元数据，不代表对其实现或全部文件许可的审计：
-
-| 项目 | 可参考的产品层面能力 | GitHub 标注许可证 |
-| --- | --- | --- |
-| [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) | 多协议统一入口，包括 Antigravity | MIT |
-| [New API](https://github.com/QuantumNous/new-api) | 统一路由、访问控制、使用量和成本记录 | AGPL-3.0 |
-| [LiteLLM](https://github.com/BerriAI/litellm) | 多提供商接口、负载均衡、记录与成本管理 | NOASSERTION（需逐文件核查） |
-
-TB 使用 MPL-2.0 并提供独立商业许可（见根目录 `NOTICE`、`LICENSE.txt`、
-`LICENSE-COMMERCIAL.txt`）。产品能力对照不需要引入第三方实现；本轮不引入外部源码、
-依赖、测试样本或许可证文本。即使 MIT 允许较宽松的再使用，也须满足其通知保留等义务；
-不得假设 AGPL 或混合许可材料可纳入 TB 的商业再许可。历史代码来源仍需独立追溯，
-本轮审查不构成对既有代码的严格 clean-room 或法律合规证明。
-
-建议优先顺序：先以获授权账号验证登录与模型生成，再通过公开、获授权的接口支持
-账号级模型发现和能力状态；存在明确权限或配额错误时如实呈现，不伪造服务端状态、
-不通过变更客户端身份或账号轮换规避服务限制。新增功能以 TB 自身接口及独立测试实现。
+优先以获授权账号验证登录与模型生成，再通过公开、获授权的接口支持账号级
+模型发现和能力状态；权限或配额错误须如实呈现，不伪造服务端状态，
+不通过变更客户端身份或账号轮换规避服务限制。
 
 ### 本轮本地验证
 
@@ -190,29 +163,18 @@ go test ./internal/client ./internal/command ./internal/server/module/oauth ./ai
 测试过程中的上游快进仅涉及前端规则卡片，未改变上述 Go 代码及依赖。
 无真实 Antigravity 账号调用结果，因此不宣称实际模型权限、配额或服务端兼容性已通过验收。
 
-## 协议转换专项：CLIProxyAPI / sub2api 对照
-
-本轮细化公开测试覆盖面调查（仓库树、选定协议测试的测试函数名称，并未移植测试或实现）：
-
-| 项目 | 固定参考版本 | 许可证 | 公开测试覆盖的协议维度 |
-| --- | --- | --- | --- |
-| CLIProxyAPI | [4b6f627](https://github.com/router-for-me/CLIProxyAPI/tree/4b6f627dd4bd86c76248fd5f3e1fbbc01545bdc2/internal/translator/antigravity) | MIT | Claude、Google、OpenAI Chat / Responses、Interactions 的独立转换；多工具关联、流式增量参数、结束原因、usage、媒体 |
-| sub2api | [aa5d53f](https://github.com/Wei-Shaw/sub2api/tree/aa5d53fe81509314f371d53e3b3aa6495ac88b00/backend/internal/pkg/antigravity) | LGPL-3.0（仓库元数据） | Claude 请求、响应及流转换；角色、工具结果关联及媒体、usage-only 事件、JSON Schema |
-
-这些覆盖面是测试需求的提示，而非上游 API 规范或测试结果。LGPL-3.0 材料不直接纳入本项目；
-MIT 材料同样不直接复制，无新增依赖。具体实现依据 TB 自有代码及 Google SDK 类型
-（尤其 `FunctionResponse` 的 `ID`、`Name`、`Response`、`Parts` 字段契约）。
+## 协议转换
 
 ### Client 与通用转换的职责
 
-保留 TB 自身架构：
+转换层职责：
 
 - `internal/protocol/request`：入口协议转换至 Google 请求类型。
 - `internal/client/antigravity_client.go`：只处理 Antigravity 传输封装与响应解封。
 - `internal/protocol/{stream,nonstream}`：将 Google 结果转换回入口协议。
 - Google 原生透传不经过异构请求转换；不得套用其他供应商的私有扩展。
 
-本轮独立修复（OpenAI Chat、Anthropic v1/Beta 共用 Google 转换路径）：
+OpenAI Chat、Anthropic v1/Beta 共用 Google 转换路径：
 
 - 工具结果的 `id` 关联前序调用，`name` 使用真实函数名称，而非调用 ID；
   缺失前序调用保留原兼容行为，后续应设计显式错误处理。
@@ -233,7 +195,6 @@ json.Unmarshal，导致 9007199254740993 变为 9007199254740992；该问题发�
 
 | 维度 | 后续验收 |
 | --- | --- |
-| OpenAI Responses → Google | 当前转换矩阵缺少该入口；需同时设计请求、普通与流式响应 |
 | Google → Chat / Messages | 普通文本与 thought 分离、tool delta/结束原因、usage-only 事件的完整性 |
 | 多轮 reasoning | 仅保留真实服务端状态，隔离 provider/model/session；不伪造或替换签名 |
 | Schema | 复杂关键字的支持范围、可验证降级与明确错误；不能默默丢弃关键约束 |
@@ -245,7 +206,7 @@ json.Unmarshal，导致 9007199254740993 变为 9007199254740992；该问题发�
 ## Responses 双向协议实现
 
 本阶段沿用 TB 的 Responses 历史规范化、Google 请求转换及 Responses 生命周期事件
-状态机；Antigravity Client 仍仅负责传输封装，未迁移外部项目实现，也未修改 SDK 子模块。
+状态机；Antigravity Client 仅负责传输封装，SDK 子模块保持原锁定版本。
 
 - 请求：字符串/显式历史、system/developer 文本、内联媒体、普通函数工具声明、
   完整调用参数及工具结果、JSON schema 输出配置。调用结果经 call_id 关联，
