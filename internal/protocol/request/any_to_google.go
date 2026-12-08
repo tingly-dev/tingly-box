@@ -1,6 +1,7 @@
 package request
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -84,6 +85,7 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 
 	// Convert messages
 	var systemInstructions strings.Builder
+	callNames := make(map[string]string)
 	for _, msg := range req.Messages {
 		// Read the typed union fields directly — no JSON round-trip needed.
 		switch {
@@ -93,6 +95,17 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 				systemInstructions.WriteString(content)
 				systemInstructions.WriteString("\n")
 			}
+			for _, part := range msg.OfSystem.Content.OfArrayOfContentParts {
+				systemInstructions.WriteString(part.Text)
+				systemInstructions.WriteString("\n")
+			}
+
+		case msg.OfDeveloper != nil:
+			systemInstructions.WriteString(msg.OfDeveloper.Content.OfString.Value)
+			for _, part := range msg.OfDeveloper.Content.OfArrayOfContentParts {
+				systemInstructions.WriteString(part.Text)
+			}
+			systemInstructions.WriteString("\n")
 
 		case msg.OfUser != nil:
 			// User message
@@ -110,8 +123,11 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 				for _, part := range msg.OfUser.Content.OfArrayOfContentParts {
 					if part.OfText != nil {
 						content.Parts = append(content.Parts, genai.NewPartFromText(part.OfText.Text))
+					} else if part.OfImageURL != nil {
+						if blob := imageURLToGoogleBlob(part.OfImageURL.ImageURL.URL); blob != nil {
+							content.Parts = append(content.Parts, genai.NewPartFromBytes(blob.Data, blob.MIMEType))
+						}
 					}
-					// Handle images or other content types if needed
 				}
 			}
 
@@ -139,8 +155,9 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 				}
 				var argsInput map[string]interface{}
 				if fn.Function.Arguments != "" {
-					_ = json.Unmarshal([]byte(fn.Function.Arguments), &argsInput)
+					argsInput = decodeGoogleJSONObject([]byte(fn.Function.Arguments))
 				}
+				callNames[fn.ID] = fn.Function.Name
 				content.Parts = append(content.Parts, &genai.Part{
 					FunctionCall: &genai.FunctionCall{
 						ID:   fn.ID,
@@ -156,7 +173,7 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 
 		case msg.OfTool != nil:
 			// Tool result message → function_response in user content.
-			// Text (string form, or joined array parts) becomes one blob;
+			// Text becomes a JSON response object;
 			// image_url parts (issue #1606) become typed inline-data blobs
 			// so they are not silently dropped.
 			parts := msg.OfTool.Content.OfArrayOfContentParts
@@ -165,11 +182,7 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 				text = joinTextContentPartsFromUnion(parts)
 			}
 			responseParts := []*genai.FunctionResponsePart{}
-			if text != "" || len(parts) == 0 {
-				responseParts = append(responseParts, &genai.FunctionResponsePart{
-					InlineData: &genai.FunctionResponseBlob{Data: []byte(text)},
-				})
-			}
+			response := googleToolResponse(text)
 			for _, part := range parts {
 				if part.OfImageURL == nil {
 					continue
@@ -183,8 +196,10 @@ func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMa
 				Parts: []*genai.Part{
 					{
 						FunctionResponse: &genai.FunctionResponse{
-							Name:  msg.OfTool.ToolCallID,
-							Parts: responseParts,
+							ID:       msg.OfTool.ToolCallID,
+							Name:     googleToolName(callNames, msg.OfTool.ToolCallID),
+							Response: response,
+							Parts:    responseParts,
 						},
 					},
 				},
@@ -258,8 +273,13 @@ func ConvertOpenAIToGoogleToolChoice(tc *openai.ChatCompletionToolChoiceOptionUn
 
 	// Check the different variants
 	if auto := tc.OfAuto.Value; auto != "" {
-		if auto == "auto" {
+		switch auto {
+		case "auto":
 			config.FunctionCallingConfig.Mode = genai.FunctionCallingConfigModeAuto
+		case "none":
+			config.FunctionCallingConfig.Mode = genai.FunctionCallingConfigModeNone
+		case "required":
+			config.FunctionCallingConfig.Mode = genai.FunctionCallingConfigModeAny
 		}
 	}
 
@@ -338,4 +358,36 @@ func imageURLToGoogleBlob(url string) *genai.FunctionResponseBlob {
 		MIMEType: mediaType,
 		Data:     raw,
 	}
+}
+
+// decodeGoogleJSONObject preserves JSON number precision when crossing SDK types.
+func decodeGoogleJSONObject(raw []byte) map[string]any {
+	if !json.Valid(raw) {
+		return nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value map[string]any
+	if err := decoder.Decode(&value); err != nil {
+		return nil
+	}
+	return value
+}
+
+func googleToolResponse(text string) map[string]any {
+	if value := decodeGoogleJSONObject([]byte(text)); value != nil {
+		if len(value) == 0 {
+			return map[string]any{"output": value}
+		}
+		return value
+	}
+	return map[string]any{"output": text}
+}
+
+func googleToolName(names map[string]string, id string) string {
+	if name := names[id]; name != "" {
+		return name
+	}
+	// Preserve compatibility for histories missing the preceding tool call.
+	return id
 }

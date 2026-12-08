@@ -5,12 +5,9 @@ Tingly Box 通过 Google 格式客户端连接 Antigravity OAuth 服务。本设
 
 ## 范围与状态
 
-当前实现包含 CLI 配置修复、Code Assist 请求适配和响应完整性修复。
+当前实现包含 CLI 配置、Code Assist 请求适配、OpenAI Responses 双向转换和响应完整性处理。
 本地客户端与 CLI 测试覆盖接口契约；真实账号的权限、模型可用性与配额尚未验证。
 账号级模型发现、配额查询、元数据端点回退及多轮思维状态属于后续工作。
-
-本文以接口和验收条件表达需求，避免依赖某个外部项目的代码结构、算法组织或命名。
-前期研究曾接触外部实现资料；重写设计文档不构成严格人员隔离的 clean-room 证明。
 
 ## 账号配置
 
@@ -127,5 +124,114 @@ go test ./internal/client ./internal/command -count=1
 
 新增协议行为应先形成可审阅的接口证据，包括服务方公开规范、获授权的黑盒观测、
 脱敏测试样本，以及能够重现的输入和输出。规格应分开标明观察事实、产品选择和待验证假设。
-若后续要求严格的 clean-room 流程，须由未接触受限实现材料的实施者仅依据批准的规格工作，
-保留输入清单和独立验证记录；不能用删除引用或改写术语替代该隔离过程。
+
+## 产品能力与验证状态
+
+| 能力 | 当前判断 |
+| --- | --- |
+| OAuth 登录、项目发现、CLI/Web 账号配置 | 已有实现及本地测试；真实授权仍需核验 |
+| 普通生成、SSE、工具调用、图片请求分类 | 已有传输适配及契约测试；不代表上游承诺支持所有请求 |
+| 模型目录 | 静态列表；不能代表账号权限或实时可用性 |
+| 账号级模型发现、配额查询 | 尚未实现，不应将静态模型或本地计数显示成上游实时数据 |
+| 企业身份、区域和项目配置 | 官方企业产品支持独立配置；TB 当前固定服务地址适配不能据此宣称兼容 |
+| 官方 CLI/SDK 的 agent、Orchestrator 能力 | 不等同于 Google 内容生成 API，不作为 TB 模型端点支持的依据 |
+
+公开证据（2026-12-08 访问，均返回 HTTP 200）：
+
+- [模型选择](https://antigravity.google/docs/models/)：模型与思考档位因套餐而异。
+- [CLI headless](https://antigravity.google/docs/cli/headless/)：公开 `agy models` 示例中
+  20 个普通 Gemini slug 均已存在于 TB 目录；另两个 Orchestrator slug 是编排模式，
+  在没有生成接口证据前不将其直接加入 TB 模型目录。
+- [企业部署](https://antigravity.google/docs/enterprise/)：涉及企业身份、ADC、项目及区域，
+  需分别验证，不与个人账号集成混同。
+
+目录中标注 2026-11-30 计划移除的旧模型已过计划日期；不能仅依据计划日期断定
+所有账号和接口均已下线。建议在获得授权的实时结果后再调整，避免破坏既有路由。
+
+优先以获授权账号验证登录与模型生成，再通过公开、获授权的接口支持账号级
+模型发现和能力状态；权限或配额错误须如实呈现，不伪造服务端状态，
+不通过变更客户端身份或账号轮换规避服务限制。
+
+### 本轮本地验证
+
+Go 1.26.8，三个 SDK 子模块均同步到主仓库锁定提交；以下四个包的测试全部通过：
+
+```sh
+go test ./internal/client ./internal/command ./internal/server/module/oauth ./ai/oauth -count=1
+```
+
+测试过程中的上游快进仅涉及前端规则卡片，未改变上述 Go 代码及依赖。
+无真实 Antigravity 账号调用结果，因此不宣称实际模型权限、配额或服务端兼容性已通过验收。
+
+## 协议转换
+
+### Client 与通用转换的职责
+
+转换层职责：
+
+- `internal/protocol/request`：入口协议转换至 Google 请求类型。
+- `internal/client/antigravity_client.go`：只处理 Antigravity 传输封装与响应解封。
+- `internal/protocol/{stream,nonstream}`：将 Google 结果转换回入口协议。
+- Google 原生透传不经过异构请求转换；不得套用其他供应商的私有扩展。
+
+OpenAI Chat、Anthropic v1/Beta 共用 Google 转换路径：
+
+- 工具结果的 `id` 关联前序调用，`name` 使用真实函数名称，而非调用 ID；
+  缺失前序调用保留原兼容行为，后续应设计显式错误处理。
+- 纯文本或 JSON 工具结果使用 `response`，图片媒体独立使用 `parts`；
+  Anthropic 的错误结果保留 error 语义。
+- OpenAI 内联用户图片保留；Anthropic 内联图片先解码 Base64，再交由 SDK 编码。
+- tool choice 的 none/required/any 不再错误降级为 auto。
+- 转换层用 json.Number 保持工具 JSON 数字精度；原始 Anthropic SDK 输入及下游 SDK
+  仍可能已经发生精度损失，不宣称整条链路无损。
+
+新增本地测试分别检查公共请求转换及 SDK → Antigravity 封装 → SDK 解包的组合行为。
+组合测试发现锁定 go-genai 的 `common.go:deepMarshal` 对 map[string]any 执行默认
+json.Unmarshal，导致 9007199254740993 变为 9007199254740992；该问题发生在传输封装之前。
+目前组合测试覆盖普通整数，公共转换测试另覆盖大整数。需在 SDK fork 独立解决并运行
+其完整回归（类型转换及 URL 参数可能依赖 float64），不能在 RoundTripper 中猜测原始数值。
+
+### 尚待核验的协议差距
+
+| 维度 | 后续验收 |
+| --- | --- |
+| Google → Chat / Messages | 普通文本与 thought 分离、tool delta/结束原因、usage-only 事件的完整性 |
+| 多轮 reasoning | 仅保留真实服务端状态，隔离 provider/model/session；不伪造或替换签名 |
+| Schema | 复杂关键字的支持范围、可验证降级与明确错误；不能默默丢弃关键约束 |
+| Multimodal | 远程 URI、文档与模型能力限制需单独验证，不默认抓取任意 URL |
+| 非文本输出 | 空候选、安全过滤、仅 usage、终止事件、异常 JSON 的契约测试 |
+
+真实服务兼容性依赖授权账号验证；以上不包含对客户端身份、权限或服务限制的规避。
+
+## Responses 双向协议实现
+
+本阶段沿用 TB 的 Responses 历史规范化、Google 请求转换及 Responses 生命周期事件
+状态机；Antigravity Client 仅负责传输封装，SDK 子模块保持原锁定版本。
+
+- 请求：字符串/显式历史、system/developer 文本、内联媒体、普通函数工具声明、
+  完整调用参数及工具结果、JSON schema 输出配置。调用结果经 call_id 关联，
+  并行调用及结果分别合并为对应角色的 Google turn。
+- 响应：Google 普通及流式返回转成 Responses wire 字段；不把 thought 文本混入
+  assistant output_text。区分 fc_ 输出项 ID 与 call_id，缺失 call ID 时为本地
+  协议关联生成唯一值。保留已存在的调用 ID，拒绝重复 ID。
+- 流式：沿用 Responses 事件顺序及完成状态机；分别处理文本增量、完整结构化工具
+  调用、终止原因、末尾 usage-only 帧。HTTP 预流错误保留状态码；中断不伪造成功完成。
+- 明确边界：不支持仅传 previous_response_id、conversation 或存储项引用的跨厂商
+  服务端历史；需传完整 input。后台响应不支持。Google SDK 标记 PartialArgs /
+  WillContinue 非 Gemini API 支持字段，未获授权协议证据前不拼造参数，
+  遇到不完整调用返回错误。思维签名跨协议回放、远程文件引用及供应商私有工具
+  不在本轮宣称支持范围。真实账号仍需验证。
+
+新增 `harness matrix --mode=antigravity`，以本地 Code Assist 模拟端点经过真实
+网关和 Antigravity Client 验证两轮并行工具调用；第一轮返回工具调用，
+第二轮反序送回工具结果，验证上游对应关系及最终文本。
+`harness matrix --mode=single --source openai_responses --target google`
+覆盖通用路径，包含普通/流式、工具、max_tokens、401/429/500 与中断场景。
+SDK JSON 精度修复按要求暂停，等待确认。
+
+本地验收结果：通用 Responses→Google 单跳矩阵 21 通过、0 失败、3 个仅流式场景的非流式模式跳过；
+Antigravity 专项 harness 2 通过（普通/流式均完整两轮）。新增 Google 路由 wire golden 并复测通过。
+协议、客户端、网关调度和 harness 包的相关 Go 回归均通过；记录仅代表本地模拟验证。
+最终完整 `go test ./internal/protocoltest -count=1` 通过（163.859s）。缓存测试按 Google 原生协议验证
+不透传 OpenAI 特有缓存字段；旧 failover 初始化错误测试改用确实不支持的 provider style，保留
+初始化失败后继续路由的断言。SDK 子模块保持原锁定提交。

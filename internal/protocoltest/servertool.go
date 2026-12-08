@@ -113,9 +113,17 @@ var (
 // serverToolCases lists every case of the section, in output order.
 func serverToolCases() []serverToolCase {
 	var cases []serverToolCase
+	// The owned-tool fixtures speak Chat/Responses/Messages, not Google.
+	// Google provider coverage is in the separate protocol/Antigravity matrices.
+	var fixturePairs []ProtocolPair
+	for _, pair := range DefaultPairs() {
+		if pair.Target != protocol.TypeGoogle {
+			fixturePairs = append(fixturePairs, pair)
+		}
+	}
 	add := func(cs ...serverToolCase) { cases = append(cases, cs...) }
 
-	add(pairCases("TestMCPOwnedToolLoop", "owned_tool_loop", DefaultPairs(), bothStreamModes, ownedToolLoopCase)...)
+	add(pairCases("TestMCPOwnedToolLoop", "owned_tool_loop", fixturePairs, bothStreamModes, ownedToolLoopCase)...)
 	add(serverToolCase{
 		test: "TestMCPOwnedToolNotOfferedWhenDisabled", scenario: "owned_tool_disabled",
 		source: protocol.TypeAnthropicBeta, target: protocol.TypeAnthropicBeta,
@@ -125,9 +133,9 @@ func serverToolCases() []serverToolCase {
 	add(pairCases("TestMCPServerToolError", "server_tool_error", toolLoop, bothStreamModes, serverToolErrorCase)...)
 	add(pairCases("TestMCPToolLoopBounded", "round_limit", toolLoop, bothStreamModes, toolLoopBoundedCase)...)
 	add(pairCases("TestMCPMixedToolContinuation", "mixed_tool_continuation", toolLoop, bothStreamModes, mixedToolContinuationCase)...)
-	add(pairCases("TestMCPTruncatedToolStream", "truncated_tool_stream", DefaultPairs(), streamOnly, truncatedToolStreamCase)...)
+	add(pairCases("TestMCPTruncatedToolStream", "truncated_tool_stream", fixturePairs, streamOnly, truncatedToolStreamCase)...)
 	add(pairCases("TestMCPToolInputOnBlockStart", "tool_input_on_block_start", pairsWithTarget(protocol.TypeAnthropicBeta), streamOnly, toolInputOnBlockStartCase)...)
-	add(pairCases("TestMCPNoFailoverAfterServerTool", "no_failover_after_server_tool", DefaultPairs(), bothStreamModes, noFailoverAfterServerToolCase)...)
+	add(pairCases("TestMCPNoFailoverAfterServerTool", "no_failover_after_server_tool", fixturePairs, bothStreamModes, noFailoverAfterServerToolCase)...)
 
 	add(pairCases("TestGuardrailsBlocksServerTool", "guardrails_blocks_server_tool", crossPairs(anthropicSources, guardrailsMCPTargets), bothStreamModes, guardrailsBlocksServerToolCase)...)
 	add(pairCases("TestGuardrailsBlocksClientToolAfterServerRound", "guardrails_blocks_client_tool", crossPairs(anthropicSources, guardrailsMCPTargets), bothStreamModes, guardrailsBlocksClientToolAfterServerRoundCase)...)

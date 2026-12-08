@@ -33,7 +33,7 @@ func TestResolveAttemptTarget(t *testing.T) {
 
 		{"anthropic on google", googleStyle, protocol.TypeAnthropicBeta, protocol.TypeGoogle, false},
 		{"chat on google", googleStyle, protocol.TypeOpenAIChat, protocol.TypeGoogle, false},
-		{"responses on google", googleStyle, protocol.TypeOpenAIResponses, "", true},
+		{"responses on google", googleStyle, protocol.TypeOpenAIResponses, protocol.TypeGoogle, false},
 
 		// Endpoint routing: Chat clients prefer Chat, everyone else Responses.
 		{"chat on openai", openAIBoth, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, false},
