@@ -182,8 +182,8 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
         }
     };
 
-    // Profile quick start command. Keep the old `cc --profile` form compatible
-    // in the CLI, but surface the new direct `profile <name>` form in the UI.
+    // Profile quick start command: `tingly-box profile <name>` (the launcher;
+    // `cc` was removed).
     // Shown by name (the human handle); the id works too — hovering shows both
     // complete commands.
     const buildCommand = (ref: string) => {

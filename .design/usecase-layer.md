@@ -87,8 +87,8 @@ while preserving its existing binding methods. Agent Show data and the routing-k
 table have one implementation.
 Claude Code profile list/resolve/detail data is represented by
 `ProfileUseCase`; the top-level `profile` command remains an intentional,
-first-class product surface, while `profile` and `cc --profile` share the same
-resolution contract.
+first-class product surface and, since `cc` was removed (2026-12-08), the one
+Claude Code launcher.
 
 `TUIManager` now exposes only host-owned config/server lifecycle capabilities;
 it no longer mirrors Provider and Rule CRUD. `AppManager` is the command-process

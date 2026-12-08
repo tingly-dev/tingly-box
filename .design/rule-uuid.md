@@ -135,7 +135,7 @@ advertised to Claude Code with a `[1m]` model-name suffix (the client
 strips it back off and sends the `context-1m` beta header). Both
 `generateCCEnv` and `tbclient.resolveClaudeCodeModels` append the suffix
 when the canonical rule carries the flag, so toggling 1M on a profile
-rule takes effect on the next `cc --profile` launch without any modal.
+rule takes effect on the next `profile <id>` launch without any modal.
 The 1M auto-detection (`context_1m_integration.go`) matches on the base
 scenario, so profiled scenarios are covered.
 
