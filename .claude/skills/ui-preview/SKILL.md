@@ -65,9 +65,12 @@ await page.addInitScript(() => {
 
 ## First-run onboarding guides
 
-Mock mode defaults these **off** (`src/mocks/mockConfig.ts`), so a fresh browser
-context no longer pops the "Direct Routing Guide" dialog and steals focus/clicks —
-no Escape-key dismissal needed before interacting with the page. If a script
+Mock mode defaults these **off** for the general user (`src/mocks/mockConfig.ts`),
+so a fresh browser context pops neither the "Direct Routing Guide" dialog nor the
+one-time tips ("Power-ups moved here", "Meet Workspace", the Workspace IM hint…) —
+no "Got it" clicks or Escape needed before interacting with the page. The new user
+profile turns them on. The full list is `FIRST_RUN_SEEN_KEYS` in
+`src/utils/onboardingFlags.ts`. If a script
 specifically needs to screenshot or assert the first-run guide itself, force it on
 per-navigation with a query param (no code change, no shared state between runs):
 

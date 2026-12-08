@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { populatedOnly, resolveMockDataProfile, resolveMockOnboardingMode, switchMockDataProfile } from './mockConfig';
+import { FIRST_RUN_SEEN_KEYS } from '@/utils/onboardingFlags';
+import { applyMockOnboardingOverride, populatedOnly, resolveMockDataProfile, resolveMockOnboardingMode, switchMockDataProfile } from './mockConfig';
 
 describe('mock data profile', () => {
     afterEach(() => {
@@ -27,5 +28,18 @@ describe('mock data profile', () => {
         expect(localStorage.getItem('tb.mockDataProfile')).toBe('newcomer');
         expect(assign).toHaveBeenCalledWith('http://localhost/credentials?tab=a');
         expect(populatedOnly([1])).toEqual([]);
+    });
+});
+
+describe('first-run guides in mock mode', () => {
+    afterEach(() => localStorage.clear());
+
+    it('are all seen for a general user and all unseen for a new one', () => {
+        applyMockOnboardingOverride('');
+        for (const key of FIRST_RUN_SEEN_KEYS) expect(localStorage.getItem(key)).toBe('1');
+        applyMockOnboardingOverride('?mockData=newcomer');
+        for (const key of FIRST_RUN_SEEN_KEYS) expect(localStorage.getItem(key)).toBeNull();
+        applyMockOnboardingOverride('?mockData=newcomer&mockOnboarding=off');
+        for (const key of FIRST_RUN_SEEN_KEYS) expect(localStorage.getItem(key)).toBe('1');
     });
 });

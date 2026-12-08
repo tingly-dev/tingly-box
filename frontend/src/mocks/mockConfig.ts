@@ -4,8 +4,9 @@
 // every run, so without this every single run looks like day one and the
 // guide dialog steals focus and blocks clicks.
 //
-// Default in mock mode: OFF. Automation gets a quiet app by default and
-// never needs to know these dialogs exist. A test that specifically wants
+// Default in mock mode: OFF for a general user, who has seen them all long
+// ago; ON for a new user (?mockData=newcomer). Automation gets a quiet app by
+// default and never needs to know these dialogs exist. A test that specifically wants
 // to exercise the first-run experience opts back in per-run via a query
 // param — no code change, no shared state between runs.
 //
@@ -15,8 +16,10 @@
 //                        prior run left it in the "seen" state and a test
 //                        wants to explicitly assert the off state)
 //
-// Adding another first-run flow later: give it its own localStorage key in
-// utils/onboardingFlags.ts and seed/clear it the same way below — the query
+// It covers every key in FIRST_RUN_SEEN_KEYS (utils/onboardingFlags.ts): the
+// routing guide, the layout's one-time tips, the image profile intro and the
+// Workspace IM hint. Adding another first-run flow later: give it its own
+// localStorage key there and add it to that list — the query
 // param namespace (`mockOnboarding`) is shared, so keep this a single flag
 // for now rather than inventing per-flow param names ahead of need.
 //
@@ -41,7 +44,7 @@
 // activity bar (layout/MockProfileSwitch.tsx) flips it; ?mockData=… does too.
 // The populated data is the one data set: the newcomer profile empties it
 // where it is defined (`populatedOnly`, `isMockNewcomer`), it is not a copy.
-import { ROUTING_GUIDE_SEEN_KEY } from '@/utils/onboardingFlags';
+import { FIRST_RUN_SEEN_KEYS } from '@/utils/onboardingFlags';
 
 export type MockOnboardingMode = 'on' | 'off';
 export type MockDataProfile = 'populated' | 'newcomer';
@@ -102,10 +105,9 @@ export function resolveMockOnboardingMode(search: string): MockOnboardingMode {
 export function applyMockOnboardingOverride(search: string = window.location.search): void {
     const mode = resolveMockOnboardingMode(search);
     try {
-        if (mode === 'on') {
-            localStorage.removeItem(ROUTING_GUIDE_SEEN_KEY);
-        } else {
-            localStorage.setItem(ROUTING_GUIDE_SEEN_KEY, '1');
+        for (const key of FIRST_RUN_SEEN_KEYS) {
+            if (mode === 'on') localStorage.removeItem(key);
+            else localStorage.setItem(key, '1');
         }
     } catch {
         // Storage unavailable — nothing to override, the guide's own effect
