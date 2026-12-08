@@ -91,10 +91,11 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 			if candidate.Content != nil {
 				for _, part := range candidate.Content.Parts {
 					// Handle text parts
-					if part.Text != "" {
+					if part.Text != "" && !part.Thought {
 						// Send content_block_start for text on first occurrence
 						if textBlockIndex == -1 {
-							textBlockIndex = 0
+							toolBlockIndex++
+							textBlockIndex = toolBlockIndex
 							sendAnthropicStreamEvent(c, eventTypeContentBlockStart, anthropicContentBlockStartEvent{
 								Type:         eventTypeContentBlockStart,
 								Index:        textBlockIndex,
@@ -112,6 +113,10 @@ func HandleGoogleToAnthropicBetaStreamResponse(c *gin.Context, stream iter.Seq2[
 
 					// Handle function calls
 					if part.FunctionCall != nil {
+						if textBlockIndex != -1 {
+							sendAnthropicStreamEvent(c, eventTypeContentBlockStop, anthropicContentBlockStopEvent{Type: eventTypeContentBlockStop, Index: textBlockIndex}, flusher)
+							textBlockIndex = -1
+						}
 						toolBlockIndex++
 						// Send content_block_start for tool_use
 						sendAnthropicStreamEvent(c, eventTypeContentBlockStart, anthropicContentBlockStartEvent{

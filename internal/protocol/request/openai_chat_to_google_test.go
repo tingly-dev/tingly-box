@@ -163,3 +163,11 @@ func TestConvertOpenAIToGoogleRequest_ExplicitZeroSampling(t *testing.T) {
 		}
 	})
 }
+
+func TestOpenAIToGoogleMaxCompletionTokens(t *testing.T) {
+	req := &openai.ChatCompletionNewParams{MaxTokens: openai.Int(100), MaxCompletionTokens: openai.Int(50)}
+	_, _, config := ConvertOpenAIToGoogleRequest(req, 4096)
+	if config.MaxOutputTokens != 50 {
+		t.Fatalf("max output tokens = %d, want 50", config.MaxOutputTokens)
+	}
+}

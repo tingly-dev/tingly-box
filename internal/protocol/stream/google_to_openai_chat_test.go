@@ -152,7 +152,7 @@ func TestHandleGoogleToOpenAIStreamResponse(t *testing.T) {
 
 		_, err := HandleGoogleToOpenAIStreamResponse(c, stream, "gemini-pro")
 
-		assert.NoError(t, err) // Error is handled internally
+		assert.ErrorIs(t, err, assert.AnError)
 	})
 
 	t.Run("max tokens finish reason", func(t *testing.T) {

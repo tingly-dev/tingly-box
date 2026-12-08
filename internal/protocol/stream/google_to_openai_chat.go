@@ -73,7 +73,11 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 				return usage, nil
 			}
 			logrus.WithContext(c.Request.Context()).Errorf("Google stream error: %v", err)
-			return usage, nil
+			if hasStarted {
+				sendOpenAIStreamError(c, protocol.UpstreamMessage(err), "stream_error")
+				flusher.Flush()
+			}
+			return usage, err
 		}
 
 		if u := protocolusage.FromGoogle(googleResp.UsageMetadata); u != nil {
@@ -209,5 +213,10 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 		}
 	}
 
-	return usage, nil
+	err := fmt.Errorf("Google stream ended without a finish reason")
+	if hasStarted {
+		sendOpenAIStreamError(c, err.Error(), "stream_error")
+		flusher.Flush()
+	}
+	return usage, err
 }
