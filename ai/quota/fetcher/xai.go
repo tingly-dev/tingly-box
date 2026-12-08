@@ -15,9 +15,10 @@ import (
 
 // Billing owns its HTTP identity; it does not depend on the inference client
 // or the OAuth handshake package.
-const xaiBillingClientVersion = "1.0.98"
+const xaiBillingClientVersion = "1.0.106"
 
-// XAIFetcher reads Grok Build's subscription allowance, not paid API usage.
+// XAIFetcher reads Grok Build's subscription and credit billing, not the
+// public api.x.ai account's API usage.
 // Wire reference: xai-org/grok-build,
 // crates/codegen/xai-grok-shell/src/extensions/billing.rs (GET billing?format=credits).
 type XAIFetcher struct {
@@ -46,19 +47,26 @@ func (f *XAIFetcher) Validate(provider *ai.Provider) error {
 }
 
 type xaiBillingResponse struct {
-	Config *struct {
-		CreditUsagePercent *float64 `json:"creditUsagePercent"`
-		CurrentPeriod      *struct {
-			Type  string `json:"type"`
-			Start string `json:"start"`
-			End   string `json:"end"`
-		} `json:"currentPeriod"`
-		MonthlyLimit       *xaiCent `json:"monthlyLimit"`
-		Used               *xaiCent `json:"used"`
-		BillingPeriodStart string   `json:"billingPeriodStart"`
-		BillingPeriodEnd   string   `json:"billingPeriodEnd"`
-	} `json:"config"`
+	Config *xaiBillingConfig `json:"config"`
+	// Older integrations may include the tier here. Official CLI clients
+	// enrich it separately from /settings, which is preferred below.
 	SubscriptionTier string `json:"subscriptionTier"`
+}
+
+type xaiBillingConfig struct {
+	CreditUsagePercent *float64 `json:"creditUsagePercent"`
+	CurrentPeriod      *struct {
+		Type  string `json:"type"`
+		Start string `json:"start"`
+		End   string `json:"end"`
+	} `json:"currentPeriod"`
+	MonthlyLimit       *xaiCent `json:"monthlyLimit"`
+	Used               *xaiCent `json:"used"`
+	BillingPeriodStart string   `json:"billingPeriodStart"`
+	BillingPeriodEnd   string   `json:"billingPeriodEnd"`
+	PrepaidBalance     *xaiCent `json:"prepaidBalance"`
+	OnDemandCap        *xaiCent `json:"onDemandCap"`
+	OnDemandUsed       *xaiCent `json:"onDemandUsed"`
 }
 
 // Proto int64 JSON may encode cents as strings; an empty Cent means zero.
@@ -66,9 +74,25 @@ type xaiCent struct {
 	Val json.Number `json:"val"`
 }
 
-func (f *XAIFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*quota.ProviderUsage, error) {
+// dollars distinguishes an absent amount from proto's explicit empty Cent
+// (zero). Invalid or negative balances are not published as available money.
+func (c *xaiCent) dollars() (float64, bool) {
+	if c == nil {
+		return 0, false
+	}
+	if c.Val == "" {
+		return 0, true
+	}
+	cents, err := c.Val.Int64()
+	if err != nil || cents < 0 {
+		return 0, false
+	}
+	return float64(cents) / 100, true
+}
+
+func (f *XAIFetcher) get(ctx context.Context, client *http.Client, provider *ai.Provider, path string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		endpoint(f.baseURL, "https://cli-chat-proxy.grok.com/v1", "/billing?format=credits"), nil)
+		endpoint(f.baseURL, "https://cli-chat-proxy.grok.com/v1", path), nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
@@ -78,7 +102,6 @@ func (f *XAIFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*quota.P
 	req.Header.Set("x-grok-client-version", xaiBillingClientVersion)
 	req.Header.Set("x-grok-client-identifier", "grok-shell")
 	req.Header.Set("User-Agent", "grok-shell/"+xaiBillingClientVersion)
-	client := quota.NewHTTPClient(provider.ProxyURL, 30*time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)
@@ -91,6 +114,36 @@ func (f *XAIFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*quota.P
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("unexpected status code: %d%s", resp.StatusCode, errorDetail(body))
 	}
+	return body, nil
+}
+
+func (f *XAIFetcher) subscriptionTier(ctx context.Context, client *http.Client, provider *ai.Provider) string {
+	// Plan metadata must not hold a valid billing reading hostage.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	body, err := f.get(ctx, client, provider, "/settings")
+	if err != nil {
+		return ""
+	}
+	var settings struct {
+		Display string `json:"subscription_tier_display"`
+		Tier    string `json:"subscription_tier"`
+	}
+	if json.Unmarshal(body, &settings) != nil {
+		return ""
+	}
+	if settings.Display != "" {
+		return settings.Display
+	}
+	return settings.Tier
+}
+
+func (f *XAIFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*quota.ProviderUsage, error) {
+	client := quota.NewHTTPClient(provider.ProxyURL, 30*time.Second)
+	body, err := f.get(ctx, client, provider, "/billing?format=credits")
+	if err != nil {
+		return nil, err
+	}
 	var data xaiBillingResponse
 	if err := json.Unmarshal(body, &data); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
@@ -100,12 +153,30 @@ func (f *XAIFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*quota.P
 		ProviderUUID: provider.UUID, ProviderName: provider.Name, ProviderType: quota.ProviderTypeXAI,
 		FetchedAt: now, ExpiresAt: now.Add(5 * time.Minute), RawResponse: json.RawMessage(body),
 	}
-	if data.SubscriptionTier != "" {
-		usage.Account = &quota.UsageAccount{Tier: data.SubscriptionTier}
+	tier := f.subscriptionTier(ctx, client, provider)
+	if tier == "" {
+		tier = data.SubscriptionTier
+	}
+	if tier != "" {
+		usage.Account = &quota.UsageAccount{Tier: tier}
 	}
 	c := data.Config
 	if c == nil {
 		return usage, nil
+	}
+	if balance, ok := c.PrepaidBalance.dollars(); ok {
+		usage.AddWindow("prepaid", &quota.UsageWindow{
+			Type: quota.WindowTypeBalance, Kind: quota.WindowKindResource,
+			Available: &balance, Unknown: true, Unit: quota.UsageUnitCurrency,
+			CurrencyCode: "USD", Label: "Prepaid credits",
+		})
+	}
+	if spent, ok := c.OnDemandUsed.dollars(); ok {
+		cap, _ := c.OnDemandCap.dollars()
+		usage.Cost = &quota.UsageCost{Used: spent, Limit: cap, CurrencyCode: "USD", Label: "On-demand usage"}
+		if end, err := time.Parse(time.RFC3339Nano, c.BillingPeriodEnd); err == nil {
+			usage.Cost.ResetsAt = &end
+		}
 	}
 	start, end := c.BillingPeriodStart, c.BillingPeriodEnd
 	minutes := 0

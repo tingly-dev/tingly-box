@@ -37,6 +37,17 @@ func TestIssuerConstants(t *testing.T) {
 	}
 }
 
+func TestOpenAIEndpointModeForIssuer(t *testing.T) {
+	for issuer, want := range map[Issuer]OpenAIEndpointMode{
+		IssuerXAI: EndpointModeBoth, IssuerCodex: EndpointModeResponses,
+		IssuerKimiCode: EndpointModeChat, Issuer(""): EndpointModeChat,
+	} {
+		if got := OpenAIEndpointModeForIssuer(issuer); got != want {
+			t.Errorf("%s: got %q, want %q", issuer, got, want)
+		}
+	}
+}
+
 func TestOAuthDetail_GetIssuer(t *testing.T) {
 	tests := []struct {
 		name   string

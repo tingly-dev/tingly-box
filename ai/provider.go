@@ -217,7 +217,7 @@ type Provider struct {
 
 	// OpenAIEndpointMode declares which OpenAI endpoints this provider exposes.
 	// Snapshotted from the provider's template at instantiation, or set on
-	// Codex OAuth completion. Routing reads this; users do not edit it
+	// OAuth completion. Routing reads this; users do not edit it
 	// directly. See the OpenAIEndpointMode constants for semantics.
 	OpenAIEndpointMode OpenAIEndpointMode `json:"openai_endpoint_mode,omitempty"`
 
@@ -253,13 +253,16 @@ const (
 )
 
 // OpenAIEndpointModeForIssuer returns the OpenAIEndpointMode that an OAuth
-// provider should carry given its issuer. Currently only Codex needs a
-// non-default mode; other issuers fall through to EndpointModeChat (zero
-// value). Centralized so the OAuth web handler and the CLI flow agree on
+// provider should carry given its issuer. Codex exposes Responses only;
+// Grok exposes both Chat and Responses. Other issuers default to Chat.
+// Centralized so the OAuth web handler and the CLI flow agree on
 // the same mapping and future issuer-specific defaults land in one place.
 func OpenAIEndpointModeForIssuer(issuer Issuer) OpenAIEndpointMode {
-	if issuer == IssuerCodex {
+	switch issuer {
+	case IssuerCodex:
 		return EndpointModeResponses
+	case IssuerXAI:
+		return EndpointModeBoth
 	}
 	return EndpointModeChat
 }
