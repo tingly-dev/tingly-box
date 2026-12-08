@@ -132,7 +132,13 @@ func (c *Config) LocalBaseURL() string {
 	c.mu.RLock()
 	host, port := c.ServerListenHost, c.ServerPort
 	c.mu.RUnlock()
+	return LocalBaseURLFor(host, port)
+}
 
+// LocalBaseURLFor is LocalBaseURL for a given listen host and port, for a
+// process other than the server (the CLI reads them from the running
+// server's runtime files). Port 0 means the default port.
+func LocalBaseURLFor(host string, port int) string {
 	if port == 0 {
 		port = constant.DefaultServerPort
 	}

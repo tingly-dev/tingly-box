@@ -36,7 +36,7 @@ func newCodexStatusRig(t *testing.T, rules []typ.Rule) *codexStatusRig {
 	cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
 	require.NoError(t, err)
 	cfg.Rules = rules
-	h := NewHandler(cfg, "localhost")
+	h := NewHandler(cfg)
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.POST("/apply", h.ApplyCodexConfigFromState)

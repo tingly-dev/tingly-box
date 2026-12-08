@@ -91,14 +91,7 @@ func runCC(appManager *app.AppManager, profile string, portOverride int, claudeA
 	// Build base URL and token. Without an explicit --port, prefer the port
 	// the running server actually listens on (runtime port file) over the
 	// configured default, so `--port` at server start doesn't need repeating.
-	port := portOverride
-	if port == 0 {
-		port = appManager.GetRuntimeServerPort()
-	}
-	if port == 0 {
-		port = 12580
-	}
-	baseURL := fmt.Sprintf("http://localhost:%d", port)
+	baseURL := appManager.RuntimeBaseURLWithPort(portOverride)
 	apiKey := globalConfig.GetModelToken()
 
 	// Build settings file. Profile mode uses the profileID; default mode uses

@@ -136,7 +136,7 @@ func (s *Server) apiModules(ctx context.Context, schema bool) []module.Module {
 	}
 
 	mods = append(mods,
-		configapply.NewHandler(s.config, s.host),
+		configapply.NewHandler(s.config),
 		// UI-only preferences shared by the browser and desktop UIs
 		uiprefs.NewHandler(s.config),
 		codeximport.NewHandler(nil, s.config),

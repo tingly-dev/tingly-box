@@ -449,12 +449,10 @@ func (h *Handler) GetInstallCommand(c *gin.Context) {
 	var installCmd string
 	baseURL := h.baseURL
 	if baseURL == "" {
-		// Get actual server port from config
-		port := 12580 // default fallback
+		baseURL = config.LocalBaseURLFor("", 0)
 		if h.cfg != nil {
-			port = h.cfg.GetServerPort()
+			baseURL = h.cfg.LocalBaseURL()
 		}
-		baseURL = fmt.Sprintf("http://localhost:%d", port)
 	}
 
 	switch client.Config.ConnectionType {

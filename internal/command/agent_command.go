@@ -180,7 +180,7 @@ func (a *AgentRestoreFlagCmdKong) Run(appManager *app.AppManager) error {
 
 // executeAgentRestore performs the agent restore and prints the result.
 func executeAgentRestore(appManager *app.AppManager, req *agent.RestoreAgentRequest) error {
-	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), "localhost").Restore(req)
+	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), appManager.RuntimeBaseURL()).Restore(req)
 	if err != nil {
 		return fmt.Errorf("failed to restore configuration: %w", err)
 	}
@@ -243,7 +243,7 @@ func promptForAgentTypeChoice(reader *bufio.Reader) (agent.AgentType, error) {
 // apply is a one-shot "apply the defaults" command, not a wizard.
 func resolveAgentConfigFromRules(appManager *app.AppManager, req *agent.ApplyAgentRequest) error {
 	globalConfig := appManager.GetGlobalConfig()
-	agentUC := usecase.NewAgentUseCase(globalConfig, "localhost")
+	agentUC := usecase.NewAgentUseCase(globalConfig, appManager.RuntimeBaseURL())
 
 	routing, err := agentUC.ResolveRouting(usecase.ResolveRoutingRequest{AgentType: req.AgentType})
 	if err != nil {
@@ -338,7 +338,7 @@ func showPreview(appManager *app.AppManager, req *agent.ApplyAgentRequest) error
 
 // executeAgentApply executes the agent configuration apply
 func executeAgentApply(appManager *app.AppManager, req *agent.ApplyAgentRequest) error {
-	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), "localhost").Apply(req)
+	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), appManager.RuntimeBaseURL()).Apply(req)
 	if err != nil {
 		return fmt.Errorf("failed to apply configuration: %w", err)
 	}
@@ -369,7 +369,7 @@ func listAgentTypes() error {
 
 // showAgentConfig shows current configuration for an agent type
 func showAgentConfig(appManager *app.AppManager, agentType agent.AgentType) error {
-	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), "localhost").Show(usecase.ShowRequest{
+	result, err := usecase.NewAgentUseCase(appManager.GetGlobalConfig(), appManager.RuntimeBaseURL()).Show(usecase.ShowRequest{
 		AgentType: agentType,
 	})
 	if err != nil {

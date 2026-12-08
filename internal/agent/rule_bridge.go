@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 
@@ -61,15 +60,17 @@ var (
 
 // AgentApply handles agent configuration with routing rules (Tingly-Box specific)
 type AgentApply struct {
-	config *serverconfig.Config
-	host   string
+	config  *serverconfig.Config
+	baseURL string
 }
 
-// NewAgentApply creates a new AgentApply instance
-func NewAgentApply(cfg *serverconfig.Config, host string) *AgentApply {
+// NewAgentApply creates a new AgentApply instance. baseURL is the gateway the
+// written configs point at: config.LocalBaseURL in the server,
+// AppManager.RuntimeBaseURL in a CLI process.
+func NewAgentApply(cfg *serverconfig.Config, baseURL string) *AgentApply {
 	return &AgentApply{
-		config: cfg,
-		host:   host,
+		config:  cfg,
+		baseURL: baseURL,
 	}
 }
 
@@ -254,10 +255,7 @@ func (aa *AgentApply) collectDshRuleModels() []string {
 
 // getBaseURLAndToken returns the base URL and API token for configuration
 func (aa *AgentApply) getBaseURLAndToken() (string, string) {
-	port := cmp.Or(aa.config.ServerPort, 12580)
-	baseURL := fmt.Sprintf("http://%s:%d", aa.host, port)
-	apiKey := aa.config.GetModelToken()
-	return baseURL, apiKey
+	return aa.baseURL, aa.config.GetModelToken()
 }
 
 // claudeCodeWindowEnv is the auto-compact window the apply writes: the one in

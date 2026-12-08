@@ -60,14 +60,30 @@ func (fl *FileLock) ReadVersion() (string, error) {
 	return fl.versionFile.Read()
 }
 
-// RemoveRuntimeFiles deletes every runtime artifact tied to this lock (port
-// and version files). Unlock already does this for the lock holder; the stop
+// WriteHost records the host the running server listens on (--host, as
+// given; empty for the default). Same lifetime rules as WritePort.
+func (fl *FileLock) WriteHost(host string) error {
+	return fl.hostFile.Write(host)
+}
+
+// ReadHost returns the listen host recorded by the running server. Callers
+// must gate on IsLocked() and treat any error as "host unknown" (a server
+// predating host recording): the default listen host.
+func (fl *FileLock) ReadHost() (string, error) {
+	return fl.hostFile.Read()
+}
+
+// RemoveRuntimeFiles deletes every runtime artifact tied to this lock (port,
+// version and host files). Unlock already does this for the lock holder; the stop
 // command uses it to clean up after a server that was killed without
 // releasing the lock itself. Adding a new runtime artifact means adding it
 // here (and to the per-platform constructors) so no removal site is missed.
 func (fl *FileLock) RemoveRuntimeFiles() error {
 	portErr := fl.portFile.Remove()
 	if err := fl.versionFile.Remove(); err != nil {
+		return err
+	}
+	if err := fl.hostFile.Remove(); err != nil {
 		return err
 	}
 	return portErr

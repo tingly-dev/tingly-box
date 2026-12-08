@@ -1,7 +1,6 @@
 package configapply
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -19,15 +18,12 @@ import (
 // Handler handles config apply HTTP requests
 type Handler struct {
 	config *config.Config
-	host   string
 }
 
-// NewHandler creates a new configapply handler
-func NewHandler(cfg *config.Config, host string) *Handler {
-	return &Handler{
-		config: cfg,
-		host:   host,
-	}
+// NewHandler creates a new configapply handler. The configs it writes point
+// at the server's listen address (config.LocalBaseURL).
+func NewHandler(cfg *config.Config) *Handler {
+	return &Handler{config: cfg}
 }
 
 // GetClaudeConfig reads the values previously applied to the user's main
@@ -399,8 +395,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 		return
 	}
 
-	host := cmp.Or(h.host, "localhost")
-	apply := agent.NewAgentApply(h.config, host)
+	apply := agent.NewAgentApply(h.config, h.config.LocalBaseURL())
 
 	result, err := apply.RestoreAgent(&agent.RestoreAgentRequest{
 		AgentType: agentType,

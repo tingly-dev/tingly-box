@@ -47,6 +47,9 @@ type applyHarness struct {
 type harnessOptions struct {
 	listenHost string // --host
 	port       int    // --port
+	// serverHost is what Start stores as ServerHost: --host resolved, so
+	// 0.0.0.0 becomes a LAN address.
+	serverHost string
 }
 
 func newApplyHarness(t *testing.T, opts harnessOptions) *applyHarness {
@@ -60,6 +63,9 @@ func newApplyHarness(t *testing.T, opts harnessOptions) *applyHarness {
 	t.Cleanup(func() { _ = cfg.CloseStores() })
 	if opts.port != 0 {
 		require.NoError(t, cfg.SetServerPort(opts.port))
+	}
+	if opts.serverHost != "" {
+		require.NoError(t, cfg.SetServerHost(opts.serverHost))
 	}
 
 	gateway := NewServer(cfg, WithHost(opts.listenHost), WithOpenBrowser(false))
@@ -466,6 +472,20 @@ var configApplyCases = []struct {
 			}
 			require.NoError(t, toml.Unmarshal(raw, &doc))
 			assert.Equal(t, "http://localhost:23117/tingly/codex", doc.ModelProviders["tingly-box"].BaseURL)
+		},
+	},
+	{
+		name: "the Claude Code env for Projects threads uses the listen address, not the LAN address",
+		opts: harnessOptions{listenHost: "0.0.0.0", serverHost: "192.168.1.20", port: 23119},
+		run: func(t *testing.T, h *applyHarness) {
+			resp := h.mustOK(http.MethodGet, "/api/v1/config/claude/env", nil, "devbox.example.com:8443")
+			lines, _ := resp["env"].([]any)
+			env := map[string]string{}
+			for _, line := range lines {
+				k, v, _ := strings.Cut(fmt.Sprint(line), "=")
+				env[k] = v
+			}
+			assert.Equal(t, "http://localhost:23119/tingly/claude_code", env["ANTHROPIC_BASE_URL"])
 		},
 	},
 	{

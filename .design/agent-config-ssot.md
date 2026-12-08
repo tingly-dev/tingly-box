@@ -146,3 +146,68 @@ Deferred (deliberately, not copied into the resolver yet):
   own routing env builder and preset; it reuses the source precedence and writer rather than copying
   Claude-specific composition. No non-Claude implementation yet.
 - The `ANTHROPIC_MODEL` deletion (section 4) and any further profile semantics changes.
+
+## 8. Every producer, and the plan to converge them (2026-12-08)
+
+Phase 1 gave launches one resolver, but client configs are still built by several pipelines that
+each picked their own inputs. An audit (2026-12-08) found these producers:
+
+| Producer | Builder | Writes |
+|---|---|---|
+| Web apply `POST /config/apply/claude` | client prefs → `ToEnv` → `ApplyMainClaudeCodeRouting` → `config.buildClaudeSettings` (managed-key merge) | `~/.claude/settings.json`, `.claude.json` |
+| CLI / TUI / quickstart `agent apply` | `AgentApply` → `ai/agent` `BuildEnv` (own defaults) → `ai/agent` copy of `buildClaudeSettings` (merge, never clears) | the same files |
+| `tingly-box cc`, Projects, profiles | `ResolveAgentConfig` presets → `BuildCCProfileSettings` | profile `settings.json`, env lists, `mcp.json` |
+| Status `GET /config/claude/status` | expected = `ProjectDefault` preset (tbclient), not the web writer | — |
+| Codex / OpenCode / dsh | `internal/config/apply_config_*` (web) and byte-for-byte copies in `ai/agent/apply_support.go` (CLI) | `~/.codex`, `opencode.json`, `$DSH_HOME` |
+| WorkBuddy | `internal/config/apply_config_workbuddy.go` only | `models.json` |
+| Frontend | `derivePrefsFromRules`, `prefsToEnvPreview`, `restoreAppliedClaudeCodePrefs` re-implement slots, defaults, 1M window and NO_PROXY | preview and the apply body |
+
+The same rule therefore exists in several copies, and the copies have drifted:
+
+- **Gateway address**: request Host (web apply), `GetServerHost` (tbclient, Projects: the LAN IP under
+  `--host 0.0.0.0`, which a sandbox cannot reach because only loopback ports are exposed),
+  `localhost` + configured port (CLI apply), `localhost` + runtime port (`tingly-box cc`).
+- **Defaults**: `DefaultClaudeCodePrefs`, `applyLegacyDefaultEnv`, `ai/agent` `BuildEnv` and the
+  frontend each hold a different set; the CLI apply forces them over values the user tuned.
+- **1M compact window**: four policies (`followContext1MWindow`; forced `1000000` in
+  `GenerateRoutingEnv` and `projectDefaultEnv`; the frontend restore), and the status check does not
+  compare the window.
+- **Merge vs replace** of the settings `env`: managed-key merge (web), merge-never-clear (CLI),
+  replace (profile files).
+- **Codex CLI vs web**: the CLI copy lacks per-rule compact percents, stale catalog removal and the
+  ChatGPT/hybrid auth modes.
+
+### Target
+
+One pipeline per agent, used by every surface:
+
+1. **One address rule per target**, chosen by the caller and passed to the builder (builders never
+   guess from the request):
+   - *this machine* (Apply, CLI `agent apply`, `tingly-box cc`, Projects, MCP configs): the server's
+     listen address, `config.LocalBaseURLFor(listenHost, port)`; in the server
+     `Config.LocalBaseURL`, in a CLI process `AppManager.RuntimeBaseURL`;
+   - *wherever the user pastes it* (the Manual tabs, copy-paste snippets and scripts): the address the
+     page reached tb at, sent by the page as `baseUrl` (#3043). SSH tunnels and UI-only proxies have
+     no clean answer and are left to the user.
+2. **One Claude Code env builder** for the main settings file, shared by web apply, CLI apply and the
+   status check: defaults → the user's applied values → rule-owned slots and 1M window → connection.
+   The status check compares against exactly what apply would write.
+3. **One writer per file** (`internal/config`), with the managed-key merge; the `ai/agent` copies of
+   the Claude, Codex, OpenCode and dsh writers go away and `ai/agent` keeps only the agent registry
+   and restore, or is folded into `internal/agent`.
+4. **One 1M window policy** (`followContext1MWindow`) in every preset.
+5. **Frontend renders, the backend decides**: the dialog's preview and its rule-derived values come
+   from a backend preview endpoint, not from TS copies of the Go rules.
+
+### Stack (one PR each, in order)
+
+| # | Scope | Status |
+|---|---|---|
+| 1 | Gateway address: `LocalBaseURLFor`; tbclient, Projects launch and MCP use `LocalBaseURL`; the server records its listen host next to the port file; `agent apply` and `tingly-box cc` use `RuntimeBaseURL`; `AgentApply` takes a base URL | this branch |
+| 2 | Claude Code main settings: CLI `agent apply` and the status check use the web apply's builder and writer; delete `ai/agent` `BuildEnv` and its `buildClaudeSettings`; write `TINGLY_API_URL`/`NO_PROXY` from the CLI too | next |
+| 3 | Codex / OpenCode / dsh: the CLI calls `internal/config` writers; delete the `ai/agent` copies; CLI creates rules before writing files | |
+| 4 | 1M window: `followContext1MWindow` in `GenerateRoutingEnv` and `projectDefaultEnv`; status compares the window | |
+| 5 | Frontend: backend preview endpoint for the Claude Code dialog; drop `derivePrefsFromRules`/`prefsToEnvPreview` copies | |
+
+Each step keeps the config apply harness (`internal/server/configapply_harness_test.go`) green and
+adds its cases there: the harness is the contract every surface is checked against.
