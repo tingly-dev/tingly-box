@@ -22,7 +22,7 @@ UI: a **Slots** row under Base URL / API Key, for the main scenario and for prof
 - Only slot toggles touch tier rules. A whole-record scenario write never does (`SetScenarioConfig` just stores).
 - `agent apply` switches only the default rule on. Tier rules that are on (split slots) are left untouched; the others get the provider but stay off.
 - Rejected: unknown profiles and the default slot. Everything else, main scenario and profiles, is accepted.
-- `agent.ClaudeCodeSlotModels` is the one resolver behind the settings file and the tbclient env: a slot with an active rule of its own requests it, otherwise the default slot's request model. `derivePrefsFromRules({ rules, slots })` mirrors it in the frontend.
+- `agent.ClaudeCodeSlotModels` is the one resolver behind the settings file and the tbclient env: a slot with an active rule of its own requests it, otherwise the default slot's request model. The Claude Code dialog shows its result through `POST /config/claude/preview`; the frontend has no copy.
 - TUI quickstart asks only for the subagent model: another model splits the subagent slot (routed to exactly that model — no inherited smart routing or 1M), "same as the default" undoes an earlier split. It never switches tier rules on.
 - `agent apply --unified` is accepted and ignored.
 

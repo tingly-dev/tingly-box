@@ -89,7 +89,8 @@ export interface UnifiedRoutingGraphProps {
     guideMode?: boolean;
 
     // Callbacks
-    onUpdateRecord?: (field: keyof ConfigRecord, value: any) => void;
+    /** Resolves to false when the save failed (RuleCard's updateField). */
+    onUpdateRecord?: (field: keyof ConfigRecord, value: any) => void | Promise<boolean>;
     onServiceNodeClick?: (serviceUuid: string) => void;
     onEditProvider?: (providerUuid: string) => void;
     onTierChange?: (serviceUuid: string, tier: number) => void;
@@ -617,12 +618,13 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                 isExpanded={isExpanded}
                 onToggleExpanded={onToggleExpanded}
                 context1M={record.flags?.context1m || false}
-                onContext1MToggle={() => {
+                onContext1MToggle={async () => {
                     const newState = !(record.flags?.context1m || false);
                     // Update the flags
                     const updatedFlags = { ...record.flags, context1m: newState };
-                    onUpdateRecord?.('flags', updatedFlags);
-                    // Notify parent for scenario-specific handling
+                    // Notify the parent once the rule is saved: a Claude Code
+                    // re-apply reads the flag from the saved rule.
+                    if (await onUpdateRecord?.('flags', updatedFlags) === false) return;
                     onContext1MToggle?.(newState, record.uuid);
                 }}
                 endpointSelection={endpointSelection}

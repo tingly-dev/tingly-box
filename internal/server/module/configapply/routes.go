@@ -117,6 +117,13 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		swagger.WithResponseModel(WorkBuddyConfigPreviewResponse{}),
 	)
 
+	router.POST("/config/claude/preview", h.PreviewClaudeConfig,
+		swagger.WithDescription("Preview the Claude Code dialog: the preferences and env an apply writes, with the rules' model slots and 1M window"),
+		swagger.WithTags("config"),
+		swagger.WithRequestModel(PreviewClaudeConfigRequest{}),
+		swagger.WithResponseModel(ClaudeConfigPreviewResponse{}),
+	)
+
 	router.POST("/config/preview/codex", h.GetCodexConfigPreview,
 		swagger.WithDescription("Generate Codex configuration preview from system state"),
 		swagger.WithTags("config"),

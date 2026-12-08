@@ -208,6 +208,33 @@ func (h *applyHarness) applyClaude(body map[string]any, browserHost string) {
 	h.mustOK(http.MethodPost, "/api/v1/config/apply/claude", body, browserHost)
 }
 
+type claudePreview struct {
+	Preferences map[string]any `json:"preferences"`
+	Env         map[string]any `json:"env"`
+}
+
+func stringMap(in map[string]any) map[string]string {
+	out := map[string]string{}
+	for k, v := range in {
+		out[k] = fmt.Sprint(v)
+	}
+	return out
+}
+
+func (p claudePreview) prefs() map[string]string { return stringMap(p.Preferences) }
+func (p claudePreview) env() map[string]string   { return stringMap(p.Env) }
+
+// previewClaude posts what the Claude Code dialog sends to preview.
+func (h *applyHarness) previewClaude(body map[string]any) claudePreview {
+	h.t.Helper()
+	resp := h.mustOK(http.MethodPost, "/api/v1/config/claude/preview", body, "")
+	raw, err := json.Marshal(resp)
+	require.NoError(h.t, err)
+	var out claudePreview
+	require.NoError(h.t, json.Unmarshal(raw, &out))
+	return out
+}
+
 func (h *applyHarness) assertStatusApplied() {
 	h.t.Helper()
 	resp := h.mustOK(http.MethodGet, "/api/v1/config/claude/status", nil, "")
@@ -672,6 +699,110 @@ var configApplyCases = []struct {
 
 			h.cliApply(agent.AgentTypeOpenCode)
 			assert.Equal(t, web, h.files(".config/opencode/opencode.json"))
+		},
+	},
+	{
+		name: "dialog preview: preferences and env are what Apply then writes",
+		opts: harnessOptions{port: 23118},
+		run: func(t *testing.T, h *applyHarness) {
+			prefs := frontendPrefs("cc", false)
+			prefs["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = "64000"
+			h.applyClaude(applyBody(prefs), "")
+			h.renameRule(ruleCC, "team-route")
+			h.setContext1M(ruleCC, true)
+
+			// The dialog opens on what the file holds, with the rules' slots
+			// and window; Apply sends those preferences back.
+			preview := h.previewClaude(map[string]any{})
+			got := preview.prefs()
+			assert.Equal(t, "64000", got["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+			assert.Equal(t, "team-route[1m]", got["ANTHROPIC_DEFAULT_SONNET_MODEL"])
+			assert.Equal(t, "team-route[1m]", got["ANTHROPIC_MODEL"], "the dialog shows the default slot even when the file leaves it out")
+			assert.Equal(t, "1000000", got["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+			assert.Equal(t, "http://localhost:23118/tingly/claude_code", preview.env()["ANTHROPIC_BASE_URL"])
+
+			h.applyClaude(applyBody(preview.Preferences), "")
+			assert.Equal(t, preview.env(), h.env())
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "dialog preview: the manual tab's env points at the page's address",
+		opts: harnessOptions{port: 23119},
+		run: func(t *testing.T, h *applyHarness) {
+			preview := h.previewClaude(map[string]any{"baseUrl": "https://tb.example.com:8443"})
+			assert.Equal(t, "https://tb.example.com:8443/tingly/claude_code", preview.env()["ANTHROPIC_BASE_URL"])
+			assert.Equal(t, h.cfg.GetModelToken(), preview.env()["ANTHROPIC_AUTH_TOKEN"])
+			code, _ := h.request(http.MethodPost, "/api/v1/config/claude/preview", map[string]any{"baseUrl": "javascript:alert(1)"}, "")
+			assert.Equal(t, http.StatusBadRequest, code)
+		},
+	},
+	{
+		name: "dialog preview: edited preferences go through the rules as Apply would",
+		run: func(t *testing.T, h *applyHarness) {
+			h.setContext1M(ruleCC, true)
+			prefs := frontendPrefs("stale-name", false)
+			prefs["API_TIMEOUT_MS"] = "600000"
+			preview := h.previewClaude(map[string]any{"preferences": prefs})
+			env := preview.env()
+			assert.Equal(t, "600000", env["API_TIMEOUT_MS"])
+			assert.Equal(t, allSlots("cc[1m]"), slotModels(env), "slots come from the rules, not the page")
+			assert.Equal(t, "1000000", env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+		},
+	},
+	{
+		name: "dialog reset: tb's defaults with the rules' slots",
+		run: func(t *testing.T, h *applyHarness) {
+			prefs := frontendPrefs("cc", false)
+			prefs["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = "64000"
+			h.applyClaude(applyBody(prefs), "")
+			h.renameRule(ruleCC, "team-route")
+			got := h.previewClaude(map[string]any{"defaults": true}).prefs()
+			assert.Equal(t, "32000", got["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+			assert.Equal(t, "team-route", got["ANTHROPIC_DEFAULT_HAIKU_MODEL"])
+		},
+	},
+	{
+		name: "one-click re-apply keeps the applied values and follows the rules, like the CLI",
+		run: func(t *testing.T, h *applyHarness) {
+			prefs := frontendPrefs("cc", false)
+			prefs["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = "64000"
+			body := applyBody(prefs)
+			body["defaultMode"] = "plan"
+			h.applyClaude(body, "")
+			h.renameRule(ruleCC, "team-route")
+
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/claude", map[string]any{"reapply": true}, "")
+			env := h.env()
+			assert.Equal(t, "64000", env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+			assert.Equal(t, allSlots("team-route"), slotModels(env))
+			assert.Equal(t, "plan", h.settings()["defaultMode"])
+			h.assertStatusApplied()
+
+			web := h.files(".claude/settings.json")
+			h.cliApply(agent.AgentTypeClaudeCode)
+			assert.Equal(t, web, h.files(".claude/settings.json"))
+		},
+	},
+	{
+		name: "one-click re-apply with nothing applied writes tb's defaults",
+		opts: harnessOptions{port: 23120},
+		run: func(t *testing.T, h *applyHarness) {
+			h.renameRule(ruleCC, "team-route")
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/claude", map[string]any{"reapply": true}, "")
+			env := h.env()
+			assert.Equal(t, "http://localhost:23120/tingly/claude_code", env["ANTHROPIC_BASE_URL"])
+			assert.Equal(t, "32000", env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"])
+			assert.Equal(t, allSlots("team-route"), slotModels(env))
+			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "one-click re-apply can add the status line",
+		run: func(t *testing.T, h *applyHarness) {
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "")
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/claude", map[string]any{"reapply": true, "installStatusLine": true}, "")
+			assert.NotNil(t, h.settings()["statusLine"])
 		},
 	},
 }

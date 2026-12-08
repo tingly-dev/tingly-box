@@ -56,6 +56,42 @@ func (h *Handler) GetClaudeConfig(c *gin.Context) {
 	})
 }
 
+// PreviewClaudeConfig is what the Claude Code dialog shows: the preferences
+// it edits and the env an apply of them writes, both through the rules (model
+// slots, 1M window), so the page holds no copy of those rules.
+func (h *Handler) PreviewClaudeConfig(c *gin.Context) {
+	var req PreviewClaudeConfigRequest
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierr.Failure(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
+		return
+	}
+	baseURL, err := manualBaseURL(h.config, req.BaseURL)
+	if err != nil {
+		apierr.Failure(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	var prefs agent.ClaudeCodePrefs
+	switch {
+	case req.Defaults:
+		prefs = agent.DefaultClaudeCodePrefs()
+	case req.Preferences != nil:
+		prefs = *req.Preferences
+	default:
+		applied, _, err := agent.AppliedMainClaudeCodeApply()
+		if err != nil {
+			apierr.Failure(c, http.StatusInternalServerError, err.Error())
+			return
+		}
+		prefs = applied.Prefs
+	}
+	out, env, err := agent.PreviewMainClaudeCode(h.config, prefs, baseURL)
+	if err != nil {
+		apierr.Failure(c, http.StatusBadRequest, "Invalid preferences: "+err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, ClaudeConfigPreviewResponse{Success: true, Preferences: out, Env: env})
+}
+
 // GetClaudeCodeEnv returns the gateway-routing environment variables for the
 // Claude Code CLI (ANTHROPIC_BASE_URL, model tiers, etc.) as KEY=VALUE strings.
 func (h *Handler) GetClaudeCodeEnv(c *gin.Context) {
@@ -186,32 +222,46 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		})
 		return
 	}
-	if req.Preferences == nil {
-		c.JSON(http.StatusBadRequest, config.ApplyResult{
-			Success: false,
-			Message: "preferences field is required",
-		})
-		return
-	}
-	defaultMode, ok := agent.NormalizeClaudeCodeDefaultMode(req.DefaultMode)
-	if !ok {
-		c.JSON(http.StatusBadRequest, config.ApplyResult{
-			Success: false,
-			Message: "Invalid defaultMode: " + req.DefaultMode,
-		})
-		return
+	var applyReq agent.MainClaudeCodeApply
+	if req.Reapply {
+		// One-click Apply and a rule's 1M toggle: what the file holds, the
+		// way the CLI re-applies it.
+		applied, _, err := agent.AppliedMainClaudeCodeApply()
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, config.ApplyResult{Success: false, Message: "Read Claude Code settings: " + err.Error()})
+			return
+		}
+		applied.InstallStatusLine = applied.InstallStatusLine || req.InstallStatusLine
+		applyReq = applied
+	} else {
+		if req.Preferences == nil {
+			c.JSON(http.StatusBadRequest, config.ApplyResult{
+				Success: false,
+				Message: "preferences field is required",
+			})
+			return
+		}
+		defaultMode, ok := agent.NormalizeClaudeCodeDefaultMode(req.DefaultMode)
+		if !ok {
+			c.JSON(http.StatusBadRequest, config.ApplyResult{
+				Success: false,
+				Message: "Invalid defaultMode: " + req.DefaultMode,
+			})
+			return
+		}
+		applyReq = agent.MainClaudeCodeApply{
+			Prefs:                 *req.Preferences,
+			DefaultMode:           defaultMode,
+			ShowThinkingSummaries: req.ShowThinkingSummaries,
+			CoAuthoredBy:          req.CoAuthoredBy,
+			SkipWebFetchPreflight: req.SkipWebFetchPreflight,
+			InstallStatusLine:     req.InstallStatusLine,
+		}
 	}
 
 	// The same apply as the CLI's: the rules' model slots and 1M window, the
 	// server's listen address, merged into the user's settings.
-	result, err := agent.ApplyMainClaudeCodeSettings(cfg, cfg.LocalBaseURL(), agent.MainClaudeCodeApply{
-		Prefs:                 *req.Preferences,
-		DefaultMode:           defaultMode,
-		ShowThinkingSummaries: req.ShowThinkingSummaries,
-		CoAuthoredBy:          req.CoAuthoredBy,
-		SkipWebFetchPreflight: req.SkipWebFetchPreflight,
-		InstallStatusLine:     req.InstallStatusLine,
-	})
+	result, err := agent.ApplyMainClaudeCodeSettings(cfg, cfg.LocalBaseURL(), applyReq)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, config.ApplyResult{
 			Success: false,

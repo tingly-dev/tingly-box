@@ -4563,6 +4563,33 @@ export const handlers = [
         success: true, updatedFiles: ['~/.claude/settings.json'], backupPaths: [],
     })),
 
+    // The dialog preview (mock: the main rule's request_model on every slot,
+    // no 1M; the real rules are internal/agent PreviewMainClaudeCode).
+    http.post('/api/v1/config/claude/preview', async ({ request }) => {
+        const body = await request.json().catch(() => ({})) as { preferences?: Record<string, string>; defaults?: boolean; baseUrl?: string }
+        const main = getMockRulesForScenario('claude_code').find(r => r.uuid === 'builtin:claude_code:cc')
+        const model = main?.request_model || 'cc'
+        const preferences: Record<string, string> = {
+            ...(body.defaults ? mockMainClaudeCodePreferences : (body.preferences ?? mockMainClaudeCodePreferences)),
+            ANTHROPIC_MODEL: model,
+            ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
+            ANTHROPIC_DEFAULT_SONNET_MODEL: model,
+            ANTHROPIC_DEFAULT_OPUS_MODEL: model,
+            ANTHROPIC_DEFAULT_FABLE_MODEL: model,
+            CLAUDE_CODE_SUBAGENT_MODEL: model,
+        }
+        const baseUrl = (body.baseUrl || 'http://localhost:12580').replace(/\/$/, '')
+        const env: Record<string, string> = Object.fromEntries(Object.entries(preferences).filter(([, v]) => v !== ''))
+        delete env.ANTHROPIC_MODEL
+        Object.assign(env, {
+            ANTHROPIC_BASE_URL: `${baseUrl}/tingly/claude_code`,
+            ANTHROPIC_AUTH_TOKEN: 'tingly-box-mock-token',
+            TINGLY_API_URL: baseUrl,
+            NO_PROXY: 'localhost,127.0.0.1,::1',
+        })
+        return HttpResponse.json({ success: true, preferences, env })
+    }),
+
     http.get('/api/v1/config/claude', () => {
         return HttpResponse.json({
             success: true,

@@ -274,13 +274,13 @@ plus the rules of the slots that have one of their own (see
 `claude-code-slots.md`); the modal receives that slot list alongside the
 rules and does not re-filter anything.
 
-### 5.3 UUID lookup (modal side)
+### 5.3 UUID lookup (backend side)
 
-`derivePrefsFromRules({ rules, slots })` in `ClaudeCodeQuickConfig.tsx` uses
-the UUIDs as keys. It does not depend on array order or canonical
-canonical names:
+`agent.ClaudeCodeSlotModels` uses the UUIDs as keys; the modal gets the
+slots it shows from `POST /config/claude/preview` and does not resolve them
+itself. It does not depend on array order or canonical names:
 
-- a slot in `slots` whose `builtin:claude_code:<slot>` rule is active
+- a slot with an active `builtin:claude_code:<slot>` rule of its own
   requests that rule's `request_model`;
 - every other slot requests the `builtin:claude_code:cc` rule's.
 
@@ -343,7 +343,8 @@ router into an isolated HOME (`script/ci/checks/harness-config-apply.sh`,
 | 1M | a slot whose rule has `context_1m` gets `[1m]`; the auto-compact window follows the flag while it holds tb's default for the other state (`200000` ↔ `1000000`, or nothing with 1M on); any other window is the user's and is kept. The same policy (`followContext1MWindow`) applies to Projects launches and profiles (a profile's window follows its own rules, not the main file's), and `/config/claude/status` compares the window. |
 | env | merged, not replaced: the typed preference keys and the connection keys (`ClaudeCodeManagedEnvKeys`) are rewritten (an empty preference removes the key), every other key in the user's env stays (#3036). The CLI's `agent apply claude-code` is the same apply (`agent.ApplyMainClaudeCodeSettings`), re-run on what the file holds; a file tb has not applied yet gets tb's defaults for what it does not set. |
 | Other settings | only the keys apply owns change (`defaultMode`, `permissions.defaultMode`, `showThinkingSummaries`, Co-Authored-By, statusLine when asked); `model`, hooks, plugins, permission lists stay. |
-| Re-apply from the page | one-click Apply and a rule's 1M toggle restore the applied preferences, mode, thinking summaries and status line, then overlay the rule-derived slots (`claudeCodeApply.ts`); the 1M toggle overlays both `context_1m` and `context1m` and keeps the split slots. |
+| Re-apply from the page | one-click Apply and a rule's 1M toggle send `{reapply: true}`: the backend re-applies what the file holds (preferences, mode, thinking summaries, status line) with the rules' slots and window, the same apply as the CLI's. The 1M toggle re-applies only after the rule is saved. |
+| Dialog | its preferences and env come from `POST /config/claude/preview` (what the file holds, `defaults` for reset, or the edited values), through the rules; the Manual tab's env points at the page's address. The page keeps no copy of the slot or window rules. |
 
 ### 5.7 Profile settings are inherited, overridable derived artifacts
 
@@ -495,8 +496,8 @@ explanations, etc.).
    translation as a compile error.
 
 4. (Optional) **Default value** — if tb has an opinion, add it to
-   `DefaultClaudeCodePrefs` (`prefs.go`) and `derivePrefsFromRules`
-   (`ClaudeCodeQuickConfig.tsx`).
+   `DefaultClaudeCodePrefs` (`prefs.go`); the dialog gets it from the
+   preview endpoint.
 
 No swagger / OpenAPI regen step is required for the env itself — the
 field flows through the existing `Preferences` body. The only thing that
