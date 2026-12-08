@@ -10,9 +10,6 @@ const ClaudeCodeSetupDialog: React.FC<{ slot: AgentPageSlot }> = ({ slot }) => {
         <ClaudeCodeConfigModal
             open={slot.dialogOpen}
             onClose={slot.closeDialog}
-            slots={slot.slots}
-            baseUrl={slot.baseUrl}
-            rules={slot.rules}
             copyToClipboard={slot.copyToClipboard}
             onApplyWithPrefs={(prefs, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy, skipWebFetchPreflight) =>
                 slot.runApply(() => applyClaudeConfig(t, prefs as Record<string, string>, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy, skipWebFetchPreflight))

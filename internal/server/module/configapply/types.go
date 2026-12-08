@@ -12,9 +12,10 @@ import (
 // written under "env" in ~/.claude/settings.json. `installStatusLine`
 // is orthogonal — it just toggles the statusLine stanza in settings.json.
 type ApplyClaudeConfigRequest struct {
-	InstallStatusLine bool                   `json:"installStatusLine,omitempty"`
-	Preferences       *agent.ClaudeCodePrefs `json:"preferences"`
-	DefaultMode       string                 `json:"defaultMode,omitempty"`
+	InstallStatusLine bool `json:"installStatusLine,omitempty"`
+	// Preferences are required unless Reapply is set.
+	Preferences *agent.ClaudeCodePrefs `json:"preferences,omitempty"`
+	DefaultMode string                 `json:"defaultMode,omitempty"`
 	// ShowThinkingSummaries controls the top-level showThinkingSummaries key in
 	// settings.json. nil falls back to agent.DefaultClaudeCodeShowThinkingSummaries.
 	ShowThinkingSummaries *bool `json:"showThinkingSummaries,omitempty"`
@@ -25,6 +26,30 @@ type ApplyClaudeConfigRequest struct {
 	CoAuthoredBy *bool `json:"coAuthoredBy,omitempty"`
 	// Nil leaves the existing setting unchanged.
 	SkipWebFetchPreflight *bool `json:"skipWebFetchPreflight,omitempty"`
+	// Reapply re-applies what settings.json holds (the CLI's apply), with the
+	// model slots and window the rules give now; every other field but
+	// InstallStatusLine (true adds the status line) is ignored.
+	Reapply bool `json:"reapply,omitempty"`
+}
+
+// PreviewClaudeConfigRequest asks for the Claude Code dialog's preview.
+type PreviewClaudeConfigRequest struct {
+	// Preferences are the dialog's values; nil means what settings.json holds
+	// (tb's defaults for what a file tb has not applied leaves out).
+	Preferences *agent.ClaudeCodePrefs `json:"preferences,omitempty"`
+	// Defaults previews tb's defaults instead (the dialog's reset).
+	Defaults bool `json:"defaults,omitempty"`
+	// BaseURL is the address the manual config points at (the one the
+	// browser reached tb at); empty means the server's listen address.
+	BaseURL string `json:"baseUrl,omitempty"`
+}
+
+// ClaudeConfigPreviewResponse is the dialog's preview: the preferences an
+// apply writes (the rules' model slots and window in them) and the env.
+type ClaudeConfigPreviewResponse struct {
+	Success     bool                  `json:"success"`
+	Preferences agent.ClaudeCodePrefs `json:"preferences"`
+	Env         map[string]string     `json:"env"`
 }
 
 const DefaultClaudeCodeDefaultMode = agent.DefaultClaudeCodeDefaultMode

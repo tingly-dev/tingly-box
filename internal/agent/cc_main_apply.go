@@ -53,6 +53,25 @@ func BuildMainClaudeCodeEnv(cfg *serverconfig.Config, prefs ClaudeCodePrefs, bas
 	return env, nil
 }
 
+// PreviewMainClaudeCode is what an apply of prefs writes for baseURL: the env
+// (BuildMainClaudeCodeEnv) and the preferences in it, which carry the rules'
+// model slots and window. The default slot is filled in from the sonnet slot
+// when the file leaves it out, so the Web UI's dialog can show all six.
+func PreviewMainClaudeCode(cfg *serverconfig.Config, prefs ClaudeCodePrefs, baseURL string) (ClaudeCodePrefs, map[string]string, error) {
+	env, err := BuildMainClaudeCodeEnv(cfg, prefs, baseURL)
+	if err != nil {
+		return ClaudeCodePrefs{}, nil, err
+	}
+	out, err := ClaudeCodePrefsFromEnv(env)
+	if err != nil {
+		return ClaudeCodePrefs{}, nil, err
+	}
+	if out.AnthropicModel == "" {
+		out.AnthropicModel = out.AnthropicDefaultSonnetModel
+	}
+	return out, env, nil
+}
+
 // AppliedMainClaudeCodeApply is the apply that reproduces what the main
 // settings file holds now: its preferences, mode and switches, with the
 // status line kept when one is configured. A file tb has not applied yet (none,

@@ -20,7 +20,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { type AppLanguage } from '@/i18n';
 import { useAppLanguage } from '@/hooks/useAppLanguage';
-import { has1M, with1M } from '@/components/rule-card/modelNameUtils';
+import { has1M } from '@/components/rule-card/modelNameUtils';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -881,100 +881,6 @@ const UI_TEXT_RU: UIText = {
 export const CLAUDE_CODE_FIELDS_TEXT: Record<AppLanguage, FieldTextMap> = { zh: FIELDS_TEXT_ZH, en: FIELDS_TEXT_EN, ru: FIELDS_TEXT_RU };
 const SECTION_TEXT: Record<AppLanguage, SectionTextMap> = { zh: SECTION_TEXT_ZH, en: SECTION_TEXT_EN, ru: SECTION_TEXT_RU };
 const UI_TEXT: Record<AppLanguage, UIText> = { zh: UI_TEXT_ZH, en: UI_TEXT_EN, ru: UI_TEXT_RU };
-
-// ── Default prefs derivation ───────────────────────────────────────────
-// Build initial prefs from the active routing rules, mirroring how the
-// legacy modal picks models per slot. Anything not derivable falls back
-// to tb's canonical defaults.
-
-interface DerivePrefsInput {
-    rules: any[];
-    /** Slots with a rule of their own (the rest follow the default rule). */
-    slots?: string[];
-}
-
-export const derivePrefsFromRules = ({ rules, slots = [] }: DerivePrefsInput): ClaudeCodePrefs => {
-    const defaultRule = rules.find((r: any) => r?.uuid === 'builtin:claude_code:cc');
-    // The active rule of a split slot (mirrors the backend's
-    // ClaudeCodeSlotModels), undefined when the slot follows the default rule.
-    const splitRule = (variant: string) => (slots.includes(variant)
-        ? rules.find((r: any) => r?.uuid === `builtin:claude_code:${variant}` && r.active !== false && r.request_model)
-        : undefined);
-    const modelForVariant = (variant: string): string =>
-        splitRule(variant)?.request_model || defaultRule?.request_model || 'cc';
-
-    // Get the 1M context window flag from a specific rule. Rules here come
-    // straight from the API (snake_case flags); accept the camelCase shape
-    // too in case a converted rule object is passed in.
-    const getContext1MStateForRule = (rule: any): boolean => {
-        if (!rule || !rule.flags) return false;
-        return rule.flags?.context_1m || rule.flags?.context1m || false;
-    };
-
-    const getContext1MStateForVariant = (variant: string): boolean =>
-        getContext1MStateForRule(splitRule(variant) ?? defaultRule);
-
-    // Any slot's rule, split ones included (mirrors the backend's GenerateCCEnv).
-    const context1MEnabled = ['default', 'haiku', 'sonnet', 'opus', 'fable', 'subagent'].some(getContext1MStateForVariant);
-
-    // Apply 1M suffix to models if their corresponding rule has context1m enabled
-    const apply1MSuffix = (model: string, variant: string): string => {
-        const variantContext1M = getContext1MStateForVariant(variant);
-        return with1M(model, variantContext1M);
-    };
-
-    return {
-        ANTHROPIC_MODEL: apply1MSuffix(modelForVariant('default'), 'default'),
-        ANTHROPIC_DEFAULT_HAIKU_MODEL: apply1MSuffix(modelForVariant('haiku'), 'haiku'),
-        ANTHROPIC_DEFAULT_SONNET_MODEL: apply1MSuffix(modelForVariant('sonnet'), 'sonnet'),
-        ANTHROPIC_DEFAULT_OPUS_MODEL: apply1MSuffix(modelForVariant('opus'), 'opus'),
-        ANTHROPIC_DEFAULT_FABLE_MODEL: apply1MSuffix(modelForVariant('fable'), 'fable'),
-        CLAUDE_CODE_SUBAGENT_MODEL: apply1MSuffix(modelForVariant('subagent'), 'subagent'),
-
-        API_TIMEOUT_MS: '3000000',
-        CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000',
-        CLAUDE_CODE_AUTO_COMPACT_WINDOW: context1MEnabled ? '1000000' : '200000',
-        CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '80',
-
-        DISABLE_TELEMETRY: '1',
-        DISABLE_ERROR_REPORTING: '1',
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-        CLAUDE_CODE_AUTO_MODE_SERVER: '0',
-    };
-};
-
-// ── Materialize prefs to the env map the backend will write ────────────
-// Mirrors internal/agent/prefs.go ToEnv(): strip empties, inject the
-// server-resolved base URL + auth token.
-// appendNoProxy mirrors the Go appendNoProxy helper in internal/agent/prefs.go.
-const appendNoProxy = (current: string, ...hosts: string[]): string => {
-    const existing = new Set(current ? current.split(',').map(h => h.trim()) : []);
-    let result = current;
-    for (const h of hosts) {
-        if (!existing.has(h)) {
-            result = result ? result + ',' + h : h;
-            existing.add(h);
-        }
-    }
-    return result;
-};
-
-export const prefsToEnvPreview = (
-    prefs: ClaudeCodePrefs,
-    baseURL: string,
-    token: string,
-): Record<string, string> => {
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(prefs)) {
-        if (v === undefined || v === '') continue;
-        out[k] = v;
-    }
-    out.ANTHROPIC_BASE_URL = baseURL.replace(/\/$/, '') + '/tingly/claude_code';
-    out.ANTHROPIC_AUTH_TOKEN = token;
-    // Mirror Go's ToEnv(): always ensure localhost entries are in NO_PROXY
-    out.NO_PROXY = appendNoProxy(out.NO_PROXY ?? '', 'localhost', '127.0.0.1', '::1');
-    return out;
-};
 
 // ── Field row (3-column, single line) ──────────────────────────────────
 // Layout:  [ Label + (i) ]   [ ENV_NAME code badge ]   [ control · right ]

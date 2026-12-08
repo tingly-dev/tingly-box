@@ -2,8 +2,7 @@ import type { TFunction } from 'i18next';
 import { api } from '@/services/api';
 import type { AgentApplyContext } from '../AgentPage';
 import type { AgentApplyResult } from './agentSetup';
-import { type ClaudeCodeDefaultMode, derivePrefsFromRules } from './ClaudeCodeQuickConfig';
-import { restoreAppliedClaudeCodePrefs } from './claudeCodePrefsState';
+import type { ClaudeCodeDefaultMode } from './ClaudeCodeQuickConfig';
 
 // Normalize the backend's ApplyConfigResponse into AgentApplyResult. The
 // richer fields (created/updated/backup) let the dialog show a detailed
@@ -18,66 +17,53 @@ export const applyClaudeConfig = async (
     skipWebFetchPreflight?: boolean,
 ): Promise<AgentApplyResult> => {
     try {
-        const result = await api.applyClaudeConfig(prefs, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy, skipWebFetchPreflight);
-        if (result?.success) {
-            const created = result.createdFiles || [];
-            const updated = result.updatedFiles || [];
-            return {
-                success: true,
-                files: [...created, ...updated],
-                createdFiles: created,
-                updatedFiles: updated,
-                backupPaths: result.backupPaths || [],
-            };
-        }
-        return { success: false, error: result?.message || t('agentSetup.apply.failed') };
+        return applyResult(t, await api.applyClaudeConfig(prefs, installStatusLine, defaultMode, showThinkingSummaries, coAuthoredBy, skipWebFetchPreflight));
     } catch (e: any) {
         return { success: false, error: e?.message || t('claudeCode.applyFailed') };
     }
 };
 
-// A re-apply from the page (one-click Apply, a rule's 1M toggle) writes the
-// model slots the rules give now over what the user already applied: their
-// tuning values, mode, thinking summaries and status line stay. Without an
-// applied config it writes the rule-derived defaults, unless `onlyIfApplied`
-// (the 1M toggle: nothing applied means nothing to update).
+const applyResult = (t: TFunction, result: any): AgentApplyResult => {
+    if (result?.success) {
+        const created = result.createdFiles || [];
+        const updated = result.updatedFiles || [];
+        return {
+            success: true,
+            files: [...created, ...updated],
+            createdFiles: created,
+            updatedFiles: updated,
+            backupPaths: result.backupPaths || [],
+        };
+    }
+    return { success: false, error: result?.message || t('agentSetup.apply.failed') };
+};
+
+// A re-apply from the page (one-click Apply, a rule's 1M toggle): the backend
+// re-applies what the user applied (their tuning values, mode, thinking
+// summaries, status line) with the model slots and window the rules give now,
+// or tb's defaults when nothing is applied yet; the page sends no values of
+// its own. `onlyIfApplied` (the 1M toggle): nothing applied, nothing to update.
 export const reapplyClaudeConfig = async (
     t: TFunction,
-    { rules, slots }: AgentApplyContext,
+    _ctx?: AgentApplyContext,
     { installStatusLine, onlyIfApplied = false }: { installStatusLine?: boolean; onlyIfApplied?: boolean } = {},
 ): Promise<AgentApplyResult> => {
     try {
-        const applied = await api.getAppliedClaudeConfig();
-        if (!applied?.success) return { success: false, error: applied?.error || t('agentSetup.apply.failed') };
-        const generated = derivePrefsFromRules({ rules, slots });
-        if (!applied.exists) {
-            if (onlyIfApplied) return { success: false };
-            return await applyClaudeConfig(t, generated as Record<string, string>, !!installStatusLine);
+        if (onlyIfApplied) {
+            const applied = await api.getAppliedClaudeConfig();
+            if (!applied?.success) return { success: false, error: applied?.error || t('agentSetup.apply.failed') };
+            if (!applied.exists) return { success: false };
         }
-        const prefs = restoreAppliedClaudeCodePrefs({ generated, applied: applied.preferences || {} });
-        return await applyClaudeConfig(
-            t,
-            prefs as Record<string, string>,
-            installStatusLine ?? !!applied.installStatusLine,
-            (applied.defaultMode || 'auto') as ClaudeCodeDefaultMode,
-            applied.showThinkingSummaries ?? undefined,
-        );
+        return applyResult(t, await api.reapplyClaudeConfig(installStatusLine));
     } catch (e: any) {
         return { success: false, error: e?.message || t('claudeCode.applyFailed') };
     }
 };
 
-// A rule's 1M toggle re-applies with the toggled flag overlaid: it may not
-// have reached `rules` yet. Both spellings are set, since derivePrefsFromRules
-// reads either and the API's is context_1m.
+// A rule's 1M toggle re-applies once the rule is saved (the rule card waits
+// for the save), so the backend reads the toggled flag from the rule.
 export const applyContext1M = (
     t: TFunction,
     ctx: AgentApplyContext,
-    change: { enabled: boolean; ruleUuid?: string },
-): Promise<AgentApplyResult> => reapplyClaudeConfig(t, {
-    ...ctx,
-    rules: ctx.rules.map(rule =>
-        change.ruleUuid && rule.uuid !== change.ruleUuid
-            ? rule
-            : { ...rule, flags: { ...rule.flags, context_1m: change.enabled, context1m: change.enabled } }),
-}, { onlyIfApplied: true });
+    _change: { enabled: boolean; ruleUuid?: string },
+): Promise<AgentApplyResult> => reapplyClaudeConfig(t, ctx, { onlyIfApplied: true });

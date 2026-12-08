@@ -2117,6 +2117,39 @@
         }
       }
     },
+    "/api/v1/config/claude/preview": {
+      "post": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Preview the Claude Code dialog: the preferences and env an apply writes, with the rules' model slots and 1M window",
+        "description": "Preview the Claude Code dialog: the preferences and env an apply writes, with the rules' model slots and 1M window",
+        "operationId": "apiV1ConfigClaudePreviewPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewClaudeConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeConfigPreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config/claude/status": {
       "get": {
         "tags": [
@@ -13755,6 +13788,10 @@
           "preferences": {
             "$ref": "#/components/schemas/ClaudeCodePrefs"
           },
+          "reapply": {
+            "type": "boolean",
+            "description": "Field reapply"
+          },
           "showThinkingSummaries": {
             "type": "boolean",
             "description": "Field showThinkingSummaries"
@@ -13763,10 +13800,7 @@
             "type": "boolean",
             "description": "Field skipWebFetchPreflight"
           }
-        },
-        "required": [
-          "preferences"
-        ]
+        }
       },
       "ApplyCodexConfigRequest": {
         "type": "object",
@@ -15128,6 +15162,30 @@
         },
         "required": [
           "success"
+        ]
+      },
+      "ClaudeConfigPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "env": {
+            "type": "object",
+            "description": "Field env",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/ClaudeCodePrefs"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success",
+          "preferences",
+          "env"
         ]
       },
       "ClaudeConfigResponse": {
@@ -21133,6 +21191,22 @@
           "policy_type",
           "verdict"
         ]
+      },
+      "PreviewClaudeConfigRequest": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "description": "Field baseUrl"
+          },
+          "defaults": {
+            "type": "boolean",
+            "description": "Field defaults"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/ClaudeCodePrefs"
+          }
+        }
       },
       "PreviewCodexConfigRequest": {
         "type": "object",
