@@ -1,61 +1,13 @@
 package request
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/openai/openai-go/v4"
 	"google.golang.org/genai"
 )
-
-// NormalizeSchemaTypes converts lowercase JSON Schema types to Google's uppercase format
-// This recursively processes all schemas, including nested properties and array items
-func NormalizeSchemaTypes(schema *genai.Schema) {
-	if schema == nil {
-		return
-	}
-
-	// Convert lowercase type string to Google's uppercase format
-	if schema.Type != "" {
-		upperType := strings.ToUpper(string(schema.Type))
-		switch upperType {
-		case "OBJECT":
-			schema.Type = genai.TypeObject
-		case "STRING":
-			schema.Type = genai.TypeString
-		case "NUMBER":
-			schema.Type = genai.TypeNumber
-		case "INTEGER":
-			schema.Type = genai.TypeInteger
-		case "BOOLEAN":
-			schema.Type = genai.TypeBoolean
-		case "ARRAY":
-			schema.Type = genai.TypeArray
-		case "NULL":
-			schema.Type = genai.TypeNULL
-		default:
-			// Keep original if unknown
-		}
-	}
-
-	// Recursively normalize nested property schemas
-	for _, propSchema := range schema.Properties {
-		NormalizeSchemaTypes(propSchema)
-	}
-
-	// Normalize array item schema
-	if schema.Items != nil {
-		NormalizeSchemaTypes(schema.Items)
-	}
-
-	// Normalize anyOf schemas
-	for _, anyOfSchema := range schema.AnyOf {
-		NormalizeSchemaTypes(anyOfSchema)
-	}
-}
 
 // ConvertOpenAIToGoogleRequest converts OpenAI ChatCompletionNewParams to Google SDK format
 func ConvertOpenAIToGoogleRequest(req *openai.ChatCompletionNewParams, defaultMaxTokens int64) (string, []*genai.Content, *genai.GenerateContentConfig) {
@@ -308,40 +260,6 @@ func ConvertOpenAIToGoogleToolChoice(tc *openai.ChatCompletionToolChoiceOptionUn
 	return config
 }
 
-// ConvertAnthropicToGoogleRequest converts Anthropic request to Google format.
-// The conversion is shared with the Beta variant via the normalized request
-// view (see anthropic_view.go).
-func ConvertAnthropicToGoogleRequest(anthropicReq *anthropic.MessageNewParams, defaultMaxTokens int64) (string, []*genai.Content, *genai.GenerateContentConfig) {
-	_ = defaultMaxTokens
-	return convertAnthropicViewToGoogleRequest(viewAnthropicV1Request(anthropicReq))
-}
-
-func ConvertAnthropicToGoogleTools(tools []anthropic.ToolUnionParam) []*genai.FunctionDeclaration {
-	return convertAnthropicToolViewsToGoogle(tools)
-}
-
-func ConvertAnthropicToGoogleToolChoice(tc *anthropic.ToolChoiceUnionParam) *genai.ToolConfig {
-	if tc == nil {
-		return convertAnthropicToolChoiceViewToGoogle(anthropic.ToolChoiceUnionParam{})
-	}
-	return convertAnthropicToolChoiceViewToGoogle(*tc)
-}
-
-// ConvertAnthropicBetaToGoogleRequest converts Anthropic beta request to
-// Google format via the shared normalized request view.
-func ConvertAnthropicBetaToGoogleRequest(anthropicReq *anthropic.BetaMessageNewParams, defaultMaxTokens int64) (string, []*genai.Content, *genai.GenerateContentConfig) {
-	_ = defaultMaxTokens
-	return convertAnthropicViewToGoogleRequest(viewAnthropicBetaRequest(anthropicReq))
-}
-
-func ConvertAnthropicBetaToGoogleTools(tools []anthropic.BetaToolUnionParam) []*genai.FunctionDeclaration {
-	return convertAnthropicToolViewsToGoogle(viewAnthropicBetaTools(tools))
-}
-
-func ConvertAnthropicBetaToGoogleToolChoice(tc *anthropic.BetaToolChoiceUnionParam) *genai.ToolConfig {
-	return convertAnthropicToolChoiceViewToGoogle(viewAnthropicBetaToolChoice(tc))
-}
-
 // imageURLToGoogleBlob decodes an OpenAI image_url string (data: URL) into a
 // typed inline-data function-response blob. Returns nil for remote URLs and
 // undecodable payloads — Gemini inline data needs raw bytes, not a reference.
@@ -358,36 +276,4 @@ func imageURLToGoogleBlob(url string) *genai.FunctionResponseBlob {
 		MIMEType: mediaType,
 		Data:     raw,
 	}
-}
-
-// decodeGoogleJSONObject preserves JSON number precision when crossing SDK types.
-func decodeGoogleJSONObject(raw []byte) map[string]any {
-	if !json.Valid(raw) {
-		return nil
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var value map[string]any
-	if err := decoder.Decode(&value); err != nil {
-		return nil
-	}
-	return value
-}
-
-func googleToolResponse(text string) map[string]any {
-	if value := decodeGoogleJSONObject([]byte(text)); value != nil {
-		if len(value) == 0 {
-			return map[string]any{"output": value}
-		}
-		return value
-	}
-	return map[string]any{"output": text}
-}
-
-func googleToolName(names map[string]string, id string) string {
-	if name := names[id]; name != "" {
-		return name
-	}
-	// Preserve compatibility for histories missing the preceding tool call.
-	return id
 }
