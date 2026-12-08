@@ -71,6 +71,7 @@ func newApplyHarness(t *testing.T, opts harnessOptions) *applyHarness {
 	}
 
 	gateway := NewServer(cfg, WithHost(opts.listenHost), WithOpenBrowser(false))
+	t.Cleanup(gateway.Cancel()) // stops the limits sweeper, which reads clock.Now
 	t.Cleanup(gateway.CloseVirtualModelServer)
 	t.Cleanup(gateway.CloseMCPRuntime)
 	srv := httptest.NewServer(gateway.GetRouter())

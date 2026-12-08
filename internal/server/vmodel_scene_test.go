@@ -17,6 +17,7 @@ func TestVModelSceneDirectModelsWithoutRules(t *testing.T) {
 	}
 	defer cfg.CloseStores()
 	gateway := NewServer(cfg)
+	t.Cleanup(gateway.Cancel()) // stops the limits sweeper, which reads clock.Now
 	defer gateway.CloseVirtualModelServer()
 	defer gateway.CloseMCPRuntime()
 	beforeRules, beforeProviders := len(cfg.GetRequestConfigs()), len(cfg.ListProviders())
