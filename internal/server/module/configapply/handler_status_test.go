@@ -58,3 +58,21 @@ func TestCompareClaudeCodeEnv(t *testing.T) {
 		{Key: "ANTHROPIC_MODEL", Applied: "claude-sonnet-5", Expected: "claude-sonnet-5[1m]"},
 	}, diffs)
 }
+
+// The auto-compact window is compared too: a file left at the 1M window after
+// 1M was turned off, with every slot already right, is outdated.
+func TestCompareClaudeCodeEnv_CompactWindow(t *testing.T) {
+	slots := map[string]string{
+		"ANTHROPIC_BASE_URL":             "http://localhost:12580/tingly/claude_code",
+		"ANTHROPIC_AUTH_TOKEN":           "tok",
+		"ANTHROPIC_DEFAULT_SONNET_MODEL": "cc",
+	}
+	applied := map[string]string{"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "1000000"}
+	expected := map[string]string{"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"}
+	for k, v := range slots {
+		applied[k], expected[k] = v, v
+	}
+	state, diffs := compareClaudeCodeEnv(true, applied, expected)
+	assert.Equal(t, ClientConfigOutdated, state)
+	assert.Equal(t, []ClientConfigDifference{{Key: "CLAUDE_CODE_AUTO_COMPACT_WINDOW", Applied: "1000000", Expected: "200000"}}, diffs)
+}

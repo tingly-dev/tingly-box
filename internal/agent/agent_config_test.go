@@ -148,6 +148,51 @@ func TestResolveAgentConfig_ProfileGolden(t *testing.T) {
 	assert.Equal(t, "u", resolved.BaseEnv["SOME_USER_KEY"])
 }
 
+// TestResolveAgentConfig_CompactWindowFollows1M: every preset moves the
+// auto-compact window the way the main apply does (followContext1MWindow).
+// A window inherited from a main settings file applied while 1M was on drops
+// back to 200000 when the launched rules have no 1M flag, and a window the
+// user picked is kept even when they do.
+func TestResolveAgentConfig_CompactWindowFollows1M(t *testing.T) {
+	with1M := func(scenario string) *serverconfig.Config {
+		cfg := resolverConfig()
+		for i := range cfg.Rules {
+			if cfg.Rules[i].Scenario == typ.RuleScenario(scenario) {
+				cfg.Rules[i].Flags.Context1M = true
+			}
+		}
+		return cfg
+	}
+	profile := typ.ProfileMeta{ID: "p1", Name: "One"}
+	cases := []struct {
+		name   string
+		cfg    *serverconfig.Config
+		preset AgentConfigPreset
+		window string // in the main settings file
+		want   string
+	}{
+		{"project default, 1M window left from an earlier apply", resolverConfig(), AgentConfigProjectDefault, "1000000", "200000"},
+		{"project default, 1M on, user's window", with1M("claude_code"), AgentConfigProjectDefault, "700000", "700000"},
+		{"project default, 1M on, tb's 200000", with1M("claude_code"), AgentConfigProjectDefault, "200000", "1000000"},
+		{"profile, main has 1M on, profile rules do not", resolverConfig(), AgentConfigProfile, "1000000", "200000"},
+		{"profile, 1M on, user's window", with1M("claude_code:p1"), AgentConfigProfile, "700000", "700000"},
+		{"profile, 1M on, tb's 200000", with1M("claude_code:p1"), AgentConfigProfile, "200000", "1000000"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := useHome(t)
+			writeMainSettings(t, home, `{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"`+tc.window+`"}}`)
+			req := AgentConfigRequest{Preset: tc.preset, ScenarioPath: "claude_code", BaseURL: "http://localhost:9000", APIKey: "tok"}
+			if tc.preset == AgentConfigProfile {
+				req.ScenarioPath, req.Profile = "claude_code:p1", &profile
+			}
+			resolved, err := ResolveAgentConfig(tc.cfg, req)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, resolved.Env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+		})
+	}
+}
+
 // TestMaterializeAgentConfig_WritesTheResolvedSettings proves the one writer
 // puts the resolved env and defaultMode into the settings document.
 func TestMaterializeAgentConfig_WritesTheResolvedSettings(t *testing.T) {

@@ -414,6 +414,23 @@ var configApplyCases = []struct {
 		},
 	},
 	{
+		name: "status: a 1M window left after 1M was turned off is outdated",
+		run: func(t *testing.T, h *applyHarness) {
+			h.applyClaude(applyBody(frontendPrefs("cc", false)), "")
+			settings := h.settings()
+			settings["env"].(map[string]any)["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
+			raw, err := json.Marshal(settings)
+			require.NoError(t, err)
+			h.writeSettings(string(raw))
+			resp := h.mustOK(http.MethodGet, "/api/v1/config/claude/status", nil, "")
+			assert.Equal(t, "outdated", resp["state"])
+			assert.Contains(t, fmt.Sprint(resp["differences"]), "CLAUDE_CODE_AUTO_COMPACT_WINDOW")
+			h.applyClaude(applyBody(h.appliedPrefs()), "")
+			assert.Equal(t, "200000", h.env()["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+			h.assertStatusApplied()
+		},
+	},
+	{
 		name: "re-apply keeps the user's own env keys and other settings (#3036)",
 		run: func(t *testing.T, h *applyHarness) {
 			h.writeSettings(`{

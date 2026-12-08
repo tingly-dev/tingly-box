@@ -24,7 +24,8 @@ const (
 )
 
 // claudeRoutedKeys are the settings.json env keys the gateway owns: the
-// token and the six model slots. ANTHROPIC_BASE_URL is only checked for
+// token, the six model slots and the auto-compact window, which follows the
+// rules' 1M flag. ANTHROPIC_BASE_URL is only checked for
 // pointing at this gateway's Claude Code endpoint — its host legitimately
 // differs by how the UI was reached (localhost vs 127.0.0.1 vs a proxy).
 var claudeRoutedKeys = []string{
@@ -35,6 +36,7 @@ var claudeRoutedKeys = []string{
 	"ANTHROPIC_DEFAULT_OPUS_MODEL",
 	"ANTHROPIC_DEFAULT_FABLE_MODEL",
 	"CLAUDE_CODE_SUBAGENT_MODEL",
+	"CLAUDE_CODE_AUTO_COMPACT_WINDOW",
 }
 
 const claudeCodeEndpointSuffix = "/tingly/claude_code"

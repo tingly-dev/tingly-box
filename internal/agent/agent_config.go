@@ -120,9 +120,7 @@ func projectDefaultEnv(cfg *serverconfig.Config, req AgentConfigRequest, snapsho
 
 	models, context1M := ClaudeCodeSlotModels(cfg, req.ScenarioPath, false)
 	maps.Copy(env, models)
-	if context1M {
-		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
-	}
+	followContext1MWindow(env, context1M)
 
 	ApplyConnectionEnv(env, req.BaseURL, req.APIKey)
 	env["TINGLY_API_URL"] = req.BaseURL
@@ -153,8 +151,11 @@ func profileAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest, snapsh
 	// A main settings file written before this default existed lacks it.
 	withAutoModeServerDefault(baseEnv)
 
-	generated := GenerateCCEnv(cfg, req.BaseURL, req.APIKey, req.ScenarioPath, true)
+	generated, context1M := routingEnv(cfg, req.BaseURL, req.APIKey, req.ScenarioPath, true)
 	maps.Copy(baseEnv, generated)
+	// The window inherited from the main settings follows this profile's
+	// rules, not the main ones.
+	followContext1MWindow(baseEnv, context1M)
 	if _, ok := generated["ANTHROPIC_MODEL"]; !ok {
 		// An earlier apply may have left it in the main settings file.
 		delete(baseEnv, "ANTHROPIC_MODEL")
