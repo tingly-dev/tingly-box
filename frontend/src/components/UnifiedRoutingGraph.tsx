@@ -489,8 +489,8 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                 ) : null}
 
                 {/* Add condition sits in the condition column; the turn-off node lines up with the service column.
-                    The whole row is optional controls: it folds away at rest (the nodes themselves stay
-                    full-size — the row carries the quiet behavior). */}
+                    The whole row is optional controls: it is transparent at rest but keeps its place, so
+                    hovering the rule never changes its height (the row carries the quiet behavior). */}
                 <Box className={ROUTE_GRAPH_QUIET_ROW_CLASS}>
                     <GraphRow>
                         <NodeContainer>
@@ -549,8 +549,8 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
         const addCondition = !showSmartRouting;
         if (!addCondition && !canAddFallbackTier) return null;
         return (
-            // Optional controls only: the row folds away at rest, so no blank
-            // strip is reserved under the tiers (nodes stay full-size).
+            // Optional controls only: the row is transparent at rest but keeps
+            // its place, so hovering the rule never changes its height.
             <Box className={ROUTE_GRAPH_QUIET_ROW_CLASS}>
                 <GraphRow>
                     <NodeContainer sx={{width: SMART_NODE_STYLES.width}}>
