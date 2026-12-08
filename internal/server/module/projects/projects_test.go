@@ -130,7 +130,7 @@ func TestGate(t *testing.T) {
 // the terminal routes the way the web turns did.
 func TestHostHandoffGoesThroughTinglyBox(t *testing.T) {
 	h := NewHost(newConfig(t))
-	assert.Equal(t, []string{selfExecutable(), "cc"}, h.HandoffLaunch(""))
+	assert.Equal(t, []string{selfExecutable(), "profile", "default"}, h.HandoffLaunch(""))
 	assert.Equal(t, []string{selfExecutable(), "profile", "p1"}, h.HandoffLaunch("p1"))
 }
 

@@ -721,7 +721,7 @@ export const projectsHandlers = [
     http.post('/api/v1/threads/:tid/handoff', ({ params }) => {
         const s = sessions.find((x) => x.id === params.tid)
         if (!s) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
-        return HttpResponse.json({ command: `cd '${s.cwd}' && '/usr/local/bin/tingly-box' cc --resume '${s.session_id}'` })
+        return HttpResponse.json({ command: `cd '${s.cwd}' && '/usr/local/bin/tingly-box' profile default --resume '${s.session_id}'` })
     }),
     http.get('/api/v1/threads/:tid/tasks/:task_id/output', () =>
         HttpResponse.json({ content: '> notes-app@1.0.0 dev\n> vite\n\n  VITE v5.4.0  ready in 312 ms\n\n  ➜  Local:   http://localhost:5173/\n', truncated: false, size: 96 })),

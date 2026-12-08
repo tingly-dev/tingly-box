@@ -12,8 +12,8 @@ Phase 1.
 The agent launch config (env, settings document, model) was composed in two places: the named
 profile path (`ResolveCCProfileSettings` -> `BuildCCProfileSettings`) and the connection-default
 path (`GenerateCCEnv` in the CLI, `DefaultClaudeCodePrefs().ToEnv` in tbclient). Each surface picked
-its own layers, and a new surface had to copy the composition. Consumers today: `tingly-box cc`,
-Projects threads, folder sessions, the coordinator, sandbox launch, and the standalone Projects
+its own layers, and a new surface had to copy the composition. Consumers today: `tingly-box profile`
+(`default` or a named profile; `cc` was removed 2026-12-08), Projects threads, folder sessions, the coordinator, sandbox launch, and the standalone Projects
 settings service.
 
 ## 2. Shape
@@ -21,7 +21,7 @@ settings service.
 `internal/agent/agent_config.go`:
 
 ```go
-type AgentConfigPreset int // AgentConfigCLIDefault, AgentConfigProjectDefault, AgentConfigProfile
+type AgentConfigPreset int // AgentConfigDefault, AgentConfigProfile
 
 type AgentConfigRequest struct {
     Preset       AgentConfigPreset
@@ -43,8 +43,9 @@ func MaterializeAgentConfig(cfg, req) (ResolvedAgentConfig, settingsPath string,
 - **One resolver**: the composition order is fixed; the preset only selects which sources
   participate.
 - **One writer**: `MaterializeAgentConfig` is the only path that writes a settings file (via
-  `BuildCCProfileSettings`). The CLI and Projects both call it; `AgentConfigProjectDefault` writes
-  nothing because its env is the carrier.
+  `BuildCCProfileSettings`): `profile default` gets the `default` settings file, a profile its own.
+  A Projects launch without a profile passes the resolved env instead (a sandbox cannot read the
+  file's home).
 - **One connection helper**: `agent.ApplyConnectionEnv` sets the gateway URL, token and NO_PROXY;
   `GenerateRoutingEnv` adds the scenario path and model slots.
 
@@ -52,11 +53,11 @@ Consumer mapping:
 
 | Consumer | Preset | Output used |
 |---|---|---|
-| `tingly-box cc` (no profile) | `CLIDefault` | settings file |
-| `tingly-box cc --profile p` | `Profile` | settings file + MCP config |
-| Projects worker/folder, no profile | `ProjectDefault` | env only |
+| `tingly-box profile default` | `Default` | settings file + MCP config |
+| `tingly-box profile p` | `Profile` | settings file + MCP config |
+| Projects worker/folder (and remote chats), no profile | `Default` | env only |
 | Projects worker/folder, profile p | `Profile` | settings file |
-| Coordinator, no profile | `ProjectDefault` (`Host.ThreadEnv` / `CoordinatorEnv`) | env + default model |
+| Coordinator, no profile | `Default` (`Host.ThreadEnv` / `CoordinatorEnv`) | env + default model |
 | Coordinator, profile p | `Profile` | settings file |
 | Sandbox launch | inherits the resolved env | `sandbox.FilterEnv` keeps `CLAUDE_CODE_*` + every `opts.Env` name |
 
@@ -72,9 +73,10 @@ Env/settings composition, low to high:
 | 4 | Named-profile overrides | `ProfileMeta.ClaudeCode.Env` / `UnsetEnv` | a profile is a deliberate per-profile delta; its domain rules (no rule-owned model keys, no connection keys) still apply |
 | 5 | Connection values | `ApplyConnectionEnv` | the launch must reach this server, whatever the user or profile wrote |
 
-`CLIDefault` intentionally uses only layers 1 (the historical canonical switches), 3 and 5: the CLI
-can read `~/.claude/settings.json` itself, so tb injects routing without re-layering the user's
-preferences. `ProjectDefault` and `Profile` read layer 2 because a sandboxed thread cannot.
+Both presets read layer 2, because a sandboxed thread cannot read `~/.claude/settings.json`. The
+former `CLIDefault` (`tingly-box cc`: layers 1 as four forced legacy switches, 3 and 5, passed with
+`--settings` above the user's own file) went with `cc` (2026-12-08); `profile default` uses
+`Default`.
 
 Launch options sit on top of the env, as CLI flags from `agentboot.ExecutionOptions`:
 
@@ -87,7 +89,7 @@ Launch options sit on top of the env, as CLI flags from `agentboot.ExecutionOpti
 
 ## 4. Unknown vs unset
 
-- **Unknown env keys** in the user's settings survive `ProjectDefault` and `Profile` untouched
+- **Unknown env keys** in the user's settings survive `Default` and `Profile` untouched
   (`maps.Copy`, no whitelist).
 - **Explicit unset** is the profile's `UnsetEnv`; it deletes the key and is reported in
   `OverrideKeys`.
@@ -112,7 +114,7 @@ process relaunches on a settings-file content change (the non-permission content
 
 ## 6. #2841 behaviour carried by the resolver
 
-- `ProjectDefault` seeds `DefaultClaudeCodePrefs().Values()`, overlays `~/.claude/settings.json`
+- `Default` seeds `DefaultClaudeCodePrefs().Values()`, overlays `~/.claude/settings.json`
   key-for-key including unknown keys, then rule models, then connection values; `ApplyConnectionEnv`
   is shared.
 - The resolved env is the sandboxed thread's only carrier; it survives `sandbox.FilterEnv` through
@@ -156,8 +158,8 @@ each picked their own inputs. An audit (2026-12-08) found these producers:
 |---|---|---|
 | Web apply `POST /config/apply/claude` | client prefs → `ToEnv` → `ApplyMainClaudeCodeRouting` → `config.buildClaudeSettings` (managed-key merge) | `~/.claude/settings.json`, `.claude.json` |
 | CLI / TUI / quickstart `agent apply` | `AgentApply` → `ai/agent` `BuildEnv` (own defaults) → `ai/agent` copy of `buildClaudeSettings` (merge, never clears) | the same files |
-| `tingly-box cc`, Projects, profiles | `ResolveAgentConfig` presets → `BuildCCProfileSettings` | profile `settings.json`, env lists, `mcp.json` |
-| Status `GET /config/claude/status` | expected = `ProjectDefault` preset (tbclient), not the web writer | — |
+| `tingly-box profile`, Projects, profiles | `ResolveAgentConfig` presets → `BuildCCProfileSettings` | profile `settings.json`, env lists, `mcp.json` |
+| Status `GET /config/claude/status` | expected = `Default` preset (tbclient), not the web writer | — |
 | Codex / OpenCode / dsh | `internal/config/apply_config_*` (web) and byte-for-byte copies in `ai/agent/apply_support.go` (CLI) | `~/.codex`, `opencode.json`, `$DSH_HOME` |
 | WorkBuddy | `internal/config/apply_config_workbuddy.go` only | `models.json` |
 | Frontend | `derivePrefsFromRules`, `prefsToEnvPreview`, `restoreAppliedClaudeCodePrefs` re-implement slots, defaults, 1M window and NO_PROXY | preview and the apply body |
@@ -166,7 +168,7 @@ The same rule therefore exists in several copies, and the copies have drifted:
 
 - **Gateway address**: request Host (web apply), `GetServerHost` (tbclient, Projects: the LAN IP under
   `--host 0.0.0.0`, which a sandbox cannot reach because only loopback ports are exposed),
-  `localhost` + configured port (CLI apply), `localhost` + runtime port (`tingly-box cc`).
+  `localhost` + configured port (CLI apply), `localhost` + runtime port (`tingly-box cc`, now `profile`).
 - **Defaults**: `DefaultClaudeCodePrefs`, `applyLegacyDefaultEnv`, `ai/agent` `BuildEnv` and the
   frontend each hold a different set; the CLI apply forces them over values the user tuned.
 - **1M compact window**: four policies (`followContext1MWindow`; forced `1000000` in
@@ -183,7 +185,7 @@ One pipeline per agent, used by every surface:
 
 1. **One address rule per target**, chosen by the caller and passed to the builder (builders never
    guess from the request):
-   - *this machine* (Apply, CLI `agent apply`, `tingly-box cc`, Projects, MCP configs): the server's
+   - *this machine* (Apply, CLI `agent apply`, `tingly-box profile`, Projects, MCP configs): the server's
      listen address, `config.LocalBaseURLFor(listenHost, port)`; in the server
      `Config.LocalBaseURL`, in a CLI process `AppManager.RuntimeBaseURL`;
    - *wherever the user pastes it* (the Manual tabs, copy-paste snippets and scripts): the address the

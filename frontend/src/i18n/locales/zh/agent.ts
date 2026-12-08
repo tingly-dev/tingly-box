@@ -247,6 +247,7 @@ export default {
       "mergeAll": "全部合并",
       "failed": "更新 slot 失败"
     },
+    "defaultLaunchHint": "在终端用这套配置（不选 Profile）启动 Claude Code。",
     "useProfile": {
       "label": "使用方案",
       "chipHint": "把默认配置换成此方案的副本；此方案本身不会改动",

@@ -2,7 +2,6 @@ package command
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/app"
@@ -20,11 +19,12 @@ import (
 // Management mode:
 //
 //	tingly-box profile --list             → list all profiles (non-interactive)
-//	tingly-box profile --show p1          → show profile details
+//	tingly-box profile --show p1          → show profile details ("default": the main settings)
 //
 // Launch mode:
 //
 //	tingly-box profile                    → list profiles (interactive on TTY, select to launch)
+//	tingly-box profile default            → launch Claude Code with the main settings (no profile)
 //	tingly-box profile p1                 → launch Claude Code with profile p1
 //	tingly-box use p1                     → same as above, via the `use` alias
 //	tingly-box profile --port 12580 p1    → launch Claude Code with profile p1 on port 12580
@@ -82,14 +82,12 @@ func profileList(appManager *app.AppManager) error {
 		Scenario: profileScenario,
 	}).Profiles
 
-	if len(profiles) == 0 {
-		fmt.Println("No profiles configured for Claude Code.")
-		fmt.Println("Use 'tingly-box tui' / 'tb tui' to create profiles via the web UI.")
-		return nil
-	}
-
 	cfg := appManager.GetGlobalConfig()
 	fmt.Println("Claude Code profiles:")
+	fmt.Printf("  %s  %-20s %s\n", "--", defaultProfile+" (main settings)", slotsLabel(cfg, profileScenario))
+	if len(profiles) == 0 {
+		fmt.Println("No named profiles; create them in the Web UI ('tingly-box open').")
+	}
 	for _, p := range profiles {
 		fmt.Printf("  %s  %-20s %s\n", p.ID, p.Name, profileSlotsLabel(cfg, p))
 	}
@@ -99,46 +97,40 @@ func profileList(appManager *app.AppManager) error {
 // profileSlotsLabel describes how a profile routes Claude Code's model slots:
 // "default", or "default + haiku, subagent" for slots with a rule of their own.
 func profileSlotsLabel(cfg *config.Config, p typ.ProfileMeta) string {
-	slots := cfg.ClaudeCodeSlots(typ.ProfiledScenarioName(profileScenario, p.ID))
+	return slotsLabel(cfg, typ.ProfiledScenarioName(profileScenario, p.ID))
+}
+
+// slotsLabel is profileSlotsLabel for a scenario: the main claude_code one,
+// or a profile's.
+func slotsLabel(cfg *config.Config, scenario typ.RuleScenario) string {
+	slots := cfg.ClaudeCodeSlots(scenario)
 	if len(slots) == 0 {
 		return "default"
 	}
 	return "default + " + strings.Join(slots, ", ")
 }
 
-// profileShow prints detailed information about a specific profile.
+// profileShow prints a profile's routing, or the main settings' for
+// "default". An unknown name lists the profiles to pick from.
 func profileShow(appManager *app.AppManager, nameOrID string) error {
-	profileUC := usecase.NewProfileUseCase(appManager.GetGlobalConfig())
-	result, err := profileUC.Get(usecase.GetProfileRequest{
-		Scenario:   profileScenario,
-		Identifier: nameOrID,
-	})
-	if err != nil {
-		// Try showing all profiles and let user pick
+	cfg := appManager.GetGlobalConfig()
+	profileUC := usecase.NewProfileUseCase(cfg)
+	if _, ok := lookupLaunchProfile(cfg, nameOrID); !ok {
 		profiles := profileUC.List(usecase.ListProfilesRequest{Scenario: profileScenario}).Profiles
-		if len(profiles) == 0 {
-			return fmt.Errorf("no profiles configured for Claude Code")
-		}
-		fmt.Fprintf(os.Stderr, "Profile '%s' not found.\n", nameOrID)
-		selected, selErr := selectProfileInteractive(profiles, nameOrID)
-		if selErr != nil {
-			return fmt.Errorf("profile error: %w", selErr)
-		}
-		if selected == "" {
-			return nil
-		}
-		result, err = profileUC.Get(usecase.GetProfileRequest{
-			Scenario:   profileScenario,
-			Identifier: selected,
-		})
+		selected, err := selectProfileInteractive(profiles, nameOrID)
 		if err != nil {
-			return err
+			return fmt.Errorf("profile error: %w", err)
 		}
+		nameOrID = selected
+	}
+	result, err := profileUC.Get(usecase.GetProfileRequest{Scenario: profileScenario, Identifier: nameOrID})
+	if err != nil {
+		return err
 	}
 
 	fmt.Printf("Profile: %s (%s)\n", result.Profile.ID, result.Profile.Name)
 	fmt.Printf("  Scenario: %s\n", result.Scenario)
-	fmt.Printf("  Slots:    %s\n", profileSlotsLabel(appManager.GetGlobalConfig(), result.Profile))
+	fmt.Printf("  Slots:    %s\n", slotsLabel(cfg, result.Scenario))
 	fmt.Println("  Rules:")
 
 	if len(result.Rules) == 0 {
@@ -160,88 +152,50 @@ func profileShow(appManager *app.AppManager, nameOrID string) error {
 	return nil
 }
 
-// profileShowInteractive lists profiles and prompts the user to pick one to inspect.
+// profileShowInteractive lists the profiles and prompts the user to pick one
+// to inspect.
 func profileShowInteractive(appManager *app.AppManager) error {
 	profiles := usecase.NewProfileUseCase(appManager.GetGlobalConfig()).List(usecase.ListProfilesRequest{
 		Scenario: profileScenario,
 	}).Profiles
-
-	if len(profiles) == 0 {
-		fmt.Println("No profiles configured for Claude Code.")
-		fmt.Println("Use 'tingly-box tui' / 'tb tui' to create profiles via the web UI.")
-		return nil
-	}
-
 	selected, err := selectProfileInteractive(profiles, "")
 	if err != nil {
 		return err
-	}
-	if selected == "" {
-		return nil // user chose to skip
 	}
 	return profileShow(appManager, selected)
 }
 
-// profileUse launches Claude Code with the specified profile via runCC —
-// the same underlying call `tingly-box cc --profile <name>` makes; this is
-// now the preferred, documented form (see CCmdKong's deprecation note).
-// If port > 0, it overrides the configured server port.
-// Additional args are passed to Claude Code.
+// profileUse launches Claude Code with the named profile, or with the main
+// settings for "default". An unknown name lists the profiles to pick from.
+// If port > 0, it overrides the server's port; extraArgs go to Claude Code.
 func profileUse(appManager *app.AppManager, nameOrID string, port int, extraArgs []string) error {
-	profileUC := usecase.NewProfileUseCase(appManager.GetGlobalConfig())
-
-	// Resolve profile name → ID (handles both name and ID lookup).
-	// If not found, show interactive list so the user can pick one.
-	resolved, err := profileUC.Resolve(usecase.GetProfileRequest{
-		Scenario:   profileScenario,
-		Identifier: nameOrID,
-	})
-	if err != nil {
-		profiles := profileUC.List(usecase.ListProfilesRequest{Scenario: profileScenario}).Profiles
-		if len(profiles) == 0 {
-			return fmt.Errorf("profile '%s' not found and no profiles are configured", nameOrID)
-		}
-		fmt.Fprintf(os.Stderr, "Profile '%s' not found.\n", nameOrID)
-		selected, selErr := selectProfileInteractive(profiles, nameOrID)
-		if selErr != nil {
-			return fmt.Errorf("profile error: %w", selErr)
-		}
-		if selected == "" {
-			return fmt.Errorf("no profile selected")
-		}
-		resolved, err = profileUC.Resolve(usecase.GetProfileRequest{
-			Scenario:   profileScenario,
-			Identifier: selected,
-		})
+	cfg := appManager.GetGlobalConfig()
+	meta, ok := lookupLaunchProfile(cfg, nameOrID)
+	if !ok {
+		profiles := usecase.NewProfileUseCase(cfg).List(usecase.ListProfilesRequest{Scenario: profileScenario}).Profiles
+		selected, err := selectProfileInteractive(profiles, nameOrID)
 		if err != nil {
-			return err
+			return fmt.Errorf("profile error: %w", err)
+		}
+		if meta, ok = lookupLaunchProfile(cfg, selected); !ok {
+			return fmt.Errorf("profile %q not found", selected)
 		}
 	}
-
-	// Delegate to runCC with the resolved profile ID and additional args.
-	return runCC(appManager, resolved.Profile.ID, port, extraArgs)
+	return launchClaudeCode(appManager, meta, port, extraArgs)
 }
 
-// profileLaunchInteractive lists profiles and prompts the user to pick one to launch.
-// port > 0 overrides the configured server port.
+// profileLaunchInteractive lists the profiles, default first, and launches
+// the one picked. port > 0 overrides the server's port.
 func profileLaunchInteractive(appManager *app.AppManager, port int) error {
-	profiles := usecase.NewProfileUseCase(appManager.GetGlobalConfig()).List(usecase.ListProfilesRequest{
-		Scenario: profileScenario,
-	}).Profiles
-
-	if len(profiles) == 0 {
-		fmt.Println("No profiles configured for Claude Code.")
-		fmt.Println("Use 'tingly-box tui' / 'tb tui' to create profiles via the web UI.")
-		return nil
-	}
-
+	cfg := appManager.GetGlobalConfig()
+	profiles := usecase.NewProfileUseCase(cfg).List(usecase.ListProfilesRequest{Scenario: profileScenario}).Profiles
 	selected, err := selectProfileInteractive(profiles, "")
 	if err != nil {
 		return err
 	}
-	if selected == "" {
-		fmt.Println("Cancelled.")
-		return nil // user chose to skip
+	meta, ok := lookupLaunchProfile(cfg, selected)
+	if !ok {
+		return fmt.Errorf("profile %q not found", selected)
 	}
-	return runCC(appManager, selected, port, nil)
+	return launchClaudeCode(appManager, meta, port, nil)
 }

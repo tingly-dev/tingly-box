@@ -138,7 +138,7 @@ func TestKongAllTopLevelSubcommandsRecognized(t *testing.T) {
 		{"agent-show", []string{"agent", "show", "--help"}},
 		{"agent-restore", []string{"agent", "restore", "--help"}},
 		{"oauth", []string{"oauth", "--help"}},
-		{"cc", []string{"cc", "--help"}},
+		{"profile", []string{"profile", "--help"}},
 		{"swagger", []string{"swagger", "--help"}},
 		{"quota-get", []string{"quota", "get", "--help"}},
 		{"quota-refresh", []string{"quota", "refresh", "--help"}},
@@ -471,22 +471,31 @@ func isHelpErr(err error) bool {
 	return strings.Contains(msg, "help") || strings.Contains(msg, "usage")
 }
 
-// TestCCPassesResumeThrough pins the command a folder session's "Continue in terminal"
-// hands out: `cc --resume <id>` and `profile <id> --resume <id>` must reach
-// Claude Code as passthrough args, not be rejected as unknown flags.
-func TestCCPassesResumeThrough(t *testing.T) {
+// TestProfilePassesResumeThrough pins the command a folder session's
+// "Continue in terminal" hands out: `profile default --resume <id>` and
+// `profile <id> --resume <id>` must reach Claude Code as passthrough args, not
+// be rejected as unknown flags.
+func TestProfilePassesResumeThrough(t *testing.T) {
+	for _, profile := range []string{"default", "p1"} {
+		cli, parser := newTestParser(t)
+		if _, err := parser.Parse([]string{"profile", profile, "--resume", "abc"}); err != nil {
+			t.Fatalf("profile %s --resume: %v", profile, err)
+		}
+		if cli.Profile.ProfileID != profile || len(cli.Profile.Args) != 2 || cli.Profile.Args[0] != "--resume" {
+			t.Fatalf("profile = %q args = %v", cli.Profile.ProfileID, cli.Profile.Args)
+		}
+	}
+}
+
+// TestCCIsRemoved: `cc` (any arguments) still parses, but only to point at
+// the profile command.
+func TestCCIsRemoved(t *testing.T) {
 	cli, parser := newTestParser(t)
-	if _, err := parser.Parse([]string{"cc", "--resume", "abc"}); err != nil {
-		t.Fatalf("cc --resume: %v", err)
+	if _, err := parser.Parse([]string{"cc", "--profile", "p1", "--resume", "abc"}); err != nil {
+		t.Fatalf("cc parse: %v", err)
 	}
-	if got := cli.CC.Args; len(got) != 2 || got[0] != "--resume" || got[1] != "abc" {
-		t.Fatalf("cc args = %v, want [--resume abc]", got)
-	}
-	cli, parser = newTestParser(t)
-	if _, err := parser.Parse([]string{"profile", "p1", "--resume", "abc"}); err != nil {
-		t.Fatalf("profile --resume: %v", err)
-	}
-	if cli.Profile.ProfileID != "p1" || len(cli.Profile.Args) != 2 || cli.Profile.Args[0] != "--resume" {
-		t.Fatalf("profile = %q args = %v", cli.Profile.ProfileID, cli.Profile.Args)
+	err := cli.CC.Run()
+	if err == nil || !strings.Contains(err.Error(), "tingly-box profile p1 --resume abc") {
+		t.Fatalf("cc Run = %v, want the profile command to use", err)
 	}
 }

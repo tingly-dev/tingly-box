@@ -355,7 +355,7 @@ func (profiles) CheckLaunch(_ context.Context, profile, model string) error {
 
 func (profiles) HandoffLaunch(profile string) []string {
 	if profile == "" {
-		return []string{"tb", "cc"}
+		return []string{"tb", "profile", "default"}
 	}
 	return []string{"tb", "profile", profile}
 }
@@ -440,7 +440,7 @@ func TestSessionLaunchesUnderItsProfile(t *testing.T) {
 	waitStatus(t, f.store, s.ID, db.ThreadIdle)
 	cmd, err := f.threads.Handoff(s.ID)
 	require.NoError(t, err)
-	assert.Equal(t, "cd '"+s.Cwd+"' && tb cc --resume "+s.SessionID, cmd)
+	assert.Equal(t, "cd '"+s.Cwd+"' && tb profile default --resume "+s.SessionID, cmd)
 }
 
 func TestTerminalCommandQuotesForTheShell(t *testing.T) {

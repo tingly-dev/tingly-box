@@ -271,6 +271,7 @@ export default {
       "mergeAll": "Merge all",
       "failed": "Failed to update the slot"
     },
+    "defaultLaunchHint": "Launches Claude Code in a terminal with these settings (no profile).",
     "useProfile": {
       "label": "Use profile",
       "chipHint": "Make the default config a copy of this profile; the profile is not changed",

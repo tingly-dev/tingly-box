@@ -80,7 +80,7 @@ func (h *Host) Models(context.Context) ([]projectsapp.Model, error) {
 // gateway the same way @cc does, through the shared agent config resolver.
 func (h *Host) ThreadEnv(ctx context.Context) ([]string, string) {
 	resolved, err := tbagent.ResolveAgentConfig(h.cfg, tbagent.AgentConfigRequest{
-		Preset:       tbagent.AgentConfigProjectDefault,
+		Preset:       tbagent.AgentConfigDefault,
 		ScenarioPath: string(typ.ScenarioClaudeCode),
 		BaseURL:      h.baseURL(),
 		APIKey:       h.cfg.GetModelToken(),

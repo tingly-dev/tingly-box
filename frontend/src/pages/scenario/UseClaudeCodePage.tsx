@@ -33,6 +33,7 @@ const claudeCode: AgentPageDescriptor = {
     context1M: true,
     slotRouting: { unifiedRuleUuid: 'builtin:claude_code:cc' },
     useProfileRow: true,
+    launchCommandRow: true,
     setup: {
         kind: 'auto',
         apply: (t, ctx) => reapplyClaudeConfig(t, ctx),

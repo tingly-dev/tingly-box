@@ -2,7 +2,7 @@
 
 > Status: **partly built** (2026-11-20; §1–§2 refreshed 2026-12-03): MCP token, short client tool names, no
 > injection of connected MCP, Claude Code profile → `--mcp-config` for
-> `tingly-box profile`/`cc` (§4). Projects launches and the Default (no-profile)
+> `tingly-box profile` (§4). Projects launches and the Default (no-profile)
 > path are next (§5).
 > Builds on `mcp.md` (the MCP / Server Tool map, MCP profiles), `github-mcp.md`,
 > `remote-cc-profile.md` (how a Claude Code profile reaches the CLI),
@@ -31,7 +31,7 @@ the CLI sees is a generated, disposable artifact
 `~/.tingly-box/claude/<id>--<name>/settings.json`
 (`agent.MaterializeCCProfileSettings`, `internal/agent/cc_settings.go:431`)
 passed with `--settings`. Every launcher names a profile by id:
-`tingly-box profile <id>` / `cc --profile` (`internal/command/cc_command.go:48`),
+`tingly-box profile <id>` (`internal/command/profile_launch.go`),
 Projects threads (`Project.ThreadProfile`, `Thread.ProfileOverride`), the
 coordinator (`Project.CoordinatorProfile`), folder sessions and IM chats
 (`Thread.Profile`; IM chats run as Projects threads since
@@ -52,7 +52,7 @@ went:
   That stays true for Server Tools only (`mcp.md` §3); connected MCP is no
   longer injected (§4.3).
 - No path wrote Tingly Box's MCP into Claude Code automatically: Quick Config
-  / `agent apply claude`, `tingly-box profile <id>` / `cc`, Projects threads
+  / `agent apply claude`, `tingly-box profile default|<id>`, Projects threads
   and the coordinator all launched without `--mcp-config` for it; the MCP
   profile page only showed a copy command. agentboot could already pass MCP
   (`CommonOptions.MCPServers`, `MCPConfigPath`, `--strict-mcp-config`). Fixed
@@ -207,7 +207,7 @@ agent's Web Tool toggle).
   `profileServerName`). No permission rules: Claude Code's own decide. MCP
   off, the MCP profile missing or switched off, or no choice: no file (a
   stale one is removed), no flag.
-- `runCC` (`tingly-box profile <id>`, `cc --profile`, the `--resume` handoff)
+- `launchClaudeCode` (`tingly-box profile default|<id>`, the `--resume` handoff)
   passes `--mcp-config <file>` **before** `--settings`: the flag is variadic,
   and next to the passthrough it would swallow a prompt (`ccExecArgs`). Not
   strict: the user's own servers keep loading.
@@ -233,8 +233,8 @@ MCP work to threads.
 ## 5. Next
 
 1. **Default (no profile)**: the main `claude_code` scenario has no
-   `ProfileMeta`; it needs its own `mcp_profile` (and `tingly-box cc` without
-   a profile the same file under `claude/default/`).
+   `ProfileMeta`; it needs its own `mcp_profile` (and `tingly-box profile
+   default` the same file under `claude/default/`).
 2. MCP profile page: "Used by Claude Code profiles: …".
 3. Later, on request: Codex/OpenCode equivalents; an "Add to Claude Code"
    button for `~/.claude.json`; per-MCP-profile tokens.

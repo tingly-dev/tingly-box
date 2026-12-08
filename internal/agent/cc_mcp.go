@@ -35,8 +35,8 @@ func MaterializeCCProfileMCPConfig(cfg *serverconfig.Config, baseURL string, pro
 
 // MaterializeCCDefaultMCPConfig is MaterializeCCProfileMCPConfig for launches
 // with no named profile: it connects them to the MCP profile chosen on the main
-// claude_code scenario, in the same artifact directory `tingly-box cc` uses
-// for its default settings. Nothing is connected until the user chooses one.
+// claude_code scenario, in the artifact directory of the default settings
+// (`tingly-box profile default`). Nothing is connected until the user chooses one.
 func MaterializeCCDefaultMCPConfig(cfg *serverconfig.Config, baseURL string) (string, error) {
 	settingsPath, err := CCProfileSettingsPath("default", "")
 	if err != nil {
@@ -48,7 +48,7 @@ func MaterializeCCDefaultMCPConfig(cfg *serverconfig.Config, baseURL string) (st
 
 // MaterializeCCMCPConfig is MaterializeCCProfileMCPConfig for any launch: it
 // writes mcp.json next to that launch's settings.json, for the MCP profile
-// the user chose for it. `tingly-box cc` without a profile passes the main
+// the user chose for it. `tingly-box profile default` passes the main
 // claude_code scenario's choice and its own settings directory.
 func MaterializeCCMCPConfig(cfg *serverconfig.Config, baseURL, dir, mcpProfileID string) (string, error) {
 	path := filepath.Join(dir, ccProfileMCPConfigFile)

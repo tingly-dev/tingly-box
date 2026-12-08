@@ -26,8 +26,8 @@ interface CCProfileDialogProps {
 
 // CCProfileDialog picks which Claude Code configuration a bot's chats run
 // under: the default claude_code scenario or one of the configured profiles,
-// with the profile's models and env overrides — same as `tingly-box cc
-// --profile`. A chat's first session takes it; later ones keep their own.
+// with the profile's models and env overrides — same as `tingly-box profile
+// <id>`. A chat's first session takes it; later ones keep their own.
 const CCProfileDialog: React.FC<CCProfileDialogProps> = ({
     open,
     bot,

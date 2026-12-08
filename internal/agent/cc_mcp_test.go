@@ -66,7 +66,7 @@ func TestMaterializeCCProfileMCPConfig(t *testing.T) {
 	}
 }
 
-// TestMaterializeCCMCPConfig covers `tingly-box cc` without a profile: the
+// TestMaterializeCCMCPConfig covers `tingly-box profile default`: the
 // main claude_code scenario's choice is written next to that launch's own
 // settings, and clearing it removes the file.
 func TestMaterializeCCMCPConfig(t *testing.T) {

@@ -58,8 +58,9 @@ type CLI struct {
 	Token command.TokenCmdKong `kong:"cmd,name='token',help='View or refresh tingly-box auth/model tokens'"`
 
 	// Claude Code
-	CC      command.CCmdKong       `kong:"cmd,help='Launch Claude Code'"`
-	Profile command.ProfileCmdKong `kong:"cmd,aliases='use',help='Manage and use Claude Code profiles'"`
+	Profile command.ProfileCmdKong `kong:"cmd,aliases='use',help='Launch Claude Code (profile default, or a named profile) and manage profiles'"`
+	// Removed: only points at `profile`.
+	CC command.CCmdKong `kong:"cmd,hidden,help='Removed: use tingly-box profile default / profile <name>'"`
 
 	// Other commands
 	Swagger    command.SwaggerCmdKong    `kong:"cmd,hidden,help='Generate OpenAPI schema'"`
