@@ -168,6 +168,11 @@ func ConvertResponsesInputToMessages(items responses.ResponseInputParam) []opena
 				}
 			}
 
+		case !param.IsOmitted(item.OfInputMessage):
+			if converted, ok := createMessageFromResponsesContent(item.OfInputMessage.Role, item.OfInputMessage.Content); ok {
+				messages = append(messages, converted)
+			}
+
 		case !param.IsOmitted(item.OfOutputMessage):
 			// The assistant-message counterpart to item.OfMessage — content
 			// parts are output_text/refusal, never input_text.
@@ -240,7 +245,8 @@ func outputMessageText(msg *responses.ResponseOutputMessageParam) (string, bool)
 	return text, text != ""
 }
 
-func createMessageFromResponsesContent(role string, content responses.ResponseInputMessageContentListParam) (openai.ChatCompletionMessageParamUnion, bool) {	var text string
+func createMessageFromResponsesContent(role string, content responses.ResponseInputMessageContentListParam) (openai.ChatCompletionMessageParamUnion, bool) {
+	var text string
 	var hasImage, hasCacheBreakpoint bool
 	for _, item := range content {
 		switch {

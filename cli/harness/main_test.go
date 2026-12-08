@@ -190,3 +190,13 @@ func TestMatrixResponseRetentionMode(t *testing.T) {
 		t.Fatalf("unexpected parsed flags: %+v", cli.Matrix)
 	}
 }
+
+func TestMatrixAntigravityMode(t *testing.T) {
+	cli, parser := newTestParser(t)
+	if _, err := parser.Parse([]string{"matrix", "--mode=antigravity", "--json"}); err != nil {
+		t.Fatal(err)
+	}
+	if cli.Matrix.Mode != "antigravity" || !cli.Matrix.JsonOutput {
+		t.Fatalf("unexpected parsed flags: %+v", cli.Matrix)
+	}
+}

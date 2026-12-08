@@ -148,9 +148,6 @@ func (ph *ProtocolHandler) resolveAttemptTarget(c *gin.Context, rule *typ.Rule, 
 		}
 		return protocol.TypeAnthropicBeta, nil
 	case protocol.APIStyleGoogle:
-		if source == protocol.TypeOpenAIResponses {
-			return "", fmt.Errorf("Responses API does not support Google-style providers yet. Provider: %s", provider.Name)
-		}
 		return protocol.TypeGoogle, nil
 	case protocol.APIStyleOpenAI:
 		incoming := IncomingAPIResponses

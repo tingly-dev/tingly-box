@@ -15,7 +15,7 @@ import (
 func TestGoogleTargetAnswersEverySource(t *testing.T) {
 	t.Parallel()
 
-	for _, source := range []protocol.APIType{protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, protocol.TypeOpenAIChat} {
+	for _, source := range []protocol.APIType{protocol.TypeAnthropicV1, protocol.TypeAnthropicBeta, protocol.TypeOpenAIChat, protocol.TypeOpenAIResponses} {
 		for _, streaming := range []bool{false, true} {
 			source, streaming := source, streaming
 			t.Run(fmt.Sprintf("%s/stream=%v", source, streaming), func(t *testing.T) {

@@ -51,8 +51,7 @@ type Matrix struct {
 //     internal/protocol/README.md.
 //   - Anthropic↔Anthropic cross-version (v1↔beta) is rejected by the
 //     transform layer and not represented here.
-//   - Google targets and the google→google passthrough are not yet
-//     supported by the harness's virtual provider plumbing.
+//   - Responses → Google exercises the shared Antigravity conversion path.
 func DefaultPairs() []ProtocolPair {
 	return []ProtocolPair{
 		// Anthropic V1 source
@@ -74,6 +73,7 @@ func DefaultPairs() []ProtocolPair {
 		{protocol.TypeOpenAIResponses, protocol.TypeAnthropicBeta},   // Responses → Anthropic Beta
 		{protocol.TypeOpenAIResponses, protocol.TypeOpenAIChat},      // Responses → Chat
 		{protocol.TypeOpenAIResponses, protocol.TypeOpenAIResponses}, // Responses passthrough
+		{protocol.TypeOpenAIResponses, protocol.TypeGoogle},          // Responses → Google
 	}
 }
 

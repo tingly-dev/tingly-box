@@ -41,8 +41,8 @@ type IdempotentCase struct {
 //   - openai_chat    → openai_chat
 //   - openai_responses → openai_responses
 //
-// Google is omitted: the harness's virtual-provider plumbing does not yet
-// support Google as a target, so it cannot serve as an intermediate hop.
+// Google is omitted because the gateway has no Google-native inbound route
+// for an intermediate hop; it is covered by the single-hop matrix.
 func DefaultIdempotentCases() []IdempotentCase {
 	return []IdempotentCase{
 		// Anthropic ↔ OpenAI Chat

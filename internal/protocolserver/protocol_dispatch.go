@@ -250,12 +250,22 @@ func (ph *ProtocolHandler) dispatchGoogle(
 			usage, err = stream.HandleGoogleToAnthropicBetaStreamResponse(c, streamResp, responseModel)
 		case protocol.TypeOpenAIChat:
 			usage, err = stream.HandleGoogleToOpenAIStreamResponse(c, streamResp, responseModel)
+		case protocol.TypeOpenAIResponses:
+			hc := protocol.NewHandleContext(c, responseModel)
+			hc.Namespaces = reqCtx.ResponsesNamespaces()
+			usage, err = stream.HandleGoogleToResponsesStream(hc, streamResp)
 		default:
 			err = fmt.Errorf("google target does not support %s clients", reqCtx.SourceAPI)
 		}
 		if err != nil {
 			ph.trackUsageWithTokenUsage(c, usage, err)
-			stream.SendInternalError(c, err.Error())
+			if reqCtx.SourceAPI == protocol.TypeOpenAIResponses {
+				if !c.Writer.Written() {
+					stream.SendStreamingError(c, err)
+				}
+			} else {
+				stream.SendInternalError(c, err.Error())
+			}
 			if recorder != nil {
 				recorder.RecordError(err)
 			}
@@ -307,6 +317,21 @@ func (ph *ProtocolHandler) dispatchGoogle(
 				recorder.RecordResponse(provider, reqCtx.RequestModel)
 			}
 			nonstream.WriteAnthropicMessage(c, anthropicResp)
+		case protocol.TypeOpenAIResponses:
+			payload, err := nonstream.BuildGoogleResponses(resp, responseModel, reqCtx.ResponsesNamespaces())
+			if err != nil {
+				stream.SendInternalError(c, err.Error())
+				if recorder != nil {
+					recorder.RecordError(err)
+				}
+				return
+			}
+			ph.updateAffinityMessageID(c, rule, payload.ID)
+			if recorder != nil {
+				recorder.SetAssembledResponse(payload)
+				recorder.RecordResponse(provider, reqCtx.RequestModel)
+			}
+			c.JSON(http.StatusOK, payload)
 		case protocol.TypeOpenAIChat:
 			chatResp := nonstream.HandleGoogleToOpenAI(resp, responseModel)
 			if recorder != nil {

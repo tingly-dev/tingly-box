@@ -92,7 +92,7 @@ path — because that is the product's core. This boundary is deliberate:
   trace) because user configuration and explainability are part of the data
   plane's contract, but the harness does not aim to e2e the management plane.
 - **Known open axes** (product-decision-gated, not accidental gaps): the
-  Google target path, multimodal (image-block) scenarios, automated
+  remaining Google target paths (Responses has a dedicated matrix), multimodal (image-block) scenarios, automated
   real-provider conformance (Tier D — no command; `agent --providers` and
   `replay --upstream real` cover live providers by hand), and vmodel usage/quota tracking (the `IsVirtual()` short-circuit
   intentionally skips outbound dispatch helpers; tracked in the vmodel
@@ -957,3 +957,29 @@ Open items:
 - **Done when:** the fd probe shows 0 remaining fds after `TestEnv.Close`,
   and `go test ./internal/protocoltest/...` (full package, one process)
   passes at `ulimit -n 4096`.
+
+### Antigravity protocol conversion
+
+Run the Responses → Google single-hop matrix (shared conversion layer):
+
+```sh
+go build -o /tmp/harness ./cli/harness
+/tmp/harness matrix --mode=single --source openai_responses --target google
+```
+
+Run the dedicated local Antigravity transport test:
+
+```sh
+/tmp/harness matrix --mode=antigravity
+/tmp/harness matrix --mode=antigravity --streaming
+```
+
+The dedicated mode drives the real gateway, OAuth-provider client selection,
+Google SDK and Antigravity request/response envelope against a loopback
+fixture with synthetic credentials. It checks parallel function calls in
+one response, out-of-order results replayed in the next Responses request,
+call IDs versus item IDs, finish events and usage delivered after the finish
+marker. Both streaming modes are covered; no live account is required.
+The mode is included in `--mode=all`. Google's API is not an inbound
+two-hop gateway endpoint; the existing idempotent and transitive chains do
+not imply a Google-native inbound route.
