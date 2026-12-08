@@ -34,6 +34,7 @@ function Section({ icon, title, body, action, onAction, viewAll, onViewAll, head
     body: string;
     action: string;
     onAction: () => void;
+    /** The full name of "All" for assistive tech (the section around it says it to the eye). */
     viewAll?: string;
     onViewAll?: () => void;
     /** Where a pointing hint can anchor (the IM section's enablement hint). */
@@ -61,7 +62,7 @@ function Section({ icon, title, body, action, onAction, viewAll, onViewAll, head
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     {guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
                     {empty === false && onViewAll && (
-                        <Button variant="outlined" color="inherit" endIcon={<ArrowForward />} onClick={onViewAll} sx={{ color: 'text.secondary', borderColor: 'divider' }}>{viewAll}</Button>
+                        <Button variant="outlined" color="inherit" endIcon={<ArrowForward />} aria-label={viewAll} onClick={onViewAll} sx={{ color: 'text.secondary', borderColor: 'divider' }}>{t('workspace.viewAll')}</Button>
                     )}
                     {/* Solid only while the section is empty and this is its one next step. */}
                     <Button variant={empty ? 'contained' : 'outlined'} startIcon={<Add />} onClick={onAction}>{action}</Button>

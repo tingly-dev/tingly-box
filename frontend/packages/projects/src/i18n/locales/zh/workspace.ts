@@ -61,7 +61,7 @@ export const workspace: Dict<typeof workspaceEn> = {
         projectsStep1: '创建项目，写下目标，也可以加上涉及的代码仓库。',
         projectsStep2: '描述工作内容。协调者为每个任务开一个线程，各自在独立分支上进行。',
         projectsStep3: '回来审阅已完成的内容，处理在等你的事项。',
-        viewAllProjects: '全部项目',
+        viewAll: '全部', viewAllProjects: '全部项目',
         workdirBody: '适合快速、亲自动手的工作：打开本机上的文件夹，直接在其中运行 Claude Code。',
         workdirStep1: '添加本机上的一个文件夹，例如你正在开发的仓库。',
         workdirStep2: '开始一个会话并描述任务，Claude Code 会直接在该文件夹中工作。',

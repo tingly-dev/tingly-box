@@ -58,7 +58,7 @@ export const workspace = {
         projectsStep1: 'Create a project with a goal and, optionally, the repositories it touches.',
         projectsStep2: 'Describe the work. The coordinator starts a thread for each task, each on its own branch.',
         projectsStep3: 'Come back to review what is ready and answer what is waiting on you.',
-        viewAllProjects: 'All projects',
+        viewAll: 'All', viewAllProjects: 'All projects',
         workdirBody: 'For quick, hands-on work: open a folder on this machine and run Claude Code right in it.',
         workdirStep1: 'Add a folder on this machine, such as a repository you are working in.',
         workdirStep2: 'Start a session and describe a task. Claude Code works in the folder itself.',

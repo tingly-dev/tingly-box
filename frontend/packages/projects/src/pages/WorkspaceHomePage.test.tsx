@@ -72,8 +72,8 @@ describe('WorkspaceHomePage', () => {
         for (const [name, prefix] of [['nav.projects', 'projects'], ['workdir.title', 'workdir']] as const) {
             for (const n of [1, 2, 3]) expect(section(name).getByText(`workspace.${prefix}Step${n}`)).toBeInTheDocument();
         }
-        expect(screen.queryByText('workspace.viewAllProjects')).not.toBeInTheDocument();
-        expect(screen.queryByText('workspace.viewAllWorkdirs')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'workspace.viewAllProjects' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'workspace.viewAllWorkdirs' })).not.toBeInTheDocument();
     });
 
     it('carries the notifications control at the top, before every section, and no settings card', () => {
@@ -95,7 +95,8 @@ describe('WorkspaceHomePage', () => {
         expect(projects.getAllByRole('button', { name: /Project \d/ })).toHaveLength(RECENT);
         expect(projects.getByText('Project 4')).toBeInTheDocument();
         expect(projects.queryByText('Project 1')).not.toBeInTheDocument();
-        expect(projects.getByText('workspace.viewAllProjects')).toBeInTheDocument();
+        // Reads "All" on screen; its full name is for assistive tech.
+        expect(projects.getByRole('button', { name: 'workspace.viewAllProjects' })).toHaveTextContent('workspace.viewAll');
         const workdirs = section('workdir.title');
         expect(workdirs.getByText('app1')).toBeInTheDocument();
         expect(workdirs.queryByText('workspace.workdirStep1')).not.toBeInTheDocument();
@@ -128,7 +129,7 @@ describe('WorkspaceHomePage', () => {
         m.folders = null;
         show();
         expect(screen.queryByText('workspace.projectsStep1')).not.toBeInTheDocument();
-        expect(screen.queryByText('workspace.viewAllProjects')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'workspace.viewAllProjects' })).not.toBeInTheDocument();
     });
 
     it('sends the primary actions and View all to the existing pages', () => {
