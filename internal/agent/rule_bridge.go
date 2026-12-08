@@ -6,7 +6,6 @@ import (
 
 	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // Re-export types from ai/agent for backward compatibility
@@ -81,101 +80,107 @@ func (aa *AgentApply) ApplyAgent(req *ApplyAgentRequest) (*ApplyAgentResult, err
 		return nil, fmt.Errorf("unknown agent type: %s", req.AgentType)
 	}
 
-	// 1. Apply config files using ai/agent
-	var fileResult *ApplyAgentResult
-	var err error
-
-	baseURL, apiKey := aa.getBaseURLAndToken()
-
-	switch req.AgentType {
-	case AgentTypeClaudeCode:
-		// The Web UI's apply, re-run on what the settings file holds now: the
-		// user's values stay, routing and connection follow the server.
-		applyReq, _, readErr := AppliedMainClaudeCodeApply()
-		if readErr != nil {
-			return nil, fmt.Errorf("read Claude Code settings: %w", readErr)
-		}
-		applyReq.InstallStatusLine = applyReq.InstallStatusLine || req.InstallStatusLine
-		var main *MainClaudeCodeApplyResult
-		main, err = ApplyMainClaudeCodeSettings(aa.config, baseURL, applyReq)
-		if err == nil {
-			fileResult = mainClaudeCodeAgentResult(main)
-		}
-	case AgentTypeOpenCode:
-		config, ok := aiagent.DefaultRegistry.Get(req.AgentType)
-		if !ok {
-			return nil, fmt.Errorf("opencode config not registered")
-		}
-		configBaseURL := baseURL + "/tingly/opencode"
-		// Build config object with business logic
-		openCodeModels := BuildOpenCodeModels(aa.collectOpenCodeRuleModels())
-		openCodeConfig := BuildOpenCodeConfig(configBaseURL, apiKey, openCodeModels)
-		fileResult, err = config.Apply(&aiagent.OpenCodeParams{
-			Config: openCodeConfig,
-		})
-	case AgentTypeCodex:
-		config, ok := aiagent.DefaultRegistry.Get(req.AgentType)
-		if !ok {
-			return nil, fmt.Errorf("codex config not registered")
-		}
-		codexBaseURL := baseURL + "/tingly/codex"
-		// Collect models with business logic
-		rawModels := aa.collectCodexRuleModels()
-		models := CollectCodexModels(rawModels)
-		fileResult, err = config.Apply(&aiagent.CodexParams{
-			CodexBaseURL: codexBaseURL,
-			APIKey:       apiKey,
-			Models:       models,
-			Prefs:        aiagent.DefaultCodexPrefs(),
-			WriteCatalog: true,
-			// Same per-rule 1M windows the Agent page applies.
-			ContextWindows: serverconfig.BuildContextWindowsFromRules(aa.config),
-		})
-	case AgentTypeDsh:
-		config, ok := aiagent.DefaultRegistry.Get(req.AgentType)
-		if !ok {
-			return nil, fmt.Errorf("dsh config not registered")
-		}
-		dshBaseURL := baseURL + "/tingly/dsh"
-		// Collect models with business logic
-		rawModels := aa.collectDshRuleModels()
-		models := CollectCodexModels(rawModels)
-		fileResult, err = config.Apply(&aiagent.DshParams{
-			DshBaseURL: dshBaseURL,
-			APIKey:     apiKey,
-			Models:     models,
-			Prefs:      aiagent.DefaultDshPrefs(),
-		})
-	}
-
-	if err != nil {
-		return nil, err
-	}
-
-	// 2. Apply routing rules (Tingly-specific)
+	// 1. Routing rules first, so the files written next carry a rule this
+	// apply creates.
+	var warnings []string
+	var providerName, providerUUID, model string
+	var rulesCreated, rulesUpdated int
 	if req.Provider != "" && req.Model != "" {
 		provider, err := aa.config.GetProviderByUUID(req.Provider)
 		if err != nil || provider == nil {
-			fileResult.Warnings = append(fileResult.Warnings,
-				fmt.Sprintf("provider %s not found; skipping routing rule update", req.Provider))
+			warnings = append(warnings, fmt.Sprintf("provider %s not found; skipping routing rule update", req.Provider))
 		} else {
-			fileResult.ProviderName = provider.Name
-			fileResult.ProviderUUID = provider.UUID
-			fileResult.Model = req.Model
-
-			ruleCreated, ruleUpdated, err := aa.createOrUpdateRules(req.AgentType, req.Provider, req.Model)
+			providerName, providerUUID, model = provider.Name, provider.UUID, req.Model
+			created, updated, err := aa.createOrUpdateRules(req.AgentType, req.Provider, req.Model)
 			if err != nil {
-				fileResult.Warnings = append(fileResult.Warnings,
-					fmt.Sprintf("failed to create/update routing rules: %v", err))
+				warnings = append(warnings, fmt.Sprintf("failed to create/update routing rules: %v", err))
 			} else {
-				fileResult.RulesCreated = ruleCreated
-				fileResult.RulesUpdated = ruleUpdated
+				rulesCreated, rulesUpdated = created, updated
 			}
 		}
 	}
 
+	// 2. The config files: the same applies as the Web UI's, re-run on what
+	// each file holds now.
+	fileResult, err := aa.applyFiles(req)
+	if err != nil {
+		return nil, err
+	}
+	fileResult.Warnings = append(fileResult.Warnings, warnings...)
+	fileResult.ProviderName, fileResult.ProviderUUID, fileResult.Model = providerName, providerUUID, model
+	fileResult.RulesCreated, fileResult.RulesUpdated = rulesCreated, rulesUpdated
+
 	fileResult.Message = aa.buildResultMessage(fileResult)
 	return fileResult, nil
+}
+
+// applyFiles writes the agent's config files with the shared applies.
+func (aa *AgentApply) applyFiles(req *ApplyAgentRequest) (*ApplyAgentResult, error) {
+	switch req.AgentType {
+	case AgentTypeClaudeCode:
+		applyReq, _, err := AppliedMainClaudeCodeApply()
+		if err != nil {
+			return nil, fmt.Errorf("read Claude Code settings: %w", err)
+		}
+		applyReq.InstallStatusLine = applyReq.InstallStatusLine || req.InstallStatusLine
+		main, err := ApplyMainClaudeCodeSettings(aa.config, aa.baseURL, applyReq)
+		if err != nil {
+			return nil, err
+		}
+		return mainClaudeCodeAgentResult(main), nil
+	case AgentTypeCodex:
+		applyReq, err := AppliedCodexApply()
+		if err != nil {
+			return nil, fmt.Errorf("read Codex config: %w", err)
+		}
+		r, err := ApplyCodex(aa.config, aa.baseURL, applyReq)
+		if err != nil {
+			return nil, err
+		}
+		return fileAgentResult(AgentTypeCodex, fileWrite{"~/.codex/config.toml", r.Config}, fileWrite{"~/.codex/auth.json", r.Auth}), nil
+	case AgentTypeOpenCode:
+		r, err := ApplyOpenCode(aa.config, aa.baseURL)
+		if err != nil {
+			return nil, err
+		}
+		return fileAgentResult(AgentTypeOpenCode, fileWrite{"~/.config/opencode/opencode.json", *r}), nil
+	case AgentTypeDsh:
+		prefs, err := AppliedDshPrefs()
+		if err != nil {
+			return nil, fmt.Errorf("read dsh settings: %w", err)
+		}
+		r, err := ApplyDsh(aa.config, aa.baseURL, prefs)
+		if err != nil {
+			return nil, err
+		}
+		return fileAgentResult(AgentTypeDsh, fileWrite{"$DSH_HOME/settings.yaml", r.Settings}, fileWrite{"$DSH_HOME/.credentials.yaml", r.Credentials}), nil
+	}
+	return nil, fmt.Errorf("unknown agent type: %s", req.AgentType)
+}
+
+// fileWrite is one file an apply wrote.
+type fileWrite struct {
+	path   string
+	result serverconfig.ApplyResult
+}
+
+// fileAgentResult reports file writes as an agent result.
+func fileAgentResult(agentType AgentType, writes ...fileWrite) *ApplyAgentResult {
+	out := &ApplyAgentResult{AgentType: agentType, Success: true}
+	for _, w := range writes {
+		if w.result.Success {
+			out.ConfigFiles = append(out.ConfigFiles, w.path)
+		} else {
+			out.Success = false
+			if out.Message == "" {
+				out.Message = w.result.Message
+			}
+		}
+		if w.result.BackupPath != "" {
+			out.BackupPaths = append(out.BackupPaths, w.result.BackupPath)
+		}
+	}
+	return out
 }
 
 // createOrUpdateRules creates or updates routing rules for the given agent type
@@ -196,77 +201,12 @@ func (aa *AgentApply) createOrUpdateRules(agentType AgentType, providerUUID, mod
 
 // RestoreAgent restores configuration files from backup
 func (aa *AgentApply) RestoreAgent(req *RestoreAgentRequest) (*RestoreAgentResult, error) {
-	config, ok := aiagent.DefaultRegistry.Get(req.AgentType)
-	if !ok {
-		return nil, fmt.Errorf("no config registered for agent type: %s", req.AgentType)
-	}
-	return config.Restore()
-}
-
-// collectCodexRuleModels returns the request_models of every active rule under
-// the Codex scenario, deduplicated and in declaration order.
-func (aa *AgentApply) collectCodexRuleModels() []string {
-	var models []string
-	for _, rule := range aa.config.GetRequestConfigs() {
-		if rule.GetScenario() != typ.ScenarioCodex || !rule.Active {
-			continue
-		}
-		models = append(models, rule.RequestModel)
-	}
-	return CollectCodexModels(models)
-}
-
-// collectOpenCodeRuleModels returns the request_models of every active rule
-// under the OpenCode scenario, deduplicated and in declaration order.
-func (aa *AgentApply) collectOpenCodeRuleModels() []string {
-	var models []string
-	for _, rule := range aa.config.GetRequestConfigs() {
-		if rule.GetScenario() != typ.ScenarioOpenCode || !rule.Active {
-			continue
-		}
-		models = append(models, rule.RequestModel)
-	}
-	return CollectCodexModels(models)
-}
-
-// collectDshRuleModels returns the request_models of every active rule under
-// the dsh scenario, deduplicated and in declaration order.
-func (aa *AgentApply) collectDshRuleModels() []string {
-	var models []string
-	for _, rule := range aa.config.GetRequestConfigs() {
-		if rule.GetScenario() != typ.ScenarioDsh || !rule.Active {
-			continue
-		}
-		models = append(models, rule.RequestModel)
-	}
-	return CollectCodexModels(models)
-}
-
-// getBaseURLAndToken returns the base URL and API token for configuration
-func (aa *AgentApply) getBaseURLAndToken() (string, string) {
-	return aa.baseURL, aa.config.GetModelToken()
+	return aiagent.RestoreAgent(req.AgentType)
 }
 
 // mainClaudeCodeAgentResult reports a main settings apply as an agent result.
 func mainClaudeCodeAgentResult(r *MainClaudeCodeApplyResult) *ApplyAgentResult {
-	out := &ApplyAgentResult{
-		AgentType: AgentTypeClaudeCode,
-		Success:   r.Settings.Success && r.Onboarding.Success,
-	}
-	if !r.Settings.Success {
-		out.Message = r.Settings.Message
-	}
-	for _, f := range []struct {
-		path   string
-		result serverconfig.ApplyResult
-	}{{"~/.claude/settings.json", r.Settings}, {"~/.claude.json", r.Onboarding}} {
-		if f.result.Success {
-			out.ConfigFiles = append(out.ConfigFiles, f.path)
-		}
-		if f.result.BackupPath != "" {
-			out.BackupPaths = append(out.BackupPaths, f.result.BackupPath)
-		}
-	}
+	out := fileAgentResult(AgentTypeClaudeCode, fileWrite{"~/.claude/settings.json", r.Settings}, fileWrite{"~/.claude.json", r.Onboarding})
 	if r.StatusLinePath != "" {
 		out.ConfigFiles = append(out.ConfigFiles, r.StatusLinePath)
 	}

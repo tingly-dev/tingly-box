@@ -9,6 +9,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // Client config status: is the tool's config on this machine what the
@@ -138,7 +139,7 @@ func (h *Handler) GetCodexConfigStatus(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := config.CompareCodexConfig(applied, collectCodexRuleModels(h.config), config.BuildContextWindowsFromRules(h.config))
+	state, diffs := config.CompareCodexConfig(applied, agent.ScenarioRuleModels(h.config, typ.ScenarioCodex), config.BuildContextWindowsFromRules(h.config))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,
@@ -155,7 +156,7 @@ func (h *Handler) GetDshConfigStatus(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := config.CompareDshConfig(applied, collectDshRuleModels(h.config))
+	state, diffs := config.CompareDshConfig(applied, agent.ScenarioRuleModels(h.config, typ.ScenarioDsh))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,

@@ -839,4 +839,3 @@ func TestGenerateCCEnv_UnifiedProfileSlot(t *testing.T) {
 		t.Errorf("opus = %q, want cc", got)
 	}
 }
-

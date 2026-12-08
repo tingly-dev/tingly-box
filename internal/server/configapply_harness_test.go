@@ -150,6 +150,32 @@ func (h *applyHarness) writeSettings(content string) {
 	require.NoError(h.t, os.WriteFile(path, []byte(content), 0o644))
 }
 
+// files reads the given files under HOME; a missing file reads as "".
+func (h *applyHarness) files(paths ...string) map[string]string {
+	h.t.Helper()
+	out := map[string]string{}
+	for _, p := range paths {
+		raw, err := os.ReadFile(filepath.Join(h.home, p))
+		if err != nil && !os.IsNotExist(err) {
+			require.NoError(h.t, err)
+		}
+		out[p] = string(raw)
+	}
+	return out
+}
+
+// cliApply runs `tingly-box agent apply <agent>` the way the CLI does.
+func (h *applyHarness) cliApply(agentType agent.AgentType) {
+	h.t.Helper()
+	_, err := agent.NewAgentApply(h.cfg, h.cfg.LocalBaseURL()).ApplyAgent(&agent.ApplyAgentRequest{AgentType: agentType})
+	require.NoError(h.t, err)
+}
+
+var (
+	codexFiles = []string{".codex/config.toml", ".codex/tingly-model-catalog.json", ".codex/auth.json"}
+	dshFiles   = []string{".dsh/settings.yaml", ".dsh/.credentials.yaml"}
+)
+
 func (h *applyHarness) settings() map[string]any {
 	h.t.Helper()
 	raw, err := os.ReadFile(filepath.Join(h.home, ".claude", "settings.json"))
@@ -577,6 +603,58 @@ var configApplyCases = []struct {
 			require.NoError(t, err)
 			assert.Equal(t, webSettings, h.settings())
 			h.assertStatusApplied()
+		},
+	},
+	{
+		name: "CLI agent apply codex writes exactly what the Web UI apply wrote",
+		run: func(t *testing.T, h *applyHarness) {
+			h.mustOK(http.MethodPost, "/api/v1/rule", map[string]any{
+				"scenario": "codex", "request_model": "team-codex", "active": true,
+				"flags": map[string]any{"context_1m": true},
+			}, "")
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/codex", map[string]any{
+				"preferences":  map[string]any{"model_reasoning_effort": "high", "model_verbosity": "low"},
+				"writeCatalog": true,
+				"authMode":     "apikey",
+			}, "")
+			web := h.files(codexFiles...)
+			require.Contains(t, web[".codex/tingly-model-catalog.json"], "team-codex")
+
+			h.cliApply(agent.AgentTypeCodex)
+			assert.Equal(t, web, h.files(codexFiles...))
+		},
+	},
+	{
+		name: "CLI agent apply codex keeps the hybrid auth mode the Web UI applied",
+		run: func(t *testing.T, h *applyHarness) {
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/codex", map[string]any{"preferences": map[string]any{}, "authMode": "hybrid"}, "")
+			web := h.files(codexFiles...)
+			assert.Contains(t, web[".codex/config.toml"], "experimental_bearer_token")
+
+			h.cliApply(agent.AgentTypeCodex)
+			assert.Equal(t, web, h.files(codexFiles...))
+		},
+	},
+	{
+		name: "CLI agent apply dsh writes exactly what the Web UI apply wrote",
+		run: func(t *testing.T, h *applyHarness) {
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/dsh", map[string]any{"preferences": map[string]any{"protocol": "anthropic-messages"}}, "")
+			web := h.files(dshFiles...)
+			require.NotEmpty(t, web[".dsh/settings.yaml"])
+
+			h.cliApply(agent.AgentTypeDsh)
+			assert.Equal(t, web, h.files(dshFiles...))
+		},
+	},
+	{
+		name: "CLI agent apply opencode writes exactly what the Web UI apply wrote",
+		run: func(t *testing.T, h *applyHarness) {
+			h.mustOK(http.MethodPost, "/api/v1/config/apply/opencode", nil, "")
+			web := h.files(".config/opencode/opencode.json")
+			require.NotEmpty(t, web[".config/opencode/opencode.json"])
+
+			h.cliApply(agent.AgentTypeOpenCode)
+			assert.Equal(t, web, h.files(".config/opencode/opencode.json"))
 		},
 	},
 }

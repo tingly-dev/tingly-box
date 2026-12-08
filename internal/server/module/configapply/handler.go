@@ -14,7 +14,6 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
-	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // Handler handles config apply HTTP requests
@@ -268,19 +267,8 @@ func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 		return
 	}
 
-	configBaseURL := cfg.LocalBaseURL() + "/tingly/opencode"
-
-	// Use the model token from config (tingly-box- prefixed JWT)
-	apiKey := h.config.GetModelToken()
-
-	// Models are collected from active OpenCode-scenario rules; an empty
-	// list is fine — BuildOpenCodeModels fills in a sensible default.
-	models := agent.BuildOpenCodeModels(collectOpenCodeRuleModels(cfg))
-
-	// Generate OpenCode config with collected models
-	payload := agent.BuildOpenCodeConfig(configBaseURL, apiKey, models)
-
-	result, err := config.ApplyOpenCodeConfig(payload)
+	// The same apply as the CLI's `agent apply opencode`.
+	result, err := agent.ApplyOpenCode(cfg, cfg.LocalBaseURL())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, config.ApplyResult{
 			Success: false,
@@ -374,12 +362,8 @@ func (h *Handler) GetOpenCodeConfigPreview(c *gin.Context) {
 	// Use the model token from config (tingly-box- prefixed JWT)
 	apiKey := h.config.GetModelToken()
 
-	// Models are collected from active OpenCode-scenario rules; an empty
-	// list is fine — BuildOpenCodeModels fills in a sensible default.
-	models := agent.BuildOpenCodeModels(collectOpenCodeRuleModels(cfg))
-
-	// Generate OpenCode config JSON
-	configPayload := agent.BuildOpenCodeConfig(configBaseURL, apiKey, models)
+	// The config ApplyOpenCode writes, pointed at the manual address.
+	configPayload, models := agent.OpenCodeConfig(cfg, baseURL)
 
 	configJSON, err := json.MarshalIndent(configPayload, "", "  ")
 	if err != nil {
@@ -471,40 +455,6 @@ console.log("OpenCode config written to", configPath);`, modelsJSON, configBaseU
 	return "# Bash - Run in terminal\nnode -e '" + escapedCode + "'"
 }
 
-// collectCodexRuleModels returns the request_models of every active rule in
-// the Codex scenario, deduplicated and in declaration order.
-func collectCodexRuleModels(cfg *config.Config) []string {
-	return collectScenarioRuleModels(cfg, typ.ScenarioCodex)
-}
-
-// collectOpenCodeRuleModels returns the request_models of every active rule
-// in the OpenCode scenario, deduplicated and in declaration order.
-func collectOpenCodeRuleModels(cfg *config.Config) []string {
-	return collectScenarioRuleModels(cfg, typ.ScenarioOpenCode)
-}
-
-// collectScenarioRuleModels returns the request_models of every active rule
-// under the given scenario, deduplicated and in declaration order.
-func collectScenarioRuleModels(cfg *config.Config, scenario typ.RuleScenario) []string {
-	seen := map[string]struct{}{}
-	var out []string
-	for _, rule := range cfg.GetRequestConfigs() {
-		if rule.GetScenario() != scenario || !rule.Active {
-			continue
-		}
-		model := strings.TrimSpace(rule.RequestModel)
-		if model == "" {
-			continue
-		}
-		if _, dup := seen[model]; dup {
-			continue
-		}
-		seen[model] = struct{}{}
-		out = append(out, model)
-	}
-	return out
-}
-
 // ApplyCodexConfigFromState applies the Codex CLI configuration derived from
 // the active Codex scenario rules. Mirrors the OpenCode endpoint: it does NOT
 // touch routing rules — those are managed via the rules UI.
@@ -521,21 +471,6 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	// preferences is optional; an absent/empty body falls back to defaults.
 	var req ApplyCodexConfigRequest
 	_ = c.ShouldBindJSON(&req)
-	prefs := req.Preferences
-	if prefs == nil {
-		prefs = config.DefaultCodexPrefs()
-	}
-
-	models := collectCodexRuleModels(cfg)
-
-	// Build context windows map from rules for models with context_1m flag
-	contextWindows := config.BuildContextWindowsFromRules(cfg)
-	prefs.ModelAutoCompactPercent = config.BuildCompactPercentsFromRules(cfg)
-
-	codexBaseURL := cfg.LocalBaseURL() + "/tingly/codex"
-	apiKey := h.config.GetModelToken()
-
-	writeCatalog := req.WriteCatalog == nil || *req.WriteCatalog
 
 	authMode := config.CodexAuthMode(req.AuthMode)
 	// ChatGPT mode requires a stored Codex OAuth provider; hybrid mode can use
@@ -556,31 +491,13 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 		chatgptTokens = tokens
 	}
 
-	// ChatGPT mode: clear tingly gateway keys from config.toml so codex CLI
-	// uses its own defaults, then leave the rest of config.toml untouched.
-	// Hybrid mode: full gateway rewrite, but the gateway token rides in the
-	// provider stanza (experimental_bearer_token) instead of auth.json.
-	// Gateway (apikey) mode: full rewrite, token in auth.json as before.
-	var (
-		configResult *config.ApplyResult
-		err          error
-	)
-	switch authMode {
-	case config.CodexAuthChatGPT:
-		configResult, err = config.ClearCodexGatewayConfig()
-	case config.CodexAuthHybrid:
-		configResult, err = config.ApplyCodexConfigWithContextWindows(codexBaseURL, models, prefs, writeCatalog, contextWindows, apiKey)
-	default:
-		configResult, err = config.ApplyCodexConfigWithContextWindows(codexBaseURL, models, prefs, writeCatalog, contextWindows, "")
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, ApplyCodexConfigResponse{
-			Success: false,
-			Message: "Internal error: " + err.Error(),
-		})
-		return
-	}
-	authResult, err := config.ApplyCodexAuth(authMode, apiKey, chatgptTokens)
+	// The same apply as the CLI's `agent apply codex`.
+	result, err := agent.ApplyCodex(cfg, cfg.LocalBaseURL(), agent.CodexApply{
+		Prefs:         req.Preferences,
+		WriteCatalog:  req.WriteCatalog == nil || *req.WriteCatalog,
+		AuthMode:      authMode,
+		ChatGPTTokens: chatgptTokens,
+	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ApplyCodexConfigResponse{
 			Success: false,
@@ -590,11 +507,11 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, ApplyCodexConfigResponse{
-		Success:        configResult.Success && authResult.Success,
-		ConfigResult:   *configResult,
-		AuthResult:     *authResult,
-		CatalogWritten: writeCatalog && len(models) > 0 && authMode != config.CodexAuthChatGPT,
-		Models:         models,
+		Success:        result.Config.Success && result.Auth.Success,
+		ConfigResult:   result.Config,
+		AuthResult:     result.Auth,
+		CatalogWritten: result.CatalogWritten,
+		Models:         result.Models,
 	})
 }
 
@@ -647,16 +564,8 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, CodexConfigPreviewResponse{Success: false, Message: err.Error()})
 		return
 	}
-	prefs := req.Preferences
-	if prefs == nil {
-		prefs = config.DefaultCodexPrefs()
-	}
-
-	models := collectCodexRuleModels(cfg)
-
-	// Build context windows map from rules for models with context_1m flag
-	contextWindows := config.BuildContextWindowsFromRules(cfg)
-	prefs.ModelAutoCompactPercent = config.BuildCompactPercentsFromRules(cfg)
+	// The same inputs ApplyCodex writes.
+	models, contextWindows, prefs := agent.CodexRuleInputs(cfg, req.Preferences)
 
 	codexBaseURL := baseURL + "/tingly/codex"
 	apiKey := h.config.GetModelToken()

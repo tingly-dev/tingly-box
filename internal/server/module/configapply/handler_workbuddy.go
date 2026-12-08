@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
+	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -15,7 +16,7 @@ import (
 // collectWorkBuddyRuleModels returns the request_models of every active rule in
 // the WorkBuddy scenario, deduplicated and in declaration order.
 func collectWorkBuddyRuleModels(cfg *config.Config) []string {
-	return collectScenarioRuleModels(cfg, typ.ScenarioWorkBuddy)
+	return agent.ScenarioRuleModels(cfg, typ.ScenarioWorkBuddy)
 }
 
 const noWorkBuddyRulesMessage = "Add a model rule for WorkBuddy first — Auto Config writes one WorkBuddy model per rule."

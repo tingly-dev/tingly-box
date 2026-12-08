@@ -204,8 +204,8 @@ One pipeline per agent, used by every surface:
 | # | Scope | Status |
 |---|---|---|
 | 1 | Gateway address: `LocalBaseURLFor`; tbclient, Projects launch and MCP use `LocalBaseURL`; the server records its listen host next to the port file; `agent apply` and `tingly-box cc` use `RuntimeBaseURL`; `AgentApply` takes a base URL | #3040, #3043 |
-| 2 | Claude Code main settings: `agent.ApplyMainClaudeCodeSettings` / `BuildMainClaudeCodeEnv` serve the Web UI apply, CLI `agent apply` (re-applying `AppliedMainClaudeCodeApply`, what the file holds) and the status check; `ai/agent`'s Claude writer, `BuildEnv` and `BuildClaudeCodeModelConfig` are gone | this branch |
-| 3 | Codex / OpenCode / dsh: the CLI calls `internal/config` writers; delete the `ai/agent` copies; CLI creates rules before writing files | |
+| 2 | Claude Code main settings: `agent.ApplyMainClaudeCodeSettings` / `BuildMainClaudeCodeEnv` serve the Web UI apply, CLI `agent apply` (re-applying `AppliedMainClaudeCodeApply`, what the file holds) and the status check; `ai/agent`'s Claude writer, `BuildEnv` and `BuildClaudeCodeModelConfig` are gone | #3047 |
+| 3 | Codex / OpenCode / dsh: `agent.ApplyCodex` / `ApplyOpenCode` / `ApplyDsh` (`internal/agent/tool_apply.go`) serve the Web UI apply and CLI `agent apply`, which re-applies what the files hold (`AppliedCodexApply`, incl. hybrid auth; `AppliedDshPrefs`) and creates its rules before writing, so the files list the new rule's model; the status check and previews use the same `ScenarioRuleModels` / `CodexRuleInputs`. `ai/agent` keeps only agent types, info and restore from backup (its writers, the registry and `apply_support.go` are gone) | this branch |
 | 4 | 1M window: `followContext1MWindow` in `GenerateRoutingEnv` and `projectDefaultEnv`; status compares the window | |
 | 5 | Frontend: backend preview endpoint for the Claude Code dialog; drop `derivePrefsFromRules`/`prefsToEnvPreview` copies | |
 
