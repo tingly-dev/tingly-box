@@ -162,7 +162,7 @@ func (s *Server) syncGuardrailsFromConfig() {
 		return
 	}
 
-	if s.guardrailsState.Current() == nil {
+	if runtime := s.guardrailsState.Current(); runtime == nil || runtime.PolicyEngine() == nil {
 		s.initGuardrailsRuntime()
 	}
 }
