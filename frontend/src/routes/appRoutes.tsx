@@ -84,7 +84,6 @@ const ProjectsList = projectsRoute(projectsPages.list, {});
 const ProjectsFolder = projectsRoute(projectsPages.folder, {});
 const ProjectsIm = projectsRoute(projectsPages.im, { setupPath: '/bots/overview' });
 const ProjectsProject = projectsRoute(projectsPages.project, {});
-const MCPServerToolsPage = lazy(() => import('@/pages/mcp/MCPServerToolsPage'));
 const MCPToolsPage = lazy(() => import('@/pages/mcp/MCPToolsPage'));
 const MCPProfilesPage = lazy(() => import('@/pages/mcp/MCPProfilesPage'));
 const HubPage = lazy(() => import('@/pages/HubPage'));
@@ -224,17 +223,18 @@ export const appRoutes = (
             <Route path="/guardrails/rules" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsRulesPage /></ExperimentalFeatureGate>} />
             <Route path="/guardrails/credentials" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsCredentialsPage /></ExperimentalFeatureGate>} />
             <Route path="/guardrails/history" element={<ExperimentalFeatureGate feature="guardrails"><GuardrailsHistoryPage /></ExperimentalFeatureGate>} />
-            {/* MCP Settings */}
+            {/* MCP Settings — Connections (sources) and Access profiles */}
             <Route path="/mcp/tools" element={<MCPToolsPage />} />
+            <Route path="/mcp/profile/default" element={<Navigate to="/mcp/tools" replace />} />
             <Route path="/mcp/profile/:profileId" element={<MCPProfilesPage />} />
-            <Route path="/mcp/profiles" element={<Navigate to="/mcp/profile/default" replace />} />
+            <Route path="/mcp/profiles" element={<Navigate to="/mcp/tools" replace />} />
             <Route path="/mcp/sources" element={<Navigate to="/mcp/tools" replace />} />
-            <Route path="/mcp/server-tools" element={<MCPServerToolsPage />} />
-            <Route path="/mcp/clients" element={<Navigate to="/mcp/profile/default" replace />} />
-            <Route path="/mcp/routes" element={<Navigate to="/mcp/profile/default" replace />} />
-            <Route path="/mcp/local-mode" element={<Navigate to="/mcp/profile/default" replace />} />
-            <Route path="/mcp" element={<Navigate to="/mcp/profile/default" replace />} />
-            <Route path="/tools/servertool" element={<Navigate to="/mcp/server-tools" replace />} />
+            <Route path="/mcp/server-tools" element={<Navigate to="/mcp/tools" replace />} />
+            <Route path="/mcp/clients" element={<Navigate to="/mcp/tools" replace />} />
+            <Route path="/mcp/routes" element={<Navigate to="/mcp/tools" replace />} />
+            <Route path="/mcp/local-mode" element={<Navigate to="/mcp/tools" replace />} />
+            <Route path="/mcp" element={<Navigate to="/mcp/tools" replace />} />
+            <Route path="/tools/servertool" element={<Navigate to="/mcp/tools" replace />} />
             {/* Catch-all redirect for unknown routes (also covers legacy /zen/* links) */}
             <Route path="*" element={<Navigate to="/agent" replace />} />
         </Route>

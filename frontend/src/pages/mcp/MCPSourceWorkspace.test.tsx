@@ -6,7 +6,6 @@ import type { MCPRouteSource, MCPSourceConfig } from '../../features/mcp/types';
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_: string, o: { defaultValue: string }) => o.defaultValue }),
 }));
-vi.mock('./AdvisorSettings', () => ({ default: () => <div>Consultation model settings</div> }));
 const save = vi.fn();
 const source: MCPSourceConfig = {
     id: 'docs',
@@ -52,13 +51,6 @@ describe('configuration workspace', () => {
         expect(screen.getByRole('button', { name: 'Connection settings' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Remove connection' })).toBeInTheDocument();
         expect(screen.getByText(/edits configuration only/i)).toBeInTheDocument();
-        expect(screen.queryAllByRole('switch')).toHaveLength(0);
-    });
-    it('shows Advisor model settings without an enablement switch', () => {
-        const advisor = { ...source, id: 'advisor', transport: 'advisor' as const };
-        open(advisor, { ...route, id: 'advisor' });
-        expect(screen.getByText('Consultation model settings')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Remove connection' })).toBeNull();
         expect(screen.queryAllByRole('switch')).toHaveLength(0);
     });
     it('offers a retry when the connection is not established', () => {

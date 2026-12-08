@@ -79,16 +79,30 @@ describe('route contract', () => {
         expect(home).not.toBe(list);
     });
 
-    it('sends legacy MCP links to the tools or profiles page', () => {
+    it('sends legacy MCP links to the Connections page', () => {
         expect(
-            ['/mcp', '/mcp/routes', '/mcp/tools', '/mcp/profiles', '/mcp/profile/default', '/mcp/profile/new', '/mcp/server-tools', '/mcp/sources', '/mcp/clients'].filter(
-                (path) => !resolvesToPage(path)
-            )
+            [
+                '/mcp',
+                '/mcp/routes',
+                '/mcp/tools',
+                '/mcp/profiles',
+                '/mcp/profile/default',
+                '/mcp/profile/new',
+                '/mcp/server-tools',
+                '/mcp/sources',
+                '/mcp/clients',
+                '/mcp/local-mode',
+                '/tools/servertool',
+            ].filter((path) => !resolvesToPage(path))
         ).toEqual([]);
         const target = (path: string) => navigateTargets(matchRoutes(routes, path)!.at(-1)!.route.element);
-        expect(target('/tools/servertool')).toEqual(['/mcp/server-tools']);
-        expect(target('/mcp/clients')).toEqual(['/mcp/profile/default']);
-        expect(target('/mcp')).toEqual(['/mcp/profile/default']);
+        // The Server Tools page and the Default profile are retired: every
+        // legacy entry point lands on Connections.
+        expect(target('/tools/servertool')).toEqual(['/mcp/tools']);
+        expect(target('/mcp/server-tools')).toEqual(['/mcp/tools']);
+        expect(target('/mcp/profile/default')).toEqual(['/mcp/tools']);
+        expect(target('/mcp/clients')).toEqual(['/mcp/tools']);
+        expect(target('/mcp')).toEqual(['/mcp/tools']);
     });
 
     it('falls through to the catch-all for unknown paths', () => {

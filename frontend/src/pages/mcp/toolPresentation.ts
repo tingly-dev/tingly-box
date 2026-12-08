@@ -10,7 +10,6 @@ export type MCPToolPatch = { enabled?: boolean };
 
 export const isAdvisorTool = (tool: MCPCatalogTool, source?: MCPSourceConfig) =>
     source?.transport === 'advisor' ||
-    !!source?.advisor ||
     (tool.source_id === 'advisor' && tool.implementation === 'virtual');
 
 // Tingly Box's own sources (Advisor, web tools) have no connection to fix: their
@@ -25,7 +24,7 @@ export const needsSearchKey = (source?: MCPSourceConfig, tool?: MCPCatalogTool) 
 
 // Server Tools have their own configuration and do not belong to MCP profiles.
 export const isServerToolSource = (source?: MCPSourceConfig) =>
-    source?.transport === 'advisor' || !!source?.advisor || source?.id === 'advisor' || isServerWebtoolsSource(source);
+    source?.transport === 'advisor' || source?.id === 'advisor' || isServerWebtoolsSource(source);
 
 export const isToolRestricted = (tool: MCPCatalogTool, source?: MCPSourceConfig) => {
     const allowed = source?.tools || [];
@@ -83,9 +82,9 @@ export const connectionSummary = (source: MCPSourceConfig, tools: MCPCatalogTool
         const names: Record<string, string> = { deepseek: 'DeepSeek', serper: 'Serper', keenable: 'Keenable', duckduckgo: 'DuckDuckGo', jina: 'Jina Reader' };
         target = `Search → ${names[search?.backend || ''] || '—'} / Fetch → ${names[fetch?.backend || ''] || '—'}`;
         if (needsSearchKey(source, search)) missing.push('searchKey');
-    } else if (source.transport === 'advisor' || source.advisor) {
-        target = source.advisor?.model || '';
-        if (!target) missing.push('advisorModel');
+    } else if (source.transport === 'advisor') {
+        // A legacy source; the Advisor has no configuration any more.
+        target = 'Advisor';
     } else if (source.transport === 'stdio') {
         target = [source.command, ...(source.args || [])].filter(Boolean).join(' ');
         if (!source.command?.trim()) missing.push('command');

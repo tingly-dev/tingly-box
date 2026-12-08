@@ -14,10 +14,8 @@ vi.mock('../services/api', () => ({
 }));
 // The MCP profile list comes from the shared store; the sidebar loads it app-wide.
 vi.mock('@/features/mcp/profileStore', () => ({
-    useMCPProfiles: () => [
-        { id: 'default', name: 'Default', tools: [] },
-        { id: 'prof-1', name: 'Work Repo', tools: [] },
-    ],
+    // The store lists custom access profiles only; "All tools" is implicit.
+    useMCPProfiles: () => [{ id: 'prof-1', name: 'Work Repo', tools: [] }],
 }));
 // Rows render without a Router here.
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
@@ -35,9 +33,9 @@ const STRINGS: Record<string, string> = {
     'claudeCode.profile.mcpLabel': 'MCP',
     'claudeCode.profile.mcpNone': 'None',
     'claudeCode.profile.mcpMissing': 'MCP profile not found',
-    'claudeCode.profile.mcpHint': 'The MCP profile this Claude Code connects to.',
-    'mcp.workspace.defaultProfileName': 'Default MCP Server',
-    'mcp.workspace.defaultChipLabel': 'Default',
+    'claudeCode.profile.mcpHint': 'The access profile this Claude Code connects to.',
+    'claudeCode.profile.mcpAllTools': 'All tools',
+    'claudeCode.profile.mcpAllChip': 'All',
 };
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => STRINGS[key] ?? key }),
@@ -215,9 +213,9 @@ describe('MCP profile choice', () => {
         fireEvent.click(chip);
         // The row is the profile picker; its label carries the hint on hover.
         fireEvent.click(await screen.findByRole('button', { name: 'MCP' }));
-        fireEvent.click(await screen.findByRole('menuitem', { name: 'Default MCP Server' }));
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'All tools' }));
         await waitFor(() => expect(setScenarioStringFlag).toHaveBeenCalledWith('claude_code:p1', 'mcp_profile', 'default'));
-        expect(await screen.findByText('MCP: Default')).toBeInTheDocument();
+        expect(await screen.findByText('MCP: All')).toBeInTheDocument();
     });
 
     it('names the chosen profile and warns when it no longer exists', async () => {

@@ -165,11 +165,10 @@ export default function MCPToolsPanel({
             {sources.map((source) => {
                 const route = routes.find((r) => r.id === source.id);
                 const tools = route?.tools || [];
-                const advisor = source.transport === 'advisor' || !!source.advisor;
                 const serverTool = isServerToolSource(source);
                 const summary = connectionSummary(source, tools);
                 const failed = route?.state === 'error' || route?.state === 'unconfigured';
-                const builtin = isBuiltinSource(source) && !advisor;
+                const builtin = isBuiltinSource(source);
                 const exposed = serverTool ? [] : profilesExposingSource(profileRoutes, source.id || '');
                 // Neutral unless the connection needs the user (amber) or failed (red).
                 const status: { text: string; tone: 'neutral' | 'warning' | 'error' } =
@@ -227,14 +226,6 @@ export default function MCPToolsPanel({
                         {route && route.state !== 'connected' && !!route.error && (
                             <Typography variant="caption" color={failed ? 'error.main' : 'text.secondary'}>
                                 {route.error}
-                            </Typography>
-                        )}
-                        {advisor && (
-                            <Typography variant="caption" color="text.secondary">
-                                {workspace(
-                                    'advisorContext',
-                                    'Advisor is run by the gateway during model requests, so it has a switch and a consultation model but is not offered through profiles.'
-                                )}
                             </Typography>
                         )}
                         {!loading && source.enabled !== false && route?.state === 'connected' && tools.length === 0 && (
@@ -327,9 +318,7 @@ export default function MCPToolsPanel({
                             >
                                 {failed
                                     ? workspace('fixConnection', 'Fix connection')
-                                    : advisor
-                                      ? workspace('configureAdvisor', 'Configure Advisor model')
-                                      : workspace('connectionSettingsShort', 'Settings')}
+                                    : workspace('connectionSettingsShort', 'Settings')}
                             </Button>
                         }
                         on={eligible.filter((tool) => tool.enabled).length}

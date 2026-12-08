@@ -36,8 +36,6 @@ import MCPWorkspaceAlerts from './MCPWorkspaceAlerts';
 import { useMCPWorkspace } from './useMCPWorkspace';
 import {
     addProfileTools,
-    defaultProfile,
-    isDefaultProfile,
     profileCandidates,
     profileGroups,
     profileRows,
@@ -49,7 +47,7 @@ import {
 } from './profileState';
 import { nextMCPId } from './workspaceState';
 import { publishMCPProfiles } from '../../features/mcp/profileStore';
-import { MCP_DEFAULT_PROFILE_ID, type MCPProfile } from '../../features/mcp/types';
+import { type MCPProfile } from '../../features/mcp/types';
 
 // Keyed by profile so each one remembers its own folded state.
 function ProfileAccess({ profile, url }: { profile: MCPProfile; url: string }) {
@@ -76,11 +74,13 @@ export default function MCPProfilesPage() {
     const { config, routing, busy, checking } = ws;
     const saved = config.profiles || [];
     const profiles: MCPProfile[] = useMemo(
-        () => [saved.find((p) => p.id === MCP_DEFAULT_PROFILE_ID) || defaultProfile(), ...saved.filter((p) => p.id !== MCP_DEFAULT_PROFILE_ID)],
+        () => saved.filter((p) => p.id !== 'default'),
         [saved]
     );
     const creating = profileId === 'new';
-    const profile = profiles.find((p) => p.id === profileId) || profiles[0];
+    const selected = profiles.find((p) => p.id === profileId);
+    const missing = !creating && !selected;
+    const profile: MCPProfile = selected ?? { id: profileId || '', name: '', tools: [] };
     const select = (id: string) => navigate(`/mcp/profile/${id}`, { replace: true });
     // The sidebar lists these, so keep it in step with what was loaded or saved.
     useEffect(() => {
@@ -127,15 +127,33 @@ export default function MCPProfilesPage() {
         ({ tool }) => !(profile.tools || []).some((entry) => entry.name === tool.normalized_name)
     );
     const groups = [...new Set(available.map(({ sourceName }) => sourceName))];
-    const custom = !isDefaultProfile(profile);
+    const custom = true;
     const endpointUrl = `${apiBase}/api/v1/mcp/${profile.id}`;
     const statusText = !routing
         ? label('checking', 'Checking…')
         : [
-              custom ? profile.id : label('defaultCaption', 'default'),
+              profile.id,
               profile.enabled === false ? label('off', 'Off') : label('profileOnStatus', 'On'),
               `${label('profileToolsAvailable', 'Tools available')}: ${exposed}`,
           ].join(' · ');
+    if (missing) {
+        return (
+            <PageLayout loading={ws.loading}>
+                <Stack spacing={2}>
+                    <PageHeader title={label('accessNav', 'Access profiles')} />
+                    <Typography color="text.secondary">
+                        {label(
+                            'noProfilesYet',
+                            'No access profiles yet. Create one to expose a chosen set of tools to an agent; “All tools” needs none.'
+                        )}
+                    </Typography>
+                    <Button variant="contained" sx={{ alignSelf: 'flex-start' }} onClick={() => navigate('/mcp/profile/new')}>
+                        {label('newProfileAction', 'New access profile')}
+                    </Button>
+                </Stack>
+            </PageLayout>
+        );
+    }
     return (
         <PageLayout loading={ws.loading}>
             <Stack spacing={2}>
@@ -145,7 +163,7 @@ export default function MCPProfilesPage() {
                     title={
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
                             <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {custom ? profile.name || profile.id : label('defaultProfileName', 'Default MCP Server')}
+                                {profile.name || profile.id}
                             </Box>
                             {custom && (
                                 <>
@@ -359,7 +377,9 @@ export default function MCPProfilesPage() {
                     void ws.run(async () => {
                         await ws.acceptConfig(await api.deleteMCPProfile(profile.id));
                         setConfirmDelete(false);
-                        select(MCP_DEFAULT_PROFILE_ID);
+                        const next = profiles.find((p) => p.id !== profile.id)?.id;
+                        if (next) select(next);
+                        else navigate('/mcp/tools');
                     })
                 }
             />
