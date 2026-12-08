@@ -3,7 +3,6 @@ package agent
 import (
 	"os"
 	"testing"
-	"time"
 )
 
 func TestRestoreAgent_InvalidAgentType(t *testing.T) {
@@ -28,12 +27,6 @@ func TestRestoreAgent_PartialFailure(t *testing.T) {
 		t.Fatalf("failed to remove onboarding backup dir: %v", err)
 	}
 
-	// RestoreLatestBackup takes its own pre-restore backup of the live file
-	// before overwriting it, using the same second-granularity timestamp
-	// scheme as Apply. Give it a moment to cross a timestamp boundary so it
-	// doesn't collide with the backup the second Apply just created.
-	time.Sleep(1100 * time.Millisecond)
-
 	result, err := RestoreAgent(AgentTypeClaudeCode)
 	if err != nil {
 		t.Fatalf("RestoreAgent returned error: %v", err)
@@ -56,6 +49,9 @@ func TestRestoreAgent_UnknownAgentInfo(t *testing.T) {
 	// AgentType.IsValid() only recognizes the three registered constants, so
 	// this path (valid-looking but unregistered type) is unreachable through
 	// normal parsing — RestoreAgent should still fail closed rather than panic.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	result, err := RestoreAgent(AgentType("codex"))
 	if err != nil {
 		t.Fatalf("RestoreAgent returned error: %v", err)

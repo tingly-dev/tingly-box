@@ -47,6 +47,27 @@ func dshHomeDir() (string, error) {
 	return filepath.Join(home, ".dsh"), nil
 }
 
+// ExpandConfigPath resolves a config file's display path: a leading "~" or
+// "~/" against the user's home directory, "$DSH_HOME" against dsh's home.
+// Other paths are returned unchanged.
+func ExpandConfigPath(p string) (string, error) {
+	switch {
+	case p == "$DSH_HOME" || strings.HasPrefix(p, "$DSH_HOME/"):
+		home, err := dshHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, strings.TrimPrefix(p, "$DSH_HOME")), nil
+	case p == "~" || strings.HasPrefix(p, "~/"):
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("failed to get home directory: %w", err)
+		}
+		return filepath.Join(home, strings.TrimPrefix(p, "~")), nil
+	}
+	return p, nil
+}
+
 // DshPrefs is the typed, user-tunable surface of settings.yaml's tingly-box
 // provider entry. DefaultInput mirrors the provider-level `defaultInput` key
 // ("text" or "text_image" -> [text] / [text, image]); empty omits the key so

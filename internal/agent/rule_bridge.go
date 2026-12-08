@@ -201,7 +201,7 @@ func (aa *AgentApply) createOrUpdateRules(agentType AgentType, providerUUID, mod
 
 // RestoreAgent restores configuration files from backup
 func (aa *AgentApply) RestoreAgent(req *RestoreAgentRequest) (*RestoreAgentResult, error) {
-	return aiagent.RestoreAgent(req.AgentType)
+	return RestoreAgent(req.AgentType)
 }
 
 // mainClaudeCodeAgentResult reports a main settings apply as an agent result.

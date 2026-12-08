@@ -5,6 +5,8 @@ name: Verify config apply
 # OpenCode apply driven through the real router into an isolated HOME. It is
 # signal only for these paths, so it is path-triggered; the daily go-root run
 # covers it for everything else (.design/ci.md "新检查放哪").
+# The e2e job drives the same applies from the real binary's Web UI in a
+# headless browser, and the CLI (frontend/e2e/config-apply.e2e.mjs).
 on:
   pull_request:
     paths:
@@ -22,8 +24,18 @@ on:
       - 'internal/config/apply_config*.go'
       - 'internal/config/server_settings.go'
       - 'internal/config/cc_slots.go'
+      - 'internal/config/client_config_status.go'
+      - 'internal/server/module/rule/**'
       - 'ai/agent/**'
+      - 'frontend/e2e/**'
+      - 'frontend/src/pages/scenario/**'
+      - 'frontend/src/services/configApplyApi.ts'
+      - 'frontend/src/services/profileApi.ts'
+      - 'frontend/src/components/UnifiedRoutingGraph.tsx'
+      - 'frontend/src/components/ModelRequestHeader.tsx'
+      - 'frontend/src/components/rule-card/**'
       - 'script/ci/checks/harness-config-apply.sh'
+      - 'script/ci/checks/e2e-config-apply.sh'
       - 'script/ci/lib.sh'
       - '.github/workflows/verify-config-apply.yml'
       - '!**/*.md'
@@ -54,3 +66,38 @@ jobs:
 
       - name: Config apply harness
         run: script/ci/checks/harness-config-apply.sh
+
+  e2e:
+    name: Config apply e2e (Web UI + CLI)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Set up frontend
+        uses: ./.github/actions/setup-frontend
+
+      - name: Install Chromium
+        working-directory: ./frontend
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Config apply e2e
+        env:
+          E2E_ARTIFACTS: ${{ runner.temp }}/e2e-config-apply
+        run: script/ci/checks/e2e-config-apply.sh
+
+      - name: Upload screenshots of failed steps
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-config-apply
+          path: ${{ runner.temp }}/e2e-config-apply
+          if-no-files-found: ignore

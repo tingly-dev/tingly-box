@@ -7,7 +7,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	aiagent "github.com/tingly-dev/tingly-box/ai/agent"
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/typ"
@@ -128,7 +127,7 @@ func (h *Handler) RestoreWorkBuddyConfig(c *gin.Context) {
 	resp := RestoreConfigResponse{AgentType: agentType, RestoredFiles: []string{}, PreRestoreBackups: []string{}}
 	var restored []string
 	for _, t := range installed {
-		r, err := aiagent.RestoreLatestBackup(t.Path)
+		r, err := config.RestoreLatestBackup(t.Path)
 		if err != nil {
 			msg := err.Error()
 			if r != nil && r.Message != "" {
