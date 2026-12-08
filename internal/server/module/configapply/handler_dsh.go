@@ -1,6 +1,8 @@
 package configapply
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -118,8 +120,17 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 		return
 	}
 
-	var req ApplyDshConfigRequest
-	_ = c.ShouldBindJSON(&req)
+	var req PreviewDshConfigRequest
+	// An absent body is fine; a malformed one would silently drop baseUrl.
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, DshConfigPreviewResponse{Success: false, Message: "Invalid request body: " + err.Error()})
+		return
+	}
+	baseURL, err := manualBaseURL(cfg, req.BaseURL)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, DshConfigPreviewResponse{Success: false, Message: err.Error()})
+		return
+	}
 	prefs := req.Preferences
 	if prefs == nil {
 		prefs = config.DefaultDshPrefs()
@@ -127,7 +138,7 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 
 	models := collectDshRuleModels(cfg)
 
-	dshBaseURL := cfg.LocalBaseURL() + "/tingly/dsh"
+	dshBaseURL := baseURL + "/tingly/dsh"
 	apiKey := h.config.GetModelToken()
 
 	settingsYaml, err := config.RenderDshSettingsYAML(dshBaseURL, models, prefs)

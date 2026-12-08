@@ -3,6 +3,11 @@
 // OpenAI-session importer.
 import {rawControlCall} from './rawControlCall';
 import {controlApi, errorMessage} from './openapi';
+import {getApiBaseUrl} from '@/utils/protocol';
+
+// The previews feed the manual (copy-paste) configs, used wherever the user
+// copies them: they point at the address this page reached tb at. Apply writes
+// the server machine's own files and uses its listen address instead.
 
 export const configApplyApi = {
     // Config Apply API - Safe endpoints that generate config from system state.
@@ -23,7 +28,8 @@ export const configApplyApi = {
     },
 
     getOpenCodeConfigPreview: async (): Promise<any> => {
-        return controlApi((client, headers) => client.GET('/api/v1/config/preview/opencode', {headers}));
+        const baseUrl = await getApiBaseUrl();
+        return controlApi((client, headers) => client.GET('/api/v1/config/preview/opencode', {headers, params: {query: {baseUrl}}}));
     },
 
     // WorkBuddy: merges the scenario's models into each installed edition's models.json (~/.workbuddy, ~/.workbuddy-ai).
@@ -64,13 +70,14 @@ export const configApplyApi = {
         oauthProviderUuid?: string,
     ): Promise<any> =>
         rawControlCall(
-            (client, headers) => client.POST('/api/v1/config/preview/codex', {
+            async (client, headers) => client.POST('/api/v1/config/preview/codex', {
                 headers,
                 body: {
                     preferences: preferences ?? {},
                     writeCatalog: writeCatalog ?? true,
                     authMode: authMode ?? 'apikey',
                     oauthProviderUuid: oauthProviderUuid ?? '',
+                    baseUrl: await getApiBaseUrl(),
                 },
             }),
             (err) => ({success: false, message: errorMessage(err)}),
@@ -97,10 +104,11 @@ export const configApplyApi = {
         preferences?: Record<string, string>,
     ): Promise<any> =>
         rawControlCall(
-            (client, headers) => client.POST('/api/v1/config/preview/dsh', {
+            async (client, headers) => client.POST('/api/v1/config/preview/dsh', {
                 headers,
                 body: {
                     preferences: preferences ?? {},
+                    baseUrl: await getApiBaseUrl(),
                 },
             }),
             (err) => ({success: false, message: errorMessage(err)}),
