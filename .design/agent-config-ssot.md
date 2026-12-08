@@ -181,8 +181,14 @@ The same rule therefore exists in several copies, and the copies have drifted:
 
 One pipeline per agent, used by every surface:
 
-1. **One address**: `config.LocalBaseURLFor(listenHost, port)`; in the server `Config.LocalBaseURL`,
-   in a CLI process `AppManager.RuntimeBaseURL` (the running server's port and host files).
+1. **One address rule per target**, chosen by the caller and passed to the builder (builders never
+   guess from the request):
+   - *this machine* (Apply, CLI `agent apply`, `tingly-box cc`, Projects, MCP configs): the server's
+     listen address, `config.LocalBaseURLFor(listenHost, port)`; in the server
+     `Config.LocalBaseURL`, in a CLI process `AppManager.RuntimeBaseURL`;
+   - *wherever the user pastes it* (the Manual tabs, copy-paste snippets and scripts): the address the
+     page reached tb at, sent by the page as `baseUrl` (#3043). SSH tunnels and UI-only proxies have
+     no clean answer and are left to the user.
 2. **One Claude Code env builder** for the main settings file, shared by web apply, CLI apply and the
    status check: defaults → the user's applied values → rule-owned slots and 1M window → connection.
    The status check compares against exactly what apply would write.
