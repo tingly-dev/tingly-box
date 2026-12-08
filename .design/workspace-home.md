@@ -12,9 +12,9 @@ two and teach each side:
 
 - **Projects**: one line on what it is for, the primary action (New project), and either
   - a three-step guide when the user has no projects, or
-  - their three most recently active project cards (the same `ProjectCard` as the list) and an "All projects" link.
-- **Workdirs**: the same shape: one line, "Add working folder", then a three-step guide when there are no working
-  folders, or the three most recently active folders (`WorkdirCard`) and "All workdirs".
+  - their three most recently active project cards (the same `ProjectCard` as the list) and an "All" button (outlined, neutral: it goes somewhere, it does not create; the section says all of what, its aria-label says it too).
+- **Workdirs**: the same shape: one line, "New Workdir", then a three-step guide when there are no working
+  folders, or the three most recently active folders (`WorkdirCard`) and "All".
 - **IM binding** (host with IM, TEP #2143): a third part. Until the first binding exists it is a section of the same
   shape — one line, "Bind a chat" (opens the IM settings view) and the three-step guide (connect → message & grant
   access → bind). Once there are bindings it collapses to **one line** (a bordered row, like the other cards): the count
@@ -49,17 +49,41 @@ The two sections are independent: a user with projects but no folders sees cards
 - **Always lands here.** No "remember last used" and no setting (ux-principles: smart defaults over toggles). The rail's
   `defaultPath` is `/workspace`; so is the Power-ups entry.
 - **Existing pages unchanged.** `/projects`, `/projects/folder`, `/projects/:id`, `/projects/im` and the sidebar are as
-  before. The home links to them: New project is `/projects?new=1`, Add working folder is `/projects/folder?add=1`,
-  "All …" is the list / Workdir page. The rail stays lit on the home and on every page under Workspace.
-- **Guide only while empty.** Education sits where the user would act (ux-principles #8) and leaves once it has been
-  used; it is not a tour or a dismissable banner. Empty is judged per side from the shared project list
-  (`useProjectList`), the one the sidebar already reads, so the page adds no request or stream of its own.
+  before. The home links to them: New project is `/projects?new=1`, New Workdir is `/projects/folder?add=1`,
+  "All" is the list / Workdir page. The rail stays lit on the home and on every page under Workspace.
+- **Guide open while empty, one click after.** Education sits where the user would act (ux-principles #8). While a
+  side is empty its guide stands in for the cards; once it has items the guide folds away behind a quiet **How it
+  works** button in the section header (on the IM line, next to Manage) that unfolds it in place above the cards
+  (#10: done is not locked). It is not a tour or a dismissable banner. Empty is judged per side from the shared project
+  list (`useProjectList`), the one the sidebar already reads, so the page adds no request or stream of its own. The
+  same guide covers the other Workspace pages; see [Guides](#guides).
 - **Recent = last activity.** Sorted by `updated_at`, newest first, three of each (`RECENT`). Not starred-first like
   the sidebar: the home answers "where was I", the list answers "what do I have".
 - **No new route in the standalone Projects app.** `WorkspaceHomePage` is exported for hosts (`embed.ts`); only Tingly Box
   routes it (`/workspace`, behind the same Workspace power-up gate as the other Workspace routes).
 - **Reuse.** `ProjectCard` moved out of `ProjectsPage` into `components/project/` so both pages share it. Strings are in
   the `projects` namespace (`workspace.*`, en, zh and ru; other languages fall back to English).
+
+### Guides
+
+Every Workspace page carries its own "how it works" in three steps, with one shared shape (`StepGuide`,
+`GuideButton`, `useStepGuide` in `@tingly/ui`):
+
+| page | open for a newcomer when | steps | ticked off |
+|---|---|---|---|
+| Workspace home | per section: no project / no folder / no bound chat | `workspace.{projects,workdir,im}Step1-3` | past empty: step 1 (IM line: all) |
+| Projects (`/projects`) | no active project | `workspace.projectsStep1-3`, above the list | step 1 once there is a project |
+| Workdirs (`/projects/folder`) | no working folder | `workspace.workdirStep1-3`, above the new-session prompt | step 1 once there is a folder |
+| Bind (`/projects/im`) | no chat bound | `workspace.imStep1-3`; step 1 carries the host's "Connect or manage bots" link | bot connected · a chat let in · a chat bound |
+| IM Bots (`/bots`, Tingly Box) | no bot (the "All" tab; a platform tab keeps its own setup guide) | `bots.overview.guide.step1-3` | step 1 once there is a bot |
+
+- **Newcomer = nothing there yet**, not "first visit": the data says it, so a reinstall or a second browser behaves
+  the same and nothing is stored. Unknown (loading) shows neither guide nor button.
+- **Everyone else**: a **How it works** button (help icon, text, quiet) next to the page's primary action toggles the
+  same guide in place; **Hide guide** folds it. Not remembered: the page opens folded.
+- **Progress, not just prose.** A step that the data shows is done turns its number into a green check and fades its
+  text; its action stays (the user may come back to it). This matters most for IM, a three-stage setup where the page
+  is no longer empty after step 1. The Bind page's old "Get started with IM" card (always shown) is this guide now.
 
 ### Where the data comes from
 
@@ -111,7 +135,7 @@ permission granted stayed mute until the switch was toggled (`engine.boot.test.t
 
 ## Mock mode
 
-`?mockData=newcomer` now also gives the Projects mock an empty project list, so the guide state can be previewed.
+The mock's **New user** profile (`?mockData=newcomer`, or the dev switch under Quota) has no project, folder, binding or bot, so every guide is open; **General user** shows them folded behind How it works.
 
 ## Tests
 

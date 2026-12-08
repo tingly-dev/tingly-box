@@ -2,6 +2,7 @@ import { useEntityLabels } from '@/components/entity/useEntityLabels';
 import { BotTable, BotConfigDialog, PlatformPicker, RemoteAgentBotCard } from '@/components/bot';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
+import { GuideButton, StepGuide, useStepGuide } from '@tingly/ui/components/StepGuide';
 import UnifiedCard from '@/components/UnifiedCard';
 import CollapsibleGuide from '@/pages/bots/CollapsibleGuide';
 import { BOT_PLATFORM_IDS, PLATFORM_BRAND_ICONS, platformDisplayName, usePlatformGuide } from '@/constants/platformGuides';
@@ -74,6 +75,10 @@ const BotOverviewPage = () => {
     useEffect(() => {
         loadBotSettings();
     }, [loadBotSettings]);
+
+    // How bots work, in three steps: open for a newcomer (no bot yet), on
+    // request for everyone else. Unknown only until the first list arrives.
+    const guide = useStepGuide(botLoading && bots.length === 0 ? null : bots.length === 0);
 
     // Per-platform active/total, plus the 'all' aggregate — drives both the
     // picker tile subtitles and the card header count.
@@ -159,11 +164,27 @@ const BotOverviewPage = () => {
             title={t('bots.overview.title', {defaultValue: 'Bots'})}
             subtitle={t('bots.overview.pageSubtitle', {defaultValue: 'Connect and maintain the messaging accounts used by Remote Control and IM Notify.'})}
             rightAction={
-                <Button variant="contained" startIcon={<Add/>} onClick={openAddDialog} size="small">
-                    {t('bots.overview.connectBot', {defaultValue: 'Connect a bot'})}
-                </Button>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    {guide.offer && selectedPlatform === 'all' && (
+                        <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('bots.overview.guide.howItWorks')} hideLabel={t('bots.overview.guide.hideGuide')} />
+                    )}
+                    <Button variant="contained" startIcon={<Add/>} onClick={openAddDialog} size="small">
+                        {t('bots.overview.connectBot', {defaultValue: 'Connect a bot'})}
+                    </Button>
+                </Box>
             }
         >
+            {/* The platform tabs bring their own setup guide; "All" has the overall one. */}
+            {guide.shown && selectedPlatform === 'all' && (
+                <StepGuide
+                    sx={{ mb: 2 }}
+                    steps={[
+                        { text: t('bots.overview.guide.step1'), done: bots.length > 0 },
+                        t('bots.overview.guide.step2'),
+                        t('bots.overview.guide.step3'),
+                    ]}
+                />
+            )}
             <PlatformPicker items={pickerItems} value={selectedPlatform} onChange={selectPlatform} />
             <Box role="region" id="bot-platform-panel" aria-labelledby={`bot-platform-${selectedPlatform}`} sx={{minWidth: 0}}>
                 <UnifiedCard

@@ -13,7 +13,7 @@ interface Props {
     onChange: (path: string) => void;
     /** The known folders' paths. */
     folders: string[];
-    /** Shows "Add working folder" at the end of the list. */
+    /** Shows "New Workdir" at the end of the list. */
     onAddFolder?: () => void;
     disabled?: boolean;
 }

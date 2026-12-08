@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, List, ListItemButton, ListItemText, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useDocumentTitle } from '@tingly/ui';
+import { GuideButton, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type Attachment, type BackgroundTask, type Project, type Thread, type ThreadEvent } from '../client';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
@@ -81,6 +81,8 @@ export default function WorkdirPage() {
     const onThreadEvent = useRef<(ev: ProjectEvent) => void>(() => undefined);
     const { folders, reload: reloadList } = useProjectList(true, (ev) => onEvent.current(ev), () => onOpen.current());
     const folder = scope ? folders?.find((f) => f.path === scope) : undefined;
+    // A newcomer (no working folder yet) gets the guide open above the prompt; anyone else can unfold it.
+    const guide = useStepGuide(folders && folders.length === 0);
     // Which folders' threads this page lists, including folders with only archived sessions.
     const listed = !folders ? null
         : scope ? (folder ? [folder.id] : [])
@@ -372,6 +374,7 @@ export default function WorkdirPage() {
                 actions={(
                     <>
                         {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
+                        {guide.offer && !sessionId && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
                         <Tooltip title={t('workdir.actions')}><IconButton size="small" aria-label={t('workdir.actions')} aria-haspopup="menu" onClick={(e) => setFolderMenu(e.currentTarget)}><MoreVert fontSize="small" /></IconButton></Tooltip>
                         <Menu anchorEl={folderMenu} open={!!folderMenu} onClose={() => setFolderMenu(null)}>
                             <MenuItem onClick={() => { setFolderMenu(null); openNew(); }}>{t('session.new')}</MenuItem>
@@ -461,6 +464,7 @@ export default function WorkdirPage() {
                         onCreate={create}
                         onAddFolder={() => setAdding(true)}
                         onAttach={attach}
+                        guide={guide.shown && <StepGuide steps={[1, 2, 3].map((n) => ({ text: t(`workspace.workdirStep${n}`), done: n === 1 && guide.offer }))} />}
                     />
                 )}
             />

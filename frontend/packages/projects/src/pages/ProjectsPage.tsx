@@ -8,7 +8,8 @@ import { ProjectCard } from '../components/project/ProjectCard';
 import { NewProjectDialog } from '../components/project/NewProjectDialog';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectsHost } from '../host/ProjectsHost';
-import { EmptyState, PageHeader, useDocumentTitle } from '@tingly/ui';
+import { useProjectList } from '../hooks/useProjectList';
+import { EmptyState, GuideButton, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 
 // Search shows once a tab lists more projects than this.
 const SEARCH_FROM = 6;
@@ -25,6 +26,9 @@ export default function ProjectsPage() {
     const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
     const [params, setParams] = useSearchParams();
     const [creating, setCreating] = useState(false);
+    // A newcomer (no active project yet) gets the guide open; anyone else can unfold it.
+    const { projects: active } = useProjectList();
+    const guide = useStepGuide(active && active.length === 0);
 
     // The sidebar's "New project" lands here with ?new=1.
     useEffect(() => {
@@ -61,9 +65,14 @@ export default function ProjectsPage() {
                 <PageHeader
                     title={t('projects.title')}
                     subtitle={t('projects.intro')}
-                    actions={<Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)}>{t('projects.new')}</Button>}
+                    actions={<>
+                        {guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
+                        <Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)}>{t('projects.new')}</Button>
+                    </>}
                     sx={{ mb: 3 }}
                 />
+
+                {guide.shown && <StepGuide steps={[1, 2, 3].map((n) => ({ text: t(`workspace.projectsStep${n}`), done: n === 1 && guide.offer }))} sx={{ mb: 3 }} />}
 
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3, borderBottom: 1, borderColor: 'divider' }}>
                     <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1, minHeight: 40, '& .MuiTab-root': { minHeight: 40 } }}>

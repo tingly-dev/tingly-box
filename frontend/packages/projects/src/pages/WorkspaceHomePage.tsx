@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Box, Button, Skeleton, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CoachMark, PageHeader, Surface, useDocumentTitle } from '@tingly/ui';
+import { CoachMark, GuideButton, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { IM_SIDEBAR_ANCHOR_ID } from '../components/ProjectsSidebar';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -28,21 +28,26 @@ const IM_HINT_THIS_VISIT = 'workspace.imHint.seen';
 
 const recent = (list: ProjectSummary[]) => [...list].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, RECENT);
 
-function Section({ icon, title, body, action, onAction, viewAll, onViewAll, headerRef, steps, loading, children }: {
+function Section({ icon, title, body, action, onAction, viewAll, onViewAll, headerRef, steps, empty, children }: {
     icon: ReactNode;
     title: string;
     body: string;
     action: string;
     onAction: () => void;
+    /** The full name of "All" for assistive tech (the section around it says it to the eye). */
     viewAll?: string;
     onViewAll?: () => void;
     /** Where a pointing hint can anchor (the IM section's enablement hint). */
     headerRef?: RefObject<HTMLDivElement | null>;
-    /** Shown instead of cards while the section is empty. */
-    steps: string[] | null;
-    loading: boolean;
+    /** The section's guide: open instead of cards while it is empty, on request after that. */
+    steps: string[];
+    /** Nothing in the section yet; null while loading. */
+    empty: boolean | null;
     children?: ReactNode;
 }) {
+    const { t } = useTranslation('projects');
+    const guide = useStepGuide(empty);
+    const loading = empty === null;
     return (
         <Box component="section" aria-label={title} sx={{ mb: 5 }}>
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, mb: 2, flexWrap: 'wrap' }}>
@@ -55,61 +60,64 @@ function Section({ icon, title, body, action, onAction, viewAll, onViewAll, head
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{body}</Typography>
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    {steps === null && !loading && onViewAll && (
-                        <Button size="small" color="inherit" endIcon={<ArrowForward />} onClick={onViewAll} sx={{ color: 'text.secondary' }}>{viewAll}</Button>
+                    {guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
+                    {empty === false && onViewAll && (
+                        <Button variant="outlined" color="inherit" endIcon={<ArrowForward />} aria-label={viewAll} onClick={onViewAll} sx={{ color: 'text.secondary', borderColor: 'divider' }}>{t('workspace.viewAll')}</Button>
                     )}
                     {/* Solid only while the section is empty and this is its one next step. */}
-                    <Button variant={steps ? 'contained' : 'outlined'} startIcon={<Add />} onClick={onAction}>{action}</Button>
+                    <Button variant={empty ? 'contained' : 'outlined'} startIcon={<Add />} onClick={onAction}>{action}</Button>
                 </Box>
             </Box>
             {loading ? (
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
                     {[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={120} />)}
                 </Box>
-            ) : steps ? (
-                <Surface variant="soft">
-                    <Box component="ol" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 2 }}>
-                        {steps.map((s, i) => (
-                            <Box component="li" key={i} sx={{ display: 'flex', gap: 1.25 }}>
-                                <Box sx={{ flexShrink: 0, width: 22, height: 22, borderRadius: '50%', bgcolor: 'action.selected', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 600 }}>{i + 1}</Box>
-                                <Typography variant="body2" color="text.secondary">{s}</Typography>
-                            </Box>
-                        ))}
-                    </Box>
-                </Surface>
+            ) : empty ? (
+                <StepGuide steps={steps} />
             ) : (
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>{children}</Box>
+                <>
+                    {/* Past the empty state the first step (create one) is done. */}
+                    {guide.shown && <StepGuide steps={steps.map((text, i) => ({ text, done: i === 0 }))} sx={{ mb: 2 }} />}
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>{children}</Box>
+                </>
             )}
         </Box>
     );
 }
 
 /** IM bindings once there are some: one line (how many, which chats), with the page that manages them one click away. */
-function ImLine({ bindings, directory, headerRef, onManage }: {
+function ImLine({ bindings, directory, headerRef, steps, onManage }: {
     bindings: ChannelBinding[] | null;
     directory: Map<string, ProjectSummary>;
     headerRef: RefObject<HTMLDivElement | null>;
+    steps: string[];
     onManage: () => void;
 }) {
     const { t } = useTranslation('projects');
+    const guide = useStepGuide(bindings === null ? null : false);
     const newest = [...(bindings ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, RECENT);
     const places = newest.map((b) => `${b.chat_title} → ${directory.get(b.project_id)?.name ?? t('im.place.elsewhere')}`).join(' · ');
     return (
-        <Box component="section" aria-label={t('im.title')} sx={{ mb: 5, display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
-            <Box ref={headerRef} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, color: 'text.primary' }}>
-                <ChatBubble sx={{ fontSize: 18 }} />
-                <Typography component="h2" sx={{ fontSize: fontSizes.base, fontWeight: 600 }}>{t('im.title')}</Typography>
+        <Box component="section" aria-label={t('im.title')} sx={{ mb: 5 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
+                <Box ref={headerRef} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, color: 'text.primary' }}>
+                    <ChatBubble sx={{ fontSize: 18 }} />
+                    <Typography component="h2" sx={{ fontSize: fontSizes.base, fontWeight: 600 }}>{t('im.title')}</Typography>
+                </Box>
+                {bindings === null ? (
+                    <Skeleton variant="text" sx={{ flex: 1, fontSize: fontSizes.sm }} />
+                ) : (
+                    <>
+                        <Typography noWrap title={places} sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                            {t('workspace.imBound', { count: bindings.length })} · {places}
+                        </Typography>
+                        <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />
+                        <Button size="small" variant="outlined" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />} sx={{ flexShrink: 0, color: 'text.secondary', borderColor: 'divider' }} onClick={onManage}>{t('workspace.imManage')}</Button>
+                    </>
+                )}
             </Box>
-            {bindings === null ? (
-                <Skeleton variant="text" sx={{ flex: 1, fontSize: fontSizes.sm }} />
-            ) : (
-                <>
-                    <Typography noWrap title={places} sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                        {t('workspace.imBound', { count: bindings.length })} · {places}
-                    </Typography>
-                    <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />} sx={{ flexShrink: 0, color: 'text.secondary' }} onClick={onManage}>{t('workspace.imManage')}</Button>
-                </>
-            )}
+            {/* A bound chat means every step is done. */}
+            {guide.shown && <StepGuide steps={steps.map((text) => ({ text, done: true }))} sx={{ mt: 1.5 }} />}
         </Box>
     );
 }
@@ -117,7 +125,8 @@ function ImLine({ bindings, directory, headerRef, onManage }: {
 /**
  * Where Workspace opens: Projects and Workdir side by side as entry points,
  * with IM binding underneath when the host has it. Each shows its most recent
- * items once the user has any, and a three-step guide until then. The full
+ * items once the user has any, and a three-step guide until then (after
+ * that, "How it works" unfolds the same guide). The full
  * pages stay as they are (.design/workspace-home.md).
  */
 export default function WorkspaceHomePage() {
@@ -192,8 +201,8 @@ export default function WorkspaceHomePage() {
                     onAction={() => navigate(`${routes.list}?new=1`)}
                     viewAll={t('workspace.viewAllProjects')}
                     onViewAll={() => navigate(routes.list)}
-                    steps={projects && projects.length === 0 ? steps('projects') : null}
-                    loading={projects === null}
+                    steps={steps('projects')}
+                    empty={projects && projects.length === 0}
                 >
                     {recent(projects ?? []).map((p) => <ProjectCard key={p.id} p={p} />)}
                 </Section>
@@ -206,8 +215,8 @@ export default function WorkspaceHomePage() {
                     onAction={() => navigate(`${routes.folder()}${routes.folder().includes('?') ? '&' : '?'}add=1`)}
                     viewAll={t('workspace.viewAllWorkdirs')}
                     onViewAll={() => navigate(routes.folder())}
-                    steps={folders && folders.length === 0 ? steps('workdir') : null}
-                    loading={folders === null}
+                    steps={steps('workdir')}
+                    empty={folders && folders.length === 0}
                 >
                     {recent(folders ?? []).map((f) => <WorkdirCard key={f.id} f={f} />)}
                 </Section>
@@ -221,10 +230,10 @@ export default function WorkspaceHomePage() {
                         onAction={() => navigate(routes.im!)}
                         headerRef={imHeader}
                         steps={steps('im')}
-                        loading={false}
+                        empty
                     />
                 ) : (
-                    <ImLine bindings={bindings} directory={directory} headerRef={imHeader} onManage={() => navigate(routes.im!)} />
+                    <ImLine bindings={bindings} directory={directory} headerRef={imHeader} steps={steps('im')} onManage={() => navigate(routes.im!)} />
                 ))}
             </Box>
 

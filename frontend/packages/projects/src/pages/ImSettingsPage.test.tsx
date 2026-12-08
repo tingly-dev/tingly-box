@@ -46,10 +46,21 @@ describe('ImSettingsPage', () => {
         expect(platformIcon).toHaveBeenCalledWith('telegram', 24, true);
     });
 
-    it('offers the host bot setup alongside the setup steps', async () => {
+    it('opens the guide for a newcomer with no chat bound, next to the host bot setup', async () => {
+        m.list.mockResolvedValue([]);
         render(<MemoryRouter><ProjectsHostProvider host={host()}><ImSettingsPage setupPath="/bots/overview" /></ProjectsHostProvider></MemoryRouter>);
+        expect(await screen.findByText('workspace.imStep3')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /im.settings.manageBots/ })).toHaveAttribute('href', '/bots/overview');
-        expect(screen.getByText(/im.settings.getStartedSteps/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'workspace.howItWorks' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the guide folded once a chat is bound, and unfolds it on request', async () => {
+        render(<MemoryRouter><ProjectsHostProvider host={host()}><ImSettingsPage setupPath="/bots/overview" /></ProjectsHostProvider></MemoryRouter>);
+        fireEvent.click(await screen.findByRole('button', { name: 'workspace.howItWorks' }));
+        expect(screen.getByText('workspace.imStep1')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /im.settings.manageBots/ })).toHaveAttribute('href', '/bots/overview');
+        fireEvent.click(screen.getByRole('button', { name: 'workspace.hideGuide' }));
+        expect(screen.queryByText('workspace.imStep1')).not.toBeInTheDocument();
     });
 
     it('links a folder binding to its folder and an existing session to that session', async () => {

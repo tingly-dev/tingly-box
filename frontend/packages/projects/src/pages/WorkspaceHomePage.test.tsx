@@ -72,8 +72,8 @@ describe('WorkspaceHomePage', () => {
         for (const [name, prefix] of [['nav.projects', 'projects'], ['workdir.title', 'workdir']] as const) {
             for (const n of [1, 2, 3]) expect(section(name).getByText(`workspace.${prefix}Step${n}`)).toBeInTheDocument();
         }
-        expect(screen.queryByText('workspace.viewAllProjects')).not.toBeInTheDocument();
-        expect(screen.queryByText('workspace.viewAllWorkdirs')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'workspace.viewAllProjects' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'workspace.viewAllWorkdirs' })).not.toBeInTheDocument();
     });
 
     it('carries the notifications control at the top, before every section, and no settings card', () => {
@@ -95,10 +95,25 @@ describe('WorkspaceHomePage', () => {
         expect(projects.getAllByRole('button', { name: /Project \d/ })).toHaveLength(RECENT);
         expect(projects.getByText('Project 4')).toBeInTheDocument();
         expect(projects.queryByText('Project 1')).not.toBeInTheDocument();
-        expect(projects.getByText('workspace.viewAllProjects')).toBeInTheDocument();
+        // Reads "All" on screen; its full name is for assistive tech.
+        expect(projects.getByRole('button', { name: 'workspace.viewAllProjects' })).toHaveTextContent('workspace.viewAll');
         const workdirs = section('workdir.title');
         expect(workdirs.getByText('app1')).toBeInTheDocument();
         expect(workdirs.queryByText('workspace.workdirStep1')).not.toBeInTheDocument();
+    });
+
+    it('unfolds a section guide on request once it has items, and folds it again', () => {
+        m.projects = [project(1)];
+        m.folders = [];
+        show();
+        const projects = section('nav.projects');
+        // A newcomer side has the guide open already: no button there.
+        expect(section('workdir.title').queryByRole('button', { name: 'workspace.howItWorks' })).not.toBeInTheDocument();
+        fireEvent.click(projects.getByRole('button', { name: 'workspace.howItWorks' }));
+        expect(projects.getByText('workspace.projectsStep1')).toBeInTheDocument();
+        expect(projects.getByText('Project 1')).toBeInTheDocument();
+        fireEvent.click(projects.getByRole('button', { name: 'workspace.hideGuide' }));
+        expect(projects.queryByText('workspace.projectsStep1')).not.toBeInTheDocument();
     });
 
     it('guides one side while the other shows cards', () => {
@@ -114,7 +129,7 @@ describe('WorkspaceHomePage', () => {
         m.folders = null;
         show();
         expect(screen.queryByText('workspace.projectsStep1')).not.toBeInTheDocument();
-        expect(screen.queryByText('workspace.viewAllProjects')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'workspace.viewAllProjects' })).not.toBeInTheDocument();
     });
 
     it('sends the primary actions and View all to the existing pages', () => {
@@ -170,6 +185,14 @@ describe('WorkspaceHomePage IM section', () => {
         // One line: the count, then the newest chats first with where they are bound.
         expect(line.getByText(/^workspace\.imBound \{"count":2\} · Chat 2 → .*· Chat 1 → /)).toBeInTheDocument();
         expect(line.queryByRole('button', { name: /Chat/ })).not.toBeInTheDocument();
+    });
+
+    it('unfolds the IM guide from the one-line summary', async () => {
+        m.bindings = [binding(1)];
+        show(hostWithIm);
+        await act(async () => {});
+        fireEvent.click(section('im.title').getByRole('button', { name: 'workspace.howItWorks' }));
+        expect(section('im.title').getByText('workspace.imStep2')).toBeInTheDocument();
     });
 
     it('opens the IM page from the one-line summary', async () => {

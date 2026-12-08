@@ -297,6 +297,13 @@ export default {
       "notifyChipHint": "前往 IM 通知页面配置"
     },
     "overview": {
+      "guide": {
+        "hideGuide": "收起说明",
+        "howItWorks": "使用说明",
+        "step1": "选择聊天应用并接入它的机器人：粘贴 Token，微信则扫码登录。",
+        "step2": "在想用的聊天里给机器人发一条消息，再在「访问权限」里允许这个聊天。",
+        "step3": "打开「远程控制」在聊天里驱动 Claude Code，或打开「IM 通知」接收提醒；要对接项目，在「工作区 › 绑定」里绑定这个聊天。"
+      },
       "allPlatforms": "全部",
       "title": "机器人",
       "platformTitle": "{{platform}} 机器人",
