@@ -530,6 +530,12 @@ func (m *Threads) Admission(p *db.Project, threadID string, wait time.Duration) 
 	return m.slot(p).place(threadID)
 }
 
+// FreeSlots is how many of p's threads could start a turn now without
+// waiting for its running limit.
+func (m *Threads) FreeSlots(p *db.Project) int {
+	return m.slot(p).free()
+}
+
 // QueuePlace reports where threadID waits for a slot under p, if it does.
 func (m *Threads) QueuePlace(p *db.Project, threadID string) (Place, bool) {
 	return m.slot(p).place(threadID)
@@ -543,6 +549,9 @@ func pinThreadDefaults(p *db.Project, t *db.Thread) {
 	t.ModelOverride = p.ThreadModel
 	t.EffortOverride = p.ThreadEffort
 	t.PermissionMode = permissionMode(p)
+	if p.ThreadAutoAnswer != "" {
+		t.AutoAnswer = p.ThreadAutoAnswer
+	}
 }
 
 func permissionMode(p *db.Project) string {

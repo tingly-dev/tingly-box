@@ -106,6 +106,15 @@ above). `ProposeCard` plus `RegisterCardAction` are the Go seam; an HTTP route
 would need an authorization story (project scope, like the MCP tools) before it
 is safe to expose, so it is not part of this change.
 
+## Who asked, and auto-start
+
+`propose_threads` takes `requested_by` (the thread whose notify asked); the
+card stores `requested_by` / `requested_by_seq` and shows "Asked by #N". When
+the project's auto-start is on (`auto_start_per_day`), the server may start the
+card's proposals right after posting it and records `auto_start: {started,
+held}`; the card says it was started automatically, or why not. Rules and limits:
+[automation-settings.md](./automation-settings.md).
+
 ## Chats
 
 A proposal card reaches the project's chats too (`Relay.suggestions`): one

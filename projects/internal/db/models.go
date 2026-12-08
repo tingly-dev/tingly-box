@@ -124,6 +124,15 @@ type Project struct {
 	// unanswered, as expired (kept in the conversation). Zero, the default, is
 	// off: cards wait for the user.
 	DecisionExpiryHours int `json:"decision_expiry_hours"`
+	// ThreadAutoAnswer is the auto-answer setting copied onto each new thread
+	// (a thread's AutoAnswer values). Empty leaves a new thread on its kind's
+	// default, what threads did before the setting.
+	ThreadAutoAnswer string `gorm:"size:20" json:"thread_auto_answer"`
+	// AutoStartPerDay lets proposals a thread asked for (through
+	// notify_coordinator) start without the user: at most this many in any 24
+	// hours, and only into free running slots. Zero, the default, is off: the
+	// proposal card waits for the user. See .design/automation-settings.md.
+	AutoStartPerDay int `json:"auto_start_per_day"`
 	// ThreadPermissionMode is the Claude Code permission mode threads run in.
 	ThreadPermissionMode string `gorm:"size:40" json:"thread_permission_mode"`
 	// ThreadSandbox is the sandbox runtime threads run in (a name in the

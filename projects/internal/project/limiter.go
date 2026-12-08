@@ -96,6 +96,20 @@ func (l *limiter) setLimit(n int) {
 	l.mu.Unlock()
 }
 
+// free is how many more turns could start now without waiting: none while
+// turns wait, unlimited (a large number) without a limit.
+func (l *limiter) free() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.limit <= 0 {
+		return MaxAutoStartPerDay
+	}
+	if len(l.waiters) > 0 || l.running >= l.limit {
+		return 0
+	}
+	return l.limit - l.running
+}
+
 // counts reports the running and waiting turns.
 func (l *limiter) counts() (running, waiting int) {
 	l.mu.Lock()

@@ -23,7 +23,7 @@ import { directoryPayload, primaryPath, projectDirectories, RepoField, type Repo
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type SettingsTab = 'basic' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule';
+export type SettingsTab = 'basic' | 'automation' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule';
 
 const MAX_INSTRUCTIONS = 16000;
 // Until the server reports its limit (/projects/runtime).
@@ -41,6 +41,11 @@ const mono = { fontFamily: fontMono } as const;
 
 /** The server's cap on the decision card expiry (MaxDecisionExpiryHours): thirty days. */
 const MAX_DECISION_EXPIRY_HOURS = 720;
+/** The server's cap on auto-start (MaxAutoStartPerDay), and what turning it on suggests. */
+const MAX_AUTO_START_PER_DAY = 20;
+const DEFAULT_AUTO_START_PER_DAY = 3;
+/** The auto-answer choices the Automation tab offers; a custom wait set elsewhere is kept as one more. */
+const AUTO_ANSWER_CHOICES = ['off', 'delay', 'delay:15', 'delay:30', 'delay:60', 'now'] as const;
 
 type Patch = NonNullable<paths['/api/v1/projects/{id}']['patch']['requestBody']>['content']['application/json'];
 type Mode = NonNullable<Patch['thread_permission_mode']>;
@@ -330,7 +335,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [threadEffort, setThreadEffort] = useState<Effort>((project.thread_effort || '') as Effort);
     const [mode, setMode] = useState<Mode>((project.thread_permission_mode || 'auto') as Mode);
     const [maxRunning, setMaxRunning] = useState(String(project.max_running_threads));
-    const [expiry, setExpiry] = useState(String(project.decision_expiry_hours ?? 0));
     const initialRepos = projectDirectories(project);
     const [repos, setRepos] = useState<RepoEntry[]>(initialRepos);
     const [primary, setPrimary] = useState(primaryPath(project));
@@ -345,7 +349,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     useEffect(() => setThreadEffort((project.thread_effort || '') as Effort), [project.thread_effort]);
     useEffect(() => setMode((project.thread_permission_mode || 'auto') as Mode), [project.thread_permission_mode]);
     useEffect(() => setMaxRunning(String(project.max_running_threads)), [project.max_running_threads]);
-    useEffect(() => setExpiry(String(project.decision_expiry_hours ?? 0)), [project.decision_expiry_hours]);
     useEffect(() => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); }, [project.repos, project.primary_repo_path]);
     // A directory's remote page is recorded when it is added; a remote changed
     // later (or a directory added before pages were recorded) is caught up here,
@@ -361,17 +364,14 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
 
     const runningValue = /^\d+$/.test(maxRunning.trim()) ? Number(maxRunning) : NaN;
     const runningInvalid = !(runningValue >= 1 && runningValue <= maxLimit);
-    // Empty reads as 0: off.
-    const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
-    const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
     const dirPayload = directoryPayload(repos, primary);
     const dirDirty = JSON.stringify(dirPayload) !== JSON.stringify(directoryPayload(projectDirectories(project), primaryPath(project)));
     const dirty = name !== project.name || goal !== project.goal || coord !== project.coordinator_model || threadModel !== project.thread_model
         || coordEffort !== (project.coordinator_effort || '') || threadEffort !== (project.thread_effort || '')
         || mode !== (project.thread_permission_mode || 'auto')
-        || runningValue !== project.max_running_threads || expiryValue !== (project.decision_expiry_hours ?? 0) || dirDirty
+        || runningValue !== project.max_running_threads || dirDirty
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
-    const canSave = !!name.trim() && !runningInvalid && !expiryInvalid;
+    const canSave = !!name.trim() && !runningInvalid;
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
@@ -380,14 +380,14 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
         setCoordProfile(project.coordinator_profile || ''); setThreadProfile(project.thread_profile || '');
         setCoordEffort((project.coordinator_effort || '') as Effort); setThreadEffort((project.thread_effort || '') as Effort);
         setMode((project.thread_permission_mode || 'auto') as Mode);
-        setMaxRunning(String(project.max_running_threads)); setExpiry(String(project.decision_expiry_hours ?? 0)); setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
+        setMaxRunning(String(project.max_running_threads)); setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
     };
 
     const save = () => {
         const body: Patch = {
             name, goal, coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
-            thread_permission_mode: mode, max_running_threads: runningValue, decision_expiry_hours: expiryValue,
+            thread_permission_mode: mode, max_running_threads: runningValue,
             // The directory list goes only when it changed: the server checks
             // the directories a save names, so a rename need not wait on them.
             ...(dirDirty ? dirPayload : {}),
@@ -446,10 +446,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                         <NumericField label={t('projectSettings.maxRunning')} hint={t('projectSettings.maxRunningHelp')} value={maxRunning} onChange={setMaxRunning}
                             inputMode="numeric" error={runningInvalid}
                             helperText={runningInvalid ? t('projectSettings.maxRunningInvalid', { max: maxLimit }) : undefined} />
-                        <NumericField label={t('projectSettings.decisionExpiry')} hint={t('projectSettings.decisionExpiryHelp')} value={expiry} onChange={setExpiry}
-                            inputMode="numeric" error={expiryInvalid}
-                            unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5 }}>{t('projectSettings.hoursUnit')}</Typography>}
-                            helperText={expiryInvalid ? t('projectSettings.decisionExpiryInvalid', { max: MAX_DECISION_EXPIRY_HOURS }) : undefined} />
                     </FormGrid>
                 </Card>
 
@@ -498,6 +494,116 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                     </Stack>
                 </Card>
             </Stack>
+        </TabPage>
+    );
+}
+
+// The minutes of a `delay:<minutes>` auto-answer setting, 5 for plain delay.
+const delayMinutes = (v: string) => (v === 'delay' ? 5 : Number(/^delay:(\d+)$/.exec(v)?.[1] ?? NaN));
+
+// One auto-answer setting as a settings select: off, a few waits, right away,
+// and (for the thread default) the threads' own default. A custom wait set
+// from a message box is kept as a choice so the tab never rewrites it.
+function AutoAnswerField({ label, hint, value, onChange, withDefault }: {
+    label: string; hint: string; value: string; onChange: (v: string) => void; withDefault?: boolean;
+}) {
+    const { t } = useTranslation('projects');
+    const choices: string[] = [...(withDefault ? [''] : []), ...AUTO_ANSWER_CHOICES];
+    if (!choices.includes(value)) choices.splice(choices.length - 1, 0, value);
+    const name = (v: string) => {
+        if (v === '') return t('projectSettings.automation.threadDefault');
+        if (v === 'off' || v === 'now' || v === 'delay') return t(`autoAnswer.${v}`);
+        return t('projectSettings.automation.afterMinutes', { minutes: delayMinutes(v) });
+    };
+    return (
+        <Field label={label} hint={hint}>
+            <TextField select value={value} onChange={(e) => onChange(e.target.value)} size="small"
+                slotProps={{ select: { displayEmpty: true, renderValue: (v) => name(v as string), inputProps: { 'aria-label': label } } }}>
+                {choices.map((v) => <MenuItem key={v || 'default'} value={v}>{name(v)}</MenuItem>)}
+            </TextField>
+        </Field>
+    );
+}
+
+/** A switch row: what it turns on at the left with its explanation, the switch at the right. */
+function SwitchRow({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
+    return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>{label}</Typography>
+                <Hint text={hint} />
+            </Box>
+            <Switch checked={checked} onChange={(_, on) => onChange(on)} slotProps={{ input: { role: 'switch', 'aria-label': label } }} />
+        </Box>
+    );
+}
+
+// What the project does without the user, in one card: who answers
+// questions when the user is away, when unanswered cards close, and whether
+// threads a thread asks for start on their own. Every switch is off for a new
+// project (.design/automation-settings.md in projects/).
+function AutomationTab({ project, patch, onDirtyChange }: {
+    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
+}) {
+    const { t } = useTranslation('projects');
+    const saved = {
+        coordinator: project.coordinator_auto_answer || 'off',
+        thread: project.thread_auto_answer || '',
+        expiry: String(project.decision_expiry_hours ?? 0),
+        perDay: project.auto_start_per_day ?? 0,
+    };
+    const [coordinator, setCoordinator] = useState(saved.coordinator);
+    const [thread, setThread] = useState(saved.thread);
+    const [expiry, setExpiry] = useState(saved.expiry);
+    const [autoOn, setAutoOn] = useState(saved.perDay > 0);
+    const [perDay, setPerDay] = useState(String(saved.perDay || DEFAULT_AUTO_START_PER_DAY));
+    const reset = () => {
+        setCoordinator(saved.coordinator); setThread(saved.thread); setExpiry(saved.expiry);
+        setAutoOn(saved.perDay > 0); setPerDay(String(saved.perDay || DEFAULT_AUTO_START_PER_DAY));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(reset, [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_per_day]);
+
+    // Empty reads as 0: off.
+    const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
+    const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
+    const perDayNumber = /^\d+$/.test(perDay.trim()) ? Number(perDay) : NaN;
+    const perDayInvalid = autoOn && !(perDayNumber >= 1 && perDayNumber <= MAX_AUTO_START_PER_DAY);
+    const perDayValue = autoOn ? perDayNumber : 0;
+    const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || perDayValue !== saved.perDay;
+    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+
+    const save = () => void patch({
+        coordinator_auto_answer: coordinator === 'off' ? '' : coordinator, thread_auto_answer: thread,
+        decision_expiry_hours: expiryValue, auto_start_per_day: perDayValue,
+    });
+
+    return (
+        <TabPage footer={<SaveBar dirty={dirty} canSave={!expiryInvalid && !perDayInvalid} onSave={save} onDiscard={reset} />}>
+            <Card title={t('projectSettings.automation.title')} hint={t('projectSettings.automation.help')}>
+                <FormGrid>
+                    <AutoAnswerField label={t('projectSettings.automation.coordinatorAnswer')} hint={t('projectSettings.automation.coordinatorAnswerHelp')}
+                        value={coordinator} onChange={setCoordinator} />
+                    <AutoAnswerField label={t('projectSettings.automation.threadAnswer')} hint={t('projectSettings.automation.threadAnswerHelp')}
+                        value={thread} onChange={setThread} withDefault />
+                    <NumericField label={t('projectSettings.decisionExpiry')} hint={t('projectSettings.decisionExpiryHelp')} value={expiry} onChange={setExpiry}
+                        inputMode="numeric" error={expiryInvalid}
+                        unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5 }}>{t('projectSettings.hoursUnit')}</Typography>}
+                        helperText={expiryInvalid ? t('projectSettings.decisionExpiryInvalid', { max: MAX_DECISION_EXPIRY_HOURS }) : undefined} />
+                </FormGrid>
+                <Divider />
+                <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
+                    checked={autoOn} onChange={setAutoOn} />
+                {autoOn && (
+                    <Stack spacing={1}>
+                        <NumericField label={t('projectSettings.automation.autoStartLimit')} hint={t('projectSettings.automation.autoStartLimitHelp')}
+                            value={perDay} onChange={setPerDay} inputMode="numeric" error={perDayInvalid}
+                            unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5, whiteSpace: 'nowrap' }}>{t('projectSettings.automation.perDayUnit')}</Typography>}
+                            helperText={perDayInvalid ? t('projectSettings.automation.autoStartLimitInvalid', { max: MAX_AUTO_START_PER_DAY }) : undefined} />
+                        <Typography variant="body2" color="text.secondary">{t('projectSettings.automation.autoStartNote')}</Typography>
+                    </Stack>
+                )}
+            </Card>
         </TabPage>
     );
 }
@@ -1070,6 +1176,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
             </DialogTitle>
             <Tabs value={tab} onChange={(_, v) => requestTab(v as SettingsTab)} variant="scrollable" scrollButtons="auto" sx={{ px: 3, borderBottom: 1, borderColor: 'divider', flexShrink: 0, '& .MuiTab-root': { minWidth: 64 } }}>
                 <Tab value="basic" label={t('projectSettings.tabBasic')} />
+                <Tab value="automation" label={t('projectSettings.tabAutomation')} />
                 <Tab value="github" label={t('projectSettings.tabGithub')} />
                 <Tab value="runtime" label={t('projectSettings.tabRuntime')} />
                 <Tab value="schedule" label={t('projectSettings.tabSchedule')} />
@@ -1078,6 +1185,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
             </Tabs>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} />}
+                {tab === 'automation' && <AutomationTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}
                 {tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}

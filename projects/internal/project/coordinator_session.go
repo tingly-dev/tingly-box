@@ -792,6 +792,7 @@ func coordinatorCurrentSettings(p *db.Project) string {
 		}
 	}
 	b.WriteString("Repository and worktree settings apply to new threads; existing threads keep their working directories.")
+	b.WriteString(autoStartSettings(p))
 	return envelope(trustSystem, b.String(), "source", "system", "kind", "project-context")
 }
 

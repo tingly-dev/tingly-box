@@ -154,6 +154,11 @@ interface SuggestionsPayload {
     intent?: string;
     /** Omitted keeps the built-in actions; an explicit empty list offers none. */
     actions?: ProposalAction[];
+    /** The thread whose request the card is (propose_threads' requested_by). */
+    requested_by?: string;
+    requested_by_seq?: number;
+    /** What the project's auto-start did: how many it started, why the rest wait. */
+    auto_start?: { started: number; held?: 'limit' | 'busy' | 'chained' | 'unverified' };
 }
 
 /**
@@ -248,6 +253,17 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
         <Paper variant="outlined" sx={{ borderRadius: radius.card, p: 1.5 }} data-testid="suggestions-card">
             <Typography variant="overline" color="text.secondary">{pl?.title || t('conversation.suggested')}</Typography>
             {pl?.intent && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{pl.intent}</Typography>}
+            {pl?.requested_by && (() => {
+                const seq = pl.requested_by_seq ?? 0;
+                const auto = pl.auto_start;
+                const lines = [
+                    auto && auto.started > 0 ? t('conversation.autoStarted', { seq }) : t('conversation.askedBy', { seq }),
+                    ...(auto?.held ? [t(`conversation.autoHeld.${auto.held}`)] : []),
+                ];
+                return lines.map((line) => (
+                    <Typography key={line} variant="body2" color="text.secondary" data-testid="proposal-origin" sx={{ mt: 0.25 }}>{line}</Typography>
+                ));
+            })()}
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 1 }}>
                 {visible.map(({ s, i }) => {
                     const th = s.thread_id ? threads.get(s.thread_id) : undefined;

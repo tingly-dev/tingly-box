@@ -174,8 +174,11 @@ func (r *Relay) CardSettled(e db.ThreadEvent, src Source) {
 		}
 	}
 	where := msgcat.Text(msgcat.KeyRelayWhereWeb)
-	if src.Kind == db.SourceIM {
+	switch src.Kind {
+	case db.SourceIM:
 		where = msgcat.Text(msgcat.KeyRelayWhereChat)
+	case db.SourceSystem:
+		where = msgcat.Text(msgcat.KeyRelayWhereAuto)
 	}
 	var lines []string
 	if len(started) > 0 {

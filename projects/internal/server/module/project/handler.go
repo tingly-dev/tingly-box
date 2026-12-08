@@ -110,7 +110,14 @@ type UpdateProjectRequest struct {
 	// DecisionExpiryHours closes a decision card still waiting after this many
 	// hours, as expired (kept in the conversation). 0 is off (the default);
 	// at most 720.
-	DecisionExpiryHours  *int    `json:"decision_expiry_hours,omitempty"`
+	DecisionExpiryHours *int `json:"decision_expiry_hours,omitempty"`
+	// ThreadAutoAnswer is the auto-answer setting new threads start with
+	// (off, delay, delay:<minutes> or now); empty keeps a thread's default.
+	ThreadAutoAnswer *string `json:"thread_auto_answer,omitempty"`
+	// AutoStartPerDay lets proposals a thread asked for start without the
+	// user, at most this many a day and only into free running slots.
+	// 0 is off (the default); at most 20.
+	AutoStartPerDay      *int    `json:"auto_start_per_day,omitempty"`
 	ThreadPermissionMode *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
 	// ThreadSandbox is the runtime threads run in: empty on the host, or a name
 	// from /projects/runtime's sandboxes.
@@ -960,6 +967,21 @@ func (h *Handler) update(c *gin.Context) {
 			return
 		}
 		p.DecisionExpiryHours = *req.DecisionExpiryHours
+	}
+	if req.ThreadAutoAnswer != nil {
+		v := strings.TrimSpace(*req.ThreadAutoAnswer)
+		if !rt.ValidAutoAnswer(v) {
+			apierr.BadRequest(c, "unknown auto-answer setting")
+			return
+		}
+		p.ThreadAutoAnswer = v
+	}
+	if req.AutoStartPerDay != nil {
+		if n := *req.AutoStartPerDay; n < 0 || n > rt.MaxAutoStartPerDay {
+			apierr.BadRequest(c, fmt.Sprintf("auto-start must be 0 (off) to %d a day", rt.MaxAutoStartPerDay))
+			return
+		}
+		p.AutoStartPerDay = *req.AutoStartPerDay
 	}
 	if req.ThreadSandbox != nil {
 		if !rt.ValidSandbox(*req.ThreadSandbox) {
