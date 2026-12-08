@@ -227,15 +227,20 @@ var clientSkipScenarios = map[string]string{
 	// converted to a non-Responses target. Not a gateway defect: the http,
 	// gosdk, python and node drivers all pass the same cells; this is a
 	// driver capability gap. (Passthrough openai_responses→openai_responses
-	// is unaffected — that pair is a no-op for this assertion.)
-	"aisdk|openai_responses|text|anthropic_beta|stream":               "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|text|openai_chat|stream":                  "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|tool_use|anthropic_beta|stream":           "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|tool_use|openai_chat|stream":              "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|streaming_text|anthropic_beta|stream":     "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|streaming_text|openai_chat|stream":        "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|streaming_tool_use|anthropic_beta|stream": "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
-	"aisdk|openai_responses|streaming_tool_use|openai_chat|stream":    "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment",
+	// is unaffected — that pair is a no-op for this assertion.) The entries
+	// come from DefaultPairs, so a new Responses → X pair is covered too.
+}
+
+func init() {
+	for _, pair := range DefaultPairs() {
+		if pair.Source != protocol.TypeOpenAIResponses || pair.Target == protocol.TypeOpenAIResponses {
+			continue
+		}
+		for _, scenario := range []string{"text", "tool_use", "streaming_text", "streaming_tool_use"} {
+			key := fmt.Sprintf("aisdk|%s|%s|%s|stream", pair.Source, scenario, pair.Target)
+			clientSkipScenarios[key] = "AI SDK streamText() has no raw response body for the Responses provider; see clientSkipScenarios doc comment"
+		}
+	}
 }
 
 // clientSkipReason returns a skip reason when the matrix's client driver
