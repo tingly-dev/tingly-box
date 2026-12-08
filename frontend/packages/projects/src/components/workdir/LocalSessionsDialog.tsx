@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Box, Button, Chip, Dialog, DialogContent, List, ListItemButton, ListItemText, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
 import { DialogHeader, EmptyState } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
+import { radius } from '@tingly/ui/theme/radius';
 import { useTranslation } from 'react-i18next';
 import { ApiError, api, unwrap, type Thread, type components } from '../../client';
 import { timeAgo } from '../../utils/format';
@@ -158,7 +159,7 @@ export function LocalSessionsDialog({ open, onClose, projectId, dirs, primary, o
                                     const here = !!s.thread_id && s.thread_project_id === projectId;
                                     const elsewhere = !!s.thread_id && !here;
                                     return (
-                                        <ListItemButton key={s.session_id} disabled={busy || elsewhere} selected={confirm?.session.session_id === s.session_id} onClick={() => pick(s)} sx={{ borderRadius: 1, alignItems: 'flex-start' }}>
+                                        <ListItemButton key={s.session_id} disabled={busy || elsewhere} selected={confirm?.session.session_id === s.session_id} onClick={() => pick(s)} sx={{ borderRadius: radius.row, alignItems: 'flex-start' }}>
                                             <ListItemText
                                                 primary={s.title || <Box component="span" sx={{ color: 'text.secondary' }}>{t('session.localUntitled')}</Box>}
                                                 slotProps={{ primary: { noWrap: true } }}
