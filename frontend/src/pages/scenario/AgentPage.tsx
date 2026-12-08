@@ -164,7 +164,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
     const [logOpen, setLogOpen] = useState(false);
     const observation = useAgentObservation(scenario);
     const [guideOpen, setGuideOpen] = useState(false);
-    const { status: clientConfigStatus } = useClientConfigStatus(agent.clientConfigTool ?? null, [rules, dialogOpen, slotList]);
+    const { status: clientConfigStatus, refresh: refreshConfigStatus } = useClientConfigStatus(agent.clientConfigTool ?? null, [rules, dialogOpen, slotList]);
     const configApplied = clientConfigStatus?.state === 'applied';
     const context1M = useContext1MToggle(() => setDialogOpen(true));
     // Auto-config agents apply a 1M toggle straight away: no dialog, a toast says so.
@@ -186,6 +186,9 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
             return await apply();
         } finally {
             setIsApplyLoading(false);
+            // A rule edit re-reads the status before its apply has written the
+            // file; read it again now that the apply is done.
+            void refreshConfigStatus();
         }
     };
     const applyContext: AgentApplyContext = { rules, slots: slotList };
