@@ -223,8 +223,8 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 	agent.ApplyMainClaudeCodeRouting(cfg, env)
 
 	// Always inject TINGLY_API_URL so the statusline script (if installed)
-	// targets the correct tingly-box port.  The env section is replaced on
-	// every apply, so this must be set unconditionally to survive re-applies.
+	// targets the correct tingly-box port. It is one of the managed keys an
+	// apply rewrites, so it must be set unconditionally to survive re-applies.
 	env["TINGLY_API_URL"] = baseURL
 
 	// Install status line script if requested (before applying settings)
