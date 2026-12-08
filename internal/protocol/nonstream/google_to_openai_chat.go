@@ -7,6 +7,7 @@ import (
 
 	"google.golang.org/genai"
 
+	"github.com/tingly-dev/tingly-box/internal/protocol/ids"
 	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 )
 
@@ -27,14 +28,18 @@ func HandleGoogleToOpenAI(googleResp *genai.GenerateContentResponse, responseMod
 		// Extract text content
 		if candidate.Content != nil {
 			for _, part := range candidate.Content.Parts {
-				if part.Text != "" {
+				if part.Text != "" && !part.Thought {
 					textContent += part.Text
 				}
 
 				// Handle function calls
 				if part.FunctionCall != nil {
+					callID := part.FunctionCall.ID
+					if callID == "" {
+						callID = ids.Call()
+					}
 					toolCall := map[string]interface{}{
-						"id":   part.FunctionCall.ID,
+						"id":   callID,
 						"type": "function",
 						"function": map[string]interface{}{
 							"name": part.FunctionCall.Name,

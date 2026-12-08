@@ -14,6 +14,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/ids"
 	"github.com/tingly-dev/tingly-box/internal/protocol/nonstream"
 	protocolusage "github.com/tingly-dev/tingly-box/internal/protocol/usage"
 )
@@ -109,7 +110,7 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 			if candidate.Content != nil {
 				for _, part := range candidate.Content.Parts {
 					// Handle text parts
-					if part.Text != "" {
+					if part.Text != "" && !part.Thought {
 						// Send text delta
 						chunk := map[string]interface{}{
 							"id":      chatID,
@@ -131,9 +132,14 @@ func HandleGoogleToOpenAIStreamResponse(c *gin.Context, stream iter.Seq2[*genai.
 
 					// Handle function calls
 					if part.FunctionCall != nil {
+						callID := part.FunctionCall.ID
+						if callID == "" {
+							callID = ids.Call()
+						}
 						toolCall := map[string]interface{}{
-							"id":   part.FunctionCall.ID,
-							"type": "function",
+							"index": len(toolCalls),
+							"id":    callID,
+							"type":  "function",
 							"function": map[string]interface{}{
 								"name": part.FunctionCall.Name,
 							},

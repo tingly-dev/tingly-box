@@ -165,5 +165,5 @@ func antigravityResponsesCases() []recorderCase {
 }
 
 func (m *Matrix) ExecuteAllAntigravity() []TestResult {
-	return m.runRecorderCases(antigravityResponsesCases())
+	return m.runRecorderCases(append(antigravityResponsesCases(), googleChatAuditCases()...))
 }
