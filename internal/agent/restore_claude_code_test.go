@@ -1,11 +1,13 @@
 package agent
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+
+	serverconfig "github.com/tingly-dev/tingly-box/internal/config"
 )
 
 func claudeSettingsPath(t *testing.T) string {
@@ -26,9 +28,8 @@ func claudeOnboardingPath(t *testing.T) string {
 	return filepath.Join(home, ".claude.json")
 }
 
-// writeClaudeFilesTwice leaves both Claude Code files as two applies do
-// (tingly-box writes them, see internal/agent ApplyMainClaudeCodeSettings):
-// the first content backed up, the second live.
+// writeClaudeFilesTwice leaves both Claude Code files as two applies do: the
+// first content backed up, the second apply's live.
 func writeClaudeFilesTwice(t *testing.T, first, second string) {
 	t.Helper()
 	for _, path := range []string{claudeSettingsPath(t), claudeOnboardingPath(t)} {
@@ -38,12 +39,16 @@ func writeClaudeFilesTwice(t *testing.T, first, second string) {
 		if err := os.WriteFile(path, []byte(first), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := backupFile(path); err != nil {
-			t.Fatalf("backupFile: %v", err)
-		}
-		if err := os.WriteFile(path, []byte(second), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	}
+	var doc struct{ Env map[string]string }
+	if err := json.Unmarshal([]byte(second), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := serverconfig.ApplyClaudeSettingsFromEnv(doc.Env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := serverconfig.ApplyClaudeOnboarding(map[string]interface{}{"hasCompletedOnboarding": true}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -70,16 +75,6 @@ func TestRestoreAgent_ClaudeCode_AfterTwoApplies(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 
 	writeClaudeFilesTwice(t, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-1"}}`, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-2"}}`)
-
-	// Restore itself creates a pre-restore backup of the live (key-2) file.
-	// Backup filenames carry a second-granularity timestamp
-	// (backupTimestampLayout = "20060102-150405"), so a restore that lands in
-	// the same wall-clock second as the second Apply's backup would collide
-	// on the file path. This is a pre-existing property of the backup
-	// scheme (not something this test should paper over), so give it a
-	// moment to cross a timestamp boundary rather than asserting success
-	// unconditionally.
-	time.Sleep(1100 * time.Millisecond)
 
 	result, err := RestoreAgent(AgentTypeClaudeCode)
 	if err != nil {

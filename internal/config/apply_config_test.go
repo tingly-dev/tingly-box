@@ -247,3 +247,50 @@ func TestListBackups_MissingDir(t *testing.T) {
 		t.Errorf("Expected no backups, got %d", len(backups))
 	}
 }
+
+// Two applies in the same second (a rule's 1M toggle right after Apply, the
+// CLI right after the Web UI) each back the file up: the second backup gets a
+// sequence suffix instead of failing on the taken name, and it is the newest.
+func TestBackupFile_TwiceInOneSecond(t *testing.T) {
+	targetPath := filepath.Join(t.TempDir(), "settings.json")
+	var paths []string
+	for i, content := range []string{"v1", "v2", "v3"} {
+		if err := os.WriteFile(targetPath, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		p, err := backupFile(targetPath)
+		if err != nil {
+			t.Fatalf("backup %d: %v", i+1, err)
+		}
+		paths = append(paths, p)
+	}
+	if paths[0] == paths[1] || paths[1] == paths[2] {
+		t.Fatalf("backups share a path: %v", paths)
+	}
+
+	backups, err := ListBackups(targetPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups) != 3 {
+		t.Fatalf("ListBackups = %d backups, want 3: %v", len(backups), backups)
+	}
+	newest, err := os.ReadFile(backups[0].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(newest) != "v3" {
+		t.Errorf("newest backup holds %q, want v3", newest)
+	}
+
+	if err := os.WriteFile(targetPath, []byte("live"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := RestoreLatestBackup(targetPath)
+	if err != nil || !result.Success {
+		t.Fatalf("RestoreLatestBackup: %v %+v", err, result)
+	}
+	if got, _ := os.ReadFile(targetPath); string(got) != "v3" {
+		t.Errorf("restored %q, want v3", got)
+	}
+}
