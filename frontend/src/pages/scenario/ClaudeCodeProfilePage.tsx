@@ -12,10 +12,10 @@ import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, agentPageHeaderSx } from './componen
 import PluginFeatures from '@/components/PluginFeatures';
 import ProviderConfigCard from "@/components/ProviderConfigCard.tsx";
 import { useSlotRouting } from "@/pages/scenario/hooks/useSlotRouting";
+import { useLaunchCommand } from "@/pages/scenario/hooks/useLaunchCommand";
+import { LaunchCommandActions } from "./components/ClaudeCodeLaunchCommandRow";
 import ConfigRow from "@/components/ConfigRow.tsx";
-import { ChoiceToggle } from "@/components/ChoiceToggle";
 import { useProfileContext } from '@/contexts/ProfileContext';
-import { useVersion } from '@/contexts/VersionContext';
 import { useScenarioPageInternal } from '@/pages/scenario/hooks/useScenarioPageInternal.ts';
 import { api } from '@/services/api';
 import { copyableTextStyle } from '@/styles/textStyles';
@@ -24,7 +24,6 @@ import { Delete as DeleteIcon } from '@/components/icons';
 import { Edit as EditIcon } from '@/components/icons';
 import { Duplicate as DuplicateIcon } from '@/components/icons';
 import { Info as InfoIcon } from '@/components/icons';
-import { Terminal as TerminalIcon } from '@/components/icons';
 import {
     Box,
     Button,
@@ -53,22 +52,6 @@ import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 
 const BASE_SCENARIO = 'claude_code';
 
-// Maps a backend launch_source to the matching quick-start command mode, so
-// the panel opens on the form that already works for this install instead of
-// always assuming npx. null means "no match" (not loaded yet) — callers keep
-// whatever mode is already selected.
-const commandModeForSource = (source: string | null): 'npx' | 'global' | null => {
-    switch (source) {
-        case 'npx':
-            return 'npx';
-        case 'npm':
-        case 'binary':
-            return 'global';
-        default:
-            return null;
-    }
-};
-
 const ClaudeCodeProfilePageContent: React.FC = () => {
     const { profileId } = useParams<{ profileId: string }>();
     const navigate = useNavigate();
@@ -84,7 +67,6 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
         baseUrl,
         isLoading,
     } = useScenarioPageInternal(scenario, { skipRules: true });
-    const { launchSource } = useVersion();
 
     // Profile state
     const { getProfiles, refresh: refreshProfiles } = useProfileContext();
@@ -97,26 +79,10 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
     const duplicateProfile = useDuplicateProfile();
     const [renameName, setRenameName] = useState('');
     const [isProfileMutating, setIsProfileMutating] = useState(false);
-    const [appVersion, setAppVersion] = useState('');
     // The profile's rules and its Slots row.
     const slots = useSlotRouting(scenario, `builtin:${scenario}:cc`, !!currentProfile);
-    // npx matches the primary installation path and does not assume that the
-    // package has also installed a permanent executable on PATH. Keep the
-    // global command available as an explicit alternative for those who have.
-    const [commandMode, setCommandMode] = useState<'npx' | 'global'>('npx');
-    // Once the launch source arrives, adopt its matching mode — but only
-    // until the user picks one themselves, so a later poll never yanks the
-    // toggle out from under them.
-    const [commandModeTouched, setCommandModeTouched] = useState(false);
-    useEffect(() => {
-        if (commandModeTouched) return;
-        const preferred = commandModeForSource(launchSource);
-        if (preferred) setCommandMode(preferred);
-    }, [launchSource, commandModeTouched]);
-    const handleCommandModeChange = (mode: 'npx' | 'global') => {
-        setCommandModeTouched(true);
-        setCommandMode(mode);
-    };
+    // The launch command's npx / global mode (useLaunchCommand).
+    const launch = useLaunchCommand();
     const [settingsArtifact, setSettingsArtifact] = useState<ClaudeCodeProfileSettingsArtifact | null>(null);
     // Quick Start / Settings File share one ConfigRow (like Base URL | API Key
     // elsewhere) instead of two separate always-expanded rows — same info,
@@ -129,11 +95,6 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
 
     const handleArtifactChange = React.useCallback((artifact: ClaudeCodeProfileSettingsArtifact) => {
         setSettingsArtifact(artifact);
-    }, []);
-
-    // Load app version for npm command
-    useEffect(() => {
-        api.getVersion().then(setAppVersion);
     }, []);
 
     // Refresh profiles on mount to ensure we have the latest data
@@ -183,18 +144,11 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
     };
 
     // Profile quick start command: `tingly-box profile <name>` (the launcher;
-    // `cc` was removed).
-    // Shown by name (the human handle); the id works too — hovering shows both
-    // complete commands.
-    const buildCommand = (ref: string) => {
-        if (commandMode === 'npx') {
-            const packageSpec = appVersion ? `tingly-box@${appVersion}` : 'tingly-box';
-            return `npx -y ${packageSpec} profile ${ref}`;
-        }
-        return `tingly-box profile ${ref}`;
-    };
+    // `cc` was removed). Shown by name (the human handle); the id works too —
+    // hovering shows both complete commands.
+    const buildCommand = launch.build;
     const profileRef = currentProfile?.name || profileId || '';
-    const ccCommand = React.useMemo(() => buildCommand(profileRef), [commandMode, appVersion, profileRef]);
+    const ccCommand = buildCommand(profileRef);
     // Both spellings in full — by name and by id — under a one-line hint, so
     // the hover answers "which command can I run" without a round trip.
     const commandHint = (
@@ -317,35 +271,7 @@ const ClaudeCodeProfilePageContent: React.FC = () => {
                                             </Typography>
                                         </Tooltip>
                                     ),
-                                    actions: (
-                                        <>
-                                            <Tooltip title={t('claudeCode.profile.copyCommand')} arrow>
-                                                <IconButton
-                                                    size="small"
-                                                    aria-label={t('claudeCode.profile.copyCommand')}
-                                                    onClick={() => copyToClipboard(ccCommand, 'command')}
-                                                >
-                                                    <ContentCopyIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                            <ChoiceToggle
-                                                value={commandMode}
-                                                onChange={handleCommandModeChange}
-                                                options={[
-                                                    {
-                                                        value: 'npx', label: 'NPX', tooltip: 'Use npx command',
-                                                        // The same green "n" disc the old icon-only switch used for npx.
-                                                        icon: (
-                                                            <Box component="span" sx={{ width: 16, height: 16, borderRadius: '50%', bgcolor: 'success.main', color: 'background.paper', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, lineHeight: 1 }}>
-                                                                n
-                                                            </Box>
-                                                        ),
-                                                    },
-                                                    { value: 'global', label: t('claudeCode.profile.commandGlobal'), tooltip: 'Use global CLI command', icon: <TerminalIcon /> },
-                                                ]}
-                                            />
-                                        </>
-                                    ),
+                                    actions: <LaunchCommandActions command={ccCommand} mode={launch.mode} onModeChange={launch.setMode} onCopy={copyToClipboard} />,
                                 },
                                 {
                                     key: 'settings-file',

@@ -22,6 +22,7 @@ import { type AgentApplyResult, type AgentInstallAction, hasModelOnAnyRule } fro
 import { SCENARIO_HEADER_CONTENT_MAX_WIDTH, ScenarioCardHeader, agentPageHeaderSx } from './components/ScenarioCardHeader';
 import PluginFeatures from '@/components/PluginFeatures';
 import ScenarioPageSkeleton from './components/ScenarioPageSkeleton';
+import ClaudeCodeLaunchCommandRow from './components/ClaudeCodeLaunchCommandRow';
 import ClaudeCodeUseProfile from './components/ClaudeCodeUseProfile';
 import TemplatePage from './components/TemplatePage.tsx';
 
@@ -119,6 +120,8 @@ export interface AgentPageDescriptor {
     slotRouting?: { unifiedRuleUuid: string };
     /** Offer the "Use profile" row on the default config (Claude Code's main scenario only). */
     useProfileRow?: boolean;
+    /** Show the `tingly-box profile default` launch command (Claude Code's main scenario only). */
+    launchCommandRow?: boolean;
 }
 
 /** What an agent's setup dialog gets from the page. */
@@ -321,6 +324,7 @@ const AgentPageContent: React.FC<{ agent: AgentPageDescriptor }> = ({ agent }) =
                             by the section itself): they are per-connection settings,
                             set alongside the URL. Rows use pt:1 so the gaps match
                             the card's edge rhythm. */}
+                        {agent.launchCommandRow && <ClaudeCodeLaunchCommandRow onCopy={copyToClipboard} />}
                         {slotRouting && agent.useProfileRow && (
                             <ClaudeCodeUseProfile onChanged={slots.reload} />
                         )}
