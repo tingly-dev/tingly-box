@@ -668,14 +668,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Claude Code sessions in a folder
-         * @description List Claude Code sessions in a folder
+         * List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it already is. A worktree directory is refused with 400
+         * @description List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it already is. A worktree directory is refused with 400
          */
         get: operations["apiV1ProjectsIdLocal-sessionsGet"];
         put?: never;
         /**
-         * Load a Claude Code session in a folder
-         * @description Load a Claude Code session in a folder
+         * Import a Claude Code session of the folder or of a shared project directory as a thread that resumes it in place, or return the thread it already is in this project. Refused with 409 when it looks open in Claude Code (unless force) or is a thread of another project, and with 400 for a worktree directory
+         * @description Import a Claude Code session of the folder or of a shared project directory as a thread that resumes it in place, or return the thread it already is in this project. Refused with 409 when it looks open in Claude Code (unless force) or is a thread of another project, and with 400 for a worktree directory
          */
         post: operations["apiV1ProjectsIdLocal-sessionsPost"];
         delete?: never;
@@ -2386,12 +2386,45 @@ export interface components {
             pending: number;
         };
         LoadLocalSessionRequest: {
+            /** @description Field dir */
+            dir?: string;
+            /** @description Field force */
+            force?: boolean;
             /** @description Field session_id */
             session_id: string;
         };
+        LocalSession: {
+            /** @description Field live */
+            live?: boolean;
+            /**
+             * Format: int64
+             * @description Field pid
+             */
+            pid?: number;
+            /** @description Field session_id */
+            session_id: string;
+            /**
+             * Format: date-time
+             * @description Field started_at
+             */
+            started_at: string;
+            /** @description Field thread_id */
+            thread_id?: string;
+            /** @description Field thread_project_id */
+            thread_project_id?: string;
+            /** @description Field title */
+            title: string;
+            /**
+             * Format: date-time
+             * @description Field updated_at
+             */
+            updated_at: string;
+        };
         LocalSessionsResponse: {
+            /** @description Field dir */
+            dir: string;
             /** @description Field sessions */
-            sessions: components["schemas"]["SessionMetadata"][];
+            sessions: components["schemas"]["LocalSession"][];
         };
         MemoryFile: {
             /** @description Field name */
@@ -2941,64 +2974,6 @@ export interface components {
             content: string;
             /** @description Field mode */
             mode?: string;
-        };
-        SessionMetadata: {
-            /**
-             * Format: int64
-             * @description Field cache_read_tokens
-             */
-            cache_read_tokens?: number;
-            /**
-             * Format: int64
-             * @description Field duration_ms
-             */
-            duration_ms?: number;
-            /**
-             * Format: date-time
-             * @description Field end_time
-             */
-            end_time?: string;
-            /** @description Field error */
-            error?: string;
-            /** @description Field first_message */
-            first_message?: string;
-            /**
-             * Format: int64
-             * @description Field input_tokens
-             */
-            input_tokens?: number;
-            /** @description Field last_assistant_message */
-            last_assistant_message?: string;
-            /** @description Field last_result */
-            last_result?: string;
-            /** @description Field last_user_message */
-            last_user_message?: string;
-            /**
-             * Format: int64
-             * @description Field num_turns
-             */
-            num_turns?: number;
-            /**
-             * Format: int64
-             * @description Field output_tokens
-             */
-            output_tokens?: number;
-            /** @description Field project_path */
-            project_path: string;
-            /** @description Field session_id */
-            session_id: string;
-            /**
-             * Format: date-time
-             * @description Field start_time
-             */
-            start_time: string;
-            /** @description Field status */
-            status: string;
-            /**
-             * Format: double
-             * @description Field total_cost_usd
-             */
-            total_cost_usd?: number;
         };
         SetCommandsRequest: {
             /** @description Field commands */
@@ -4657,7 +4632,10 @@ export interface operations {
     };
     "apiV1ProjectsIdLocal-sessionsGet": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description One of the project's directories (default its primary); ignored for a folder */
+                dir?: string;
+            };
             header?: never;
             path: {
                 /** @description Resource ID */

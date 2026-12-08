@@ -26,7 +26,8 @@ import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { ExpandMore, FloatWindow, Folder, Pause, Refresh, Settings, Star, StarBorder } from '../components/icons';
+import { ExpandMore, FloatWindow, Folder, Pause, Refresh, Settings, Star, StarBorder, Terminal } from '../components/icons';
+import { LocalSessionsDialog } from '../components/workdir/LocalSessionsDialog';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
@@ -129,6 +130,7 @@ export default function ProjectPage() {
         reply?.(choice);
     };
     const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+    const [importing, setImporting] = useState(false);
     const [memoryKey, setMemoryKey] = useState(0);
     const [libraryKey, setLibraryKey] = useState(0);
     const [modes, setModes] = useState<string[]>([]);
@@ -604,6 +606,9 @@ export default function ProjectPage() {
                         <Tooltip title={t('conversation.restart')}>
                             <span><IconButton size="small" onClick={askRestart} disabled={restarting} aria-label={t('conversation.restart')}><Refresh fontSize="small" /></IconButton></span>
                         </Tooltip>
+                        <Tooltip title={t('session.loadLocal')}>
+                            <IconButton size="small" onClick={() => setImporting(true)} aria-label={t('session.loadLocal')}><Terminal fontSize="small" /></IconButton>
+                        </Tooltip>
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
@@ -847,6 +852,10 @@ export default function ProjectPage() {
                 )}
             </Popover>
 
+            {project && (
+                <LocalSessionsDialog open={importing} onClose={() => setImporting(false)} projectId={project.id}
+                    dirs={project.repos ?? []} primary={project.primary_repo_path} onOpen={(th) => openThread(th.id)} />
+            )}
             {project && settingsTab && (
                 <ProjectSettingsDialog
                     project={project}
