@@ -530,10 +530,16 @@ var configApplyCases = []struct {
 		},
 	},
 	{
-		name: "manual Codex config rejects an address that is not an http(s) URL",
+		name: "manual configs reject an address that is not a plain http(s) URL, and a malformed body",
 		run: func(t *testing.T, h *applyHarness) {
-			code, out := h.request(http.MethodPost, "/api/v1/config/preview/codex", map[string]any{"baseUrl": "javascript:alert(1)"}, "")
-			assert.Equal(t, http.StatusBadRequest, code, string(out))
+			for _, bad := range []string{"javascript:alert(1)", "https://a'$(touch x)'b", "https://tb.example.com/a b", "ftp://tb.example.com"} {
+				code, out := h.request(http.MethodPost, "/api/v1/config/preview/codex", map[string]any{"baseUrl": bad}, "")
+				assert.Equal(t, http.StatusBadRequest, code, "%s: %s", bad, out)
+			}
+			code, out := h.request(http.MethodPost, "/api/v1/config/preview/dsh", map[string]any{"baseUrl": 8443}, "")
+			assert.Equal(t, http.StatusBadRequest, code, "malformed body: %s", out)
+			code, out = h.request(http.MethodPost, "/api/v1/config/preview/codex", map[string]any{"baseUrl": "http://[::1]:23580/tb"}, "")
+			assert.Equal(t, http.StatusOK, code, string(out))
 		},
 	},
 	{

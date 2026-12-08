@@ -2,7 +2,9 @@ package configapply
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -712,7 +714,11 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 
 	// preferences is optional; an absent/empty body falls back to defaults.
 	var req PreviewCodexConfigRequest
-	_ = c.ShouldBindJSON(&req)
+	// An absent body is fine; a malformed one would silently drop baseUrl.
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, CodexConfigPreviewResponse{Success: false, Message: "Invalid request body: " + err.Error()})
+		return
+	}
 	baseURL, err := manualBaseURL(cfg, req.BaseURL)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, CodexConfigPreviewResponse{Success: false, Message: err.Error()})
