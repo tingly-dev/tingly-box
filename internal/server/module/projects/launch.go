@@ -58,11 +58,7 @@ func (h *Host) LaunchEnv(ctx context.Context, profile string) ([]string, string,
 
 // baseURL is the gateway address the resolver writes into the launch env.
 func (h *Host) baseURL() string {
-	port := h.cfg.GetServerPort()
-	if port == 0 {
-		port = 12580
-	}
-	return fmt.Sprintf("http://%s:%d", h.cfg.GetServerHost(), port)
+	return h.cfg.LocalBaseURL()
 }
 
 func (h *Host) LaunchMCP(_ context.Context, profile string) (string, error) {
@@ -73,12 +69,7 @@ func (h *Host) LaunchMCP(_ context.Context, profile string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("Claude Code profile %q not found", profile)
 	}
-	port := h.cfg.GetServerPort()
-	if port == 0 {
-		port = 12580
-	}
-	baseURL := fmt.Sprintf("http://%s:%d", h.cfg.GetServerHost(), port)
-	return agent.MaterializeCCProfileMCPConfig(h.cfg, baseURL, meta)
+	return agent.MaterializeCCProfileMCPConfig(h.cfg, h.baseURL(), meta)
 }
 
 // CheckLaunch accepts the default tier always, and a named tier only where

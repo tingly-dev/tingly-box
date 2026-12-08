@@ -33,7 +33,7 @@ func TestApplyClaudeCodeRules_UnifiedKeepsSlots(t *testing.T) {
 	sub.Services = []*loadbalance.Service{{Provider: "cheap", Model: "small", Active: true}}
 	require.NoError(t, cfg.UpdateRule(sub.UUID, *sub))
 
-	_, updated, err := NewAgentApply(cfg, "localhost").createOrUpdateClaudeCodeRules(provider, "big")
+	_, updated, err := NewAgentApply(cfg, cfg.LocalBaseURL()).createOrUpdateClaudeCodeRules(provider, "big")
 	require.NoError(t, err)
 	assert.Equal(t, 5, updated, "the main rule and every slot rule but the split subagent")
 
@@ -53,7 +53,7 @@ func TestApplyClaudeCodeRules_AllSlotsSplitKeepsEveryModel(t *testing.T) {
 		require.NoError(t, cfg.UpdateRule(r.UUID, *r))
 	}
 
-	_, _, err := NewAgentApply(cfg, "localhost").createOrUpdateClaudeCodeRules(provider, "big")
+	_, _, err := NewAgentApply(cfg, cfg.LocalBaseURL()).createOrUpdateClaudeCodeRules(provider, "big")
 	require.NoError(t, err)
 	assert.Equal(t, "big", cfg.GetRuleByUUID(serverconfig.RuleUUIDCC).Services[0].Model)
 	for _, slot := range serverconfig.CCSlots {
@@ -65,7 +65,7 @@ func TestApplyClaudeCodeRules_AllSlotsSplitKeepsEveryModel(t *testing.T) {
 
 func TestApplyClaudeCodeRules_ThenSplitStillRoutes(t *testing.T) {
 	cfg, provider := newApplyTestConfig(t)
-	_, _, err := NewAgentApply(cfg, "localhost").createOrUpdateClaudeCodeRules(provider, "big")
+	_, _, err := NewAgentApply(cfg, cfg.LocalBaseURL()).createOrUpdateClaudeCodeRules(provider, "big")
 	require.NoError(t, err)
 	assert.False(t, cfg.GetRuleByUUID(serverconfig.RuleUUIDCCHaiku).Active, "apply leaves slot rules off")
 

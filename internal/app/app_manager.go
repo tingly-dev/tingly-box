@@ -142,6 +142,19 @@ func (am *AppManager) StartServerAt(port int) error {
 // Configuration Accessors
 // ============
 
+// RuntimeBaseURL is the gateway URL a client on this machine is pointed at
+// from a CLI process: the running server's listen host and port (its runtime
+// files), else the configured port on localhost. The server itself uses
+// config.LocalBaseURL; both apply config.LocalBaseURLFor.
+func (am *AppManager) RuntimeBaseURL() string {
+	host := ""
+	fileLock := lock.NewFileLock(am.configDir)
+	if fileLock.IsLocked() {
+		host, _ = fileLock.ReadHost()
+	}
+	return serverconfig.LocalBaseURLFor(host, am.GetRuntimeServerPort())
+}
+
 // GetRuntimeServerPort returns the port the running server is actually
 // listening on. The server port is intentionally not persisted in the config
 // file, so a server started with --port would be invisible to other CLI

@@ -34,7 +34,7 @@ func TestApplyAgentClaudeCode_KeepsUserEnvAndFollows1M(t *testing.T) {
 	updated.Flags.Context1M = true
 	require.NoError(t, cfg.UpdateRule(updated.UUID, updated))
 
-	_, err = NewAgentApply(cfg, "localhost").ApplyAgent(&ApplyAgentRequest{AgentType: AgentTypeClaudeCode})
+	_, err = NewAgentApply(cfg, cfg.LocalBaseURL()).ApplyAgent(&ApplyAgentRequest{AgentType: AgentTypeClaudeCode})
 	require.NoError(t, err)
 
 	raw, err := os.ReadFile(settingsPath)

@@ -90,3 +90,12 @@ them. Before it did, a GUI started with `--port` was invisible to every reader
 here — `tb cc` / `tb open` / `tb start` looked at 12580 — and a second GUI
 launch, which now finds the first through `GetRuntimeServerPort()` without
 opening the database, could not reach it.
+
+## Listen host (`tingly-server.host`)
+
+Next to the port, the server records the host it listens on (`--host` as given, empty for the
+default) in `tingly-server.host`, with the same lifetime and reader rules (`FileLock.WriteHost` /
+`ReadHost`, removed with the other runtime files). CLI processes that write client configs
+(`agent apply`, `tingly-box cc`) combine both through `AppManager.RuntimeBaseURL()` →
+`config.LocalBaseURLFor`, the same rule the server uses (`Config.LocalBaseURL`): a wildcard or empty
+host becomes `localhost`. A server predating the host file reads as the default host.

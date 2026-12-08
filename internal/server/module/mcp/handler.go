@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -48,10 +47,10 @@ func NewHandler(cfg *config.Config, rt ...*mcpruntime.Runtime) *Handler {
 	h.runtime = sharedRuntime
 	h.localHandler.SetRuntime(sharedRuntime)
 
-	// Get base URL from config (use localhost as fallback for auto-registration)
+	// The server's listen address, as written into agent configs.
 	baseURL := "http://localhost"
 	if cfg != nil {
-		baseURL = fmt.Sprintf("http://localhost:%d", cfg.GetServerPort())
+		baseURL = cfg.LocalBaseURL()
 	}
 
 	h.transportHandler = local.NewTransportHandler(sharedRuntime, registry, baseURL, cfg)

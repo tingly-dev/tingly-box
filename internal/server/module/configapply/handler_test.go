@@ -21,22 +21,19 @@ import (
 func setupTestRouter(cfg *config.Config) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	_ = NewHandler(cfg, "localhost")
+	_ = NewHandler(cfg)
 	return router
 }
 
 func TestNewHandler(t *testing.T) {
 	cfg, _ := config.NewConfig(config.WithConfigDir(t.TempDir()))
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	if handler == nil {
 		t.Fatal("expected non-nil handler")
 	}
 	if handler.config != cfg {
 		t.Error("expected config to be set")
-	}
-	if handler.host != "localhost" {
-		t.Errorf("expected host 'localhost', got %q", handler.host)
 	}
 }
 
@@ -54,7 +51,7 @@ func TestGetClaudeConfig_RestoresAppliedPreferences(t *testing.T) {
 		"statusLine":{"type":"command","command":"status.sh"}
 	}`), 0644))
 
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 	router := gin.New()
 	router.GET("/config/claude", handler.GetClaudeConfig)
 	w := httptest.NewRecorder()
@@ -96,7 +93,7 @@ base_url = "http://localhost:12580/tingly/codex"
 wire_api = "responses"
 `), 0644))
 
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 	router := gin.New()
 	router.GET("/config/codex", handler.GetCodexConfig)
 	w := httptest.NewRecorder()
@@ -122,7 +119,7 @@ func TestGetCodexConfig_NotAppliedFallsBackToDefaults(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	// No ~/.codex/config.toml at all.
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 	router := gin.New()
 	router.GET("/config/codex", handler.GetCodexConfig)
 	w := httptest.NewRecorder()
@@ -140,7 +137,7 @@ func TestGetCodexConfig_NotAppliedFallsBackToDefaults(t *testing.T) {
 }
 
 func TestApplyClaudeConfig_NilConfig(t *testing.T) {
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -165,7 +162,7 @@ func TestApplyClaudeConfig_SucceedsWithoutRules(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -198,7 +195,7 @@ func TestApplyClaudeConfig_RequiresPreferences(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -221,7 +218,7 @@ func TestApplyClaudeConfig_MalformedBodyReturns400(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -284,7 +281,7 @@ func TestApplyClaudeConfigRequest_JSONShape(t *testing.T) {
 }
 
 func TestApplyOpenCodeConfig_NilConfig(t *testing.T) {
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -307,7 +304,7 @@ func TestApplyOpenCodeConfig_SucceedsWithoutRules(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -335,7 +332,7 @@ func TestGetOpenCodeConfigPreview_IncludesRuleModelsAndModalities(t *testing.T) 
 		{UUID: "oc2", Scenario: typ.ScenarioOpenCode, RequestModel: "inactive-model", Active: false},
 		{UUID: "cc1", Scenario: typ.ScenarioClaudeCode, RequestModel: "other-scenario-model", Active: true},
 	}
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -375,7 +372,7 @@ func TestGetOpenCodeConfigPreview_IncludesRuleModelsAndModalities(t *testing.T) 
 }
 
 func TestGetOpenCodeConfigPreview_NilConfig(t *testing.T) {
-	handler := NewHandler(nil, "localhost")
+	handler := NewHandler(nil)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -398,7 +395,7 @@ func TestGetOpenCodeConfigPreview_SucceedsWithoutRules(t *testing.T) {
 	tmpDir := t.TempDir()
 	cfg, err := config.NewConfig(config.WithConfigDir(tmpDir))
 	require.NoError(t, err)
-	handler := NewHandler(cfg, "localhost")
+	handler := NewHandler(cfg)
 
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
@@ -636,7 +633,7 @@ func TestApplyClaudeConfig_WebFetchPreflight(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"permissions":{"allow":["WebFetch"]},"other":"keep"`+tc.initial+`}`), 0644))
 			cfg, err := config.NewConfig(config.WithConfigDir(t.TempDir()))
 			require.NoError(t, err)
-			h := NewHandler(cfg, "localhost")
+			h := NewHandler(cfg)
 			router := gin.New()
 			router.POST("/apply", h.ApplyClaudeConfig)
 			router.GET("/config", h.GetClaudeConfig)

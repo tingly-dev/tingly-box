@@ -19,15 +19,15 @@ import (
 // package owns is the piece that was duplicated per caller: routing-key
 // lookup and pre-apply rule resolution.
 type AgentUseCase struct {
-	cfg  *serverconfig.Config
-	host string
+	cfg     *serverconfig.Config
+	baseURL string
 }
 
-// NewAgentUseCase constructs an AgentUseCase over the given config. host is
-// passed through to agent.NewAgentApply — see its docs (pure hostname, port
-// is handled internally).
-func NewAgentUseCase(cfg *serverconfig.Config, host string) *AgentUseCase {
-	return &AgentUseCase{cfg: cfg, host: host}
+// NewAgentUseCase constructs an AgentUseCase over the given config. baseURL is
+// passed through to agent.NewAgentApply: the gateway the written configs
+// point at.
+func NewAgentUseCase(cfg *serverconfig.Config, baseURL string) *AgentUseCase {
+	return &AgentUseCase{cfg: cfg, baseURL: baseURL}
 }
 
 // ErrUnsupportedAgentType means RoutingKey was asked about an agent type
@@ -166,12 +166,12 @@ func (uc *AgentUseCase) Show(req ShowRequest) (ShowResult, error) {
 // routing rule). Thin wrapper over agent.AgentApply.ApplyAgent, which
 // already has no I/O of its own.
 func (uc *AgentUseCase) Apply(req *agent.ApplyAgentRequest) (*agent.ApplyAgentResult, error) {
-	return agent.NewAgentApply(uc.cfg, uc.host).ApplyAgent(req)
+	return agent.NewAgentApply(uc.cfg, uc.baseURL).ApplyAgent(req)
 }
 
 // Restore restores an agent's config files from their most recent backup.
 // Thin wrapper over agent.AgentApply.RestoreAgent, which already has no I/O
 // of its own.
 func (uc *AgentUseCase) Restore(req *agent.RestoreAgentRequest) (*agent.RestoreAgentResult, error) {
-	return agent.NewAgentApply(uc.cfg, uc.host).RestoreAgent(req)
+	return agent.NewAgentApply(uc.cfg, uc.baseURL).RestoreAgent(req)
 }
