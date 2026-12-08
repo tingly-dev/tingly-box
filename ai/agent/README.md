@@ -1,170 +1,42 @@
 # ai/agent
 
-Generic agent configuration file writer for AI coding assistants.
+Agent types, their metadata, and restoring their config files from backup.
 
-## Overview
-
-This package provides **pure configuration file writing** functionality for AI coding assistants. It contains **NO business logic** - all model names, profiles, and configuration strategies are controlled by the caller.
-
-## Architecture
+## What is here
 
 ```
-ai/agent/                          # Pure config file writers
-├── types.go                       # AgentType, request/response types
-├── info.go                        # AgentInfo and helpers
-├── parse.go                       # ParseAgentType with alias support
-├── interface.go                   # AgentConfig interface and registry
-├── claude_code.go                 # Claude Code registry entry (restore only)
-├── opencode.go                    # OpenCode file writer
-├── codex.go                       # Codex file writer
-├── restore.go                     # Common restore logic
-└── utils.go                       # Utility functions
-
-internal/agent/                    # Tingly-Box specific layer
-├── builder.go                     # Business logic (model names, env building)
-├── rule.go                        # Routing rule management
-└── rule_bridge.go                 # Integration: builder + ai/agent + routing
+ai/agent/
+├── types.go      # AgentType, apply/restore request and result types
+├── info.go       # AgentInfo: name, scenario and config files per agent
+├── parse.go      # ParseAgentType with alias support
+├── restore.go    # RestoreAgent: restore every config file of an agent
+├── backup.go     # backup layout, ListBackups, RestoreLatestBackup
+└── utils.go      # ~ and $DSH_HOME path expansion
 ```
 
-## Design Philosophy
+## Applying configs
 
-**`ai/agent` is a PURE config file writer**:
-- No hardcoded model names
-- No knowledge of "unified" vs "separate" mode
-- No knowledge of profile structures
-- Just writes what you tell it to write
+Config files are not written here. tingly-box builds and writes every agent's
+config itself, one apply per agent shared by the Web UI, the CLI
+(`agent apply`) and the config status check:
 
-**`internal/agent` provides business logic**:
-- Model name strategies (unified/separate)
-- Profile structures
-- Routing rule management
+| Agent       | Apply (internal/agent)          |
+|-------------|---------------------------------|
+| Claude Code | `ApplyMainClaudeCodeSettings`   |
+| Codex       | `ApplyCodex`                    |
+| OpenCode    | `ApplyOpenCode`                 |
+| dsh         | `ApplyDsh`                      |
 
-## Usage
+The files are written by `internal/config`, which keeps the same backup layout
+(`<dir>/backup/<name>.bak-<timestamp><ext>`), so `RestoreAgent` restores what
+any of them wrote. See `.design/agent-config-ssot.md` §8.
 
-### Claude Code
-
-Claude Code's settings are not written here. tingly-box builds and writes
-`~/.claude/settings.json` and `~/.claude.json` itself
-(`internal/agent.ApplyMainClaudeCodeSettings`), the same apply for the Web UI,
-the CLI and the config status check (`.design/agent-config-ssot.md` §8). This
-package keeps Claude Code in the registry for restoring from backup.
-
-### OpenCode
+## Restoring
 
 ```go
-// Build the complete config structure
-config := map[string]interface{}{
-    "$schema": "https://opencode.ai/config.json",
-    "provider": map[string]interface{}{
-        "tingly-box": map[string]interface{}{
-            "name": "tingly-box",
-            "npm":  "@ai-sdk/anthropic",
-            "options": map[string]interface{}{
-                "baseURL": "http://localhost:12580/tingly/opencode",
-                "apiKey":  "your-token",
-            },
-            "models": map[string]interface{}{
-                "tingly-opencode": map[string]interface{}{"name": "tingly-opencode"},
-            },
-        },
-    },
-}
-
-result, err := agent.DefaultRegistry.Get(agent.AgentTypeOpenCode).Apply(&agent.OpenCodeParams{
-    Config: config,
-})
+result, err := agent.RestoreAgent(agent.AgentTypeCodex)
 ```
 
-### Codex
-
-```go
-// Provide the list of models to configure
-result, err := agent.DefaultRegistry.Get(agent.AgentTypeCodex).Apply(&agent.CodexParams{
-    CodexBaseURL: "http://localhost:12580/tingly/codex",
-    APIKey:       "your-token",
-    Models:       []string{"tingly-codex", "custom-model"},
-})
-```
-
-## Business Logic in Tingly-Box
-
-`internal/agent/builder.go` contains all business logic:
-
-```go
-// Claude Code: internal/agent.ApplyMainClaudeCodeSettings builds and writes
-// the settings itself (rules-derived slots, merge into the user's file)
-
-// BuildOpenCodeConfig - constructs default OpenCode structure
-func BuildOpenCodeConfig(configBaseURL, apiKey string, models map[string]interface{}) map[string]interface{}
-
-// CollectCodexModels - deduplicates model names from routing rules
-func CollectCodexModels(rules []string) []string
-```
-
-## Integration Pattern
-
-```
-User Request
-    ↓
-internal/agent/rule_bridge.ApplyAgent()
-    ↓
-internal/agent/builder.BuildXxx()  ← Business logic here
-    ↓
-ai/agent.Apply()                     ← Pure file writer
-    ↓
-Config files written
-```
-
-## Per-Agent Parameters
-
-### Claude Code
-
-Applied by tingly-box (`internal/agent.MainClaudeCodeApply`); see Usage.
-
-### OpenCode
-
-```go
-type OpenCodeParams struct {
-    // Config is the COMPLETE OpenCode configuration object
-    // Caller is responsible for the entire structure
-    Config map[string]interface{}
-}
-```
-
-### Codex
-
-```go
-type CodexParams struct {
-    CodexBaseURL string
-    APIKey       string
-    // Models is a list collected by the caller
-    Models       []string
-}
-```
-
-## Key Changes from Original Design
-
-### Before (Business Logic in ai/agent)
-
-```go
-// ai/agent had hardcoded knowledge
-env["ANTHROPIC_MODEL"] = "tingly/cc"  // Hardcoded!
-env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] = "tingly/cc-haiku"  // Hardcoded!
-```
-
-### After (Pure Writer)
-
-```go
-// ai/agent just writes what it's given
-type ClaudeCodeParams struct {
-    Env map[string]string  // Caller provides everything
-}
-```
-
-## Benefits
-
-1. ✅ **Zero hardcoded logic** in `ai/agent`
-2. ✅ **Reusable** by any project with different model naming schemes
-3. ✅ **Clear separation**: File writing vs. business logic
-4. ✅ **Flexible**: Caller controls all aspects of configuration
-5. ✅ **Testable**: Pure functions without side effects
+Each file listed in the agent's `AgentInfo.ConfigFiles` is restored from its
+newest backup independently; the live file is backed up first so a restore can
+be undone.

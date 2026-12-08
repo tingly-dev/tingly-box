@@ -1,9 +1,5 @@
 package agent
 
-import (
-	"strings"
-)
-
 // openCodeModelEntry builds a single OpenCode provider model entry.
 //
 // OpenCode only shows the image-attachment affordance and forwards image
@@ -69,25 +65,4 @@ func BuildOpenCodeConfig(configBaseURL, apiKey string, models map[string]interfa
 		"$schema":  "https://opencode.ai/config.json",
 		"provider": providerConfig,
 	}
-}
-
-// CollectCodexModels deduplicates and preserves order of model names.
-// This helper processes routing rules to extract unique model names.
-func CollectCodexModels(rules []string) []string {
-	seen := map[string]struct{}{}
-	var out []string
-
-	for _, ruleModel := range rules {
-		model := strings.TrimSpace(ruleModel)
-		if model == "" {
-			continue
-		}
-		if _, exists := seen[model]; exists {
-			continue
-		}
-		seen[model] = struct{}{}
-		out = append(out, model)
-	}
-
-	return out
 }

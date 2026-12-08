@@ -47,19 +47,12 @@ func writeClaudeFilesTwice(t *testing.T, first, second string) {
 	}
 }
 
-func TestClaudeCodeConfig_ApplyIsNotHere(t *testing.T) {
-	if _, err := (&ClaudeCodeConfig{}).Apply(nil); err == nil {
-		t.Fatal("expected Apply to refuse: tingly-box applies Claude Code itself")
-	}
-}
-
-func TestClaudeCodeConfig_Restore_NoBackupFails(t *testing.T) {
+func TestRestoreAgent_ClaudeCode_NoBackupFails(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
-	cfg := &ClaudeCodeConfig{}
-	result, err := cfg.Restore()
+	result, err := RestoreAgent(AgentTypeClaudeCode)
 	if err != nil {
 		t.Fatalf("Restore returned error: %v", err)
 	}
@@ -71,12 +64,11 @@ func TestClaudeCodeConfig_Restore_NoBackupFails(t *testing.T) {
 	}
 }
 
-func TestClaudeCodeConfig_Restore_AfterTwoApplies(t *testing.T) {
+func TestRestoreAgent_ClaudeCode_AfterTwoApplies(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 
-	cfg := &ClaudeCodeConfig{}
 	writeClaudeFilesTwice(t, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-1"}}`, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-2"}}`)
 
 	// Restore itself creates a pre-restore backup of the live (key-2) file.
@@ -89,7 +81,7 @@ func TestClaudeCodeConfig_Restore_AfterTwoApplies(t *testing.T) {
 	// unconditionally.
 	time.Sleep(1100 * time.Millisecond)
 
-	result, err := cfg.Restore()
+	result, err := RestoreAgent(AgentTypeClaudeCode)
 	if err != nil {
 		t.Fatalf("Restore returned error: %v", err)
 	}

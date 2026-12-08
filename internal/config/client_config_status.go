@@ -58,6 +58,7 @@ type CodexAppliedState struct {
 	Model          string         // top-level model
 	CatalogModels  []string       // slugs in the tingly model catalog, nil if none
 	ContextWindows map[string]int // catalog context_window per slug
+	HybridAuth     bool           // the gateway token sits in the provider stanza (hybrid auth)
 }
 
 // CompareCodexConfig compares the applied Codex state with the models and
@@ -116,6 +117,8 @@ func ReadCodexAppliedState() (CodexAppliedState, error) {
 	if providers, ok := cfg["model_providers"].(map[string]interface{}); ok {
 		if stanza, ok := providers[codexGatewayProviderName].(map[string]interface{}); ok {
 			state.BaseURL, _ = stanza["base_url"].(string)
+			token, _ := stanza["experimental_bearer_token"].(string)
+			state.HybridAuth = token != ""
 		}
 	}
 	if catalogPath, ok := cfg["model_catalog_json"].(string); ok && catalogPath != "" {

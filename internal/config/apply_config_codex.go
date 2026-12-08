@@ -635,7 +635,7 @@ func codexAutoCompactTokenLimit(contextWindow int) int {
 
 // BuildContextWindowsFromRules maps each active Codex rule carrying the
 // context_1m flag to the 1M context window. Keys are the rules' request
-// models verbatim — exactly the names collectCodexRuleModels feeds into the
+// models verbatim — exactly the names agent.ScenarioRuleModels feeds into the
 // catalog — so the override always lands on its catalog entry.
 func BuildContextWindowsFromRules(cfg *Config) map[string]int {
 	contextWindows := make(map[string]int)
