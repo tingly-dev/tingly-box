@@ -10,6 +10,12 @@ on:
     paths:
       - 'internal/server/module/configapply/**'
       - 'internal/server/module/scenario/**'
+      - 'internal/server/module/projects/**'
+      - 'internal/tbclient/**'
+      - 'internal/lock/**'
+      - 'internal/app/**'
+      - 'internal/command/agent_command.go'
+      - 'internal/command/cc_command.go'
       - 'internal/server/configapply_harness_test.go'
       - 'internal/server/server.go'
       - 'internal/agent/**'
