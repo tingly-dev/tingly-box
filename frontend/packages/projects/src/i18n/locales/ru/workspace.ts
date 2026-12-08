@@ -91,6 +91,7 @@ export const workspace: PluralDict<typeof en> = {
         imHintTitle: 'Работайте из чат-приложений',
         imHintBody: 'IM-боты живут здесь: привяжите чат к проекту или папке и пишите её потокам из Telegram, Feishu или другого чат-приложения.',
         imHintGotIt: 'Понятно',
+        howItWorks: 'Как это работает', hideGuide: 'Скрыть подсказку',
     },
     placement: {
         main: 'Основная область (переключить)',

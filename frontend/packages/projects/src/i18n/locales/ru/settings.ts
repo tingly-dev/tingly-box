@@ -27,7 +27,7 @@ export const settings: PluralDict<typeof en> = {
             bindAction: 'Привязать', rebindAction: 'Перенести', rebindLabel: 'Перенести {{chat}} в другой проект или папку',
             statusOk: 'Готов', statusBlocked: 'Отключён', statusUnpaired: 'Ждёт сопряжения',
             noChats: 'Чатов пока нет. Напишите этому боту — чат появится здесь.',
-            getStarted: 'Начало работы с IM', getStartedSteps: '1. Подключите бота. 2. Напишите ему и дайте доступ. 3. Привяжите чат к проекту ниже.', manageBots: 'Подключить или настроить ботов',
+            manageBots: 'Подключить или настроить ботов',
             emptyTitle: 'IM-ботов пока нет', emptyBody: 'Подключите бота Telegram, Feishu или другого чат-приложения, затем привяжите его чаты к проектам.',
             loadFailed: 'Не удалось загрузить ботов.',
             pickProject: 'Перенести {{chat}} в', pickPlaceholder: 'Выберите проект или папку', noProjects: 'Сначала создайте проект или папку.',

@@ -73,6 +73,7 @@ export const workspace = {
         imHintTitle: 'Work from your chat apps',
         imHintBody: 'IM bots live down here: bind a chat to a project or folder and message its threads from Telegram, Feishu or another chat app.',
         imHintGotIt: 'Got it',
+        howItWorks: 'How it works', hideGuide: 'Hide guide',
     },
     placement: {
         main: 'Main area (switch)',

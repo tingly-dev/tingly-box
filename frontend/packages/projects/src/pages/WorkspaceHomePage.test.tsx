@@ -101,6 +101,20 @@ describe('WorkspaceHomePage', () => {
         expect(workdirs.queryByText('workspace.workdirStep1')).not.toBeInTheDocument();
     });
 
+    it('unfolds a section guide on request once it has items, and folds it again', () => {
+        m.projects = [project(1)];
+        m.folders = [];
+        show();
+        const projects = section('nav.projects');
+        // A newcomer side has the guide open already: no button there.
+        expect(section('workdir.title').queryByRole('button', { name: 'workspace.howItWorks' })).not.toBeInTheDocument();
+        fireEvent.click(projects.getByRole('button', { name: 'workspace.howItWorks' }));
+        expect(projects.getByText('workspace.projectsStep1')).toBeInTheDocument();
+        expect(projects.getByText('Project 1')).toBeInTheDocument();
+        fireEvent.click(projects.getByRole('button', { name: 'workspace.hideGuide' }));
+        expect(projects.queryByText('workspace.projectsStep1')).not.toBeInTheDocument();
+    });
+
     it('guides one side while the other shows cards', () => {
         m.projects = [project(1)];
         m.folders = [];
@@ -170,6 +184,14 @@ describe('WorkspaceHomePage IM section', () => {
         // One line: the count, then the newest chats first with where they are bound.
         expect(line.getByText(/^workspace\.imBound \{"count":2\} · Chat 2 → .*· Chat 1 → /)).toBeInTheDocument();
         expect(line.queryByRole('button', { name: /Chat/ })).not.toBeInTheDocument();
+    });
+
+    it('unfolds the IM guide from the one-line summary', async () => {
+        m.bindings = [binding(1)];
+        show(hostWithIm);
+        await act(async () => {});
+        fireEvent.click(section('im.title').getByRole('button', { name: 'workspace.howItWorks' }));
+        expect(section('im.title').getByText('workspace.imStep2')).toBeInTheDocument();
     });
 
     it('opens the IM page from the one-line summary', async () => {

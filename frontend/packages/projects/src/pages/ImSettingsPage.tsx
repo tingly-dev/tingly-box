@@ -1,7 +1,7 @@
 import { ImChatLabel } from '../components/im/ImChatLabel';
 import { useCallback, useMemo, useState } from 'react';
 import { Box, Button, Link, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
-import { EmptyState, PageHeader, Surface, useDocumentTitle } from '@tingly/ui';
+import { EmptyState, GuideButton, PageHeader, StepGuide, Surface, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -54,22 +54,38 @@ export default function ImSettingsPage({ setupPath }: { setupPath?: string } = {
     }, [bind, notify, directory, t]);
 
     const loading = bots === null || chats === null || bindings === null;
+    // A newcomer (no chat bound yet) gets the guide open, each step ticked
+    // off as it is done; anyone else can unfold it.
+    const guide = useStepGuide(loading ? null : bindings.length === 0);
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
             <Box sx={{ maxWidth: 1040, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 2, md: 3 } : { xs: 7, md: 5 }, pb: 6 }}>
-                <PageHeader title={t('im.settings.title')} subtitle={t('im.settings.intro')} icon={<ChatBubble />} sx={{ mb: 3 }} />
+                <PageHeader
+                    title={t('im.settings.title')}
+                    subtitle={t('im.settings.intro')}
+                    icon={<ChatBubble />}
+                    actions={guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
+                    sx={{ mb: 3 }}
+                />
 
-                {setupPath && (
-                    <Surface sx={{ p: 2, mb: 2 }}>
-                        <Typography sx={{ fontWeight: 600, mb: 0.5 }}>{t('im.settings.getStarted', { defaultValue: 'Get started with IM' })}</Typography>
-                        <Typography color="text.secondary" sx={{ mb: 1.5 }}>
-                            {t('im.settings.getStartedSteps', { defaultValue: '1. Connect a bot. 2. Message it and grant access. 3. Bind the chat to a project below.' })}
-                        </Typography>
-                        <Button component={RouterLink} to={setupPath} variant="outlined" size="small">
-                            {t('im.settings.manageBots', { defaultValue: 'Connect or manage bots' })}
-                        </Button>
-                    </Surface>
+                {guide.shown && (
+                    <StepGuide
+                        sx={{ mb: 2 }}
+                        steps={[
+                            {
+                                text: t('workspace.imStep1'),
+                                done: !!bots?.length,
+                                action: setupPath && (
+                                    <Button component={RouterLink} to={setupPath} variant="outlined" size="small">
+                                        {t('im.settings.manageBots', { defaultValue: 'Connect or manage bots' })}
+                                    </Button>
+                                ),
+                            },
+                            { text: t('workspace.imStep2'), done: !!chats?.some((c) => c.state === 'ok') },
+                            { text: t('workspace.imStep3'), done: !!bindings?.length },
+                        ]}
+                    />
                 )}
 
                 {loading ? (

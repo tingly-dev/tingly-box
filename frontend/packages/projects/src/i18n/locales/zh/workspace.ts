@@ -76,6 +76,7 @@ export const workspace: Dict<typeof workspaceEn> = {
         imHintTitle: '在聊天应用里工作',
         imHintBody: 'IM 机器人在页面下方这里接入：把聊天绑定到项目或目录，就能从 Telegram、飞书等聊天应用直接对话线程。',
         imHintGotIt: '知道了',
+        howItWorks: '使用说明', hideGuide: '收起说明',
     },
     placement: {
         main: '主区域（切换）',

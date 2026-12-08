@@ -275,6 +275,13 @@ export default {
       "remoteAgentChip": "Remote"
     },
     "overview": {
+      "guide": {
+        "hideGuide": "Hide guide",
+        "howItWorks": "How it works",
+        "step1": "Pick the chat app and connect its bot: paste its token, or scan a QR code for Weixin.",
+        "step2": "Message the bot from the chat you want to use, then let that chat in under Access.",
+        "step3": "Turn on Remote to drive Claude Code from the chat, or Notify for alerts; to reach a project, bind the chat under Workspace › Bind."
+      },
       "allConnections": "All connections",
       "allPlatforms": "All",
       "connectBot": "Connect a bot",

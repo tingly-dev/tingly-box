@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Box, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment, components } from '../../client';
@@ -19,6 +19,8 @@ interface Props {
     onAddFolder?: () => void;
     /** Stores files for the first message of a session in `folder`. */
     onAttach: (folder: string, files: File[]) => Promise<Attachment[]>;
+    /** Above the prompt: the Workdirs guide, when it shows. */
+    guide?: ReactNode;
 }
 
 /**
@@ -26,7 +28,7 @@ interface Props {
  * text, so starting a task is type and Enter. The sidebar lists the folders,
  * so there is no second list of them here.
  */
-export function NewSessionView({ initialFolder, folders, permissionModes, onCreate, onAddFolder, onAttach }: Props) {
+export function NewSessionView({ initialFolder, folders, permissionModes, onCreate, onAddFolder, onAttach, guide }: Props) {
     const { t } = useTranslation('projects');
     const creatingRef = useRef(false);
     const [creating, setCreating] = useState(false);
@@ -46,6 +48,7 @@ export function NewSessionView({ initialFolder, folders, permissionModes, onCrea
     return (
         <Box sx={{ height: '100%', overflowY: 'auto', display: 'flex', flexDirection: 'column', px: 2 }}>
             <Box sx={{ width: '100%', maxWidth: 720, mx: 'auto', my: 'auto', py: { xs: 2, md: 5 }, flexShrink: 0 }}>
+                {guide && <Box sx={{ mb: 4 }}>{guide}</Box>}
                 <Typography variant="h5" sx={{ textAlign: 'center', mb: 3, fontWeight: 500 }}>{t('session.heading')}</Typography>
                 <Box sx={{ mb: 0.75, px: 0.5, minWidth: 0, borderRadius: radius.card, bgcolor: 'action.hover', display: 'flex', alignItems: 'center' }}>
                     <FolderPicker value={folder} onChange={setPicked} folders={folders} onAddFolder={onAddFolder} disabled={creating || hasAttachments} />
