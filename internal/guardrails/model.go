@@ -10,6 +10,7 @@ import (
 
 	guardrailscore "github.com/tingly-dev/tingly-box/internal/guardrails/core"
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 var ErrNoPolicyEngine = errors.New("guardrails runtime has no policy engine")
@@ -208,7 +209,7 @@ func (g *Guardrails) CredentialMaskCredentials(scenario string) []guardrailscore
 		return nil
 	}
 	g.mu.RLock()
-	cached := g.CredentialCache.ByScenario[scenario]
+	cached := g.CredentialCache.ByScenario[string(typ.RuleScenario(scenario).Base())]
 	g.mu.RUnlock()
 	if len(cached) == 0 {
 		return nil

@@ -44,7 +44,7 @@ func GuardrailsSupportsScenario(scenario string) bool {
 // GuardrailsEnabledForScenario centralizes feature-flag checks so protocol
 // handlers do not repeat scenario/global guardrails gating logic.
 func GuardrailsEnabledForScenario(cfg *config.Config, runtime *guardrails.Guardrails, scenario string) bool {
-	if runtime == nil || runtime.PolicyEngine() == nil || cfg == nil || !runtime.IsActive() {
+	if runtime == nil || runtime.PolicyEngine() == nil || cfg == nil {
 		return false
 	}
 	if !GuardrailsSupportsScenario(scenario) {
