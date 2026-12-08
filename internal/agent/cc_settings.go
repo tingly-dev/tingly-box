@@ -150,24 +150,24 @@ func GenerateCCEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath strin
 // layers the user's own settings (the resolver) can do so without the
 // defaults overriding them.
 func GenerateRoutingEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, isProfile bool) map[string]string {
+	env, context1M := routingEnv(cfg, baseURL, apiKey, scenarioPath, isProfile)
+	followContext1MWindow(env, context1M)
+	return env
+}
+
+// routingEnv is GenerateRoutingEnv without the auto-compact window, and
+// whether a slot has the 1M flag: a caller layering it over the user's env
+// moves their window with followContext1MWindow instead.
+func routingEnv(cfg *serverconfig.Config, baseURL, apiKey, scenarioPath string, isProfile bool) (map[string]string, bool) {
 	env := map[string]string{
 		"ANTHROPIC_BASE_URL":   baseURL + "/tingly/" + scenarioPath,
 		"ANTHROPIC_AUTH_TOKEN": apiKey,
 		"TINGLY_API_URL":       baseURL,
 	}
-
 	models, context1M := ClaudeCodeSlotModels(cfg, scenarioPath, isProfile)
 	maps.Copy(env, models)
 	OmitFollowedDefaultModel(env)
-
-	// Mirror the frontend quick-config: when any resolved model rule has the
-	// 1M context flag, adjust the auto-compact window to match so Claude Code
-	// doesn't compact prematurely.
-	if context1M {
-		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = claudeCodeCompactWindow1M
-	}
-
-	return env
+	return env, context1M
 }
 
 // Auto-compact windows tb writes for a model slot without and with the 1M
@@ -194,7 +194,8 @@ func ApplyMainClaudeCodeRouting(cfg *serverconfig.Config, env map[string]string)
 
 // followContext1MWindow moves the auto-compact window to tb's default for the
 // 1M state when it holds the other state's default (or nothing, with 1M on).
-// Any other value is the user's own and is kept.
+// Any other value is the user's own and is kept. It is the one window policy:
+// the main apply, the status check, Projects launches and profiles all use it.
 func followContext1MWindow(env map[string]string, context1M bool) {
 	switch window := env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]; {
 	case context1M && (window == "" || window == claudeCodeCompactWindow):
