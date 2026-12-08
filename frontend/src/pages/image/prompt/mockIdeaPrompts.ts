@@ -1,11 +1,12 @@
 import type { IdeaPromptRun } from './ideaPromptStore';
 import { DEFAULT_IDEA_INSTRUCTIONS, IDEA_STARTERS } from './ideaPromptTemplates';
+import { populatedOnly } from '@/mocks/mockConfig';
 
 const MINUTE = 60 * 1000;
 const now = Date.now();
 
 // Mock-mode seed (`pnpm dev:mock` only), never persisted.
-export const mockIdeaPromptRuns: IdeaPromptRun[] = [
+export const mockIdeaPromptRuns: IdeaPromptRun[] = populatedOnly([
     {
         id: 'seed-idea-1',
         createdAt: now - 4 * MINUTE,
@@ -34,4 +35,4 @@ export const mockIdeaPromptRuns: IdeaPromptRun[] = [
         prompt: '',
         error: '502: upstream connection refused',
     },
-];
+]);

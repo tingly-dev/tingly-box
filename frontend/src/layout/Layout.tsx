@@ -20,6 +20,7 @@ import { useHiddenScenarios, usePinnedScenarios } from '@/features/scenario/scen
 import { rememberAgentPath } from '@/features/scenario/lastAgent';
 import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
+import { AGENT_VISIBILITY_TIP_KEY, TEAM_POWER_TIP_KEY } from '@/utils/onboardingFlags';
 import type { NavItem } from './types';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { prefetchLikelyRoutes } from '@/routes/routeChunks';
@@ -27,10 +28,6 @@ import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { announceFeatureDisabled, FEATURE_DISABLED_EVENT } from './featureNotice';
 import { useUiShell } from '@/shell/uiShell';
-
-// The eye in the Agent sidebar header introduces itself once: a callout
-// pointing at it until the user closes it (or uses the eye).
-export const AGENT_VISIBILITY_TIP_KEY = 'layout.agentVisibilityTip.dismissed';
 
 // Outside edit mode hidden rows go, and so does any divider they leave
 // leading, trailing or doubled.
@@ -113,7 +110,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const { toggleHidden } = useHiddenScenarios();
     const { togglePinned } = usePinnedScenarios();
     const { dismissed: tipDismissed, dismiss: dismissTip } = useOneTimeTip(AGENT_VISIBILITY_TIP_KEY);
-    const { dismissed: teamTipDismissed, dismiss: dismissTeamTip } = useOneTimeTip('layout.teamPowerTip.dismissed');
+    const { dismissed: teamTipDismissed, dismiss: dismissTeamTip } = useOneTimeTip(TEAM_POWER_TIP_KEY);
     const [featureButton, setFeatureButton] = useState<HTMLElement | null>(null);
     const featureButtonRef = useCallback((el: HTMLElement | null) => {
         if (el && el.offsetParent !== null) setFeatureButton(el);

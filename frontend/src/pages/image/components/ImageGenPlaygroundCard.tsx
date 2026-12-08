@@ -74,6 +74,7 @@ import type {
     SelectedImage,
 } from '../../../features/image/ImageGenPlayground.types';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
+import { IMAGE_PROFILE_INTRO_SEEN_KEY } from '@/utils/onboardingFlags';
 
 // The results strip is "what's happening right now", not a scrollback buffer —
 // dragging through dozens of past generations to find one belongs in the
@@ -117,7 +118,6 @@ const withText = (prompts: ProfilePrompt[], id: string, text: string) => (
 
 // Pause after the last keystroke before the prompt is saved into the profile.
 const PROMPT_SAVE_DELAY_MS = 600;
-const PROFILE_INTRO_SEEN_KEY = 'tingly.imageProfile.introSeen';
 const HISTORY_STRIP_VISIBLE = 6;
 
 interface ImageGenPlaygroundCardProps {
@@ -603,12 +603,12 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
 
     // A profile says once what it is, the first time someone lands on one.
     const [profileIntroSeen, setProfileIntroSeen] = useState(() => {
-        try { return localStorage.getItem(PROFILE_INTRO_SEEN_KEY) === '1'; } catch { return false; }
+        try { return localStorage.getItem(IMAGE_PROFILE_INTRO_SEEN_KEY) === '1'; } catch { return false; }
     });
     const showProfileIntro = Boolean(profile) && !profileIntroSeen;
     const dismissProfileIntro = () => {
         setProfileIntroSeen(true);
-        try { localStorage.setItem(PROFILE_INTRO_SEEN_KEY, '1'); } catch { /* still hidden for this visit */ }
+        try { localStorage.setItem(IMAGE_PROFILE_INTRO_SEEN_KEY, '1'); } catch { /* still hidden for this visit */ }
     };
     const [renaming, setRenaming] = useState(Boolean((location.state as { rename?: boolean } | null)?.rename));
     const [nameDraft, setNameDraft] = useState(profile?.name ?? '');
