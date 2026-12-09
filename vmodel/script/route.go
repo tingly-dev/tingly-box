@@ -138,6 +138,14 @@ func (e *Engine) serveMessages(w http.ResponseWriter, hr *http.Request) {
 // route decides which track, step or rule answers r; call with mu held.
 func (e *Engine) route(r *request, seq int) decision {
 	class := r.class()
+	for i := range e.s.Background {
+		if b := &e.s.Background[i]; b.Fork {
+			if ok, _ := b.When.eval(r, e.resolver(nil)); ok {
+				e.bgCount[b.ID]++
+				return decision{via: "background", step: -1, bg: b}
+			}
+		}
+	}
 	if a := r.last("assistant"); a != nil {
 		if em, ok := e.lookup(a, r.Session, class); ok {
 			ts := e.tracks[em.track]
@@ -205,6 +213,9 @@ func (e *Engine) route(r *request, seq int) decision {
 
 	for i := range e.s.Background {
 		b := &e.s.Background[i]
+		if b.Fork {
+			continue
+		}
 		if ok, _ := b.When.eval(r, e.resolver(nil)); ok {
 			e.bgCount[b.ID]++
 			return decision{via: "background", step: -1, bg: b}

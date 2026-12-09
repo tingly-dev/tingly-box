@@ -42,6 +42,8 @@ type ProjectSpec struct {
 	Goal         string            `yaml:"goal"`
 	Instructions string            `yaml:"instructions"`
 	Files        map[string]string `yaml:"files"`
+	// PromptSuggestions turns on "Suggest the next prompt" (Automation).
+	PromptSuggestions bool `yaml:"prompt_suggestions"`
 }
 
 // Action is one thing the user (or the driver) does; exactly one is set.
@@ -126,6 +128,12 @@ type Expect struct {
 	// ConversationEvents are the least numbers of project conversation
 	// events by kind (suggestions, decision, thread_update, ...).
 	ConversationEvents map[string]int `yaml:"conversation_events"`
+	// Files are names the project's Files list must show (files threads
+	// and the coordinator sent with send_file).
+	Files []string `yaml:"files"`
+	// NextPrompts are texts some next-prompt suggestion must contain (the
+	// project's live events, read throughout the run).
+	NextPrompts []string `yaml:"next_prompts"`
 }
 
 type ThreadExpect struct {
@@ -135,6 +143,8 @@ type ThreadExpect struct {
 	// Events are the least numbers of the thread's own events by kind
 	// (file, approval, ask, tool_use, ...).
 	Events map[string]int `yaml:"events"`
+	// Files are names the thread's own Files list must show.
+	Files []string `yaml:"files"`
 }
 
 // Decode reads a journey, rejecting unknown fields.

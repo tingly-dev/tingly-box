@@ -143,6 +143,8 @@ trace、控制接口）在 vmodel；具体应用——Projects 的旅程文件�
 - （2026-12-09 对齐实现）原先引擎把错误回答也当作"已回答"原样重放，与上面第一条相反；现在错误回答不重放，
   再来的请求（CLI 重试、用户在 Projects 点 Retry）走下一步。Claude Code 2.1.337 对 400 会自己重发一次，
   所以想让一个回合真的失败，用不重试的状态（`403 permission_error`，见旅程 `model-error-retry`）。
+- **分叉请求**：背景规则 `fork: true` 在轨道之前匹配。Claude Code 的"下一句建议"带着整段对话（含我们的回答）发到主模型，
+  不加 `fork` 会被当成续接、吃掉下一步（实测：协调者的 `report` 步被建议请求占了）。
 - **客户端放弃等待**：一步被 `after` 扣住时客户端断开（用户按了 Stop），不算 `after_timeout`，记一条
   `abandoned` 警告，这一步算用掉。这条轨道（以及回答了错误的轨道）此后同一 session 的请求里没有我们的回答，
   引擎按 session 接到这条轨道的下一步（旅程 `stop-and-resume`）。
@@ -454,6 +456,7 @@ expect:                             # 结束时 Projects 侧的断言
 | `background-task` | 线程 `Bash run_in_background` 后结束回合，任务结束时 Claude Code 自己跟进（task-notification），只汇报一次 |
 | `stop-and-resume` | 模型回答被扣住时用户 `stop` 线程：回合按停止结束、不汇报；再发消息在同一 session 继续，只汇报一次 |
 | `model-error-retry` | 线程回合遇到 403 失败：线程 failed、协调者收到一次失败汇报；用户 `retry` 后完成、再汇报一次 |
+| `next-prompt` | 开了"建议下一句"：Claude Code 的 `[SUGGESTION MODE` 请求由 `fork: true` 的背景规则回答（不占轨道步骤），Projects 发出 `next_prompt` 事件（runner 全程订阅项目 SSE，`expect.next_prompts`） |
 | `follow-up` | `message_thread` 转给已有线程、第二次提交、`rename_thread`、`remember`、`resolve_thread` |
 | `needs-input` | 线程 `NEEDS_INPUT` 进入等待、用户在线程里回答、继续 |
 | `thread-tools` | 没有 GitHub origin 时 `create_pr` 被拒、`send_file`、分类器拦下提交、`request_permission` 卡（拒绝）、无提交 |
@@ -463,7 +466,8 @@ expect:                             # 结束时 Projects 侧的断言
 | `subagent` | 线程 `Agent` 子 agent（后台）、`SubagentHandback` 交回、交回带来的额外回合；已知缺口：多一次空汇报（§9.1） |
 | `insert-at-turn-end` | 回合收尾时插入的消息在 Claude Code 自开的回合里仍能用工具、开出线程（#3030 修好前是已知缺口，§9.1） |
 
-还没覆盖：stalled 检测（需要可调阈值）、暂停/归档、IM、合并（`/merge`）、压缩、协调者 `send_file`/共享文件读取、
+断言 `files`（项目和线程的"发出的文件"列表，#3079）和 `next_prompts` 见 `thread-tools`、`next-prompt`。
+还没覆盖：会话导入（需要文件夹项目和 isolated HOME 里一个活着的终端会话）、stalled 检测（需要可调阈值）、暂停/归档、IM、合并（`/merge`）、压缩、协调者 `send_file`/共享文件读取、
 `update_instructions`、线程 `merge`/`view` 等 GitHub 工具（需要 GitHub 替身）。
 
 ### 5.4 与 `projects/internal/harness` 的关系：补充，不替代

@@ -111,6 +111,7 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 	if err := writeMeta(dir, RunMeta{Journey: j.Name, Started: time.Now().UTC(), ProjectID: p.project.ID}); err != nil {
 		return nil, err
 	}
+	live := p.watch(ctx)
 
 	var inv invariants
 	for i, a := range j.Steps {
@@ -136,6 +137,11 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 		cancel()
 		for _, f := range expectations(ctx, p, j.Expect) {
 			res.fail("expect: %s", f)
+		}
+	}
+	for _, want := range j.Expect.NextPrompts {
+		if !live.suggested(want) {
+			res.fail("expect: no next-prompt suggestion contains %q (saw %q)", want, live.suggestions())
 		}
 	}
 	inv.check(ctx, p, "the end")
@@ -230,6 +236,9 @@ func expectations(ctx context.Context, p *projects, e Expect) []string {
 		if want.BranchPrefix != "" && !strings.HasPrefix(got.Branch, want.BranchPrefix) {
 			fails = append(fails, fmt.Sprintf("%s is on branch %q, want prefix %q", quote(title), got.Branch, want.BranchPrefix))
 		}
+		if len(want.Files) > 0 {
+			fails = append(fails, p.filesShown(ctx, "/api/v1/threads/"+got.ID+"/files", quote(title), want.Files)...)
+		}
 		if len(want.Events) > 0 {
 			evs, err := p.events(ctx, got.ID)
 			if err != nil {
@@ -244,6 +253,9 @@ func expectations(ctx context.Context, p *projects, e Expect) []string {
 			return append(fails, err.Error())
 		}
 		fails = append(fails, countEvents("the conversation", evs, e.ConversationEvents)...)
+	}
+	if len(e.Files) > 0 {
+		fails = append(fails, p.filesShown(ctx, "/api/v1/projects/"+p.project.ID+"/files", "the project", e.Files)...)
 	}
 	if len(e.MemoryContains) > 0 {
 		all, err := p.memory(ctx)
@@ -324,6 +336,11 @@ func (p *projects) setup(ctx context.Context, j *Journey, repo, modelURL string)
 	}
 	if _, err := p.do(ctx, http.MethodPost, "/api/v1/projects", map[string]any{"name": j.Project.Name, "goal": j.Project.Goal, "repos": []string{repo}}, &p.project); err != nil {
 		return err
+	}
+	if j.Project.PromptSuggestions {
+		if _, err := p.do(ctx, http.MethodPatch, "/api/v1/projects/"+p.project.ID, map[string]bool{"prompt_suggestions": true}, nil); err != nil {
+			return err
+		}
 	}
 	if j.Project.Instructions != "" {
 		if _, err := p.do(ctx, http.MethodPatch, "/api/v1/projects/"+p.project.ID, map[string]string{"instructions": j.Project.Instructions}, nil); err != nil {

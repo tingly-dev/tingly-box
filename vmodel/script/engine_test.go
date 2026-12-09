@@ -563,3 +563,29 @@ tracks:
 	rep := e.Finish()
 	assert.True(t, rep.OK, "%+v", rep.Failures)
 }
+
+// A fork background (Claude Code's next-prompt suggestion) carries the
+// conversation but takes no step of it.
+func TestAForkBackgroundTakesNoStep(t *testing.T) {
+	e, url := serve(t, `
+background:
+  - {id: suggest, fork: true, min: 1, when: {last_user_contains: "SUGGESTION MODE"}, reply: {content: "next prompt"}}
+tracks:
+  t:
+    bind: {}
+    steps:
+      - id: one
+        reply: {content: first}
+      - id: two
+        reply: {content: second}
+`)
+	c := newConv(t, url, "s", "Bash")
+	assert.Equal(t, "first", c.say("go").text)
+	fork := *c
+	fork.msgs = append(append([]map[string]any{}, c.msgs...), map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "first"}}})
+	assert.Equal(t, "next prompt", fork.say("[SUGGESTION MODE: Suggest what the user might type next.]").text)
+	c.msgs = append(c.msgs, map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "first"}}})
+	assert.Equal(t, "second", c.say("and then").text, "the fork took no step")
+	rep := e.Finish()
+	assert.True(t, rep.OK, "%+v", rep.Failures)
+}

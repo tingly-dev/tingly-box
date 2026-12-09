@@ -397,3 +397,27 @@ func (p *projects) threadAction(ctx context.Context, title, action string) error
 	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+t.ID+"/"+action, nil, nil)
 	return err
 }
+
+// filesShown checks that a Files list (a thread's or the project's) names
+// each of want.
+func (p *projects) filesShown(ctx context.Context, path, where string, want []string) []string {
+	var out struct {
+		Files []struct {
+			Name string `json:"name"`
+		} `json:"files"`
+	}
+	if _, err := p.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+		return []string{err.Error()}
+	}
+	have := map[string]bool{}
+	for _, f := range out.Files {
+		have[f.Name] = true
+	}
+	var fails []string
+	for _, name := range want {
+		if !have[name] {
+			fails = append(fails, fmt.Sprintf("%s lists no sent file %s (has %d)", where, name, len(out.Files)))
+		}
+	}
+	return fails
+}
