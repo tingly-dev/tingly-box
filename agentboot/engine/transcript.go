@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"sync"
 
 	"github.com/sirupsen/logrus"
@@ -39,3 +40,16 @@ func (neutralTranscript) Entries(raw any, _ bool) []transcript.Entry {
 }
 
 func (neutralTranscript) InitMode(any) (string, bool) { return "", false }
+
+// Support reports what the engine's agent offers beyond the core (its
+// optional controls and events); empty when it cannot say.
+func (e *Engine) Support(ctx context.Context) agentboot.Support {
+	if e.agent == nil {
+		return agentboot.Support{}
+	}
+	s, err := e.agent.Support(ctx, "")
+	if err != nil {
+		return agentboot.Support{}
+	}
+	return s
+}

@@ -113,6 +113,11 @@ func (e *Engine) SideQuestion(ctx context.Context, id, dir, question string, res
 	if !resume || e.pool == nil {
 		return agentboot.SideQuestionAnswer{}, agentboot.ErrNoProcess
 	}
+	// Opening a process only to learn the agent has no side question would
+	// cost a launch: ask what it declares first.
+	if !e.Support(ctx).Has(agentboot.ControlSideQuestion) {
+		return agentboot.SideQuestionAnswer{}, agentboot.ErrSideQuestionUnsupported
+	}
 
 	e.sideMu.Lock()
 	defer e.sideMu.Unlock()

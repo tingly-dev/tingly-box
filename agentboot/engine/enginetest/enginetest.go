@@ -50,6 +50,13 @@ func (a *Agent) CompactPrompt(instructions string) string {
 // Code's: the script emits Claude messages (agentboot.Transcriber).
 func (a *Agent) NewTranscript() agentboot.Transcript { return claude.NewTranscript() }
 
+// Support reports what Claude Code supports, the agent this stands in for;
+// the script can send prompt suggestions (Turn.Suggest).
+func (a *Agent) Support(context.Context) agentboot.Support {
+	s := agentboot.AgentCapabilities(a, agentboot.TransportSupport(claude.NewTransport()))
+	return s.WithEvent(agentboot.EventPromptSuggestion)
+}
+
 // Launches returns the options of every turn started so far, in order.
 func (a *Agent) Launches() []agentboot.ExecutionOptions {
 	a.mu.Lock()
