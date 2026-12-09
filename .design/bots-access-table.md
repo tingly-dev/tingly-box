@@ -1,9 +1,28 @@
 # Bot access in the chats table
 
-Status: **proposal + mock prototype (flat table + a management dialog per chat), waiting for the user's OK** (2026-12-09).
-Prototype: `frontend/src/pages/bots/proto/` behind a mock-only switch (`?botsTable=c`, or the dashed
-"原型（仅 mock）" switch above the platform tabs). Screenshots: project library
-`outputs/fold-bot-access-control-into-tab/{audit,proto-f}/` (`proto/`, `proto-c/` … `proto-e/` hold the earlier rounds).
+Status: **built** (2026-12-09). The rounds below record how the design got here; the last one is what shipped.
+Screenshots: project library `outputs/fold-bot-access-control-into-tab/` (`audit/`, the rounds in `proto*/`, the built
+version in `final/`).
+
+## What shipped
+
+- **Table** (`components/bot/BotChatTable.tsx`, one per bot card, also with the Workspace off): chat · bound to
+  (Workspace on) · messages (what happens to a message, then who may use the chat) · the first closed gate's fix, or
+  Move · Manage. A stop that is the bot's (off, paused, Remote off) is one banner above the rows. No chat yet: the
+  `/pair` command and the group steps. The route is `components/bot/chatRoute.ts` (tested per gate).
+- **Manage** opens `ChatManageDialog` for that one chat: the old route diagram, scoped to it — who may use it (the
+  first node, edited in place: DM can control / no access / blocked, any folder and files, `/pair` when unpaired;
+  group switch and its people, add by ID, invite code) → the bot (Remote on/off) → Claude Code (the bot's profile,
+  click to change) → the bound project (click to bind / move). The closed gate is amber with why and its fix under
+  it; the nodes after it are dimmed. Rename next to the chat's name. Full screen below `sm`; the route scrolls
+  sideways rather than stacking (the graph convention).
+- **Remote chip** is a bot-level menu (`RemoteChipMenu`): on/off, the Claude Code profile for new folder sessions,
+  and how to add someone (`/pair`). `RemoteAgentBotCard`, `RemoteControlGraph` and the card's Access button are gone.
+- **IM Notify** is unchanged (the user's call).
+- Bindings come from Projects through `BotChatsLayer` (`bindingsFor`, `chatKey` / `imDestination` exported by
+  `@tingly/projects`); with the Workspace off the table has no binding column and the route ends at Claude Code.
+- Not changed: Projects' own `BotChats` (standalone `ImSettingsPage`) still reads `ImChat.state` (paired ≠ can
+  control); in Tingly Box it no longer renders.
 
 Builds on [projects-im.pencil.md](./projects-im.pencil.md) (Bind moved onto the bot page, #3069) and the access model in
 [bot-capability-access-control.md](./bot-capability-access-control.md). UX checks against [ux-principles.md](./ux-principles.md).
@@ -180,16 +199,3 @@ both, the second greyed until the first is fixed. Not covered (needs backend): a
 all (wrong bot, bot not in the group) does not appear in the table; the let-in panel is the hint for that. A per-chat
 "last message seen / last refusal" from the access store (`last_seen_at` exists on access resources but is not in
 the list API) would close that gap.
-
-## 4. Building it for real (after the choice)
-
-- The table becomes the host's (Tingly Box owns access data); Projects supplies the binding cell and the bind dialog
-  through the existing `BotChatsProvider`/slot, so with the Workspace off the same table renders without the
-  绑定到 column and without the 绑定 step.
-- `ImChat.state` either goes or gains the access reading, so standalone Projects' `ImSettingsPage` stops saying
-  "可用" for chats that cannot use the bot.
-- Replace `RemoteAgentBotCard` + `RemoteControlGraph` with the Remote chip's menu and the per-chat management
-  dialog (same frame as the IM Notify dialog), delete the Access button; leave the IM Notify dialog and `BotNotifyGroup` as they are. `BotAccessDialog`
-  stays only where a host has no table (`imHost.accessDialog`), or is replaced there by the same per-chat dialog.
-- Strings into the locale files (en/zh/ru); tests for the step computation (one per blocker) and the row actions.
-- Remove `pages/bots/proto/` and the switch.

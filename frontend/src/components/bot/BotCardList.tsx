@@ -2,7 +2,7 @@ import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import Surface from '@tingly/ui/components/Surface';
 import { EntityLabel } from '@tingly/ui';
 import { quietDangerIconSx } from '@tingly/ui/theme/selection';
-import { Box, Button, Chip, IconButton, Stack, Switch, Tooltip } from '@mui/material';
+import { Box, Chip, IconButton, Stack, Switch, Tooltip } from '@mui/material';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Delete as DeleteIcon, Edit as EditIcon, RestartAlt as RestartIcon } from '@/components/icons';
@@ -23,15 +23,13 @@ interface BotCardListProps {
     onBotToggle: (uuid: string, enabled: boolean) => void;
     onRestart: (uuid: string) => void;
     onCapabilityClick: (bot: BotSettings, capability: 'remote_control' | 'notify', anchor?: HTMLElement) => void;
-    /** Who may talk to the bot: its access dialog. */
-    onAccess?: (bot: BotSettings) => void;
     isToggling?: (uuid: string) => boolean;
     isRestarting?: (uuid: string) => boolean;
     /** The bot's chats; nothing renders under the header without it. */
     renderChats?: (bot: BotSettings) => ReactNode;
 }
 
-const BotCardList = ({ bots, onEdit, onDelete, onBotToggle, onRestart, onCapabilityClick, onAccess, isToggling, isRestarting, renderChats }: BotCardListProps) => {
+const BotCardList = ({ bots, onEdit, onDelete, onBotToggle, onRestart, onCapabilityClick, isToggling, isRestarting, renderChats }: BotCardListProps) => {
     const { t } = useTranslation();
     const entities = useEntityLabels();
     const [deleting, setDeleting] = useState<{ anchorEl: HTMLElement | null; bot: BotSettings | null }>({ anchorEl: null, bot: null });
@@ -69,11 +67,6 @@ const BotCardList = ({ bots, onEdit, onDelete, onBotToggle, onRestart, onCapabil
                                 <Chip onClick={() => onCapabilityClick(bot, 'notify')} label={t('bots.card.notifyChip', { defaultValue: 'Notify' })} {...capabilityChipProps(isActive && capabilityEnabled(bot, 'notify'))} />
                             </Stack>
                             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-                                {onAccess && (
-                                    <Button size="small" variant="outlined" color="inherit" onClick={() => onAccess(bot)} sx={{ mr: 0.5, whiteSpace: 'nowrap' }}>
-                                        {t('bots.table.access', { defaultValue: 'Access' })}
-                                    </Button>
-                                )}
                                 <Tooltip title={isActive
                                     ? t('remoteControl.card.restartBot', { defaultValue: 'Restart Bot' })
                                     : t('remoteControl.card.enableToRestart', { defaultValue: 'Enable bot to restart' })}>

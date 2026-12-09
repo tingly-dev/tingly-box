@@ -1,19 +1,26 @@
-// Projects' chats and bindings under the bot page's cards (see botChatsSlot).
+// Projects' bindings under the bot page's chat tables (see botChatsSlot).
 // Lazy-loaded by BotOverviewPage only while the Workspace is on.
 import { useMemo, type ReactNode } from 'react';
-import { BotChats, BotChatsProvider, ProjectsHostProvider, useBotChats } from '@tingly/projects';
+import { BotChatsProvider, ProjectsHostProvider, chatKey, imDestination, useBotChats } from '@tingly/projects';
 import { projectsHost } from '@/pages/projects/projectsHost';
+import type { BotChatBindings } from '@/components/bot/chatBindings';
 import { BotChatsSlotContext, type BotChatsSlot } from './botChatsSlot';
-import BotAccessTableProto from './proto/BotAccessTableProto';
-import { protoEnabled } from './proto/protoSwitch';
 
 function Slot({ children }: { children: ReactNode }) {
-    const { reload } = useBotChats();
+    const { bindings, byChat, directory, move, reload } = useBotChats();
     const value = useMemo<BotChatsSlot>(() => ({
-        render: (uuid) => <BotChats botUuid={uuid} />,
+        bindingsFor: (botUuid): BotChatBindings => ({
+            loaded: bindings !== null,
+            of: (platform, chatId) => {
+                const b = byChat.get(chatKey(platform, chatId));
+                if (!b?.project_id) return null;
+                const place = directory.get(b.project_id);
+                return { projectId: b.project_id, name: place?.name, paused: Boolean(place?.paused), href: imDestination(b, place, projectsHost.paths) };
+            },
+            bind: (chat) => move({ ...chat, botUuid, state: 'ok' }),
+        }),
         reload,
-        renderProto: protoEnabled ? (bot, actions) => <BotAccessTableProto bot={bot} {...actions} /> : undefined,
-    }), [reload]);
+    }), [bindings, byChat, directory, move, reload]);
     return <BotChatsSlotContext.Provider value={value}>{children}</BotChatsSlotContext.Provider>;
 }
 
