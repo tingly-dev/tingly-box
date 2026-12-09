@@ -33,8 +33,8 @@ export interface ProjectsSidebarRow {
     end?: ReactNode;
     /**
      * A star control, beside the row rather than in its link (a button cannot
-     * sit inside an anchor). Shown while on; otherwise hidden until the row is
-     * hovered or focused.
+     * sit inside an anchor). Hidden until the row is hovered or focused; a
+     * starred row already shows the star as its icon.
      */
     pin?: { pinned: boolean; label: string; onToggle: () => void };
 }
@@ -206,7 +206,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                                     aria-pressed={row.pin.pinned}
                                     onClick={row.pin.onToggle}
                                     sx={{
-                                        opacity: row.pin.pinned ? 1 : 0,
+                                        opacity: 0,
                                         transition: 'opacity 120ms',
                                         color: row.selected ? 'inherit' : row.pin.pinned ? 'primary.main' : 'text.secondary',
                                         '&:focus-visible': { opacity: 1 },
@@ -276,8 +276,9 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             key: p.id,
             label: p.name,
             title: p.name,
-            // A paused project's icon is the pause mark itself — uncolored, like every row icon.
-            icon: p.paused ? <Pause /> : <Stack />,
+            // A paused project's icon is the pause mark itself, a starred one the
+            // star — uncolored, like every row icon.
+            icon: p.paused ? <Pause /> : p.starred ? <Star /> : <Stack />,
             to: paths.project(p.id),
             selected: location.pathname === paths.project(p.id),
             paused: p.paused,

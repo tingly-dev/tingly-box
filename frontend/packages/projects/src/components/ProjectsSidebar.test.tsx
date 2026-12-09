@@ -116,8 +116,6 @@ describe('ProjectsSidebar', () => {
         expect(patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'c' } }, body: { starred: true } });
         const unstar = screen.getByRole('button', { name: 'common.unstar' });
         expect(unstar).toHaveAttribute('aria-pressed', 'true');
-        // A starred row shows its star without a hover.
-        expect(unstar).toHaveStyle({ opacity: '1' });
 
         // A failed save puts the row back.
         patch.mockRejectedValueOnce(new Error('offline'));

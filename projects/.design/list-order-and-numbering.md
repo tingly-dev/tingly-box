@@ -377,5 +377,5 @@ IM 侧（`threadByRef`：`/session N`、`/stop #N`；`parseMention` + `threadByS
 
 ## 9. 项目的星标与暂停（2026-12-09 落地，用户决定）
 
-- **一个星标**：侧栏项目行的星标（原来的本机 pin，`useProjectPins`，`localStorage`）已删除，现在和项目页右上角的星标是同一个字段 `starred`（`PATCH /projects/{id}`），跨设备一致。行上先乐观移动，保存失败就退回并提示。星标亮着时常显，没亮时悬停/聚焦才出现。旧的 `projects.pins.v1` 不迁移，直接忽略。
+- **一个星标**：侧栏项目行的星标（原来的本机 pin，`useProjectPins`，`localStorage`）已删除，现在和项目页右上角的星标是同一个字段 `starred`（`PATCH /projects/{id}`），跨设备一致。行上先乐观移动，保存失败就退回并提示。加了星标的行，前面的图标换成星标；行尾的星标按钮始终是悬停/聚焦才出现（用户 2026-12-09 定）。旧的 `projects.pins.v1` 不迁移，直接忽略。
 - **顺序**（前端，`utils/projectOrder.ts`）：星标在前、暂停在最后（星标且暂停的排在暂停组的最前面），组内保持服务端顺序（稳定排序）。侧栏（`useProjectList`）和项目列表页（`ProjectsPage`）用的是同一个函数。工作区首页的"最近"卡片仍然按 `updated_at` 排，它回答的是"我刚才在哪"。
