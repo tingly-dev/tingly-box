@@ -545,8 +545,9 @@ GitHub 工具）各做一条真实版本，名字对齐，便于对照"进程内
   - `start_thread` 的结果是 JSON（`{"thread_id":…,"state":"started"}`），不再是 "started thread …"。
   - 子 agent 用 `SubagentHandback({message})` 交回结果，以 "Another Claude session sent a message: … [Subagent hand-back]"
     进到线程，不再是 task-notification；只回文本会被反复要求调用它。
-- **子 agent 交回后多一次空汇报**（`subagent`，已知缺口）：交回后 Claude Code 跑两次"a background task finished"
-  的跟进回合，第二次没有文字，Projects 仍存了空 report 并发出第二个 thread_update，协调者收到一次没有新内容的 check-in。
+- **子 agent 交回后多一次空汇报**（`subagent`）：交回后 Claude Code 跑两次"a background task finished"
+  的跟进回合，第二次没有文字，Projects 曾存下空 report 并发出第二个 thread_update，协调者收到一次没有新内容的 check-in。
+  已修：Claude 自己开的回合没有文字就不汇报（`settle`），还压着的汇报照常放出；旅程不再有已知缺口步骤。
 - `served` 只说明模型的回复已写出，不说明 Claude Code 的回合已结束；需要"回合结束后"语义的地方用 `settle`。
 
 ## 10. 原待定点的决定
