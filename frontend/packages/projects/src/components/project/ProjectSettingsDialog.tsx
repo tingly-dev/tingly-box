@@ -587,7 +587,6 @@ function AutomationTab({ project, patch, onDirtyChange }: {
                 <Divider />
                 <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
                     checked={autoOn} onChange={setAutoOn} />
-                {autoOn && <Typography variant="body2" color="text.secondary">{t('projectSettings.automation.autoStartNote')}</Typography>}
             </Card>
         </TabPage>
     );

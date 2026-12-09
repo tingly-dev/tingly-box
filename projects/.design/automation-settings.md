@@ -20,8 +20,9 @@ strip, the thread auto-answer only per thread, and the decision expiry sat in
 
 ## The tab
 
-One card, **Automation** ("自动化"), every row a short label with its
-explanation behind an info icon, one Save for the tab. Every switch that makes
+One card, **Automation** ("自动化"), every row a short label (a few words,
+2026-12-09: the user found a long label hard to read) with its explanation,
+including when and how it acts, behind the ⓘ icon; one Save for the tab. Every switch that makes
 something happen without the user is **off** for a new project and for a project
 from before the setting.
 
@@ -30,7 +31,7 @@ from before the setting.
 | Coordinator auto-answer | `coordinator_auto_answer` (existing) | off, after 5 min, now, custom delay (1–60 min) | off |
 | Thread auto-answer (new threads) | `thread_auto_answer` (new) | default (= after 5 min, what a project thread did before), off, after 5 min, now, custom | empty = before |
 | Close unanswered decision cards | `decision_expiry_hours` (existing, moved here from Thread defaults) | 0 = never, 1–720 h | 0 |
-| Start threads that a thread asks for | `auto_start_requests` (new) | a switch, nothing else to set | off |
+| Auto-start suggested threads (自动启动建议的线程) | `auto_start_requests` (new) | a switch, nothing else to set | off |
 
 The coordinator auto-answer is the same field the composer strip's picker
 writes; both stay, the strip for a quick change while watching, the tab for

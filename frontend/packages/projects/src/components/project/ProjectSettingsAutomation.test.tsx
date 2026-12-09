@@ -32,17 +32,16 @@ it('has its own tab, and everything in it is off for a new project', () => {
     open();
     expect(screen.getByRole('tab', { name: 'projectSettings.tabAutomation' })).toHaveAttribute('aria-selected', 'true');
     expect(autoStart().checked).toBe(false);
-    expect(screen.queryByText('projectSettings.automation.autoStartNote')).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'projectSettings.automation.coordinatorAnswer' })).toHaveTextContent('autoAnswer.off');
     expect(screen.getByRole('combobox', { name: 'projectSettings.automation.threadAnswer' })).toHaveTextContent('projectSettings.automation.threadDefault');
     expect((screen.getByRole('textbox', { name: 'projectSettings.decisionExpiry' }) as HTMLInputElement).value).toBe('0');
     expect(save()).toBeDisabled();
 });
 
-it('auto-start is the switch alone: turning it on explains it and saves it', async () => {
+it('auto-start is the switch alone, explained behind its info icon, and saves', async () => {
     open();
+    expect(screen.getByRole('button', { name: 'projectSettings.automation.autoStartHelp' })).toBeInTheDocument();
     fireEvent.click(autoStart());
-    expect(screen.getByText('projectSettings.automation.autoStartNote')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: /autoStartLimit/ })).not.toBeInTheDocument();
     fireEvent.click(save());
     await patched({ auto_start_requests: true });
