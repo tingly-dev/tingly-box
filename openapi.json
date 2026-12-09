@@ -5681,6 +5681,79 @@
         }
       }
     },
+    "/api/v1/projects/defaults": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The settings new projects start from: the user's project defaults over the built-in values, and the built-in values",
+        "description": "The settings new projects start from: the user's project defaults over the built-in values, and the built-in values",
+        "operationId": "apiV1ProjectsDefaultsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDefaultsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Forget the project defaults: new projects start from the built-in values again",
+        "description": "Forget the project defaults: new projects start from the built-in values again",
+        "operationId": "apiV1ProjectsDefaultsDelete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDefaultsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.",
+        "description": "Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.",
+        "operationId": "apiV1ProjectsDefaultsPatch",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDefaultsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/directories": {
       "post": {
         "tags": [
@@ -6277,6 +6350,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/files": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file",
+        "description": "The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file",
+        "operationId": "apiV1ProjectsIdFilesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedFilesResponse"
                 }
               }
             }
@@ -10191,6 +10297,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ThreadEvent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/files": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
+        "description": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
+        "operationId": "apiV1ThreadsIdFilesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedFilesResponse"
                 }
               }
             }
@@ -21750,6 +21889,21 @@
           "updated_at"
         ]
       },
+      "ProjectDefaultsResponse": {
+        "type": "object",
+        "properties": {
+          "builtin": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "required": [
+          "defaults",
+          "builtin"
+        ]
+      },
       "ProjectDetailResponse": {
         "type": "object",
         "properties": {
@@ -22550,6 +22704,85 @@
         "required": [
           "success",
           "data"
+        ]
+      },
+      "PublishedFile": {
+        "type": "object",
+        "properties": {
+          "caption": {
+            "type": "string",
+            "description": "Field caption"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "event_id": {
+            "type": "string",
+            "description": "Field event_id"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Field main"
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "Field missing"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field size"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field thread_seq"
+          },
+          "thread_title": {
+            "type": "string",
+            "description": "Field thread_title"
+          },
+          "type": {
+            "type": "string",
+            "description": "Field type"
+          }
+        },
+        "required": [
+          "event_id",
+          "thread_id",
+          "name",
+          "path",
+          "size",
+          "created_at"
+        ]
+      },
+      "PublishedFilesResponse": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/PublishedFile"
+            }
+          }
+        },
+        "required": [
+          "files"
         ]
       },
       "QRStartData": {
