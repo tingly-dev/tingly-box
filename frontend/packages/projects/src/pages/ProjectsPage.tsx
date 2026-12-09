@@ -7,8 +7,9 @@ import { Add, Folder, Search } from '../components/icons';
 import { ProjectCard } from '../components/project/ProjectCard';
 import { NewProjectDialog } from '../components/project/NewProjectDialog';
 import { useNotify } from '../hooks/useNotify';
-import { useProjectsHost } from '../host/ProjectsHost';
+import { PROJECTS_CHANGED, useProjectsHost } from '../host/ProjectsHost';
 import { useProjectList } from '../hooks/useProjectList';
+import { orderProjects } from '../utils/projectOrder';
 import { EmptyState, GuideButton, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 
 // Search shows once a tab lists more projects than this.
@@ -38,6 +39,15 @@ export default function ProjectsPage() {
         }
     }, [params, setParams]);
 
+    // A star, pause or rename elsewhere (the sidebar, a project page) reports
+    // a change: fetch again so the cards and their order follow.
+    const [changed, setChanged] = useState(0);
+    useEffect(() => {
+        const bump = () => setChanged((n) => n + 1);
+        window.addEventListener(PROJECTS_CHANGED, bump);
+        return () => window.removeEventListener(PROJECTS_CHANGED, bump);
+    }, []);
+
     useEffect(() => {
         let alive = true;
         const timer = window.setTimeout(() => {
@@ -45,7 +55,8 @@ export default function ProjectsPage() {
                 .then((r) => {
                     if (!alive) return;
                     // Folders live in the sidebar's Folders group, not here.
-                    const list = r.projects.filter((p) => !isFolder(p));
+                    // Same order as the sidebar: starred first, paused last.
+                    const list = orderProjects(r.projects.filter((p) => !isFolder(p)));
                     setProjects(list);
                     if (!q) setMany(list.length > SEARCH_FROM);
                 })
@@ -55,7 +66,7 @@ export default function ProjectsPage() {
             alive = false;
             window.clearTimeout(timer);
         };
-    }, [q, tab, notify]);
+    }, [q, tab, notify, changed]);
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>

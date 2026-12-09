@@ -108,7 +108,22 @@ function applyEvent(ev: ProjectEvent) {
     }
 }
 
-type AllEvents = (onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;
+/**
+ * Stars or unstars a project (the same `starred` field as the project page's
+ * star). The row moves at once; a failed save puts it back and throws.
+ */
+export async function setProjectStarred(id: string, starred: boolean): Promise<void> {
+    patchRow(id, (p) => ({ ...p, starred }));
+    try {
+        await unwrap(api.PATCH('/api/v1/projects/{id}', { params: { path: { id } }, body: { starred } }));
+    } catch (e) {
+        patchRow(id, (p) => ({ ...p, starred: !starred }));
+        throw e;
+    }
+    window.dispatchEvent(new Event(PROJECTS_CHANGED));
+}
+
+type AllEvents =(onEvent: (ev: ProjectEvent) => void, onReopen: () => void) => () => void;
 
 const ALL_EVENTS_URL = '/api/v1/projects/events';
 let allEvents: AllEvents = (on, reopen) => openEventStream(ALL_EVENTS_URL, on, reopen);
