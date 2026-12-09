@@ -13,7 +13,6 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -22,46 +21,38 @@ import (
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/pool"
+	"github.com/tingly-dev/tingly-box/agentboot/transcript"
 )
 
-// Entry is one transcript entry. Kind "" is a plain chat message (Role
-// "user" or "assistant"); the other kinds are listed below.
-type Entry struct {
-	Role    string
-	Content string
-	// Kind is one of the Kind* constants, or "" for a chat message.
-	Kind string
-	// RequestID correlates a request with its response, and a tool call
-	// with its result and its task events.
-	RequestID string
-	// Payload is kind-specific structured data.
-	Payload json.RawMessage
-	// Parent is the Agent tool call whose subagent produced this entry, ""
-	// for the main conversation.
-	Parent    string
-	Timestamp time.Time
-}
+// The transcript vocabulary lives in agentboot/transcript, where an agent
+// adapter can produce it without importing the engine; these names keep the
+// engine's API as it was.
+type (
+	// Entry is one transcript entry; see [transcript.Entry].
+	Entry = transcript.Entry
+	// TurnUsage is the payload of a "usage" entry; see [transcript.TurnUsage].
+	TurnUsage = transcript.TurnUsage
+	// TaskEvent is the payload of a "task" entry; see [transcript.TaskEvent].
+	TaskEvent = transcript.TaskEvent
+	TaskUsage = transcript.TaskUsage
+	TaskRef   = transcript.TaskRef
+)
 
-// Transcript entry kinds.
+// Transcript entry kinds; see agentboot/transcript.
 const (
-	KindThinking         = "thinking"
-	KindToolUse          = "tool_use"
-	KindToolResult       = "tool_result"
-	KindApprovalRequest  = "approval_request"
-	KindApprovalResponse = "approval_response"
-	KindAskRequest       = "ask_request"
-	KindAskResponse      = "ask_response"
-	KindTask             = "task"    // payload: TaskEvent
-	KindUsage            = "usage"   // payload: TurnUsage
-	KindCompact          = "compact" // payload: agentboot.CompactEvent
-	KindSystem           = "system"
-	KindError            = "error"
-	// KindPromptSuggestion is the next prompt the agent predicts the user
-	// will type (Content), written after a turn ended. It is not part of the
-	// conversation: a host shows it until the next turn starts and keeps no
-	// record of it. One that arrives once another turn is under way answers a
-	// turn that is over and is never recorded.
-	KindPromptSuggestion = "prompt_suggestion"
+	KindThinking         = transcript.KindThinking
+	KindToolUse          = transcript.KindToolUse
+	KindToolResult       = transcript.KindToolResult
+	KindApprovalRequest  = transcript.KindApprovalRequest
+	KindApprovalResponse = transcript.KindApprovalResponse
+	KindAskRequest       = transcript.KindAskRequest
+	KindAskResponse      = transcript.KindAskResponse
+	KindTask             = transcript.KindTask
+	KindUsage            = transcript.KindUsage
+	KindCompact          = transcript.KindCompact
+	KindSystem           = transcript.KindSystem
+	KindError            = transcript.KindError
+	KindPromptSuggestion = transcript.KindPromptSuggestion
 )
 
 // Store is where a host keeps its sessions. The engine writes to it and

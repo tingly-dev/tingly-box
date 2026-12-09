@@ -61,23 +61,6 @@ func newConverter() *converter {
 	return &converter{seenTools: map[string]bool{}, toolParent: map[string]string{}, taskTool: map[string]string{}, taskType: map[string]string{}, calls: map[string]anthropic.Usage{}, seenAssistant: map[string]bool{}}
 }
 
-// TurnUsage is the payload of a "usage" transcript entry: one per turn.
-// Token counts are summed over the turn's API calls as the gateway returned
-// them. Claude Code's own cost figure is left out: it prices every call at
-// Anthropic list prices, which is wrong whenever a profile routes elsewhere.
-type TurnUsage struct {
-	Model            string `json:"model,omitempty"`
-	InputTokens      int64  `json:"input_tokens"`
-	OutputTokens     int64  `json:"output_tokens"`
-	CacheReadTokens  int64  `json:"cache_read_tokens"`
-	CacheWriteTokens int64  `json:"cache_write_tokens"`
-	// ContextTokens is how full the context was on the turn's last
-	// main-thread call; ContextWindow is the model's window, when known.
-	ContextTokens int64 `json:"context_tokens"`
-	ContextWindow int   `json:"context_window,omitempty"`
-	DurationMS    int64 `json:"duration_ms,omitempty"`
-}
-
 func (c *converter) messages(raw any) []Entry {
 	switch m := raw.(type) {
 	case *claude.AssistantMessage:
@@ -282,43 +265,6 @@ func (c *converter) assistant(m *claude.AssistantMessage) []Entry {
 		out = append(out, entry)
 	}
 	return out
-}
-
-// TaskEvent is the payload of a "task" transcript entry: one lifecycle event
-// of a subagent or background shell command, as Claude Code reports it in
-// its system messages (task_started, task_progress, task_updated,
-// task_notification, background_tasks_changed). The entry's RequestID is the
-// tool call that started the task, so the page can put its state on that
-// call. Only the fields that event carries are set.
-type TaskEvent struct {
-	Event        string     `json:"event"`
-	TaskID       string     `json:"task_id,omitempty"`
-	TaskType     string     `json:"task_type,omitempty"` // local_agent, local_bash
-	Description  string     `json:"description,omitempty"`
-	SubagentType string     `json:"subagent_type,omitempty"`
-	Background   *bool      `json:"background,omitempty"`
-	Status       string     `json:"status,omitempty"` // completed, stopped, failed…
-	Summary      string     `json:"summary,omitempty"`
-	LastTool     string     `json:"last_tool,omitempty"`
-	OutputFile   string     `json:"output_file,omitempty"`
-	Usage        *TaskUsage `json:"usage,omitempty"`
-	Tasks        []TaskRef  `json:"tasks,omitempty"` // background_tasks_changed: the full live set
-	// output_snapshot: the end of a finished command's output, kept in the
-	// transcript because the file it came from is temporary.
-	Output    string `json:"output,omitempty"`
-	Truncated bool   `json:"truncated,omitempty"`
-}
-
-type TaskUsage struct {
-	TotalTokens int64 `json:"total_tokens"`
-	ToolUses    int64 `json:"tool_uses"`
-	DurationMS  int64 `json:"duration_ms"`
-}
-
-type TaskRef struct {
-	TaskID      string `json:"task_id"`
-	TaskType    string `json:"task_type,omitempty"`
-	Description string `json:"description,omitempty"`
 }
 
 // task turns a task lifecycle system message into a "task" entry.
