@@ -3,7 +3,7 @@
 > Status: **decided and built** (2026-12-09). The user approved every
 > recommendation below (§5). It is built in four stacked PRs: #3091 (field
 > classification, Fork), #3092 (storage, API, the defaults dialog), #3093 (Create
-> copies the defaults, the New project line) and #3094 (per-tab reset / save as
+> copies the defaults, the New project line) and #3096 (per-tab reset / save as
 > defaults). §6 lists where the build differs from the proposal.
 > Related: [config-storage.md](./config-storage.md) (where a setting lives),
 > [automation-settings.md](./automation-settings.md), [projects.md](./projects.md),
