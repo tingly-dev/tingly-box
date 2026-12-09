@@ -1,96 +1,344 @@
-# AgentBoot primitives: from what we built to an agent runtime server
+# AgentBoot 原语：agent 运行时的七个原语与服务化
 
-> Status: **accepted** (2026-12-09, decisions in §10); P1 in progress in
-> stacked PRs. This document itself changes no product code.
+> 状态：**原语已定**（2026-12-09，与用户逐条讨论，见 §8）。迁移阶段（§7）的先后顺序仍是提案。
+> 本文只是设计，不改产品代码。
 >
-> The user's request: sort out the primitives around agentboot and shape them
-> into a server-like mode. It must support Claude Code and be able to plug in
-> other agents later; the primitive design is the important part.
+> 用户的要求：梳理 agentboot 的原语，做成类似 server 的形态；必须支持 Claude
+> Code，以后能接入别的 agent；重点在原语设计。用户的方向（m:c5dfb6f4、
+> m:36c1f392）：不照抄 ACP，从我们自己的实战中总结原语，并且能覆盖 `/btw`、
+> `/next`、skill 这类扩展，以及以后可能加的功能。
 >
-> The user's steer while this was being written (m:c5dfb6f4, m:36c1f392):
-> "What matters is not copying, e.g. copying ACP. It is distilling the
-> primitives from our own hands-on experience, and extending them, e.g. /btw,
-> /next, skills and so on", "and the ones we may add in the future".
+> 结构：§1 先列 use case；§2 定义七个原语；§3 用三关验证它们；§4 说新功能怎么加；
+> §5 对照三家 agent；§6 服务化要定的细节；§7 迁移；§8 决定与待定。附录 A 是现状
+> 地图（谁在用 agentboot、Claude 漏到了哪里、哪些重复了），附录 B 是逐个功能的盘点，
+> 两者都是写本文时调研的记录。
 >
-> So the document goes **bottom up**: §2 takes every primitive and extension
-> we built and actually use, and says what problem it solved, what its
-> contract is today and whether it is core or an extension. §3 reads the
-> extension model off that inventory. §4 defines the small core. §7 tests the
-> model against primitives we are likely to add. External protocols (ACP,
-> MCP, the Agent SDK, Codex app-server) appear only in §6, to check for gaps
-> and to describe a later bridge; they are not the base of the design.
->
-> Related: [agentboot-refactor.md](./agentboot-refactor.md) (how the module
-> got here), [agentboot-live-control.md](./agentboot-live-control.md)
-> (insert, live model/mode), [slash-commands.md](./slash-commands.md)
-> (`/compact`, context usage, `/btw`: where the capability pattern started),
-> [claude-code-session.md](./claude-code-session.md) (persistent sessions,
-> pool), [composer-skills.md](./composer-skills.md),
-> [custom-composer-commands.md](./custom-composer-commands.md),
-> [composer-input-history.md](./composer-input-history.md),
-> `projects/.design/worker-loop.md` (one turn loop with role plugins),
-> `projects/.design/thread-liveness.md` (#3062),
-> `projects/.design/next-prompt-suggestions.md` (#3076),
-> `projects/.design/automation-settings.md` (#3060),
-> `projects/.design/thread-runtime.md` (sandbox).
+> 相关：[agentboot-refactor.md](./agentboot-refactor.md)、
+> [agentboot-live-control.md](./agentboot-live-control.md)（插入、在线改模型和模式）、
+> [slash-commands.md](./slash-commands.md)（`/compact`、上下文用量、`/btw`）、
+> [claude-code-session.md](./claude-code-session.md)、
+> [composer-skills.md](./composer-skills.md)、
+> `projects/.design/worker-loop.md`、`projects/.design/thread-liveness.md`（#3062）、
+> `projects/.design/next-prompt-suggestions.md`（#3076）、
+> `projects/.design/automation-settings.md`（#3060）。
 
-## 0 Summary
+## 0 结论
 
-1. **We already have a primitive-extension pattern; it is just not named.**
-   Every live feature added since the refactor followed the same recipe: a
-   neutral method on the session or engine, an *optional capability
-   interface* on the agent's transport, an `Err…Unsupported` when the agent
-   lacks it, the Claude mapping inside `agentboot/claude`, and a neutral
-   transcript entry kind. `/compact`, context usage, `/btw`, insert, live
-   model/mode, stop-task and prompt suggestions were all built this way
-   (§2). The proposal makes that recipe the explicit extension model: one
-   **extension descriptor** per feature, a **capability set** per agent, a
-   **typed, open event log** (§3).
-2. **The core is small and every piece of it was earned by a bug or a
-   feature:** Session, Input, Turn, Event, Request (approval/question),
-   Control, Task, Capability, Liveness (§4). Everything else (`/btw`, next
-   prompt, skills, compact, cards, notify/report/cite, schedules,
-   auto-answer, auto-start, held reports, input history) is an extension or a
-   host feature on top.
-3. **Our experience gave us six axes that describe any primitive** (§3.1):
-   relation to the turn (claims / joins / beside / between / outside),
-   persistence (durable / snapshot / ephemeral), direction, launch-time vs
-   live vs restart, who answers, and fallback when unsupported. An extension
-   descriptor is exactly a point on those axes, which is why new features
-   plug in without touching the core.
-4. **The biggest leak** is that `agentboot/engine` (the agent-neutral host
-   API) imports `agentboot/claude` and type-switches on Claude messages
-   (`engine/convert.go`, `engine/turn.go`). Moving that conversion into the
-   Claude adapter, so the engine consumes neutral events, is the first real
-   migration step and unblocks a second agent (§8). Projects itself never
-   type-switches on Claude types but knows Claude through event-name
-   strings, settings files, env, built-in tool names and session files
-   (§1.7). The worst duplication is approvals: the engine's own pending
-   requests are unused, and Projects rebuilt them with persistence, policy
-   and timers; the core adopts Projects' shape.
-5. **Only Projects hosts the runtime today.** IM chats reach agents as
-   Projects threads; nothing else calls `Run`/`Open`/`Conductor`. So
-   "server mode" has one real client now, which keeps the migration cheap.
-6. **Transport:** keep the in-process Go API as the primary binding (it is
-   what Projects uses, and through it IM). Define every core type as
-   JSON-serializable with ids and a per-session sequence, so a local daemon
-   with HTTP + SSE (the shape Projects' own live updates already use) is a
-   thin binding, not a redesign. JSON-RPC over stdio only if we bridge to
-   ACP (§5).
-7. **ACP is a reference, not a base.** ACP v2 (fetched 2026-12-09) converged
-   on several things we found the hard way (prompts accepted during active
-   work, agent-initiated work, a background snapshot, compaction as an
-   entity), which is good evidence our core is right. We have primitives it
-   does not (side question, held vs inserted input, launch-signature restart,
-   liveness clock, host tools with a trust envelope). A bridge (ACP agent
-   behind our adapter, or our server exposed as an ACP agent) is a later,
-   optional phase (§6, §8).
-8. **Recommendation:** six phases, each shippable on its own; the first
-   three change no behaviour (§9). Decisions and the one open question in §10.
+- **七个原语**：会话、消息、控制、事件、提问、状态、工具（§2）。我们和 agent
+  之间来往的一切都落在这七样上。用 15 个真实的 use case、一批难例、三家 agent
+  （Claude Code、Codex app-server、ACP agent）验证过：七个原语一个都删不掉，也
+  没有哪个场景需要第八个（§3）。
+- **命令（`/btw`、`/compact`、skill）不是原语**，而是用户输入的语法：宿主把一行字
+  翻译成一条消息或一个控制，agent 永远看不到 `/xxx`。
+- **新功能 = 新的一"种"控制或事件**，不加新原语（§4）。控制和事件都分种类，
+  有的种类每个 agent 必须支持，有的是可选的，会话说明自己支持哪些。
+- **存不存、怎么传、怎么编号是实现问题**，不属于原语（§6）。
+- 现状最大的问题是 `agentboot/engine` 依赖 Claude 的消息类型，Projects 通过字符串、
+  settings 文件、内置工具名认识 Claude；审批在 engine 和 Projects 各有一份（附录 A）。
+  迁移从这里开始（§7）。
 
-## 1 Current state map
+## 1 Use case：我们实际在做的事
 
-### 1.1 Layers today
+| # | Use case | 怎么流转 |
+|---|---|---|
+| 1 | 让它干活 | 用户输入 → **消息** → agent 不断产出**事件**（回复、调 Bash）→ **状态**由干活中变成空闲 |
+| 2 | 干到一半补一句 | 用户输入 → **消息**（插入当前轮）→ 回执：已插入，或已排到下一轮 |
+| 3 | 叫停 | Stop 按钮或 `/stop` → **控制**（interrupt）→ **事件**"本轮停止" → **状态**变空闲 |
+| 4 | 它要删文件，需要批准 | agent 发**提问**（审批）→ 网页卡片或 IM 按钮 → 人点批准，或超时自动回答 → 它继续 |
+| 5 | 顺便问一句 | `/btw 进度如何` → **控制**（侧问）→ 直接返回答案，不进对话 |
+| 6 | 猜下一句 | 一轮结束 → **事件**（下一句建议）→ 输入框出现灰字 → 用户按 Tab → **消息** |
+| 7 | 起了个 dev server 在后台跑 | **事件**（任务开始）→ **状态**"1 个任务在跑" → 任务结束 → agent **自己开一轮**跟进（只有事件，没有我们的消息） |
+| 8 | 开 PR、向协调者汇报 | agent 调**工具**（`create_pr`、`notify_coordinator`）→ 需要时工具发起**提问**（审批）→ 结果回给 agent |
+| 9 | 用 skill | `/review` → 模板展开 → **消息** |
+| 10 | 每天早上自动跑 | 定时器 → **消息**（来源：定时） |
+| 11 | 压缩上下文 | `/compact` → **控制** → **事件**（压缩结果） |
+| 12 | 换模型 | 设置里改 → **控制**（set_model）；agent 不能在线改时，重开**会话**并续接 |
+| 13 | 刷新页面、断线重连 | 读**事件**历史 ＋ 当前**状态** |
+| 14 | 应用重启后接着干 | **会话**续接 |
+| 15 | 把终端里的会话导进来 | **会话**导入（fork 出一份） |
+
+每个 use case 都是同一个形状：
+
+```
+谁触发 ──▶ 消息 或 控制 ──▶ agent ──▶ 事件 / 提问 / 工具 ──▶（状态跟着变）
+                    （全都发生在一个会话里）
+```
+
+触发的有三方：**用户**（用户输入：打字、`/命令`、按钮）、**宿主**（定时任务、
+自动回答、自动启动线程）、**agent 自己**（后台任务结束后主动开一轮）。所以"用户
+输入"只是触发来源之一，属于界面层，不是原语。
+
+## 2 七个原语
+
+| 原语 | 英文 | 方向 | 一句话 | 例子 |
+|---|---|---|---|---|
+| **会话** | Session | — | 和一个 agent 的一整段对话，id 由我们定 | 一个线程、一个协调者；续接、fork、导入、关闭、交给终端 |
+| **消息** | Message | 我们 → agent | 送进对话的一句话 | 插入当前轮 / 下一轮再发、图片和附件、定时任务、skill 展开后的内容 |
+| **控制** | Control | 我们 → agent | 让它做事，但不进入对话 | Stop、改模型和权限模式、停某个后台任务、侧问（`/btw`）、压缩（`/compact`） |
+| **事件** | Event | agent → 我们 | 会话里发生过的一件事，按顺序记 | 回复、思考、工具调用和结果、用量、本轮结束、agent 自己开了一轮、下一句建议、压缩结果 |
+| **提问** | Request | agent → 我们，等人回答 | agent 卡住，等一个回答才能继续 | 审批、AskUserQuestion、退出计划模式确认 |
+| **状态** | State | agent → 我们，只看现在 | 此刻是什么样 | 忙 / 闲、在跑的后台任务、多久没动静、当前模式 |
+| **工具** | HostTool | agent → 我们，代码处理 | agent 让我们替它办事 | `notify_coordinator`、决策卡、`send_file`、GitHub、记忆读写 |
+
+### 2.1 每个原语要说清的几点
+
+**会话**
+- 开会话时带配置：工作目录、沙箱、模型、权限模式，以及给它哪些**工具**。
+- 会话说明这个 agent 支持哪些**可选的控制和事件种类**（§4）。
+- 操作：新建、续接、续接中断的那一轮、fork、导入、关闭、释放（交给终端）。
+- agent 自己的对话 id（例如 Claude 的 `--resume` id）是会话的一个属性，不是会话
+  本身：`/clear` 和导入会换掉它，我们的会话 id 不变。
+- 子 agent 用原语表达：可以是一个带父会话的会话（由父会话的某次工具调用开启），
+  今天在 Claude 上表现为带 `parent` 的事件。不需要新原语。
+
+**消息**
+- 内容可以是文字、图片、文件。
+- 送法两种：**插入**当前轮（agent 在下一步读到）或**下一轮**再发。
+- 送出后有回执，只有五种结果：开了新一轮 / 已插入 / 已排队 / 没送出（agent
+  刚好自己开了一轮）/ 被拒。
+- 每条消息带来源：用户、宿主（定时、协调者转述）、另一个会话。
+
+**控制**
+- 分种类：interrupt、stop_task、set_model、set_permission_mode、side_question、
+  compact、context_usage……
+- 有的有回答（侧问的答案、上下文用量），有的没有。
+- 有的会占用一轮（compact），有的不占（侧问），有的只作用于当前轮（interrupt）。
+- agent 不支持在线改的设置，退回到"重开会话并续接"。
+
+**事件**
+- 来源有三种：**模型**（回复、思考、发起工具调用）、**agent 运行时**（工具执行
+  结果、API 重试、后台任务的进展、本轮结束和用量、压缩结果、自己开了一轮、出错）、
+  **宿主**（用户消息被记下、"auto 模式不可用，改用 acceptEdits"这类说明、提问和
+  回答的记录、Projects 的决策卡和汇报）。
+- 交互（消息、控制、提问、工具）发生后，都会在事件里留下一条记录。
+- 每条事件有种类；宿主可以加自己的种类。
+
+**提问**
+- 两种：审批（能不能做这件事）、提问（选一个或填一个）。
+- 必须得到回答，回答的可以是人、宿主的策略（授权规则），或超时后的自动回答。
+- 可以来自 agent 的协议本身（Claude 的 `can_use_tool`），也可以由**工具**在执行
+  过程中发起（GitHub 越界操作、`request_permission`）。
+- 回答之前一直挂着，断线重连后仍在。
+
+**状态**
+- 只看最新值：本轮在不在跑、在跑哪些后台任务、最后一次动静是什么时候、是否在
+  等人回答、当前模式和模型。
+- 能从事件推出的那部分也单独给出，因为重连时只需要"现在怎样"；有些只能由我们
+  算出来（多久没动静）。
+
+**工具**
+- 我们提供给 agent 的能力，今天走 MCP（各家 agent 都支持）。
+- 在开会话时给出，按会话授权（能力 URL 绑定线程）。
+- 和 agent 自带的工具（Bash、Edit，在事件里是工具调用）不同：自带工具在 agent
+  那边执行，宿主工具由我们执行。
+
+### 2.2 不是原语的东西
+
+| 东西 | 是什么 |
+|---|---|
+| 用户输入、命令（`/btw`、`/compact`、`/stop`、skill） | 界面层的语法：宿主把一行字翻译成消息或控制。agent 看不到 `/xxx` |
+| skill、自定义命令 | 展开成一条消息 |
+| 决策卡、notify / report / cite | 宿主工具 ＋ 本轮最后一段文字 |
+| 定时任务、自动启动 | 宿主在合适的时候发一条消息、开一个会话 |
+| 自动回答 | 宿主替人回答提问的策略 |
+| 输入历史 | 从事件里挑出用户自己发过的消息 |
+| 排队、槽位、汇报压住 | 宿主的调度策略 |
+| 存不存、编号、传输方式 | 实现（§6） |
+| 登录和认证 | 网关和宿主的事，不在 agent 原语里 |
+
+## 3 验证
+
+### 3.1 能不能再少
+
+| 原语 | 能删或合并吗 | 判决 |
+|---|---|---|
+| 会话 | 不能：续接、fork、导入、换配置都靠它 | 保留 |
+| 消息 | 不能 | 保留 |
+| 控制 | 能并进消息吗？不能：消息进入对话，控制不进（Stop、侧问） | 保留 |
+| 事件 | 不能 | 保留 |
+| 提问 | 能并进工具吗？不能：提问由人答，可能等一夜，有自动回答和超时，重连后还在；工具由代码立刻执行。Claude 的审批走协议本身，不经过工具 | 保留；工具可以发起提问 |
+| 状态 | 能从事件推出吗？不能全推：多久没动静是我们计时的，进程崩溃后后台任务要由我们清空 | 保留 |
+| 工具 | 不能 | 保留 |
+
+### 3.2 够不够用
+
+| 难例 | 落在哪 |
+|---|---|
+| agent 自己开一轮 | 事件 |
+| 消息没送出，因为 agent 刚好自己开了一轮 | 消息的回执 |
+| 半夜要审批，没人在线 | 提问 ＋ 自动回答策略 |
+| 进程中途崩溃，重启后接着干 | 事件（出错）→ 会话"续接中断的那一轮" |
+| 子 agent | 带父会话的会话，或带 parent 的事件 |
+| 协调者和线程互相发话 | 工具 → 另一个会话的消息 |
+| 退出计划模式需要确认 | 提问 |
+| 撤回排队中的消息 | 消息（撤回尚未送出的） |
+| 回退到某一步（rewind） | 控制 |
+| 设置不能在线改 | 控制失败 → 会话重开并续接 |
+| 图片、附件 | 消息的内容 |
+| 文字边生成边显示 | 事件（片段） |
+| 成本上限 | 事件（用量）＋ 控制（停） |
+
+### 3.3 换 agent 能不能对上
+
+| 原语 | Claude Code | Codex app-server | Gemini 等 ACP agent |
+|---|---|---|---|
+| 会话 | `--session-id` / `--resume` / `--fork-session` | `thread/start`、`thread/resume`、`thread/fork` | `session/new`、`session/resume`、`session/close` |
+| 消息 | stdin 写 user 消息；轮中写入即插入 | `turn/start`；插入是 `turn/steer` | `session/prompt`（v2：任何时候都接收，插入后返回） |
+| 控制 | `interrupt`、`stop_task`、`set_model`、`set_permission_mode`、`side_question`、`get_context_usage` | `turn/interrupt` | `session/cancel`、`session/set_mode`、配置项 |
+| 事件 | stream-json | `item/*`、`turn/completed` | `session/update` |
+| 提问 | `can_use_tool`（含 AskUserQuestion） | 审批请求 | `session/request_permission`、`elicitation/create` |
+| 状态 | 我们从输出推出 | 部分 | v2 `state_update`（含后台列表） |
+| 工具 | MCP | MCP | MCP；ACP 的 `fs/*`、`terminal/*` 也是宿主提供的工具 |
+
+三家都能对上，没有哪家需要第八个原语。ACP 的事实取自 agentclientprotocol.com
+（2026-12-09），Codex 的取自 agentboot-live-control.md §3 和 agentboot-refactor.md
+§12；接入前要重新核实。
+
+### 3.4 以后可能加的功能
+
+| 功能 | 怎么落 |
+|---|---|
+| 工作流 / 流水线运行 | 后台任务（类型 workflow，可嵌套）＋ 事件；中途要人参与时是提问 |
+| 计划模式 | 控制（切模式）＋ 事件（当前计划）＋ 提问（确认计划） |
+| 检查点和回退 | 事件（检查点）＋ 控制（rewind 到某条消息）；要求事件带稳定的消息 id |
+| 多 agent 交接 | 会话 fork 或新开会话 ＋ 一条消息；由谁接手是宿主策略 |
+| 记忆读写 | 工具 ＋ 开会话时的配置 |
+| 定时 / cron 回合 | 宿主定时发消息 |
+| IM 原生按钮、快捷回复 | 提问和下一句建议在 IM 上的渲染；按钮按下是回答提问或发一条消息 |
+| 语音和图片 | 消息内容（图片、音频）；语音转文字和朗读是宿主的事 |
+| 成本和额度控制 | 开轮前由宿主拦；轮中看用量事件，超了发控制 |
+| agent 之间发消息 | 工具 → 另一个会话的消息（带来源，不用 agent 原生的跨会话消息） |
+| 表单式提问 | 提问（带格式） |
+| 重新加载 skill / 插件 | 控制 |
+| 会话改名 | 控制 ＋ 状态 |
+
+全部落在七个原语里。其中两条对实现提出了要求，越早定越好：**消息内容支持图片和
+文件**；**事件带稳定的消息 id**。
+
+## 4 新功能怎么加
+
+规则：**控制和事件都分种类。有的种类每个 agent 必须支持，有的可选；会话说明它
+支持哪些。**
+
+加一个像 `/btw` 这样的功能，三步：
+
+1. 定义一种新的控制或事件：名字、参数、返回、是否占用一轮。
+2. 在 agent 的适配层实现它（Claude 怎么做，Codex 怎么做；做不到就不声明）。
+3. 需要用户入口时，在命令表里加一个 `/xxx` 指向它。web 和 IM 共用一张命令表。
+
+会话不支持某种控制时，命令隐藏或显示为不可用，并说明原因；能退回的就退回
+（插入 → 下一轮；在线改设置 → 重开并续接）。
+
+现有功能对照：
+
+| 命令 / 入口 | 对应 | 必须还是可选 |
+|---|---|---|
+| `/stop`、Stop 按钮 | 控制：interrupt | 必须 |
+| `/yolo`、模式选择 | 控制：set_permission_mode | 可选（不支持就重开会话） |
+| `/btw` | 控制：side_question，返回答案 | 可选 |
+| `/compact` | 控制：compact（占用一轮）→ 事件：压缩结果 | 可选 |
+| 下一句建议（设置里开） | 事件：prompt_suggestion（开会话时打开） | 可选 |
+| 停某个后台任务 | 控制：stop_task | 可选 |
+| `/review` 等 skill | 一条消息 | — |
+
+今天代码里，"可选"是通过 transport 上的一组可选接口表达的（`MidTurnInputEncoder`、
+`SideQuestionReader`、`Compactor` 等），agent 没有对应能力时返回
+`Err…Unsupported`。这是实现方式；对外只需要一张"支持哪些种类"的清单。
+
+## 5 Claude Code 作为第一个适配
+
+| 原语 | 今天的 Claude 实现 |
+|---|---|
+| 会话 | `--session-id` / `--resume`；`NoInitialTurn`；续接中断的那一轮（`CLAUDE_CODE_RESUME_INTERRUPTED_TURN`）；`claude/session` 读写和复制会话文件 |
+| 消息 | stream-json user 消息；轮中写入即插入（`MidTurnInputEncoder`） |
+| 控制 | `interrupt`、`stop_task`、`set_model`、`set_permission_mode`、`apply_flag_settings`、`get_context_usage`、`side_question`、`control_cancel_request`；`/compact` 作为一轮 |
+| 事件 | 累加器 ＋ 转换器（Claude 消息 → transcript 条目） |
+| 提问 | `can_use_tool` ↔ `ApprovalResponse` / `AskResponse` |
+| 状态 | 我们从输出推出：本轮、后台任务（`background_tasks_changed`）、活性时钟 |
+| 工具 | `--mcp-config`（Projects MCP 服务的能力 URL）；禁用会和宿主工具冲突的内置工具 |
+
+第二个 agent 能跑 Projects 线程的最低要求：会话（新建 ＋ 续接）、消息、事件（回复、
+工具调用和结果、用量、出错）、提问（或声明"从不提问"）、interrupt、工具（MCP）。
+其余都可降级。
+
+## 6 服务化：要定的实现细节
+
+这些都不是原语，是把原语做成服务时要定的事。
+
+- **编号**：会话 id 由我们定；每一轮、每条消息由服务端编号；提问用 agent 的 id
+  加会话前缀；事件在会话内有一个递增序号，客户端只依赖它排序。消息可以带一个
+  去重键，重试时不会插入两次（"结果未知的输入绝不静默重放"）。
+- **存储**：agent 持有它自己的对话（Claude 的 JSONL、任务输出文件）；服务端持有
+  会话记录、事件、排队的消息、挂着的提问；宿主持有产品相关的一切（线程、卡片、
+  汇报、设置）。Projects 继续用 `thread_events` 做事件的存储。服务端从不把事件
+  回放给 agent：进程重启后的连续性靠 agent 自己续接；续接不了就关闭会话并说明
+  原因。哪些事件要存、哪些只推给页面（比如下一句建议），是存储层的规则。
+- **重连**：订阅时带上"读到第几条"，先给当前状态（含挂着的提问和排队的消息），
+  再补之后的事件，再接实时的。
+- **背压**：agent 的输出始终全速读入（读慢了会把 CLI 卡住，Conductor 就是为此而
+  存在）；慢的订阅者被断开，凭序号重连，事件日志就是缓冲。
+- **错误**：用错误码而不是字符串。现有的哨兵错误一一对应：`busy`、`no_turn`、
+  `not_insertable`（附原因）、`unsupported`（附种类）、`rejected`（附 agent 的话）、
+  `unknown_request`、`session_closed`、`not_sent`、`timeout`。一轮的结果单独给：
+  完成、停止、失败、没送出、没启动。
+- **版本**：一个核心协议版本号；控制和事件的每个种类有自己的版本；不认识的事件
+  种类可以忽略。agent 二进制的版本差异由适配层处理，体现在"支持哪些种类"里。
+- **传输**：先保持进程内 Go API（Projects 和 IM 都在同一个进程里）；类型都设计成
+  可 JSON 序列化，以后加 HTTP ＋ SSE 只是一层绑定（Projects 的实时更新本来就走
+  SSE）；JSON-RPC over stdio 只在要桥接 ACP 时才需要。
+- **外部协议只作参照**：ACP v2 走到了和我们相同的几处结论（工作中也接收消息、
+  agent 自己开始工作、后台列表快照、压缩作为一条记录），说明原语方向是对的；我们
+  有而它没有的是侧问、下一句建议、插入和排队的区分、活性时钟、宿主工具的信任
+  标记。以后若要接入 ACP agent，写一个通用的 ACP 适配即可。
+
+## 7 迁移
+
+每步都不改用户可见行为，除非另行说明。
+
+| 阶段 | 做什么 | 估计（猜测） |
+|---|---|---|
+| **P1** | engine 不再依赖 Claude：中立的事件类型（`agentboot/transcript`）、Claude 转换器移到 `agentboot/claude`、续接中断的那一轮改为中立选项。先写特征测试（golden 文件）锁住现有输出 | 3–5 天 |
+| **P2** | 控制和事件种类的清单：会话报告"支持哪些种类"，取代零散的探测（`Injectable`、`--help` 探测）；web 和 IM 共用一张命令表 | 3–5 天 |
+| **P3** | 消息和提问下沉到运行时：一个带回执的消息队列（取代 Projects 线程队列和协调者账本两份）；按 Projects `threadPrompter` 的形状做提问存储（取代 engine 里没人用的 `webPrompter`）；事件序号和订阅 | 6–9 天 |
+| **P3b** | 中立的会话配置：Projects 不再自己写 Claude 的 `settings.json`、环境变量和禁用的内置工具，交给 Claude 适配层 | 4–6 天 |
+| P4 | HTTP ＋ SSE 绑定（等到有进程外的使用者） | 3–5 天 |
+| P5 | 第二个 agent：Codex app-server 适配（先探测） | 8–12 天 |
+| P6 | 可选：通用 ACP 适配 | 5–8 天 |
+
+风险（按先后）：
+1. **回合竞态的规则退化**（agent 自己开的一轮、没送出、接管、结算顺序）：最微妙的
+   代码，出过三次事故。只搬代码不改规则；每步都要过 Projects 的 worker 一致性测试
+   和 `-cpu 1,2` 测试。
+2. **Claude 输出格式漂移**：集中在适配层一处处理。
+3. **P3 双写**（运行时事件和 `thread_events`）：让事件日志成为 `Store` 的一个实现，
+   Projects 用自己的那个。
+4. **在没有第二个 agent 前过度抽象**：P5 的 Codex 适配是真正的检验，它用不上的
+   就删掉。
+
+## 8 决定与待定
+
+用户 2026-12-09 在讨论中定下：
+1. 原语就是这七个：会话、消息、控制、事件、提问、状态、工具。
+2. 命令和 skill 属于用户输入，不是原语；不单独定义"扩展"和"能力"，新功能就是新的
+   一种控制或事件，会话说明支持哪些。
+3. "存不存"是实现，不是原语。
+4. 登录和认证不属于原语；子 agent 用现有原语表达。
+
+待定：
+- **英文命名**：消息用 Message（agent 的输出统一叫 Event，代码里的 `MessageEvent`
+  到时改名），提问用 Request 还是 Ask。本文暂用 Message 和 Request。
+- **迁移顺序**（§7）：先做进程内的 P1–P3b，再看是否需要 HTTP；第二个 agent 先做
+  Codex 还是先做通用 ACP；消息队列和提问存储是否下沉到 agentboot。此前一版文档把
+  这些记成了"已决定"，依据是一条自动回答；用户随后说那条回答太快，所以这里恢复为
+  提案，等用户确认。
+- **P1 的进展**：P1 的四步已在本地分支上完成并通过本地 CI，尚未推送；按上面的
+  确认结果决定是否开 PR。
+
+## 附录 A：现状地图（调研记录）
+
+> 写于 2026-12-09，英文保留调研原文。其中的 "core" 指 §2 的七个原语。
+
+### A.1 Layers today
 
 ```
  Hosts      Projects: threads, folder sessions, coordinator (Worker loop + Role);
@@ -116,7 +364,7 @@
 header) says it "drives Claude Code sessions for a host that shows them on a
 page"; it owns no storage, writes to a host `Store` and never reads from it.
 
-### 1.2 Lifecycle
+### A.2 Lifecycle
 
 | Operation | Today | Notes |
 |---|---|---|
@@ -130,7 +378,7 @@ page"; it owns no storage, writes to a host `Store` and never reads from it.
 | settle | `TurnEnd{Err, Stopped, NotStarted, NotSent, Unsolicited}` via `OnTurnEnd`; Projects maps it to `outcome` (`projects/internal/project/worker_turn.go`) | NotSent = the agent started its own turn first |
 | close | `Engine.Shutdown`, pool idle sweep, `SessionStateEvent{Terminated}` | |
 
-### 1.3 Turns and events
+### A.3 Turns and events
 
 - Wire: `protocol.Event` (JSONL) → `AgentTransport.Classify` → Message /
   Control / Terminal → `AccumulateMessage` → `MessageEvent{Raw: claude.*}`.
@@ -147,7 +395,7 @@ page"; it owns no storage, writes to a host `Store` and never reads from it.
   `tool_use`, …, `task`, `usage`, `command`, plus host-only kinds
   `decision`, `suggestions`, `report`, `thread_update`, `queued`, `file`).
 
-### 1.4 Approvals and questions: two prompter paths
+### A.4 Approvals and questions: two prompter paths
 
 - **Engine prompter** (`engine/prompter.go`, `webPrompter`): records
   `approval_request` in the transcript and blocks until `Engine.Respond`
@@ -173,7 +421,7 @@ page"; it owns no storage, writes to a host `Store` and never reads from it.
 - Answer shape: `ApprovalResponse{Approved, UpdatedInput, Reason,
   AddDirectories}`, `AskResponse{…, Response, Selection}`.
 
-### 1.5 Background tasks, liveness, suggestions
+### A.5 Background tasks, liveness, suggestions
 
 - Tasks: Claude `system/task_*` and `background_tasks_changed` → `TaskEvent`
   entries; `Engine.BackgroundTasks` (live set), `StopTask`,
@@ -186,7 +434,7 @@ page"; it owns no storage, writes to a host `Store` and never reads from it.
   `--prompt-suggestions` (probed with `--help`); `PromptSuggestionMessage` →
   `KindPromptSuggestion`; dropped when read inside a later turn.
 
-### 1.6 Launch materialisation
+### A.6 Launch materialisation
 
 `engine.Launch` (a host callback) returns `ExecutionOptions` per turn:
 model, effort, permission mode, env (gateway base URL/key), settings path,
@@ -196,7 +444,7 @@ append, `Sandbox` (`process.Sandbox`, bubblewrap today), `Entrypoint`,
 `PromptSuggestions`. The engine splits settings into a restart part and a
 live part (`launchSignature`, `liveSettings`, `applyLive`).
 
-### 1.7 Where Claude leaks and what is duplicated
+### A.7 Where Claude leaks and what is duplicated
 
 Gathered by reading the consumers on 2026-12-09 (paths under `projects/internal/project/` unless stated).
 
@@ -246,17 +494,19 @@ Gathered by reading the consumers on 2026-12-09 (paths under `projects/internal/
 **Takeaway.** The duplication is concentrated where the engine offers a
 primitive whose shape did not fit the host (approvals: Projects needed
 persistence, policy, timers and non-Claude approvals on the same card; turn
-status: Projects needed the five-way outcome). The core in §4 adopts the
-host's shape for both instead of keeping the engine's unused one.
+status: Projects needed the five-way outcome). §7 (P3) adopts the host's
+shape for both instead of keeping the engine's unused one.
 
-## 2 Inventory: what we built, bottom up
+## 附录 B：逐个功能的盘点（调研记录）
+
+> 写于讨论之前，英文保留原文。Verdict 一列：**Core** 对应"每个 agent 必须支持的种类"；**Ext** 是当时对"可选种类"的叫法（讨论后不再单独定义"扩展"，见 §4）；**Host** 是宿主功能，不涉及 agent。
 
 Each row: the problem it solved in practice, its contract today, and the
 verdict. **Core** = every agent backend must provide it for our hosts to
 work. **Ext** = optional capability; hosts degrade when it is absent.
 **Host** = lives entirely above the agent runtime (no agent involvement).
 
-### 2.1 Session and turn
+### B.1 Session and turn
 
 | Primitive | Problem it solved | Contract today | Verdict |
 |---|---|---|---|
@@ -268,7 +518,7 @@ work. **Ext** = optional capability; hosts degrade when it is absent.
 | Resume an interrupted turn after app restart | work silently lost or replayed twice | `EnvResumeInterruptedTurn`; host never replays an input whose result is unknown (`uncertain`) | Core rule: **never silently replay**; mechanism is Ext |
 | Retry | failed turns | `Retry` (engine remembers last prompt) | Host |
 
-### 2.2 Input into a running conversation
+### B.2 Input into a running conversation
 
 | Primitive | Problem | Contract | Verdict |
 |---|---|---|---|
@@ -276,9 +526,9 @@ work. **Ext** = optional capability; hosts degrade when it is absent.
 | **Next turn** (held / queued chip) | "do this afterwards" | host queue, `EvQueued` (held → sent/removed), survives restart | Core input mode; queue is host |
 | Stop-and-send, force-insert of a held message | change course now | `POST …/queue/{qid}/interrupt`, `/insert` | Host composition of Stop + Insert |
 | **`/btw` side question** | ask beside the conversation without polluting it or waiting for the turn | `SideQuestionRequest` control (`side_question`), `SideQuestionProvider`, cancel via `ControlCancelRequestEncoder`; never claims a turn; reopens an idle process if needed | **Ext** (control op "beside the turn", ephemeral answer) |
-| Attachments | send files and images | stored in the project's uploads dir, path referenced in the prompt text | today Host; future core needs typed input parts (§7) |
+| Attachments | send files and images | stored in the project's uploads dir, path referenced in the prompt text | today Host; message content needs images and files (§3.4) |
 
-### 2.3 Session control
+### B.3 Session control
 
 | Primitive | Problem | Contract | Verdict |
 |---|---|---|---|
@@ -289,7 +539,7 @@ work. **Ext** = optional capability; hosts degrade when it is absent.
 | `/clear` new session | fresh start keeping the thread | host rotates `SessionID` (`RotateThreadSession`) | Host (Session create) |
 | Stop one background task | runaway dev servers | `StopTask` → `stop_task` | Ext (Task) |
 
-### 2.4 Output beyond messages
+### B.4 Output beyond messages
 
 | Primitive | Problem | Contract | Verdict |
 |---|---|---|---|
@@ -300,20 +550,20 @@ work. **Ext** = optional capability; hosts degrade when it is absent.
 | **`/next` prompt suggestion** (#3076) | the user's next step is often obvious ("run the tests") | launch flag; `KindPromptSuggestion`; ephemeral; dropped if a turn started since | **Ext** (between turns, ephemeral, launch-time, costs a model call) |
 | Compaction entity | the transcript lost track of what was summarised | `KindCompact` | Ext event |
 
-### 2.5 Approvals, questions, decisions
+### B.5 Approvals, questions, decisions
 
 | Primitive | Problem | Contract | Verdict |
 |---|---|---|---|
 | Approval request / answer | tool permission | `ApprovalRequestEvent` → `Respond(ApprovalResponse)` | **Core** (Request) |
 | Question (AskUserQuestion) | the model asks the user to choose | `AskRequestEvent` → `AskResponse` | **Core** (Request, kind question) |
-| Engine vs host prompter | web needs a pending card; Projects needs policy (grants, auto-answer); the coordinator must deny all but MCP | §1.4 | Core: **Request answering is a policy chain** (host policy → timer → human) |
+| Engine vs host prompter | web needs a pending card; Projects needs policy (grants, auto-answer); the coordinator must deny all but MCP | A.4 | Core: **Request answering is a policy chain** (host policy → timer → human) |
 | `AddDirectories` with an approval | the only live way to widen access | `ApprovalResponse.AddDirectories` | Ext (answer extension) |
 | Decision cards (`request_decision`) | the coordinator needs a structured choice, with a source (#2728/#2682 mix-up) | Projects MCP tool; answer comes back as a user message with a system-written envelope | **Host** (host tool + card) |
 | `request_permission` tool | native permission prompts unreliable under auto mode | Projects MCP tool, executes on approval | Host |
 | Auto-answer (#3060) | projects left overnight stalled on questions | host timer over the same Request (`thread_auto_answer`, `coordinator_auto_answer`) | Host policy on a core Request |
 | Decision expiry | stale cards | `decision_expiry_hours` | Host |
 
-### 2.6 Host-to-agent capabilities (tools) and channels
+### B.6 Host-to-agent capabilities (tools) and channels
 
 | Primitive | Problem | Contract | Verdict |
 |---|---|---|---|
@@ -321,7 +571,7 @@ work. **Ext** = optional capability; hosts degrade when it is absent.
 | notify / report / cite | threads need a channel to the coordinator with trust labels; reports must cite the user's words verbatim | `notify_coordinator` tool; report = last text + `NEEDS_INPUT:` trailer; system-attached quotes | Host (on tool injection + turn result) |
 | Native cross-session messaging | — | disabled: no trust label, invisible turns (thread-coordinator-channel.md) | rejected; agent-to-agent goes through host tools |
 
-### 2.7 Composer-side extensions
+### B.7 Composer-side extensions
 
 | Primitive | Problem | Contract | Verdict |
 |---|---|---|---|
@@ -329,7 +579,7 @@ work. **Ext** = optional capability; hosts degrade when it is absent.
 | Built-in commands `/compact`, `/clear`, `/btw`, IM `/stop`, `/yolo`, … | one vocabulary in web and IM | `parseCommand`, `remote/agent.Commands()` | Host command registry binding to core/ext ops |
 | Input history (#3075) | recall earlier messages | pure client, derived from `user` events with web source | Host (needs events to carry `source`) |
 
-### 2.8 Scheduling and automation
+### B.8 Scheduling and automation
 
 | Primitive | Problem | Contract | Verdict |
 |---|---|---|---|
@@ -338,7 +588,7 @@ work. **Ext** = optional capability; hosts degrade when it is absent.
 | Held reports | a thread's report arrived while its background work still ran | host holds the report on the liveness clock | Host on core Task + Liveness |
 | Slots | project concurrency | host limiter; parked while tasks run | Host |
 
-### 2.9 Runtime binding
+### B.9 Runtime binding
 
 | Primitive | Problem | Contract | Verdict |
 |---|---|---|---|
@@ -347,480 +597,16 @@ work. **Ext** = optional capability; hosts degrade when it is absent.
 | Settings / env | gateway routing, profiles | `Launch` → env, settings file | Agent-specific *launch profile* (Ext per agent) |
 | Session history files | list, import, "still open" | `history.SessionReader`, `claude/session` | Ext (agent-owned storage) |
 
-### 2.10 What the inventory says
+### B.10 What the inventory says
 
 - The **core** is what every row above leans on: a session we name, inputs
   that either start a turn, join one or wait, turns that can also start on
   their own, a typed event stream, requests that block the agent until
   answered, controls, tasks that outlive turns, and one liveness clock.
-- Every **extension** we added sits at a distinct point on a handful of
-  axes (§3.1). That regularity is what the extension model formalises.
+- Every optional feature we added is one more kind of control or event
+  (§4), which is why new features plug in without new primitives.
 - Many features people think of as "agent features" are **host features**
   (skills, decision cards, notify/report/cite, schedules, auto-answer,
   auto-start, input history). They need nothing from the agent beyond the
   core plus host tools; a second agent gets them for free. Keep them out of
   the runtime.
-
-## 3 The extension model
-
-### 3.1 Six axes, read off the inventory
-
-| Axis | Values | Examples |
-|---|---|---|
-| **Turn relation** | *claims* a turn · *joins* the running turn · *beside* (any time, no turn) · *between* turns · *outside* (no session needed) | Start, Compact · Insert · `/btw`, ContextUsage, StopTask · prompt suggestion · schedule, skills listing |
-| **Persistence** | *durable* (transcript, replayed) · *snapshot* (latest value wins: task set, insertable, liveness) · *ephemeral* (live only: suggestion, btw answer, notice) | |
-| **Direction** | host→agent control · agent→host event · agent→host request (blocks until answered) · agent→host tool call (MCP) | |
-| **Change time** | launch-time (part of the launch signature) · live (control) · live-with-restart-fallback | `PromptSuggestions` · `StopTask` · `SetModel` |
-| **Who answers** (requests only) | host policy · timer · human · engine default | grants · auto-answer · card · webPrompter |
-| **When unsupported** | error (`Err…Unsupported`) · degrade (insert → next turn, live → restart) · emulate in host · hide in UI | |
-
-These six cover every row in §2 and every candidate in §7. If a future
-feature needs a seventh value on an axis, that is the moment to change the
-core; a new feature that is a new *point* on the existing axes is an
-extension.
-
-### 3.2 Extension descriptor
-
-One descriptor per extension, registered once, read by the engine (routing,
-fallback), by hosts (UI, commands) and by a server binding (schema,
-capability list):
-
-```go
-// Package agentboot/ext (proposed). Pure data plus codecs; no IO.
-type Extension struct {
-    Name    string // "side_question", "prompt_suggestion", "compact", …
-    Version int    // bumped on an incompatible payload change
-
-    Controls []ControlSpec   // host → agent operations it adds
-    Events   []EventSpec     // event kinds it adds
-    Launch   *LaunchSpec     // options it needs at process start, if any
-    Commands []CommandSpec   // user-facing bindings (/btw, /compact, IM menu)
-}
-
-type ControlSpec struct {
-    Name     string       // "side_question"
-    Turn     TurnRelation // Claims | Joins | Beside | Between | Outside
-    Request  any          // Go type; JSON schema derived for the server binding
-    Answer   any
-    Timeout  time.Duration
-    Cancel   bool         // can the host withdraw it
-    Fallback Fallback     // Error | Degrade(to) | RestartWithResume | Emulate
-}
-
-type EventSpec struct {
-    Kind        string      // "prompt_suggestion"
-    Payload     any
-    Persistence Persistence // Durable | Snapshot | Ephemeral
-    Scope       Scope       // InTurn | BetweenTurns | Session
-    StaleWhen   StaleRule   // e.g. DropIfTurnStartedSince (suggestion)
-}
-
-type LaunchSpec struct {
-    Option      string // key in ExecutionOptions.Extensions
-    Signature   bool   // changing it restarts the resident process
-    Probe       bool   // the adapter must check the binary supports it
-}
-
-type CommandSpec struct {
-    Name     string   // "btw" — reserved; skills cannot shadow it
-    Binds    string   // control or input mode it calls
-    Surfaces []string // "web", "im"
-}
-```
-
-The descriptor is **data about** a feature, not a plugin that runs inside
-the engine: the behaviour stays in the agent adapter (wire mapping) and in
-the host (UI, policy). That keeps the engine's turn rules (the hard part,
-§2.1) in one place.
-
-### 3.3 Capabilities
-
-An agent adapter declares what it supports, per extension and per core
-option:
-
-```go
-type Capabilities struct {
-    Protocol   int                    // core protocol version the adapter speaks
-    Core       CoreCaps               // Resume, Fork, Insert, AgentInitiatedTurns, Interrupt, Tasks, ToolInjection(MCP), Sandbox
-    Extensions map[string]ExtSupport  // "side_question": {Version:1, Level: Native}
-}
-type ExtSupport struct {
-    Version int
-    Level   Level // Native | Emulated | Unsupported
-}
-```
-
-Today this information is spread over Go interface assertions
-(`MidTurnInputEncoder`, `ControlResponseDecoder`, `SideQuestionReader`,
-`Compactor`, …) and a `--help` probe. Keep the interfaces as the
-*implementation* mechanism inside the module; add `Capabilities()` as the
-*reported* view so hosts and a server client can ask once (today the
-coordinator learns `insertable` only by polling `Engine.Injectable`).
-Capabilities can depend on the binary version and the model (auto mode
-exists for some models only), so they are per session, refreshed at launch
-and when the agent reports a change (`system/init`).
-
-### 3.4 Typed, open events
-
-- The event union is **open by kind**: core kinds are fixed; extension kinds
-  are namespaced by the extension name (`prompt_suggestion`,
-  `compact`, later `plan`, `checkpoint`). A client that does not know a kind
-  ignores it; a durable unknown kind is still stored and replayed.
-- Each event carries `persistence`, so the server knows whether to log it,
-  keep only the latest per key (snapshot), or fan it out live only.
-- Payloads are additive within an extension version.
-
-### 3.5 Commands registry
-
-Users reach primitives through commands. One registry, shared by web and IM
-(today: `parseCommand` in Projects and `remote/agent.Commands()`), with
-three kinds of entries:
-
-| Kind | Example | Resolves to |
-|---|---|---|
-| built-in | `/btw`, `/compact`, `/stop`, `/clear` | a core or extension control (`CommandSpec.Binds`) |
-| skill / custom | `/review`, repo skills | a prompt template, expanded by the host, sent as a normal input |
-| agent-native | Claude's own `/model`, `/init` | refused or passed through per `unsupportedCommands` |
-
-Built-ins are reserved names; skills cannot shadow them. A command whose
-extension the session's agent lacks is hidden (or shown disabled with the
-reason, per the UX rule "say why").
-
-## 4 The core
-
-Nine primitives. Each line says what earned it a place.
-
-```
- Session ── has ──> Inputs (queue)       Turns ──> Events (ordered log)
-    │                    │ mode: start|insert|next_turn         │
-    │                    v                                       ├─ Requests (approval|question) ── answer
-    ├─ Capabilities      Turn (solicited | agent-initiated)     ├─ Tasks (outlive turns) ── snapshot
-    ├─ Workspace+Sandbox                                         └─ Liveness ── snapshot
-    └─ Controls (interrupt, stop_task, close, + extensions)
-```
-
-| Primitive | Operations | Earned by |
-|---|---|---|
-| **Session** | create(agent, workspace, sandbox, launch profile) · resume(agent_session_ref) · fork(optional cap) · close · release | pinned ids, resume, release-to-terminal |
-| **Input** | submit(parts, mode, source, idempotency_key) → accepted(input_id, disposition) · withdraw (held only) | insert vs next turn; NotSent; never-replay rule; input history needs `source` |
-| **Turn** | (started by an Input or by the agent) · interrupt · outcome | unsolicited turns, NotSent, stopped-with-partial |
-| **Event** | ordered per session: `seq`, `turn_id`, `kind`, `persistence`, payload | transcript, replay, background output between turns |
-| **Request** | agent→host (or host-raised: a host tool's own approval): `request_id`, kind approval/question, payload, deadline, state pending/answered/expired (persisted, survives reconnect) · answer(request_id, answer, by: policy/timer/human) | approvals, AskUserQuestion, auto-answer, AddDirectories; Projects' `threadPrompter` already has this shape and the engine's `webPrompter` did not, which is why the engine's went unused |
-| **Control** | host→agent: name, args → answer or `unsupported`/`rejected`/`timeout` | interrupt, stop_task, set_model, side_question, compact, context_usage |
-| **Task** | snapshot of background work: id, type, parent call, status, last activity · stop | `background_tasks_changed`, held reports, slots |
-| **Capability** | §3.3 | insertable, mode fallback, probed flags |
-| **Liveness** | last_activity, idle limit, waiting_on_human | #3062 |
-
-### 4.1 Input dispositions
-
-`submit` answers with exactly one disposition, so a host never has to guess:
-
-| Disposition | Meaning | Today |
-|---|---|---|
-| `started` | it started a turn | `Start` true |
-| `inserted` | joined the running turn (read at the agent's next step; cannot be withdrawn) | `Inject` ok |
-| `held` | waits for the next turn (asked for, or insert not possible; `reason` says why) | `EvQueued`, `ErrAgentReadsBetweenTurns` |
-| `not_sent` | the agent started its own turn first; the server holds it, does not drop it | `TurnEnd.NotSent` |
-| `rejected` | refused (session closed, invalid) | errors |
-
-The held queue lives in the server (today: Projects' queue and the
-coordinator ledger, two copies per worker-loop.md). The inbox's *policy*
-(slots, roles, which inputs to coalesce) stays in the host.
-
-### 4.2 IDs and ordering
-
-- `session_id`: ours, stable across processes and restarts. The agent's own
-  conversation id (`agent_session_ref`, Claude's `--resume` id) is a
-  separate field: `/clear` and import rotate it, not ours.
-- `turn_id`: server-assigned at turn start (also for agent-initiated turns).
-- `input_id`: server-assigned; the client may add `idempotency_key` so a
-  retried submit never inserts twice (the "never silently replay" rule).
-- `request_id`: the agent's id, namespaced by session.
-- `seq`: one monotonic counter per session over *all* events, durable and
-  snapshot. It is the only ordering clients rely on. Wall-clock timestamps
-  are informational (`server-clock.md`).
-- Message ids: assistant/tool events carry the agent's message id and tool
-  call id when it has them (needed for checkpoints and rewind, §7).
-
-### 4.3 Persistence: what the server stores, what the agent owns
-
-| Owner | Data |
-|---|---|
-| Agent | its conversation (Claude's JSONL), prompt cache, task output files, compaction summaries |
-| Server (runtime) | session record (ids, workspace, launch profile, capabilities), the event log (durable kinds), the latest snapshots, held inputs, pending requests |
-| Host | everything product-shaped: threads, projects, cards, reports, schedules, settings, policies |
-
-Today the engine stores nothing and the host Store does everything; in
-server mode the runtime keeps the log so a client can reconnect without the
-host. Phase P3 adds a runtime log behind the existing `Store` interface, so
-Projects can keep its `thread_events` as the store (no second copy) while
-other hosts get a default SQLite one.
-
-The server **never** replays the log into the agent. Continuity across a
-process restart is the agent's resume; if the agent cannot resume
-(capability absent), the session is closed with that reason rather than
-replayed as text.
-
-### 4.4 Reconnect and replay
-
-- `subscribe(session_id, after_seq)` returns: current snapshots (tasks,
-  liveness, capabilities, pending requests, held inputs, turn state), then
-  durable events with `seq > after_seq`, then live events.
-- Ephemeral events are never replayed (a suggestion after a reload is
-  phase-2 in #3076 for this reason); if one must survive a reload it is a
-  snapshot (latest per key), not a durable event.
-- Pending requests are part of the snapshot, so an approval survives a
-  reconnect (today Projects re-reads `approval` events with no answer).
-
-### 4.5 Backpressure
-
-- The agent's stdout is always read at full speed into the log (a stalled
-  reader blocks the CLI: the Conductor exists for this, `conductor.go`).
-- Each subscriber has a bounded buffer. A slow subscriber is dropped with a
-  `resync(after_seq)` marker and reconnects from its cursor; the log is the
-  buffer, so nothing is lost and no subscriber slows the agent.
-- Text deltas may be coalesced for slow subscribers; durable events never.
-
-### 4.6 Error model
-
-Errors are codes, not strings. Today's sentinel errors map one to one:
-
-| Code | Today |
-|---|---|
-| `busy` | `engine.ErrBusy`, `ErrTurnInFlight` |
-| `no_turn` | `ErrNoTurn`, `ErrNoTurnInFlight` |
-| `not_insertable` (+ `reason`) | `ErrNotInjectable`, `ErrAgentReadsBetweenTurns` |
-| `unsupported` (+ capability) | `ErrControlUnsupported`, `ErrInjectUnsupported`, `ErrSideQuestionUnsupported`, `ErrCompactUnsupported`, `ErrContextUnsupported` |
-| `rejected` (+ agent message) | `*ControlRejectedError`, `*CompactFailedError` |
-| `unknown_request` | `ErrUnknownRequest`, `ErrUnknownRequestID` |
-| `session_closed` / `terminated` (+ process failure, stderr tail) | `ErrSessionClosed`, `SessionTerminatedError` |
-| `not_sent` | `ErrNotSent` |
-| `timeout` | `ControlTimeout`, `SideQuestionTimeout` |
-
-A turn's **outcome** is separate from errors: `done`, `stopped`,
-`failed(error)`, `not_sent`, `not_started` (today `TurnEnd` +
-`worker_turn.go` `outcome`).
-
-### 4.7 Versioning
-
-- One integer core protocol version; adapters and clients state theirs.
-- Each extension has its own version (§3.2). A client asks for the versions
-  it understands; the server only emits kinds the client accepted or marks
-  them `unknown` (client ignores).
-- Agent binary versions are an adapter concern (Claude `--help` probe,
-  `agentboot/claude/cli_flags.go`), surfaced through Capabilities, never through the core
-  version.
-
-## 5 Transport and shape
-
-| Shape | Fit | Cost | Verdict |
-|---|---|---|---|
-| **In-process Go** (today: `engine.Engine`) | all current hosts are in the same binary; lowest latency; tests via `enginetest` | none | **Primary.** Keep. |
-| **Local daemon, HTTP + SSE** | `tingly-box` already serves HTTP and Projects already streams over SSE (`live-updates.md`); browsers and IM bridges reach it; OpenAPI/swagger codegen exists | a binding layer, auth (reuse the server's), cursors | **Second binding (P4)**, when a consumer outside the process needs it |
-| WebSocket | bidirectional; one connection | another stack beside SSE; proxies (Caddy lab) | Not needed: requests are answered with POST, events flow by SSE |
-| JSON-RPC 2.0 over stdio | how ACP, MCP and Codex app-server talk to editors | a second framing | Only for an ACP bridge (P6) |
-
-Rule for all bindings: the Go types are the source of truth, JSON-serializable,
-with the ids of §4.2; a binding adds framing and auth, never semantics.
-
-## 6 External protocols: reference only
-
-Used to check for gaps and to plan a bridge. Facts about ACP were fetched
-from agentclientprotocol.com on 2026-12-09 (v1 overview, the `llms.txt`
-index, v2 prompt lifecycle); Codex app-server facts come from
-agentboot-live-control.md §3 and agentboot-refactor.md §12. Treat details as
-"to be re-checked before a bridge".
-
-| Our primitive | Claude stream-json (today) | ACP (v1 stable, v2 preview) | Codex app-server | MCP |
-|---|---|---|---|---|
-| Session create / resume | `--session-id` / `--resume` | `session/new`, `session/load` (v1), `session/resume` (stabilized), `session/close`, `session/list`, `session/delete` | `thread/start`, `thread/resume` | — |
-| Fork | `--fork-session` | RFD only | `thread/fork` | — |
-| Input start / insert / held | user message; mid-turn write is read at the next step | v2: `session/prompt` accepted any time, returns on *insertion*; held prompts inserted in order; `idempotencyKey` | `turn/start`; `turn/steer` (`expectedTurnId`) | — |
-| Agent-initiated turn | `system/init` without our message | v2: foreground work may start with no prompt | — (to check) | — |
-| Turn end | `result` | v2: `state_update{idle, stopReason}` | `turn.completed` | — |
-| Approval | `can_use_tool` control request | `session/request_permission` (allow/reject once/always) | `…/requestApproval` | elicitation |
-| Question | AskUserQuestion via `can_use_tool` | `elicitation/create` | — | elicitation |
-| Background tasks | `task_*`, `background_tasks_changed` | v2: `background` list in `state_update`; `tool_call/cancel`, `terminal/cancel` | — | — |
-| Subagents | `parent_tool_use_id` | v2: `subagent_update`, child sessions | — | — |
-| Compaction | `compact_boundary`, `status` | v2: `compaction_update` entity | compaction (Responses) | — |
-| Usage | `result.usage` | v2: `usage_update{used,size,cost}` | `turn.completed` usage | — |
-| Side question (`/btw`) | `side_question` control | **none** | none | — |
-| Prompt suggestion (`/next`) | `prompt_suggestion` | RFD only | — | — |
-| Liveness / idle clock | — (we derive it) | v2 `state_update` snapshot (no clock) | — | — |
-| Host tools | `--mcp-config` | `mcpServers` in `session/new`; MCP-over-ACP RFD | MCP config | **is** the tool protocol |
-| Client-side fs / terminal | — | `fs/*`, `terminal/*` (client capabilities) | — | — |
-| Plan | TodoWrite tool, plan mode | `plan` / `plan_update` | plan updates | — |
-| Live model / mode | `set_model`, `set_permission_mode` | `session/set_mode`, config options (`model_config`) | per turn | — |
-
-What this says:
-
-- **Our core holds up.** ACP v2 moved to the same model we arrived at:
-  prompts accepted while work runs (our insert/held), agent-initiated work
-  (our unsolicited turns), a background snapshot (our task set), compaction
-  as a timeline entity, a state snapshot on resume. We should not reshape
-  anything to match ACP.
-- **Gaps on our side worth taking as ideas** (not shapes): an idempotency
-  key on submit (§4.2), `replay_complete` after a resume replay (our
-  subscribe returns snapshots then log; same idea), session list/delete as
-  runtime ops, plan as an event kind (§7).
-- **Gaps on their side** are exactly our extensions: side question,
-  next-prompt suggestion (RFD), launch-signature restart, liveness, held vs
-  inserted dispositions, the trust envelope on host tools. A bridge carries
-  them as `_meta` / `_`-prefixed custom methods, which ACP allows.
-- **Bridge direction**, if we ever do one: (a) *ACP agent behind our
-  adapter* lets us run Gemini CLI or any ACP agent as a second backend
-  (adapter maps `session/update` → our events); (b) *our server exposed as an
-  ACP agent* lets editors like Zed drive our sessions. (a) is the useful one
-  for "other agents later"; (b) has no user asking for it.
-
-## 7 Future primitives: does the core hold?
-
-For each likely addition: how it plugs in (axes of §3.1), and whether the
-core changes. Two candidates force core decisions, and they are taken now so
-nothing changes later: **typed input parts** and **stable message ids**.
-
-| Candidate | Plugs in as | Core change? |
-|---|---|---|
-| **Workflow / pipeline runs** (CC Workflow, multi-step scripts) | Task with `type=workflow`, child tasks by `parent`; progress as task events (snapshot); stop = `stop_task`; no mid-run human input today (cc-workflow-in-threads-probe) — if it gains one, it is a Request | No: Task already has type + parent |
-| **Plan mode** | permission mode value (exists); `plan` event kind (snapshot per session: the current plan); `ExitPlanMode` is an approval Request with `kind=plan` and the plan as payload | No |
-| **Checkpoints and rewind** | control `rewind{to_message_id, files|conversation}` (Claude `rewind_files`); event `checkpoint` (durable); Fallback: unsupported | Needs **stable message ids in events** (§4.2) — decided now |
-| **Multi-agent handoff** (thread → new thread with context, coordinator → specialist) | Session `fork` (optional cap) + `create` with seeded Input; or host tool (`start_thread`) — the handoff policy is host | No, given Fork as an optional Session op |
-| **Memory read/write** | host tools over MCP (read/write a memory store) + a launch contribution (memory dir or system-prompt append); event `memory_write` (durable) if we want it in the transcript | No: tool injection + launch profile |
-| **Scheduled / cron turns** | an Input with `source=schedule`; host owns the cron (project-schedules.md); for agent-native schedulers (CC `CronCreate`) we keep them disabled and offer the host tool | No: `source` is already an Input field |
-| **IM-native actions** (buttons, reactions, quick replies from suggestions) | Requests and suggestions render as IM prompts via `agent.Outbox.Prompt`; a button answers a Request or submits an Input; capability on the *client* side (can show buttons) | No: client capabilities live in the host binding (Outbox `ErrNoButtons`) |
-| **Voice and images** | images: **typed input parts** (`text`, `image`, `file_ref`); voice in: client STT → text part (or `audio` part when an agent takes audio); voice out: host TTS over message events | Needs **Input = parts** — decided now; today attachments ride in prompt text |
-| **Cost and quota guards** | pre-turn: host admission (Worker `Admit`); in-turn: usage events per API call (exists as tally) + host policy issuing `interrupt`; per-tool: Request policy chain denies; gateway-side limits stay in the gateway | No: needs usage events *during* the turn, which the adapter can emit (Claude reports per-call usage) |
-| **Agent-to-agent messages** | host tools (`notify_coordinator`, `message_thread`) with the trust envelope; delivery is an Input with `source=agent:<session>`; native cross-session messaging stays off | No |
-| **Elicitation / forms** (structured question) | Request `kind=question` with a schema payload (AskUserQuestion already has options) | No |
-| **Reload skills / plugins** | control `reload` (Claude `reload_skills`), Beside, unsupported → restart | No |
-| **Session titles, rename** | control `set_title` + snapshot `title` | No |
-
-The test passes: every candidate is a new point on the axes, a new kind or
-control in an extension, or a host feature. The two items that would have
-forced a core change later (input parts, message ids) go into the core
-types now (P1/P3), while their *use* stays in extensions.
-
-## 8 Compatibility and migration
-
-### 8.1 Claude Code as the first adapter
-
-Nothing about Claude changes; it becomes "the adapter":
-
-| Core / ext | Claude mapping (exists) |
-|---|---|
-| Session create/resume | `--session-id` / `--resume`; `NoInitialTurn`; `EnvResumeInterruptedTurn` |
-| Input start / insert | stream-json user message; mid-turn write (`MidTurnInputEncoder`) |
-| Agent-initiated turn | `system/init` without our message (`TurnStartDetector`) |
-| Events | accumulator + **converter (moves from `engine/convert.go` into `claude/`)** |
-| Requests | `can_use_tool` ↔ `ApprovalResponse` / `AskResponse` |
-| Controls | `interrupt`, `stop_task`, `set_model`, `set_permission_mode`, `apply_flag_settings`, `get_context_usage`, `side_question`, `control_cancel_request` |
-| Tasks | `task_*`, `background_tasks_changed`, output file tail |
-| Launch profile | argv, env, settings split (restart part / live part), MCP config, disallowed built-ins, `--prompt-suggestions` probe |
-| History | `claude/session` (list, copy, still-open) |
-
-### 8.2 What a second agent needs
-
-Minimum to run under Projects: Session create + resume, Input start,
-Events (message, tool call/result, usage, error), Requests (approval) or a
-declared "never asks" mode, Interrupt, tool injection (MCP). Everything else
-degrades through Capabilities: no insert → held; no side question → `/btw`
-hidden; no tasks → no held reports; no live control → restart with resume.
-
-| Candidate | Path | Expected gaps |
-|---|---|---|
-| **Codex CLI** | `codex app-server` (JSON-RPC: `thread/start|resume|fork`, `turn/start|steer|interrupt`, item events, approval requests); `codex exec --json` for one-shot | no side question; agent-initiated turns unknown; approvals shape differs; transport is JSON-RPC, so `AgentTransport` gains a request/response codec (the persistent session already correlates `control_response` by id) |
-| **Gemini CLI** | via ACP (Gemini speaks it natively) | gets everything ACP has; no side question / suggestion |
-| **Any ACP agent** | one generic ACP adapter | as above; one adapter, many agents — the cheapest way to "other agents later" once the core is neutral |
-
-### 8.3 Incremental migration for `projects/`
-
-No big bang: each phase keeps the engine's API working and Projects' tests
-green (`enginetest`, worker conformance suite).
-
-1. Engine consumes neutral events: the Claude adapter emits them, the
-   engine's converter disappears; `engine.Entry` gains `Seq`/`TurnID`/
-   message ids (the host Store may ignore them at first).
-2. Capabilities replace scattered probes: `Engine.Injectable` and the
-   prompt-suggestion probe read from Capabilities; the UI's `insertable`
-   comes from there.
-3. Held queue moves into the runtime: both the thread queue and the
-   coordinator ledger become the runtime's Input queue (worker-loop.md Q2
-   already picked a persistent ledger); Projects keeps Role/Admit/Slot.
-4. Hosts switch from `Engine` methods to the core verbs one call site at a
-   time (`Start` → `Submit{mode:start}`, `Inject` → `Submit{mode:insert}`).
-5. Approvals: `threadPrompter`'s pending/persist/timer logic becomes the
-   runtime's Request store (its shape, §4); `webPrompter` and
-   `Engine.Respond` go; Projects keeps only the policy (grants, auto-answer
-   delays, MCP allow-list) as the first links of the answer chain.
-6. Claude knowledge in Projects (§1.7) moves behind the adapter's **launch
-   profile**: permission rules, additional directories, denied built-ins,
-   memory dir, sandbox mounts and the task-event names become neutral
-   fields the Claude adapter writes into settings/env/argv. Projects stops
-   writing `settings.json` itself. This is the largest step for Projects
-   and can go file by file; it is what a second agent needs to run threads.
-
-### 8.4 Risks, first first
-
-1. **Turn-race semantics regress** (unsolicited turns, NotSent, takeOver,
-   settle ordering): the subtlest code we have, behind three past incidents.
-   Mitigation: move code, not rules; the worker conformance suite and the
-   `-cpu 1,2` flake hunt (engine-settles-cancelled-turn-early) gate every
-   step.
-2. **Claude stream drift** (the CLI changes event shapes; auto mode per
-   model): already absorbed in the adapter; the neutral event layer makes it
-   one place instead of two.
-3. **Double storage** during P3 (runtime log vs `thread_events`): avoid by
-   making the log a `Store` implementation, with Projects' store as the one
-   used in Projects.
-4. **Over-generalising before a second agent exists**: the descriptor and
-   capabilities are data over code we already have; the Codex adapter (P5)
-   is the real test, and anything it does not need gets cut.
-
-## 9 Recommendation: phases
-
-Estimates are guesses for one thread working with agent help, including
-tests; they assume no surprises in the turn-race code.
-
-| Phase | Scope | Behaviour change | Estimate |
-|---|---|---|---|
-| **P0** | This document; agree on the core and the axes | none | done |
-| **P1** | Neutral event types in `agentboot` (core kinds + `Seq`, `TurnID`, message ids, input parts type); move `engine/convert.go` and `checkInitMode` into `agentboot/claude`; engine no longer imports `claude` | none (golden transcripts identical) | 3–5 days |
-| **P2** | `ext` descriptors and `Capabilities()`; re-express side question, compact, context usage, prompt suggestion, live model/mode/settings, stop task as descriptors; one command registry for web and IM built-ins | none visible; `insertable` sourced from capabilities | 3–5 days |
-| **P3** | Runtime-owned Input queue with dispositions and idempotency key; Request store in Projects' shape (replaces `webPrompter`); per-session `seq` log behind `Store`; `subscribe(after_seq)` in Go | Projects' two queues become one (worker-loop.md); approvals unchanged for users | 6–9 days |
-| **P3b** | Neutral launch profile: Projects stops writing Claude `settings.json`/env/denied built-ins itself (§1.7, §8.3 step 6) | none | 4–6 days |
-| **P4** | HTTP + SSE binding of the core (OpenAPI via the existing codegen) | new API, opt-in | 3–5 days |
-| **P5** | Second adapter: Codex app-server (probe first, like the Claude research) | Codex threads behind a flag | 8–12 days |
-| **P6** | Optional: generic ACP adapter (Gemini CLI and other ACP agents) | more agents behind a flag | 5–8 days |
-
-P1–P2 are worth doing even if no second agent ever arrives: they remove the
-engine's Claude dependency and make every future `/btw`-like feature a
-descriptor plus an adapter mapping. P4–P6 should wait for a concrete
-consumer.
-
-## 10 Decisions and open questions
-
-Decided by the user on 2026-12-09 (m:8c076106, "lgtm each go ahead": the
-recommendations of this document, as proposed):
-
-1. **Scope**: in-process first. P1–P3b come before any HTTP binding; P4
-   waits for a consumer outside the process.
-2. **Second agent**: a **Codex app-server adapter first** (P5), then a
-   generic ACP adapter (P6). Codex is the confirmed near-term second backend
-   (agentboot-refactor.md §12) and exercises the JSON-RPC request/response
-   codec the ACP adapter will reuse.
-3. **Held queue and approval store move into agentboot** (P3): the runtime
-   owns the Input queue with dispositions and the Request store (Projects'
-   `threadPrompter` shape); Projects keeps roles, slots and approval policy.
-4. **Event log**: Projects keeps `thread_events` as the store, behind the
-   runtime's `Store` interface; other hosts get a default store.
-5. **ACP server side**: not built until someone asks.
-
-Still open:
-
-6. **Naming**: keep "engine" for the runtime, or rename the layer (e.g.
-   `agentboot/runtime`) when it becomes the server core? Deferred to P3,
-   where the answer matters.
-
-Rule for the implementation phases: each PR changes no user-visible
-behaviour unless the phase table says so; a step that would is stopped and
-put to the user.
