@@ -98,6 +98,18 @@ type ExecutionOptions struct {
 	AllowedTools    []string
 	DisallowedTools []string
 
+	// ToolsOff turns groups of the agent's own tools off, in order (after
+	// DisallowedTools, which names the agent's tools directly).
+	ToolsOff []ToolGroup
+	// HostToolsAllowed are host tool servers (MCP) whose tools run without
+	// an approval prompt.
+	HostToolsAllowed []string
+	// EagerHostTools loads the host's tools with the session's first model
+	// request instead of leaving the model to discover them (Claude Code
+	// otherwise defers MCP tools behind its tool search, which small or
+	// compatible models may never call).
+	EagerHostTools bool
+
 	// MCP servers (per-execution override)
 	MCPServers map[string]interface{}
 	// MCPConfigPath is an additional Claude MCP config file, useful for

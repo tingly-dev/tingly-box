@@ -53,3 +53,12 @@ func (e *Engine) Support(ctx context.Context) agentboot.Support {
 	}
 	return s
 }
+
+// RenderSessionConfig renders c as the config file the engine's agent reads
+// (agentboot.ConfigRenderer); the host writes it and names it in the launch.
+func (e *Engine) RenderSessionConfig(c agentboot.SessionConfig) ([]byte, error) {
+	if e.agent == nil {
+		return nil, agentboot.ErrConfigUnsupported
+	}
+	return e.agent.RenderSessionConfig("", c)
+}

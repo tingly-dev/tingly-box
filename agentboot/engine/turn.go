@@ -815,5 +815,9 @@ func launchSignature(opts agentboot.ExecutionOptions) string {
 	if opts.ResumeInterruptedTurn {
 		suggest += "\x00resume-interrupted"
 	}
+	// Launch-time, as it was when it travelled in Env (ENABLE_TOOL_SEARCH).
+	if opts.EagerHostTools {
+		suggest += "\x00eager-host-tools"
+	}
 	return opts.Entrypoint + "\x00" + suggest + "\x00" + settings + "\x00" + opts.Effort + "\x00" + strings.Join(env, "\x00") + "\x00" + hex.EncodeToString(mcpHash[:]) + "\x00" + string(sandbox)
 }

@@ -57,6 +57,12 @@ func (a *Agent) Support(context.Context) agentboot.Support {
 	return s.WithEvent(agentboot.EventPromptSuggestion)
 }
 
+// RenderSessionConfig writes session configs as Claude Code's settings files,
+// the agent this stands in for.
+func (a *Agent) RenderSessionConfig(c agentboot.SessionConfig) ([]byte, error) {
+	return (&claude.Agent{}).RenderSessionConfig(c)
+}
+
 // Launches returns the options of every turn started so far, in order.
 func (a *Agent) Launches() []agentboot.ExecutionOptions {
 	a.mu.Lock()
