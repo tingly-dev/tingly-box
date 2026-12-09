@@ -91,6 +91,10 @@ type Config struct {
 	// act on: the host answers through its prompter. bypassPermissions
 	// still approves tool use without asking it. Optional.
 	Prompter func(id string) agentboot.Prompter
+	// AskHost shows and records the session's approvals and questions (Ask)
+	// when the host gives one; without it they are transcript entries,
+	// answered through Respond and denied after approvalTimeout. Optional.
+	AskHost AskHost
 	// OnTurnEnd is called once after every turn, solicited or not, once
 	// its status is recorded and the session is free for the next Start.
 	// Optional.
@@ -175,6 +179,11 @@ type Engine struct {
 	actMu         sync.Mutex
 	activity      map[string]time.Time // session id -> last sign of life (activity.go)
 	prompting     map[string]int       // session id -> approvals/questions a host prompter holds (activity.go)
+	// asks are each session's pending approvals and questions (asks.go).
+	askMu   sync.Mutex
+	asks    map[string]*askBook
+	askHost AskHost
+
 	stopKeepAlive chan struct{}
 	shutdownOnce  sync.Once
 }
@@ -183,7 +192,6 @@ type Engine struct {
 // It is removed once the turn ends.
 type run struct {
 	cancel   context.CancelFunc
-	prompter *webPrompter
 	done     chan struct{} // closed once the turn goroutine has fully exited
 	// unsolicited marks a turn Claude Code started by itself (resident.go):
 	// no goroutine of ours waits on it, so stopping it means interrupting
@@ -223,6 +231,7 @@ func New(cfg Config) *Engine {
 		pool:           cfg.Pool,
 		permissionMode: cfg.PermissionMode,
 		hostPrompter:   cfg.Prompter,
+		askHost:        cfg.AskHost,
 		onTurnEnd:      cfg.OnTurnEnd,
 		onLive:         cfg.OnLive,
 		onUnsolicited:  cfg.OnUnsolicitedTurn,
@@ -295,7 +304,7 @@ func (e *Engine) AwaitingInput(id string) bool {
 	e.mu.Lock()
 	r, ok := e.runs[id]
 	e.mu.Unlock()
-	return ok && r.prompter.hasPending()
+	return ok && r != nil && e.awaitingEngineAsk(id)
 }
 
 // Respond answers a pending approval or question of id's live turn.
@@ -306,7 +315,7 @@ func (e *Engine) Respond(id, requestID string, approved bool, answer string) err
 	if !ok {
 		return ErrNoTurn
 	}
-	if !r.prompter.resolve(requestID, approved, answer) {
+	if r == nil || e.answer(id, requestID, AskAnswer{Allow: approved, Text: answer}, true) != nil {
 		return ErrUnknownRequest
 	}
 	e.Touch(id)
@@ -404,7 +413,7 @@ func (e *Engine) Release(id string) error {
 		e.mu.Unlock()
 		return ErrBusy
 	}
-	e.runs[id] = &run{cancel: func() {}, prompter: newWebPrompter(id, e.store), done: done}
+	e.runs[id] = &run{cancel: func() {}, done: done}
 	e.mu.Unlock()
 	defer func() {
 		e.mu.Lock()
@@ -536,10 +545,11 @@ func (e *Engine) appendError(id, text string) {
 	e.store.Append(id, Entry{Kind: KindError, Content: text, Timestamp: time.Now()})
 }
 
-// prompterFor is the prompter a turn of id answers with, before the
-// bypassPermissions wrapper: the host's, or the engine's own wp.
-func (e *Engine) prompterFor(id string, wp *webPrompter, mode string) agentboot.Prompter {
-	var p agentboot.Prompter = wp
+// prompterFor is the prompter a turn of id answers with: the host's, or the
+// engine's own (asks through Respond), wrapped for bypassPermissions and for
+// the activity clock.
+func (e *Engine) prompterFor(id string, mode string) agentboot.Prompter {
+	var p agentboot.Prompter = enginePrompter{e: e, id: id}
 	if e.hostPrompter != nil {
 		p = e.hostPrompter(id)
 	}

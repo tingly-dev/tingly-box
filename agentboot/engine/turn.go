@@ -57,7 +57,6 @@ func (e *Engine) Start(id, dir, prompt string, resume bool, launch Launch) bool 
 // is not recorded as the user's message and is not offered to Retry.
 func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool, launch Launch, capture *compactCapture) (*run, bool) {
 	turnCtx, cancel := e.turnContext(context.Background(), id)
-	prompter := newWebPrompter(id, e.store)
 	done := make(chan struct{})
 
 	e.mu.Lock()
@@ -75,7 +74,7 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 		cancel()
 		return nil, false
 	}
-	r := &run{cancel: cancel, prompter: prompter, done: done, compact: capture}
+	r := &run{cancel: cancel, done: done, compact: capture}
 	e.runs[id] = r
 	e.mu.Unlock()
 
@@ -93,11 +92,11 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 		e.mu.Unlock()
 	}
 
-	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, prompter, cancel, done)
+	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, cancel, done)
 	return r, true
 }
 
-func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt string, resume bool, launch Launch, webPrompt *webPrompter, cancel context.CancelFunc, done chan struct{}) {
+func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt string, resume bool, launch Launch, cancel context.CancelFunc, done chan struct{}) {
 	var end TurnEnd
 	defer func() {
 		e.mu.Lock()
@@ -124,7 +123,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	opts.Resume = resume
 	opts.PermissionPromptTool = "stdio"
 
-	prompter := e.prompterFor(sessionID, webPrompt, opts.PermissionMode)
+	prompter := e.prompterFor(sessionID, opts.PermissionMode)
 
 	var werr error
 	if e.pool != nil {
@@ -437,9 +436,8 @@ func (e *Engine) Retry(id, dir string, launch Launch) bool {
 	}
 	delete(e.lastTurn, id)
 	turnCtx, cancel := e.turnContext(context.Background(), id)
-	prompter := newWebPrompter(id, e.store)
 	done := make(chan struct{})
-	e.runs[id] = &run{cancel: cancel, prompter: prompter, done: done}
+	e.runs[id] = &run{cancel: cancel, done: done}
 	e.mu.Unlock()
 
 	prompt, resume := "", true
@@ -455,7 +453,7 @@ func (e *Engine) Retry(id, dir string, launch Launch) bool {
 	}
 	e.store.SetRunning(id)
 
-	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, prompter, cancel, done)
+	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, cancel, done)
 	return true
 }
 

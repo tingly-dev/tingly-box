@@ -112,7 +112,6 @@ const (
 // and the "busy" check all behave as for any turn.
 func (e *Engine) beginUnsolicitedTurn(residentCtx context.Context, sessionID string) (context.Context, agentboot.Prompter) {
 	ctx, cancel := e.turnContext(residentCtx, sessionID)
-	wp := newWebPrompter(sessionID, e.store)
 
 	e.mu.Lock()
 	if e.restarting[sessionID] {
@@ -120,7 +119,7 @@ func (e *Engine) beginUnsolicitedTurn(residentCtx context.Context, sessionID str
 		cancel()
 		return ctx, nil
 	}
-	r := &run{cancel: cancel, prompter: wp, done: make(chan struct{}), unsolicited: true}
+	r := &run{cancel: cancel, done: make(chan struct{}), unsolicited: true}
 	_, held := e.runs[sessionID]
 	if held {
 		// The session's run is still held: the previous turn is settling
@@ -141,7 +140,7 @@ func (e *Engine) beginUnsolicitedTurn(residentCtx context.Context, sessionID str
 		e.store.SetRunning(sessionID)
 	}
 
-	return ctx, e.prompterFor(sessionID, wp, e.currentMode(sessionID))
+	return ctx, e.prompterFor(sessionID, e.currentMode(sessionID))
 }
 
 func (e *Engine) currentMode(id string) string {
