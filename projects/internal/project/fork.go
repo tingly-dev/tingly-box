@@ -55,6 +55,9 @@ func (s *Service) Fork(sourceID, name string) (*db.Project, error) {
 		// work start without the user is granted per project.
 		ThreadAutoAnswer:     src.ThreadAutoAnswer,
 		PromptSuggestions:    src.PromptSuggestions,
+		SkillsRepoOff:        src.SkillsRepoOff,
+		SkillsHomeOff:        src.SkillsHomeOff,
+		NotifyPRConflicts:    src.NotifyPRConflicts,
 		ThreadPermissionMode: src.ThreadPermissionMode,
 		ThreadSandbox:        src.ThreadSandbox,
 		ThreadMemoryBytes:    src.ThreadMemoryBytes,
