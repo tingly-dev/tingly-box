@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -137,65 +136,13 @@ func TestForkCopiesAssetsButNotConversations(t *testing.T) {
 	}
 }
 
-// forkLeavesBehind are the db.Project fields a fork does not take from its
-// source, each with why. Every other field is a setting and must be copied:
-// TestForkCopiesEverySetting fails on a new field until Fork copies it or it
-// is added here.
-var forkLeavesBehind = map[string]string{
-	"ID":                         "the fork's own",
-	"Name":                       "named by the caller, or the source's name + (fork)",
-	"MainThreadID":               "a fresh conversation",
-	"ThreadSeqWatermark":         "thread numbers start over",
-	"CoordinatorAutoAnswerSince": "counts from the fork's creation",
-	"AutoStartRequests":          "granted per project",
-	"GitHubAuto":                 "granted per project",
-	"ThreadGitHubAccess":         "legacy, read once to migrate to GitHubAuto",
-	"Paused":                     "a fork starts active",
-	"Starred":                    "a fork starts unstarred",
-	"ArchivedAt":                 "a fork starts active",
-	"CreatedAt":                  "the fork's own",
-	"UpdatedAt":                  "the fork's own",
-}
-
-// TestForkCopiesEverySetting gives every field of a project a non-zero value
-// and checks the fork has each one that is not in forkLeavesBehind, so a
-// setting added to db.Project cannot be silently dropped by Fork.
+// TestForkCopiesEverySetting gives every field of a project a value and checks
+// the fork by projectFields: settings and content come along, grants do not.
+// With TestEveryProjectFieldIsClassified it keeps a new setting from being
+// silently left out of a fork.
 func TestForkCopiesEverySetting(t *testing.T) {
 	svc, store, layout := forkFixture(t)
-	src := &db.Project{}
-	v := reflect.ValueOf(src).Elem()
-	typ := v.Type()
-	for i := 0; i < typ.NumField(); i++ {
-		f, name := v.Field(i), typ.Field(i).Name
-		switch name {
-		case "ID", "MainThreadID", "ThreadSeqWatermark", "CreatedAt", "UpdatedAt":
-			continue // set by the store
-		case "Type":
-			f.SetString(db.ProjectProject)
-			continue
-		case "Path":
-			continue // a folder's; a folder cannot be forked
-		case "Repos", "PrimaryRepoPath":
-			continue // set below: they must name a real directory
-		}
-		switch f.Kind() {
-		case reflect.String:
-			f.SetString("v-" + name)
-		case reflect.Bool:
-			f.SetBool(true)
-		case reflect.Int, reflect.Int64:
-			f.SetInt(7)
-		case reflect.Slice:
-			require.Equal(t, reflect.String, f.Type().Elem().Kind(), "field %s: teach this test its type", name)
-			f.Set(reflect.ValueOf([]string{"v-" + name}))
-		case reflect.Pointer:
-			require.Equal(t, reflect.TypeOf(time.Time{}), f.Type().Elem(), "field %s: teach this test its type", name)
-			now := time.Now()
-			f.Set(reflect.ValueOf(&now))
-		default:
-			t.Fatalf("field %s: teach this test its kind %s", name, f.Kind())
-		}
-	}
+	src := filledProject(t)
 	repo := newRepo(t)
 	src.Repos = []db.Repo{{Path: repo, BaseBranch: "main"}}
 	src.PrimaryRepoPath = repo
@@ -210,12 +157,15 @@ func TestForkCopiesEverySetting(t *testing.T) {
 	require.NoError(t, err)
 
 	a, b := reflect.ValueOf(reread).Elem(), reflect.ValueOf(stored).Elem()
+	typ := a.Type()
 	for i := 0; i < typ.NumField(); i++ {
 		name := typ.Field(i).Name
-		if _, ok := forkLeavesBehind[name]; ok {
-			continue
+		switch projectFields[name] {
+		case FieldSetting, FieldContent:
+			require.Equal(t, a.Field(i).Interface(), b.Field(i).Interface(), "Fork did not copy %s", name)
+		case FieldGrant:
+			require.True(t, b.Field(i).IsZero() || b.Field(i).Len() == 0, "Fork copied the grant %s", name)
 		}
-		require.Equal(t, a.Field(i).Interface(), b.Field(i).Interface(), "Fork did not copy %s", name)
 	}
 }
 

@@ -37,35 +37,11 @@ func (s *Service) Fork(sourceID, name string) (*db.Project, error) {
 	if name == "" {
 		name = strings.TrimSpace(src.Name) + ForkNameSuffix
 	}
-	fork := &db.Project{
-		Name:                  name,
-		Goal:                  src.Goal,
-		Instructions:          src.Instructions,
-		Repos:                 src.Repos,
-		PrimaryRepoPath:       src.PrimaryRepoPath,
-		CoordinatorProfile:    src.CoordinatorProfile,
-		ThreadProfile:         src.ThreadProfile,
-		CoordinatorModel:      src.CoordinatorModel,
-		ThreadModel:           src.ThreadModel,
-		CoordinatorEffort:     src.CoordinatorEffort,
-		ThreadEffort:          src.ThreadEffort,
-		CoordinatorAutoAnswer: src.CoordinatorAutoAnswer,
-		DecisionExpiryHours:   src.DecisionExpiryHours,
-		// AutoStartRequests is not copied: like the GitHub approvals, letting
-		// work start without the user is granted per project.
-		ThreadAutoAnswer:     src.ThreadAutoAnswer,
-		PromptSuggestions:    src.PromptSuggestions,
-		SkillsRepoOff:        src.SkillsRepoOff,
-		SkillsHomeOff:        src.SkillsHomeOff,
-		NotifyPRConflicts:    src.NotifyPRConflicts,
-		ThreadPermissionMode: src.ThreadPermissionMode,
-		ThreadSandbox:        src.ThreadSandbox,
-		ThreadMemoryBytes:    src.ThreadMemoryBytes,
-		ThreadTasks:          src.ThreadTasks,
-		ThreadCPU:            src.ThreadCPU,
-		DisableWorktree:      src.DisableWorktree,
-		MaxRunningThreads:    src.MaxRunningThreads,
-	}
+	// The settings and the project's own content come along (projectFields);
+	// what lets work happen without the user (auto-start, GitHub approvals)
+	// is granted per project and does not.
+	fork := &db.Project{Name: name}
+	copyFields(fork, src, FieldSetting, FieldContent)
 	// A row from before the default existed forks like a new project starts;
 	// max_running_threads needs no such fill (migrate backfills rows to >= 1
 	// at every open, and Create stamps new ones).
