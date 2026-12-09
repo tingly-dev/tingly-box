@@ -22,8 +22,8 @@ interface Props {
     onAttach: (folder: string, files: File[]) => Promise<Attachment[]>;
     /** Above the prompt: the Workdirs guide, when it shows. */
     guide?: ReactNode;
-    /** Each new `seq` focuses the prompt, and puts `text` in it when given (a suggestion: never sent on its own). */
-    fill?: { seq: number; text?: string };
+    /** Each new `seq` focuses the prompt, puts `text` in it when given (a suggestion: never sent on its own) and picks `folder` when given (one just added). */
+    fill?: { seq: number; text?: string; folder?: string };
 }
 
 /**
@@ -47,6 +47,7 @@ export function NewSessionView({ initialFolder, folders, permissionModes, onCrea
     useEffect(() => {
         if (!fill) return;
         if (fill.text !== undefined) setText(fill.text);
+        if (fill.folder) setPicked(fill.folder);
         box.current?.querySelector('textarea')?.focus();
         // Only a new request fills or focuses.
         // eslint-disable-next-line react-hooks/exhaustive-deps

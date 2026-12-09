@@ -59,8 +59,8 @@ export default function WorkspaceHomePage() {
     const [modes, setModes] = useState<string[]>([]);
     useEffect(() => { void loadPermissionModes().then(setModes); }, []);
     const [adding, setAdding] = useState(false);
-    const [fill, setFill] = useState<{ seq: number; text?: string }>();
-    const focusStart = (text?: string) => setFill((f) => ({ seq: (f?.seq ?? 0) + 1, text }));
+    const [fill, setFill] = useState<{ seq: number; text?: string; folder?: string }>();
+    const focusStart = (text?: string, folder?: string) => setFill((f) => ({ seq: (f?.seq ?? 0) + 1, text, folder }));
 
     // A tab clicked on this visit stays (Recent too, while empty: it says how
     // it fills); otherwise the remembered pick, or Learn with nothing recent.
@@ -201,10 +201,11 @@ export default function WorkspaceHomePage() {
             {adding && (
                 <AddWorkdirDialog
                     onClose={() => setAdding(false)}
-                    onAdded={() => {
+                    onAdded={(w) => {
                         setAdding(false);
                         reload();
-                        focusStart();
+                        // The folder just added is the target.
+                        focusStart(undefined, w.path ?? undefined);
                     }}
                 />
             )}

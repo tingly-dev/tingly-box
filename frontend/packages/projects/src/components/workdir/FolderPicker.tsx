@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Box, ButtonBase, Divider, InputBase, Menu, Typography } from '@mui/material';
+import { ButtonBase, Divider, Menu, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { MenuChoiceItem } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { folderName } from '../../utils/format';
 import { composerPickerLabelSx, composerPickerSx } from '../composerPicker';
 import { Add, ExpandMore, FolderOpen } from '../icons';
-import { radius } from '@tingly/ui/theme/radius';
 
 interface Props {
     value: string;
@@ -21,13 +20,12 @@ interface Props {
 /**
  * The first picker in a new session's message box: the folder it works in,
  * named by its folder name (the full path on hover and in the list). Pick a
- * known folder or type a path. There is deliberately no server-side directory
- * browser: it would be an API that lists arbitrary paths on request.
+ * known folder, or "New Workdir" for the same dialog the sidebar and the
+ * Workdirs page open (one way to add a folder everywhere, not a path box here).
  */
 export function FolderPicker({ value, onChange, folders, onAddFolder, disabled }: Props) {
     const { t } = useTranslation('projects');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const [typed, setTyped] = useState('');
     const close = () => setAnchor(null);
     const pick = (path: string) => {
         if (!disabled) onChange(path);
@@ -39,10 +37,7 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled }
         <>
             <ButtonBase
                 disabled={disabled}
-                onClick={(e) => {
-                    setTyped(value);
-                    setAnchor(e.currentTarget);
-                }}
+                onClick={(e) => setAnchor(e.currentTarget)}
                 title={value || undefined}
                 aria-label={`${t('session.folder')}: ${label}`}
                 aria-haspopup="menu"
@@ -68,20 +63,6 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled }
                         descriptionSx={{ fontFamily: fontMono, fontSize: fontSizes.micro }} />
                 ))}
                 {folders.length > 0 && <Divider />}
-                {/* Any folder by path: Enter uses it. */}
-                <Box sx={{ px: 2, py: 0.75 }} onKeyDown={(e) => e.stopPropagation()}>
-                    <InputBase
-                        fullWidth
-                        value={typed}
-                        onChange={(e) => setTyped(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter' && typed.trim() !== '' && !e.nativeEvent.isComposing) pick(typed.trim());
-                        }}
-                        placeholder={t('session.folderPlaceholder')}
-                        inputProps={{ 'aria-label': t('session.folderPlaceholder'), spellCheck: false }}
-                        sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, px: 1, py: 0.25, border: 1, borderColor: 'divider', borderRadius: radius.row }}
-                    />
-                </Box>
                 {onAddFolder && (
                     <MenuChoiceItem onClick={() => { close(); onAddFolder(); }}
                         icon={<Add fontSize="small" />}

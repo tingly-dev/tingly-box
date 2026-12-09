@@ -24,7 +24,7 @@ export const session: Dict<typeof sessionEn> = {
         count_one: '{{count}} 个会话', count_other: '{{count}} 个会话',
         attachNeedsFolder: '先选择工作目录，再添加附件', folderLockedByAttachments: '移除附件后即可更改工作目录。',
         sessions: '会话', new: '新建会话', none: '还没有会话', folder: '工作目录', chooseFolder: '选择工作目录',
-        folderPlaceholder: '/目录路径', heading: '需要 Claude 处理什么任务？', promptPlaceholder: '描述一个任务…',
+        heading: '需要 Claude 处理什么任务？', promptPlaceholder: '描述一个任务…',
         placeholder: '给这个会话发消息…', queuePlaceholder: '给这个会话发消息——它会在下一步读到…',
         resolve: '标记会话为已解决', reopen: '重新打开会话', archive: '归档会话', restore: '恢复会话',
         closed: { resolved: '这个会话已解决', archived: '这个会话已归档' },

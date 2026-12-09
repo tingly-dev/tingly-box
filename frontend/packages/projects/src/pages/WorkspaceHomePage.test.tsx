@@ -246,6 +246,19 @@ describe('WorkspaceHomePage Learn tab', () => {
         expect(screen.getByRole('dialog', { name: 'workdir.add' })).toBeInTheDocument();
     });
 
+    it('makes a folder added from the picker the start box target', async () => {
+        m.post.mockResolvedValue({ data: { id: 'f9', type: 'folder', path: '/home/me/new-app', name: 'new-app' }, response: new Response() });
+        show();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /session\.folder/ }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'workdir.add' }));
+        const dialog = screen.getByRole('dialog', { name: 'workdir.add' });
+        fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '/home/me/new-app' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'workdir.add' }));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'workdir.add' })).not.toBeInTheDocument());
+        expect(screen.getByRole('button', { name: /session\.folder/ })).toHaveTextContent('new-app');
+    });
+
     it('sends the user back to the start box once a folder exists', async () => {
         m.folders = [folder(1)];
         m.all = [folder(1)];
