@@ -26,6 +26,9 @@ const (
 	// EventSchedules: a schedule of the project was added, edited, removed,
 	// or started or finished a run; no data, the page reads the list.
 	EventSchedules = "schedules"
+	// EventNextPrompt: a thread's suggested next prompt changed (NextPrompt;
+	// an empty text takes it back). Kept only in memory, never in the transcript.
+	EventNextPrompt = "next_prompt"
 )
 
 // Event is one SSE payload.
@@ -108,7 +111,7 @@ func (h *Hub) Publish(ev Event) {
 		}
 	}
 	send(h.subs[ev.ProjectID])
-	if ev.Type != EventMessageDelta && (ev.Type != EventThreadEvent || isDecision(ev.Data)) {
+	if ev.Type != EventMessageDelta && ev.Type != EventNextPrompt && (ev.Type != EventThreadEvent || isDecision(ev.Data)) {
 		send(h.subs[AllProjects])
 	}
 }

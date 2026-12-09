@@ -181,6 +181,14 @@ export interface ComposerProps {
      * request is aborted when the card is closed.
      */
     onBtw?: (question: string, signal: AbortSignal) => Promise<BtwAnswer>;
+    /**
+     * The next prompt the agent predicts the user will type. While the box is
+     * empty it shows as ghost text, and Tab (or →) puts it in the box to edit
+     * or send; a touch screen gets a chip to tap instead. It is never sent by
+     * itself, and it hides while a menu or the /btw card is open, while a turn
+     * runs, or once anything is typed.
+     */
+    suggestion?: string;
 }
 
 /** A callback with a stable identity that always runs the latest closure, so memoized children are not re-rendered by it. */
@@ -259,10 +267,12 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw, suggestion,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
+    // No Tab key to accept with: the suggestion is a chip to tap instead.
+    const touch = useMediaQuery('(pointer: coarse)') || mobile;
     const [own, setOwn] = useState('');
     const text = controlled ?? own;
     const textRef = useRef(text);
@@ -451,12 +461,25 @@ export function Composer({
     ];
     const slash = slashCommands ? allCommands.filter((c) => /^\/[a-z0-9-]*$/.test(text) && c.name.startsWith(text.slice(1)) && c.name !== text.slice(1)) : [];
     const [slashPick, setSlashPick] = useState(0);
+    const [plusMenu, setPlusMenu] = useState<HTMLElement | null>(null);
     const [slashClosed, setSlashClosed] = useState('');
     const slashOpen = slash.length > 0 && slashClosed !== text && !disabled;
     const slashActive = Math.min(slashPick, slash.length - 1);
     const pickSlash = (name: string) => {
         setText(`/${name} `);
         setSlashPick(0);
+        inputRef.current?.focus();
+    };
+
+    // The suggestion shows only in an empty, idle box with nothing open over
+    // it; Tab and → accept it only then, so they keep their usual meaning
+    // whenever it is not on screen.
+    const suggested = suggestion?.trim() ?? '';
+    const showSuggestion = suggested !== '' && text === '' && files.length === 0 && !streaming && !disabled
+        && !slashOpen && !plusMenu && btw.kind === 'idle';
+    const ghost = showSuggestion && !touch;
+    const acceptSuggestion = () => {
+        setText(suggested);
         inputRef.current?.focus();
     };
 
@@ -584,7 +607,6 @@ export function Composer({
     // runs slash commands, the commands; picking one inserts "/name " into the
     // box, so arguments can be added before sending. Hover shows a custom
     // command's full prompt. Without commands it stays a direct attach button.
-    const [plusMenu, setPlusMenu] = useState<HTMLElement | null>(null);
     const plusButton = slashCommands ? (
         <ControlTooltip title={t('composer.add')}>
             <span>
@@ -691,8 +713,13 @@ export function Composer({
             fullWidth
             value={text}
             disabled={disabled}
-            placeholder={placeholder ?? t('composer.placeholder')}
-            inputProps={{ 'aria-label': placeholder ?? t('composer.placeholder') }}
+            placeholder={ghost ? suggested : placeholder ?? t('composer.placeholder')}
+            inputProps={{ 'aria-label': placeholder ?? t('composer.placeholder'), ...(ghost && { 'aria-description': t('composer.suggestionHint', { text: suggested }) }) }}
+            endAdornment={ghost ? (
+                <Box component="kbd" aria-hidden sx={{ alignSelf: 'center', ml: 1, px: 0.75, py: 0.125, border: 1, borderColor: 'divider', borderRadius: radius.chip, fontFamily: 'inherit', fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {t('composer.suggestionKey')}
+                </Box>
+            ) : undefined}
             onChange={(e) => setText(e.target.value)}
             onPaste={attach && !attachBlocked ? (e) => {
                 const pasted = Array.from(e.clipboardData.files);
@@ -708,6 +735,11 @@ export function Composer({
                 }
             } : undefined}
             onKeyDown={(e) => {
+                if (ghost && !e.nativeEvent.isComposing && (e.key === 'Tab' || e.key === 'ArrowRight') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                    e.preventDefault();
+                    acceptSuggestion();
+                    return;
+                }
                 if (slashOpen && !e.nativeEvent.isComposing) {
                     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                         e.preventDefault();
@@ -849,6 +881,20 @@ export function Composer({
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', rowGap: 0.5, mb: 1.25, pb: 1, borderBottom: 1, borderColor: 'divider' }}>{context}</Box>
             )}
             {chips}
+            {showSuggestion && touch && (
+                <Box sx={{ mb: 0.75 }}>
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        color="inherit"
+                        onClick={acceptSuggestion}
+                        aria-label={t('composer.suggestionUse', { text: suggested })}
+                        sx={{ textTransform: 'none', borderColor: 'divider', color: 'text.secondary', borderRadius: radius.chip, maxWidth: '100%', justifyContent: 'flex-start' }}
+                    >
+                        <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{suggested}</Box>
+                    </Button>
+                </Box>
+            )}
             {inline ? (
                 <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
                     {plusButton}

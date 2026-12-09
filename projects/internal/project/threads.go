@@ -114,8 +114,10 @@ type Threads struct {
 	store  *db.Store
 	layout Layout
 	hub    *Hub
-	engine *engine.Engine
-	env    ThreadEnv
+	// next holds each thread's suggested next prompt (next_prompt.go).
+	nextPrompt *nextPrompts
+	engine     *engine.Engine
+	env        ThreadEnv
 	// OnReport is called after each turn that was not stopped by the user.
 	OnReport func(Report)
 	// OnSlotFree is called with a project's id when one of its running slots
@@ -395,6 +397,7 @@ func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env Thr
 		sessionOfThread: map[string]string{}, threadOfSession: map[string]string{},
 		slots: map[string]*limiter{}, threads: map[string]*sync.Mutex{}, lifecycle: map[string]*sync.Mutex{},
 		allowed: map[string]map[string]bool{}, folders: map[string]bool{}, held: map[string]*heldReport{}, cards: map[string]*db.ThreadEvent{},
+		nextPrompt: newNextPrompts(hub),
 	}
 	m.engine = engine.New(engine.Config{
 		Agent:     agents.Service,
@@ -1150,7 +1153,7 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 	}
 	effort := t.EffortOverride
 	env = m.withTmpEnv(env, p, t)
-	opts = agentboot.ExecutionOptions{Model: model, Effort: effort, PermissionMode: threadPermissionMode(p, t), Env: env, SettingsPath: settings, Entrypoint: sessionEntrypoint}
+	opts = agentboot.ExecutionOptions{Model: model, Effort: effort, PermissionMode: threadPermissionMode(p, t), Env: env, SettingsPath: settings, Entrypoint: sessionEntrypoint, PromptSuggestions: p.PromptSuggestions}
 	if m.SessionToolsConfig != nil {
 		if config, err := m.SessionToolsConfig(threadID); err == nil {
 			opts.MCPConfigPath = config

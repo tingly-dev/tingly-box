@@ -119,8 +119,11 @@ type UpdateProjectRequest struct {
 	AutoStartRequests *bool `json:"auto_start_requests,omitempty"`
 	// SkillsRepoOff and SkillsHomeOff stop the composer from offering the
 	// skills in a thread's working directory and in the user's home directory.
-	SkillsRepoOff        *bool   `json:"skills_repo_off,omitempty"`
-	SkillsHomeOff        *bool   `json:"skills_home_off,omitempty"`
+	SkillsRepoOff *bool `json:"skills_repo_off,omitempty"`
+	SkillsHomeOff *bool `json:"skills_home_off,omitempty"`
+	// PromptSuggestions has the coordinator and threads suggest the user's
+	// next prompt after each turn, shown in the composer. Off by default.
+	PromptSuggestions    *bool   `json:"prompt_suggestions,omitempty"`
 	ThreadPermissionMode *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
 	// ThreadSandbox is the runtime threads run in: empty on the host, or a name
 	// from /projects/runtime's sandboxes.
@@ -996,6 +999,9 @@ func (h *Handler) update(c *gin.Context) {
 	}
 	if req.SkillsHomeOff != nil {
 		p.SkillsHomeOff = *req.SkillsHomeOff
+	}
+	if req.PromptSuggestions != nil {
+		p.PromptSuggestions = *req.PromptSuggestions
 	}
 	if req.ThreadSandbox != nil {
 		if !rt.ValidSandbox(*req.ThreadSandbox) {

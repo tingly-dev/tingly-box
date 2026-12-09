@@ -80,6 +80,9 @@ export default function ProjectPage() {
     const { observe: observeRequest, refresh: refreshRequests } = requests;
     // The project conversation: the main thread's events.
     const [busy, setBusy] = useState(false);
+    // Each thread's suggested next prompt, as the stream offers and takes it
+    // back; kept only while the page is open.
+    const [nextPrompts, setNextPrompts] = useState<Record<string, string>>({});
     // Whether a message sent now joins the coordinator's running turn.
     const [insertable, setInsertable] = useState(true);
     const [worktreeMenuOpen, setWorktreeMenuOpen] = useState(false);
@@ -202,6 +205,7 @@ export default function ProjectPage() {
         setThreads([]);
         setServerDecisions([]);
         setBusy(false);
+        setNextPrompts({});
         void load();
     }, [load]);
 
@@ -245,6 +249,17 @@ export default function ProjectPage() {
                     // The live tasks come with the thread, not its transcript.
                     if (changesLiveTasks(e)) void loadThread(threadId);
                 }
+                break;
+            }
+            case 'next_prompt': {
+                const d = ev.data as { thread_id: string; text: string };
+                setNextPrompts((cur) => {
+                    if ((cur[d.thread_id] ?? '') === d.text) return cur;
+                    const next = { ...cur };
+                    if (d.text) next[d.thread_id] = d.text;
+                    else delete next[d.thread_id];
+                    return next;
+                });
                 break;
             }
             case 'coordinator': {
@@ -495,6 +510,7 @@ export default function ProjectPage() {
                 key={threadId}
                 projectId={id}
                 threadId={threadId}
+                nextPrompt={nextPrompts[threadId]}
                 thread={selected}
                 events={threadEvents}
                 more={opened.more}
@@ -628,6 +644,7 @@ export default function ProjectPage() {
                 ) : (
                     <ConversationPane
                         projectId={id}
+                        nextPrompt={nextPrompts[mainThreadId]}
                         messages={messages}
                         more={conversation.more}
                         onLoadEarlier={conversation.loadEarlier}

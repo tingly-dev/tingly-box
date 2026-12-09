@@ -26,7 +26,11 @@ func (s threadStore) SetRunning(sid string) bool {
 		s.m.turns[id] = &turnTally{}
 	}
 	s.m.mu.Unlock()
-	_, err := s.m.update(id, func(t *db.Thread) { t.Status, t.WaitReason = db.ThreadWorking, "" })
+	t, err := s.m.update(id, func(t *db.Thread) { t.Status, t.WaitReason = db.ThreadWorking, "" })
+	if err == nil {
+		// A new turn answers the last one: its suggestion no longer applies.
+		s.m.nextPrompt.clear(t)
+	}
 	return err == nil
 }
 
@@ -122,6 +126,11 @@ func (s threadStore) Append(sid string, e engine.Entry) {
 		}
 	case e.Kind == engine.KindCompact:
 		s.m.noteCompact(t, e)
+	case e.Kind == engine.KindPromptSuggestion:
+		// Shown in the composer, never kept in the transcript.
+		if s.m.suggestionsOn(t) {
+			s.m.nextPrompt.set(t, e.Content)
+		}
 	default:
 		ev = entryEvent(e)
 	}

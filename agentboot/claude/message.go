@@ -340,3 +340,29 @@ type MessageDelta struct {
 	StopReason string     `json:"stop_reason,omitempty"`
 	Usage      *UsageInfo `json:"usage,omitempty"`
 }
+
+// PromptSuggestionMessage is the next prompt Claude Code predicts the user
+// will type, written after a turn's result when it was started with
+// --prompt-suggestions. It arrives a moment after the result, while the
+// session is idle, and belongs to the turn that just ended.
+type PromptSuggestionMessage struct {
+	Type       string    `json:"type"`
+	Suggestion string    `json:"suggestion"`
+	UUID       string    `json:"uuid,omitempty"`
+	SessionID  string    `json:"session_id,omitempty"`
+	Timestamp  time.Time `json:"timestamp,omitempty"`
+}
+
+// GetType implements Message
+func (m *PromptSuggestionMessage) GetType() string { return m.Type }
+
+// GetTimestamp implements Message
+func (m *PromptSuggestionMessage) GetTimestamp() time.Time {
+	if !m.Timestamp.IsZero() {
+		return m.Timestamp
+	}
+	return time.Now()
+}
+
+// GetRawData implements Message
+func (m *PromptSuggestionMessage) GetRawData() map[string]interface{} { return marshalToMap(m) }

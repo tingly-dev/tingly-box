@@ -46,6 +46,10 @@ type coordinatorSessions struct {
 	// message: its tool gate is open and it must reply, as the turn it
 	// continues; its end settles it (endAdopted).
 	adopted map[string]*coordinatorSessionRun
+	// userTurn says, by session, whether its latest turn took up the user's
+	// own message: only then is a suggested next prompt shown (a prediction
+	// of the user's reply to a thread's report answers nobody).
+	userTurn map[string]bool
 }
 
 // coordinatorSessionRun is one coordinator turn in flight: what its end
@@ -105,6 +109,10 @@ func (coordinatorSessionStore) SetCompleted(string, string) bool { return true }
 func (coordinatorSessionStore) SetFailed(string, string) bool    { return true }
 func (coordinatorSessionStore) SetInterrupted(string)            {}
 func (s coordinatorSessionStore) Append(id string, entry engine.Entry) {
+	if entry.Kind == engine.KindPromptSuggestion {
+		s.sessions.suggest(id, entry.Content)
+		return
+	}
 	if entry.Kind == engine.KindCompact {
 		s.sessions.noteCompact(id, entry)
 		return
@@ -157,6 +165,32 @@ func (s coordinatorSessionStore) Append(id string, entry engine.Entry) {
 		return
 	}
 	s.sessions.c.addEvent(run.projectID, ev)
+}
+
+// suggest offers text as the next prompt of the conversation session id
+// belongs to, after a turn the user started, while the switch is on.
+func (s *coordinatorSessions) suggest(id, text string) {
+	s.mu.Lock()
+	user := s.userTurn[id]
+	s.mu.Unlock()
+	if !user {
+		return
+	}
+	main, err := s.c.store.MainThreadBySession(id)
+	if err != nil || !s.c.threads.suggestionsOn(main) {
+		return
+	}
+	s.c.threads.nextPrompt.set(main, text)
+}
+
+// turnBegins notes the start of a turn of session id on main: the
+// conversation's suggestion is taken back, and whether the turn is the
+// user's decides whether its own suggestion is shown.
+func (s *coordinatorSessions) turnBegins(main *db.Thread, id string, user bool) {
+	s.mu.Lock()
+	s.userTurn[id] = user
+	s.mu.Unlock()
+	s.c.threads.nextPrompt.clear(main)
 }
 
 // appendAssistant folds a top-level assistant text into the run's reply: the
@@ -221,6 +255,7 @@ func (s *coordinatorSessions) unsolicited(id string) {
 	delete(s.answerOutsideRun, id)
 	s.adopted[id] = run
 	s.mu.Unlock()
+	s.turnBegins(main, id, true)
 	s.c.publishState(main.ProjectID)
 }
 
@@ -234,7 +269,7 @@ func (s *coordinatorSessions) turnEnded(id string, end engine.TurnEnd) {
 }
 
 func newCoordinatorSessions(c *Coordinator, host Host, tools *sessionToolsMCP, agents Agents) *coordinatorSessions {
-	s := &coordinatorSessions{c: c, host: host, tools: tools, runs: make(map[string]*coordinatorSessionRun), resend: map[string]bool{}, answerOutsideRun: map[string]uint64{}, adopted: map[string]*coordinatorSessionRun{}}
+	s := &coordinatorSessions{c: c, host: host, tools: tools, runs: make(map[string]*coordinatorSessionRun), resend: map[string]bool{}, answerOutsideRun: map[string]uint64{}, adopted: map[string]*coordinatorSessionRun{}, userTurn: map[string]bool{}}
 	coordPool := agents.CoordinatorPool
 	if coordPool == nil {
 		coordPool = agents.Pool
@@ -312,7 +347,7 @@ func (s *coordinatorSessions) launchOptions(ctx context.Context, p *db.Project, 
 	if settings, err = s.c.layout.coordinatorSettings(p, settings); err != nil {
 		return agentboot.ExecutionOptions{}, err
 	}
-	opts := agentboot.ExecutionOptions{Model: model, Effort: p.CoordinatorEffort, Env: env, SettingsPath: settings, MCPConfigPath: config, StrictMcpConfig: true, CustomSystemPrompt: coordinatorSessionPrompt,
+	opts := agentboot.ExecutionOptions{Model: model, Effort: p.CoordinatorEffort, PromptSuggestions: p.PromptSuggestions, Env: env, SettingsPath: settings, MCPConfigPath: config, StrictMcpConfig: true, CustomSystemPrompt: coordinatorSessionPrompt,
 		AllowedTools: []string{"mcp__tingly-projects"}, DisallowedTools: append([]string{"Bash", "Write", "Edit", "Glob", "Grep", "Agent", "Task", "WebFetch", "WebSearch", "NotebookEdit", "AskUserQuestion", toolSendMessage, toolListAgents}, claudeSchedulingTools...)}
 	return opts, nil
 }
@@ -384,6 +419,7 @@ func (s *coordinatorSessions) begin(threadID string, a *activeThread) {
 	s.runs[main.SessionID] = run
 	late := s.adopted[main.SessionID]
 	s.mu.Unlock()
+	s.turnBegins(main, main.SessionID, run.userTriggered)
 	if late != nil {
 		// Claude has begun a turn of its own to answer a late message, and
 		// this one's gate opening took the tools from it: give them back.

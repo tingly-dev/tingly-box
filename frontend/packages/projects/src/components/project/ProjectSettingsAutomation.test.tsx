@@ -68,3 +68,22 @@ it('keeps a custom wait the composer set as a choice', () => {
     open({ ...project, coordinator_auto_answer: 'delay:7' });
     expect(screen.getByRole('combobox', { name: 'projectSettings.automation.coordinatorAnswer' })).toHaveTextContent('projectSettings.automation.afterMinutes:7');
 });
+
+const suggest = () => screen.getByRole('switch', { name: 'projectSettings.automation.suggestNext' }) as HTMLInputElement;
+
+it('next-prompt suggestions are off for a new project, and the switch saves them on', async () => {
+    open();
+    expect(suggest().checked).toBe(false);
+    expect(screen.getByRole('button', { name: 'projectSettings.automation.suggestNextHelp' })).toBeInTheDocument();
+    fireEvent.click(suggest());
+    fireEvent.click(save());
+    await patched({ prompt_suggestions: true });
+});
+
+it('turning suggestions off saves them off', async () => {
+    open({ ...project, prompt_suggestions: true });
+    expect(suggest().checked).toBe(true);
+    fireEvent.click(suggest());
+    fireEvent.click(save());
+    await patched({ prompt_suggestions: false });
+});

@@ -103,6 +103,18 @@ func (a *MessageAccumulator) AddEvent(event protocol.Event) ([]Message, bool, bo
 			newMessages = append(newMessages, msg)
 		}
 
+	case SDKPromptSuggestionMessage:
+		var msg PromptSuggestionMessage
+		if err := unmarshalEvent(event, &msg); err == nil {
+			msg.Suggestion = strings.TrimSpace(msg.Suggestion)
+			if msg.Suggestion != "" {
+				msg.Type = event.Type
+				msg.Timestamp = event.Timestamp
+				a.messages = append(a.messages, &msg)
+				newMessages = append(newMessages, &msg)
+			}
+		}
+
 	case SDKRateLimitEvent,
 		SDKHookStartedMessage, SDKHookProgressMessage, SDKHookResponseMessage,
 		SDKPostTurnSummaryMessage,
@@ -110,7 +122,7 @@ func (a *MessageAccumulator) AddEvent(event protocol.Event) ([]Message, bool, bo
 		SDKStatusMessage, SDKLocalCommandOutputMessage,
 		SDKToolProgressMessage, SDKAuthStatusMessage,
 		SDKFilesPersistedMessage, SDKToolUseSummaryMessage,
-		SDKPromptSuggestionMessage, SystemSubtypeTaskProgress,
+		SystemSubtypeTaskProgress,
 		SDKUserMessageReplayMessage:
 		// Infrastructure / housekeeping events emitted by the CLI that carry no
 		// user-facing content. Consume them here so they don't fall through to

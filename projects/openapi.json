@@ -5998,6 +5998,10 @@
             "type": "string",
             "description": "Field primary_repo_path"
           },
+          "prompt_suggestions": {
+            "type": "boolean",
+            "description": "Field prompt_suggestions"
+          },
           "repos": {
             "type": "array",
             "description": "Field repos",
@@ -6089,6 +6093,7 @@
           "auto_start_requests",
           "skills_repo_off",
           "skills_home_off",
+          "prompt_suggestions",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -6325,6 +6330,10 @@
             "type": "string",
             "description": "Field primary_repo_path"
           },
+          "prompt_suggestions": {
+            "type": "boolean",
+            "description": "Field prompt_suggestions"
+          },
           "repos": {
             "type": "array",
             "description": "Field repos",
@@ -6419,6 +6428,7 @@
           "auto_start_requests",
           "skills_repo_off",
           "skills_home_off",
+          "prompt_suggestions",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -7981,6 +7991,10 @@
           "primary_repo_path": {
             "type": "string",
             "description": "Field primary_repo_path"
+          },
+          "prompt_suggestions": {
+            "type": "boolean",
+            "description": "Field prompt_suggestions"
           },
           "repos": {
             "type": "array",

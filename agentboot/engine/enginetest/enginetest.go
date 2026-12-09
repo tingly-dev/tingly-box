@@ -123,6 +123,12 @@ func (t *Turn) Say(text string, inputTokens, outputTokens int64) {
 	}})
 }
 
+// Suggest emits the next prompt Claude Code predicts the user will type, as
+// it does after a turn when started with --prompt-suggestions.
+func (t *Turn) Suggest(text string) {
+	t.send(&claude.PromptSuggestionMessage{Type: claude.SDKPromptSuggestionMessage, Suggestion: text})
+}
+
 // Compacted reports a finished compaction, as the CLI does for /compact.
 func (t *Turn) Compacted(res agentboot.CompactResult) {
 	t.send(agentboot.CompactEvent{Phase: agentboot.CompactStarted})

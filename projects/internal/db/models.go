@@ -139,6 +139,11 @@ type Project struct {
 	// so existing projects keep reading them.
 	SkillsRepoOff bool `json:"skills_repo_off"`
 	SkillsHomeOff bool `json:"skills_home_off"`
+	// PromptSuggestions runs the coordinator and threads with Claude Code's
+	// next-prompt suggestions: after a turn it predicts what the user will
+	// type, and the composer offers it. Off, the default: each suggestion is
+	// one more model request per turn.
+	PromptSuggestions bool `json:"prompt_suggestions"`
 	// ThreadPermissionMode is the Claude Code permission mode threads run in.
 	ThreadPermissionMode string `gorm:"size:40" json:"thread_permission_mode"`
 	// ThreadSandbox is the sandbox runtime threads run in (a name in the

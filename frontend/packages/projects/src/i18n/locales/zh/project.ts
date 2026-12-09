@@ -238,6 +238,8 @@ export const project: Dict<typeof projectEn> = {
             afterMinutes: '{{minutes}} 分钟后',
             autoStart: '自动启动建议的线程',
             autoStartHelp: '线程请求另开线程时，无需你点击就启动：有空闲运行名额立即启动，否则等有空位再启动。协调者自己的计划、自动启动的线程提出的请求，仍等你确认。启动不代表你批准合并、推送或删除。',
+            suggestNext: '推荐下一条指令',
+            suggestNextHelp: '每轮结束后，Claude Code 预测你接下来会输入什么，显示在空的输入框里：按 Tab 采用，发送前可以修改。每条推荐每轮多一次简短的模型请求。',
         },
         maxRunning: '同时运行的线程数',
         maxRunningHelp: '新项目默认为 4。超出的线程会排队，有线程结束后立即开始。调低该值不会停止正在运行的线程。',

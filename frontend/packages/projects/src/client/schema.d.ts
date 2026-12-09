@@ -2625,6 +2625,8 @@ export interface components {
             paused: boolean;
             /** @description Field primary_repo_path */
             primary_repo_path?: string;
+            /** @description Field prompt_suggestions */
+            prompt_suggestions: boolean;
             /** @description Field repos */
             repos: components["schemas"]["Repo"][];
             /** @description Field skills_home_off */
@@ -2775,6 +2777,8 @@ export interface components {
             paused: boolean;
             /** @description Field primary_repo_path */
             primary_repo_path?: string;
+            /** @description Field prompt_suggestions */
+            prompt_suggestions: boolean;
             /** @description Field repos */
             repos: components["schemas"]["Repo"][];
             /** @description Field skills_home_off */
@@ -3629,6 +3633,8 @@ export interface components {
             primary_directory_mode?: components["schemas"]["DirectorySpec"];
             /** @description Field primary_repo_path */
             primary_repo_path?: string;
+            /** @description Field prompt_suggestions */
+            prompt_suggestions?: boolean;
             /** @description Field repos */
             repos?: string[];
             /** @description Field skills_home_off */

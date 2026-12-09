@@ -56,6 +56,12 @@ const (
 	KindCompact          = "compact" // payload: agentboot.CompactEvent
 	KindSystem           = "system"
 	KindError            = "error"
+	// KindPromptSuggestion is the next prompt the agent predicts the user
+	// will type (Content), written after a turn ended. It is not part of the
+	// conversation: a host shows it until the next turn starts and keeps no
+	// record of it. One that arrives once another turn is under way answers a
+	// turn that is over and is never recorded.
+	KindPromptSuggestion = "prompt_suggestion"
 )
 
 // Store is where a host keeps its sessions. The engine writes to it and
