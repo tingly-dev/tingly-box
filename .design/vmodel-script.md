@@ -426,7 +426,7 @@ expect:                             # 结束时 Projects 侧的断言
 | --- | --- | --- |
 | 开线程 / 并行开多个 | `start_thread` + `spawns`；多个线程各一条轨道 | 线程列表、分支、worktree |
 | 线程调 MCP 工具（`notify_coordinator`、`create_pr`、`update`…） | 线程轨道发出调用，`expect_result` 断言结果 | 事件、PR 记录、协调者收到的信封 |
-| 审批卡 | 发出需要审批的 Bash；`expect_result.is_error` 区分批准/拒绝 | 等卡片、点允许/拒绝 |
+| 审批卡 | 线程是 auto 模式：分类器请求由 `background` 回答（runner 默认追加 `classifier-allow`，旅程自己的规则在前可改成拦截）；被拦后线程调 `request_permission` 出卡 | 等卡片、点允许/拒绝 |
 | 决策卡 / `propose_threads` | 协调者发出调用；用户回答后下一回合的用户消息里有回答 | 等卡片、选择 |
 | 消息插入（运行中发消息） | `hold: {before: stop, until: signal:sent}`；下一步 `expect: last_user_contains: "while you were working"` | `message` 后 `signal: sent` |
 | 子 agent | `Agent` 调用 + `spawns`，子轨道 `bind: {class: [subagent]}`；父轨道为后台完成通知多写一步（实测） | — |
@@ -438,18 +438,18 @@ expect:                             # 结束时 Projects 侧的断言
 
 | 旅程 | 覆盖的功能 |
 | --- | --- |
-| `one-thread` | 开线程、线程写文件、审批卡（允许）、提交、汇报、协调者转述 |
-| `parallel-threads` | 一个回复开两个线程、两个审批卡、`after` 固定汇报顺序 |
+| `one-thread` | 开线程、线程写文件、提交（分类器放行）、汇报、协调者转述 |
+| `parallel-threads` | 一个回复开两个线程、两次提交、`after` 固定汇报顺序 |
 | `propose-and-start` | `propose_threads` 建议卡、只启动其中一个 |
 | `decision` | `request_decision` 决策卡、用户选择回到协调者、`remember` |
 | `follow-up` | `message_thread` 转给已有线程、第二次提交、`rename_thread`、`remember`、`resolve_thread` |
 | `needs-input` | 线程 `NEEDS_INPUT` 进入等待、用户在线程里回答、继续 |
-| `thread-tools` | 没有 GitHub origin 时 `create_pr` 被拒、`send_file`、审批卡（拒绝）、无提交 |
+| `thread-tools` | 没有 GitHub origin 时 `create_pr` 被拒、`send_file`、分类器拦下提交、`request_permission` 卡（拒绝）、无提交 |
 | `ask-user` | `AskUserQuestion` 问题卡、用户回答回到工具结果 |
 | `insert-into-thread` | 线程运行中用户发消息，落在下一个模型请求里 |
 | `notify-coordinator` | 线程 `notify_coordinator`、协调者收到 `kind="notify"` 并出建议卡 |
-| `subagent` | 线程 `Agent` 子 agent（后台）、完成通知带来的额外回合、只汇报一次 |
-| `known-gap-insert-at-turn-end` | 已知缺口：回合收尾时插入的消息拿不到工具（§9.1） |
+| `subagent` | 线程 `Agent` 子 agent（后台）、`SubagentHandback` 交回、交回带来的额外回合；已知缺口：多一次空汇报（§9.1） |
+| `insert-at-turn-end` | 回合收尾时插入的消息在 Claude Code 自开的回合里仍能用工具、开出线程（#3030 修好前是已知缺口，§9.1） |
 
 还没覆盖：stalled 检测（需要可调阈值）、暂停/归档、IM、合并（`/merge`）、压缩、协调者 `send_file`/共享文件读取、
 `update_instructions`、线程 `merge`/`view` 等 GitHub 工具（需要 GitHub 替身）。
@@ -523,7 +523,7 @@ GitHub 工具）各做一条真实版本，名字对齐，便于对照"进程内
 
 ### 9.1 旅程找到的问题
 
-- **回合收尾时插入的用户消息拿不到工具**（`known-gap-insert-at-turn-end`）：用户在协调者正在产出最后一段回复时
+- **回合收尾时插入的用户消息拿不到工具**（原 `known-gap-insert-at-turn-end`，#3030 已修，旅程改名 `insert-at-turn-end` 并断言线程已开）：用户在协调者正在产出最后一段回复时
   发消息，消息被插进这个回合（`coordinator_insert.go` 的 `answerOutsideRun`）；Claude Code 在 Projects 跟踪的
   回合结束后自己再开一个回合来回答它，这个回合里 Projects 的 MCP 工具一律回 "No coordinator turn is active."
   （`coordinator_mcp.go`），于是"开个线程"之类的请求没有被执行。旅程按现状断言这个错误；修好后把
@@ -534,6 +534,19 @@ GitHub 工具）各做一条真实版本，名字对齐，便于对照"进程内
   不在 user 消息里；引擎加了 `inserted_contains`。
 - **后台子 agent 时线程只汇报一次**（`subagent`）：回合结束时还有后台任务在跑，不算汇报；子 agent 完成通知带来
   的下一个回合结束后才汇报。探针里子 agent 先结束时有两次汇报，所以旅程用 `after` 固定了先后。
+- **Claude Code 2.1.337 的变化（2026-12-09 刷新旅程时实测，13 条里 11 条因此失败）**：
+  - 线程跑 auto 模式，没有规则的工具调用先发一个分类器请求（`You are a security monitor…`，无工具，归为 auxiliary），
+    要 `<severity>N</severity>`；脚本没答就 400，工具报"auto mode cannot determine the safety"。runner 给每条旅程
+    追加一条背景规则 `classifier-allow`（`<severity>5</severity>`），旅程自己的背景规则排在它前面。Bash 提交不再出审批卡，
+    审批卡只来自 `request_permission`（`thread-tools` 演示"被拦→请求→拒绝"）。
+  - MCP 工具延迟加载：线程请求的 tools 里只有 `ToolSearch`，MCP 工具名列在一条 role=system 条目
+    （"The following deferred tools are now available via ToolSearch"）里；出错重试的请求又会带上全部工具。
+    引擎把这份名单记为 `Deferred`，`tools_include` / `tools_exclude` 同时看两处。脚本直接调用延迟的工具照常执行。
+  - `start_thread` 的结果是 JSON（`{"thread_id":…,"state":"started"}`），不再是 "started thread …"。
+  - 子 agent 用 `SubagentHandback({message})` 交回结果，以 "Another Claude session sent a message: … [Subagent hand-back]"
+    进到线程，不再是 task-notification；只回文本会被反复要求调用它。
+- **子 agent 交回后多一次空汇报**（`subagent`，已知缺口）：交回后 Claude Code 跑两次"a background task finished"
+  的跟进回合，第二次没有文字，Projects 仍存了空 report 并发出第二个 thread_update，协调者收到一次没有新内容的 check-in。
 - `served` 只说明模型的回复已写出，不说明 Claude Code 的回合已结束；需要"回合结束后"语义的地方用 `settle`。
 
 ## 10. 原待定点的决定

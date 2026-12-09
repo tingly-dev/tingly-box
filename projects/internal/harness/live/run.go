@@ -36,6 +36,9 @@ type Options struct {
 	Keep bool
 	// Out receives progress; nil discards it.
 	Out io.Writer
+	// CoverDir, when set, is the server's GOCOVERDIR: a tingly-project built
+	// with -cover writes its coverage there (see `harness run --cover-dir`).
+	CoverDir string
 }
 
 // Result is the outcome of one journey.
@@ -79,6 +82,14 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 	w, err := newWorld(dir, j)
 	if err != nil {
 		return nil, err
+	}
+	if o.CoverDir != "" {
+		if w.coverDir, err = filepath.Abs(o.CoverDir); err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(w.coverDir, 0o755); err != nil {
+			return nil, err
+		}
 	}
 	stopModel, modelURL, err := w.startModelFile(ctx, o.TB, filepath.Join(dir, "model.yaml"), j.ModelID(), filepath.Join(dir, "capture"))
 	if err != nil {
@@ -313,6 +324,8 @@ func (p *projects) setup(ctx context.Context, j *Journey, repo, modelURL string)
 // world is the run's directory: homes, repository, data, logs.
 type world struct {
 	dir, home, repo, data string
+	// coverDir is the server's GOCOVERDIR (empty: none).
+	coverDir string
 }
 
 func worldAt(dir string) *world {
@@ -347,7 +360,7 @@ func newWorld(dir string, j *Journey) (*world, error) {
 			return nil, fmt.Errorf("git %s: %v: %s", args[0], err, b)
 		}
 	}
-	model, err := yaml.Marshal(j.Model)
+	model, err := yaml.Marshal(j.modelWithDefaults())
 	if err != nil {
 		return nil, err
 	}
@@ -464,6 +477,9 @@ func (w *world) startProjects(ctx context.Context, bin string, port int) (func()
 	cmd := exec.CommandContext(ctx, bin, "serve", "--port", strconv.Itoa(port), "--data-dir", w.data)
 	ownGroup(cmd)
 	cmd.Env, cmd.Stdout, cmd.Stderr, cmd.Dir = w.env(), logf, logf, w.dir
+	if w.coverDir != "" {
+		cmd.Env = append(cmd.Env, "GOCOVERDIR="+w.coverDir)
+	}
 	if err := cmd.Start(); err != nil {
 		logf.Close()
 		return nil, "", fmt.Errorf("start %s: %w", bin, err)

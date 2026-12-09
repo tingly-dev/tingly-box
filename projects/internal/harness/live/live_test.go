@@ -27,7 +27,7 @@ func TestBuiltinJourneysLoad(t *testing.T) {
 	}
 	j, _ := Load("one-thread")
 	assert.Equal(t, "one-thread", j.ModelID())
-	assert.Equal(t, "approve Add CHANGELOG", j.Steps[1].String())
+	assert.Equal(t, "wait Add CHANGELOG ready", j.Steps[1].String())
 }
 
 func TestDecodeRejectsBadJourneys(t *testing.T) {
@@ -198,4 +198,20 @@ func TestEnvironmentStaysInTheRunDirectory(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
 	assert.FileExists(t, filepath.Join(env["HOME"], ".claude.json"))
+}
+
+func TestTheClassifierAllowsUnlessTheJourneySaysOtherwise(t *testing.T) {
+	j, err := Load("thread-tools")
+	require.NoError(t, err)
+	bg := j.modelWithDefaults()["script"].(map[string]any)["background"].([]any)
+	require.Len(t, bg, 2)
+	assert.Equal(t, "classifier-blocks-commit", bg[0].(map[string]any)["id"], "the journey's own rule matches first")
+	assert.Equal(t, ClassifierAllow, bg[1])
+	_, has := j.Model["script"].(map[string]any)["background"].([]any)
+	assert.True(t, has)
+	assert.Len(t, j.Model["script"].(map[string]any)["background"], 1, "the journey itself is not changed")
+
+	j, err = Load("one-thread")
+	require.NoError(t, err)
+	assert.Equal(t, []any{ClassifierAllow}, j.modelWithDefaults()["script"].(map[string]any)["background"])
 }

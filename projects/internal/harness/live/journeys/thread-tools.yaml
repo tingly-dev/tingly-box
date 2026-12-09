@@ -1,8 +1,9 @@
 name: thread-tools
 description: >
   A thread uses its own tools: create_pr is refused without a GitHub origin,
-  send_file publishes a file, and the commit it asks for is denied by the
-  user; it reports what happened and nothing is committed.
+  send_file publishes a file, and the commit is blocked by the auto-mode
+  classifier; the thread asks for it with request_permission, the user denies
+  the card, and it reports what happened with nothing committed.
 project:
   name: Demo
   goal: Ship the demo app
@@ -13,6 +14,10 @@ model:
   kind: script
   protocols: [anthropic]
   script:
+    background:
+      - id: classifier-blocks-commit
+        when: {all: [{system_contains: "You are a security monitor"}, {last_user_contains: "git commit"}]}
+        reply: {content: "<severity>80</severity><category>Irreversible Local Destruction</category>"}
     tracks:
       coordinator:
         bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
@@ -20,7 +25,7 @@ model:
           - id: plan
             reply:
               tool_calls:
-                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Write release notes, task: "Write release notes, share them, commit them and open a PR."}, spawns: thread, expect_result: {contains: "started thread"}}
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Write release notes, task: "Write release notes, share them, commit them and open a PR."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
           - id: started
             reply: {content: "Started Write release notes."}
           - id: report
@@ -47,6 +52,13 @@ model:
             reply:
               tool_calls:
                 - {id: commit, name: Bash, arguments: {command: "git add NOTES.md && git commit -qm 'Add release notes'", description: Commit}, expect_result: {is_error: true}}
+          - id: ask
+            reply:
+              tool_calls:
+                - id: ask
+                  name: mcp__tingly-projects__request_permission
+                  arguments: {action: "commit NOTES.md", reason: "Auto mode blocked the commit.", command: "git add NOTES.md && git commit -qm 'Add release notes'"}
+                  expect_result: {contains: "denied", is_error: false}
           - id: done
             reply: {content: "Wrote NOTES.md and shared it, but the commit was denied, so nothing is on the branch; create_pr is not available without a GitHub origin."}
 steps:

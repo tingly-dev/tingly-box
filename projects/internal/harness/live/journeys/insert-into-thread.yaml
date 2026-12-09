@@ -21,7 +21,7 @@ model:
           - id: plan
             reply:
               tool_calls:
-                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md for version 0.1."}, spawns: thread, expect_result: {contains: "started thread"}}
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md for version 0.1."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
           - id: started
             reply: {content: "Started Add CHANGELOG."}
           - id: report

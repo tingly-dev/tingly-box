@@ -180,6 +180,42 @@ func (j *Journey) timeout() (time.Duration, error) {
 	return d, nil
 }
 
+// classifierSystem marks the request Claude Code's auto mode makes before a
+// tool call it has no rule for (Projects threads run in auto mode).
+const classifierSystem = "You are a security monitor for autonomous AI coding agents"
+
+// ClassifierAllow is the background rule the runner adds to every journey:
+// the auto-mode classifier lets each action through. A journey that wants a
+// block lists its own rule first (backgrounds match in order), for example
+// when: {all: [{system_contains: <classifierSystem>}, {last_user_contains: "git push"}]}
+// with reply content "<severity>90</severity><category>...</category>".
+var ClassifierAllow = map[string]any{
+	"id":    "classifier-allow",
+	"when":  map[string]any{"system_contains": classifierSystem},
+	"reply": map[string]any{"content": "<severity>5</severity>"},
+}
+
+// modelWithDefaults is the journey's model definition with the runner's
+// background rules appended after the journey's own.
+func (j *Journey) modelWithDefaults() map[string]any {
+	m := make(map[string]any, len(j.Model))
+	for k, v := range j.Model {
+		m[k] = v
+	}
+	script, _ := m["script"].(map[string]any)
+	if script == nil {
+		return m
+	}
+	s := make(map[string]any, len(script)+1)
+	for k, v := range script {
+		s[k] = v
+	}
+	bg, _ := s["background"].([]any)
+	s["background"] = append(append([]any{}, bg...), ClassifierAllow)
+	m["script"] = s
+	return m
+}
+
 // ModelID is the id of the journey's script definition.
 func (j *Journey) ModelID() string { id, _ := j.Model["id"].(string); return id }
 

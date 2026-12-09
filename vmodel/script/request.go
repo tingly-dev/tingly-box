@@ -59,10 +59,17 @@ func (m *message) lastText() string {
 
 // request is what routing and matching read of a Messages request.
 type request struct {
-	Model    string
-	Stream   bool
-	System   string
-	Tools    []string
+	Model  string
+	Stream bool
+	System string
+	Tools  []string
+	// Deferred are the tools Claude Code offers by name only: it lists them
+	// in a role "system" entry ("The following deferred tools are now
+	// available via ToolSearch...") and sends ToolSearch instead of their
+	// schemas. Which tools are deferred varies between requests of one
+	// conversation (after an error it sends them all), so tools_include and
+	// tools_exclude look at both lists.
+	Deferred []string
 	Messages []message // role "system" entries left out
 	// Inserted are the role "system" entries after the last assistant
 	// message: Claude Code 2.1.259 sends a message the user wrote mid-turn
@@ -95,6 +102,7 @@ func parseRequest(body []byte, h http.Header) (*request, error) {
 		return nil, fmt.Errorf("system: %w", err)
 	}
 	r.System = (&message{Blocks: sys}).text()
+	r.Deferred = deferredTools(r.System)
 	for _, t := range raw.Tools {
 		r.Tools = append(r.Tools, t.Name)
 	}
@@ -107,7 +115,9 @@ func parseRequest(body []byte, h http.Header) (*request, error) {
 		case "system":
 			// Claude Code 2.1.259 interleaves these: skills, budgets and
 			// messages the user wrote mid-turn.
-			r.Inserted = append(r.Inserted, (&message{Blocks: bs}).text())
+			text := (&message{Blocks: bs}).text()
+			r.Inserted = append(r.Inserted, text)
+			r.Deferred = append(r.Deferred, deferredTools(text)...)
 		case "assistant":
 			r.Inserted = nil
 			fallthrough
@@ -217,12 +227,40 @@ func nameMatches(pattern, name string) bool {
 }
 
 func (r *request) hasTool(pattern string) bool {
-	for _, t := range r.Tools {
-		if nameMatches(pattern, t) {
-			return true
+	for _, ts := range [][]string{r.Tools, r.Deferred} {
+		for _, t := range ts {
+			if nameMatches(pattern, t) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// deferredMarker opens Claude Code's list of deferred tools, one name per
+// line up to an empty line.
+const deferredMarker = "deferred tools are now available via ToolSearch"
+
+func deferredTools(text string) []string {
+	var names []string
+	for rest := text; ; {
+		i := strings.Index(rest, deferredMarker)
+		if i < 0 {
+			return names
+		}
+		rest = rest[i:]
+		lines := strings.Split(rest, "\n")
+		for _, line := range lines[1:] {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				break
+			}
+			if !strings.ContainsAny(line, " \t") {
+				names = append(names, line)
+			}
+		}
+		rest = rest[len(deferredMarker):]
+	}
 }
 
 // eval reports whether the request matches, and if not, the first reason.
