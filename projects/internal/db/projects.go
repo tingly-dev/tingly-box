@@ -3,6 +3,7 @@ package db
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -557,6 +558,18 @@ type EventPage struct {
 	// their results, all of them; nothing else applies. The progress panel
 	// reads the checklist calls of a transcript it has only a page of.
 	Tools []string
+}
+
+// RecentThreadEventsOfKinds returns the latest limit events of the thread's
+// own conversation (no subagent steps) of the given kinds, oldest first. It
+// reaches back past the many tool events a long thread piles up between two
+// of the user's messages.
+func (s *Store) RecentThreadEventsOfKinds(threadID string, kinds []string, limit int) ([]ThreadEvent, error) {
+	var out []ThreadEvent
+	err := s.db.Where("thread_id = ? AND parent = '' AND kind IN ?", threadID, kinds).
+		Order("created_at DESC, rowid DESC").Limit(limit).Find(&out).Error
+	slices.Reverse(out)
+	return out, err
 }
 
 // PageThreadEvents returns part of a thread's transcript in order, and

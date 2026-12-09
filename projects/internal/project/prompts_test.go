@@ -97,3 +97,13 @@ func TestThreadPromptDoesNotDependOnOtherThreadsOrLinks(t *testing.T) {
 	th.LastReport, th.Status, th.WaitReason = "report", db.ThreadWaiting, "Approve: push"
 	assert.Equal(t, before, threadSystemPrompt(l, p, th))
 }
+
+// The coordinator checks what the user told a thread directly before it
+// contradicts the thread's report, redoes its work, or asks the user again.
+func TestCoordinatorPromptSaysToCheckWhatTheUserToldTheThread(t *testing.T) {
+	s := DefaultCoordinatorPrompt()
+	assert.Contains(t, s, "<user_said>")
+	assert.Contains(t, s, "told the thread directly")
+	assert.Contains(t, s, "get_thread")
+	assert.Contains(t, s, "do not relay it or ask the user to approve it again")
+}
