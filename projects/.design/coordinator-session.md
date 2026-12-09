@@ -150,7 +150,7 @@ Coordinator 用 `--system-prompt` 整个替换 Claude Code 的默认 system prom
    - 规则原来写在 `coordinatorSystemPrompt` 里，和日期、记忆索引、线程表混在一起，作为 user 消息发送，只在首个回合、系统事件回合和手动 `/compact` 之后发。Claude Code 自动压缩后，规则只剩摘要；改了规则也到不了已经在运行的会话。
    - 现在规则原样放在同一文件的常量 `coordinatorRules`（`coordinator.go`），和原先的短 prompt `coordinatorSessionPrompt`（`coordinator_session.go`）拼成 `defaultCoordinatorPrompt`，作为 system prompt。`git diff` 里规则那一大段是未改动的上下文，改动的只有：`#3 below` → `#3 in the thread list`（线程表现在在输入里）、函数拆开，以及短 prompt 开头加了 Claude Code 自己的第一句（"You are an agent working with the user toward their goals, using your own judgment along the way…"）。
    - `coordinatorContext` 只剩日期、记忆索引和线程表，发送时机不变。system prompt 对所有项目、所有回合逐字节相同，便于缓存，不能放项目名、时间等会变的东西（`TestCoordinatorRulesAreTheSystemPromptAndTheInputCarriesTheState`）。
-2. **以后**：从 Claude Code 自己的 prompt（参照 2.1.329 抓包，`vmodel/examples/capture/claude-code-2.1.329`）里一节一节搬，每节单独一个提交或 PR，改写后加进来：System（输出给谁看、提示注入、工具被拒、自动压缩）、Executing actions with care、Doing tasks、Tone and style / Text output。已经写好的一版草稿留在 git 历史里（提交 `06c468e34` 的 `projects/internal/project/coordinator_prompt.md`），可以从那里取。不要的部分不搬：写代码和 git 细节、Bash/工具偏好、TaskCreate、hooks、权限模式、skills、auto memory、模型列表。
+2. **以后**：从 Claude Code 自己的 prompt（参照 2.1.329 抓包，`vmodel/examples/capture/claude-code-2.1.329`）里一节一节搬，每节单独一个提交或 PR，改写后加进来：System（输出给谁看、提示注入、工具被拒、自动压缩）、Executing actions with care、Doing tasks、Tone and style / Text output。已经写好的一版草稿留在 git 历史里（提交 `ffdff104f` 的 `projects/internal/project/coordinator_prompt.md`），可以从那里取。不要的部分不搬：写代码和 git 细节、Bash/工具偏好、TaskCreate、hooks、权限模式、skills、auto memory、模型列表。
 3. **稳定之后**：再把 prompt 抽成独立的文件或模板（go:embed 或可替换的 template），到那时 diff 只是"挪位置"，内容已经定了。
 
 两段文字里都有 "You are the project coordinator"（短 prompt 一次，规则开头一次），这是原样拼接留下的重复，第 2 步合并。
