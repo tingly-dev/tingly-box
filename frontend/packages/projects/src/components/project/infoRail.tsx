@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Box, Collapse, LinearProgress, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Collapse, LinearProgress, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -57,6 +57,29 @@ export function InfoRailFrame({ label, children, sheet = false }: { label: strin
 }
 
 /** A card of the rail: a title the user can fold, remembered per browser. */
+/** The most an open rail card grows (px) before its content scrolls. */
+const RAIL_CARD_MAX = 360;
+/** How many rows a list card shows before its "show all". */
+export const RAIL_LIST_FIRST = 5;
+
+/**
+ * The rows a rail list card shows: the first few, and all of them once the
+ * user asks. Every list card (PRs, issues, files, subagents) goes by it, so
+ * they read alike; the card's height cap scrolls whatever is shown.
+ */
+export function useRailList<T>(items: T[]): { shown: T[]; more: number; showAll: () => void } {
+    const [all, setAll] = useState(false);
+    const more = all ? 0 : Math.max(0, items.length - RAIL_LIST_FIRST);
+    return { shown: more > 0 ? items.slice(0, RAIL_LIST_FIRST) : items, more, showAll: () => setAll(true) };
+}
+
+/** The "show all" under a list card's first rows; nothing once every row shows. */
+export function RailShowAll({ total, more, onClick }: { total: number; more: number; onClick: () => void }) {
+    const { t } = useTranslation('projects');
+    if (more <= 0) return null;
+    return <Button size="small" onClick={onClick} sx={{ mt: 0.5, px: 0.5, minWidth: 0 }}>{t('rail.showAll', { count: total })}</Button>;
+}
+
 /**
  * One folding card of the details rail. `aside` sums the card up in its
  * header, so a folded card still says something (Usage's total, Status's
@@ -83,7 +106,8 @@ export function RailCard({ id, title, aside, asideTitle, defaultOpen = true, chi
                 )}
             </DisclosureRow>
             <Collapse in={open}>
-                <Box sx={{ px: 1.5, pb: 1.25 }}>{children}</Box>
+                {/* An open card has a height cap and scrolls inside past it, so one long card (a thread's files) never pushes the rest of the rail away. */}
+                <Box data-testid="rail-card-body" sx={{ px: 1.5, pb: 1.25, maxHeight: RAIL_CARD_MAX, overflowY: 'auto' }}>{children}</Box>
             </Collapse>
         </Box>
     );

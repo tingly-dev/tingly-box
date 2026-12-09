@@ -221,7 +221,7 @@ export const project: Dict<typeof projectEn> = {
         empty: '还没有发送过文件。', emptyHint: '线程用 send_file 发送的文件会显示在这里。', noMatch: '没有匹配的文件。',
         search: '搜索文件', allThreads: '全部线程', coordinator: '协调者',
         download: '下载', jump: '在对话中查看', notLoaded: '在对话中找不到这条消息。',
-        missing: '已缺失', missingHint: '这个文件已不在项目资料库中。', showAll: '显示全部 {{count}} 个', showMore: '显示更多', loadFailed: '无法加载文件列表。',
+        missing: '已缺失', missingHint: '这个文件已不在项目资料库中。', showMore: '显示更多', loadFailed: '无法加载文件列表。',
     },
     library: {
         intro: '你添加的文件每个线程都能读取。没有仓库的线程会把产出放在这里。',

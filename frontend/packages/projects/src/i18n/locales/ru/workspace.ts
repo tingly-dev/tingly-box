@@ -48,6 +48,7 @@ export const workspace: PluralDict<typeof en> = {
         settings: 'Настройки', noChats: 'Чатов пока нет', collapse: 'Закрыть боковую панель', expand: 'Открыть боковую панель',
     },
     rail: {
+        showAll: 'Показать все ({{count}})',
         coordinatorStatus: 'Состояние координатора', coordinatorStatusShow: 'Показать состояние координатора', coordinatorStatusHide: 'Скрыть состояние координатора',
         title: 'Сведения о потоке', environment: 'Окружение', folder: 'Папка', branch: 'Ветка', model: 'Модель', lastModel: 'Последняя модель', permissions: 'Разрешения', usage: 'Использование', tokens: 'Токены вход / выход', turns: 'Ходы', changes: 'Изменения', noCommits: 'Коммитов пока нет',
         finished_one: '{{count}} завершён', finished_few: '{{count}} завершено', finished_many: '{{count}} завершено', finished_other: '{{count}} завершено',
