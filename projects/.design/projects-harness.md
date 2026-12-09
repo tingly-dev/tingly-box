@@ -186,3 +186,27 @@ vmodel 不再用来测协议。它只在一处有价值：作为**可编程的�
 3. **故障注入**：脚本步骤已支持 `delay` 和 `error`；加上流中断（中途断开）、进程崩溃（runner 杀掉 `claude` 子进程）、晚到的通知（`after` 扣住）。
 4. **回放**：真实会话的 `~/.claude/projects/*.jsonl` 和 `thread_events` 转成脚本（每个 session 一条轨道，回复照抄），用于"这次真实出过事的对话，改动后还会不会出"。先做半自动转换器，人改断言。
 5. **抖动**：进程内档的新场景跑 `-race -count=20 -cpu 1,2`；真实档的新旅程连跑 3 次再合入。
+
+### 8.4 跟踪（已实施）
+
+- `script/ci/checks/harness-projects-coverage.sh`：进程内档的按区域覆盖表；每日 `test-projects` 在测试之后跑它，表写进 job summary，
+  `continue-on-error`。**只报告、不设门槛**：单测已把多数区域覆盖到 80% 以上，门槛只会奖励不增加信息的测试；要卡就卡不变量清单。
+- `script/ci/checks/harness-projects-live.sh`：真实档全部旅程 + 覆盖表，需要本机 `claude`（没有就 skip），约 3 分钟；
+  `run changed` 在改了 live harness 或 `vmodel/script` 时会挑中它。Claude Code 升级时先跑它（2.1.337 一次弄坏了 13 条里的 11 条）。
+
+### 8.5 逐步补齐的结果（同一构建测，真实档）
+
+| 步骤 | 新增 | 覆盖变化 |
+| --- | --- | --- |
+| 刷新（#3086） | 13 条旅程修复 | 2/13 → 13/13 通过 |
+| 卡片与授权（#3089） | `decision-custom-answer`、`permission-grant` | 权限 19.0% → 47.0% |
+| 堆叠合并（#3094，进程内 G4） | 合入已合并分支的拦截 | GitHub 文件（links*/github*）34.9% → 37.2% |
+| 不变量 | 每步后 6 条 | 独立抓到 #3087 的空汇报 |
+| 定时与后台任务 | `schedule-run`、`background-task` | 定时任务 8.2% → 32.5% |
+| 停止与重试 | `stop-and-resume`、`model-error-retry`（vmodel：放弃等待、错误不重放） | agentboot engine 49.7% → 54.1%，回合/停止/恢复 45.6% → 47.5% |
+| 发出的文件与下一句建议 | `expect.files`、`expect.next_prompts`、`next-prompt`（vmodel：`fork` 背景规则） | 下一句建议 25.0% → 75.0% |
+| 合计（20 条） | | `internal/project` 25.3% → 28.6%，agentboot 38.3% → 43.5%，agentboot 进程层 34.3% → 39.1% |
+
+未做：会话导入（需要文件夹项目和 isolated HOME 里活着的终端会话）、协调者看到用户直接发给线程的消息（等 #3070 合入）、
+`report.once` 以外的账本不变量（`uncertain` 残留需要 API）、流中断与进程崩溃注入、真实会话回放。
+

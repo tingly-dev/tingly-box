@@ -9,7 +9,8 @@ run-name: 🌙 Daily (${{ github.event_name }}) ${{ github.sha }}
 #   compile-gui       go build/vet of the Wails3 GUI (Linux, GTK4 + WebKitGTK via cgo)
 #   test-root         go vet and go test -race of the root module (Tingly Box itself)
 #   test-agentskills  go vet and go test -race of agentskills/
-#   test-projects     boundary check, go vet and go test -race of projects/
+#   test-projects     boundary check, go vet and go test -race of projects/,
+#                     and the harness coverage report (job summary, not a gate)
 #   test-remote       boundary check, go vet and go test -race of remote/
 #   test-sandbox      boundary check, go vet and go test -race of sandbox/, with
 #                     bubblewrap installed so its conformance suite runs
@@ -176,6 +177,12 @@ jobs:
 
       - name: Vet and test
         run: script/ci/checks/go-projects.sh
+
+      # A report in the job summary, not a gate: coverage by Projects area
+      # under the in-process harness (projects/.design/projects-harness.md 8).
+      - name: Harness coverage (report)
+        continue-on-error: true
+        run: script/ci/checks/harness-projects-coverage.sh
 
   test-remote:
     name: Test remote
