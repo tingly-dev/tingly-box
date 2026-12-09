@@ -24,6 +24,17 @@ the live check `agentboot/claude/session/running.go`.
   The terminal's session is never written to; the two go their own ways. A
   project thread is made like a started one (`ParentID` the main thread,
   `RepoPath`, `pinThreadDefaults`, settings written).
+- **Sessions of older Claude Code versions** are found too, best effort: the
+  history is also read from the directory names older versions used (only the
+  path separators replaced; the whole name before long names were cut at 200
+  characters), and `"sessionId"` / `"session_id"` are rewritten however they are
+  spaced. The copy always goes into today's directory, where the current
+  `claude --resume` looks.
+- **Checked against the real CLI** (2.1.337, isolated HOME, a mock model): a
+  session made by `claude -p` was imported through the server, the original
+  stayed byte-identical, and `claude -p --resume <copy>` kept the copy's id and
+  sent the model the copied conversation; the same for a session moved into an
+  older version's directory name.
 - **Shared directories only.** A worktree directory gives each thread its own
   checkout on a new branch; the terminal session worked in the repository root
   (its uncommitted changes, its absolute paths), so even a copy would not go on

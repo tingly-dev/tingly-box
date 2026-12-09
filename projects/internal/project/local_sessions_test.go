@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -359,6 +360,36 @@ func TestImportLocalSessionRefusesASessionJustWritten(t *testing.T) {
 	require.True(t, errors.Is(err, ErrSessionLive))
 	_, err = f.threads.LoadLocalSession(context.Background(), p.ID, LocalImport{SessionID: localID, Force: true})
 	require.NoError(t, err)
+}
+
+// A session an older Claude Code kept under another directory name (only the
+// separators replaced) is listed and imported too; its copy goes where today's
+// Claude Code looks.
+func TestImportLocalSessionOfAnOlderClaudeCode(t *testing.T) {
+	home := isolatedHome(t)
+	folder := filepath.Join(realTempDir(t), "my.app")
+	require.NoError(t, os.Mkdir(folder, 0o755))
+	legacy := filepath.Join(home, ".claude", "projects", strings.ReplaceAll(folder, "/", "-"))
+	require.NotEqual(t, session.ProjectDirName(folder), filepath.Base(legacy))
+	require.NoError(t, os.MkdirAll(legacy, 0o755))
+	path := filepath.Join(legacy, localID+".jsonl")
+	require.NoError(t, os.WriteFile(path, []byte(`{"type":"user","sessionId":"`+localID+`","message":{"content":"from long ago"}}`+"\n"), 0o644))
+	old := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(path, old, old))
+	f := newFixture(t, func(*enginetest.Turn) error { return nil })
+	p, err := f.store.OpenFolder(folder, "")
+	require.NoError(t, err)
+	_, sessions, err := f.threads.LocalSessions(context.Background(), p.ID, "")
+	require.NoError(t, err)
+	require.Len(t, sessions, 1)
+	require.Equal(t, "from long ago", sessions[0].Title)
+	th, err := f.threads.LoadLocalSession(context.Background(), p.ID, LocalImport{SessionID: localID})
+	require.NoError(t, err)
+	require.FileExists(t, filepath.Join(home, ".claude", "projects", session.ProjectDirName(folder), th.SessionID+".jsonl"))
+	_, sessions, err = f.threads.LocalSessions(context.Background(), p.ID, "")
+	require.NoError(t, err)
+	require.Len(t, sessions, 1, "the copy in today's directory is the thread, not another session")
+	require.Equal(t, th.ID, sessions[0].ThreadID)
 }
 
 func TestLocalSessionsSkipsEmptyAndForeignFiles(t *testing.T) {

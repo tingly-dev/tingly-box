@@ -97,39 +97,44 @@ func (m *Threads) LocalSessions(ctx context.Context, projectID, dir string) (str
 	if err != nil {
 		return "", nil, err
 	}
-	historyDir := reader.GetProjectSessionsDir(cwd)
-	entries, err := os.ReadDir(historyDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return cwd, sessions, nil
-		}
-		return "", nil, err
-	}
 	running := session.Running(session.ConfigDir())
-	for _, e := range entries {
-		id, ok := strings.CutSuffix(e.Name(), ".jsonl")
-		if e.IsDir() || !ok || uuid.Validate(id) != nil {
-			continue
-		}
-		s, ok := readLocalSummary(filepath.Join(historyDir, e.Name()))
-		if !ok {
-			continue
-		}
-		threads, err := m.store.ThreadsOfSession(id)
+	// Today's directory first: a session also kept where an older Claude Code
+	// put it is listed once.
+	seen := map[string]bool{}
+	for i, historyDir := range reader.LocalSessionDirs(cwd) {
+		entries, err := os.ReadDir(historyDir)
 		if err != nil {
+			if os.IsNotExist(err) || i > 0 {
+				continue
+			}
 			return "", nil, err
 		}
-		// An import's copy is that thread, not a terminal session.
-		if slices.ContainsFunc(threads, func(t db.Thread) bool { return t.SessionID == id && t.ImportedFrom != "" }) {
-			continue
+		for _, e := range entries {
+			id, ok := strings.CutSuffix(e.Name(), ".jsonl")
+			if e.IsDir() || !ok || uuid.Validate(id) != nil || seen[id] {
+				continue
+			}
+			seen[id] = true
+			s, ok := readLocalSummary(filepath.Join(historyDir, e.Name()))
+			if !ok {
+				continue
+			}
+			threads, err := m.store.ThreadsOfSession(id)
+			if err != nil {
+				return "", nil, err
+			}
+			// An import's copy is that thread, not a terminal session.
+			if slices.ContainsFunc(threads, func(t db.Thread) bool { return t.SessionID == id && t.ImportedFrom != "" }) {
+				continue
+			}
+			s.SessionID = id
+			s.Pid = running[id]
+			s.Live = s.Pid > 0 || time.Since(s.UpdatedAt) < recentWrite
+			if t := importedThread(threads, p.ID); t != nil {
+				s.ThreadID, s.ThreadProjectID = t.ID, t.ProjectID
+			}
+			sessions = append(sessions, s)
 		}
-		s.SessionID = id
-		s.Pid = running[id]
-		s.Live = s.Pid > 0 || time.Since(s.UpdatedAt) < recentWrite
-		if t := importedThread(threads, p.ID); t != nil {
-			s.ThreadID, s.ThreadProjectID = t.ID, t.ProjectID
-		}
-		sessions = append(sessions, s)
 	}
 	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].UpdatedAt.After(sessions[j].UpdatedAt) })
 	return cwd, sessions, nil
@@ -225,7 +230,10 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(reader.GetProjectSessionsDir(cwd), sid+".jsonl")
+	path, err := reader.FindLocalSession(cwd, sid)
+	if err != nil {
+		return nil, err
+	}
 	if !req.Force {
 		if pid := session.Running(session.ConfigDir())[sid]; pid > 0 {
 			return nil, fmt.Errorf("%w (process %d): the copy would hold only what it has written so far; exit it there first, or import anyway", ErrSessionLive, pid)
