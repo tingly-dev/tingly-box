@@ -411,7 +411,7 @@ func (e *Engine) recoverInterruptedTurn(ctx context.Context, sessionID, projectP
 
 	recOpts := opts
 	recOpts.Resume = true
-	recOpts.Env = append(append([]string(nil), opts.Env...), claude.EnvResumeInterruptedTurn+"=1")
+	recOpts.ResumeInterruptedTurn = true
 	recWant := launchState{sig: launchSignature(recOpts), model: opts.Model, mode: opts.PermissionMode, live: liveSettings(recOpts)}
 	return e.openPersistentTurn(ctx, sessionID, projectPath, "", recOpts, recWant, prompter)
 }
@@ -450,7 +450,7 @@ func (e *Engine) Retry(id, dir string, launch Launch) bool {
 		base := launch
 		launch = func(ctx context.Context) agentboot.ExecutionOptions {
 			opts := base(ctx)
-			opts.Env = append(opts.Env, claude.EnvResumeInterruptedTurn+"=1")
+			opts.ResumeInterruptedTurn = true
 			return opts
 		}
 	}
@@ -813,6 +813,11 @@ func launchSignature(opts agentboot.ExecutionOptions) string {
 	suggest := ""
 	if opts.PromptSuggestions {
 		suggest = "suggest"
+	}
+	// A recovery launch differs from an ordinary one, as it did when the
+	// request travelled in Env: the next ordinary turn relaunches.
+	if opts.ResumeInterruptedTurn {
+		suggest += "\x00resume-interrupted"
 	}
 	return opts.Entrypoint + "\x00" + suggest + "\x00" + settings + "\x00" + opts.Effort + "\x00" + strings.Join(env, "\x00") + "\x00" + hex.EncodeToString(mcpHash[:]) + "\x00" + string(sandbox)
 }

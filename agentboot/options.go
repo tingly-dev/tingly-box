@@ -70,6 +70,12 @@ type ExecutionOptions struct {
 	SessionID string
 	// Resume indicates whether to resume an existing session (true) or create a new one (false)
 	Resume bool
+	// ResumeInterruptedTurn asks the agent, on a resumed session, to continue
+	// the turn its previous process left unfinished instead of waiting for a
+	// new message: the prompt is empty and the agent replays the interrupted
+	// turn itself, so the host never re-sends it (Claude Code:
+	// CLAUDE_CODE_RESUME_INTERRUPTED_TURN). An agent that cannot ignores it.
+	ResumeInterruptedTurn bool
 	// NoInitialTurn opens a persistent session without submitting a first
 	// turn: the process starts (resuming SessionID when Resume is set) and
 	// waits for input. Only meaningful with Open and an empty prompt; the

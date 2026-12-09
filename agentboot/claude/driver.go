@@ -144,6 +144,9 @@ func (d *Driver) Prepare(ctx context.Context, prompt string, opts agentboot.Exec
 	if len(opts.Env) > 0 {
 		env = MergeEnv(env, opts.Env)
 	}
+	if opts.ResumeInterruptedTurn {
+		env = MergeEnv(env, []string{FormatEnv(EnvResumeInterruptedTurn, "1")})
+	}
 
 	// Build the initial prompt channel (stream-json mode injects a user message into stdin)
 	var initialInput <-chan any

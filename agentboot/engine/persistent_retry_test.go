@@ -226,13 +226,8 @@ func TestRunPersistentTurn_RecoversInterruptedTurn(t *testing.T) {
 	assert.Equal(t, "", agent.openPrompts[1],
 		"the recovery launch must not inject a message — the CLI replays the interrupted turn")
 	assert.True(t, agent.openOpts[1].Resume, "the recovery launch must resume the session")
-	foundEnv := false
-	for _, kv := range agent.openOpts[1].Env {
-		if kv == "CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1" {
-			foundEnv = true
-		}
-	}
-	assert.True(t, foundEnv, "the recovery launch must set the resume-interrupted-turn env")
+	assert.True(t, agent.openOpts[1].ResumeInterruptedTurn, "the recovery launch must ask the agent to resume the interrupted turn")
+	assert.False(t, agent.openOpts[0].ResumeInterruptedTurn, "an ordinary launch must not")
 }
 
 func TestRunPersistentTurn_RecoveryFailureSurfaces(t *testing.T) {
@@ -274,6 +269,31 @@ func TestEngineRetry_ResumesInterruptedTurn(t *testing.T) {
 	assert.Equal(t, "", agent.openPrompts[len(agent.openPrompts)-1],
 		"the retry must not inject a message — the CLI replays the interrupted turn")
 	assert.True(t, agent.openOpts[len(agent.openOpts)-1].Resume)
+}
+
+// A manual Retry with a host Launch keeps the host's options and asks the
+// agent to resume the interrupted turn.
+func TestEngineRetry_WithLaunchResumesInterruptedTurn(t *testing.T) {
+	agent := &fakePersistentAgent{scripts: []fakePersistentScript{
+		{crashAfterOutput: true},
+		{crashAfterOutput: true},
+		{},
+	}}
+	e, endCh := newPersistentRetryEngine(t, agent)
+	launch := func(context.Context) agentboot.ExecutionOptions {
+		return agentboot.ExecutionOptions{Model: "m1"}
+	}
+
+	require.True(t, e.Start("s1", t.TempDir(), "hello", false, launch))
+	require.Error(t, (<-endCh).Err)
+	require.True(t, e.Retry("s1", t.TempDir(), launch))
+	require.NoError(t, (<-endCh).Err)
+
+	agent.mu.Lock()
+	defer agent.mu.Unlock()
+	last := agent.openOpts[len(agent.openOpts)-1]
+	assert.True(t, last.ResumeInterruptedTurn, "the retry must ask the agent to resume the interrupted turn")
+	assert.Equal(t, "m1", last.Model, "the host's launch options are kept")
 }
 
 // A retry of a turn that failed before any output re-sends the recorded
