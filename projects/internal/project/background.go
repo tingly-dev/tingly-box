@@ -126,13 +126,49 @@ func (m *Threads) hold(r Report) {
 	m.mu.Lock()
 	m.held[r.Thread.ID] = &heldReport{report: r}
 	m.mu.Unlock()
-	d := m.holdMax()
 	if !m.hasBackground(r.Thread.ID) {
 		// The tasks ended after settle looked and before the report was held;
 		// their end event found nothing to release.
-		d = m.holdGrace()
+		m.releaseSoon(r.Thread.ID, m.holdGrace())
+		return
 	}
-	m.releaseSoon(r.Thread.ID, d)
+	m.releaseWhenQuiet(r.Thread.ID)
+}
+
+// quietFor is how long the thread's process has shown no sign of life.
+func (m *Threads) quietFor(threadID string, now time.Time) time.Duration {
+	// No recorded activity (the engine restarted) is no sign of life.
+	return now.Sub(m.engineOf(threadID).LastActivity(m.sessionOf(threadID)))
+}
+
+// releaseWhenQuiet releases a held report once its process has been silent for
+// HoldMax. HoldMax measures silence, not the time since the turn ended: while
+// the tasks keep producing output or notifications the report keeps waiting.
+func (m *Threads) releaseWhenQuiet(threadID string) {
+	max := m.holdMax()
+	m.mu.Lock()
+	h := m.held[threadID]
+	if h == nil {
+		m.mu.Unlock()
+		return
+	}
+	if h.timer != nil {
+		h.timer.Stop()
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(max, func() {
+		if q := m.quietFor(threadID, time.Now()); q < max && m.hasBackground(threadID) {
+			m.mu.Lock()
+			if cur := m.held[threadID]; cur != nil && cur.timer == timer {
+				cur.timer = time.AfterFunc(max-q, func() { m.releaseWhenQuiet(threadID) })
+			}
+			m.mu.Unlock()
+			return
+		}
+		m.release(threadID)
+	})
+	h.timer = timer
+	m.mu.Unlock()
 }
 
 // dropHeldReport forgets a thread's held report and its release timer.
@@ -177,7 +213,9 @@ func (m *Threads) release(threadID string) {
 	delete(m.held, threadID)
 	m.mu.Unlock()
 	t, err := m.update(threadID, func(t *db.Thread) {
-		if t.Status == db.ThreadWorking {
+		// Released into silence is not finished: while tasks still run the
+		// thread stays working and settles when they end (syncBackground).
+		if t.Status == db.ThreadWorking && !m.hasBackground(threadID) {
 			t.Status = db.RestingStatus(t)
 		}
 	})
@@ -201,4 +239,103 @@ func tasksNote(n int) string {
 		return ""
 	}
 	return fmt.Sprintf(" background_tasks=%d", n)
+}
+
+// A thread whose turn ended with background tasks still running keeps the
+// turn's concurrency slot until they end: it is running work, and counting it
+// keeps a project's running limit honest. A message to it runs under that slot
+// (takeBackgroundSlot) instead of waiting for a second one. A slot held by
+// tasks that stay silent for DefaultBackgroundSlotIdle is given back, though the
+// thread still reads as working and its process is left alone: a dev server
+// started in the background must not block the project forever.
+
+// DefaultBackgroundSlotIdle is how long silent background tasks keep a slot.
+const DefaultBackgroundSlotIdle = time.Hour
+
+// keepOrReleaseSlot is what a turn's end does with its slot.
+func (m *Threads) keepOrReleaseSlot(threadID string, slot *limiter) {
+	if slot == nil {
+		return
+	}
+	if !m.hasBackground(threadID) {
+		slot.release()
+		return
+	}
+	m.mu.Lock()
+	if m.bgSlots == nil {
+		m.bgSlots = map[string]*limiter{}
+	}
+	if old := m.bgSlots[threadID]; old != nil {
+		defer old.release()
+	}
+	m.bgSlots[threadID] = slot
+	m.mu.Unlock()
+	// The tasks may have ended after the check above and before the slot was
+	// parked, with their end event finding nothing to free.
+	if !m.hasBackground(threadID) {
+		m.freeBackgroundSlot(threadID)
+	}
+}
+
+// takeBackgroundSlot hands a thread's background slot to a turn about to
+// start, if it has one.
+func (m *Threads) takeBackgroundSlot(threadID string, want *limiter) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l := m.bgSlots[threadID]
+	if l == nil {
+		return false
+	}
+	delete(m.bgSlots, threadID)
+	if l != want {
+		defer l.release() // the project changed: take a slot in the new one
+		return false
+	}
+	return true
+}
+
+// freeBackgroundSlot gives back a thread's background slot, unless a turn of
+// its process is in flight (that turn's end decides again).
+func (m *Threads) freeBackgroundSlot(threadID string) {
+	if m.engineOf(threadID).Busy(m.sessionOf(threadID)) {
+		return
+	}
+	m.mu.Lock()
+	l := m.bgSlots[threadID]
+	delete(m.bgSlots, threadID)
+	m.mu.Unlock()
+	if l != nil {
+		l.release()
+	}
+}
+
+// freeSilentBackgroundSlots gives back the slots of threads whose tasks have
+// shown no activity for DefaultBackgroundSlotIdle.
+func (m *Threads) freeSilentBackgroundSlots(now time.Time) {
+	m.mu.Lock()
+	ids := make([]string, 0, len(m.bgSlots))
+	for id := range m.bgSlots {
+		ids = append(ids, id)
+	}
+	m.mu.Unlock()
+	for _, id := range ids {
+		// Tasks gone without an end event reaching us (the thread was deleted,
+		// its process died) also give the slot back.
+		if !m.hasBackground(id) || m.quietFor(id, now) >= m.backgroundSlotIdle() {
+			m.freeBackgroundSlot(id)
+		}
+	}
+}
+
+func (m *Threads) backgroundSlotIdle() time.Duration {
+	if m.BackgroundSlotIdle > 0 {
+		return m.BackgroundSlotIdle
+	}
+	return DefaultBackgroundSlotIdle
+}
+
+func (m *Threads) freeBackgroundSlotIfIdle(threadID string) {
+	if !m.hasBackground(threadID) {
+		m.freeBackgroundSlot(threadID)
+	}
 }

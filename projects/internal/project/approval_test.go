@@ -38,7 +38,8 @@ func TestToolApprovalIsAnApprovalCardTheCallWaitsOn(t *testing.T) {
 		require.Eventually(t, func() bool { pending = f.threads.PendingRequests(th.ID); return len(pending) == 1 }, 5*time.Second, 5*time.Millisecond)
 		assert.Equal(t, db.EvApproval, pending[0].Kind)
 		assert.Contains(t, pending[0].Payload, "branch b belongs to another thread")
-		assert.Equal(t, db.ThreadWaiting, func() string { cur, _ := f.store.GetThread(th.ID); return cur.Status }())
+		// The request is visible a moment before the thread reads as waiting.
+		require.Eventually(t, func() bool { cur, _ := f.store.GetThread(th.ID); return cur != nil && cur.Status == db.ThreadWaiting }, 5*time.Second, 5*time.Millisecond)
 		select {
 		case <-out:
 			t.Fatal("the call returned before the user answered")

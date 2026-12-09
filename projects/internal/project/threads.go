@@ -150,6 +150,9 @@ type Threads struct {
 	// HoldMax is the longest a report is held for background tasks that never
 	// end; zero means DefaultHoldMax.
 	HoldMax time.Duration
+	// BackgroundSlotIdle is how long background tasks with no activity keep
+	// their thread's concurrency slot; zero means DefaultBackgroundSlotIdle.
+	BackgroundSlotIdle time.Duration
 	// backgroundCount replaces the engine's count of a thread's running
 	// background tasks; tests only.
 	backgroundCount func(threadID string) int
@@ -191,8 +194,11 @@ type Threads struct {
 	sessionOfThread map[string]string
 	threadOfSession map[string]string
 	slots           map[string]*limiter
-	threads         map[string]*sync.Mutex // serializes writes to one thread row
-	lifecycle       map[string]*sync.Mutex // serializes message admission and session rotation
+	// bgSlots holds the slot of each thread whose turn ended with background
+	// tasks still running (background.go).
+	bgSlots   map[string]*limiter
+	threads   map[string]*sync.Mutex // serializes writes to one thread row
+	lifecycle map[string]*sync.Mutex // serializes message admission and session rotation
 	// allowed holds what the user allowed for the rest of a thread (allowKey).
 	allowed map[string]map[string]bool
 	// cards holds each thread's compaction card while one is running, so its
@@ -1223,13 +1229,18 @@ func (m *Threads) begin(threadID string, a *activeThread) {
 	m.mu.Unlock()
 	slot := m.slot(p)
 	waited := false
-	err = slot.acquire(ctx, threadID, func() {
-		waited = true
-		at, _ := slot.place(threadID)
-		m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: queuedNote(p, at)})
-		m.setQueued(threadID, true)
-		admit()
-	})
+	if m.takeBackgroundSlot(threadID, slot) {
+		// The thread's background tasks already hold a slot: run under it.
+		err = nil
+	} else {
+		err = slot.acquire(ctx, threadID, func() {
+			waited = true
+			at, _ := slot.place(threadID)
+			m.addEvent(t, &db.ThreadEvent{Kind: db.EvSystem, Content: queuedNote(p, at)})
+			m.setQueued(threadID, true)
+			admit()
+		})
+	}
 	admit()
 	if waited {
 		m.setQueued(threadID, false)
@@ -1494,7 +1505,9 @@ func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
 	delete(m.turns, threadID)
 	m.mu.Unlock()
 	if slot != nil {
-		slot.release()
+		m.keepOrReleaseSlot(threadID, slot)
+	} else if !own {
+		m.freeBackgroundSlotIfIdle(threadID)
 	}
 	if out == outcomeNotSent {
 		m.saveQueue(threadID)

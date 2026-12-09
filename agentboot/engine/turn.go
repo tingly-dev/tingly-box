@@ -17,10 +17,6 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
 )
 
-// turnTimeout bounds one turn. Coding tasks run far longer than a chat
-// reply, so this is looser than a plain chat default.
-const turnTimeout = 2 * time.Hour
-
 // maxPreOutputRetries bounds the automatic relaunch of a first turn that
 // failed strictly pre-output; preOutputPause is the fixed wait between
 // attempts. Pre-output failures are launch flakes and startup crashes, not
@@ -61,7 +57,7 @@ func (e *Engine) Start(id, dir, prompt string, resume bool, launch Launch) bool 
 // compaction (Compact): the prompt is the backend's compaction request, which
 // is not recorded as the user's message and is not offered to Retry.
 func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool, launch Launch, capture *compactCapture) (*run, bool) {
-	turnCtx, cancel := context.WithTimeout(context.Background(), turnTimeout)
+	turnCtx, cancel := e.turnContext(context.Background(), id)
 	prompter := newWebPrompter(id, e.store)
 	done := make(chan struct{})
 
@@ -441,7 +437,7 @@ func (e *Engine) Retry(id, dir string, launch Launch) bool {
 		return false
 	}
 	delete(e.lastTurn, id)
-	turnCtx, cancel := context.WithTimeout(context.Background(), turnTimeout)
+	turnCtx, cancel := e.turnContext(context.Background(), id)
 	prompter := newWebPrompter(id, e.store)
 	done := make(chan struct{})
 	e.runs[id] = &run{cancel: cancel, prompter: prompter, done: done}
@@ -479,7 +475,9 @@ func (e *Engine) finishTurn(ctx context.Context, sessionID string, werr error, s
 	if werr == nil {
 		return nil, false
 	}
-	if ctx.Err() == context.Canceled {
+	if context.Cause(ctx) == errTurnIdle {
+		werr = errTurnIdle
+	} else if ctx.Err() == context.Canceled {
 		e.store.SetInterrupted(sessionID)
 		e.appendSystem(sessionID, "interrupted; send a message to resume")
 		return nil, true
