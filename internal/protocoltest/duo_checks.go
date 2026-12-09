@@ -16,6 +16,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
+	"github.com/tingly-dev/tingly-box/vmodel/benchmark/scenario"
 )
 
 // DuoCheck is one functional verification result.
@@ -30,21 +31,15 @@ type DuoCheck struct {
 // shape, assembled content, a stop reason, and usage propagated through the
 // stream's terminal frames.
 func duoStreamingAssertions() []Assertion {
-	return []Assertion{
-		AnthropicStreamShape(),
-		AssertContentNonEmpty(),
-		AssertFinishReasonNonEmpty(),
-		AssertUsagePropagated(),
-	}
+	expect := scenario.Expect{ContentNonEmpty: true, FinishReasonNonEmpty: true, UsagePropagated: true}
+	return append([]Assertion{AnthropicStreamShape()}, expect.Assertions()...)
 }
 
 // duoNonStreamingAssertions verifies a non-streaming pass: response body
 // content and usage.
 func duoNonStreamingAssertions() []Assertion {
-	return []Assertion{
-		AssertContentNonEmpty(),
-		AssertUsagePropagated(),
-	}
+	expect := scenario.Expect{ContentNonEmpty: true, UsagePropagated: true}
+	return expect.Assertions()
 }
 
 // RunFunctionalChecks verifies protocol correctness of one conversion route

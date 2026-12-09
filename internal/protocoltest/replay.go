@@ -9,6 +9,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/protocol/sse"
 	"github.com/tingly-dev/tingly-box/internal/typ"
+	"github.com/tingly-dev/tingly-box/vmodel/benchmark/check"
 )
 
 // agentGatewayPath returns the gateway endpoint an agent's CLI posts to.
@@ -51,7 +52,7 @@ func AgentSourceAPIType(at AgentType) protocol.APIType {
 // the shared event-shape vocabulary of the duo functional phase and replay's
 // streaming runs for anthropic-style agents.
 func AnthropicStreamShape() Assertion {
-	return AssertStreamEventsContain(
+	return check.AssertStreamEventTypes(
 		"message_start", "content_block_start", "content_block_delta",
 		"content_block_stop", "message_delta", "message_stop",
 	)
@@ -60,7 +61,7 @@ func AnthropicStreamShape() Assertion {
 // ResponsesStreamShape pins the OpenAI Responses SSE lifecycle frames a
 // client-facing /v1/responses stream must carry.
 func ResponsesStreamShape() Assertion {
-	return AssertStreamEventsContain("response.created", "response.completed")
+	return check.AssertStreamEventTypes("response.created", "response.completed")
 }
 
 // StreamShapeForAgent returns the event-shape assertion matching the stream
