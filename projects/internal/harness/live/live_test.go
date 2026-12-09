@@ -28,6 +28,8 @@ func TestBuiltinJourneysLoad(t *testing.T) {
 	j, _ := Load("one-thread")
 	assert.Equal(t, "one-thread", j.ModelID())
 	assert.Equal(t, "wait Add CHANGELOG ready", j.Steps[1].String())
+	j, _ = Load("decision-custom-answer")
+	assert.Equal(t, `choose "Neither: make it 0.5, we shipped 0.4 internally."`, j.Steps[1].String())
 }
 
 func TestDecodeRejectsBadJourneys(t *testing.T) {

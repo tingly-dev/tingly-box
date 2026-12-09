@@ -254,7 +254,7 @@ func (p *projects) startSuggestions(ctx context.Context, indexes []int) (string,
 	return "", err
 }
 
-func (p *projects) choose(ctx context.Context, option int) (string, error) {
+func (p *projects) choose(ctx context.Context, c ChooseAction) (string, error) {
 	var question string
 	card, err := p.card(ctx, "decision", func(payload string) bool {
 		var d struct {
@@ -271,7 +271,7 @@ func (p *projects) choose(ctx context.Context, option int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/choose", map[string]any{"index": option}, nil)
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+p.project.MainThreadID+"/events/"+card.ID+"/choose", map[string]any{"index": c.Option, "custom": c.Custom}, nil)
 	return question, err
 }
 

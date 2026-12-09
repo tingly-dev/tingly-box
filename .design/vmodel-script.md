@@ -411,7 +411,7 @@ expect:                             # 结束时 Projects 侧的断言
 ```
 
 用户一端的动作（第一批）：`say`（发到项目对话）、`message`（发到某线程，`mode: insert|next_turn`）、
-`approve` / `deny`（等审批卡）、`choose`（决策卡选项）、`start_suggestions`、`wait`（线程状态）、
+`approve` / `deny`（等审批卡）、`choose`（决策卡选项，或 `custom` 自己的话）、`start_suggestions`、`wait`（线程状态）、
 `served`（模型一端某步已送出）、`signal`（给模型一端发信号）。每个等待都有超时（默认 60s）。
 
 运行结果：一张表（每步通过/失败）+ 脚本报告（未匹配、未消费、断言失败）+ Projects 侧断言；
@@ -442,6 +442,8 @@ expect:                             # 结束时 Projects 侧的断言
 | `parallel-threads` | 一个回复开两个线程、两次提交、`after` 固定汇报顺序 |
 | `propose-and-start` | `propose_threads` 建议卡、只启动其中一个 |
 | `decision` | `request_decision` 决策卡、用户选择回到协调者、`remember` |
+| `decision-custom-answer` | 用户用自己的话回答决策卡（`choose: {custom: …}`）；协调者收到的输入先说是哪张卡、注明"用户自己的话"，并据此开线程（事故"回答了决策卡却没反应"） |
+| `permission-grant` | 分类器拦下提交、`request_permission` 卡（允许）、同一回合重跑通过且不再经过分类器（分类器规则一律拦截，`min: 1`） |
 | `follow-up` | `message_thread` 转给已有线程、第二次提交、`rename_thread`、`remember`、`resolve_thread` |
 | `needs-input` | 线程 `NEEDS_INPUT` 进入等待、用户在线程里回答、继续 |
 | `thread-tools` | 没有 GitHub origin 时 `create_pr` 被拒、`send_file`、分类器拦下提交、`request_permission` 卡（拒绝）、无提交 |
