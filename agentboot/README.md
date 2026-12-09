@@ -52,6 +52,18 @@ treat this as the change-review checklist, not an aspiration.
   into entries. `claude.Agent` implements it; `agentboot/engine` consumes
   only this and imports no agent package
   (`.design/agentboot-primitives.md`, P1).
+- **Kinds and support** — `ControlKind` and its constants, the optional
+  event kinds, `Support` (`Supporter`, `TransportSupport`,
+  `AgentCapabilities`, `AgentService.Support`, `Engine.Support`): which
+  optional controls and events an agent has (P2).
+- **Asks** — the engine's per-session book of approvals and questions:
+  `engine.Ask`, `AskAnswer`, `AskHost`, `Engine.Ask`/`Answer`/`PendingAsk(s)`/
+  `AsksOpen`/`RetimeAsks`/`PauseAsks`/`ResumeAsks`, `ErrAsksPaused` (P3).
+- **Session config** — `SessionConfig`, `SharedDir`, `Grant`,
+  `ConfigRenderer` (`AgentService`/`Engine.RenderSessionConfig`), and the
+  launch options `ToolsOff` (`ToolGroup`), `HostToolsAllowed`,
+  `EagerHostTools`, `ResumeInterruptedTurn`: what a host grants a session,
+  written by the agent's adapter (P3b).
 - **Persistent sessions** — `AgentService.Open` (returns a `PersistentSession`
   via the optional `PersistentAgent` capability interface — see
   `.design/claude-code-session.md`), `RunTurnWithPrompter`, `TurnCompleteEvent`,
