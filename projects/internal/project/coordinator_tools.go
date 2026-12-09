@@ -41,9 +41,10 @@ func (c *Coordinator) coordinatorTools() []Tool {
 	}
 	tools := []Tool{
 		{Name: "start_thread", CoordinatorOnly: true, Description: "Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.", Properties: threadSpec, Required: []string{"title", "task"}, Output: startThreadOutput, Handle: c.startThreadTool},
-		{Name: "propose_threads", CoordinatorOnly: true, Description: "Propose threads for the user to start, instead of starting them. Use when the user wants to review a plan first.",
-			Properties: map[string]any{"threads": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": threadSpec, "required": []string{"title", "task"}}}},
-			Required:   []string{"threads"}, Handle: textTool(c.proposeThreads)},
+		{Name: "propose_threads", CoordinatorOnly: true, Description: "Propose threads for the user to start, instead of starting them. Use when the user wants to review a plan first, or when a thread asked for another thread.",
+			Properties: map[string]any{"threads": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": threadSpec, "required": []string{"title", "task"}}},
+				"requested_by": strProp("Optional. The thread (#3 or id) whose notify asked for these threads; omit for your own plan. The card names it, and when the project turned auto-start on, the system may start them within its limits.")},
+			Required: []string{"threads"}, Handle: textTool(c.proposeThreads)},
 		{Name: "request_decision", CoordinatorOnly: true, Description: "Ask the user to pick one option on a card, when a choice changes their goal or a step cannot be undone. Ask once: two to four options, one recommended; do not repeat the question in text. Meanwhile keep working on the recommended option unless that step cannot be undone.",
 			Properties: map[string]any{
 				"question": strProp("The question, verb first, in about twelve words."),
@@ -206,27 +207,6 @@ func (c *Coordinator) startThread(ctx context.Context, p *db.Project, in startTh
 type proposedThread struct {
 	Suggestion
 	Cite []string `json:"cite"`
-}
-
-func (c *Coordinator) proposeThreads(ctx context.Context, p *db.Project, in struct{ Threads []proposedThread }) (string, error) {
-	if len(in.Threads) == 0 {
-		return "", errors.New("threads is empty")
-	}
-	card := ProposalCard{Suggestions: make([]Suggestion, len(in.Threads))}
-	for i, s := range in.Threads {
-		// Quoted now, while the cited messages are within reach; the quote
-		// joins the task when the user starts the thread.
-		quote, err := c.citeQuote(p, s.Task, s.Cite)
-		if err != nil {
-			return "", fmt.Errorf("thread %d: %w", i+1, err)
-		}
-		s.Quote = quote
-		card.Suggestions[i] = s.Suggestion
-	}
-	if _, err := c.ProposeCard(ctx, p, card); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("proposed %d threads; the user can start them from the card", len(in.Threads)), nil
 }
 
 func (c *Coordinator) requestDecision(_ context.Context, p *db.Project, d Decision) (string, error) {

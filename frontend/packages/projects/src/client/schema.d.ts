@@ -2551,6 +2551,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
+            /** @description Field auto_start_requests */
+            auto_start_requests: boolean;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -2605,6 +2607,8 @@ export interface components {
             repos: components["schemas"]["Repo"][];
             /** @description Field starred */
             starred: boolean;
+            /** @description Field thread_auto_answer */
+            thread_auto_answer: string;
             /**
              * Format: int64
              * @description Field thread_cpu
@@ -2693,6 +2697,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
+            /** @description Field auto_start_requests */
+            auto_start_requests: boolean;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -2747,6 +2753,8 @@ export interface components {
             repos: components["schemas"]["Repo"][];
             /** @description Field starred */
             starred: boolean;
+            /** @description Field thread_auto_answer */
+            thread_auto_answer: string;
             /**
              * Format: int64
              * @description Field thread_cpu
@@ -3530,6 +3538,8 @@ export interface components {
         UpdateProjectRequest: {
             /** @description Field archived */
             archived?: boolean;
+            /** @description Field auto_start_requests */
+            auto_start_requests?: boolean;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer?: string;
             /**
@@ -3574,6 +3584,8 @@ export interface components {
             repos?: string[];
             /** @description Field starred */
             starred?: boolean;
+            /** @description Field thread_auto_answer */
+            thread_auto_answer?: string;
             /**
              * Format: int64
              * @description Field thread_cpu

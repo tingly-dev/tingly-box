@@ -51,13 +51,16 @@ func (s *Service) Fork(sourceID, name string) (*db.Project, error) {
 		ThreadEffort:          src.ThreadEffort,
 		CoordinatorAutoAnswer: src.CoordinatorAutoAnswer,
 		DecisionExpiryHours:   src.DecisionExpiryHours,
-		ThreadPermissionMode:  src.ThreadPermissionMode,
-		ThreadSandbox:         src.ThreadSandbox,
-		ThreadMemoryBytes:     src.ThreadMemoryBytes,
-		ThreadTasks:           src.ThreadTasks,
-		ThreadCPU:             src.ThreadCPU,
-		DisableWorktree:       src.DisableWorktree,
-		MaxRunningThreads:     src.MaxRunningThreads,
+		// AutoStartRequests is not copied: like the GitHub approvals, letting
+		// work start without the user is granted per project.
+		ThreadAutoAnswer:     src.ThreadAutoAnswer,
+		ThreadPermissionMode: src.ThreadPermissionMode,
+		ThreadSandbox:        src.ThreadSandbox,
+		ThreadMemoryBytes:    src.ThreadMemoryBytes,
+		ThreadTasks:          src.ThreadTasks,
+		ThreadCPU:            src.ThreadCPU,
+		DisableWorktree:      src.DisableWorktree,
+		MaxRunningThreads:    src.MaxRunningThreads,
 	}
 	// A row from before the default existed forks like a new project starts;
 	// max_running_threads needs no such fill (migrate backfills rows to >= 1

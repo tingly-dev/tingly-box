@@ -1165,6 +1165,11 @@ var catalog = map[Key]translation{
 		zh: " 在聊天中",
 		ru: " в чате",
 	},
+	KeyRelayWhereAuto: {
+		en: " automatically",
+		zh: "（自动）",
+		ru: " автоматически",
+	},
 	KeyRelayFoldFailed: {
 		en: "Failed: %s",
 		zh: "失败：%s",

@@ -118,6 +118,9 @@ type Threads struct {
 	env    ThreadEnv
 	// OnReport is called after each turn that was not stopped by the user.
 	OnReport func(Report)
+	// OnSlotFree is called with a project's id when one of its running slots
+	// frees with nobody waiting (auto-start fills it). It must not block.
+	OnSlotFree func(projectID string)
 	// OnReply is called after each turn that was not stopped by the user, for
 	// every kind of thread (a folder thread included), with the turn's final
 	// text or error. The chats bound to that thread hear it. It must not block.
@@ -530,6 +533,12 @@ func (m *Threads) Admission(p *db.Project, threadID string, wait time.Duration) 
 	return m.slot(p).place(threadID)
 }
 
+// FreeSlots is how many of p's threads could start a turn now without
+// waiting for its running limit.
+func (m *Threads) FreeSlots(p *db.Project) int {
+	return m.slot(p).free()
+}
+
 // QueuePlace reports where threadID waits for a slot under p, if it does.
 func (m *Threads) QueuePlace(p *db.Project, threadID string) (Place, bool) {
 	return m.slot(p).place(threadID)
@@ -543,6 +552,9 @@ func pinThreadDefaults(p *db.Project, t *db.Thread) {
 	t.ModelOverride = p.ThreadModel
 	t.EffortOverride = p.ThreadEffort
 	t.PermissionMode = permissionMode(p)
+	if p.ThreadAutoAnswer != "" {
+		t.AutoAnswer = p.ThreadAutoAnswer
+	}
 }
 
 func permissionMode(p *db.Project) string {
@@ -565,8 +577,22 @@ func (m *Threads) slot(p *db.Project) *limiter {
 	defer m.mu.Unlock()
 	l, ok := m.slots[key]
 	if !ok {
-		l = newLimiter(RunningLimit(p))
+		l = m.newSlot(key, RunningLimit(p))
 		m.slots[key] = l
+	}
+	return l
+}
+
+// newSlot is the limiter of slot key; a project's tells OnSlotFree when a
+// slot frees.
+func (m *Threads) newSlot(key string, limit int) *limiter {
+	l := newLimiter(limit)
+	if key != "" {
+		l.onFree = func() {
+			if f := m.OnSlotFree; f != nil {
+				f(key)
+			}
+		}
 	}
 	return l
 }
@@ -587,7 +613,7 @@ func (m *Threads) ApplyLimit(p *db.Project) {
 	m.mu.Lock()
 	l, ok := m.slots[key]
 	if !ok {
-		m.slots[key] = newLimiter(limit)
+		m.slots[key] = m.newSlot(key, limit)
 		m.mu.Unlock()
 		return
 	}

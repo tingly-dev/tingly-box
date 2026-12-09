@@ -383,6 +383,17 @@ describe('proposal cards', () => {
         expect(p.onCardAction).toHaveBeenCalledWith('suggest', 'remember', []);
     });
 
+    it('names the thread that asked, and says what auto-start did', () => {
+        show(props([
+            suggestion({ requested_by: 't3', requested_by_seq: 3, suggestions: [{ title: 'Asked', task: 'a' }] }, 'asked'),
+            suggestion({ requested_by: 't3', requested_by_seq: 3, auto_start: { started: 1 }, suggestions: [{ title: 'Auto', task: 'a', thread_id: 'n1', seq: 4 }] }, 'auto'),
+            suggestion({ requested_by: 't3', requested_by_seq: 3, auto_start: { started: 0, held: 'busy' }, suggestions: [{ title: 'Held', task: 'a' }] }, 'held'),
+        ]));
+        expect(screen.getAllByText('conversation.askedBy')).toHaveLength(2);
+        expect(screen.getByText('conversation.autoStarted')).toBeInTheDocument();
+        expect(screen.getByText('conversation.autoHeld.busy')).toBeInTheDocument();
+    });
+
     it('falls back to the built-in actions when the payload names none', () => {
         show(props([suggestion({ suggestions: [{ title: 'A', task: 'a' }, { title: 'B', task: 'b' }] })]));
         expect(screen.getByRole('button', { name: 'conversation.start: A' })).toBeInTheDocument();
