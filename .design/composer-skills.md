@@ -23,7 +23,15 @@ it (and it hides a same-named lower one). Reserved names (`/compact`, `/clear`,
 `/btw`, Claude Code's own) are ignored as before. The menu tags `repo` and `user`
 rows ("in this repository", "in your home folder"); the editor lists only
 `project`-scope skills so saving never copies a repo or home skill into the
-project. Picking a skill expands its body into the message (`$ARGUMENTS`
+project. Each row has two fixed-width columns so names and sources line up: on the
+left the kind (blank = built-in, `skill` = anything loaded), on the right the
+source of a skill (`project` for the project's own and the repository's, `global`
+for the home directory's and `config.json`'s; blank for built-ins). A long name is
+cut with an ellipsis (full name in the tooltip) instead of pushing a column out.
+There is no `system` tag: nothing in the data maps to it. The tooltip says where
+the skill came from in a sentence.
+
+Picking a skill expands its body into the message (`$ARGUMENTS`
 replaced), exactly as a project skill does.
 
 Precedence note: Claude Code ranks a personal skill over a project one; here

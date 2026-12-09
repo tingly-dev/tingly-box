@@ -546,6 +546,8 @@ export const projectsHandlers = [
     http.get('/api/v1/threads/:tid/commands', () => HttpResponse.json({ commands: [
         { name: 'review', description: 'Review the working tree against the plan', arguments: true, prompt: 'Review the working tree: $ARGUMENTS', source: 'skill', scope: 'project' },
         { name: 'changelog', description: 'Draft a changelog entry from the commits', arguments: false, prompt: 'Draft a changelog entry.', source: 'claude-skill', scope: 'repo' },
+        { name: 'migrate-database-schema-with-rollback-plan', description: 'Plan a schema migration with a rollback for every step', arguments: true, prompt: 'Plan the migration: $ARGUMENTS', source: 'claude-skill', scope: 'repo' },
+        { name: 'standup', description: 'Write today\'s stand-up from the commits', arguments: false, prompt: 'Write the stand-up.', source: 'global', scope: 'global' },
         { name: 'pdf-notes', description: 'Summarise a PDF into notes', arguments: true, prompt: 'Summarise the PDF: $ARGUMENTS', source: 'claude-skill', scope: 'user' },
     ] })),
     http.get('/api/v1/threads/permission-modes', () => HttpResponse.json({ modes: ['default', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'] })),

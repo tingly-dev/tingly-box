@@ -26,9 +26,23 @@ interface SlashCommand {
     literal?: boolean;
     /** The prompt a custom command expands to, shown on hover. */
     prompt?: string;
-    /** Where a skill lives when it is not the project's own: repo or user. */
+    /** Where a loaded skill lives: project, repo, user (home) or global (config.json). */
     scope?: string;
 }
+
+/** Width of the left (kind) and right (source) columns of a command row, so
+ * names and sources line up on every row. */
+const KIND_COL = '44px';
+const SOURCE_COL = '56px';
+
+/** The left column: blank for a built-in, "skill" for anything loaded. */
+const kindKey = (c: SlashCommand): string => (c.literal ? 'composer.tag.skill' : '');
+/** Home and config.json skills are "global"; everything nearer is "project". */
+const isGlobalScope = (scope?: string): boolean => scope === 'user' || scope === 'global';
+/** The right column: the source of a loaded skill, blank for a built-in. */
+const sourceKey = (c: SlashCommand): string => (c.literal ? (isGlobalScope(c.scope) ? 'composer.tag.from.global' : 'composer.tag.from.project') : '');
+/** The tooltip's source sentence. */
+const sourceTipKey = (c: SlashCommand): string => (c.literal ? (isGlobalScope(c.scope) ? 'composer.tag.tip.global' : 'composer.tag.tip.project') : '');
 
 /** The commands the slash menu offers; the host runs them (Projects intercepts the text). */
 const SLASH_COMMANDS: SlashCommand[] = [
@@ -433,7 +447,7 @@ export function Composer({
         ...(commands ?? [])
             .slice()
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((c) => ({ name: c.name, hint: c.arguments ? 'composer.commandsArgsHint' : '', description: c.description, literal: true, prompt: c.prompt, scope: c.scope === 'repo' || c.scope === 'user' ? c.scope : undefined })),
+            .map((c) => ({ name: c.name, hint: c.arguments ? 'composer.commandsArgsHint' : '', description: c.description, literal: true, prompt: c.prompt, scope: c.scope })),
     ];
     const slash = slashCommands ? allCommands.filter((c) => /^\/[a-z0-9-]*$/.test(text) && c.name.startsWith(text.slice(1)) && c.name !== text.slice(1)) : [];
     const [slashPick, setSlashPick] = useState(0);
@@ -604,15 +618,18 @@ export function Composer({
                     enterDelay={400}
                     title={(
                         <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontFamily: c.prompt ? fontMono : undefined, fontSize: fontSizes.sm }}>
+                            {c.literal && <Box component="span" sx={{ display: 'block', fontFamily: fontMono, fontWeight: 600, mb: 0.5 }}>/{c.name}</Box>}
+                            {sourceTipKey(c) && <Box component="span" sx={{ display: 'block', opacity: 0.8, mb: 0.5, fontFamily: 'inherit' }}>{t(sourceTipKey(c))}</Box>}
                             {c.prompt ?? (c.literal ? c.description : t(c.description))}
                         </Box>
                     )}
                 >
                     <MenuItem onClick={() => { setPlusMenu(null); pickSlash(c.name); }} sx={{ gap: 1 }}>
-                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base }}>/{c.name}</Box>
-                        {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
-                        {c.scope && <Typography component="span" variant="caption" color="text.disabled">{t(`composer.scope.${c.scope}`)}</Typography>}
-                        <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220 }}>{c.literal ? c.description : t(c.description)}</Typography>
+                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
+                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base, flexShrink: 0.3, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Box>
+                        {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
+                        <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220, flex: '1 1 0', minWidth: 0 }}>{c.literal ? c.description : t(c.description)}</Typography>
+                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>
                     </MenuItem>
                 </Tooltip>
             ))}
@@ -734,15 +751,16 @@ export function Composer({
                     key={c.name}
                     role="option"
                     aria-selected={i === slashActive}
-                    title={c.prompt}
+                    title={sourceTipKey(c) ? `${t(sourceTipKey(c))}\n\n${c.prompt ?? ''}` : c.prompt}
                     onMouseDown={(e) => { e.preventDefault(); pickSlash(c.name); }}
                     onMouseEnter={() => setSlashPick(i)}
                     sx={{ display: 'flex', alignItems: 'baseline', gap: 1, px: 1.5, py: 0.75, cursor: 'pointer', bgcolor: i === slashActive ? 'action.selected' : 'transparent' }}
                 >
-                    <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600 }}>/{c.name}</Typography>
-                    {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
-                    {c.scope && <Typography component="span" variant="caption" color="text.disabled">{t(`composer.scope.${c.scope}`)}</Typography>}
-                    <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 'auto', textAlign: 'right' }}>{c.literal ? c.description : t(c.description)}</Typography>
+                    <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
+                    <Typography component="span" title={`/${c.name}`} sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600, flexShrink: 0.3, maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Typography>
+                    {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
+                    <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 'auto', textAlign: 'right', flex: '1 1 0', minWidth: '10ch' }}>{c.literal ? c.description : t(c.description)}</Typography>
+                    <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>
                 </Box>
             ))}
         </Paper>
