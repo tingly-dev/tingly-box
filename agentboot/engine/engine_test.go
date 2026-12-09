@@ -125,6 +125,17 @@ func TestLaunchSignatureChangesWhenTheSystemPromptChanges(t *testing.T) {
 	}
 }
 
+func TestLaunchSignatureChangesWhenTheOutputStyleChanges(t *testing.T) {
+	a := agentboot.ExecutionOptions{OutputStyle: "Be brief."}
+	b := agentboot.ExecutionOptions{OutputStyle: "Write a report."}
+	if launchSignature(a) == launchSignature(b) {
+		t.Fatal("the output style is part of the system prompt, read at launch: changing it must restart the resident process")
+	}
+	if launchSignature(agentboot.ExecutionOptions{}) != launchSignature(agentboot.ExecutionOptions{OutputStyle: ""}) {
+		t.Fatal("no style must not restart it")
+	}
+}
+
 func TestLaunchSignatureChangesWhenTheSandboxChanges(t *testing.T) {
 	off := agentboot.ExecutionOptions{}
 	on := agentboot.ExecutionOptions{Sandbox: &process.Sandbox{Runtime: "bwrap", Policy: sandbox.Policy{Storage: sandbox.Storage{Mounts: []sandbox.Mount{{Path: "/w"}}}}}}

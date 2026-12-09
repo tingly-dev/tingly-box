@@ -828,6 +828,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/output-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the project's agents write their messages: off, a preset or custom, and the presets' texts
+         * @description How the project's agents write their messages: off, a preset or custom, and the presets' texts
+         */
+        get: operations["apiV1ProjectsIdOutput-styleGet"];
+        /**
+         * Set the output style from the agents' next turn; an empty style turns it off
+         * @description Set the output style from the agents' next turn; an empty style turns it off
+         */
+        put: operations["apiV1ProjectsIdOutput-stylePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/schedules": {
         parameters: {
             query?: never;
@@ -2688,6 +2712,35 @@ export interface components {
             /** @description Field question */
             question?: string;
         };
+        OutputStylePreset: {
+            /** @description Field id */
+            id: string;
+            /** @description Field text */
+            text: string;
+        };
+        OutputStyleRequest: {
+            /** @description Field scope */
+            scope: string;
+            /** @description Field style */
+            style: string;
+            /** @description Field text */
+            text: string;
+        };
+        OutputStyleResponse: {
+            /**
+             * Format: int64
+             * @description Field max_length
+             */
+            max_length: number;
+            /** @description Field presets */
+            presets: components["schemas"]["OutputStylePreset"][];
+            /** @description Field scope */
+            scope: string;
+            /** @description Field style */
+            style: string;
+            /** @description Field text */
+            text: string;
+        };
         PermissionModeRequest: {
             /** @description Field permission_mode */
             permission_mode: string;
@@ -2766,6 +2819,10 @@ export interface components {
             name: string;
             /** @description Field notify_pr_conflicts */
             notify_pr_conflicts: boolean;
+            /** @description Field output_style */
+            output_style: string;
+            /** @description Field output_style_scope */
+            output_style_scope: string;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -2923,6 +2980,10 @@ export interface components {
             name: string;
             /** @description Field notify_pr_conflicts */
             notify_pr_conflicts: boolean;
+            /** @description Field output_style */
+            output_style: string;
+            /** @description Field output_style_scope */
+            output_style_scope: string;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -5251,6 +5312,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdOutput-styleGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdOutput-stylePut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputStyleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
                 };
             };
         };

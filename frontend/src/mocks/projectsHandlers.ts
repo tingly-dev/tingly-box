@@ -1001,6 +1001,16 @@ export const projectsHandlers = [
     }),
     http.get('/api/v1/projects/:id/memory', ({ params }) => HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/memory`, files: [] })),
     http.get('/api/v1/projects/:id/usage', () => HttpResponse.json({ by_model: [], by_thread: [] })),
+    http.get('/api/v1/projects/:id/output-style', ({ params }) => HttpResponse.json(outputStyleView(String(params.id)))),
+    http.put('/api/v1/projects/:id/output-style', async ({ params, request }) => {
+        const body = await request.json() as { style: string; text: string; scope: string }
+        const text = body.text.trim()
+        if (body.style !== '' && body.style !== 'custom' && !OUTPUT_STYLE_PRESETS.some((p) => p.id === body.style)) return HttpResponse.json({ error: `unknown output style "${body.style}"` }, { status: 400 })
+        if (text.length > OUTPUT_STYLE_MAX) return HttpResponse.json({ error: `the output style has ${text.length} characters, more than ${OUTPUT_STYLE_MAX}` }, { status: 400 })
+        if (body.style === 'custom' && text === '') return HttpResponse.json({ error: 'a custom output style needs its text' }, { status: 400 })
+        outputStyles.set(String(params.id), { style: body.style, text, scope: body.scope })
+        return HttpResponse.json(outputStyleView(String(params.id)))
+    }),
     // A shortened stand-in for the built-in coordinator prompt (projects/internal/project/coordinator_prompt.md).
     http.get('/api/v1/projects/defaults/coordinator-prompt', () => HttpResponse.json(coordinatorPromptView('defaults'))),
     http.put('/api/v1/projects/defaults/coordinator-prompt', async ({ request }) => {
@@ -1052,3 +1062,24 @@ const coordinatorPromptView = (id: string) => {
     const own = coordinatorPrompts.get(id) ?? ''
     return { prompt: own || MOCK_COORDINATOR_PROMPT, custom: own !== '', default: MOCK_COORDINATOR_PROMPT, max_length: COORDINATOR_PROMPT_MAX }
 }
+
+// The presets as the server sends them (projects/internal/project/output_style.go).
+const OUTPUT_STYLE_MAX = 4000
+const OUTPUT_STYLE_PRESETS = [
+    { id: 'concise', text: `- Lead with the result in the first sentence. No preamble, no narration of each step, no closing recap.
+- Keep it short: a few sentences or a short list, about 150 words at most unless the user asks for more.
+- Use headings and tables only when the content has real structure.
+- Keep in full what the reader must act on: errors, failing checks, risks and questions.` },
+    { id: 'detailed', text: `- Lead with the result, then explain it: what was done and why, the alternatives weighed, and what was checked.
+- Give the evidence: commands run and their outcome, file paths, links.
+- Use short sections with headings when the answer has several parts.
+- Name assumptions, risks and open questions explicitly.` },
+    { id: 'report', text: `Write the last message of each turn as a short report with these sections, leaving out any that would be empty:
+**Outcome**: one or two sentences: done, partly done, or blocked.
+**Changes**: what changed, with paths, branches or links.
+**Verification**: how it was checked, and the result.
+**Open items**: risks, questions, and decisions for the user.
+Keep the messages before it brief.` },
+]
+const outputStyles = new Map<string, { style: string; text: string; scope: string }>()
+const outputStyleView = (id: string) => ({ ...(outputStyles.get(id) ?? { style: '', text: '', scope: '' }), presets: OUTPUT_STYLE_PRESETS, max_length: OUTPUT_STYLE_MAX })

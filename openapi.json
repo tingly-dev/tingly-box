@@ -7135,6 +7135,81 @@
         }
       }
     },
+    "/api/v1/projects/{id}/output-style": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "How the project's agents write their messages: off, a preset or custom, and the presets' texts",
+        "description": "How the project's agents write their messages: off, a preset or custom, and the presets' texts",
+        "operationId": "apiV1ProjectsIdOutput-styleGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the output style from the agents' next turn; an empty style turns it off",
+        "description": "Set the output style from the agents' next turn; an empty style turns it off",
+        "operationId": "apiV1ProjectsIdOutput-stylePut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputStyleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/schedules": {
       "get": {
         "tags": [
@@ -21138,6 +21213,81 @@
           "open"
         ]
       },
+      "OutputStylePreset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      },
+      "OutputStyleRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
+          },
+          "style": {
+            "type": "string",
+            "description": "Field style"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          }
+        },
+        "required": [
+          "style",
+          "text",
+          "scope"
+        ]
+      },
+      "OutputStyleResponse": {
+        "type": "object",
+        "properties": {
+          "max_length": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field max_length"
+          },
+          "presets": {
+            "type": "array",
+            "description": "Field presets",
+            "items": {
+              "$ref": "#/components/schemas/OutputStylePreset"
+            }
+          },
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
+          },
+          "style": {
+            "type": "string",
+            "description": "Field style"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          }
+        },
+        "required": [
+          "style",
+          "text",
+          "scope",
+          "presets",
+          "max_length"
+        ]
+      },
       "PairingCodeResponse": {
         "type": "object",
         "properties": {
@@ -21957,6 +22107,14 @@
             "type": "boolean",
             "description": "Field notify_pr_conflicts"
           },
+          "output_style": {
+            "type": "string",
+            "description": "Field output_style"
+          },
+          "output_style_scope": {
+            "type": "string",
+            "description": "Field output_style_scope"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -22058,6 +22216,8 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "output_style",
+          "output_style_scope",
           "coordinator_auto_answer",
           "decision_expiry_hours",
           "thread_auto_answer",
@@ -22307,6 +22467,14 @@
             "type": "boolean",
             "description": "Field notify_pr_conflicts"
           },
+          "output_style": {
+            "type": "string",
+            "description": "Field output_style"
+          },
+          "output_style_scope": {
+            "type": "string",
+            "description": "Field output_style_scope"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -22411,6 +22579,8 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "output_style",
+          "output_style_scope",
           "coordinator_auto_answer",
           "decision_expiry_hours",
           "thread_auto_answer",
