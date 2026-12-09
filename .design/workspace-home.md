@@ -102,9 +102,12 @@ The standalone app keeps its Settings card (`NotificationSettingsCard`) on the s
   blocked/insecure explanation and how to fix it, or "Not supported here" — and, wherever it can work, the longer scope
   line and **Send test**.
 
-**On by default.** The app-level preference is on unless the user turned it off (`notificationsPreferred()`: stored
-value is not `'0'`). The browser's permission is separate and cannot be granted without a click, so the control offers
-it; nothing calls `requestPermission` on load. The engine runs when preference and permission are both there
+**On by default, asked on entry.** The app-level preference is on unless the user turned it off (`notificationsPreferred()`: stored
+value is not `'0'`). The browser's permission is separate. Since 2026-12-09 (user decision: "进来默认开启通知，发起请求")
+the bell asks the browser the first time it is shown in a visit, while the preference is on and the browser has not
+answered (`ask`); once per visit (`sessionStorage` `notifications.askedOnEntry`), so a dismissal is not repeated on every
+page. Browsers that only show the dialog from a user gesture (Firefox, Safari) leave the first ask unanswered; then the
+first click anywhere on the page asks once more. Denied or turned off: no ask. The engine runs when preference and permission are both there
 (`notificationsEnabled()`); `syncNotifications()` starts or stops it, and the control follows the browser's own
 permission change (`navigator.permissions` `change`), so allowing the site in the browser's settings turns it on without
 a reload.

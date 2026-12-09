@@ -56,8 +56,8 @@ export function FolderPicker({ value, onChange, folders, onAddFolder, disabled }
                 anchorEl={anchor}
                 open={!!anchor && !disabled}
                 onClose={close}
-                anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
-                transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'left' }}
                 slotProps={{ paper: { sx: { minWidth: 300, maxWidth: 440 } } }}
             >
                 {folders.map((path) => (

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({
@@ -42,6 +42,8 @@ beforeEach(() => {
     FakeNotification.shown = [];
     toasts.length = 0;
     window.localStorage.removeItem('tingly-project.notifications');
+    // These tests start after the entry ask has happened; the entry tests clear it.
+    window.sessionStorage.setItem('tingly-project.notifications.askedOnEntry', '1');
 });
 afterEach(() => {
     cleanup();
@@ -51,6 +53,45 @@ afterEach(() => {
 // The control is a bell; its popover holds the switch, Enable, Send test and the help.
 const bell = (state: string) => screen.getByRole('button', { name: `notifyControl.tip_${state}` });
 const open = (state: string) => fireEvent.click(bell(state));
+
+describe('NotificationControl on entry', () => {
+    beforeEach(() => window.sessionStorage.removeItem('tingly-project.notifications.askedOnEntry'));
+
+    it('asks the browser as soon as it is shown, once per visit', async () => {
+        render(<NotificationControl />);
+        await waitFor(() => expect(FakeNotification.asked).toBe(1));
+        expect(await screen.findByRole('button', { name: 'notifyControl.tip_on' })).toBeInTheDocument();
+        cleanup();
+        render(<NotificationControl />);
+        await act(async () => {});
+        expect(FakeNotification.asked).toBe(1);
+    });
+
+    it('does not ask when the user turned it off, or when the browser already answered', async () => {
+        window.localStorage.setItem('tingly-project.notifications', '0');
+        const { unmount } = render(<NotificationControl />);
+        await act(async () => {});
+        unmount();
+        window.localStorage.removeItem('tingly-project.notifications');
+        window.sessionStorage.removeItem('tingly-project.notifications.askedOnEntry');
+        FakeNotification.permission = 'denied';
+        render(<NotificationControl />);
+        await act(async () => {});
+        expect(FakeNotification.asked).toBe(0);
+    });
+
+    it('asks again at the first click on the page when the browser wanted a gesture', async () => {
+        FakeNotification.answer = 'default';
+        render(<NotificationControl />);
+        await waitFor(() => expect(FakeNotification.asked).toBe(1));
+        FakeNotification.answer = 'granted';
+        await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+        await waitFor(() => expect(FakeNotification.asked).toBe(2));
+        // Only once.
+        await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+        expect(FakeNotification.asked).toBe(2);
+    });
+});
 
 describe('NotificationControl', () => {
     it('is one bell that says its state, and opens a popover with the purpose', () => {
