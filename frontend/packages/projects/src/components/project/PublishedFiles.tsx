@@ -207,7 +207,7 @@ export function PublishedFilesList({ files, showThread = false, searchable = fal
             </Box>
             {filtered.length > shown && (
                 compact && shown === COMPACT
-                    ? <Button size="small" onClick={() => setShown(PAGE)} sx={{ alignSelf: 'flex-start' }}>{t('sentFiles.showAll', { count: filtered.length })}</Button>
+                    ? <Button size="small" onClick={() => setShown(PAGE)} sx={{ alignSelf: 'flex-start', px: 0.5, minWidth: 0 }}>{t('rail.showAll', { count: filtered.length })}</Button>
                     : <Button size="small" onClick={() => setShown(shown + PAGE)} sx={{ alignSelf: 'flex-start' }}>{t('sentFiles.showMore')}</Button>
             )}
             <LibraryPreview

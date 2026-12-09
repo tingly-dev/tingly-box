@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Box, Button, IconButton, Link, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, IconButton, Link, Stack, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { Thread, ThreadLink } from '../../client';
 import { timeAgo } from '../../utils/format';
-import { DiffIcon, Merge } from '../icons';
-import { RailCard } from './infoRail';
-import { MergeDialog, openMergeRequest } from './MergeDialog';
+import { DiffIcon } from '../icons';
+import { RailCard, RailShowAll, useRailList } from './infoRail';
 import { canShowFiles, PrDiffDialog } from './PrDiffDialog';
 import { colorOf, linkParts, LinkIcon } from './linkView';
 import { peekRowSx, useLinkPeek } from './useLinkPeek';
@@ -67,42 +66,45 @@ export function LinkRow({ link, threadId, owner, onOpenOwner, onFiles }: { link:
 export function ThreadIssuesCard({ thread }: { thread: Thread }) {
     const { t } = useTranslation('projects');
     const issues = (thread.links ?? []).filter((l) => l.kind === 'issue');
+    const list = useRailList(issues);
     if (issues.length === 0) return null;
     return (
         <RailCard id="issues" title={t('links.issues')} aside={String(issues.length)}>
             <Box sx={{ mx: -0.25 }}>
-                {issues.map((link) => <LinkRow key={`${link.repo}/${link.kind}/${link.number}`} link={link} threadId={thread.id} />)}
+                {list.shown.map((link) => <LinkRow key={`${link.repo}/${link.kind}/${link.number}`} link={link} threadId={thread.id} />)}
             </Box>
+            <RailShowAll total={issues.length} more={list.more} onClick={list.showAll} />
         </RailCard>
     );
 }
 
 /**
  * A thread's PRs, in the thread's info rail: each with its own changes one
- * button away. A branch with commits and no open PR has one row of its own: how
- * far it is ahead, and "Merge…" (open a PR, or squash it) in place of the PR it
- * does not have yet.
+ * button away (where an open PR can also be merged). Before the thread has any
+ * PR, a branch with commits says so and how far it is ahead, as a fact: the
+ * PR is opened and merged on GitHub or by asking the thread, not from a rail
+ * button. Once it has PRs nothing is said about a gap, since after a squash
+ * merge the branch still counts its commits as ahead.
  */
 export function ThreadPrsCard({ thread }: { thread: Thread }) {
     const { t } = useTranslation('projects');
     const prs = (thread.links ?? []).filter((l) => l.kind === 'pr');
     const [showing, setShowing] = useState<ThreadLink | null>(null);
-    const [merging, setMerging] = useState(false);
-    const canOpen = !!thread.branch && thread.commits_ahead > 0 && !thread.merged_at && !openMergeRequest(thread);
-    if (prs.length === 0 && !canOpen) return null;
+    const list = useRailList(prs);
+    const noPrYet = prs.length === 0 && !!thread.branch && thread.commits_ahead > 0 && !thread.merged_at;
+    if (prs.length === 0 && !noPrYet) return null;
     return (
         <RailCard id="prs" title={t('links.prs')} aside={prs.length > 0 ? String(prs.length) : undefined}>
             <Box sx={{ mx: -0.25 }}>
-                {prs.map((link) => <LinkRow key={`${link.repo}/${link.kind}/${link.number}`} link={link} threadId={thread.id} onFiles={canShowFiles(link) ? () => setShowing(link) : undefined} />)}
+                {list.shown.map((link) => <LinkRow key={`${link.repo}/${link.kind}/${link.number}`} link={link} threadId={thread.id} onFiles={canShowFiles(link) ? () => setShowing(link) : undefined} />)}
             </Box>
-            {canOpen && (
-                <Box sx={{ pt: prs.length > 0 ? 0.75 : 0, borderTop: prs.length > 0 ? 1 : 0, borderColor: 'divider' }}>
+            <RailShowAll total={prs.length} more={list.more} onClick={list.showAll} />
+            {noPrYet && (
+                <Box>
                     <Typography sx={{ fontSize: fontSizes.sm, color: 'text.primary' }}>
                         {t('links.noPr', { base: thread.base_branch })} · {t('thread.commits', { count: thread.commits_ahead })} · {t('thread.files', { count: thread.files_changed })}
                     </Typography>
                     {thread.uncommitted && <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('thread.uncommitted')}</Typography>}
-                    <Button size="small" variant="outlined" startIcon={<Merge />} onClick={() => setMerging(true)} sx={{ mt: 0.75 }}>{t('thread.mergeIt')}</Button>
-                    <MergeDialog thread={thread} open={merging} onClose={() => setMerging(false)} onMerged={() => setMerging(false)} />
                 </Box>
             )}
             {showing && <PrDiffDialog thread={thread} link={showing} open onClose={() => setShowing(null)} />}

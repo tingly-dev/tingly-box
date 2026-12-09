@@ -218,7 +218,7 @@ export const project = {
         empty: 'No files sent yet.', emptyHint: 'Files a thread sends with send_file show here.', noMatch: 'No file matches.',
         search: 'Search files', allThreads: 'All threads', coordinator: 'Coordinator',
         download: 'Download', jump: 'Show in conversation', notLoaded: 'That message could not be found in the conversation.',
-        missing: 'Missing', missingHint: 'This file is no longer in the project library.', showAll: 'Show all {{count}}', showMore: 'Show more', loadFailed: 'Could not load the files.',
+        missing: 'Missing', missingHint: 'This file is no longer in the project library.', showMore: 'Show more', loadFailed: 'Could not load the files.',
     },
     library: {
         intro: 'Files you add are readable by every thread. Threads without a repository deliver their files here.',
