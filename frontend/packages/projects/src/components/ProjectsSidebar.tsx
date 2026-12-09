@@ -5,7 +5,8 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useProjectList } from '../hooks/useProjectList';
-import { toggleProjectPin, useProjectPins } from '../hooks/useProjectPins';
+import { setProjectStarred } from '../hooks/projectListStore';
+import { useNotify } from '../hooks/useNotify';
 import { Add, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
@@ -31,8 +32,9 @@ export interface ProjectsSidebarRow {
     /** Trailing content: a count, a status mark. */
     end?: ReactNode;
     /**
-     * A pin control, beside the row rather than in its link (a button cannot
-     * sit inside an anchor). Hidden until the row is hovered or focused.
+     * A star control, beside the row rather than in its link (a button cannot
+     * sit inside an anchor). Hidden until the row is hovered or focused; a
+     * starred row already shows the star as its icon.
      */
     pin?: { pinned: boolean; label: string; onToggle: () => void };
 }
@@ -247,8 +249,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     const { projects, folders } = useProjectList(showProjects || showWorkdirs, (ev) => {
         if (ev.type === 'thread') setRevisions((r) => ({ ...r, [ev.project_id]: (r[ev.project_id] ?? 0) + 1 }));
     }, () => setReconnect((n) => n + 1));
-    // The device's own pins: the list sorts by them, the rows toggle and show them.
-    const pinnedIds = useProjectPins();
+    const notify = useNotify();
     const [params] = useSearchParams();
     const scope = location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
 
@@ -269,25 +270,25 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
                 onNavigate?.();
             },
         },
-        rows: (projects ?? []).map((p) => {
-            const pinned = pinnedIds.has(p.id);
-            return {
-                key: p.id,
-                label: p.name,
-                title: p.name,
-                // A paused project's icon is the pause mark itself — uncolored, like every row icon.
-                icon: p.paused ? <Pause /> : p.starred ? <Star /> : <Stack />,
-                to: paths.project(p.id),
-                selected: location.pathname === paths.project(p.id),
-                paused: p.paused,
-                pin: {
-                    pinned,
-                    label: pinned ? t('sidebar.unpin') : t('sidebar.pin'),
-                    onToggle: () => toggleProjectPin(p.id),
-                },
-                ...state(p),
-            };
-        }),
+        // The row's star is the project's own (the project page's star):
+        // starred projects lead the list, paused ones sink (useProjectList).
+        rows: (projects ?? []).map((p) => ({
+            key: p.id,
+            label: p.name,
+            title: p.name,
+            // A paused project's icon is the pause mark itself, a starred one the
+            // star — uncolored, like every row icon.
+            icon: p.paused ? <Pause /> : p.starred ? <Star /> : <Stack />,
+            to: paths.project(p.id),
+            selected: location.pathname === paths.project(p.id),
+            paused: p.paused,
+            pin: {
+                pinned: p.starred,
+                label: p.starred ? t('common.unstar') : t('common.star'),
+                onToggle: () => void setProjectStarred(p.id, !p.starred).catch((e: Error) => notify(e.message, 'error')),
+            },
+            ...state(p),
+        })),
         empty: projects ? t('sidebar.noProjects') : undefined,
     } : null;
 

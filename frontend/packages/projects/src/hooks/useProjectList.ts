@@ -1,14 +1,14 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { isFolder, type ProjectSummary } from '../client';
 import { getProjectList, reloadProjectListSoon, subscribeProjectList } from './projectListStore';
-import { useProjectPins } from './useProjectPins';
+import { orderProjects } from '../utils/projectOrder';
 import type { ProjectEvent } from './useProjectEvents';
 
 /** The single list the sidebar groups and the waiting signal counts: every active project, of either type. */
 export interface ProjectList {
     /** Every non-archived project and folder; null until the first answer. */
     all: ProjectSummary[] | null;
-    /** `type=project`, pinned (this browser) first, then the server's order (newest created first). */
+    /** `type=project`: starred first, paused last, otherwise the server's order (newest created first). */
     projects: ProjectSummary[] | null;
     /** `type=folder`, by name. */
     folders: ProjectSummary[] | null;
@@ -42,14 +42,7 @@ export function useProjectList(enabled = true, onEvent?: (ev: ProjectEvent) => v
         [enabled],
     );
     const all = useSyncExternalStore(subscribe, () => (enabled ? getProjectList() : null));
-    const pinned = useProjectPins();
-
-    // Pinned projects lead, each group keeping the server's order: the sort is
-    // stable, so everything else is left as the server listed it.
-    const projects = useMemo(
-        () => all && all.filter((p) => !isFolder(p)).sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id))),
-        [all, pinned],
-    );
+    const projects = useMemo(() => all && orderProjects(all.filter((p) => !isFolder(p))), [all]);
     const folders = useMemo(() => all && all.filter(isFolder).sort((a, b) => (a.name || a.path || '').localeCompare(b.name || b.path || '')), [all]);
     return { all, projects, folders, waiting: waitingCount(all), reload: reloadProjectListSoon };
 }
