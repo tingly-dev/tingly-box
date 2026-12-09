@@ -24,7 +24,7 @@ import { directoryPayload, primaryPath, projectDirectories, RepoField, type Repo
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type SettingsTab = 'basic' | 'automation' | 'skills' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule' | 'system';
+export type SettingsTab = 'basic' | 'automation' | 'skills' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule' | 'prompt';
 
 /** The tabs the project defaults have: the ones made of settings that carry
  * over to a new project (.design/project-defaults.md in projects/). */
@@ -1175,7 +1175,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
 // from what it runs with, the built-in prompt until the project sets its own;
 // saving the built-in text (or nothing) goes back to following the built-in
 // one, so later updates to it still reach the project.
-function SystemTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
+function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const [data, setData] = useState<CoordinatorPrompt | null>(null);
@@ -1417,7 +1417,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 {!defaults && <Tab value="schedule" label={t('projectSettings.tabSchedule')} />}
                 {!defaults && <Tab value="memory" label={t('projectSettings.tabMemory')} />}
                 {!defaults && <Tab value="usage" label={t('projectSettings.tabUsage')} />}
-                {!defaults && <Tab value="system" label={t('projectSettings.tabSystem')} />}
+                {!defaults && <Tab value="prompt" label={t('projectSettings.tabPrompt')} />}
             </Tabs>
             {defaults && <Alert severity="info" sx={{ mx: 3, mt: 2, flexShrink: 0 }}>{t('projectDefaults.intro')}</Alert>}
             <DefaultsMode.Provider value={defaults}>
@@ -1431,7 +1431,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 {!defaults && tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
                 {!defaults && tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}
                 {!defaults && tab === 'usage' && <UsageTab projectId={project.id} onDirtyChange={onDirtyChange} />}
-                {!defaults && tab === 'system' && <SystemTab projectId={project.id} onDirtyChange={onDirtyChange} />}
+                {!defaults && tab === 'prompt' && <PromptTab projectId={project.id} onDirtyChange={onDirtyChange} />}
             </DialogContent>
             </TabDefaultsContext.Provider>
             </DefaultsMode.Provider>

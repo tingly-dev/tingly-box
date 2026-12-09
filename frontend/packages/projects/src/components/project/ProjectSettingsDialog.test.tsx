@@ -180,10 +180,10 @@ it('starts the conflicts switch from the project and discards a change', () => {
     expect(conflictsSwitch()).toBeChecked();
 });
 
-it('has nine tabs in order: Basic, Automation, Skills, GitHub, Runtime, Schedule, Memory, Usage, System', () => {
+it('has nine tabs in order: Basic, Automation, Skills, GitHub, Runtime, Schedule, Memory, Usage, Prompt', () => {
     open();
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabSchedule', 'projectSettings.tabMemory', 'projectSettings.tabUsage', 'projectSettings.tabSystem',
+        'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabSchedule', 'projectSettings.tabMemory', 'projectSettings.tabUsage', 'projectSettings.tabPrompt',
     ]);
 });
 
@@ -531,17 +531,17 @@ describe('reset to and save as the project defaults, per tab', () => {
 });
 
 const BUILT_IN = 'You are the project coordinator.';
-function openSystem(prompt = { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 }) {
+function openPrompt(prompt = { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 }) {
     m.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/coordinator-prompt') ? prompt : { max_running_threads_limit: 100 }, response: new Response() }));
     m.put.mockImplementation((_url: string, o: { body: { prompt: string } }) => Promise.resolve({
         data: { prompt: o.body.prompt || BUILT_IN, custom: o.body.prompt !== '', default: BUILT_IN, max_length: 40 }, response: new Response(),
     }));
-    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="system" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="prompt" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
 }
 const promptBox = () => screen.findByRole('textbox', { name: 'projectSettings.coordinatorPrompt' }) as Promise<HTMLTextAreaElement>;
 
 it('starts the coordinator prompt editor from the built-in prompt and saves an edit', async () => {
-    openSystem();
+    openPrompt();
     const box = await promptBox();
     expect(box.value).toBe(BUILT_IN);
     expect(screen.getByText('projectSettings.promptDefault')).toBeTruthy();
@@ -556,7 +556,7 @@ it('starts the coordinator prompt editor from the built-in prompt and saves an e
 });
 
 it('restoring the built-in text saves the project back to following it', async () => {
-    openSystem({ prompt: 'Be terse.', custom: true, default: BUILT_IN, max_length: 40 });
+    openPrompt({ prompt: 'Be terse.', custom: true, default: BUILT_IN, max_length: 40 });
     const box = await promptBox();
     expect(screen.getByText('projectSettings.promptCustom')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'projectSettings.restoreDefault' }));
@@ -567,7 +567,7 @@ it('restoring the built-in text saves the project back to following it', async (
 });
 
 it('will not save a coordinator prompt over the server limit', async () => {
-    openSystem();
+    openPrompt();
     fireEvent.change(await promptBox(), { target: { value: 'x'.repeat(41) } });
     expect(screen.getByText(/projectSettings.promptTooLong/)).toBeTruthy();
     expect(save()).toBeDisabled();

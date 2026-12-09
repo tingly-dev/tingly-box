@@ -156,7 +156,7 @@ Coordinator 用 `--system-prompt` 整个替换 Claude Code 的默认 system prom
 两段文字里都有 "You are the project coordinator"（短 prompt 一次，规则开头一次），这是原样拼接留下的重复，第 2 步合并。
 
 - **生效时机**：`CustomSystemPrompt` 的哈希进了 agentboot 的启动签名（`launchSignature`，`../../.design/agent-config-ssot.md`）。prompt 一变（用户改了，或新版本改了内置文本），协调者的常驻进程就在下一回合重启并 `--resume` 同一会话，从这一回合起用新 prompt。只有协调者设置 `CustomSystemPrompt`，它在回合之间不变，所以平时不会触发重启。旧会话的对话记录里还留着一份旧规则，内容一致，无害。
-- **每个项目可以改（项目设置 → 系统 → 协调者 system prompt）**：`Project.CoordinatorPrompt`，空值表示跟随内置版本。`GET`/`PUT /projects/{id}/coordinator-prompt` 返回实际生效的 prompt、是否自定义、内置文本和长度上限（32000 字符，因为它作为单个命令行参数传给 Claude Code，上限 128 KiB）。保存的文本与内置版本相同或为空时，存成空值，项目继续跟随内置版本的更新。它不放在项目 JSON 里（`json:"-"`），所以项目列表不会因此变大。修改会像其他设置一样在对话里留一条 "Project settings changed: coordinator system prompt"，但不会把 prompt 内容发给模型。
+- **每个项目可以改（项目设置 → 提示词 → 协调者 system prompt）**：标签叫"提示词"（en: Prompt），不叫"系统"：「系统」容易被读成系统或运行设置；之后输出风格（output style）也会放进这个标签，所以也不叫"System prompt"。卡片标题保留"协调者 system prompt"，说明这是谁的 prompt（线程的不可改）。`Project.CoordinatorPrompt`，空值表示跟随内置版本。`GET`/`PUT /projects/{id}/coordinator-prompt` 返回实际生效的 prompt、是否自定义、内置文本和长度上限（32000 字符，因为它作为单个命令行参数传给 Claude Code，上限 128 KiB）。保存的文本与内置版本相同或为空时，存成空值，项目继续跟随内置版本的更新。它不放在项目 JSON 里（`json:"-"`），所以项目列表不会因此变大。修改会像其他设置一样在对话里留一条 "Project settings changed: coordinator system prompt"，但不会把 prompt 内容发给模型。
   - 交互：编辑器直接放在标签页里（等宽字体、固定 18 行、内部滚动），标题栏的标签显示"内置 / 已自定义"，旁边是"恢复内置"按钮（把编辑器内容换回内置文本，保存后才生效），底部显示字符数、上限和大约 token 数；保存和放弃用标签页统一的 SaveBar，有未保存修改时切换标签页或关闭对话框会先确认。没有放进弹出的编辑器，免得在对话框里再叠一层对话框。
 - **身份块还在**（2.1.259 抓包验证）：用 `--system-prompt` 时，Claude Code 仍先发 billing 头和身份块 "You are a Claude agent, built on Anthropic's Claude Agent SDK."，我们的 prompt 原样作为第三个块发送，带 cache_control，订阅渠道的识别不受影响。约 14 KB，作为命令行参数远低于单个参数 128 KB 的上限。
 

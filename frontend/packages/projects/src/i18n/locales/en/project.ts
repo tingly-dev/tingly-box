@@ -271,7 +271,7 @@ export const project = {
         worktree: 'Use a worktree for each thread',
         worktreeHelp: 'When off, new threads share the repository directory and current branch. Their changes are visible to each other. Existing threads keep their working directories.',
         title: 'Project settings', tabBasic: 'Basic', tabAutomation: 'Automation', tabSkills: 'Skills', skills: { title: 'Skills in the composer', help: 'The composer lists the skills it finds. The project’s own skills are always on; the other two places can be switched off here.', repo: 'Read the repository’s skills', repoHelp: 'The .agents/skills and .claude/skills of the thread’s working directory.', home: 'Read my global skills', homeHelp: 'The .agents/skills and .claude/skills of your home folder (~/.claude/skills).', sources: 'Where skills are read from', none: 'No places to read.', off: 'off', count_one: '{{count}} skill', count_other: '{{count}} skills', scope: { project: 'project', repo: 'repository', user: 'global' } }, tabGithub: 'GitHub', tabMemory: 'Memory', tabRuntime: 'Runtime', tabUsage: 'Usage', tabSchedule: 'Schedule',
-        tabSystem: 'System',
+        tabPrompt: 'Prompt',
         coordinatorPrompt: 'Coordinator system prompt',
         coordinatorPromptHelp: "Replaces Claude Code's system prompt for this project's coordinator. Threads are not affected. A saved change applies from the coordinator's next turn: it restarts and continues the same conversation. While it matches the built-in prompt, the project follows updates to it.",
         coordinatorPromptIntro: 'What the coordinator always follows: its role, how it routes work to threads, when it asks you. It starts as the built-in prompt; edit it here for this project only.',
