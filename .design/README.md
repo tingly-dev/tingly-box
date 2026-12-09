@@ -102,6 +102,7 @@
 | [afk.md](./afk.md) | AFK — Agent Framework Kit | 设计说明；局部实施状态见正文 |
 | [agentboot-refactor.md](./agentboot-refactor.md) | Agentboot Refactor | 已完成的重构记录；后续决定见附录 |
 | [agentboot-live-control.md](./agentboot-live-control.md) | AgentBoot 会话中途注入消息与在线改参数 | TEP #2114，已用真实 CLI 验证 |
+| [agentboot-primitives.md](./agentboot-primitives.md) | AgentBoot 原语与服务化：从已建功能（/btw、/next、skills、审批、后台任务、活性…）自下而上归纳核心原语与扩展模型（六个维度、扩展描述、能力声明），未来原语检验，ACP 等仅作参照，分阶段迁移 | 提案，待讨论 |
 | [slash-commands.md](./slash-commands.md) | 会话控制 API（先做 `Compact` / `ContextUsage`）：agentboot 里与后端无关的小接口，Claude 实现映射 `/compact` 与 `get_context_usage`；web/IM 的斜杠命令只是它的前端，`/clear` 等不下发；列出已有同类调用与未来候选 | 设计，未实现；证据见 `.research/slash-commands-claude-code.md` |
 | [composer-input-history.md](./composer-input-history.md) | Composer 输入历史：`useInputHistory`（@tingly/ui）的按键与光标规则、菜单优先、IME、来源合并与本地存储 | 已实现 |
 | [claude-code-session.md](./claude-code-session.md) | Claude Code: from one-shot processes to a persistent stream session | 已退役：Remote 的 `@cc` 执行路径已删除，聊天走 Projects（remote-into-projects.md） |
