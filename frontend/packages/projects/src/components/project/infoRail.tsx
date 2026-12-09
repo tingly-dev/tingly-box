@@ -57,7 +57,13 @@ export function InfoRailFrame({ label, children, sheet = false }: { label: strin
 }
 
 /** A card of the rail: a title the user can fold, remembered per browser. */
-export function RailCard({ id, title, aside, defaultOpen = true, children }: { id: string; title: string; aside?: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
+/**
+ * One folding card of the details rail. `aside` sums the card up in its
+ * header, so a folded card still says something (Usage's total, Status's
+ * state and context); a long one ends in an ellipsis, whole in `asideTitle`.
+ * Whether it is open is remembered per card.
+ */
+export function RailCard({ id, title, aside, asideTitle, defaultOpen = true, children }: { id: string; title: string; aside?: ReactNode; asideTitle?: string; defaultOpen?: boolean; children: ReactNode }) {
     const key = `thread.rail.${id}`;
     const [open, setOpen] = useState(() => (readLocal(key) ?? (defaultOpen ? '1' : '0')) === '1');
     const toggle = () => {
@@ -67,9 +73,14 @@ export function RailCard({ id, title, aside, defaultOpen = true, children }: { i
     return (
         <Box component="section" aria-label={title} sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', overflow: 'hidden' }}>
             <DisclosureRow open={open} onToggle={toggle}>
-                <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary' }}>{title}</Typography>
-                <Box sx={{ flex: 1 }} />
-                {aside != null && <Typography component="span" sx={{ fontSize: fontSizes.sm, color: 'inherit' }}>{aside}</Typography>}
+                <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary', flexShrink: 0 }}>{title}</Typography>
+                <Box sx={{ flex: 1, minWidth: 8 }} />
+                {aside != null && (
+                    <Typography component="span" title={asideTitle ?? (typeof aside === 'string' ? aside : undefined)}
+                        sx={{ fontSize: fontSizes.sm, color: 'inherit', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {aside}
+                    </Typography>
+                )}
             </DisclosureRow>
             <Collapse in={open}>
                 <Box sx={{ px: 1.5, pb: 1.25 }}>{children}</Box>
@@ -212,18 +223,30 @@ export function TurnFacts({ thread }: { thread: Thread }) {
  * through this card; `children` are facts only one of them has (the coordinator's queue).
  * `showState` is false where the state is already in view (the coordinator's composer).
  */
-export function StatusCard({ thread, showState = true, children }: { thread: Thread; showState?: boolean; children?: ReactNode }) {
+export function StatusCard({ thread, showState = true, defaultOpen, children }: { thread: Thread; showState?: boolean; defaultOpen?: boolean; children?: ReactNode }) {
     const { t } = useTranslation('projects');
+    const state = t(`thread.status.${thread.status === 'working' && thread.queued ? 'queued' : thread.status}`);
+    const fill = contextFill(thread);
+    const pct = fill?.pct;
+    // Folded, the header still says how the thread stands, at a glance and
+    // with no hover: its state, how full its context is and the window's size
+    // ("Working 43% 200k"), since the same share means much more of a 1M
+    // window. The card opens to the full numbers.
+    const summary = [showState ? state : '', pct != null ? `${pct}%` : '', pct != null && fill ? formatTokens(fill.window) : ''].filter(Boolean).join(' ');
+    const aside = summary && (
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+            {showState && <ThreadStateMark status={thread.status} queued={thread.queued} />}
+            <span>{summary}</span>
+        </Box>
+    );
     return (
-        <RailCard id="status" title={t('rail.status')}>
+        <RailCard id="status" title={t('rail.status')} aside={aside || undefined} defaultOpen={defaultOpen}>
             {showState && (
                 <Fact label={t('rail.state')}>
                     {/* The word, not the mark, gives the row its baseline: an icon-first box would line its bottom edge up with the label and push the row taller than its neighbours. */}
                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
                         <ThreadStateMark status={thread.status} queued={thread.queued} />
-                        <Box component="span" sx={{ alignSelf: 'baseline' }}>
-                            {t(`thread.status.${thread.status === 'working' && thread.queued ? 'queued' : thread.status}`)}
-                        </Box>
+                        <Box component="span" sx={{ alignSelf: 'baseline' }}>{state}</Box>
                     </Box>
                 </Fact>
             )}
@@ -235,13 +258,13 @@ export function StatusCard({ thread, showState = true, children }: { thread: Thr
 }
 
 /** What a thread has spent: prompt and reply tokens, and how much of the prompt the cache served. */
-export function UsageCard({ thread }: { thread: Thread }) {
+export function UsageCard({ thread, defaultOpen }: { thread: Thread; defaultOpen?: boolean }) {
     const { t } = useTranslation('projects');
     const total = thread.input_tokens + thread.output_tokens;
     if (total === 0) return null;
     const hit = cacheHitPct(thread);
     return (
-        <RailCard id="usage" title={t('rail.usage')} aside={formatTokens(total)}>
+        <RailCard id="usage" title={t('rail.usage')} aside={formatTokens(total)} defaultOpen={defaultOpen}>
             <Fact label={t('rail.tokens')}>{formatTokens(thread.input_tokens)} / {formatTokens(thread.output_tokens)}</Fact>
             {(thread.cache_read_tokens > 0 || thread.cache_write_tokens > 0) && (
                 <>
