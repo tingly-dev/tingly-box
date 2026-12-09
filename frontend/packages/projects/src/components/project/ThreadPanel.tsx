@@ -112,6 +112,8 @@ interface Props {
     onDrillConsumed?: () => void;
     /** Shows the coordinator's answer to a GitHub event of this thread: its input (eventId) in the project conversation. */
     onShowCoordinatorReply?: (eventId: string) => void;
+    /** The prompt the thread predicts the user will type next, offered in the empty box. */
+    nextPrompt?: string;
 }
 
 type View = 'chat' | 'trajectory';
@@ -126,7 +128,7 @@ const EMPTY_TASKS: BackgroundTask[] = [];
 // The checklist tools whose calls the progress panel reads across the whole transcript.
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply }: Props) {
+export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt }: Props) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -803,6 +805,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     streaming={running}
                     sendModes
                     insertable={thread.insertable !== false}
+                    suggestion={nextPrompt}
                     onStop={stopTurn}
                     canSubmit={!settingsSaving}
                     disabled={disabled || (acting && confirm === 'restart')}

@@ -54,6 +54,7 @@ func (s *Service) Fork(sourceID, name string) (*db.Project, error) {
 		// AutoStartRequests is not copied: like the GitHub approvals, letting
 		// work start without the user is granted per project.
 		ThreadAutoAnswer:     src.ThreadAutoAnswer,
+		PromptSuggestions:    src.PromptSuggestions,
 		ThreadPermissionMode: src.ThreadPermissionMode,
 		ThreadSandbox:        src.ThreadSandbox,
 		ThreadMemoryBytes:    src.ThreadMemoryBytes,

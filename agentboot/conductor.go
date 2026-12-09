@@ -134,6 +134,14 @@ func (c *Conductor) RunTurn(ctx context.Context, prompt string, prompter Prompte
 	return c.wait(ctx, t)
 }
 
+// InTurn reports whether a turn is in flight, whoever started it. A turn the
+// host starts counts from just before its message is sent (RunTurn).
+func (c *Conductor) InTurn() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.turn != nil
+}
+
 // Interrupt stops the turn in flight, whoever started it; see
 // [PersistentSession.Interrupt].
 func (c *Conductor) Interrupt(ctx context.Context) error { return c.session.Interrupt(ctx) }

@@ -109,6 +109,11 @@ type ExecutionOptions struct {
 	// Permission mode (per-execution override)
 	PermissionMode string
 
+	// PromptSuggestions asks the agent to predict the user's next prompt after
+	// each turn (Claude Code's --prompt-suggestions, stream-json only). An
+	// agent that cannot leaves it out.
+	PromptSuggestions bool
+
 	// Settings path (per-execution override)
 	SettingsPath string
 

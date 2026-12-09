@@ -388,9 +388,11 @@ interface Props {
     /** An entry to bring into view and mark for a moment (a thread's "View reply"); onFocused says it was shown. */
     focusEventId?: string | null;
     onFocused?: () => void;
+    /** The prompt the coordinator predicts the user will type next, offered in the empty box. */
+    nextPrompt?: string;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, onStop, focusEventId, onFocused, nextPrompt }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -596,6 +598,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     sendModes
                     insertable={insertable}
                     onBtw={onBtw}
+                    suggestion={nextPrompt}
                     commands={customCommands.commands}
                     onManageCommands={customCommands.editable && customCommands.ready ? () => setManageCommands(true) : undefined}
                     onSend={async (text, attachments, mode) => {

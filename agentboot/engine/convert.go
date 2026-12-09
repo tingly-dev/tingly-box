@@ -118,6 +118,8 @@ func (c *converter) messages(raw any) []Entry {
 		return entries
 	case agentboot.CompactEvent:
 		return []Entry{compactEntry(m)}
+	case *claude.PromptSuggestionMessage:
+		return []Entry{c.msg(KindPromptSuggestion, m.Suggestion, "", nil)}
 	case *claude.ResultMessage:
 		var out []Entry
 		if m.IsError {

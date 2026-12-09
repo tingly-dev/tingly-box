@@ -90,6 +90,11 @@ func (e *Engine) record(sessionID string, conv *converter, raw any) {
 	}
 	conv.localText = capture != nil
 	for _, m := range conv.messages(raw) {
+		if m.Kind == KindPromptSuggestion && e.turnUnderWay(sessionID) {
+			// Claude Code wrote it before reading the message that started
+			// this turn: it predicts a reply to a turn that is over.
+			continue
+		}
 		e.trackTasks(sessionID, m)
 		e.store.Append(sessionID, m)
 		e.noteTask(sessionID, m)
@@ -198,6 +203,14 @@ func (e *Engine) endUnsolicitedTurn(sessionID string, res *agentboot.Result, err
 		e.store.SetCompleted(sessionID, "")
 	}
 	e.turnEnded(sessionID, end)
+}
+
+// turnUnderWay reports whether id's resident process has a turn in flight.
+// Its reader calls this in event order, so a line read after the next turn
+// was sent sees that turn. A one-shot process has only its own turn: false.
+func (e *Engine) turnUnderWay(id string) bool {
+	res, ok := e.residentFor(id)
+	return ok && res.c.InTurn()
 }
 
 // residentFor returns the Conductor of id's pooled process, if it has one.

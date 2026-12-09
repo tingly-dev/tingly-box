@@ -5,9 +5,10 @@ export interface ProjectEvent {
     /**
      * `channel_bindings` (an IM binding changed anywhere; no project) and
      * `schedules` (a schedule of the project changed or ran) carry no data:
-     * the page reads its list again.
+     * the page reads its list again. `next_prompt` carries a thread's
+     * suggested next prompt ({ thread_id, text }; empty text takes it back).
      */
-    type: 'message_delta' | 'thread' | 'thread_event' | 'project' | 'coordinator' | 'channel_bindings' | 'schedules';
+    type: 'message_delta' | 'thread' | 'thread_event' | 'project' | 'coordinator' | 'channel_bindings' | 'schedules' | 'next_prompt';
     project_id: string;
     data: unknown;
     /** On a thread event: the project's thread counts after the change. */

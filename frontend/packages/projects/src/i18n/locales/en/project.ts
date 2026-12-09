@@ -235,6 +235,8 @@ export const project = {
             afterMinutes: 'After {{minutes}} min',
             autoStart: 'Auto-start suggested threads',
             autoStartHelp: 'When a thread asks for another thread, it starts without your click: right away if a running slot is free, otherwise when one frees. The coordinator’s own plans, and requests from auto-started threads, still wait for you. Starting is not your approval to merge, push or delete.',
+            suggestNext: 'Suggest the next prompt',
+            suggestNextHelp: 'After a turn, Claude Code predicts what you would type next. It shows in the empty message box: Tab uses it, and you can edit it before sending. Each suggestion is one more short model request per turn.',
         },
         maxRunning: 'Threads running at once',
         maxRunningHelp: 'New projects start at 4. Extra threads wait in line and start as soon as a running one finishes. Lowering this never stops a running thread.',

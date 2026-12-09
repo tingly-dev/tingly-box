@@ -1,5 +1,7 @@
 # Next-prompt suggestions (research, 2026-12-09)
 
+> Decided: phase 1 (pass-through, off by default, coordinator and threads, no IM) is built. See `.design/next-prompt-suggestions.md`. The flag is gated on the CLI's `--help`, not a version number, because the changelog never says when `--prompt-suggestions` arrived (SDK suggestions are mentioned from 2.1.268).
+
 Question: Claude Code (CC) predicts the user's next prompt after a turn. How does it do it, and should Projects offer the same thing in the composer, with an on/off switch?
 
 Evidence: the installed CLI 2.1.337 (strings from the bundled JS in `bin/claude.exe`, read-only), `claude --help`, and three captured runs of the real CLI against a logging Anthropic mock (isolated HOME, `DISABLE_AUTOUPDATER=1`). The probe scripts aren't committed. To reproduce: a mock `/v1/messages` that answers any request containing `SUGGESTION MODE` and reports `cache_read_input_tokens`, then `claude -p --input-format stream-json --output-format stream-json --verbose --prompt-suggestions` with two user turns.

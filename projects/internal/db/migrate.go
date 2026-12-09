@@ -161,6 +161,8 @@ func migrate(g *gorm.DB, o openOptions) (err error) {
 		// Auto-start is off, and new threads keep their kind's auto-answer
 		// default, for a project from before the automation settings.
 		"UPDATE projects SET auto_start_requests = false WHERE auto_start_requests IS NULL",
+		// Next-prompt suggestions are off for a project from before the switch.
+		"UPDATE projects SET prompt_suggestions = false WHERE prompt_suggestions IS NULL",
 		"UPDATE projects SET thread_auto_answer = '' WHERE thread_auto_answer IS NULL",
 		fmt.Sprintf("UPDATE projects SET max_running_threads = %d WHERE type = 'project' AND (max_running_threads IS NULL OR max_running_threads < 1)", DefaultMaxRunningThreads),
 		"UPDATE threads SET parent_id = '' WHERE parent_id IS NULL",

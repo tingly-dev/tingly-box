@@ -22,6 +22,8 @@ type Driver struct {
 	cliPath        string
 	discovery      *CLIDiscovery
 	forceAvailable bool
+	// flags caches which flags each binary's --help lists (see listsFlag).
+	flags sync.Map // flagKey -> bool
 }
 
 // NewDriver creates a new Claude Driver.
@@ -116,6 +118,9 @@ func (d *Driver) Prepare(ctx context.Context, prompt string, opts agentboot.Exec
 	binary, err := d.resolveBinary(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if opts.PromptSuggestions && format == agentboot.OutputFormatStreamJSON && d.listsFlag(ctx, binary, flagPromptSuggestions) {
+		args = append(args, flagPromptSuggestions)
 	}
 
 	logrus.Infof("claude code cmd: %s %s", binary, strings.Join(args, " "))
