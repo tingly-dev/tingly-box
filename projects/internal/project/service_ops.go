@@ -155,7 +155,7 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 // prompt, updates included.
 func (s *Service) SetCoordinatorPrompt(p *db.Project, text string) error {
 	text = strings.TrimSpace(text)
-	if text == strings.TrimSpace(coordinatorSessionPrompt) {
+	if text == strings.TrimSpace(defaultCoordinatorPrompt) {
 		text = ""
 	}
 	if n := len([]rune(text)); n > MaxCoordinatorPrompt {

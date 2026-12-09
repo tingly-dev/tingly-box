@@ -234,7 +234,7 @@ func TestTheCoordinatorCanAskTheThreadToFollowUpAMerge(t *testing.T) {
 }
 
 func TestThePromptLetsTheCoordinatorAskForAFollowUp(t *testing.T) {
-	p := coordinatorSessionPrompt
+	p := DefaultCoordinatorPrompt()
 	assert.Contains(t, p, `source="github"`)
 	assert.Contains(t, p, "you may message_thread to ask the thread to check what remains")
 	assert.Contains(t, p, "Never resolve or close the thread yourself")

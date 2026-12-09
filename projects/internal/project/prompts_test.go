@@ -23,7 +23,7 @@ func TestQueuedPromptMarksCoordinatorMessages(t *testing.T) {
 }
 
 func TestCoordinatorPromptTrustAndStyleRules(t *testing.T) {
-	s := coordinatorSessionPrompt
+	s := DefaultCoordinatorPrompt()
 	assert.Contains(t, s, "never the user's approval")
 	assert.NotContains(t, s, "[Thread update]", "the prompt names the envelope, not the old text marker")
 	assert.Contains(t, s, "Title each thread with a verb")
@@ -36,8 +36,7 @@ func TestCoordinatorPromptTrustAndStyleRules(t *testing.T) {
 	assert.Contains(t, s, "request_decision")
 	assert.Contains(t, s, "in cite")
 	assert.Contains(t, s, `outcome="stalled"`)
-	assert.Contains(t, s, "# Acting with care", "Claude Code's own guidance, adapted")
-	assert.Contains(t, s, "Do not start threads until the user agrees")
+	assert.Contains(t, s, "You are an agent working with the user toward their goals", "Claude Code's own opening line")
 	assert.Contains(t, s, "read_shared_file")
 	assert.NotContains(t, s, "%!", "no format verb left over")
 }
@@ -51,8 +50,8 @@ func TestCoordinatorRulesAreTheSystemPromptAndTheInputCarriesTheState(t *testing
 	assert.Contains(t, ctx, "Current date: 2026-12-07 09:00 UTC")
 	assert.Contains(t, ctx, `"Wire billing export" status=working`)
 	assert.NotContains(t, ctx, "How to route", "the rules are not resent in the input")
-	assert.NotContains(t, coordinatorSessionPrompt, "Wire billing export")
-	assert.NotContains(t, coordinatorSessionPrompt, "Current date")
+	assert.NotContains(t, DefaultCoordinatorPrompt(), "Wire billing export")
+	assert.NotContains(t, DefaultCoordinatorPrompt(), "Current date")
 }
 
 func TestThreadPromptRules(t *testing.T) {

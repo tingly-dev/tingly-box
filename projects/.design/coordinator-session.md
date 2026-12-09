@@ -144,10 +144,17 @@ Coordinator 按项目的 profile、model、effort 启动。使用 profile 时由
 
 Coordinator 用 `--system-prompt` 整个替换 Claude Code 的默认 system prompt（线程用的是 `--append-system-prompt`）。默认 prompt 的大部分是写代码的指引（Bash、Read/Edit、git、TodoWrite），而 Coordinator 禁用了这些工具，所以不整段保留。
 
-- **规则放进 system prompt**：`coordinator_prompt.md`（go:embed，变量 `coordinatorSessionPrompt`）放 Coordinator 一直要遵守的规则。以前这些规则作为 "Current project context" 写在 user 消息里，只在首个回合、系统事件回合和手动 `/compact` 之后发送：Claude Code 自动压缩后规则只剩摘要，改了规则也到不了已在运行的会话。现在规则每次请求都在，压缩不会动它。
-- **动态内容留在输入里**：`coordinatorContext` 只放日期、记忆索引和线程表，发送时机不变（首个回合、系统事件、`/compact` 之后）。system prompt 对所有项目、所有回合逐字节相同，便于缓存，不能放项目名、时间等会变的东西（`TestCoordinatorRulesAreTheSystemPromptAndTheInputCarriesTheState`）。
-- **从 Claude Code 搬来的部分**：模型对 Claude Code 自己的 system prompt 最熟。我们参照 2.1.329 抓包（`vmodel/examples/capture/claude-code-2.1.329`）挑出与协调相关的几节，改写后用在 Coordinator 上，没有整段照抄：开头一句原样保留（"You are an agent working with the user toward their goals…"，后面接协调者的角色）、URL 那条 IMPORTANT（安全那条不要：Coordinator 不写代码，线程自己的 Claude Code prompt 里有）、System（输出给谁看、注入、工具被拒、自动压缩）、Executing actions with care（可逆性、授权只管当次）、Doing tasks（探索性问题先给建议、不扩大范围、有信息就行动）、Tone and style / Text output（无 emoji、不叙述思考、读者冷启动可读、代词、隐私）。我们自己的规则在 "# How to route each message" 一节，内容不变。
-- **删掉的部分**：写代码与 git 细节、Bash/工具偏好、TaskCreate、hooks、权限模式、skills、auto memory（Coordinator 用 `remember`，有自己的规则）、模型列表、`file_path:line_number`。
+**渐进，不一次改完。** 一次性改写加整段搬进新文件，在 diff 里看不出改了什么，没法和原文对照。所以分几步，每步的 diff 都能逐行看：
+
+1. **本步（这个 PR）**：只改"规则放在哪"，不改规则的文字。
+   - 规则原来写在 `coordinatorSystemPrompt` 里，和日期、记忆索引、线程表混在一起，作为 user 消息发送，只在首个回合、系统事件回合和手动 `/compact` 之后发。Claude Code 自动压缩后，规则只剩摘要；改了规则也到不了已经在运行的会话。
+   - 现在规则原样放在同一文件的常量 `coordinatorRules`（`coordinator.go`），和原先的短 prompt `coordinatorSessionPrompt`（`coordinator_session.go`）拼成 `defaultCoordinatorPrompt`，作为 system prompt。`git diff` 里规则那一大段是未改动的上下文，改动的只有：`#3 below` → `#3 in the thread list`（线程表现在在输入里）、函数拆开，以及短 prompt 开头加了 Claude Code 自己的第一句（"You are an agent working with the user toward their goals, using your own judgment along the way…"）。
+   - `coordinatorContext` 只剩日期、记忆索引和线程表，发送时机不变。system prompt 对所有项目、所有回合逐字节相同，便于缓存，不能放项目名、时间等会变的东西（`TestCoordinatorRulesAreTheSystemPromptAndTheInputCarriesTheState`）。
+2. **以后**：从 Claude Code 自己的 prompt（参照 2.1.329 抓包，`vmodel/examples/capture/claude-code-2.1.329`）里一节一节搬，每节单独一个提交或 PR，改写后加进来：System（输出给谁看、提示注入、工具被拒、自动压缩）、Executing actions with care、Doing tasks、Tone and style / Text output。已经写好的一版草稿留在 git 历史里（提交 `06c468e34` 的 `projects/internal/project/coordinator_prompt.md`），可以从那里取。不要的部分不搬：写代码和 git 细节、Bash/工具偏好、TaskCreate、hooks、权限模式、skills、auto memory、模型列表。
+3. **稳定之后**：再把 prompt 抽成独立的文件或模板（go:embed 或可替换的 template），到那时 diff 只是"挪位置"，内容已经定了。
+
+两段文字里都有 "You are the project coordinator"（短 prompt 一次，规则开头一次），这是原样拼接留下的重复，第 2 步合并。
+
 - **生效时机**：`CustomSystemPrompt` 的哈希进了 agentboot 的启动签名（`launchSignature`，`../../.design/agent-config-ssot.md`）。prompt 一变（用户改了，或新版本改了内置文本），协调者的常驻进程就在下一回合重启并 `--resume` 同一会话，从这一回合起用新 prompt。只有协调者设置 `CustomSystemPrompt`，它在回合之间不变，所以平时不会触发重启。旧会话的对话记录里还留着一份旧规则，内容一致，无害。
 - **每个项目可以改（项目设置 → 系统 → 协调者 system prompt）**：`Project.CoordinatorPrompt`，空值表示跟随内置版本。`GET`/`PUT /projects/{id}/coordinator-prompt` 返回实际生效的 prompt、是否自定义、内置文本和长度上限（32000 字符，因为它作为单个命令行参数传给 Claude Code，上限 128 KiB）。保存的文本与内置版本相同或为空时，存成空值，项目继续跟随内置版本的更新。它不放在项目 JSON 里（`json:"-"`），所以项目列表不会因此变大。修改会像其他设置一样在对话里留一条 "Project settings changed: coordinator system prompt"，但不会把 prompt 内容发给模型。
   - 交互：编辑器直接放在标签页里（等宽字体、固定 18 行、内部滚动），标题栏的标签显示"内置 / 已自定义"，旁边是"恢复内置"按钮（把编辑器内容换回内置文本，保存后才生效），底部显示字符数、上限和大约 token 数；保存和放弃用标签页统一的 SaveBar，有未保存修改时切换标签页或关闭对话框会先确认。没有放进弹出的编辑器，免得在对话框里再叠一层对话框。
