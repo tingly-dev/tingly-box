@@ -11889,6 +11889,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team the request was recorded under (Team UUID)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11982,6 +11991,15 @@
             "name": "user_id",
             "in": "query",
             "description": "Filter by user ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team the request was recorded under (Team UUID)",
             "required": false,
             "schema": {
               "type": "string"
@@ -12178,6 +12196,15 @@
             }
           },
           {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team the request was recorded under (Team UUID)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "in": "query",
             "description": "Filter by status: success, error, partial",
@@ -12332,6 +12359,15 @@
             "name": "user_id",
             "in": "query",
             "description": "Filter by user ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team the request was recorded under (Team UUID)",
             "required": false,
             "schema": {
               "type": "string"

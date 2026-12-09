@@ -27,19 +27,22 @@ Route: `/dashboard/:timeRange`, where `timeRange ∈ today | yesterday | 3d | 7d
 
 `today` and `yesterday` are hourly views backed by minute-level time series. The other ranges are daily views.
 
-Three global filters apply to the stat cards, chart, request view, activity heatmap, and Usage by Model table:
+The range is picked with the shared segmented `TimeRangeControl` (`components/TimeRangeControl.tsx`): `Today | 7D | 30D` are one click away and `Yesterday | 3D | 90D` sit behind a trailing **More** segment, which shows the chosen range ("90D ▾") while one of them is active. Team Usage uses the same control and the same ranges (`components/dashboard/usageRanges.ts`); Quota History and Guardrails History use the control with their own presets and no More. The filter selects beside it share its 36px height and the 8px input radius.
+
+Four global filters (Agent, Provider, Model, Account) apply to the stat cards, chart, request view, performance card, activity heatmap, and Usage by Model table:
 
 - **Provider** — provider UUID, grouped by authentication type.
 - **Model** — concrete model name.
-- **Identity** — `user_id`; `admin` is the main account and the remaining options are sharing keys from `listAPITokens`.
+- **Account** — the main account (`admin`), one sharing key (`user_id`), or a **whole Team** (`Whole team · <name>`, the selectable first entry of each Team group, encoded as `team:<team uuid>` and sent as `team_id`). `features/dashboard/identityScope.ts` turns the value into query params for every request. A Team scope matches the Team a request was recorded under, so a key moved between Teams keeps its history in the old one. Teams without keys get no entry.
+
+`?user=<user_id | team:<id>>&view=requests` opens the page already scoped and on By Request; Team Usage links here. A deep-linked key is only dropped once the key list has loaded and it is not in it; a Team scope once the Team list has loaded.
 
 The main analysis pane has three modes:
 
 - **Summary** — stacked token trend.
-- **By Request** — paginated request table for concrete diagnosis; only available for `today` and `yesterday`.
+- **By Request** — server-paged request table for concrete diagnosis, for every range, with an Account column naming the key (and its Team) behind each request.
 - **Activity** — fixed 365-day heatmap.
 
-If a stale `requests` selection survives a route change into a daily range, `effectiveViewMode` renders Summary instead.
 
 ### Quota History
 
@@ -81,10 +84,13 @@ or range filtering when that limit is reached.
 
 Route: `/dashboard/users`.
 
-Available ranges are `today | 7d | 30d | 90d`. Unlike Dashboard’s completed daily windows, Team Usage ends every range at the current time:
+Available ranges are the Usage Dashboard's (`today | yesterday | 3d | 7d | 30d | 90d`, same control). Unlike Dashboard’s completed daily windows, Team Usage ends every range except `yesterday` at the current time:
 
 - `today`: local midnight → now.
-- `7d` / `30d` / `90d`: local midnight of the first included day → now.
+- `yesterday`: the previous local midnight → today's local midnight.
+- `3d` / `7d` / `30d` / `90d`: local midnight of the first included day → now.
+
+Team Usage answers "who"; it has no request list of its own. On the By account axis the detail card links to the Usage Dashboard's By Request for the same range: **View requests** (that key) and **Whole team · <name>** (its Team), so there is one request view with one set of filters.
 
 The page is a two-stage, full-width drill-down over one of three axes, chosen with a **By account / By model / By provider** toggle in the page header (default: By account):
 
@@ -171,10 +177,10 @@ Four gzip-compressed JSON endpoints live under `/api/v1/usage/`:
 
 | Endpoint | Main consumers | Important parameters |
 |---|---|---|
-| `/stats` | Dashboard cards/model table; Team user/model tables | `group_by=model\|provider\|scenario\|rule\|user\|daily\|hourly`, time bounds, provider/model/scenario/rule/user/status filters, sort, limit ≤ 1000 |
-| `/timeseries` | Dashboard Summary and Activity | `interval=minute\|hour\|day\|week`, time bounds, provider/model/scenario/user filters |
-| `/records` | Dashboard By Request | time bounds, provider/model/scenario/user/status filters, `limit` ≤ 1000, `offset` |
-| `/performance` | Dashboard Summary | time bounds and provider/model/scenario/user filters; successful requests only |
+| `/stats` | Dashboard cards/model table; Team user/model tables | `group_by=model\|provider\|scenario\|rule\|user\|daily\|hourly`, time bounds, provider/model/scenario/rule/user/team/status filters, sort, limit ≤ 1000 |
+| `/timeseries` | Dashboard Summary and Activity | `interval=minute\|hour\|day\|week`, time bounds, provider/model/scenario/user/team filters |
+| `/records` | Dashboard By Request | time bounds, provider/model/scenario/user/team/status filters, `limit` ≤ 1000, `offset` |
+| `/performance` | Dashboard Summary | time bounds and provider/model/scenario/user/team filters; successful requests only |
 
 Provider quota history is served separately by
 `GET /api/v1/provider-quota/history`. It accepts `start_time`, exclusive
@@ -197,7 +203,7 @@ Usage Dashboard:
 
 - `/stats`, `group_by=model`, `limit=1000`.
 - `/timeseries`, with minute or day interval.
-- `/records`, initially limited to the most recent 500 when By Request is opened.
+- `/records`, one page at a time (limit/offset) when By Request is open.
 - `/performance`, for the complete filtered range while Summary is visible.
 - `getProviders` and `listAPITokens` for filter metadata.
 
@@ -324,10 +330,7 @@ The frontend treats absent or non-finite percentile fields as unavailable (`—`
 
 ### By Request
 
-The dashboard first loads the most recent 500 records plus `meta.total`.
-
-- If `total ≤ 500`, status filtering and pagination remain client-side.
-- If `total > 500`, the table switches to server paging and pushes status, limit, and offset into SQL.
+The table asks the server for exactly the page on screen (status, limit and offset in SQL; `COUNT(*)` only when the page is full), so it is offered for every range.
 
 By Request intentionally contains only the paginated request table. Token Breakdown was removed because its input/output/cache totals duplicate the stat cards, summary trend, and request columns. The request table exposes derived TPS per row for concrete diagnosis.
 
@@ -335,7 +338,7 @@ The page resets request pagination when filters or the range start change, but n
 
 ### Activity
 
-`DashboardHeatmapSection` renders a fixed trailing 365-day window. It ignores the route range selector but shares Provider, Model, and Identity filters. An info tooltip explains the fixed window.
+`DashboardHeatmapSection` renders a fixed trailing 365-day window. It ignores the route range selector but shares the Agent, Provider, Model, and Account filters. An info tooltip explains the fixed window.
 
 The client fills missing dates so every day has a cell. Color levels use p25/p50/p75 quantiles of active days; a linear value/max scale would collapse most cells into one shade when traffic is skewed.
 

@@ -66,6 +66,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Required:    false,
 			Description: "Filter by enterprise user ID",
 		}),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{
+			Name: "team_id", Type: "string", Description: "Filter by the Team the request was recorded under (Team UUID)",
+		}),
 		swagger.WithQueryConfig("status", swagger.QueryParamConfig{
 			Name:        "status",
 			Type:        "string",
@@ -154,6 +157,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Required:    false,
 			Description: "Filter by user ID",
 		}),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{
+			Name: "team_id", Type: "string", Description: "Filter by the Team the request was recorded under (Team UUID)",
+		}),
 		swagger.WithResponseModel(TimeSeriesResponse{}),
 		swagger.WithErrorResponses(
 			swagger.ErrorResponseConfig{Code: 503, Message: "Usage store not available"},
@@ -207,6 +213,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 			Required:    false,
 			Description: "Filter by user ID",
 		}),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{
+			Name: "team_id", Type: "string", Description: "Filter by the Team the request was recorded under (Team UUID)",
+		}),
 		swagger.WithQueryConfig("limit", swagger.QueryParamConfig{
 			Name:        "limit",
 			Type:        "integer",
@@ -252,6 +261,9 @@ func (h *Handler) RegisterRoutes(rt *module.Routes) {
 		}),
 		swagger.WithQueryConfig("user_id", swagger.QueryParamConfig{
 			Name: "user_id", Type: "string", Description: "Filter by user ID",
+		}),
+		swagger.WithQueryConfig("team_id", swagger.QueryParamConfig{
+			Name: "team_id", Type: "string", Description: "Filter by the Team the request was recorded under (Team UUID)",
 		}),
 		swagger.WithResponseModel(PerformanceSummaryResponse{}),
 		swagger.WithErrorResponses(

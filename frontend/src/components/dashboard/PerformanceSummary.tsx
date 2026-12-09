@@ -1,3 +1,4 @@
+import { identityQuery } from '@/features/dashboard/identityScope';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, CircularProgress, Paper, Typography } from '@mui/material';
@@ -72,7 +73,7 @@ export default function PerformanceSummary({ queryParams }: { queryParams: Perfo
                 };
                 if (queryParams.provider !== 'all') filters.provider = queryParams.provider;
                 if (queryParams.model !== 'all') filters.model = queryParams.model;
-                if (queryParams.user !== 'all') filters.user_id = queryParams.user;
+                Object.assign(filters, identityQuery(queryParams.user));
                 if (queryParams.scenario && queryParams.scenario !== 'all') filters.scenario = queryParams.scenario;
                 const result = await api.getUsagePerformance(filters, signal);
                 if (!signal.aborted && result?.ttft) setData(result);

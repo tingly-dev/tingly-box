@@ -15,10 +15,9 @@ import {
     Typography,
     CircularProgress,
 } from '@mui/material';
-import { Refresh as RefreshIcon, FilterOff, AccessTime as TimeIcon } from '@/components/icons';
+import { Refresh as RefreshIcon, FilterOff, Users } from '@/components/icons';
 import { switchControlLabelStyle } from '@/styles/toggleStyles';
 import type { TimeRange } from '@/hooks/useDashboardData';
-import { TIME_RANGE_CONFIG } from '@/hooks/useDashboardData';
 import type { ProviderOptionGroup, ScenarioOption, UsageIdentity } from '@/hooks/useDashboardData';
 import { scenarioLabel } from '@/features/scenario/scenarioRegistry';
 import { shortenUserId } from '@/hooks/useDashboardData';
@@ -28,6 +27,9 @@ import { usageAccountLabel } from '@/utils/usageAccountLabel';
 import { useMemo } from 'react';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
+import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
+import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from './usageRanges';
+import { teamScopeId, teamScopeValue } from '@/features/dashboard/identityScope';
 
 // Owner label is rendered through t() so a live language switch updates it;
 // sharing-key labels carry their own display name instead.
@@ -51,16 +53,21 @@ const GROUP_SUBHEADER_SX = {
 } as const;
 
 // Container width below which the toolbar stacks into two rows, and below which
-// the filters go 2x2. Measured: all controls plus the clear button fit in ~830px of content width.
-const TOOLBAR_STACK_PX = 830;
+// the filters go 2x2. Measured: all controls plus the clear button fit in ~TOOLBAR_STACK_PX of content width.
+const TOOLBAR_STACK_PX = 960;
 const TOOLBAR_GRID2_PX = 519;
+// Room to widen the selects so their "All …" labels fit: one step from a
+// ~1366px window with the sidebar open, another when wider. Container queries
+// measure the Paper's content box (24px narrower than the Paper).
+const TOOLBAR_ROOMY_PX = 980;
+const TOOLBAR_WIDE_PX = 1100;
 
-const TIME_RANGES = Object.keys(TIME_RANGE_CONFIG) as TimeRange[];
-
-// Every select in the bar shares this size so the row stays compact.
+// Every select in the bar shares this size: the input radius step and the
+// same height as the range segments, so the row reads as one set of controls.
 const SELECT_SX = {
-    borderRadius: radius.card,
-    '& .MuiOutlinedInput-input': { py: 1 },
+    borderRadius: radius.row,
+    height: TOOLBAR_CONTROL_HEIGHT,
+    '& .MuiOutlinedInput-input': { py: 0.75 },
 } as const;
 
 /**
@@ -116,6 +123,8 @@ export default function DashboardFilterBar({
 }) {
     const { t } = useTranslation();
     const { teams } = useTeamContext();
+    const scopedTeamId = teamScopeId(selectedUser);
+    const scopedTeam = scopedTeamId ? teams.find((team) => team.id === scopedTeamId) : undefined;
     // Sharing keys grouped by Team; Teams without keys are skipped, and keys
     // whose Team isn't known (yet) stay selectable in a trailing group.
     const sharingKeyGroups = useMemo(() => {
@@ -166,7 +175,12 @@ export default function DashboardFilterBar({
                         gap: 1,
                         minWidth: 0,
                         // Plenty of room: let the selects show their full labels.
-                        '@container (min-width: 1000px)': {
+                        [`@container (min-width: ${TOOLBAR_ROOMY_PX}px)`]: {
+                            '& > .MuiFormControl-root': { width: 116 },
+                            '& > .MuiFormControl-root:nth-of-type(2)': { width: 150 },
+                            '& > .MuiFormControl-root:nth-of-type(4)': { width: 156 },
+                        },
+                        [`@container (min-width: ${TOOLBAR_WIDE_PX}px)`]: {
                             '& > .MuiFormControl-root': { width: 150 },
                             '& > .MuiFormControl-root:nth-of-type(4)': { width: 170 },
                         },
@@ -245,15 +259,22 @@ export default function DashboardFilterBar({
                     </FormControl>
 
                     <FormControl size="small" sx={{ width: { xs: 160, md: 130 } }}>
-                        <InputLabel sx={{ fontWeight: 500, fontSize: fontSizes.base }}>{t('dashboard.overview.identity', { defaultValue: 'Identity' })}</InputLabel>
+                        <InputLabel sx={{ fontWeight: 500, fontSize: fontSizes.base }}>{t('dashboard.overview.identity', { defaultValue: 'Account' })}</InputLabel>
                         <Select
                             value={selectedUser}
-                            label={t('dashboard.overview.identity', { defaultValue: 'Identity' })}
+                            label={t('dashboard.overview.identity', { defaultValue: 'Account' })}
                             onChange={(e) => onUserChange(e.target.value)}
-                            renderValue={() => selectedIdentityLabel}
+                            // A Team scope shows as icon + Team name: "Whole team · …" is
+                            // too long for the select and gets cut off.
+                            renderValue={() => scopedTeam ? (
+                                <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                                    <Users sx={{ fontSize: 16, color: 'text.secondary' }} />
+                                    {scopedTeam.name}
+                                </Box>
+                            ) : selectedIdentityLabel}
                             sx={SELECT_SX}
                         >
-                            <MenuItem value="all">{t('dashboard.overview.allIdentities', { defaultValue: 'All identities' })}</MenuItem>
+                            <MenuItem value="all">{t('dashboard.overview.allIdentities', { defaultValue: 'All accounts' })}</MenuItem>
                             {usageIdentities.filter((identity) => identity.type === 'owner').map((identity) => (
                                 <MenuItem key={identity.userId} value={identity.userId}>
                                     {identity.label}
@@ -265,8 +286,14 @@ export default function DashboardFilterBar({
                                         ? t('dashboard.overview.sharingKeysForTeam', { team: group.team.name })
                                         : t('dashboard.overview.sharingKeys', { defaultValue: 'Team Keys' })}
                                 </ListSubheader>,
+                                // The Team itself is a scope: every request of its keys.
+                                ...(group.team ? [
+                                    <MenuItem key={`team-${group.team.id}`} value={teamScopeValue(group.team.id)} sx={{ fontWeight: 600 }}>
+                                        {t('dashboard.overview.scopeTeam', { team: group.team.name })}
+                                    </MenuItem>,
+                                ] : []),
                                 ...group.items.map((identity) => (
-                                    <MenuItem key={identity.userId} value={identity.userId}>
+                                    <MenuItem key={identity.userId} value={identity.userId} sx={group.team ? { pl: 3.5 } : undefined}>
                                         <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2, width: '100%' }}>
                                             <Typography variant="body2" noWrap>
                                                 {identity.type === 'owner' ? identityLabel(t, identity) : usageAccountLabel(identity.label, identity.teamId, teams)}{!identity.enabled ? t('dashboard.overview.disabledSuffix', { defaultValue: ' (disabled)' }) : ''}
@@ -318,25 +345,15 @@ export default function DashboardFilterBar({
                         [`@container (max-width: ${TOOLBAR_STACK_PX}px)`]: { ml: 0, order: -1 },
                     }}
                 >
-                    <FormControl
-                        size="small"
-                        sx={{
-                            minWidth: 120,
-                            [`@container (max-width: ${TOOLBAR_STACK_PX}px)`]: { flex: 1 },
-                        }}
-                    >
-                        <Select
-                            value={timeRange}
-                            onChange={(e) => onTimeRangeChange(e.target.value as TimeRange)}
-                            inputProps={{ 'aria-label': t('dashboard.overview.timeRange') }}
-                            startAdornment={<TimeIcon fontSize="small" sx={{ mr: 0.75, color: 'text.secondary' }} />}
-                            sx={SELECT_SX}
-                        >
-                            {TIME_RANGES.map((range) => (
-                                <MenuItem key={range} value={range}>{t(TIME_RANGE_CONFIG[range].labelKey)}</MenuItem>
-                            ))}
-                        </Select>
-                    </FormControl>
+                    <TimeRangeControl
+                        value={timeRange}
+                        onChange={onTimeRangeChange}
+                        ariaLabel={t('dashboard.overview.timeRange')}
+                        moreLabel={t('dashboard.overview.rangeMore', { defaultValue: 'More' })}
+                        presets={USAGE_PRESET_RANGES.map((range) => usageRangeOption(t, range))}
+                        more={USAGE_MORE_RANGES.map((range) => usageRangeOption(t, range))}
+                        sx={{ [`@container (max-width: ${TOOLBAR_STACK_PX}px)`]: { flex: 1, '& .MuiToggleButton-root': { flex: 1 } } }}
+                    />
                     <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
                     <FormControlLabel
                         control={
@@ -347,7 +364,8 @@ export default function DashboardFilterBar({
                                 color="primary"
                             />
                         }
-                        label={<Typography variant="body2">{t('dashboard.overview.auto', { defaultValue: 'Auto' })}</Typography>}
+                        // One line even when the row is tight (it used to break into "自 / 动").
+                        label={<Typography variant="body2" sx={{ whiteSpace: 'nowrap' }}>{t('dashboard.overview.auto', { defaultValue: 'Auto' })}</Typography>}
                         sx={switchControlLabelStyle}
                     />
                     <Tooltip title={t('dashboard.overview.refreshData', { defaultValue: 'Refresh data' })}>

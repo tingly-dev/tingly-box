@@ -1,3 +1,4 @@
+import TimeRangeControl from '@/components/TimeRangeControl';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Box,
@@ -244,20 +245,13 @@ const GuardrailsHistoryPage = () => {
                                         }}>
                                         Time
                                     </Typography>
-                                    <Stack direction="row" spacing={0.75} useFlexGap sx={{
-                                        flexWrap: "wrap"
-                                    }}>
-                                        {TIME_OPTIONS.map((option) => (
-                                            <Chip
-                                                key={option.value}
-                                                size="small"
-                                                label={option.label}
-                                                color={timeFilter === option.value ? 'primary' : 'default'}
-                                                variant={timeFilter === option.value ? 'filled' : 'outlined'}
-                                                onClick={() => setTimeFilter(option.value)}
-                                            />
-                                        ))}
-                                    </Stack>
+                                    {/* The same segmented range control as the usage pages. */}
+                                    <TimeRangeControl
+                                        value={timeFilter}
+                                        onChange={setTimeFilter}
+                                        ariaLabel="Time"
+                                        presets={[...TIME_OPTIONS]}
+                                    />
                                 </Stack>
                             </Stack>
                             {filtersActive && (

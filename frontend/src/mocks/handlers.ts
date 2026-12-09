@@ -3684,7 +3684,10 @@ export const handlers = [
     http.get('/api/v1/usage/stats', ({ request }) => {
         const url = new URL(request.url)
         const groupBy = url.searchParams.get('group_by')
+        // A Team scope reads as its (single, in this mock) key's usage.
+        const teamID = url.searchParams.get('team_id')
         const userID = url.searchParams.get('user_id')
+            || (teamID ? mockSharingKeys.find((key) => key.team_id === teamID)?.user_id ?? 'none' : null)
         const modelParam = url.searchParams.get('model')
         const providerParam = url.searchParams.get('provider')
         const userUsage = [
@@ -3860,6 +3863,7 @@ export const handlers = [
                         total_output_tokens: scale(model.total_output_tokens),
                         cache_read_tokens: scale(model.cache_read_tokens),
                         cache_write_tokens: scale(model.cache_write_tokens),
+                        streamed_count: scale(model.streamed_count),
                         error_count: errorCount,
                         error_rate: requestCount > 0 ? errorCount / requestCount : 0,
                     }
@@ -3999,8 +4003,15 @@ export const handlers = [
             )
             const ttft = (m.streamed && !isError) ? Math.round(latency * (0.05 + Math.random() * 0.15)) : 0
             const ts = new Date(dayStart.getTime() + Math.random() * (now - dayStart.getTime()))
+            // Who sent it: the main account or a team's sharing key.
+            const owner = [
+                { user_id: 'admin', team_id: '' },
+                { user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002' },
+                { user_id: 'user-design', team_id: defaultMockTeamID },
+            ][i % 3]
             return {
                 id: i + 1,
+                ...owner,
                 provider_uuid: `mock-provider-${m.provider_name.toLowerCase()}`,
                 provider_name: m.provider_name,
                 model: m.model,
@@ -4023,7 +4034,12 @@ export const handlers = [
         }).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
 
         const byStatus = statusFilter ? all.filter(r => r.status === statusFilter) : all
-        const filtered = scenarioFilter ? byStatus.filter(r => r.scenario === scenarioFilter) : byStatus
+        const userFilter = url.searchParams.get('user_id') || ''
+        const teamFilter = url.searchParams.get('team_id') || ''
+        const filtered = byStatus
+            .filter(r => !scenarioFilter || r.scenario === scenarioFilter)
+            .filter(r => !userFilter || r.user_id === userFilter)
+            .filter(r => !teamFilter || r.team_id === teamFilter)
         const page = filtered.slice(offset, offset + limit)
 
         return HttpResponse.json({

@@ -87,12 +87,12 @@ export default {
       "title": "Usage Dashboard",
       "provider": "Provider",
       "model": "Model",
-      "identity": "Identity",
+      "identity": "Account",
       "allProviders": "All providers",
       "allModels": "All models",
       "agent": "Agent",
       "allAgents": "All agents",
-      "allIdentities": "All identities",
+      "allIdentities": "All accounts",
       "sharingKeys": "Team Keys",
       "disabledSuffix": "(disabled)",
       "clearFilters": "Clear all filters",
@@ -102,6 +102,10 @@ export default {
       "unnamedSharingKey": "Unnamed Team Key",
       "sharingKeysForTeam": "Team Keys · {{team}}",
       "timeRange": "Time range",
+      "rangeShort": { "3d": "3D", "7d": "7D", "30d": "30D", "90d": "90D" },
+      "rangeMore": "More",
+      "scopeTeam": "Whole team · {{team}}",
+      "viewRequests": "View requests",
       "range": {
         "today": "Today",
         "yesterday": "Yesterday",
@@ -129,7 +133,6 @@ export default {
         "cacheRead": "read",
         "cacheWrite": "written"
       },
-      "byRequestHourlyOnly": "Single requests are listed for today and yesterday.",
       "viewModes": {
         "summary": "Summary",
         "byRequest": "By Request",

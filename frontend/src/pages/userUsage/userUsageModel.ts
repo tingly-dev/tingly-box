@@ -1,8 +1,11 @@
 import type { AggregatedStat, SortField, SortDirection } from '@/components/dashboard';
 import api from '@/services/api';
 import { toLocalISOString } from '@/utils/datetime';
+import type { TimeRange } from '@/hooks/useDashboardData';
 
-export type TimeRange = 'today' | '7d' | '30d' | '90d';
+// The same ranges (and URL keys) as the Usage dashboard, so a link from here
+// opens the matching /dashboard/<range>.
+export type { TimeRange };
 export type ViewMode = 'account' | 'model' | 'provider';
 
 export interface APITokenInfo {
@@ -38,6 +41,8 @@ export type PrimaryColumn =
 
 const RANGE_DAYS: Record<TimeRange, number> = {
     today: 1,
+    yesterday: 1,
+    '3d': 3,
     '7d': 7,
     '30d': 30,
     '90d': 90,
@@ -46,6 +51,11 @@ const RANGE_DAYS: Record<TimeRange, number> = {
 export const buildTimeParams = (range: TimeRange) => {
     const now = new Date();
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (range === 'yesterday') {
+        const end = new Date(start);
+        start.setDate(start.getDate() - 1);
+        return { start_time: toLocalISOString(start), end_time: toLocalISOString(end) };
+    }
     if (range !== 'today') {
         start.setDate(start.getDate() - (RANGE_DAYS[range] - 1));
     }
