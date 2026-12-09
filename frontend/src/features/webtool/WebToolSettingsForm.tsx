@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Box, Button, CircularProgress, FormControlLabel, Stack, Switch, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import WebToolRows from './WebToolRows';
-import { BACKEND_LABELS, TOOL_LABELS, draftBackend, draftRequest, emptyDraft, keyFreeSources, keyInvalid, rowState, unreadyTools } from './webToolUtils';
+import { BACKEND_LABELS, TOOL_LABELS, draftBackend, draftInvalid, draftRequest, emptyDraft, keyFreeSources, rowState, unreadyTools } from './webToolUtils';
 import { saveWebToolSetup, useWebToolSetup } from './useWebToolSetup';
 
 /** An agent's Web Tool switch, saved by the same Save as the rows. */
@@ -95,7 +95,7 @@ export default function WebToolSettingsForm({ onSaved, toggle }: { onSaved?: () 
             </Box>
             <Button
                 variant="contained"
-                disabled={saving || (!request && !toggleChanged) || Object.values(draft.keys).some(keyInvalid) || missing.length > 0}
+                disabled={saving || (!request && !toggleChanged) || draftInvalid(setup, draft) || missing.length > 0}
                 onClick={() => void save()}
             >
                 {toggle ? t('webToolRows.save') : t('mcp.workspace.saveWebtools')}

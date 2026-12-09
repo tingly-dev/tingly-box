@@ -19,6 +19,7 @@ import (
 	"github.com/tingly-dev/tingly-box/internal/webtools/jina"
 	"github.com/tingly-dev/tingly-box/internal/webtools/keenable"
 	"github.com/tingly-dev/tingly-box/internal/webtools/serper"
+	"github.com/tingly-dev/tingly-box/internal/webtools/webproxy"
 )
 
 // Tool names (canonical, defined in internal/constant). internal/mcp/tools
@@ -51,10 +52,11 @@ var envKeys = []string{
 	"WEB_FETCH_BACKEND",
 }
 
-// EnvFromOS collects the web-tool env contract from the process environment.
+// EnvFromOS collects the web-tool env contract (including the proxy keys, see
+// webproxy) from the process environment.
 func EnvFromOS() map[string]string {
 	env := make(map[string]string, len(envKeys))
-	for _, key := range envKeys {
+	for _, key := range append(envKeys, webproxy.EnvKeys()...) {
 		env[key] = os.Getenv(key)
 	}
 	return env
@@ -180,23 +182,37 @@ func KeyState(env map[string]string, tool string) string {
 	return StateReady
 }
 
-// Resolve builds the backend env selects for tool.
+// Resolve builds the backend env selects for tool, sending its requests
+// through the proxy env selects (webproxy). A proxy that is chosen but unusable
+// is an error rather than a silent direct connection.
 func Resolve(env map[string]string, tool string) (Backend, error) {
 	name, err := BackendName(env, tool)
 	if err != nil {
 		return nil, err
 	}
+	transport, err := webproxy.Transport(env)
+	if err != nil {
+		return nil, err
+	}
 	switch name {
 	case BackendDeepSeek:
-		return deepseek.FromEnv(env), nil
+		s := deepseek.FromEnv(env)
+		s.Transport = transport
+		return s, nil
 	case BackendSerper:
-		return serper.New(env["SERPER_API_KEY"]), nil
+		b := serper.New(env["SERPER_API_KEY"])
+		b.Transport = transport
+		return b, nil
 	case BackendKeenable:
-		return keenable.New(env["KEENABLE_API_KEY"]), nil
+		b := keenable.New(env["KEENABLE_API_KEY"])
+		b.Transport = transport
+		return b, nil
 	case BackendDuckDuckGo:
-		return duckduckgo.New(), nil
+		return &duckduckgo.Backend{Transport: transport}, nil
 	case BackendJina:
-		return jina.New(env["JINA_API_KEY"]), nil
+		b := jina.New(env["JINA_API_KEY"])
+		b.Transport = transport
+		return b, nil
 	}
 	return nil, fmt.Errorf("unknown web backend %q", name)
 }

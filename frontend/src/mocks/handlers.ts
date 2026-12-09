@@ -2158,10 +2158,13 @@ const mockUiPrefs: Record<string, unknown> = {};
 // Scenario string flags set during this mock session, keyed "scenario/flag".
 const mockScenarioStringFlags = new Map<string, string>()
 
-const mockWebTool: { backends: Record<string, string>; keys: Record<string, string> } = {
+const mockWebTool: { backends: Record<string, string>; keys: Record<string, string>; proxy: { mode: string; url: string; no_proxy: string } } = {
     backends: { mcp_web_search: 'deepseek', mcp_web_fetch: 'deepseek' },
     keys: {},
+    proxy: { mode: 'none', url: '', no_proxy: '' },
 };
+// Passwords come back as *** like webproxy.Redact.
+const redactProxy = (url: string) => url.replace(/^([a-z0-9]+:\/\/[^:@/]+:)[^@/]+@/i, '$1***@');
 const mockWebToolSetup = () => {
     const keyEnv: Record<string, string> = { deepseek: 'DEEPSEEK_API_KEY', serper: 'SERPER_API_KEY', keenable: 'KEENABLE_API_KEY', jina: 'JINA_API_KEY' };
     const backends: Record<string, string[]> = { mcp_web_search: ['deepseek', 'serper', 'keenable', 'duckduckgo'], mcp_web_fetch: ['deepseek', 'jina'] };
@@ -2175,6 +2178,12 @@ const mockWebToolSetup = () => {
             const value = mockWebTool.keys[key];
             return [key, value ? { set: true, hint: value.length >= 12 ? `${value.slice(0, 3)}…${value.slice(-4)}` : undefined } : { set: false }];
         })),
+        proxy: {
+            mode: mockWebTool.proxy.mode,
+            url: redactProxy(mockWebTool.proxy.url) || undefined,
+            no_proxy: mockWebTool.proxy.no_proxy || undefined,
+            global_url: 'http://127.0.0.1:7890',
+        },
     };
 };
 
@@ -3309,12 +3318,19 @@ export const handlers = [
     // token so the rule Plugins catalog shows "Needs key".
     http.get('/api/v1/webtool/setup', () => HttpResponse.json({ success: true, setup: mockWebToolSetup() })),
     http.put('/api/v1/webtool/setup', async ({ request }) => {
-        const body = await request.json() as { backends?: Record<string, string>; keys?: Record<string, string> };
+        const body = await request.json() as { backends?: Record<string, string>; keys?: Record<string, string>; proxy?: Partial<typeof mockWebTool.proxy> };
         Object.assign(mockWebTool.backends, body.backends ?? {});
         for (const [key, value] of Object.entries(body.keys ?? {})) mockWebTool.keys[key] = value;
+        Object.assign(mockWebTool.proxy, body.proxy ?? {});
         return HttpResponse.json({ success: true, setup: mockWebToolSetup() });
     }),
     http.post('/api/v1/webtool/test', () => HttpResponse.json({ success: true, elapsed_ms: 842 })),
+    http.post('/api/v1/webtool/proxy/test', async ({ request }) => {
+        const body = await request.json() as { proxy?: Partial<typeof mockWebTool.proxy> };
+        const proxy = { ...mockWebTool.proxy, ...body.proxy };
+        const via = proxy.mode === 'custom' ? redactProxy(proxy.url) : proxy.mode === 'global' ? 'http://127.0.0.1:7890' : '';
+        return HttpResponse.json({ success: true, elapsed_ms: 318, url: 'https://example.com/', via, status_code: 200 });
+    }),
     http.get('/api/v1/mcp/config', () => {
         return HttpResponse.json({
             success: true,

@@ -9,6 +9,7 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 	"github.com/tingly-dev/tingly-box/internal/webtools"
+	"github.com/tingly-dev/tingly-box/internal/webtools/webproxy"
 )
 
 // The stdio MCP server is a thin adapter: the web-tool backends, selection,
@@ -68,9 +69,10 @@ func handleWebSearch(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToo
 		return toolError("query is required"), nil
 	}
 
-	result, err := webtools.Call(ctx, webtools.EnvFromOS(), webtools.ToolWebSearch, args)
+	env := webtools.EnvFromOS()
+	result, err := webtools.Call(ctx, env, webtools.ToolWebSearch, args)
 	if err != nil {
-		return toolError(err.Error()), nil
+		return toolError(webproxy.Scrub(err.Error(), env)), nil
 	}
 	return toolText(result), nil
 }
@@ -87,9 +89,10 @@ func handleWebFetch(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTool
 		return toolError("url is required"), nil
 	}
 
-	result, err := webtools.Call(ctx, webtools.EnvFromOS(), webtools.ToolWebFetch, args)
+	env := webtools.EnvFromOS()
+	result, err := webtools.Call(ctx, env, webtools.ToolWebFetch, args)
 	if err != nil {
-		return toolError(err.Error()), nil
+		return toolError(webproxy.Scrub(err.Error(), env)), nil
 	}
 	return toolText(result), nil
 }

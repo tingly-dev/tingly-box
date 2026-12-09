@@ -12420,6 +12420,39 @@
         }
       }
     },
+    "/api/v1/webtool/proxy/test": {
+      "post": {
+        "tags": [
+          "webtool"
+        ],
+        "summary": "Fetch a known URL through a candidate Web Tool proxy without saving it",
+        "description": "Fetch a known URL through a candidate Web Tool proxy without saving it",
+        "operationId": "apiV1WebtoolProxyTestPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebToolProxyTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebToolProxyTestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/webtool/setup": {
       "get": {
         "tags": [
@@ -27288,6 +27321,91 @@
           "set"
         ]
       },
+      "WebToolProxy": {
+        "type": "object",
+        "properties": {
+          "global_url": {
+            "type": "string",
+            "description": "Field global_url"
+          },
+          "mode": {
+            "type": "string",
+            "description": "Field mode"
+          },
+          "no_proxy": {
+            "type": "string",
+            "description": "Field no_proxy"
+          },
+          "url": {
+            "type": "string",
+            "description": "Field url"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "WebToolProxyRequest": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "Field mode"
+          },
+          "no_proxy": {
+            "type": "string",
+            "description": "Field no_proxy"
+          },
+          "url": {
+            "type": "string",
+            "description": "Field url"
+          }
+        }
+      },
+      "WebToolProxyTestRequest": {
+        "type": "object",
+        "properties": {
+          "proxy": {
+            "$ref": "#/components/schemas/WebToolProxyRequest"
+          }
+        }
+      },
+      "WebToolProxyTestResponse": {
+        "type": "object",
+        "properties": {
+          "elapsed_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field elapsed_ms"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "status_code": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field status_code"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          },
+          "url": {
+            "type": "string",
+            "description": "Field url"
+          },
+          "via": {
+            "type": "string",
+            "description": "Field via"
+          }
+        },
+        "required": [
+          "success",
+          "elapsed_ms",
+          "url"
+        ]
+      },
       "WebToolSetup": {
         "type": "object",
         "properties": {
@@ -27297,6 +27415,9 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/WebToolKey"
             }
+          },
+          "proxy": {
+            "$ref": "#/components/schemas/WebToolProxy"
           },
           "tools": {
             "type": "array",
@@ -27308,7 +27429,8 @@
         },
         "required": [
           "tools",
-          "keys"
+          "keys",
+          "proxy"
         ]
       },
       "WebToolSetupRequest": {
@@ -27327,6 +27449,9 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "proxy": {
+            "$ref": "#/components/schemas/WebToolProxyRequest"
           }
         }
       },
@@ -27389,6 +27514,9 @@
           "key": {
             "type": "string",
             "description": "Field key"
+          },
+          "proxy": {
+            "$ref": "#/components/schemas/WebToolProxyRequest"
           },
           "tool": {
             "type": "string",

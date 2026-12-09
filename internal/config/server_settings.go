@@ -182,6 +182,13 @@ func (c *Config) SetUnknownModelMaxTokens(maxTokens int) error {
 // used to live in internal/db next to a store that was never wired up.
 const ToolTypeMCPRuntime = "mcp_runtime"
 
+// GetGlobalProxyURL returns the System global proxy URL ("" when unset).
+func (c *Config) GetGlobalProxyURL() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.HTTPTransport.GlobalProxyURL
+}
+
 // GetMCPRuntimeConfig returns the global MCP runtime config.
 func (c *Config) GetMCPRuntimeConfig() *typ.MCPRuntimeConfig {
 	c.mu.RLock()

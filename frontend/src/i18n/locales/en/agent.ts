@@ -503,8 +503,8 @@ export default {
     "invalidKey": "A key is one token without spaces",
     "testOk": "{{tool}} answered in {{ms}} ms",
     "testFailed": "{{tool}}: {{error}}",
-    "sharedNote": "Source and token are shared by every rule and agent.",
-    "sharedNoteRule": "Source and token are shared by every rule and agent. Save applies both.",
+    "sharedNote": "Source, token and proxy are shared by every rule and agent.",
+    "sharedNoteRule": "Source, token and proxy are shared by every rule and agent. Save applies both.",
     "followAgent": "Following this agent's Web Tool switch. Change a box to choose for this rule only.",
     "ruleOnly": "Chosen for this rule only.",
     "ruleNone": "This rule uses no web tool.",
@@ -512,6 +512,30 @@ export default {
     "loadFailed": "Could not load Web Tool settings: {{error}}",
     "setUp": "Web Tool source and token",
     "dialogTitle": "Web Tool",
+    "proxy": {
+      "label": "Proxy",
+      "test": "Test connection",
+      "direct": "direct",
+      "mode": {
+        "none": "None",
+        "global": "Quick proxy",
+        "custom": "Custom"
+      },
+      "noneHint": "Web Tool requests leave this server directly (its HTTP_PROXY / HTTPS_PROXY environment still applies).",
+      "globalHint": "Uses the quick proxy from System settings: {{url}}",
+      "globalUnset": "No quick proxy is set in System settings, so web tool calls will fail until you set one or pick another option.",
+      "url": "Proxy URL",
+      "urlHint": "http://, https://, socks5:// or socks5h://; user:pass@ optional. Saved passwords show as ***.",
+      "noProxy": "No proxy for",
+      "noProxyHint": "Hosts that go direct, comma separated (e.g. .corp.example, 10.0.0.0/8)",
+      "testOk": "Reached {{url}} via {{via}} in {{ms}} ms (HTTP {{status}})",
+      "testFailed": "Via {{via}}: {{error}}",
+      "error": {
+        "url_required": "Enter a proxy URL",
+        "url_invalid": "Use http://, https://, socks5:// or socks5h://host:port",
+        "no_proxy_invalid": "Use host names, domains, IPs or CIDRs separated by commas"
+      }
+    },
     "state": {
       "ready": "Ready",
       "needs_key": "Needs key",

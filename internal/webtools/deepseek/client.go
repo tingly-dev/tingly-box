@@ -28,6 +28,9 @@ const noTokenMessage = "no DeepSeek token configured; enter one in the web tool 
 // on every request so a rotated or cleared token takes effect immediately.
 type Service struct {
 	Resolve func() *typ.Provider
+	// Transport, when set, carries the requests (the web tool proxy) instead
+	// of the provider's own proxy setting.
+	Transport http.RoundTripper
 }
 
 func (s *Service) Available() bool { return s != nil && s.Resolve != nil && s.Resolve() != nil }
@@ -99,10 +102,15 @@ func (s *Service) Call(ctx context.Context, operation string, payload []byte) (b
 	// DeepSeek also offers an Anthropic base; tools always live under /v1.
 	u.Path = strings.TrimSuffix(strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/v1"), "/anthropic") + "/v1/tools/" + operation
 	u.RawQuery, u.Fragment = "", ""
-	baseClient := client.CreateHTTPClientWithProxy(p.ProxyURL)
-	httpClient := *baseClient
-	if baseClient != http.DefaultClient {
-		defer httpClient.CloseIdleConnections()
+	var httpClient http.Client
+	if s.Transport != nil {
+		httpClient.Transport = s.Transport
+	} else {
+		baseClient := client.CreateHTTPClientWithProxy(p.ProxyURL)
+		httpClient = *baseClient
+		if baseClient != http.DefaultClient {
+			defer httpClient.CloseIdleConnections()
+		}
 	}
 	httpClient.Timeout = 30 * time.Second
 	// Never forward the provider credential across redirects.

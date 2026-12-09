@@ -29,6 +29,8 @@ var retryBaseWait = 500 * time.Millisecond
 // Backend serves web search through Keenable.
 type Backend struct {
 	apiKey string
+	// Transport carries the requests; nil uses the default (process env proxy).
+	Transport http.RoundTripper
 }
 
 // New builds a Keenable backend that authenticates with apiKey.
@@ -86,7 +88,7 @@ func (b *Backend) Search(ctx context.Context, args map[string]any) (string, erro
 		return "", fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: b.Transport}
 	var results []result
 	var lastErr error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {

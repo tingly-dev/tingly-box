@@ -3,6 +3,7 @@ import { Box, Button, Checkbox, Chip, IconButton, MenuItem, TextField, Tooltip, 
 import { useTranslation } from 'react-i18next';
 import { Close } from '@/components/icons';
 import { api } from '@/services/api';
+import WebToolProxyField from './WebToolProxyField';
 import {
     BACKEND_LABELS,
     TOOL_LABELS,
@@ -13,6 +14,7 @@ import {
     keyEnvFor,
     keyInvalid,
     keyNeed,
+    proxyRequest,
     rowState,
     toggleRuleTool,
     type Inherited,
@@ -64,7 +66,7 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
         const key = draft.keys[keyEnvFor(backend)];
         setTesting(tool);
         setResult(null);
-        const res = await api.testWebTool({ tool, backend, key: key?.trim() || undefined });
+        const res = await api.testWebTool({ tool, backend, key: key?.trim() || undefined, proxy: proxyRequest(setup, draft) });
         setTesting('');
         setResult(res?.success
             ? { ok: true, text: t('webToolRows.testOk', { tool: TOOL_LABELS[tool], ms: res.elapsed_ms ?? 0 }) }
@@ -205,6 +207,7 @@ export default function WebToolRows({ setup, draft, onDraftChange, rule, disable
                     )}
                 </Typography>
             )}
+            <WebToolProxyField setup={setup} draft={draft} onDraftChange={onDraftChange} disabled={disabled} />
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
                 {rule ? t('webToolRows.sharedNoteRule') : t('webToolRows.sharedNote')}
             </Typography>

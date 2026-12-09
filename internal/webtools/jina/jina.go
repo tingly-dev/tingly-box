@@ -19,6 +19,8 @@ var readerEndpoint = "https://r.jina.ai/"
 // per key and much higher.
 type Backend struct {
 	apiKey string
+	// Transport carries the requests; nil uses the default (process env proxy).
+	Transport http.RoundTripper
 }
 
 // New builds a Jina Reader backend; apiKey may be empty.
@@ -56,7 +58,7 @@ func (b *Backend) Fetch(ctx context.Context, args map[string]any) (string, error
 	}
 
 	// Make HTTP request
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: b.Transport}
 	req, err := http.NewRequestWithContext(ctx, "GET", fetchURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)

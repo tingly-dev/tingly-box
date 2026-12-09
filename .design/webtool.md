@@ -94,6 +94,36 @@ Server Tools 页只剩 Advisor。下面 PR #2885 的截图是旧的 Off/On + 齿
 
 ![Server Tools 页不再列出 Web Tool](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr2885/after-12-server-tools.png)
 
+### 3.3 代理
+
+网页工具的请求从 tingly-box 所在机器发出（`mcp-builtin` stdio 子进程调 DeepSeek / Serper /
+Keenable / Jina），模型只处理结果。所以机器本身连不上后端时（例如所在网络访问不到这些站点），
+工具调用会失败；这时需要给它一个代理。代理和来源、key 一样全局一份，放在 Web Tool 行下面：
+
+```
+Proxy  [ None | Quick proxy | Custom ]                         Test connection
+       [http://alice:***@proxy.lan:7890     ] [localhost, .corp.example ]
+       ✓ Reached https://example.com/ via http://alice:***@proxy.lan:7890 in 318 ms (HTTP 200)
+```
+
+- **None**（默认）：行为和以前一样，直连；服务器进程环境里的 `HTTP_PROXY` / `HTTPS_PROXY` /
+  `NO_PROXY` 仍然生效。
+- **Quick proxy**：跟随 System 设置里的常用代理（`http_transport.global_proxy_url`，界面叫
+  Quick Proxy / 常用代理，沿用这个词）。界面显示它的具体地址（密码为 `***`）。不复制到 Web Tool
+  的配置里：启动子进程时由 runtime 注入，改了常用代理，下一次调用就换新的。常用代理没设时提示，
+  调用返回“没有设置常用代理”的错误，**不回退直连**。
+- **Custom**：`http://`、`https://`、`socks5://`、`socks5h://`，可带 `user:pass@`；不能有路径。
+  Quick proxy 和 Custom 都可以填 no-proxy 列表（`NO_PROXY` 语法，逗号分隔）；与 `NO_PROXY` 一样，
+  localhost / 回环地址总是直连。
+- **Test connection**：用（可未保存的）选择、和工具相同的 transport 去取 `https://example.com/`，
+  任何 HTTP 响应都算代理通了，显示状态码、耗时和经由的代理。工具行的 Test 也带上未保存的代理。
+- **凭据**：已存的代理地址只以 `***` 密码返回；原样（或只改主机/端口）发回时保留原密码。
+  `GET /mcp/config` 中带密码的 `WEB_PROXY_URL` 换成 `__set__`；错误信息里的密码替换成 `***`。
+  正在输入的地址是明文显示的（和其他代理 URL 输入框一致），保存后只显示 `***`。
+
+Claude Code 线程（Projects）自己的 WebFetch 也在本机抓取，但它们继承的是 tingly-box 进程的
+`HTTP(S)_PROXY` 环境变量（沙箱也保留这些变量），**不**使用这里的设置：这个代理只管 Web Tool。
+
 ## 4. 后端
 
 ### 4.1 运行时（`internal/mcp/runtime`）
@@ -113,7 +143,16 @@ Server Tools 页只剩 Advisor。下面 PR #2885 的截图是旧的 Off/On + 齿
 |---|---|---|
 | GET | `/api/v1/webtool/setup` | 每个工具的 `backend` / `backends` / `state`，每个 key 的 `set` / `hint`；不返回 key |
 | PUT | `/api/v1/webtool/setup` | `{backends, keys}`：缺省不变，key 为 `""` 删除；key trim 后不得含空白、≤ 512 |
-| POST | `/api/v1/webtool/test` | `{tool, backend?, key?}`：用候选配置调用一次，不保存；错误里出现的 key 替换为 `***` |
+| POST | `/api/v1/webtool/test` | `{tool, backend?, key?, proxy?}`：用候选配置调用一次，不保存；错误里出现的 key 替换为 `***` |
+| POST | `/api/v1/webtool/proxy/test` | `{proxy?}`：经候选代理取一个已知 URL，不保存；返回 `url` / `via`（脱敏）/ `status_code` / `error` |
+
+- setup 的 `proxy` 是 `{mode, url?, no_proxy?, global_url?}`（URL 密码为 `***`）；PUT 的 `proxy`
+  字段缺省不变，`url` / `no_proxy` 为 `""` 清除。
+- 代理存在 `server-webtools` 的 env：`WEB_PROXY_MODE`（none | global | custom）、`WEB_PROXY_URL`、
+  `WEB_NO_PROXY`；`WEB_GLOBAL_PROXY_URL` 只在 global 模式下由 runtime 启动子进程时注入
+  （`Runtime.SetWebToolGlobalProxy`，属于连接键，所以常用代理变了会重启子进程），从不存储。
+  选择与 transport 在 `internal/webtools/webproxy`：所有后端（含 `/v1/tools/*` 直连接口的
+  DeepSeek）共用；选了代理但不可用时报错，不悄悄直连。
 
 - `state` 由 `webtools.KeyState` 计算：DeepSeek 无 token 是 `needs_key`（注入仍用
   `webtools.Ready`，不挡；调用时返回可读错误）。`GET /mcp/catalog` 的展示用 `ready` 同样改为

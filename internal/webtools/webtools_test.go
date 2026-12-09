@@ -8,6 +8,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
+	"github.com/tingly-dev/tingly-box/internal/webtools/duckduckgo"
+	"github.com/tingly-dev/tingly-box/internal/webtools/jina"
+	"github.com/tingly-dev/tingly-box/internal/webtools/keenable"
+	"github.com/tingly-dev/tingly-box/internal/webtools/serper"
+	"maps"
 )
 
 func TestBackendNameSelection(t *testing.T) {
@@ -196,4 +202,48 @@ func TestCallMissingTokenFailsWithoutRequest(t *testing.T) {
 		require.Contains(t, err.Error(), "token")
 	}
 	require.Zero(t, calls)
+}
+
+// TestResolveAppliesProxyToEveryBackend: each backend gets the proxy transport
+// env selects, none keeps the default client, and an unusable choice fails.
+func TestResolveAppliesProxyToEveryBackend(t *testing.T) {
+	proxied := map[string]string{
+		"WEB_PROXY_MODE": "custom", "WEB_PROXY_URL": "http://proxy.test:3128",
+		"SERPER_API_KEY": "k", "KEENABLE_API_KEY": "k", "DEEPSEEK_API_KEY": "k",
+	}
+	transportOf := func(b Backend) http.RoundTripper {
+		switch v := b.(type) {
+		case *deepseek.Service:
+			return v.Transport
+		case *serper.Backend:
+			return v.Transport
+		case *keenable.Backend:
+			return v.Transport
+		case *jina.Backend:
+			return v.Transport
+		case *duckduckgo.Backend:
+			return v.Transport
+		}
+		t.Fatalf("unknown backend %T", b)
+		return nil
+	}
+	for _, c := range []struct{ tool, key, backend string }{
+		{ToolWebSearch, "WEB_SEARCH_BACKEND", BackendDeepSeek},
+		{ToolWebSearch, "WEB_SEARCH_BACKEND", BackendSerper},
+		{ToolWebSearch, "WEB_SEARCH_BACKEND", BackendKeenable},
+		{ToolWebSearch, "WEB_SEARCH_BACKEND", BackendDuckDuckGo},
+		{ToolWebFetch, "WEB_FETCH_BACKEND", BackendJina},
+	} {
+		env := maps.Clone(proxied)
+		env[c.key] = c.backend
+		b, err := Resolve(env, c.tool)
+		require.NoError(t, err)
+		require.NotNil(t, transportOf(b), c.backend)
+		env["WEB_PROXY_MODE"] = "none"
+		b, err = Resolve(env, c.tool)
+		require.NoError(t, err)
+		require.Nil(t, transportOf(b), c.backend)
+	}
+	_, err := Call(context.Background(), map[string]string{"WEB_PROXY_MODE": "global", "DEEPSEEK_API_KEY": "k"}, ToolWebFetch, map[string]any{"url": "https://go.dev"})
+	require.ErrorContains(t, err, "no global proxy")
 }

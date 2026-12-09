@@ -16,6 +16,7 @@ import (
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 	"github.com/tingly-dev/tingly-box/internal/webtools"
+	"github.com/tingly-dev/tingly-box/internal/webtools/webproxy"
 )
 
 // The Web Tool settings API: one row per tool (source + the key that source
@@ -49,6 +50,28 @@ type WebToolKey struct {
 type WebToolSetup struct {
 	Tools []WebToolStatus       `json:"tools"`
 	Keys  map[string]WebToolKey `json:"keys"`
+	Proxy WebToolProxy          `json:"proxy"`
+}
+
+// WebToolProxy is the proxy the web-tool requests leave through. Passwords are
+// shown as *** (webproxy.Redact); sending a URL back unchanged keeps them.
+type WebToolProxy struct {
+	// Mode is none | global | custom.
+	Mode string `json:"mode"`
+	// URL is the custom proxy, password redacted.
+	URL     string `json:"url,omitempty"`
+	NoProxy string `json:"no_proxy,omitempty"`
+	// GlobalURL is the System global proxy that mode "global" uses, password
+	// redacted; "" when none is set.
+	GlobalURL string `json:"global_url,omitempty"`
+}
+
+// WebToolProxyRequest changes the proxy; omitted fields are unchanged and an
+// empty url / no_proxy clears it.
+type WebToolProxyRequest struct {
+	Mode    *string `json:"mode,omitempty"`
+	URL     *string `json:"url,omitempty"`
+	NoProxy *string `json:"no_proxy,omitempty"`
 }
 
 type WebToolSetupResponse struct {
@@ -60,16 +83,34 @@ type WebToolSetupResponse struct {
 // WebToolSetupRequest updates sources and keys. Omitted entries are unchanged;
 // an empty key removes it.
 type WebToolSetupRequest struct {
-	Backends map[string]string `json:"backends,omitempty"`
-	Keys     map[string]string `json:"keys,omitempty"`
+	Backends map[string]string    `json:"backends,omitempty"`
+	Keys     map[string]string    `json:"keys,omitempty"`
+	Proxy    *WebToolProxyRequest `json:"proxy,omitempty"`
 }
 
 // WebToolTestRequest runs one real call with the given (possibly unsaved)
 // source and key; empty fields fall back to the saved ones. Nothing is stored.
 type WebToolTestRequest struct {
-	Tool    string `json:"tool"`
-	Backend string `json:"backend,omitempty"`
-	Key     string `json:"key,omitempty"`
+	Tool    string               `json:"tool"`
+	Backend string               `json:"backend,omitempty"`
+	Key     string               `json:"key,omitempty"`
+	Proxy   *WebToolProxyRequest `json:"proxy,omitempty"`
+}
+
+// WebToolProxyTestRequest checks the (possibly unsaved) proxy by fetching a
+// known URL through it. Nothing is stored.
+type WebToolProxyTestRequest struct {
+	Proxy *WebToolProxyRequest `json:"proxy,omitempty"`
+}
+
+type WebToolProxyTestResponse struct {
+	Success   bool  `json:"success"`
+	ElapsedMs int64 `json:"elapsed_ms"`
+	// URL is the address fetched; Via the proxy used (redacted), "" = direct.
+	URL        string `json:"url"`
+	Via        string `json:"via,omitempty"`
+	StatusCode int    `json:"status_code,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 type WebToolTestResponse struct {
@@ -106,9 +147,14 @@ func keyHint(v string) string {
 	return v[:3] + "…" + v[len(v)-4:]
 }
 
-func buildWebToolSetup(source typ.MCPSourceConfig) *WebToolSetup {
+func buildWebToolSetup(source typ.MCPSourceConfig, globalProxy string) *WebToolSetup {
 	env := mcpruntime.ExpandedSourceEnv(source)
-	out := &WebToolSetup{Keys: map[string]WebToolKey{}}
+	out := &WebToolSetup{Keys: map[string]WebToolKey{}, Proxy: WebToolProxy{
+		Mode:      webproxy.Mode(env),
+		URL:       webproxy.Redact(env[webproxy.EnvURL]),
+		NoProxy:   env[webproxy.EnvNoProxy],
+		GlobalURL: webproxy.Redact(globalProxy),
+	}}
 	for _, tool := range webToolNames() {
 		status := WebToolStatus{Name: tool, Backends: webtools.Backends(tool), State: webtools.KeyState(env, tool)}
 		if name, err := webtools.BackendName(env, tool); err == nil {
@@ -144,6 +190,10 @@ func maskConfig(cfg *typ.MCPRuntimeConfig) *typ.MCPRuntimeConfig {
 				source.Env[key] = maskedSecret
 			}
 		}
+		// A proxy URL is only secret when it carries a password.
+		if webproxy.HasPassword(source.Env[webproxy.EnvURL]) {
+			source.Env[webproxy.EnvURL] = maskedSecret
+		}
 	}
 	return &out
 }
@@ -158,7 +208,7 @@ func keepMaskedSecrets(prev, next *typ.MCPRuntimeConfig) {
 	if p := findServerWebtools(prev); p != nil {
 		old = p.Env
 	}
-	for _, key := range webtools.SecretEnvKeys() {
+	for _, key := range append(webtools.SecretEnvKeys(), webproxy.EnvURL) {
 		if source.Env[key] != maskedSecret {
 			continue
 		}
@@ -190,7 +240,7 @@ func (h *Handler) GetWebToolSetup(c *gin.Context) {
 		c.JSON(http.StatusNotFound, WebToolSetupResponse{Error: errNoWebtools.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, WebToolSetupResponse{Success: true, Setup: buildWebToolSetup(*source)})
+	c.JSON(http.StatusOK, WebToolSetupResponse{Success: true, Setup: buildWebToolSetup(*source, h.cfg.GetGlobalProxyURL())})
 }
 
 // UpdateWebToolSetup sets the source per tool and the keys, shared by every rule.
@@ -241,6 +291,9 @@ func (h *Handler) UpdateWebToolSetup(c *gin.Context) {
 				env[key] = value
 			}
 		}
+		if err := applyProxyRequest(env, req.Proxy); err != nil {
+			return err
+		}
 		source.Env = env
 		saved = *source
 		return nil
@@ -257,7 +310,7 @@ func (h *Handler) UpdateWebToolSetup(c *gin.Context) {
 		return
 	}
 	h.configChanged(c)
-	c.JSON(http.StatusOK, WebToolSetupResponse{Success: true, Setup: buildWebToolSetup(saved)})
+	c.JSON(http.StatusOK, WebToolSetupResponse{Success: true, Setup: buildWebToolSetup(saved, h.cfg.GetGlobalProxyURL())})
 }
 
 // webToolTestCall is the backend call behind TestWebTool; tests replace it.
@@ -287,6 +340,11 @@ func (h *Handler) TestWebTool(c *gin.Context) {
 		}
 		env[backendEnvKey(req.Tool)] = backend
 	}
+	if err := applyProxyRequest(env, req.Proxy); err != nil {
+		c.JSON(http.StatusBadRequest, WebToolTestResponse{Error: err.Error()})
+		return
+	}
+	withGlobalProxy(env, h.cfg.GetGlobalProxyURL())
 	key := strings.TrimSpace(req.Key)
 	if key != "" {
 		name, _ := webtools.BackendName(env, req.Tool)
@@ -311,10 +369,132 @@ func (h *Handler) TestWebTool(c *gin.Context) {
 				msg = strings.ReplaceAll(msg, v, "***")
 			}
 		}
-		resp.Error = msg
+		resp.Error = webproxy.Scrub(msg, env)
 		c.JSON(http.StatusOK, resp)
 		return
 	}
 	resp.Success = true
+	c.JSON(http.StatusOK, resp)
+}
+
+const maxProxyURLLen = 2048
+
+// applyProxyRequest validates req and writes it into env (the web-tool
+// source's stored env). A URL echoed back with a *** password keeps the stored
+// password.
+func applyProxyRequest(env map[string]string, req *WebToolProxyRequest) error {
+	if req == nil {
+		return nil
+	}
+	if req.Mode != nil {
+		mode := strings.ToLower(strings.TrimSpace(*req.Mode))
+		if !webproxy.ValidMode(mode) {
+			return invalid("proxy mode must be none, global or custom")
+		}
+		if mode == webproxy.ModeNone {
+			delete(env, webproxy.EnvMode)
+		} else {
+			env[webproxy.EnvMode] = mode
+		}
+	}
+	if req.URL != nil {
+		value := strings.TrimSpace(*req.URL)
+		switch {
+		case value == "":
+			delete(env, webproxy.EnvURL)
+		case len(value) > maxProxyURLLen:
+			return invalid("proxy URL is longer than %d characters", maxProxyURLLen)
+		default:
+			value = webproxy.KeepPassword(env[webproxy.EnvURL], value)
+			if _, err := webproxy.Parse(value); err != nil {
+				return invalid("%s", err.Error())
+			}
+			env[webproxy.EnvURL] = value
+		}
+	}
+	if req.NoProxy != nil {
+		list, err := webproxy.NormalizeNoProxy(*req.NoProxy)
+		if err != nil {
+			return invalid("%s", err.Error())
+		}
+		if list == "" {
+			delete(env, webproxy.EnvNoProxy)
+		} else {
+			env[webproxy.EnvNoProxy] = list
+		}
+	}
+	if webproxy.Mode(env) == webproxy.ModeCustom && strings.TrimSpace(env[webproxy.EnvURL]) == "" {
+		return invalid("enter a proxy URL for the custom proxy")
+	}
+	return nil
+}
+
+// withGlobalProxy gives a candidate env the System global proxy, the way the
+// runtime does at launch (mcpruntime.Runtime.WebToolEnv).
+func withGlobalProxy(env map[string]string, global string) {
+	delete(env, webproxy.EnvGlobalURL)
+	if webproxy.Mode(env) == webproxy.ModeGlobal && strings.TrimSpace(global) != "" {
+		env[webproxy.EnvGlobalURL] = strings.TrimSpace(global)
+	}
+}
+
+// webProxyProbeURL is what Test connection fetches; tests replace it.
+var webProxyProbeURL = "https://example.com/"
+
+// TestWebToolProxy fetches a known URL through the candidate proxy (the same
+// transport the web tools use), without saving. Any HTTP answer is success:
+// the proxy carried the request.
+func (h *Handler) TestWebToolProxy(c *gin.Context) {
+	if h.cfg == nil {
+		c.JSON(http.StatusServiceUnavailable, WebToolProxyTestResponse{Error: "Global config unavailable"})
+		return
+	}
+	var req WebToolProxyTestRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, WebToolProxyTestResponse{Error: err.Error()})
+		return
+	}
+	source := findServerWebtools(h.currentMCPConfig())
+	if source == nil {
+		c.JSON(http.StatusNotFound, WebToolProxyTestResponse{Error: errNoWebtools.Error()})
+		return
+	}
+	env := mcpruntime.ExpandedSourceEnv(*source)
+	if err := applyProxyRequest(env, req.Proxy); err != nil {
+		c.JSON(http.StatusBadRequest, WebToolProxyTestResponse{Error: err.Error()})
+		return
+	}
+	withGlobalProxy(env, h.cfg.GetGlobalProxyURL())
+	resp := WebToolProxyTestResponse{URL: webProxyProbeURL}
+	proxyURL, noProxy, err := webproxy.Selected(env)
+	if err != nil {
+		resp.Error = webproxy.Scrub(err.Error(), env)
+		c.JSON(http.StatusOK, resp)
+		return
+	}
+	httpClient := &http.Client{Timeout: 15 * time.Second}
+	if proxyURL != "" {
+		transport := webproxy.NewTransport(proxyURL, noProxy)
+		defer transport.CloseIdleConnections()
+		httpClient.Transport = transport
+		resp.Via = webproxy.Redact(proxyURL)
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
+	defer cancel()
+	start := time.Now()
+	probe, err := http.NewRequestWithContext(ctx, http.MethodGet, webProxyProbeURL, nil)
+	if err == nil {
+		var res *http.Response
+		if res, err = httpClient.Do(probe); err == nil {
+			res.Body.Close()
+			resp.StatusCode = res.StatusCode
+		}
+	}
+	resp.ElapsedMs = time.Since(start).Milliseconds()
+	if err != nil {
+		resp.Error = webproxy.Scrub(err.Error(), env)
+	} else {
+		resp.Success = true
+	}
 	c.JSON(http.StatusOK, resp)
 }

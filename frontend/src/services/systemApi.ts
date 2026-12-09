@@ -233,5 +233,7 @@ export const systemApi = {
         controlApi((client, headers) => client.PUT('/api/v1/webtool/setup', {headers, body})),
     testWebTool: (body: components['schemas']['WebToolTestRequest']) =>
         controlApi((client, headers) => client.POST('/api/v1/webtool/test', {headers, body})),
+    testWebToolProxy: (body: components['schemas']['WebToolProxyTestRequest']) =>
+        controlApi((client, headers) => client.POST('/api/v1/webtool/proxy/test', {headers, body})),
 
 };

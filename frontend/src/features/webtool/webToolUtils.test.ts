@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { draftRequest, effectiveTools, emptyDraft, keyFreeSources, keyInvalid, rowState, sourceSummary, toggleRuleTool, unreadyTools, type Inherited, type WebToolSetup } from './webToolUtils';
+import { draftInvalid, draftRequest, effectiveTools, emptyDraft, keyFreeSources, keyInvalid, proxyError, rowState, sourceSummary, toggleRuleTool, unreadyTools, type Inherited, type WebToolSetup } from './webToolUtils';
 
 const setup = (over: Partial<WebToolSetup> = {}): WebToolSetup => ({
     tools: [
@@ -7,6 +7,7 @@ const setup = (over: Partial<WebToolSetup> = {}): WebToolSetup => ({
         { name: 'mcp_web_fetch', backend: 'jina', backends: ['deepseek', 'jina'], state: 'ready' },
     ],
     keys: { DEEPSEEK_API_KEY: { set: false }, SERPER_API_KEY: { set: false } },
+    proxy: { mode: 'none', global_url: 'http://127.0.0.1:7890' },
     ...over,
 });
 
@@ -72,6 +73,35 @@ describe('rule selection', () => {
     it('stores none only when empty would turn the inherited tools back on', () => {
         expect(toggleRuleTool('mcp_web_search', agent, 'mcp_web_search')).toBe('none');
         expect(toggleRuleTool('mcp_web_search', off, 'mcp_web_search')).toBe('');
+    });
+});
+
+describe('web tool proxy draft', () => {
+    it('validates the custom URL and the no-proxy list', () => {
+        const s = setup();
+        const err = (proxy: Parameters<typeof proxyError>[1]['proxy']) => proxyError(s, { ...emptyDraft(), proxy });
+        expect(err({ mode: 'none' })).toBe('');
+        expect(err({ mode: 'global' })).toBe('');
+        expect(err({ mode: 'custom' })).toBe('url_required');
+        for (const ok of ['http://127.0.0.1:7890', 'https://proxy.corp:443/', 'socks5://u:p@h:1080', 'socks5h://h', 'http://[::1]:8080']) {
+            expect(err({ mode: 'custom', url: ok })).toBe('');
+        }
+        for (const bad of ['127.0.0.1:7890', 'ftp://h:21', 'http://h:8080/path', 'http://h:70000', 'http://a b']) {
+            expect(err({ mode: 'custom', url: bad })).toBe('url_invalid');
+        }
+        expect(err({ mode: 'global', no_proxy: 'localhost, .corp, 10.0.0.0/8' })).toBe('');
+        expect(err({ mode: 'global', no_proxy: 'bad;host' })).toBe('no_proxy_invalid');
+        expect(draftInvalid(s, { ...emptyDraft(), proxy: { mode: 'custom' } })).toBe(true);
+    });
+
+    it('sends only the proxy fields that changed', () => {
+        const s = setup({ proxy: { mode: 'custom', url: 'http://alice:***@proxy:8080', no_proxy: 'localhost' } });
+        expect(draftRequest(s, emptyDraft())).toBeNull();
+        expect(draftRequest(s, { ...emptyDraft(), proxy: { mode: 'custom', url: 'http://alice:***@proxy:8080' } })).toBeNull();
+        expect(draftRequest(s, { ...emptyDraft(), proxy: { mode: 'global' } })).toEqual({ backends: {}, keys: {}, proxy: { mode: 'global' } });
+        // The redacted URL with a new port goes back as-is; the server keeps the password.
+        expect(draftRequest(s, { ...emptyDraft(), proxy: { url: ' http://alice:***@proxy:9090 ' } })?.proxy).toEqual({ url: 'http://alice:***@proxy:9090' });
+        expect(draftRequest(s, { ...emptyDraft(), proxy: { no_proxy: '' } })?.proxy).toEqual({ no_proxy: '' });
     });
 });
 

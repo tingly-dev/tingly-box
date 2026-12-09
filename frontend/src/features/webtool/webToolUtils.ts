@@ -27,13 +27,62 @@ export const keyOptional = (backend: string) => OPTIONAL_KEY.has(backend);
 export const keyNeed = (backend: string): 'none' | 'optional' | '' =>
     !keyEnvFor(backend) ? 'none' : keyOptional(backend) ? 'optional' : '';
 
-// Unsaved edits. A key absent from `keys` is unchanged; '' removes it.
+// Unsaved edits. A key absent from `keys` is unchanged; '' removes it. A
+// proxy field absent from `proxy` is unchanged.
 export interface WebToolDraft {
     backends: Record<string, string>;
     keys: Record<string, string>;
+    proxy?: ProxyDraft;
 }
 
 export const emptyDraft = (): WebToolDraft => ({ backends: {}, keys: {} });
+
+// The proxy web-tool requests leave through (webproxy on the server):
+// none = the server's default (its HTTP(S)_PROXY env still applies), global =
+// the System quick proxy, custom = its own URL. Passwords come back as ***;
+// sending such a URL back keeps the stored password.
+export type ProxyMode = 'none' | 'global' | 'custom';
+export const PROXY_MODES: ProxyMode[] = ['none', 'global', 'custom'];
+export interface ProxyDraft {
+    mode?: ProxyMode;
+    url?: string;
+    no_proxy?: string;
+}
+
+/** The proxy settings with the draft applied. */
+export const draftProxy = (setup: WebToolSetup, draft: WebToolDraft): Required<ProxyDraft> => ({
+    mode: draft.proxy?.mode ?? ((setup.proxy?.mode as ProxyMode | undefined) || 'none'),
+    url: draft.proxy?.url ?? setup.proxy?.url ?? '',
+    no_proxy: draft.proxy?.no_proxy ?? setup.proxy?.no_proxy ?? '',
+});
+
+// http(s) / socks5(h), optional user[:pass]@, a host or [IPv6], optional port; no path.
+const PROXY_URL_RE = /^(https?|socks5h?):\/\/(?:[^\s@/]+@)?(?:\[[0-9a-fA-F:.]+\]|[^\s@/:?#[\]]+)(?::\d{1,5})?\/?$/i;
+const NO_PROXY_RE = /^[A-Za-z0-9.*:/[\]_,\s-]*$/;
+
+/** Why the draft proxy cannot be saved ('url_required' | 'url_invalid' | 'no_proxy_invalid'), or ''. */
+export const proxyError = (setup: WebToolSetup, draft: WebToolDraft): string => {
+    const proxy = draftProxy(setup, draft);
+    if (!NO_PROXY_RE.test(proxy.no_proxy)) return 'no_proxy_invalid';
+    if (proxy.mode !== 'custom') return '';
+    const url = proxy.url.trim();
+    if (!url) return 'url_required';
+    if (!PROXY_URL_RE.test(url)) return 'url_invalid';
+    const port = url.match(/:(\d+)\/?$/)?.[1];
+    if (port && (Number(port) < 1 || Number(port) > 65535)) return 'url_invalid';
+    return '';
+};
+
+/** The proxy part of a request: only the fields the draft changed, or undefined. */
+export const proxyRequest = (setup: WebToolSetup, draft: WebToolDraft): components['schemas']['WebToolProxyRequest'] | undefined => {
+    const saved = draftProxy(setup, emptyDraft());
+    const next = draftProxy(setup, draft);
+    const out: components['schemas']['WebToolProxyRequest'] = {};
+    if (next.mode !== saved.mode) out.mode = next.mode;
+    if (next.url.trim() !== saved.url) out.url = next.url.trim();
+    if (next.no_proxy.trim() !== saved.no_proxy) out.no_proxy = next.no_proxy.trim();
+    return Object.keys(out).length ? out : undefined;
+};
 
 export type RowState = 'ready' | 'needs_key' | 'invalid';
 
@@ -113,6 +162,11 @@ export const draftRequest = (setup: WebToolSetup, draft: WebToolDraft): componen
     }
     const keys: Record<string, string> = {};
     for (const [env, value] of Object.entries(draft.keys)) keys[env] = value.trim();
-    if (!Object.keys(backends).length && !Object.keys(keys).length) return null;
-    return { backends, keys };
+    const proxy = proxyRequest(setup, draft);
+    if (!Object.keys(backends).length && !Object.keys(keys).length && !proxy) return null;
+    return proxy ? { backends, keys, proxy } : { backends, keys };
 };
+
+/** Whether the draft has an input Save must not send. */
+export const draftInvalid = (setup: WebToolSetup, draft: WebToolDraft) =>
+    Object.values(draft.keys).some(keyInvalid) || proxyError(setup, draft) !== '';

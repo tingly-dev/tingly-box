@@ -479,8 +479,8 @@ export default {
     "invalidKey": "密钥应为不含空格的单个字符串",
     "testOk": "{{tool}} 已响应，耗时 {{ms}} ms",
     "testFailed": "{{tool}}：{{error}}",
-    "sharedNote": "来源和 Token 由所有规则和 Agent 共用。",
-    "sharedNoteRule": "来源和 Token 由所有规则和 Agent 共用。保存会同时应用两者。",
+    "sharedNote": "来源、Token 和代理由所有规则和 Agent 共用。",
+    "sharedNoteRule": "来源、Token 和代理由所有规则和 Agent 共用。保存会同时应用两者。",
     "followAgent": "跟随这个 Agent 的 Web Tool 开关。改动勾选即只对这条规则生效。",
     "ruleOnly": "仅对这条规则生效。",
     "ruleNone": "这条规则不使用 Web Tool。",
@@ -488,6 +488,30 @@ export default {
     "loadFailed": "无法加载 Web Tool 设置：{{error}}",
     "setUp": "Web Tool 来源和 Token",
     "dialogTitle": "Web Tool",
+    "proxy": {
+      "label": "代理",
+      "test": "测试连接",
+      "direct": "直连",
+      "mode": {
+        "none": "不使用",
+        "global": "常用代理",
+        "custom": "自定义"
+      },
+      "noneHint": "Web Tool 请求从本服务器直接发出（服务器环境变量 HTTP_PROXY / HTTPS_PROXY 仍然生效）。",
+      "globalHint": "使用系统设置里的常用代理：{{url}}",
+      "globalUnset": "系统设置里还没有常用代理，设置之前 Web Tool 调用会失败；也可以改选其他选项。",
+      "url": "代理地址",
+      "urlHint": "支持 http://、https://、socks5://、socks5h://，可带 user:pass@。已保存的密码显示为 ***。",
+      "noProxy": "不走代理",
+      "noProxyHint": "直连的主机，用逗号分隔（如 .corp.example、10.0.0.0/8）",
+      "testOk": "经 {{via}} 访问 {{url}} 成功，耗时 {{ms}} ms（HTTP {{status}}）",
+      "testFailed": "经 {{via}}：{{error}}",
+      "error": {
+        "url_required": "请输入代理地址",
+        "url_invalid": "格式为 http://、https://、socks5:// 或 socks5h://主机:端口",
+        "no_proxy_invalid": "请填写主机名、域名、IP 或 CIDR，用逗号分隔"
+      }
+    },
     "state": {
       "ready": "就绪",
       "needs_key": "缺少密钥",

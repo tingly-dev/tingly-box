@@ -2,10 +2,10 @@ package runtime
 
 import (
 	"fmt"
-	"maps"
 
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/webtools/deepseek"
+	"github.com/tingly-dev/tingly-box/internal/webtools/webproxy"
 )
 
 // This file resolves the DeepSeek backend for the /v1/tools/{search,fetch}
@@ -30,12 +30,18 @@ func (r *Runtime) DeepSeekServerService(toolName string) (*deepseek.Service, err
 			if err != nil || backend != "deepseek" {
 				break
 			}
-			env := maps.Clone(source.Env)
-			expandSourceEnvInPlace(env)
+			env := r.WebToolEnv(source)
 			service := deepseek.FromEnv(env)
-			if service.Available() {
-				return service, nil
+			if !service.Available() {
+				break
 			}
+			// The passthrough is web-tool traffic too: same proxy.
+			transport, err := webproxy.Transport(env)
+			if err != nil {
+				return nil, err
+			}
+			service.Transport = transport
+			return service, nil
 		}
 	}
 	return nil, fmt.Errorf("enter a DeepSeek token for this Server Tool in the web tool settings")
