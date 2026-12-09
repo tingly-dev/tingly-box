@@ -191,6 +191,46 @@ func (s *Store) TouchProject(id string) error {
 	return s.db.Model(&Project{}).Where("id = ?", id).UpdateColumn("updated_at", time.Now()).Error
 }
 
+// OpenDecisions is how many of a project conversation's decision cards still
+// wait on the user (neither answered nor closed), and the newest one's
+// question and time.
+type OpenDecisions struct {
+	Open     int        `json:"open"`
+	Question string     `json:"question,omitempty"`
+	At       *time.Time `json:"at,omitempty"`
+}
+
+// OpenDecisions maps project ID → its waiting decision cards; a project with
+// none is absent. One query over the decision rows of every main thread.
+func (s *Store) OpenDecisions() (map[string]OpenDecisions, error) {
+	var rows []struct {
+		ProjectID string
+		Question  string
+		CreatedAt time.Time
+	}
+	err := s.db.Table("thread_events AS e").
+		Select("p.id AS project_id, COALESCE(json_extract(e.payload, '$.question'), '') AS question, e.created_at AS created_at").
+		Joins("JOIN projects AS p ON p.main_thread_id = e.thread_id").
+		Where("e.kind = ? AND json_valid(e.payload)", EvDecision).
+		Where("json_extract(e.payload, '$.chosen') IS NULL").
+		Where("COALESCE(json_extract(e.payload, '$.custom'), '') = ''").
+		Where("COALESCE(json_extract(e.payload, '$.closed'), '') = ''").
+		Order("e.created_at ASC, e.rowid ASC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]OpenDecisions{}
+	for _, r := range rows {
+		at := r.CreatedAt
+		o := out[r.ProjectID]
+		o.Open++
+		o.Question, o.At = r.Question, &at
+		out[r.ProjectID] = o
+	}
+	return out, nil
+}
+
 // ThreadCounts is how many threads a project has in each Overview group.
 type ThreadCounts struct {
 	Working  int `json:"working"`

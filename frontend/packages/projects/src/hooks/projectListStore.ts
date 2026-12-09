@@ -105,6 +105,9 @@ function applyEvent(ev: ProjectEvent) {
         // A memory change ({memory}) is not on the row.
         if (!d.id) return;
         if (!patchRow(d.id, (p) => (d.archived_at ? null : { ...p, ...d })) && !d.archived_at) reloadProjectListSoon();
+    } else if (ev.type === 'thread_event' && (ev.data as { kind?: string } | null)?.kind === 'decision') {
+        // A decision card was asked, answered or closed: the row's open decisions changed.
+        reloadProjectListSoon();
     }
 }
 

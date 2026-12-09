@@ -18,6 +18,7 @@ export const workspace: PluralDict<typeof en> = {
     },
     // Главная Workspace: поле задачи, под ним вкладки «Недавние» и «Обучение» (pages/WorkspaceHomePage.tsx).
     workspaceHome: {
+        coordinator: 'Координатор', decisions_one: '{{count}} решение ждёт вас', decisions_few: '{{count}} решения ждут вас', decisions_many: '{{count}} решений ждут вас', decisions_other: '{{count}} решения ждут вас',
         newProjectHint: 'Цель побольше, на несколько потоков?', newProject: 'Новый проект',
         tabs: 'Главная Workspace', tabRecent: 'Недавние', tabLearn: 'Обучение',
         waiting_one: '{{count}} ждёт вас', waiting_few: '{{count}} ждут вас', waiting_many: '{{count}} ждут вас', waiting_other: '{{count}} ждут вас',

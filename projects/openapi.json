@@ -5890,6 +5890,28 @@
           "ok"
         ]
       },
+      "OpenDecisions": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field at"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field open"
+          },
+          "question": {
+            "type": "string",
+            "description": "Field question"
+          }
+        },
+        "required": [
+          "open"
+        ]
+      },
       "PermissionModeRequest": {
         "type": "object",
         "properties": {
@@ -6344,6 +6366,9 @@
             "format": "int64",
             "description": "Field decision_expiry_hours"
           },
+          "decisions": {
+            "$ref": "#/components/schemas/OpenDecisions"
+          },
           "disable_worktree": {
             "type": "boolean",
             "description": "Field disable_worktree"
@@ -6507,7 +6532,8 @@
           "starred",
           "created_at",
           "updated_at",
-          "threads"
+          "threads",
+          "decisions"
         ]
       },
       "PublishedFile": {

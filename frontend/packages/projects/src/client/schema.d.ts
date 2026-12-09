@@ -2581,6 +2581,20 @@ export interface components {
             /** @description Field ok */
             ok: boolean;
         };
+        OpenDecisions: {
+            /**
+             * Format: date-time
+             * @description Field at
+             */
+            at?: string;
+            /**
+             * Format: int64
+             * @description Field open
+             */
+            open: number;
+            /** @description Field question */
+            question?: string;
+        };
         PermissionModeRequest: {
             /** @description Field permission_mode */
             permission_mode: string;
@@ -2790,6 +2804,7 @@ export interface components {
              * @description Field decision_expiry_hours
              */
             decision_expiry_hours: number;
+            decisions: components["schemas"]["OpenDecisions"];
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */

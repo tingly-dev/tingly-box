@@ -9,17 +9,27 @@
 Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The page has two things, one above the other
 (user decision, 2026-12-09: "D1", input on top, no new/returning-user modes):
 
-- **The start box** (`NewSessionView`, the same prompt as the Workdirs page): its heading is the page's, the folder
-  picker sits above the text, the text is focused on open, Enter starts a session in that folder and opens it. Under it
-  one quiet line: "A bigger goal that needs several threads? **New project →**" (`/projects?new=1`).
+- **The start box** (`NewSessionView`, the same prompt as the Workdirs page): its heading is the page's, the target
+  picker sits above the text, the text is focused on open. The picker (`FolderPicker`, opening downward) has two groups
+  on the home: **Projects · to the coordinator** (active projects) and **Workdirs · a session right there**, then
+  **New Workdir**, which opens the same New Workdir dialog as the sidebar and the Workdirs page (no path box in the
+  menu); the folder it adds becomes the target. A folder: Enter starts a session in it and opens it. A project: the
+  placeholder names its coordinator, the model / effort / permission pickers go (the coordinator runs on the project's
+  own settings), files are not taken (they belong to a folder session; the attach button says so), and Enter sends the
+  text to the project's main thread (`POST /threads/{main}/messages`, as the project page's box does) and opens the
+  project. The target used last is remembered (`workspace.lastTarget`) while it still exists. Under the box one quiet
+  line: "A bigger goal that needs several threads? **New project →**" (`/projects?new=1`).
 - **Two tabs** under it, **Recent** and **Learn**:
   - **Recent** (`components/workspace/RecentThreads.tsx`, `hooks/useRecentThreads.ts`): every open thread across every
     project and folder (statuses `waiting`, `failed`, `working`, `ready`; main threads, archived, resolved and idle
-    left out), one line each — state mark, title, "· project or folder", for a thread that waits the line it asks, and
-    when it last moved. Waiting and failed first, then newest. Six rows, "Show N more" for the rest. A row opens the
+    left out), one line each — state mark, title, a badge naming its project or folder (icon by kind), for a thread
+    that waits the line it asks, and when it last moved. A project whose coordinator has decision cards waiting is one
+    line of its own: "Coordinator · [project] · N decisions wait on you — the newest question", opening the project.
+    Waiting (threads, failed turns, coordinators) first, then newest. Six rows, "Show N more" for the rest. A row opens the
     thread where a notification would (`threadLocation`). The sidebar stops at projects and folders, so this is the one
     place that lists threads across them.
-  - **"N waiting on you"**: a small toggle at the right of the tab row, only on Recent and only while something waits;
+  - **"N waiting on you"**: a small toggle at the right of the tab row, only on Recent and only while something waits
+    (a waiting coordinator counts once);
     it filters the list to those threads. This replaces the old **Needs you** block (approvals answered in place on
     the home): the user had hardly used it, and it filled the first screen.
   - **Learn** (`components/workspace/LearnPanel.tsx`): **Get started**, four steps ticked off by the data — open a
@@ -84,8 +94,11 @@ The other Workspace pages each carry their own "how it works" in three steps, wi
 No new API. Recent is one read of `GET /api/v1/threads?status=waiting,failed,working,ready` (every project and folder,
 most recently updated first), then the shared all-projects stream's `thread` frames (`useProjectList`'s `onEvent`)
 upsert a row or drop it once it leaves those statuses; a reconnect reads again. Resolved threads are left out on
-purpose: they are history, and there can be many. Learn reads only what the page already has (the shared project list's
-counts, the bindings list).
+purpose: they are history, and there can be many. A coordinator's waiting cards come with the project list: each
+`ProjectSummary` carries `decisions` (`open`, the newest `question` and `at`; `db.Store.OpenDecisions`, one query over
+the main threads' decision rows that are neither answered nor closed). The list reads itself again when the stream
+reports a decision card (a `thread_event` of kind `decision`: asked, answered or closed). Learn reads only what the page
+already has (the shared project list's counts, the bindings list).
 
 ## Notifications control
 

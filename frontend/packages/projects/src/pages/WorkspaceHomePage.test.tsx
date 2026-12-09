@@ -233,6 +233,69 @@ describe('WorkspaceHomePage', () => {
     });
 });
 
+describe('WorkspaceHomePage projects', () => {
+    it('offers projects as targets, and sends the text to the project\'s coordinator', async () => {
+        m.projects = [project(1)];
+        m.folders = [folder(1)];
+        m.all = [project(1), folder(1)];
+        m.post.mockResolvedValue({ data: {}, response: new Response() });
+        show();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /session\.folder/ }));
+        expect(screen.getByText('session.targetProjects')).toBeInTheDocument();
+        expect(screen.getByText('session.targetFolders')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('menuitem', { name: /Project 1/ }));
+        expect(screen.getByRole('button', { name: /session\.project: Project 1/ })).toBeInTheDocument();
+        const box = screen.getByPlaceholderText(/session\.projectPlaceholder.*Project 1/);
+        // The coordinator runs on the project's own settings, and files are not taken here.
+        expect(screen.queryByRole('button', { name: /effort/i })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'composer.attach' })).toBeDisabled();
+        fireEvent.change(box, { target: { value: 'Ship 2.4' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/messages', { params: { path: { id: 'm1' } }, body: { content: 'Ship 2.4' } }));
+        await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/projects/p1'));
+    });
+
+    it('opens on the target used last', async () => {
+        m.projects = [project(1)];
+        m.folders = [folder(1)];
+        m.all = [project(1), folder(1)];
+        window.localStorage.setItem('tingly-project.workspace.lastTarget', 'project:p1');
+        show();
+        await settle();
+        expect(screen.getByRole('button', { name: /session\.project: Project 1/ })).toBeInTheDocument();
+    });
+
+    it('shows a coordinator waiting on decisions as one row in Recent, counted as waiting', async () => {
+        const p = { ...project(1), decisions: { open: 2, question: 'Ship 2.4?', at: '2026-11-04T00:00:00Z' } };
+        m.projects = [p];
+        m.all = [p, folder(1)];
+        m.threads = [thread('s1', { project_id: 'f1' })];
+        show();
+        await settle();
+        const rows = recentRows();
+        expect(rows[0]).toHaveTextContent('workspaceHome.coordinator');
+        expect(rows[0]).toHaveTextContent('Project 1');
+        expect(rows[0]).toHaveTextContent('Ship 2.4?');
+        expect(rows[0]).toHaveTextContent(/workspaceHome\.decisions.*"count":2/);
+        expect(screen.getByRole('button', { name: /workspaceHome\.waiting.*"count":1/ })).toBeInTheDocument();
+        // Each row says whether it lives in a project or a folder.
+        expect(rows[0].querySelector('[data-place="project"]')).not.toBeNull();
+        expect(rows[1].querySelector('[data-place="folder"]')).not.toBeNull();
+        fireEvent.click(within(rows[0]).getByRole('button'));
+        expect(screen.getByTestId('where').textContent).toBe('/projects/p1');
+    });
+
+    it('lands on Recent when only a coordinator waits', async () => {
+        const p = { ...project(1), decisions: { open: 1, question: 'Merge?', at: '2026-11-04T00:00:00Z' } };
+        m.projects = [p];
+        m.all = [p];
+        show();
+        await settle();
+        expect(tab('workspaceHome.tabRecent')).toHaveAttribute('aria-selected', 'true');
+    });
+});
+
 describe('WorkspaceHomePage Learn tab', () => {
     const learn = async (hostUsed: ProjectsHost = host) => {
         show(hostUsed);

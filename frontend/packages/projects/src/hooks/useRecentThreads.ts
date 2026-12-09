@@ -16,11 +16,21 @@ export const needsUser = (t: Thread) => t.status === 'waiting' || t.status === '
 /** Waiting on the user first, then the most recently updated. */
 export const recentOrder = (a: Thread, b: Thread) => Number(needsUser(b)) - Number(needsUser(a)) || b.updated_at.localeCompare(a.updated_at);
 
+/** A project whose coordinator waits on the user's decision cards: one row in Recent. */
+export interface WaitingCoordinator {
+    project: ProjectSummary;
+    open: number;
+    question: string;
+    at: string;
+}
+
 export interface RecentThreads {
     /** Null until the first read. */
     threads: Thread[] | null;
     /** The projects and folders they belong to, by id. */
     places: Map<string, ProjectSummary>;
+    /** Projects with decision cards still waiting, newest first (from the shared project list). */
+    coordinators: WaitingCoordinator[];
 }
 
 export function useRecentThreads(): RecentThreads {
@@ -58,5 +68,9 @@ export function useRecentThreads(): RecentThreads {
     }, [epoch]);
 
     const sorted = useMemo(() => threads && threads.filter((th) => !mainIds.has(th.id)).sort(recentOrder), [threads, mainIds]);
-    return { threads: sorted, places };
+    const coordinators = useMemo(() => (all ?? [])
+        .filter((p) => (p.decisions?.open ?? 0) > 0)
+        .map((p) => ({ project: p, open: p.decisions.open, question: p.decisions.question ?? '', at: p.decisions.at ?? p.updated_at }))
+        .sort((a, b) => b.at.localeCompare(a.at)), [all]);
+    return { threads: sorted, places, coordinators };
 }

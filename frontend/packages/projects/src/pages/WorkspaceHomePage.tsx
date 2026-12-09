@@ -13,6 +13,7 @@ import { ThreadStateMark } from '../components/project/threadStatus';
 import { uploadAttachments } from '../components/attachments';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
 import { NewSessionView } from '../components/workdir/NewSessionView';
+import { projectTarget, targetProjectId } from '../components/workdir/FolderPicker';
 import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
 import { LearnPanel, type LearnStep } from '../components/workspace/LearnPanel';
 import { RecentThreads } from '../components/workspace/RecentThreads';
@@ -30,6 +31,9 @@ type HomeTab = 'recent' | 'learn';
 // The tab the user last picked, for the next visit. Recent unless they picked
 // Learn; with nothing recent a visit opens on Learn whatever was picked.
 const TAB_KEY = 'workspace.homeTab';
+
+// The start box's target used last: a folder path or `project:<id>`.
+const TARGET_KEY = 'workspace.lastTarget';
 
 // While the first-visit hint at the IM entry is up but not dismissed, the
 // rest of this visit (the tab) stays quiet — a refresh included.
@@ -54,7 +58,7 @@ export default function WorkspaceHomePage() {
     const hasIm = !!(im && paths.im);
     const { projects, folders, reload } = useProjectList();
     const { bindings } = useChannelBindings(hasIm);
-    const { threads, places } = useRecentThreads();
+    const { threads, places, coordinators } = useRecentThreads();
 
     const [modes, setModes] = useState<string[]>([]);
     useEffect(() => { void loadPermissionModes().then(setModes); }, []);
@@ -65,13 +69,14 @@ export default function WorkspaceHomePage() {
     // A tab clicked on this visit stays (Recent too, while empty: it says how
     // it fills); otherwise the remembered pick, or Learn with nothing recent.
     const [clicked, setClicked] = useState<HomeTab | null>(null);
-    const tab: HomeTab | null = clicked ?? (threads === null ? null : readLocal(TAB_KEY) === 'learn' || threads.length === 0 ? 'learn' : 'recent');
+    const tab: HomeTab | null = clicked ?? (threads === null ? null : readLocal(TAB_KEY) === 'learn' || threads.length + coordinators.length === 0 ? 'learn' : 'recent');
     const pick = (next: HomeTab) => {
         setClicked(next);
         writeLocal(TAB_KEY, next);
     };
     const [onlyNeeds, setOnlyNeeds] = useState(false);
-    const waiting = (threads ?? []).filter(needsUser).length;
+    // A waiting coordinator is one thing waiting, however many cards it holds.
+    const waiting = (threads ?? []).filter(needsUser).length + coordinators.length;
 
     const openFolder = (path: string): Promise<Project> => unwrap(api.POST('/api/v1/projects', { body: { type: 'folder', path } }));
     const create = async (path: string, content: string, permission_mode: string, launch: SessionLaunch, attachments: Attachment[], effort: components['schemas']['EffortRequest']['effort']) => {
@@ -82,8 +87,23 @@ export default function WorkspaceHomePage() {
                 body: { content, attachments: attachments.map((a) => a.path), permission_mode: permission_mode || undefined, profile: launch.profile || undefined, model: launch.model || undefined, effort: effort || undefined },
             }));
             reload();
+            writeLocal(TARGET_KEY, path);
             const base = paths.folder(s.cwd);
             navigate(`${base}${base.includes('?') ? '&' : '?'}session=${encodeURIComponent(s.id)}`);
+            return true;
+        } catch (e) {
+            notify((e as Error).message, 'error');
+            return false;
+        }
+    };
+    // The project's coordinator gets the text, as from the project page's own box; then the project opens.
+    const sendToProject = async (projectId: string, content: string) => {
+        const p = (projects ?? []).find((x) => x.id === projectId);
+        if (!p?.main_thread_id) return false;
+        try {
+            await unwrap(api.POST('/api/v1/threads/{id}/messages', { params: { path: { id: p.main_thread_id } }, body: { content } }));
+            writeLocal(TARGET_KEY, projectTarget(projectId));
+            navigate(paths.project(projectId));
             return true;
         } catch (e) {
             notify((e as Error).message, 'error');
@@ -98,6 +118,12 @@ export default function WorkspaceHomePage() {
 
     const fs = folders ?? [];
     const ps = projects ?? [];
+    // Projects the start box can send to: active ones (a paused project does not run its coordinator).
+    const targets = ps.filter((p) => !p.paused && p.main_thread_id).map((p) => ({ id: p.id, name: p.name, goal: p.goal }));
+    // The target used last, while it still exists; otherwise the box's own default (the first folder).
+    const last = readLocal(TARGET_KEY);
+    const lastProject = last ? targetProjectId(last) : null;
+    const initialTarget = last && (lastProject ? targets.some((p) => p.id === lastProject) : fs.some((f) => f.path === last)) ? last : undefined;
     const steps: LearnStep[] = [
         { key: 'workspaceHome.step1', done: fs.some((f) => started(f.threads)), action: fs.length ? t('workspaceHome.writeTask') : t('workspaceHome.addFolder'), onAction: () => (fs.length ? focusStart() : setAdding(true)) },
         {
@@ -158,7 +184,11 @@ export default function WorkspaceHomePage() {
             <Box sx={{ maxWidth: 800, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 1, md: '4vh' } : { xs: 6, md: '4vh' }, pb: 6 }}>
                 {/* The start box; its heading is the page's. */}
                 <Box sx={{ mx: -2 }}>
-                    <NewSessionView folders={fs.map((f) => f.path ?? '')} permissionModes={modes} onCreate={create} onAddFolder={() => setAdding(true)} onAttach={attach} fill={fill} />
+                    <NewSessionView
+                        // Remount once the lists arrive, so the remembered target can be picked.
+                        key={projects === null || folders === null ? 'loading' : 'ready'}
+                        initialFolder={initialTarget} folders={fs.map((f) => f.path ?? '')} projects={targets} onSendToProject={sendToProject}
+                        permissionModes={modes} onCreate={create} onAddFolder={() => setAdding(true)} onAttach={attach} fill={fill} />
                 </Box>
                 <Typography sx={{ textAlign: 'center', mt: -2, fontSize: fontSizes.sm, color: 'text.secondary' }}>
                     {t('workspaceHome.newProjectHint')}{' '}
@@ -191,7 +221,7 @@ export default function WorkspaceHomePage() {
                     {tab === null ? (
                         <Box sx={{ display: 'grid', gap: 1 }}>{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={40} />)}</Box>
                     ) : tab === 'recent' ? (
-                        <RecentThreads threads={threads ?? []} places={places} onlyNeeds={onlyNeeds && waiting > 0} />
+                        <RecentThreads threads={threads ?? []} coordinators={coordinators} places={places} onlyNeeds={onlyNeeds && waiting > 0} />
                     ) : (
                         <LearnPanel steps={steps} onStarter={(text) => focusStart(text)} />
                     )}

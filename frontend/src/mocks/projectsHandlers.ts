@@ -506,7 +506,18 @@ const sentFiles = (pid: string) => {
         }))
     }).sort((a, b) => b.created_at.localeCompare(a.created_at))
 }
-const summary = (p: Proj) => ({ ...p, threads: counts(p.id) })
+// The conversation's decision cards that still wait (neither answered nor closed): how many, and the newest question.
+const openDecisions = (p: Proj) => {
+    const events: { kind: string; payload?: string; created_at: string }[] = p.id === 'p-latency' ? messages : p.id === 'p-docs' ? docsMessages : []
+    const open = events.filter((e) => {
+        if (e.kind !== 'decision') return false
+        const d = JSON.parse(e.payload ?? '{}') as { chosen?: number | null; custom?: string; closed?: string }
+        return d.chosen == null && !d.custom && !d.closed
+    })
+    const last = open[open.length - 1]
+    return last ? { open: open.length, question: (JSON.parse(last.payload ?? '{}') as { question?: string }).question, at: last.created_at } : { open: 0 }
+}
+const summary = (p: Proj) => ({ ...p, threads: counts(p.id), decisions: openDecisions(p) })
 const find = (id: string) => projects.find((p) => p.id === id)
 const notFound = () => HttpResponse.json({ error: 'project not found' }, { status: 404 })
 

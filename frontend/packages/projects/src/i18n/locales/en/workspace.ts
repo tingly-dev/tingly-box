@@ -18,6 +18,7 @@ export const workspace = {
     },
     // The Workspace home: the start box, then the Recent and Learn tabs (pages/WorkspaceHomePage.tsx).
     workspaceHome: {
+        coordinator: 'Coordinator', decisions_one: '{{count}} decision waits on you', decisions_other: '{{count}} decisions wait on you',
         newProjectHint: 'A bigger goal that needs several threads?', newProject: 'New project',
         tabs: 'Workspace home', tabRecent: 'Recent', tabLearn: 'Learn',
         waiting_one: '{{count}} waiting on you', waiting_other: '{{count}} waiting on you',
