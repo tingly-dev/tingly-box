@@ -1,6 +1,6 @@
 // PROTOTYPE switch (mock mode only, temporary): which bot-page table to show.
 // 'current' = today's chats table + Access/Remote/Notify dialogs; 'c' = access
-// and notifications folded into the table and a per-chat side panel. See
+// and notifications folded into the table, one dialog per concern. See
 // .design/bots-access-table.md. Remove together with ./BotAccessTableProto.
 import { ToggleButton, ToggleButtonGroup, Typography, Box } from '@mui/material';
 import { useCallback, useState } from 'react';
@@ -37,7 +37,7 @@ export function BotsProtoSwitch({ value, onChange }: { value: BotsProto; onChang
             <ToggleButtonGroup size="small" exclusive value={value} onChange={(_, v: BotsProto | null) => v && onChange(v)}
                 sx={{ '& .MuiToggleButton-root': { textTransform: 'none', py: 0.25 } }}>
                 <ToggleButton value="current">{L('现状', 'Current')}</ToggleButton>
-                <ToggleButton value="c">{L('新表格 + 侧栏', 'New table + panel')}</ToggleButton>
+                <ToggleButton value="c">{L('新表格 + 管理弹窗', 'New table + dialogs')}</ToggleButton>
             </ToggleButtonGroup>
         </Box>
     );

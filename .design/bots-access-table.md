@@ -1,9 +1,9 @@
 # Bot access in the chats table
 
-Status: **proposal + mock prototype (variant C), waiting for the user's OK** (2026-12-09).
+Status: **proposal + mock prototype (flat table + one dialog per concern), waiting for the user's OK** (2026-12-09).
 Prototype: `frontend/src/pages/bots/proto/` behind a mock-only switch (`?botsTable=c`, or the dashed
 "原型（仅 mock）" switch above the platform tabs). Screenshots: project library
-`outputs/fold-bot-access-control-into-tab/{audit,proto-c}/` (`proto/` holds the earlier A/B round).
+`outputs/fold-bot-access-control-into-tab/{audit,proto-d}/` (`proto/` and `proto-c/` hold the earlier rounds).
 
 Builds on [projects-im.pencil.md](./projects-im.pencil.md) (Bind moved onto the bot page, #3069) and the access model in
 [bot-capability-access-control.md](./bot-capability-access-control.md). UX checks against [ux-principles.md](./ux-principles.md).
@@ -98,36 +98,43 @@ a side panel per chat). The user's call: blend them. B's side panel keeps the ta
 driver; A shows more at a glance, but rows that open into sub-tables are too many levels. C is that blend; A and B
 are gone from the prototype.
 
-### Variant C — flat table + side panel (`proto-c/*.png`)
+### Variant C — flat table + one dialog per concern (`proto-d/*.png`; `proto-c/` was its side-panel round)
 
 **Table**, one level, four columns: 聊天 · 绑定到 · **消息 · 谁可以用** · actions.
 - The third column has two lines: what happens to a message (进入项目 / 回复"无权限" / 不响应 …, coloured dot) and,
   below it in grey, who can use the chat plus whether it gets notifications ("可遥控 · 收通知",
   "Maya、Ivan 可遥控", "群里未开启"). The key facts need no click.
-- Actions: the fix for the row's first blocker as the one primary button (允许 / 绑定 / 在群里开启), then **管理 ›** on
-  every row. Clicking anywhere on the row opens the same panel; links in the row (the project) still navigate.
+- Actions: the fix for the row's first blocker as the one primary button (允许 / 绑定 / 在群里开启), then **管理 ▾** on
+  every row. Clicking anywhere on the row opens the Manage menu; links in the row (the project) still navigate.
 
-**Side panel** (420 px, right), top to bottom:
-1. The chat, "私聊/群聊 · 经由 <bot>", close.
-2. **Does it work** — one Alert: green "消息会进入 <project>", or amber with the blocker, what the chat sees, and the
-   fix as the panel's primary button.
-3. **消息怎么走** — the gates as a compact checklist; the stopping one bold, the ones after it greyed.
-4. **谁可以用** — DM: one dropdown (可遥控 / 未允许 / 屏蔽, each with what it means); unpaired: the `/pair` command.
-   Group: the group's Remote switch (the members' names on the heading's right).
-5. **绑定到** — the project, and 绑定 / 改绑 on the heading.
-6. **群成员** (groups with Remote on) — one line per person with "可换目录" and ×; add by ID; invite code.
-7. **通知** — see below.
-8. **高级** — "任意目录和文件" (DMs), alias.
+**Round 3 (current): no side panel; one focused dialog per concern.** The user preferred dialogs: management gets
+its own design, and split by concern each dialog is more focused. The table is C's; what opened the panel now opens
+a dialog.
 
-Headings are small grey labels with a rule between sections; spacing is compact so a DM's panel fits a 900 px-high
-screen without scrolling.
+- **管理 ▾** on every row (and a click on the row) opens a small menu, one item per concern with its current value:
+  谁可以用… (可遥控 / 未允许 / 群里未开启) · 绑定到项目… / 改绑… (the project) · 群成员… (groups; "2 人可遥控") ·
+  通知… (接收通知 / 不接收) · 高级… (任意目录、别名、删除).
+- Every dialog shares the IM Notify dialog's frame (`ManageDialog`): the concern as title, the chat
+  ("<chat> · 私聊 · 经由 <bot>") under it, close, content, 完成.
+- **谁可以用**: on top, the route block (the first stop with its fix as the primary button, then 消息怎么走 as one
+  wrapping line of checks); then the DM dropdown (可遥控 / 未允许 / 屏蔽) or the group switch with "群成员…"; the
+  `/pair` command when unpaired. The route lives here because access is where most messages stop.
+- **绑定到** is the existing bind dialog (`MoveChatDialog`, with Unbind), opened directly.
+- **群成员**: one line per person (可换目录, ×), add by ID, invite code; "turn on first" when the group's Remote is off.
+- **通知**: see below.
+- **高级**: 任意目录和文件 (DMs), alias, delete a direct chat (with what it removes).
+- The row's fix button acts directly when it is one unambiguous action (允许, 解除屏蔽) or opens the dialog the fix
+  needs (绑定 → the bind dialog, 在群里开启 → turns it on and opens 群成员, 配对命令 → 谁可以用).
 
-### Notifications fold into the same panel
+C's side panel (kept for the record): status, route, access, binding, members, notifications, advanced in one 420 px
+column; a bottom sheet on narrow screens.
+
+### Notifications get their own dialog
 
 The IM Notify dialog (Notify chip → `BotNotifyGroup`) has its own diagram: `POST /notify` → platform → one leaf per
 chat, each with test buttons (Notify, Confirm, Custom) and copy / disable / delete (`audit/notify-diagram-zh.png`).
 Like the Remote one, the first two nodes are the same for every chat; the per-chat facts are what matter. They move to
-the panel's **通知** section:
+the chat's **通知** dialog (same frame as the old one):
 - a switch "接收通知" (writes `notify.access/receive/reply`, or the group's `notify` capability) with "可回复确认" /
   "只收不回";
 - the target ID the API takes, with copy, and the literal `POST /api/v1/bots/<bot>/notify` line;
@@ -135,17 +142,13 @@ the panel's **通知** section:
 - when the bot's Notify is off: one line and 开启.
 
 The table's second line says "收通知" for chats that get them. The **Notify chip** becomes a menu like Remote: the
-switch, and "API 指南…" (the existing guide). The notify diagram and its dialog go away. Not yet in the prototype:
-the Custom composer (keeps `NotifyTestDialog`, opened from the 通知 section) and deleting a direct chat (高级).
+switch, and "API 指南…" (the existing guide). The notify diagram and its dialog go away. The Custom composer is the existing `NotifyTestDialog`, opened from "自定义消息…"; deleting a direct chat is in 高级.
 
-### Side panel, not a dialog
+### Dialogs, not a side panel (the user's call)
 
-A side panel on wide screens; a bottom sheet below the `md` breakpoint (same content, 88 % of the height).
-- The panel keeps the table in view, so the user can go row to row (the panel follows the clicked row), which is the
-  debugging and "who can use it" pass this page is for.
-- Its content is a narrow column of short sections, which does not need a dialog's width; a dialog would cover the
-  table and need closing between rows.
-- On a narrow screen a side panel would leave no table anyway, so it turns into a sheet, which gets the dialog's room.
+Round 2 argued for a side panel (table stays visible while going row to row). The user chose dialogs: each concern
+gets a focused card, and the table's status line plus the Manage menu's current values already give the row-to-row
+overview the panel was for. Dialogs also need no narrow-screen variant.
 
 ### The diagram: **remove it, no "map" view**
 
@@ -165,14 +168,13 @@ differ per row. Revisit if a bot routinely has dozens of chats (then: select row
 "还没有聊天找过这个机器人" and the let-in panel already open: `/pair CODE` with copy for a DM, the steps for a group →
 the person sends it; the chat appears as a row. Paired by code: status 回复"先绑定", action **绑定**. Paired by plain
 message (platforms without pairing): status 回复"无权限", action **允许**, then **绑定** → the bind dialog (unchanged)
-→ status 进入项目, action 改绑. Group: row appears with 不响应 and **在群里开启**; that turns it on and opens the panel at the
-member editor; add people (by ID or invite code) → 绑定.
+→ status 进入项目, action 改绑. Group: row appears with 不响应 and **在群里开启**; that turns it on and opens the 群成员 dialog; add people (by ID or invite code) → 绑定.
 
 **Who can use this bot?** The summary line under the bot ("3 个聊天，2 个可以遥控") and the grey second line of each row (可遥控 / Maya、Ivan 可遥控 / 未允许). To add
-someone: 让一个聊天进来. To remove: 管理 → the 谁可以用 dropdown → 未允许 or 屏蔽; for a group member, × in 群成员.
+someone: 让一个聊天进来. To remove: 管理 → 谁可以用… → the dropdown → 未允许 or 屏蔽; for a group member, × in 群成员….
 
 **Why didn't my message reach the project?** Find the chat's row; the status says what the bot did with the message
-(回复"无权限", 静默忽略, 回复"先绑定", 暂停中，收不到, …) and the row's button is the fix. The panel's
+(回复"无权限", 静默忽略, 回复"先绑定", 暂停中，收不到, …) and the row's button is the fix. The 谁可以用 dialog's
 消息怎么走 lists every step with a check or a warning, so a chat with two problems (not allowed and not bound) shows
 both, the second greyed until the first is fixed. Not covered (needs backend): a chat that never reached the bot at
 all (wrong bot, bot not in the group) does not appear in the table; the let-in panel is the hint for that. A per-chat
@@ -187,7 +189,7 @@ the list API) would close that gap.
 - `ImChat.state` either goes or gains the access reading, so standalone Projects' `ImSettingsPage` stops saying
   "可用" for chats that cannot use the bot.
 - Delete `RemoteControlGraph`, `RemoteAgentBotCard` (its remaining users), the Remote and Notify dialogs in
-  `BotOverviewPage`, the Access button, and `BotNotifyGroup`'s graph (its probe pieces move into the 通知 section); `BotAccessDialog` stays only where a host has no table (`imHost.accessDialog`), or is replaced
+  `BotOverviewPage`, the Access button, and `BotNotifyGroup`'s graph (its probe pieces move into the 通知 dialog); `BotAccessDialog` stays only where a host has no table (`imHost.accessDialog`), or is replaced
   there by the same row editors.
 - Strings into the locale files (en/zh/ru); tests for the step computation (one per blocker) and the row actions.
 - Remove `pages/bots/proto/` and the switch.
