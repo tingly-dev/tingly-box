@@ -9,10 +9,9 @@ description: >
   Claude Code 2.1.337: the subagent hands its report back with
   SubagentHandback, and it reaches the thread as an agent message
   ("[Subagent hand-back]"), not a task-notification.
-  KNOWN GAP (2.1.337): a second "background task finished" follow-up turn
-  ends with no text, and Projects forwards that empty report as a second
-  thread_update, so the coordinator gets a check-in with nothing new
-  (coordinator.empty-check-in). When fixed, delete that step.
+  A second "background task finished" follow-up turn ends with no text; it
+  reports nothing, so the coordinator is checked in once (a second check-in
+  would find its track out of steps).
 project:
   name: Demo
   goal: Ship the demo app
@@ -37,9 +36,6 @@ model:
           - id: counted
             expect: {last_text_contains: "2 files"}
             reply: {content: "The repository has 2 files."}
-          - id: empty-check-in
-            expect: {last_text_contains: 'kind="check-in"', not: {last_text_contains: 'kind="report"'}}
-            reply: {content: "Nothing new from Count the files."}
       thread:
         bind: {system_contains: "Your task: Count the files", class: [main]}
         steps:
