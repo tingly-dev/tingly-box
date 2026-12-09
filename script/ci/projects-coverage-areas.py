@@ -22,7 +22,8 @@ AREAS = {
     "coordinator tools": [P + f for f in ("coordinator_tools.go", "coordinator_mcp.go", "tools.go", "tool_server.go", "session_tools_mcp.go")],
     "decision cards": [P + f for f in ("decision.go", "coordinator_auto_answer.go", "chat_answer.go")],
     "propose / auto-start": [P + f for f in ("autostart.go", "suggest_actions.go", "suggest_im.go")],
-    "github / stacked PRs": [P + f for f in ("github_tools.go", "github.go", "github_gate.go", "github_repos.go", "pr_diff.go")],
+    # links*.go holds create_pr, merge, the stack checks and the refresher.
+    "github / stacked PRs": [P + f for f in ("github_tools.go", "github.go", "github_gate.go", "github_repos.go", "pr_diff.go")] + [P + "links"],
     "liveness / background tasks": [P + f for f in ("background.go", "stalled.go")],
     "session import": [P + f for f in ("local_sessions.go",)],
     "sent files": [P + f for f in ("published_file.go", "published_files.go", "coordinator_files.go")],
@@ -91,7 +92,7 @@ def main(argv):
         print(f"{r['area']:32} {r['covered']:8} {r['total']:6} {r['pct']:5.1f}%")
     if show_files:
         for name, prefixes in AREAS.items():
-            fs = sorted((c / t if t else 0, f, c, t) for f, (c, t) in files.items() if any(f.startswith(p) for p in prefixes))
+            fs = sorted((c / t if t else 0, f, c, t) for f, (c, t) in files.items() if any(f == p or (not p.endswith(".go") and f.startswith(p)) for p in prefixes))
             print(f"\n{name}:")
             for pct, f, c, t in fs[:6]:
                 print(f"  {100 * pct:5.1f}% {c:4}/{t:<4} {f.rsplit('/', 2)[-2] + '/' + f.rsplit('/', 1)[-1]}")

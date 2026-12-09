@@ -67,5 +67,6 @@ steps:
   - served: coordinator.report
 expect:
   thread:
-    Write release notes: {commits_ahead: 0, events: {file: 1, approval: 1}}
+    Write release notes: {commits_ahead: 0, events: {file: 1, approval: 1}, files: [NOTES.md]}
+  files: [NOTES.md]
   conversation_contains: ["could not commit"]

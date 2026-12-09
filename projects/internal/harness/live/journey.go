@@ -42,6 +42,8 @@ type ProjectSpec struct {
 	Goal         string            `yaml:"goal"`
 	Instructions string            `yaml:"instructions"`
 	Files        map[string]string `yaml:"files"`
+	// PromptSuggestions turns on "Suggest the next prompt" (Automation).
+	PromptSuggestions bool `yaml:"prompt_suggestions"`
 }
 
 // Action is one thing the user (or the driver) does; exactly one is set.
@@ -74,6 +76,13 @@ type Action struct {
 	// served is not yet a turn ended, and a message sent in between joins
 	// the ending turn.
 	Settle bool `yaml:"settle"`
+	// RunSchedule runs the project's newest schedule now, as the Schedule
+	// tab's Run now does (its prompt goes to the coordinator).
+	RunSchedule bool `yaml:"run_schedule"`
+	// Stop interrupts a thread's running turn (the thread's Stop button).
+	Stop string `yaml:"stop"`
+	// Retry re-runs a thread's failed turn (the Retry button).
+	Retry string `yaml:"retry"`
 }
 
 type SuggestionsAction struct {
@@ -119,6 +128,12 @@ type Expect struct {
 	// ConversationEvents are the least numbers of project conversation
 	// events by kind (suggestions, decision, thread_update, ...).
 	ConversationEvents map[string]int `yaml:"conversation_events"`
+	// Files are names the project's Files list must show (files threads
+	// and the coordinator sent with send_file).
+	Files []string `yaml:"files"`
+	// NextPrompts are texts some next-prompt suggestion must contain (the
+	// project's live events, read throughout the run).
+	NextPrompts []string `yaml:"next_prompts"`
 }
 
 type ThreadExpect struct {
@@ -128,6 +143,8 @@ type ThreadExpect struct {
 	// Events are the least numbers of the thread's own events by kind
 	// (file, approval, ask, tool_use, ...).
 	Events map[string]int `yaml:"events"`
+	// Files are names the thread's own Files list must show.
+	Files []string `yaml:"files"`
 }
 
 // Decode reads a journey, rejecting unknown fields.
@@ -223,13 +240,13 @@ func (j *Journey) ModelID() string { id, _ := j.Model["id"].(string); return id 
 
 func (a Action) validate() error {
 	n := 0
-	for _, set := range []bool{a.Say != "", a.Message != nil, a.Approve != nil, a.Deny != nil, a.Answer != nil, a.Wait != nil, a.Served != "", a.Reached != "", a.Signal != "", a.StartSuggestions != nil, a.Choose != nil, a.Settle} {
+	for _, set := range []bool{a.Say != "", a.Message != nil, a.Approve != nil, a.Deny != nil, a.Answer != nil, a.Wait != nil, a.Served != "", a.Reached != "", a.Signal != "", a.StartSuggestions != nil, a.Choose != nil, a.Settle, a.RunSchedule, a.Stop != "", a.Retry != ""} {
 		if set {
 			n++
 		}
 	}
 	if n != 1 {
-		return fmt.Errorf("set exactly one of say, message, approve, deny, answer, wait, served, reached, signal, start_suggestions, choose, settle")
+		return fmt.Errorf("set exactly one of say, message, approve, deny, answer, wait, served, reached, signal, start_suggestions, choose, settle, run_schedule, stop, retry")
 	}
 	switch {
 	case a.Message != nil && (a.Message.Thread == "" || a.Message.Content == ""):
@@ -275,6 +292,12 @@ func (a Action) String() string {
 		return fmt.Sprintf("choose option %d", a.Choose.Option)
 	case a.Settle:
 		return "settle"
+	case a.RunSchedule:
+		return "run schedule"
+	case a.Stop != "":
+		return "stop " + a.Stop
+	case a.Retry != "":
+		return "retry " + a.Retry
 	}
 	return "signal " + a.Signal
 }
