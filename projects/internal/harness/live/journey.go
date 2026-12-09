@@ -74,6 +74,13 @@ type Action struct {
 	// served is not yet a turn ended, and a message sent in between joins
 	// the ending turn.
 	Settle bool `yaml:"settle"`
+	// RunSchedule runs the project's newest schedule now, as the Schedule
+	// tab's Run now does (its prompt goes to the coordinator).
+	RunSchedule bool `yaml:"run_schedule"`
+	// Stop interrupts a thread's running turn (the thread's Stop button).
+	Stop string `yaml:"stop"`
+	// Retry re-runs a thread's failed turn (the Retry button).
+	Retry string `yaml:"retry"`
 }
 
 type SuggestionsAction struct {
@@ -223,13 +230,13 @@ func (j *Journey) ModelID() string { id, _ := j.Model["id"].(string); return id 
 
 func (a Action) validate() error {
 	n := 0
-	for _, set := range []bool{a.Say != "", a.Message != nil, a.Approve != nil, a.Deny != nil, a.Answer != nil, a.Wait != nil, a.Served != "", a.Reached != "", a.Signal != "", a.StartSuggestions != nil, a.Choose != nil, a.Settle} {
+	for _, set := range []bool{a.Say != "", a.Message != nil, a.Approve != nil, a.Deny != nil, a.Answer != nil, a.Wait != nil, a.Served != "", a.Reached != "", a.Signal != "", a.StartSuggestions != nil, a.Choose != nil, a.Settle, a.RunSchedule, a.Stop != "", a.Retry != ""} {
 		if set {
 			n++
 		}
 	}
 	if n != 1 {
-		return fmt.Errorf("set exactly one of say, message, approve, deny, answer, wait, served, reached, signal, start_suggestions, choose, settle")
+		return fmt.Errorf("set exactly one of say, message, approve, deny, answer, wait, served, reached, signal, start_suggestions, choose, settle, run_schedule, stop, retry")
 	}
 	switch {
 	case a.Message != nil && (a.Message.Thread == "" || a.Message.Content == ""):
@@ -275,6 +282,12 @@ func (a Action) String() string {
 		return fmt.Sprintf("choose option %d", a.Choose.Option)
 	case a.Settle:
 		return "settle"
+	case a.RunSchedule:
+		return "run schedule"
+	case a.Stop != "":
+		return "stop " + a.Stop
+	case a.Retry != "":
+		return "retry " + a.Retry
 	}
 	return "signal " + a.Signal
 }

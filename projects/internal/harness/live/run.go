@@ -96,7 +96,7 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 		return nil, err
 	}
 	defer stopModel()
-	stopProjects, projectsURL, err := w.startProjects(ctx, o.Projects, 0)
+	stopProjects, projectsURL, err := w.startProjectsRetrying(ctx, o.Projects)
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +191,12 @@ func act(ctx context.Context, p *projects, m *model, a Action, timeout time.Dura
 		return p.choose(ctx, *a.Choose)
 	case a.Settle:
 		return "", p.settle(ctx)
+	case a.RunSchedule:
+		return p.runSchedule(ctx)
+	case a.Stop != "":
+		return "", p.threadAction(ctx, a.Stop, "stop")
+	case a.Retry != "":
+		return "", p.threadAction(ctx, a.Retry, "retry")
 	}
 	return "", m.signal(ctx, a.Signal)
 }
@@ -463,6 +469,28 @@ func (w *world) startModelFile(ctx context.Context, tb, file, id, captureDir str
 	case <-time.After(30 * time.Second):
 		stop()
 		return nil, "", errors.New("tingly-box vmodel did not report ready in 30s")
+	}
+}
+
+// startProjectsRetrying starts the server on a free port and waits until it
+// answers. The port is free when picked but another process can take it
+// before the server binds it (parallel runs, a CI check); that start is
+// retried on a new port.
+func (w *world) startProjectsRetrying(ctx context.Context, bin string) (func(), string, error) {
+	for attempt := 1; ; attempt++ {
+		stop, url, err := w.startProjects(ctx, bin, 0)
+		if err != nil {
+			return nil, "", err
+		}
+		err = (&projects{api: newAPI(url)}).waitHealthy(ctx)
+		if err == nil {
+			return stop, url, nil
+		}
+		stop()
+		log, _ := os.ReadFile(filepath.Join(w.dir, "server.log"))
+		if attempt == 3 || !strings.Contains(string(log), "address already in use") {
+			return nil, "", err
+		}
 	}
 }
 

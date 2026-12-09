@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -360,4 +361,39 @@ func (m *model) finish(ctx context.Context) (*ScriptReport, error) {
 	var r ScriptReport
 	_, err := m.do(ctx, http.MethodPost, "/_vmodel/scripts/"+url.PathEscape(m.id)+"/finish", nil, &r)
 	return &r, err
+}
+
+// runSchedule runs the project's newest schedule now and says its prompt.
+func (p *projects) runSchedule(ctx context.Context) (string, error) {
+	var list struct {
+		Schedules []struct {
+			ID        string    `json:"id"`
+			Prompt    string    `json:"prompt"`
+			CreatedAt time.Time `json:"created_at"`
+		} `json:"schedules"`
+	}
+	if _, err := p.do(ctx, http.MethodGet, "/api/v1/projects/"+p.project.ID+"/schedules", nil, &list); err != nil {
+		return "", err
+	}
+	if len(list.Schedules) == 0 {
+		return "", errors.New("the project has no schedule to run")
+	}
+	newest := list.Schedules[0]
+	for _, s := range list.Schedules[1:] {
+		if s.CreatedAt.After(newest.CreatedAt) {
+			newest = s
+		}
+	}
+	_, err := p.do(ctx, http.MethodPost, "/api/v1/projects/"+p.project.ID+"/schedules/"+newest.ID+"/run", nil, nil)
+	return newest.Prompt, err
+}
+
+// threadAction posts a thread's button (stop, retry) by its title.
+func (p *projects) threadAction(ctx context.Context, title, action string) error {
+	t, err := p.thread(ctx, title)
+	if err != nil {
+		return err
+	}
+	_, err = p.do(ctx, http.MethodPost, "/api/v1/threads/"+t.ID+"/"+action, nil, nil)
+	return err
 }
