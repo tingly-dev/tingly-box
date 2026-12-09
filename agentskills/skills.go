@@ -83,6 +83,10 @@ type Skill struct {
 	Compatibility string            `json:"-"`
 	AllowedTools  string            `json:"-"`
 	Metadata      map[string]string `json:"-"`
+	// Extra holds the other one-line top-level frontmatter keys (tags,
+	// agents, argument-hint, ...), unvalidated, for callers with their own
+	// conventions. Markdown does not write them back.
+	Extra map[string]string `json:"-"`
 }
 
 // Frontmatter is the YAML header of a SKILL.md file.
@@ -93,6 +97,7 @@ type Frontmatter struct {
 	Compatibility string            `yaml:"compatibility"`
 	AllowedTools  string            `yaml:"allowed-tools"`
 	Metadata      map[string]string `yaml:"metadata"`
+	Extra         map[string]string `yaml:"-"`
 }
 
 // TakesArguments reports whether a body uses ArgumentsToken.
