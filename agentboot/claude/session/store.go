@@ -20,11 +20,7 @@ type Store struct {
 // NewStore creates a new Claude session store
 func NewStore(projectsDir string) (*Store, error) {
 	if projectsDir == "" {
-		homeDir, err := os.UserHomeDir()
-		if err != nil {
-			return nil, err
-		}
-		projectsDir = filepath.Join(homeDir, ".claude", "projects")
+		projectsDir = filepath.Join(ConfigDir(), "projects")
 	}
 
 	return &Store{

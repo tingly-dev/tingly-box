@@ -394,6 +394,18 @@ func (s *Store) MainThreadBySession(sessionID string) (*Thread, error) {
 	return &t, err
 }
 
+// ThreadsOfSession returns the Claude Code threads, in any project and
+// archived or not, that are sessionID or a copy of it (ImportedFrom), newest
+// first.
+func (s *Store) ThreadsOfSession(sessionID string) ([]Thread, error) {
+	out := []Thread{}
+	if sessionID == "" {
+		return out, nil
+	}
+	err := s.db.Where("agent = ? AND (session_id = ? OR imported_from = ?)", AgentClaudeCode, sessionID, sessionID).Order("created_at DESC").Find(&out).Error
+	return out, err
+}
+
 // ListThreadsByStatus returns threads in any of the given statuses across
 // all projects.
 func (s *Store) ListThreadsByStatus(statuses ...string) ([]Thread, error) {

@@ -6665,8 +6665,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "List Claude Code sessions in a folder",
-        "description": "List Claude Code sessions in a folder",
+        "summary": "List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400",
+        "description": "List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400",
         "operationId": "apiV1ProjectsIdLocal-sessionsGet",
         "parameters": [
           {
@@ -6674,6 +6674,15 @@
             "in": "path",
             "description": "Resource ID",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "in": "query",
+            "description": "One of the project's directories (default its primary); ignored for a folder",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -6696,8 +6705,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "Load a Claude Code session in a folder",
-        "description": "Load a Claude Code session in a folder",
+        "summary": "Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory",
+        "description": "Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory",
         "operationId": "apiV1ProjectsIdLocal-sessionsPost",
         "parameters": [
           {
@@ -19014,6 +19023,14 @@
       "LoadLocalSessionRequest": {
         "type": "object",
         "properties": {
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Field force"
+          },
           "session_id": {
             "type": "string",
             "description": "Field session_id"
@@ -19023,18 +19040,69 @@
           "session_id"
         ]
       },
+      "LocalSession": {
+        "type": "object",
+        "properties": {
+          "live": {
+            "type": "boolean",
+            "description": "Field live"
+          },
+          "pid": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field pid"
+          },
+          "session_id": {
+            "type": "string",
+            "description": "Field session_id"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field started_at"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_project_id": {
+            "type": "string",
+            "description": "Field thread_project_id"
+          },
+          "title": {
+            "type": "string",
+            "description": "Field title"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field updated_at"
+          }
+        },
+        "required": [
+          "session_id",
+          "title",
+          "started_at",
+          "updated_at"
+        ]
+      },
       "LocalSessionsResponse": {
         "type": "object",
         "properties": {
+          "dir": {
+            "type": "string",
+            "description": "Field dir"
+          },
           "sessions": {
             "type": "array",
             "description": "Field sessions",
             "items": {
-              "$ref": "#/components/schemas/SessionMetadata"
+              "$ref": "#/components/schemas/LocalSession"
             }
           }
         },
         "required": [
+          "dir",
           "sessions"
         ]
       },
@@ -24075,89 +24143,6 @@
           "time_window"
         ]
       },
-      "SessionMetadata": {
-        "type": "object",
-        "properties": {
-          "cache_read_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field cache_read_tokens"
-          },
-          "duration_ms": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field duration_ms"
-          },
-          "end_time": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Field end_time"
-          },
-          "error": {
-            "type": "string",
-            "description": "Field error"
-          },
-          "first_message": {
-            "type": "string",
-            "description": "Field first_message"
-          },
-          "input_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field input_tokens"
-          },
-          "last_assistant_message": {
-            "type": "string",
-            "description": "Field last_assistant_message"
-          },
-          "last_result": {
-            "type": "string",
-            "description": "Field last_result"
-          },
-          "last_user_message": {
-            "type": "string",
-            "description": "Field last_user_message"
-          },
-          "num_turns": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field num_turns"
-          },
-          "output_tokens": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Field output_tokens"
-          },
-          "project_path": {
-            "type": "string",
-            "description": "Field project_path"
-          },
-          "session_id": {
-            "type": "string",
-            "description": "Field session_id"
-          },
-          "start_time": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Field start_time"
-          },
-          "status": {
-            "type": "string",
-            "description": "Field status"
-          },
-          "total_cost_usd": {
-            "type": "number",
-            "format": "double",
-            "description": "Field total_cost_usd"
-          }
-        },
-        "required": [
-          "session_id",
-          "project_path",
-          "status",
-          "start_time"
-        ]
-      },
       "SetCommandsRequest": {
         "type": "object",
         "properties": {
@@ -25116,6 +25101,10 @@
           "id": {
             "type": "string",
             "description": "Field id"
+          },
+          "imported_from": {
+            "type": "string",
+            "description": "Field imported_from"
           },
           "input_tokens": {
             "type": "integer",
