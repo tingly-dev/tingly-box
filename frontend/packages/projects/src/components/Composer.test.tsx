@@ -509,3 +509,58 @@ describe('Composer input history', () => {
         expect(localStorage.getItem('test.refused')).toBeNull();
     });
 });
+
+describe('Composer input history keeps the box steady', () => {
+    // jsdom has no layout: a textarea is 23px a line, as it renders here.
+    let restore: () => void;
+    beforeEach(() => {
+        const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+            configurable: true,
+            get(this: HTMLElement) { return this instanceof HTMLTextAreaElement ? 23 * this.value.split('\n').length : 0; },
+        });
+        restore = () => Object.defineProperty(HTMLElement.prototype, 'offsetHeight', desc);
+    });
+    afterEach(() => restore());
+
+    const setup = () => {
+        render(<Composer placeholder="Reply" modelSlot={<span />} history={['short', 'line one\nline two\nline three', 'old']} onSend={vi.fn()} />);
+        return screen.getByPlaceholderText('Reply') as HTMLTextAreaElement;
+    };
+    const layout = () => screen.getByTestId('composer-grid').getAttribute('data-layout');
+
+    it('while browsing, never goes back from the stacked layout or shrinks; leaving history settles it', () => {
+        const input = setup();
+        expect(layout()).toBe('row');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('short');
+        expect(layout()).toBe('row');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(layout()).toBe('stacked');
+        // Older and shorter again: the box holds its size instead of snapping back.
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('old');
+        expect(layout()).toBe('stacked');
+        expect(input.style.minHeight).toBe('69px');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveValue('short');
+        expect(layout()).toBe('stacked');
+        // Back at the draft: the box fits its own text again.
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveValue('');
+        expect(layout()).toBe('row');
+        expect(input.style.minHeight).toBe('');
+    });
+
+    it('editing a recalled entry ends the hold, so the box fits what is typed', () => {
+        const input = setup();
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(layout()).toBe('stacked');
+        fireEvent.change(input, { target: { value: 'short!' } });
+        expect(layout()).toBe('row');
+        expect(input.style.minHeight).toBe('');
+    });
+});

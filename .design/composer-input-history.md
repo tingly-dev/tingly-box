@@ -24,6 +24,12 @@ all get it.
   measured with a mirror of the textarea and checked in Chrome, is kept on the
   branch `tp/composer-history-softwrap-1f56ee` (commit 87102100e) in case the
   choice changes.
+- **A steady box:** while Up/Down page through history the composer only
+  grows. It keeps the stacked layout (input on its own row, + and send
+  below) and the tallest height reached, so entries of different lengths do
+  not make it jump on every key. Leaving history (the draft back, an edit, a
+  send) lets it fit its text again. In the browser it changed size on 9 of
+  10 keys before this, and twice after (2026-12-09).
 - **Editing** a recalled entry ends browsing. The edited text becomes the
   new draft.
 - **IME:** keys pressed while an IME is composing (`isComposing`, keyCode
