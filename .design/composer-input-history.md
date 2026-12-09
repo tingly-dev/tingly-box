@@ -14,17 +14,10 @@ all get it.
   true.
 - **Down** walks forward again. It only acts while an entry is recalled.
   Past the newest entry the draft from before browsing comes back.
-- **Rows, as the user sees them:** Up acts only from the box's first row and
-  Down only from its last row. Soft-wrapped rows count, not just line breaks.
-  Elsewhere the keys move the caret one row, as usual. The caret's row is
-  measured with a hidden copy of the textarea that wraps the same way: same
-  font, padding and content width. The marker there holds the text after the
-  caret, so at a wrap after a space it lands on the next row, where the caret
-  shows. jsdom has no layout, so it falls back to line breaks only. The unit
-  tests fake a layout, and the real wrapping was checked in Chrome.
-- **Caret after a recall:** an entry recalled by Up that takes several rows
-  gets the caret at its start, so another Up keeps going. A one-row entry, or
-  one recalled by Down, gets the caret at its end.
+- **Multi-line text:** Up acts only from the first line and Down only from
+  the last line. Elsewhere they move the caret. A multi-line entry recalled
+  by Up gets the caret at its start, so another Up keeps going. One recalled
+  by Down gets the caret at its end.
 - **Editing** a recalled entry ends browsing. The edited text becomes the
   new draft.
 - **IME:** keys pressed while an IME is composing (`isComposing`, keyCode
