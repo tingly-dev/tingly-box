@@ -178,8 +178,11 @@ vmodel 不再用来测协议。它只在一处有价值：作为**可编程的�
 ### 8.3 把真实事故变成场景
 
 1. **先写旅程再修**：每个事故先在真实档复现成一条旅程（失败），修好后翻成断言；修不了的写成 `KNOWN GAP` 步骤（不可选，修好时会报"未消费"，逼着翻转）。
-2. **每步之后的不变量**：真实档 runner 在每个动作后读 Projects 状态检查：状态一致（resolved ⇔ 有解决时间、ready 有提交）、
-   协调者输入账本（无 `uncertain` 残留）、同一线程回合只有一个非空 thread_update、报告里有 cite、并发槽数不超限。进程内档已有一部分（`invariants.go`），两边共用一份清单。
+2. **每步之后的不变量**（已实施，`live/invariants.go`）：真实档 runner 在每个动作后和结束时经 API 检查
+   `wait.has-reason`、`status.ready-has-commits`、`status.resolved-consistent`、`status.rests-by-one-rule`（与进程内档同名同义），
+   以及 `report.not-empty`（不存空汇报、不给协调者发空的 finished 更新）、`report.once`（协调者收到某线程的 finished 更新不多于该线程的汇报数）；
+   每条只报一次，带首次发现时的步骤。没有 #3087 的修复时，它在 `subagent` 上独立报出空汇报。
+   还没做：协调者输入账本（无 `uncertain` 残留，需要 API）、报告里有 cite、并发槽数。
 3. **故障注入**：脚本步骤已支持 `delay` 和 `error`；加上流中断（中途断开）、进程崩溃（runner 杀掉 `claude` 子进程）、晚到的通知（`after` 扣住）。
 4. **回放**：真实会话的 `~/.claude/projects/*.jsonl` 和 `thread_events` 转成脚本（每个 session 一条轨道，回复照抄），用于"这次真实出过事的对话，改动后还会不会出"。先做半自动转换器，人改断言。
 5. **抖动**：进程内档的新场景跑 `-race -count=20 -cpu 1,2`；真实档的新旅程连跑 3 次再合入。

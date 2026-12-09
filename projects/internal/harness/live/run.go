@@ -112,10 +112,12 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 		return nil, err
 	}
 
+	var inv invariants
 	for i, a := range j.Steps {
 		stepCtx, cancel := context.WithTimeout(ctx, timeout)
 		note, err := act(stepCtx, p, m, a, timeout)
 		cancel()
+		inv.check(ctx, p, fmt.Sprintf("step %d %s", i+1, a))
 		if err != nil {
 			fmt.Fprintf(out, "  ✗ %d %s: %v\n", i+1, a, err)
 			res.fail("step %d %s: %v", i+1, a, err)
@@ -135,6 +137,10 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 		for _, f := range expectations(ctx, p, j.Expect) {
 			res.fail("expect: %s", f)
 		}
+	}
+	inv.check(ctx, p, "the end")
+	for _, f := range inv.fails {
+		res.fail("%s", f)
 	}
 	report, err := m.finish(ctx)
 	if err != nil {
