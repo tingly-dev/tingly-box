@@ -140,6 +140,7 @@ script/ci/run frontend-lint go-projects --dry-run
 | `daily` test-projects / remote / sandbox | 边界检查、vet、`test -race`；sandbox 还断言 bubblewrap 一致性测试没被跳过 | `boundary-*`、`go-projects` / `go-remote` / `go-sandbox` | 现在 | bubblewrap/passt/nftables 安装、sysctl |
 | `daily` test-root | 根模块（Tingly Box 本体，不含 gui/wails3）的 vet、`test -race` | `go-root` | 现在 | — |
 | `daily` test-agentskills | vet、`test -race` | `go-agentskills` | 现在 | — |
+| `daily` test-agentboot | vet、`test -race`（Projects 之下的 Claude Code 运行时：engine、claude 适配、进程池、进程） | `go-agentboot` | 现在 | — |
 | `daily` test-imbot | `TestTingly` 集成测试 | `imbot-harness` | 现在 | — |
 | `daily` catalog-check | `harness catalog check` | `catalog-check` | 现在 | — |
 | `homepage` build | `pnpm install` + build | `homepage-build` | 现在 | Pages 上传与部署 |
