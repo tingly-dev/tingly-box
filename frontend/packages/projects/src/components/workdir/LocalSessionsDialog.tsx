@@ -24,16 +24,18 @@ interface Props {
     dirs?: LocalSessionDir[];
     /** The directory to start on (a project's primary). */
     primary?: string;
-    /** Opens a thread of this project: the imported one, or one a session already is. */
+    /** Opens a thread of this project: the one just imported, or the one this project imported a session as before. */
     onOpen: (thread: Thread | { id: string }) => void;
 }
 
 const shared = (d: LocalSessionDir) => d.workspace_mode === 'shared';
 
 /**
- * Import a Claude Code session started in a terminal as a thread that goes on
- * with it in place. Only a person does this, and only from a directory the
- * project has: a working folder, or a project directory threads share.
+ * Import a copy of a Claude Code session started in a terminal as a thread
+ * that goes on with the copy in the session's directory; the terminal's
+ * session is left as it was. Only a person does this, and only from a
+ * directory the project has: a working folder, or a project directory threads
+ * share.
  */
 export function LocalSessionsDialog({ open, onClose, projectId, dirs, primary, onOpen }: Props) {
     const { t, i18n } = useTranslation('projects');
@@ -159,7 +161,7 @@ export function LocalSessionsDialog({ open, onClose, projectId, dirs, primary, o
                                     const here = !!s.thread_id && s.thread_project_id === projectId;
                                     const elsewhere = !!s.thread_id && !here;
                                     return (
-                                        <ListItemButton key={s.session_id} disabled={busy || elsewhere} selected={confirm?.session.session_id === s.session_id} onClick={() => pick(s)} sx={{ borderRadius: radius.row, alignItems: 'flex-start' }}>
+                                        <ListItemButton key={s.session_id} disabled={busy} selected={confirm?.session.session_id === s.session_id} onClick={() => pick(s)} sx={{ borderRadius: radius.row, alignItems: 'flex-start' }}>
                                             <ListItemText
                                                 primary={s.title || <Box component="span" sx={{ color: 'text.secondary' }}>{t('session.localUntitled')}</Box>}
                                                 slotProps={{ primary: { noWrap: true } }}

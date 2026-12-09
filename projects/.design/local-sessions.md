@@ -14,24 +14,33 @@ the live check `agentboot/claude/session/running.go`.
 - **Only from the project's own directories.** A working folder imports its own
   sessions; a project imports from one of its directories (`dir`, default the
   primary). Any other path is refused (`ErrNotProjectDirectory`).
-- **In place, never copied.** The thread has the session's own id, `Cwd` the
-  directory and `Turns: 1`, so its first message runs `claude --resume <id>` in
-  the directory the session was started in, and the same session file goes on.
-  A project thread is made like a started one (`ParentID` the main thread,
+- **A copy, never the session itself** (user decision, 2026-12-09). The import
+  copies `<id>.jsonl` (and its `<id>/` directory of subagent transcripts) to a
+  new id next to it, the way `claude --fork-session` does: each line's
+  `"sessionId"` becomes the new id, nothing else changes, and a last line still
+  being written is left out (`session.CopyLocalSession`). The thread has the
+  copy's id, `ImportedFrom` the original, `Cwd` the directory and `Turns: 1`,
+  so its first message runs `claude --resume <copy>` where the session worked.
+  The terminal's session is never written to; the two go their own ways. A
+  project thread is made like a started one (`ParentID` the main thread,
   `RepoPath`, `pinThreadDefaults`, settings written).
 - **Shared directories only.** A worktree directory gives each thread its own
   checkout on a new branch; the terminal session worked in the repository root
-  (its uncommitted changes, its absolute paths), so it cannot go on in place
-  there. It is refused (`ErrWorktreeDirectory`, 400) with what to do: switch the
+  (its uncommitted changes, its absolute paths), so even a copy would not go on
+  where it worked. It is refused (`ErrWorktreeDirectory`, 400) with what to do: switch the
   directory to shared, or open it as a working folder. The dialog shows such a
   directory disabled with the same hint. Copying the session into a new
   worktree was rejected (user decision, 2026-12-08).
-- **One session, one thread.** A session id already used by a Claude Code
-  thread in this project returns that thread; in another project it is refused
-  (`ErrSessionTaken`, 409), even with `force`. The list marks both.
-- **Not while it is open in a terminal.** Two processes writing one session
-  file corrupt it. Refused with 409 (`ErrSessionLive`) unless `force` ("Import
-  anyway" in the dialog), when either:
+- **Once per project.** Importing a session this project already imported
+  (`ImportedFrom`, or a thread from before copies that has the session's own
+  id) opens that thread. Another project imports a copy of its own. The list
+  marks both ("Imported", "Imported in another project") and hides the
+  imports' copies, which sit next to the original but are threads, not
+  terminal sessions.
+- **Asked first while it is open in a terminal.** The copy would hold only
+  what the terminal has written so far (a turn may be half written). Refused
+  with 409 (`ErrSessionLive`) unless `force` ("Import anyway" in the dialog),
+  when either:
   - Claude Code's registry has it: an interactive Claude Code (2.1+, checked on
     2.1.259) writes `<config>/sessions/<pid>.json` with `sessionId`, `cwd` and
     `procStart` (field 22 of `/proc/<pid>/stat`) and removes it on exit. A file

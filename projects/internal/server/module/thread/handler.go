@@ -302,11 +302,11 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(CreateThreadRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
 	api.GET("/projects/:id/local-sessions", h.localSessions, tag,
-		swagger.WithDescription("List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it already is. A worktree directory is refused with 400"),
+		swagger.WithDescription("List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400"),
 		swagger.WithQuery("dir", "string", "One of the project's directories (default its primary); ignored for a folder"),
 		swagger.WithResponseModel(LocalSessionsResponse{}))
 	api.POST("/projects/:id/local-sessions", h.loadLocalSession, tag,
-		swagger.WithDescription("Import a Claude Code session of the folder or of a shared project directory as a thread that resumes it in place, or return the thread it already is in this project. Refused with 409 when it looks open in Claude Code (unless force) or is a thread of another project, and with 400 for a worktree directory"),
+		swagger.WithDescription("Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory"),
 		swagger.WithRequestModel(LoadLocalSessionRequest{}), swagger.WithResponseModel(db.Thread{}))
 	api.GET("/threads/permission-modes", h.permissionModes, tag,
 		swagger.WithDescription("The Claude Code permission modes a thread can run in"),
@@ -549,7 +549,7 @@ func fail(c *gin.Context, err error) {
 		errors.Is(err, rt.ErrTaskNotRunning), errors.Is(err, rt.ErrBusy), errors.Is(err, rt.ErrNoFailedTurn),
 		errors.Is(err, rt.ErrNotQueued), errors.Is(err, rt.ErrNotInsertable),
 		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported),
-		errors.Is(err, rt.ErrSessionLive), errors.Is(err, rt.ErrSessionTaken):
+		errors.Is(err, rt.ErrSessionLive):
 		apierr.Message(c, http.StatusConflict, err.Error())
 	case errors.Is(err, rt.ErrTaskOutputUnset), errors.Is(err, os.ErrNotExist):
 		// The output file may be gone; never echo its path.

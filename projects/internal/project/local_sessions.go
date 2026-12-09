@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,24 +23,23 @@ import (
 )
 
 // Local sessions: a Claude Code session started in a terminal, imported as a
-// thread that goes on with it in place (claude --resume <id> in the session's
-// own directory). Only a person imports one, from the web, and only from a
+// thread that goes on with a copy of it (the conversation under a session id
+// of its own, resumed in the session's directory), leaving the terminal's
+// session as it was. Only a person imports one, from the web, and only from a
 // directory the project already has: a working folder, or a project directory
 // threads share. See .design/local-sessions.md.
 
 // Errors for importing a local session.
 var (
 	// ErrWorktreeDirectory: a worktree directory gives each thread its own
-	// checkout, so a session of the directory cannot go on in place there.
-	ErrWorktreeDirectory = errors.New("a session can only go on in place in a shared directory")
+	// checkout, so the copy would not go on where the session worked.
+	ErrWorktreeDirectory = errors.New("a session can be imported only from a shared directory")
 	// ErrNotProjectDirectory: sessions are imported only from the project's
 	// own directories.
 	ErrNotProjectDirectory = errors.New("not one of the project's directories")
-	// ErrSessionLive: a Claude Code process still has the session open; two
-	// processes writing one session corrupt it.
+	// ErrSessionLive: a Claude Code process still has the session open, so a
+	// copy would miss what it writes next (its turn may be half written).
 	ErrSessionLive = errors.New("the session is still open in Claude Code")
-	// ErrSessionTaken: the session already is a thread, in another project.
-	ErrSessionTaken = errors.New("the session is already a thread")
 )
 
 // recentWrite is how recently a session file may have been written and still
@@ -64,7 +64,8 @@ type LocalSession struct {
 	// (Pid), or it was written to in the last minute (Pid 0).
 	Live bool `json:"live,omitempty"`
 	Pid  int  `json:"pid,omitempty"`
-	// ThreadID is the thread the session already is, in ThreadProjectID.
+	// ThreadID is the thread the session was imported as (or is), in
+	// ThreadProjectID: this project's when it has one.
 	ThreadID        string `json:"thread_id,omitempty"`
 	ThreadProjectID string `json:"thread_project_id,omitempty"`
 }
@@ -114,10 +115,18 @@ func (m *Threads) LocalSessions(ctx context.Context, projectID, dir string) (str
 		if !ok {
 			continue
 		}
+		threads, err := m.store.ThreadsOfSession(id)
+		if err != nil {
+			return "", nil, err
+		}
+		// An import's copy is that thread, not a terminal session.
+		if slices.ContainsFunc(threads, func(t db.Thread) bool { return t.SessionID == id && t.ImportedFrom != "" }) {
+			continue
+		}
 		s.SessionID = id
 		s.Pid = running[id]
 		s.Live = s.Pid > 0 || time.Since(s.UpdatedAt) < recentWrite
-		if t, err := m.store.WorkerBySession(id); err == nil {
+		if t := importedThread(threads, p.ID); t != nil {
 			s.ThreadID, s.ThreadProjectID = t.ID, t.ProjectID
 		}
 		sessions = append(sessions, s)
@@ -162,9 +171,23 @@ func readLocalSummary(path string) (LocalSession, bool) {
 	return s, seen
 }
 
-// LoadLocalSession imports a local session as a thread of the project, or
-// returns the thread it already is in this project. The thread's first
-// message resumes the session in its directory.
+// importedThread is the one of threads in project, else the newest; nil for none.
+func importedThread(threads []db.Thread, project string) *db.Thread {
+	for i := range threads {
+		if threads[i].ProjectID == project {
+			return &threads[i]
+		}
+	}
+	if len(threads) > 0 {
+		return &threads[0]
+	}
+	return nil
+}
+
+// LoadLocalSession imports a copy of a local session as a thread of the
+// project, or returns the thread this project already imported it as. The
+// thread's first message resumes the copy in the session's directory; the
+// terminal's session is left as it was.
 func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req LocalImport) (*db.Thread, error) {
 	p, err := m.store.GetProject(projectID)
 	if err != nil {
@@ -187,18 +210,16 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 	if uuid.Validate(sid) != nil {
 		return nil, fmt.Errorf("%q is not a Claude Code session id", sid)
 	}
-	// One session, one thread: two would run two processes on one file.
-	if t, err := m.store.WorkerBySession(sid); err == nil {
-		if t.ProjectID == p.ID {
-			return t, nil
-		}
-		where := t.ProjectID
-		if other, err := m.store.GetProject(t.ProjectID); err == nil {
-			where = other.Name
-		}
-		return nil, fmt.Errorf("%w: %q in %s", ErrSessionTaken, t.Title, where)
-	} else if !errors.Is(err, db.ErrNotFound) {
+	// Once per project: importing it again opens the copy already made (or a
+	// thread from before imports were copies, which has the session's own id).
+	threads, err := m.store.ThreadsOfSession(sid)
+	if err != nil {
 		return nil, err
+	}
+	for i := range threads {
+		if threads[i].ProjectID == p.ID {
+			return &threads[i], nil
+		}
 	}
 	reader, err := session.NewStore("")
 	if err != nil {
@@ -207,10 +228,10 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 	path := filepath.Join(reader.GetProjectSessionsDir(cwd), sid+".jsonl")
 	if !req.Force {
 		if pid := session.Running(session.ConfigDir())[sid]; pid > 0 {
-			return nil, fmt.Errorf("%w (process %d): exit it there first, or import anyway", ErrSessionLive, pid)
+			return nil, fmt.Errorf("%w (process %d): the copy would hold only what it has written so far; exit it there first, or import anyway", ErrSessionLive, pid)
 		}
 		if info, err := os.Stat(path); err == nil && time.Since(info.ModTime()) < recentWrite {
-			return nil, fmt.Errorf("%w: it was written to %s ago; exit it there first, or import anyway", ErrSessionLive, time.Since(info.ModTime()).Round(time.Second))
+			return nil, fmt.Errorf("%w: it was written to %s ago, and the copy would hold only what it has written so far; exit it there first, or import anyway", ErrSessionLive, time.Since(info.ModTime()).Round(time.Second))
 		}
 	}
 	data, err := reader.ReadLocalSession(cwd, sid)
@@ -224,10 +245,14 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 	if title == "" {
 		title = sid
 	}
+	copyID := uuid.NewString()
+	if err := reader.CopyLocalSession(cwd, sid, copyID); err != nil {
+		return nil, fmt.Errorf("copy the session: %w", err)
+	}
 	t := &db.Thread{
 		ProjectID: p.ID, Agent: db.AgentClaudeCode,
 		Title: firstLine(title, 60), Task: title, Status: db.ThreadIdle, Origin: "user",
-		Cwd: cwd, SessionID: sid, Turns: 1, HeadBranch: HeadBranch(ctx, cwd),
+		Cwd: cwd, SessionID: copyID, ImportedFrom: sid, Turns: 1, HeadBranch: HeadBranch(ctx, cwd),
 	}
 	if repo != nil {
 		t.ParentID, t.RepoPath, t.BaseBranch = p.MainThreadID, repo.Path, repo.BaseBranch
@@ -236,6 +261,7 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 		t.PermissionMode = permissionMode(p)
 	}
 	if err = m.store.CreateImportedThread(t, events); err != nil {
+		reader.RemoveLocalSession(cwd, copyID)
 		return nil, err
 	}
 	if repo != nil {
@@ -252,7 +278,7 @@ func (m *Threads) LoadLocalSession(ctx context.Context, projectID string, req Lo
 // localDir is the directory a session is imported from: a folder's own, or
 // one of the project's directories that threads share (empty dir is the
 // primary). A worktree directory is refused: its threads each work in a
-// checkout of their own, and a session goes on only where it was.
+// checkout of their own, and a copy goes on only where the session worked.
 func localDir(ctx context.Context, p *db.Project, dir string) (string, *db.Repo, error) {
 	dir = strings.TrimSpace(dir)
 	if p.Type == db.ProjectFolder {
@@ -284,7 +310,7 @@ func localDir(ctx context.Context, p *db.Project, dir string) (string, *db.Repo,
 	}
 	eff := p.EffectiveRepo(*repo)
 	if eff.WorkspaceMode != db.WorkspaceShared {
-		return "", nil, fmt.Errorf("%w: %s gives each thread its own worktree. Switch it to shared in the project's settings, or open it as a working folder and import the session there", ErrWorktreeDirectory, repo.Path)
+		return "", nil, fmt.Errorf("%w: %s gives each thread its own worktree, without the changes the session worked on. Switch it to shared in the project's settings, or open it as a working folder and import the session there", ErrWorktreeDirectory, repo.Path)
 	}
 	cwd, err := checkWorkspace(ctx, eff)
 	if err != nil {

@@ -394,18 +394,16 @@ func (s *Store) MainThreadBySession(sessionID string) (*Thread, error) {
 	return &t, err
 }
 
-// WorkerBySession returns the Claude Code thread, in any project and archived
-// or not, whose session is sessionID, or ErrNotFound.
-func (s *Store) WorkerBySession(sessionID string) (*Thread, error) {
-	var t Thread
+// ThreadsOfSession returns the Claude Code threads, in any project and
+// archived or not, that are sessionID or a copy of it (ImportedFrom), newest
+// first.
+func (s *Store) ThreadsOfSession(sessionID string) ([]Thread, error) {
+	out := []Thread{}
 	if sessionID == "" {
-		return nil, ErrNotFound
+		return out, nil
 	}
-	err := s.db.Where("session_id = ? AND agent = ?", sessionID, AgentClaudeCode).First(&t).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ErrNotFound
-	}
-	return &t, err
+	err := s.db.Where("agent = ? AND (session_id = ? OR imported_from = ?)", AgentClaudeCode, sessionID, sessionID).Order("created_at DESC").Find(&out).Error
+	return out, err
 }
 
 // ListThreadsByStatus returns threads in any of the given statuses across

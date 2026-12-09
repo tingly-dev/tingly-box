@@ -668,14 +668,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it already is. A worktree directory is refused with 400
-         * @description List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it already is. A worktree directory is refused with 400
+         * List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400
+         * @description List the Claude Code sessions of a folder, or of one of a project's shared directories (?dir=, default its primary): each with whether it looks open in Claude Code and the thread it was imported as. Imports' copies are not listed. A worktree directory is refused with 400
          */
         get: operations["apiV1ProjectsIdLocal-sessionsGet"];
         put?: never;
         /**
-         * Import a Claude Code session of the folder or of a shared project directory as a thread that resumes it in place, or return the thread it already is in this project. Refused with 409 when it looks open in Claude Code (unless force) or is a thread of another project, and with 400 for a worktree directory
-         * @description Import a Claude Code session of the folder or of a shared project directory as a thread that resumes it in place, or return the thread it already is in this project. Refused with 409 when it looks open in Claude Code (unless force) or is a thread of another project, and with 400 for a worktree directory
+         * Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory
+         * @description Import a copy of a Claude Code session of the folder or of a shared project directory as a thread that resumes the copy in that directory (the session itself is left as it was), or return the thread this project already imported it as. Refused with 409 when it looks open in Claude Code (unless force), and with 400 for a worktree directory
          */
         post: operations["apiV1ProjectsIdLocal-sessionsPost"];
         delete?: never;
@@ -3161,6 +3161,8 @@ export interface components {
             head_branch?: string;
             /** @description Field id */
             id: string;
+            /** @description Field imported_from */
+            imported_from?: string;
             /**
              * Format: int64
              * @description Field input_tokens

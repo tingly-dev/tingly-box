@@ -278,6 +278,9 @@ type Thread struct {
 	// project directory for a main thread.
 	Cwd       string `gorm:"type:text" json:"cwd"`
 	SessionID string `gorm:"size:64" json:"session_id,omitempty"`
+	// ImportedFrom is the Claude Code session, started in a terminal, whose
+	// copy SessionID is (see project.LoadLocalSession); empty otherwise.
+	ImportedFrom string `gorm:"size:64;index" json:"imported_from,omitempty"`
 	// Model is the observed model for a project worker, or a folder thread's
 	// selected launch model. Never use a worker's observation as its choice.
 	Model string `gorm:"size:200" json:"model,omitempty"`

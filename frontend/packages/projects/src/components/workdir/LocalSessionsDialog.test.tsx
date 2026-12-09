@@ -90,3 +90,13 @@ it('filters by title or pasted id', async () => {
     expect(screen.queryByText('fix the bug')).not.toBeInTheDocument();
     expect(screen.getByText('other')).toBeInTheDocument();
 });
+
+it('imports a copy of its own when another project imported the session', async () => {
+    m.get.mockResolvedValue({ dir: '/work', sessions: [session({ thread_id: 't9', thread_project_id: 'other' })] });
+    m.post.mockResolvedValue({ id: 't2' });
+    const opened = vi.fn();
+    render(<LocalSessionsDialog open onClose={vi.fn()} projectId="f1" onOpen={opened} />);
+    expect(await screen.findByText('session.localElsewhere')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('fix the bug'));
+    await waitFor(() => expect(opened).toHaveBeenCalledWith({ id: 't2' }));
+});

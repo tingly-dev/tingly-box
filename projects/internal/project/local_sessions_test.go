@@ -130,17 +130,31 @@ func TestLoadLocalSessionResumesAndReusesThread(t *testing.T) {
 	require.Equal(t, "hello", sessions[0].Title)
 	require.False(t, sessions[0].Live)
 	require.Empty(t, sessions[0].ThreadID)
+	original := filepath.Join(home, ".claude", "projects", session.ProjectDirName(folder), localID+".jsonl")
+	before, err := os.ReadFile(original)
+	require.NoError(t, err)
 	thread, err := f.threads.LoadLocalSession(context.Background(), p.ID, LocalImport{SessionID: localID})
 	require.NoError(t, err)
+	require.NotEqual(t, localID, thread.SessionID, "the thread goes on with a copy, under an id of its own")
+	require.Equal(t, localID, thread.ImportedFrom)
+	after, err := os.ReadFile(original)
+	require.NoError(t, err)
+	require.Equal(t, before, after, "the terminal's session is left as it was")
+	copied, err := os.ReadFile(filepath.Join(filepath.Dir(original), thread.SessionID+".jsonl"))
+	require.NoError(t, err)
+	require.Contains(t, string(copied), `"sessionId":"`+thread.SessionID+`"`)
+	require.NotContains(t, string(copied), localID)
 	events, err := f.store.ListThreadEvents(thread.ID)
 	require.NoError(t, err)
 	require.Len(t, events, 2)
 	again, err := f.threads.LoadLocalSession(context.Background(), p.ID, LocalImport{SessionID: localID})
 	require.NoError(t, err)
-	require.Equal(t, thread.ID, again.ID)
+	require.Equal(t, thread.ID, again.ID, "importing it again here opens the copy already made")
 	_, sessions, err = f.threads.LocalSessions(context.Background(), p.ID, "")
 	require.NoError(t, err)
-	require.Equal(t, thread.ID, sessions[0].ThreadID, "the list says which thread a session already is")
+	require.Len(t, sessions, 1, "the copy is a thread, not a terminal session to import")
+	require.Equal(t, localID, sessions[0].SessionID)
+	require.Equal(t, thread.ID, sessions[0].ThreadID, "the list says which thread a session was imported as")
 	_, err = f.threads.Send(context.Background(), thread.ID, "continue", Source{}, nil)
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return len(f.agent.Launches()) > 0 }, 5*time.Second, 10*time.Millisecond)
@@ -183,10 +197,12 @@ func TestImportLocalSessionIntoASharedProjectDirectory(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, f.project.ID, th.ProjectID)
 	require.Equal(t, f.project.MainThreadID, th.ParentID)
-	require.Equal(t, dir, th.Cwd, "the session goes on in place, in its own directory")
+	require.Equal(t, dir, th.Cwd, "the copy goes on in the session's own directory")
 	require.Equal(t, dir, th.RepoPath)
 	require.Empty(t, th.Branch)
-	require.Equal(t, localID, th.SessionID)
+	require.NotEqual(t, localID, th.SessionID)
+	require.Equal(t, localID, th.ImportedFrom)
+	require.FileExists(t, filepath.Join(home, ".claude", "projects", session.ProjectDirName(dir), th.SessionID+".jsonl"))
 	require.Equal(t, 1, th.Turns)
 	require.Equal(t, db.ThreadIdle, th.Status)
 	require.Equal(t, permissionMode(f.project), th.PermissionMode, "thread defaults are pinned like a new thread's")
@@ -199,7 +215,7 @@ func TestImportLocalSessionIntoASharedProjectDirectory(t *testing.T) {
 	require.NoError(t, err)
 	select {
 	case sid := <-launched:
-		require.Equal(t, localID, sid)
+		require.Equal(t, th.SessionID, sid, "the thread resumes its copy, never the terminal's session")
 	case <-time.After(5 * time.Second):
 		t.Fatal("no launch")
 	}
@@ -242,7 +258,7 @@ func TestImportLocalSessionOnlyFromTheProjectsDirectories(t *testing.T) {
 	require.Error(t, err, "a folder imports only its own sessions")
 }
 
-func TestImportLocalSessionOnceAcrossProjects(t *testing.T) {
+func TestImportLocalSessionOncePerProject(t *testing.T) {
 	home := isolatedHome(t)
 	f := newFixture(t, func(*enginetest.Turn) error { return nil })
 	dir := sharedProject(t, f)
@@ -250,7 +266,8 @@ func TestImportLocalSessionOnceAcrossProjects(t *testing.T) {
 	th, err := f.threads.LoadLocalSession(context.Background(), f.project.ID, LocalImport{SessionID: localID, Dir: dir})
 	require.NoError(t, err)
 
-	// The same directory opened as a working folder too.
+	// The same directory opened as a working folder too: the list says where
+	// the session was imported, and importing it there makes a copy of its own.
 	p, err := f.store.OpenFolder(dir, "")
 	require.NoError(t, err)
 	_, sessions, err := f.threads.LocalSessions(context.Background(), p.ID, "")
@@ -258,11 +275,35 @@ func TestImportLocalSessionOnceAcrossProjects(t *testing.T) {
 	require.Len(t, sessions, 1)
 	require.Equal(t, th.ID, sessions[0].ThreadID)
 	require.Equal(t, f.project.ID, sessions[0].ThreadProjectID)
-	_, err = f.threads.LoadLocalSession(context.Background(), p.ID, LocalImport{SessionID: localID})
-	require.ErrorIs(t, err, ErrSessionTaken)
-	require.Contains(t, err.Error(), f.project.Name)
-	_, err = f.threads.LoadLocalSession(context.Background(), p.ID, LocalImport{SessionID: localID, Force: true})
-	require.ErrorIs(t, err, ErrSessionTaken, "importing anyway is for a live session, not a second thread")
+	other, err := f.threads.LoadLocalSession(context.Background(), p.ID, LocalImport{SessionID: localID})
+	require.NoError(t, err)
+	require.NotEqual(t, th.ID, other.ID)
+	require.NotEqual(t, th.SessionID, other.SessionID)
+	require.Equal(t, localID, other.ImportedFrom)
+	_, sessions, err = f.threads.LocalSessions(context.Background(), p.ID, "")
+	require.NoError(t, err)
+	require.Len(t, sessions, 1)
+	require.Equal(t, other.ID, sessions[0].ThreadID, "the folder's own copy first")
+}
+
+// A thread imported in place before sessions were copied has the terminal's
+// session id: it counts as the import, and it is not offered again.
+func TestImportLocalSessionFindsAThreadImportedInPlace(t *testing.T) {
+	home := isolatedHome(t)
+	folder := realTempDir(t)
+	writeLocalSession(t, home, folder, localID)
+	f := newFixture(t, func(*enginetest.Turn) error { return nil })
+	p, err := f.store.OpenFolder(folder, "")
+	require.NoError(t, err)
+	old := &db.Thread{ProjectID: p.ID, Agent: db.AgentClaudeCode, Status: db.ThreadIdle, Cwd: folder, SessionID: localID, Turns: 1}
+	require.NoError(t, f.store.CreateThread(old))
+	_, sessions, err := f.threads.LocalSessions(context.Background(), p.ID, "")
+	require.NoError(t, err)
+	require.Len(t, sessions, 1)
+	require.Equal(t, old.ID, sessions[0].ThreadID)
+	got, err := f.threads.LoadLocalSession(context.Background(), p.ID, LocalImport{SessionID: localID})
+	require.NoError(t, err)
+	require.Equal(t, old.ID, got.ID)
 }
 
 // registerRunning records this test process as the Claude Code process that
@@ -295,7 +336,7 @@ func TestImportLocalSessionRefusesASessionOpenInATerminal(t *testing.T) {
 	require.Contains(t, err.Error(), strconv.Itoa(os.Getpid()))
 	th, err := f.threads.LoadLocalSession(context.Background(), p.ID, LocalImport{SessionID: localID, Force: true})
 	require.NoError(t, err)
-	require.Equal(t, localID, th.SessionID)
+	require.Equal(t, localID, th.ImportedFrom)
 }
 
 // Claude Code before the session registry, or one run with -p, leaves no

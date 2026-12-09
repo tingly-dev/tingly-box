@@ -58,7 +58,8 @@ func TestLocalSessionImportOverHTTP(t *testing.T) {
 	require.Contains(t, refused.Error, "still open in Claude Code")
 	var th db.Thread
 	require.Equal(t, 200, c.do("POST", "/projects/"+f.ID+"/local-sessions", map[string]any{"session_id": id, "force": true}, &th))
-	require.Equal(t, id, th.SessionID)
+	require.Equal(t, id, th.ImportedFrom)
+	require.NotEqual(t, id, th.SessionID, "the thread goes on with a copy")
 	require.Equal(t, "hello", th.Title)
 
 	var p db.Project
