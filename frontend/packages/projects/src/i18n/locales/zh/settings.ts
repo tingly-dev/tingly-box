@@ -31,7 +31,7 @@ export const settings: Dict<typeof settingsEn> = {
             manageBots: '连接或管理机器人',
             emptyTitle: '还没有 IM 机器人', emptyBody: '连接 Telegram、飞书等聊天机器人，再把它们的聊天绑定到项目。',
             loadFailed: '读取机器人失败。',
-            pickProject: '把 {{chat}} 绑定到', pickPlaceholder: '选择项目或目录', noProjects: '先创建一个项目或目录。',
+            pickProject: '把 {{chat}} 绑定到', searchProjects: '搜索项目或目录', noMatch: '没有匹配的项目或目录', pickPlaceholder: '选择项目或目录', noProjects: '先创建一个项目或目录。',
             moveDone: '{{chat}} 已改绑到 {{project}}',
         },
         deleted: '（已删除）',

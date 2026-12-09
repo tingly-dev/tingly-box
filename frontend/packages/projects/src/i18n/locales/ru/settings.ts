@@ -30,7 +30,7 @@ export const settings: PluralDict<typeof en> = {
             manageBots: 'Подключить или настроить ботов',
             emptyTitle: 'IM-ботов пока нет', emptyBody: 'Подключите бота Telegram, Feishu или другого чат-приложения, затем привяжите его чаты к проектам.',
             loadFailed: 'Не удалось загрузить ботов.',
-            pickProject: 'Перенести {{chat}} в', pickPlaceholder: 'Выберите проект или папку', noProjects: 'Сначала создайте проект или папку.',
+            pickProject: 'Перенести {{chat}} в', searchProjects: 'Поиск проектов и папок', noMatch: 'Ничего не найдено', pickPlaceholder: 'Выберите проект или папку', noProjects: 'Сначала создайте проект или папку.',
             moveDone: '{{chat}} перенесён в «{{project}}»',
         },
         deleted: '(удалён)',

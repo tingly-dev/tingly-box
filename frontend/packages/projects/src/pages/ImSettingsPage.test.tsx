@@ -139,6 +139,42 @@ describe('ImSettingsPage', () => {
         expect(within(dialog).queryByRole('button', { name: 'im.settings.unbindAction' })).not.toBeInTheDocument();
     });
 
+    it('lists many places starred first, paused and folders last, with a search that also matches folder paths', async () => {
+        const many = [
+            ...Array.from({ length: 8 }, (_, i) => summary(`q${i}`, `Project ${i}`)),
+            summary('s1', 'Shiny', { starred: true }),
+            summary('z1', 'Sleeping', { paused: true }),
+            summary('f2', 'app', { type: 'folder', main_thread_id: undefined, path: '/home/me/work/app' }),
+            summary('f3', 'app', { type: 'folder', main_thread_id: undefined, path: '/home/me/play/app' }),
+        ];
+        m.get.mockResolvedValue({ data: { projects: many }, response: new Response() });
+        show(host());
+        const rows = await screen.findAllByRole('row');
+        fireEvent.click(within(rows[2]).getByRole('button', { name: 'im.settings.bindAction' }));
+        const dialog = await screen.findByRole('dialog');
+        await waitFor(() => expect(within(dialog).getAllByRole('radio')).toHaveLength(12));
+        const names = within(dialog).getAllByRole('radio').map((r) => r.textContent ?? '');
+        expect(names[0]).toContain('Shiny');
+        expect(names[9]).toContain('Sleeping');
+        expect(names.slice(10).join()).toContain('/home/me/work/app');
+
+        const search = within(dialog).getByRole('textbox', { name: 'im.settings.searchProjects' });
+        fireEvent.change(search, { target: { value: 'play' } });
+        expect(within(dialog).getAllByRole('radio').map((r) => r.textContent)).toEqual([expect.stringContaining('/home/me/play/app')]);
+        fireEvent.change(search, { target: { value: 'nothing like it' } });
+        expect(within(dialog).queryAllByRole('radio')).toHaveLength(0);
+        expect(within(dialog).getByText('im.settings.noMatch')).toBeInTheDocument();
+    });
+
+    it('offers no search for a handful of places', async () => {
+        show(host());
+        const rows = await screen.findAllByRole('row');
+        fireEvent.click(within(rows[2]).getByRole('button', { name: 'im.settings.bindAction' }));
+        const dialog = await screen.findByRole('dialog');
+        await within(dialog).findAllByRole('radio');
+        expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    });
+
     it('keeps the dialog open when unbinding fails', async () => {
         m.unbind.mockRejectedValue(new Error('offline'));
         show(host());

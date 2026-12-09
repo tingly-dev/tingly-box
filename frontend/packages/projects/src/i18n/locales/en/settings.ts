@@ -28,7 +28,7 @@ export const settings = {
             manageBots: 'Connect or manage bots',
             emptyTitle: 'No IM bots yet', emptyBody: 'Connect a Telegram, Feishu or other chat bot, then bind its chats to projects.',
             loadFailed: 'Could not load the bots.',
-            pickProject: 'Move {{chat}} to', pickPlaceholder: 'Choose a project or folder', noProjects: 'Create a project or folder first.',
+            pickProject: 'Move {{chat}} to', searchProjects: 'Search projects and folders', noMatch: 'No project or folder matches', pickPlaceholder: 'Choose a project or folder', noProjects: 'Create a project or folder first.',
             moveDone: '{{chat}} moved to {{project}}',
         },
         deleted: '(deleted)',
