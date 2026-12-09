@@ -249,10 +249,14 @@ func (s *Service) commandSet(t *db.Thread) (info []CustomCommandInfo, byName map
 	}
 	// Lowest precedence first, so a later (nearer) source overwrites.
 	var tiers []skillTier
-	if home := s.userHome(); home != "" {
+	var off struct{ repo, home bool }
+	if p, err := s.Store.GetProject(t.ProjectID); err == nil {
+		off.repo, off.home = p.SkillsRepoOff, p.SkillsHomeOff
+	}
+	if home := s.userHome(); home != "" && !off.home {
 		tiers = append(tiers, skillTier{"user", s.dirSkills(agentskills.StandardDirs(home, ""))})
 	}
-	if t.Cwd != "" && t.Cwd != s.Layout.Dir(t.ProjectID) {
+	if t.Cwd != "" && t.Cwd != s.Layout.Dir(t.ProjectID) && !off.repo {
 		tiers = append(tiers, skillTier{"repo", s.dirSkills(agentskills.StandardDirs("", t.Cwd))})
 	}
 	own, problems := s.skillLoader(t.ProjectID).List()
@@ -315,6 +319,49 @@ func (s *Service) dirSkills(dirs []agentskills.Dir) []agentskills.Skill {
 		logrus.WithError(p).Debug("read skills")
 	}
 	return list
+}
+
+// SkillSource is one place the composer reads skills from, for the project's
+// settings: whether it is switched on and how many skills it holds.
+type SkillSource struct {
+	// Scope is project, repo or user, as on CustomCommandInfo.
+	Scope string `json:"scope"`
+	// Kind is skills (a SKILL.md per folder) or commands (flat .md files).
+	Kind    string `json:"kind"`
+	Path    string `json:"path"`
+	Enabled bool   `json:"enabled"`
+	Count   int    `json:"count"`
+}
+
+// SkillSources lists every place skills are read from for project p: its own
+// folders, its primary repository (threads read their own working directory,
+// which is the repository or a worktree of it) and the user's home. A switched
+// off source is still listed, with what it holds.
+func (s *Service) SkillSources(p *db.Project) []SkillSource {
+	var out []SkillSource
+	add := func(scope string, enabled bool, dirs []agentskills.Dir) {
+		for _, d := range dirs {
+			list, _ := agentskills.NewLoader(d).List()
+			kind := "skills"
+			if d.Flat {
+				kind = "commands"
+			}
+			out = append(out, SkillSource{Scope: scope, Kind: kind, Path: d.Path, Enabled: enabled, Count: len(list)})
+		}
+	}
+	own := []agentskills.Dir{
+		{Path: s.Layout.SkillsDir(p.ID), Source: agentskills.SourceSkill},
+		{Path: s.Layout.ClaudeSkillsDir(p.ID), Source: agentskills.SourceClaudeSkill},
+		{Path: s.Layout.CommandsDir(p.ID), Source: agentskills.SourceClaudeCommand, Flat: true},
+	}
+	add("project", true, own)
+	if p.PrimaryRepoPath != "" {
+		add("repo", !p.SkillsRepoOff, agentskills.StandardDirs("", p.PrimaryRepoPath))
+	}
+	if home := s.userHome(); home != "" {
+		add("user", !p.SkillsHomeOff, agentskills.StandardDirs(home, ""))
+	}
+	return out
 }
 
 // CommandsForThread returns the composer commands for thread t.

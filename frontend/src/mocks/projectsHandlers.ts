@@ -543,6 +543,13 @@ export const projectsHandlers = [
         await delay(700)
         return HttpResponse.json({ results: threads.flatMap((th) => ((th as { links?: MockLink[] }).links ?? []).filter((l) => l.state === 'open').map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' }))) })
     }),
+    http.get('/api/v1/projects/:pid/skill-sources', () => HttpResponse.json({ sources: [
+        { scope: 'project', kind: 'skills', path: '/Users/me/.tingly-box/projects/p-latency/.agents/skills', enabled: true, count: 1 },
+        { scope: 'project', kind: 'skills', path: '/Users/me/.tingly-box/projects/p-latency/.claude/skills', enabled: true, count: 0 },
+        { scope: 'repo', kind: 'skills', path: '/Users/me/code/payments-api/.agents/skills', enabled: true, count: 0 },
+        { scope: 'repo', kind: 'skills', path: '/Users/me/code/payments-api/.claude/skills', enabled: true, count: 2 },
+        { scope: 'user', kind: 'skills', path: '/Users/me/.claude/skills', enabled: true, count: 3 },
+    ] })),
     http.get('/api/v1/threads/:tid/commands', () => HttpResponse.json({ commands: [
         { name: 'review', description: 'Review the working tree against the plan', arguments: true, prompt: 'Review the working tree: $ARGUMENTS', source: 'skill', scope: 'project' },
         { name: 'changelog', description: 'Draft a changelog entry from the commits', arguments: false, prompt: 'Draft a changelog entry.', source: 'claude-skill', scope: 'repo' },

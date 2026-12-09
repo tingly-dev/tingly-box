@@ -248,7 +248,7 @@ export const project: Dict<typeof projectEn> = {
         hoursUnit: '小时',
         worktree: '为每个线程使用 worktree',
         worktreeHelp: '关闭后，新线程共享仓库目录和当前分支，彼此可以看到对方的更改。已有线程保留原工作目录。',
-        title: '项目设置', tabBasic: '基本', tabAutomation: '自动化', tabGithub: 'GitHub', tabMemory: '记忆', tabRuntime: '运行', tabUsage: '用量', tabSchedule: '计划',
+        title: '项目设置', tabBasic: '基本', tabAutomation: '自动化', tabSkills: '技能', skills: { title: '输入框里的技能', help: '输入框会列出找到的技能。项目自己的技能始终读取；另外两处可以在这里关掉。', repo: '读取仓库里的技能', repoHelp: '线程工作目录里的 .agents/skills 和 .claude/skills。', home: '读取我的全局技能', homeHelp: '你主目录里的 .agents/skills 和 .claude/skills（~/.claude/skills）。', sources: '技能从哪里读取', none: '没有可读取的位置。', off: '已关闭', count_one: '{{count}} 个技能', count_other: '{{count}} 个技能', scope: { project: '项目', repo: '仓库', user: '全局' } }, tabGithub: 'GitHub', tabMemory: '记忆', tabRuntime: '运行', tabUsage: '用量', tabSchedule: '计划',
         threadDefaults: '线程默认',
         threadDefaultsHelp: '新线程启动时复制这些值；已有线程保持各自的值。',
         effort: '思考强度',

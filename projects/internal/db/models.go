@@ -133,6 +133,12 @@ type Project struct {
 	// Off, the default, leaves the proposal card for the user. See
 	// .design/automation-settings.md.
 	AutoStartRequests bool `json:"auto_start_requests"`
+	// SkillsRepoOff and SkillsHomeOff stop the composer from offering the
+	// skills found in a thread's working directory and in the user's home
+	// directory (.design/composer-skills.md). Both read false, the default,
+	// so existing projects keep reading them.
+	SkillsRepoOff bool `json:"skills_repo_off"`
+	SkillsHomeOff bool `json:"skills_home_off"`
 	// ThreadPermissionMode is the Claude Code permission mode threads run in.
 	ThreadPermissionMode string `gorm:"size:40" json:"thread_permission_mode"`
 	// ThreadSandbox is the sandbox runtime threads run in (a name in the

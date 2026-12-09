@@ -248,7 +248,7 @@ export const project: PluralDict<typeof en> = {
         hoursUnit: 'ч',
         worktree: 'Отдельный worktree для каждого потока',
         worktreeHelp: 'Если выключено, новые потоки делят каталог репозитория и текущую ветку, и их изменения видны друг другу. Существующие потоки сохраняют свои рабочие каталоги.',
-        title: 'Настройки проекта', tabBasic: 'Основное', tabAutomation: 'Автоматизация', tabGithub: 'GitHub', tabMemory: 'Память', tabRuntime: 'Среда', tabUsage: 'Расход', tabSchedule: 'Расписание',
+        title: 'Настройки проекта', tabBasic: 'Основное', tabAutomation: 'Автоматизация', tabSkills: 'Навыки', skills: { title: 'Навыки в поле ввода', help: 'Поле ввода показывает найденные навыки. Навыки самого проекта читаются всегда; два других места можно отключить здесь.', repo: 'Читать навыки репозитория', repoHelp: '.agents/skills и .claude/skills в рабочей папке потока.', home: 'Читать мои общие навыки', homeHelp: '.agents/skills и .claude/skills в вашей домашней папке (~/.claude/skills).', sources: 'Откуда читаются навыки', none: 'Нет мест для чтения.', off: 'выкл', count_one: '{{count}} навык', count_few: '{{count}} навыка', count_many: '{{count}} навыков', count_other: '{{count}} навыка', scope: { project: 'проект', repo: 'репозиторий', user: 'общие' } }, tabGithub: 'GitHub', tabMemory: 'Память', tabRuntime: 'Среда', tabUsage: 'Расход', tabSchedule: 'Расписание',
         threadDefaults: 'По умолчанию для потоков',
         threadDefaultsHelp: 'Копируются в каждый новый поток при запуске; уже запущенные сохраняют свои значения.',
         effort: 'Усилие мышления',

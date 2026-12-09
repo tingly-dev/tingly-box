@@ -245,7 +245,7 @@ export const project = {
         hoursUnit: 'h',
         worktree: 'Use a worktree for each thread',
         worktreeHelp: 'When off, new threads share the repository directory and current branch. Their changes are visible to each other. Existing threads keep their working directories.',
-        title: 'Project settings', tabBasic: 'Basic', tabAutomation: 'Automation', tabGithub: 'GitHub', tabMemory: 'Memory', tabRuntime: 'Runtime', tabUsage: 'Usage', tabSchedule: 'Schedule',
+        title: 'Project settings', tabBasic: 'Basic', tabAutomation: 'Automation', tabSkills: 'Skills', skills: { title: 'Skills in the composer', help: 'The composer lists the skills it finds. The project’s own skills are always on; the other two places can be switched off here.', repo: 'Read the repository’s skills', repoHelp: 'The .agents/skills and .claude/skills of the thread’s working directory.', home: 'Read my global skills', homeHelp: 'The .agents/skills and .claude/skills of your home folder (~/.claude/skills).', sources: 'Where skills are read from', none: 'No places to read.', off: 'off', count_one: '{{count}} skill', count_other: '{{count}} skills', scope: { project: 'project', repo: 'repository', user: 'global' } }, tabGithub: 'GitHub', tabMemory: 'Memory', tabRuntime: 'Runtime', tabUsage: 'Usage', tabSchedule: 'Schedule',
         threadDefaults: 'Thread defaults',
         threadDefaultsHelp: 'Copied to each new thread when it starts; threads already started keep their own values.',
         effort: 'Thinking effort',

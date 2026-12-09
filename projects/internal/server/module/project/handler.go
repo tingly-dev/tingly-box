@@ -116,7 +116,11 @@ type UpdateProjectRequest struct {
 	ThreadAutoAnswer *string `json:"thread_auto_answer,omitempty"`
 	// AutoStartRequests lets proposals a thread asked for start without the
 	// user, as running slots free. Off by default.
-	AutoStartRequests    *bool   `json:"auto_start_requests,omitempty"`
+	AutoStartRequests *bool `json:"auto_start_requests,omitempty"`
+	// SkillsRepoOff and SkillsHomeOff stop the composer from offering the
+	// skills in a thread's working directory and in the user's home directory.
+	SkillsRepoOff        *bool   `json:"skills_repo_off,omitempty"`
+	SkillsHomeOff        *bool   `json:"skills_home_off,omitempty"`
 	ThreadPermissionMode *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
 	// ThreadSandbox is the runtime threads run in: empty on the host, or a name
 	// from /projects/runtime's sandboxes.
@@ -154,6 +158,11 @@ type RecoverCoordinatorRequest struct {
 }
 
 // MemoryResponse lists memory files.
+// SkillSourcesResponse lists the places the composer reads skills from.
+type SkillSourcesResponse struct {
+	Sources []rt.SkillSource `json:"sources"`
+}
+
 type MemoryResponse struct {
 	Dir   string          `json:"dir"`
 	Files []rt.MemoryFile `json:"files"`
@@ -381,6 +390,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Server-sent events for one project: message_delta (streamed coordinator text), thread, thread_event (a main thread's are the project conversation), project, coordinator"),
 		swagger.WithQuery("clip", "boolean", "Send transcript entries the way GET /threads/{id}/events?clip=true reads them: long tool output and input cut and marked clipped"),
 		swagger.WithResponseModel(rt.Event{}))
+
+	api.GET("/projects/:id/skill-sources", h.skillSources, tag,
+		swagger.WithDescription("The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds"),
+		swagger.WithResponseModel(SkillSourcesResponse{}))
 
 	api.GET("/projects/:id/memory", h.listMemory, tag,
 		swagger.WithDescription("List memory files"),
@@ -978,6 +991,12 @@ func (h *Handler) update(c *gin.Context) {
 	if req.AutoStartRequests != nil {
 		p.AutoStartRequests = *req.AutoStartRequests
 	}
+	if req.SkillsRepoOff != nil {
+		p.SkillsRepoOff = *req.SkillsRepoOff
+	}
+	if req.SkillsHomeOff != nil {
+		p.SkillsHomeOff = *req.SkillsHomeOff
+	}
 	if req.ThreadSandbox != nil {
 		if !rt.ValidSandbox(*req.ThreadSandbox) {
 			apierr.BadRequest(c, "unknown thread sandbox")
@@ -1132,6 +1151,14 @@ func (h *Handler) stream(c *gin.Context, key string) {
 			w.Flush()
 		}
 	}
+}
+
+func (h *Handler) skillSources(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, SkillSourcesResponse{Sources: h.svc.SkillSources(p)})
 }
 
 func (h *Handler) listMemory(c *gin.Context) {
