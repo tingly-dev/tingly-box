@@ -125,6 +125,15 @@ const stoppedPendingTurns = new Set<string>()
 // A thread's transcript: the coordinator's brief, then what the thread did.
 // t-pool waits on an approval, t-backoff on a question, t-sdk is running
 // its tests; t-cache finished with a report.
+const cacheFiles: [string, string, number, number][] = [
+    ['p99.png', 'p99 before and after the pool change', 16.5, 54_300],
+    ['throughput.png', 'Throughput at the same load', 16.4, 61_870],
+    ['p99-by-route.png', '', 16.3, 48_120],
+    ['report.md', 'The full report', 16.2, 4_812],
+]
+const traceSamples = ['postgres', 'redis', 'fraud-check', 'ledger', 'notify', 'webhook', 'kafka', 'auth', 'rate-limit', 'idempotency', 'currency', 'risk']
+    .flatMap((call) => [`span-${call}.json`, `span-${call}-slow.json`])
+
 const threadEvents = (th: (typeof threads)[number]) => {
     let n = 0
     const ev = (kind: string, content: string, min: number, extra: Record<string, unknown> = {}) =>
@@ -145,6 +154,7 @@ const threadEvents = (th: (typeof threads)[number]) => {
             ev('tool_use', 'Bash', 4, { payload: JSON.stringify({ command: 'go test ./... -run Bench -staging' }) }),
             ev('approval', 'Run go test ./... -run Bench -staging', 4, { payload: JSON.stringify({ request_id: 'req-pool', tool: 'Bash', input: { command: 'go test ./... -run Bench -staging' }, state: 'pending' }) }),
             ev('approval', 'Edit bench/results.md', 4, { payload: JSON.stringify({ request_id: 'req-pool-notes', tool: 'Edit', input: { file_path: 'bench/results.md' }, state: 'pending' }) }),
+            ev('file', 'Pool saturation during the last run', 3.5, { payload: JSON.stringify({ attachments: [{ name: 'pool-saturation.png', path: 'outputs/pool-saturation.png', type: 'image/png', size: 40_220 }] }) }),
         ]
     }
     if (th.id === 't-backoff') {
@@ -234,6 +244,13 @@ const threadEvents = (th: (typeof threads)[number]) => {
             ev('assistant', script, 22),
         ]
     }
+    if (th.id === 't-trace') {
+        return [
+            brief,
+            ev('assistant', 'Spans are in. One sample per downstream call, so you can compare them side by side.', 60 * 20 + 6),
+            ...traceSamples.map((name, i) => ev('file', i % 4 === 0 ? `Span sample: ${name.replace(/^span-|\.json$/g, '')}` : '', 60 * 20 + 5 - i * 0.1, { payload: JSON.stringify({ attachments: [{ name, path: `outputs/spans/${name}`, type: 'application/json', size: 3_000 + i * 97 }] }) })),
+        ]
+    }
     if (th.id === 't-cache') {
         const report = 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`. p99 for /charge drops from 410 ms to 260 ms in the load test.\n\n```go\nkey := "idem:" + req.Key\nok, err := rdb.SetNX(ctx, key, 1, 24*time.Hour).Result()\n```'
         return [
@@ -248,6 +265,7 @@ const threadEvents = (th: (typeof threads)[number]) => {
             // transcript still shows the report once, without the line.
             ev('assistant', report + '\n\nCITES: none', 18),
             ev('report', report, 18, { payload: '{"commits_ahead":3,"files_changed":6}' }),
+            ...cacheFiles.map(([name, caption, min, size]) => ev('file', caption, min, { payload: JSON.stringify({ attachments: [{ name, path: `outputs/load-test-2026-10-14/${name === 'report.md' ? '' : 'charts/'}${name}`, type: name.endsWith('.png') ? 'image/png' : 'text/markdown', size }] }) })),
             // Its first PR merged on GitHub: the coordinator was told (m7f) and answered (m7g).
             ev('system', 'PR #212 was merged into main. Since then: PR #214 still open (base main) · no uncommitted changes.', 10, { payload: JSON.stringify({ github: 'pr_merged', item: 'acme/payments-api#212', status: 'ready', resolved: false, coordinator_event: 'm7f' }) }),
         ]
@@ -274,6 +292,8 @@ const messages = [
     msg('m1', 'user', '/charge p99 is at 410 ms in prod. Find out where the time goes and fix what you can — the pool, the idempotency lookup, anything obvious.', 95),
     msg('m2', 'assistant', 'Traces point at two hot spots: idempotency-key lookups hit Postgres on every request, and the connection pool saturates at peak. I started a thread for each, plus one to add the tracing spans we need to confirm the fix.', 94),
     msg('m3', 'thread_started', '', 94, { thread_ids: ['t-cache', 't-pool', 't-trace'] }),
+    // The coordinator's own sent files: the first trace dump was cleaned out of the library since (missing in Files).
+    msg('m3a', 'file', 'First trace dump of /charge', 93, { attachments: [{ name: 'charge-trace-2026-10-13.json', path: 'uploads/9c1e-charge-trace-2026-10-13.json', type: 'application/json', size: 182_330 }] }),
     msg('m4', 'thread_update', '', 60 * 20, { thread_id: 't-trace', title: 'Add tracing spans to /charge', kind: 'finished' }),
     // Written from the bound Telegram chat (TEP #2143): the conversation shows where it came from.
     msg('m5', 'user', 'Also make sure SDK retries cannot pile onto an outage.', 30, undefined, { source: 'im', source_platform: 'telegram', source_chat_id: 'telegram:123456789' }),
@@ -282,10 +302,10 @@ const messages = [
     msg('m7', 'thread_update', '', 18, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'finished' }),
     msg('m7a', 'user', 'Cross-thread message: Redis validation finished; load-test details are in the thread report.', 17, undefined, { source: 'thread', source_ref: 't-cache' }),
     // Files the threads sent into the conversation (send_file): in a row they read as one.
-    msg('m7b', 'file', 'p99 before and after the pool change', 16.5, { attachments: [{ name: 'p99.png', path: 'outputs/load-test-2026-10-14/charts/p99.png', type: 'image/png', size: 54_300 }] }),
-    msg('m7c', 'file', 'Throughput at the same load', 16.4, { attachments: [{ name: 'throughput.png', path: 'outputs/load-test-2026-10-14/charts/throughput.png', type: 'image/png', size: 61_870 }] }),
-    msg('m7d', 'file', '', 16.3, { attachments: [{ name: 'p99-by-route.png', path: 'outputs/load-test-2026-10-14/charts/p99-by-route.png', type: 'image/png', size: 48_120 }] }),
-    msg('m7e', 'file', 'The full report', 16.2, { attachments: [{ name: 'report.md', path: 'outputs/load-test-2026-10-14/report.md', type: 'text/markdown', size: 4_812 }] }),
+    msg('m7b', 'file', 'p99 before and after the pool change', 16.5, { attachments: [{ name: 'p99.png', path: 'outputs/load-test-2026-10-14/charts/p99.png', type: 'image/png', size: 54_300 }] }, { source: 'thread', source_ref: 't-cache' }),
+    msg('m7c', 'file', 'Throughput at the same load', 16.4, { attachments: [{ name: 'throughput.png', path: 'outputs/load-test-2026-10-14/charts/throughput.png', type: 'image/png', size: 61_870 }] }, { source: 'thread', source_ref: 't-cache' }),
+    msg('m7d', 'file', '', 16.3, { attachments: [{ name: 'p99-by-route.png', path: 'outputs/load-test-2026-10-14/charts/p99-by-route.png', type: 'image/png', size: 48_120 }] }, { source: 'thread', source_ref: 't-cache' }),
+    msg('m7e', 'file', 'The full report', 16.2, { attachments: [{ name: 'report.md', path: 'outputs/load-test-2026-10-14/report.md', type: 'text/markdown', size: 4_812 }] }, { source: 'thread', source_ref: 't-cache' }),
     msg('m7f', 'thread_update', 'PR #212 was merged into main. Since then: PR #214 still open (base main) · no uncommitted changes.', 10, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'github', status: 'ready' }),
     msg('m7g', 'assistant', 'PR #212 (the lookup interface) is merged into main. PR #214 with the Redis cache is still open and its CI is failing; I asked the thread to check what is left and report back.', 9.8),
     // A card that settled itself: its PR merged, so it closed with the reason.
@@ -294,7 +314,8 @@ const messages = [
     msg('m8a', 'decision', '', 3.8, { question: 'Run the pool benchmark against staging now?', thread_id: 't-pool', thread_seq: 1, thread_title: 'Tune the DB connection pool', options: [{ label: 'Run it now', consequence: 'Staging sees load for about five minutes.' }, { label: 'Wait for tonight' }], recommended: 1, reason: 'Staging is shared during the day.' }),
     msg('m9b', 'assistant', 'Where things stand:\n- #2 Cache idempotency keys in Redis: PR #214 is open and its CI is failing.\n- #3 Retry budget in the SDK: https://github.com/acme/payments-sdk/pull/37 conflicts with main.\n- #1 Tune the DB connection pool waits on you for the staging benchmark; the runbook is https://wiki.example.com/payments/pool。\n\nThe pool sizing landed in `fix(db): size the pool (#1)`.', 2.9),
     msg('m9', 'assistant', 'The Redis change is ready for review, and the tracing work is merged. Next, approve or deny the staging benchmark in the pool thread; I will keep the retry-budget work separate until its tests finish.', 3),
-    msg('m9a', 'file', 'Pool saturation during the last run', 3.5, { attachments: [{ name: 'pool-saturation.png', path: 'outputs/pool-saturation.png', type: 'image/png', size: 40_220 }] }),
+    msg('m9c', 'file', 'Where things stand, as a page', 2.95, { attachments: [{ name: 'summary.md', path: 'outputs/summary.md', type: 'text/markdown', size: 2_410 }] }),
+    msg('m9a', 'file', 'Pool saturation during the last run', 3.5, { attachments: [{ name: 'pool-saturation.png', path: 'outputs/pool-saturation.png', type: 'image/png', size: 40_220 }] }, { source: 'thread', source_ref: 't-pool' }),
     // Two decision cards about two threads' PRs: each says which one it is
     // about, and the answer reaches the coordinator naming its card.
     msg('m10', 'decision', '', 2.5, { question: 'Resolve the conflicts of the SDK PR with main?', thread_id: 't-sdk', thread_seq: 3, thread_title: 'Retry budget in the SDK', number: 37, link_kind: 'pr', options: [{ label: 'Merge main and push', consequence: 'The thread merges main into its branch; a plain push, no force.' }, { label: "I'll handle it" }, { label: 'Drop the PR', consequence: 'The thread closes it.' }], recommended: 0, reason: 'The conflict is in one import block.', chosen: 1 }),
@@ -465,6 +486,26 @@ const mockChatTitles: Record<string, string> = {
 }
 
 const findThread = (id: string) => [...threads, ...sessions].find((x) => x.id === id)
+
+// What send_file published in a project (GET .../files): each file once, by
+// its sender — the conversation's copies of the threads' files are left out.
+const missingFiles = new Set(['uploads/9c1e-charge-trace-2026-10-13.json'])
+const sentFiles = (pid: string) => {
+    if (pid !== 'p-latency') return []
+    type Ev = { id: string; thread_id: string; kind: string; content: string; created_at: string; payload?: string; source?: string }
+    const sent = [
+        ...(messages as Ev[]).filter((e) => e.kind === 'file' && e.source !== 'thread'),
+        ...threads.flatMap((th) => (threadEvents(th) as Ev[]).filter((e) => e.kind === 'file')),
+    ]
+    return sent.flatMap((e) => {
+        const th = threads.find((x) => x.id === e.thread_id)
+        const atts = (JSON.parse(e.payload ?? '{}') as { attachments?: { name: string; path: string; type: string; size: number }[] }).attachments ?? []
+        return atts.map((a) => ({
+            event_id: e.id, thread_id: e.thread_id, thread_title: th?.title ?? 'Payments API latency', thread_seq: th?.seq ?? 0, main: !th,
+            caption: e.content, ...a, created_at: e.created_at, missing: missingFiles.has(a.path),
+        }))
+    }).sort((a, b) => b.created_at.localeCompare(a.created_at))
+}
 const summary = (p: Proj) => ({ ...p, threads: counts(p.id) })
 const find = (id: string) => projects.find((p) => p.id === id)
 const notFound = () => HttpResponse.json({ error: 'project not found' }, { status: 404 })
@@ -876,6 +917,23 @@ export const projectsHandlers = [
         return entries
             ? HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/library`, path, entries })
             : HttpResponse.json({ error: 'folder not found' }, { status: 404 })
+    }),
+    http.get('/api/v1/threads/:tid/files', ({ params }) => {
+        const id = params.tid as string
+        const main = projects.find((p) => p.main_thread_id === id)
+        if (!main && !findThread(id)) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        return HttpResponse.json({ files: sentFiles(main ? main.id : (findThread(id) as { project_id?: string }).project_id ?? 'p-latency').filter((f) => f.thread_id === id) })
+    }),
+    http.get('/api/v1/projects/:id/files', ({ params }) => {
+        const p = find(params.id as string)
+        return p ? HttpResponse.json({ files: sentFiles(p.id) }) : notFound()
+    }),
+    http.get('/api/v1/threads/:tid/attachments/file', ({ request }) => {
+        const path = new URL(request.url).searchParams.get('path') ?? ''
+        if (missingFiles.has(path)) return HttpResponse.json({ error: 'file not found' }, { status: 404 })
+        if (path.endsWith('.png')) return new HttpResponse(Uint8Array.from(atob(chartPng), (c) => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png' } })
+        if (path.endsWith('.json')) return new HttpResponse(JSON.stringify({ span: path.split('/').pop(), duration_ms: 12.4 }, null, 2), { headers: { 'Content-Type': 'application/json' } })
+        return new HttpResponse(libraryText(path), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
     }),
     http.get('/api/v1/projects/:id/library/file', ({ request }) => {
         const path = new URL(request.url).searchParams.get('path') ?? ''

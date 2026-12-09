@@ -26,6 +26,7 @@ export type FileDiff = S['FileDiff'];
 export type MemoryFile = S['MemoryFile'];
 export type LibraryFile = S['LibraryFile'];
 export type LibraryEntry = S['LibraryEntry'];
+export type PublishedFile = S['PublishedFile'];
 export type LibraryTree = S['LibraryTreeResponse'];
 export type Attachment = S['Attachment'];
 export type CustomCommandInfo = S['CustomCommandInfo'];

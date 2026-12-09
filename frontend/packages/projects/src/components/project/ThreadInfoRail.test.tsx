@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Subagent, Thread } from '../../client';
+import type { PublishedFile, Subagent, Thread } from '../../client';
 
 const { writeToClipboard } = vi.hoisted(() => ({ writeToClipboard: vi.fn(() => Promise.resolve()) }));
 vi.mock('@tingly/ui/utils/clipboard', async (importOriginal) => ({ ...(await importOriginal<object>()), writeToClipboard }));
@@ -27,6 +27,20 @@ const task = (o: Partial<BackgroundTaskRow>): BackgroundTaskRow => ({ taskId: 'a
 const props = { onChanged: () => undefined, onReveal: () => undefined };
 
 describe('ThreadInfoRail', () => {
+    it('lists the files the thread sent, with a way to the message that carried each', () => {
+        const onShowFile = vi.fn();
+        const sentFile = { event_id: 'e1', thread_id: 't', name: 'report.md', path: 'uploads/report.md', size: 10, caption: 'The report', created_at: new Date().toISOString() } as PublishedFile;
+        const { rerender } = render(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} />);
+        expect(screen.queryByRole('region', { name: 'sentFiles.title' })).not.toBeInTheDocument();
+        rerender(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} files={[sentFile]} onShowFile={onShowFile} />);
+        const card = screen.getByRole('region', { name: 'sentFiles.title' });
+        expect(within(card).getByText('report.md')).toBeInTheDocument();
+        fireEvent.click(within(card).getByRole('button', { name: 'sentFiles.jump' }));
+        expect(onShowFile).toHaveBeenCalledWith(sentFile);
+        rerender(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} files={[]} />);
+        expect(within(screen.getByRole('region', { name: 'sentFiles.title' })).getByText('sentFiles.empty')).toBeInTheDocument();
+    });
+
     it('shows the PRs and the issues the thread opened in their own cards, and nothing when it opened none', () => {
         const none = { commits_ahead: 0 };
         const { rerender } = render(<ThreadInfoRail {...props} thread={thread(none)} folder={false} tasks={[]} />);

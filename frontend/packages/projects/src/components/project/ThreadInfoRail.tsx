@@ -3,7 +3,7 @@ import { Box, CircularProgress, Collapse, IconButton, Stack, Tooltip, Typography
 import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { api, unwrap, type Subagent, type Thread } from '../../client';
+import { api, unwrap, type PublishedFile, type Subagent, type Thread } from '../../client';
 import { Cancel, CheckCircle, ChevronRight, PlayerStop, Robot, Terminal } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
 import { useNotify } from '../../hooks/useNotify';
@@ -12,6 +12,7 @@ import type { BackgroundTaskRow } from '../workdir/backgroundTasks';
 import { timeAgo } from '../../utils/format';
 import { CopyValue, Fact, InfoRailFrame, RailCard, StatusCard, UsageCard, shortSession } from './infoRail';
 import { agentIcon, agentState } from './ThreadActivityPopover';
+import { PublishedFilesList } from './PublishedFiles';
 import { ThreadIssuesCard, ThreadPrsCard } from './LinksCard';
 
 const isRunning = (task: BackgroundTaskRow) => task.status === 'running' && !task.ended;
@@ -129,6 +130,10 @@ interface Props {
     onOpenAgent?: (agent: Subagent) => void;
     /** Shows a subagent where it was called, in the conversation. */
     onShowAgent?: (agent: Subagent) => void;
+    /** The files the thread sent with send_file, newest first; null while they load. */
+    files?: PublishedFile[] | null;
+    /** Shows the message that carried a sent file. */
+    onShowFile?: (file: PublishedFile) => void;
 }
 
 /**
@@ -137,7 +142,7 @@ interface Props {
  * answers one question and folds; the numbers are the ones the thread
  * already carries.
  */
-export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, permission, configuredModel, extra, subagents, onOpenAgent, onShowAgent, sheet }: Props) {
+export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, permission, configuredModel, extra, subagents, onOpenAgent, onShowAgent, sheet, files, onShowFile }: Props) {
     const { t } = useTranslation('projects');
     const [showFinished, setShowFinished] = useState(false);
     const running = tasks.filter(isRunning);
@@ -159,6 +164,11 @@ export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, per
             {extra}
             <ThreadPrsCard thread={thread} />
             <ThreadIssuesCard thread={thread} />
+            {files && (
+                <RailCard id="files" title={t('sentFiles.title')} aside={files.length > 0 ? String(files.length) : undefined}>
+                    <PublishedFilesList files={files} compact onJump={onShowFile} />
+                </RailCard>
+            )}
             {tasks.length > 0 && (
                 <RailCard id="tasks" title={t('session.backgroundTasks')} aside={running.length > 0 ? t('session.tasksRunning', { count: running.length }) : undefined}>
                     {running.map((x) => <TaskLine key={x.taskId} threadId={thread.id} task={x} onChanged={onChanged} onReveal={onReveal} />)}

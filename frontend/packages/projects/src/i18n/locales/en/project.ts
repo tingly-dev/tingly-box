@@ -213,6 +213,13 @@ export const project = {
         coordinatorCustomHelp: 'Whole minutes, 1 to {{max}}. Applies to the coordinator’s decision cards in this project.',
     },
     tree: { loading: 'Loading…', emptyFolder: 'Empty folder', retry: 'Try again', failed: 'Could not load this folder.' },
+    sentFiles: {
+        title: 'Files', open: 'Files sent in this project', dialogTitle: 'Files', count_one: '{{count}} file', count_other: '{{count}} files',
+        empty: 'No files sent yet.', emptyHint: 'Files a thread sends with send_file show here.', noMatch: 'No file matches.',
+        search: 'Search files', allThreads: 'All threads', coordinator: 'Coordinator',
+        download: 'Download', jump: 'Show in conversation', notLoaded: 'That message could not be found in the conversation.',
+        missing: 'Missing', missingHint: 'This file is no longer in the project library.', showAll: 'Show all {{count}}', showMore: 'Show more', loadFailed: 'Could not load the files.',
+    },
     library: {
         intro: 'Files you add are readable by every thread. Threads without a repository deliver their files here.',
         add: 'Add files', addHint: 'Add files (up to {{limit}} each)', uploadTooLarge: '{{name}} is {{size}} — over the {{limit}} limit by {{over}}', empty: 'No files yet.', download: 'Download', downloadZip: 'Download as zip', copyPath: 'Copy folder path',

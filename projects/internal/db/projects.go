@@ -656,6 +656,25 @@ func (s *Store) ListDecisionEvents(threadID string) ([]ThreadEvent, error) {
 	return out, err
 }
 
+// ListPublishedFileEvents returns the files a thread published itself, or
+// with projectID every thread of that project's, newest first, at most limit
+// (all when limit <= 0). A main thread's copies of its threads' files
+// (source thread) are left out: each file is listed once, by its sender.
+func (s *Store) ListPublishedFileEvents(projectID, threadID string, limit int) ([]ThreadEvent, error) {
+	out := []ThreadEvent{}
+	q := s.db.Where("kind = ? AND (source IS NULL OR source <> ?)", EvFile, SourceThread)
+	if threadID != "" {
+		q = q.Where("thread_id = ?", threadID)
+	} else {
+		q = q.Where("thread_id IN (?)", s.db.Model(&Thread{}).Select("id").Where("project_id = ?", projectID))
+	}
+	q = q.Order("created_at DESC, rowid DESC")
+	if limit > 0 {
+		q = q.Limit(limit)
+	}
+	return out, q.Find(&out).Error
+}
+
 // ListRecentThreadEvents returns the latest limit events of a thread in
 // chronological order (all when limit <= 0).
 func (s *Store) ListRecentThreadEvents(threadID string, limit int) ([]ThreadEvent, error) {
