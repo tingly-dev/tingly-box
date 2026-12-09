@@ -280,14 +280,14 @@ export default {
         "howItWorks": "How it works",
         "step1": "Pick the chat app and connect its bot: paste its token, or scan a QR code for Weixin.",
         "step2": "Message the bot from the chat you want to use, then let that chat in under Access.",
-        "step3": "Turn on Remote to drive Claude Code from the chat, or Notify for alerts; to reach a project, bind the chat under Workspace › Bind."
+        "step3": "Turn on Remote to drive Claude Code from the chat, or Notify for alerts; to reach a project, bind the chat in its bot's card below."
       },
       "allConnections": "All connections",
       "allPlatforms": "All",
       "connectBot": "Connect a bot",
       "emptyDescription": "Connect a bot to drive Claude Code from chat (Remote) or deliver notifications (Notify).",
       "emptyTitle": "No bots connected yet",
-      "pageSubtitle": "Connect and maintain the messaging accounts used by Remote Control and IM Notify.",
+      "pageSubtitle": "Connect the messaging accounts used by Remote Control and IM Notify, and bind their chats to projects.",
       "platformTitle": "{{platform}} Bots",
       "subtitle_one": "{{count}} bot connected",
       "subtitle_other": "{{count}} bots connected",

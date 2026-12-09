@@ -302,7 +302,7 @@ export default {
         "howItWorks": "使用说明",
         "step1": "选择聊天应用并接入它的机器人：粘贴 Token，微信则扫码登录。",
         "step2": "在想用的聊天里给机器人发一条消息，再在「访问权限」里允许这个聊天。",
-        "step3": "打开「远程控制」在聊天里驱动 Claude Code，或打开「IM 通知」接收提醒；要对接项目，在「工作区 › 绑定」里绑定这个聊天。"
+        "step3": "打开「远程控制」在聊天里驱动 Claude Code，或打开「IM 通知」接收提醒；要对接项目，在下方机器人卡片里绑定这个聊天。"
       },
       "allPlatforms": "全部",
       "title": "机器人",
@@ -312,7 +312,7 @@ export default {
       "emptyTitle": "尚未连接机器人",
       "emptyDescription": "连接一个机器人，即可从聊天中遥控 Claude Code（远程）或接收通知（通知）。",
       "allConnections": "全部连接",
-      "pageSubtitle": "连接并维护远程控制与 IM 通知所使用的消息账号。"
+      "pageSubtitle": "连接远程控制与 IM 通知所使用的消息账号，并把它们的聊天绑定到项目。"
     },
     "table": {
       "access": "访问权限",

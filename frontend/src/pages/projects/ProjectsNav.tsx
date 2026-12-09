@@ -14,13 +14,12 @@ interface ProjectsNavProps {
 const ProjectsNav = ({ onNavigate }: ProjectsNavProps) => {
     const { pathname } = useLocation();
     const { t } = useTranslation();
-    const imRows = [
-        { key: 'bots', label: t('layout.imBots', { defaultValue: 'IM Bots' }), to: '/bots/overview', icon: <Robot />, selected: pathname.startsWith('/bots') },
-    ];
+    // The bot page is the IM page: bots, their chats and where each is bound.
+    const imRow = { label: t('layout.imBots', { defaultValue: 'IM Bots' }), icon: <Robot />, selected: pathname.startsWith('/bots') };
     return (
     <ProjectsHostProvider host={projectsHost}>
         <NotificationsBridge />
-        <ProjectsSidebar showProjects showWorkdirs imRows={imRows} onNavigate={onNavigate} />
+        <ProjectsSidebar showProjects showWorkdirs imRow={imRow} onNavigate={onNavigate} />
     </ProjectsHostProvider>
 );
 };
