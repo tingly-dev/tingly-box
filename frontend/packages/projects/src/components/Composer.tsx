@@ -26,6 +26,8 @@ interface SlashCommand {
     literal?: boolean;
     /** The prompt a custom command expands to, shown on hover. */
     prompt?: string;
+    /** Where a skill lives when it is not the project's own: repo or user. */
+    scope?: string;
 }
 
 /** The commands the slash menu offers; the host runs them (Projects intercepts the text). */
@@ -153,7 +155,7 @@ export interface ComposerProps {
      * Code's files and config.json as read-compatible fallbacks. Selecting one
      * inserts "/name "; the host expands it to its instructions.
      */
-    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string; source?: string }>;
+    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string; source?: string; scope?: string }>;
     /**
      * Opens the project's skill editor from the + menu's bottom area.
      * Without it the menu lists the skills but offers no editing.
@@ -431,7 +433,7 @@ export function Composer({
         ...(commands ?? [])
             .slice()
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((c) => ({ name: c.name, hint: c.arguments ? 'composer.commandsArgsHint' : '', description: c.description, literal: true, prompt: c.prompt })),
+            .map((c) => ({ name: c.name, hint: c.arguments ? 'composer.commandsArgsHint' : '', description: c.description, literal: true, prompt: c.prompt, scope: c.scope === 'repo' || c.scope === 'user' ? c.scope : undefined })),
     ];
     const slash = slashCommands ? allCommands.filter((c) => /^\/[a-z0-9-]*$/.test(text) && c.name.startsWith(text.slice(1)) && c.name !== text.slice(1)) : [];
     const [slashPick, setSlashPick] = useState(0);
@@ -609,6 +611,7 @@ export function Composer({
                     <MenuItem onClick={() => { setPlusMenu(null); pickSlash(c.name); }} sx={{ gap: 1 }}>
                         <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base }}>/{c.name}</Box>
                         {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
+                        {c.scope && <Typography component="span" variant="caption" color="text.disabled">{t(`composer.scope.${c.scope}`)}</Typography>}
                         <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220 }}>{c.literal ? c.description : t(c.description)}</Typography>
                     </MenuItem>
                 </Tooltip>
@@ -738,6 +741,7 @@ export function Composer({
                 >
                     <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600 }}>/{c.name}</Typography>
                     {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
+                    {c.scope && <Typography component="span" variant="caption" color="text.disabled">{t(`composer.scope.${c.scope}`)}</Typography>}
                     <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 'auto', textAlign: 'right' }}>{c.literal ? c.description : t(c.description)}</Typography>
                 </Box>
             ))}

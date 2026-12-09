@@ -543,6 +543,11 @@ export const projectsHandlers = [
         await delay(700)
         return HttpResponse.json({ results: threads.flatMap((th) => ((th as { links?: MockLink[] }).links ?? []).filter((l) => l.state === 'open').map((l) => ({ repo: l.repo, kind: l.kind, number: l.number, status: 'refreshed' }))) })
     }),
+    http.get('/api/v1/threads/:tid/commands', () => HttpResponse.json({ commands: [
+        { name: 'review', description: 'Review the working tree against the plan', arguments: true, prompt: 'Review the working tree: $ARGUMENTS', source: 'skill', scope: 'project' },
+        { name: 'changelog', description: 'Draft a changelog entry from the commits', arguments: false, prompt: 'Draft a changelog entry.', source: 'claude-skill', scope: 'repo' },
+        { name: 'pdf-notes', description: 'Summarise a PDF into notes', arguments: true, prompt: 'Summarise the PDF: $ARGUMENTS', source: 'claude-skill', scope: 'user' },
+    ] })),
     http.get('/api/v1/threads/permission-modes', () => HttpResponse.json({ modes: ['default', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'] })),
     http.get('/api/v1/threads/:tid', ({ params }) => {
         const th = findThread(params.tid as string)

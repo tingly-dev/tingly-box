@@ -81,8 +81,8 @@ func TestServiceSendsExpandedCustomCommandAndListsIt(t *testing.T) {
 
 	info := svc.CommandsForThread(th)
 	require.Len(t, info, 2)
-	assert.Equal(t, CustomCommandInfo{Name: "plain", Description: "Small talk", Prompt: "Say hello.", Source: "global"}, info[0])
-	assert.Equal(t, CustomCommandInfo{Name: "review", Description: "Review the diff", Arguments: true, Prompt: "Review this: $ARGUMENTS", Source: "global"}, info[1], "the list is sorted by name")
+	assert.Equal(t, CustomCommandInfo{Name: "plain", Description: "Small talk", Prompt: "Say hello.", Source: "global", Scope: "global"}, info[0])
+	assert.Equal(t, CustomCommandInfo{Name: "review", Description: "Review the diff", Arguments: true, Prompt: "Review this: $ARGUMENTS", Source: "global", Scope: "global"}, info[1], "the list is sorted by name")
 
 	_, err := svc.Send(context.Background(), th.ID, "/review the diff", nil, Source{})
 	require.NoError(t, err)
@@ -114,9 +114,9 @@ func TestServiceSavesProjectCommandsAsFiles(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []CustomCommandInfo{
-		{Name: "deploy", Description: "Ship it", Arguments: true, Prompt: "Do $ARGUMENTS", Source: "skill"},
-		{Name: "note", Description: "Write a note", Prompt: "Take a note.", Source: "skill"},
-		{Name: "review", Description: "project review", Prompt: "Review it.", Source: "skill"},
+		{Name: "deploy", Description: "Ship it", Arguments: true, Prompt: "Do $ARGUMENTS", Source: "skill", Scope: "project"},
+		{Name: "note", Description: "Write a note", Prompt: "Take a note.", Source: "skill", Scope: "project"},
+		{Name: "review", Description: "project review", Prompt: "Review it.", Source: "skill", Scope: "project"},
 	}, got, "the project's skills override the global command and are marked skill")
 
 	// The skills are .agents/skills/<name>/SKILL.md in the project's dir.
@@ -185,4 +185,51 @@ func commandNames(info []CustomCommandInfo) map[string]bool {
 		out[c.Name] = true
 	}
 	return out
+}
+
+func TestComposerListsRepoAndUserSkillsBelowTheProjectsOwn(t *testing.T) {
+	f, svc := newServiceFixture(t, testHost{}, (&commandAgent{}).script, func(c *coordtest.Turn) error {
+		c.Reply("ok")
+		return nil
+	})
+	home := t.TempDir()
+	svc.UserHome = home
+	th := folderChat(t, f, svc, FolderThreadSpec{})
+	write := func(root, scope, name, body string) {
+		t.Helper()
+		p := filepath.Join(root, scope, name, "SKILL.md")
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(body), 0o644))
+	}
+	write(th.Cwd, ".claude/skills", "repo-only", "---\nname: repo-only\ndescription: from the repo\n---\nRepo $ARGUMENTS")
+	write(th.Cwd, ".claude/skills", "shared", "---\nname: shared\ndescription: repo shared\n---\nrepo")
+	write(home, ".claude/skills", "shared", "---\nname: shared\ndescription: user shared\n---\nuser")
+	write(home, ".claude/skills", "personal", "---\nname: personal\ndescription: from home\n---\nMine")
+	write(home, ".claude/skills", "background", "---\nname: background\ndescription: model only\nuser-invocable: false\n---\nx")
+	write(home, ".claude/skills", "compact", "---\nname: compact\ndescription: reserved\n---\nx")
+
+	got := map[string]CustomCommandInfo{}
+	for _, c := range svc.CommandsForThread(th) {
+		got[c.Name] = c
+	}
+	assert.Equal(t, "repo", got["repo-only"].Scope)
+	assert.Equal(t, "claude-skill", got["repo-only"].Source)
+	assert.True(t, got["repo-only"].Arguments)
+	assert.Equal(t, "user", got["personal"].Scope)
+	assert.Equal(t, "repo shared", got["shared"].Description, "the repository beats the user's home")
+	assert.NotContains(t, got, "background", "a skill that is not user-invocable is not offered")
+	assert.NotContains(t, got, "compact", "a reserved name is ignored")
+
+	// The project's own skill still beats both, and stays the editable scope.
+	_, err := svc.SetProjectCommands(th, []CustomCommand{{Name: "shared", Description: "project shared", Prompt: "p"}})
+	require.NoError(t, err)
+	got = map[string]CustomCommandInfo{}
+	for _, c := range svc.CommandsForThread(th) {
+		got[c.Name] = c
+	}
+	assert.Equal(t, "project shared", got["shared"].Description)
+	assert.Equal(t, "project", got["shared"].Scope)
+
+	// A skill from the repo or home runs like any other.
+	assert.Equal(t, cmdCustom, parseCommandWith("/personal now", commandNames(svc.CommandsForThread(th))).kind)
 }

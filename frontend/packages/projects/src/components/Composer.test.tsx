@@ -315,6 +315,18 @@ describe('Composer slash menu', () => {
             expect(send).toHaveBeenCalledExactlyOnceWith('/review', []);
         });
 
+        it('marks a skill read from the repo or the home folder', () => {
+            const { input } = setup({ commands: [
+                { name: 'review', description: 'Own', scope: 'project' },
+                { name: 'changelog', description: 'From the repo', scope: 'repo' },
+                { name: 'notes', description: 'From home', scope: 'user' },
+            ] });
+            fireEvent.change(input, { target: { value: '/' } });
+            expect(screen.getByRole('option', { name: /changelog/ })).toHaveTextContent('composer.scope.repo');
+            expect(screen.getByRole('option', { name: /notes/ })).toHaveTextContent('composer.scope.user');
+            expect(screen.getByRole('option', { name: /review/ })).not.toHaveTextContent('composer.scope');
+        });
+
         it('filters names that contain digits', () => {
             const { input } = setup({ commands: custom });
             fireEvent.change(input, { target: { value: '/a2' } });

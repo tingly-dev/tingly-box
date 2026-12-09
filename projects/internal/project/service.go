@@ -53,6 +53,9 @@ type Service struct {
 	// globalCommands are the config.json commands the host supplied; the
 	// project's own skills override them (see commandSet).
 	globalCommands []CustomCommand
+	// UserHome is the home directory whose .claude/skills and .agents/skills
+	// the composer offers; empty means the process's home. Tests set it.
+	UserHome string
 	// skillLoaders holds one skills.Loader per project, so a repeated read
 	// reuses parsed files and an edit on disk is seen without a restart.
 	skillLoaders    sync.Map // projectID -> *skills.Loader

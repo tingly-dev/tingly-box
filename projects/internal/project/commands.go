@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -150,6 +151,10 @@ type CustomCommandInfo struct {
 	Arguments   bool   `json:"arguments"`
 	Prompt      string `json:"prompt,omitempty"`
 	Source      string `json:"source"`
+	// Scope is where the skill lives: project (the project's own files, the
+	// only scope the editor writes), repo (the thread's working directory),
+	// user (the home directory's skills) or global (config.json).
+	Scope string `json:"scope,omitempty"`
 }
 
 // builtInCommandNames are the commands Projects runs itself; a custom command
@@ -236,21 +241,42 @@ func (s *Service) skillLoader(projectID string) *agentskills.Loader {
 func (s *Service) commandSet(t *db.Thread) (info []CustomCommandInfo, byName map[string]CustomCommand) {
 	merged := make(map[string]CustomCommand)
 	source := make(map[string]string)
+	scope := make(map[string]string)
 	for _, c := range s.globalCommands {
 		merged[c.Name] = c
 		source[c.Name] = "global"
+		scope[c.Name] = "global"
 	}
-	list, problems := s.skillLoader(t.ProjectID).List()
+	// Lowest precedence first, so a later (nearer) source overwrites.
+	var tiers []skillTier
+	if home := s.userHome(); home != "" {
+		tiers = append(tiers, skillTier{"user", s.dirSkills(agentskills.StandardDirs(home, ""))})
+	}
+	if t.Cwd != "" && t.Cwd != s.Layout.Dir(t.ProjectID) {
+		tiers = append(tiers, skillTier{"repo", s.dirSkills(agentskills.StandardDirs("", t.Cwd))})
+	}
+	own, problems := s.skillLoader(t.ProjectID).List()
 	for _, p := range problems {
 		logrus.WithError(p).Warn("read project skills")
 	}
-	for _, sk := range list {
-		if builtInCommandNames[sk.Name] || unsupportedCommands[sk.Name] {
-			logrus.Warnf("Ignoring skill %q: the name is reserved by Projects or Claude Code", sk.Name)
-			continue
+	tiers = append(tiers, skillTier{"project", own})
+	for _, tier := range tiers {
+		for _, sk := range tier.skills {
+			if builtInCommandNames[sk.Name] || unsupportedCommands[sk.Name] {
+				logrus.Warnf("Ignoring skill %q: the name is reserved by Projects or Claude Code", sk.Name)
+				continue
+			}
+			if !sk.UserInvocable() {
+				// Not offered, and a lower source's same-named skill stays hidden too.
+				delete(merged, sk.Name)
+				delete(source, sk.Name)
+				delete(scope, sk.Name)
+				continue
+			}
+			merged[sk.Name] = CustomCommand{Name: sk.Name, Description: sk.Description, Prompt: sk.Prompt, Arguments: sk.Arguments}
+			source[sk.Name] = string(sk.Source)
+			scope[sk.Name] = tier.scope
 		}
-		merged[sk.Name] = CustomCommand{Name: sk.Name, Description: sk.Description, Prompt: sk.Prompt, Arguments: sk.Arguments}
-		source[sk.Name] = string(sk.Source)
 	}
 	names := make([]string, 0, len(merged))
 	for name := range merged {
@@ -260,9 +286,35 @@ func (s *Service) commandSet(t *db.Thread) (info []CustomCommandInfo, byName map
 	info = make([]CustomCommandInfo, 0, len(names))
 	for _, name := range names {
 		c := merged[name]
-		info = append(info, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt, Source: source[name]})
+		info = append(info, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt, Source: source[name], Scope: scope[name]})
 	}
 	return info, merged
+}
+
+// skillTier is the skills one scope contributes to commandSet.
+type skillTier struct {
+	scope  string
+	skills []agentskills.Skill
+}
+
+// userHome is the home directory whose skills the composer offers.
+func (s *Service) userHome() string {
+	if s.UserHome != "" {
+		return s.UserHome
+	}
+	home, _ := os.UserHomeDir()
+	return home
+}
+
+// dirSkills lists the skills of a set of directories (the loader keeps the
+// first of a name). A skill shadowed by a nearer one in the same set is not an error
+// worth a warning here.
+func (s *Service) dirSkills(dirs []agentskills.Dir) []agentskills.Skill {
+	list, problems := agentskills.NewLoader(dirs...).List()
+	for _, p := range problems {
+		logrus.WithError(p).Debug("read skills")
+	}
+	return list
 }
 
 // CommandsForThread returns the composer commands for thread t.

@@ -16118,6 +16118,10 @@
             "type": "string",
             "description": "Field prompt"
           },
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
+          },
           "source": {
             "type": "string",
             "description": "Field source"
