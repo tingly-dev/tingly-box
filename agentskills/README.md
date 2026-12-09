@@ -43,6 +43,24 @@ if s, ok := l.Get("review"); ok {
 }
 ```
 
+### Claude Code layout
+
+`StandardDirs(home, project)` returns the usual places, highest precedence first:
+
+```
+<project>/.agents/skills   <project>/.claude/skills   <project>/.claude/commands
+<home>/.agents/skills      <home>/.claude/skills      <home>/.claude/commands
+```
+
+The nearest scope wins, and within a scope the neutral `.agents/skills` beats
+Claude Code's files. A name defined in two places loads once; the shadowed
+copy is reported by `List` as a problem. Claude's own frontmatter is read
+leniently: `description` may be missing (the body's first line is used),
+`allowed-tools` may be a comma list, `[a, b]` or a `- a` block (kept as written, since a pattern such as `Bash(git add:*)` holds spaces), and other
+one-line keys (`argument-hint`, `user-invocable`, ...) are kept in `Skill.Extra`;
+`Skill.UserInvocable()` reads `user-invocable: false`. Callers pass `home`
+explicitly, so a test never has to touch the real `~/.claude`.
+
 `List` re-stats each candidate and re-parses only files whose size or
 modification time changed, so an edit on disk is seen on the next call — no
 restart, no explicit watch. A missing directory is simply empty.
