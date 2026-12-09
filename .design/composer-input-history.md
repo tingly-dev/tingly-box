@@ -32,8 +32,9 @@ all get it.
   them, and the "+" and send-mode menus hold focus. A recalled `/co…` does not
   open the "/" menu, so Up keeps browsing.
 - **Suggestions:** `history.browsing` is true while a recalled entry sits
-  unedited in the box. Ghost text and other suggestions shown in the box must
-  hide while it is true.
+  unedited in the box. The next-prompt ghost text (#3076) hides while it is
+  true, so Tab and → keep their usual meaning then. Down past the newest entry
+  brings back an empty draft, and the ghost text with it.
 
 ## Sources
 
