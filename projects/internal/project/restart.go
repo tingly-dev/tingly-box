@@ -50,18 +50,17 @@ func (m *Threads) Restart(threadID string) (*db.Thread, error) {
 
 	// A tool's HTTP call can be waiting independently of the agent turn.
 	// Cancel those requests explicitly and reject new ones until teardown.
-	p := m.prompter(threadID)
-	pending := p.pauseRequests()
-	defer p.resumeRequests()
+	pending := m.engine.PauseAsks(threadID)
+	defer m.engine.ResumeAsks(threadID)
 
 	if err := m.engine.Restart(t.SessionID); err != nil {
 		return nil, fmt.Errorf("could not stop the session process: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
 	defer cancel()
-	for _, pd := range pending {
+	for _, done := range pending {
 		select {
-		case <-pd.done:
+		case <-done:
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
@@ -120,24 +119,6 @@ func (m *Threads) restartable(threadID string) (*db.Thread, error) {
 	default:
 		return t, nil
 	}
-}
-
-func (p *threadPrompter) pauseRequests() []*pending {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.paused = true
-	pending := make([]*pending, 0, len(p.pending))
-	for _, pd := range p.pending {
-		pending = append(pending, pd)
-		pd.cancel()
-	}
-	return pending
-}
-
-func (p *threadPrompter) resumeRequests() {
-	p.mu.Lock()
-	p.paused = false
-	p.mu.Unlock()
 }
 
 func (m *Threads) expireRequests(t *db.Thread) error {
