@@ -70,6 +70,9 @@ type Coordinator struct {
 	actions   map[string]CardActionHandler
 	// notifies are the times of each thread's recent notify_coordinator calls.
 	notifies map[string][]time.Time
+	// startingAuto serialises auto-start (autostart.go): it counts free
+	// running slots and fills them, so two passes never fill the same slot.
+	startingAuto sync.Mutex
 	// autoMu guards autoTimers, the pending auto-answer timers keyed by
 	// decision event id, and autoProjects, the project each belongs to. Each
 	// fires the recommended option of a card when the project's setting says
@@ -84,6 +87,7 @@ type Coordinator struct {
 func NewCoordinator(store *db.Store, layout Layout, hub *Hub, threads *Threads) *Coordinator {
 	c := &Coordinator{store: store, layout: layout, hub: hub, threads: threads, autoTimers: map[string]*time.Timer{}, autoProjects: map[string]string{}}
 	threads.OnReport = c.onReport
+	threads.OnSlotFree = c.slotFreed
 	return c
 }
 

@@ -51,7 +51,7 @@ func (s *Service) Fork(sourceID, name string) (*db.Project, error) {
 		ThreadEffort:          src.ThreadEffort,
 		CoordinatorAutoAnswer: src.CoordinatorAutoAnswer,
 		DecisionExpiryHours:   src.DecisionExpiryHours,
-		// AutoStartPerDay is not copied: like the GitHub approvals, letting
+		// AutoStartRequests is not copied: like the GitHub approvals, letting
 		// work start without the user is granted per project.
 		ThreadAutoAnswer:     src.ThreadAutoAnswer,
 		ThreadPermissionMode: src.ThreadPermissionMode,

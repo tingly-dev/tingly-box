@@ -167,6 +167,10 @@ func (s *Service) Start(ctx context.Context) {
 				return
 			case now := <-tick.C:
 				s.Threads.CheckStalled(now)
+				// Proposals waiting for a running slot: a slot freeing starts
+				// them at once, this is the next round after a restart or a
+				// missed wake-up.
+				s.Coordinator.RetryAutoStarts(ctx)
 			}
 		}
 	}()

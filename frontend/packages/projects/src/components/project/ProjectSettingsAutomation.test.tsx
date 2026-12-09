@@ -32,39 +32,28 @@ it('has its own tab, and everything in it is off for a new project', () => {
     open();
     expect(screen.getByRole('tab', { name: 'projectSettings.tabAutomation' })).toHaveAttribute('aria-selected', 'true');
     expect(autoStart().checked).toBe(false);
-    expect(screen.queryByRole('textbox', { name: 'projectSettings.automation.autoStartLimit' })).not.toBeInTheDocument();
+    expect(screen.queryByText('projectSettings.automation.autoStartNote')).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'projectSettings.automation.coordinatorAnswer' })).toHaveTextContent('autoAnswer.off');
     expect(screen.getByRole('combobox', { name: 'projectSettings.automation.threadAnswer' })).toHaveTextContent('projectSettings.automation.threadDefault');
     expect((screen.getByRole('textbox', { name: 'projectSettings.decisionExpiry' }) as HTMLInputElement).value).toBe('0');
     expect(save()).toBeDisabled();
 });
 
-it('turns auto-start on with a daily limit of 3 and saves it', async () => {
+it('auto-start is the switch alone: turning it on explains it and saves it', async () => {
     open();
     fireEvent.click(autoStart());
-    const limit = screen.getByRole('textbox', { name: 'projectSettings.automation.autoStartLimit' }) as HTMLInputElement;
-    expect(limit.value).toBe('3');
-    fireEvent.change(limit, { target: { value: '5' } });
+    expect(screen.getByText('projectSettings.automation.autoStartNote')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /autoStartLimit/ })).not.toBeInTheDocument();
     fireEvent.click(save());
-    await patched({ auto_start_per_day: 5 });
+    await patched({ auto_start_requests: true });
 });
 
-it('refuses a daily limit outside 1 to 20', () => {
-    open({ ...project, auto_start_per_day: 2 });
+it('turning auto-start off saves it off', async () => {
+    open({ ...project, auto_start_requests: true });
     expect(autoStart().checked).toBe(true);
-    const limit = screen.getByRole('textbox', { name: 'projectSettings.automation.autoStartLimit' });
-    for (const bad of ['0', '21', 'x', '']) {
-        fireEvent.change(limit, { target: { value: bad } });
-        expect(save(), bad).toBeDisabled();
-        expect(screen.getByText('projectSettings.automation.autoStartLimitInvalid:20'), bad).toBeTruthy();
-    }
-});
-
-it('turning auto-start off saves 0', async () => {
-    open({ ...project, auto_start_per_day: 2 });
     fireEvent.click(autoStart());
     fireEvent.click(save());
-    await patched({ auto_start_per_day: 0 });
+    await patched({ auto_start_requests: false });
 });
 
 it('saves both auto-answer settings and the decision expiry', async () => {

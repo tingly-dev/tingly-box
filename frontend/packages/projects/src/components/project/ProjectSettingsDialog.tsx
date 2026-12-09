@@ -41,9 +41,6 @@ const mono = { fontFamily: fontMono } as const;
 
 /** The server's cap on the decision card expiry (MaxDecisionExpiryHours): thirty days. */
 const MAX_DECISION_EXPIRY_HOURS = 720;
-/** The server's cap on auto-start (MaxAutoStartPerDay), and what turning it on suggests. */
-const MAX_AUTO_START_PER_DAY = 20;
-const DEFAULT_AUTO_START_PER_DAY = 3;
 /** The auto-answer choices the Automation tab offers; a custom wait set elsewhere is kept as one more. */
 const AUTO_ANSWER_CHOICES = ['off', 'delay', 'delay:15', 'delay:30', 'delay:60', 'now'] as const;
 
@@ -550,36 +547,32 @@ function AutomationTab({ project, patch, onDirtyChange }: {
         coordinator: project.coordinator_auto_answer || 'off',
         thread: project.thread_auto_answer || '',
         expiry: String(project.decision_expiry_hours ?? 0),
-        perDay: project.auto_start_per_day ?? 0,
+        autoStart: !!project.auto_start_requests,
     };
     const [coordinator, setCoordinator] = useState(saved.coordinator);
     const [thread, setThread] = useState(saved.thread);
     const [expiry, setExpiry] = useState(saved.expiry);
-    const [autoOn, setAutoOn] = useState(saved.perDay > 0);
-    const [perDay, setPerDay] = useState(String(saved.perDay || DEFAULT_AUTO_START_PER_DAY));
+    const [autoOn, setAutoOn] = useState(saved.autoStart);
     const reset = () => {
         setCoordinator(saved.coordinator); setThread(saved.thread); setExpiry(saved.expiry);
-        setAutoOn(saved.perDay > 0); setPerDay(String(saved.perDay || DEFAULT_AUTO_START_PER_DAY));
+        setAutoOn(saved.autoStart);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(reset, [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_per_day]);
+    useEffect(reset, [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests]);
 
     // Empty reads as 0: off.
     const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
     const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
-    const perDayNumber = /^\d+$/.test(perDay.trim()) ? Number(perDay) : NaN;
-    const perDayInvalid = autoOn && !(perDayNumber >= 1 && perDayNumber <= MAX_AUTO_START_PER_DAY);
-    const perDayValue = autoOn ? perDayNumber : 0;
-    const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || perDayValue !== saved.perDay;
+    const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || autoOn !== saved.autoStart;
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
     const save = () => void patch({
         coordinator_auto_answer: coordinator === 'off' ? '' : coordinator, thread_auto_answer: thread,
-        decision_expiry_hours: expiryValue, auto_start_per_day: perDayValue,
+        decision_expiry_hours: expiryValue, auto_start_requests: autoOn,
     });
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave={!expiryInvalid && !perDayInvalid} onSave={save} onDiscard={reset} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave={!expiryInvalid} onSave={save} onDiscard={reset} />}>
             <Card title={t('projectSettings.automation.title')} hint={t('projectSettings.automation.help')}>
                 <FormGrid>
                     <AutoAnswerField label={t('projectSettings.automation.coordinatorAnswer')} hint={t('projectSettings.automation.coordinatorAnswerHelp')}
@@ -594,15 +587,7 @@ function AutomationTab({ project, patch, onDirtyChange }: {
                 <Divider />
                 <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
                     checked={autoOn} onChange={setAutoOn} />
-                {autoOn && (
-                    <Stack spacing={1}>
-                        <NumericField label={t('projectSettings.automation.autoStartLimit')} hint={t('projectSettings.automation.autoStartLimitHelp')}
-                            value={perDay} onChange={setPerDay} inputMode="numeric" error={perDayInvalid}
-                            unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5, whiteSpace: 'nowrap' }}>{t('projectSettings.automation.perDayUnit')}</Typography>}
-                            helperText={perDayInvalid ? t('projectSettings.automation.autoStartLimitInvalid', { max: MAX_AUTO_START_PER_DAY }) : undefined} />
-                        <Typography variant="body2" color="text.secondary">{t('projectSettings.automation.autoStartNote')}</Typography>
-                    </Stack>
-                )}
+                {autoOn && <Typography variant="body2" color="text.secondary">{t('projectSettings.automation.autoStartNote')}</Typography>}
             </Card>
         </TabPage>
     );

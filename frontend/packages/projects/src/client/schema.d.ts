@@ -2551,11 +2551,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
-            /**
-             * Format: int64
-             * @description Field auto_start_per_day
-             */
-            auto_start_per_day: number;
+            /** @description Field auto_start_requests */
+            auto_start_requests: boolean;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -2700,11 +2697,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
-            /**
-             * Format: int64
-             * @description Field auto_start_per_day
-             */
-            auto_start_per_day: number;
+            /** @description Field auto_start_requests */
+            auto_start_requests: boolean;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer: string;
             /**
@@ -3544,11 +3538,8 @@ export interface components {
         UpdateProjectRequest: {
             /** @description Field archived */
             archived?: boolean;
-            /**
-             * Format: int64
-             * @description Field auto_start_per_day
-             */
-            auto_start_per_day?: number;
+            /** @description Field auto_start_requests */
+            auto_start_requests?: boolean;
             /** @description Field coordinator_auto_answer */
             coordinator_auto_answer?: string;
             /**

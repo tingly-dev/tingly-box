@@ -306,7 +306,7 @@ const messages = [
     msg('m11', 'decision', '', 2, { question: 'Resolve the conflicts of the Redis PR with main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 214, link_kind: 'pr', options: [{ label: 'Merge main and push', consequence: 'The thread merges main into its branch; a plain push, no force.' }, { label: "I'll handle it" }, { label: 'Drop the PR', consequence: 'The thread closes it.' }], recommended: 0, reason: 'The branch is two commits behind and CI was green before.' }),
     // A proposal card with one thread: the plain default actions.
     // A thread asked for it (requested_by); auto-start is on, but no running
-    // slot was free, so it waits for the user.
+    // slot was free yet, so it waits for one and starts on its own.
     msg('m12', 'suggestions', '', 1.8, { title: 'Next step', intent: 'One thread to finish the pool work while the Redis PR lands.', requested_by: 't-pool', requested_by_seq: 1, auto_start: { started: 0, held: 'busy' }, suggestions: [{ title: 'Add the pool saturation alert', task: 'Alert when the pool waits longer than 50 ms at peak, with a runbook link.' }] }),
     // Two proposals: start/dismiss one, or the whole card.
     msg('m13', 'suggestions', '', 1.6, { suggestions: [{ title: 'Backfill the Redis cache', task: 'Warm idempotency keys from the last 24h so the first request after deploy is not a miss.' }, { title: 'Document the retry budget', task: 'Add a short section to the SDK README with the token-bucket defaults.' }] }),

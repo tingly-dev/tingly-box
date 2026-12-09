@@ -11,14 +11,14 @@ import (
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
-// autoStartFixture is a project with auto-start set to perDay and one
-// worker thread (#1) that can ask for more, with the given origin.
-func autoStartFixture(t *testing.T, perDay int, origin string) (*testFixture, *Service, *db.Thread) {
+// autoStartFixture is a project with auto-start on or off and one worker
+// thread (#1) that can ask for more, with the given origin.
+func autoStartFixture(t *testing.T, on bool, origin string) (*testFixture, *Service, *db.Thread) {
 	t.Helper()
 	f, svc := newServiceFixture(t, testHost{}, idleScript, nil)
 	p, err := f.store.GetProject(f.project.ID)
 	require.NoError(t, err)
-	p.AutoStartPerDay = perDay
+	p.AutoStartRequests = on
 	require.NoError(t, f.store.SaveProject(p))
 	f.project = p
 	asker := &db.Thread{ProjectID: p.ID, ParentID: p.MainThreadID, Title: "Fix login", Task: "fix it", Status: db.ThreadIdle, Origin: origin}
@@ -69,7 +69,7 @@ func startedCount(pl suggestionsPayload) int {
 }
 
 func TestAutoStartOffLeavesTheCardButNamesWhoAsked(t *testing.T) {
-	f, svc, asker := autoStartFixture(t, 0, "coordinator")
+	f, svc, asker := autoStartFixture(t, false, "coordinator")
 	notifyFrom(t, f, svc, asker, time.Now())
 
 	out, pl := propose(t, f, svc, "#1", "Fix export")
@@ -82,7 +82,7 @@ func TestAutoStartOffLeavesTheCardButNamesWhoAsked(t *testing.T) {
 }
 
 func TestAutoStartStartsWhatAThreadAskedFor(t *testing.T) {
-	f, svc, asker := autoStartFixture(t, 3, "coordinator")
+	f, svc, asker := autoStartFixture(t, true, "coordinator")
 	notifyFrom(t, f, svc, asker, time.Now())
 
 	out, pl := propose(t, f, svc, asker.ID[:8], "Fix export", "Add export test")
@@ -99,7 +99,7 @@ func TestAutoStartStartsWhatAThreadAskedFor(t *testing.T) {
 }
 
 func TestAutoStartNeedsARequest(t *testing.T) {
-	f, svc, asker := autoStartFixture(t, 3, "coordinator")
+	f, svc, asker := autoStartFixture(t, true, "coordinator")
 	notifyFrom(t, f, svc, asker, time.Now())
 
 	// The coordinator's own plan never auto-starts.
@@ -109,7 +109,7 @@ func TestAutoStartNeedsARequest(t *testing.T) {
 }
 
 func TestAutoStartNeedsARecentNotifyFromThatThread(t *testing.T) {
-	f, svc, asker := autoStartFixture(t, 3, "coordinator")
+	f, svc, asker := autoStartFixture(t, true, "coordinator")
 	out, pl := propose(t, f, svc, "#1", "Fix export")
 	assert.Equal(t, 0, startedCount(pl), "no notify: the request is unverified")
 	require.NotNil(t, pl.AutoStart)
@@ -123,7 +123,7 @@ func TestAutoStartNeedsARecentNotifyFromThatThread(t *testing.T) {
 }
 
 func TestAutoStartDoesNotChain(t *testing.T) {
-	f, svc, asker := autoStartFixture(t, 3, OriginAuto)
+	f, svc, asker := autoStartFixture(t, true, OriginAuto)
 	notifyFrom(t, f, svc, asker, time.Now())
 	_, pl := propose(t, f, svc, "#1", "Fix export")
 	assert.Equal(t, 0, startedCount(pl))
@@ -131,34 +131,107 @@ func TestAutoStartDoesNotChain(t *testing.T) {
 	assert.Equal(t, HeldChained, pl.AutoStart.Held)
 }
 
-func TestAutoStartKeepsToTheDailyLimit(t *testing.T) {
-	f, svc, asker := autoStartFixture(t, 1, "coordinator")
-	notifyFrom(t, f, svc, asker, time.Now())
-	_, pl := propose(t, f, svc, "#1", "One", "Two")
-	assert.Equal(t, 1, startedCount(pl))
-	assert.NotEmpty(t, pl.Suggestions[0].ThreadID, "the first one starts")
-	assert.Equal(t, HeldLimit, pl.AutoStart.Held)
-
-	_, pl = propose(t, f, svc, "#1", "Three")
-	assert.Equal(t, 0, startedCount(pl), "the day's one is used")
-	assert.Equal(t, HeldLimit, pl.AutoStart.Held)
-}
-
-func TestAutoStartWaitsForAFreeSlot(t *testing.T) {
-	f, svc, asker := autoStartFixture(t, 5, "coordinator")
+// fullProject sets the project's running limit to limit and fills every
+// slot; the returned func frees one.
+func fullProject(t *testing.T, f *testFixture, limit int) func() {
+	t.Helper()
 	p, err := f.store.GetProject(f.project.ID)
 	require.NoError(t, err)
-	p.MaxRunningThreads = 1
+	p.MaxRunningThreads = limit
 	require.NoError(t, f.store.SaveProject(p))
 	slot := f.threads.slot(p)
-	slot.setLimit(1)
-	require.NoError(t, slot.acquire(context.Background(), "busy", nil))
-	t.Cleanup(slot.release)
+	slot.setLimit(limit)
+	for range limit {
+		require.NoError(t, slot.acquire(context.Background(), "busy", nil))
+	}
+	freed := 0
+	t.Cleanup(func() {
+		for ; freed < limit; freed++ {
+			slot.release()
+		}
+	})
+	return func() { freed++; slot.release() }
+}
+
+func cardOf(t *testing.T, f *testFixture) suggestionsPayload {
+	t.Helper()
+	events, err := f.store.ListThreadEvents(f.project.MainThreadID)
+	require.NoError(t, err)
+	var pl suggestionsPayload
+	for _, e := range events {
+		if e.Kind == db.EvSuggestions {
+			require.NoError(t, json.Unmarshal([]byte(e.Payload), &pl))
+		}
+	}
+	return pl
+}
+
+func TestAutoStartWaitsForASlotAndStartsWhenOneFrees(t *testing.T) {
+	f, svc, asker := autoStartFixture(t, true, "coordinator")
+	free := fullProject(t, f, 1)
 	notifyFrom(t, f, svc, asker, time.Now())
 
-	_, pl := propose(t, f, svc, "#1", "Fix export")
+	out, pl := propose(t, f, svc, "#1", "Fix export")
 	assert.Equal(t, 0, startedCount(pl), "no free slot: never queued behind others")
-	assert.Equal(t, HeldBusy, pl.AutoStart.Held)
+	assert.Equal(t, HeldBusy, pl.AutoStart.Held, "it waits for a slot")
+	assert.Contains(t, out, "wait for a free running slot")
+
+	free()
+	require.Eventually(t, func() bool { return startedCount(cardOf(t, f)) == 1 }, 5*time.Second, 20*time.Millisecond, "a freed slot starts it")
+	pl = cardOf(t, f)
+	assert.Equal(t, 1, pl.AutoStart.Started)
+	assert.Empty(t, pl.AutoStart.Held, "nothing waits any more")
+	th, err := f.store.GetThread(pl.Suggestions[0].ThreadID)
+	require.NoError(t, err)
+	assert.Equal(t, OriginAuto, th.Origin)
+}
+
+func TestAutoStartFillsWhatFitsAndKeepsTheRestWaiting(t *testing.T) {
+	f, svc, asker := autoStartFixture(t, true, "coordinator")
+	free := fullProject(t, f, 2)
+	free() // one slot free
+	notifyFrom(t, f, svc, asker, time.Now())
+
+	// The tool result is the state right after the pass: once the first
+	// thread's turn ends, its slot goes to the second.
+	out, pl := propose(t, f, svc, "#1", "One", "Two")
+	assert.NotEmpty(t, pl.Suggestions[0].ThreadID, "the first fills the free slot")
+	assert.Contains(t, out, `"One"`)
+	assert.Contains(t, out, "1 wait for a free running slot")
+	require.Eventually(t, func() bool { return startedCount(cardOf(t, f)) == 2 }, 5*time.Second, 20*time.Millisecond, "the second starts when the first's turn frees the slot")
+}
+
+func TestAWaitingProposalTheUserDismissedOrAnInstructionSupersededIsNotStarted(t *testing.T) {
+	f, svc, asker := autoStartFixture(t, true, "coordinator")
+	free := fullProject(t, f, 1)
+	notifyFrom(t, f, svc, asker, time.Now())
+	propose(t, f, svc, "#1", "Gone", "Stale")
+	events, err := f.store.ListThreadEvents(f.project.MainThreadID)
+	require.NoError(t, err)
+	card := events[len(events)-1]
+	_, err = svc.Coordinator.DismissSuggestions(f.project.MainThreadID, card.ID, []int{0}, Source{})
+	require.NoError(t, err)
+	svc.Coordinator.SupersedeSuggestions(f.project.MainThreadID, "", Source{})
+
+	free()
+	require.Eventually(t, func() bool { return cardOf(t, f).AutoStart.Held == "" }, 5*time.Second, 20*time.Millisecond, "the wait ends: nothing is left to start")
+	assert.Equal(t, 0, startedCount(cardOf(t, f)))
+}
+
+func TestTurningAutoStartOffEndsTheWait(t *testing.T) {
+	f, svc, asker := autoStartFixture(t, true, "coordinator")
+	fullProject(t, f, 1)
+	notifyFrom(t, f, svc, asker, time.Now())
+	propose(t, f, svc, "#1", "Fix export")
+
+	p, err := f.store.GetProject(f.project.ID)
+	require.NoError(t, err)
+	p.AutoStartRequests = false
+	require.NoError(t, f.store.SaveProject(p))
+	svc.Coordinator.RetryAutoStarts(context.Background())
+	pl := cardOf(t, f)
+	assert.Equal(t, HeldOff, pl.AutoStart.Held, "left for the user, with the reason")
+	assert.Equal(t, 0, startedCount(pl))
 }
 
 func TestNewThreadsTakeTheProjectThreadAutoAnswer(t *testing.T) {
@@ -175,7 +248,7 @@ func TestNewThreadsTakeTheProjectThreadAutoAnswer(t *testing.T) {
 func TestCoordinatorSettingsSayWhenAutoStartIsOn(t *testing.T) {
 	off := coordinatorCurrentSettings(&db.Project{Name: "P"})
 	assert.NotContains(t, off, "Auto-start")
-	on := coordinatorCurrentSettings(&db.Project{Name: "P", AutoStartPerDay: 3})
-	assert.Contains(t, on, "Auto-start of thread requests: on, up to 3 a day")
+	on := coordinatorCurrentSettings(&db.Project{Name: "P", AutoStartRequests: true})
+	assert.Contains(t, on, "Auto-start of thread requests: on.")
 	assert.Contains(t, on, "requested_by")
 }

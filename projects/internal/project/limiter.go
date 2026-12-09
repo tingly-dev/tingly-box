@@ -16,6 +16,9 @@ type limiter struct {
 	limit   int // 0 or less: unlimited
 	running int
 	waiters []*waiter
+	// onFree, when set, is called (in its own goroutine) after a release or a
+	// raised limit leaves a slot free with nobody waiting for it.
+	onFree func()
 }
 
 type waiter struct {
@@ -85,7 +88,15 @@ func (l *limiter) release() {
 		l.running--
 	}
 	l.wakeLocked()
+	l.notifyFreeLocked()
 	l.mu.Unlock()
+}
+
+// notifyFreeLocked calls onFree when a slot is free and nobody waits.
+func (l *limiter) notifyFreeLocked() {
+	if l.onFree != nil && len(l.waiters) == 0 && l.hasRoomLocked() {
+		go l.onFree()
+	}
 }
 
 // setLimit changes the limit; 0 or less is unlimited.
@@ -93,8 +104,12 @@ func (l *limiter) setLimit(n int) {
 	l.mu.Lock()
 	l.limit = n
 	l.wakeLocked()
+	l.notifyFreeLocked()
 	l.mu.Unlock()
 }
+
+// unlimitedSlots is what free reports without a limit.
+const unlimitedSlots = 1 << 20
 
 // free is how many more turns could start now without waiting: none while
 // turns wait, unlimited (a large number) without a limit.
@@ -102,7 +117,7 @@ func (l *limiter) free() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.limit <= 0 {
-		return MaxAutoStartPerDay
+		return unlimitedSlots
 	}
 	if len(l.waiters) > 0 || l.running >= l.limit {
 		return 0

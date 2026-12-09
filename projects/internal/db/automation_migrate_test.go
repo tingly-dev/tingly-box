@@ -23,7 +23,7 @@ func TestAutomationColumnsMigrateToOff(t *testing.T) {
 
 	g, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, g.Exec("ALTER TABLE projects DROP COLUMN auto_start_per_day").Error)
+	require.NoError(t, g.Exec("ALTER TABLE projects DROP COLUMN auto_start_requests").Error)
 	require.NoError(t, g.Exec("ALTER TABLE projects DROP COLUMN thread_auto_answer").Error)
 	sqlDB, err := g.DB()
 	require.NoError(t, err)
@@ -34,6 +34,6 @@ func TestAutomationColumnsMigrateToOff(t *testing.T) {
 	defer store.Close()
 	got, err := store.GetProject(p.ID)
 	require.NoError(t, err, "an old row reads without the new columns")
-	assert.Equal(t, 0, got.AutoStartPerDay)
+	assert.False(t, got.AutoStartRequests)
 	assert.Empty(t, got.ThreadAutoAnswer)
 }

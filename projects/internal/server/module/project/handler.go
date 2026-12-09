@@ -114,10 +114,9 @@ type UpdateProjectRequest struct {
 	// ThreadAutoAnswer is the auto-answer setting new threads start with
 	// (off, delay, delay:<minutes> or now); empty keeps a thread's default.
 	ThreadAutoAnswer *string `json:"thread_auto_answer,omitempty"`
-	// AutoStartPerDay lets proposals a thread asked for start without the
-	// user, at most this many a day and only into free running slots.
-	// 0 is off (the default); at most 20.
-	AutoStartPerDay      *int    `json:"auto_start_per_day,omitempty"`
+	// AutoStartRequests lets proposals a thread asked for start without the
+	// user, as running slots free. Off by default.
+	AutoStartRequests    *bool   `json:"auto_start_requests,omitempty"`
 	ThreadPermissionMode *string `json:"thread_permission_mode,omitempty" enum:"default,acceptEdits,auto,bypassPermissions"`
 	// ThreadSandbox is the runtime threads run in: empty on the host, or a name
 	// from /projects/runtime's sandboxes.
@@ -976,12 +975,8 @@ func (h *Handler) update(c *gin.Context) {
 		}
 		p.ThreadAutoAnswer = v
 	}
-	if req.AutoStartPerDay != nil {
-		if n := *req.AutoStartPerDay; n < 0 || n > rt.MaxAutoStartPerDay {
-			apierr.BadRequest(c, fmt.Sprintf("auto-start must be 0 (off) to %d a day", rt.MaxAutoStartPerDay))
-			return
-		}
-		p.AutoStartPerDay = *req.AutoStartPerDay
+	if req.AutoStartRequests != nil {
+		p.AutoStartRequests = *req.AutoStartRequests
 	}
 	if req.ThreadSandbox != nil {
 		if !rt.ValidSandbox(*req.ThreadSandbox) {

@@ -157,8 +157,8 @@ interface SuggestionsPayload {
     /** The thread whose request the card is (propose_threads' requested_by). */
     requested_by?: string;
     requested_by_seq?: number;
-    /** What the project's auto-start did: how many it started, why the rest wait. */
-    auto_start?: { started: number; held?: 'limit' | 'busy' | 'chained' | 'unverified' };
+    /** What the project's auto-start did: how many it started; held is why the rest are not (busy: waiting for a slot, it keeps trying). */
+    auto_start?: { started: number; held?: 'busy' | 'chained' | 'unverified' | 'off' };
 }
 
 /**
