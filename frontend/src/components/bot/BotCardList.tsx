@@ -22,7 +22,7 @@ interface BotCardListProps {
     onDelete: (uuid: string) => void;
     onBotToggle: (uuid: string, enabled: boolean) => void;
     onRestart: (uuid: string) => void;
-    onCapabilityClick: (bot: BotSettings, capability: 'remote_control' | 'notify', anchor?: HTMLElement) => void;
+    onCapabilityClick: (bot: BotSettings, capability: 'remote_control' | 'notify') => void;
     /** Who may talk to the bot: its access dialog. */
     onAccess?: (bot: BotSettings) => void;
     isToggling?: (uuid: string) => boolean;
@@ -65,7 +65,7 @@ const BotCardList = ({ bots, onEdit, onDelete, onBotToggle, onRestart, onCapabil
                                 <PausedNotice bot={bot} />
                             </Box>
                             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                                <Chip onClick={(e) => onCapabilityClick(bot, 'remote_control', e.currentTarget)} label={t('bots.card.remoteAgentChip', { defaultValue: 'Remote' })} {...capabilityChipProps(isActive && capabilityEnabled(bot, 'remote_control'))} />
+                                <Chip onClick={() => onCapabilityClick(bot, 'remote_control')} label={t('bots.card.remoteAgentChip', { defaultValue: 'Remote' })} {...capabilityChipProps(isActive && capabilityEnabled(bot, 'remote_control'))} />
                                 <Chip onClick={() => onCapabilityClick(bot, 'notify')} label={t('bots.card.notifyChip', { defaultValue: 'Notify' })} {...capabilityChipProps(isActive && capabilityEnabled(bot, 'notify'))} />
                             </Stack>
                             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>

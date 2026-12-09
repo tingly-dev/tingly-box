@@ -1,9 +1,9 @@
 # Bot access in the chats table
 
-Status: **proposal + mock prototype (flat table + one dialog per concern), waiting for the user's OK** (2026-12-09).
+Status: **proposal + mock prototype (flat table + the Remote dialog rebuilt as access management), waiting for the user's OK** (2026-12-09).
 Prototype: `frontend/src/pages/bots/proto/` behind a mock-only switch (`?botsTable=c`, or the dashed
 "原型（仅 mock）" switch above the platform tabs). Screenshots: project library
-`outputs/fold-bot-access-control-into-tab/{audit,proto-d}/` (`proto/` and `proto-c/` hold the earlier rounds).
+`outputs/fold-bot-access-control-into-tab/{audit,proto-e}/` (`proto/`, `proto-c/`, `proto-d/` hold the earlier rounds).
 
 Builds on [projects-im.pencil.md](./projects-im.pencil.md) (Bind moved onto the bot page, #3069) and the access model in
 [bot-capability-access-control.md](./bot-capability-access-control.md). UX checks against [ux-principles.md](./ux-principles.md).
@@ -77,7 +77,7 @@ All of it is computed from data the page already fetches (`useRemoteAccess`, `ca
 the bindings and the project directory), so it is the production state, not a simulation (ux #7). Bot-wide steps are
 said once, above the table, not on every row.
 
-### What every row says (kept in C)
+### What every row says (kept through round 4)
 
 - **One summary line per bot**: "3 个聊天，2 个可以遥控" — the answer to "who can use this bot?" — and **让一个聊天进来**
   (Let a chat in), which opens the literal `/pair CODE` and the group instructions. It is open on its own while the
@@ -86,8 +86,8 @@ said once, above the table, not on every row.
   不响应 / 静默忽略 / 回复"先绑定" / 投递失败. Tooltip: the full reason.
 - **One primary action per row = the fix for its first blocker** (允许 → 绑定 → nothing). A healthy row has the quiet
   Move (改绑).
-- **Remote chip** is a menu: the Remote Control switch, and "新目录会话的 Claude Code 方案" (the one bot-wide setting the
-  diagram held). The Remote dialog, the diagram and the Access button go away.
+- **Remote chip** opens the rebuilt management dialog (round 4); it carries the Remote switch and the Claude Code
+  profile (the one bot-wide setting the diagram held). The diagram and the Access button go away.
 - Error: the access lists failing to load shows an inline error with Retry above the rows; the binding column still
   renders. Bot off / paused: a warning banner with its fix, rows stay visible (done ≠ locked).
 
@@ -98,7 +98,7 @@ a side panel per chat). The user's call: blend them. B's side panel keeps the ta
 driver; A shows more at a glance, but rows that open into sub-tables are too many levels. C is that blend; A and B
 are gone from the prototype.
 
-### Variant C — flat table + one dialog per concern (`proto-d/*.png`; `proto-c/` was its side-panel round)
+### Variant C — the table, and how its detail surface evolved (round 4 is current)
 
 **Table**, one level, four columns: 聊天 · 绑定到 · **消息 · 谁可以用** · actions.
 - The third column has two lines: what happens to a message (进入项目 / 回复"无权限" / 不响应 …, coloured dot) and,
@@ -107,29 +107,27 @@ are gone from the prototype.
 - Actions: the fix for the row's first blocker as the one primary button (允许 / 绑定 / 在群里开启), then **管理 ▾** on
   every row. Clicking anywhere on the row opens the Manage menu; links in the row (the project) still navigate.
 
-**Round 3 (current): no side panel; one focused dialog per concern.** The user preferred dialogs: management gets
-its own design, and split by concern each dialog is more focused. The table is C's; what opened the panel now opens
-a dialog.
+**Round 4 (current): only the Remote dialog changes.** The user: the IM Notify dialog is fine as it is; change only
+the management (route diagram) dialog, no per-concern split. So:
 
-- **管理 ▾** on every row (and a click on the row) opens a small menu, one item per concern with its current value:
-  谁可以用… (可遥控 / 未允许 / 群里未开启) · 绑定到项目… / 改绑… (the project) · 群成员… (groups; "2 人可遥控") ·
-  通知… (接收通知 / 不接收) · 高级… (任意目录、别名、删除).
-- Every dialog shares the IM Notify dialog's frame (`ManageDialog`): the concern as title, the chat
-  ("<chat> · 私聊 · 经由 <bot>") under it, close, content, 完成.
-- **谁可以用**: on top, the route block (the first stop with its fix as the primary button, then 消息怎么走 as one
-  wrapping line of checks); then the DM dropdown (可遥控 / 未允许 / 屏蔽) or the group switch with "群成员…"; the
-  `/pair` command when unpaired. The route lives here because access is where most messages stop.
-- **绑定到** is the existing bind dialog (`MoveChatDialog`, with Unbind), opened directly.
-- **群成员**: one line per person (可换目录, ×), add by ID, invite code; "turn on first" when the group's Remote is off.
-- **通知**: see below.
-- **高级**: 任意目录和文件 (DMs), alias, delete a direct chat (with what it removes).
-- The row's fix button acts directly when it is one unambiguous action (允许, 解除屏蔽) or opens the dialog the fix
-  needs (绑定 → the bind dialog, 在群里开启 → turns it on and opens 群成员, 配对命令 → 谁可以用).
+- **IM Notify is untouched** — its chip opens the same dialog, diagram and all.
+- **The Remote chip's dialog is rebuilt as the bot's access management**, in the IM Notify dialog's frame ("远程控制"
+  title + close; inside, one bordered card): the bot, "N 个聊天可遥控", the Claude Code profile for new folder
+  sessions, the Remote switch; "要添加某人" with `/pair`; then one card per chat:
+  - name + rename pencil; on the right the DM's access dropdown (可遥控 / 未允许 / 屏蔽) or the group's "在群里遥控";
+  - what happens to its messages (or the blocker) with its fix button, and "绑定到 X · 改绑" (the bind dialog);
+  - 消息怎么走 as one compact line of checks;
+  - DMs that can control: 任意目录和文件; unpaired: the `/pair` command; groups with Remote on: the members
+    (可换目录, ×, add by ID, invite code).
+- **Table → dialog:** each row's 管理 opens this dialog scrolled to that chat (highlighted). The row's fix button acts
+  directly (允许, 解除屏蔽), opens the bind dialog (绑定), or opens this dialog at the chat (在群里开启, 添加成员,
+  配对命令). A healthy row has 改绑.
+- The Access button on the bot card goes (this dialog is its one home).
 
-C's side panel (kept for the record): status, route, access, binding, members, notifications, advanced in one 420 px
-column; a bottom sheet on narrow screens.
+Round 3 (one dialog per concern behind a Manage menu, `proto-d/`) and round 2 (a side panel, `proto-c/`) are kept
+below for the record.
 
-### Notifications get their own dialog
+### Notifications (rounds 2–3 only; dropped in round 4)
 
 The IM Notify dialog (Notify chip → `BotNotifyGroup`) has its own diagram: `POST /notify` → platform → one leaf per
 chat, each with test buttons (Notify, Confirm, Custom) and copy / disable / delete (`audit/notify-diagram-zh.png`).
@@ -150,10 +148,10 @@ Round 2 argued for a side panel (table stays visible while going row to row). Th
 gets a focused card, and the table's status line plus the Manage menu's current values already give the row-to-row
 overview the panel was for. Dialogs also need no narrow-screen variant.
 
-### The diagram: **remove it, no "map" view**
+### The Remote diagram: **remove it, no "map" view**
 
 Its only information beyond the access list is constant ("Claude Code") or a single bot setting (the profile, now in
-the Remote menu). The same holds for the notify diagram (see above). The useful idea, the path a message takes, becomes the per-chat 消息怎么走 list, which is real per
+the management dialog's header). The IM Notify diagram stays (user's call, round 4). The useful idea, the path a message takes, becomes the per-chat 消息怎么走 list, which is real per
 chat, shows where it stops and offers the fix. A bot-level map would have to draw one path per chat to be true, which
 is the table again.
 
@@ -188,8 +186,8 @@ the list API) would close that gap.
   绑定到 column and without the 绑定 step.
 - `ImChat.state` either goes or gains the access reading, so standalone Projects' `ImSettingsPage` stops saying
   "可用" for chats that cannot use the bot.
-- Delete `RemoteControlGraph`, `RemoteAgentBotCard` (its remaining users), the Remote and Notify dialogs in
-  `BotOverviewPage`, the Access button, and `BotNotifyGroup`'s graph (its probe pieces move into the 通知 dialog); `BotAccessDialog` stays only where a host has no table (`imHost.accessDialog`), or is replaced
-  there by the same row editors.
+- Replace `RemoteAgentBotCard` + `RemoteControlGraph` with the management dialog (same frame as the IM Notify
+  dialog), delete the Access button; leave the IM Notify dialog and `BotNotifyGroup` as they are. `BotAccessDialog`
+  stays only where a host has no table (`imHost.accessDialog`), or is replaced there by the same chat cards.
 - Strings into the locale files (en/zh/ru); tests for the step computation (one per blocker) and the row actions.
 - Remove `pages/bots/proto/` and the switch.

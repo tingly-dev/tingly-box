@@ -1,12 +1,12 @@
 // PROTOTYPE (mock mode only, temporary): a bot's access folded into its chats
 // table, replacing the Remote dialog's route diagram and the Access dialog.
-// Variant D: a flat table (what happens to a message + who can use the chat
-// in one column, one fix button per row) and one focused dialog per concern,
-// listed in the row's Manage menu.
+// A flat table (what happens to a message + who can use the chat in one
+// column, one fix button per row) and the Remote chip's dialog rebuilt as the
+// bot's access management (the route diagram goes). IM Notify is untouched.
 // Design and the user flows: .design/bots-access-table.md. Strings are inline
 // zh/en (L) because none of this ships as is.
 import {
-    Alert, Box, Button, Chip, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem,
+    Alert, Box, Button, Chip, Collapse, Dialog, DialogContent, DialogTitle, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem,
     Stack, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { EntityLabel } from '@tingly/ui';
@@ -17,16 +17,12 @@ import { useBotChats, type ImChat } from '@tingly/projects';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
-import { Add, Bell, Check, Close, Edit, ExpandLess, KeyboardArrowDown, WarningAmber } from '@/components/icons';
+import { Add, Check, Close, Edit, ExpandLess, KeyboardArrowDown, WarningAmber } from '@/components/icons';
 import { useEntityLabels } from '@/components/entity/useEntityLabels';
 import PairingCodePanel from '@/components/bot/PairingCodePanel';
 import GroupInvitePanel from '@/components/bot/GroupInvitePanel';
 import { useRemoteAccess } from '@/components/bot/useRemoteAccess';
 import { useNotify } from '@/hooks/useNotify';
-import { useChatProbe } from '@/components/notify/useChatProbe';
-import NotifyTestDialog from '@/components/notify/NotifyTestDialog';
-import { CopyIconButton } from '@tingly/ui';
-import { fontMono } from '@tingly/ui/theme/fonts';
 import { api } from '@/services/api';
 import type { BotGroupDetail, BotSettings, DirectChatDetail, GroupActor } from '@/types/bot';
 import { actorAllowed, capabilityEnabled, chatCanControl, chatPermissionAllowed, isPairingRequired } from '@/types/bot';
@@ -46,7 +42,6 @@ const remoteRows = (on: boolean, privileged: boolean) => [
 const controller = (a: GroupActor) => actorAllowed(a, 'remote_control.start') && actorAllowed(a, 'remote_control.approve');
 const actorName = (a: GroupActor) => a.actor.display_name || a.actor.external_actor_id;
 
-type Kind = 'access' | 'notify' | 'members' | 'advanced';
 type DmLevel = 'control' | 'none' | 'blocked' | 'unpaired';
 type StepId = 'bot' | 'remote' | 'access' | 'bind' | 'place';
 interface Step { id: StepId; ok: boolean; title: string; detail?: string; short?: string; fix?: { label: string; run: () => void } }
@@ -68,11 +63,16 @@ interface Props {
     bot: BotSettings;
     onEnableBot: () => void;
     onEnableRemote: () => void;
-    onEnableNotify: () => void;
     onEdit: () => void;
+    /** The Remote chip asked for the management dialog. */
+    manageOpen: boolean;
+    onManageClose: () => void;
+    onToggleRemote: (on: boolean) => void;
+    onProfile: () => void;
+    profileName: string;
 }
 
-export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, onEnableNotify, onEdit }: Props) {
+export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, onEdit, manageOpen, onManageClose, onToggleRemote, onProfile, profileName }: Props) {
     useTranslation(); // re-render on language change (L reads i18n.language)
     const entities = useEntityLabels();
     const notify = useNotify();
@@ -87,10 +87,9 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
     useEffect(() => { setChats(access.chats); }, [access.chats]);
     useEffect(() => { setGroups(access.groups); }, [access.groups]);
 
-    // One focused dialog at a time, each for one concern; the row's Manage menu lists them.
-    const [dlg, setDlg] = useState<{ key: string; kind: Kind } | null>(null);
-    const [menu, setMenu] = useState<{ key: string; anchor: HTMLElement } | null>(null);
-    const openDlg = (key: string, kind: Kind) => { setMenu(null); setDlg({ key, kind }); };
+    // The management dialog: undefined = closed, null = the whole bot, a key = focused on that chat.
+    const [manage, setManage] = useState<string | null | undefined>(undefined);
+    const openManage = (key: string) => setManage(key);
     const [letIn, setLetIn] = useState(false);
 
     const write = (p: Promise<unknown>) => { p.catch((e: Error) => notify.error(e.message)); };
@@ -151,21 +150,6 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
         }
     };
 
-    const removeDm = (d: DirectChatDetail) => {
-        setChats((cs) => cs.filter((c) => c.chat.id !== d.chat.id));
-        write(api.deleteBotDirectChat(uuid, d.chat.id));
-    };
-    const NOTIFY_ACTIONS = ['access', 'notify.receive', 'notify.reply'];
-    const setDmNotify = (d: DirectChatDetail, on: boolean) => {
-        setChats((cs) => cs.map((c) => c.chat.id !== d.chat.id ? c : {
-            ...c, permissions: [...c.permissions.filter((p) => p.capability !== 'notify'), ...NOTIFY_ACTIONS.map((action) => ({ capability: 'notify' as const, action, effect: allow(on) }))],
-        }));
-        for (const action of NOTIFY_ACTIONS) write(api.setBotDirectChatPermission(uuid, d.chat.id, 'notify', action, allow(on)));
-    };
-    const setGroupNotify = (g: BotGroupDetail, on: boolean) => {
-        patchGroup(g.group.id, (x) => ({ ...x, capabilities: { ...x.capabilities, notify: allow(on) } }));
-        write(api.setBotGroupCapability(uuid, g.group.id, 'notify', allow(on)));
-    };
     const notifyOf = (r: Row) => r.direct
         ? { receive: chatPermissionAllowed(r.direct, 'notify', 'notify.receive'), reply: chatPermissionAllowed(r.direct, 'notify', 'notify.reply') }
         : { receive: r.group!.capabilities.notify === 'allow', reply: r.group!.capabilities.notify === 'allow' };
@@ -216,7 +200,7 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
                 : level === 'blocked'
                     ? { id: 'access', ok: false, short: L('直接丢弃', 'Dropped'), title: L('这个聊天已屏蔽', 'This chat is blocked'), detail: L('消息被直接丢弃，不回复。', 'Its messages are dropped without a reply.'), fix: { label: L('解除屏蔽', 'Unblock'), run: () => setDm(d, 'none') } }
                     : level === 'unpaired'
-                        ? { id: 'access', ok: false, short: L('只回复配对提示', 'Only the pairing hint'), title: L('还没配对', 'Not paired yet'), detail: L('机器人只回复配对提示。让对方在私聊里发送配对命令。', 'The bot only answers with the pairing hint. Have them send the pairing command in this chat.'), fix: { label: L('配对命令', 'Pairing command'), run: () => openDlg(`direct:${d.chat.external_chat_id}`, 'access') } }
+                        ? { id: 'access', ok: false, short: L('只回复配对提示', 'Only the pairing hint'), title: L('还没配对', 'Not paired yet'), detail: L('机器人只回复配对提示。让对方在私聊里发送配对命令。', 'The bot only answers with the pairing hint. Have them send the pairing command in this chat.'), fix: { label: L('配对命令', 'Pairing command'), run: () => openManage(`direct:${d.chat.external_chat_id}`) } }
                         : { id: 'access', ok: false, short: L('回复“无权限”', 'Refused'), title: L('这个聊天没有遥控权限', 'This chat may not control the bot'), detail: L('机器人回复“没有权限”，消息不会进入项目。', 'The bot answers “not allowed”; nothing reaches the project.'), fix: { label: L('允许', 'Allow'), run: () => setDm(d, 'control') } };
             out.push(make('direct', d.chat.platform, d.chat.external_chat_id, label, title, step, { direct: d }));
         }
@@ -228,9 +212,9 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
             const step: Step = g.group.blocked
                 ? { id: 'access', ok: false, short: L('直接丢弃', 'Dropped'), title: L('这个群已屏蔽', 'This group is blocked'), fix: { label: L('解除屏蔽', 'Unblock'), run: () => setGroupRemote(g, false) } }
                 : g.capabilities.remote_control !== 'allow'
-                    ? { id: 'access', ok: false, short: L('不响应', 'Ignored'), title: L('这个群没有开启遥控', 'Remote Control is off in this group'), detail: L('机器人不响应群里的消息。', 'The bot ignores messages in this group.'), fix: { label: L('在群里开启', 'Turn on here'), run: () => { setGroupRemote(g, true); openDlg(key, 'members'); } } }
+                    ? { id: 'access', ok: false, short: L('不响应', 'Ignored'), title: L('这个群没有开启遥控', 'Remote Control is off in this group'), detail: L('机器人不响应群里的消息。', 'The bot ignores messages in this group.'), fix: { label: L('在群里开启', 'Turn on here'), run: () => { setGroupRemote(g, true); openManage(key); } } }
                     : members.length === 0
-                        ? { id: 'access', ok: false, short: L('静默忽略', 'Ignored silently'), title: L('群里还没有人可以遥控', 'Nobody in this group may control it'), detail: L('未添加的成员发的普通消息被静默忽略；发命令会收到自己的 ID，方便你添加。', 'Ordinary messages from members not added are ignored silently; a command gets them their own ID to add.'), fix: { label: L('添加成员', 'Add people'), run: () => openDlg(key, 'members') } }
+                        ? { id: 'access', ok: false, short: L('静默忽略', 'Ignored silently'), title: L('群里还没有人可以遥控', 'Nobody in this group may control it'), detail: L('未添加的成员发的普通消息被静默忽略；发命令会收到自己的 ID，方便你添加。', 'Ordinary messages from members not added are ignored silently; a command gets them their own ID to add.'), fix: { label: L('添加成员', 'Add people'), run: () => openManage(key) } }
                         : { id: 'access', ok: true, title: L(`${members.map(actorName).join('、')} 可以遥控`, `${members.map(actorName).join(', ')} can control it`), detail: L('群里其他人的消息被静默忽略。', 'Messages from anyone else in the group are ignored silently.') };
             out.push(make('group', g.group.platform, g.group.external_group_id, label, title, step, { group: g }));
         }
@@ -254,9 +238,72 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
     };
     const blockerOf = (r: Row) => botWide ?? rowBlocker(r);
 
-    const dlgRow = rows.find((r) => r.key === dlg?.key);
-    const menuRow = rows.find((r) => r.key === menu?.key);
     const empty = access.loaded && !access.error && rows.length === 0;
+    const open = manageOpen || manage !== undefined;
+    const closeManage = () => { setManage(undefined); onManageClose(); };
+    const focusKey = manage ?? null;
+    useEffect(() => {
+        if (!open || !focusKey) return;
+        const t = setTimeout(() => document.getElementById(cardId(focusKey))?.scrollIntoView({ block: 'center' }), 150);
+        return () => clearTimeout(t);
+    }, [open, focusKey]);
+
+    // One chat in the management dialog: what happens to its messages and
+    // why, who may use it, and the few settings it has.
+    const chatCard = (r: Row) => {
+        const b = blockerOf(r);
+        const g = r.group;
+        const groupOn = g ? g.capabilities.remote_control === 'allow' && !g.group.blocked : false;
+        return (
+            <Box key={r.key} id={cardId(r.key)} sx={{ p: 1.5, border: 1, borderColor: focusKey === r.key ? 'primary.main' : 'divider', borderRadius: radius.card }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ minWidth: 0, fontWeight: 600 }}>{r.label}</Box>
+                    <InlineRename key={r.key} value={(r.direct?.chat.alias ?? g?.group.alias) || ''} onSave={(v) => rename(r, v)} />
+                    <Box sx={{ flex: 1 }} />
+                    {r.direct ? (
+                        <DmAccessMenu level={dmLevel(r.direct)} onPick={(l) => setDm(r.direct!, l)} />
+                    ) : (
+                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                            <Typography sx={{ fontSize: fontSizes.base }}>{L('在群里遥控', 'Remote in group')}</Typography>
+                            <Switch size="small" checked={groupOn} onChange={(_, v) => setGroupRemote(g!, v)} />
+                        </Box>
+                    )}
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.75, flexWrap: 'wrap' }}>
+                    <Typography sx={{ fontSize: fontSizes.base, display: 'flex', alignItems: 'center', gap: 0.75, color: b ? 'warning.main' : 'text.primary' }}>
+                        <StatusDot tone={b ? 'warning' : 'success'} />
+                        {b ? b.title : L(`消息进入 ${r.place?.name ?? '绑定的项目'}`, `Messages reach ${r.place?.name ?? 'the project'}`)}
+                    </Typography>
+                    {b?.fix && <Button size="small" variant="contained" onClick={b.fix.run}>{b.fix.label}</Button>}
+                    <Box sx={{ flex: 1 }} />
+                    {r.imChat && (
+                        <Button size="small" color="inherit" sx={{ color: 'text.secondary' }} onClick={() => move(r.imChat!)}>
+                            {r.binding?.project_id ? L(`绑定到 ${r.place?.name ?? '其他项目'} · 改绑`, `Bound to ${r.place?.name ?? 'a project'} · Move`) : L('绑定到项目', 'Bind to a project')}
+                        </Button>
+                    )}
+                </Box>
+                <RouteLine steps={r.steps} />
+                {r.direct && dmLevel(r.direct) === 'unpaired' && (
+                    <Box sx={{ mt: 1 }}>
+                        <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', mb: 0.5 }}>{L('还没配对。让对方在这个私聊里发送：', 'Not paired yet. Have them send this in the direct chat:')}</Typography>
+                        <PairingCodePanel bot={bot} revealByDefault />
+                    </Box>
+                )}
+                {r.direct && dmLevel(r.direct) === 'control' && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
+                        <Switch size="small" checked={chatPermissionAllowed(r.direct, 'remote_control', PRIVILEGED)} onChange={(_, on) => setDmPrivileged(r.direct!, on)} />
+                        <Typography sx={{ fontSize: fontSizes.base }}>{L('任意目录和文件', 'Any folder and files')}</Typography>
+                        <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{L('/cd 到任意路径、发送文件', '/cd anywhere, send files')}</Typography>
+                    </Box>
+                )}
+                {g && groupOn && (
+                    <Box sx={{ mt: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider' }}>
+                        <Members uuid={uuid} g={g} onAdd={(id, n) => addMember(g, id, n)} onRemove={(a) => removeMember(g, a)} onPrivileged={(a, on) => setMemberPrivileged(g, a, on)} />
+                    </Box>
+                )}
+            </Box>
+        );
+    };
 
     return (
         <Box>
@@ -302,7 +349,7 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
                                 const b = blockerOf(r);
                                 const fix = rowBlocker(r)?.fix;
                                 return (
-                                    <TableRow key={r.key} hover selected={menu?.key === r.key || dlg?.key === r.key} onClick={(e) => setMenu({ key: r.key, anchor: (e.currentTarget as HTMLElement).querySelector('[data-manage]') as HTMLElement })} sx={{ cursor: 'pointer' }}>
+                                    <TableRow key={r.key} hover>
                                         <TableCell sx={{ pl: 2, overflow: 'hidden' }}>{r.label}</TableCell>
                                         <TableCell sx={{ overflow: 'hidden' }}><Bound r={r} /></TableCell>
                                         <TableCell sx={{ overflow: 'hidden' }}>
@@ -312,11 +359,11 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
                                             </Typography>
                                             <Typography noWrap sx={{ fontSize: fontSizes.sm, color: 'text.secondary', pl: 1.6 }}>{accessShort(r)}{notifyOf(r).receive ? L(' · 收通知', ' · gets notifications') : ''}</Typography>
                                         </TableCell>
-                                        <TableCell align="right" sx={{ pr: 1.5, whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
-                                            {fix && <Button size="small" variant="contained" onClick={fix.run} sx={{ mr: 0.5 }}>{fix.label}</Button>}
-                                            <Button size="small" color="inherit" endIcon={<KeyboardArrowDown fontSize="small" />} data-manage onClick={(e) => setMenu({ key: r.key, anchor: e.currentTarget })} sx={{ color: 'text.secondary' }}>
-                                                {L('管理', 'Manage')}
-                                            </Button>
+                                        <TableCell align="right" sx={{ pr: 1.5, whiteSpace: 'nowrap' }}>
+                                            {fix
+                                                ? <Button size="small" variant="contained" onClick={fix.run} sx={{ mr: 0.5 }}>{fix.label}</Button>
+                                                : r.imChat && <Button size="small" variant="outlined" color="inherit" onClick={() => move(r.imChat!)} sx={{ mr: 0.5 }}>{r.binding?.project_id ? L('改绑', 'Move') : L('绑定', 'Bind')}</Button>}
+                                            <Button size="small" color="inherit" onClick={() => setManage(r.key)} sx={{ color: 'text.secondary' }}>{L('管理', 'Manage')}</Button>
                                         </TableCell>
                                     </TableRow>
                                 );
@@ -325,101 +372,47 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
                     </Table>
                 </TableContainer>
             )}
-            {/* Manage: one item per concern, each with its current value, each opening its own dialog. */}
-            <Menu anchorEl={menu?.anchor} open={Boolean(menuRow)} onClose={() => setMenu(null)}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-                slotProps={{ paper: { sx: { minWidth: 260 } } }}>
-                {menuRow && [
-                    <MenuItem key="access" onClick={() => openDlg(menuRow.key, 'access')}>
-                        <ListItemText primary={L('谁可以用…', 'Who can use it…')} secondary={accessShort(menuRow)} />
-                    </MenuItem>,
-                    <MenuItem key="bind" disabled={!menuRow.imChat} onClick={() => { setMenu(null); if (menuRow.imChat) move(menuRow.imChat); }}>
-                        <ListItemText primary={menuRow.binding?.project_id ? L('改绑…', 'Move…') : L('绑定到项目…', 'Bind to a project…')} secondary={menuRow.place?.name ?? L('未绑定', 'Not bound')} />
-                    </MenuItem>,
-                    ...(menuRow.group ? [
-                        <MenuItem key="members" onClick={() => openDlg(menuRow.key, 'members')}>
-                            <ListItemText primary={L('群成员…', 'People in the group…')} secondary={L(`${menuRow.group.actors.filter(controller).length} 人可遥控`, `${menuRow.group.actors.filter(controller).length} can control`)} />
-                        </MenuItem>,
-                    ] : []),
-                    <MenuItem key="notify" onClick={() => openDlg(menuRow.key, 'notify')}>
-                        <ListItemText primary={L('通知…', 'Notifications…')} secondary={notifyOf(menuRow).receive ? L('接收通知', 'Gets notifications') : L('不接收', 'Off')} />
-                    </MenuItem>,
-                    <MenuItem key="advanced" onClick={() => openDlg(menuRow.key, 'advanced')}>
-                        <ListItemText primary={L('高级…', 'Advanced…')} secondary={menuRow.direct ? L('任意目录、别名、删除', 'Any folder, alias, delete') : L('别名', 'Alias')} />
-                    </MenuItem>,
-                ]}
-            </Menu>
 
-            {dlgRow && dlg && (
-                <ManageDialog open onClose={() => setDlg(null)} r={dlgRow} botName={bot.name || bot.platform || ''}
-                    title={{ access: L('谁可以用', 'Who can use it'), notify: L('通知', 'Notifications'), members: L('群成员', 'People in the group'), advanced: L('高级', 'Advanced') }[dlg.kind]}>
-                    {dlg.kind === 'access' && (
-                        <Stack spacing={2}>
-                            {/* The route sits here: access is where most messages stop. */}
-                            <RouteBlock steps={dlgRow.steps} blocker={blockerOf(dlgRow)} place={dlgRow.place?.name} />
-                            {dlgRow.direct ? (
-                                <>
-                                    <DmAccessMenu level={dmLevel(dlgRow.direct)} onPick={(l) => setDm(dlgRow.direct!, l)} />
-                                    {dmLevel(dlgRow.direct) === 'unpaired' && (
-                                        <Box>
-                                            <Typography sx={{ fontSize: fontSizes.base, mb: 1 }}>{L('还没配对。让对方在这个私聊里发送：', 'Not paired yet. Have them send this in the direct chat:')}</Typography>
-                                            <PairingCodePanel bot={bot} revealByDefault />
-                                        </Box>
-                                    )}
-                                </>
-                            ) : (
-                                <Box>
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                        <Switch size="small" checked={dlgRow.group!.capabilities.remote_control === 'allow' && !dlgRow.group!.group.blocked} onChange={(_, v) => setGroupRemote(dlgRow.group!, v)} />
-                                        <Typography sx={{ fontSize: fontSizes.base, flex: 1 }}>{L('在这个群里开启遥控', 'Remote Control in this group')}</Typography>
-                                        <Button size="small" onClick={() => openDlg(dlgRow.key, 'members')}>{L('群成员…', 'People…')}</Button>
-                                    </Box>
-                                    <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', pl: 5.5 }}>{accessShort(dlgRow)}</Typography>
-                                </Box>
-                            )}
-                        </Stack>
-                    )}
-                    {dlg.kind === 'members' && dlgRow.group && (
-                        dlgRow.group.capabilities.remote_control === 'allow' && !dlgRow.group.group.blocked
-                            ? <Members uuid={uuid} g={dlgRow.group} onAdd={(id, n) => addMember(dlgRow.group!, id, n)}
-                                onRemove={(a) => removeMember(dlgRow.group!, a)} onPrivileged={(a, on) => setMemberPrivileged(dlgRow.group!, a, on)} />
-                            : <Alert severity="info" action={<Button size="small" onClick={() => setGroupRemote(dlgRow.group!, true)}>{L('开启', 'Turn on')}</Button>}>{L('先在这个群里开启遥控。', 'Turn Remote Control on in this group first.')}</Alert>
-                    )}
-                    {dlg.kind === 'notify' && (
-                        <NotifySection bot={bot} r={dlgRow} state={notifyOf(dlgRow)} botNotifyOn={capabilityEnabled(bot, 'notify')} onEnableNotify={onEnableNotify}
-                            onSet={(on) => dlgRow.direct ? setDmNotify(dlgRow.direct, on) : setGroupNotify(dlgRow.group!, on)} />
-                    )}
-                    {dlg.kind === 'advanced' && (
-                        <Stack spacing={2}>
-                            {dlgRow.direct && (() => {
-                                const level = dmLevel(dlgRow.direct);
-                                return (
-                                    <Box>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                            <Switch size="small" checked={chatPermissionAllowed(dlgRow.direct, 'remote_control', PRIVILEGED)} disabled={level !== 'control'}
-                                                onChange={(_, on) => setDmPrivileged(dlgRow.direct!, on)} />
-                                            <Typography sx={{ fontSize: fontSizes.base }}>{L('任意目录和文件', 'Any folder and files')}</Typography>
-                                        </Box>
-                                        <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', pl: 5.5 }}>
-                                            {level === 'control' ? L('允许 /cd 到任意路径并发送文件；从已注册的项目和目录里选不需要它。', 'Lets it /cd anywhere and send files; picking a registered project or folder works without it.')
-                                                : L('先设为“可遥控”。', 'Choose Can control first.')}
-                                        </Typography>
-                                    </Box>
-                                );
-                            })()}
-                            <RenameField key={dlgRow.key} value={(dlgRow.direct?.chat.alias ?? dlgRow.group?.group.alias) || ''} onSave={(v) => rename(dlgRow, v)} />
-                            {dlgRow.direct && (
-                                <Box sx={{ pt: 1.5, borderTop: 1, borderColor: 'divider', display: 'flex', alignItems: 'center', gap: 1 }}>
-                                    <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', flex: 1 }}>
-                                        {L('删除这个私聊的记录：配对和绑定都会移除；它再发消息会作为新聊天出现。', 'Delete this direct chat: its pairing and binding go; if it messages again it shows up as a new chat.')}
-                                    </Typography>
-                                    <Button size="small" color="error" variant="outlined" onClick={() => { removeDm(dlgRow.direct!); setDlg(null); }}>{L('删除', 'Delete')}</Button>
-                                </Box>
-                            )}
-                        </Stack>
-                    )}
-                </ManageDialog>
-            )}
+            {/* The Remote Control dialog, rebuilt as management: same frame and
+                header as the IM Notify dialog, the route diagram replaced by
+                each chat's card (who may use it, why a message stops). */}
+            <Dialog open={open} onClose={closeManage} fullWidth maxWidth="lg">
+                <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                    {L('远程控制', 'Remote Control')}
+                    <IconButton aria-label={L('关闭', 'Close')} onClick={closeManage}><Close /></IconButton>
+                </DialogTitle>
+                <DialogContent>
+                    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.5 }}>
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                                <EntityLabel {...entities.bot(bot)} copy />
+                                <Typography sx={{ fontSize: fontSizes.sm, color: controllers.length && remoteOn ? 'success.main' : 'warning.main' }}>
+                                    {!remoteOn ? L('远程控制已关闭', 'Remote Control is off')
+                                        : controllers.length ? L(`${controllers.length} 个聊天可遥控`, `${controllers.length} chats can control it`) : L('还没有聊天可以遥控', 'No chat can control it yet')}
+                                </Typography>
+                            </Box>
+                            <Button size="small" color="inherit" onClick={onProfile} sx={{ color: 'text.secondary', textTransform: 'none' }}>
+                                {L('新目录会话方案：', 'Folder sessions use: ')}{profileName}
+                            </Button>
+                            <Switch checked={remoteOn} onChange={(_, on) => onToggleRemote(on)} />
+                        </Box>
+                        <Box sx={{ px: 2, pb: 2 }}>
+                            <Box sx={{ mb: 1.5 }}>
+                                <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', mb: 0.5 }}>
+                                    {pairing ? L('要添加某人：让对方在私聊里把这条发给 bot：', 'To add someone, they send this to the bot in a direct chat:')
+                                        : L('要添加某人：让对方私聊 bot，聊天会出现在下面。', 'To add someone, they message the bot directly; the chat shows up below.')}
+                                </Typography>
+                                <PairingCodePanel bot={bot} revealByDefault />
+                            </Box>
+                            <Stack spacing={1.25}>
+                                {rows.length === 0
+                                    ? <Typography sx={{ fontSize: fontSizes.base, color: 'text.secondary' }}>{L('还没有聊天找过这个机器人。', 'No chat has reached this bot yet.')}</Typography>
+                                    : rows.map(chatCard)}
+                            </Stack>
+                        </Box>
+                    </Box>
+                </DialogContent>
+            </Dialog>
         </Box>
     );
 }
@@ -439,59 +432,6 @@ function Bound({ r }: { r: Row }) {
     );
 }
 
-// The frame every management dialog shares (the IM Notify dialog's: title,
-// close, the chat it is about), so each concern gets its own focused card.
-function ManageDialog({ open, onClose, r, botName, title, children }: {
-    open: boolean; onClose: () => void; r: Row; botName: string; title: string; children: ReactNode;
-}) {
-    return (
-        <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-            <DialogTitle sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
-                <Box sx={{ minWidth: 0 }}>
-                    {title}
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mt: 0.5, fontSize: fontSizes.sm, fontWeight: 400, color: 'text.secondary' }}>
-                        <Box sx={{ minWidth: 0, color: 'text.primary' }}>{r.label}</Box>
-                        <span>· {r.kind === 'group' ? L('群聊', 'group') : L('私聊', 'direct chat')} · {L(`经由 ${botName}`, `through ${botName}`)}</span>
-                    </Box>
-                </Box>
-                <IconButton aria-label={L('关闭', 'Close')} onClick={onClose}><Close /></IconButton>
-            </DialogTitle>
-            <DialogContent dividers>{children}</DialogContent>
-            <DialogActions><Button onClick={onClose}>{L('完成', 'Done')}</Button></DialogActions>
-        </Dialog>
-    );
-}
-
-// Does it work, and the route that says why: the first stop and its fix on
-// top, then a mark per gate (the ones after the stop greyed).
-function RouteBlock({ steps, blocker, place }: { steps: Step[]; blocker?: Step; place?: string }) {
-    const first = steps.findIndex((s) => !s.ok);
-    return (
-        <Box sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, overflow: 'hidden' }}>
-            <Alert severity={blocker ? 'warning' : 'success'} sx={{ borderRadius: 0 }}
-                action={blocker?.fix && <Button size="small" variant="contained" onClick={blocker.fix.run} sx={{ whiteSpace: 'nowrap' }}>{blocker.fix.label}</Button>}>
-                <Typography sx={{ fontSize: fontSizes.base, fontWeight: 600 }}>
-                    {blocker ? blocker.title : L(`消息会进入 ${place ?? '绑定的项目'}`, `Messages reach ${place ?? 'the bound project'}`)}
-                </Typography>
-                {blocker?.detail && <Typography sx={{ fontSize: fontSizes.sm }}>{blocker.detail}</Typography>}
-            </Alert>
-            <Box sx={{ px: 2, py: 1.25 }}>
-                <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.secondary', mb: 0.75 }}>{L('消息怎么走', 'Where a message goes')}</Typography>
-                <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 2, rowGap: 0.5 }}>
-                    {steps.map((s, i) => (
-                        <Box key={s.id} sx={{ display: 'flex', gap: 0.5, alignItems: 'center', opacity: first >= 0 && i > first ? 0.45 : 1 }}>
-                            <Box sx={{ color: s.ok ? 'success.main' : 'warning.main', display: 'flex' }}>
-                                {s.ok ? <Check sx={{ fontSize: 16 }} /> : <WarningAmber sx={{ fontSize: 16 }} />}
-                            </Box>
-                            <Typography sx={{ fontSize: fontSizes.md, fontWeight: i === first ? 600 : 400 }}>{s.title}</Typography>
-                        </Box>
-                    ))}
-                </Stack>
-            </Box>
-        </Box>
-    );
-}
-
 function DmAccessMenu({ level, onPick }: { level: DmLevel; onPick: (l: 'control' | 'none' | 'blocked') => void }) {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const options = [
@@ -502,8 +442,8 @@ function DmAccessMenu({ level, onPick }: { level: DmLevel; onPick: (l: 'control'
     const current = level === 'unpaired' ? { label: L('未配对', 'Not paired'), hint: L('先配对才能允许', 'Pair before allowing') } : options.find((o) => o.v === level)!;
     return (
         <>
-            <Button fullWidth variant="outlined" color="inherit" onClick={(e) => setAnchor(e.currentTarget)} endIcon={<KeyboardArrowDown />}
-                sx={{ justifyContent: 'space-between', textTransform: 'none', fontWeight: 400, py: 0.75, borderColor: 'divider' }}>
+            <Button variant="outlined" color="inherit" onClick={(e) => setAnchor(e.currentTarget)} endIcon={<KeyboardArrowDown />}
+                sx={{ width: 260, flexShrink: 0, justifyContent: 'space-between', textTransform: 'none', fontWeight: 400, py: 0.5, borderColor: 'divider' }}>
                 <Box sx={{ textAlign: 'left' }}>
                     <Typography sx={{ fontSize: fontSizes.base }}>{current.label}</Typography>
                     <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{current.hint}</Typography>
@@ -565,24 +505,22 @@ function Members({ uuid, g, onAdd, onRemove, onPrivileged }: {
     );
 }
 
-function RenameField({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+// Rename in place: a pencil next to the chat's name.
+function InlineRename({ value, onSave }: { value: string; onSave: (v: string) => void }) {
     const [v, setV] = useState(value);
     const [editing, setEditing] = useState(false);
+    if (!editing) {
+        return (
+            <Tooltip title={L('改别名', 'Rename')}>
+                <IconButton size="small" aria-label={L('改别名', 'Rename')} onClick={() => setEditing(true)}><Edit sx={{ fontSize: 16 }} /></IconButton>
+            </Tooltip>
+        );
+    }
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography sx={{ fontSize: fontSizes.base, width: 44, flexShrink: 0, color: 'text.secondary' }}>{L('别名', 'Alias')}</Typography>
-            {editing ? (
-                <>
-                    <TextField size="small" autoFocus value={v} onChange={(e) => setV(e.target.value)} sx={{ flex: 1 }} />
-                    <IconButton size="small" aria-label={L('保存', 'Save')} onClick={() => { onSave(v.trim()); setEditing(false); }}><Check fontSize="small" /></IconButton>
-                </>
-            ) : (
-                <>
-                    <Typography sx={{ fontSize: fontSizes.base, flex: 1, color: value ? 'text.primary' : 'text.disabled' }}>{value || L('用平台名或 ID', 'Platform name or ID')}</Typography>
-                    <IconButton size="small" aria-label={L('改名', 'Rename')} onClick={() => setEditing(true)}><Edit fontSize="small" /></IconButton>
-                </>
-            )}
-        </Box>
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+            <TextField size="small" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={L('别名（空 = 平台名或 ID）', 'Alias (empty = platform name or ID)')} sx={{ width: 220 }} />
+            <IconButton size="small" aria-label={L('保存', 'Save')} onClick={() => { onSave(v.trim()); setEditing(false); }}><Check fontSize="small" /></IconButton>
+        </Stack>
     );
 }
 
@@ -609,62 +547,22 @@ function LetInPanel({ bot, pairing }: { bot: BotSettings; pairing: boolean }) {
     );
 }
 
-// The Notify page's route diagram (API → bot → this chat) as facts and edits:
-// whether the chat gets notifications, the target ID the API takes, and the
-// two one-click tests it had.
-function NotifySection({ bot, r, state, botNotifyOn, onEnableNotify, onSet }: {
-    bot: BotSettings; r: Row; state: { receive: boolean; reply: boolean }; botNotifyOn: boolean; onEnableNotify: () => void; onSet: (on: boolean) => void;
-}) {
-    const probe = useChatProbe();
-    const [custom, setCustom] = useState(false);
-    const id = r.direct?.chat.id ?? r.group!.group.id;
-    const kind = r.direct ? 'direct_chat' as const : 'group' as const;
-    const result = (cap: 'notify' | 'confirm') => probe.getResult(id, cap);
-    const verdict = (cap: 'notify' | 'confirm') => {
-        const x = result(cap);
-        if (!x) return null;
-        return x.success ? L(`${cap === 'notify' ? '已送达' : '已回复'} · ${x.latencyMs} ms`, `${cap === 'notify' ? 'Delivered' : 'Answered'} · ${x.latencyMs} ms`) : L(`失败：${x.error ?? x.status}`, `Failed: ${x.error ?? x.status}`);
-    };
-    if (!botNotifyOn) {
-        return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography sx={{ fontSize: fontSizes.base, color: 'text.secondary', flex: 1 }}>{L('这个机器人的通知功能已关闭。', 'Notifications are off for this bot.')}</Typography>
-                <Button size="small" onClick={onEnableNotify}>{L('开启', 'Turn on')}</Button>
-            </Box>
-        );
-    }
+// The route a message takes, as one wrapping line of marks: the stop in
+// bold, the steps after it greyed.
+function RouteLine({ steps }: { steps: Step[] }) {
+    const first = steps.findIndex((s) => !s.ok);
     return (
-        <Stack spacing={1}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch size="small" checked={state.receive} onChange={(_, on) => onSet(on)} />
-                <Typography sx={{ fontSize: fontSizes.base }}>{L('接收通知', 'Gets notifications')}</Typography>
-                <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{state.receive ? (state.reply ? L('可回复确认', 'can answer prompts') : L('只收不回', 'receive only')) : ''}</Typography>
-            </Box>
-            {state.receive && (
-                <>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', width: 44, flexShrink: 0 }}>{L('目标', 'Target')}</Typography>
-                        <Typography noWrap sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, flex: 1, minWidth: 0 }}>{id}</Typography>
-                        <CopyIconButton value={id} size="small" />
+        <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 1.5, rowGap: 0.25, mt: 0.5 }}>
+            {steps.map((s, i) => (
+                <Box key={s.id} sx={{ display: 'flex', gap: 0.25, alignItems: 'center', opacity: first >= 0 && i > first ? 0.45 : 1 }}>
+                    <Box sx={{ color: s.ok ? 'success.main' : 'warning.main', display: 'flex' }}>
+                        {s.ok ? <Check sx={{ fontSize: 14 }} /> : <WarningAmber sx={{ fontSize: 14 }} />}
                     </Box>
-                    <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                        {L('脚本用 ', 'Scripts send with ')}<Box component="code" sx={{ fontFamily: fontMono }}>POST /api/v1/bots/{bot.uuid}/notify</Box>{L(' 发到这个目标。', ' to this target.')}
-                    </Typography>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                        <Button size="small" variant="outlined" startIcon={<Bell fontSize="small" />} disabled={probe.isRunning(id, 'notify')}
-                            onClick={() => void probe.run(bot.uuid!, id, id, kind, 'notify')}>{L('发测试通知', 'Send a test')}</Button>
-                        {state.reply && <Button size="small" variant="outlined" disabled={probe.isRunning(id, 'confirm')}
-                            onClick={() => void probe.run(bot.uuid!, id, id, kind, 'confirm')}>{L('测试确认', 'Test a prompt')}</Button>}
-                        <Button size="small" startIcon={<Edit fontSize="small" />} onClick={() => setCustom(true)}>{L('自定义消息…', 'Custom message…')}</Button>
-                    </Stack>
-                    <NotifyTestDialog open={custom} botUUID={bot.uuid!} botName={bot.name || bot.platform || ''} initialTargetID={id} onClose={() => setCustom(false)}
-                        targets={[{ id, kind, external_id: r.direct?.chat.external_chat_id ?? r.group!.group.external_group_id, alias: r.direct?.chat.alias ?? r.group?.group.alias,
-                            name: r.direct?.chat.name ?? r.group?.group.name, platform: r.direct?.chat.platform ?? r.group?.group.platform, blocked: false, can_notify: true, can_reply: state.reply }]} />
-                    {(['notify', 'confirm'] as const).map((cap) => verdict(cap) && (
-                        <Typography key={cap} sx={{ fontSize: fontSizes.sm, color: result(cap)!.success ? 'success.main' : 'error.main' }}>{verdict(cap)}</Typography>
-                    ))}
-                </>
-            )}
+                    <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', fontWeight: i === first ? 600 : 400 }}>{s.title}</Typography>
+                </Box>
+            ))}
         </Stack>
     );
 }
+
+const cardId = (key: string) => `bot-chat-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;

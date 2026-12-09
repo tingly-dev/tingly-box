@@ -37,7 +37,7 @@ export function BotsProtoSwitch({ value, onChange }: { value: BotsProto; onChang
             <ToggleButtonGroup size="small" exclusive value={value} onChange={(_, v: BotsProto | null) => v && onChange(v)}
                 sx={{ '& .MuiToggleButton-root': { textTransform: 'none', py: 0.25 } }}>
                 <ToggleButton value="current">{L('现状', 'Current')}</ToggleButton>
-                <ToggleButton value="c">{L('新表格 + 管理弹窗', 'New table + dialogs')}</ToggleButton>
+                <ToggleButton value="c">{L('新表格 + 管理弹窗', 'New table + manage dialog')}</ToggleButton>
             </ToggleButtonGroup>
         </Box>
     );

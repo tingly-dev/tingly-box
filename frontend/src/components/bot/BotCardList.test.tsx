@@ -34,7 +34,7 @@ describe('BotCardList', () => {
         render(<BotCardList {...base} onCapabilityClick={onCapabilityClick} onBotToggle={onBotToggle} />);
         const alpha = screen.getAllByRole('region')[0];
         fireEvent.click(within(alpha).getByText('Remote'));
-        expect(onCapabilityClick).toHaveBeenCalledWith(bots[0], 'remote_control', expect.anything());
+        expect(onCapabilityClick).toHaveBeenCalledWith(bots[0], 'remote_control');
         fireEvent.click(within(alpha).getByRole('switch'));
         expect(onBotToggle).toHaveBeenCalledWith('b1', false);
         expect(within(alpha).getByRole('button', { name: 'Restart Bot' })).toBeEnabled();
