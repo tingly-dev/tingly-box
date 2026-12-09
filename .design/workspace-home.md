@@ -34,8 +34,8 @@ two and teach each side:
 - **First-visit hint.** The hint is tied to the enablement of the Workspace power-up, not to page visits: enabling it
   (the gate's "Enable Workspace" dialog, or the Projects toggle in the experimental settings) calls
   `armWorkspaceImHint()` (`@tingly/projects/workspace-im-hint`), and the first render of the Workspace home after that
-  shows the shared `CoachMark` (`@tingly/ui`, the rail's own tip style) beside the layout's IM entry — the sticky IM
-  block at the sidebar's bottom (`IM_SIDEBAR_ANCHOR_ID` in `ProjectsSidebar`; the sidebar mounts lazily, so the page
+  shows the shared `CoachMark` (`@tingly/ui`, the rail's own tip style) beside the layout's IM entry — the IM
+  block at the top of the sidebar (`IM_SIDEBAR_ANCHOR_ID` in `ProjectsSidebar`; the sidebar mounts lazily, so the page
   waits briefly for it). A layout without that entry falls back to the page's own IM section, scrolled into view.
   Showing it spends the arm, so it pops once per enablement. Any close of its "Got it" button is kept in localStorage
   (`workspace.imHintDone`): never again, not even when the feature is enabled again — enforced both when arming and on

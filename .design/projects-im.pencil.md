@@ -229,7 +229,7 @@ Remote page (today)                      Projects (after)
                                          │ ⚙ IM        │  ← bots, access control        │
                                          └─────────────┴──────────────────────────────┘
 
-bot connection, pairing, whitelist ──▶ IM settings (sidebar bottom)      config, not content
+bot connection, pairing, whitelist ──▶ IM settings (sidebar top)        config, not content
 @cc profile / model / permission    ──▶ per project / per folder session  already Thread fields
 @tb model                           ──▶ removed (coordinator model)
 chat transcript                     ──▶ the normal session view, with a platform icon
