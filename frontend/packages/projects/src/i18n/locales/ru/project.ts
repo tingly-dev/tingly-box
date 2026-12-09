@@ -146,6 +146,7 @@ export const project: PluralDict<typeof en> = {
             cleared: 'Здесь вас больше ничего не ждёт.',
         },
         resolve: 'Отметить решённым', reopen: 'Открыть заново',
+        resolveQuick: 'Отметить решённым',
         archive: 'В архив', archiveConfirm: 'Архивировать этот поток?',
         archiveFrees: 'Освободится около {{worktree}} worktree и {{tmp}} временных файлов. Restore восстановит worktree из ветки.',
         restore: 'Вернуть', delete: 'Удалить навсегда', deleteConfirm: 'Удалить этот поток навсегда?',

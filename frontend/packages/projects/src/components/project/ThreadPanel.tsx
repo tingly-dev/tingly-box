@@ -16,7 +16,7 @@ import { HeldMessages, heldMessages } from './HeldMessages';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachOwner } from '../attachments';
 import { CodeBlock } from '../Markdown';
 import { ConfirmDialog, CopyIconButton } from '@tingly/ui';
-import { ArrowBack, ChevronRight, Close, MoreVert, RailHide, RailShow, Refresh, Robot, Settings, Stream, Terminal, Warning } from '../icons';
+import { ArrowBack, ChevronRight, Close, MoreVert, RailHide, RailShow, Refresh, ResolveThread, Robot, Settings, Stream, Terminal, Warning } from '../icons';
 import { useNotify } from '../../hooks/useNotify';
 import { formatBytes } from '../../utils/format';
 import { ComposerStrip } from './ComposerStrip';
@@ -507,6 +507,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         if (liveTasks.length > 0 || (what === 'archive' && running)) setConfirm(what);
         else void runConfirmed(what);
     };
+    // The header button and the menu resolve the same way.
+    const resolveNow = () => {
+        setMenu(null);
+        if (session) guarded('resolve');
+        else void act(ops.finish);
+    };
     // Archive and delete open on the cleanup report, so the dialog says what
     // is freed and what stays; the server re-checks and refuses with the
     // blockers if anything moved in between.
@@ -641,6 +647,14 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             </Button>
                         </Tooltip>
                     )}
+                    {/* Resolving is one click, first in the icon group; it runs the menu's Resolve (asking first while background work runs). A resolved or archived thread hides it: the menu and the composer offer Reopen/Restore. */}
+                    {!thread.archived_at && thread.status !== 'resolved' && (
+                        <Tooltip title={t('thread.resolveQuick')}>
+                            <span style={{ display: 'inline-flex', flexShrink: 0 }}>
+                                <IconButton size="small" disabled={acting} onClick={resolveNow} aria-label={t('thread.resolveQuick')}><ResolveThread fontSize="small" /></IconButton>
+                            </span>
+                        </Tooltip>
+                    )}
                     {/* The Details button is always here: where the rail fits it docks or folds the column, where it does not the same cards take the conversation's place until it is pressed again. */}
                     {thread && !phone && (
                         <Tooltip title={wide ? (railOn ? t('rail.hide') : t('rail.show')) : (sheet ? t('rail.close') : t('rail.title'))}>
@@ -658,11 +672,10 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         {/* The three groups read as what ends the thread, what
                             reads it, and what finally deals with it; the
                             irreversible action is last. */}
-                        {/* Finishing is the menu's first offer, apart from the
-                            buttons used all the time: a stray click cannot
-                            resolve or reopen it. */}
+                        {/* Finishing is the menu's first offer; Resolve also
+                            has its own header button, Reopen stays here only. */}
                         {!thread.archived_at && (thread.status !== 'resolved'
-                            ? <MenuItem disabled={acting} onClick={() => { setMenu(null); if (session) guarded('resolve'); else void act(ops.finish); }}>{t(session ? 'session.resolve' : 'thread.resolve')}</MenuItem>
+                            ? <MenuItem disabled={acting} onClick={resolveNow}>{t(session ? 'session.resolve' : 'thread.resolve')}</MenuItem>
                             : <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.reopen).then((ok) => { if (ok) onRefresh?.(); }); }}>{t(session ? 'session.reopen' : 'thread.reopen')}</MenuItem>)}
                         {!thread.archived_at && <Divider />}
                         {phone && <MenuItem onClick={() => { setMenu(null); setDetailsOpen(true); }}>{t('rail.title')}</MenuItem>}
