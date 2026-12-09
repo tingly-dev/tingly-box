@@ -160,6 +160,8 @@ func (l *Loader) parse(path string, d Dir, fallback string) (Skill, error) {
 	var s Skill
 	if d.Flat {
 		s, err = ParseCommandFile(string(data), fallback)
+	} else if d.Source == SourceClaudeSkill {
+		s, err = parseSkill(string(data), fallback, true)
 	} else {
 		s, err = ParseSkill(string(data), fallback)
 	}
@@ -169,4 +171,26 @@ func (l *Loader) parse(path string, d Dir, fallback string) (Skill, error) {
 	}
 	l.cache[path] = fileState{mod: info.ModTime(), size: info.Size(), skill: s, err: err}
 	return s, err
+}
+
+// StandardDirs returns the places a skill is read from, highest precedence
+// first. Within a scope, the neutral .agents/skills beats Claude Code's
+// .claude/skills, which beats its legacy .claude/commands; the project beats
+// the user's home, so the nearest definition of a name wins and the others are
+// reported as shadowed by List. (Claude Code ranks a personal skill over a
+// project one; a project that sets its own version should win here.)
+// An empty home or project skips that scope.
+func StandardDirs(home, project string) []Dir {
+	var dirs []Dir
+	for _, root := range []string{project, home} {
+		if root == "" {
+			continue
+		}
+		dirs = append(dirs,
+			Dir{Path: filepath.Join(root, ".agents", "skills"), Source: SourceSkill},
+			Dir{Path: filepath.Join(root, ".claude", "skills"), Source: SourceClaudeSkill},
+			Dir{Path: filepath.Join(root, ".claude", "commands"), Source: SourceClaudeCommand, Flat: true},
+		)
+	}
+	return dirs
 }

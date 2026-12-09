@@ -100,6 +100,13 @@ type Frontmatter struct {
 	Extra         map[string]string `yaml:"-"`
 }
 
+// UserInvocable reports whether a person may pick the skill by name. Claude
+// Code's "user-invocable: false" marks background knowledge only the model
+// loads, which a menu should not offer.
+func (s Skill) UserInvocable() bool {
+	return !strings.EqualFold(s.Extra["user-invocable"], "false")
+}
+
 // TakesArguments reports whether a body uses ArgumentsToken.
 func TakesArguments(prompt string) bool { return strings.Contains(prompt, ArgumentsToken) }
 

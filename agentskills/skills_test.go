@@ -210,3 +210,82 @@ func TestParseSkillKeepsUnknownScalarKeys(t *testing.T) {
 		t.Errorf("a key that opens a block is not a scalar: %v", s.Extra)
 	}
 }
+
+func names(list []Skill) map[string]Skill {
+	m := make(map[string]Skill, len(list))
+	for _, s := range list {
+		m[s.Name] = s
+	}
+	return m
+}
+
+func TestStandardDirsOrder(t *testing.T) {
+	dirs := StandardDirs("/h", "/p")
+	var got []string
+	for _, d := range dirs {
+		got = append(got, d.Path)
+	}
+	want := []string{"/p/.agents/skills", "/p/.claude/skills", "/p/.claude/commands", "/h/.agents/skills", "/h/.claude/skills", "/h/.claude/commands"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("dirs = %v, want %v", got, want)
+	}
+	if got := StandardDirs("", "/p"); len(got) != 3 {
+		t.Errorf("no home: %d dirs, want only the project's 3", len(got))
+	}
+}
+
+func TestClaudeLayoutPrecedenceAndDedup(t *testing.T) {
+	l := NewLoader(StandardDirs("testdata/claude/home", "testdata/claude/project")...)
+	list, problems := l.List()
+	m := names(list)
+	// .agents/skills beats project .claude/skills beats ~/.claude/skills.
+	if m["review"].Description != "Review a diff (project .agents)" || m["review"].Source != SourceSkill {
+		t.Errorf("review = %+v, want the project .agents one", m["review"])
+	}
+	if m["only-claude"].Source != SourceClaudeSkill || m["deploy"].Source != SourceClaudeSkill {
+		t.Errorf("sources: only-claude=%q deploy=%q", m["only-claude"].Source, m["deploy"].Source)
+	}
+	if m["legacy"].Description != "Project legacy command" {
+		t.Errorf("legacy = %+v, want the project command", m["legacy"])
+	}
+	dups := 0
+	for _, p := range problems {
+		if strings.Contains(p.Error(), "already uses the name") {
+			dups++
+		}
+	}
+	if dups != 3 { // review x2 (.claude project, ~/.claude), legacy x1
+		t.Errorf("problems = %v, want 3 shadowed duplicates", problems)
+	}
+}
+
+func TestClaudeFrontmatterVariants(t *testing.T) {
+	list, _ := NewLoader(StandardDirs("testdata/claude/home", "")...).List()
+	m := names(list)
+	if got := m["deploy"].AllowedTools; got != "Bash, Read" {
+		t.Errorf("a YAML list of allowed-tools = %q, want %q", got, "Bash, Read")
+	}
+	if m["deploy"].Extra["argument-hint"] != "[environment]" {
+		t.Errorf("deploy extras = %v", m["deploy"].Extra)
+	}
+	if !m["deploy"].UserInvocable() || m["helper"].UserInvocable() {
+		t.Errorf("user-invocable: deploy=%v helper=%v", m["deploy"].UserInvocable(), m["helper"].UserInvocable())
+	}
+	if m["nodesc"].Description != "Explain the build" {
+		t.Errorf("a Claude skill without description uses its first line, got %q", m["nodesc"].Description)
+	}
+}
+
+func TestClaudeSkillsAllowedToolsCommaList(t *testing.T) {
+	s, err := ParseSkill("---\nname: a\ndescription: d\nallowed-tools: [Read, Grep]\n---\nx", "a")
+	if err != nil || s.AllowedTools != "Read, Grep" {
+		t.Errorf("flow list = %q, %v", s.AllowedTools, err)
+	}
+}
+
+func TestAllowedToolsPatternsKeepTheirSpaces(t *testing.T) {
+	s, err := ParseSkill("---\nname: a\ndescription: d\nallowed-tools: Bash(git add:*), Read\n---\nx", "a")
+	if err != nil || s.AllowedTools != "Bash(git add:*), Read" {
+		t.Errorf("allowed-tools = %q, %v", s.AllowedTools, err)
+	}
+}
