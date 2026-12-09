@@ -18,6 +18,12 @@ all get it.
   the last line. Elsewhere they move the caret. A multi-line entry recalled
   by Up gets the caret at its start, so another Up keeps going. One recalled
   by Down gets the caret at its end.
+- **Lines mean line breaks:** a long line that the box soft-wraps onto
+  several rows counts as one line, so Up on any of its rows recalls history.
+  The user chose this on 2026-12-09. A version that follows soft-wrapped rows,
+  measured with a mirror of the textarea and checked in Chrome, is kept on the
+  branch `tp/composer-history-softwrap-1f56ee` (commit 87102100e) in case the
+  choice changes.
 - **Editing** a recalled entry ends browsing. The edited text becomes the
   new draft.
 - **IME:** keys pressed while an IME is composing (`isComposing`, keyCode
