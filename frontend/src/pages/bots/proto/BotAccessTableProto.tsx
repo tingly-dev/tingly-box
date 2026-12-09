@@ -1,8 +1,8 @@
 // PROTOTYPE (mock mode only, temporary): a bot's access folded into its chats
 // table, replacing the Remote dialog's route diagram and the Access dialog.
 // A flat table (what happens to a message + who can use the chat in one
-// column, one fix button per row) and the Remote chip's dialog rebuilt as the
-// bot's access management (the route diagram goes). IM Notify is untouched.
+// column, one fix button per row) and a management dialog per chat (the
+// Remote dialog's route diagram goes). IM Notify is untouched.
 // Design and the user flows: .design/bots-access-table.md. Strings are inline
 // zh/en (L) because none of this ships as is.
 import {
@@ -64,15 +64,9 @@ interface Props {
     onEnableBot: () => void;
     onEnableRemote: () => void;
     onEdit: () => void;
-    /** The Remote chip asked for the management dialog. */
-    manageOpen: boolean;
-    onManageClose: () => void;
-    onToggleRemote: (on: boolean) => void;
-    onProfile: () => void;
-    profileName: string;
 }
 
-export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, onEdit, manageOpen, onManageClose, onToggleRemote, onProfile, profileName }: Props) {
+export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, onEdit }: Props) {
     useTranslation(); // re-render on language change (L reads i18n.language)
     const entities = useEntityLabels();
     const notify = useNotify();
@@ -87,8 +81,8 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
     useEffect(() => { setChats(access.chats); }, [access.chats]);
     useEffect(() => { setGroups(access.groups); }, [access.groups]);
 
-    // The management dialog: undefined = closed, null = the whole bot, a key = focused on that chat.
-    const [manage, setManage] = useState<string | null | undefined>(undefined);
+    // The chat whose management dialog is open.
+    const [manage, setManage] = useState<string | null>(null);
     const openManage = (key: string) => setManage(key);
     const [letIn, setLetIn] = useState(false);
 
@@ -239,14 +233,8 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
     const blockerOf = (r: Row) => botWide ?? rowBlocker(r);
 
     const empty = access.loaded && !access.error && rows.length === 0;
-    const open = manageOpen || manage !== undefined;
-    const closeManage = () => { setManage(undefined); onManageClose(); };
-    const focusKey = manage ?? null;
-    useEffect(() => {
-        if (!open || !focusKey) return;
-        const t = setTimeout(() => document.getElementById(cardId(focusKey))?.scrollIntoView({ block: 'center' }), 150);
-        return () => clearTimeout(t);
-    }, [open, focusKey]);
+    const manageRow = rows.find((r) => r.key === manage);
+    const closeManage = () => setManage(null);
 
     // One chat in the management dialog: what happens to its messages and
     // why, who may use it, and the few settings it has.
@@ -255,7 +243,7 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
         const g = r.group;
         const groupOn = g ? g.capabilities.remote_control === 'allow' && !g.group.blocked : false;
         return (
-            <Box key={r.key} id={cardId(r.key)} sx={{ p: 1.5, border: 1, borderColor: focusKey === r.key ? 'primary.main' : 'divider', borderRadius: radius.card }}>
+            <Box key={r.key}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Box sx={{ minWidth: 0, fontWeight: 600 }}>{r.label}</Box>
                     <InlineRename key={r.key} value={(r.direct?.chat.alias ?? g?.group.alias) || ''} onSave={(v) => rename(r, v)} />
@@ -373,44 +361,20 @@ export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, 
                 </TableContainer>
             )}
 
-            {/* The Remote Control dialog, rebuilt as management: same frame and
-                header as the IM Notify dialog, the route diagram replaced by
-                each chat's card (who may use it, why a message stops). */}
-            <Dialog open={open} onClose={closeManage} fullWidth maxWidth="lg">
+            {/* One chat's management, in the IM Notify dialog's frame. Bot-wide
+                settings stay on the bot (the Remote chip's menu). */}
+            <Dialog open={Boolean(manageRow)} onClose={closeManage} fullWidth maxWidth="md">
                 <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-                    {L('远程控制', 'Remote Control')}
+                    <Box sx={{ minWidth: 0 }}>
+                        {manageRow?.kind === 'group' ? L('管理群聊', 'Manage group') : L('管理私聊', 'Manage direct chat')}
+                        <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{L(`经由 ${bot.name || bot.platform}`, `through ${bot.name || bot.platform}`)}</Typography>
+                    </Box>
                     <IconButton aria-label={L('关闭', 'Close')} onClick={closeManage}><Close /></IconButton>
                 </DialogTitle>
                 <DialogContent>
-                    <Box sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.5 }}>
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <EntityLabel {...entities.bot(bot)} copy />
-                                <Typography sx={{ fontSize: fontSizes.sm, color: controllers.length && remoteOn ? 'success.main' : 'warning.main' }}>
-                                    {!remoteOn ? L('远程控制已关闭', 'Remote Control is off')
-                                        : controllers.length ? L(`${controllers.length} 个聊天可遥控`, `${controllers.length} chats can control it`) : L('还没有聊天可以遥控', 'No chat can control it yet')}
-                                </Typography>
-                            </Box>
-                            <Button size="small" color="inherit" onClick={onProfile} sx={{ color: 'text.secondary', textTransform: 'none' }}>
-                                {L('新目录会话方案：', 'Folder sessions use: ')}{profileName}
-                            </Button>
-                            <Switch checked={remoteOn} onChange={(_, on) => onToggleRemote(on)} />
-                        </Box>
-                        <Box sx={{ px: 2, pb: 2 }}>
-                            <Box sx={{ mb: 1.5 }}>
-                                <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', mb: 0.5 }}>
-                                    {pairing ? L('要添加某人：让对方在私聊里把这条发给 bot：', 'To add someone, they send this to the bot in a direct chat:')
-                                        : L('要添加某人：让对方私聊 bot，聊天会出现在下面。', 'To add someone, they message the bot directly; the chat shows up below.')}
-                                </Typography>
-                                <PairingCodePanel bot={bot} revealByDefault />
-                            </Box>
-                            <Stack spacing={1.25}>
-                                {rows.length === 0
-                                    ? <Typography sx={{ fontSize: fontSizes.base, color: 'text.secondary' }}>{L('还没有聊天找过这个机器人。', 'No chat has reached this bot yet.')}</Typography>
-                                    : rows.map(chatCard)}
-                            </Stack>
-                        </Box>
-                    </Box>
+                    {manageRow && (
+                        <Box sx={{ p: 2, border: 1, borderColor: 'divider', borderRadius: radius.card }}>{chatCard(manageRow)}</Box>
+                    )}
                 </DialogContent>
             </Dialog>
         </Box>
@@ -565,4 +529,3 @@ function RouteLine({ steps }: { steps: Step[] }) {
     );
 }
 
-const cardId = (key: string) => `bot-chat-${key.replace(/[^a-zA-Z0-9_-]/g, '_')}`;

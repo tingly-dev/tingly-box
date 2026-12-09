@@ -11,8 +11,9 @@ import { useBotList } from '@/pages/bots/useBotList';
 import { useBotToggle } from '@/pages/bots/useBotToggle';
 import { useNotify } from '@/hooks/useNotify';
 import { Add, ArrowBack, HelpOutline, ListAlt } from '@/components/icons';
-import { Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, IconButton } from '@mui/material';
-import { ccProfileIdFromDefaultAgent } from '@/types/bot';
+import { Box, Button, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, ListItemText, Menu, MenuItem, Switch, Typography } from '@mui/material';
+import PairingCodePanel from '@/components/bot/PairingCodePanel';
+import { capabilityEnabled, ccProfileIdFromDefaultAgent } from '@/types/bot';
 import { Close } from '@/components/icons';
 import BotNotifyGroup from '@/components/notify/BotNotifyGroup';
 import NotifyGuide from '@/components/notify/NotifyGuide';
@@ -73,7 +74,7 @@ const BotOverview = () => {
     const [profileOpen, setProfileOpen] = useState(false);
     // PROTOTYPE (mock only): access folded into the chats table (.design/bots-access-table.md).
     const [proto, setProto] = useBotsProto();
-    const [manageBot, setManageBot] = useState<string | null>(null);
+    const [remoteMenu, setRemoteMenu] = useState<{ anchor: HTMLElement; uuid: string } | null>(null);
     const { getProfiles } = useProfileContext();
     const profiles = getProfiles('claude_code');
 
@@ -176,6 +177,7 @@ const BotOverview = () => {
 
     const selectedBot = bots.find((bot) => bot.uuid === capability?.uuid);
     const [profileBotUuid, setProfileBotUuid] = useState<string | null>(null);
+    const menuBot = bots.find((bot) => bot.uuid === remoteMenu?.uuid);
     const profileBot = bots.find((bot) => bot.uuid === profileBotUuid) ?? selectedBot;
 
     // The chats under each card (Workspace on). A bot added, removed or
@@ -256,9 +258,9 @@ const BotOverview = () => {
                             onRestart={(uuid) => handleBotRestart(uuid)}
                             isToggling={isToggling}
                             isRestarting={isRestarting}
-                            onCapabilityClick={(bot, name) => {
+                            onCapabilityClick={(bot, name, anchor) => {
                                 if (!bot.uuid) return;
-                                if (protoOn && name === 'remote_control') setManageBot(bot.uuid);
+                                if (protoOn && name === 'remote_control' && anchor) setRemoteMenu({ anchor, uuid: bot.uuid });
                                 else setCapability({ uuid: bot.uuid, name });
                             }}
                             onAccess={chatsSlot && !protoOn ? setAccessBot : undefined}
@@ -267,11 +269,6 @@ const BotOverview = () => {
                                     onEnableBot: () => handleBotToggle(bot.uuid!, true),
                                     onEnableRemote: () => void toggleCapability(bot.uuid!, 'remote_control', true),
                                     onEdit: () => openEditDialog(bot.uuid!, bot.platform!),
-                                    manageOpen: manageBot === bot.uuid,
-                                    onManageClose: () => setManageBot(null),
-                                    onToggleRemote: (on) => void toggleCapability(bot.uuid!, 'remote_control', on),
-                                    onProfile: () => { setProfileBotUuid(bot.uuid!); setProfileOpen(true); },
-                                    profileName: (() => { const id = ccProfileIdFromDefaultAgent(bot.default_agent); return id ? (profiles.find((p) => p.id === id)?.name ?? id) : L('默认', 'Default'); })(),
                                 })
                                 : chatsSlot.render(bot.uuid!) : undefined}
                         />
@@ -325,6 +322,24 @@ const BotOverview = () => {
                 </DialogContent>
             </Dialog>
             <BotAccessDialog open={!!accessBot} bot={accessBot} scope="remote_control" onClose={() => setAccessBot(null)} onChanged={() => chatsSlot?.reload()} />
+            {/* PROTOTYPE: the Remote chip is the bot-level menu: on/off, profile, how to add someone. */}
+            <Menu anchorEl={remoteMenu?.anchor} open={Boolean(remoteMenu && menuBot)} onClose={() => setRemoteMenu(null)} slotProps={{ paper: { sx: { maxWidth: 420 } } }}>
+                {menuBot && [
+                    <MenuItem key="on" onClick={() => void toggleCapability(menuBot.uuid!, 'remote_control', !capabilityEnabled(menuBot, 'remote_control'))}>
+                        <ListItemText primary={L('远程控制', 'Remote Control')} secondary={L('从聊天里驱动 Claude Code', 'Drive Claude Code from chat')} />
+                        <Switch size="small" edge="end" checked={capabilityEnabled(menuBot, 'remote_control')} disabled={capabilityBusy} />
+                    </MenuItem>,
+                    <MenuItem key="profile" onClick={() => { setProfileBotUuid(menuBot.uuid!); setRemoteMenu(null); setProfileOpen(true); }}>
+                        <ListItemText primary={L('新目录会话的 Claude Code 方案', 'Claude Code profile for new folder sessions')}
+                            secondary={(() => { const id = ccProfileIdFromDefaultAgent(menuBot.default_agent); return id ? (profiles.find((p) => p.id === id)?.name ?? id) : L('默认', 'Default'); })()} />
+                    </MenuItem>,
+                    <Divider key="d" />,
+                    <Box key="pair" sx={{ px: 2, py: 1 }}>
+                        <Typography variant="caption" color="text.secondary">{L('要添加某人：让对方在私聊里发给机器人', 'To add someone, they send this to the bot in a direct chat')}</Typography>
+                        <PairingCodePanel bot={menuBot} revealByDefault />
+                    </Box>,
+                ]}
+            </Menu>
             <CCProfileDialog open={profileOpen} bot={profileBot ?? null} profiles={profiles} onClose={() => { setProfileOpen(false); setProfileBotUuid(null); }} onSelect={async (uuid, profileId) => { const result = await api.updateImBotSetting(uuid, { default_agent: defaultAgentForCCProfile(profileId) }); if (!result?.success) throw new Error(result?.error || 'Failed to update profile'); await loadBotSettings(); }} />
         </PageLayout>
     );

@@ -17,11 +17,6 @@ export interface BotProtoActions {
     onEnableBot: () => void;
     onEnableRemote: () => void;
     onEdit: () => void;
-    manageOpen: boolean;
-    onManageClose: () => void;
-    onToggleRemote: (on: boolean) => void;
-    onProfile: () => void;
-    profileName: string;
 }
 
 export const BotChatsSlotContext = createContext<BotChatsSlot | null>(null);
