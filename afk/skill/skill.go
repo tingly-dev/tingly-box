@@ -9,27 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentskills"
 )
 
 var logger = logrus.WithField("package", "afk.skill")
-
-// Frontmatter holds the YAML metadata parsed from the header of a SKILL.md file.
-type Frontmatter struct {
-	Name          string `yaml:"name"`
-	Description   string `yaml:"description"`
-	License       string `yaml:"license"`
-	Compatibility string `yaml:"compatibility"`
-	// AllowedTools is a space or comma separated list of tool names that are allowed to be used in the skill.
-	AllowedTools string `yaml:"allowed-tools"`
-	// Agents is a space or comma separated list of agent names that are allowed to use this skill.
-	Agents string `yaml:"agents"`
-	// Tags is a space or comma separated list of tags for filtering skills.
-	Tags string `yaml:"tags"`
-	// Metadata is a map of key-value pairs for additional metadata.
-	Metadata map[string]string `yaml:"metadata"`
-}
 
 // Skill represents a parsed agent skill.
 type Skill struct {
@@ -137,4 +123,30 @@ func (s *Skill) LoadResources() map[string][]byte {
 	}
 	s.resources = resources
 	return resources
+}
+
+// fromAgentSkill adapts a parsed agentskills.Skill. The afk-only fields
+// (agents, tags) come from the frontmatter keys agentskills leaves in Extra.
+func fromAgentSkill(a agentskills.Skill) *Skill {
+	dir := filepath.Dir(a.Path)
+	return &Skill{
+		Name:         a.Name,
+		Description:  a.Description,
+		AllowedTools: splitBySpaceOrComma(a.AllowedTools),
+		Agents:       splitBySpaceOrComma(a.Extra["agents"]),
+		Tags:         splitBySpaceOrComma(a.Extra["tags"]),
+		Metadata:     a.Metadata,
+		Body:         a.Prompt,
+		Location:     filepath.Base(dir), // the skill's folder, relative to the directory it was found in
+		dir:          dir,
+		path:         a.Path,
+	}
+}
+
+func splitBySpaceOrComma(s string) []string {
+	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == ',' })
+	if len(parts) == 0 {
+		return nil
+	}
+	return parts
 }

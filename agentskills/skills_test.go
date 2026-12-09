@@ -197,3 +197,16 @@ func TestLoaderMissingDirectoryIsEmpty(t *testing.T) {
 		t.Errorf("missing dir = %v / %v, want empty", list, problems)
 	}
 }
+
+func TestParseSkillKeepsUnknownScalarKeys(t *testing.T) {
+	s, err := ParseSkill("---\nname: review\ndescription: Review the diff\ntags: a, b\nagents: \"x y\"\nnested:\n  k: v\n---\nbody\n", "review")
+	if err != nil {
+		t.Fatalf("ParseSkill: %v", err)
+	}
+	if s.Extra["tags"] != "a, b" || s.Extra["agents"] != "x y" {
+		t.Errorf("extra = %v, want tags and agents", s.Extra)
+	}
+	if _, ok := s.Extra["nested"]; ok {
+		t.Errorf("a key that opens a block is not a scalar: %v", s.Extra)
+	}
+}

@@ -38,6 +38,7 @@ func ParseSkill(content, fallbackName string) (Skill, error) {
 	s.Compatibility = strings.TrimSpace(fm.Compatibility)
 	s.AllowedTools = strings.TrimSpace(fm.AllowedTools)
 	s.Metadata = fm.Metadata
+	s.Extra = fm.Extra
 	s.Arguments = TakesArguments(s.Prompt)
 	return s, nil
 }
@@ -156,7 +157,14 @@ func parseFrontmatter(header string) (Frontmatter, error) {
 			fm.Metadata = m
 			i = next
 		default:
-			// Unknown key: skip its value and any indented block it opens.
+			// Unknown key: keep a one-line scalar in Extra, skip any
+			// indented block it opens.
+			if rest != "" && rest[0] != '|' && rest[0] != '>' {
+				if fm.Extra == nil {
+					fm.Extra = make(map[string]string)
+				}
+				fm.Extra[key] = flowScalar(rest)
+			}
 			i++
 			for i < len(lines) && (strings.TrimSpace(lines[i]) == "" || strings.HasPrefix(lines[i], " ") || strings.HasPrefix(lines[i], "\t")) {
 				i++
