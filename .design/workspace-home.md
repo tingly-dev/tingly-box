@@ -2,6 +2,7 @@
 
 > Status: implemented. Frontend only (`frontend/packages/projects` + Tingly Box routing); no backend or API change.
 > Context: [projects.md](./projects.md), [projects-placement.md](./projects-placement.md).
+> Proposed redesign (onboarding, density; not decided): [workspace-onboarding.md](./workspace-onboarding.md).
 
 ## What
 

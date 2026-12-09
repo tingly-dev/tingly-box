@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Box, Button, Skeleton, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,7 @@ import { useProjectsHost } from '../host/ProjectsHost';
 import { NotificationControl } from '../notifications/NotificationControl';
 import { NeedsYou } from '../components/workspace/NeedsYou';
 import { readSession, writeSession } from '../utils/storage';
+import { HomeProtoSwitch, readHomeProto } from '../prototypes/homeProtoSwitch';
 import { disarmWorkspaceImHint, dismissWorkspaceImHint, imHintArmed, imHintDismissed } from '../utils/imHint';
 
 /** How many recent items each section shows before "View all". */
@@ -129,7 +130,16 @@ function ImLine({ bindings, directory, headerRef, steps, onManage }: {
  * that, "How it works" unfolds the same guide). The full
  * pages stay as they are (.design/workspace-home.md).
  */
+// TEMPORARY (mock mode only): design prototypes of this page, .design/workspace-onboarding.md §5.
+const WorkspaceHomeProto = lazy(() => import('../prototypes/WorkspaceHomeProto'));
+
 export default function WorkspaceHomePage() {
+    const [proto] = useState(readHomeProto);
+    if (proto) return <Suspense fallback={null}><WorkspaceHomeProto variant={proto} /></Suspense>;
+    return <><CurrentWorkspaceHome /><HomeProtoSwitch value={null} /></>;
+}
+
+function CurrentWorkspaceHome() {
     const { t } = useTranslation('projects');
     useDocumentTitle([t('workspace.title')]);
     const navigate = useNavigate();

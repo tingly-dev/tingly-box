@@ -892,6 +892,12 @@ export const projectsHandlers = [
         return HttpResponse.json({ ok: true })
     }),
     // A project's threads (not its main thread); a folder's, plain threads.
+    // Every project's threads, filtered by status (Workspace home's "Needs you").
+    http.get('/api/v1/threads', ({ request }) => {
+        const want = new URL(request.url).searchParams.get('status')?.split(',').filter(Boolean)
+        const all = [...threads, ...sessions] as { status: string }[]
+        return HttpResponse.json({ threads: want ? all.filter((x) => want.includes(x.status)) : all })
+    }),
     http.get('/api/v1/projects/:id/threads', ({ params }) => {
         const id = params.id as string
         if (!find(id)) return notFound()

@@ -25,7 +25,8 @@ export const NEEDS_YOU_SHOWN = 3;
 
 const placeName = (p: ProjectSummary | undefined) => (p ? p.name || folderName(p.path ?? '') : '');
 
-export function NeedsYou() {
+/** `folded`: every row starts as one line (no row opens on its own). */
+export function NeedsYou({ folded = false }: { folded?: boolean } = {}) {
     const { t } = useTranslation('projects');
     const navigate = useNavigate();
     const { paths } = useProjectsHost();
@@ -53,7 +54,7 @@ export function NeedsYou() {
                         const pending = requests.byThread[thread.id] ?? [];
                         const place = placeName(projects.get(thread.project_id));
                         const foldable = pending.length > 0;
-                        const expanded = foldable && (toggled[thread.id] ?? thread.id === first?.id);
+                        const expanded = foldable && (toggled[thread.id] ?? (!folded && thread.id === first?.id));
                         const failed = thread.status === 'failed';
                         return (
                             <Box key={thread.id} sx={{ border: 1, borderColor: 'divider', borderRadius: radius.row, minWidth: 0 }}>
