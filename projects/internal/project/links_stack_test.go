@@ -259,3 +259,52 @@ func TestMergeToolRefusesAMethodItDoesNotKnow(t *testing.T) {
 	_, err := f.links.Merge(context.Background(), f.thread(t), MergeInput{Method: "rebase"})
 	assert.ErrorContains(t, err, `"squash", "merge" or "merge_request"`)
 }
+
+// The incident: the upper PR of a stack was merged while it still pointed at
+// the lower branch, whose PR had already gone into main, so the work landed in
+// that branch and never reached main. merge refuses until the PR is
+// retargeted, whether the thread merged the lower PR or GitHub says it was
+// merged by someone else.
+func TestMergeRefusesAStackedPRWhoseLowerPRIsMerged(t *testing.T) {
+	for _, byTool := range []bool{true, false} {
+		f := newLinksFixture(t)
+		f.stackBranch(t, "tp/top", "tp/work")
+		cs, _ := f.client(t, f.worker.ID)
+		_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Bottom"})
+		require.False(t, isErr)
+		_, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Top", "head": "tp/top", "base": "tp/work"})
+		require.False(t, isErr)
+		if byTool {
+			out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash"})
+			require.False(t, isErr, out)
+		} else {
+			f.gh.set(11, func(it *GitHubItem) { it.State = "merged" })
+		}
+
+		out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
+		assert.True(t, isErr, out)
+		assert.Contains(t, out, "PR #12 (tp/top → tp/work) was not merged")
+		assert.Contains(t, out, "update (number 12, base main)")
+		assert.NotContains(t, f.gh.called(), "squash-pr acme/widgets #12", "nothing went into the merged lower branch")
+
+		f.gh.set(12, func(it *GitHubItem) { it.Base = "main" })
+		out, isErr = f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
+		require.False(t, isErr, out)
+		assert.Contains(t, out, "squash-merged PR #12 into main")
+	}
+}
+
+// A stack whose lower PR is still open merges as before: the check only stops
+// a merge into a branch that is already in.
+func TestMergeOfAStackedPRAboveAnOpenOneIsLeftAlone(t *testing.T) {
+	f := newLinksFixture(t)
+	f.stackBranch(t, "tp/top", "tp/work")
+	cs, _ := f.client(t, f.worker.ID)
+	_, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "Bottom"})
+	require.False(t, isErr)
+	_, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "Top", "head": "tp/top", "base": "tp/work"})
+	require.False(t, isErr)
+	out, isErr := f.call(t, cs, "merge", map[string]any{"method": "squash", "head": "tp/top"})
+	require.False(t, isErr, out)
+	assert.Contains(t, out, "squash-merged PR #12 into tp/work")
+}
