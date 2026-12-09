@@ -112,6 +112,10 @@ type Config struct {
 	// turn. Its end is reported through OnTurnEnd with Unsolicited set.
 	// Optional.
 	OnUnsolicitedTurn func(id string)
+	// TurnIdleTimeout cancels a turn that shows no activity for this long
+	// (activity.go). Zero uses DefaultTurnIdleTimeout; negative never
+	// cancels a silent turn.
+	TurnIdleTimeout time.Duration
 }
 
 // TurnEnd is how a turn ended.
@@ -140,6 +144,7 @@ type Engine struct {
 	onTurnEnd      func(id string, end TurnEnd)
 	onLive         func(id string)
 	onUnsolicited  func(id string)
+	turnIdle       time.Duration
 
 	mu   sync.Mutex
 	runs map[string]*run // session id -> live turn, while one is in flight
@@ -168,7 +173,10 @@ type Engine struct {
 	// sideMu serializes side-question opens; they are rare and short.
 	sideMu sync.Mutex
 	// live is each session's running background tasks (tasks.go).
-	live          map[string][]TaskBrief
+	live map[string][]TaskBrief
+	// actMu guards activity on its own: Touch is called with mu held.
+	actMu         sync.Mutex
+	activity      map[string]time.Time // session id -> last sign of life (activity.go)
 	stopKeepAlive chan struct{}
 	shutdownOnce  sync.Once
 }
@@ -221,6 +229,7 @@ func New(cfg Config) *Engine {
 		onLive:         cfg.OnLive,
 		onUnsolicited:  cfg.OnUnsolicitedTurn,
 		waiting:        map[string]*run{},
+		turnIdle:       cfg.TurnIdleTimeout,
 		runs:           map[string]*run{},
 		settling:       map[string]int{},
 		settled:        map[string]chan struct{}{},
@@ -302,6 +311,7 @@ func (e *Engine) Respond(id, requestID string, approved bool, answer string) err
 	if !r.prompter.resolve(requestID, approved, answer) {
 		return ErrUnknownRequest
 	}
+	e.Touch(id)
 	return nil
 }
 
@@ -366,6 +376,7 @@ func (e *Engine) Inject(id, prompt string) error {
 		}
 		return err
 	}
+	e.Touch(id)
 	e.store.Append(id, Entry{Role: "user", Content: prompt, Timestamp: time.Now()})
 	return nil
 }

@@ -31,13 +31,21 @@ func (m *Threads) CheckStalled(now time.Time) {
 	}
 	live := map[string]bool{}
 	for _, t := range threads {
-		if t.Queued || !m.Running(t.ID) {
+		// A thread whose turn ended but whose process still runs background
+		// tasks is running too, and is watched on the same clock.
+		background := m.hasBackground(t.ID)
+		if t.Queued || !(m.Running(t.ID) || background) {
 			continue
 		}
 		live[t.ID] = true
 		last := t.UpdatedAt
 		if events, _, err := m.store.PageThreadEvents(t.ID, db.EventPage{Limit: 1}); err == nil && len(events) > 0 && events[0].CreatedAt.After(last) {
 			last = events[0].CreatedAt
+		}
+		// Anything the process emits (stream output, tool results, background
+		// task output and notifications) and every message sent to it counts.
+		if at := m.engineOf(t.ID).LastActivity(m.sessionOf(t.ID)); at.After(last) {
+			last = at
 		}
 		quiet := now.Sub(last)
 		m.mu.Lock()
@@ -55,9 +63,13 @@ func (m *Threads) CheckStalled(now time.Time) {
 			continue
 		}
 		t := t
-		m.OnReport(Report{Thread: t, Kind: ReportStalled,
-			Text: fmt.Sprintf("No activity for %d minutes; the turn is still running.", int(quiet.Minutes()))})
+		text := fmt.Sprintf("No activity for %d minutes; the turn is still running.", int(quiet.Minutes()))
+		if !m.Running(t.ID) {
+			text = fmt.Sprintf("No activity for %d minutes; its %d background task(s) are still running.", int(quiet.Minutes()), m.RunningTasks(t.ID))
+		}
+		m.OnReport(Report{Thread: t, Kind: ReportStalled, Text: text})
 	}
+	m.freeSilentBackgroundSlots(now)
 	m.mu.Lock()
 	for id := range m.stalled {
 		if !live[id] {

@@ -67,6 +67,7 @@ func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *
 
 // record turns one agent message into transcript entries.
 func (e *Engine) record(sessionID string, conv *converter, raw any) {
+	e.Touch(sessionID)
 	e.checkInitMode(sessionID, raw)
 	if ev, ok := raw.(agentboot.ErrorEvent); ok {
 		if ev.Err != nil {
@@ -103,7 +104,7 @@ const (
 // the session's run, so the page shows it working and its approvals, Stop
 // and the "busy" check all behave as for any turn.
 func (e *Engine) beginUnsolicitedTurn(residentCtx context.Context, sessionID string) (context.Context, agentboot.Prompter) {
-	ctx, cancel := context.WithTimeout(residentCtx, turnTimeout)
+	ctx, cancel := e.turnContext(residentCtx, sessionID)
 	wp := newWebPrompter(sessionID, e.store)
 
 	e.mu.Lock()

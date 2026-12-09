@@ -217,9 +217,28 @@ func (m *Threads) syncBackground(t *db.Thread, e engine.Entry) {
 	}
 	// The engine's set, not this event's: a late event cannot undo a newer one.
 	running := m.RunningTasks(t.ID)
+	if running == 0 {
+		// The slot the tasks held goes back; a turn in flight gives it back
+		// itself when it ends.
+		m.freeBackgroundSlot(t.ID)
+	}
 	if !m.isFolder(t.ProjectID) {
 		if running == 0 {
-			m.releaseSoon(t.ID, m.holdGrace())
+			m.mu.Lock()
+			held := m.held[t.ID] != nil
+			_, turn := m.active[t.ID]
+			m.mu.Unlock()
+			if held {
+				m.releaseSoon(t.ID, m.holdGrace())
+			} else if !turn {
+				// The report went out while the tasks still ran (silence):
+				// the thread reads as working until they end, then settles.
+				_, _ = m.update(t.ID, func(t *db.Thread) {
+					if t.Status == db.ThreadWorking && t.WaitReason == "" {
+						t.Status = db.RestingStatus(t)
+					}
+				})
+			}
 		}
 		// The set changed: the thread's card and rail show how many run.
 		m.republish(t.ID)
