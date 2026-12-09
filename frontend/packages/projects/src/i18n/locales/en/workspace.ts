@@ -2,6 +2,7 @@
 // shared labels.
 export const workspace = {
     common: {
+        loading: 'Loading…',
         cancel: 'Cancel', save: 'Save', close: 'Close', delete: 'Delete', edit: 'Edit', rename: 'Rename',
         copy: 'Copy', copied: 'Copied', more: 'More', star: 'Star', unstar: 'Unstar', retry: 'Retry',
         tokensApprox: '≈ {{value}} tokens', turnOn: 'Turn on', turnOff: 'Turn off',

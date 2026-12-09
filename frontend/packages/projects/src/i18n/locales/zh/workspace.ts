@@ -5,6 +5,7 @@ import type { workspace as workspaceEn } from '../en/workspace';
 // shared labels.
 export const workspace: Dict<typeof workspaceEn> = {
     common: {
+        loading: '加载中…',
         cancel: '取消', save: '保存', close: '关闭', delete: '删除', edit: '编辑', rename: '重命名',
         copy: '复制', copied: '已复制', more: '更多', star: '收藏', unstar: '取消收藏', retry: '重试',
         tokensApprox: '≈ {{value}} tokens', turnOn: '开启', turnOff: '关闭',

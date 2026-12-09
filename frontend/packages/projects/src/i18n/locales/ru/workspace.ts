@@ -3,6 +3,7 @@ import type { workspace as en } from '../en/workspace';
 
 export const workspace: PluralDict<typeof en> = {
     common: {
+        loading: 'Загрузка…',
         cancel: 'Отмена', save: 'Сохранить', close: 'Закрыть', delete: 'Удалить', edit: 'Изменить', rename: 'Переименовать',
         copy: 'Копировать', copied: 'Скопировано', more: 'Ещё', star: 'В избранное', unstar: 'Убрать из избранного', retry: 'Повторить',
         tokensApprox: '≈ {{value}} токенов', turnOn: 'Включить', turnOff: 'Выключить',
