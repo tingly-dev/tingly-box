@@ -1,6 +1,10 @@
 # Project defaults
 
-> Status: **proposed** (2026-12-09), for discussion. Nothing here is built.
+> Status: **decided and built** (2026-12-09). The user approved every
+> recommendation below (§5). It is built in four stacked PRs: #3091 (field
+> classification, Fork), #3092 (storage, API, the defaults dialog), #3093 (Create
+> copies the defaults, the New project line) and #3094 (per-tab reset / save as
+> defaults). §6 lists where the build differs from the proposal.
 > Related: [config-storage.md](./config-storage.md) (where a setting lives),
 > [automation-settings.md](./automation-settings.md), [projects.md](./projects.md),
 > `../../.design/ux-principles.md`.
@@ -230,7 +234,12 @@ Phases 1 and 2 ship together (a backend without the UI helps nobody). The
 System tab (#3027) and output style should land first or be classified in the
 same PR as phase 1, whichever merges second.
 
-## 5. Open questions for the user
+## 5. Questions, decided
+
+The user approved all six recommendations (2026-12-09, "lgtm each go ahead"):
+Q1 entry on the Projects page, Q2 the defaults carry the grants, Q3 no
+Instructions, Q4 existing projects never change (no bulk apply), Q5 folders
+left out, Q6 one set of defaults now, templates later.
 
 - **Q1. Entry point.** A "Project defaults" button on the Projects page (and a
   link in New project), as recommended, or a section in Tingly Box's global
@@ -250,3 +259,30 @@ same PR as phase 1, whichever merges second.
   change.
 - **Q6. Templates.** Is one set of defaults enough for now, or are named
   presets (e.g. "careful" vs "autonomous") wanted soon?
+
+## 6. As built
+
+- **Classification** (`projects/internal/project/project_fields.go`): the kinds
+  are `FieldSetting` (fork + defaults), `FieldGrant` (defaults only),
+  `FieldContent` (fork only) and `FieldState`. `copyFields` copies by kind and
+  panics on an unclassified field; `TestEveryProjectFieldIsClassified` catches
+  one first. A new column (the output style, `CoordinatorPrompt` of #3027) needs
+  its entry there.
+- **API**: `GET`, `PATCH` and `DELETE /api/v1/projects/defaults`, each
+  answering `{ defaults, builtin }` (both `Project`-shaped, so the dialog
+  reuses its tabs unchanged). PATCH rather than PUT: it takes the settings part
+  of a project's `UpdateProjectRequest` and runs the same checks through the
+  shared `applySettings`; a project-only field (name, goal, instructions,
+  directories, star, pause, archive) is a 400.
+- **Storage**: as proposed (`project_defaults`, `{ v: 1, values }`, sparse,
+  unknown keys kept, a value that no longer decodes skipped).
+- **Create** (`Service.fromDefaults`): a removed profile or an unknown sandbox
+  falls back to the built-in value and is logged; the project does not yet show
+  a notice about it. Folders do not read the defaults.
+- **Per-tab actions**: instead of per-field dots, a saved tab says "Same as your
+  project defaults" in its footer, or offers "Reset tab to defaults" (fills the
+  form, saved only with Save) and "Save tab as defaults" (the tab's saved
+  values, after a confirm). On Basic only the thread-defaults card is reset or
+  saved, never the name or directories.
+- **System tab and output style**: not yet in the defaults dialog. Each joins it
+  when it merges, by its field's classification and a `DEFAULTS_TABS` entry.
