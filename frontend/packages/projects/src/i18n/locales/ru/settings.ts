@@ -24,7 +24,7 @@ export const settings: PluralDict<typeof en> = {
             title: 'Привязка', intro: 'Чат-боты, которые общаются с вашими проектами, и место, к которому привязан каждый чат.',
             access: 'Контроль доступа', online: 'Подключён', offline: 'Не запущен',
             chat: 'Чат', boundTo: 'Привязан к', status: 'Статус', action: 'Действие', notBound: 'Не привязан',
-            bindAction: 'Привязать', rebindAction: 'Перенести', rebindLabel: 'Перенести {{chat}} в другой проект или папку',
+            bindAction: 'Привязать', unbindAction: 'Отвязать', rebindAction: 'Перенести', rebindLabel: 'Перенести {{chat}} в другой проект или папку',
             statusOk: 'Готов', statusBlocked: 'Отключён', statusUnpaired: 'Ждёт сопряжения',
             noChats: 'Чатов пока нет. Напишите этому боту — чат появится здесь.',
             manageBots: 'Подключить или настроить ботов',

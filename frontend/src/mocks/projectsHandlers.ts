@@ -513,7 +513,8 @@ export const projectsHandlers = [
         const i = bindings.findIndex((b) => b.id === params.id)
         if (i < 0) return HttpResponse.json({ error: 'binding not found' }, { status: 404 })
         bindings.splice(i, 1)
-        return new HttpResponse(null, { status: 204 })
+        // Same answer as the server (channel/handler.go unbind).
+        return HttpResponse.json({ ok: true })
     }),
     // Every project's events (the sidebar's stream): an empty one that ends at once.
     http.get('/api/v1/projects/events', () => new HttpResponse('', { headers: { 'Content-Type': 'text/event-stream' } })),

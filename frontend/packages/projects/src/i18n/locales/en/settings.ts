@@ -22,7 +22,7 @@ export const settings = {
             title: 'Bind', intro: 'Chat bots that talk to your projects, and where each chat is bound.',
             access: 'Access control', online: 'Connected', offline: 'Not running',
             chat: 'Chat', boundTo: 'Bound to', status: 'Status', action: 'Action', notBound: 'Not bound',
-            bindAction: 'Bind', rebindAction: 'Move', rebindLabel: 'Move {{chat}} to another project or folder',
+            bindAction: 'Bind', unbindAction: 'Unbind', rebindAction: 'Move', rebindLabel: 'Move {{chat}} to another project or folder',
             statusOk: 'Ready', statusBlocked: 'Disabled', statusUnpaired: 'Waiting to pair',
             noChats: 'No chats yet. Send this bot a message and the chat shows up here.',
             manageBots: 'Connect or manage bots',

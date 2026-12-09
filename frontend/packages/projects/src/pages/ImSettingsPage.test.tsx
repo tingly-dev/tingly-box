@@ -122,6 +122,34 @@ describe('ImSettingsPage', () => {
         expect(radios.map((r) => r.textContent)).toEqual([expect.stringContaining('Docs'), expect.stringContaining('notes')]);
     });
 
+    it('unbinds a bound chat from its Move dialog, and offers no unbind for an unbound one', async () => {
+        m.unbind.mockResolvedValue(undefined);
+        show(host());
+        let rows = await screen.findAllByRole('row');
+        fireEvent.click(within(rows[1]).getByRole('button', { name: /im\.settings\.rebindLabel/ }));
+        let dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'im.settings.unbindAction' }));
+        await waitFor(() => expect(m.unbind).toHaveBeenCalledWith('cb1'));
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(m.notify).toHaveBeenCalledWith(expect.stringContaining('im.bind.unbound'), 'success');
+
+        rows = await screen.findAllByRole('row');
+        fireEvent.click(within(rows[2]).getByRole('button', { name: 'im.settings.bindAction' }));
+        dialog = await screen.findByRole('dialog');
+        expect(within(dialog).queryByRole('button', { name: 'im.settings.unbindAction' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the dialog open when unbinding fails', async () => {
+        m.unbind.mockRejectedValue(new Error('offline'));
+        show(host());
+        const rows = await screen.findAllByRole('row');
+        fireEvent.click(within(rows[1]).getByRole('button', { name: /im\.settings\.rebindLabel/ }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'im.settings.unbindAction' }));
+        await waitFor(() => expect(m.notify).toHaveBeenCalledWith(expect.stringContaining('im.bind.unbindFailed'), 'error'));
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
     it('binds an unbound chat to a folder from IM settings', async () => {
         show(host());
         const rows = await screen.findAllByRole('row');

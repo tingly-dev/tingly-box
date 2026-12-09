@@ -43,7 +43,7 @@ export function BotChatsProvider({ children }: { children: ReactNode }) {
     const notify = useNotify();
     const { im } = useProjectsHost();
     const { bots, chats, reload } = useImChats(!!im);
-    const { bindings, byChat, bind } = useChannelBindings(!!im);
+    const { bindings, byChat, bind, unbind } = useChannelBindings(!!im);
     const directory = useProjectDirectory(!!im);
     const bindable = useMemo(() => [...directory.values()], [directory]);
     const [accessBot, setAccessBot] = useState<ImBot | null>(null);
@@ -65,6 +65,16 @@ export function BotChatsProvider({ children }: { children: ReactNode }) {
         }
     }, [bind, notify, directory, t]);
 
+    const onUnbind = useCallback(async (chat: ImChat, binding: ChannelBinding) => {
+        try {
+            await unbind(binding.id);
+            notify(t('im.bind.unbound', { chat: chat.title }), 'success');
+        } catch (e) {
+            notify(`${t('im.bind.unbindFailed')}: ${(e as Error).message}`, 'error');
+            throw e;
+        }
+    }, [unbind, notify, t]);
+
     const value = useMemo<BotChatsState>(() => ({
         bots, chats, bindings, chatsByBot, byChat, directory, reload,
         move: setMoving,
@@ -81,6 +91,7 @@ export function BotChatsProvider({ children }: { children: ReactNode }) {
                 projects={bindable}
                 onClose={() => setMoving(null)}
                 onMove={onMove}
+                onUnbind={onUnbind}
             />
         </Ctx.Provider>
     );
