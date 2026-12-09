@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment, components } from '../../client';
@@ -22,6 +22,8 @@ interface Props {
     onAttach: (folder: string, files: File[]) => Promise<Attachment[]>;
     /** Above the prompt: the Workdirs guide, when it shows. */
     guide?: ReactNode;
+    /** Each new `seq` focuses the prompt, and puts `text` in it when given (a suggestion: never sent on its own). */
+    fill?: { seq: number; text?: string };
 }
 
 /**
@@ -29,7 +31,7 @@ interface Props {
  * text, so starting a task is type and Enter. The sidebar lists the folders,
  * so there is no second list of them here.
  */
-export function NewSessionView({ initialFolder, folders, permissionModes, onCreate, onAddFolder, onAttach, guide }: Props) {
+export function NewSessionView({ initialFolder, folders, permissionModes, onCreate, onAddFolder, onAttach, guide, fill }: Props) {
     const { t } = useTranslation('projects');
     const creatingRef = useRef(false);
     const [creating, setCreating] = useState(false);
@@ -41,13 +43,21 @@ export function NewSessionView({ initialFolder, folders, permissionModes, onCrea
     const [hasAttachments, setHasAttachments] = useState(false);
     const [attachmentFolder, setAttachmentFolder] = useState<string | null>(null);
     const folder = attachmentFolder ?? picked ?? initialFolder ?? folders[0] ?? '';
+    const box = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (!fill) return;
+        if (fill.text !== undefined) setText(fill.text);
+        box.current?.querySelector('textarea')?.focus();
+        // Only a new request fills or focuses.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [fill?.seq]);
     const attachmentsChanged = useCallback((has: boolean) => {
         setHasAttachments(has);
         if (!has) setAttachmentFolder(null);
     }, []);
 
     return (
-        <Box sx={{ height: '100%', overflowY: 'auto', display: 'flex', flexDirection: 'column', px: 2 }}>
+        <Box ref={box} sx={{ height: '100%', overflowY: 'auto', display: 'flex', flexDirection: 'column', px: 2 }}>
             <Box sx={{ width: '100%', maxWidth: 720, mx: 'auto', my: 'auto', py: { xs: 2, md: 5 }, flexShrink: 0 }}>
                 {guide && <Box sx={{ mb: 4 }}>{guide}</Box>}
                 <Typography variant="h5" sx={{ textAlign: 'center', mb: 3, fontWeight: 500 }}>{t('session.heading')}</Typography>

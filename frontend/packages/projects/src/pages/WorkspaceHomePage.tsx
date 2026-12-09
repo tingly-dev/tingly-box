@@ -1,166 +1,126 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Box, Button, Skeleton, Typography } from '@mui/material';
+import { useEffect, useRef, useState } from 'react';
+import { Box, ButtonBase, Skeleton, Tab, Tabs, Typography } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CoachMark, GuideButton, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
-import { IM_SIDEBAR_ANCHOR_ID } from '../components/ProjectsSidebar';
+import { CoachMark, useDocumentTitle } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
-import type { ProjectSummary } from '../client';
-import type { ChannelBinding } from '../client/channelBindings';
-import { Add, ArrowForward, ChatBubble, FolderOpen, Stack } from '../components/icons';
-import { useChannelBindings, useProjectDirectory } from '../components/im/useImBindings';
-import { ProjectCard } from '../components/project/ProjectCard';
-import { WorkdirCard } from '../components/workdir/WorkdirCard';
+import { api, unwrap, type Attachment, type Project, type components } from '../client';
+import { IM_SIDEBAR_ANCHOR_ID } from '../components/ProjectsSidebar';
+import { ArrowForward } from '../components/icons';
+import { useChannelBindings } from '../components/im/useImBindings';
+import { ThreadStateMark } from '../components/project/threadStatus';
+import { uploadAttachments } from '../components/attachments';
+import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
+import { NewSessionView } from '../components/workdir/NewSessionView';
+import { loadPermissionModes } from '../components/workdir/PermissionModeSelect';
+import { LearnPanel, type LearnStep } from '../components/workspace/LearnPanel';
+import { RecentThreads } from '../components/workspace/RecentThreads';
+import { useNotify } from '../hooks/useNotify';
 import { useProjectList } from '../hooks/useProjectList';
-import { useProjectsHost } from '../host/ProjectsHost';
-import { NotificationControl } from '../notifications/NotificationControl';
-import { NeedsYou } from '../components/workspace/NeedsYou';
-import { readSession, writeSession } from '../utils/storage';
-import { HomeProtoSwitch, readHomeProto } from '../prototypes/homeProtoSwitch';
+import { needsUser, useRecentThreads } from '../hooks/useRecentThreads';
+import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
+import { threadLocation } from '../notifications/engine';
+import { readLocal, readSession, writeLocal, writeSession } from '../utils/storage';
 import { disarmWorkspaceImHint, dismissWorkspaceImHint, imHintArmed, imHintDismissed } from '../utils/imHint';
 
-/** How many recent items each section shows before "View all". */
-export const RECENT = 3;
+type HomeTab = 'recent' | 'learn';
 
-// While the first-visit hint at the IM section is up but not dismissed, the
+// The tab the user last picked, for the next visit. Recent unless they picked
+// Learn; with nothing recent a visit opens on Learn whatever was picked.
+const TAB_KEY = 'workspace.homeTab';
+
+// While the first-visit hint at the IM entry is up but not dismissed, the
 // rest of this visit (the tab) stays quiet — a refresh included.
 const IM_HINT_THIS_VISIT = 'workspace.imHint.seen';
 
-const recent = (list: ProjectSummary[]) => [...list].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, RECENT);
-
-function Section({ icon, title, body, action, onAction, viewAll, onViewAll, headerRef, steps, empty, children }: {
-    icon: ReactNode;
-    title: string;
-    body: string;
-    action: string;
-    onAction: () => void;
-    /** The full name of "All" for assistive tech (the section around it says it to the eye). */
-    viewAll?: string;
-    onViewAll?: () => void;
-    /** Where a pointing hint can anchor (the IM section's enablement hint). */
-    headerRef?: RefObject<HTMLDivElement | null>;
-    /** The section's guide: open instead of cards while it is empty, on request after that. */
-    steps: string[];
-    /** Nothing in the section yet; null while loading. */
-    empty: boolean | null;
-    children?: ReactNode;
-}) {
-    const { t } = useTranslation('projects');
-    const guide = useStepGuide(empty);
-    const loading = empty === null;
-    return (
-        <Box component="section" aria-label={title} sx={{ mb: 5 }}>
-            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, mb: 2, flexWrap: 'wrap' }}>
-                <Box sx={{ flex: 1, minWidth: 240 }}>
-                    {/* fit-content keeps a small anchor: the coach mark sits beside this row, not beside the whole stretched block. */}
-                    <Box ref={headerRef} sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.primary', width: 'fit-content' }}>
-                        {icon}
-                        <Typography variant="h5" component="h2">{title}</Typography>
-                    </Box>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{body}</Typography>
-                </Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    {guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
-                    {empty === false && onViewAll && (
-                        <Button variant="outlined" color="inherit" endIcon={<ArrowForward />} aria-label={viewAll} onClick={onViewAll} sx={{ color: 'text.secondary', borderColor: 'divider' }}>{t('workspace.viewAll')}</Button>
-                    )}
-                    {/* Solid only while the section is empty and this is its one next step. */}
-                    <Button variant={empty ? 'contained' : 'outlined'} startIcon={<Add />} onClick={onAction}>{action}</Button>
-                </Box>
-            </Box>
-            {loading ? (
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
-                    {[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={120} />)}
-                </Box>
-            ) : empty ? (
-                <StepGuide steps={steps} />
-            ) : (
-                <>
-                    {/* Past the empty state the first step (create one) is done. */}
-                    {guide.shown && <StepGuide steps={steps.map((text, i) => ({ text, done: i === 0 }))} sx={{ mb: 2 }} />}
-                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>{children}</Box>
-                </>
-            )}
-        </Box>
-    );
-}
-
-/** IM bindings once there are some: one line (how many, which chats), with the page that manages them one click away. */
-function ImLine({ bindings, directory, headerRef, steps, onManage }: {
-    bindings: ChannelBinding[] | null;
-    directory: Map<string, ProjectSummary>;
-    headerRef: RefObject<HTMLDivElement | null>;
-    steps: string[];
-    onManage: () => void;
-}) {
-    const { t } = useTranslation('projects');
-    const guide = useStepGuide(bindings === null ? null : false);
-    const newest = [...(bindings ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, RECENT);
-    const places = newest.map((b) => `${b.chat_title} → ${directory.get(b.project_id)?.name ?? t('im.place.elsewhere')}`).join(' · ');
-    return (
-        <Box component="section" aria-label={t('im.title')} sx={{ mb: 5 }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
-                <Box ref={headerRef} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, color: 'text.primary' }}>
-                    <ChatBubble sx={{ fontSize: 18 }} />
-                    <Typography component="h2" sx={{ fontSize: fontSizes.base, fontWeight: 600 }}>{t('im.title')}</Typography>
-                </Box>
-                {bindings === null ? (
-                    <Skeleton variant="text" sx={{ flex: 1, fontSize: fontSizes.sm }} />
-                ) : (
-                    <>
-                        <Typography noWrap title={places} sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                            {t('workspace.imBound', { count: bindings.length })} · {places}
-                        </Typography>
-                        <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />
-                        <Button size="small" variant="outlined" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />} sx={{ flexShrink: 0, color: 'text.secondary', borderColor: 'divider' }} onClick={onManage}>{t('workspace.imManage')}</Button>
-                    </>
-                )}
-            </Box>
-            {/* A bound chat means every step is done. */}
-            {guide.shown && <StepGuide steps={steps.map((text) => ({ text, done: true }))} sx={{ mt: 1.5 }} />}
-        </Box>
-    );
-}
+const started = (c: { working: number; waiting: number; failed: number; ready: number; idle: number; resolved: number }) =>
+    c.working + c.waiting + c.failed + c.ready + c.idle + c.resolved > 0;
 
 /**
- * Where Workspace opens: Projects and Workdir side by side as entry points,
- * with IM binding underneath when the host has it. Each shows its most recent
- * items once the user has any, and a three-step guide until then (after
- * that, "How it works" unfolds the same guide). The full
- * pages stay as they are (.design/workspace-home.md).
+ * Where Workspace opens: the start box (a task in a folder, the same prompt
+ * as the Workdirs page), and under it two tabs. Recent is every open thread,
+ * the ones waiting on the user first; Learn is the getting-started steps, a
+ * few suggestions and the notifications switch. A new user has nothing
+ * recent and so lands on Learn (.design/workspace-onboarding.md).
  */
-// TEMPORARY (mock mode only): design prototypes of this page, .design/workspace-onboarding.md §5.
-const WorkspaceHomeProto = lazy(() => import('../prototypes/WorkspaceHomeProto'));
-
 export default function WorkspaceHomePage() {
-    const [proto] = useState(readHomeProto);
-    if (proto) return <Suspense fallback={null}><WorkspaceHomeProto variant={proto} /></Suspense>;
-    return <><CurrentWorkspaceHome /><HomeProtoSwitch value={null} /></>;
-}
-
-function CurrentWorkspaceHome() {
     const { t } = useTranslation('projects');
     useDocumentTitle([t('workspace.title')]);
     const navigate = useNavigate();
-    const { paths: routes, embedded, im } = useProjectsHost();
-    const hasIm = !!(im && routes.im);
-    const { projects, folders } = useProjectList();
+    const notify = useNotify();
+    const { paths, embedded, im } = useProjectsHost();
+    const hasIm = !!(im && paths.im);
+    const { projects, folders, reload } = useProjectList();
     const { bindings } = useChannelBindings(hasIm);
-    const directory = useProjectDirectory(hasIm);
-    const steps = (prefix: 'projects' | 'workdir' | 'im') => [1, 2, 3].map((n) => t(`workspace.${prefix}Step${n}`));
+    const { threads, places } = useRecentThreads();
 
-    // The IM entry sits at the sidebar's bottom; when the Workspace power-up
-    // is turned on, the first render of this page points a coach mark at that
-    // layout entry. The enable action arms the hint; dismissed is remembered
-    // for good; while it is up but not dismissed, the rest of this visit
-    // stays quiet (a refresh included).
+    const [modes, setModes] = useState<string[]>([]);
+    useEffect(() => { void loadPermissionModes().then(setModes); }, []);
+    const [adding, setAdding] = useState(false);
+    const [fill, setFill] = useState<{ seq: number; text?: string }>();
+    const focusStart = (text?: string) => setFill((f) => ({ seq: (f?.seq ?? 0) + 1, text }));
+
+    // A tab clicked on this visit stays (Recent too, while empty: it says how
+    // it fills); otherwise the remembered pick, or Learn with nothing recent.
+    const [clicked, setClicked] = useState<HomeTab | null>(null);
+    const tab: HomeTab | null = clicked ?? (threads === null ? null : readLocal(TAB_KEY) === 'learn' || threads.length === 0 ? 'learn' : 'recent');
+    const pick = (next: HomeTab) => {
+        setClicked(next);
+        writeLocal(TAB_KEY, next);
+    };
+    const [onlyNeeds, setOnlyNeeds] = useState(false);
+    const waiting = (threads ?? []).filter(needsUser).length;
+
+    const openFolder = (path: string): Promise<Project> => unwrap(api.POST('/api/v1/projects', { body: { type: 'folder', path } }));
+    const create = async (path: string, content: string, permission_mode: string, launch: SessionLaunch, attachments: Attachment[], effort: components['schemas']['EffortRequest']['effort']) => {
+        try {
+            const f = await openFolder(path);
+            const s = await unwrap(api.POST('/api/v1/projects/{id}/threads', {
+                params: { path: { id: f.id } },
+                body: { content, attachments: attachments.map((a) => a.path), permission_mode: permission_mode || undefined, profile: launch.profile || undefined, model: launch.model || undefined, effort: effort || undefined },
+            }));
+            reload();
+            const base = paths.folder(s.cwd);
+            navigate(`${base}${base.includes('?') ? '&' : '?'}session=${encodeURIComponent(s.id)}`);
+            return true;
+        } catch (e) {
+            notify((e as Error).message, 'error');
+            return false;
+        }
+    };
+    const attach = async (path: string, files: File[]) => {
+        const f = await openFolder(path);
+        reload();
+        return uploadAttachments({ draftFolderId: f.id }, files);
+    };
+
+    const fs = folders ?? [];
+    const ps = projects ?? [];
+    const steps: LearnStep[] = [
+        { key: 'workspaceHome.step1', done: fs.some((f) => started(f.threads)), action: fs.length ? t('workspaceHome.writeTask') : t('workspaceHome.addFolder'), onAction: () => (fs.length ? focusStart() : setAdding(true)) },
+        {
+            key: 'workspaceHome.step2', done: [...fs, ...ps].some((p) => p.threads.ready + p.threads.resolved > 0), action: t('workspaceHome.openSession'),
+            onAction: () => {
+                const newest = threads?.[0];
+                const place = newest && places.get(newest.project_id);
+                if (newest && place) navigate(threadLocation(paths, place, newest));
+                else focusStart();
+            },
+        },
+        { key: 'workspaceHome.step3', done: ps.length > 0, action: t('workspaceHome.newProject'), onAction: () => navigate(`${paths.list}?new=1`) },
+        ...(hasIm ? [{ key: 'workspaceHome.step4', done: (bindings ?? []).length > 0, action: t('workspaceHome.bindChat'), onAction: () => navigate(paths.im!) }] : []),
+    ];
+
+    // The IM entry sits in the sidebar; when the Workspace power-up is turned
+    // on, the first render of this page points a coach mark at it. The enable
+    // action arms the hint; dismissed is remembered for good; while it is up
+    // but not dismissed, the rest of this visit stays quiet (a refresh
+    // included). A layout without the sidebar entry gets it on the Learn tab.
     const [imHintAnchor, setImHintAnchor] = useState<HTMLElement | null>(null);
-    const imHeader = useRef<HTMLDivElement>(null);
+    const learnTab = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (!hasIm || imHintDismissed() || !imHintArmed() || readSession(IM_HINT_THIS_VISIT) === '1') return;
-        // The dismissed check here is belt and braces: armWorkspaceImHint
-        // already refuses to arm a dismissed hint.
         let poll: number | undefined;
         const show = (anchor: HTMLElement | null) => {
             // Marked only once actually shown, so a strict double render still shows it.
@@ -174,11 +134,9 @@ function CurrentWorkspaceHome() {
                 show(sidebar);
                 return;
             }
-            // The sidebar is lazy-mounted; give it a moment. A layout without
-            // the IM entry gets the hint on the page's own IM section instead.
+            // The sidebar is lazy-mounted; give it a moment.
             if (tries <= 0) {
-                imHeader.current?.scrollIntoView({ block: 'center' });
-                show(imHeader.current);
+                show(learnTab.current);
                 return;
             }
             poll = window.setTimeout(() => look(tries - 1), 150);
@@ -196,57 +154,55 @@ function CurrentWorkspaceHome() {
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
-            <Box sx={{ maxWidth: 1040, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 2, md: 3 } : { xs: 7, md: 5 }, pb: 6 }}>
-                {/* The one preference the workspace owns everywhere (the standalone
-                    app keeps it in its Settings page instead). */}
-                <PageHeader title={t('workspace.title')} subtitle={t('workspace.intro')} actions={<NotificationControl />} sx={{ mb: 4 }} />
+            <Box sx={{ maxWidth: 800, mx: 'auto', px: { xs: 2, md: embedded ? 3 : 4 }, pt: embedded ? { xs: 1, md: '4vh' } : { xs: 6, md: '4vh' }, pb: 6 }}>
+                {/* The start box; its heading is the page's. */}
+                <Box sx={{ mx: -2 }}>
+                    <NewSessionView folders={fs.map((f) => f.path ?? '')} permissionModes={modes} onCreate={create} onAddFolder={() => setAdding(true)} onAttach={attach} fill={fill} />
+                </Box>
+                <Typography sx={{ textAlign: 'center', mt: -2, fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                    {t('workspaceHome.newProjectHint')}{' '}
+                    <ButtonBase onClick={() => navigate(`${paths.list}?new=1`)} sx={{ verticalAlign: 'baseline', gap: 0.25, fontSize: fontSizes.sm, color: 'primary.main' }}>
+                        {t('workspaceHome.newProject')}<ArrowForward sx={{ fontSize: 13 }} />
+                    </ButtonBase>
+                </Typography>
 
-                <NeedsYou />
-
-                <Section
-                    icon={<Stack sx={{ fontSize: 22 }} />}
-                    title={t('nav.projects')}
-                    body={t('workspace.projectsBody')}
-                    action={t('projects.new')}
-                    onAction={() => navigate(`${routes.list}?new=1`)}
-                    viewAll={t('workspace.viewAllProjects')}
-                    onViewAll={() => navigate(routes.list)}
-                    steps={steps('projects')}
-                    empty={projects && projects.length === 0}
-                >
-                    {recent(projects ?? []).map((p) => <ProjectCard key={p.id} p={p} />)}
-                </Section>
-
-                <Section
-                    icon={<FolderOpen sx={{ fontSize: 22 }} />}
-                    title={t('workdir.title')}
-                    body={t('workspace.workdirBody')}
-                    action={t('workdir.add')}
-                    onAction={() => navigate(`${routes.folder()}${routes.folder().includes('?') ? '&' : '?'}add=1`)}
-                    viewAll={t('workspace.viewAllWorkdirs')}
-                    onViewAll={() => navigate(routes.folder())}
-                    steps={steps('workdir')}
-                    empty={folders && folders.length === 0}
-                >
-                    {recent(folders ?? []).map((f) => <WorkdirCard key={f.id} f={f} />)}
-                </Section>
-
-                {hasIm && (bindings !== null && bindings.length === 0 ? (
-                    <Section
-                        icon={<ChatBubble sx={{ fontSize: 22 }} />}
-                        title={t('im.title')}
-                        body={t('workspace.imBody')}
-                        action={t('workspace.imAction')}
-                        onAction={() => navigate(routes.im!)}
-                        headerRef={imHeader}
-                        steps={steps('im')}
-                        empty
-                    />
-                ) : (
-                    <ImLine bindings={bindings} directory={directory} headerRef={imHeader} steps={steps('im')} onManage={() => navigate(routes.im!)} />
-                ))}
+                <Box sx={{ mt: 4 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+                        <Tabs value={tab ?? false} onChange={(_, v: HomeTab) => pick(v)} aria-label={t('workspaceHome.tabs')}
+                            sx={{ flex: 1, minHeight: 40, '& .MuiTab-root': { minHeight: 40, minWidth: 0, px: 1.5 } }}>
+                            <Tab value="recent" label={t('workspaceHome.tabRecent')} />
+                            <Tab value="learn" label={t('workspaceHome.tabLearn')} ref={learnTab} />
+                        </Tabs>
+                        {tab === 'recent' && waiting > 0 && (
+                            <ButtonBase onClick={() => setOnlyNeeds(!onlyNeeds)} aria-pressed={onlyNeeds} aria-label={t('workspaceHome.waiting', { count: waiting })}
+                                sx={{
+                                    display: 'inline-flex', gap: 0.75, alignItems: 'center', px: 1, py: 0.25, border: 1, borderRadius: radius.row,
+                                    borderColor: onlyNeeds ? 'warning.main' : 'divider', bgcolor: onlyNeeds ? 'action.selected' : 'transparent', fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary',
+                                }}>
+                                <ThreadStateMark status="waiting" />{t('workspaceHome.waiting', { count: waiting })}
+                            </ButtonBase>
+                        )}
+                    </Box>
+                    {tab === null ? (
+                        <Box sx={{ display: 'grid', gap: 1 }}>{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={40} />)}</Box>
+                    ) : tab === 'recent' ? (
+                        <RecentThreads threads={threads ?? []} places={places} onlyNeeds={onlyNeeds && waiting > 0} />
+                    ) : (
+                        <LearnPanel steps={steps} onStarter={(text) => focusStart(text)} />
+                    )}
+                </Box>
             </Box>
 
+            {adding && (
+                <AddWorkdirDialog
+                    onClose={() => setAdding(false)}
+                    onAdded={() => {
+                        setAdding(false);
+                        reload();
+                        focusStart();
+                    }}
+                />
+            )}
             {hasIm && (
                 <CoachMark
                     open={!!imHintAnchor}
