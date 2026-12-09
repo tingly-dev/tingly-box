@@ -20,7 +20,6 @@ export const projectsPages = {
     list: () => import('@tingly/projects/pages/ProjectsPage'),
     project: () => import('@tingly/projects/pages/ProjectPage'),
     folder: () => import('@tingly/projects/pages/WorkdirPage'),
-    im: () => import('@tingly/projects/pages/ImSettingsPage'),
 };
 
 export const dashboardPage = () => import('@/pages/DashboardPage');
@@ -31,7 +30,7 @@ export const loadersForPath = (pathname: string): Array<() => Promise<unknown>> 
     if (path === '/workspace') return [projectsShell, projectsPages.home];
     if (path === '/projects') return [projectsShell, projectsPages.list];
     if (path === '/projects/folder') return [projectsShell, projectsPages.folder];
-    if (path === '/projects/im') return [projectsShell, projectsPages.im];
+    if (path === '/projects/im') return [];
     if (path.startsWith('/projects/')) return [projectsShell, projectsPages.project];
     if (path.startsWith('/dashboard') && !/^\/dashboard\/(users|quota-history)/.test(path)) return [dashboardPage];
     return [];

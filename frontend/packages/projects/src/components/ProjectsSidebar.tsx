@@ -65,10 +65,14 @@ export interface ProjectsSidebarProps {
     showWorkdirs?: boolean;
     /** Host sections, rendered after Projects and Workdirs. */
     sections?: ProjectsSidebarSection[];
-    /** Show the IM entries at the top when the host has IM (default true). */
+    /** Show the IM entry at the top when the host has IM (default true). */
     showIm?: boolean;
-    /** Host-specific destinations displayed below the IM chats entry. */
-    imRows?: ProjectsSidebarRow[];
+    /**
+     * How the host shows the IM entry, when its IM page is its own (Tingly
+     * Box's bot page, which binds chats too): its label, icon and when it is
+     * the open page. Where it leads is `paths.im`.
+     */
+    imRow?: Pick<ProjectsSidebarRow, 'label' | 'icon' | 'selected'>;
     /** Called after a row or link is followed (closes a host's mobile drawer). */
     onNavigate?: () => void;
 }
@@ -235,7 +239,7 @@ export const IM_SIDEBAR_ANCHOR_ID = 'projects-sidebar-im';
  * whatever sections the host adds. It knows nothing about the host; Tingly Box
  * passes its working folders in as a section.
  */
-export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, showIm = true, imRows = [], sections = EMPTY_SECTIONS, onNavigate }: ProjectsSidebarProps) {
+export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, showIm = true, imRow, sections = EMPTY_SECTIONS, onNavigate }: ProjectsSidebarProps) {
     const { t } = useTranslation('projects');
     const navigate = useNavigate();
     const location = useLocation();
@@ -309,18 +313,18 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         empty: folders ? t('sidebar.noWorkdirs') : undefined,
     } : null;
 
-    // IM is configuration, not content (TEP #2143): a few fixed rows without a
-    // header, first in the sidebar so they never scroll out of reach.
+    // IM is configuration, not content (TEP #2143): one fixed row without a
+    // header, first in the sidebar so it never scrolls out of reach.
     const imSection: ProjectsSidebarSection | null = showIm && im && paths.im ? {
         key: 'im',
         title: '',
-        rows: [...imRows, {
+        rows: [{
             key: 'im',
-            label: t('im.title'),
-            icon: <ChatBubble />,
+            label: imRow?.label ?? t('im.title'),
+            icon: imRow?.icon ?? <ChatBubble />,
             end: botCount == null ? undefined : <Typography component="span" sx={{ fontSize: fontSizes.micro, color: 'text.disabled' }}>{t('im.bots', { count: botCount })}</Typography>,
             to: paths.im,
-            selected: location.pathname === paths.im,
+            selected: imRow?.selected ?? location.pathname === paths.im,
         }],
     } : null;
 

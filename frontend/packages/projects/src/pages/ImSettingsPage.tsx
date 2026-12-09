@@ -1,57 +1,30 @@
-import { ImChatLabel } from '../components/im/ImChatLabel';
-import { useCallback, useMemo, useState } from 'react';
-import { Box, Button, Link, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
+import { Box, Button, Skeleton, Typography } from '@mui/material';
 import { EmptyState, GuideButton, PageHeader, StepGuide, Surface, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { MoveChatDialog } from '../components/im/MoveChatDialog';
+import { BotChats, BotChatsProvider, Dot, useBotChats } from '../components/im/BotChats';
 import { PlatformMark, usePlatformLabel } from '../components/im/PlatformMark';
-import { chatKey, imDestination, useChannelBindings, useImChats, useProjectDirectory } from '../components/im/useImBindings';
+import { chatKey } from '../components/im/useImBindings';
 import { ChatBubble } from '../components/icons';
-import { useNotify } from '../hooks/useNotify';
-import { useProjectsHost, type ImBot, type ImChat } from '../host/ProjectsHost';
-
-const STATE_COLOR = { ok: 'text.secondary', blocked: 'text.disabled', unpaired: 'warning.main' } as const;
-
-function Dot({ color }: { color: string }) {
-    return <Box component="span" aria-hidden="true" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: color, flexShrink: 0 }} />;
-}
+import { useProjectsHost } from '../host/ProjectsHost';
 
 /**
- * IM settings (the sidebar's "IM" entry): each bot with the chats it has seen,
- * where each one is bound, and the other side of "bind from either side" —
- * binding or moving a chat to a project. Bot connection and access control
- * stay the host's (the "Access control" button opens its dialog).
+ * IM settings (the sidebar's "IM" entry in standalone Projects): each bot with
+ * the chats it has seen, where each one is bound, and binding or moving a chat
+ * to a project. Bot connection and access control stay the host's. Tingly Box
+ * shows the same chats on its bot page instead (BotChats).
  */
 export default function ImSettingsPage({ setupPath }: { setupPath?: string } = {}) {
+    return <BotChatsProvider><ImSettings setupPath={setupPath} /></BotChatsProvider>;
+}
+
+function ImSettings({ setupPath }: { setupPath?: string }) {
     const { t } = useTranslation('projects');
     useDocumentTitle([t('workspace.title')]);
-    const notify = useNotify();
-    const { im, paths, embedded } = useProjectsHost();
+    const { embedded } = useProjectsHost();
     const platformLabel = usePlatformLabel();
-    const { bots, chats, reload } = useImChats(!!im);
-    const { bindings, byChat, bind } = useChannelBindings(!!im);
-    const directory = useProjectDirectory(!!im);
-    const bindable = useMemo(() => [...directory.values()], [directory]);
-    const [accessBot, setAccessBot] = useState<ImBot | null>(null);
-    const [moving, setMoving] = useState<ImChat | null>(null);
-
-    const chatsByBot = useMemo(() => {
-        const m = new Map<string, ImChat[]>();
-        for (const c of chats ?? []) m.set(c.botUuid, [...(m.get(c.botUuid) ?? []), c]);
-        return m;
-    }, [chats]);
-
-    const onMove = useCallback(async (chat: ImChat, projectId: string) => {
-        try {
-            await bind(chat, { project_id: projectId });
-            notify(t('im.settings.moveDone', { chat: chat.title, project: directory.get(projectId)?.name ?? '' }), 'success');
-        } catch (e) {
-            notify(`${t('im.bind.failed')}: ${(e as Error).message}`, 'error');
-            throw e;
-        }
-    }, [bind, notify, directory, t]);
+    const { bots, chats, bindings, chatsByBot, byChat, access } = useBotChats();
 
     const loading = bots === null || chats === null || bindings === null;
     // A newcomer (no chat bound yet) gets the guide open, each step ticked
@@ -107,71 +80,11 @@ export default function ImSettingsPage({ setupPath }: { setupPath?: string } = {
                                                 {platformLabel(bot.platform)} · {bot.online ? t('im.settings.online') : t('im.settings.offline')}
                                             </Typography>
                                         </Box>
-                                        {im?.accessDialog && (
-                                            <Button size="small" variant="outlined" color="inherit" onClick={() => setAccessBot(bot)}>{t('im.settings.access')}</Button>
+                                        {access && (
+                                            <Button size="small" variant="outlined" color="inherit" onClick={() => access(bot)}>{t('im.settings.access')}</Button>
                                         )}
                                     </Box>
-                                    {rows.length === 0 ? (
-                                        <Typography color="text.secondary" sx={{ px: 2, py: 2, fontSize: fontSizes.base }}>{t('im.settings.noChats')}</Typography>
-                                    ) : (
-                                        <TableContainer>
-                                            <Table size="small" sx={{ tableLayout: 'fixed', minWidth: 560, '& td, & th': { borderColor: 'divider' }, '& tbody tr:last-of-type td': { borderBottom: 0 } }}>
-                                                <TableHead>
-                                                    <TableRow>
-                                                        <TableCell sx={{ pl: 2, width: '42%' }}>{t('im.settings.chat')}</TableCell>
-                                                        <TableCell sx={{ width: '28%' }}>{t('im.settings.boundTo')}</TableCell>
-                                                        <TableCell sx={{ width: '16%' }}>{t('im.settings.status')}</TableCell>
-                                                        <TableCell align="right" sx={{ pr: 2, width: '14%' }}><Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{t('im.settings.action')}</Box></TableCell>
-                                                    </TableRow>
-                                                </TableHead>
-                                                <TableBody>
-                                                    {rows.map((c) => {
-                                                        const b = byChat.get(chatKey(c.platform, c.chatId));
-                                                        const place = b ? directory.get(b.project_id) : undefined;
-                                                        const destination = imDestination(b, place, paths);
-                                                        return (
-                                                            <TableRow key={chatKey(c.platform, c.chatId)}>
-                                                                <TableCell sx={{ pl: 2 }}>
-                                                                    <ImChatLabel platform={c.platform} chatId={c.chatId} kind={c.kind} alias={c.alias} copy />
-                                                                </TableCell>
-                                                                <TableCell>
-                                                                    {b?.project_id ? (
-                                                                        <Link component={RouterLink} to={destination} underline="hover" color="text.primary" noWrap sx={{ display: 'block', fontSize: fontSizes.base }}>
-                                                                            {place?.name ?? t('im.place.elsewhere')}
-                                                                        </Link>
-                                                                    ) : (
-                                                                        <Typography color="text.disabled" sx={{ fontSize: fontSizes.base }}>{t('im.settings.notBound')}</Typography>
-                                                                    )}
-                                                                    {b?.target_thread_id && <Typography noWrap color="text.secondary" sx={{ fontSize: fontSizes.sm }}>
-                                                                        {t('im.focus.boundSession', { number: b.target_seq, title: b.target_title || b.target_thread_id })}
-                                                                    </Typography>}
-                                                                    {b?.project_id && <Typography noWrap color="text.secondary" sx={{ fontSize: fontSizes.sm }}>
-                                                                        {b.folder || !b.thread_id ? t('im.focus.nextSession') : b.focus_agent === 'llm' ? t('im.focus.coordinator') : t('im.focus.thread', { number: b.focus_seq, title: b.focus_title || b.thread_id })}
-                                                                    </Typography>}
-                                                                </TableCell>
-                                                                <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                                                                    <Typography component="span" sx={{ fontSize: fontSizes.base, display: 'inline-flex', alignItems: 'center', gap: 0.75, color: 'text.secondary' }}>
-                                                                        <Dot color={STATE_COLOR[c.state]} />
-                                                                        {t(c.state === 'ok' ? 'im.settings.statusOk' : c.state === 'blocked' ? 'im.settings.statusBlocked' : 'im.settings.statusUnpaired')}
-                                                                    </Typography>
-                                                                </TableCell>
-                                                                <TableCell align="right" sx={{ pr: 2 }}>
-                                                                    <Button
-                                                                        size="small" variant={b ? 'outlined' : 'contained'} color={b ? 'inherit' : 'primary'}
-                                                                        disabled={c.state === 'blocked'}
-                                                                        aria-label={b ? t('im.settings.rebindLabel', { chat: c.title }) : undefined}
-                                                                        onClick={() => setMoving(c)}
-                                                                    >
-                                                                        {b ? t('im.settings.rebindAction') : t('im.settings.bindAction')}
-                                                                    </Button>
-                                                                </TableCell>
-                                                            </TableRow>
-                                                        );
-                                                    })}
-                                                </TableBody>
-                                            </Table>
-                                        </TableContainer>
-                                    )}
+                                    <BotChats botUuid={bot.uuid} />
                                 </Surface>
                             );
                         })}
@@ -179,14 +92,6 @@ export default function ImSettingsPage({ setupPath }: { setupPath?: string } = {
                 )}
             </Box>
 
-            {accessBot && im?.accessDialog?.({ bot: accessBot, onClose: () => { setAccessBot(null); reload(); } })}
-            <MoveChatDialog
-                chat={moving}
-                bound={moving ? byChat.get(chatKey(moving.platform, moving.chatId)) : undefined}
-                projects={bindable}
-                onClose={() => setMoving(null)}
-                onMove={onMove}
-            />
         </Box>
     );
 }

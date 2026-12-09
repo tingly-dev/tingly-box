@@ -3,3 +3,4 @@ export { default as BotConfigDialog } from './BotConfigDialog';
 export { default as RemoteAgentBotCard } from './RemoteAgentBotCard';
 export { default as BotAccessDialog } from './BotAccessDialog';
 export { default as PlatformPicker } from './PlatformPicker';
+export { default as BotCardList } from './BotCardList';

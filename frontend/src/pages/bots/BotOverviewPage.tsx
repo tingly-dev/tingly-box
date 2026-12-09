@@ -1,9 +1,9 @@
 import { useEntityLabels } from '@/components/entity/useEntityLabels';
-import { BotTable, BotConfigDialog, PlatformPicker, RemoteAgentBotCard } from '@/components/bot';
+import { BotAccessDialog, BotCardList, BotConfigDialog, PlatformPicker, RemoteAgentBotCard } from '@/components/bot';
 import EmptyState from '@tingly/ui/components/EmptyState';
 import { PageLayout } from '@tingly/ui/components/PageLayout';
 import { GuideButton, StepGuide, useStepGuide } from '@tingly/ui/components/StepGuide';
-import UnifiedCard from '@/components/UnifiedCard';
+import Surface from '@tingly/ui/components/Surface';
 import CollapsibleGuide from '@/pages/bots/CollapsibleGuide';
 import { BOT_PLATFORM_IDS, PLATFORM_BRAND_ICONS, platformDisplayName, usePlatformGuide } from '@/constants/platformGuides';
 import { countBotsByPlatform } from '@/types/bot';
@@ -19,19 +19,40 @@ import CCProfileDialog from '@/components/bot/CCProfileDialog';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { api } from '@/services/api';
 import { defaultAgentForCCProfile } from '@/types/bot';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
+import { useBotChatsSlot } from '@/pages/bots/botChatsSlot';
+import type { BotSettings } from '@/types/bot';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 // BotOverviewPage is the front door for the Bots section: every connected
-// bot, across every platform, in one list. It's the only place a bot's
+// bot, across every platform, in one list, each with the chats it carries and
+// where each chat is bound (bindings moved here from Workspace › Bind). It's the only place a bot's
 // credential (token / OAuth / QR session) gets typed, rotated, or deleted —
 // Remote Control and IM Notify only mount purposes onto bots that already
 // exist here. "All" is the default view; picking a platform (picker tile,
 // ?platform=) both filters the list AND brings back that platform's setup
 // guide, since a guide only makes sense once you've committed to one
 // platform.
+type ChatsLayer = ComponentType<{ children: ReactNode }>;
+
+// While the Workspace is on, each bot card lists its chats and their bindings;
+// the layer that brings them (and @tingly/projects) loads only then.
 const BotOverviewPage = () => {
+    const { enableProjects } = useFeatureFlags();
+    const [Layer, setLayer] = useState<ChatsLayer | null>(null);
+    useEffect(() => {
+        if (!enableProjects) return;
+        let alive = true;
+        void import('@/pages/bots/BotChatsLayer').then((m) => { if (alive) setLayer(() => m.default); });
+        return () => { alive = false; };
+    }, [enableProjects]);
+    const page = <BotOverview />;
+    return Layer && enableProjects ? <Layer>{page}</Layer> : page;
+};
+
+const BotOverview = () => {
     const { t } = useTranslation();
     const [searchParams, setSearchParams] = useSearchParams();
     const selectedPlatform = searchParams.get('platform') || 'all';
@@ -149,6 +170,20 @@ const BotOverviewPage = () => {
     const {toggle: handleBotToggle, isToggling} = useBotToggle({onDone: loadBotSettings, describe: (uuid) => { const b = bots.find((x) => x.uuid === uuid); return b ? entities.botText(b) : uuid; }});
 
     const selectedBot = bots.find((bot) => bot.uuid === capability?.uuid);
+
+    // The chats under each card (Workspace on). A bot added, removed or
+    // switched on or off lists them again; so does a change of access.
+    const chatsSlot = useBotChatsSlot();
+    const [accessBot, setAccessBot] = useState<BotSettings | null>(null);
+    const botsKey = bots.map((b) => `${b.uuid}:${b.enabled}`).join(',');
+    // null until the first bot list lands: the chats' own first load covers it.
+    const listedKey = useRef<string | null>(null);
+    useEffect(() => {
+        if (botLoading || botsKey === listedKey.current) return;
+        const first = listedKey.current === null;
+        listedKey.current = botsKey;
+        if (!first) chatsSlot?.reload();
+    }, [botLoading, botsKey, chatsSlot]);
     const toggleCapability = async (uuid: string, name: 'remote_control' | 'notify', enabled: boolean) => {
         setCapabilityBusy(true);
         try { await api.setBotCapability(uuid, name, enabled); await loadBotSettings(); }
@@ -187,23 +222,12 @@ const BotOverviewPage = () => {
             )}
             <PlatformPicker items={pickerItems} value={selectedPlatform} onChange={selectPlatform} />
             <Box role="region" id="bot-platform-panel" aria-labelledby={`bot-platform-${selectedPlatform}`} sx={{minWidth: 0}}>
-                <UnifiedCard
-                    title={selectedPlatform === 'all'
-                        ? t('bots.overview.allConnections', { defaultValue: 'All connections' })
-                        : t('bots.overview.platformTitle', { defaultValue: '{{platform}} Bots', platform: platformName })}
-                    subtitle={t('bots.overview.subtitle', {
-                        defaultValue: `${filteredBots.length} bot${filteredBots.length !== 1 ? 's' : ''} connected`,
-                        count: filteredBots.length,
-                    })}
-                    size="full"
-                    sx={{ mb: 2 }}
-                    titleHeadingLevel={2}
-                >
-                    {botLoading ? (
-                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-                            <CircularProgress />
-                        </Box>
-                    ) : filteredBots.length === 0 ? (
+                {botLoading ? (
+                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+                        <CircularProgress />
+                    </Box>
+                ) : filteredBots.length === 0 ? (
+                    <Surface sx={{ mb: 2 }}>
                         <EmptyState
                             title={t('bots.overview.emptyTitle', { defaultValue: 'No bots connected yet' })}
                             description={t('bots.overview.emptyDescription', { defaultValue: 'Connect a bot to drive Claude Code from chat (Remote) or deliver notifications (Notify).' })}
@@ -212,19 +236,23 @@ const BotOverviewPage = () => {
                                 onClick: openAddDialog,
                             }}
                         />
-                    ) : (
-                        <BotTable
+                    </Surface>
+                ) : (
+                    <Box sx={{ mb: 2 }}>
+                        <BotCardList
                             bots={filteredBots}
-                            onEdit={(uuid, platformId) => openEditDialog(uuid, platformId!)}
+                            onEdit={openEditDialog}
                             onDelete={(uuid) => handleDeleteBot(uuid)}
                             onBotToggle={(uuid, enabled) => handleBotToggle(uuid, enabled)}
                             onRestart={(uuid) => handleBotRestart(uuid)}
                             isToggling={isToggling}
                             isRestarting={isRestarting}
                             onCapabilityClick={(bot, name) => bot.uuid && setCapability({ uuid: bot.uuid, name })}
+                            onAccess={chatsSlot ? setAccessBot : undefined}
+                            renderChats={chatsSlot ? (bot) => chatsSlot.render(bot.uuid!) : undefined}
                         />
-                    )}
-                </UnifiedCard>
+                    </Box>
+                )}
                 {!botLoading && selectedPlatform !== 'all' && guideConfig?.guide && (
                     <CollapsibleGuide
                         platformName={platformName}
@@ -272,6 +300,7 @@ const BotOverviewPage = () => {
                     {selectedBot && capability?.name === 'remote_control' && <RemoteAgentBotCard bot={selectedBot} onMountToggle={(enabled) => void toggleCapability(selectedBot.uuid!, 'remote_control', enabled)} ccProfiles={profiles} onCCProfileClick={() => setProfileOpen(true)} onEdit={() => { setCapability(null); openEditDialog(selectedBot.uuid!, selectedBot.platform!); }} onRestart={() => handleBotRestart(selectedBot.uuid!)} onDelete={() => { setCapability(null); handleDeleteBot(selectedBot.uuid!); }} isToggling={capabilityBusy} isRestarting={isRestarting(selectedBot.uuid!)} />}
                 </DialogContent>
             </Dialog>
+            <BotAccessDialog open={!!accessBot} bot={accessBot} scope="remote_control" onClose={() => setAccessBot(null)} onChanged={() => chatsSlot?.reload()} />
             <CCProfileDialog open={profileOpen} bot={selectedBot ?? null} profiles={profiles} onClose={() => setProfileOpen(false)} onSelect={async (uuid, profileId) => { const result = await api.updateImBotSetting(uuid, { default_agent: defaultAgentForCCProfile(profileId) }); if (!result?.success) throw new Error(result?.error || 'Failed to update profile'); await loadBotSettings(); }} />
         </PageLayout>
     );

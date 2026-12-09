@@ -207,27 +207,38 @@ describe('ProjectsSidebar', () => {
         fireEvent.click(older);
         expect(screen.getByText('Session 4')).toBeInTheDocument();
     });
-    it('puts the IM rows first, with the bot count, when the host has IM, and leaves them out otherwise', async () => {
+    it('puts one IM row first, with the bot count, when the host has IM, and leaves it out otherwise', async () => {
         const h = host([summary('a', 'Alpha', 0)]);
         const withIm: ProjectsHost = {
             ...h,
             paths: { ...h.paths, im: '/im' },
             im: { listBots: async () => [{ uuid: 'b1', name: 'A', platform: 'telegram', online: true }, { uuid: 'b2', name: 'B', platform: 'feishu', online: false }], listChats: async () => [] },
         };
-        show(withIm, '/im', { imRows: [{ key: 'bots', label: 'Bots', to: '/bots' }] });
+        show(withIm, '/im');
         const row = await screen.findByRole('link', { name: /im\.title/ });
         expect(row).toHaveAttribute('href', '/im');
         expect(row).toHaveAttribute('aria-current', 'page');
         await waitFor(() => expect(row.textContent).toContain('im.bots'));
-        const bots = screen.getByRole('link', { name: 'Bots' });
-        expect(bots).toHaveAttribute('href', '/bots');
-        expect(bots.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        // The IM rows lead the sidebar, above Projects.
+        // The IM row leads the sidebar, above Projects.
         const projects = screen.getByRole('region', { name: 'nav.projects' });
         expect(row.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         cleanup();
         show(h, '/p');
         await screen.findByRole('region', { name: 'nav.projects' });
+        expect(screen.queryByRole('link', { name: /im\.title/ })).not.toBeInTheDocument();
+    });
+    it('lets the host name the IM row', async () => {
+        const h = host([summary('a', 'Alpha', 0)]);
+        const withIm: ProjectsHost = {
+            ...h,
+            paths: { ...h.paths, im: '/bots/overview' },
+            im: { listBots: async () => [], listChats: async () => [] },
+        };
+        show(withIm, '/bots/overview', { imRow: { label: 'IM Bots' } });
+        const row = await screen.findByRole('link', { name: /IM Bots/ });
+        expect(row).toHaveAttribute('href', '/bots/overview');
+        expect(row).toHaveAttribute('aria-current', 'page');
+        // One entry: no separate Bind row.
         expect(screen.queryByRole('link', { name: /im\.title/ })).not.toBeInTheDocument();
     });
     it('dims a paused project, swaps its row icon for a pause mark and hides its dots', async () => {

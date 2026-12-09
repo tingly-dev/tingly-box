@@ -74,7 +74,7 @@ Every Workspace page carries its own "how it works" in three steps, with one sha
 | Workspace home | per section: no project / no folder / no bound chat | `workspace.{projects,workdir,im}Step1-3` | past empty: step 1 (IM line: all) |
 | Projects (`/projects`) | no active project | `workspace.projectsStep1-3`, above the list | step 1 once there is a project |
 | Workdirs (`/projects/folder`) | no working folder | `workspace.workdirStep1-3`, above the new-session prompt | step 1 once there is a folder |
-| Bind (`/projects/im`) | no chat bound | `workspace.imStep1-3`; step 1 carries the host's "Connect or manage bots" link | bot connected · a chat let in · a chat bound |
+| Bind (`/projects/im`, standalone Projects; Tingly Box shows chats on the bot page) | no chat bound | `workspace.imStep1-3`; step 1 carries the host's "Connect or manage bots" link | bot connected · a chat let in · a chat bound |
 | IM Bots (`/bots`, Tingly Box) | no bot (the "All" tab; a platform tab keeps its own setup guide) | `bots.overview.guide.step1-3` | step 1 once there is a bot |
 
 - **Newcomer = nothing there yet**, not "first visit": the data says it, so a reinstall or a second browser behaves

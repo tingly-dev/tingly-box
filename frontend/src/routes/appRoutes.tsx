@@ -82,7 +82,6 @@ const projectsRoute = <P extends object>(load: () => Promise<{ default: Componen
 const WorkspaceHome = projectsRoute(projectsPages.home, {});
 const ProjectsList = projectsRoute(projectsPages.list, {});
 const ProjectsFolder = projectsRoute(projectsPages.folder, {});
-const ProjectsIm = projectsRoute(projectsPages.im, { setupPath: '/bots/overview' });
 const ProjectsProject = projectsRoute(projectsPages.project, {});
 const MCPServerToolsPage = lazy(() => import('@/pages/mcp/MCPServerToolsPage'));
 const MCPToolsPage = lazy(() => import('@/pages/mcp/MCPToolsPage'));
@@ -211,7 +210,8 @@ export const appRoutes = (
             <Route path="/workspace" element={<ExperimentalFeatureGate feature="projects"><WorkspaceHome /></ExperimentalFeatureGate>} />
             <Route path="/projects" element={<ExperimentalFeatureGate feature="projects"><ProjectsList /></ExperimentalFeatureGate>} />
             <Route path="/projects/folder" element={<ExperimentalFeatureGate feature="projects"><ProjectsFolder /></ExperimentalFeatureGate>} />
-            <Route path="/projects/im" element={<ExperimentalFeatureGate feature="projects"><ProjectsIm /></ExperimentalFeatureGate>} />
+            {/* Bind moved onto the bot page: each bot lists its chats and binds them there. */}
+            <Route path="/projects/im" element={<LegacyBotsRedirect />} />
             <Route path="/projects/:id" element={<ExperimentalFeatureGate feature="projects"><ProjectsProject /></ExperimentalFeatureGate>} />
             {/* Legacy Remote Control URL. */}
             <Route path="/remote-agent" element={<LegacyBotsRedirect />} />
