@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/tingly-dev/tingly-box/agentboot"
 )
 
 // Liveness: a turn is bounded by silence, not by wall clock. Anything the
@@ -72,7 +74,7 @@ func (e *Engine) watchIdle(ctx context.Context, cancel context.CancelCauseFunc, 
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if e.AwaitingInput(id) {
+			if e.AwaitingInput(id) || e.promptWaiting(id) {
 				continue
 			}
 			if time.Since(e.LastActivity(id)) >= limit {
@@ -81,4 +83,49 @@ func (e *Engine) watchIdle(ctx context.Context, cancel context.CancelCauseFunc, 
 			}
 		}
 	}
+}
+
+// promptWaiting reports whether a host prompter of session id is holding an
+// approval or question for the user.
+func (e *Engine) promptWaiting(id string) bool {
+	e.actMu.Lock()
+	defer e.actMu.Unlock()
+	return e.prompting[id] > 0
+}
+
+// countingPrompter tracks the approvals and questions its inner prompter is
+// still waiting on, so a turn waiting on the user (for as long as the host
+// lets it) is not taken for a silent one. Answering counts as activity.
+type countingPrompter struct {
+	e     *Engine
+	id    string
+	inner agentboot.Prompter
+}
+
+func (p countingPrompter) wait(f func()) {
+	p.e.actMu.Lock()
+	if p.e.prompting == nil {
+		p.e.prompting = map[string]int{}
+	}
+	p.e.prompting[p.id]++
+	p.e.actMu.Unlock()
+	defer func() {
+		p.e.actMu.Lock()
+		if p.e.prompting[p.id]--; p.e.prompting[p.id] <= 0 {
+			delete(p.e.prompting, p.id)
+		}
+		p.e.actMu.Unlock()
+		p.e.Touch(p.id)
+	}()
+	f()
+}
+
+func (p countingPrompter) OnApproval(ctx context.Context, req agentboot.ApprovalRequestEvent) (resp agentboot.ApprovalResponse, err error) {
+	p.wait(func() { resp, err = p.inner.OnApproval(ctx, req) })
+	return
+}
+
+func (p countingPrompter) OnAsk(ctx context.Context, req agentboot.AskRequestEvent) (resp agentboot.AskResponse, err error) {
+	p.wait(func() { resp, err = p.inner.OnAsk(ctx, req) })
+	return
 }

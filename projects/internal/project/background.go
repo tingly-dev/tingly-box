@@ -137,11 +137,8 @@ func (m *Threads) hold(r Report) {
 
 // quietFor is how long the thread's process has shown no sign of life.
 func (m *Threads) quietFor(threadID string, now time.Time) time.Duration {
-	last := m.engineOf(threadID).LastActivity(m.sessionOf(threadID))
-	if last.IsZero() {
-		return 0
-	}
-	return now.Sub(last)
+	// No recorded activity (the engine restarted) is no sign of life.
+	return now.Sub(m.engineOf(threadID).LastActivity(m.sessionOf(threadID)))
 }
 
 // releaseWhenQuiet releases a held report once its process has been silent for
@@ -322,7 +319,9 @@ func (m *Threads) freeSilentBackgroundSlots(now time.Time) {
 	}
 	m.mu.Unlock()
 	for _, id := range ids {
-		if m.quietFor(id, now) >= m.backgroundSlotIdle() {
+		// Tasks gone without an end event reaching us (the thread was deleted,
+		// its process died) also give the slot back.
+		if !m.hasBackground(id) || m.quietFor(id, now) >= m.backgroundSlotIdle() {
 			m.freeBackgroundSlot(id)
 		}
 	}

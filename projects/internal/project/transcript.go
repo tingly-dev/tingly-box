@@ -234,7 +234,8 @@ func (m *Threads) syncBackground(t *db.Thread, e engine.Entry) {
 				// The report went out while the tasks still ran (silence):
 				// the thread reads as working until they end, then settles.
 				_, _ = m.update(t.ID, func(t *db.Thread) {
-					if t.Status == db.ThreadWorking && t.WaitReason == "" {
+					// A turn admitted since the check above is not over.
+					if t.Status == db.ThreadWorking && t.WaitReason == "" && !m.engineOf(t.ID).Busy(m.sessionOf(t.ID)) {
 						t.Status = db.RestingStatus(t)
 					}
 				})

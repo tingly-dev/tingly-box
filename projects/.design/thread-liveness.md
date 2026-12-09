@@ -19,7 +19,7 @@
 
 | What | Measures | Does | Now |
 |---|---|---|---|
-| engine `turnTimeout` (2 h) | wall clock since turn start | cancels the turn (failure) | **inactivity**: `Config.TurnIdleTimeout`, default 2 h of silence, negative disables; paused while an approval/question awaits the user |
+| engine `turnTimeout` (2 h) | wall clock since turn start | cancels the turn (failure) | **inactivity**: `Config.TurnIdleTimeout`, default 2 h of silence, negative disables; paused while an approval/question awaits the user, whether the engine's own prompter or a host's (Projects' `threadPrompter`, counted by `countingPrompter`) holds it |
 | pool `IdleTimeout` (65 min) | since last Touch, only while session Idle | closes the process | unchanged; `keepAlive` touches sessions with live tasks every minute, process output touches too |
 | coordinator pool `Hold` | whether threads depend on it | keeps it | unchanged |
 | `HoldMax` (10 min) | since turn end | releases held report | **silence**: re-armed while the process shows life; release no longer marks the thread resting while tasks run |
@@ -50,3 +50,11 @@ Nothing kills a process or turn that shows life. The only kills left are inactiv
    is released after `HoldGrace` unless the follow-up turn replaces it (late task
    notification still starts that turn: the engine's unsolicited-turn path is unchanged).
 5. **Stalled** is the same clock and is information only.
+
+## Edge cases decided in review
+
+- **No recorded activity** (engine restarted) reads as silent, never as alive: the silent-slot sweep and the held-report timer must not be defeated by a missing clock.
+- **Slot without tasks**: the periodic sweep also frees a parked slot whose tasks are gone (thread deleted, process died without an end event reaching us).
+- **Tasks end while a message arrives**: the settle-to-resting write skips a thread whose session has a turn in flight.
+- **Host prompters**: a Projects approval can wait for days by design (auto-answer timers); it must not count as silence, so the engine counts pending host prompts (`countingPrompter`) and pauses the idle limit for them. Answering refreshes the clock.
+- **Activity map** entries are dropped when a session's process terminates.

@@ -177,6 +177,7 @@ type Engine struct {
 	// actMu guards activity on its own: Touch is called with mu held.
 	actMu         sync.Mutex
 	activity      map[string]time.Time // session id -> last sign of life (activity.go)
+	prompting     map[string]int       // session id -> approvals/questions a host prompter holds (activity.go)
 	stopKeepAlive chan struct{}
 	shutdownOnce  sync.Once
 }
@@ -548,7 +549,7 @@ func (e *Engine) prompterFor(id string, wp *webPrompter, mode string) agentboot.
 	if autoApproves(mode) {
 		p = autoApprovePrompter{inner: p}
 	}
-	return p
+	return countingPrompter{e: e, id: id, inner: p}
 }
 
 func (e *Engine) turnEnded(id string, end TurnEnd) {

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 )
 
@@ -73,6 +74,45 @@ func TestTurnIdle_WaitingForApprovalIsNotSilence(t *testing.T) {
 	if err := e.Respond("s1", "r1", true, ""); err != nil {
 		t.Fatal(err)
 	}
+	if end := rec.wait(t); end.Err != nil {
+		t.Fatalf("turn: %+v", end)
+	}
+}
+
+type slowHost struct{ answer chan bool }
+
+func (h slowHost) OnApproval(context.Context, agentboot.ApprovalRequestEvent) (agentboot.ApprovalResponse, error) {
+	return agentboot.ApprovalResponse{Approved: <-h.answer}, nil
+}
+func (h slowHost) OnAsk(context.Context, agentboot.AskRequestEvent) (agentboot.AskResponse, error) {
+	return agentboot.AskResponse{}, nil
+}
+
+// A host prompter (Projects) holds the approval itself; the turn is waiting
+// on the user then, not silent.
+func TestTurnIdle_HostPrompterWaitIsNotSilence(t *testing.T) {
+	host := slowHost{answer: make(chan bool)}
+	rec := recorder{ends: make(chan TurnEnd, 4)}
+	a := &enginetest.Agent{Script: func(turn *enginetest.Turn) error {
+		resp, err := turn.Approve("r1", "Bash", map[string]any{"command": "ls"})
+		if err != nil {
+			return err
+		}
+		if !resp.Approved {
+			return errors.New("denied")
+		}
+		return nil
+	}}
+	e := New(Config{Agent: a.Service(), Store: newMemStore(), TurnIdleTimeout: 100 * time.Millisecond,
+		Prompter:  func(string) agentboot.Prompter { return host },
+		OnTurnEnd: func(_ string, end TurnEnd) { rec.ends <- end }})
+	t.Cleanup(func() { e.Shutdown(context.Background()) })
+	e.Start("s1", t.TempDir(), "go", false, nil)
+	time.Sleep(500 * time.Millisecond)
+	if !e.Busy("s1") {
+		t.Fatal("turn waiting on the host's approval was cancelled")
+	}
+	host.answer <- true
 	if end := rec.wait(t); end.Err != nil {
 		t.Fatalf("turn: %+v", end)
 	}

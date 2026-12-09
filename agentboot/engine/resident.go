@@ -52,6 +52,9 @@ func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *
 			if gone {
 				// Its background tasks ended with it.
 				e.clearTasks(sessionID)
+				e.actMu.Lock()
+				delete(e.activity, sessionID)
+				e.actMu.Unlock()
 			}
 		},
 	})
