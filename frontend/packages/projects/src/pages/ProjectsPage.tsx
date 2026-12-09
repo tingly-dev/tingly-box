@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Box, Button, InputAdornment, Skeleton, Tab, Tabs, TextField } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, isFolder, unwrap, type ProjectSummary } from '../client';
+import { api, isFolder, unwrap, type Project, type ProjectSummary } from '../client';
 import { Add, Folder, Search, Settings } from '../components/icons';
 import { ProjectCard } from '../components/project/ProjectCard';
 import { NewProjectDialog } from '../components/project/NewProjectDialog';
@@ -29,6 +29,14 @@ export default function ProjectsPage() {
     const [params, setParams] = useSearchParams();
     const [creating, setCreating] = useState(false);
     const [editingDefaults, setEditingDefaults] = useState(false);
+    // What a new project starts from, read as the New project dialog opens.
+    const [defaults, setDefaults] = useState<Project | null>(null);
+    useEffect(() => {
+        if (!creating) return;
+        let alive = true;
+        unwrap(api.GET('/api/v1/projects/defaults')).then((r) => { if (alive) setDefaults(r.defaults); }).catch(() => undefined);
+        return () => { alive = false; };
+    }, [creating]);
     // A newcomer (no active project yet) gets the guide open; anyone else can unfold it.
     const { projects: active } = useProjectList();
     const guide = useStepGuide(active && active.length === 0);
@@ -118,8 +126,9 @@ export default function ProjectsPage() {
                     </Box>
                 )}
             </Box>
-            <ProjectDefaultsDialog open={editingDefaults} onClose={() => setEditingDefaults(false)} />
             <NewProjectDialog
+                defaults={defaults}
+                onEditDefaults={() => setEditingDefaults(true)}
                 open={creating}
                 onClose={() => setCreating(false)}
                 onCreate={async (v) => {
@@ -133,6 +142,7 @@ export default function ProjectsPage() {
                     }
                 }}
             />
+            <ProjectDefaultsDialog open={editingDefaults} onClose={() => setEditingDefaults(false)} onChanged={setDefaults} />
         </Box>
     );
 }

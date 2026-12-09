@@ -231,6 +231,9 @@ export const project = {
         searching: 'Searching…', searchResults: 'Search results', searchTruncated: 'Showing the first {{count}} matches. Refine your search to narrow it down.',
     },
     projectDefaults: {
+        startsWith: 'Starts with your project defaults:', connectionModel: 'the connection’s model',
+        threadsAtOnce_one: '{{count}} thread at once', threadsAtOnce_other: '{{count}} threads at once',
+        autoStartOn: 'auto-start on', githubOn: 'GitHub: {{groups}}', edit: 'Edit defaults',
         open: 'Project defaults', title: 'Project defaults',
         intro: 'New projects start with these settings, and each project can still change its own. Projects you already have keep theirs.',
         footer: 'Applies to projects created from now on', save: 'Save defaults',

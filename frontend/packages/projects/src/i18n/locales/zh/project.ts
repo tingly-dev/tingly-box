@@ -234,6 +234,9 @@ export const project: Dict<typeof projectEn> = {
         searching: '搜索中…', searchResults: '搜索结果', searchTruncated: '仅显示前 {{count}} 条匹配，缩小搜索范围可查看更多。',
     },
     projectDefaults: {
+        startsWith: '将以项目默认设置开始：', connectionModel: '连接的默认模型',
+        threadsAtOnce_one: '同时 {{count}} 个线程', threadsAtOnce_other: '同时 {{count}} 个线程',
+        autoStartOn: '自动启动已开', githubOn: 'GitHub：{{groups}}', edit: '修改默认设置',
         open: '项目默认设置', title: '项目默认设置',
         intro: '新项目以这些设置开始，之后每个项目仍可单独修改。已有项目保持各自的设置。',
         footer: '对之后新建的项目生效', save: '保存默认设置',
