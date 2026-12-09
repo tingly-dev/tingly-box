@@ -40,6 +40,11 @@ type trackState struct {
 	firstFP string // the binding request's first user message, to spot its retry
 	vars    map[string]string
 	cursor  int // index of the next step
+	// dangling is set when this track's last step left nothing in the
+	// conversation: the client stopped waiting for its held reply (a user's
+	// Stop), or the step answered with an error. The session's next request
+	// then carries none of our replies, and continues the track.
+	dangling bool
 	// responses are the replies served on this track, in order.
 	responses []*response
 	// A spawned track binds only after its parent call went out, to a request

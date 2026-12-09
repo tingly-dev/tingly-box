@@ -86,7 +86,17 @@ func (e *Engine) serveMessages(w http.ResponseWriter, hr *http.Request) {
 		st := d.ts.t.Steps[d.step]
 		entry.Step = st.ID
 		start := time.Now()
-		if missing := e.waitAfter(hr.Context(), st.After); len(missing) > 0 {
+		if missing := e.waitAfter(hr.Context(), st.After); len(missing) > 0 && hr.Context().Err() != nil {
+			// The client went away while the step was held (a Stop): the step
+			// is spent, its reply never arrives, and that is what the scene
+			// meant, not a failure.
+			e.mu.Lock()
+			d.ts.dangling = true
+			e.warn(Issue{Kind: IssueAbandoned, Track: d.ts.name, Step: st.ID, Seq: entry.Seq, Detail: "the client stopped waiting for the held reply"})
+			e.mu.Unlock()
+			reply = &rendered{Error: errorFor(499, "", "vmodel script: the client went away")}
+			break
+		} else if len(missing) > 0 {
 			e.mu.Lock()
 			e.fail(Issue{Kind: IssueAfterTimeout, Track: d.ts.name, Step: st.ID, Seq: entry.Seq, Detail: "still waiting for " + strings.Join(missing, ", ")})
 			e.mu.Unlock()
@@ -117,6 +127,9 @@ func (e *Engine) serveMessages(w http.ResponseWriter, hr *http.Request) {
 	}
 	if d.ts != nil && d.step >= 0 && d.err == nil {
 		e.served[d.ts.name+"."+d.ts.t.Steps[d.step].ID] = true
+		if reply.Error != nil {
+			d.ts.dangling = true
+		}
 	}
 	e.trace = append(e.trace, entry)
 	e.notify()
@@ -129,11 +142,14 @@ func (e *Engine) route(r *request, seq int) decision {
 		if em, ok := e.lookup(a, r.Session, class); ok {
 			ts := e.tracks[em.track]
 			if ts.class == class {
-				if em.resp < len(ts.responses)-1 {
+				// A repeat of a request that got an error is not replayed: it
+				// is the next step's (a retry after a failed turn).
+				if em.resp < len(ts.responses)-1 && ts.responses[em.resp+1].reply.Error == nil {
 					next := ts.responses[em.resp+1]
 					e.warn(Issue{Kind: IssueRetry, Track: ts.name, Seq: seq, Detail: "the request repeats one already answered; answered the same again"})
 					return decision{via: "retry", ts: ts, step: -1, replay: next.reply}
 				}
+				ts.dangling = false
 				return e.next(ts, r, "continuation", seq)
 			}
 		}
@@ -141,10 +157,23 @@ func (e *Engine) route(r *request, seq int) decision {
 		fp := r.fingerprint()
 		for _, name := range e.s.TrackNames() {
 			ts := e.tracks[name]
-			if ts.bound && ts.class == class && ts.firstFP == fp && len(ts.responses) > 0 {
+			// A first request answered with an error is not replayed: it is
+			// the next step's (see dangling).
+			if ts.bound && ts.class == class && ts.firstFP == fp && len(ts.responses) > 0 && ts.responses[0].reply.Error == nil {
 				e.warn(Issue{Kind: IssueRetry, Track: ts.name, Seq: seq, Detail: "the first request of the conversation came again; answered the same again"})
 				return decision{via: "retry", ts: ts, step: -1, replay: ts.responses[0].reply}
 			}
+		}
+	}
+
+	// After a reply the client abandoned or an error, the conversation goes
+	// on without it (a Stop, a Retry): the session's next request continues
+	// the track.
+	for _, name := range e.s.TrackNames() {
+		ts := e.tracks[name]
+		if ts.bound && ts.dangling && ts.class == class && ts.session != "" && ts.session == r.Session {
+			ts.dangling = false
+			return e.next(ts, r, "continuation", seq)
 		}
 	}
 

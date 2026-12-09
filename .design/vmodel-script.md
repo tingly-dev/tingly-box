@@ -140,6 +140,12 @@ trace、控制接口）在 vmodel；具体应用——Projects 的旅程文件�
 - 一步回答成功、却又收到同一位置、同一新尾部的请求（CLI 自己重试，或像 capture 文档里那次
   流格式错误导致的 `stream:false` 重发）→ 原样重放那一步的回答，trace 标 `retry`，
   并默认算一条警告（意外重试通常说明我们的回答有问题）。
+- （2026-12-09 对齐实现）原先引擎把错误回答也当作"已回答"原样重放，与上面第一条相反；现在错误回答不重放，
+  再来的请求（CLI 重试、用户在 Projects 点 Retry）走下一步。Claude Code 2.1.337 对 400 会自己重发一次，
+  所以想让一个回合真的失败，用不重试的状态（`403 permission_error`，见旅程 `model-error-retry`）。
+- **客户端放弃等待**：一步被 `after` 扣住时客户端断开（用户按了 Stop），不算 `after_timeout`，记一条
+  `abandoned` 警告，这一步算用掉。这条轨道（以及回答了错误的轨道）此后同一 session 的请求里没有我们的回答，
+  引擎按 session 接到这条轨道的下一步（旅程 `stop-and-resume`）。
 
 ## 3. 脚本格式
 
@@ -446,6 +452,8 @@ expect:                             # 结束时 Projects 侧的断言
 | `permission-grant` | 分类器拦下提交、`request_permission` 卡（允许）、同一回合重跑通过且不再经过分类器（分类器规则一律拦截，`min: 1`） |
 | `schedule-run` | 协调者 `schedule_create`；`run_schedule`（Run now）两次，每次恰好一个协调者回合，没有残留的定时器反复触发 |
 | `background-task` | 线程 `Bash run_in_background` 后结束回合，任务结束时 Claude Code 自己跟进（task-notification），只汇报一次 |
+| `stop-and-resume` | 模型回答被扣住时用户 `stop` 线程：回合按停止结束、不汇报；再发消息在同一 session 继续，只汇报一次 |
+| `model-error-retry` | 线程回合遇到 403 失败：线程 failed、协调者收到一次失败汇报；用户 `retry` 后完成、再汇报一次 |
 | `follow-up` | `message_thread` 转给已有线程、第二次提交、`rename_thread`、`remember`、`resolve_thread` |
 | `needs-input` | 线程 `NEEDS_INPUT` 进入等待、用户在线程里回答、继续 |
 | `thread-tools` | 没有 GitHub origin 时 `create_pr` 被拒、`send_file`、分类器拦下提交、`request_permission` 卡（拒绝）、无提交 |

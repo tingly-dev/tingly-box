@@ -506,3 +506,60 @@ tracks:
 	assert.True(t, r.hasTool("__b"))
 	assert.False(t, r.hasTool("C"))
 }
+
+// A user's Stop while a step's reply is held: the client goes away, which is
+// no failure, and the session's next request (with none of our replies in it)
+// continues the track.
+func TestAnAbandonedHeldStepIsNoFailureAndTheSessionGoesOn(t *testing.T) {
+	e, url := serve(t, `
+tracks:
+  t:
+    bind: {}
+    steps:
+      - id: slow
+        after: ["signal:never"]
+        reply: {content: dropped}
+      - id: resumed
+        expect: {last_user_contains: "finish now"}
+        reply: {content: resumed}
+`)
+	c := newConv(t, url, "thread", "Bash")
+	c.msgs = append(c.msgs, map[string]any{"role": "user", "content": "start"})
+	body, _ := json.Marshal(map[string]any{"model": "demo", "system": c.system, "tools": []map[string]any{{"name": "Bash", "input_schema": map[string]any{"type": "object"}}}, "messages": c.msgs, "max_tokens": 10})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url+"/v1/messages", bytes.NewReader(body))
+	req.Header.Set("X-Claude-Code-Session-Id", c.session)
+	_, err := http.DefaultClient.Do(req)
+	require.Error(t, err, "the client gave up")
+	wctx, wcancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer wcancel()
+	require.NoError(t, e.WaitServed(wctx, "t.slow"), "the held step is spent")
+
+	assert.Equal(t, "resumed", c.say("Please finish now.").text)
+	rep := e.Finish()
+	assert.True(t, rep.OK, "%+v", rep.Failures)
+	require.NotEmpty(t, rep.Warnings)
+	assert.Equal(t, IssueAbandoned, rep.Warnings[0].Kind)
+}
+
+// An error step is not replayed: the request that comes again after it (a
+// user's Retry, the same first request) takes the next step, so a script can
+// say "fail once, then answer".
+func TestAnErrorStepIsFollowedByTheNextStepOnRetry(t *testing.T) {
+	e, url := serve(t, `
+tracks:
+  t:
+    bind: {}
+    steps:
+      - id: fail
+        reply: {error: {status: 400, message: injected}}
+      - id: ok
+        reply: {content: answered}
+`)
+	c := newConv(t, url, "thread", "Bash")
+	assert.Equal(t, 400, c.say("go").status)
+	assert.Equal(t, "answered", c.post().text, "the same request again")
+	rep := e.Finish()
+	assert.True(t, rep.OK, "%+v", rep.Failures)
+}
