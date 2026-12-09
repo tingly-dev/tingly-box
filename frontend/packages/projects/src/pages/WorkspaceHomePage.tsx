@@ -21,6 +21,7 @@ import { useProjectList } from '../hooks/useProjectList';
 import { needsUser, useRecentThreads } from '../hooks/useRecentThreads';
 import { useProjectsHost, type SessionLaunch } from '../host/ProjectsHost';
 import { threadLocation } from '../notifications/engine';
+import { NotificationControl } from '../notifications/NotificationControl';
 import { readLocal, readSession, writeLocal, writeSession } from '../utils/storage';
 import { disarmWorkspaceImHint, dismissWorkspaceImHint, imHintArmed, imHintDismissed } from '../utils/imHint';
 
@@ -41,7 +42,7 @@ const started = (c: { working: number; waiting: number; failed: number; ready: n
  * Where Workspace opens: the start box (a task in a folder, the same prompt
  * as the Workdirs page), and under it two tabs. Recent is every open thread,
  * the ones waiting on the user first; Learn is the getting-started steps, a
- * few suggestions and the notifications switch. A new user has nothing
+ * few suggestions; the notifications bell ends the tab row. A new user has nothing
  * recent and so lands on Learn (.design/workspace-onboarding.md).
  */
 export default function WorkspaceHomePage() {
@@ -179,9 +180,13 @@ export default function WorkspaceHomePage() {
                                     display: 'inline-flex', gap: 0.75, alignItems: 'center', px: 1, py: 0.25, border: 1, borderRadius: radius.row,
                                     borderColor: onlyNeeds ? 'warning.main' : 'divider', bgcolor: onlyNeeds ? 'action.selected' : 'transparent', fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary',
                                 }}>
-                                <ThreadStateMark status="waiting" />{t('workspaceHome.waiting', { count: waiting })}
+                                <ThreadStateMark status="waiting" />
+                                {/* Narrow: the dot and the number; the words come back with room. */}
+                                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>{t('workspaceHome.waiting', { count: waiting })}</Box>
+                                <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>{waiting}</Box>
                             </ButtonBase>
                         )}
+                        <NotificationControl />
                     </Box>
                     {tab === null ? (
                         <Box sx={{ display: 'grid', gap: 1 }}>{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={40} />)}</Box>

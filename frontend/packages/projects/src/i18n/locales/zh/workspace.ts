@@ -37,9 +37,10 @@ export const workspace: Dict<typeof workspaceEn> = {
         step4Why: '接一个 Telegram、飞书或微信机器人，把聊天绑到项目或文件夹，进展和提问会发到手机上。',
         addFolder: '添加文件夹', writeTask: '写任务', openSession: '打开', bindChat: '绑定聊天',
         startersTitle: '试试这些', starter1: '说说这个仓库的结构', starter2: '列出所有 TODO 和 FIXME', starter3: '这个项目怎么跑测试？',
-        notifyTitle: '线程需要你时提醒你',
     },
     notifyControl: {
+        purpose: '线程需要你时提醒你',
+        tip_on: '通知已开启', tip_off: '通知已关闭', tip_ask: '通知：尚未开启', tip_blocked: '通知被浏览器拦截', tip_insecure: '通知需要 HTTPS', tip_unsupported: '此浏览器不支持通知',
         label: '通知',
         scope: '标签页在后台时，线程需要你处理（提问、审批、失败、完成、决策）就弹出系统通知；点击后直达对应位置。',
         enable: '开启',

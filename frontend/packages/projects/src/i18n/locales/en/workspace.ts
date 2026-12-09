@@ -34,9 +34,10 @@ export const workspace = {
         step4Why: 'Connect a Telegram, Feishu or WeChat bot and bind a chat to a project or folder: updates and questions reach your phone.',
         addFolder: 'Add a folder', writeTask: 'Write a task', openSession: 'Open it', bindChat: 'Bind a chat',
         startersTitle: 'Try one of these', starter1: 'Explain how this repository is laid out', starter2: 'List every TODO and FIXME', starter3: 'How do I run the tests here?',
-        notifyTitle: 'Get told when a thread needs you',
     },
     notifyControl: {
+        purpose: 'Get told when a thread needs you',
+        tip_on: 'Notifications on', tip_off: 'Notifications off', tip_ask: 'Notifications: not enabled yet', tip_blocked: 'Notifications blocked by the browser', tip_insecure: 'Notifications need HTTPS', tip_unsupported: 'Notifications are not supported here',
         label: 'Notifications',
         scope: 'A system notification when a thread needs you and this tab is in the background: a question, an approval, a failed or finished turn, a decision. Clicking it opens the place that waits.',
         enable: 'Enable',

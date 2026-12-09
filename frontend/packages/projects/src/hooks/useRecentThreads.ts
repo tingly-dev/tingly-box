@@ -44,7 +44,8 @@ export function useRecentThreads(): RecentThreads {
     const { all } = useProjectList(true, onEvent, onOpen);
 
     const places = useMemo(() => new Map((all ?? []).map((p) => [p.id, p])), [all]);
-    mains.current = new Set((all ?? []).map((p) => p.main_thread_id).filter((id): id is string => !!id));
+    const mainIds = useMemo(() => new Set((all ?? []).map((p) => p.main_thread_id).filter((id): id is string => !!id)), [all]);
+    useEffect(() => { mains.current = mainIds; }, [mainIds]);
 
     useEffect(() => {
         let alive = true;
@@ -56,6 +57,6 @@ export function useRecentThreads(): RecentThreads {
         return () => { alive = false; };
     }, [epoch]);
 
-    const sorted = useMemo(() => threads && [...threads].filter((th) => !mains.current.has(th.id)).sort(recentOrder), [threads, places]);
+    const sorted = useMemo(() => threads && threads.filter((th) => !mainIds.has(th.id)).sort(recentOrder), [threads, mainIds]);
     return { threads: sorted, places };
 }

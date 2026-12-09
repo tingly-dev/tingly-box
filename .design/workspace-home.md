@@ -28,7 +28,8 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The p
     expanded with one line on why and the one solid button; the others are a title and a quiet text button (done is
     not locked). Step 1's button is "Add a folder" (the add dialog) while there is no folder, then "Write a task"
     (focuses the start box). Under the steps, three **suggestions** ("Explain how this repository is laid out", …) that
-    fill the start box and focus it, never send; and the **notifications** switch (below).
+    fill the start box and focus it, never send.
+  - **The notifications bell** ends the tab row, on both tabs (below).
 - **Which tab.** Recent, unless the user last picked Learn (`workspace.homeTab` in localStorage) or there is nothing
   recent, in which case Learn — so a new user lands on Learn with no mode of its own. A tab clicked during the visit
   stays, Recent included while empty ("No open threads. Start one above and it shows up here.").
@@ -89,9 +90,17 @@ counts, the bindings list).
 ## Notifications control
 
 The browser-notification switch used to be a settings card at the bottom of the home page, then a control in the home's
-header. It is now one quiet control in the home's **Learn** tab, under "Get told when a thread needs you"
-(`notifications/NotificationControl.tsx`); the standalone
-app keeps its Settings card (`NotificationSettingsCard`) on the same state (`notifications/useNotifications.ts`).
+header, then a card in the Learn tab. It is now **one bell** at the far right of the home's tab row, after the waiting
+filter, on both tabs (`notifications/NotificationControl.tsx`; user decision 2026-12-09: "merge it into the tab row").
+The standalone app keeps its Settings card (`NotificationSettingsCard`) on the same state (`notifications/useNotifications.ts`).
+
+- **The bell says the state**: on — a bell in the primary colour; off — a muted bell-off; not asked yet — a muted bell;
+  blocked by the browser or not a secure context — a bell-off with a warning dot; unsupported — a muted bell-off. Its
+  tooltip and accessible name say the same in words ("Notifications on", "Notifications blocked by the browser", …).
+- **A click opens a small popover** (Esc closes it and focus returns to the bell): the purpose in one line ("Get told
+  when a thread needs you") with the switch beside it, then the one next step by status (table below) — Enable, or the
+  blocked/insecure explanation and how to fix it, or "Not supported here" — and, wherever it can work, the longer scope
+  line and **Send test**.
 
 **On by default.** The app-level preference is on unless the user turned it off (`notificationsPreferred()`: stored
 value is not `'0'`). The browser's permission is separate and cannot be granted without a click, so the control offers
@@ -100,18 +109,18 @@ it; nothing calls `requestPermission` on load. The engine runs when preference a
 permission change (`navigator.permissions` `change`), so allowing the site in the browser's settings turns it on without
 a reload.
 
-The control is "Notifications" plus the one next step, by status:
+The popover's next step, by status:
 
 | status | when | shows |
 |---|---|---|
-| `on` | preferred and granted | bell, switch on; the tooltip on the label says what pings and when (hidden tab only) |
-| `off` | the user turned it off | muted bell, switch off (turning it on asks the browser first if needed) |
+| `on` | preferred and granted | switch on; the scope line says what pings and when (hidden tab only) |
+| `off` | the user turned it off | switch off (turning it on asks the browser first if needed) |
 | `ask` | preferred, permission not asked yet | **Enable** — the click opens the browser's dialog; if it is dismissed the control stays here |
-| `blocked` | the browser refuses | "Blocked by browser" and **How to fix**, a popover saying to allow Notifications in the site settings |
+| `blocked` | the browser refuses | "Blocked by browser" and **How to fix**: allow Notifications in the site settings |
 | `insecure` | the page is not a secure context (plain http on a LAN address) | "Needs HTTPS" and **How to fix**: browsers only allow notifications on https and localhost |
 | `unsupported` | no Notification API | the word "Not supported here", no action |
 
-**Send test** sits next to the switch in `on` / `off` / `ask` (and on the Settings card). It runs inside the click:
+**Send test** sits at the bottom of the popover in `on` / `off` / `ask` (and on the Settings card). It runs inside the click:
 asks the browser first when it never was, shows one notification at once (tag `tb-test`, whatever the tab is doing),
 and a toast says how it went — sent (with a nudge to check the OS's Do Not Disturb / Focus mode when nothing showed),
 denied, dismissed, refused by the browser. A grant that arrives through the test also starts the engine

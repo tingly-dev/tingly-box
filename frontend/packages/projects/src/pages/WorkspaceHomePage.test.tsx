@@ -210,6 +210,21 @@ describe('WorkspaceHomePage', () => {
         expect(tab('workspaceHome.tabLearn')).toHaveAttribute('aria-selected', 'true');
     });
 
+    it('carries the notifications bell at the end of the tab row, on both tabs', async () => {
+        m.all = [project(1)];
+        m.threads = [thread('a', { status: 'waiting' })];
+        show();
+        await settle();
+        const bell = screen.getByRole('button', { name: /notifyControl\.tip_/ });
+        const chip = screen.getByRole('button', { name: /workspaceHome\.waiting/ });
+        // Same row, the bell last: after the chip and before the list.
+        expect(chip.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(bell.compareDocumentPosition(screen.getByRole('list', { name: 'workspaceHome.tabRecent' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(tab('workspaceHome.tabLearn'));
+        expect(screen.getByRole('button', { name: /notifyControl\.tip_/ })).toBeInTheDocument();
+        expect(screen.queryByText('workspaceHome.notifyTitle')).not.toBeInTheDocument();
+    });
+
     it('lets Recent be opened while it is empty, and says how it fills', async () => {
         show();
         await settle();
@@ -264,10 +279,7 @@ describe('WorkspaceHomePage Learn tab', () => {
         expect(m.post).not.toHaveBeenCalled();
     });
 
-    it('carries the notifications control', async () => {
-        await learn();
-        expect(screen.getByRole('group', { name: 'notifyControl.label' })).toBeInTheDocument();
-    });
+
 
     it('opens the new-project dialog from the line under the start box', async () => {
         show();

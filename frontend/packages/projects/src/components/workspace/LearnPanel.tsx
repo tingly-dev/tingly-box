@@ -1,12 +1,11 @@
 // The Workspace home's Learn tab: four steps the data ticks off (only the
-// next one is open), suggestions that fill the start box, and the
-// notifications switch (.design/workspace-onboarding.md).
+// next one is open) and suggestions that fill the start box
+// (.design/workspace-onboarding.md).
 import { Box, Button, ButtonBase, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { Check } from '../icons';
-import { NotificationControl } from '../../notifications/NotificationControl';
 
 export interface LearnStep {
     /** The i18n key of its title: `workspaceHome.stepN`; its explanation is `workspaceHome.stepNWhy`. */
@@ -68,11 +67,6 @@ export function LearnPanel({ steps, onStarter }: {
                         {s}
                     </ButtonBase>
                 ))}
-            </Box>
-
-            <Box component="section" aria-label={t('workspaceHome.notifyTitle')} sx={{ ...section, py: 1.25, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                <Typography component="h2" sx={{ flex: 1, minWidth: 200, fontSize: fontSizes.base }}>{t('workspaceHome.notifyTitle')}</Typography>
-                <NotificationControl />
             </Box>
         </Box>
     );
