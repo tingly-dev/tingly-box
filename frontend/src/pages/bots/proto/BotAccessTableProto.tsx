@@ -1,33 +1,36 @@
 // PROTOTYPE (mock mode only, temporary): a bot's access folded into its chats
 // table, replacing the Remote dialog's route diagram and the Access dialog.
-// Variant 'a' opens a row's detail in place; 'b' opens it in a side panel.
+// Variant C: a flat table (what happens to a message + who can use the chat
+// in one column) and a side panel per chat, opened by its Manage button or a
+// click on the row.
 // Design and the user flows: .design/bots-access-table.md. Strings are inline
 // zh/en (L) because none of this ships as is.
 import {
-    Alert, Box, Button, Chip, Collapse, Divider, Drawer, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem,
-    Stack, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, ToggleButton,
-    ToggleButtonGroup, Tooltip, Typography,
+    Alert, Box, Button, Chip, Collapse, Drawer, IconButton, Link, ListItemIcon, ListItemText, Menu, MenuItem,
+    Stack, Switch, Table, useMediaQuery, useTheme, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { EntityLabel } from '@tingly/ui';
 import StatusDot from '@tingly/ui/components/StatusDot';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { useBotChats, type ImChat } from '@tingly/projects';
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
-import { Add, Check, Close, Edit, ExpandLess, ExpandMore, KeyboardArrowDown, WarningAmber } from '@/components/icons';
+import { Add, Bell, Check, ChevronRight, Close, Edit, ExpandLess, KeyboardArrowDown, WarningAmber } from '@/components/icons';
 import { useEntityLabels } from '@/components/entity/useEntityLabels';
 import PairingCodePanel from '@/components/bot/PairingCodePanel';
 import GroupInvitePanel from '@/components/bot/GroupInvitePanel';
 import { useRemoteAccess } from '@/components/bot/useRemoteAccess';
 import { useNotify } from '@/hooks/useNotify';
+import { useChatProbe } from '@/components/notify/useChatProbe';
+import { CopyIconButton } from '@tingly/ui';
+import { fontMono } from '@tingly/ui/theme/fonts';
 import { api } from '@/services/api';
 import type { BotGroupDetail, BotSettings, DirectChatDetail, GroupActor } from '@/types/bot';
 import { actorAllowed, capabilityEnabled, chatCanControl, chatPermissionAllowed, isPairingRequired } from '@/types/bot';
 import { L } from './protoSwitch';
 
-type Variant = 'a' | 'b';
 type Binding = ReturnType<typeof useBotChats>['byChat'] extends Map<string, infer B> ? B : never;
 type Place = ReturnType<typeof useBotChats>['directory'] extends Map<string, infer P> ? P : never;
 
@@ -61,13 +64,13 @@ interface Row {
 
 interface Props {
     bot: BotSettings;
-    variant: Variant;
     onEnableBot: () => void;
     onEnableRemote: () => void;
+    onEnableNotify: () => void;
     onEdit: () => void;
 }
 
-export default function BotAccessTableProto({ bot, variant, onEnableBot, onEnableRemote, onEdit }: Props) {
+export default function BotAccessTableProto({ bot, onEnableBot, onEnableRemote, onEnableNotify, onEdit }: Props) {
     useTranslation(); // re-render on language change (L reads i18n.language)
     const entities = useEntityLabels();
     const notify = useNotify();
@@ -143,6 +146,21 @@ export default function BotAccessTableProto({ bot, variant, onEnableBot, onEnabl
         }
     };
 
+    const NOTIFY_ACTIONS = ['access', 'notify.receive', 'notify.reply'];
+    const setDmNotify = (d: DirectChatDetail, on: boolean) => {
+        setChats((cs) => cs.map((c) => c.chat.id !== d.chat.id ? c : {
+            ...c, permissions: [...c.permissions.filter((p) => p.capability !== 'notify'), ...NOTIFY_ACTIONS.map((action) => ({ capability: 'notify' as const, action, effect: allow(on) }))],
+        }));
+        for (const action of NOTIFY_ACTIONS) write(api.setBotDirectChatPermission(uuid, d.chat.id, 'notify', action, allow(on)));
+    };
+    const setGroupNotify = (g: BotGroupDetail, on: boolean) => {
+        patchGroup(g.group.id, (x) => ({ ...x, capabilities: { ...x.capabilities, notify: allow(on) } }));
+        write(api.setBotGroupCapability(uuid, g.group.id, 'notify', allow(on)));
+    };
+    const notifyOf = (r: Row) => r.direct
+        ? { receive: chatPermissionAllowed(r.direct, 'notify', 'notify.receive'), reply: chatPermissionAllowed(r.direct, 'notify', 'notify.reply') }
+        : { receive: r.group!.capabilities.notify === 'allow', reply: r.group!.capabilities.notify === 'allow' };
+
     // ── rows and the path a message takes ───────────────────────────────
     const botOn = bot.enabled !== false;
     const paused = Boolean(bot.runtime?.paused_until);
@@ -217,89 +235,19 @@ export default function BotAccessTableProto({ bot, variant, onEnableBot, onEnabl
         ?? (!botOn ? { id: 'bot' as const, ok: false, title: L('机器人已停用', 'The bot is off'), fix: { label: L('启用', 'Turn on'), run: onEnableBot } } : undefined);
     const rowBlocker = (r: Row) => r.steps.find((s) => !s.ok && s.id !== 'bot' && s.id !== 'remote');
 
+    // Who can use the chat, in a few words (the table's second line, the panel's access summary).
     const accessShort = (r: Row) => {
         if (r.direct) return { control: L('可遥控', 'Can control'), none: L('未允许', 'Not allowed'), blocked: L('已屏蔽', 'Blocked'), unpaired: L('未配对', 'Not paired') }[dmLevel(r.direct)];
         const g = r.group!;
-        const n = g.actors.filter(controller).length;
-        return g.group.blocked ? L('已屏蔽', 'Blocked') : g.capabilities.remote_control !== 'allow' ? L('群未开启', 'Off in group') : n === 0 ? L('群里无人', 'Nobody') : L(`${n} 人可遥控`, `${n} can control`);
-    };
-
-    // ── cells ────────────────────────────────────────────────────────────
-    const accessCell = (r: Row) => {
-        if (r.direct) {
-            const level = dmLevel(r.direct);
-            const priv = chatPermissionAllowed(r.direct, 'remote_control', PRIVILEGED);
-            const text = { control: L('可遥控', 'Can control'), none: L('未允许', 'Not allowed'), blocked: L('已屏蔽', 'Blocked'), unpaired: L('未配对', 'Not paired') }[level];
-            const tone = level === 'control' ? 'success' : level === 'blocked' ? 'muted' : 'warning';
-            return <DmAccessMenu level={level} text={text} tone={tone} privileged={priv && level === 'control'}
-                onPick={(l) => setDm(r.direct!, l)} onMore={() => setOpen(r.key)} />;
-        }
-        const g = r.group!;
         const members = g.actors.filter(controller);
-        const text = g.group.blocked ? L('已屏蔽', 'Blocked')
-            : g.capabilities.remote_control !== 'allow' ? L('群未开启', 'Off in this group')
-                : members.length === 0 ? L('群里无人可用', 'Nobody yet')
-                    : members.map(actorName).join(L('、', ', '));
-        const tone = g.group.blocked ? 'muted' : g.capabilities.remote_control === 'allow' && members.length > 0 ? 'success' : 'warning';
-        return (
-            <Button size="small" color="inherit" onClick={() => setOpen(open === r.key ? null : r.key)} endIcon={<KeyboardArrowDown fontSize="small" />}
-                sx={{ textTransform: 'none', fontWeight: 400, maxWidth: '100%', justifyContent: 'flex-start', px: 1 }}>
-                <StatusDot tone={tone} sx={{ mr: 0.75 }} />
-                <Typography noWrap component="span" sx={{ fontSize: fontSizes.base }}>{text}</Typography>
-            </Button>
-        );
+        return g.group.blocked ? L('已屏蔽', 'Blocked') : g.capabilities.remote_control !== 'allow' ? L('群里未开启', 'Off in this group')
+            : members.length === 0 ? L('群里还没人可用', 'Nobody in it yet') : L(`${members.map(actorName).join('、')} 可遥控`, `${members.map(actorName).join(', ')} can control`);
     };
-    const boundCell = (r: Row) => r.binding?.project_id ? (
-        <Box sx={{ minWidth: 0 }}>
-            <Link component={RouterLink} to={`/projects/${r.binding.project_id}`} underline="hover" color="text.primary" noWrap sx={{ display: 'block', fontSize: fontSizes.base }}>
-                {r.place?.name ?? L('其他项目', 'Elsewhere')}
-            </Link>
-            {r.place?.paused && <Typography noWrap sx={{ fontSize: fontSizes.sm, color: 'warning.main' }}>{L('已暂停', 'Paused')}</Typography>}
-        </Box>
-    ) : <Typography color="text.disabled" sx={{ fontSize: fontSizes.base }}>{L('未绑定', 'Not bound')}</Typography>;
-    const reachCell = (r: Row, withAccess = false) => {
-        const b = botWide ?? rowBlocker(r);
-        const lead = withAccess ? `${accessShort(r)} · ` : '';
-        return (
-            <Tooltip title={b ? `${b.title}${b.detail ? ` — ${b.detail}` : ''}` : L('消息会进入绑定的项目', 'Messages reach the bound project')}>
-                <Typography component="span" sx={{ fontSize: fontSizes.base, display: 'inline-flex', alignItems: 'center', gap: 0.75, color: b ? 'warning.main' : 'text.secondary', whiteSpace: 'nowrap' }}>
-                    <StatusDot tone={b ? 'warning' : 'success'} />
-                    {lead}{b ? (b.short ?? b.title) : L('进入项目', 'Reaches project')}
-                </Typography>
-            </Tooltip>
-        );
-    };
-    const actionCell = (r: Row) => {
-        const b = rowBlocker(r);
-        if (b?.fix) return <Button size="small" variant="contained" onClick={b.fix.run} sx={{ whiteSpace: 'nowrap' }}>{b.fix.label}</Button>;
-        return r.imChat ? (
-            <Button size="small" variant="outlined" color="inherit" onClick={() => move(r.imChat!)} sx={{ whiteSpace: 'nowrap' }}>
-                {r.binding ? L('改绑', 'Move') : L('绑定', 'Bind')}
-            </Button>
-        ) : null;
-    };
-
-    // ── the detail (expansion in A, side panel in B) ────────────────────
-    const detail = (r: Row, layout: 'row' | 'column') => (
-        <Stack direction={layout === 'row' ? { xs: 'column', md: 'row' } : 'column'} spacing={layout === 'row' ? 3 : 2.5}
-            divider={<Divider flexItem orientation={layout === 'row' ? 'vertical' : 'horizontal'} />}>
-            {layout === 'column' && <Section title={L('消息怎么走', 'Where a message goes')}><Path steps={r.steps} /></Section>}
-            <Section title={L('谁可以用', 'Who can use it')} grow>
-                {r.direct ? (
-                    <DmEditor bot={bot} d={r.direct} level={dmLevel(r.direct)} onLevel={(l) => setDm(r.direct!, l)} onPrivileged={(on) => setDmPrivileged(r.direct!, on)} />
-                ) : (
-                    <GroupEditor uuid={uuid} g={r.group!} onRemote={(on) => setGroupRemote(r.group!, on)} onAdd={(id, n) => addMember(r.group!, id, n)}
-                        onRemove={(a) => removeMember(r.group!, a)} onPrivileged={(a, on) => setMemberPrivileged(r.group!, a, on)} />
-                )}
-            </Section>
-            {layout === 'row' && <Section title={L('消息怎么走', 'Where a message goes')}><Path steps={r.steps} /></Section>}
-            <Section title={L('名字', 'Name')}>
-                <RenameField key={r.key} value={(r.direct?.chat.alias ?? r.group?.group.alias) || ''} onSave={(v) => rename(r, v)} />
-            </Section>
-        </Stack>
-    );
+    const blockerOf = (r: Row) => botWide ?? rowBlocker(r);
 
     const openRow = rows.find((r) => r.key === open);
+    const theme = useTheme();
+    const narrow = useMediaQuery(theme.breakpoints.down('md'));
     const empty = access.loaded && !access.error && rows.length === 0;
 
     return (
@@ -335,224 +283,258 @@ export default function BotAccessTableProto({ bot, variant, onEnableBot, onEnabl
                     <Table size="small" sx={{ tableLayout: 'fixed', minWidth: 640, '& td, & th': { borderColor: 'divider' }, '& tbody tr:last-of-type td': { borderBottom: 0 } }}>
                         <TableHead>
                             <TableRow>
-                                {variant === 'a' && <TableCell sx={{ width: 40, pl: 1 }} />}
-                                <TableCell sx={{ pl: variant === 'a' ? 0 : 2, width: variant === 'a' ? '27%' : '38%' }}>{L('聊天', 'Chat')}</TableCell>
-                                {variant === 'a' && <TableCell sx={{ width: '25%' }}>{L('谁可以用', 'Who can use it')}</TableCell>}
-                                <TableCell sx={{ width: variant === 'a' ? '20%' : '26%' }}>{L('绑定到', 'Bound to')}</TableCell>
-                                <TableCell sx={{ width: variant === 'a' ? '16%' : '22%' }}>{L('状态', 'Status')}</TableCell>
-                                <TableCell align="right" sx={{ pr: 2, width: '14%' }} />
+                                <TableCell sx={{ pl: 2, width: '34%' }}>{L('聊天', 'Chat')}</TableCell>
+                                <TableCell sx={{ width: '22%' }}>{L('绑定到', 'Bound to')}</TableCell>
+                                <TableCell sx={{ width: '26%' }}>{L('消息 · 谁可以用', 'Messages · who can use it')}</TableCell>
+                                <TableCell align="right" sx={{ pr: 2, width: '18%' }} />
                             </TableRow>
                         </TableHead>
                         <TableBody>
-                            {rows.map((r) => (
-                                <Fragment key={r.key}>
-                                    <TableRow hover selected={open === r.key} onClick={variant === 'b' ? () => setOpen(r.key) : undefined}
-                                        sx={{ cursor: variant === 'b' ? 'pointer' : undefined, '& > td': open === r.key && variant === 'a' ? { borderBottom: 0 } : undefined }}>
-                                        {variant === 'a' && (
-                                            <TableCell sx={{ pl: 1 }}>
-                                                <IconButton size="small" aria-label={L('详情', 'Details')} onClick={() => setOpen(open === r.key ? null : r.key)}>
-                                                    {open === r.key ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
-                                                </IconButton>
-                                            </TableCell>
-                                        )}
-                                        <TableCell sx={{ pl: variant === 'a' ? 0 : 2, overflow: 'hidden' }}>{r.label}</TableCell>
-                                        {variant === 'a' && <TableCell sx={{ overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>{accessCell(r)}</TableCell>}
-                                        <TableCell sx={{ overflow: 'hidden' }}>{boundCell(r)}</TableCell>
-                                        <TableCell sx={{ overflow: 'hidden' }}>{reachCell(r, variant === 'b')}</TableCell>
-                                        <TableCell align="right" sx={{ pr: 2 }} onClick={(e) => e.stopPropagation()}>{actionCell(r)}</TableCell>
+                            {rows.map((r) => {
+                                const b = blockerOf(r);
+                                const fix = rowBlocker(r)?.fix;
+                                return (
+                                    <TableRow key={r.key} hover selected={open === r.key} onClick={() => setOpen(r.key)} sx={{ cursor: 'pointer' }}>
+                                        <TableCell sx={{ pl: 2, overflow: 'hidden' }}>{r.label}</TableCell>
+                                        <TableCell sx={{ overflow: 'hidden' }}><Bound r={r} /></TableCell>
+                                        <TableCell sx={{ overflow: 'hidden' }}>
+                                            <Typography noWrap sx={{ fontSize: fontSizes.base, display: 'flex', alignItems: 'center', gap: 0.75, color: b ? 'warning.main' : 'text.primary' }}>
+                                                <StatusDot tone={b ? 'warning' : 'success'} />
+                                                {b ? (b.short ?? b.title) : L('进入项目', 'Reach the project')}
+                                            </Typography>
+                                            <Typography noWrap sx={{ fontSize: fontSizes.sm, color: 'text.secondary', pl: 1.6 }}>{accessShort(r)}{notifyOf(r).receive ? L(' · 收通知', ' · gets notifications') : ''}</Typography>
+                                        </TableCell>
+                                        <TableCell align="right" sx={{ pr: 1.5, whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                                            {fix && <Button size="small" variant="contained" onClick={fix.run} sx={{ mr: 0.5 }}>{fix.label}</Button>}
+                                            <Button size="small" color="inherit" endIcon={<ChevronRight fontSize="small" />} onClick={() => setOpen(r.key)} sx={{ color: 'text.secondary' }}>
+                                                {L('管理', 'Manage')}
+                                            </Button>
+                                        </TableCell>
                                     </TableRow>
-                                    {variant === 'a' && (
-                                        <TableRow>
-                                            <TableCell colSpan={6} sx={{ p: 0, ...(open === r.key ? {} : { borderBottom: 0 }) }}>
-                                                <Collapse in={open === r.key} unmountOnExit>
-                                                    <Box sx={{ px: 2, pl: 6, py: 2, bgcolor: 'action.hover' }}>{detail(r, 'row')}</Box>
-                                                </Collapse>
-                                            </TableCell>
-                                        </TableRow>
-                                    )}
-                                </Fragment>
-                            ))}
+                                );
+                            })}
                         </TableBody>
                     </Table>
                 </TableContainer>
             )}
-            {variant === 'b' && (
-                <Drawer anchor="right" open={Boolean(openRow)} onClose={() => setOpen(null)} slotProps={{ paper: { sx: { width: 440, maxWidth: '100vw' } } }}>
-                    {openRow && (
-                        <Box sx={{ p: 2.5 }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                                <Box sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{openRow.label}</Box>
-                                <IconButton size="small" aria-label={L('关闭', 'Close')} onClick={() => setOpen(null)}><Close fontSize="small" /></IconButton>
+            {/* A side panel beside the table on wide screens; a sheet from the bottom on narrow ones. */}
+            <Drawer anchor={narrow ? 'bottom' : 'right'} open={Boolean(openRow)} onClose={() => setOpen(null)}
+                slotProps={{ paper: { sx: narrow ? { maxHeight: '88vh', borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card } : { width: 420, maxWidth: '100vw' } } }}>
+                {openRow && (
+                    <ChatPanel
+                        r={openRow}
+                        botName={bot.name || bot.platform || ''}
+                        blocker={blockerOf(openRow)}
+                        accessShort={accessShort(openRow)}
+                        onClose={() => setOpen(null)}
+                        onMove={openRow.imChat ? () => move(openRow.imChat!) : undefined}
+                        access={openRow.direct ? (
+                            <DmAccessMenu level={dmLevel(openRow.direct)} onPick={(l) => setDm(openRow.direct!, l)} />
+                        ) : (
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Switch size="small" checked={openRow.group!.capabilities.remote_control === 'allow' && !openRow.group!.group.blocked} onChange={(_, v) => setGroupRemote(openRow.group!, v)} />
+                                <Typography sx={{ fontSize: fontSizes.base }}>{L('在这个群里开启遥控', 'Remote Control in this group')}</Typography>
                             </Box>
-                            <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', mb: 2 }}>
-                                {L(`经由 ${bot.name || bot.platform}`, `Through ${bot.name || bot.platform}`)}
-                            </Typography>
-                            {detail(openRow, 'column')}
-                            <Box sx={{ display: 'flex', gap: 1, mt: 3 }}>
-                                {actionCell(openRow)}
-                            </Box>
-                        </Box>
-                    )}
-                </Drawer>
-            )}
+                        )}
+                        pairing={openRow.direct && dmLevel(openRow.direct) === 'unpaired' ? <PairingCodePanel bot={bot} revealByDefault /> : undefined}
+                        members={openRow.group && openRow.group.capabilities.remote_control === 'allow' && !openRow.group.group.blocked ? (
+                            <Members uuid={uuid} g={openRow.group} onAdd={(id, n) => addMember(openRow.group!, id, n)}
+                                onRemove={(a) => removeMember(openRow.group!, a)} onPrivileged={(a, on) => setMemberPrivileged(openRow.group!, a, on)} />
+                        ) : undefined}
+                        notify={
+                            <NotifySection bot={bot} r={openRow} state={notifyOf(openRow)} botNotifyOn={capabilityEnabled(bot, 'notify')} onEnableNotify={onEnableNotify}
+                                onSet={(on) => openRow.direct ? setDmNotify(openRow.direct, on) : setGroupNotify(openRow.group!, on)} />
+                        }
+                        advanced={
+                            <Stack spacing={1.25}>
+                                {openRow.direct && (() => {
+                                    const level = dmLevel(openRow.direct);
+                                    return (
+                                        <Box>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                                <Switch size="small" checked={chatPermissionAllowed(openRow.direct, 'remote_control', PRIVILEGED)} disabled={level !== 'control'}
+                                                    onChange={(_, on) => setDmPrivileged(openRow.direct!, on)} />
+                                                <Typography sx={{ fontSize: fontSizes.base }}>{L('任意目录和文件', 'Any folder and files')}</Typography>
+                                            </Box>
+                                            <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', pl: 5.5 }}>
+                                                {level === 'control' ? L('允许 /cd 到任意路径并发送文件；从已注册的项目和目录里选不需要它。', 'Lets it /cd anywhere and send files; picking a registered project or folder works without it.')
+                                                    : L('先设为“可遥控”。', 'Choose Can control first.')}
+                                            </Typography>
+                                        </Box>
+                                    );
+                                })()}
+                                <RenameField key={openRow.key} value={(openRow.direct?.chat.alias ?? openRow.group?.group.alias) || ''} onSave={(v) => rename(openRow, v)} />
+                            </Stack>
+                        }
+                    />
+                )}
+            </Drawer>
         </Box>
     );
 }
 
 // ── pieces ───────────────────────────────────────────────────────────────
 
-function Section({ title, grow, children }: { title: string; grow?: boolean; children: ReactNode }) {
+function Bound({ r }: { r: Row }) {
+    if (!r.binding?.project_id) return <Typography color="text.disabled" sx={{ fontSize: fontSizes.base }}>{L('未绑定', 'Not bound')}</Typography>;
     return (
-        <Box sx={{ flex: grow ? '1 1 0' : '0 1 auto', minWidth: 0 }}>
-            <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.secondary', mb: 1 }}>{title}</Typography>
+        <Box sx={{ minWidth: 0 }}>
+            <Link component={RouterLink} to={`/projects/${r.binding.project_id}`} underline="hover" color="text.primary" noWrap onClick={(e) => e.stopPropagation()}
+                sx={{ display: 'block', fontSize: fontSizes.base }}>
+                {r.place?.name ?? L('其他项目', 'Elsewhere')}
+            </Link>
+            {r.place?.paused && <Typography noWrap sx={{ fontSize: fontSizes.sm, color: 'warning.main' }}>{L('已暂停', 'Paused')}</Typography>}
+        </Box>
+    );
+}
+
+function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+    return (
+        <Box sx={{ py: 1.75, borderTop: 1, borderColor: 'divider' }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', mb: 1, minHeight: 24 }}>
+                <Typography sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'text.secondary', flex: 1 }}>{title}</Typography>
+                {aside}
+            </Box>
             {children}
         </Box>
     );
 }
 
-// The diagram's one real job, per chat: each gate a message passes, in order,
-// the first one that stops it marked, with its fix next to it.
+// One chat in full. Order follows the questions: does it work (and the fix),
+// the route that answers why, who can use it, where it goes, the group's
+// people, then the rarely touched settings.
+function ChatPanel({ r, botName, blocker, accessShort, onClose, onMove, access, pairing, members, notify, advanced }: {
+    r: Row; botName: string; blocker?: Step; accessShort: string; onClose: () => void; onMove?: () => void;
+    access: ReactNode; pairing?: ReactNode; members?: ReactNode; notify: ReactNode; advanced: ReactNode;
+}) {
+    const ok = !blocker;
+    return (
+        <Box sx={{ px: 2.5, pt: 2, pb: 3 }}>
+            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Box sx={{ fontWeight: 600 }}>{r.label}</Box>
+                    <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', mt: 0.25 }}>
+                        {r.kind === 'group' ? L('群聊', 'Group') : L('私聊', 'Direct chat')} · {L(`经由 ${botName}`, `through ${botName}`)}
+                    </Typography>
+                </Box>
+                <IconButton size="small" aria-label={L('关闭', 'Close')} onClick={onClose}><Close fontSize="small" /></IconButton>
+            </Box>
+
+            {/* Does it work? The one thing to do about it, first. */}
+            <Alert severity={ok ? 'success' : 'warning'} sx={{ mt: 2, alignItems: 'flex-start' }}
+                action={!ok && blocker!.fix && <Button size="small" variant="contained" onClick={blocker!.fix.run} sx={{ whiteSpace: 'nowrap' }}>{blocker!.fix.label}</Button>}>
+                <Typography sx={{ fontSize: fontSizes.base, fontWeight: 600 }}>
+                    {ok ? L(`消息会进入 ${r.place?.name ?? '绑定的项目'}`, `Messages reach ${r.place?.name ?? 'the bound project'}`) : blocker!.title}
+                </Typography>
+                {!ok && blocker!.detail && <Typography sx={{ fontSize: fontSizes.sm }}>{blocker!.detail}</Typography>}
+            </Alert>
+            {pairing && <Box sx={{ mt: 1 }}>{pairing}</Box>}
+
+            <Box sx={{ mt: 1.5 }}>
+                <Section title={L('消息怎么走', 'Where a message goes')}><Path steps={r.steps} /></Section>
+                <Section title={L('谁可以用', 'Who can use it')} aside={r.group ? <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }} noWrap>{accessShort}</Typography> : undefined}>
+                    {access}
+                </Section>
+                <Section title={L('绑定到', 'Bound to')} aside={onMove && (
+                    <Button size="small" variant="outlined" color="inherit" onClick={onMove}>{r.binding?.project_id ? L('改绑', 'Move') : L('绑定', 'Bind')}</Button>
+                )}>
+                    <Bound r={r} />
+                </Section>
+                {members && <Section title={L('群成员', 'People in the group')}>{members}</Section>}
+                <Section title={L('通知', 'Notifications')}>{notify}</Section>
+                <Section title={L('高级', 'Advanced')}>{advanced}</Section>
+            </Box>
+        </Box>
+    );
+}
+
+// The path a message takes, compact: a mark per gate, the stopping one in
+// words; the steps after it are greyed until it is fixed.
 function Path({ steps }: { steps: Step[] }) {
     const first = steps.findIndex((s) => !s.ok);
     return (
-        <Stack spacing={1} sx={{ minWidth: 240 }}>
-            {steps.map((s, i) => {
-                const after = first >= 0 && i > first;
-                return (
-                    <Box key={s.id} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', opacity: after ? 0.5 : 1 }}>
-                        <Box sx={{ mt: 0.25, color: s.ok ? 'success.main' : 'warning.main', display: 'flex' }}>
-                            {s.ok ? <Check fontSize="small" /> : <WarningAmber fontSize="small" />}
-                        </Box>
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                            <Typography sx={{ fontSize: fontSizes.base }}>{s.title}</Typography>
-                            {s.detail && <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{s.detail}</Typography>}
-                        </Box>
-                        {!s.ok && s.fix && !after && <Button size="small" onClick={s.fix.run} sx={{ whiteSpace: 'nowrap' }}>{s.fix.label}</Button>}
+        <Stack spacing={0.5}>
+            {steps.map((s, i) => (
+                <Box key={s.id} sx={{ display: 'flex', gap: 1, alignItems: 'center', opacity: first >= 0 && i > first ? 0.45 : 1 }}>
+                    <Box sx={{ color: s.ok ? 'success.main' : 'warning.main', display: 'flex' }}>
+                        {s.ok ? <Check sx={{ fontSize: 16 }} /> : <WarningAmber sx={{ fontSize: 16 }} />}
                     </Box>
-                );
-            })}
+                    <Typography noWrap sx={{ fontSize: fontSizes.md, fontWeight: i === first ? 600 : 400 }}>{s.title}</Typography>
+                </Box>
+            ))}
         </Stack>
     );
 }
 
-function DmAccessMenu({ level, text, tone, privileged, onPick, onMore }: {
-    level: DmLevel; text: string; tone: 'success' | 'warning' | 'muted'; privileged: boolean;
-    onPick: (l: 'control' | 'none' | 'blocked') => void; onMore: () => void;
-}) {
+function DmAccessMenu({ level, onPick }: { level: DmLevel; onPick: (l: 'control' | 'none' | 'blocked') => void }) {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const pick = (l: 'control' | 'none' | 'blocked') => { setAnchor(null); onPick(l); };
-    const item = (l: 'control' | 'none' | 'blocked', label: string, hint: string, disabled = false) => (
-        <MenuItem selected={level === l} disabled={disabled} onClick={() => pick(l)}>
-            <ListItemIcon>{level === l ? <Check fontSize="small" /> : null}</ListItemIcon>
-            <ListItemText primary={label} secondary={hint} />
-        </MenuItem>
-    );
+    const options = [
+        { v: 'control' as const, label: L('可遥控', 'Can control'), hint: L('发消息、开始任务、回答审批', 'Message, start work, answer approvals') },
+        { v: 'none' as const, label: L('未允许', 'Not allowed'), hint: L('机器人回复“没有权限”', 'The bot answers “not allowed”') },
+        { v: 'blocked' as const, label: L('屏蔽', 'Block'), hint: L('消息直接丢弃', 'Messages are dropped') },
+    ];
+    const current = level === 'unpaired' ? { label: L('未配对', 'Not paired'), hint: L('先配对才能允许', 'Pair before allowing') } : options.find((o) => o.v === level)!;
     return (
         <>
-            <Button size="small" color="inherit" onClick={(e) => setAnchor(e.currentTarget)} endIcon={<KeyboardArrowDown fontSize="small" />}
-                sx={{ textTransform: 'none', fontWeight: 400, px: 1, maxWidth: '100%' }}>
-                <StatusDot tone={tone} sx={{ mr: 0.75 }} />
-                <Typography noWrap component="span" sx={{ fontSize: fontSizes.base }}>{text}</Typography>
-                {privileged && <Chip size="small" label={L('任意目录', 'Any folder')} sx={{ ml: 0.75, height: 18, fontSize: fontSizes.micro }} />}
+            <Button fullWidth variant="outlined" color="inherit" onClick={(e) => setAnchor(e.currentTarget)} endIcon={<KeyboardArrowDown />}
+                sx={{ justifyContent: 'space-between', textTransform: 'none', fontWeight: 400, py: 0.75, borderColor: 'divider' }}>
+                <Box sx={{ textAlign: 'left' }}>
+                    <Typography sx={{ fontSize: fontSizes.base }}>{current.label}</Typography>
+                    <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{current.hint}</Typography>
+                </Box>
             </Button>
             <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
-                {item('control', L('可遥控', 'Can control'), L('发消息、开始任务、回答审批', 'Message, start work, answer approvals'), level === 'unpaired')}
-                {item('none', L('未允许', 'Not allowed'), L('机器人回复“没有权限”', 'The bot answers “not allowed”'))}
-                {item('blocked', L('屏蔽', 'Block'), L('消息直接丢弃', 'Messages are dropped'))}
-                <Divider />
-                <MenuItem onClick={() => { setAnchor(null); onMore(); }}>
-                    <ListItemIcon />
-                    <ListItemText primary={L('更多：任意目录和文件…', 'More: any folder and files…')} />
-                </MenuItem>
+                {options.map((o) => (
+                    <MenuItem key={o.v} selected={level === o.v} disabled={o.v === 'control' && level === 'unpaired'} onClick={() => { setAnchor(null); onPick(o.v); }}>
+                        <ListItemIcon>{level === o.v ? <Check fontSize="small" /> : null}</ListItemIcon>
+                        <ListItemText primary={o.label} secondary={o.hint} />
+                    </MenuItem>
+                ))}
             </Menu>
         </>
     );
 }
 
-function DmEditor({ bot, d, level, onLevel, onPrivileged }: {
-    bot: BotSettings; d: DirectChatDetail; level: DmLevel; onLevel: (l: 'control' | 'none' | 'blocked') => void; onPrivileged: (on: boolean) => void;
+function Members({ uuid, g, onAdd, onRemove, onPrivileged }: {
+    uuid: string; g: BotGroupDetail; onAdd: (id: string, name: string) => void; onRemove: (a: GroupActor) => void; onPrivileged: (a: GroupActor, on: boolean) => void;
 }) {
-    const priv = chatPermissionAllowed(d, 'remote_control', PRIVILEGED);
-    return (
-        <Stack spacing={1.5}>
-            {level === 'unpaired' ? (
-                <Box>
-                    <Typography sx={{ fontSize: fontSizes.base, mb: 1 }}>{L('还没配对。让对方在这个私聊里发送：', 'Not paired yet. Have them send this in the direct chat:')}</Typography>
-                    <PairingCodePanel bot={bot} revealByDefault />
-                </Box>
-            ) : (
-                <ToggleButtonGroup exclusive size="small" color="primary" value={level === 'control' ? 'control' : level} onChange={(_, v) => v && onLevel(v)}
-                    sx={{ '& .MuiToggleButton-root': { textTransform: 'none', px: 1.5 } }}>
-                    <ToggleButton value="control">{L('可遥控', 'Can control')}</ToggleButton>
-                    <ToggleButton value="none">{L('未允许', 'Not allowed')}</ToggleButton>
-                    <ToggleButton value="blocked">{L('屏蔽', 'Block')}</ToggleButton>
-                </ToggleButtonGroup>
-            )}
-            <Box>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Switch size="small" checked={priv} disabled={level !== 'control'} onChange={(_, on) => onPrivileged(on)} />
-                    <Typography sx={{ fontSize: fontSizes.base }}>{L('任意目录和文件', 'Any folder and files')}</Typography>
-                </Box>
-                <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                    {level === 'control'
-                        ? L('允许 /cd 到任意路径并发送文件。从已注册的项目和目录里选（/dir、/project）不需要它。', 'Lets it /cd to any path and send files. Picking a registered project or folder (/dir, /project) works without it.')
-                        : L('先设为“可遥控”。', 'Choose Can control first.')}
-                </Typography>
-            </Box>
-        </Stack>
-    );
-}
-
-function GroupEditor({ uuid, g, onRemote, onAdd, onRemove, onPrivileged }: {
-    uuid: string; g: BotGroupDetail; onRemote: (on: boolean) => void; onAdd: (id: string, name: string) => void;
-    onRemove: (a: GroupActor) => void; onPrivileged: (a: GroupActor, on: boolean) => void;
-}) {
-    const on = g.capabilities.remote_control === 'allow' && !g.group.blocked;
     const [adding, setAdding] = useState(false);
     const [invite, setInvite] = useState(false);
     const [id, setId] = useState('');
     const [name, setName] = useState('');
     const members = g.actors.filter(controller);
     return (
-        <Stack spacing={1.5}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch size="small" checked={on} onChange={(_, v) => onRemote(v)} />
-                <Typography sx={{ fontSize: fontSizes.base }}>{L('在这个群里开启遥控', 'Remote Control in this group')}</Typography>
-            </Box>
-            {on && (
-                <>
-                    <Typography sx={{ fontSize: fontSizes.sm, color: members.length ? 'text.secondary' : 'warning.main' }}>
-                        {members.length ? L('只有下面的人能遥控，群里其他人的消息被静默忽略。', 'Only these people can control it; everyone else is ignored silently.')
-                            : L('还没有人。先添加至少一个人。', 'Nobody yet. Add at least one person.')}
-                    </Typography>
-                    <Stack spacing={0.5}>
-                        {members.map((a) => (
-                            <Box key={a.actor.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, border: 1, borderColor: 'divider', borderRadius: radius.card, px: 1, py: 0.25 }}>
-                                <Typography sx={{ fontSize: fontSizes.base, flex: 1, minWidth: 0 }} noWrap>{actorName(a)}</Typography>
-                                <Tooltip title={L('允许 /cd、/dir、/project（群里共用一个目录，所以都需要它）', 'Allows /cd, /dir and /project (the group shares one folder, so all need it)')}>
-                                    <Chip size="small" clickable variant={actorAllowed(a, PRIVILEGED) ? 'filled' : 'outlined'} color={actorAllowed(a, PRIVILEGED) ? 'primary' : 'default'}
-                                        label={L('换目录', 'Change folder')} onClick={() => onPrivileged(a, !actorAllowed(a, PRIVILEGED))} />
-                                </Tooltip>
-                                <IconButton size="small" aria-label={L('移除', 'Remove')} onClick={() => onRemove(a)}><Close fontSize="small" /></IconButton>
-                            </Box>
-                        ))}
+        <Stack spacing={1}>
+            <Typography sx={{ fontSize: fontSizes.sm, color: members.length ? 'text.secondary' : 'warning.main' }}>
+                {members.length ? L('只有这些人能遥控；群里其他人的消息被静默忽略。', 'Only these people can control it; anyone else is ignored silently.')
+                    : L('还没有人。至少添加一个人。', 'Nobody yet. Add at least one person.')}
+            </Typography>
+            {members.map((a) => (
+                <Box key={a.actor.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, pl: 1, pr: 0.5, py: 0.25, border: 1, borderColor: 'divider', borderRadius: radius.card }}>
+                    <Typography noWrap sx={{ fontSize: fontSizes.base, flex: 1, minWidth: 0 }}>{actorName(a)}</Typography>
+                    <Tooltip title={L('允许 /cd、/dir、/project（群里共用一个目录，所以都需要它）', 'Allows /cd, /dir and /project (the group shares one folder)')}>
+                        <Chip size="small" clickable variant={actorAllowed(a, PRIVILEGED) ? 'filled' : 'outlined'} color={actorAllowed(a, PRIVILEGED) ? 'primary' : 'default'}
+                            label={L('可换目录', 'Can change folder')} onClick={() => onPrivileged(a, !actorAllowed(a, PRIVILEGED))} />
+                    </Tooltip>
+                    <IconButton size="small" aria-label={L('移除', 'Remove')} onClick={() => onRemove(a)}><Close fontSize="small" /></IconButton>
+                </Box>
+            ))}
+            {adding ? (
+                <Stack spacing={1}>
+                    <TextField size="small" autoFocus label={L('平台用户 ID', 'Platform user ID')} value={id} onChange={(e) => setId(e.target.value)} />
+                    <TextField size="small" label={L('名字（可选）', 'Name (optional)')} value={name} onChange={(e) => setName(e.target.value)} />
+                    <Stack direction="row" spacing={1}>
+                        <Button size="small" variant="contained" disabled={!id.trim()} onClick={() => { onAdd(id.trim(), name.trim()); setId(''); setName(''); setAdding(false); }}>{L('添加', 'Add')}</Button>
+                        <Button size="small" onClick={() => setAdding(false)}>{L('取消', 'Cancel')}</Button>
                     </Stack>
-                    {adding ? (
-                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                            <TextField size="small" autoFocus label={L('平台用户 ID', 'Platform user ID')} value={id} onChange={(e) => setId(e.target.value)} sx={{ flex: 1 }} />
-                            <TextField size="small" label={L('名字（可选）', 'Name (optional)')} value={name} onChange={(e) => setName(e.target.value)} sx={{ flex: 1 }} />
-                            <Button size="small" variant="contained" disabled={!id.trim()} onClick={() => { onAdd(id.trim(), name.trim()); setId(''); setName(''); setAdding(false); }}>{L('添加', 'Add')}</Button>
-                            <IconButton size="small" onClick={() => setAdding(false)}><Close fontSize="small" /></IconButton>
-                        </Stack>
-                    ) : (
-                        <Stack direction="row" spacing={1}>
-                            <Button size="small" startIcon={<Add />} onClick={() => setAdding(true)}>{L('按 ID 添加', 'Add by ID')}</Button>
-                            <Button size="small" onClick={() => setInvite((v) => !v)}>{invite ? L('收起邀请码', 'Hide invite code') : L('邀请码', 'Invite code')}</Button>
-                        </Stack>
-                    )}
-                    {invite && <GroupInvitePanel botUUID={uuid} groupID={g.group.id} />}
-                </>
+                </Stack>
+            ) : (
+                <Stack direction="row" spacing={1}>
+                    <Button size="small" startIcon={<Add />} onClick={() => setAdding(true)}>{L('按 ID 添加', 'Add by ID')}</Button>
+                    <Button size="small" onClick={() => setInvite((v) => !v)}>{invite ? L('收起邀请码', 'Hide invite code') : L('邀请码', 'Invite code')}</Button>
+                </Stack>
             )}
+            {invite && <GroupInvitePanel botUUID={uuid} groupID={g.group.id} />}
         </Stack>
     );
 }
@@ -560,19 +542,21 @@ function GroupEditor({ uuid, g, onRemote, onAdd, onRemove, onPrivileged }: {
 function RenameField({ value, onSave }: { value: string; onSave: (v: string) => void }) {
     const [v, setV] = useState(value);
     const [editing, setEditing] = useState(false);
-    if (!editing) {
-        return (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Typography sx={{ fontSize: fontSizes.base, color: value ? 'text.primary' : 'text.disabled' }}>{value || L('（用平台名或 ID）', '(platform name or ID)')}</Typography>
-                <IconButton size="small" aria-label={L('改名', 'Rename')} onClick={() => setEditing(true)}><Edit fontSize="small" /></IconButton>
-            </Box>
-        );
-    }
     return (
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <TextField size="small" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={L('别名', 'Alias')} />
-            <IconButton size="small" aria-label={L('保存', 'Save')} onClick={() => { onSave(v.trim()); setEditing(false); }}><Check fontSize="small" /></IconButton>
-        </Stack>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography sx={{ fontSize: fontSizes.base, width: 44, flexShrink: 0, color: 'text.secondary' }}>{L('别名', 'Alias')}</Typography>
+            {editing ? (
+                <>
+                    <TextField size="small" autoFocus value={v} onChange={(e) => setV(e.target.value)} sx={{ flex: 1 }} />
+                    <IconButton size="small" aria-label={L('保存', 'Save')} onClick={() => { onSave(v.trim()); setEditing(false); }}><Check fontSize="small" /></IconButton>
+                </>
+            ) : (
+                <>
+                    <Typography sx={{ fontSize: fontSizes.base, flex: 1, color: value ? 'text.primary' : 'text.disabled' }}>{value || L('用平台名或 ID', 'Platform name or ID')}</Typography>
+                    <IconButton size="small" aria-label={L('改名', 'Rename')} onClick={() => setEditing(true)}><Edit fontSize="small" /></IconButton>
+                </>
+            )}
+        </Box>
     );
 }
 
@@ -595,6 +579,61 @@ function LetInPanel({ bot, pairing }: { bot: BotSettings; pairing: boolean }) {
                     {L('把机器人拉进群并 @ 它发一条消息，群会出现在下表；再在那一行“在群里开启”并添加可以遥控的人。', 'Add the bot to the group and @-mention it once; the group shows up below. Then turn it on in that row and add the people who may control it.')}
                 </Typography>
             </Box>
+        </Stack>
+    );
+}
+
+// The Notify page's route diagram (API → bot → this chat) as facts and edits:
+// whether the chat gets notifications, the target ID the API takes, and the
+// two one-click tests it had.
+function NotifySection({ bot, r, state, botNotifyOn, onEnableNotify, onSet }: {
+    bot: BotSettings; r: Row; state: { receive: boolean; reply: boolean }; botNotifyOn: boolean; onEnableNotify: () => void; onSet: (on: boolean) => void;
+}) {
+    const probe = useChatProbe();
+    const id = r.direct?.chat.id ?? r.group!.group.id;
+    const kind = r.direct ? 'direct_chat' as const : 'group' as const;
+    const result = (cap: 'notify' | 'confirm') => probe.getResult(id, cap);
+    const verdict = (cap: 'notify' | 'confirm') => {
+        const x = result(cap);
+        if (!x) return null;
+        return x.success ? L(`${cap === 'notify' ? '已送达' : '已回复'} · ${x.latencyMs} ms`, `${cap === 'notify' ? 'Delivered' : 'Answered'} · ${x.latencyMs} ms`) : L(`失败：${x.error ?? x.status}`, `Failed: ${x.error ?? x.status}`);
+    };
+    if (!botNotifyOn) {
+        return (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography sx={{ fontSize: fontSizes.base, color: 'text.secondary', flex: 1 }}>{L('这个机器人的通知功能已关闭。', 'Notifications are off for this bot.')}</Typography>
+                <Button size="small" onClick={onEnableNotify}>{L('开启', 'Turn on')}</Button>
+            </Box>
+        );
+    }
+    return (
+        <Stack spacing={1}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Switch size="small" checked={state.receive} onChange={(_, on) => onSet(on)} />
+                <Typography sx={{ fontSize: fontSizes.base }}>{L('接收通知', 'Gets notifications')}</Typography>
+                <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{state.receive ? (state.reply ? L('可回复确认', 'can answer prompts') : L('只收不回', 'receive only')) : ''}</Typography>
+            </Box>
+            {state.receive && (
+                <>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', width: 44, flexShrink: 0 }}>{L('目标', 'Target')}</Typography>
+                        <Typography noWrap sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, flex: 1, minWidth: 0 }}>{id}</Typography>
+                        <CopyIconButton value={id} size="small" />
+                    </Box>
+                    <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                        {L('脚本用 ', 'Scripts send with ')}<Box component="code" sx={{ fontFamily: fontMono }}>POST /api/v1/bots/{bot.uuid}/notify</Box>{L(' 发到这个目标。', ' to this target.')}
+                    </Typography>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                        <Button size="small" variant="outlined" startIcon={<Bell fontSize="small" />} disabled={probe.isRunning(id, 'notify')}
+                            onClick={() => void probe.run(bot.uuid!, id, id, kind, 'notify')}>{L('发测试通知', 'Send a test')}</Button>
+                        {state.reply && <Button size="small" variant="outlined" disabled={probe.isRunning(id, 'confirm')}
+                            onClick={() => void probe.run(bot.uuid!, id, id, kind, 'confirm')}>{L('测试确认', 'Test a prompt')}</Button>}
+                    </Stack>
+                    {(['notify', 'confirm'] as const).map((cap) => verdict(cap) && (
+                        <Typography key={cap} sx={{ fontSize: fontSizes.sm, color: result(cap)!.success ? 'success.main' : 'error.main' }}>{verdict(cap)}</Typography>
+                    ))}
+                </>
+            )}
         </Stack>
     );
 }

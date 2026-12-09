@@ -12,7 +12,7 @@ function Slot({ children }: { children: ReactNode }) {
     const value = useMemo<BotChatsSlot>(() => ({
         render: (uuid) => <BotChats botUuid={uuid} />,
         reload,
-        renderProto: protoEnabled ? (bot, variant, actions) => <BotAccessTableProto bot={bot} variant={variant} {...actions} /> : undefined,
+        renderProto: protoEnabled ? (bot, actions) => <BotAccessTableProto bot={bot} {...actions} /> : undefined,
     }), [reload]);
     return <BotChatsSlotContext.Provider value={value}>{children}</BotChatsSlotContext.Provider>;
 }

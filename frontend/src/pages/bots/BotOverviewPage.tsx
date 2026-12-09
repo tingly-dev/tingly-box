@@ -73,7 +73,7 @@ const BotOverview = () => {
     const [profileOpen, setProfileOpen] = useState(false);
     // PROTOTYPE (mock only): access folded into the chats table (.design/bots-access-table.md).
     const [proto, setProto] = useBotsProto();
-    const [remoteMenu, setRemoteMenu] = useState<{ anchor: HTMLElement; uuid: string } | null>(null);
+    const [remoteMenu, setRemoteMenu] = useState<{ anchor: HTMLElement; uuid: string; name: 'remote_control' | 'notify' } | null>(null);
     const { getProfiles } = useProfileContext();
     const profiles = getProfiles('claude_code');
 
@@ -259,14 +259,15 @@ const BotOverview = () => {
                             isRestarting={isRestarting}
                             onCapabilityClick={(bot, name, anchor) => {
                                 if (!bot.uuid) return;
-                                if (protoOn && name === 'remote_control' && anchor) setRemoteMenu({ anchor, uuid: bot.uuid });
+                                if (protoOn && anchor) setRemoteMenu({ anchor, uuid: bot.uuid, name });
                                 else setCapability({ uuid: bot.uuid, name });
                             }}
                             onAccess={chatsSlot && !protoOn ? setAccessBot : undefined}
                             renderChats={chatsSlot ? (bot) => protoOn && chatsSlot.renderProto
-                                ? chatsSlot.renderProto(bot, proto as 'a' | 'b', {
+                                ? chatsSlot.renderProto(bot, {
                                     onEnableBot: () => handleBotToggle(bot.uuid!, true),
                                     onEnableRemote: () => void toggleCapability(bot.uuid!, 'remote_control', true),
+                                    onEnableNotify: () => void toggleCapability(bot.uuid!, 'notify', true),
                                     onEdit: () => openEditDialog(bot.uuid!, bot.platform!),
                                 })
                                 : chatsSlot.render(bot.uuid!) : undefined}
@@ -323,7 +324,16 @@ const BotOverview = () => {
             <BotAccessDialog open={!!accessBot} bot={accessBot} scope="remote_control" onClose={() => setAccessBot(null)} onChanged={() => chatsSlot?.reload()} />
             {/* PROTOTYPE: the Remote chip is a switch plus the one bot-wide setting the route diagram held. */}
             <Menu anchorEl={remoteMenu?.anchor} open={Boolean(remoteMenu && menuBot)} onClose={() => setRemoteMenu(null)}>
-                {menuBot && [
+                {menuBot && remoteMenu?.name === 'notify' && [
+                    <MenuItem key="on" onClick={() => void toggleCapability(menuBot.uuid!, 'notify', !capabilityEnabled(menuBot, 'notify'))}>
+                        <ListItemText primary={L('IM 通知', 'IM Notify')} secondary={L('脚本和 Claude Code 通过 API 发消息到聊天', 'Scripts and Claude Code message chats through the API')} />
+                        <Switch size="small" edge="end" checked={capabilityEnabled(menuBot, 'notify')} disabled={capabilityBusy} />
+                    </MenuItem>,
+                    <MenuItem key="guide" onClick={() => { setRemoteMenu(null); setCapability({ uuid: menuBot.uuid!, name: 'notify' }); setGuideOpen(true); }}>
+                        <ListItemText primary={L('API 指南…', 'API guide…')} secondary={L('每个聊天能否收通知，在它的“管理”里', 'Whether a chat gets them is in its Manage panel')} />
+                    </MenuItem>,
+                ]}
+                {menuBot && remoteMenu?.name === 'remote_control' && [
                     <MenuItem key="on" onClick={() => void toggleCapability(menuBot.uuid!, 'remote_control', !capabilityEnabled(menuBot, 'remote_control'))}>
                         <ListItemText primary={L('远程控制', 'Remote Control')} secondary={L('从聊天里驱动 Claude Code', 'Drive Claude Code from chat')} />
                         <Switch size="small" edge="end" checked={capabilityEnabled(menuBot, 'remote_control')} disabled={capabilityBusy} />

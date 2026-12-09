@@ -9,13 +9,14 @@ export interface BotChatsSlot {
     render: (botUuid: string) => ReactNode;
     /** List the chats again (access changed, a bot was added or removed). */
     reload: () => void;
-    /** PROTOTYPE (mock only): the access-folded table, variant a or b. */
-    renderProto?: (bot: BotSettings, variant: 'a' | 'b', actions: BotProtoActions) => ReactNode;
+    /** PROTOTYPE (mock only): the access-folded table with its side panel. */
+    renderProto?: (bot: BotSettings, actions: BotProtoActions) => ReactNode;
 }
 
 export interface BotProtoActions {
     onEnableBot: () => void;
     onEnableRemote: () => void;
+    onEnableNotify: () => void;
     onEdit: () => void;
 }
 

@@ -1,12 +1,12 @@
 // PROTOTYPE switch (mock mode only, temporary): which bot-page table to show.
-// 'current' = today's chats table + Access/Remote dialogs; 'a' = access folded
-// into the table with row expansion; 'b' = the same with a side panel. See
+// 'current' = today's chats table + Access/Remote/Notify dialogs; 'c' = access
+// and notifications folded into the table and a per-chat side panel. See
 // .design/bots-access-table.md. Remove together with ./BotAccessTableProto.
 import { ToggleButton, ToggleButtonGroup, Typography, Box } from '@mui/material';
 import { useCallback, useState } from 'react';
 import i18n from '@/i18n';
 
-export type BotsProto = 'current' | 'a' | 'b';
+export type BotsProto = 'current' | 'c';
 const KEY = 'tb.botsTableProto';
 export const protoEnabled = import.meta.env.MODE === 'mock';
 
@@ -17,7 +17,7 @@ function initial(): BotsProto {
     if (!protoEnabled) return 'current';
     const q = new URLSearchParams(window.location.search).get('botsTable');
     const v = q ?? localStorage.getItem(KEY);
-    return v === 'a' || v === 'b' ? v : 'current';
+    return v === 'c' ? v : 'current';
 }
 
 export function useBotsProto(): [BotsProto, (v: BotsProto) => void] {
@@ -37,8 +37,7 @@ export function BotsProtoSwitch({ value, onChange }: { value: BotsProto; onChang
             <ToggleButtonGroup size="small" exclusive value={value} onChange={(_, v: BotsProto | null) => v && onChange(v)}
                 sx={{ '& .MuiToggleButton-root': { textTransform: 'none', py: 0.25 } }}>
                 <ToggleButton value="current">{L('现状', 'Current')}</ToggleButton>
-                <ToggleButton value="a">{L('A 行内展开', 'A Row expansion')}</ToggleButton>
-                <ToggleButton value="b">{L('B 侧边面板', 'B Side panel')}</ToggleButton>
+                <ToggleButton value="c">{L('新表格 + 侧栏', 'New table + panel')}</ToggleButton>
             </ToggleButtonGroup>
         </Box>
     );

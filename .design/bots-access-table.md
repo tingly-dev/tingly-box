@@ -1,9 +1,9 @@
 # Bot access in the chats table
 
-Status: **proposal + mock prototype, waiting for the user's choice of variant** (2026-12-09).
-Prototype: `frontend/src/pages/bots/proto/` behind a mock-only switch (`?botsTable=a|b`, or the dashed
+Status: **proposal + mock prototype (variant C), waiting for the user's OK** (2026-12-09).
+Prototype: `frontend/src/pages/bots/proto/` behind a mock-only switch (`?botsTable=c`, or the dashed
 "原型（仅 mock）" switch above the platform tabs). Screenshots: project library
-`outputs/fold-bot-access-control-into-tab/{audit,proto}/`.
+`outputs/fold-bot-access-control-into-tab/{audit,proto-c}/` (`proto/` holds the earlier A/B round).
 
 Builds on [projects-im.pencil.md](./projects-im.pencil.md) (Bind moved onto the bot page, #3069) and the access model in
 [bot-capability-access-control.md](./bot-capability-access-control.md). UX checks against [ux-principles.md](./ux-principles.md).
@@ -77,7 +77,7 @@ All of it is computed from data the page already fetches (`useRemoteAccess`, `ca
 the bindings and the project directory), so it is the production state, not a simulation (ux #7). Bot-wide steps are
 said once, above the table, not on every row.
 
-### The table (both variants)
+### What every row says (kept in C)
 
 - **One summary line per bot**: "3 个聊天，2 个可以遥控" — the answer to "who can use this bot?" — and **让一个聊天进来**
   (Let a chat in), which opens the literal `/pair CODE` and the group instructions. It is open on its own while the
@@ -91,35 +91,66 @@ said once, above the table, not on every row.
 - Error: the access lists failing to load shows an inline error with Retry above the rows; the binding column still
   renders. Bot off / paused: a warning banner with its fix, rows stay visible (done ≠ locked).
 
-### Variant A — access column + row expansion (`a-*.png`)
+### History: A and B, then C
 
-Columns: chat · **谁可以用** · 绑定到 · 状态 · action. The access cell is an inline editor: for a DM a menu (可遥控 /
-未允许 / 屏蔽, plus "Any folder" as a chip when granted); for a group the names of the people who can control it.
-The chevron opens the row in place: 谁可以用 (full editor: DM tri-state + Any folder, or group switch + members with
-"换目录" and remove + add by ID + invite code) · 消息怎么走 (the step list with fixes) · 名字 (rename).
+The first round compared A (an access column with an inline menu, and rows that open in place) and B (fewer columns,
+a side panel per chat). The user's call: blend them. B's side panel keeps the table simple but needs a visible
+driver; A shows more at a glance, but rows that open into sub-tables are too many levels. C is that blend; A and B
+are gone from the prototype.
 
-### Variant B — fewer columns + side panel (`b-*.png`)
+### Variant C — flat table + side panel (`proto-c/*.png`)
 
-Columns: chat · 绑定到 · 状态 · action, where status leads with the access fact ("可遥控 · 进入项目",
-"未允许 · 回复无权限"). Clicking a row opens a right-hand panel: 消息怎么走 first (the diagram's replacement, as a
-vertical path), then 谁可以用, then 名字, then the row's action.
+**Table**, one level, four columns: 聊天 · 绑定到 · **消息 · 谁可以用** · actions.
+- The third column has two lines: what happens to a message (进入项目 / 回复"无权限" / 不响应 …, coloured dot) and,
+  below it in grey, who can use the chat plus whether it gets notifications ("可遥控 · 收通知",
+  "Maya、Ivan 可遥控", "群里未开启"). The key facts need no click.
+- Actions: the fix for the row's first blocker as the one primary button (允许 / 绑定 / 在群里开启), then **管理 ›** on
+  every row. Clicking anywhere on the row opens the same panel; links in the row (the project) still navigate.
 
-### Recommendation: **A**
+**Side panel** (420 px, right), top to bottom:
+1. The chat, "私聊/群聊 · 经由 <bot>", close.
+2. **Does it work** — one Alert: green "消息会进入 <project>", or amber with the blocker, what the chat sees, and the
+   fix as the panel's primary button.
+3. **消息怎么走** — the gates as a compact checklist; the stopping one bold, the ones after it greyed.
+4. **谁可以用** — DM: one dropdown (可遥控 / 未允许 / 屏蔽, each with what it means); unpaired: the `/pair` command.
+   Group: the group's Remote switch (the members' names on the heading's right).
+5. **绑定到** — the project, and 绑定 / 改绑 on the heading.
+6. **群成员** (groups with Remote on) — one line per person with "可换目录" and ×; add by ID; invite code.
+7. **通知** — see below.
+8. **高级** — "任意目录和文件" (DMs), alias.
 
-- "Who can use it" is the question people come to this page with; A answers it in a column for every chat at once,
-  B only inside the status text or after a click.
-- The common edits (allow a DM, block it, bind, move) are one click in the row in A. B needs a click to open the panel
-  for anything beyond the row's primary action.
-- A keeps the other bots and chats in view while editing; B's panel covers the rest of the page, which matters on a
-  page that is a list of bots.
-- B reads better for a group with many members and for debugging one chat end to end; A covers that with the
-  expansion (wider, three sections side by side). If groups with many members become common, A's expansion can open
-  the same panel later; nothing in the model changes.
+Headings are small grey labels with a rule between sections; spacing is compact so a DM's panel fits a 900 px-high
+screen without scrolling.
+
+### Notifications fold into the same panel
+
+The IM Notify dialog (Notify chip → `BotNotifyGroup`) has its own diagram: `POST /notify` → platform → one leaf per
+chat, each with test buttons (Notify, Confirm, Custom) and copy / disable / delete (`audit/notify-diagram-zh.png`).
+Like the Remote one, the first two nodes are the same for every chat; the per-chat facts are what matter. They move to
+the panel's **通知** section:
+- a switch "接收通知" (writes `notify.access/receive/reply`, or the group's `notify` capability) with "可回复确认" /
+  "只收不回";
+- the target ID the API takes, with copy, and the literal `POST /api/v1/bots/<bot>/notify` line;
+- 发测试通知 / 测试确认 (the same `useChatProbe` the dialog uses), the verdict on the line below;
+- when the bot's Notify is off: one line and 开启.
+
+The table's second line says "收通知" for chats that get them. The **Notify chip** becomes a menu like Remote: the
+switch, and "API 指南…" (the existing guide). The notify diagram and its dialog go away. Not yet in the prototype:
+the Custom composer (keeps `NotifyTestDialog`, opened from the 通知 section) and deleting a direct chat (高级).
+
+### Side panel, not a dialog
+
+A side panel on wide screens; a bottom sheet below the `md` breakpoint (same content, 88 % of the height).
+- The panel keeps the table in view, so the user can go row to row (the panel follows the clicked row), which is the
+  debugging and "who can use it" pass this page is for.
+- Its content is a narrow column of short sections, which does not need a dialog's width; a dialog would cover the
+  table and need closing between rows.
+- On a narrow screen a side panel would leave no table anyway, so it turns into a sheet, which gets the dialog's room.
 
 ### The diagram: **remove it, no "map" view**
 
 Its only information beyond the access list is constant ("Claude Code") or a single bot setting (the profile, now in
-the Remote menu). The useful idea, the path a message takes, becomes the per-chat 消息怎么走 list, which is real per
+the Remote menu). The same holds for the notify diagram (see above). The useful idea, the path a message takes, becomes the per-chat 消息怎么走 list, which is real per
 chat, shows where it stops and offers the fix. A bot-level map would have to draw one path per chat to be true, which
 is the table again.
 
@@ -134,14 +165,14 @@ differ per row. Revisit if a bot routinely has dozens of chats (then: select row
 "还没有聊天找过这个机器人" and the let-in panel already open: `/pair CODE` with copy for a DM, the steps for a group →
 the person sends it; the chat appears as a row. Paired by code: status 回复"先绑定", action **绑定**. Paired by plain
 message (platforms without pairing): status 回复"无权限", action **允许**, then **绑定** → the bind dialog (unchanged)
-→ status 进入项目, action 改绑. Group: row appears with 不响应 and **在群里开启**; that opens the row with the
+→ status 进入项目, action 改绑. Group: row appears with 不响应 and **在群里开启**; that turns it on and opens the panel at the
 member editor; add people (by ID or invite code) → 绑定.
 
-**Who can use this bot?** The summary line under the bot ("3 个聊天，2 个可以遥控") and the 谁可以用 column. To add
-someone: 让一个聊天进来. To remove: the access menu → 未允许 or 屏蔽; for a group member, × in the expansion.
+**Who can use this bot?** The summary line under the bot ("3 个聊天，2 个可以遥控") and the grey second line of each row (可遥控 / Maya、Ivan 可遥控 / 未允许). To add
+someone: 让一个聊天进来. To remove: 管理 → the 谁可以用 dropdown → 未允许 or 屏蔽; for a group member, × in 群成员.
 
 **Why didn't my message reach the project?** Find the chat's row; the status says what the bot did with the message
-(回复"无权限", 静默忽略, 回复"先绑定", 暂停中，收不到, …) and the row's button is the fix. The expansion's
+(回复"无权限", 静默忽略, 回复"先绑定", 暂停中，收不到, …) and the row's button is the fix. The panel's
 消息怎么走 lists every step with a check or a warning, so a chat with two problems (not allowed and not bound) shows
 both, the second greyed until the first is fixed. Not covered (needs backend): a chat that never reached the bot at
 all (wrong bot, bot not in the group) does not appear in the table; the let-in panel is the hint for that. A per-chat
@@ -155,8 +186,8 @@ the list API) would close that gap.
   绑定到 column and without the 绑定 step.
 - `ImChat.state` either goes or gains the access reading, so standalone Projects' `ImSettingsPage` stops saying
   "可用" for chats that cannot use the bot.
-- Delete `RemoteControlGraph`, `RemoteAgentBotCard` (its remaining users), the Remote dialog in `BotOverviewPage` and
-  the Access button; `BotAccessDialog` stays only where a host has no table (`imHost.accessDialog`), or is replaced
+- Delete `RemoteControlGraph`, `RemoteAgentBotCard` (its remaining users), the Remote and Notify dialogs in
+  `BotOverviewPage`, the Access button, and `BotNotifyGroup`'s graph (its probe pieces move into the 通知 section); `BotAccessDialog` stays only where a host has no table (`imHost.accessDialog`), or is replaced
   there by the same row editors.
 - Strings into the locale files (en/zh/ru); tests for the step computation (one per blocker) and the row actions.
 - Remove `pages/bots/proto/` and the switch.
