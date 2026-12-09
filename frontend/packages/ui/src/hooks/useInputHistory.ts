@@ -87,14 +87,90 @@ function writeStored(key: string, items: HistoryItem[]) {
     }
 }
 
-const onFirstLine = (el: HTMLTextAreaElement | HTMLInputElement) => !el.value.slice(0, el.selectionStart ?? 0).includes('\n');
-const onLastLine = (el: HTMLTextAreaElement | HTMLInputElement) => !el.value.slice(el.selectionEnd ?? el.value.length).includes('\n');
+type Box = HTMLTextAreaElement | HTMLInputElement;
+
+/** The styles that decide where a textarea wraps its text. */
+const MIRRORED = [
+    'boxSizing', 'fontFamily', 'fontSize', 'fontStyle', 'fontVariant', 'fontWeight', 'fontStretch', 'letterSpacing', 'wordSpacing',
+    'lineHeight', 'textIndent', 'textTransform', 'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderStyle', 'direction',
+] as const;
+
+/**
+ * The visual row of each position in a textarea, as the top (px) of the
+ * caret placed there: the text is copied into a hidden element that wraps
+ * like the box, with a marker at the position. Runs fn with the measure,
+ * then removes the copy.
+ */
+function withRows<T>(el: Box, fn: (top: (pos: number) => number) => T): T {
+    if (el.tagName !== 'TEXTAREA') return fn(() => 0);
+    const cs = window.getComputedStyle(el);
+    const mirror = document.createElement('div');
+    const st = mirror.style;
+    for (const k of MIRRORED) st[k] = cs[k];
+    st.position = 'absolute';
+    st.visibility = 'hidden';
+    st.top = '0';
+    st.left = '-9999px';
+    st.overflow = 'hidden';
+    st.whiteSpace = 'pre-wrap';
+    st.overflowWrap = 'break-word';
+    st.wordBreak = cs.wordBreak;
+    // The width the text wraps in: the content box, without a scrollbar.
+    st.boxSizing = 'content-box';
+    st.borderWidth = '0';
+    st.width = `${Math.max(0, el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0))}px`;
+    document.body.appendChild(mirror);
+    const cache = new Map<number, number>();
+    const top = (pos: number) => {
+        let at = cache.get(pos);
+        if (at === undefined) {
+            mirror.textContent = el.value.slice(0, pos);
+            const marker = document.createElement('span');
+            // The marker holds the text after the caret, so it starts where
+            // that text does: at a soft wrap after a space that is the next
+            // row, as the caret shows it. At the end a zero-width space
+            // stands in.
+            marker.textContent = el.value.slice(pos) || '\u200b';
+            mirror.appendChild(marker);
+            at = marker.offsetTop;
+            cache.set(pos, at);
+        }
+        return at;
+    };
+    try {
+        return fn(top);
+    } finally {
+        mirror.remove();
+    }
+}
+
+/** The caret is on the box's first row: no line break and no soft wrap above it. */
+function onFirstRow(el: Box): boolean {
+    const pos = el.selectionStart ?? 0;
+    if (el.value.slice(0, pos).includes('\n')) return false;
+    return withRows(el, (top) => top(pos) <= top(0));
+}
+
+/** The caret is on the box's last row: no line break and no soft wrap below it. */
+function onLastRow(el: Box): boolean {
+    const pos = el.selectionEnd ?? el.value.length;
+    if (el.value.slice(pos).includes('\n')) return false;
+    return withRows(el, (top) => top(pos) >= top(el.value.length));
+}
+
+/** The text takes more than one row (line breaks or soft wraps). */
+function spansRows(el: Box): boolean {
+    if (el.value.includes('\n')) return true;
+    return withRows(el, (top) => top(el.value.length) > top(0));
+}
 
 /**
  * Shell-style input history for a text box: Up recalls earlier inputs, Down
  * walks back, and past the newest entry the draft typed before browsing
- * returns. In multi-line text the keys only browse from the first (Up) or
- * last (Down) line, otherwise they move the caret. A selection, a modifier
+ * returns. The keys only browse from the box's first (Up) or last (Down)
+ * row, counting soft-wrapped rows as the user sees them; elsewhere they move
+ * the caret. A selection, a modifier
  * key, an IME composition or `enabled: false` leave the keys alone. Editing
  * a recalled entry ends browsing; the edited text becomes the new draft.
  */
@@ -116,14 +192,15 @@ export function useInputHistory({ value, onChange, entries, storageKey, limit = 
         const where = caret.current;
         if (!box || !where || box.value !== value) return;
         caret.current = null;
-        const pos = where === 'start' ? 0 : value.length;
+        // Up puts the caret at the start of an entry that takes several rows,
+        // so the next Up keeps browsing; a one-row entry gets it at its end.
+        const pos = where === 'start' && spansRows(box) ? 0 : value.length;
         box.setSelectionRange(pos, pos);
     });
 
     const show = (index: number, text: string, draft: string, where: 'start' | 'end') => {
         setNav({ index, shown: text, draft });
-        // A one-line entry gets the caret at its end either way.
-        caret.current = text.includes('\n') ? where : 'end';
+        caret.current = where;
         onChange(text);
     };
 
@@ -137,13 +214,13 @@ export function useInputHistory({ value, onChange, entries, storageKey, limit = 
         const index = browsing ? nav.index : -1;
         const draft = browsing ? nav.draft : value;
         if (e.key === 'ArrowUp') {
-            if (!onFirstLine(box) || list.length === 0) return false;
+            if (list.length === 0 || !onFirstRow(box)) return false;
             e.preventDefault();
             const next = Math.min(index + 1, list.length - 1);
             if (next !== index) show(next, list[next], draft, 'start');
             return true;
         }
-        if (index < 0 || !onLastLine(box)) return false;
+        if (index < 0 || !onLastRow(box)) return false;
         e.preventDefault();
         if (index === 0) {
             setNav({ index: -1, shown: '', draft: '' });

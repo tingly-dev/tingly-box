@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mergeHistory, useInputHistory, type HistoryItem } from './useInputHistory';
 
 const NONE: string[] = [];
@@ -174,5 +174,68 @@ describe('mergeHistory', () => {
 
     it('keeps entries without a time after the timed ones, in their order', () => {
         expect(mergeHistory(['old1', 'old2'], [{ text: 'new', at: 5 }], 10)).toEqual(['new', 'old1', 'old2']);
+    });
+});
+
+describe('useInputHistory with soft-wrapped text', () => {
+    // A fake layout: every 10 characters wrap onto a new 20px row. The
+    // mirror's marker span is measured after the text in front of it.
+    const ROW = 20;
+    let restore: () => void;
+    beforeEach(() => {
+        const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop')!;
+        Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+            configurable: true,
+            get(this: HTMLElement) {
+                if (this.tagName !== 'SPAN' || !this.parentElement) return 0;
+                const before = this.previousSibling?.textContent ?? '';
+                const rows = before.split('\n');
+                const wrapped = rows.reduce((n, line, i) => n + (i === rows.length - 1 ? Math.floor(line.length / 10) : Math.floor(line.length / 10) + 1), 0);
+                return wrapped * ROW;
+            },
+        });
+        restore = () => Object.defineProperty(HTMLElement.prototype, 'offsetTop', desc);
+    });
+    afterEach(() => restore());
+
+    const long = 'x'.repeat(25); // three rows: 0-9, 10-19, 20-24
+
+    it('Up on a lower wrapped row moves the caret, from the top row it recalls', () => {
+        render(<Box entries={['old']} initial={long} />);
+        caret(15);
+        const ev = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+        box().dispatchEvent(ev);
+        expect(ev.defaultPrevented).toBe(false);
+        expect(box().value).toBe(long);
+        caret(5);
+        key('ArrowUp');
+        expect(box().value).toBe('old');
+    });
+
+    it('Down above the last wrapped row moves the caret, from the last row it walks forward', () => {
+        render(<Box entries={[long, 'older']} />);
+        key('ArrowUp');
+        key('ArrowUp');
+        key('ArrowDown');
+        expect(box().value).toBe(long);
+        caret(12);
+        const ev = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+        box().dispatchEvent(ev);
+        expect(ev.defaultPrevented).toBe(false);
+        expect(box().value).toBe(long);
+        caret(22);
+        key('ArrowDown');
+        expect(box().value).toBe('');
+    });
+
+    it('a recalled entry that wraps gets the caret at its start on Up, so Up keeps going', () => {
+        render(<Box entries={['short', long, 'oldest']} />);
+        key('ArrowUp');
+        expect(box().selectionStart).toBe(5); // one row: at its end
+        key('ArrowUp');
+        expect(box().value).toBe(long);
+        expect(box().selectionStart).toBe(0);
+        key('ArrowUp');
+        expect(box().value).toBe('oldest');
     });
 });
