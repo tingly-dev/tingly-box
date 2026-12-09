@@ -19,7 +19,7 @@ model:
           - id: plan
             reply:
               tool_calls:
-                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md and commit it."}, spawns: thread, expect_result: {contains: "started thread"}}
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md and commit it."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
           - id: started
             reply: {content: "Started Add CHANGELOG."}
           - id: asked
@@ -52,7 +52,6 @@ steps:
   - served: coordinator.asked
   - settle: true
   - message: {thread: Add CHANGELOG, content: "Use ## for versions."}
-  - approve: {thread: Add CHANGELOG}
   - wait: {thread: Add CHANGELOG, status: ready}
   - served: coordinator.report
 expect:

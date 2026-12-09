@@ -484,3 +484,25 @@ tracks:
 	assert.Equal(t, "switched", c.post().text)
 	assert.True(t, e.Finish().OK)
 }
+
+// Claude Code 2.1.3xx defers MCP tools: the tools list carries ToolSearch and
+// a role "system" entry names them; a request that failed is retried with
+// them all. tools_include/tools_exclude see both forms.
+func TestDeferredToolsCountAsOffered(t *testing.T) {
+	e, url := serve(t, `
+tracks:
+  t:
+    bind: {tools_include: ["__notify_coordinator"], tools_exclude: [ListAgents]}
+    steps:
+      - reply: {content: bound}
+`)
+	c := newConv(t, url, "thread", "Bash", "ToolSearch")
+	c.msgs = append(c.msgs, map[string]any{"role": "system", "content": []map[string]any{{"type": "text", "text": "The following deferred tools are now available via ToolSearch. Use ToolSearch to load them:\nCronCreate\nmcp__tingly-projects__notify_coordinator\n\nAvailable agent types: ListAgents is not one"}}})
+	assert.Equal(t, "bound", c.say("go").text)
+	assert.True(t, e.Finish().OK)
+
+	r := &request{Deferred: deferredTools("x deferred tools are now available via ToolSearch. Load:\nA\nmcp__b\n\nC\n")}
+	assert.Equal(t, []string{"A", "mcp__b"}, r.Deferred)
+	assert.True(t, r.hasTool("__b"))
+	assert.False(t, r.hasTool("C"))
+}

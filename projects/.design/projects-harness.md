@@ -134,3 +134,52 @@ vmodel 不再用来测协议。它只在一处有价值：作为**可编程的�
 - **随机检查会不会不稳定？** 固定种子，失败时输出种子和缩小后的序列，保证可复现。
 - **行为画像是不是在测假模型？** 画像是对手，不是被测对象。被测的是协调者循环、状态机和 prompt 约束；画像只负责制造情形。真模型档才检验 prompt 对真实模型的约束力。
 - **没有验证的部分**：真实 Claude Code 线程的行为，需要本机 CLI，只放在真模型档。
+
+## 8. 覆盖驱动（2026-12-09 起）
+
+单元测试已经把 `internal/project` 覆盖到 86%（`go test ./...`），所以"再多覆盖几行"不是目标。缺的是**端到端**：
+同一段代码在真实 CLI、真实进程层、真实时序下有没有走到。度量的对象因此是两档 harness 驱动出来的覆盖，按功能区域看，
+不是总数。
+
+### 8.1 怎么量
+
+- 进程内档：`go test -coverpkg=github.com/tingly-dev/tingly-box/projects/...,github.com/tingly-dev/tingly-box/agentboot/... -coverprofile=inproc.out ./internal/harness/`
+- 真实档：`go build -cover -coverpkg=<同上> -o tingly-project-cover ./projects/cmd/tingly-project`，然后
+  `tingly-project harness run <旅程…> --projects-bin tingly-project-cover --cover-dir D`（服务器收到 SIGTERM 正常退出时写出计数），
+  `go tool covdata textfmt -i=D -o live.out`。
+- 按区域汇总：`script/ci/projects-coverage-areas.py [--files] live.out inproc.out`（多个 profile 取并集；区域是文件清单，在脚本里随代码一起改）。
+
+### 8.2 基线（main 3489a4dd9 + 本次刷新，Claude Code 2.1.337）
+
+刷新前真实档 13 条旅程只过 2 条（auto 模式分类器、MCP 工具延迟加载、`start_thread` 结果格式、`SubagentHandback`，见
+`.design/vmodel-script.md` §9.1）。刷新后 13 条全过，`subagent` 带一个已知缺口步骤。
+
+| 区域 | 真实档 13 条 | 进程内档 | 两档并集 | 全部单元测试 |
+| --- | --- | --- | --- | --- |
+| `internal/project` | 25.3% | 26.8% | 33.6% | 85.9% |
+| agentboot（全部） | 38.3% | 8.7% | 39.8% | 45.7% |
+| 协调者工具 | 58.9% | 62.2% | 69.4% | 87.7% |
+| 决策卡 | 22.4% | 23.4% | 24.1% | 88.0% |
+| 提议 / 自动开始 | 12.3% | 15.8% | 15.8% | 87.1% |
+| GitHub / 堆叠 PR | 5.7% | 13.9% | 16.0% | 78.3% |
+| 存活 / 后台任务 | 40.8% | 39.8% | 61.2% | 89.8% |
+| 会话导入 | 0% | 0% | 0% | 74.1% |
+| 发出的文件 | 24.5% | 0% | 24.5% | 81.1% |
+| 下一句建议 | 25.0% | 25.0% | 25.0% | 91.7% |
+| notify / cite / 用户原话 | 19.0% | 29.7% | 31.5% | 90.3% |
+| 定时任务 | 8.2% | 1.5% | 8.2% | 81.3% |
+| worktree / 共享布局 | 20.1% | 18.2% | 20.9% | 85.9% |
+| 回合 / 停止 / 恢复 | 45.9% | 39.3% | 50.4% | 85.4% |
+| 权限 | 19.0% | 2.0% | 19.0% | 86.5% |
+| agentboot claude 进程层 | 34.3% | 0% | 34.3% | 39.2% |
+
+读法：进程内档几乎不碰 agentboot 进程层（0%），而用户遇到的不少问题（usage、首回合竞态、插入、交回）都在那一层，只有真实档能走到。
+
+### 8.3 把真实事故变成场景
+
+1. **先写旅程再修**：每个事故先在真实档复现成一条旅程（失败），修好后翻成断言；修不了的写成 `KNOWN GAP` 步骤（不可选，修好时会报"未消费"，逼着翻转）。
+2. **每步之后的不变量**：真实档 runner 在每个动作后读 Projects 状态检查：状态一致（resolved ⇔ 有解决时间、ready 有提交）、
+   协调者输入账本（无 `uncertain` 残留）、同一线程回合只有一个非空 thread_update、报告里有 cite、并发槽数不超限。进程内档已有一部分（`invariants.go`），两边共用一份清单。
+3. **故障注入**：脚本步骤已支持 `delay` 和 `error`；加上流中断（中途断开）、进程崩溃（runner 杀掉 `claude` 子进程）、晚到的通知（`after` 扣住）。
+4. **回放**：真实会话的 `~/.claude/projects/*.jsonl` 和 `thread_events` 转成脚本（每个 session 一条轨道，回复照抄），用于"这次真实出过事的对话，改动后还会不会出"。先做半自动转换器，人改断言。
+5. **抖动**：进程内档的新场景跑 `-race -count=20 -cpu 1,2`；真实档的新旅程连跑 3 次再合入。
