@@ -63,9 +63,9 @@ export interface ProjectsSidebarProps {
     showProjects?: boolean;
     /** List the working folders (default false): the saved ones and any folder with a session, with what waits there. */
     showWorkdirs?: boolean;
-    /** Host sections, rendered after Projects. */
+    /** Host sections, rendered after Projects and Workdirs. */
     sections?: ProjectsSidebarSection[];
-    /** Show the IM entry at the bottom when the host has IM (default true). */
+    /** Show the IM entries at the top when the host has IM (default true). */
     showIm?: boolean;
     /** Host-specific destinations displayed below the IM chats entry. */
     imRows?: ProjectsSidebarRow[];
@@ -226,7 +226,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
 
 const EMPTY_SECTIONS: NonNullable<ProjectsSidebarProps['sections']> = [];
 
-/** The sticky IM block at the sidebar's bottom; the Workspace home's enablement hint anchors here. */
+/** The IM block at the sidebar's top; the Workspace home's enablement hint anchors here. */
 export const IM_SIDEBAR_ANCHOR_ID = 'projects-sidebar-im';
 
 /**
@@ -309,7 +309,8 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         empty: folders ? t('sidebar.noWorkdirs') : undefined,
     } : null;
 
-    // IM is configuration, not content: one row pinned at the bottom (TEP #2143).
+    // IM is configuration, not content (TEP #2143): a few fixed rows without a
+    // header, first in the sidebar so they never scroll out of reach.
     const imSection: ProjectsSidebarSection | null = showIm && im && paths.im ? {
         key: 'im',
         title: '',
@@ -324,21 +325,19 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     } : null;
 
     return (
-        <Box component="nav" aria-label={t('nav.projects')} sx={{ py: 1, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
-            <Box sx={{ flex: 1 }}>
-                {[...(projectSection ? [projectSection] : []), ...(workdirSection ? [workdirSection] : []), ...sections].map((s, i) => (
-                    <Box key={s.key}>
-                        {i > 0 && <Divider sx={{ mx: 2, my: 1 }} />}
-                        <SectionView section={s} onNavigate={onNavigate} />
-                    </Box>
-                ))}
-            </Box>
+        <Box component="nav" aria-label={t('nav.projects')} sx={{ py: 1 }}>
             {imSection && (
-                <Box id={IM_SIDEBAR_ANCHOR_ID} sx={{ position: 'sticky', bottom: 0, bgcolor: 'background.paper', mt: 1 }}>
-                    <Divider sx={{ mx: 2, mb: 1 }} />
+                <Box id={IM_SIDEBAR_ANCHOR_ID}>
                     <SectionView section={imSection} onNavigate={onNavigate} />
+                    <Divider sx={{ mx: 2, my: 1 }} />
                 </Box>
             )}
+            {[...(projectSection ? [projectSection] : []), ...(workdirSection ? [workdirSection] : []), ...sections].map((s, i) => (
+                <Box key={s.key}>
+                    {i > 0 && <Divider sx={{ mx: 2, my: 1 }} />}
+                    <SectionView section={s} onNavigate={onNavigate} />
+                </Box>
+            ))}
         </Box>
     );
 }

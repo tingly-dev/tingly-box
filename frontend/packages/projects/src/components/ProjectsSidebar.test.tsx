@@ -207,7 +207,7 @@ describe('ProjectsSidebar', () => {
         fireEvent.click(older);
         expect(screen.getByText('Session 4')).toBeInTheDocument();
     });
-    it('pins an IM row with the bot count when the host has IM, and leaves it out otherwise', async () => {
+    it('puts the IM rows first, with the bot count, when the host has IM, and leaves them out otherwise', async () => {
         const h = host([summary('a', 'Alpha', 0)]);
         const withIm: ProjectsHost = {
             ...h,
@@ -222,6 +222,9 @@ describe('ProjectsSidebar', () => {
         const bots = screen.getByRole('link', { name: 'Bots' });
         expect(bots).toHaveAttribute('href', '/bots');
         expect(bots.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // The IM rows lead the sidebar, above Projects.
+        const projects = screen.getByRole('region', { name: 'nav.projects' });
+        expect(row.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         cleanup();
         show(h, '/p');
         await screen.findByRole('region', { name: 'nav.projects' });
