@@ -23,9 +23,9 @@ type resident struct {
 func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *resident {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &resident{cancel: cancel}
-	// One converter for the process's life: its dedupe state spans turns
+	// One transcript for the process's life: its dedupe state spans turns
 	// and it resets its usage tally at each turn's result.
-	conv := newConverter()
+	conv := e.newTranscript()
 	e.mu.Lock()
 	r.c = agentboot.NewConductor(ps, agentboot.ConductorHooks{
 		Sink: func(raw any) {
@@ -69,9 +69,9 @@ func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *
 }
 
 // record turns one agent message into transcript entries.
-func (e *Engine) record(sessionID string, conv *converter, raw any) {
+func (e *Engine) record(sessionID string, conv agentboot.Transcript, raw any) {
 	e.Touch(sessionID)
-	e.checkInitMode(sessionID, raw)
+	e.checkInitMode(sessionID, conv, raw)
 	if ev, ok := raw.(agentboot.ErrorEvent); ok {
 		if ev.Err != nil {
 			e.appendError(sessionID, ev.Err.Error())
@@ -88,8 +88,7 @@ func (e *Engine) record(sessionID string, conv *converter, raw any) {
 	if ev, ok := raw.(agentboot.CompactEvent); ok && capture != nil {
 		capture.add(ev)
 	}
-	conv.localText = capture != nil
-	for _, m := range conv.messages(raw) {
+	for _, m := range conv.Entries(raw, capture != nil) {
 		if m.Kind == KindPromptSuggestion && e.turnUnderWay(sessionID) {
 			// Claude Code wrote it before reading the message that started
 			// this turn: it predicts a reply to a turn that is over.

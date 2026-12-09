@@ -1,9 +1,7 @@
-package engine
+package claude
 
 import (
 	"testing"
-
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
 )
 
 // The CLI's in-process API retries must surface as system entries, so the
@@ -11,9 +9,9 @@ import (
 // silence until the attempt lands. Field names match the real event
 // (attempt / max_retries / retry_delay_ms / error).
 func TestConverter_APIRetryBecomesSystemEntry(t *testing.T) {
-	c := newConverter()
-	entries := c.messages(&claude.SystemMessage{
-		SubType: claude.SystemSubtypeAPIRetry,
+	c := newEntryConverter()
+	entries := c.messages(&SystemMessage{
+		SubType: SystemSubtypeAPIRetry,
 		Raw: map[string]interface{}{
 			"attempt":        2,
 			"max_retries":    10,
@@ -39,9 +37,9 @@ func TestConverter_APIRetryBecomesSystemEntry(t *testing.T) {
 
 // A retry notice without reason/delay still renders its attempt number.
 func TestConverter_APIRetryMinimal(t *testing.T) {
-	c := newConverter()
-	entries := c.messages(&claude.SystemMessage{
-		SubType: claude.SystemSubtypeAPIRetry,
+	c := newEntryConverter()
+	entries := c.messages(&SystemMessage{
+		SubType: SystemSubtypeAPIRetry,
 		Raw:     map[string]interface{}{"attempt": 1},
 	})
 	if len(entries) != 1 || entries[0].Content != "api retry attempt 1" {

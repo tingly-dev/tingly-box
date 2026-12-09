@@ -1,4 +1,4 @@
-package engine
+package claude
 
 import (
 	"cmp"
@@ -10,7 +10,7 @@ import (
 
 	anthropic "github.com/anthropics/anthropic-sdk-go"
 	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	"github.com/tingly-dev/tingly-box/agentboot/transcript"
 )
 
 // maxToolOutput caps a tool result stored in the transcript; the full
@@ -25,13 +25,13 @@ const syntheticModel = "<synthetic>"
 // conversation, so only recent messages can come back.
 const maxSeenAssistant = 2000
 
-// converter turns agentboot's Claude messages into transcript entries. It
+// entryConverter turns agentboot's Claude messages into transcript entries. It
 // dedupes tool_use blocks, which can arrive both inside an assistant
 // message and as a standalone message depending on the CLI version.
 //
 // It also tallies the turn's token usage for the "usage" entry written when
-// the turn ends (see TurnUsage).
-type converter struct {
+// the turn ends (see transcript.TurnUsage).
+type entryConverter struct {
 	seenTools map[string]bool
 	// toolParent attributes a tool_result to the subagent whose tool_use it
 	// answers: results don't carry parent_tool_use_id themselves.
@@ -57,27 +57,27 @@ type converter struct {
 	contextTokens int64                      // prompt size of the latest main-thread call
 }
 
-func newConverter() *converter {
-	return &converter{seenTools: map[string]bool{}, toolParent: map[string]string{}, taskTool: map[string]string{}, taskType: map[string]string{}, calls: map[string]anthropic.Usage{}, seenAssistant: map[string]bool{}}
+func newEntryConverter() *entryConverter {
+	return &entryConverter{seenTools: map[string]bool{}, toolParent: map[string]string{}, taskTool: map[string]string{}, taskType: map[string]string{}, calls: map[string]anthropic.Usage{}, seenAssistant: map[string]bool{}}
 }
 
-func (c *converter) messages(raw any) []Entry {
+func (c *entryConverter) messages(raw any) []transcript.Entry {
 	switch m := raw.(type) {
-	case *claude.AssistantMessage:
+	case *AssistantMessage:
 		return c.assistant(m)
-	case *claude.ToolUseMessage:
+	case *ToolUseMessage:
 		if c.seenTools[m.ToolUseID] {
 			return nil
 		}
 		c.seenTools[m.ToolUseID] = true
 		payload, _ := json.Marshal(m.Input)
-		return []Entry{c.msg("tool_use", m.Name, m.ToolUseID, payload)}
-	case *claude.ToolResultMessage:
+		return []transcript.Entry{c.msg("tool_use", m.Name, m.ToolUseID, payload)}
+	case *ToolResultMessage:
 		out := m.Output
 		if out == "" && len(m.Content) > 0 {
 			var parts []string
 			for _, b := range m.Content {
-				if tb, ok := b.(*claude.TextBlock); ok && tb.Text != "" {
+				if tb, ok := b.(*TextBlock); ok && tb.Text != "" {
 					parts = append(parts, tb.Text)
 				}
 			}
@@ -89,22 +89,22 @@ func (c *converter) messages(raw any) []Entry {
 		payload, _ := json.Marshal(map[string]any{"is_error": m.IsError})
 		entry := c.msg("tool_result", out, m.ToolUseID, payload)
 		entry.Parent = c.toolParent[m.ToolUseID]
-		entries := []Entry{entry}
+		entries := []transcript.Entry{entry}
 		// A call that started a background task says where its output
 		// goes ("Output is being written to: …", "output_file: …"); the
 		// task's own events only name that file once it has finished.
 		if match := taskOutputRe.FindStringSubmatch(out); match != nil {
-			ev, _ := json.Marshal(TaskEvent{Event: "output_file", TaskID: match[2], OutputFile: match[1]})
+			ev, _ := json.Marshal(transcript.TaskEvent{Event: "output_file", TaskID: match[2], OutputFile: match[1]})
 			c.taskTool[match[2]] = m.ToolUseID
 			entries = append(entries, c.msg("task", "", m.ToolUseID, ev))
 		}
 		return entries
 	case agentboot.CompactEvent:
-		return []Entry{compactEntry(m)}
-	case *claude.PromptSuggestionMessage:
-		return []Entry{c.msg(KindPromptSuggestion, m.Suggestion, "", nil)}
-	case *claude.ResultMessage:
-		var out []Entry
+		return []transcript.Entry{agentboot.CompactEntry(m)}
+	case *PromptSuggestionMessage:
+		return []transcript.Entry{c.msg(transcript.KindPromptSuggestion, m.Suggestion, "", nil)}
+	case *ResultMessage:
+		var out []transcript.Entry
 		if m.IsError {
 			// Always recorded: a turn Claude starts itself relies on this line
 			// being there (see Engine.endUnsolicitedTurn).
@@ -115,14 +115,14 @@ func (c *converter) messages(raw any) []Entry {
 			out = append(out, c.msg("usage", "", "", payload))
 		}
 		return out
-	case *claude.SystemMessage:
-		if m.SubType == claude.SystemSubtypeInit {
+	case *SystemMessage:
+		if m.SubType == SystemSubtypeInit {
 			if model, ok := m.Raw["model"].(string); ok {
 				c.model = model
 			}
-			return []Entry{c.msg("system", "claude code session "+m.SessionID, "", nil)}
+			return []transcript.Entry{c.msg("system", "claude code session "+m.SessionID, "", nil)}
 		}
-		if m.SubType == claude.SystemSubtypeAPIRetry {
+		if m.SubType == SystemSubtypeAPIRetry {
 			// The CLI's own in-process API retry: surface it so users see
 			// the turn is alive and why it is pausing, instead of silence
 			// until the attempt lands.
@@ -133,10 +133,10 @@ func (c *converter) messages(raw any) []Entry {
 			if delay := m.RetryDelayMS(); delay > 0 {
 				text += fmt.Sprintf(", next in %.1fs", float64(delay)/1000)
 			}
-			return []Entry{c.msg("system", text, "", nil)}
+			return []transcript.Entry{c.msg("system", text, "", nil)}
 		}
 		if t, ok := c.task(m); ok {
-			return []Entry{t}
+			return []transcript.Entry{t}
 		}
 		return nil
 	}
@@ -152,7 +152,7 @@ func (c *converter) messages(raw any) []Entry {
 // the context size are reset here, so a resident process's next turn counts
 // from zero; the result's modelUsage must not be summed, it is the process's
 // running total.
-func (c *converter) usage(res *claude.ResultMessage) (TurnUsage, bool) {
+func (c *entryConverter) usage(res *ResultMessage) (transcript.TurnUsage, bool) {
 	calls, contextTokens := c.calls, c.contextTokens
 	c.calls, c.contextTokens = map[string]anthropic.Usage{}, 0
 
@@ -164,10 +164,10 @@ func (c *converter) usage(res *claude.ResultMessage) (TurnUsage, bool) {
 			spent = spent || call.InputTokens+call.OutputTokens+call.CacheReadInputTokens+call.CacheCreationInputTokens > 0
 		}
 		if !spent {
-			return TurnUsage{}, false
+			return transcript.TurnUsage{}, false
 		}
 	}
-	u := TurnUsage{Model: c.model, ContextTokens: contextTokens, DurationMS: res.DurationMS}
+	u := transcript.TurnUsage{Model: c.model, ContextTokens: contextTokens, DurationMS: res.DurationMS}
 	if reported {
 		u.InputTokens, u.OutputTokens = int64(total.InputTokens), int64(total.OutputTokens)
 		u.CacheReadTokens, u.CacheWriteTokens = int64(total.CacheReadInputTokens), int64(total.CacheCreationInputTokens)
@@ -197,7 +197,7 @@ func (c *converter) usage(res *claude.ResultMessage) (TurnUsage, bool) {
 	return u, true
 }
 
-func (c *converter) assistant(m *claude.AssistantMessage) []Entry {
+func (c *entryConverter) assistant(m *AssistantMessage) []transcript.Entry {
 	if m.UUID != "" {
 		if c.seenAssistant[m.UUID] {
 			return nil
@@ -224,29 +224,29 @@ func (c *converter) assistant(m *claude.AssistantMessage) []Entry {
 			c.contextTokens = n
 		}
 	}
-	var out []Entry
+	var out []transcript.Entry
 	var text strings.Builder
 	flush := func() {
 		if t := strings.TrimSpace(text.String()); t != "" {
-			out = append(out, Entry{Role: "assistant", Content: t, Parent: parent, Timestamp: time.Now()})
+			out = append(out, transcript.Entry{Role: "assistant", Content: t, Parent: parent, Timestamp: time.Now()})
 		}
 		text.Reset()
 	}
 	for _, block := range m.Message.Content {
 		switch block.Type {
-		case claude.ContentBlockTypeThinking:
+		case ContentBlockTypeThinking:
 			flush()
 			if t := strings.TrimSpace(block.Thinking); t != "" {
 				entry := c.msg("thinking", t, "", nil)
 				entry.Parent = parent
 				out = append(out, entry)
 			}
-		case claude.ContentBlockTypeText:
+		case ContentBlockTypeText:
 			if text.Len() > 0 {
 				text.WriteString("\n")
 			}
 			text.WriteString(block.Text)
-		case claude.ContentBlockTypeToolUse, claude.ContentBlockTypeServerToolUse:
+		case ContentBlockTypeToolUse, ContentBlockTypeServerToolUse:
 			flush()
 			if c.seenTools[block.ID] {
 				continue
@@ -268,11 +268,11 @@ func (c *converter) assistant(m *claude.AssistantMessage) []Entry {
 }
 
 // task turns a task lifecycle system message into a "task" entry.
-func (c *converter) task(m *claude.SystemMessage) (Entry, bool) {
+func (c *entryConverter) task(m *SystemMessage) (transcript.Entry, bool) {
 	raw := m.Raw
-	ev := TaskEvent{Event: m.SubType, TaskID: m.TaskID, TaskType: m.TaskType, Description: m.Description}
+	ev := transcript.TaskEvent{Event: m.SubType, TaskID: m.TaskID, TaskType: m.TaskType, Description: m.Description}
 	switch m.SubType {
-	case claude.SystemSubtypeTaskStarted:
+	case SystemSubtypeTaskStarted:
 		ev.SubagentType, _ = raw["subagent_type"].(string)
 		if bg, ok := raw["is_backgrounded"].(bool); ok {
 			ev.Background = &bg
@@ -283,14 +283,14 @@ func (c *converter) task(m *claude.SystemMessage) (Entry, bool) {
 		if m.TaskType != "" {
 			c.taskType[m.TaskID] = m.TaskType
 		}
-	case claude.SystemSubtypeTaskProgress:
+	case SystemSubtypeTaskProgress:
 		ev.LastTool, _ = raw["last_tool_name"].(string)
 		ev.Usage = taskUsageOf(raw["usage"])
-	case claude.SystemSubtypeTaskUpdated:
+	case SystemSubtypeTaskUpdated:
 		if patch, ok := raw["patch"].(map[string]any); ok {
 			ev.Status, _ = patch["status"].(string)
 		}
-	case claude.SystemSubtypeTaskNotification, claude.SystemSubtypeTaskCompleted:
+	case SystemSubtypeTaskNotification, SystemSubtypeTaskCompleted:
 		ev.Status, _ = raw["status"].(string)
 		ev.Summary, _ = raw["summary"].(string)
 		ev.OutputFile, _ = raw["output_file"].(string)
@@ -298,12 +298,12 @@ func (c *converter) task(m *claude.SystemMessage) (Entry, bool) {
 		if ev.TaskType == "" {
 			ev.TaskType = c.taskType[m.TaskID]
 		}
-	case claude.SystemSubtypeBackgroundTasksChanged:
-		ev.Tasks = []TaskRef{}
+	case SystemSubtypeBackgroundTasksChanged:
+		ev.Tasks = []transcript.TaskRef{}
 		if list, ok := raw["tasks"].([]any); ok {
 			for _, item := range list {
 				if t, ok := item.(map[string]any); ok {
-					b := TaskRef{}
+					b := transcript.TaskRef{}
 					b.TaskID, _ = t["task_id"].(string)
 					b.TaskType, _ = t["task_type"].(string)
 					b.Description, _ = t["description"].(string)
@@ -312,7 +312,7 @@ func (c *converter) task(m *claude.SystemMessage) (Entry, bool) {
 			}
 		}
 	default:
-		return Entry{}, false
+		return transcript.Entry{}, false
 	}
 	toolUseID := m.ToolUseID
 	if toolUseID == "" {
@@ -330,7 +330,7 @@ func (c *converter) task(m *claude.SystemMessage) (Entry, bool) {
 // call that started it: /…/tasks/<task_id>.output.
 var taskOutputRe = regexp.MustCompile(`(/\S*/tasks/([A-Za-z0-9_-]+)\.output)`)
 
-func taskUsageOf(v any) *TaskUsage {
+func taskUsageOf(v any) *transcript.TaskUsage {
 	u, ok := v.(map[string]any)
 	if !ok {
 		return nil
@@ -339,12 +339,39 @@ func taskUsageOf(v any) *TaskUsage {
 		f, _ := u[k].(float64)
 		return int64(f)
 	}
-	return &TaskUsage{TotalTokens: num("total_tokens"), ToolUses: num("tool_uses"), DurationMS: num("duration_ms")}
+	return &transcript.TaskUsage{TotalTokens: num("total_tokens"), ToolUses: num("tool_uses"), DurationMS: num("duration_ms")}
 }
 
-func (c *converter) msg(kind, text, reqID string, payload json.RawMessage) Entry {
+func (c *entryConverter) msg(kind, text, reqID string, payload json.RawMessage) transcript.Entry {
 	if len(payload) == 0 || string(payload) == "null" {
 		payload = nil
 	}
-	return Entry{Kind: kind, Content: text, RequestID: reqID, Payload: payload, Timestamp: time.Now()}
+	return transcript.Entry{Kind: kind, Content: text, RequestID: reqID, Payload: payload, Timestamp: time.Now()}
+}
+
+// NewTranscript implements [agentboot.Transcriber]: the transcript of one
+// Claude Code process, kept for the process's life (its dedupe state spans
+// turns; its usage tally resets at each turn's result).
+func (a *Agent) NewTranscript() agentboot.Transcript { return NewTranscript() }
+
+// NewTranscript returns a fresh transcript for one Claude Code process; see
+// [Agent.NewTranscript]. Test agents that emit Claude messages use it too.
+func NewTranscript() agentboot.Transcript { return &claudeTranscript{c: newEntryConverter()} }
+
+type claudeTranscript struct{ c *entryConverter }
+
+func (t *claudeTranscript) Entries(raw any, hostCompaction bool) []transcript.Entry {
+	t.c.localText = hostCompaction
+	return t.c.messages(raw)
+}
+
+// InitMode reports the permission mode a session's init message says the
+// process runs in.
+func (t *claudeTranscript) InitMode(raw any) (string, bool) {
+	m, ok := raw.(*SystemMessage)
+	if !ok || m.SubType != SystemSubtypeInit {
+		return "", false
+	}
+	mode, _ := m.Raw["permissionMode"].(string)
+	return mode, true
 }

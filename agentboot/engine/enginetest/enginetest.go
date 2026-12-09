@@ -46,6 +46,10 @@ func (a *Agent) CompactPrompt(instructions string) string {
 	return (&claude.Agent{}).CompactPrompt(instructions)
 }
 
+// NewTranscript records the script's turns as the Claude agent records Claude
+// Code's: the script emits Claude messages (agentboot.Transcriber).
+func (a *Agent) NewTranscript() agentboot.Transcript { return claude.NewTranscript() }
+
 // Launches returns the options of every turn started so far, in order.
 func (a *Agent) Launches() []agentboot.ExecutionOptions {
 	a.mu.Lock()

@@ -1,4 +1,4 @@
-package engine
+package claude
 
 import (
 	"bufio"
@@ -10,13 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/agentboot/protocol"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite the transcript golden files")
 
-// goldenEntry is an Entry without its timestamp, which is the only field that
+// goldenEntry is an transcript.Entry without its timestamp, which is the only field that
 // changes from run to run.
 type goldenEntry struct {
 	Role      string          `json:"role,omitempty"`
@@ -28,7 +27,7 @@ type goldenEntry struct {
 }
 
 // transcribe feeds a captured stream-json run through the Claude transport
-// and one converter, as a resident process's output reaches the transcript.
+// and one Transcript, as a resident process's output reaches the engine.
 // hostCompaction marks the run as a compaction the host asked for.
 func transcribe(t *testing.T, name string, hostCompaction bool) []goldenEntry {
 	t.Helper()
@@ -37,9 +36,8 @@ func transcribe(t *testing.T, name string, hostCompaction bool) []goldenEntry {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	tr := claude.NewTransport()
-	conv := newConverter()
-	conv.localText = hostCompaction
+	tr := NewTransport()
+	conv := NewTranscript()
 	var out []goldenEntry
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
@@ -50,7 +48,7 @@ func transcribe(t *testing.T, name string, hostCompaction bool) []goldenEntry {
 		}
 		typ, _ := data["type"].(string)
 		for _, raw := range tr.AccumulateMessage(protocol.Event{Type: typ, Data: data, Raw: sc.Text()}) {
-			for _, e := range conv.messages(raw) {
+			for _, e := range conv.Entries(raw, hostCompaction) {
 				out = append(out, goldenEntry{Role: e.Role, Kind: e.Kind, Content: e.Content, RequestID: e.RequestID, Parent: e.Parent, Payload: e.Payload})
 			}
 		}
@@ -62,9 +60,10 @@ func transcribe(t *testing.T, name string, hostCompaction bool) []goldenEntry {
 }
 
 // TestTranscriptGolden pins what the transcript records for captured Claude
-// Code runs, entry by entry. It characterises the converter so that moving
-// it out of the engine (.design/agentboot-primitives.md, P1) can be checked
-// to change nothing: the golden files must stay byte-identical. Regenerate
+// Code runs, entry by entry. It was written while the converter still lived in
+// agentboot/engine and moved here with it unchanged (.design/
+// agentboot-primitives.md, P1): the golden files pin that the move changed
+// nothing. Regenerate
 // with -update only for an intended change.
 func TestTranscriptGolden(t *testing.T) {
 	cases := []struct {

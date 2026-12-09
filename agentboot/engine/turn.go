@@ -14,7 +14,6 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
 )
 
 // maxPreOutputRetries bounds the automatic relaunch of a first turn that
@@ -164,7 +163,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 
 	settled := &settleStore{LifecycleStore: e.store}
 	opts.Store = settled
-	conv := newConverter()
+	conv := e.newTranscript()
 	sink := func(raw any) { e.record(sessionID, conv, raw) }
 	res, werr := e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
 	if opts.Resume && prompt != "" && ctx.Err() == nil && missingConversation(werr, sessionID) {
@@ -174,7 +173,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 		opts.Resume = false
 		settled = &settleStore{LifecycleStore: e.store}
 		opts.Store = settled
-		conv = newConverter()
+		conv = e.newTranscript()
 		res, werr = e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
 	}
 	// A one-shot process exits with its turn, and its background tasks
@@ -653,12 +652,11 @@ func (e *Engine) fallBack(sessionID string, res liveController, have, want launc
 // checkInitMode compares the mode a turn's init message reports with the one
 // the process was asked for. Claude Code starts an auto mode it cannot have
 // in default mode without a word; it is moved to the fallback mode.
-func (e *Engine) checkInitMode(sessionID string, raw any) {
-	m, ok := raw.(*claude.SystemMessage)
-	if !ok || m.SubType != claude.SystemSubtypeInit {
+func (e *Engine) checkInitMode(sessionID string, conv agentboot.Transcript, raw any) {
+	got, ok := conv.InitMode(raw)
+	if !ok {
 		return
 	}
-	got, _ := m.Raw["permissionMode"].(string)
 	e.mu.Lock()
 	have, r := e.launch[sessionID], e.residents[sessionID]
 	e.mu.Unlock()

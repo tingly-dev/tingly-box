@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/agentboot/pool"
 )
 
@@ -40,6 +41,10 @@ type fakePersistentScript struct {
 	// hold, if set, keeps the turn running until it is closed.
 	hold chan struct{}
 }
+
+// NewTranscript records its turns as the Claude agent does, as before the
+// transcript moved out of the engine.
+func (a *fakePersistentAgent) NewTranscript() agentboot.Transcript { return claude.NewTranscript() }
 
 func (a *fakePersistentAgent) Type() agentboot.AgentType { return agentboot.AgentTypeClaude }
 func (a *fakePersistentAgent) IsAvailable() bool         { return true }
