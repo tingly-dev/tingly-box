@@ -143,6 +143,7 @@ export const project = {
             cleared: 'Nothing is waiting on you here any more.',
         },
         resolve: 'Mark resolved', reopen: 'Reopen',
+        resolveQuick: 'Mark resolved',
         archive: 'Archive', archiveConfirm: 'Archive this thread?',
         archiveFrees: 'This frees about {{worktree}} of worktree and {{tmp}} of scratch. Restore rebuilds the worktree from the branch.',
         restore: 'Restore', delete: 'Delete permanently', deleteConfirm: 'Delete this thread for good?',
