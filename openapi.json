@@ -6058,6 +6058,81 @@
         }
       }
     },
+    "/api/v1/projects/{id}/coordinator-prompt": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The system prompt the project's coordinator runs with, and the built-in one",
+        "description": "The system prompt the project's coordinator runs with, and the built-in one",
+        "operationId": "apiV1ProjectsIdCoordinator-promptGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one",
+        "description": "Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one",
+        "operationId": "apiV1ProjectsIdCoordinator-promptPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoordinatorPromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/coordinator/queue/{eid}/insert": {
       "post": {
         "tags": [
@@ -15803,6 +15878,46 @@
         "required": [
           "success",
           "data"
+        ]
+      },
+      "CoordinatorPromptRequest": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      },
+      "CoordinatorPromptResponse": {
+        "type": "object",
+        "properties": {
+          "custom": {
+            "type": "boolean",
+            "description": "Field custom"
+          },
+          "default": {
+            "type": "string",
+            "description": "Field default"
+          },
+          "max_length": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field max_length"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "prompt",
+          "custom",
+          "default",
+          "max_length"
         ]
       },
       "CreateClientRequest": {
