@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
@@ -74,7 +75,7 @@ func checkSettingsGolden(t *testing.T, name, path, root string) {
 func TestSessionSettingsGolden(t *testing.T) {
 	t.Run("thread", func(t *testing.T) {
 		l, p, th, root := settingsFixture(t)
-		m := &Threads{layout: l}
+		m := &Threads{layout: l, engine: renderEngine()}
 		if err := m.writeSettings(p, th); err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +84,7 @@ func TestSessionSettingsGolden(t *testing.T) {
 	t.Run("thread-default-mode", func(t *testing.T) {
 		l, p, th, root := settingsFixture(t)
 		th.PermissionMode = "default"
-		m := &Threads{layout: l}
+		m := &Threads{layout: l, engine: renderEngine()}
 		if err := m.writeSettings(p, th); err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +92,7 @@ func TestSessionSettingsGolden(t *testing.T) {
 	})
 	t.Run("thread-with-profile", func(t *testing.T) {
 		l, p, th, root := settingsFixture(t)
-		m := &Threads{layout: l}
+		m := &Threads{layout: l, engine: renderEngine()}
 		path, err := m.workerSettings(p, th, filepath.Join(root, "profile.settings.json"))
 		if err != nil {
 			t.Fatal(err)
@@ -113,7 +114,7 @@ func TestSessionSettingsGolden(t *testing.T) {
 			if withHost {
 				host = filepath.Join(root, "profile.settings.json")
 			}
-			m := &Threads{layout: l}
+			m := &Threads{layout: l, engine: renderEngine()}
 			path, err := m.sessionSettings(p, th, host)
 			if err != nil {
 				t.Fatal(err)
@@ -132,7 +133,7 @@ func TestSessionSettingsGolden(t *testing.T) {
 			if profile {
 				host = filepath.Join(root, "profile.settings.json")
 			}
-			path, err := l.coordinatorSettings(p, host)
+			path, err := l.coordinatorSettings(renderEngine().RenderSessionConfig, p, host)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -215,4 +216,10 @@ func TestCoordinatorLaunchGolden(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("coordinator launch differs from %s:\n%s", golden, got)
 	}
+}
+
+// renderEngine is an engine whose agent renders session configs as the
+// production Claude Code agent does.
+func renderEngine() *engine.Engine {
+	return engine.New(engine.Config{Agent: (&enginetest.Agent{}).Service()})
 }

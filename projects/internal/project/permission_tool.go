@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -110,21 +111,6 @@ func checkGrantRule(rule string) error {
 // commandSeparators split a command line into the simple commands Claude Code
 // checks one by one.
 var commandSeparators = regexp.MustCompile(`&&|\|\||[;|\n]`)
-
-// commandRules are the permission rules that let the thread's Bash tool run
-// exactly cmd: the whole line, and each simple command in it, since Claude
-// Code checks a pipeline part by part (probed: an exact rule for "a | b" alone
-// is not enough). A part is only ever allowed as written.
-func commandRules(cmd string) []string {
-	rules := []string{"Bash(" + cmd + ")"}
-	for _, part := range commandSeparators.Split(cmd, -1) {
-		part = strings.TrimSpace(part)
-		if r := "Bash(" + part + ")"; part != "" && !slices.Contains(rules, r) {
-			rules = append(rules, r)
-		}
-	}
-	return rules
-}
 
 // checkGrantCommand refuses a command line a rule cannot allow exactly (a * is
 // a wildcard in a rule), or that is for the GitHub tools.
@@ -317,24 +303,17 @@ func (m *Threads) turnSettingsFile(ctx context.Context, p *db.Project, t *db.Thr
 	return m.layout.SettingsFile(p.ID, t.ID), nil
 }
 
-// grantRules adds the commands and rules the user granted thread t, still
-// live at now, to its settings document.
-func grantRules(doc map[string]any, t *db.Thread, now time.Time) {
-	var rules []string
+// liveGrants are the commands and rules the user granted thread t, still
+// live at now, in the order they were granted.
+func liveGrants(t *db.Thread, now time.Time) []agentboot.Grant {
+	var out []agentboot.Grant
 	for _, g := range t.Grants {
-		if !g.Live(now) {
+		if !g.Live(now) || (g.Command == "" && g.Rule == "") {
 			continue
 		}
-		switch {
-		case g.Command != "":
-			rules = append(rules, commandRules(g.Command)...)
-		case g.Rule != "":
-			rules = append(rules, g.Rule)
-		}
+		out = append(out, agentboot.Grant{Command: g.Command, Rule: g.Rule})
 	}
-	if len(rules) > 0 {
-		addRules(permissionsOf(doc), "allow", rules...)
-	}
+	return out
 }
 
 // grantedCommand is the live command grant of thread t that a Bash call with

@@ -300,13 +300,6 @@ func isSettingsNotice(event *db.ThreadEvent) bool {
 	return json.Unmarshal([]byte(event.Payload), &payload) == nil && payload.SettingsChanged
 }
 
-// claudeSchedulingTools are Claude Code's own schedulers. A job made with them
-// lives in the session (or in a .claude/scheduled_tasks.json nothing reads),
-// and the session exits after its turn, so it never runs and the project's
-// Schedule settings never show it. The coordinator schedules with
-// schedule_create instead, which writes the project's schedules.
-var claudeSchedulingTools = []string{"CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"}
-
 // launchOptions are the options every coordinator launch uses, a turn and a
 // compaction alike: the model and its environment (the project's profile or
 // the host's default), the Projects tools and what the coordinator may not do.
@@ -338,17 +331,25 @@ func (s *coordinatorSessions) launchOptions(ctx context.Context, p *db.Project, 
 			model = defaultModel
 		}
 	}
-	// Coordinator tools must be available on the first model request. Claude
-	// Code otherwise defers MCP discovery behind ToolSearch, which small or
-	// compatible models may not call.
-	env = append(env, "ENABLE_TOOL_SEARCH=false")
 	// The coordinator takes no peer messages and sends none: threads reach it
 	// through notify_coordinator (native_channel.go).
-	if settings, err = s.c.layout.coordinatorSettings(p, settings); err != nil {
+	if settings, err = s.c.layout.coordinatorSettings(s.engine.RenderSessionConfig, p, settings); err != nil {
 		return agentboot.ExecutionOptions{}, err
 	}
 	opts := agentboot.ExecutionOptions{Model: model, Effort: p.CoordinatorEffort, PromptSuggestions: p.PromptSuggestions, Env: env, SettingsPath: settings, MCPConfigPath: config, StrictMcpConfig: true, CustomSystemPrompt: coordinatorSessionPrompt,
-		AllowedTools: []string{"mcp__tingly-projects"}, DisallowedTools: append([]string{"Bash", "Write", "Edit", "Glob", "Grep", "Agent", "Task", "WebFetch", "WebSearch", "NotebookEdit", "AskUserQuestion", toolSendMessage, toolListAgents}, claudeSchedulingTools...)}
+		// Coordinator tools must be available on the first model request:
+		// small or compatible models may never look them up.
+		EagerHostTools:   true,
+		HostToolsAllowed: []string{builtinToolsServer},
+		// The coordinator acts only through the Projects tools. The agent's
+		// own schedulers are off too: a job made with them lives in the
+		// session, which exits after its turn, so it never runs and the
+		// project's Schedule settings never show it (schedule_create writes
+		// the project's schedules instead).
+		ToolsOff: []agentboot.ToolGroup{
+			agentboot.ToolShell, agentboot.ToolFiles, agentboot.ToolSearch, agentboot.ToolSubagents, agentboot.ToolWeb,
+			agentboot.ToolNotebook, agentboot.ToolAskUser, agentboot.ToolCrossSession, agentboot.ToolScheduling,
+		}}
 	return opts, nil
 }
 

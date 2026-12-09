@@ -906,18 +906,18 @@ func pickRepo(p *db.Project, want string) (*db.Repo, error) {
 	return nil, fmt.Errorf("directory %q is not part of this project", want)
 }
 
-// writeSettings gives the thread's Claude Code session access to the
-// project's library, memory and other repositories.
+// writeSettings gives the thread's session access to the project's library,
+// memory and other repositories, in the config file its agent reads.
 func (m *Threads) writeSettings(p *db.Project, t *db.Thread) error {
-	// autoMemoryDirectory points Claude Code's own memory at the project's, so
-	// a project has one memory whatever each thread's cwd is.
-	settings := map[string]any{"autoMemoryDirectory": m.layout.MemoryDir(p.ID)}
-	m.grantProjectAccess(settings, p, t)
+	out, err := m.engine.RenderSessionConfig(m.threadConfig(p, t, ""))
+	if err != nil {
+		return err
+	}
 	path := m.layout.SettingsFile(p.ID, t.ID)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return writeFileIfChanged(path, []byte(jsonString(settings)), 0o644)
+	return writeFileIfChanged(path, out, 0o644)
 }
 
 // writeFileIfChanged replaces path with data only when its content differs,
@@ -949,21 +949,33 @@ func writeFileIfChanged(path string, data []byte, perm os.FileMode) error {
 	return err
 }
 
-// grantProjectAccess adds the directories every project thread works with to
-// doc: the library (the shared upload directory, with rules so it is writable
-// in any permission mode), the memory and the project's other repositories.
-func (m *Threads) grantProjectAccess(doc map[string]any, p *db.Project, t *db.Thread) {
-	dirs := []string{m.layout.LibraryDir(p.ID), m.layout.MemoryDir(p.ID)}
+// threadConfig is what every project thread is granted, on top of base (a
+// profile's settings, "" for none): the library (the shared upload directory,
+// writable in any permission mode), the memory, the project's other
+// repositories, auto mode's git rules, the Projects tools, the closed native
+// channel and what the user granted on a permission card. autoMemoryDirectory
+// points the agent's own memory at the project's, so a project has one memory
+// whatever each thread's cwd is.
+func (m *Threads) threadConfig(p *db.Project, t *db.Thread, base string) agentboot.SessionConfig {
+	library := m.layout.LibraryDir(p.ID)
+	dirs := []string{library, m.layout.MemoryDir(p.ID)}
 	for _, r := range p.Repos {
 		if r.Path != t.RepoPath {
 			dirs = append(dirs, r.Path)
 		}
 	}
-	addDirectories(doc, dirs...)
-	grantLibrary(doc, m.layout.LibraryDir(p.ID))
-	grantAutoGit(doc, p, t)
-	grantBuiltinTools(doc, p)
-	grantRules(doc, t, time.Now())
+	allow, ask := autoGitRules(p, t)
+	return agentboot.SessionConfig{
+		Base:        base,
+		MemoryDir:   m.layout.MemoryDir(p.ID),
+		Directories: dirs,
+		Shared:      []agentboot.SharedDir{librarySharedDir(library)},
+		Allow:       allow,
+		Ask:         ask,
+		Isolated:    true,
+		HostTools:   []string{builtinToolsServer},
+		Granted:     liveGrants(t, time.Now()),
+	}
 }
 
 // Send gives a Claude Code thread a message; src says who sent it. A busy
@@ -1372,22 +1384,12 @@ func makeWritable(dir string) {
 
 // workerSettings combines profile settings with the project's required access.
 func (m *Threads) workerSettings(p *db.Project, t *db.Thread, host string) (string, error) {
-	doc := map[string]any{}
-	b, err := os.ReadFile(host)
+	out, err := m.engine.RenderSessionConfig(m.threadConfig(p, t, host))
 	if err != nil {
 		return "", err
 	}
-	if err := json.Unmarshal(b, &doc); err != nil {
-		return "", err
-	}
-	m.grantProjectAccess(doc, p, t)
-	doc["autoMemoryDirectory"] = m.layout.MemoryDir(p.ID)
 	path := m.layout.SessionSettingsFile(t.ID)
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return "", err
-	}
-	out, err := json.Marshal(doc)
-	if err != nil {
 		return "", err
 	}
 	return path, os.WriteFile(path, out, 0600)
@@ -1398,35 +1400,29 @@ func (m *Threads) workerSettings(p *db.Project, t *db.Thread, host string) (stri
 // extra directory (and the thread's own legacy upload area when it has one).
 // On error the thread keeps the host's settings.
 func (m *Threads) sessionSettings(p *db.Project, t *db.Thread, host string) (string, error) {
-	doc := map[string]any{}
-	if host != "" {
-		b, err := os.ReadFile(host)
-		if err != nil {
-			return host, err
-		}
-		if err := json.Unmarshal(b, &doc); err != nil {
-			return host, err
-		}
-	}
 	library := m.layout.LibraryDir(UploadOwner(p, t))
-	addDirectories(doc, library)
-	grantLibrary(doc, library)
+	dirs := []string{library}
 	// Uploads of a thread from before they were shared per folder.
 	if legacy := m.layout.LibraryDir(SessionOwner(t.ID)); dirExists(legacy) {
-		addDirectories(doc, legacy)
+		dirs = append(dirs, legacy)
 	}
-	// A folder session has the Projects tools too: the permission rules are the
-	// same as a project thread's.
-	grantBuiltinTools(doc, p)
-	// And what the user granted it on a request_permission card.
-	grantRules(doc, t, time.Now())
-	doc["autoMemoryDirectory"] = m.layout.MemoryDir(p.ID)
-	path := m.layout.SessionSettingsFile(t.ID)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	out, err := m.engine.RenderSessionConfig(agentboot.SessionConfig{
+		Base:        host,
+		MemoryDir:   m.layout.MemoryDir(p.ID),
+		Directories: dirs,
+		Shared:      []agentboot.SharedDir{librarySharedDir(library)},
+		// A folder session has the Projects tools too: the permission rules
+		// are the same as a project thread's, and what the user granted it
+		// on a request_permission card.
+		Isolated:  true,
+		HostTools: []string{builtinToolsServer},
+		Granted:   liveGrants(t, time.Now()),
+	})
+	if err != nil {
 		return host, err
 	}
-	out, err := json.Marshal(doc)
-	if err != nil {
+	path := m.layout.SessionSettingsFile(t.ID)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return host, err
 	}
 	return path, os.WriteFile(path, out, 0o644)

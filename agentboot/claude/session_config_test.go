@@ -55,3 +55,11 @@ func TestRenderSessionConfig_ABaseItCannotReadIsAnError(t *testing.T) {
 	_, err := (&Agent{}).RenderSessionConfig(agentboot.SessionConfig{Base: filepath.Join(t.TempDir(), "missing.json")})
 	assert.Error(t, err)
 }
+
+// A pipeline or list is checked by Claude Code part by part, so a command
+// grant allows each part as written, and nothing else.
+func TestACommandGrantAllowsTheLineAndEachOfItsParts(t *testing.T) {
+	assert.Equal(t, []string{"Bash(task codegen)"}, commandRules("task codegen"))
+	assert.Equal(t, []string{"Bash(./tool.sh a | tee out.txt)", "Bash(./tool.sh a)", "Bash(tee out.txt)"}, commandRules("./tool.sh a | tee out.txt"))
+	assert.Equal(t, []string{"Bash(cd web && pnpm gen:api; echo ok)", "Bash(cd web)", "Bash(pnpm gen:api)", "Bash(echo ok)"}, commandRules("cd web && pnpm gen:api; echo ok"))
+}

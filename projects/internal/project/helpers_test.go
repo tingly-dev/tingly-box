@@ -2,11 +2,15 @@ package project
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/agentboot"
+	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -103,4 +107,54 @@ func freeCoordinator(svc *Service, mainThreadID string) {
 	svc.Threads.mu.Lock()
 	delete(svc.Threads.active, mainThreadID)
 	svc.Threads.mu.Unlock()
+}
+
+// permissionsOf is the permissions object of a parsed Claude settings file.
+func permissionsOf(doc map[string]any) map[string]any {
+	perms, _ := doc["permissions"].(map[string]any)
+	if perms == nil {
+		return map[string]any{}
+	}
+	return perms
+}
+
+// rulePath is an absolute path in Claude's permission-rule syntax.
+func rulePath(p string) string {
+	if strings.HasPrefix(p, "/") {
+		return "/" + p
+	}
+	return p
+}
+
+// renderedPerms renders c as the production Claude agent would and returns
+// its permissions object.
+func renderedPerms(t *testing.T, c agentboot.SessionConfig) map[string]any {
+	t.Helper()
+	b, err := renderEngine().RenderSessionConfig(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return permissionsOf(doc)
+}
+
+// claudeDisallowed is the --disallowedTools list Claude Code gets for opts.
+func claudeDisallowed(t *testing.T, opts agentboot.ExecutionOptions) []string {
+	t.Helper()
+	d := claude.NewDriver(claude.Config{})
+	d.SetCLIPath("/bin/true")
+	d.SetForceAvailable(true)
+	spec, err := d.Prepare(context.Background(), "", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, a := range spec.Command {
+		if a == "--disallowedTools" && i+1 < len(spec.Command) {
+			return strings.Split(spec.Command[i+1], ",")
+		}
+	}
+	return nil
 }
