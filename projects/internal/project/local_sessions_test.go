@@ -2,10 +2,10 @@ package project
 
 import (
 	"context"
+	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -32,7 +32,7 @@ func TestLoadLocalSessionResumesAndReusesThread(t *testing.T) {
 	t.Setenv("HOME", home)
 	folder := t.TempDir()
 	id := "7a0f2838-e090-4ef1-a358-ddbdaef7042b"
-	historyDir := filepath.Join(home, ".claude", "projects", "-"+strings.ReplaceAll(strings.TrimPrefix(folder, "/"), "/", "-"))
+	historyDir := filepath.Join(home, ".claude", "projects", session.ProjectDirName(folder))
 	require.NoError(t, os.MkdirAll(historyDir, 0755))
 	require.NoError(t, os.WriteFile(filepath.Join(historyDir, id+".jsonl"), []byte(`{"type":"user","sessionId":"7a0f2838-e090-4ef1-a358-ddbdaef7042b","timestamp":"2026-01-01T00:00:00Z","message":{"content":"hello"}}
 {"type":"assistant","message":{"content":[{"type":"text","text":"answer"}]}}
