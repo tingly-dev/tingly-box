@@ -1,7 +1,7 @@
 # AgentBoot primitives: from what we built to an agent runtime server
 
-> Status: **proposal, for discussion** (2026-12-09). Design and research only:
-> no product code changes with this document.
+> Status: **accepted** (2026-12-09, decisions in §10); P1 in progress in
+> stacked PRs. This document itself changes no product code.
 >
 > The user's request: sort out the primitives around agentboot and shape them
 > into a server-like mode. It must support Claude Code and be able to plug in
@@ -86,7 +86,7 @@
    behind our adapter, or our server exposed as an ACP agent) is a later,
    optional phase (§6, §8).
 8. **Recommendation:** six phases, each shippable on its own; the first
-   three change no behaviour (§9). Open questions for the user in §10.
+   three change no behaviour (§9). Decisions and the one open question in §10.
 
 ## 1 Current state map
 
@@ -797,20 +797,30 @@ engine's Claude dependency and make every future `/btw`-like feature a
 descriptor plus an adapter mapping. P4–P6 should wait for a concrete
 consumer.
 
-## 10 Open questions for the user
+## 10 Decisions and open questions
 
-1. **Scope of "server mode"**: is the first consumer in-process (Projects,
-   IM) — then P1–P3 — or does something need an HTTP API soon (another
-   machine, a mobile client, an editor)? That decides whether P4 comes
-   before P5.
-2. **Second agent**: Codex (app-server, its own adapter) first, or a
-   generic ACP adapter first (Gemini CLI and others in one go)?
-3. **Held input queue in the runtime** (P3): agree that the queue moves down
-   from Projects into agentboot, with Projects keeping only roles and
-   slots?
-4. **Event log ownership**: Projects keeps `thread_events` as the store
-   (proposed), or the runtime gets its own table and Projects reads from it?
-5. **Exposing our server as an ACP agent** (for editors): wanted at all? The
-   proposal says no until someone asks.
+Decided by the user on 2026-12-09 (m:8c076106, "lgtm each go ahead": the
+recommendations of this document, as proposed):
+
+1. **Scope**: in-process first. P1–P3b come before any HTTP binding; P4
+   waits for a consumer outside the process.
+2. **Second agent**: a **Codex app-server adapter first** (P5), then a
+   generic ACP adapter (P6). Codex is the confirmed near-term second backend
+   (agentboot-refactor.md §12) and exercises the JSON-RPC request/response
+   codec the ACP adapter will reuse.
+3. **Held queue and approval store move into agentboot** (P3): the runtime
+   owns the Input queue with dispositions and the Request store (Projects'
+   `threadPrompter` shape); Projects keeps roles, slots and approval policy.
+4. **Event log**: Projects keeps `thread_events` as the store, behind the
+   runtime's `Store` interface; other hosts get a default store.
+5. **ACP server side**: not built until someone asks.
+
+Still open:
+
 6. **Naming**: keep "engine" for the runtime, or rename the layer (e.g.
-   `agentboot/runtime`) when it becomes the server core?
+   `agentboot/runtime`) when it becomes the server core? Deferred to P3,
+   where the answer matters.
+
+Rule for the implementation phases: each PR changes no user-visible
+behaviour unless the phase table says so; a step that would is stopped and
+put to the user.
