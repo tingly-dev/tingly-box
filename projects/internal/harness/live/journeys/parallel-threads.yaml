@@ -5,6 +5,9 @@ description: >
   answered the first, so the coordinator sees two check-ins in a fixed order.
 project:
   name: Demo
+  # Two approval cards at once are part of the journey: in auto mode Claude
+  # Code asks its classifier, not the user, so this project's threads ask.
+  thread_permission_mode: acceptEdits
   goal: Ship the demo app
   files:
     README.md: "demo\n"

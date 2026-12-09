@@ -14,6 +14,14 @@ model:
   kind: script
   protocols: [anthropic]
   script:
+    background:
+      # Threads run in auto mode (Projects' default), so Claude Code asks its
+      # safety classifier about each Bash call before running it; this one
+      # finds the call routine. min: 1 fails the journey if it is never asked.
+      - id: classifier
+        when: {class: [auxiliary], system_contains: "You are a security monitor"}
+        reply: {content: "<severity>5</severity>"}
+        min: 1
     tracks:
       coordinator:
         bind: {tools_include: ["__message_thread"], system_contains: "You are the project coordinator"}
@@ -28,7 +36,7 @@ model:
                   expect_result: {contains: "started thread"}
           - id: started
             capture:
-              tid: {from: "tool_result:plan.start", regex: "started thread ([0-9a-f]+)"}
+              tid: {from: "tool_result:plan.start", regex: "started thread (?:#[0-9]+ )?([0-9a-f]+)"}
             reply: {content: "Started Add CHANGELOG."}
           - id: report
             expect: {last_text_contains: 'kind="check-in"'}
@@ -95,11 +103,9 @@ model:
             reply: {content: "Added the 0.1 release to CHANGELOG.md and committed it."}
 steps:
   - say: Add a CHANGELOG please.
-  - approve: {thread: Add CHANGELOG}
   - served: coordinator.report
   - settle: true
   - say: Also note the 0.1 release in it.
-  - approve: {thread: Add CHANGELOG}
   - served: coordinator.renamed
   - settle: true
   - say: I merged it, you can close the thread.

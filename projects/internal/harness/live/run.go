@@ -302,8 +302,15 @@ func (p *projects) setup(ctx context.Context, j *Journey, repo, modelURL string)
 	if _, err := p.do(ctx, http.MethodPost, "/api/v1/projects", map[string]any{"name": j.Project.Name, "goal": j.Project.Goal, "repos": []string{repo}}, &p.project); err != nil {
 		return err
 	}
+	patch := map[string]string{}
 	if j.Project.Instructions != "" {
-		if _, err := p.do(ctx, http.MethodPatch, "/api/v1/projects/"+p.project.ID, map[string]string{"instructions": j.Project.Instructions}, nil); err != nil {
+		patch["instructions"] = j.Project.Instructions
+	}
+	if j.Project.ThreadPermissionMode != "" {
+		patch["thread_permission_mode"] = j.Project.ThreadPermissionMode
+	}
+	if len(patch) > 0 {
+		if _, err := p.do(ctx, http.MethodPatch, "/api/v1/projects/"+p.project.ID, patch, nil); err != nil {
 			return err
 		}
 	}

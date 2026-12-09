@@ -426,7 +426,8 @@ expect:                             # 结束时 Projects 侧的断言
 | --- | --- | --- |
 | 开线程 / 并行开多个 | `start_thread` + `spawns`；多个线程各一条轨道 | 线程列表、分支、worktree |
 | 线程调 MCP 工具（`notify_coordinator`、`create_pr`、`update`…） | 线程轨道发出调用，`expect_result` 断言结果 | 事件、PR 记录、协调者收到的信封 |
-| 审批卡 | 发出需要审批的 Bash；`expect_result.is_error` 区分批准/拒绝 | 等卡片、点允许/拒绝 |
+| 审批卡 | 发出需要审批的 Bash；`expect_result.is_error` 区分批准/拒绝 | 旅程 `project.thread_permission_mode: acceptEdits`（auto 下没有卡片，见 §9.1）；等卡片、点允许/拒绝 |
+| auto 模式（Projects 默认） | `background` 规则回答分类器（`system_contains: "You are a security monitor"`，回 `<severity>N</severity>`，`min: 1` 断言确实问过） | — |
 | 决策卡 / `propose_threads` | 协调者发出调用；用户回答后下一回合的用户消息里有回答 | 等卡片、选择 |
 | 消息插入（运行中发消息） | `hold: {before: stop, until: signal:sent}`；下一步 `expect: last_user_contains: "while you were working"` | `message` 后 `signal: sent` |
 | 子 agent | `Agent` 调用 + `spawns`，子轨道 `bind: {class: [subagent]}`；父轨道为后台完成通知多写一步（实测） | — |
@@ -438,13 +439,13 @@ expect:                             # 结束时 Projects 侧的断言
 
 | 旅程 | 覆盖的功能 |
 | --- | --- |
-| `one-thread` | 开线程、线程写文件、审批卡（允许）、提交、汇报、协调者转述 |
-| `parallel-threads` | 一个回复开两个线程、两个审批卡、`after` 固定汇报顺序 |
+| `one-thread` | 开线程、线程写文件、auto 模式下分类器放行提交、汇报、协调者转述 |
+| `parallel-threads` | 一个回复开两个线程、两个审批卡（acceptEdits）、`after` 固定汇报顺序 |
 | `propose-and-start` | `propose_threads` 建议卡、只启动其中一个 |
 | `decision` | `request_decision` 决策卡、用户选择回到协调者、`remember` |
 | `follow-up` | `message_thread` 转给已有线程、第二次提交、`rename_thread`、`remember`、`resolve_thread` |
 | `needs-input` | 线程 `NEEDS_INPUT` 进入等待、用户在线程里回答、继续 |
-| `thread-tools` | 没有 GitHub origin 时 `create_pr` 被拒、`send_file`、审批卡（拒绝）、无提交 |
+| `thread-tools` | 没有 GitHub origin 时 `create_pr` 被拒、`send_file`、审批卡（拒绝，acceptEdits）、无提交 |
 | `ask-user` | `AskUserQuestion` 问题卡、用户回答回到工具结果 |
 | `insert-into-thread` | 线程运行中用户发消息，落在下一个模型请求里 |
 | `notify-coordinator` | 线程 `notify_coordinator`、协调者收到 `kind="notify"` 并出建议卡 |
@@ -534,6 +535,13 @@ GitHub 工具）各做一条真实版本，名字对齐，便于对照"进程内
   不在 user 消息里；引擎加了 `inserted_contains`。
 - **后台子 agent 时线程只汇报一次**（`subagent`）：回合结束时还有后台任务在跑，不算汇报；子 agent 完成通知带来
   的下一个回合结束后才汇报。探针里子 agent 先结束时有两次汇报，所以旅程用 `after` 固定了先后。
+- **线程默认 auto 模式，Bash 先问分类器**：86a107a4f 起 Projects 让新项目的线程以 auto 启动（`db.DefaultThreadPermissionMode`，
+  是有意的默认，不是 Claude Code 按模型名自选）。auto 下 Claude Code 2.1.259 在每次 Bash 前向固定模型
+  `claude-sonnet-5` 发两条 Stage 1 分类请求（system 以 "You are a security monitor" 开头，`stop_sequences: ["</severity>"]`）；
+  没人回答时工具返回 "… is temporarily unavailable, so auto mode cannot determine the safety of Bash"，回高分则
+  直接拒绝，两种情况都不出审批卡。于是：跑默认模式的旅程用 `background` 规则回答分类器（放行），
+  以审批卡为主题的旅程（`thread-tools`、`parallel-threads`）用 `project.thread_permission_mode: acceptEdits`
+  ——这是真实的项目设置，不是 harness 的专用开关。`follow-up` 的 `tid` 正则也随 #2749 的 "started thread #N id" 改了。
 - `served` 只说明模型的回复已写出，不说明 Claude Code 的回合已结束；需要"回合结束后"语义的地方用 `settle`。
 
 ## 10. 原待定点的决定
