@@ -30,24 +30,26 @@ Precedence note: Claude Code ranks a personal skill over a project one; here
 the project and repo win, because the nearest definition of a name is the one a
 person editing that repo expects.
 
-## Proposal: loading skills inside a Projects thread (not built)
+## Skills the agent itself uses in a Projects thread
 
-Today a skill only acts when a person picks it. Two ways for the agent to use
-skills itself, to decide before building:
+Decision (user, 2026-12-09): no `activate_skill` tool for now. Claude Code
+threads rely on Claude Code's own skill loading, which includes the user's
+global `~/.claude/skills` as well as the repo's `.claude/skills`. So home skills
+are visible to the agent too, not only to the composer menu; nothing in this
+stack hides them from it.
 
-- **Claude Code threads.** Claude Code already discovers `.claude/skills` in its
-  cwd and `~/.claude/skills`. First step: probe whether it does so in
-  `claude -p` runs with Projects' custom base URL (an isolated HOME,
-  `DISABLE_AUTOUPDATER=1`; MCP-delivered skills are known to be ignored there,
-  see `.research/mcp-2026-12-tingly-box.md`). If it does, nothing to build for
-  repo and user skills; Projects only needs to mirror the project's own skills
-  into the thread's worktree (or `--add-dir`) so they are found too.
-- **LLM-agent threads and the coordinator.** Add an `activate_skill` tool on the
-  existing tool server, the way `afk/skill.ActivateSkillTool` does: the tool
-  description carries each skill's name and description (bodies load on
-  activation), built from the same `commandSet` so the model and the menu agree.
-  Names must be sorted so the tool list stays byte-stable (prompt cache).
+Checked 2026-12-09 (`claude -p` with a custom `ANTHROPIC_BASE_URL`, isolated HOME,
+`DISABLE_AUTOUPDATER=1`, a logging mock that answers 400): a fixture
+`~/.claude/skills/zebra-fixture/SKILL.md` appears in the first request's skill list
+("The following skills are available for use with the Skill tool").
 
-Open questions: should a thread's model see user-scope skills by default or only
-repo/project ones; and whether `allowed-tools` from a skill should narrow the
-thread's permissions (proposal: no, display only).
+What Projects adds is only the composer side (above). If a project's own skills
+(the project data directory) must reach Claude Code as well, mirror them into
+the thread's worktree or pass `--add-dir`; not built.
+
+Not decided and not built: an `activate_skill` tool for LLM-agent threads and the
+coordinator, modelled on `afk/skill.ActivateSkillTool` (the description carries
+each skill's name and description, sorted so the tool list stays byte-stable for
+the prompt cache, and built from the same `commandSet`). MCP-delivered skills are
+known to be ignored by Claude Code in `claude -p` and with a custom base URL (see
+`.research/mcp-2026-12-tingly-box.md`); file-based skills are not affected.
