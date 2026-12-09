@@ -84,6 +84,7 @@ export const project: Dict<typeof projectEn> = {
             off: '未自动启动：自动启动已关闭',
             chained: '未自动启动：请求来自自动启动的线程',
             unverified: '未自动启动：无法确认请求',
+            failed: '未自动启动：启动失败',
         },
         suggested: '建议的线程', start: '启动', startAll: '全部启动（{{count}}）',
         dismiss: '忽略', dismissAll: '全部忽略（{{count}}）', expired: '已过期',

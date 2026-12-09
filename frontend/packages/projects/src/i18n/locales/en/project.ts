@@ -81,6 +81,7 @@ export const project = {
             off: 'Not auto-started: auto-start is off',
             chained: 'Not auto-started: asked by an auto-started thread',
             unverified: 'Not auto-started: request not confirmed',
+            failed: 'Not auto-started: it could not start',
         },
         suggested: 'Suggested threads', start: 'Start', startAll: 'Start all {{count}}',
         dismiss: 'Dismiss', dismissAll: 'Dismiss all {{count}}', expired: 'Expired',

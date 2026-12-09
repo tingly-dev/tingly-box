@@ -85,7 +85,9 @@ in the next round:
 One pass at a time (`Coordinator.startingAuto`), and a pass holds it until each
 thread it started holds its slot (`Admission`), so two passes never count the same
 slot. A waiting proposal the user dismissed, started by hand, or that a newer
-instruction superseded is not started; once none is left the wait ends.
+instruction superseded is not started; once none is left the wait ends. A start that
+fails (its base branch was deleted meanwhile, say) ends the wait too (`held:
+failed`): it would fail on every pass, so the card goes to the user.
 
 There is no daily cap (decided with the user, 2026-12-09: the switch is the whole
 setting). What bounds it is the running limit, the notify the request needs, and
@@ -96,7 +98,7 @@ with origin `auto`), and the card records it:
 
 ```jsonc
 "requested_by": "<thread id>", "requested_by_seq": 3,
-"auto_start": { "started": 1, "held": "" }   // held: busy (waiting for a slot) | chained | unverified | off
+"auto_start": { "started": 1, "held": "" }   // held: busy (waiting for a slot) | chained | unverified | off | failed
 ```
 
 The web card shows a line under its heading: "Started automatically — #3 asked,

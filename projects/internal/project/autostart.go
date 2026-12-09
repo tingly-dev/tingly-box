@@ -31,6 +31,7 @@ const (
 	HeldChained    = "chained"    // the asking thread was itself auto-started: left for the user
 	HeldUnverified = "unverified" // the named thread sent no recent notify: left for the user
 	HeldOff        = "off"        // auto-start was turned off while it waited: left for the user
+	HeldFailed     = "failed"     // starting one failed: the rest are left for the user, not retried
 )
 
 // AutoStart is what auto-start did with a card: how many of its proposals it
@@ -158,6 +159,11 @@ func (c *Coordinator) fillFromCard(ctx context.Context, p *db.Project, eventID s
 		}
 	})
 	if err != nil {
+		// A start that fails (a base branch gone, a taken branch name) fails
+		// again on every pass: hand the card to the user instead.
+		if serr := c.settleAuto(p, m.ID, HeldFailed); serr != nil {
+			logrus.WithError(serr).Warn("auto-start: could not record a failed start on its card")
+		}
 		return nil, 0, err
 	}
 	var after ProposalCard
@@ -246,13 +252,19 @@ func (c *Coordinator) retryAutoStart(ctx context.Context, projectID string, sett
 		return
 	}
 	for _, e := range events {
-		if e.Kind != db.EvSuggestions || !strings.Contains(e.Payload, `"held":"`+HeldBusy+`"`) {
+		if e.Kind != db.EvSuggestions {
 			continue
 		}
-		if _, waiting, err := c.fillFromCard(ctx, p, e.ID); err != nil {
-			logrus.WithError(err).WithField("project", p.ID).Warn("auto-start: could not start a waiting proposal")
-			return
-		} else if waiting > 0 {
+		var pl ProposalCard
+		if json.Unmarshal([]byte(e.Payload), &pl) != nil || pl.AutoStart == nil || pl.AutoStart.Held != HeldBusy {
+			continue
+		}
+		_, waiting, err := c.fillFromCard(ctx, p, e.ID)
+		if err != nil {
+			logrus.WithError(err).WithField("project", p.ID).Warn("auto-start: a waiting proposal could not start; left for the user")
+			continue
+		}
+		if waiting > 0 {
 			return // no slot left for later cards
 		}
 	}
@@ -291,6 +303,8 @@ func heldReason(held string) string {
 		return fmt.Sprintf("that thread sent no notify_coordinator in the last %d hours, so its request is not confirmed", int(autoStartNotifyWindow.Hours()))
 	case HeldOff:
 		return "auto-start was turned off"
+	case HeldFailed:
+		return "starting it failed"
 	}
 	return held
 }

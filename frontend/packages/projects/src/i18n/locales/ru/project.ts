@@ -84,6 +84,7 @@ export const project: PluralDict<typeof en> = {
             off: 'Не запущено: автозапуск выключен',
             chained: 'Не запущено: просьба от автозапущенного потока',
             unverified: 'Не запущено: просьба не подтверждена',
+            failed: 'Не запущено: запуск не удался',
         },
         suggested: 'Предложенные потоки', start: 'Запустить', startAll: 'Запустить все ({{count}})',
         dismiss: 'Отклонить', dismissAll: 'Отклонить все ({{count}})', expired: 'Устарело',

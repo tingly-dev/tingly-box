@@ -234,6 +234,26 @@ func TestTurningAutoStartOffEndsTheWait(t *testing.T) {
 	assert.Equal(t, 0, startedCount(pl))
 }
 
+func TestAWaitingProposalThatCannotStartIsLeftForTheUser(t *testing.T) {
+	f, svc, asker := autoStartFixture(t, true, "coordinator")
+	free := fullProject(t, f, 1)
+	notifyFrom(t, f, svc, asker, time.Now())
+	run(t, f.repo, "git", "branch", "release")
+	p, err := f.store.GetProject(f.project.ID)
+	require.NoError(t, err)
+	_, err = svc.Coordinator.proposeThreads(context.Background(), p, proposeInput{RequestedBy: "#1", Threads: []proposedThread{
+		{Suggestion: Suggestion{Title: "On release", Task: "fix it on release", Base: "release"}},
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, HeldBusy, cardOf(t, f).AutoStart.Held)
+	run(t, f.repo, "git", "branch", "-D", "release") // the base is gone before a slot frees
+
+	free()
+	require.Eventually(t, func() bool { return cardOf(t, f).AutoStart.Held == HeldFailed }, 5*time.Second, 20*time.Millisecond,
+		"a start that fails is not retried forever: the card goes to the user")
+	assert.Equal(t, 0, startedCount(cardOf(t, f)))
+}
+
 func TestNewThreadsTakeTheProjectThreadAutoAnswer(t *testing.T) {
 	p := &db.Project{ThreadAutoAnswer: "now"}
 	th := &db.Thread{}
