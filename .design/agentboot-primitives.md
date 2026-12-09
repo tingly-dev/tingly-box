@@ -1,6 +1,6 @@
 # AgentBoot 原语：agent 运行时的七个原语与服务化
 
-> 状态：**原语已定**（2026-12-09）；迁移顺序（§7）仍是提案。本文是 agentboot 原语的唯一设计文档。
+> 状态：**原语已定**（2026-12-09）；P1–P3b 已实现（PR #3090），P4–P6 未开始（§7）。本文是 agentboot 原语的唯一设计文档。
 >
 > 目标：把 agentboot 的原语理清，做成类似 server 的运行时；支持 Claude Code，以后能接入别的
 > agent。原语从我们自己的实际使用中总结，不照搬外部协议，并能覆盖 `/btw`、`/next`、skill
@@ -304,20 +304,30 @@
 - Projects 通过事件名字符串、`settings.json` 内容、环境变量、内置工具名和会话文件认识 Claude。
 - 审批有两份：engine 的 `webPrompter` 和 `Engine.Respond` 在生产中没人用，Projects 的
   `threadPrompter` 另做了一套（持久化、策略、超时自动回答）。
-- 消息队列有两份：线程队列和协调者账本。
+- 线程队列和协调者的输入已在 Projects 里统一为一个回合循环、一张表（`coordinator_inputs`，
+  即 worker inputs 账本），这里不再有重复。
 - 目前只有 Projects 在使用这套运行时；IM 通过 Projects 线程接入。
 
 每步都不改用户可见行为，除非另行说明。
 
-| 阶段 | 做什么 | 估计（猜测） |
+| 阶段 | 做什么 | 状态 |
 |---|---|---|
-| **P1** | engine 不再依赖 Claude：中立的事件类型（`agentboot/transcript`）、Claude 转换器移到 `agentboot/claude`、续接中断的那一轮改为中立选项。先写特征测试（golden 文件）锁住现有输出 | 3–5 天 |
-| **P2** | 控制和事件种类的清单：会话报告"支持哪些种类"，取代零散的探测（`Injectable`、`--help` 探测）；web 和 IM 共用一张命令表 | 3–5 天 |
-| **P3** | 消息和提问下沉到运行时：一个带回执的消息队列（取代 Projects 线程队列和协调者账本两份）；按 Projects `threadPrompter` 的形状做提问存储（取代 engine 里没人用的 `webPrompter`）；事件序号和订阅 | 6–9 天 |
-| **P3b** | 中立的会话配置：Projects 不再自己写 Claude 的 `settings.json`、环境变量和禁用的内置工具，交给 Claude 适配层 | 4–6 天 |
-| P4 | HTTP ＋ SSE 绑定（等到有进程外的使用者） | 3–5 天 |
-| P5 | 第二个 agent：Codex app-server 适配（先探测） | 8–12 天 |
-| P6 | 可选：通用 ACP 适配 | 5–8 天 |
+| **P1** | engine 不再依赖 Claude：中立的事件类型（`agentboot/transcript`）；Claude 转换器移到 `agentboot/claude`（`Transcriber`）；续接中断的那一轮改为中立选项 `ResumeInterruptedTurn`。先用 golden 文件锁住现有输出 | 已实现（PR #3090） |
+| **P2** | 控制和事件的种类（`ControlKind`、可选事件），agent 报告自己支持哪些（`Support`）；engine 在侧问前先看支持情况，不为不支持的 agent 打开进程；web 和 IM 共用 `remote/agent` 的命令表 | 已实现（PR #3090） |
+| **P3** | 提问下沉到 engine：每个会话一本提问簿（打开、回答、到点自动回答、重新计时、重启时暂停、随回合过期），宿主通过 `AskHost` 显示和保存卡片；Projects 的 `threadPrompter` 只留策略；engine 自己的默认提问也跑在上面，取代 `webPrompter` | 已实现（PR #3090） |
+| **P3b** | 中立的会话配置 `SessionConfig`，由 Claude 适配层写成 settings 文件；协调者的工具限制改为 `ToolsOff`、`HostToolsAllowed`、`EagerHostTools`。settings 文件和协调者命令行的 golden 文件逐字节不变 | 已实现（PR #3090） |
+| P4 | HTTP ＋ SSE 绑定（等到有进程外的使用者） | 未开始 |
+| P5 | 第二个 agent：Codex app-server 适配（先探测） | 未开始 |
+| P6 | 可选：通用 ACP 适配 | 未开始 |
+
+与计划的差别：
+- P3 原计划的"消息队列下沉"不需要做：队列已经统一（见上），存储按 §6 归宿主。事件序号和订阅
+  也没有做：目前唯一的宿主 Projects 用自己的 `thread_events` 排序和推送，等 P4 有进程外的
+  订阅者时再加。消息的回执仍由现有接口表达：`Start` 是否开轮、`Inject` 的错误（能否插入、
+  为什么）、`TurnEnd.NotSent`。
+- 仍留在 Projects 里的 Claude 知识，不在 P1–P3b 范围：沙箱里挂载的 Claude 配置目录
+  （`sandbox.go`）、按事件名字符串读后台任务（`transcript.go`、`db/subagents.go`）、按 Bash
+  命令和 AskUserQuestion 结构做的审批策略、导入终端会话时自己解析 Claude 的会话文件。
 
 风险（按先后）：
 1. **回合竞态的规则退化**（agent 自己开的一轮、没送出、接管、结算顺序）：最微妙的
@@ -341,6 +351,7 @@
 5. 命名：agent 的输出统一叫 Event，代码里的 `MessageEvent` 以后改名；`ApprovalRequestEvent`、
    `AskRequestEvent` 以后归到 Ask 之下。
 
+6. 先做进程内的 P1–P3b，在一个 PR（#3090）里完整实现，不拆分。
+
 待定：
-- 迁移顺序（§7）：是否先做进程内的 P1–P3b；第二个 agent 先接 Codex 还是先做通用 ACP 适配；
-  消息队列和提问存储是否下沉到 agentboot。
+- P4–P6 的先后：第二个 agent 先接 Codex 还是先做通用 ACP 适配。
