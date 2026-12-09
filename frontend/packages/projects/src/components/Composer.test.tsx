@@ -448,3 +448,64 @@ describe('Composer slash menu', () => {
         });
     });
 });
+
+describe('Composer input history', () => {
+    afterEach(() => localStorage.clear());
+
+    it('Up recalls earlier messages, Down brings the draft back', () => {
+        render(<Composer placeholder="Reply" history={['newest', 'older']} onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply') as HTMLTextAreaElement;
+        fireEvent.change(input, { target: { value: 'draft' } });
+        input.setSelectionRange(0, 0);
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('newest');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('older');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveValue('draft');
+    });
+
+    it('the slash menu keeps Up and Down while it is open', () => {
+        render(<Composer placeholder="Reply" slashCommands history={['earlier']} onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.change(input, { target: { value: '/' } });
+        expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('/');
+        expect(screen.getAllByRole('option').at(-1)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('a recalled command does not open the slash menu, so Up keeps browsing', () => {
+        render(<Composer placeholder="Reply" slashCommands history={['/co', 'first']} onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('/co');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('first');
+    });
+
+    it('remembers what was sent under historyKey', async () => {
+        const send = vi.fn().mockResolvedValue(true);
+        const view = render(<Composer placeholder="Reply" historyKey="test.history" onSend={send} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.change(input, { target: { value: 'sent once' } });
+        await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+        expect(input).toHaveValue('');
+        view.unmount();
+        render(<Composer placeholder="Reply" historyKey="test.history" onSend={send} />);
+        const again = screen.getByPlaceholderText('Reply');
+        fireEvent.keyDown(again, { key: 'ArrowUp' });
+        expect(again).toHaveValue('sent once');
+    });
+
+    it('does not remember a refused message', async () => {
+        const send = vi.fn().mockResolvedValue(false);
+        render(<Composer placeholder="Reply" historyKey="test.refused" onSend={send} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.change(input, { target: { value: 'nope' } });
+        await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+        expect(localStorage.getItem('test.refused')).toBeNull();
+    });
+});

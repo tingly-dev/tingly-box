@@ -14,6 +14,7 @@ import { precheckUploads, uploadLimitLabel } from '../utils/uploadLimit';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { elevation } from '@tingly/ui/theme/elevation';
+import { useInputHistory, type HistoryItem } from '@tingly/ui/hooks/useInputHistory';
 
 /** A command in the slash menu. Built-ins carry i18n keys; a custom command's
  * description is the user's own text. */
@@ -189,6 +190,14 @@ export interface ComposerProps {
      * runs, or once anything is typed.
      */
     suggestion?: string;
+    /**
+     * The user's earlier messages, newest first, for Up/Down recall (see
+     * useInputHistory in @tingly/ui). Give `at` to interleave them with the
+     * stored list by time.
+     */
+    history?: ReadonlyArray<string | HistoryItem>;
+    /** localStorage key under which sent messages are kept for recall across reloads. */
+    historyKey?: string;
 }
 
 /** A callback with a stable identity that always runs the latest closure, so memoized children are not re-rendered by it. */
@@ -267,7 +276,7 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw, suggestion,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw, suggestion, history: historyEntries, historyKey,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
@@ -449,6 +458,11 @@ export function Composer({
         );
     };
 
+    // Up/Down recall earlier messages. An open menu takes the keys first: the
+    // slash menu's handler returns before history sees them, and the + menu
+    // holds focus. The suggestion (ghost text) hides while history.browsing.
+    const history = useInputHistory({ value: text, onChange: setText, entries: historyEntries, storageKey: historyKey, enabled: !disabled });
+
     // The "/" menu: built-ins first, then the config-defined commands, while
     // the first word is a strict prefix of a command's name. A complete name
     // closes it, so Enter sends the command.
@@ -463,7 +477,8 @@ export function Composer({
     const [slashPick, setSlashPick] = useState(0);
     const [plusMenu, setPlusMenu] = useState<HTMLElement | null>(null);
     const [slashClosed, setSlashClosed] = useState('');
-    const slashOpen = slash.length > 0 && slashClosed !== text && !disabled;
+    // A recalled "/co…" does not open the slash menu, so Up keeps browsing.
+    const slashOpen = slash.length > 0 && slashClosed !== text && !disabled && !history.browsing;
     const slashActive = Math.min(slashPick, slash.length - 1);
     const pickSlash = (name: string) => {
         setText(`/${name} `);
@@ -476,7 +491,7 @@ export function Composer({
     // whenever it is not on screen.
     const suggested = suggestion?.trim() ?? '';
     const showSuggestion = suggested !== '' && text === '' && files.length === 0 && !streaming && !disabled
-        && !slashOpen && !plusMenu && btw.kind === 'idle';
+        && !slashOpen && !plusMenu && btw.kind === 'idle' && !history.browsing;
     const ghost = showSuggestion && !touch;
     const acceptSuggestion = () => {
         setText(suggested);
@@ -496,7 +511,10 @@ export function Composer({
         if (!keepUntilSent) setText('');
         try {
             const ok = (await (mode ? onSend(value.trim(), ready, mode) : onSend(value.trim(), ready))) !== false;
-            if (ok) setFiles([]);
+            if (ok) {
+                setFiles([]);
+                history.record(value);
+            }
             if (ok && keepUntilSent) {
                 if (onAccepted) onAccepted(value);
                 else if (textRef.current === value) setText('');
@@ -757,6 +775,7 @@ export function Composer({
                         return;
                     }
                 }
+                if (history.onKeyDown(e)) return;
                 if (e.key === 'Escape' && btw.kind !== 'idle') {
                     e.preventDefault();
                     closeBtw();

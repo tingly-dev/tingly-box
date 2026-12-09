@@ -77,4 +77,20 @@ describe('Composer next-prompt suggestion', () => {
         expect(send).not.toHaveBeenCalled();
         expect(screen.queryByRole('button', { name: 'composer.suggestionUse:run the tests' })).not.toBeInTheDocument();
     });
+
+    it('hides while Up recalls an earlier message, and Tab then leaves the recalled text alone', () => {
+        render(<Composer placeholder="Reply" suggestion="run the tests" history={['earlier message']} onSend={vi.fn()} />);
+        expect(screen.getByText('composer.suggestionKey')).toBeInTheDocument();
+        fireEvent.keyDown(box(), { key: 'ArrowUp' });
+        expect(box()).toHaveValue('earlier message');
+        expect(screen.queryByText('composer.suggestionKey')).not.toBeInTheDocument();
+        expect(box()).toHaveAttribute('placeholder', 'Reply');
+        const ev = fireEvent.keyDown(box(), { key: 'Tab' });
+        expect(ev).toBe(true); // not taken: the ghost is not on screen
+        expect(box()).toHaveValue('earlier message');
+        // Down past the newest entry brings back the empty draft, and the ghost with it.
+        fireEvent.keyDown(box(), { key: 'ArrowDown' });
+        expect(box()).toHaveValue('');
+        expect(screen.getByText('composer.suggestionKey')).toBeInTheDocument();
+    });
 });

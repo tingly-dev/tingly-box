@@ -11,6 +11,14 @@ export function readLocal(key: string): string | null {
     }
 }
 
+/**
+ * The localStorage key of a composer's stored input history (the full key,
+ * as useInputHistory takes it): one per conversation, or per new-chat box.
+ */
+export function historyStorageKey(name: string): string {
+    return `${PREFIX}history.${name}`;
+}
+
 export function writeLocal(key: string, value: string) {
     try {
         window.localStorage.setItem(PREFIX + key, value);

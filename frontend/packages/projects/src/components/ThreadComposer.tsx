@@ -1,9 +1,9 @@
 import { forwardRef, useImperativeHandle, useState } from 'react';
 import { Composer, type ComposerProps } from './Composer';
-import { readLocal, removeLocal, writeLocal } from '../utils/storage';
+import { historyStorageKey, readLocal, removeLocal, writeLocal } from '../utils/storage';
 
-type Props = Omit<ComposerProps, 'text' | 'onTextChange' | 'onAccepted' | 'keepUntilSent' | 'sendWhileStreaming'> & {
-    /** Names the draft: what is typed but not sent survives leaving the page or a reload. */
+type Props = Omit<ComposerProps, 'text' | 'onTextChange' | 'onAccepted' | 'keepUntilSent' | 'sendWhileStreaming' | 'historyKey'> & {
+    /** Names the draft: what is typed but not sent survives leaving the page or a reload. It also names the conversation's stored input history. */
     draftKey: string;
 };
 
@@ -35,6 +35,7 @@ export const ThreadComposer = forwardRef<ThreadComposerHandle, Props>(function T
             keepUntilSent
             sendWhileStreaming
             slashCommands
+            historyKey={historyStorageKey(draftKey)}
             text={draft}
             onTextChange={setDraft}
             // Clear only what was sent: typing may have gone on meanwhile.
