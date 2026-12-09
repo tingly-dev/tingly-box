@@ -445,6 +445,9 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithQuery("path", "string", "Library-relative path"),
 		swagger.WithResponseModel(OKResponse{}))
 
+	api.GET("/projects/:id/files", h.listFiles, tag,
+		swagger.WithDescription("The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file"),
+		swagger.WithResponseModel(rt.PublishedFilesResponse{}))
 	api.GET("/projects/:id/usage", h.usage, tag,
 		swagger.WithDescription("Token use by model and by thread"),
 		swagger.WithResponseModel(UsageResponse{}))
@@ -1215,6 +1218,19 @@ func (h *Handler) deleteMemory(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, OKResponse{OK: true})
+}
+
+func (h *Handler) listFiles(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	files, err := h.svc.ProjectFiles(p.ID)
+	if err != nil {
+		apierr.Message(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, rt.PublishedFilesResponse{Files: files})
 }
 
 func (h *Handler) listLibrary(c *gin.Context) {

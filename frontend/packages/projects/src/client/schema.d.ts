@@ -512,6 +512,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file
+         * @description The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file
+         */
+        get: operations["apiV1ProjectsIdFilesGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/fork": {
         parameters: {
             query?: never;
@@ -1290,6 +1310,26 @@ export interface paths {
          * @description Start threads the coordinator proposed in a suggestions event of a main thread
          */
         post: operations["apiV1ThreadsIdEventsEidStartPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file
+         * @description The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file
+         */
+        get: operations["apiV1ThreadsIdFilesGet"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2824,6 +2864,45 @@ export interface components {
              * @description Field updated_at
              */
             updated_at: string;
+        };
+        PublishedFile: {
+            /** @description Field caption */
+            caption?: string;
+            /**
+             * Format: date-time
+             * @description Field created_at
+             */
+            created_at: string;
+            /** @description Field event_id */
+            event_id: string;
+            /** @description Field main */
+            main?: boolean;
+            /** @description Field missing */
+            missing?: boolean;
+            /** @description Field name */
+            name: string;
+            /** @description Field path */
+            path: string;
+            /**
+             * Format: int64
+             * @description Field size
+             */
+            size: number;
+            /** @description Field thread_id */
+            thread_id: string;
+            /**
+             * Format: int64
+             * @description Field thread_seq
+             */
+            thread_seq?: number;
+            /** @description Field thread_title */
+            thread_title?: string;
+            /** @description Field type */
+            type?: string;
+        };
+        PublishedFilesResponse: {
+            /** @description Field files */
+            files: components["schemas"]["PublishedFile"][];
         };
         RecoverCoordinatorRequest: {
             /**
@@ -4493,6 +4572,29 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsIdFilesGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedFilesResponse"];
+                };
+            };
+        };
+    };
     apiV1ProjectsIdForkPost: {
         parameters: {
             query?: never;
@@ -5735,6 +5837,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThreadEvent"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdFilesGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedFilesResponse"];
                 };
             };
         };

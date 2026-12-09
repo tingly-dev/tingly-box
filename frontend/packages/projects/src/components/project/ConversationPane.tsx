@@ -9,6 +9,8 @@ import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
+import { REVEAL_RETRY_MS, REVEAL_TRIES, revealAttachment } from './PublishedFiles';
+import { useNotify } from '../../hooks/useNotify';
 import { HeldMessages } from './HeldMessages';
 import { userInputHistory } from './inputHistory';
 import type { BtwAnswer, SendMode } from '../Composer';
@@ -391,9 +393,13 @@ interface Props {
     onFocused?: () => void;
     /** The prompt the coordinator predicts the user will type next, offered in the empty box. */
     nextPrompt?: string;
+    /** A sent file (its library path) whose message to bring into view, reading earlier pages as needed. */
+    revealFile?: string | null;
+    /** Called once revealFile's message was shown, or could not be found. */
+    onFileRevealed?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, onStop, focusEventId, onFocused, nextPrompt }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -519,6 +525,37 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
         setTimeout(() => row.removeAttribute('data-focused'), 2000);
         onFocused?.();
     }, [focusEventId, messages, onFocused, pause, scrollRef]);
+
+    // The project's Files asked to show the message that carried a file.
+    const notify = useNotify();
+    const loadingEarlier = useRef(false);
+    useEffect(() => {
+        if (!revealFile) return;
+        let tries = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const look = () => {
+            if (revealAttachment(scrollRef.current, revealFile)) {
+                pause();
+                onFileRevealed?.();
+                return;
+            }
+            if (more && onLoadEarlier) {
+                if (loadingEarlier.current) return;
+                loadingEarlier.current = true;
+                onLoadEarlier().catch(() => onFileRevealed?.()).finally(() => { loadingEarlier.current = false; });
+                return;
+            }
+            // The conversation may still be rendering (a thread pane closing over it).
+            if (++tries < REVEAL_TRIES) {
+                timer = setTimeout(look, REVEAL_RETRY_MS);
+                return;
+            }
+            notify(t('sentFiles.notLoaded'), 'info');
+            onFileRevealed?.();
+        };
+        look();
+        return () => clearTimeout(timer);
+    }, [revealFile, messages, more, onLoadEarlier, onFileRevealed, pause, scrollRef, notify, t]);
 
     return (
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>

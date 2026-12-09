@@ -435,6 +435,9 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Upload files for a message to the thread (multipart field \"files\")"),
 		swagger.WithMiddleware(module.UploadRequest(maxUpload)),
 		swagger.WithResponseModel(rt.AttachmentsResponse{}))
+	api.GET("/threads/:id/files", h.listFiles, tag,
+		swagger.WithDescription("The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file"),
+		swagger.WithResponseModel(rt.PublishedFilesResponse{}))
 	api.GET("/threads/:id/attachments/file", h.downloadAttachment, tag,
 		swagger.WithDescription("Download an attachment of the thread"),
 		swagger.WithQuery("path", "string", "Path returned by the upload"))
@@ -1409,6 +1412,15 @@ func (h *Handler) uploadAttachments(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, rt.AttachmentsResponse{Attachments: atts})
+}
+
+func (h *Handler) listFiles(c *gin.Context) {
+	files, err := h.svc.ThreadFiles(c.Param("id"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, rt.PublishedFilesResponse{Files: files})
 }
 
 func (h *Handler) downloadAttachment(c *gin.Context) {

@@ -3,7 +3,7 @@ import { useDocumentTitle } from '@tingly/ui';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Popover, Radio, RadioGroup, Select, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type Thread, type ThreadEvent } from '../client';
+import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
 import { ConversationPane } from '../components/project/ConversationPane';
 import { OverviewPane, type OverviewTab } from '../components/project/OverviewPane';
 import { ThreadActivityPopover } from '../components/project/ThreadActivityPopover';
@@ -26,7 +26,8 @@ import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { ExpandMore, FloatWindow, Folder, Pause, Refresh, Settings, Star, StarBorder } from '../components/icons';
+import { ExpandMore, FloatWindow, Folder, Pause, Refresh, SentFiles, Settings, Star, StarBorder } from '../components/icons';
+import { ProjectFilesDialog } from '../components/project/PublishedFiles';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
@@ -427,6 +428,23 @@ export default function ProjectPage() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
+    // The project's Files (top bar): every file its threads sent. "Show in
+    // conversation" opens the message that carried one: the coordinator's in
+    // the conversation, a thread's in that thread.
+    const [filesOpen, setFilesOpen] = useState(false);
+    const [mainReveal, setMainReveal] = useState<string | null>(null);
+    const [threadReveal, setThreadReveal] = useState<{ threadId: string; path: string } | null>(null);
+    const showSentFile = (f: PublishedFile) => {
+        if (f.main) {
+            setMainReveal(f.path);
+            if (threadAt === 'main') closeThread();
+            return;
+        }
+        openThread(f.thread_id);
+        setThreadReveal({ threadId: f.thread_id, path: f.path });
+    };
+    const mainRevealDone = useCallback(() => setMainReveal(null), []);
+    const threadRevealDone = useCallback(() => setThreadReveal(null), []);
     // One answer path for a decision: the conversation's card and the status
     // bar's copy of it both call this.
     const chooseDecision = async (mid: string, index: number, custom?: string) => {
@@ -556,6 +574,8 @@ export default function ProjectPage() {
                 initialTask={params.get('task') ?? undefined}
                 onDrillConsumed={clearDrill}
                 onShowCoordinatorReply={showCoordinatorReply}
+                revealFile={threadReveal?.threadId === threadId ? threadReveal.path : undefined}
+                onFileRevealed={threadRevealDone}
                 actions={canPlace && overviewAt !== 'top' && (
                     <Tooltip title={t(threadAt === 'float' ? 'window.dock' : 'window.float')}>
                         <IconButton
@@ -614,6 +634,10 @@ export default function ProjectPage() {
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
                         {canPlace && <PlacementMenu overview={placement.overview} thread={placement.thread} onOverview={placement.setOverview} onThread={placement.setThread} overviewFloat={placement.overviewFloat} onOverviewFloat={placement.setOverviewFloat} />}
+                        <Tooltip title={t('sentFiles.open')}>
+                            <IconButton size="small" onClick={() => setFilesOpen(true)} aria-label={t('sentFiles.open')}><SentFiles fontSize="small" /></IconButton>
+                        </Tooltip>
+                        <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
                         <Tooltip title={project.starred ? t('common.unstar') : t('common.star')}>
                             <IconButton size="small" onClick={() => void patch({ starred: !project.starred })}>{project.starred ? <Star fontSize="small" color="primary" /> : <StarBorder fontSize="small" />}</IconButton>
                         </Tooltip>
@@ -682,6 +706,8 @@ export default function ProjectPage() {
                         // Only once the conversation shows: a thread over it closes first.
                         focusEventId={threadId && threadAt === 'main' ? null : focusEvent}
                         onFocused={focusDone}
+                        revealFile={threadId && threadAt === 'main' ? null : mainReveal}
+                        onFileRevealed={mainRevealDone}
                         model={project?.coordinator_model}
                         onModelChange={session?.launchPickers ? undefined : (m) => void patch({ coordinator_model: m })}
                         modelControl={project && session?.launchPickers?.({ value: { profile: project.coordinator_profile || '', model: project.coordinator_model || '' }, disabled: blocked || savingDefaults, onChange: (next) => void patch({ coordinator_profile: next.profile, coordinator_model: next.model }) })}

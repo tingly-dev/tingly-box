@@ -216,6 +216,13 @@ export const project: PluralDict<typeof en> = {
         coordinatorCustomHelp: 'Целое число минут, от 1 до {{max}}. Для карточек решений координатора в этом проекте.',
     },
     tree: { loading: 'Загрузка…', emptyFolder: 'Пустая папка', retry: 'Повторить', failed: 'Не удалось загрузить эту папку.' },
+    sentFiles: {
+        title: 'Файлы', open: 'Файлы, отправленные в проекте', dialogTitle: 'Файлы', count_one: '{{count}} файл', count_few: '{{count}} файла', count_many: '{{count}} файлов', count_other: '{{count}} файла',
+        empty: 'Файлов пока нет.', emptyHint: 'Здесь появятся файлы, которые поток отправил через send_file.', noMatch: 'Нет подходящих файлов.',
+        search: 'Поиск файлов', allThreads: 'Все потоки', coordinator: 'Координатор',
+        download: 'Скачать', jump: 'Показать в разговоре', notLoaded: 'Не удалось найти это сообщение в разговоре.',
+        missing: 'Отсутствует', missingHint: 'Этого файла больше нет в библиотеке проекта.', showAll: 'Показать все ({{count}})', showMore: 'Показать ещё', loadFailed: 'Не удалось загрузить файлы.',
+    },
     library: {
         intro: 'Добавленные файлы доступны для чтения каждому потоку. Потоки без репозитория сдают сюда свои файлы.',
         add: 'Добавить файлы', addHint: 'Добавить файлы (не больше {{limit}} каждый)', uploadTooLarge: '{{name}} — {{size}}, это на {{over}} больше лимита {{limit}}', empty: 'Файлов пока нет.', download: 'Скачать', downloadZip: 'Скачать в zip', copyPath: 'Скопировать путь к папке',
