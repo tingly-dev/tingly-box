@@ -148,10 +148,13 @@ export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, per
     const running = tasks.filter(isRunning);
     const finished = tasks.filter((x) => !isRunning(x));
     const branch = thread.branch && (thread.base_branch ? `${thread.base_branch} → ${thread.branch}` : thread.branch);
+    // The environment in a word: the branch it works on, else the model, else the folder's name.
+    const envSummary = thread.branch || configuredModel || thread.model || thread.cwd.split('/').filter(Boolean).pop() || undefined;
     return (
         <InfoRailFrame label={t('rail.title')} sheet={sheet}>
-            <StatusCard thread={thread} />
-            <RailCard id="env" title={t('rail.environment')}>
+            {/* Status, Environment, Usage and Files start folded; each says its gist in the header. */}
+            <StatusCard thread={thread} defaultOpen={false} />
+            <RailCard id="env" title={t('rail.environment')} aside={envSummary} defaultOpen={false}>
                 <Fact label={t('rail.folder')} labelWidth={64}><CopyValue value={thread.cwd} /></Fact>
                 {branch && <Fact label={t('rail.branch')} labelWidth={64}><CopyValue value={branch} /></Fact>}
                 {configuredModel && <Fact label={t('rail.model')} labelWidth={64}><CopyValue value={configuredModel} /></Fact>}
@@ -160,12 +163,12 @@ export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, per
                 {permission && <Fact label={t('rail.permissions')} labelWidth={64}><CopyValue value={permission} /></Fact>}
                 {thread.session_id && <Fact label={t('rail.session')} labelWidth={64}><CopyValue value={shortSession(thread.session_id)} copy={thread.session_id} /></Fact>}
             </RailCard>
-            <UsageCard thread={thread} />
+            <UsageCard thread={thread} defaultOpen={false} />
             {extra}
             <ThreadPrsCard thread={thread} />
             <ThreadIssuesCard thread={thread} />
             {files && (
-                <RailCard id="files" title={t('sentFiles.title')} aside={files.length > 0 ? String(files.length) : undefined}>
+                <RailCard id="files" title={t('sentFiles.title')} aside={files.length > 0 ? String(files.length) : undefined} defaultOpen={false}>
                     <PublishedFilesList files={files} compact onJump={onShowFile} />
                 </RailCard>
             )}
