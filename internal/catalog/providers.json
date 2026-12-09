@@ -6011,6 +6011,31 @@
         "https://cloudgpu.app/v1/models"
       ]
     },
+    "martllm-dev": {
+      "id": "martllm-dev",
+      "name": "MartLLM",
+      "status": "active",
+      "valid": true,
+      "canonical_domain": "api.martllm.com",
+      "vendor_family": "martllm",
+      "region": "global",
+      "plan": "standard",
+      "website": "https://martllm.com",
+      "description": "MartLLM API gateway: one key for many labs' models (OpenAI + Anthropic compatible, prepaid credit)",
+      "type": "reseller",
+      "api_doc": "https://martllm.com/llms.txt",
+      "model_doc": "https://api.martllm.com/v1/models",
+      "pricing_doc": "https://martllm.com/models",
+      "base_url_openai": "https://api.martllm.com/v1",
+      "base_url_anthropic": "https://api.martllm.com",
+      "models": [],
+      "supports_models_endpoint": true,
+      "last_updated": "2026-11-10",
+      "sources": [
+        "https://martllm.com/llms.txt",
+        "https://api.martllm.com/v1/models"
+      ]
+    },
     "vercel-ai-gateway": {
       "id": "vercel-ai-gateway",
       "name": "Vercel AI Gateway",
