@@ -82,6 +82,8 @@ type SuggestionsAction struct {
 
 type ChooseAction struct {
 	Option int `yaml:"option"`
+	// Custom answers in the user's own words instead of an option.
+	Custom string `yaml:"custom"`
 }
 
 type MessageAction struct {
@@ -267,6 +269,8 @@ func (a Action) String() string {
 		return "reached " + a.Reached
 	case a.StartSuggestions != nil:
 		return fmt.Sprintf("start suggestions %v", a.StartSuggestions.Indexes)
+	case a.Choose != nil && a.Choose.Custom != "":
+		return "choose " + quote(a.Choose.Custom)
 	case a.Choose != nil:
 		return fmt.Sprintf("choose option %d", a.Choose.Option)
 	case a.Settle:

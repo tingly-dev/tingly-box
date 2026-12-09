@@ -1,0 +1,77 @@
+name: decision-custom-answer
+description: >
+  The user answers a decision card in their own words instead of an option.
+  The coordinator's next input leads with what the card asked and says the
+  answer is the user's own words, and it acts on it: it starts a thread with
+  the version the user wrote. Guards the incident "a decision card answer
+  seemed to do nothing".
+project:
+  name: Demo
+  goal: Ship the demo app
+  files:
+    README.md: "demo\n"
+model:
+  id: decision-custom-answer
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__request_decision"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: ask
+            expect: {last_text_contains: "Which version"}
+            reply:
+              tool_calls:
+                - id: card
+                  name: mcp__tingly-projects__request_decision
+                  arguments:
+                    question: Pick the version of the first release
+                    options:
+                      - {label: "0.1", consequence: "Signals an early, unstable release."}
+                      - {label: "1.0", consequence: "Promises a stable API from day one."}
+                    recommended: 0
+                    reason: The app has no users yet.
+                  expect_result: {contains: "asked the user", is_error: false}
+          - id: asked
+            reply: {content: "I put the choice on a card."}
+          - id: answered
+            expect:
+              last_user_contains: "in their own words"
+              all: [{last_user_contains: "Pick the version of the first release"}, {last_text_contains: "0.5"}]
+            reply:
+              tool_calls:
+                - id: start
+                  name: mcp__tingly-projects__start_thread
+                  arguments: {title: Set version 0.5, task: "Write 0.5 into VERSION and commit it."}
+                  spawns: thread
+                  expect_result: {contains: "\"state\":\"started\"", is_error: false}
+          - id: started
+            reply: {content: "Going with 0.5: started Set version 0.5."}
+          - id: report
+            expect: {last_text_contains: 'kind="check-in"'}
+            reply: {content: "VERSION is 0.5 on the thread's branch."}
+      thread:
+        bind: {system_contains: "Your task: Set version 0.5"}
+        capture:
+          cwd: {from: system, regex: "in your own worktree \\(([^)]+)\\)"}
+        steps:
+          - id: write
+            reply:
+              tool_calls:
+                - {id: write, name: Write, arguments: {file_path: "{{cwd}}/VERSION", content: "0.5\n"}, expect_result: {is_error: false}}
+          - id: commit
+            reply:
+              tool_calls:
+                - {id: commit, name: Bash, arguments: {command: "git add VERSION && git commit -qm 'Set version 0.5'", description: Commit}, expect_result: {is_error: false}}
+          - id: done
+            reply: {content: "VERSION is 0.5, committed."}
+steps:
+  - say: Which version should the first release be?
+  - choose: {custom: "Neither: make it 0.5, we shipped 0.4 internally."}
+  - served: coordinator.report
+expect:
+  threads: 1
+  thread:
+    Set version 0.5: {status: ready, commits_ahead: 1}
+  conversation_contains: ["Going with 0.5"]

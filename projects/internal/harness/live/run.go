@@ -182,7 +182,7 @@ func act(ctx context.Context, p *projects, m *model, a Action, timeout time.Dura
 	case a.StartSuggestions != nil:
 		return p.startSuggestions(ctx, a.StartSuggestions.Indexes)
 	case a.Choose != nil:
-		return p.choose(ctx, a.Choose.Option)
+		return p.choose(ctx, *a.Choose)
 	case a.Settle:
 		return "", p.settle(ctx)
 	}
