@@ -56,14 +56,59 @@ restart.
 
 ### Engine: what restarts and what does not
 
-`launchSignature` now covers only what a live process cannot change: settings
-file content and environment (gateway, key, profile). Model and permission
-mode moved out of it into `launchState`; on each turn `applyLive` sends the
-differences to the resident process. Any failure (refused, timeout, no
-capability, or "back to the launch default mode", which has no name to send)
-falls back to the old path: evict, then reopen with `--resume`, which picks
-the settings up at launch. A failed live change therefore costs a restart,
-never a stale setting.
+`launchSignature` now covers every launch-time setting a resident process reads
+once and cannot change afterwards. On each turn the engine compares the
+signature the process was started with against the turn's options; a
+difference evicts the process and reopens it with `--resume`, so the next turn
+runs with the new settings and the conversation is kept. An unchanged
+configuration never restarts it. Model, permission mode and the settings
+file's permission rules are the exception: they are applied to the live
+process (`applyLive`), and a change to them must never restart a process that
+may be running background tasks. Any refused live change (refused, timeout,
+no capability, or "back to the launch default mode", which has no name to
+send) falls back to a restart, which picks the value up at launch: a failed
+live change costs a restart, never a stale setting.
+
+The signature (`agentboot/engine/turn.go`, `launchSignature`) is a
+deterministic hash: env and tool lists are sorted, JSON object keys and struct
+fields are ordered by `encoding/json`, and no time or randomness enters it. A
+settings or MCP file is hashed by content, not only by path, because a profile
+edit keeps the path.
+
+Every `ExecutionOptions` field is classified below, and
+`TestLaunchSignatureCoversEveryOption` (`agentboot/engine`) enumerates the
+struct with reflection so a new field cannot be added without being classified.
+`claude.CommonOptions` (what `Driver.buildArgs` hands the CLI) is checked the
+same way.
+
+| `ExecutionOptions` field | Effect of a change | Mechanism |
+|---|---|---|
+| `Env` | restart before next turn | signature (sorted) |
+| `Entrypoint` | restart | signature |
+| `Effort` | restart | signature (`--effort`) |
+| `FallbackModel` | restart | signature (`--fallback-model`) |
+| `MaxTurns` | restart | signature (`--max-turns`) |
+| `AllowedTools`, `DisallowedTools` | restart | signature (sorted; `--allowedTools` / `--disallowedTools`) |
+| `CustomSystemPrompt`, `AppendSystemPrompt` | restart | signature (`--system-prompt` / `--append-system-prompt`) |
+| `MCPServers`, `MCPConfigPath`, `AdditionalMCPConfigPaths`, `StrictMcpConfig` | restart | signature (content hashed + `--mcp-config` / `--strict-mcp-config`) |
+| `SettingsPath` | restart for the file's non-permission content | signature hashes everything except the live keys |
+| `Sandbox` | restart | signature (mounts, runtime) |
+| `PermissionPromptTool` | restart | signature; the engine fixes it to `stdio` for its web prompter |
+| `Model` | live (`set_model`) | `launchState.model`, `applyLive` |
+| `PermissionMode` | live (`set_permission_mode`); an empty mode (back to the launch default) restarts | `launchState.mode`, `applyLive` |
+| settings `permissions` / `autoMode` | live (`apply_flag_settings`) | `liveSettingsKeys`, `applyLive`, `RefreshSettings` |
+| `ProjectPath` | not a resident setting | the session's working directory, fixed for a thread; a different directory is a different session |
+| `OutputFormat` | not a resident setting | `Runner.Open` normalizes it and rejects anything but `stream-json` instead of ignoring it |
+| `Timeout` | per turn | bounds one turn, re-read every turn |
+| `SessionID`, `Resume` | per turn | choose the session and how a turn relates to its history |
+| `ControlMetadata` | not a resident setting | per-execution transport metadata read at Open |
+| `Stderr`, `Store` | not a resident setting | output / lifecycle sinks |
+
+`claude.CommonOptions` has two fields that do not come from `ExecutionOptions`:
+`ContinueConversation` is per-agent config, and `Resume` is derived from
+`SessionID`/`Resume`; both are per turn and not in the signature.
+
+### A mode Claude Code cannot run (auto)
 
 ### A mode Claude Code cannot run (auto)
 

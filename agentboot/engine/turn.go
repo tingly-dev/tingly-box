@@ -780,21 +780,41 @@ func liveDelta(have, want string) map[string]any {
 	return out
 }
 
-// launchSignature captures the launch-time settings a persistent process
-// cannot change once started. Model, permission mode and the settings file's
-// permission rules are not in it: they are changed live (applyLive), and a
-// change to them must never restart a process that may be running background
-// tasks. Env is sorted because hosts often build it from a map. A settings
-// file keeps its path when its content is edited (a profile, say), so the
-// rest of its content is part of the signature, not just the path.
+// launchSignature captures every launch-time setting a persistent process
+// reads once at its start and cannot change afterwards, so a change to any of
+// them restarts the process before its next turn (runPersistentTurn compares
+// the signature against what the resident process was started with). Model,
+// permission mode and the settings file's permission rules are deliberately
+// absent: applyLive sends those to the running process, and a change to them
+// must never restart a process that may be running background tasks. The
+// remaining ExecutionOptions fields are not launch settings at all — see the
+// field table in .design/agentboot-live-control.md:
+//
+//   - Timeout bounds one turn, re-read on every turn.
+//   - SessionID, Resume choose the session and how a turn relates to its
+//     history; they are per-turn, not process configuration.
+//   - ProjectPath is the session's working directory, fixed for a thread; a
+//     different directory is a different session, not a reconfiguration.
+//   - OutputFormat is normalized by Runner.Open: a persistent process only ever
+//     runs stream-json, and any other value is rejected rather than ignored.
+//   - ControlMetadata, Stderr and Store are transport/output/lifecycle sinks
+//     read at Open.
+//
+// TestLaunchSignatureCoversEveryOption enumerates ExecutionOptions with
+// reflection and fails if a field is added without being classified here.
+//
+// Hashing is stable and contains no time or randomness: Env and the tool lists
+// are sorted because hosts often build them from maps, and encoding/json sorts
+// object keys and struct fields. A settings or MCP file keeps its path when its
+// content is edited (a profile, say), so the content is hashed, not just the
+// path.
 func launchSignature(opts agentboot.ExecutionOptions) string {
-	env := append([]string(nil), opts.Env...)
-	sort.Strings(env)
 	settings := opts.SettingsPath
 	if rest, _ := splitSettings(settings); rest != nil {
 		sum := sha256.Sum256(rest)
 		settings += "@" + hex.EncodeToString(sum[:])
 	}
+
 	mcpConfig, _ := json.Marshal(opts.MCPServers)
 	if opts.MCPConfigPath != "" {
 		if b, err := os.ReadFile(opts.MCPConfigPath); err == nil {
@@ -810,7 +830,53 @@ func launchSignature(opts agentboot.ExecutionOptions) string {
 		}
 	}
 	mcpHash := sha256.Sum256(mcpConfig)
+
 	// A changed sandbox (turned on or off, other mounts) needs a new process.
 	sandbox, _ := json.Marshal(opts.Sandbox)
-	return opts.Entrypoint + "\x00" + settings + "\x00" + opts.Effort + "\x00" + strings.Join(env, "\x00") + "\x00" + hex.EncodeToString(mcpHash[:]) + "\x00" + string(sandbox)
+
+	// A struct, not string concatenation, keeps the field list in one place
+	// and lets encoding/json order it deterministically.
+	doc := struct {
+		Entrypoint           string
+		Env                  []string
+		Settings             string
+		Effort               string
+		FallbackModel        string
+		MaxTurns             int
+		AllowedTools         []string
+		DisallowedTools      []string
+		CustomSystemPrompt   string
+		AppendSystemPrompt   string
+		PermissionPromptTool string
+		StrictMcpConfig      bool
+		MCPHash              string
+		Sandbox              string
+	}{
+		Entrypoint:           opts.Entrypoint,
+		Env:                  sortedStrings(opts.Env),
+		Settings:             settings,
+		Effort:               opts.Effort,
+		FallbackModel:        opts.FallbackModel,
+		MaxTurns:             opts.MaxTurns,
+		AllowedTools:         sortedStrings(opts.AllowedTools),
+		DisallowedTools:      sortedStrings(opts.DisallowedTools),
+		CustomSystemPrompt:   opts.CustomSystemPrompt,
+		AppendSystemPrompt:   opts.AppendSystemPrompt,
+		PermissionPromptTool: opts.PermissionPromptTool,
+		StrictMcpConfig:      opts.StrictMcpConfig,
+		MCPHash:              hex.EncodeToString(mcpHash[:]),
+		Sandbox:              string(sandbox),
+	}
+	b, _ := json.Marshal(doc)
+	return string(b)
+}
+
+// sortedStrings returns a sorted copy of in, never nil, so two runs of the same
+// configuration give the same signature regardless of the order the host built
+// the list in (often from a map).
+func sortedStrings(in []string) []string {
+	out := make([]string, len(in))
+	copy(out, in)
+	sort.Strings(out)
+	return out
 }
