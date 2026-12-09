@@ -97,12 +97,12 @@ export default {
       "title": "Панель использования",
       "provider": "Провайдер",
       "model": "Модель",
-      "identity": "Идентификатор",
+      "identity": "Аккаунт",
       "allProviders": "Все провайдеры",
       "allModels": "Все модели",
       "agent": "Агент",
       "allAgents": "Все агенты",
-      "allIdentities": "Все идентификаторы",
+      "allIdentities": "Все аккаунты",
       "sharingKeys": "Ключи команд",
       "disabledSuffix": "(отключён)",
       "clearFilters": "Сбросить все фильтры",
@@ -112,6 +112,10 @@ export default {
       "unnamedSharingKey": "Ключ команды без названия",
       "sharingKeysForTeam": "Ключи команды · {{team}}",
       "timeRange": "Период",
+      "rangeShort": { "3d": "3 д", "7d": "7 д", "30d": "30 д", "90d": "90 д" },
+      "rangeMore": "Ещё",
+      "scopeTeam": "Вся команда · {{team}}",
+      "viewRequests": "Запросы",
       "range": {
         "today": "Сегодня",
         "yesterday": "Вчера",
@@ -139,7 +143,6 @@ export default {
         "cacheRead": "прочитано",
         "cacheWrite": "записано"
       },
-      "byRequestHourlyOnly": "Отдельные запросы показываются только за сегодня и вчера.",
       "viewModes": {
         "summary": "Сводка",
         "byRequest": "По запросам",

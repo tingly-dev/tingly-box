@@ -44,6 +44,7 @@ func (h *Handler) GetStats(c *gin.Context) {
 		Scenario:  c.Query("scenario"),
 		RuleUUID:  c.Query("rule_uuid"),
 		UserID:    c.Query("user_id"), // Only filter if explicitly provided
+		TeamID:    c.Query("team_id"),
 		Status:    c.Query("status"),
 	}
 
@@ -126,6 +127,10 @@ func (h *Handler) GetTimeSeries(c *gin.Context) {
 	if userID := c.Query("user_id"); userID != "" {
 		filters["user_id"] = userID
 	}
+	// The Team a request was recorded under (a dashboard Team scope).
+	if teamID := c.Query("team_id"); teamID != "" {
+		filters["team_id"] = teamID
+	}
 
 	data, err := h.usageStore.GetTimeSeries(interval, startTime, endTime, filters)
 	if err != nil {
@@ -197,6 +202,10 @@ func (h *Handler) GetRecords(c *gin.Context) {
 	// Only filter by user_id if explicitly provided as query parameter
 	if userID := c.Query("user_id"); userID != "" {
 		filters["user_id"] = userID
+	}
+	// The Team a request was recorded under (a dashboard Team scope).
+	if teamID := c.Query("team_id"); teamID != "" {
+		filters["team_id"] = teamID
 	}
 
 	records, total, err := h.usageStore.GetRecords(startTime, endTime, filters, limit, offset)
@@ -270,6 +279,10 @@ func (h *Handler) GetPerformanceSummary(c *gin.Context) {
 	}
 	if userID := c.Query("user_id"); userID != "" {
 		filters["user_id"] = userID
+	}
+	// The Team a request was recorded under (a dashboard Team scope).
+	if teamID := c.Query("team_id"); teamID != "" {
+		filters["team_id"] = teamID
 	}
 
 	summary, err := h.usageStore.GetPerformanceSummaryContext(c.Request.Context(), startTime, endTime, filters)

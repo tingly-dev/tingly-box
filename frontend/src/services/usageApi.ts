@@ -11,6 +11,8 @@ export const usageApi = {
         model?: string;
         scenario?: string;
         user_id?: string;
+        /** The Team a request was recorded under (a dashboard Team scope). */
+        team_id?: string;
         limit?: number;
         sort_by?: 'total_tokens' | 'request_count' | 'avg_latency';
         sort_order?: 'asc' | 'desc';
@@ -26,6 +28,7 @@ export const usageApi = {
                     model: params.model,
                     scenario: params.scenario,
                     user_id: params.user_id,
+                    team_id: params.team_id,
                     limit: params.limit,
                     sort_by: params.sort_by,
                     sort_order: params.sort_order,
@@ -41,6 +44,8 @@ export const usageApi = {
         model?: string;
         scenario?: string;
         user_id?: string;
+        /** The Team a request was recorded under (a dashboard Team scope). */
+        team_id?: string;
     } = {}): Promise<any> =>
         controlApi((client, headers) => client.GET('/api/v1/usage/timeseries', {
             headers,
@@ -53,6 +58,7 @@ export const usageApi = {
                     model: params.model,
                     scenario: params.scenario,
                     user_id: params.user_id,
+                    team_id: params.team_id,
                 } as any
             }
         })),
@@ -64,6 +70,7 @@ export const usageApi = {
         model?: string;
         scenario?: string;
         user_id?: string;
+        team_id?: string;
         status?: string;
         limit?: number;
         offset?: number;
@@ -78,6 +85,7 @@ export const usageApi = {
                     model: params.model,
                     scenario: params.scenario,
                     user_id: params.user_id,
+                    team_id: params.team_id,
                     status: params.status as any,
                     limit: params.limit,
                     offset: params.offset,
@@ -92,6 +100,8 @@ export const usageApi = {
         model?: string;
         scenario?: string;
         user_id?: string;
+        /** The Team a request was recorded under (a dashboard Team scope). */
+        team_id?: string;
     } = {}, signal?: AbortSignal): Promise<any> =>
         controlApi((client, headers) => client.GET('/api/v1/usage/performance', {
             headers,
@@ -104,6 +114,7 @@ export const usageApi = {
                     model: params.model,
                     scenario: params.scenario,
                     user_id: params.user_id,
+                    team_id: params.team_id,
                 }
             }
         })),

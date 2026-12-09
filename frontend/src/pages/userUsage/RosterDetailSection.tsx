@@ -37,7 +37,10 @@ export default function RosterDetailSection({
     selectedProvider,
     usageMetricLabels,
     accountDisplayName,
+    headerActions,
 }: {
+    /** Shown beside the count in the header bar (links to the subject's requests). */
+    headerActions?: React.ReactNode;
     panelRef: React.Ref<HTMLDivElement>;
     viewMode: ViewMode;
     detailSubject: MetricRow | undefined;
@@ -85,7 +88,10 @@ export default function RosterDetailSection({
                                 selectedProvider={selectedProvider}
                                 t={t}
                             />
-                            <Chip size="small" label={activeAxis.detail.length} sx={{ height: 22 }} />
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                                {headerActions}
+                                <Chip size="small" label={activeAxis.detail.length} sx={{ height: 22 }} />
+                            </Box>
                         </Box>
                         {activeAxis.detailLoading ? (
                             <Stack spacing={1.5} sx={{ overflow: 'hidden', p: 2.5 }}>
