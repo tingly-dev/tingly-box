@@ -3,6 +3,7 @@ import { Box, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Attachment, components } from '../../client';
 import { Composer } from '../Composer';
+import { historyStorageKey } from '../../utils/storage';
 import { FolderPicker } from './FolderPicker';
 import { ThreadSettingsPickers } from '../ThreadSettingsPickers';
 import { EffortPicker } from '../EffortPicker';
@@ -59,6 +60,7 @@ export function NewSessionView({ initialFolder, folders, permissionModes, onCrea
                     keepUntilSent
                     keysHint
                     compactToolbar
+                    historyKey={historyStorageKey('newSession')}
                     minRows={3}
                     placeholder={t('session.promptPlaceholder')}
                     canSubmit={folder.trim() !== '' && !creating}

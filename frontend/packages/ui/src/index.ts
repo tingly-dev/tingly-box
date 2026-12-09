@@ -17,6 +17,8 @@ export { StepGuide, GuideButton, useStepGuide } from './components/StepGuide';
 export type { GuideStep } from './components/StepGuide';
 export { CopyIconButton } from './components/CopyIconButton';
 export { useCopyFeedback } from './hooks/useCopyFeedback';
+export { useInputHistory, mergeHistory } from './hooks/useInputHistory';
+export type { HistoryItem, InputHistory, UseInputHistoryOptions } from './hooks/useInputHistory';
 export { writeToClipboard } from './utils/clipboard';
 export { EntityLabel } from './components/EntityLabel';
 export type { EntityLabelProps } from './components/EntityLabel';

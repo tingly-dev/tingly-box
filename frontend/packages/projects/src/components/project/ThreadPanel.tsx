@@ -10,6 +10,7 @@ import type { TranscriptSubagents } from '../../hooks/useTranscript';
 import { useCustomCommands } from '../../hooks/useCustomCommands';
 import { CustomCommandsDialog } from './CustomCommandsDialog';
 import { ControlTooltip } from '../ControlTooltip';
+import { userInputHistory } from './inputHistory';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages, heldMessages } from './HeldMessages';
 import { AttachmentChips, AttachmentGallery, uploadAttachments, type AttachOwner } from '../attachments';
@@ -215,6 +216,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const controlBucket = composerInner >= 560 ? 'wide' : composerInner >= 440 ? 'mid' : 'narrow';
     // Messages held for after the running turn.
     const held = useMemo(() => heldMessages(events), [events]);
+    const inputHistory = useMemo(() => userInputHistory(events), [events]);
     // Taking a held message back puts its text in the box to edit; the draft
     // keeps whatever was typed meanwhile.
     const takeBack = async (ids: string[], intoDraft: boolean) => {
@@ -795,6 +797,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 ) : <ThreadComposer
                     ref={composer}
                     draftKey={threadId}
+                    history={inputHistory}
                     inlineRow={phone}
                     modelSlot={toolbarRow}
                     leftSlot={phone ? (

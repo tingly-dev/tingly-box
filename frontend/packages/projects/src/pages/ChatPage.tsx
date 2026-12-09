@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Breadcrumbs, Button, IconButton, Skeleton, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -208,6 +208,7 @@ export default function ChatPage() {
 
     const conv = detail?.conversation;
     const messages = detail?.messages ?? [];
+    const chatHistory = useMemo(() => messages.filter((m) => m.role === 'user').map((m) => ({ text: m.content, at: Date.parse(m.created_at) || undefined })).reverse(), [messages]);
     const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
     const lastMsg = messages[messages.length - 1];
 
@@ -310,6 +311,7 @@ export default function ChatPage() {
                     placeholder={t('chat.replyPlaceholder')}
                     minRows={1}
                     seed={seed}
+                    history={chatHistory}
                 />
                 <Typography variant="caption" color="text.disabled" sx={{ display: 'block', textAlign: 'center', mt: 0.75 }}>
                     {t('chat.disclaimer')}

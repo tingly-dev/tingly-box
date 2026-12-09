@@ -10,6 +10,7 @@ import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { HeldMessages } from './HeldMessages';
+import { userInputHistory } from './inputHistory';
 import type { BtwAnswer, SendMode } from '../Composer';
 import { ModelPicker } from '../ModelPicker';
 import { EffortPicker } from '../EffortPicker';
@@ -414,6 +415,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     // The conversation's scroll: the latest entry by default, a position the
     // user scrolled to kept per conversation (it survives opening the chat
     // again), and new entries followed only while the view is at the bottom.
+    const inputHistory = useMemo(() => userInputHistory(messages), [messages]);
     const { scroller: scrollRef, contentRef, onScroll, awayFromBottom, toLatest, pause } = useConversationScroll({ conversationId: threadId, messages, busy, detail });
     const [settingsOpen, setSettingsOpen] = useState(() => readLocal('conversation.threadDefaultsOpen') === '1');
     const toggleSettings = () => {
@@ -587,6 +589,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     // Per conversation: its draft starts fresh.
                     key={threadId}
                     draftKey={threadId}
+                    history={inputHistory}
                     autoFocus
                     disabled={disabled}
                     seed={seed}
