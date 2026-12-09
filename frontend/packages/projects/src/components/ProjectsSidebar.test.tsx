@@ -5,20 +5,21 @@ import { ProjectsHostProvider, type ProjectsHost } from '../host/ProjectsHost';
 import { ProjectsSidebar, type ProjectsSidebarSection } from './ProjectsSidebar';
 import { Pause } from './icons';
 
-const { list } = vi.hoisted(() => ({ list: vi.fn() }));
+const { list, patch } = vi.hoisted(() => ({ list: vi.fn(), patch: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
 vi.mock('../client', async (actual) => ({
     ...(await actual<typeof import('../client')>()),
-    api: { GET: list },
+    api: { GET: list, PATCH: patch },
 }));
 afterEach(() => {
     cleanup();
     list.mockReset();
+    patch.mockReset();
     localStorage.clear();
 });
 
-const summary = (id: string, name: string, waiting: number, starred = false) => ({
-    id, name, starred, type: 'project', threads: { waiting, ready: 0, working: 0, failed: 0 },
+const summary = (id: string, name: string, waiting: number, starred = false, paused = false) => ({
+    id, name, starred, paused, type: 'project', threads: { waiting, ready: 0, working: 0, failed: 0 },
 });
 
 // A folder is a project of type folder, in the same list.
@@ -44,12 +45,12 @@ const projectNames = (region: HTMLElement) => within(region).getAllByRole('link'
     .filter((link) => /^\/p\//.test(link.getAttribute('href') ?? ''))
     .map((link) => link.textContent);
 
-/** The pin control beside a row's link. */
+/** The star control beside a row's link. */
 const pinOf = (row: HTMLElement) => row.parentElement!.querySelector<HTMLElement>('.row-pin')!;
 
 describe('ProjectsSidebar', () => {
     it('lists projects in server order, marks the open one and dots what waits', async () => {
-        show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 2, true), ...folders]), '/p/a');
+        show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 2), ...folders]), '/p/a');
         const projects = await screen.findByRole('region', { name: 'nav.projects' });
         await waitFor(() => expect(within(projects).getAllByRole('link').map((l) => l.textContent)).toEqual(['nav.projects', 'Alpha', 'Beta']));
         expect(within(projects).getByRole('link', { name: 'Alpha' })).toHaveAttribute('aria-current', 'page');
@@ -101,21 +102,40 @@ describe('ProjectsSidebar', () => {
         expect(within(region).getAllByRole('button', { name: /sidebar\.(pin|unpin)/ })).toHaveLength(2);
     });
 
-    it('pins a project to the top on this device, and unpins it', async () => {
+    it('stars a project from its row with the project star, and starred rows lead', async () => {
         show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 0), summary('c', 'Gamma', 0)]), '/p');
         const projects = await screen.findByRole('region', { name: 'nav.projects' });
         await waitFor(() => expect(projectNames(projects)).toEqual(['Alpha', 'Beta', 'Gamma']));
-        const pin = pinOf(within(projects).getByRole('link', { name: 'Gamma' }));
-        expect(pin).toHaveAttribute('aria-pressed', 'false');
+        const star = pinOf(within(projects).getByRole('link', { name: 'Gamma' }));
+        expect(star).toHaveAttribute('aria-pressed', 'false');
 
-        fireEvent.click(pin);
+        patch.mockResolvedValueOnce({ data: {}, response: new Response() });
+        fireEvent.click(star);
+        // The row moves at once; the save is the project's `starred`, the project page's star.
         await waitFor(() => expect(projectNames(projects)).toEqual(['Gamma', 'Alpha', 'Beta']));
-        expect(localStorage.getItem('tingly-project.projects.pins.v1')).toBe(JSON.stringify(['c']));
-        expect(screen.getByRole('button', { name: 'sidebar.unpin' })).toHaveAttribute('aria-pressed', 'true');
+        expect(patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'c' } }, body: { starred: true } });
+        const unstar = screen.getByRole('button', { name: 'common.unstar' });
+        expect(unstar).toHaveAttribute('aria-pressed', 'true');
+        // A starred row shows its star without a hover.
+        expect(unstar).toHaveStyle({ opacity: '1' });
 
-        fireEvent.click(screen.getByRole('button', { name: 'sidebar.unpin' }));
-        await waitFor(() => expect(projectNames(projects)).toEqual(['Alpha', 'Beta', 'Gamma']));
-        expect(localStorage.getItem('tingly-project.projects.pins.v1')).toBe('[]');
+        // A failed save puts the row back.
+        patch.mockRejectedValueOnce(new Error('offline'));
+        fireEvent.click(unstar);
+        await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(projectNames(projects)).toEqual(['Gamma', 'Alpha', 'Beta']));
+    });
+
+    it('lists starred projects first and paused ones last', async () => {
+        show(host([
+            summary('a', 'Alpha', 0, false, true),
+            summary('b', 'Beta', 0),
+            summary('c', 'Gamma', 0, true, true),
+            summary('d', 'Delta', 0, true),
+            summary('e', 'Echo', 0),
+        ]), '/p');
+        const projects = await screen.findByRole('region', { name: 'nav.projects' });
+        await waitFor(() => expect(projectNames(projects)).toEqual(['Delta', 'Beta', 'Echo', 'Gamma', 'Alpha']));
     });
 
     it('keeps the pin beside the row, hidden until hover or focus but always on touch', async () => {
@@ -142,19 +162,6 @@ describe('ProjectsSidebar', () => {
         expect(css).toContain(':hover .row-pin');
         expect(css).toContain(':focus-within .row-pin');
         expect(css).toContain('@media (hover: none)');
-    });
-
-    it('skips stale and unreadable pins', async () => {
-        localStorage.setItem('tingly-project.projects.pins.v1', JSON.stringify(['gone', 'c']));
-        show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 0), summary('c', 'Gamma', 0)]), '/p');
-        let projects = await screen.findByRole('region', { name: 'nav.projects' });
-        await waitFor(() => expect(projectNames(projects)).toEqual(['Gamma', 'Alpha', 'Beta']), { timeout: 2000 });
-
-        cleanup();
-        localStorage.setItem('tingly-project.projects.pins.v1', '{not json');
-        show(host([summary('a', 'Alpha', 0), summary('b', 'Beta', 0), summary('c', 'Gamma', 0)]), '/p');
-        projects = await screen.findByRole('region', { name: 'nav.projects' });
-        await waitFor(() => expect(projectNames(projects)).toEqual(['Alpha', 'Beta', 'Gamma']), { timeout: 2000 });
     });
 
     it('renders host sections after projects and can leave projects out', async () => {
