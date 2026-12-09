@@ -315,6 +315,31 @@ describe('Composer slash menu', () => {
             expect(send).toHaveBeenCalledExactlyOnceWith('/review', []);
         });
 
+        it('shows the kind on the left and the source on the right of every row', () => {
+            const long = 'migrate-database-schema-with-rollback-plan';
+            const { input } = setup({ commands: [
+                { name: 'review', description: 'Own', scope: 'project' },
+                { name: 'changelog', description: 'From the repo', scope: 'repo' },
+                { name: 'notes', description: 'From home', scope: 'user' },
+                { name: 'standup', description: 'From config', scope: 'global' },
+                { name: long, description: 'Long', scope: 'repo' },
+            ] });
+            fireEvent.change(input, { target: { value: '/' } });
+            const row = (name: RegExp) => screen.getByRole('option', { name });
+            // Built-ins: no kind, no source.
+            expect(row(/compact/)).not.toHaveTextContent('composer.tag');
+            // Loaded skills: kind "skill"; project and repo read project, home and config.json read global.
+            expect(row(/review/)).toHaveTextContent('composer.tag.skill');
+            expect(row(/review/)).toHaveTextContent('composer.tag.from.project');
+            expect(row(/changelog/)).toHaveTextContent('composer.tag.from.project');
+            expect(row(/notes/)).toHaveTextContent('composer.tag.from.global');
+            expect(row(/standup/)).toHaveTextContent('composer.tag.from.global');
+            // The full name is on the name's tooltip, so a long one can be cut off with an ellipsis.
+            expect(screen.getByTitle(`/${long}`)).toBeInTheDocument();
+            // The row's tooltip carries the source sentence.
+            expect(row(/notes/)).toHaveAttribute('title', expect.stringContaining('composer.tag.tip.global'));
+        });
+
         it('filters names that contain digits', () => {
             const { input } = setup({ commands: custom });
             fireEvent.change(input, { target: { value: '/a2' } });

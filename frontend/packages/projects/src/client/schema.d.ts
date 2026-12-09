@@ -2106,6 +2106,8 @@ export interface components {
             name: string;
             /** @description Field prompt */
             prompt?: string;
+            /** @description Field scope */
+            scope?: string;
             /** @description Field source */
             source: string;
         };
