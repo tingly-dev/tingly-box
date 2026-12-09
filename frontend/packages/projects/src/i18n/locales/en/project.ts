@@ -230,6 +230,16 @@ export const project = {
         searchScope: 'Search range', searchWholeTree: 'Whole tree', searchThisFolder: 'This folder',
         searching: 'Searching…', searchResults: 'Search results', searchTruncated: 'Showing the first {{count}} matches. Refine your search to narrow it down.',
     },
+    projectDefaults: {
+        open: 'Project defaults', title: 'Project defaults',
+        intro: 'New projects start with these settings, and each project can still change its own. Projects you already have keep theirs.',
+        footer: 'Applies to projects created from now on', save: 'Save defaults',
+        saved: 'Saved. New projects start with these settings.', loadFailed: 'Could not read the project defaults',
+        restore: 'Restore built-in', restoreTitle: 'Restore the built-in defaults?',
+        restoreBody: 'New projects start from the built-in settings again. Projects you already have keep theirs.',
+        restoreConfirm: 'Restore', restored: 'New projects start from the built-in settings again.',
+        githubAppliesTo: 'Applies to the Git directories of each new project.',
+    },
     projectSettings: {
         automation: {
             title: 'Automation',

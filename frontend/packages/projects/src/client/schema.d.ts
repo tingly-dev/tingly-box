@@ -204,6 +204,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The settings new projects start from: the user's project defaults over the built-in values, and the built-in values
+         * @description The settings new projects start from: the user's project defaults over the built-in values, and the built-in values
+         */
+        get: operations["apiV1ProjectsDefaultsGet"];
+        put?: never;
+        post?: never;
+        /**
+         * Forget the project defaults: new projects start from the built-in values again
+         * @description Forget the project defaults: new projects start from the built-in values again
+         */
+        delete: operations["apiV1ProjectsDefaultsDelete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.
+         * @description Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.
+         */
+        patch: operations["apiV1ProjectsDefaultsPatch"];
+        trace?: never;
+    };
     "/api/v1/projects/directories": {
         parameters: {
             query?: never;
@@ -2712,6 +2740,10 @@ export interface components {
              */
             updated_at: string;
         };
+        ProjectDefaultsResponse: {
+            builtin: components["schemas"]["Project"];
+            defaults: components["schemas"]["Project"];
+        };
         ProjectDetailResponse: {
             coordinator?: components["schemas"]["Thread"];
             /** @description Field coordinator_busy */
@@ -4136,6 +4168,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDefaultsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaultsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDefaultsDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaultsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDefaultsPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaultsResponse"];
                 };
             };
         };
