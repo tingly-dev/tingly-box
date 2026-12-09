@@ -35,7 +35,7 @@ describe('ThreadInfoRail', () => {
             expect(header(name)).toHaveAttribute('aria-expanded', 'false');
         }
         // Status: the state, how full the context is and the window, right in the header (150k of 200k).
-        expect(header('rail.status')).toHaveTextContent(/^rail\.statusthread\.status\.working 75% 200k$/);
+        expect(header('rail.status')).toHaveTextContent(/^rail\.statusthread\.status\.working · 75% · 200k$/);
         expect(within(header('rail.status')).queryByTitle(/./)).not.toBeInTheDocument();
         // Environment: the branch, whole on hover.
         expect(within(header('rail.environment')).getByTitle('tb/fix')).toHaveTextContent('tb/fix');
@@ -48,7 +48,7 @@ describe('ThreadInfoRail', () => {
     it('names a 1M window in the folded status the same way', () => {
         render(<ThreadInfoRail {...props} thread={thread({ status: 'working', context_tokens: 420_000, context_window: 1_000_000 })} folder={false} tasks={[]} />);
         const header = within(screen.getByRole('region', { name: 'rail.status' })).getAllByRole('button')[0];
-        expect(header).toHaveTextContent('thread.status.working 42% 1M');
+        expect(header).toHaveTextContent('thread.status.working · 42% · 1M');
     });
 
     it('remembers a card the user opened', () => {

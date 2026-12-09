@@ -230,9 +230,9 @@ export function StatusCard({ thread, showState = true, defaultOpen, children }: 
     const pct = fill?.pct;
     // Folded, the header still says how the thread stands, at a glance and
     // with no hover: its state, how full its context is and the window's size
-    // ("Working 43% 200k"), since the same share means much more of a 1M
+    // ("Working · 43% · 200k"), since the same share means much more of a 1M
     // window. The card opens to the full numbers.
-    const summary = [showState ? state : '', pct != null ? `${pct}%` : '', pct != null && fill ? formatTokens(fill.window) : ''].filter(Boolean).join(' ');
+    const summary = [showState ? state : '', pct != null ? `${pct}%` : '', pct != null && fill ? formatTokens(fill.window) : ''].filter(Boolean).join(' · ');
     const aside = summary && (
         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
             {showState && <ThreadStateMark status={thread.status} queued={thread.queued} />}
