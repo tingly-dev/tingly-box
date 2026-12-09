@@ -38,6 +38,21 @@ Precedence note: Claude Code ranks a personal skill over a project one; here
 the project and repo win, because the nearest definition of a name is the one a
 person editing that repo expects.
 
+## Project settings: the Skills tab
+
+Project settings has a Skills tab (`SkillsTab` in ProjectSettingsDialog). Two
+switches, "Read the repository's skills" and "Read my global skills", are the
+project columns `skills_repo_off` and `skills_home_off` (both false, so on, for
+existing projects; `PATCH /projects/{id}`). `commandSet` skips the repo tier or
+the home tier when its switch is off, so a typed `/name` of a switched-off skill
+is no longer a command. The project's own skills are always read. Below the
+switches the tab lists every place skills come from with how many it holds
+(`GET /projects/{id}/skill-sources`: the project's folders, the primary
+repository's, the user's home); a switched-off place reads "off" and follows the
+switch before it is saved. A thread reads its own working directory, which is the
+repository or a worktree of it, so the repository rows show the primary
+repository as the representative.
+
 ## Skills the agent itself uses in a Projects thread
 
 Decision (user, 2026-12-09): no `activate_skill` tool for now. Claude Code

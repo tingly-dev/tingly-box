@@ -820,6 +820,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/skill-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds
+         * @description The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds
+         */
+        get: operations["apiV1ProjectsIdSkill-sourcesGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/threads": {
         parameters: {
             query?: never;
@@ -2607,6 +2627,10 @@ export interface components {
             primary_repo_path?: string;
             /** @description Field repos */
             repos: components["schemas"]["Repo"][];
+            /** @description Field skills_home_off */
+            skills_home_off: boolean;
+            /** @description Field skills_repo_off */
+            skills_repo_off: boolean;
             /** @description Field starred */
             starred: boolean;
             /** @description Field thread_auto_answer */
@@ -2753,6 +2777,10 @@ export interface components {
             primary_repo_path?: string;
             /** @description Field repos */
             repos: components["schemas"]["Repo"][];
+            /** @description Field skills_home_off */
+            skills_home_off: boolean;
+            /** @description Field skills_repo_off */
+            skills_repo_off: boolean;
             /** @description Field starred */
             starred: boolean;
             /** @description Field thread_auto_answer */
@@ -3042,6 +3070,25 @@ export interface components {
              */
             endpoint: string;
             threads: components["schemas"]["ThreadRuntime"];
+        };
+        SkillSource: {
+            /**
+             * Format: int64
+             * @description Field count
+             */
+            count: number;
+            /** @description Field enabled */
+            enabled: boolean;
+            /** @description Field kind */
+            kind: string;
+            /** @description Field path */
+            path: string;
+            /** @description Field scope */
+            scope: string;
+        };
+        SkillSourcesResponse: {
+            /** @description Field sources */
+            sources: components["schemas"]["SkillSource"][];
         };
         StartSuggestionsRequest: {
             /** @description Field indexes */
@@ -3584,6 +3631,10 @@ export interface components {
             primary_repo_path?: string;
             /** @description Field repos */
             repos?: string[];
+            /** @description Field skills_home_off */
+            skills_home_off?: boolean;
+            /** @description Field skills_repo_off */
+            skills_repo_off?: boolean;
             /** @description Field starred */
             starred?: boolean;
             /** @description Field thread_auto_answer */
@@ -4978,6 +5029,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Schedule"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdSkill-sourcesGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillSourcesResponse"];
                 };
             };
         };

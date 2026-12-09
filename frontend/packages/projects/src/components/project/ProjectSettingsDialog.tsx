@@ -23,7 +23,7 @@ import { directoryPayload, primaryPath, projectDirectories, RepoField, type Repo
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type SettingsTab = 'basic' | 'automation' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule';
+export type SettingsTab = 'basic' | 'automation' | 'skills' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule';
 
 const MAX_INSTRUCTIONS = 16000;
 // Until the server reports its limit (/projects/runtime).
@@ -588,6 +588,64 @@ function AutomationTab({ project, patch, onDirtyChange }: {
                 <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
                     checked={autoOn} onChange={setAutoOn} />
             </Card>
+        </TabPage>
+    );
+}
+
+// Where the composer reads skills from: the project's own folders (always),
+// the repository and the user's home (a switch each), with what each place
+// holds right now (.design/composer-skills.md).
+type SkillSource = { scope: string; kind: string; path: string; enabled: boolean; count: number };
+
+function SkillsTab({ project, patch, onDirtyChange }: {
+    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
+}) {
+    const { t } = useTranslation('projects');
+    const saved = { repo: !project.skills_repo_off, home: !project.skills_home_off };
+    const [repoOn, setRepoOn] = useState(saved.repo);
+    const [homeOn, setHomeOn] = useState(saved.home);
+    const reset = () => { setRepoOn(saved.repo); setHomeOn(saved.home); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(reset, [project.skills_repo_off, project.skills_home_off]);
+    const dirty = repoOn !== saved.repo || homeOn !== saved.home;
+    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+
+    const [sources, setSources] = useState<SkillSource[] | null>(null);
+    useEffect(() => {
+        let alive = true;
+        void unwrap(api.GET('/api/v1/projects/{id}/skill-sources', { params: { path: { id: project.id } } }))
+            .then((r) => { if (alive) setSources(r.sources ?? []); })
+            .catch(() => { if (alive) setSources([]); });
+        return () => { alive = false; };
+        // The list reflects what is saved, so it is read again after a save.
+    }, [project.id, project.skills_repo_off, project.skills_home_off]);
+
+    const save = () => void patch({ skills_repo_off: !repoOn, skills_home_off: !homeOn });
+    // A switched-off source reads as off whatever the saved state says, so the
+    // list follows the switches before they are saved.
+    const effective = (s: SkillSource) => (s.scope === 'repo' ? repoOn : s.scope === 'user' ? homeOn : true);
+
+    return (
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={save} onDiscard={reset} />}>
+            <Stack spacing={2}>
+            <Card title={t('projectSettings.skills.title')} hint={t('projectSettings.skills.help')}>
+                <SwitchRow label={t('projectSettings.skills.repo')} hint={t('projectSettings.skills.repoHelp')} checked={repoOn} onChange={setRepoOn} />
+                <SwitchRow label={t('projectSettings.skills.home')} hint={t('projectSettings.skills.homeHelp')} checked={homeOn} onChange={setHomeOn} />
+            </Card>
+            <Card title={t('projectSettings.skills.sources')}>
+                {sources === null && <CircularProgress size={18} aria-label={t('common.loading')} />}
+                {sources?.length === 0 && <Typography variant="body2" color="text.secondary">{t('projectSettings.skills.none')}</Typography>}
+                {sources?.map((s) => (
+                    <Box key={`${s.scope}|${s.path}`} data-testid="skill-source" sx={{ display: 'flex', alignItems: 'baseline', gap: 1, opacity: effective(s) ? 1 : 0.55 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ flex: '0 0 64px' }}>{t(`projectSettings.skills.scope.${s.scope}`)}</Typography>
+                        <Typography title={s.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left' }}>{s.path}</Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ flex: '0 0 auto' }}>
+                            {effective(s) ? t('projectSettings.skills.count', { count: s.count }) : t('projectSettings.skills.off')}
+                        </Typography>
+                    </Box>
+                ))}
+            </Card>
+            </Stack>
         </TabPage>
     );
 }
@@ -1161,6 +1219,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
             <Tabs value={tab} onChange={(_, v) => requestTab(v as SettingsTab)} variant="scrollable" scrollButtons="auto" sx={{ px: 3, borderBottom: 1, borderColor: 'divider', flexShrink: 0, '& .MuiTab-root': { minWidth: 64 } }}>
                 <Tab value="basic" label={t('projectSettings.tabBasic')} />
                 <Tab value="automation" label={t('projectSettings.tabAutomation')} />
+                <Tab value="skills" label={t('projectSettings.tabSkills')} />
                 <Tab value="github" label={t('projectSettings.tabGithub')} />
                 <Tab value="runtime" label={t('projectSettings.tabRuntime')} />
                 <Tab value="schedule" label={t('projectSettings.tabSchedule')} />
@@ -1170,6 +1229,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} />}
                 {tab === 'automation' && <AutomationTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
+                {tab === 'skills' && <SkillsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}
                 {tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}

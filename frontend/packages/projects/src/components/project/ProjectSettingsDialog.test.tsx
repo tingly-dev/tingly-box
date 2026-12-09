@@ -180,10 +180,10 @@ it('starts the conflicts switch from the project and discards a change', () => {
     expect(conflictsSwitch()).toBeChecked();
 });
 
-it('has seven tabs in order: Basic, Automation, GitHub, Runtime, Schedule, Memory, Usage', () => {
+it('has eight tabs in order: Basic, Automation, Skills, GitHub, Runtime, Schedule, Memory, Usage', () => {
     open();
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabSchedule', 'projectSettings.tabMemory', 'projectSettings.tabUsage',
+        'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabSchedule', 'projectSettings.tabMemory', 'projectSettings.tabUsage',
     ]);
 });
 

@@ -7155,6 +7155,39 @@
         }
       }
     },
+    "/api/v1/projects/{id}/skill-sources": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds",
+        "description": "The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds",
+        "operationId": "apiV1ProjectsIdSkill-sourcesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillSourcesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/threads": {
       "get": {
         "tags": [
@@ -21614,6 +21647,14 @@
               "$ref": "#/components/schemas/Repo"
             }
           },
+          "skills_home_off": {
+            "type": "boolean",
+            "description": "Field skills_home_off"
+          },
+          "skills_repo_off": {
+            "type": "boolean",
+            "description": "Field skills_repo_off"
+          },
           "starred": {
             "type": "boolean",
             "description": "Field starred"
@@ -21688,6 +21729,8 @@
           "decision_expiry_hours",
           "thread_auto_answer",
           "auto_start_requests",
+          "skills_repo_off",
+          "skills_home_off",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -21931,6 +21974,14 @@
               "$ref": "#/components/schemas/Repo"
             }
           },
+          "skills_home_off": {
+            "type": "boolean",
+            "description": "Field skills_home_off"
+          },
+          "skills_repo_off": {
+            "type": "boolean",
+            "description": "Field skills_repo_off"
+          },
           "starred": {
             "type": "boolean",
             "description": "Field starred"
@@ -22008,6 +22059,8 @@
           "decision_expiry_hours",
           "thread_auto_answer",
           "auto_start_requests",
+          "skills_repo_off",
+          "skills_home_off",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -24507,6 +24560,54 @@
           "data"
         ]
       },
+      "SkillSource": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field count"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Field kind"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
+          }
+        },
+        "required": [
+          "scope",
+          "kind",
+          "path",
+          "enabled",
+          "count"
+        ]
+      },
+      "SkillSourcesResponse": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "description": "Field sources",
+            "items": {
+              "$ref": "#/components/schemas/SkillSource"
+            }
+          }
+        },
+        "required": [
+          "sources"
+        ]
+      },
       "SmartOp": {
         "type": "object",
         "properties": {
@@ -26406,6 +26507,14 @@
             "items": {
               "type": "string"
             }
+          },
+          "skills_home_off": {
+            "type": "boolean",
+            "description": "Field skills_home_off"
+          },
+          "skills_repo_off": {
+            "type": "boolean",
+            "description": "Field skills_repo_off"
           },
           "starred": {
             "type": "boolean",

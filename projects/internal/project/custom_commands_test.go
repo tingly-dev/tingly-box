@@ -233,3 +233,82 @@ func TestComposerListsRepoAndUserSkillsBelowTheProjectsOwn(t *testing.T) {
 	// A skill from the repo or home runs like any other.
 	assert.Equal(t, cmdCustom, parseCommandWith("/personal now", commandNames(svc.CommandsForThread(th))).kind)
 }
+
+func TestProjectCanTurnOffRepoAndHomeSkills(t *testing.T) {
+	f, svc := newServiceFixture(t, testHost{}, (&commandAgent{}).script, func(c *coordtest.Turn) error {
+		c.Reply("ok")
+		return nil
+	})
+	home := t.TempDir()
+	svc.UserHome = home
+	th := folderChat(t, f, svc, FolderThreadSpec{})
+	write := func(root, name string) {
+		t.Helper()
+		p := filepath.Join(root, ".claude", "skills", name, "SKILL.md")
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte("---\nname: "+name+"\ndescription: d\n---\nbody"), 0o644))
+	}
+	write(th.Cwd, "from-repo")
+	write(home, "from-home")
+	names := func() map[string]bool {
+		m := map[string]bool{}
+		for _, c := range svc.CommandsForThread(th) {
+			m[c.Name] = true
+		}
+		return m
+	}
+	require.True(t, names()["from-repo"] && names()["from-home"], "both are read by default")
+
+	p, err := f.store.GetProject(th.ProjectID)
+	require.NoError(t, err)
+	p.SkillsRepoOff = true
+	require.NoError(t, f.store.SaveProject(p))
+	assert.False(t, names()["from-repo"], "the repository's skills are off")
+	assert.True(t, names()["from-home"])
+
+	p.SkillsRepoOff, p.SkillsHomeOff = false, true
+	require.NoError(t, f.store.SaveProject(p))
+	assert.True(t, names()["from-repo"])
+	assert.False(t, names()["from-home"], "the home directory's skills are off")
+	// The switch also stops a typed command: it is no longer one.
+	assert.NotEqual(t, cmdCustom, parseCommandWith("/from-home", commandNames(svc.CommandsForThread(th))).kind)
+}
+
+func TestSkillSourcesListEachPlaceWithItsCountAndSwitch(t *testing.T) {
+	f, svc := newServiceFixture(t, testHost{}, (&commandAgent{}).script, func(c *coordtest.Turn) error {
+		c.Reply("ok")
+		return nil
+	})
+	home := t.TempDir()
+	svc.UserHome = home
+	th := folderChat(t, f, svc, FolderThreadSpec{})
+	p, err := f.store.GetProject(th.ProjectID)
+	require.NoError(t, err)
+	repo := t.TempDir()
+	p.PrimaryRepoPath = repo
+	p.SkillsHomeOff = true
+	require.NoError(t, f.store.SaveProject(p))
+	put := func(root, scope, name string) {
+		t.Helper()
+		path := filepath.Join(root, scope, name, "SKILL.md")
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte("---\nname: "+name+"\ndescription: d\n---\nbody"), 0o644))
+	}
+	put(repo, ".claude/skills", "one")
+	put(repo, ".agents/skills", "two")
+	put(home, ".claude/skills", "three")
+
+	got := svc.SkillSources(p)
+	by := map[string]SkillSource{}
+	for _, s := range got {
+		by[s.Scope+"|"+s.Path] = s
+	}
+	r := by["repo|"+filepath.Join(repo, ".claude", "skills")]
+	assert.Equal(t, 1, r.Count)
+	assert.True(t, r.Enabled)
+	h := by["user|"+filepath.Join(home, ".claude", "skills")]
+	assert.Equal(t, 1, h.Count, "a switched-off source still says what it holds")
+	assert.False(t, h.Enabled)
+	assert.Equal(t, 1, by["repo|"+filepath.Join(repo, ".agents", "skills")].Count)
+	assert.Contains(t, by, "project|"+svc.Layout.SkillsDir(p.ID), "the project's own folder is listed")
+}
