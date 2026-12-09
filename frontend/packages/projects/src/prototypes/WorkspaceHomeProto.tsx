@@ -333,12 +333,134 @@ function ProtoC() {
     );
 }
 
+// ---------------------------------------------------------------- D: Input + recents (the user's direction)
+
+const NEEDS = new Set(['waiting', 'failed']);
+const needsFirst = (a: Thread, b: Thread) => Number(NEEDS.has(b.status)) - Number(NEEDS.has(a.status)) || b.updated_at.localeCompare(a.updated_at);
+
+/** Fills the start box's text (a suggestion is a draft, never sent on its own). */
+function fillStart(text: string) {
+    const ta = document.querySelector<HTMLTextAreaElement>('[data-proto-start] textarea');
+    if (!ta) return;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(ta, text);
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.focus();
+}
+
+/** Recent threads, the ones that wait on the user first; one line each. */
+function Recents({ threads, places }: { threads: Thread[]; places: Map<string, ProjectSummary> }) {
+    const { i18n } = useTranslation('projects');
+    const L = useL();
+    const navigate = useNavigate();
+    const { paths } = useProjectsHost();
+    const [onlyNeeds, setOnlyNeeds] = useState(false);
+    const [more, setMore] = useState(false);
+    const needs = threads.filter((th) => NEEDS.has(th.status)).length;
+    const list = onlyNeeds ? threads.filter((th) => NEEDS.has(th.status)) : threads;
+    const cap = more ? 20 : 6;
+    const open = (th: Thread) => {
+        const p = places.get(th.project_id);
+        if (!p) return;
+        if (p.type === 'folder') { const b = paths.folder(p.path ?? ''); navigate(`${b}${b.includes('?') ? '&' : '?'}session=${th.id}`); } else navigate(`${paths.project(p.id)}?thread=${th.id}`);
+    };
+    return (
+        <Box component="section" aria-label={L('最近', 'Recent')}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75, px: 0.5 }}>
+                <Typography component="h2" sx={{ flex: 1, fontSize: fontSizes.sm, fontWeight: 600, color: 'text.secondary' }}>{L('最近', 'Recent')}</Typography>
+                {needs > 0 && (
+                    <ButtonBase onClick={() => setOnlyNeeds(!onlyNeeds)} aria-pressed={onlyNeeds}
+                        sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'center', px: 1, py: 0.25, borderRadius: radius.row, border: 1, borderColor: onlyNeeds ? 'warning.main' : 'divider', fontSize: fontSizes.sm, fontWeight: 600, color: 'text.primary' }}>
+                        <ThreadStateMark status="waiting" />{L(`${needs} 件等你`, `${needs} waiting on you`)}
+                    </ButtonBase>
+                )}
+            </Box>
+            <Box sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', overflow: 'hidden' }}>
+                {list.slice(0, cap).map((th, i) => {
+                    const p = places.get(th.project_id);
+                    const place = p ? (p.type === 'folder' ? p.name || folderName(p.path ?? '') : p.name) : '';
+                    const asks = NEEDS.has(th.status);
+                    return (
+                        <ButtonBase key={th.id} onClick={() => open(th)} sx={{ width: '100%', display: 'flex', gap: 1.25, alignItems: 'center', px: 2, py: 1.1, textAlign: 'left', borderTop: i ? 1 : 0, borderColor: 'divider', '&:hover': { bgcolor: 'action.hover' } }}>
+                            <ThreadStateMark status={th.status} />
+                            <Typography noWrap sx={{ fontSize: fontSizes.base, fontWeight: asks ? 600 : 500, flexShrink: 0, maxWidth: '45%' }}>{th.title}</Typography>
+                            <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                                · {place}{asks && th.wait_reason ? <Box component="span" sx={{ color: 'text.primary' }}> — {th.wait_reason}</Box> : null}
+                            </Typography>
+                            <Typography sx={{ fontSize: fontSizes.micro, color: 'text.secondary', flexShrink: 0 }}>{timeAgo(th.updated_at, i18n.language)}</Typography>
+                        </ButtonBase>
+                    );
+                })}
+            </Box>
+            {list.length > 6 && (
+                <Button size="small" color="inherit" sx={{ mt: 0.5, color: 'text.secondary' }} onClick={() => setMore(!more)}>{more ? L('收起', 'Fewer') : L(`再显示 ${Math.min(list.length, 20) - 6} 个`, `Show ${Math.min(list.length, 20) - 6} more`)}</Button>
+            )}
+        </Box>
+    );
+}
+
+/** D — the user's direction: the start box and a recent list, one above the other, nothing else. */
+function ProtoD({ order }: { order: 'input-first' | 'recents-first' }) {
+    const d = useHomeData();
+    const { L } = d;
+    const { embedded } = useProjectsHost();
+    const recent = useThreadsIn('waiting,failed,working,ready,resolved');
+    const places = useMemo(() => new Map(d.recent.map((p) => [p.id, p])), [d.recent]);
+    const threads = useMemo(() => [...(recent ?? [])].sort(needsFirst), [recent]);
+    const fresh = d.loaded && recent !== null && threads.length === 0;
+    const starters = [L('说说这个仓库的结构', 'Explain how this repo is laid out'), L('列出所有 TODO 和 FIXME', 'List every TODO and FIXME'), L('这个项目怎么跑测试？', 'How do I run the tests here?')];
+
+    const start = (
+        <Box>
+            <Box data-proto-start sx={{ mx: -2 }}>
+                <NewSessionView folders={d.fs.map((f) => f.path ?? '')} permissionModes={d.modes} onCreate={d.create} onAddFolder={() => d.setAdding(true)} onAttach={d.attach} />
+            </Box>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'center', alignItems: 'center', mt: 0.5, fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                {fresh && starters.map((s) => (
+                    <ButtonBase key={s} onClick={() => fillStart(s)} sx={{ px: 1.25, py: 0.5, border: 1, borderColor: 'divider', borderRadius: radius.row, fontSize: fontSizes.sm, color: 'text.secondary', '&:hover': { color: 'text.primary', borderColor: 'text.disabled' } }}>{s}</ButtonBase>
+                ))}
+                {!fresh && (
+                    <>
+                        {L('目标更大、要拆成多个线程？', 'Bigger goal that needs several threads?')}
+                        <ButtonBase onClick={() => d.navigate(`${d.paths.list}?new=1`)} sx={{ fontSize: fontSizes.sm, color: 'primary.main' }}>{L('新建项目 →', 'New project →')}</ButtonBase>
+                    </>
+                )}
+            </Box>
+        </Box>
+    );
+    const below = fresh
+        ? (d.newcomer ? <Checklist steps={d.steps} onHide={d.hide} /> : null)
+        : threads.length > 0 ? <Recents threads={threads} places={places} /> : null;
+
+    const pad = { px: { xs: 2, md: embedded ? 3 : 4 } };
+    if (order === 'input-first') {
+        return (
+            <Box sx={{ flex: 1, overflowY: 'auto' }}>
+                <Box sx={{ maxWidth: 800, mx: 'auto', ...pad, pt: { xs: 4, md: '8vh' }, pb: 6, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 4 }}>
+                    {start}
+                    {below}
+                </Box>
+                {d.dialog}
+            </Box>
+        );
+    }
+    // Recents above, the start box pinned at the bottom (a chat's shape).
+    return (
+        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                <Box sx={{ mt: 'auto', width: '100%', maxWidth: 800, mx: 'auto', ...pad, pt: 4 }}>{below}</Box>
+            </Box>
+            <Box sx={{ width: '100%', maxWidth: 800, mx: 'auto', ...pad, pb: 3, '& [data-proto-start] > div > div': { py: '12px !important' } }}>{start}</Box>
+            {d.dialog}
+        </Box>
+    );
+}
+
 export default function WorkspaceHomeProto({ variant }: { variant: HomeProto }) {
     const { t } = useTranslation('projects');
     useDocumentTitle([t('workspace.title')]);
     return (
         <>
-            {variant === 'a' ? <ProtoA /> : variant === 'b' ? <ProtoB /> : <ProtoC />}
+            {variant === 'd1' ? <ProtoD order="input-first" /> : variant === 'd2' ? <ProtoD order="recents-first" /> : variant === 'a' ? <ProtoA /> : variant === 'b' ? <ProtoB /> : <ProtoC />}
             <HomeProtoSwitch value={variant} />
         </>
     );
