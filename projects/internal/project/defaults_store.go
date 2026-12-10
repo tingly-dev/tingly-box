@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -137,4 +138,38 @@ func sameValue(a, b reflect.Value) bool {
 		return true
 	}
 	return reflect.DeepEqual(a.Interface(), b.Interface())
+}
+
+// fromDefaults is a new project's settings: a copy of the user's project
+// defaults, taken once (a later change of the defaults does not reach it).
+// A default that no longer works here, a profile that was removed or a
+// sandbox this build does not have, falls back to the built-in value, and a
+// coordinator auto-answer that is on counts from now, as if turned on at
+// creation.
+func (s *Service) fromDefaults() *db.Project {
+	d, err := s.Defaults()
+	if err != nil {
+		logrus.WithError(err).Warn("project defaults: unreadable, a new project starts from the built-in values")
+		d = BuiltinDefaults()
+	}
+	p := &db.Project{}
+	copyFields(p, d, FieldSetting, FieldGrant)
+	if s.Threads != nil {
+		for _, profile := range []*string{&p.CoordinatorProfile, &p.ThreadProfile} {
+			if !s.Threads.Launchable(*profile) {
+				logrus.WithField("profile", *profile).Warn("project defaults: profile unavailable, a new project uses the connection default")
+				*profile = ""
+			}
+		}
+	}
+	if !ValidSandbox(p.ThreadSandbox) {
+		logrus.WithField("sandbox", p.ThreadSandbox).Warn("project defaults: unknown sandbox, a new project runs threads on the host")
+		p.ThreadSandbox = ""
+	}
+	if p.CoordinatorAutoAnswer != "" {
+		setting := p.CoordinatorAutoAnswer
+		p.CoordinatorAutoAnswer = ""
+		SetCoordinatorAutoAnswer(p, setting, time.Now())
+	}
+	return p
 }

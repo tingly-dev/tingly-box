@@ -838,7 +838,8 @@ export const projectsHandlers = [
             return HttpResponse.json(f, { status: 201 })
         }
         const id = `p-${Date.now()}`
-        const p: Proj = { ...projects[1], id, main_thread_id: `main-${id}`, name: body.name ?? 'New project', goal: body.goal ?? '', repos: body.repos ?? [], starred: false, created_at: ago(0), updated_at: ago(0) }
+        // A new project starts from the project defaults.
+        const p: Proj = { ...projects[1], ...projectDefaults, type: 'project', id, main_thread_id: `main-${id}`, name: body.name ?? 'New project', goal: body.goal ?? '', repos: body.repos ?? [], starred: false, paused: false, created_at: ago(0), updated_at: ago(0) } as Proj
         projects.unshift(p)
         return HttpResponse.json(p, { status: 201 })
     }),

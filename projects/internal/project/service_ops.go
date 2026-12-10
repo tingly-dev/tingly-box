@@ -44,7 +44,8 @@ func (s *Service) Create(ctx context.Context, spec NewProjectSpec) (*db.Project,
 	if err != nil {
 		return nil, err
 	}
-	p := &db.Project{Name: name, Goal: strings.TrimSpace(spec.Goal), ThreadPermissionMode: DefaultPermissionMode, MaxRunningThreads: db.DefaultMaxRunningThreads}
+	p := s.fromDefaults()
+	p.Name, p.Goal = name, strings.TrimSpace(spec.Goal)
 	primary := ""
 	if spec.PrimaryRepoPath != nil {
 		primary = *spec.PrimaryRepoPath

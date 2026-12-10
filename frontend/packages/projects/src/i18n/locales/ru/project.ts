@@ -235,6 +235,9 @@ export const project: PluralDict<typeof en> = {
         searching: 'Поиск…', searchResults: 'Результаты поиска', searchTruncated: 'Показаны первые {{count}} совпадений. Уточните запрос, чтобы сузить поиск.',
     },
     projectDefaults: {
+        startsWith: 'Начнёт с ваших настроек по умолчанию:', connectionModel: 'модель подключения',
+        threadsAtOnce_one: '{{count}} поток одновременно', threadsAtOnce_few: '{{count}} потока одновременно', threadsAtOnce_many: '{{count}} потоков одновременно', threadsAtOnce_other: '{{count}} потока одновременно',
+        autoStartOn: 'автозапуск включён', githubOn: 'GitHub: {{groups}}', edit: 'Изменить',
         open: 'Настройки по умолчанию', title: 'Настройки проектов по умолчанию',
         intro: 'Новые проекты начинают с этих настроек, и каждый проект может изменить свои. Существующие проекты сохраняют свои настройки.',
         footer: 'Применяется к проектам, созданным с этого момента', save: 'Сохранить по умолчанию',
