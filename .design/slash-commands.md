@@ -34,7 +34,7 @@ slash text ever leaves Projects.
 Two layers. Neutral types and interfaces live in `agentboot` (no Claude
 names). Projects keeps calling the **Engine**, as it does today.
 
-### Neutral types (`agentboot/session_control.go`)
+### Neutral types (`agentboot/control.go`, was `session_control.go`)
 
 ```go
 type CompactTrigger string // "manual" | "auto"
@@ -225,7 +225,7 @@ the backend (`init.slash_commands`), not from Projects.
 
 ## Phases
 
-**Phase 0, agentboot: the neutral layer.** `session_control.go` types and capability interfaces; `claude` implements `CompactCodec` and `ContextUsageCodec`; the pump emits `CompactEvent`; the control answer body is kept; the converter writes the `compact` entry, dedupes replayed uuids, skips the empty `usage` for `num_turns:0`; `Engine.Compact` / `Engine.ContextUsage` (resident and one-shot).
+**Phase 0, agentboot: the neutral layer.** `session_control.go` (now `control.go`) types and capability interfaces; `claude` implements `CompactCodec` and `ContextUsageCodec`; the pump emits `CompactEvent`; the control answer body is kept; the converter writes the `compact` entry, dedupes replayed uuids, skips the empty `usage` for `num_turns:0`; `Engine.Compact` / `Engine.ContextUsage` (resident and one-shot).
 Tests: `TestEngine_SlashCommandsToday` (fixture `claude-2.1.259-slash-commands.jsonl`, already committed) flips to expect a compact entry and no stale text or duplicates; a second fixture for `compact_result:"failed"`; a fake backend (a transport without the capability) gives `ErrCompactUnsupported`; `Engine.Compact` while a turn runs gives `ErrBusy`; `ContextUsage` over the fake process; an `e2e`-tagged live test that sends `/compact` to the real CLI.
 
 **Phase 1, Projects: `/compact` in threads and folder sessions, web and IM.** Parser and resolution rules, `sessionControl` calls, `EvCommand` card, status-card refresh, held-while-running.
@@ -257,7 +257,7 @@ The section above supersedes the initial `/clear` and menu scope described below
 Phases 0–4 are implemented on three stacked local branches (not pushed).
 Differences from the proposal above, and what was left out:
 
-**agentboot (`agentboot/session_control.go`, `claude/compact.go`, `engine/compact.go`)**
+**agentboot (`agentboot/control.go`, `claude/compact.go`, `engine/control.go`; were `session_control.go` and `engine/compact.go`)**
 
 - The compaction request is a plain prompt, not a wire value: `Compactor.CompactPrompt(instructions) string`. It is a method on the **Agent** (`claude.Agent`), reached through `AgentService.CompactPrompt`, because the engine needs it before any process exists.
 - There is no `DecodeCompact` interface. The Claude transport's `AccumulateMessage` turns the CLI's `status` / `compact_boundary` / synthetic summary events into `agentboot.CompactEvent` values and emits them as `MessageEvent.Raw`, like any other message; the engine's converter writes `KindCompact` entries from them. The boundary is held back until the summary message so the done event carries it.

@@ -191,3 +191,70 @@ func (e *Engine) openResident(ctx context.Context, id, dir string, resume bool, 
 	e.mu.Unlock()
 	return e.newResident(id, opened), nil
 }
+
+// Stop cancels id's in-flight turn, if any, and returns a channel closed
+// once it has exited. The session stays resumable. Returns false if there
+// was no turn to stop.
+func (e *Engine) Stop(id string) (<-chan struct{}, bool) {
+	e.mu.Lock()
+	r, ok := e.runs[id]
+	w := e.waiting[id]
+	e.mu.Unlock()
+	if !ok {
+		return nil, false
+	}
+	r.stopped.Store(true)
+	r.cancel()
+	if w != nil {
+		// Claude's own turn waiting to take the run over is stopped too.
+		w.stopped.Store(true)
+		w.cancel()
+	}
+	if r.unsolicited || w != nil {
+		if res, ok := e.residentFor(id); ok {
+			ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
+			defer cancel()
+			_ = res.c.Interrupt(ctx)
+		}
+	}
+	return r.done, true
+}
+
+// StopTask stops one of id's background tasks. Claude Code reports the
+// outcome through its own events (the task's "stopped" notification).
+func (e *Engine) StopTask(ctx context.Context, id, taskID string) error {
+	if !e.isLive(id, taskID) {
+		return ErrTaskNotRunning
+	}
+	res, ok := e.residentFor(id)
+	if !ok {
+		return ErrTaskNotRunning
+	}
+	return res.c.StopTask(ctx, taskID)
+}
+
+// RefreshSettings sends session id's resident process the live part (the
+// permission rules) of the settings file at path now, as the next turn would,
+// so a rule added mid-turn holds from the process's next tool call. Nothing is
+// sent when no process is resident or nothing changed; on an error the next
+// turn sends it as usual.
+func (e *Engine) RefreshSettings(ctx context.Context, id, path string) error {
+	res, ok := e.residentFor(id)
+	if !ok {
+		return nil
+	}
+	return e.refreshLive(ctx, id, res.c, path)
+}
+
+// Support reports what the engine's agent offers beyond the core (its
+// optional controls and events); empty when it cannot say.
+func (e *Engine) Support(ctx context.Context) agentboot.Support {
+	if e.agent == nil {
+		return agentboot.Support{}
+	}
+	s, err := e.agent.Support(ctx, "")
+	if err != nil {
+		return agentboot.Support{}
+	}
+	return s
+}

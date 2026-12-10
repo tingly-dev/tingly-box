@@ -39,19 +39,6 @@ func retryPause(ctx context.Context) bool {
 	}
 }
 
-// Start claims session id for one turn, records prompt as the user's
-// message, marks the session running and runs the turn in the background in
-// dir. resume continues the Claude session id (false only on its first
-// turn). launch builds the turn's options once the turn starts.
-//
-// Returns false, recording nothing, if the session already has a turn in
-// flight: the claim is atomic, so of two requests for one session arriving
-// together exactly one wins.
-func (e *Engine) Start(id, dir, prompt string, resume bool, launch Launch) bool {
-	_, ok := e.begin(context.Background(), id, dir, prompt, resume, launch, nil)
-	return ok
-}
-
 // begin claims the session and starts its turn. A non-nil capture makes it a
 // compaction (Compact): the prompt is the backend's compaction request, which
 // is not recorded as the user's message and is not offered to Retry.
@@ -414,49 +401,6 @@ func (e *Engine) recoverInterruptedTurn(ctx context.Context, sessionID, projectP
 	return e.openPersistentTurn(ctx, sessionID, projectPath, "", recOpts, recWant, prompter)
 }
 
-// Retry re-runs a failed turn without adding anything to the transcript.
-// How it relaunches depends on the failed turn (settleTurn/markTurnOutput):
-// output seen means staged work reached the CLI's transcript, so the
-// relaunch resumes the same Claude session with
-// CLAUDE_CODE_RESUME_INTERRUPTED_TURN and an empty prompt — the CLI replays
-// the interrupted turn itself, exactly like the automatic mid-turn recovery.
-// No output means the prompt never reached Claude, so the recorded prompt is
-// sent again as a fresh turn. It returns false when the session is busy or
-// has no failed turn to retry; like Start, the claim is atomic.
-func (e *Engine) Retry(id, dir string, launch Launch) bool {
-	e.mu.Lock()
-	if _, busy := e.runs[id]; busy {
-		e.mu.Unlock()
-		return false
-	}
-	failed, ok := e.lastTurn[id]
-	if !ok || !failed.failed {
-		e.mu.Unlock()
-		return false
-	}
-	delete(e.lastTurn, id)
-	turnCtx, cancel := e.turnContext(context.Background(), id)
-	done := make(chan struct{})
-	e.runs[id] = &run{cancel: cancel, done: done}
-	e.mu.Unlock()
-
-	prompt, resume := "", true
-	if !failed.outputSeen {
-		prompt, resume = failed.prompt, false
-	} else if launch != nil {
-		base := launch
-		launch = func(ctx context.Context) agentboot.ExecutionOptions {
-			opts := base(ctx)
-			opts.ResumeInterruptedTurn = true
-			return opts
-		}
-	}
-	e.store.SetRunning(id)
-
-	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, cancel, done)
-	return true
-}
-
 // finishTurn applies the two corrections both the one-shot and persistent
 // paths need. First, a turn ended by our own Stop is not a failure. The CLI
 // process (or, for a persistent session, the whole session —
@@ -716,19 +660,6 @@ func splitSettings(path string) (rest []byte, live string) {
 func liveSettings(opts agentboot.ExecutionOptions) string {
 	_, live := splitSettings(opts.SettingsPath)
 	return live
-}
-
-// RefreshSettings sends session id's resident process the live part (the
-// permission rules) of the settings file at path now, as the next turn would,
-// so a rule added mid-turn holds from the process's next tool call. Nothing is
-// sent when no process is resident or nothing changed; on an error the next
-// turn sends it as usual.
-func (e *Engine) RefreshSettings(ctx context.Context, id, path string) error {
-	res, ok := e.residentFor(id)
-	if !ok {
-		return nil
-	}
-	return e.refreshLive(ctx, id, res.c, path)
 }
 
 // refreshLive is RefreshSettings for the process ctl controls.

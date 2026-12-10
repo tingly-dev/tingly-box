@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"sync"
 
 	"github.com/sirupsen/logrus"
@@ -40,25 +39,3 @@ func (neutralTranscript) Entries(raw any, _ bool) []transcript.Entry {
 }
 
 func (neutralTranscript) InitMode(any) (string, bool) { return "", false }
-
-// Support reports what the engine's agent offers beyond the core (its
-// optional controls and events); empty when it cannot say.
-func (e *Engine) Support(ctx context.Context) agentboot.Support {
-	if e.agent == nil {
-		return agentboot.Support{}
-	}
-	s, err := e.agent.Support(ctx, "")
-	if err != nil {
-		return agentboot.Support{}
-	}
-	return s
-}
-
-// RenderSessionConfig renders c as the config file the engine's agent reads
-// (agentboot.ConfigRenderer); the host writes it and names it in the launch.
-func (e *Engine) RenderSessionConfig(c agentboot.SessionConfig) ([]byte, error) {
-	if e.agent == nil {
-		return nil, agentboot.ErrConfigUnsupported
-	}
-	return e.agent.RenderSessionConfig("", c)
-}

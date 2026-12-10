@@ -9,6 +9,78 @@ import (
 	"github.com/tingly-dev/tingly-box/agentboot/transcript"
 )
 
+// StreamEvent is the sum type of events flowing on [ExecutionHandle.Events].
+// Callers type-switch to specific event types.
+//
+// The interface is sealed (its sentinel method is unexported) so that
+// agentboot owns the closed set of event types that runners may emit.
+type StreamEvent interface {
+	isStreamEvent()
+}
+
+// MessageEvent wraps a streamable agent message after the per-agent
+// accumulator has consumed the raw event. The concrete type of Raw
+// is agent-specific (e.g. *claude.AssistantMessage, *claude.ToolUseMessage);
+// consumers type-switch.
+//
+// In addition to emitting MessageEvents, the runner appends the raw
+// underlying common.Event values to [Result.Events] for callers that
+// prefer the aggregated form returned from [ExecutionHandle.Wait].
+type MessageEvent struct {
+	Raw any
+}
+
+func (MessageEvent) isStreamEvent() {}
+
+// ErrorEvent reports an error noticed while consuming the execution stream.
+// It may be recoverable, or it may be a tail notification of the fatal error
+// that [ExecutionHandle.Wait] returns. Wait is the authoritative outcome.
+type ErrorEvent struct {
+	Err error
+}
+
+func (ErrorEvent) isStreamEvent() {}
+
+// TurnCompleteEvent marks the end of one turn on a [PersistentSession].
+// Unlike [ExecutionHandle], whose Events channel closes when its single turn
+// ends, a PersistentSession's channel stays open across turns —
+// TurnCompleteEvent is the per-turn boundary signal that ExecutionHandle
+// gets for free from the channel closing. Result carries that turn's
+// events/duration/error, scoped to just that turn (not the whole session).
+// TurnStartEvent marks a turn the agent started by itself, with no Send —
+// Claude Code reacting to a background task that finished after the turn
+// that started it. Its events, approvals and TurnCompleteEvent follow like
+// any turn's. Turns started by Send are not announced (the caller knows).
+type TurnStartEvent struct {
+	Unsolicited bool
+}
+
+func (TurnStartEvent) isStreamEvent() {}
+
+type TurnCompleteEvent struct {
+	Result *Result
+}
+
+func (TurnCompleteEvent) isStreamEvent() {}
+
+// SessionStateEvent reports a [PersistentSession] lifecycle transition to
+// Terminated — a graceful Close or an unexpected process exit/protocol
+// error. Reason is human-readable context. It is not emitted for the
+// routine Running<->Idle transitions between turns; TurnCompleteEvent
+// already conveys those.
+type SessionStateEvent struct {
+	State  SessionState
+	Reason string
+}
+
+func (SessionStateEvent) isStreamEvent() {}
+
+// The optional event kinds, named by their transcript kind.
+const (
+	EventCompact          = transcript.KindCompact
+	EventPromptSuggestion = transcript.KindPromptSuggestion
+)
+
 // Transcriber is implemented by an [Agent] that can turn its own messages
 // (the values it emits as [MessageEvent].Raw) into agent-neutral transcript
 // entries. Optional: a host such as the engine asks for it through
