@@ -37,7 +37,7 @@
 | Goal（一句话目标） | ✅ | |
 | 仓库（本地路径）、文件库 Library（上传文件 + 线程产出） | ✅ | |
 | 协调者模型 / 线程模型分别设置 | ✅ | |
-| Pause / Archive / Delete | ✅ | 暂停和归档都会停止全部线程、关闭其会话进程并撤销其工具入口（MCP capability URL，见 `mcp-tools.md`）；恢复或取消归档后，线程的下一轮用新进程和新入口；归档另外解绑 IM 聊天并告知。删除是软删除：先做归档的全部步骤，再从应用中隐藏（记录保留、可恢复），磁盘上什么都不删（剩余路径和清理命令由清理视图列出），见 [project-deletion.md](project-deletion.md) |
+| Pause / Archive / Delete | ✅ | 暂停和归档都会停止全部线程、关闭其会话进程并撤销其工具入口（MCP capability URL，见 `mcp-tools.md`）；恢复或取消归档后，线程的下一轮用新进程和新入口；归档另外解绑 IM 聊天并告知。删除是软删除：先做归档的全部步骤，再从应用中隐藏（记录保留、可恢复），磁盘上什么都不删，只列出剩下的路径（不给命令），见 [project-deletion.md](project-deletion.md) |
 | 用量按线程 / 按模型 | ✅ 基础版 | 记录 token |
 | Review：diff + 合并（"Merge…"：squash 或 merge request，仅此二种） | ✅ | 见 4.7 |
 | 线程推送自己的分支并开 PR（任务、项目指令或用户要求时；不自行合并） | ✅ 仅靠 prompt | 由模型自己选工具；失败如实报错 |

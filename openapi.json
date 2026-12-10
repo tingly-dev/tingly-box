@@ -6083,8 +6083,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.",
-        "description": "Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.",
+        "summary": "Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/leftovers lists what is left there. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.",
+        "description": "Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/leftovers lists what is left there. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.",
         "operationId": "apiV1ProjectsIdDelete",
         "parameters": [
           {
@@ -6641,6 +6641,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/leftovers": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "What a project (deleted or not) still has on disk: its own directory, its threads' worktrees and their local branches, with sizes and whether a worktree has uncommitted changes or a branch unpushed commits. Read only: Projects removes none of it; the user does, by hand, if they want.",
+        "description": "What a project (deleted or not) still has on disk: its own directory, its threads' worktrees and their local branches, with sizes and whether a worktree has uncommitted changes or a branch unpushed commits. Read only: Projects removes none of it; the user does, by hand, if they want.",
+        "operationId": "apiV1ProjectsIdLeftoversGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectLeftovers"
                 }
               }
             }
@@ -22465,6 +22498,89 @@
           "coordinator_queued",
           "coordinator_queue",
           "github_repos"
+        ]
+      },
+      "ProjectLeftover": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "string",
+            "description": "Field branch"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Field kind",
+            "enum": [
+              "project_dir",
+              "worktree",
+              "branch"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "repo": {
+            "type": "string",
+            "description": "Field repo"
+          },
+          "thread_seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field thread_seq"
+          },
+          "thread_title": {
+            "type": "string",
+            "description": "Field thread_title"
+          },
+          "uncommitted": {
+            "type": "boolean",
+            "description": "Field uncommitted"
+          },
+          "unpushed": {
+            "type": "boolean",
+            "description": "Field unpushed"
+          }
+        },
+        "required": [
+          "kind",
+          "bytes"
+        ]
+      },
+      "ProjectLeftovers": {
+        "type": "object",
+        "properties": {
+          "bytes_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field bytes_total"
+          },
+          "items": {
+            "type": "array",
+            "description": "Field items",
+            "items": {
+              "$ref": "#/components/schemas/ProjectLeftover"
+            }
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Field project_id"
+          },
+          "project_name": {
+            "type": "string",
+            "description": "Field project_name"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "items",
+          "bytes_total"
         ]
       },
       "ProjectListResponse": {

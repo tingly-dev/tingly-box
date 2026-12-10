@@ -1,15 +1,13 @@
 # Project deletion
 
-> Status: **Implemented (r2), 2026-12-07; split 2026-12-10.** The user approved
-> r2 with the recommended answers (§10). At the user's request the work is two
-> stacked PRs: the basic soft delete (§3, §5 without the cleanup endpoint, the
-> Danger zone, the confirmation, Restore and the Deleted tab), then the
-> cleanup view (§4, `GET /projects/:id/cleanup`, "Clean up…"). Where the code
-> differs from an earlier line of this design, §11 says so. r1 had the app remove files, worktrees and branches;
-> the user changed that (2026-12-07): **Projects removes nothing on disk.**
-> Delete is a soft delete that cuts the project off from the app, and the
-> app shows the user the paths and the exact commands to clean up, to run or
-> not as they decide.
+> Status: **Implemented, 2026-12-07; revised 2026-12-10.** The user approved
+> r2 with the recommended answers (§10). Projects removes nothing on disk:
+> delete is a soft delete, and the app then **lists** what is left (paths,
+> sizes, warnings) for the user to remove by hand. It gives **no commands**
+> (user, 2026-12-10, "B：只列路径，不给命令": a generated command looks safe
+> but is not — it goes stale, it is pasted blindly, it is shell-specific —
+> and it costs most of the code). Shipped as two PRs: the soft delete, then
+> the leftovers view (§4). §11 says where the code differs from earlier text.
 > Related: [../../.design/thread-cleanup.md](../../.design/thread-cleanup.md)
 > (thread Archive / Restore / Delete), [thread-lifecycle.md](thread-lifecycle.md),
 > [mcp-tools.md](mcp-tools.md) ("never for a model: create, delete, pause or
@@ -32,8 +30,8 @@ design except for the optional purge (§3.4).
 ## 2. Inventory
 
 "Owned" = created by Projects for this project: hidden by Delete (rows) or listed
-with a cleanup command (disk). "Never" = user data or shared state that gets
-no command at all.
+in the leftovers list (disk). "Never" = user data or shared state that is
+never listed for removal.
 
 ### 2.1 Database (`tingly-project.db`)
 
@@ -66,7 +64,7 @@ model, scenario, rule, user — no project or thread id), global settings
 |---|---|---|
 | Thread worktrees | `<repo>/.claude/worktrees/<slug>-<id6>` (older threads: `<projects>/<id>/threads/<thread>`), registered in the repository's `git worktree list` | owned — the directory and its registration only |
 | Thread branches `tp/*` | the user's repository, local refs | owned, but may hold the only copy of work (§4.1) |
-| Claude Code transcripts | `$CLAUDE_CONFIG_DIR` or `~/.claude` `/projects/<encoded cwd>/<session>.jsonl` (+ `<session>/` subagent files), one cwd per thread and the project dir for the coordinator; several sessions per cwd after `/clear` or `/new` | owned — by known session id, not by directory (§4.1) |
+| Claude Code transcripts | `$CLAUDE_CONFIG_DIR` or `~/.claude` `/projects/<encoded cwd>/<session>.jsonl` (+ `<session>/` subagent files), one cwd per thread and the project dir for the coordinator; several sessions per cwd after `/clear` or `/new` | owned, but not listed (Claude Code's own territory, §4) |
 | The user's repositories (`repos`, `primary_repo_path`) | anywhere | **never** |
 | Branches pushed to GitHub, remote-tracking refs, open or merged PRs, issues | GitHub | **never** |
 | A branch checked out in a worktree Projects does not own (the user's main checkout, another tool's worktree) | the repository | **never** |
@@ -105,7 +103,7 @@ queued messages, scheduler timers, live-update subscribers. `StopProject` +
 | Schedules | do not fire | do not fire (the scheduler skips the project) |
 | IM chats | unbound | unbound (same step; nothing is bound any more) |
 | DB rows | kept | **kept** (§3.3) |
-| Files, worktrees, branches, transcripts | kept | **kept** — the app lists them with cleanup commands (§4), never removes them |
+| Files, worktrees, branches, transcripts | kept | **kept** — the app lists what is left (§4), never removes it |
 | Undo | Unarchive | **Restore** (§3.5) |
 
 ### 3.2 What Delete does
@@ -120,7 +118,7 @@ In order, under the handler's update lock; every step idempotent:
 4. Publish the change so open pages and the sidebar drop the project; the host
    fires `IM_BINDINGS_CHANGED` as it does on archive.
 
-Nothing on disk is read or written by Delete itself. The cleanup report (§4)
+Nothing on disk is read or written by Delete itself. The leftovers list (§4)
 is computed separately.
 
 Delete is allowed from an active or an archived project (recommended):
@@ -129,8 +127,8 @@ safety step; the typed name is the confirmation.
 
 ### 3.3 Rows are kept
 
-The rows are what the cleanup report is built from (thread cwds, branches,
-repositories, session ids). Purging them would lose the only map of what is
+The rows are what the leftovers list is built from (thread cwds, branches,
+repositories). Purging them would lose the only map of what is
 left on disk. They cost little (events dominate; a project's events are
 typically a few MB).
 
@@ -140,13 +138,13 @@ On a deleted project, **Erase records** runs the fixed
 `DeleteProjectCascade` (adds coordinator settings deliveries and thread-id
 bindings). It is a second typed confirmation, says "after this, Projects can
 no longer show what is left on disk", and is offered only after the user has
-seen the cleanup view. Not needed for v1 (§10 Q3).
+seen the leftovers list. Not needed for v1 (§10 Q3).
 
 ### 3.5 Restore
 
 A deleted project can be restored (`POST /projects/:id/restore` clears
 `deleted_at`); it comes back **archived** (nothing restarts), and the user
-unarchives it as usual. If the cleanup view shows the project directory or
+unarchives it as usual. If the leftovers list shows the project directory or
 any worktree as gone, the restore dialog says so: the conversation and
 threads come back, the removed files do not (the library and memory start
 empty; a thread whose worktree is gone is a record only, as thread Restore
@@ -172,69 +170,33 @@ restore).
 
 A folder's `path` is the user's directory. v1: **projects only**; a folder
 keeps "remove from sidebar" (archive). A folder delete would be the same soft
-delete with a cleanup list of only transcripts and session settings files —
+delete with nothing to list but session settings files —
 and the unique `projects(path)` index would have to ignore deleted rows so the
 folder can be added again. Later, if wanted.
 
-## 4. The cleanup view
+## 4. What is left on disk
 
-Built per project from the rows plus a read-only look at the disk; **the app
-executes nothing**. Shown right after Delete (the success dialog turns into
-it) and any time later from **Projects → Deleted** (§6).
+Listed right after a delete and from Projects → Deleted ("What is left…"),
+read fresh each time; **the app removes none of it and generates no
+commands or script**. Only what still exists is listed:
 
-### 4.1 Items
-
-Each item that **still exists** on disk is listed with its size (best effort,
-capped time; "more than X" past the cap) and its command. Items already gone
-are listed as "already removed" (collapsed), so the user sees the cleanup is
-done. Order is the order the commands must run in:
-
-| # | Item | Command (POSIX shell, paths shell-quoted) | Warnings |
+| Item | What | Size | Warning |
 |---|---|---|---|
-| 1 | Each thread worktree registered with its repository | `git -C <repo> worktree remove <path>` | uncommitted changes → listed, and the command is `git -C <repo> worktree remove --force <path>` under a warning "discards uncommitted changes in <files>"; a worktree whose cwd git does not register gets **no command** ("not a worktree of <repo>; check it by hand") |
-| 2 | Stale registrations (dir already gone) | `git -C <repo> worktree prune` | — |
-| 3 | Each local `tp/*` branch of a thread | merged PR on record: `git -C <repo> branch -D <branch>`; otherwise the same command under a warning "N commits not pushed / no merged PR — this is the only copy", with an optional safer line first: `git -C <repo> update-ref refs/tingly/trash/<branch> <branch>` | checked out in a worktree Projects does not own → **no command** ("checked out in <dir>") |
-| 4 | Older thread dirs outside the project dir (rare) | covered by 1 if registered, else no command | — |
-| 5 | Claude Code transcripts, by known session id (current + those recorded by `/clear` / `/new`): `<claude config>/projects/<ProjectDirName(cwd)>/<id>.jsonl` and `<id>/` | `rm -f <file>` / `rm -rf <dir>`; never a whole encoded-cwd directory (the encoding is lossy: `/a/b-c` and `/a/b/c` collide) | — |
-| 6 | The project directory `<projects>/<id>` (memory, library incl. `.tmp`/`.cache`, skills, thread settings, coordinator settings) | `chmod -R u+w <dir> && rm -rf <dir>` (the `chmod` is for read-only Go module caches) | the library has N files / X GB — "Download library (.zip)" link beside it |
+| Project folder | `<projects>/<id>`: memory, library (uploads, outputs, scratch, caches), skills, settings | yes | — |
+| Thread worktree | a thread's `cwd` that git registers as a worktree of its repository, never the repository itself (a shared checkout) | yes | **有未提交的改动** (`git status --porcelain`) |
+| Local branch | a thread's `tp/*` branch that still exists | — | **有未推送的提交** (commits no remote has: `rev-list <branch> --not --remotes`) |
 
-Never in the list: a repository root or anything inside a repository other
-than a registered thread worktree; any remote branch, `git push`, PR or issue;
-a branch checked out elsewhere; another project's paths.
-
-Guards in the generator (tested): a worktree path equal to its repository
-root, or not under `<repo>/.claude/worktrees/` or `<projects>/<id>/threads/`,
-gets no command even if git registers it; the project dir must be
-`<projects root>/<uuid>`; every path is quoted with a single, tested quoting
-function.
-
-### 4.2 Presentation
-
-- A summary line: "N items still on disk, X GB."
-- Per item: path (mono), size, warning chips, a copy button for its command.
-- **Copy all** puts a script in the clipboard: `set -e`, a header comment with
-  the project name and date, the commands in order, risky ones (force, unmerged
-  branches) **commented out** with their warning above, so running the script
-  as pasted never loses unpushed work. The user un-comments what they want.
-- A refresh button re-reads the disk.
-- Windows: v1 shows POSIX commands only (Git Bash runs them); a PowerShell
-  variant if asked (§10 Q6).
-
-### 4.3 Later access and CLI
-
-The view stays available for as long as the rows exist (§3.3), from
-Projects → Deleted. A CLI that only prints — `tingly-box project
-cleanup <id|name> [--deleted]` printing the same script, and
-`tingly-project cleanup` for the standalone binary — is cheap on the same
-generator, but the web view already covers "later"; recommended as a
-follow-up, not v1 (§10 Q4).
+Each row has a copy button (the path, or the branch name). Not listed:
+Claude Code's transcripts under `~/.claude` (small, and Claude Code's own
+territory), anything on GitHub, a directory git does not register as the
+thread's worktree.
 
 ## 5. API and permissions
 
 | Method | Path | |
 |---|---|---|
 | DELETE | `/api/v1/projects/:id` | soft delete; body `{confirm_name}` required — 400 without it or on a mismatch; 200 `{ok}`. A bare DELETE (the old archive call) is a 400, never a delete. |
-| GET | `/api/v1/projects/:id/cleanup` | the cleanup report: `items[]` `{kind, path, repo?, branch?, thread_id?, exists, bytes, bytes_capped, command, risky, warnings[]}`, `script`, `bytes_total`. Works for any project (a preview before deleting, the cleanup view after). |
+| GET | `/api/v1/projects/:id/leftovers` | what is left on disk (§4): `items[]` `{kind, path?, repo?, branch?, thread_title?, thread_seq?, bytes, uncommitted?, unpushed?}`, `bytes_total`. Works for any project. |
 | GET | `/api/v1/projects/deleted` | deleted projects (name, deleted_at), for Projects → Deleted |
 | POST | `/api/v1/projects/:id/restore` | clears `deleted_at`; the project comes back archived |
 | DELETE | `/api/v1/projects/:id/records` | purge (later; §3.4) |
@@ -254,13 +216,11 @@ branch, a repository or anything on GitHub for this feature.
   and **Delete project…**.
 - **Confirmation dialog** (`ConfirmDialog`): what happens — "The project
   disappears from Tingly Box: its conversation, threads, schedules and chat
-  bindings. Nothing on disk is removed; next you'll see what is left and the
-  commands to remove it yourself. You can restore it from Projects → Deleted." — then "Type **<name>** to confirm" and a red **Delete project**.
-- **After delete**: the dialog becomes the cleanup view (§4.2) with a
-  **Done** button that goes to the project list; a toast "Deleted <name>".
+  bindings. Nothing on disk is removed; next you'll see what is left, to
+  remove yourself if you want. You can restore it from Projects → Deleted." — then "Type **<name>** to confirm" and a red **Delete project**.
+- **After delete**: the leftovers list (§4) opens with a **Done** button that goes to the project list; a toast "Deleted <name>".
 - **Deleted projects**: a **Deleted** tab on the Projects page, beside Your
-  projects and Archived → each row has **Restore** and **Clean up…** (the cleanup view, with **Restore**
-  (and later **Erase records**).
+  projects and Archived → each row has **Restore** and **What is left…** (§4).
 - Vocabulary fixed (Project, Thread, Library, Memory); both `en.ts` and `zh.ts`.
 
 ## 7. Code shape
@@ -272,11 +232,9 @@ branch, a repository or anything on GitHub for this feature.
   (`activeProjects()` scope) instead of scattered conditions; a test lists the
   entry points and asserts each hides a deleted project.
 - `project.Service.DeleteProject(p)`, `RestoreProject(p)`.
-- `project.CleanupPlan(store, layout, claudeConfigDir, projectID) (*CleanupReport, error)`:
-  pure reads (`git worktree list --porcelain`, `git status --porcelain`,
-  `rev-parse`, `stat`, sizes). Reuses `registeredWorktree`, `branchCheckedOut`,
-  `branchPushed`, `hasMergedPR`, `dirSize`, `Stats`.
-- `shellQuote` with table tests (spaces, quotes, `$`, newlines refused).
+- `project.Service.Leftovers(ctx, projectID)`: pure reads (`git worktree list
+  --porcelain`, `git status --porcelain`, `rev-list --not --remotes`, `stat`,
+  sizes), reusing `registeredWorktree`, `BranchExists` and `dirSize`.
 
 ## 8. Tests
 
@@ -291,19 +249,14 @@ worktrees and branches.
   still there** after delete.
 - Restore: comes back archived; with the project dir removed by hand it
   still restores (records only) and the dialog note appears.
-- Cleanup report: clean / dirty worktree (force + warning), unregistered cwd
-  and a cwd equal to the repo root (no command), merged / unmerged / unpushed
-  branch, branch checked out in the main checkout (no command), transcripts by
-  session id with a neighbour's transcript in the same encoded dir not
-  listed, project dir with read-only files; the generated script run in a test
-  (`sh -c`) removes exactly the listed items and leaves the repository
-  (other branches, main checkout, files) intact; risky lines commented out.
-- Quoting: paths with spaces and quotes survive a round trip through `sh`.
+- Leftovers: only reads (disk snapshot); project folder, dirty worktree and
+  unpushed branch listed with their warnings; clean and pushed ones without;
+  the repository itself and an unregistered directory never listed;
+  transcripts not listed.
 - No MCP tool deletes / restores / archives a project (tool lists).
 - `TestResponsesOfAnEmptyWorkspaceCarryNoNull` covers the new endpoints.
-- Frontend: Delete enabled only on the typed name; cleanup view copy buttons;
-  mocks; screenshots of the danger zone, the confirm dialog and the cleanup
-  view.
+- Frontend: Delete enabled only on the typed name; the leftovers list shows
+  paths, sizes, warnings and copy buttons and no command; mocks; screenshots.
 
 ## 9. Orphans from archive-only times
 
@@ -317,9 +270,9 @@ are out of scope (thread-cleanup.md §3.9 Storage view).
    the same step), or only from Archived?
 2. Restore: offer it (recommended), or make delete one-way?
 3. Purge ("Erase records"): later (recommended), in v1, or never?
-4. CLI `project cleanup`: follow-up (recommended) or v1?
+4. CLI `project cleanup`: follow-up (recommended) or v1? *(moot: no commands, §4)*
 5. IM notice when a binding is cut (recommended), or silent as today?
-6. Commands: POSIX only in v1 (recommended), or also PowerShell?
+6. Commands: POSIX only in v1 (recommended), or also PowerShell? *(superseded 2026-12-10: no commands at all)*
 7. Folders: projects only in v1 (recommended)?
 
 ## 11. As built
@@ -327,7 +280,7 @@ are out of scope (thread-cleanup.md §3.9 Storage view).
 - `projects.deleted_at` is read-only to GORM (`->`), like the thread-number
   watermark: only `Store.SetProjectDeleted` writes it, so a stale settings save
   can never undelete. `GetProject` hides deleted projects; `GetProjectAny` is
-  for the cleanup report and Restore. `ListProjects`, the scheduler's due and
+  for the leftovers list and Restore. `ListProjects`, the scheduler's due and
   wake queries, the thread HTTP lookup and the memory/library file endpoints
   all go through those, so a deleted project and its threads answer 404.
 - The deleted-project list is `GET /api/v1/projects/deleted` (not a query on
@@ -335,15 +288,15 @@ are out of scope (thread-cleanup.md §3.9 Storage view).
   settings: Settings is standalone-only, the Projects page is where both the
   standalone app and Tingly Box show projects.
 - After a delete the settings dialog closes and the app moves to the project
-  list with `?cleanup=<id>`, which opens the cleanup view there: the project
-  page itself is gone, so the view cannot live on it.
+  list with `?leftovers=<id>`, which opens the leftovers list there: the
+  project page itself is gone, so the list cannot live on it.
 - The IM notice is `msgcat` `relay.unbound.archived` / `relay.unbound.deleted`
   (en/zh/ru), sent at archive and at delete to each chat whose binding is cut.
-- The cleanup generator is `project.Service.CleanupPlan`
-  (`internal/project/project_cleanup.go`); `DeleteProjectCascade` gained the
+- The leftovers list is `project.Service.Leftovers`
+  (`internal/project/project_leftovers.go`); `DeleteProjectCascade` gained the
   two tables it missed (used by Fork's rollback, not by delete).
 - Tests: `internal/project/project_delete_test.go` (byte-for-byte disk
   snapshots of the repo, the projects root and an isolated Claude config dir
-  around delete and around the report; the generated script run with `sh`;
-  guards; quoting; no project tool for any thread), `internal/db/project_delete_test.go`,
+  around delete and around the leftovers list; guards; no project tool for
+  any thread), `internal/db/project_delete_test.go`,
   the server end-to-end in `server_test.go`, and the frontend dialogs.

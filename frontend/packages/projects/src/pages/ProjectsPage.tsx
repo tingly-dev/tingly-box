@@ -7,6 +7,7 @@ import { Add, Folder, Search, Settings } from '../components/icons';
 import { ProjectCard } from '../components/project/ProjectCard';
 import { NewProjectDialog } from '../components/project/NewProjectDialog';
 import { ProjectDefaultsDialog } from '../components/project/ProjectDefaultsDialog';
+import { ProjectLeftoversDialog } from '../components/project/ProjectLeftoversDialog';
 import { timeAgo } from '../utils/format';
 import { radius } from '@tingly/ui/theme/radius';
 import { useNotify } from '../hooks/useNotify';
@@ -43,11 +44,19 @@ export default function ProjectsPage() {
     const { projects: active } = useProjectList();
     const guide = useStepGuide(active && active.length === 0);
     const [deleted, setDeleted] = useState<Project[] | null>(null);
+    // The project whose leftovers are open: right after a delete (?leftovers=<id>) or from the Deleted tab.
+    const [leftovers, setLeftovers] = useState<string | null>(null);
 
     // The sidebar's "New project" lands here with ?new=1.
     useEffect(() => {
         if (params.get('new')) {
             setCreating(true);
+            setParams({}, { replace: true });
+        }
+        // A delete lands here with ?leftovers=<id>: what is left on disk.
+        const id = params.get('leftovers');
+        if (id) {
+            setLeftovers(id);
             setParams({}, { replace: true });
         }
     }, [params, setParams]);
@@ -73,6 +82,7 @@ export default function ProjectsPage() {
         try {
             const p = await unwrap(api.POST('/api/v1/projects/{id}/restore', { params: { path: { id } } }));
             notify(t('deletion.restored', { name: p.name }), 'success');
+            setLeftovers(null);
             refresh();
             void loadDeleted();
         } catch (e) {
@@ -145,6 +155,7 @@ export default function ProjectsPage() {
                                         <Typography variant="body2" color="text.secondary">{t('deletion.deletedAt', { time: timeAgo(p.deleted_at, i18n.language) })}</Typography>
                                     </Box>
                                     <Button onClick={() => void restore(p.id)} color="inherit">{t('deletion.restore')}</Button>
+                                    <Button variant="outlined" onClick={() => setLeftovers(p.id)}>{t('deletion.showLeftovers')}</Button>
                                 </Box>
                             ))}
                         </Stack>
@@ -166,6 +177,7 @@ export default function ProjectsPage() {
                     </Box>
                 )}
             </Box>
+            <ProjectLeftoversDialog projectId={leftovers} onClose={() => setLeftovers(null)} onRestore={leftovers ? () => void restore(leftovers) : undefined} />
             <NewProjectDialog
                 defaults={defaults}
                 onEditDefaults={() => setEditingDefaults(true)}
