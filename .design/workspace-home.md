@@ -7,7 +7,7 @@
 ## What
 
 Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The page has two things, one above the other
-(user decision, 2026-12-09: "D1", input on top, no new/returning-user modes):
+(why: [workspace-onboarding.md](./workspace-onboarding.md)):
 
 - **The start box** (`NewSessionView`, the same prompt as the Workdirs page): its heading is the page's, the target
   picker sits above the text, the text is focused on open. The picker (`FolderPicker`, opening downward) has two groups
@@ -54,8 +54,7 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The p
   the page. While a hint is up but not dismissed, the rest of the browser visit stays quiet (`sessionStorage` flag),
   so a refresh does not nag. Only shown when the host has IM.
 
-Gone from the home (2026-12-09): the page header and intro, the Projects and Workdirs card sections (the sidebar lists
-both), the IM bindings line (the IM Bots page has it), the three per-section guides (Learn replaces them) and Needs you.
+The home has no page header, card sections, IM line or per-section guides: the sidebar, the IM Bots page and Learn cover them.
 
 ## Decisions
 
@@ -102,9 +101,8 @@ already has (the shared project list's counts, the bindings list).
 
 ## Notifications control
 
-The browser-notification switch used to be a settings card at the bottom of the home page, then a control in the home's
-header, then a card in the Learn tab. It is now **one bell** at the far right of the home's tab row, after the waiting
-filter, on both tabs (`notifications/NotificationControl.tsx`; user decision 2026-12-09: "merge it into the tab row").
+The browser-notification switch is **one bell** at the far right of the home's tab row, after the waiting filter, on
+both tabs (`notifications/NotificationControl.tsx`).
 The standalone app keeps its Settings card (`NotificationSettingsCard`) on the same state (`notifications/useNotifications.ts`).
 
 - **The bell says the state**: on — a bell in the primary colour; off — a muted bell-off; not asked yet — a muted bell;
@@ -116,8 +114,7 @@ The standalone app keeps its Settings card (`NotificationSettingsCard`) on the s
   line and **Send test**.
 
 **On by default, asked on entry.** The app-level preference is on unless the user turned it off (`notificationsPreferred()`: stored
-value is not `'0'`). The browser's permission is separate. Since 2026-12-09 (user decision: "进来默认开启通知，发起请求")
-the bell asks the browser the first time it is shown in a visit, while the preference is on and the browser has not
+value is not `'0'`). The browser's permission is separate: the bell asks the browser the first time it is shown in a visit, while the preference is on and the browser has not
 answered (`ask`); once per visit (`sessionStorage` `notifications.askedOnEntry`), so a dismissal is not repeated on every
 page. Browsers that only show the dialog from a user gesture (Firefox, Safari) leave the first ask unanswered; then the
 first click anywhere on the page asks once more. Denied or turned off: no ask. The engine runs when preference and permission are both there
