@@ -1490,6 +1490,7 @@ func (m *Threads) stoppedBeforeTurn(threadID string, by Source, ending bool) {
 // turnEnded settles a finished turn: the thread's status and counters, its
 // report to the coordinator, and the next queued message.
 func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
+	m.closeCard(threadID)
 	m.mu.Lock()
 	a := m.active[threadID]
 	own := a != nil && !end.Unsolicited
@@ -2284,6 +2285,8 @@ const (
 // behind those turns was saved and goes on (restoreQueues).
 func (m *Threads) Recover() {
 	defer m.restoreQueues()
+	// No compaction is running yet: a card that says so was cut off.
+	_ = m.store.StopRunningCompactions()
 	threads, err := m.store.ListThreadsByStatus(db.ThreadWorking)
 	if err != nil {
 		return

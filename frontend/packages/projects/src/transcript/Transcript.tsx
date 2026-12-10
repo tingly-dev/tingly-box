@@ -921,6 +921,7 @@ export const CommandCard = ({message}: {message: TranscriptEntry}) => {
     const [open, setOpen] = useState(false);
     const running = pl.state === 'running';
     const failed = pl.state === 'failed';
+    const stopped = pl.state === 'stopped';
     const isNew = pl.name === 'clear' || pl.name === 'new'; // Older session boundaries used /new.
     const parts: string[] = [];
     if (!isNew && pl.state === 'ok') {
@@ -938,13 +939,15 @@ export const CommandCard = ({message}: {message: TranscriptEntry}) => {
                 : t('projects.transcript.newStarted', {defaultValue: 'New session started'})
         : running
             ? t('projects.transcript.compacting', {defaultValue: 'Compacting conversation…'})
+            : stopped
+                ? t('projects.transcript.compactStopped', {defaultValue: 'Compaction stopped before it finished'})
             : failed
                 ? t('projects.transcript.compactFailed', {defaultValue: 'Could not compact: {{reason}}', reason: (pl.reason || t('projects.transcript.compactNoReason', {defaultValue: 'the agent declined'})).replace(/\.$/, '')})
                 : t('projects.transcript.compacted', {defaultValue: 'Conversation compacted'});
     return (
         <Box role="status" data-command={pl.name} sx={{border: 1, borderColor: 'divider', borderRadius: radius.row, px: 1.25, py: 0.75}}>
             <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', color: failed ? (theme) => getReadableAccent(theme, 'warning') : 'text.secondary'}}>
-                {running ? <CircularProgress size={14}/> : failed ? <ErrorOutline sx={{fontSize: 16}}/> : <CheckCircle sx={{fontSize: 16}}/>}
+                {running ? <CircularProgress size={14}/> : failed ? <ErrorOutline sx={{fontSize: 16}}/> : stopped ? <Block sx={{fontSize: 16}}/> : <CheckCircle sx={{fontSize: 16}}/>}
                 <Typography variant="body2" sx={{color: 'inherit', fontWeight: 500}}>{title}</Typography>
                 {parts.length > 0 && <Typography variant="caption" sx={{color: 'text.secondary'}}>{parts.join(' · ')}</Typography>}
                 {!isNew && pl.summary && (

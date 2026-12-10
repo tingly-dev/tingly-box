@@ -263,6 +263,7 @@ func (s *coordinatorSessions) unsolicited(id string) {
 // Worker loop, whoever started it: a turn Claude Code started by itself may
 // have held back a message, which then goes (as a thread's does).
 func (s *coordinatorSessions) turnEnded(id string, end engine.TurnEnd) {
+	s.closeCard(id)
 	if main, err := s.c.store.MainThreadBySession(id); err == nil {
 		s.c.threads.turnEnded(main.ID, end)
 	}

@@ -38,6 +38,7 @@ export default {
       "newNoReason": "未知错误",
       "compacting": "正在压缩对话…",
       "compacted": "对话已压缩",
+      "compactStopped": "压缩未完成就中断了",
       "compactFailed": "无法压缩：{{reason}}",
       "compactNoReason": "Agent 拒绝了",
       "compactTokens": "{{before}} → {{after}} tokens",

@@ -135,6 +135,12 @@ func (t *Turn) Compacted(res agentboot.CompactResult) {
 	t.send(agentboot.CompactEvent{Phase: agentboot.CompactDone, Result: res})
 }
 
+// CompactStarting reports only that a compaction began: call it again for a
+// repeated start, or end the turn without an outcome for one cut off.
+func (t *Turn) CompactStarting() {
+	t.send(agentboot.CompactEvent{Phase: agentboot.CompactStarted})
+}
+
 // CompactRefused reports a compaction the agent declined.
 func (t *Turn) CompactRefused(reason string) {
 	t.send(agentboot.CompactEvent{Phase: agentboot.CompactStarted})
