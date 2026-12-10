@@ -46,8 +46,7 @@ import { GitHubEventNote, coordinatorEventOf } from './GitHubEventNote';
 import type { TranscriptEntry } from '../../transcript';
 import { ENABLE_INTERRUPT_SEND } from '../../features';
 import { DecisionCard } from './DecisionCard';
-import { ThreadDecisions } from './ThreadDecisions';
-import { isOpenDecision, parsePayload, withDecisions, type DecisionPayload, type DismissReason } from './decision';
+import { withDecisions, type DismissReason } from './decision';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -298,15 +297,11 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
 
     const coordinator = t('thread.fromCoordinator');
     // The coordinator's cards about this thread read in its transcript at the
-    // time each was asked; the open ones are also pinned above the composer.
+    // time each was asked, as they do in the coordinator's conversation.
     const { blocks, pendingRequestId } = useMemo(() => {
         const { entries, pendingRequestId } = threadTranscript(withDecisions(events ?? [], decisions, more), running, (e) => e.source === 'thread' ? coordinator : undefined);
         return { blocks: buildTranscript(entries), pendingRequestId };
     }, [events, decisions, more, running, coordinator]);
-    const openDecisions = useMemo(() => decisions.filter((e) => {
-        const d = parsePayload<DecisionPayload>(e.payload);
-        return !!d && isOpenDecision(d);
-    }), [decisions]);
     // Every file in the conversation, which a preview steps through.
     const galleryFiles = useMemo(() => blockAttachments(blocks), [blocks]);
 
@@ -441,25 +436,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         stick.current = false;
         el.scrollIntoView({ block: 'center' });
         el.animate?.([{ outline: '2px solid transparent' }, { outline: '2px solid var(--mui-palette-primary-main, currentColor)' }, { outline: '2px solid transparent' }], { duration: 1600 });
-    };
-    // "Show in thread" on a pinned card: its place in the transcript. A card
-    // asked before the loaded page is there once Load earlier reaches it.
-    const showDecision = (id: string) => {
-        const find = () => scrollRef.current?.querySelector<HTMLElement>(`[data-testid="transcript-decision-${CSS.escape(id)}"]`);
-        const go = () => {
-            const el = find();
-            if (!el) {
-                notify(t('thread.decisionEarlier'), 'info');
-                return;
-            }
-            stick.current = false;
-            el.scrollIntoView({ block: 'center' });
-            el.animate?.([{ outline: '2px solid transparent' }, { outline: '2px solid var(--mui-palette-primary-main, currentColor)' }, { outline: '2px solid transparent' }], { duration: 1600 });
-        };
-        if (!focused && view === 'chat' && find()) return go();
-        setFocus(null);
-        setView('chat');
-        requestAnimationFrame(go);
     };
     // Shows a message in the conversation, reading the conversation back to
     // it first when it is older than the loaded page.
@@ -886,7 +862,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
                 {!phone && <ComposerStrip thread={thread} />}
                 <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} onClear={clearHeld} />
-                <ThreadDecisions decisions={openDecisions} threads={here} here={threadId} onChoose={onChooseDecision} onDismiss={onDismissDecision} onShow={showDecision} disabled={disabled} />
                 {closed ? (
                     <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'action.hover' }}>
                         <Typography variant="body2" sx={{ flex: 1, minWidth: 0, color: 'text.secondary' }}>

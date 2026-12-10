@@ -49,7 +49,7 @@ function DecisionSource({ d, threads, here, onOpen }: { d: DecisionPayload; thre
  * waiting can be closed by the user from its menu: handled (answered in the
  * chat or done elsewhere) or dismissed.
  */
-export function DecisionCard({ message, threads, here, fromCoordinator = false, onChoose, onDismiss, onOpen, onShow, showLabel, disabled }: {
+export function DecisionCard({ message, threads, here, fromCoordinator = false, onChoose, onDismiss, onOpen, onShow, disabled }: {
     message: DecisionMessage;
     threads: Map<string, Thread>;
     /** The thread whose view renders the card (a card about it shows there too): its name is plain text. */
@@ -62,8 +62,6 @@ export function DecisionCard({ message, threads, here, fromCoordinator = false, 
     onOpen: (id: string) => void;
     /** When set, a link back to the card's place in the conversation. */
     onShow?: (id: string) => void;
-    /** The link's words, when the card's place is not the coordinator's conversation. */
-    showLabel?: string;
     disabled: boolean;
 }) {
     const { t } = useTranslation('projects');
@@ -119,7 +117,7 @@ export function DecisionCard({ message, threads, here, fromCoordinator = false, 
                     <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />}
                         onClick={() => onShow(message.id!)}
                         sx={{ flexShrink: 0, p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                        {showLabel ?? t('conversation.showInConversation')}
+                        {t('conversation.showInConversation')}
                     </Button>
                 )}
             </Box>
