@@ -12,20 +12,17 @@ const bots = [
 const base = { bots, onEdit: vi.fn(), onDelete: vi.fn(), onBotToggle: vi.fn(), onRestart: vi.fn(), onCapabilityClick: vi.fn() };
 
 describe('BotCardList', () => {
-    it('puts each bot\'s chats under its own header, with its access control', () => {
-        const onAccess = vi.fn();
-        render(<BotCardList {...base} onAccess={onAccess} renderChats={(bot) => <div>chats of {bot.uuid}</div>} />);
+    it('puts each bot\'s chats under its own header; access lives with the chats, not in a header button', () => {
+        render(<BotCardList {...base} renderChats={(bot) => <div>chats of {bot.uuid}</div>} />);
         const [alpha, beta] = screen.getAllByRole('region');
         expect(within(alpha).getByText('chats of b1')).toBeInTheDocument();
         expect(within(beta).getByText('chats of b2')).toBeInTheDocument();
-        fireEvent.click(within(beta).getByRole('button', { name: 'Access' }));
-        expect(onAccess).toHaveBeenCalledWith(bots[1]);
+        expect(screen.queryByRole('button', { name: 'Access' })).not.toBeInTheDocument();
     });
 
-    it('is just the bots when there are no chats to show (Workspace off)', () => {
+    it('is just the bots when there are no chats to show', () => {
         render(<BotCardList {...base} />);
         expect(screen.getAllByRole('region')).toHaveLength(2);
-        expect(screen.queryByRole('button', { name: 'Access' })).not.toBeInTheDocument();
     });
 
     it('keeps the bot\'s switch, capabilities and actions in the header', () => {
@@ -34,7 +31,7 @@ describe('BotCardList', () => {
         render(<BotCardList {...base} onCapabilityClick={onCapabilityClick} onBotToggle={onBotToggle} />);
         const alpha = screen.getAllByRole('region')[0];
         fireEvent.click(within(alpha).getByText('Remote'));
-        expect(onCapabilityClick).toHaveBeenCalledWith(bots[0], 'remote_control');
+        expect(onCapabilityClick).toHaveBeenCalledWith(bots[0], 'remote_control', expect.anything());
         fireEvent.click(within(alpha).getByRole('switch'));
         expect(onBotToggle).toHaveBeenCalledWith('b1', false);
         expect(within(alpha).getByRole('button', { name: 'Restart Bot' })).toBeEnabled();
