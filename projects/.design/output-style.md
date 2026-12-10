@@ -1,7 +1,7 @@
 # Output style
 
 > Status: built (2026-12-09). Related: [coordinator-session.md](./coordinator-session.md)
-> (the coordinator's system prompt, System tab), [project-defaults.md](./project-defaults.md)
+> (the coordinator's system prompt, Prompt tab), [project-defaults.md](./project-defaults.md)
 > (proposed, PR #3085), `../../.design/agentboot-primitives.md` (PR #3084),
 > `../../.design/agent-config-ssot.md` (launch signature).
 
@@ -119,7 +119,7 @@ There is no "standard" preset: Off already is the agent's standard.
 
 ## UI
 
-The System tab gets an **Output style** card above the coordinator system prompt.
+The Prompt tab gets an **Output style** card above the coordinator system prompt.
 Both cards share the tab's one SaveBar, and only what changed is PUT.
 
 - *Style* select (Off · Concise · Detailed · Report · Custom) and *Applies to*
