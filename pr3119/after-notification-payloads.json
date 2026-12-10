@@ -1,0 +1,56 @@
+{
+  "en": [
+    {
+      "title": "tb-perf · #7 Make browser notifications meaningful",
+      "body": "Done\nPR #42 opened: notifications now name the thread and say what it reported\nscript/ci/run changed passed",
+      "tag": "tb-thread-t7"
+    },
+    {
+      "title": "tb-perf · #8 Speed up usage queries",
+      "body": "Should the rollup table use hour or day granularity?",
+      "tag": "tb-thread-t8"
+    },
+    {
+      "title": "tb-perf · #9 Bump SDK submodules",
+      "body": "Failed: go build ./... exited 1 (anthropic-sdk-go: undefined: MessageParam)",
+      "tag": "tb-thread-t9"
+    },
+    {
+      "title": "tb-perf",
+      "body": "Two threads are done: #7 opened PR #42, #8 waits on you for the rollup granularity.",
+      "tag": "tb-thread-m1"
+    },
+    {
+      "title": "tb-perf · #7 Make browser notifications meaningful",
+      "body": "Merge PR #42 now?",
+      "tag": "tb-decision-d1"
+    }
+  ],
+  "zh": [
+    {
+      "title": "tb-perf · #7 Make browser notifications meaningful",
+      "body": "Done\nPR #42 opened: notifications now name the thread and say what it reported\nscript/ci/run changed passed",
+      "tag": "tb-thread-t7"
+    },
+    {
+      "title": "tb-perf · #8 Speed up usage queries",
+      "body": "Should the rollup table use hour or day granularity?",
+      "tag": "tb-thread-t8"
+    },
+    {
+      "title": "tb-perf · #9 Bump SDK submodules",
+      "body": "Failed: go build ./... exited 1 (anthropic-sdk-go: undefined: MessageParam)",
+      "tag": "tb-thread-t9"
+    },
+    {
+      "title": "tb-perf",
+      "body": "Two threads are done: #7 opened PR #42, #8 waits on you for the rollup granularity.",
+      "tag": "tb-thread-m1"
+    },
+    {
+      "title": "tb-perf · #7 Make browser notifications meaningful",
+      "body": "Merge PR #42 now?",
+      "tag": "tb-decision-d1"
+    }
+  ]
+}
