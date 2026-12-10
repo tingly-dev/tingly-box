@@ -1,6 +1,6 @@
 # Projects session/workdir pinning and cleanup
 
-Date: 2026-12-10. Issue: #3103. Status: approved by the user on 2026-12-10.
+Date: 2026-12-10. Issue: #3103. Status: implemented on 2026-12-10; approved deletion boundaries retained.
 
 ## Context
 Folder entries are Projects records with a user directory path; sessions are
@@ -41,3 +41,24 @@ shared and unrelated paths; dirty/active/pinned refusal; and retryable failures.
 Exercise HTTP behavior and UI confirmations. Regenerate API schemas, verify the
 Projects module boundary, and run the required CLI build with isolated config so
 schema generation cannot migrate the user's live TB data.
+
+## Implementation notes
+- Folder sessions (including imported local histories) use a persisted `pinned`
+  flag. Existing workdir `starred` metadata is reused and shown ahead of other folders.
+- `DELETE /threads/{id}` now accepts an inactive unpinned folder session without
+  requiring archive; existing project-worker archive/branch cleanup is unchanged.
+- `DELETE /projects/{id}/workdir` requires the complete confirmed `session_ids`,
+  including archives. Any list change is a conflict, not implicit consent to remove
+  a newly created session. Existing `DELETE /projects/{id}` still means archive.
+- Session admission, native-history import, pinning and deletion share lifecycle
+  locks. Folder deletion checks every child before any destructive cleanup.
+- Session cleanup removes its scratch and settings plus transactional dependent
+  records, retaining shared library files. Workdir cleanup also removes its owned
+  library/data directory. It never follows a user cwd for recursive removal.
+- Cleanup uses `os.Root`, refuses intermediate symlinks, and checks saved user
+  directories (including archives and canonical path aliases) before removing data.
+  Failures retain the remaining resource metadata for retry; folder cleanup is
+  not an all-or-nothing filesystem transaction.
+- No VACUUM is run on the shared SQLite database; deleted pages are reusable,
+  but the database file is not promised to shrink immediately. Native Claude
+  histories outside TB and original user directories are deliberately retained.

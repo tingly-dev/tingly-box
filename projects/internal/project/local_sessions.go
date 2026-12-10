@@ -36,6 +36,9 @@ func (m *Threads) LocalSessions(ctx context.Context, id string) ([]history.Sessi
 
 // LoadLocalSession attaches an existing Claude history to a folder thread.
 func (m *Threads) LoadLocalSession(ctx context.Context, id, sid string) (*db.Thread, error) {
+	lock := m.lifecycleLock("folder:" + id)
+	lock.Lock()
+	defer lock.Unlock()
 	p, err := m.store.GetProject(id)
 	if err != nil {
 		return nil, err

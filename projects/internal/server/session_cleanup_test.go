@@ -17,6 +17,11 @@ func TestFolderSessionPinAndPermanentDeletionHTTP(t *testing.T) {
 	th := &db.Thread{ProjectID: p.ID, Agent: db.AgentClaudeCode, Cwd: p.Path, Status: db.ThreadIdle, Title: "keep"}
 	require.NoError(t, store.CreateThread(th))
 	var failure map[string]any
+	var folder db.Project
+	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"starred": true}, &folder))
+	assert.Equal(t, p.UpdatedAt.UTC(), folder.UpdatedAt.UTC(), "a workdir pin must not count as activity")
+	require.Equal(t, 409, c.do("DELETE", "/projects/"+p.ID+"/workdir", map[string]any{"session_ids": []string{th.ID}}, &failure))
+	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"starred": false}, &folder))
 	require.Equal(t, 400, c.do("PUT", "/threads/"+th.ID+"/pin", map[string]any{}, &failure))
 	var pinned db.Thread
 	require.Equal(t, 200, c.do("PUT", "/threads/"+th.ID+"/pin", map[string]any{"pinned": true}, &pinned))

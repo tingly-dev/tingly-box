@@ -56,4 +56,7 @@ func TestLoadLocalSessionResumesAndReusesThread(t *testing.T) {
 	require.Eventually(t, func() bool { return len(f.agent.Launches()) > 0 }, 5*time.Second, 10*time.Millisecond)
 	require.True(t, f.agent.Launches()[0].Resume)
 	waitStatus(t, f.store, thread.ID, db.ThreadIdle)
+	require.Eventually(t, func() bool { return !f.threads.Running(thread.ID) }, 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, f.threads.DeleteSession(thread.ID))
+	require.FileExists(t, filepath.Join(historyDir, id+".jsonl"), "removing the TB copy must preserve the original Claude history")
 }
