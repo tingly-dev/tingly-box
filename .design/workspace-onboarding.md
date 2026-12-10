@@ -6,7 +6,7 @@
 > 衔接：[workspace-home.md](./workspace-home.md)（首页现状、各页步骤引导）、[workspace-layout.md](./workspace-layout.md)（项目页的分区）、
 > [projects-thread-rail.md](./projects-thread-rail.md)、[ux-principles.md](./ux-principles.md)。
 > 原型：讨论期间的 A/B/C/D1/D2 原型（mock 模式，`?homeProto=`）已在定稿后删除；下面的截图是当时拍的。
-> 截图：`.design/images/workspace-onboarding/`（中文，1440×900，部分为 1280×800），由 `vite build --mode mock` 加无头 Chrome 拍摄。
+> 截图：`pr-assets` 分支的 `pr3097/design/`（中文，1440×900，部分为 1280×800），由 `vite build --mode mock` 加无头 Chrome 拍摄；PR 里的定稿截图在 `pr3097/`。
 
 ## 1. 问题
 
@@ -39,8 +39,8 @@
 | 高度 | 一屏 | **1585 px**（首屏只有标题和“需要你处理”） |
 | 卡片 / 引导块 | 3 个三步引导（9 步） | 需要你处理 4 行（第一行自动展开约 380 px 的提问卡）+ 3 张项目卡 + 3 张目录卡 + 绑定一行 |
 
-![现状：新用户首页](images/workspace-onboarding/now-home-newcomer.png)
-![现状：老用户首页（首屏）](images/workspace-onboarding/now-home-populated.png)
+![现状：新用户首页](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/now-home-newcomer.png)
+![现状：老用户首页（首屏）](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/now-home-populated.png)
 
 - 标题 + 两行介绍（D1，但太长）
 - 通知控件（独有；新用户第一天还用不上——还没有线程会通知他——却占着页头右上角最显眼的位置）
@@ -52,14 +52,14 @@
 
 #### 项目列表 `/projects`
 
-![现状：新用户项目列表（1280）](images/workspace-onboarding/now-projects-newcomer-1280.png)
+![现状：新用户项目列表（1280）](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/now-projects-newcomer-1280.png)
 
 - 新用户：标题 + 说明 + 主按钮，三步引导，“我的项目 / 已归档”标签（空的时候毫无意义），空状态里再写一段 + **第二个“新建项目”主按钮**。同一件事讲了三遍。
 - 老用户：3 张卡 **[重复]**。独有：已归档、目标、计数、搜索（≥6 个时）。密度不高，问题只在重复和空状态。
 
 #### 工作目录 `/projects/folder`
 
-![现状：新用户工作目录](images/workspace-onboarding/now-workdirs-newcomer.png)
+![现状：新用户工作目录](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/now-workdirs-newcomer.png)
 
 - 新用户：三步引导 + 输入框（目录选择器显示“选择工作目录”，但用户一个目录都没有）+ 右侧 440 px 的会话栏，里面只有“0 个会话 / 还没有会话”和两个视图开关。
 - 老用户：这里是“动手”的地方，结构合理：输入框（独有）+ 会话按状态分组（独有，侧栏展开目录时只有部分）。
@@ -67,16 +67,16 @@
 
 #### IM 机器人 `/bots/overview`
 
-![现状：新用户机器人页](images/workspace-onboarding/now-bots-newcomer.png)
-![现状：老用户机器人页](images/workspace-onboarding/now-bots-populated.png)
+![现状：新用户机器人页](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/now-bots-newcomer.png)
+![现状：老用户机器人页](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/now-bots-populated.png)
 
 - 新用户：三步引导（每步两三行）+ 7 张平台卡 + 空状态 + **两个“连接机器人”主按钮**。
 - 老用户：**首屏 49 个操作**（1280 下 42）。每个机器人卡头就有 开关、复制、远程控制、IM 通知、访问权限、刷新、编辑、删除 8 个控件；没有聊天的机器人仍占一张整卡。全部是独有内容，问题在密度不在重复。
 
 #### 项目页 `/projects/:id` 和线程页 `?thread=`
 
-![现状：项目页](images/workspace-onboarding/now-project-populated.png)
-![现状：线程页（1280）](images/workspace-onboarding/now-thread-populated-1280.png)
+![现状：项目页](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/now-project-populated.png)
+![现状：线程页（1280）](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/now-thread-populated-1280.png)
 
 - 首屏操作：项目页 **61**（57），线程页 **72**（68）。
 - 都是独有内容，但**同一件事出现在多处**：
@@ -152,11 +152,11 @@
 - **没有新用户模式**：默认是“最近”；用户上次选了“教学”就记住（`workspace.homeTab`）；“最近”是空的就落到“教学”。这次访问里点了哪个就停在哪个（空的“最近”会说怎么填满它）。
 - 最近列表只读 `waiting,failed,working,ready`：已解决的线程是历史，数量也可能很大。
 
-![定稿，老用户（最近），1440](images/workspace-onboarding/final-zh-populated.png)
-![定稿，新用户（教学），1440](images/workspace-onboarding/final-zh-newcomer.png)
-![Final, general user (Recent), 1440](images/workspace-onboarding/final-en-populated.png)
-![Final, new user (Learn), 1440](images/workspace-onboarding/final-en-newcomer.png)
-![定稿，老用户打开“教学”，1440](images/workspace-onboarding/final-zh-learn-populated.png)
+![定稿，老用户（最近），1440](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/final-zh-populated.png)
+![定稿，新用户（教学），1440](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/final-zh-newcomer.png)
+![Final, general user (Recent), 1440](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/final-en-populated.png)
+![Final, new user (Learn), 1440](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/final-en-newcomer.png)
+![定稿，老用户打开“教学”，1440](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/final-zh-learn-populated.png)
 
 ### 首页怎么体现项目（已定并实现：做 1 + 2，不做 3）
 
@@ -172,8 +172,8 @@
    又不重复侧栏的项目列表。
 3. **不做项目筛选**：按项目看是侧栏的事（点项目就到了），筛选条会变成第二个项目列表。
 
-![项目作为目标，最近里带项目标签和协调者行](images/workspace-onboarding/projects-proto-selected.png)
-![目标选择器：项目和工作目录两组](images/workspace-onboarding/projects-proto-picker.png)
+![项目作为目标，最近里带项目标签和协调者行](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/projects-proto-selected.png)
+![目标选择器：项目和工作目录两组](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/projects-proto-picker.png)
 
 实现要点和代价：
 - **决定数由后端给**（已实现）：`ProjectSummary.decisions`（未回答的决定数、最新问题和时间），一条查询算出；流里出现决定卡事件时，列表重新读一次。
@@ -198,8 +198,8 @@
 - **D1 输入框在上**：输入框在视口上方约 8vh，最近列表在下面，往下长。
 - **D2 最近在上**：输入框钉在底部（像聊天），最近列表在上面，贴着输入框往上长。
 
-![D1 vs D2，老用户，1280](images/workspace-onboarding/compare-d1-d2-populated-1280.png)
-![D1 vs D2，新用户，1280](images/workspace-onboarding/compare-d1-d2-newcomer-1280.png)
+![D1 vs D2，老用户，1280](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/compare-d1-d2-populated-1280.png)
+![D1 vs D2，新用户，1280](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/compare-d1-d2-newcomer-1280.png)
 
 1440 的单张：`proto-d1-populated.png`、`proto-d2-populated.png`、`proto-d1-newcomer.png`、`proto-d2-newcomer.png`（同目录）。
 
@@ -233,22 +233,22 @@
 
 首页是开始工作的地方：需要你处理（折叠）→ 输入框（和工作目录页同一个 `NewSessionView`，回车即在所选文件夹开会话）→ “目标更大？新建项目 →”一行 → “接着做”（最近的进行中/可以 review 的**线程**，侧栏没有这个粒度）。新用户：输入框 + 开始使用清单。
 
-![A 新用户](images/workspace-onboarding/proto-a-newcomer.png)
-![A 老用户](images/workspace-onboarding/proto-a-populated.png)
+![A 新用户](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/proto-a-newcomer.png)
+![A 老用户](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/proto-a-populated.png)
 
 #### B. 收件箱
 
 首页只回答“什么在等我、什么做完了”：标题下一行摘要（4 件等你 · 2 个可以 review · 4 个在运行），需要你处理（折叠），可以 review 的线程，一行“正在运行”。没有事时是“都处理完了”。开始新工作靠右上角“新任务”菜单（在文件夹里开始 / 新建项目）。新用户：只有开始使用清单。
 
-![B 新用户](images/workspace-onboarding/proto-b-newcomer.png)
-![B 老用户](images/workspace-onboarding/proto-b-populated.png)
+![B 新用户](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/proto-b-newcomer.png)
+![B 老用户](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/proto-b-populated.png)
 
 #### C. 精简现状
 
 保留现在的结构，只去掉重复：两段卡片合成一个“最近”列表（一行一项），需要你处理折叠，绑定一行去掉；右上角两个描边按钮。新用户：三张“开始方式”卡（文件夹 / 项目 / 聊天），第一张高亮。
 
-![C 新用户](images/workspace-onboarding/proto-c-newcomer.png)
-![C 老用户](images/workspace-onboarding/proto-c-populated.png)
+![C 新用户](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/proto-c-newcomer.png)
+![C 老用户](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3097/design/proto-c-populated.png)
 
 #### 比较
 
