@@ -6284,6 +6284,39 @@
         }
       }
     },
+    "/api/v1/projects/{id}/files": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file",
+        "description": "The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file",
+        "operationId": "apiV1ProjectsIdFilesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedFilesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/fork": {
       "post": {
         "tags": [
@@ -9809,8 +9842,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
-        "description": "A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "summary": "A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript",
+        "description": "A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript",
         "operationId": "apiV1ThreadsIdDecisionsGet",
         "parameters": [
           {
@@ -10191,6 +10224,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ThreadEvent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/files": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
+        "description": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
+        "operationId": "apiV1ThreadsIdFilesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedFilesResponse"
                 }
               }
             }
@@ -22550,6 +22616,85 @@
         "required": [
           "success",
           "data"
+        ]
+      },
+      "PublishedFile": {
+        "type": "object",
+        "properties": {
+          "caption": {
+            "type": "string",
+            "description": "Field caption"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "event_id": {
+            "type": "string",
+            "description": "Field event_id"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Field main"
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "Field missing"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field size"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field thread_seq"
+          },
+          "thread_title": {
+            "type": "string",
+            "description": "Field thread_title"
+          },
+          "type": {
+            "type": "string",
+            "description": "Field type"
+          }
+        },
+        "required": [
+          "event_id",
+          "thread_id",
+          "name",
+          "path",
+          "size",
+          "created_at"
+        ]
+      },
+      "PublishedFilesResponse": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/PublishedFile"
+            }
+          }
+        },
+        "required": [
+          "files"
         ]
       },
       "QRStartData": {
