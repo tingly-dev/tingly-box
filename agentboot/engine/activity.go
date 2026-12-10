@@ -37,14 +37,6 @@ func (e *Engine) TouchAt(id string, at time.Time) {
 	e.actMu.Unlock()
 }
 
-// LastActivity is when session id last showed a sign of life: output from its
-// process, a message sent to it, or an answered approval. Zero if never.
-func (e *Engine) LastActivity(id string) time.Time {
-	e.actMu.Lock()
-	defer e.actMu.Unlock()
-	return e.activity[id]
-}
-
 func (e *Engine) turnIdleLimit() time.Duration {
 	if e.turnIdle == 0 {
 		return DefaultTurnIdleTimeout

@@ -397,3 +397,38 @@ func (p autoApprovePrompter) OnApproval(context.Context, agentboot.ApprovalReque
 func (p autoApprovePrompter) OnAsk(ctx context.Context, req agentboot.AskRequestEvent) (agentboot.AskResponse, error) {
 	return p.inner.OnAsk(ctx, req)
 }
+
+// Respond answers a pending approval or question of id's live turn.
+func (e *Engine) Respond(id, requestID string, approved bool, answer string) error {
+	e.mu.Lock()
+	r, ok := e.runs[id]
+	e.mu.Unlock()
+	if !ok {
+		return ErrNoTurn
+	}
+	if r == nil || e.answer(id, requestID, AskAnswer{Allow: approved, Text: answer}, true) != nil {
+		return ErrUnknownRequest
+	}
+	e.Touch(id)
+	return nil
+}
+
+// prompterFor is the prompter a turn of id answers with: the host's, or the
+// engine's own (asks through Respond), wrapped for bypassPermissions and for
+// the activity clock.
+func (e *Engine) prompterFor(id string, mode string) agentboot.Prompter {
+	var p agentboot.Prompter = enginePrompter{e: e, id: id}
+	if e.hostPrompter != nil {
+		p = e.hostPrompter(id)
+	}
+	if autoApproves(mode) {
+		p = autoApprovePrompter{inner: p}
+	}
+	return countingPrompter{e: e, id: id, inner: p}
+}
+
+// autoApproves reports whether the host should answer permission requests
+// itself. Only bypassPermissions promises unconditional approval; every
+// other mode keeps Claude Code's own deny/plan/classifier semantics (the
+// same policy as @cc's own noApprovalModes).
+func autoApproves(mode string) bool { return mode == "bypassPermissions" }

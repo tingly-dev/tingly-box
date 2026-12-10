@@ -75,18 +75,33 @@ func (s *AgentService) RenderSessionConfig(agentType AgentType, c SessionConfig)
 	return r.RenderSessionConfig(c)
 }
 
-// ToolGroup names a group of an agent's own tools a host can turn off
-// (ExecutionOptions.ToolsOff); the adapter knows which tools are in it.
-type ToolGroup string
+// SessionState is the lifecycle state of a [PersistentSession].
+type SessionState string
 
 const (
-	ToolShell        ToolGroup = "shell"         // run commands
-	ToolFiles        ToolGroup = "files"         // write and edit files
-	ToolSearch       ToolGroup = "search"        // find files and text
-	ToolSubagents    ToolGroup = "subagents"     // start subagents
-	ToolWeb          ToolGroup = "web"           // fetch and search the web
-	ToolNotebook     ToolGroup = "notebook"      // edit notebooks
-	ToolAskUser      ToolGroup = "ask_user"      // ask the user a question of its own
-	ToolCrossSession ToolGroup = "cross_session" // message or list other sessions
-	ToolScheduling   ToolGroup = "scheduling"    // the agent's own schedulers
+	// SessionStateIdle: no turn is in flight; Send is ready to accept one.
+	SessionStateIdle SessionState = "idle"
+	// SessionStateRunning: a turn is in flight (Open's first prompt, or a
+	// call to Send).
+	SessionStateRunning SessionState = "running"
+	// SessionStateClosing: Close has been called; the underlying process is
+	// shutting down.
+	SessionStateClosing SessionState = "closing"
+	// SessionStateTerminated: the process has exited, whether from a
+	// graceful Close or an unexpected crash. Events() has closed.
+	SessionStateTerminated SessionState = "terminated"
 )
+
+// LifecycleStore receives session lifecycle transitions from the agentboot runner.
+// remote/session.Manager implements this interface; the interface lives here
+// so the runner has no dependency on the bot or remote layers.
+//
+// The runner calls:
+//   - SetRunning after the process starts successfully
+//   - SetFailed if the process fails to start or Wait returns an error
+//   - SetCompleted if Wait returns without error
+type LifecycleStore interface {
+	SetRunning(id string) bool
+	SetCompleted(id, response string) bool
+	SetFailed(id, errMsg string) bool
+}
