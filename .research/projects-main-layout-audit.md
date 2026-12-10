@@ -3,7 +3,7 @@
 决定记录在 [`.design/projects-main-layout.md`](../.design/projects-main-layout.md)。本文只记录现状和证据。
 
 **怎么拍的**：`vite build --mode mock` 后用 `vite preview` 起服务，用 chrome-headless-shell 截图，@2x。页面是 `/projects/p-latency`，数据用 General user 档。New user 档（`?mockData=newcomer`）先在 mock 里 `POST /api/v1/projects` 建一个空项目再打开。
-截图在 `pr-assets` 分支的 `prNNNN/` 目录，文件名以 `before-` 开头。
+截图在 `pr-assets` 分支的 `pr3118/` 目录，文件名以 `before-` 开头。
 
 | 截图 | 内容 |
 |---|---|

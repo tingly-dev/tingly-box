@@ -1,7 +1,7 @@
 # 项目页（Projects 主界面）布局
 
 > 状态：**提案，等评审**（2026-12-10）。下面没有任何一条已经决定，也还没有实现。
-> 审计和证据见 [`.research/projects-main-layout-audit.md`](../.research/projects-main-layout-audit.md)。截图在 `pr-assets` 分支的 `prNNNN/` 目录：`before-*` 是现状，`option-*` 是原型（手写 HTML，不是产品代码）。
+> 审计和证据见 [`.research/projects-main-layout-audit.md`](../.research/projects-main-layout-audit.md)。截图在 `pr-assets` 分支的 `pr3118/` 目录：`before-*` 是现状，`option-*` 是原型（手写 HTML，不是产品代码）。
 > 前提（已经决定，本文不改）：
 > - [workspace-layout.md](./workspace-layout.md)：保留所有摆法（Overview 停靠 / 顶栏 / 窗口 × 线程 主区 / 侧栏 / 浮窗）；协调者状态放在对话顶部；看板只有一种自适应的；Tab 行只放 Tab。
 > - [workspace-onboarding.md](./workspace-onboarding.md)（#3097）：侧栏负责导航，页面负责干活；一屏一个主按钮；一个事实只有一个家。
@@ -35,7 +35,7 @@
 - 好处：改动最小，不碰任何已经决定的结构。
 - 问题：第 1 条（等你的事在三处）基本没有解决。只是因为每行变矮了，“等你处理”组在 1440 宽时能进到第一屏。
 
-![A](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prNNNN/option-A-en-1440.png)
+![A](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3118/option-A-en-1440.png)
 
 ### B. 一个“等你处理”队列（推荐）
 
@@ -51,10 +51,10 @@
 好处：等你的事只有一个家，开屏一眼就能看到；回答决定不用翻历史。和 #3097 首页“最近”里“等你的排最前、协调者的决定单独一行”是同一个逻辑，用户在首页和项目页看到的是同一种列表。
 代价：面板多了一块。最多显示 5 行，多的写“另有 N 项”，行太多时把线程列表往下挤。决定在对话里还有一张卡（队列只是一个索引），所以同一个决定会出现在两处。不过只有对话里那张卡能真正回答，队列行只负责把你带过去。
 
-![B](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prNNNN/option-B-en-1440.png)
-![B 中文](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prNNNN/option-B-zh-1440.png)
-![B 1024](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prNNNN/option-B-en-1024.png)
-![B New user](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prNNNN/option-B-newuser-zh-1440.png)
+![B](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3118/option-B-en-1440.png)
+![B 中文](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3118/option-B-zh-1440.png)
+![B 1024](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3118/option-B-en-1024.png)
+![B New user](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3118/option-B-newuser-zh-1440.png)
 
 ### C. 看板优先，收起工作区侧栏
 
@@ -63,7 +63,7 @@
 - 代价：违反 #3097 定下的“侧栏负责导航”。在项目和工作目录之间切换要多点一次，而且看不到其他项目上的橙点（别的项目有事等你时不知道）。等你的事仍然在面板里的第二组。
 - 侧栏现在已经能手动收起（侧栏顶部的按钮），所以 C 能带来的好处用户今天就能自己拿到。
 
-![C](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prNNNN/option-C-en-1440.png)
+![C](https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3118/option-C-en-1440.png)
 
 ## 3. 推荐：B
 
