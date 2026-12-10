@@ -166,14 +166,11 @@ func stepCard(card *db.ThreadEvent, ce agentboot.CompactEvent, manual bool, add,
 	return nil, &pl
 }
 
-// stopCard settles a compaction card the turn ended under: nothing will
-// report its outcome any more, so it must not stay running.
+// stopCard settles an open (running) compaction card the turn ended under:
+// nothing will report its outcome any more, so it must not stay running.
 func stopCard(card *db.ThreadEvent) {
 	var pl commandPayload
 	_ = json.Unmarshal([]byte(card.Payload), &pl)
-	if pl.State != "running" {
-		return
-	}
 	pl.State = "stopped"
 	card.Payload = jsonString(pl)
 }
@@ -190,9 +187,7 @@ func (m *Threads) closeCard(threadID string) {
 	}
 	stopCard(card)
 	_ = m.store.UpdateThreadEvent(card)
-	if t, err := m.store.GetThread(threadID); err == nil {
-		m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: card})
-	}
+	m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: m.kindOf(threadID).projectID, Data: card})
 }
 
 // noteCompact keeps the thread's compaction card: one event, created when the

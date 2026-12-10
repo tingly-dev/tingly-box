@@ -164,8 +164,6 @@ export interface CommandPayload {
     reason?: string;
 }
 
-const commandName = (m: TranscriptEntry): string | undefined => (m.payload as CommandPayload | undefined)?.name;
-
 const isUnsettledCompaction = (m: TranscriptEntry): boolean => {
     const pl = m.payload as CommandPayload | undefined;
     return pl?.name === 'compact' && (pl.state === 'running' || pl.state === 'stopped');
@@ -359,7 +357,7 @@ const buildBlocks = (messages: TranscriptEntry[], byParent: Map<string, Transcri
                 // older build opened a card on every "compacting" heartbeat):
                 // the later card stands for both.
                 const last = blocks[blocks.length - 1];
-                if (last?.type === 'command' && isUnsettledCompaction(last.message) && commandName(m) === 'compact') blocks.pop();
+                if (last?.type === 'command' && isUnsettledCompaction(last.message) && (m.payload as CommandPayload | undefined)?.name === 'compact') blocks.pop();
                 blocks.push({type: 'command', message: m});
                 break;
             }
