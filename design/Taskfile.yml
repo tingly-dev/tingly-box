@@ -1,0 +1,23 @@
+version: '3'
+
+tasks:
+  boundary:
+    desc: Verify Design does not depend on the Tingly Box root module
+    cmds:
+      - |
+        set -eu
+        modules=$(go list -deps -f '{{"{{"}}with .Module{{"}}"}}{{"{{"}}.Path{{"}}"}}{{"{{"}}end{{"}}"}}' ./...)
+        if echo "$modules" | grep -qx 'github.com/tingly-dev/tingly-box'; then
+          echo "design must use injected host capabilities instead of importing the root module" >&2
+          exit 1
+        fi
+  test:
+    desc: Check module boundary, vet and race tests
+    cmds:
+      - task: boundary
+      - go vet ./...
+      - go test -race ./...
+  swagger:
+    desc: Regenerate the Design-only OpenAPI schema without mounting it in Box
+    cmds:
+      - go run ./cmd/design-openapi > openapi.json

@@ -12,6 +12,9 @@ includes:
     taskfile: ./build/Taskfile.linux.yml
   docker:
     taskfile: ./build/Taskfile.docker.yml
+  design:
+    taskfile: ./design/Taskfile.yml
+    dir: ./design
   projects:
     taskfile: ./projects/Taskfile.yml
     dir: ./projects

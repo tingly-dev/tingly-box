@@ -1,0 +1,252 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Tingly Design Foundation API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/design/documents/{target}": {
+      "get": {
+        "tags": [
+          "design"
+        ],
+        "operationId": "apiV1DesignDocumentsTargetGet",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "path",
+            "description": "Path parameter 'target'",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/design/evaluate": {
+      "post": {
+        "tags": [
+          "design"
+        ],
+        "summary": "Evaluate JavaScript and stage a writeback without saving it",
+        "description": "Evaluate JavaScript and stage a writeback without saving it",
+        "operationId": "apiV1DesignEvaluatePost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluateResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/design/health": {
+      "get": {
+        "tags": [
+          "design"
+        ],
+        "operationId": "apiV1DesignHealthGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignHealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/design/writebacks": {
+      "post": {
+        "tags": [
+          "design"
+        ],
+        "summary": "Commit a JSON snapshot with revision and idempotency checks",
+        "description": "Commit a JSON snapshot with revision and idempotency checks",
+        "operationId": "apiV1DesignWritebacksPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Writeback"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DesignHealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Field status"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "Document": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "description": "Field payload"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field revision"
+          },
+          "target": {
+            "type": "string",
+            "description": "Field target"
+          }
+        },
+        "required": [
+          "target",
+          "revision",
+          "payload"
+        ]
+      },
+      "EvaluateRequest": {
+        "type": "object",
+        "properties": {
+          "base_revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field base_revision"
+          },
+          "input": {
+            "description": "Field input"
+          },
+          "key": {
+            "type": "string",
+            "description": "Field key"
+          },
+          "source": {
+            "type": "string",
+            "description": "Field source"
+          },
+          "target": {
+            "type": "string",
+            "description": "Field target"
+          }
+        },
+        "required": [
+          "target",
+          "base_revision",
+          "key",
+          "source",
+          "input"
+        ]
+      },
+      "EvaluateResult": {
+        "type": "object",
+        "properties": {
+          "output": {
+            "description": "Field output"
+          },
+          "writeback": {
+            "$ref": "#/components/schemas/Writeback"
+          }
+        },
+        "required": [
+          "output"
+        ]
+      },
+      "Writeback": {
+        "type": "object",
+        "properties": {
+          "base_revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field base_revision"
+          },
+          "key": {
+            "type": "string",
+            "description": "Field key"
+          },
+          "payload": {
+            "description": "Field payload"
+          },
+          "target": {
+            "type": "string",
+            "description": "Field target"
+          }
+        },
+        "required": [
+          "target",
+          "base_revision",
+          "key",
+          "payload"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "description": "API key authorization header",
+        "name": "Authorization",
+        "in": "header",
+        "flows": {}
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "design",
+      "description": "Operations related to design"
+    }
+  ]
+}

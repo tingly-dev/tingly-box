@@ -5,6 +5,7 @@ use (
 	./afk
 	./agentboot
 	./ai
+	./design
 	./gui/wails3
 	./imbot
 	./projects
