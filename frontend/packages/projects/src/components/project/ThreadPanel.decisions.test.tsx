@@ -70,6 +70,14 @@ describe("a coordinator's decision card inside the thread it is about", () => {
         expect(within(inline).getByLabelText('conversation.chosen')).toBeInTheDocument();
     });
 
+    it('reads a card the coordinator auto-answered as auto-answered, as the coordinator view does', () => {
+        render(<ThreadPanel {...props({ decisions: [card('d1', '2026-12-10T10:02:00Z', { chosen: 0, auto: true })] })} />);
+        const inline = screen.getByTestId('transcript-decision-d1');
+        expect(within(inline).getByLabelText('conversation.autoAnswered')).toBeInTheDocument();
+        expect(within(inline).queryByLabelText('conversation.chosen')).not.toBeInTheDocument();
+        expect(within(inline).queryByRole('button', { name: 'conversation.choose' })).not.toBeInTheDocument();
+    });
+
     it('keeps a closed card with its reason and no buttons', () => {
         render(<ThreadPanel {...props({ decisions: [card('d2', '2026-12-10T10:04:00Z', { closed: 'superseded' })] })} />);
         const inline = screen.getByTestId('transcript-decision-d2');
