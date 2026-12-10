@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
     Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
     Tab, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
@@ -24,6 +24,14 @@ import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 export type SettingsTab = 'basic' | 'automation' | 'skills' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule';
+
+/** The tabs the project defaults have: the ones made of settings that carry
+ * over to a new project (.design/project-defaults.md in projects/). */
+export const DEFAULTS_TABS: SettingsTab[] = ['basic', 'automation', 'skills', 'github', 'runtime'];
+
+// The dialog edits the project defaults rather than one project: the tabs
+// leave out what belongs to one project (name, directories, sources).
+const DefaultsMode = createContext(false);
 
 const MAX_INSTRUCTIONS = 16000;
 // Until the server reports its limit (/projects/runtime).
@@ -272,11 +280,12 @@ function QuotaFields({ value, onChange, enabled, onEnableSandbox }: { value: Quo
 // touches the project until Save is pressed.
 function SaveBar({ dirty, canSave, onSave, onDiscard }: { dirty: boolean; canSave: boolean; onSave: () => void; onDiscard: () => void }) {
     const { t } = useTranslation('projects');
+    const defaults = useContext(DefaultsMode);
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pt: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{dirty ? t('projectSettings.unsavedChanges') : ''}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{dirty ? t('projectSettings.unsavedChanges') : defaults ? t('projectDefaults.footer') : ''}</Typography>
             <Button size="small" disabled={!dirty} onClick={onDiscard}>{t('projectSettings.discard')}</Button>
-            <Button variant="contained" disabled={!dirty || !canSave} onClick={onSave}>{t('common.save')}</Button>
+            <Button variant="contained" disabled={!dirty || !canSave} onClick={onSave}>{defaults ? t('projectDefaults.save') : t('common.save')}</Button>
         </Box>
     );
 }
@@ -322,6 +331,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const { t } = useTranslation('projects');
     const { session } = useProjectsHost();
     const notify = useNotify();
+    const defaults = useContext(DefaultsMode);
     const [name, setName] = useState(project.name);
     const [goal, setGoal] = useState(project.goal);
     const [coord, setCoord] = useState(project.coordinator_model);
@@ -368,7 +378,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
         || mode !== (project.thread_permission_mode || 'auto')
         || runningValue !== project.max_running_threads || dirDirty
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
-    const canSave = !!name.trim() && !runningInvalid;
+    const canSave = (defaults || !!name.trim()) && !runningInvalid;
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
@@ -382,12 +392,14 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
 
     const save = () => {
         const body: Patch = {
-            name, goal, coordinator_model: coord, thread_model: threadModel,
+            // The defaults hold no name, goal or directories.
+            ...(defaults ? {} : { name, goal }),
+            coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
             thread_permission_mode: mode, max_running_threads: runningValue,
             // The directory list goes only when it changed: the server checks
             // the directories a save names, so a rename need not wait on them.
-            ...(dirDirty ? dirPayload : {}),
+            ...(dirDirty && !defaults ? dirPayload : {}),
         };
         if (session?.launchPickers) {
             body.coordinator_profile = coordProfile;
@@ -402,7 +414,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     return (
         <TabPage footer={<SaveBar dirty={dirty} canSave={canSave} onSave={save} onDiscard={discard} />}>
             <Stack spacing={2}>
-                <FormGrid>
+                {!defaults && <FormGrid>
                     <Span>
                         <Field label={t('project.name')}>
                             <TextField value={name} onChange={(e) => setName(e.target.value)} size="small" fullWidth
@@ -415,7 +427,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                                 slotProps={{ htmlInput: { 'aria-label': t('project.goal') } }} />
                         </Field>
                     </Span>
-                </FormGrid>
+                </FormGrid>}
 
                 <Card title={t('projectSettings.threadDefaults')} hint={t('projectSettings.threadDefaultsHelp')}>
                     <Field label={t('projectSettings.permissionMode')} hint={t(`projectSettings.mode.${mode}Help`)}>
@@ -446,7 +458,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                     </FormGrid>
                 </Card>
 
-                <Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
+                {!defaults && <><Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
                     action={repos.some((r) => r.kind === 'git') && (
                         <Tooltip title={t('projectSettings.refreshRemotes')}>
                             <span>
@@ -489,7 +501,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                                 action={<Button variant="outlined" startIcon={<Duplicate />} onClick={onFork}>{t('projectSettings.fork')}</Button>} />
                         )}
                     </Stack>
-                </Card>
+                </Card></>}
             </Stack>
         </TabPage>
     );
@@ -615,15 +627,17 @@ function SkillsTab({ project, patch, onDirtyChange }: {
     const dirty = repoOn !== saved.repo || homeOn !== saved.home;
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
+    const defaults = useContext(DefaultsMode);
     const [sources, setSources] = useState<SkillSource[] | null>(null);
     useEffect(() => {
+        if (defaults) return;
         let alive = true;
         void unwrap(api.GET('/api/v1/projects/{id}/skill-sources', { params: { path: { id: project.id } } }))
             .then((r) => { if (alive) setSources(r.sources ?? []); })
             .catch(() => { if (alive) setSources([]); });
         return () => { alive = false; };
         // The list reflects what is saved, so it is read again after a save.
-    }, [project.id, project.skills_repo_off, project.skills_home_off]);
+    }, [defaults, project.id, project.skills_repo_off, project.skills_home_off]);
 
     const save = () => void patch({ skills_repo_off: !repoOn, skills_home_off: !homeOn });
     // A switched-off source reads as off whatever the saved state says, so the
@@ -637,7 +651,7 @@ function SkillsTab({ project, patch, onDirtyChange }: {
                 <SwitchRow label={t('projectSettings.skills.repo')} hint={t('projectSettings.skills.repoHelp')} checked={repoOn} onChange={setRepoOn} />
                 <SwitchRow label={t('projectSettings.skills.home')} hint={t('projectSettings.skills.homeHelp')} checked={homeOn} onChange={setHomeOn} />
             </Card>
-            <Card title={t('projectSettings.skills.sources')}>
+            {!defaults && <Card title={t('projectSettings.skills.sources')}>
                 {sources === null && <CircularProgress size={18} aria-label={t('common.loading')} />}
                 {sources?.length === 0 && <Typography variant="body2" color="text.secondary">{t('projectSettings.skills.none')}</Typography>}
                 {sources?.map((s) => (
@@ -649,7 +663,7 @@ function SkillsTab({ project, patch, onDirtyChange }: {
                         </Typography>
                     </Box>
                 ))}
-            </Card>
+            </Card>}
             </Stack>
         </TabPage>
     );
@@ -673,25 +687,28 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
     const dirty = github.join() !== savedGithub.join() || notify !== savedNotify;
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
+    const defaults = useContext(DefaultsMode);
     const roots = projectDirectories(project).map((r) => r.root);
+    // The defaults apply to whatever directories a new project gets.
+    const applies = defaults || roots.length > 0;
 
     return (
         <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); }} />}>
             <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
-                action={roots.length > 0 ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
-                {roots.length === 0 ? (
+                action={applies ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
+                {!applies ? (
                     <EmptyState compact title={t('projectSettings.githubNoReposTitle')} description={t('projectSettings.githubNoReposBody')}
                         primaryAction={{ label: t('projectSettings.githubOpenBasic'), onClick: onOpenBasic }} />
                 ) : (
                     <>
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                        {defaults ? <Typography variant="body2" color="text.secondary">{t('projectDefaults.githubAppliesTo')}</Typography> : <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                             <Typography variant="body2" color="text.secondary">{t('projectSettings.githubAppliesTo')}</Typography>
                             <Typography variant="body2" title={roots.join(', ')}
                                 sx={{ ...mono, color: 'text.primary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {roots.join(', ')}
                             </Typography>
                             <Button size="small" onClick={onOpenBasic}>{t('projectSettings.githubChangeDir')}</Button>
-                        </Box>
+                        </Box>}
                         <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
                             {GITHUB_PRESETS.map((p) => {
                                 const active = sameGroups(github, p.groups);
@@ -714,7 +731,7 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
                     </>
                 )}
             </Card>
-            {roots.length > 0 && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
+            {applies && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
                         <Typography sx={{ color: 'text.primary' }}>{t('projectSettings.githubConflictsNotify')}</Typography>
@@ -1165,9 +1182,13 @@ interface Props {
     onClose: () => void;
     onChanged: (p: Project) => void;
     memoryKey: number;
+    /** Edit the project defaults instead of one project: `project` is the
+     * defaults (GET /projects/defaults), saves go there, and only the tabs
+     * of settings that carry over are shown. */
+    defaults?: boolean;
 }
 
-export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onChanged, memoryKey }: Props) {
+export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const { onProjectsChanged } = useProjectsHost();
@@ -1184,7 +1205,29 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
         unwrap(api.GET('/api/v1/projects/runtime')).then(setRuntime).catch(() => setRuntimeError(true));
     }, [open]);
 
+    const [restoring, setRestoring] = useState(false);
+    const restore = async () => {
+        setRestoring(false);
+        try {
+            const r = await unwrap(api.DELETE('/api/v1/projects/defaults'));
+            onChanged(r.defaults);
+            notify(t('projectDefaults.restored'), 'success');
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+
     const patch = async (body: Patch) => {
+        if (defaults) {
+            try {
+                const r = await unwrap(api.PATCH('/api/v1/projects/defaults', { body }));
+                onChanged(r.defaults);
+                notify(t('projectDefaults.saved'), 'success');
+            } catch (e) {
+                notify((e as Error).message, 'error');
+            }
+            return;
+        }
         try {
             const p = await unwrap(api.PATCH('/api/v1/projects/{id}', { params: { path: { id: project.id } }, body }));
             onChanged(p);
@@ -1218,7 +1261,8 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
         <Dialog open={open} onClose={requestClose} maxWidth="md" fullWidth
             slotProps={{ paper: { sx: { height: { xs: 'calc(100vh - 32px)', md: '82vh' }, display: 'flex', flexDirection: 'column' } } }}>
             <DialogTitle sx={{ display: 'flex', alignItems: 'center', pb: 0, flexShrink: 0 }}>
-                <Box component="span" sx={{ flex: 1 }}>{t('projectSettings.title')}</Box>
+                <Box component="span" sx={{ flex: 1 }}>{defaults ? t('projectDefaults.title') : t('projectSettings.title')}</Box>
+                {defaults && <Button size="small" color="inherit" onClick={() => setRestoring(true)} sx={{ mr: 1 }}>{t('projectDefaults.restore')}</Button>}
                 <IconButton onClick={requestClose} aria-label={t('common.close')}><Close /></IconButton>
             </DialogTitle>
             <Tabs value={tab} onChange={(_, v) => requestTab(v as SettingsTab)} variant="scrollable" scrollButtons="auto" sx={{ px: 3, borderBottom: 1, borderColor: 'divider', flexShrink: 0, '& .MuiTab-root': { minWidth: 64 } }}>
@@ -1227,20 +1271,32 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 <Tab value="skills" label={t('projectSettings.tabSkills')} />
                 <Tab value="github" label={t('projectSettings.tabGithub')} />
                 <Tab value="runtime" label={t('projectSettings.tabRuntime')} />
-                <Tab value="schedule" label={t('projectSettings.tabSchedule')} />
-                <Tab value="memory" label={t('projectSettings.tabMemory')} />
-                <Tab value="usage" label={t('projectSettings.tabUsage')} />
+                {!defaults && <Tab value="schedule" label={t('projectSettings.tabSchedule')} />}
+                {!defaults && <Tab value="memory" label={t('projectSettings.tabMemory')} />}
+                {!defaults && <Tab value="usage" label={t('projectSettings.tabUsage')} />}
             </Tabs>
+            {defaults && <Alert severity="info" sx={{ mx: 3, mt: 2, flexShrink: 0 }}>{t('projectDefaults.intro')}</Alert>}
+            <DefaultsMode.Provider value={defaults}>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} />}
                 {tab === 'automation' && <AutomationTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'skills' && <SkillsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}
-                {tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
-                {tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}
-                {tab === 'usage' && <UsageTab projectId={project.id} onDirtyChange={onDirtyChange} />}
+                {!defaults && tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
+                {!defaults && tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}
+                {!defaults && tab === 'usage' && <UsageTab projectId={project.id} onDirtyChange={onDirtyChange} />}
             </DialogContent>
+            </DefaultsMode.Provider>
+            <ConfirmDialog
+                open={restoring}
+                title={t('projectDefaults.restoreTitle')}
+                description={t('projectDefaults.restoreBody')}
+                confirmLabel={t('projectDefaults.restoreConfirm')}
+                cancelLabel={t('common.cancel')}
+                onClose={() => setRestoring(false)}
+                onConfirm={() => void restore()}
+            />
             {/* Forking can only be armed from Basic's guarded row above. */}
             <ForkProjectDialog project={project} open={forking} onClose={() => setForking(false)} onForked={onClose} />
             <ConfirmDialog

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
@@ -429,4 +429,60 @@ it('drops a link whose remote is gone after a refresh', async () => {
 it('has no refresh button without a Git directory', () => {
     open();
     expect(screen.queryByRole('button', { name: 'projectSettings.refreshRemotes' })).not.toBeInTheDocument();
+});
+
+describe('defaults mode', () => {
+    const defaults = { ...project, id: '', name: '', max_running_threads: 6, github_auto: [], repos: [] };
+    function openDefaults(tab: 'basic' | 'github' | 'skills' = 'basic') {
+        m.get.mockResolvedValue({ data: { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() });
+        m.patch.mockResolvedValue({ data: { defaults, builtin: defaults }, response: new Response() });
+        const onChanged = vi.fn();
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog defaults project={defaults as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={onChanged} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+        return onChanged;
+    }
+
+    it('shows only the tabs of settings that carry over, and nothing of one project', () => {
+        openDefaults();
+        expect(screen.getByText('projectDefaults.title')).toBeInTheDocument();
+        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+            'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime',
+        ]);
+        expect(screen.queryByRole('textbox', { name: 'project.name' })).not.toBeInTheDocument();
+        expect(screen.queryByText('projectSettings.workingDir')).not.toBeInTheDocument();
+        expect(screen.queryByText('projectSettings.projectManagement')).not.toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('6');
+    });
+
+    it('saves to the defaults, without a name or directories', async () => {
+        const onChanged = openDefaults();
+        fireEvent.change(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' }), { target: { value: '8' } });
+        fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.save' }));
+        await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/defaults', { body: expect.objectContaining({ max_running_threads: 8 }) }));
+        const body = m.patch.mock.calls[0][1].body;
+        expect(body).not.toHaveProperty('name');
+        expect(body).not.toHaveProperty('directories');
+        await waitFor(() => expect(onChanged).toHaveBeenCalledWith(defaults));
+    });
+
+    it('offers the GitHub approvals without a project directory', () => {
+        openDefaults('github');
+        expect(screen.queryByText('projectSettings.githubNoReposTitle')).not.toBeInTheDocument();
+        expect(screen.getByText('projectDefaults.githubAppliesTo')).toBeInTheDocument();
+        expect(screen.getByRole('switch', { name: 'projectSettings.githubGroups.publish' })).toBeInTheDocument();
+    });
+
+    it('lists no skill sources: there is no project to read them for', () => {
+        openDefaults('skills');
+        expect(screen.queryByText('projectSettings.skills.sources')).not.toBeInTheDocument();
+        expect(m.get).not.toHaveBeenCalledWith('/api/v1/projects/{id}/skill-sources', expect.anything());
+    });
+
+    it('restores the built-in values after a confirm', async () => {
+        m.del.mockResolvedValue({ data: { defaults, builtin: defaults }, response: new Response() });
+        const onChanged = openDefaults();
+        fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.restore' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.restoreConfirm' }));
+        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/defaults'));
+        await waitFor(() => expect(onChanged).toHaveBeenCalledWith(defaults));
+    });
 });

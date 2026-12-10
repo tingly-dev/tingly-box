@@ -83,6 +83,15 @@ type CreateProjectRequest struct {
 	DisableWorktree *bool               `json:"disable_worktree,omitempty"`
 }
 
+// ProjectDefaultsResponse is what new projects start from
+// (.design/project-defaults.md): the user's defaults over the built-in
+// values, and the built-in values alone. Only the settings and grants of
+// each are meaningful; the other fields are empty.
+type ProjectDefaultsResponse struct {
+	Defaults db.Project `json:"defaults"`
+	Builtin  db.Project `json:"builtin"`
+}
+
 // ForkProjectRequest names the fork; empty is "<source name> (fork)".
 type ForkProjectRequest struct {
 	Name string `json:"name,omitempty"`
@@ -334,6 +343,16 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/runtime", h.runtime, tag,
 		swagger.WithDescription("What threads run on: the Claude Code CLI and the gateway it is pointed at"),
 		swagger.WithResponseModel(ProjectRuntimeResponse{}))
+	api.GET("/projects/defaults", h.getDefaults, tag,
+		swagger.WithDescription("The settings new projects start from: the user's project defaults over the built-in values, and the built-in values"),
+		swagger.WithResponseModel(ProjectDefaultsResponse{}))
+	api.PATCH("/projects/defaults", h.updateDefaults, tag,
+		swagger.WithDescription("Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change."),
+		swagger.WithRequestModel(UpdateProjectRequest{}),
+		swagger.WithResponseModel(ProjectDefaultsResponse{}))
+	api.DELETE("/projects/defaults", h.resetDefaults, tag,
+		swagger.WithDescription("Forget the project defaults: new projects start from the built-in values again"),
+		swagger.WithResponseModel(ProjectDefaultsResponse{}))
 	api.POST("/projects/directories", h.browseDirectories, tag,
 		swagger.WithDescription("Browse non-hidden directories under the server user home"),
 		swagger.WithRequestModel(BrowseDirectoriesRequest{}),
@@ -604,6 +623,65 @@ func (h *Handler) fork(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, projectView(*fork))
+}
+
+func defaultsView(p *db.Project) db.Project {
+	v := *p
+	v.Repos = []db.Repo{}
+	if v.GitHubAuto == nil {
+		v.GitHubAuto = []string{}
+	}
+	return v
+}
+
+func (h *Handler) writeDefaults(c *gin.Context) {
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, ProjectDefaultsResponse{Defaults: defaultsView(d), Builtin: defaultsView(rt.BuiltinDefaults())})
+}
+
+func (h *Handler) getDefaults(c *gin.Context) { h.writeDefaults(c) }
+
+func (h *Handler) updateDefaults(c *gin.Context) {
+	var req UpdateProjectRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	if req.Name != nil || req.Goal != nil || req.Instructions != nil || req.Repos != nil || req.Directories != nil ||
+		req.PrimaryRepoPath != nil || req.PrimaryDirectoryMode != nil || req.DisableWorktree != nil ||
+		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil {
+		apierr.BadRequest(c, "only settings that carry over to new projects can be defaults")
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	if code, msg := h.applySettings(c.Request.Context(), d, req); code != 0 {
+		apierr.Message(c, code, msg)
+		return
+	}
+	if err := h.svc.SaveDefaults(d); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	h.writeDefaults(c)
+}
+
+func (h *Handler) resetDefaults(c *gin.Context) {
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	if err := h.svc.ResetDefaults(); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	h.writeDefaults(c)
 }
 
 func (h *Handler) models(c *gin.Context) {
@@ -910,154 +988,9 @@ func (h *Handler) update(c *gin.Context) {
 		}
 		primary.WorkspaceMode = change.WorkspaceMode
 	}
-	for _, item := range []struct {
-		in  *string
-		out *string
-	}{{req.CoordinatorProfile, &p.CoordinatorProfile}, {req.ThreadProfile, &p.ThreadProfile}} {
-		if item.in != nil {
-			v := strings.TrimSpace(*item.in)
-			if !h.svc.Threads.Launchable(v) {
-				apierr.BadRequest(c, "profile unavailable")
-				return
-			}
-			*item.out = v
-		}
-	}
-	if req.CoordinatorModel != nil {
-		p.CoordinatorModel = strings.TrimSpace(*req.CoordinatorModel)
-	}
-	if req.ThreadModel != nil {
-		p.ThreadModel = strings.TrimSpace(*req.ThreadModel)
-	}
-	if l, ok := h.svc.Host.(rt.Launcher); ok {
-		for _, item := range []struct {
-			changed        bool
-			profile, model string
-		}{
-			{req.CoordinatorProfile != nil || req.CoordinatorModel != nil, p.CoordinatorProfile, p.CoordinatorModel},
-			{req.ThreadProfile != nil || req.ThreadModel != nil, p.ThreadProfile, p.ThreadModel},
-		} {
-			if item.changed && item.profile != "" {
-				if err := l.CheckLaunch(c.Request.Context(), item.profile, item.model); err != nil {
-					apierr.BadRequest(c, err.Error())
-					return
-				}
-			}
-		}
-	}
-	for _, effort := range []struct {
-		req *string
-		dst *string
-	}{
-		{req.CoordinatorEffort, &p.CoordinatorEffort},
-		{req.ThreadEffort, &p.ThreadEffort},
-	} {
-		if effort.req == nil {
-			continue
-		}
-		v := strings.TrimSpace(*effort.req)
-		if !rt.ValidEffort(v) {
-			apierr.BadRequest(c, "unknown effort level")
-			return
-		}
-		*effort.dst = v
-	}
-	if req.ThreadPermissionMode != nil {
-		switch *req.ThreadPermissionMode {
-		case "default", "acceptEdits", "auto", "bypassPermissions":
-			p.ThreadPermissionMode = *req.ThreadPermissionMode
-		default:
-			apierr.BadRequest(c, "unknown permission mode")
-			return
-		}
-	}
-	if req.CoordinatorAutoAnswer != nil {
-		v := strings.TrimSpace(*req.CoordinatorAutoAnswer)
-		if !rt.ValidAutoAnswer(v) {
-			apierr.BadRequest(c, "unknown auto-answer setting")
-			return
-		}
-		rt.SetCoordinatorAutoAnswer(p, v, time.Now())
-	}
-	if req.DecisionExpiryHours != nil {
-		if h := *req.DecisionExpiryHours; h < 0 || h > rt.MaxDecisionExpiryHours {
-			apierr.BadRequest(c, fmt.Sprintf("decision expiry must be 0 (off) to %d hours", rt.MaxDecisionExpiryHours))
-			return
-		}
-		p.DecisionExpiryHours = *req.DecisionExpiryHours
-	}
-	if req.ThreadAutoAnswer != nil {
-		v := strings.TrimSpace(*req.ThreadAutoAnswer)
-		if !rt.ValidAutoAnswer(v) {
-			apierr.BadRequest(c, "unknown auto-answer setting")
-			return
-		}
-		p.ThreadAutoAnswer = v
-	}
-	if req.AutoStartRequests != nil {
-		p.AutoStartRequests = *req.AutoStartRequests
-	}
-	if req.SkillsRepoOff != nil {
-		p.SkillsRepoOff = *req.SkillsRepoOff
-	}
-	if req.SkillsHomeOff != nil {
-		p.SkillsHomeOff = *req.SkillsHomeOff
-	}
-	if req.PromptSuggestions != nil {
-		p.PromptSuggestions = *req.PromptSuggestions
-	}
-	if req.ThreadSandbox != nil {
-		if !rt.ValidSandbox(*req.ThreadSandbox) {
-			apierr.BadRequest(c, "unknown thread sandbox")
-			return
-		}
-		p.ThreadSandbox = *req.ThreadSandbox
-		if p.ThreadSandbox == sandbox.HostName {
-			p.ThreadSandbox = "" // one way to say "on the host"
-		}
-	}
-	if msg := validQuotas(req); msg != "" {
-		apierr.BadRequest(c, msg)
+	if code, msg := h.applySettings(c.Request.Context(), p, req); code != 0 {
+		apierr.Message(c, code, msg)
 		return
-	}
-	if req.ThreadMemoryBytes != nil {
-		p.ThreadMemoryBytes = *req.ThreadMemoryBytes
-	}
-	if req.ThreadTasks != nil {
-		p.ThreadTasks = *req.ThreadTasks
-	}
-	if req.ThreadCPU != nil {
-		p.ThreadCPU = *req.ThreadCPU
-	}
-	if req.ThreadGitHubAccess != nil {
-		switch *req.ThreadGitHubAccess {
-		case rt.GitHubAsk:
-			p.GitHubAuto = []string{}
-		case rt.GitHubAllow:
-			if !slices.Contains(p.GitHubAuto, rt.GitHubPublish) {
-				p.GitHubAuto = append(slices.Clone(p.GitHubAuto), rt.GitHubPublish)
-			}
-		default:
-			apierr.BadRequest(c, "unknown GitHub access")
-			return
-		}
-		p.ThreadGitHubAccess = *req.ThreadGitHubAccess
-	}
-	if req.GitHubAuto != nil {
-		auto := []string{}
-		for _, g := range *req.GitHubAuto {
-			if !slices.Contains(rt.GitHubGroups, g) {
-				apierr.BadRequest(c, "unknown GitHub group "+g)
-				return
-			}
-			if !slices.Contains(auto, g) {
-				auto = append(auto, g)
-			}
-		}
-		p.GitHubAuto = auto
-	}
-	if req.NotifyPRConflicts != nil {
-		p.NotifyPRConflicts = *req.NotifyPRConflicts
 	}
 	if req.DisableWorktree != nil {
 		for i := range p.Repos {
@@ -1068,13 +1001,6 @@ func (h *Handler) update(c *gin.Context) {
 			}
 		}
 		p.DisableWorktree = *req.DisableWorktree
-	}
-	if req.MaxRunningThreads != nil {
-		if !rt.ValidMaxRunningThreads(*req.MaxRunningThreads) {
-			apierr.BadRequest(c, fmt.Sprintf("max_running_threads must be a whole number from 1 to %d", rt.MaxRunningThreadsLimit))
-			return
-		}
-		p.MaxRunningThreads = *req.MaxRunningThreads
 	}
 	if req.Starred != nil {
 		p.Starred = *req.Starred
@@ -1101,6 +1027,158 @@ func (h *Handler) update(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, projectView(*p))
+}
+
+// applySettings applies the settings part of req to p, checking each value:
+// what both a project's PATCH and the project defaults take
+// (.design/project-defaults.md). It returns a status and a message when a
+// value is refused, and 0 when all of them were applied.
+func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdateProjectRequest) (int, string) {
+	for _, item := range []struct {
+		in  *string
+		out *string
+	}{{req.CoordinatorProfile, &p.CoordinatorProfile}, {req.ThreadProfile, &p.ThreadProfile}} {
+		if item.in != nil {
+			v := strings.TrimSpace(*item.in)
+			if !h.svc.Threads.Launchable(v) {
+				return http.StatusBadRequest, "profile unavailable"
+			}
+			*item.out = v
+		}
+	}
+	if req.CoordinatorModel != nil {
+		p.CoordinatorModel = strings.TrimSpace(*req.CoordinatorModel)
+	}
+	if req.ThreadModel != nil {
+		p.ThreadModel = strings.TrimSpace(*req.ThreadModel)
+	}
+	if l, ok := h.svc.Host.(rt.Launcher); ok {
+		for _, item := range []struct {
+			changed        bool
+			profile, model string
+		}{
+			{req.CoordinatorProfile != nil || req.CoordinatorModel != nil, p.CoordinatorProfile, p.CoordinatorModel},
+			{req.ThreadProfile != nil || req.ThreadModel != nil, p.ThreadProfile, p.ThreadModel},
+		} {
+			if item.changed && item.profile != "" {
+				if err := l.CheckLaunch(ctx, item.profile, item.model); err != nil {
+					return http.StatusBadRequest, err.Error()
+				}
+			}
+		}
+	}
+	for _, effort := range []struct {
+		req *string
+		dst *string
+	}{
+		{req.CoordinatorEffort, &p.CoordinatorEffort},
+		{req.ThreadEffort, &p.ThreadEffort},
+	} {
+		if effort.req == nil {
+			continue
+		}
+		v := strings.TrimSpace(*effort.req)
+		if !rt.ValidEffort(v) {
+			return http.StatusBadRequest, "unknown effort level"
+		}
+		*effort.dst = v
+	}
+	if req.ThreadPermissionMode != nil {
+		switch *req.ThreadPermissionMode {
+		case "default", "acceptEdits", "auto", "bypassPermissions":
+			p.ThreadPermissionMode = *req.ThreadPermissionMode
+		default:
+			return http.StatusBadRequest, "unknown permission mode"
+		}
+	}
+	if req.CoordinatorAutoAnswer != nil {
+		v := strings.TrimSpace(*req.CoordinatorAutoAnswer)
+		if !rt.ValidAutoAnswer(v) {
+			return http.StatusBadRequest, "unknown auto-answer setting"
+		}
+		rt.SetCoordinatorAutoAnswer(p, v, time.Now())
+	}
+	if req.DecisionExpiryHours != nil {
+		if h := *req.DecisionExpiryHours; h < 0 || h > rt.MaxDecisionExpiryHours {
+			return http.StatusBadRequest, fmt.Sprintf("decision expiry must be 0 (off) to %d hours", rt.MaxDecisionExpiryHours)
+		}
+		p.DecisionExpiryHours = *req.DecisionExpiryHours
+	}
+	if req.ThreadAutoAnswer != nil {
+		v := strings.TrimSpace(*req.ThreadAutoAnswer)
+		if !rt.ValidAutoAnswer(v) {
+			return http.StatusBadRequest, "unknown auto-answer setting"
+		}
+		p.ThreadAutoAnswer = v
+	}
+	if req.AutoStartRequests != nil {
+		p.AutoStartRequests = *req.AutoStartRequests
+	}
+	if req.SkillsRepoOff != nil {
+		p.SkillsRepoOff = *req.SkillsRepoOff
+	}
+	if req.SkillsHomeOff != nil {
+		p.SkillsHomeOff = *req.SkillsHomeOff
+	}
+	if req.PromptSuggestions != nil {
+		p.PromptSuggestions = *req.PromptSuggestions
+	}
+	if req.ThreadSandbox != nil {
+		if !rt.ValidSandbox(*req.ThreadSandbox) {
+			return http.StatusBadRequest, "unknown thread sandbox"
+		}
+		p.ThreadSandbox = *req.ThreadSandbox
+		if p.ThreadSandbox == sandbox.HostName {
+			p.ThreadSandbox = "" // one way to say "on the host"
+		}
+	}
+	if msg := validQuotas(req); msg != "" {
+		return http.StatusBadRequest, msg
+	}
+	if req.ThreadMemoryBytes != nil {
+		p.ThreadMemoryBytes = *req.ThreadMemoryBytes
+	}
+	if req.ThreadTasks != nil {
+		p.ThreadTasks = *req.ThreadTasks
+	}
+	if req.ThreadCPU != nil {
+		p.ThreadCPU = *req.ThreadCPU
+	}
+	if req.ThreadGitHubAccess != nil {
+		switch *req.ThreadGitHubAccess {
+		case rt.GitHubAsk:
+			p.GitHubAuto = []string{}
+		case rt.GitHubAllow:
+			if !slices.Contains(p.GitHubAuto, rt.GitHubPublish) {
+				p.GitHubAuto = append(slices.Clone(p.GitHubAuto), rt.GitHubPublish)
+			}
+		default:
+			return http.StatusBadRequest, "unknown GitHub access"
+		}
+		p.ThreadGitHubAccess = *req.ThreadGitHubAccess
+	}
+	if req.GitHubAuto != nil {
+		auto := []string{}
+		for _, g := range *req.GitHubAuto {
+			if !slices.Contains(rt.GitHubGroups, g) {
+				return http.StatusBadRequest, "unknown GitHub group " + g
+			}
+			if !slices.Contains(auto, g) {
+				auto = append(auto, g)
+			}
+		}
+		p.GitHubAuto = auto
+	}
+	if req.NotifyPRConflicts != nil {
+		p.NotifyPRConflicts = *req.NotifyPRConflicts
+	}
+	if req.MaxRunningThreads != nil {
+		if !rt.ValidMaxRunningThreads(*req.MaxRunningThreads) {
+			return http.StatusBadRequest, fmt.Sprintf("max_running_threads must be a whole number from 1 to %d", rt.MaxRunningThreadsLimit)
+		}
+		p.MaxRunningThreads = *req.MaxRunningThreads
+	}
+	return 0, ""
 }
 
 func (h *Handler) delete(c *gin.Context) {

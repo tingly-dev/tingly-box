@@ -3,9 +3,10 @@ import { Box, Button, InputAdornment, Skeleton, Tab, Tabs, TextField } from '@mu
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, isFolder, unwrap, type ProjectSummary } from '../client';
-import { Add, Folder, Search } from '../components/icons';
+import { Add, Folder, Search, Settings } from '../components/icons';
 import { ProjectCard } from '../components/project/ProjectCard';
 import { NewProjectDialog } from '../components/project/NewProjectDialog';
+import { ProjectDefaultsDialog } from '../components/project/ProjectDefaultsDialog';
 import { useNotify } from '../hooks/useNotify';
 import { PROJECTS_CHANGED, useProjectsHost } from '../host/ProjectsHost';
 import { useProjectList } from '../hooks/useProjectList';
@@ -27,6 +28,7 @@ export default function ProjectsPage() {
     const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
     const [params, setParams] = useSearchParams();
     const [creating, setCreating] = useState(false);
+    const [editingDefaults, setEditingDefaults] = useState(false);
     // A newcomer (no active project yet) gets the guide open; anyone else can unfold it.
     const { projects: active } = useProjectList();
     const guide = useStepGuide(active && active.length === 0);
@@ -78,6 +80,7 @@ export default function ProjectsPage() {
                     subtitle={t('projects.intro')}
                     actions={<>
                         {guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
+                        <Button color="inherit" startIcon={<Settings />} onClick={() => setEditingDefaults(true)}>{t('projectDefaults.open')}</Button>
                         <Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)}>{t('projects.new')}</Button>
                     </>}
                     sx={{ mb: 3 }}
@@ -115,6 +118,7 @@ export default function ProjectsPage() {
                     </Box>
                 )}
             </Box>
+            <ProjectDefaultsDialog open={editingDefaults} onClose={() => setEditingDefaults(false)} />
             <NewProjectDialog
                 open={creating}
                 onClose={() => setCreating(false)}

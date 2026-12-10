@@ -70,7 +70,7 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 		assert.Empty(t, found, "%s %s", method, path)
 	}
 	for _, path := range []string{
-		"/projects", "/projects?archived=true", "/projects/channel-bindings", "/projects/runtime", "/projects/models",
+		"/projects", "/projects?archived=true", "/projects/channel-bindings", "/projects/runtime", "/projects/models", "/projects/defaults",
 		"/projects/" + p.ID, "/projects/" + f.ID, "/projects/" + p.ID + "/threads", "/projects/" + f.ID + "/threads",
 		"/projects/" + p.ID + "/memory", "/projects/" + p.ID + "/library", "/projects/" + p.ID + "/library/tree", "/projects/" + p.ID + "/library/search?q=x", "/projects/" + p.ID + "/usage",
 		"/projects/" + p.ID + "/schedules",

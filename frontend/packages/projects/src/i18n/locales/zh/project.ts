@@ -234,6 +234,16 @@ export const project: Dict<typeof projectEn> = {
         searchScope: '搜索范围', searchWholeTree: '整棵树', searchThisFolder: '当前目录',
         searching: '搜索中…', searchResults: '搜索结果', searchTruncated: '仅显示前 {{count}} 条匹配，缩小搜索范围可查看更多。',
     },
+    projectDefaults: {
+        open: '项目默认设置', title: '项目默认设置',
+        intro: '新项目以这些设置开始，之后每个项目仍可单独修改。已有项目保持各自的设置。',
+        footer: '对之后新建的项目生效', save: '保存默认设置',
+        saved: '已保存。新项目将以这些设置开始。', loadFailed: '无法读取项目默认设置',
+        restore: '恢复内置设置', restoreTitle: '恢复内置的默认设置？',
+        restoreBody: '新项目将重新以内置设置开始。已有项目保持各自的设置。',
+        restoreConfirm: '恢复', restored: '新项目将重新以内置设置开始。',
+        githubAppliesTo: '作用于每个新项目的 Git 目录。',
+    },
     projectSettings: {
         automation: {
             title: '自动化',
