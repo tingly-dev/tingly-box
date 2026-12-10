@@ -1,11 +1,11 @@
 import type { ReactNode, Ref } from 'react';
-import { Box, Checkbox, IconButton, Tooltip } from '@mui/material';
+import { Box, Checkbox } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import type { Thread } from '../../client';
 import { NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ListRow } from '../ListRow';
-import { Star, StarBorder } from '../icons';
+import { PinStar, pinRevealSx } from './PinStar';
 import { StatusHeading } from './StatusGroups';
 import { timeAgo } from '../../utils/format';
 
@@ -25,25 +25,17 @@ interface Props {
 }
 
 /** One thread as an outlined card; the band's columns and the Overview's boards all draw it. */
-export function ThreadCard({ thread, selectedId, onOpen, onTasks, stacked, pinned, onTogglePin, subtitle, selecting, picked, onTogglePick }: { thread: Thread; /** The line under the title; what the thread's request or report says by default. */ subtitle?: ReactNode; selectedId?: string; onOpen: (id: string) => void; /** Opens the thread's running tasks from the count pill. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; stacked?: boolean; pinned?: boolean; /** Given only where a card can be pinned to the top: the Overview board. */ onTogglePin?: () => void; /** The select mode: clicks toggle the pick and the checkbox replaces the pin. */ selecting?: boolean; picked?: boolean; onTogglePick?: (shift: boolean) => void }) {
-    const { t, i18n } = useTranslation('projects');
+export function ThreadCard({ thread, selectedId, onOpen, onTasks, stacked, pinned, onTogglePin, subtitle, selecting, picked, onTogglePick }: { thread: Thread; /** The line under the title; what the thread's request or report says by default. */ subtitle?: ReactNode; selectedId?: string; onOpen: (id: string) => void; /** Opens the thread's running tasks from the count pill. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; stacked?: boolean; pinned?: boolean; /** Given only where a card can be pinned to the top: the Overview's board. */ onTogglePin?: () => void; /** The select mode: clicks toggle the pick and the checkbox replaces the pin. */ selecting?: boolean; picked?: boolean; onTogglePick?: (shift: boolean) => void }) {
+    const { i18n } = useTranslation('projects');
     return (
         <ListRow outlined stacked={stacked} selected={thread.id === selectedId || picked} data-pick-id={selecting && onTogglePick ? thread.id : undefined}
             onClick={selecting && onTogglePick ? (e) => onTogglePick(!!e?.shiftKey) : () => onOpen(thread.id)}
             title={<NumberedTitle thread={thread} />} subtitle={subtitle ?? <ThreadRequestSubtitle thread={thread} />} badges={<ThreadBadges thread={thread} links onTasks={onTasks} />} meta={timeAgo(thread.updated_at, i18n.language)}
             footer={<ThreadRequestsStrip thread={thread} onOpen={onOpen} />}
-            // The star stays quiet: an unpinned card shows it on hover or keyboard focus only.
-            sx={{ '&:hover .pin-star, &:focus-within .pin-star': { opacity: 1, pointerEvents: 'auto' } }}
+            sx={pinRevealSx}
             end={selecting && onTogglePick != null ? (
                 <Checkbox size="small" checked={!!picked} onChange={(e) => onTogglePick((e.nativeEvent as MouseEvent).shiftKey)} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} />
-            ) : onTogglePin != null && (
-                <Tooltip title={pinned ? t('overview.unpin') : t('overview.pin')}>
-                    {/* The star must not open the thread. */}
-                    <IconButton className="pin-star" size="small" sx={{ p: 0.5, opacity: pinned ? 1 : 0, pointerEvents: pinned ? 'auto' : 'none' }} aria-label={pinned ? t('overview.unpin') : t('overview.pin')} onClick={(e) => { e.stopPropagation(); onTogglePin(); }}>
-                        {pinned ? <Star fontSize="small" color="primary" /> : <StarBorder fontSize="small" />}
-                    </IconButton>
-                </Tooltip>
-            )} />
+            ) : onTogglePin != null && <PinStar pinned={!!pinned} onToggle={onTogglePin} />} />
     );
 }
 
