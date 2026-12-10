@@ -106,7 +106,7 @@ export const project = {
     },
     overview: {
         view: { label: 'View', list: 'List', board: 'Board' },
-        threads: 'Threads', threadsWaiting: 'Threads · {{count}} waiting', library: 'Library', pin: 'Pin to top', unpin: 'Unpin', pinned: 'Pinned',
+        threads: 'Threads', threadsWaiting: 'Threads · {{count}} waiting', library: 'Library', pin: 'Pin to top', unpin: 'Unpin', pinned: 'Pinned', pinnedWorking: 'Pinned · running',
         threadCount_one: '{{count}} thread', threadCount_other: '{{count}} threads',
         noThreads: 'No threads yet. Send work in the conversation and they will appear here.',
         collapseAll: 'Collapse all groups', expandAll: 'Expand all groups',

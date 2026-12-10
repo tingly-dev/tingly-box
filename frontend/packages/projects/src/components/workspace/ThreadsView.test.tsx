@@ -167,6 +167,30 @@ describe('ThreadsView with the select mode', () => {
         expect(bulk.resolve).toHaveBeenCalledWith(['a']);
     });
 
+    it('shows a running pinned thread\'s spinner in its star\'s slot, in the list and on the board', () => {
+        // The pinned section hides the status group, so the star's slot says the thread is running.
+        const queued = th('q', 'Queued one', 'working', { queued: true });
+        localStorage.setItem('tingly-project.overview.pinned.folder-1', JSON.stringify(['b', 'c', 'q']));
+        show({ threads: [...sessions, queued] });
+        const check = (scope: HTMLElement) => {
+            const running = within(scope).getByRole('button', { name: 'overview.pinnedWorking' });
+            // The spinner shows at rest; the star stays in the button for hover and focus, which reveal it to toggle.
+            expect(running.querySelector('.pin-spin')).not.toBeNull();
+            expect(running.querySelector('.pin-icon')).not.toBeNull();
+            fireEvent.click(running);
+            expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.folder-1') ?? '[]')).toEqual(['c', 'q']);
+            localStorage.setItem('tingly-project.overview.pinned.folder-1', JSON.stringify(['b', 'c', 'q']));
+            // A pinned thread at rest, or queued and not started, keeps the plain star.
+            expect(within(scope).getAllByRole('button', { name: 'overview.unpin' })).toHaveLength(2);
+            for (const b of within(scope).getAllByRole('button', { name: 'overview.unpin' })) expect(b.querySelector('.pin-spin')).toBeNull();
+        };
+        check(screen.getByRole('region', { name: 'overview.pinned' }));
+        cleanup();
+        show({ threads: [...sessions, queued] });
+        fireEvent.click(screen.getByRole('button', { name: 'overview.view.board' }));
+        check(screen.getByRole('group', { name: 'overview.pinned' }));
+    });
+
     it('keeps the toolbar without the select mode when the page cannot bulk-act', () => {
         render(<ThreadsView scope="p1" threads={[th('a', 'Dark mode', 'waiting')]} onOpen={vi.fn()} countLabel={(n) => `${n} threads`} empty="none" />);
         expect(screen.queryByRole('button', { name: 'overview.select' })).not.toBeInTheDocument();

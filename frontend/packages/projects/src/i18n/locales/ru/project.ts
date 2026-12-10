@@ -109,7 +109,7 @@ export const project: PluralDict<typeof en> = {
     },
     overview: {
         view: { label: 'Вид', list: 'Список', board: 'Доска' },
-        threads: 'Потоки', threadsWaiting: 'Потоки · ждут: {{count}}', library: 'Библиотека', pin: 'Закрепить сверху', unpin: 'Открепить', pinned: 'Закреплено',
+        threads: 'Потоки', threadsWaiting: 'Потоки · ждут: {{count}}', library: 'Библиотека', pin: 'Закрепить сверху', unpin: 'Открепить', pinned: 'Закреплено', pinnedWorking: 'Закреплено · выполняется',
         threadCount_one: '{{count}} поток', threadCount_few: '{{count}} потока', threadCount_many: '{{count}} потоков', threadCount_other: '{{count}} потока',
         noThreads: 'Потоков пока нет. Отправьте работу в разговоре, и они появятся здесь.',
         collapseAll: 'Свернуть все группы', expandAll: 'Развернуть все группы',

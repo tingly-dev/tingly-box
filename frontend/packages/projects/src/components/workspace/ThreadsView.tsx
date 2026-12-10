@@ -12,7 +12,7 @@ import { Checklist, CollapseAll, ExpandAll } from '../icons';
 import { needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ThreadLinkRows } from '../project/ThreadLinks';
-import { PinStar } from './PinStar';
+import { PinStar, threadRunning } from './PinStar';
 import { StatusBoard } from './StatusBoard';
 import { StatusGroups, type GroupFold, type StatusGroup } from './StatusGroups';
 import { applyPick } from './pickRange';
@@ -159,7 +159,7 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
         // The select mode's checkbox stands where the star is, as on the board's cards.
         end: selecting
             ? (pickable.has(th.id) ? <Checkbox size="small" checked={picked.has(th.id)} onChange={(e) => togglePick(th.id, (e.nativeEvent as unknown as { shiftKey: boolean }).shiftKey)} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} /> : undefined)
-            : <PinStar pinned={isPinned(th)} onToggle={() => togglePin(th.id)} />,
+            : <PinStar pinned={isPinned(th)} running={threadRunning(th)} onToggle={() => togglePin(th.id)} />,
     }));
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>

@@ -5,7 +5,7 @@ import type { Thread } from '../../client';
 import { NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ListRow } from '../ListRow';
-import { PinStar, pinRevealSx } from './PinStar';
+import { PinStar, pinRevealSx, threadRunning } from './PinStar';
 import { StatusHeading } from './StatusGroups';
 import { timeAgo } from '../../utils/format';
 
@@ -35,7 +35,7 @@ export function ThreadCard({ thread, selectedId, onOpen, onTasks, stacked, pinne
             sx={pinRevealSx}
             end={selecting && onTogglePick != null ? (
                 <Checkbox size="small" checked={!!picked} onChange={(e) => onTogglePick((e.nativeEvent as MouseEvent).shiftKey)} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} />
-            ) : onTogglePin != null && <PinStar pinned={!!pinned} onToggle={onTogglePin} />} />
+            ) : onTogglePin != null && <PinStar pinned={!!pinned} running={threadRunning(thread)} onToggle={onTogglePin} />} />
     );
 }
 
