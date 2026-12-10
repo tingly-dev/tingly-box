@@ -23,7 +23,7 @@ export const CardHeader = ({who, kind, auto, autoTitle, children}: {
         <Typography component="div" sx={{flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'}}>
             <Box component="span" sx={{fontWeight: 600, color: 'text.primary'}}>{who}</Box>
             <Box component="span" aria-hidden sx={{mx: 0.75, color: 'text.disabled'}}>·</Box>
-            <Box component="span" sx={{fontWeight: 600, color: 'warning.main'}}>{kind}</Box>
+            <Box component="span">{kind}</Box>
         </Typography>
         {auto && (
             <Typography component="span" data-testid="card-auto" title={autoTitle}
