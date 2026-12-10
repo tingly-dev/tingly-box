@@ -1173,6 +1173,7 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 	}
 	if !folder {
 		opts.AppendSystemPrompt = threadSystemPrompt(m.layout, p, t)
+		opts.OutputStyle = OutputStyleFor(p, OutputStyleForThreads)
 		if settings == "" {
 			// The permission mode may have changed since Start wrote the file.
 			if err := m.writeSettings(p, t); err != nil {

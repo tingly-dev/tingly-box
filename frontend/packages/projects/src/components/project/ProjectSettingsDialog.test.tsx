@@ -434,8 +434,9 @@ it('has no refresh button without a Git directory', () => {
 describe('defaults mode', () => {
     const defaults = { ...project, id: '', name: '', max_running_threads: 6, github_auto: [], repos: [] };
     function openDefaults(tab: 'basic' | 'github' | 'skills' | 'prompt' = 'basic') {
-        m.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/coordinator-prompt') ? { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 } : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
-        m.put.mockImplementation((_url: string, o: { body: { prompt: string } }) => Promise.resolve({ data: { prompt: o.body.prompt || BUILT_IN, custom: o.body.prompt !== '', default: BUILT_IN, max_length: 40 }, response: new Response() }));
+        const styleView = (s: Style) => ({ ...s, presets: PRESETS, max_length: 30 });
+        m.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/coordinator-prompt') ? { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 } : url.endsWith('/output-style') ? styleView({ style: '', text: '', scope: '' }) : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
+        m.put.mockImplementation((url: string, o: { body: { prompt: string } & Style }) => Promise.resolve({ data: url.endsWith('/output-style') ? styleView(o.body) : { prompt: o.body.prompt || BUILT_IN, custom: o.body.prompt !== '', default: BUILT_IN, max_length: 40 }, response: new Response() }));
         m.patch.mockResolvedValue({ data: { defaults, builtin: defaults }, response: new Response() });
         const onChanged = vi.fn();
         render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog defaults project={defaults as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={onChanged} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
@@ -450,6 +451,14 @@ describe('defaults mode', () => {
         fireEvent.change(box, { target: { value: 'Be terse.' } });
         fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.save' }));
         await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/defaults/coordinator-prompt', { body: { prompt: 'Be terse.' } }));
+    });
+
+    it('edits the output style new projects start with, on the defaults route', async () => {
+        openDefaults('prompt');
+        expect(m.get).toHaveBeenCalledWith('/api/v1/projects/defaults/output-style');
+        await pick(await styleSelect(), 'projectSettings.outputStyle.preset.report');
+        fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.save' }));
+        await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/defaults/output-style', { body: { style: 'report', text: '', scope: '' } }));
     });
 
     it('shows only the tabs of settings that carry over, and nothing of one project', () => {
@@ -542,10 +551,15 @@ describe('reset to and save as the project defaults, per tab', () => {
 });
 
 const BUILT_IN = 'You are the project coordinator.';
-function openPrompt(prompt = { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 }) {
-    m.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/coordinator-prompt') ? prompt : { max_running_threads_limit: 100 }, response: new Response() }));
-    m.put.mockImplementation((_url: string, o: { body: { prompt: string } }) => Promise.resolve({
-        data: { prompt: o.body.prompt || BUILT_IN, custom: o.body.prompt !== '', default: BUILT_IN, max_length: 40 }, response: new Response(),
+const PRESETS = [{ id: 'concise', text: 'Lead with the result.' }, { id: 'detailed', text: 'Explain the reasoning.' }, { id: 'report', text: '**Outcome**' }];
+type Style = { style: string; text: string; scope: string };
+function openPrompt(prompt = { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 }, style: Style = { style: '', text: '', scope: '' }) {
+    const styleView = (s: Style) => ({ ...s, presets: PRESETS, max_length: 30 });
+    m.get.mockImplementation((url: string) => Promise.resolve({
+        data: url.endsWith('/coordinator-prompt') ? prompt : url.endsWith('/output-style') ? styleView(style) : { max_running_threads_limit: 100 }, response: new Response(),
+    }));
+    m.put.mockImplementation((url: string, o: { body: { prompt: string } & Style }) => Promise.resolve({
+        data: url.endsWith('/output-style') ? styleView(o.body) : { prompt: o.body.prompt || BUILT_IN, custom: o.body.prompt !== '', default: BUILT_IN, max_length: 40 }, response: new Response(),
     }));
     render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="prompt" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
 }
@@ -580,6 +594,49 @@ it('restoring the built-in text saves the project back to following it', async (
 it('will not save a coordinator prompt over the server limit', async () => {
     openPrompt();
     fireEvent.change(await promptBox(), { target: { value: 'x'.repeat(41) } });
+    expect(screen.getByText(/projectSettings.promptTooLong/)).toBeTruthy();
+    expect(save()).toBeDisabled();
+});
+
+const styleSelect = () => screen.findByRole('combobox', { name: 'projectSettings.outputStyle.style' });
+const pick = async (combo: HTMLElement, option: string) => {
+    fireEvent.mouseDown(combo);
+    fireEvent.click(await screen.findByRole('option', { name: option }));
+};
+
+it('starts with no output style and shows what each preset tells the agents', async () => {
+    openPrompt();
+    expect((await styleSelect()).textContent).toBe('projectSettings.outputStyle.off');
+    expect(screen.getByText('projectSettings.outputStyle.offHint')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'projectSettings.outputStyle.scope' })).toHaveAttribute('aria-disabled', 'true');
+
+    await pick(await styleSelect(), 'projectSettings.outputStyle.preset.report');
+    expect(screen.getByText('**Outcome**')).toBeTruthy();
+    expect(save()).toBeEnabled();
+    fireEvent.click(save());
+    await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/{id}/output-style', { params: { path: { id: 'p' } }, body: { style: 'report', text: '', scope: '' } }));
+    expect(m.put).not.toHaveBeenCalledWith('/api/v1/projects/{id}/coordinator-prompt', expect.anything());
+    await waitFor(() => expect(save()).toBeDisabled());
+});
+
+it('customizes a preset from its text and limits it to the threads', async () => {
+    openPrompt(undefined, { style: 'concise', text: '', scope: '' });
+    await styleSelect();
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.outputStyle.customize' }));
+    const box = screen.getByRole('textbox', { name: 'projectSettings.outputStyle.text' }) as HTMLTextAreaElement;
+    expect(box.value).toBe('Lead with the result.');
+    fireEvent.change(box, { target: { value: 'Answer in haiku.' } });
+    await pick(screen.getByRole('combobox', { name: 'projectSettings.outputStyle.scope' }), 'projectSettings.outputStyle.scopeThreads');
+    fireEvent.click(save());
+    await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/{id}/output-style', { params: { path: { id: 'p' } }, body: { style: 'custom', text: 'Answer in haiku.', scope: 'threads' } }));
+});
+
+it('will not save an empty or too long custom style', async () => {
+    openPrompt(undefined, { style: 'custom', text: 'Answer in haiku.', scope: '' });
+    const box = await screen.findByRole('textbox', { name: 'projectSettings.outputStyle.text' });
+    fireEvent.change(box, { target: { value: '   ' } });
+    expect(save()).toBeDisabled();
+    fireEvent.change(box, { target: { value: 'x'.repeat(31) } });
     expect(screen.getByText(/projectSettings.promptTooLong/)).toBeTruthy();
     expect(save()).toBeDisabled();
 });

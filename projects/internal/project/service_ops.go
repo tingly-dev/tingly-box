@@ -205,6 +205,7 @@ func configurationChanges(a, b *db.Project) []string {
 		{"thread model", a.ThreadModel, b.ThreadModel},
 		{"coordinator effort", a.CoordinatorEffort, b.CoordinatorEffort},
 		{"coordinator system prompt", a.CoordinatorPrompt, b.CoordinatorPrompt},
+		{"output style", outputStyleKey(a), outputStyleKey(b)},
 		{"thread effort", a.ThreadEffort, b.ThreadEffort},
 		{"thread permission mode", a.ThreadPermissionMode, b.ThreadPermissionMode},
 		{"thread sandbox", a.ThreadSandbox, b.ThreadSandbox},

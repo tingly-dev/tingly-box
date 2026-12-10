@@ -375,7 +375,7 @@ func (s *coordinatorSessions) launchOptions(ctx context.Context, p *db.Project, 
 	if settings, err = s.c.layout.coordinatorSettings(p, settings); err != nil {
 		return agentboot.ExecutionOptions{}, err
 	}
-	opts := agentboot.ExecutionOptions{Model: model, Effort: p.CoordinatorEffort, PromptSuggestions: p.PromptSuggestions, Env: env, SettingsPath: settings, MCPConfigPath: config, StrictMcpConfig: true, CustomSystemPrompt: CoordinatorPrompt(p),
+	opts := agentboot.ExecutionOptions{Model: model, Effort: p.CoordinatorEffort, PromptSuggestions: p.PromptSuggestions, Env: env, SettingsPath: settings, MCPConfigPath: config, StrictMcpConfig: true, CustomSystemPrompt: CoordinatorPrompt(p), OutputStyle: OutputStyleFor(p, OutputStyleForCoordinator),
 		AllowedTools: []string{"mcp__tingly-projects"}, DisallowedTools: append([]string{"Bash", "Write", "Edit", "Glob", "Grep", "Agent", "Task", "WebFetch", "WebSearch", "NotebookEdit", "AskUserQuestion", toolSendMessage, toolListAgents}, claudeSchedulingTools...)}
 	return opts, nil
 }

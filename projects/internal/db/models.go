@@ -115,6 +115,17 @@ type Project struct {
 	// It is read and written on its own route, so it stays out of the project
 	// JSON every list carries.
 	CoordinatorPrompt string `gorm:"type:text" json:"-"`
+	// OutputStyle is how the project's agents write their messages, above all
+	// the last one of each turn: "" (their own way), a preset (concise,
+	// detailed, report) or custom (OutputStyleText). See project.OutputStyleFor.
+	OutputStyle string `gorm:"size:32" json:"output_style"`
+	// OutputStyleText is the custom style's text. It is kept while a preset is
+	// picked, so switching back does not lose it, and like CoordinatorPrompt it
+	// stays out of the project JSON.
+	OutputStyleText string `gorm:"type:text" json:"-"`
+	// OutputStyleScope says who follows the style: "" both the coordinator and
+	// the threads, "threads" or "coordinator".
+	OutputStyleScope string `gorm:"size:16" json:"output_style_scope"`
 	// CoordinatorAutoAnswer says when the coordinator answers its own decision
 	// card with the recommended option, without the user: off, delay,
 	// delay:<minutes> or now, the same values a thread's AutoAnswer takes.

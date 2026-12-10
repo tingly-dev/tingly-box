@@ -484,6 +484,20 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one"),
 		swagger.WithRequestModel(CoordinatorPromptRequest{}),
 		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.GET("/projects/defaults/output-style", h.defaultOutputStyle, tag,
+		swagger.WithDescription("The output style new projects start with, and the presets' texts"),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.PUT("/projects/defaults/output-style", h.setDefaultOutputStyle, tag,
+		swagger.WithDescription("Set the output style new projects start with. Existing projects do not change"),
+		swagger.WithRequestModel(OutputStyleRequest{}),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.GET("/projects/:id/output-style", h.outputStyle, tag,
+		swagger.WithDescription("How the project's agents write their messages: off, a preset or custom, and the presets' texts"),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.PUT("/projects/:id/output-style", h.setOutputStyle, tag,
+		swagger.WithDescription("Set the output style from the agents' next turn; an empty style turns it off"),
+		swagger.WithRequestModel(OutputStyleRequest{}),
+		swagger.WithResponseModel(OutputStyleResponse{}))
 	api.GET("/projects/:id/usage", h.usage, tag,
 		swagger.WithDescription("Token use by model and by thread"),
 		swagger.WithResponseModel(UsageResponse{}))
@@ -1341,6 +1355,85 @@ func (h *Handler) setDefaultCoordinatorPrompt(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, coordinatorPromptView(d))
+}
+
+// OutputStyleResponse is a project's output style.
+type OutputStyleResponse struct {
+	// Style is "" (off: the agents write their own way), a preset's id, or
+	// "custom".
+	Style string `json:"style"`
+	// Text is the custom style's text, kept while a preset is picked.
+	Text string `json:"text"`
+	// Scope is who follows it: "" both, "threads" or "coordinator".
+	Scope string `json:"scope"`
+	// Presets are the built-in styles and their texts.
+	Presets []rt.OutputStylePreset `json:"presets"`
+	// MaxLength is the longest custom text the server takes, in characters.
+	MaxLength int `json:"max_length"`
+}
+
+// OutputStyleRequest sets a project's output style.
+type OutputStyleRequest struct {
+	// Style is "" (off), a preset's id, or "custom".
+	Style string `json:"style"`
+	// Text is the custom style's text; it is kept whichever style is picked.
+	Text string `json:"text"`
+	// Scope is "" (the coordinator and the threads), "threads" or "coordinator".
+	Scope string `json:"scope"`
+}
+
+func outputStyleView(p *db.Project) OutputStyleResponse {
+	return OutputStyleResponse{Style: p.OutputStyle, Text: p.OutputStyleText, Scope: p.OutputStyleScope, Presets: rt.OutputStylePresets(), MaxLength: rt.MaxOutputStyleText}
+}
+
+func (h *Handler) outputStyle(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(p))
+}
+
+func (h *Handler) setOutputStyle(c *gin.Context) {
+	var req OutputStyleRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.SetOutputStyle(p, req.Style, req.Text, req.Scope); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(p))
+}
+
+func (h *Handler) defaultOutputStyle(c *gin.Context) {
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(d))
+}
+
+func (h *Handler) setDefaultOutputStyle(c *gin.Context) {
+	var req OutputStyleRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	d, err := h.svc.SetDefaultOutputStyle(req.Style, req.Text, req.Scope)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(d))
 }
 
 func (h *Handler) listMemory(c *gin.Context) {

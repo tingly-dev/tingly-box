@@ -107,7 +107,7 @@ Launch options sit on top of the env, as CLI flags from `agentboot.ExecutionOpti
 
 | Timing | Fields | Mechanism |
 |---|---|---|
-| launch-time | env (sorted), settings path + non-permission content, effort, MCP content, sandbox, entrypoint, `CustomSystemPrompt` (hashed; only the Projects coordinator sets it, and the user can edit it per project) | hashed into `launchSignature`; a change relaunches the resident process |
+| launch-time | env (sorted), settings path + non-permission content, effort, MCP content, sandbox, entrypoint, `CustomSystemPrompt` and `OutputStyle` (hashed; only Projects sets them: the coordinator prompt and the project's output style, both editable per project; no style keeps the old signature) | hashed into `launchSignature`; a change relaunches the resident process |
 | live | model, permission mode, `permissions` / `autoMode` | `SetModel`, `SetPermissionMode`, `apply_flag_settings` |
 | neither (gap) | `AppendSystemPrompt`, `AllowedTools`, `DisallowedTools`, `FallbackModel`, `MaxTurns` | not in the signature and not live; a change waits for a natural restart (S5) |
 
