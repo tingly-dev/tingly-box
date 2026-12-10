@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -49,4 +50,46 @@ func TestApplyClaudeCodeClientHints_NoHeadersIsNoOp(t *testing.T) {
 func TestApplyClaudeCodeClientHints_NilRequestIsNoOp(t *testing.T) {
 	c, _ := gin.CreateTestContext(nil)
 	applyClaudeCodeClientHints(c) // must not panic
+}
+
+func TestApplyClientAnthropicHeaders_CapturesXAppAndDedupedBetas(t *testing.T) {
+	c := newGinContext(t)
+	c.Request.Header.Set("x-app", " cli ")
+	c.Request.Header.Add("anthropic-beta", "claude-code-20250219, interleaved-thinking-2025-05-14")
+	c.Request.Header.Add("anthropic-beta", "interleaved-thinking-2025-05-14, fast-mode-2026-02-01")
+
+	applyClientAnthropicHeaders(c)
+
+	got := typ.GetClientAnthropicHeaders(c.Request.Context())
+	assert.Equal(t, "cli", got.XApp)
+	assert.Equal(t, []string{"claude-code-20250219", "interleaved-thinking-2025-05-14", "fast-mode-2026-02-01"}, got.Betas)
+}
+
+func TestApplyClientAnthropicHeaders_NoHeadersIsNoOp(t *testing.T) {
+	c := newGinContext(t)
+	applyClientAnthropicHeaders(c)
+	assert.True(t, typ.GetClientAnthropicHeaders(c.Request.Context()).IsZero())
+}
+
+func TestApplyClientAnthropicHeaders_NilRequestIsNoOp(t *testing.T) {
+	c, _ := gin.CreateTestContext(nil)
+	applyClientAnthropicHeaders(c) // must not panic
+}
+
+func TestResolveRuleFlagsWithScenario_AttachesAnthropicHeadersOnlyForAnthropicSource(t *testing.T) {
+	provider := &typ.Provider{UUID: "p1", AuthType: typ.AuthTypeAPIKey}
+
+	cAnthropic := newGinContext(t)
+	cAnthropic.Request.Header.Set("x-app", "cli")
+	cAnthropic.Request.Header.Set("anthropic-beta", "claude-code-20250219")
+	ResolveRuleFlagsWithScenario(cAnthropic, nil, typ.ScenarioClaudeCode, nil, protocol.TypeAnthropicBeta, protocol.TypeAnthropicBeta, provider)
+	got := typ.GetClientAnthropicHeaders(cAnthropic.Request.Context())
+	assert.Equal(t, "cli", got.XApp)
+	assert.Equal(t, []string{"claude-code-20250219"}, got.Betas)
+
+	cOpenAI := newGinContext(t)
+	cOpenAI.Request.Header.Set("x-app", "cli")
+	cOpenAI.Request.Header.Set("anthropic-beta", "claude-code-20250219")
+	ResolveRuleFlagsWithScenario(cOpenAI, nil, typ.ScenarioOpenAI, nil, protocol.TypeOpenAIChat, protocol.TypeOpenAIChat, provider)
+	assert.True(t, typ.GetClientAnthropicHeaders(cOpenAI.Request.Context()).IsZero())
 }

@@ -53,16 +53,22 @@ func NewOpenCodeAnthropicClient(provider *typ.Provider, model string, sessionID 
 	if !IsOpenCodeZen(provider.APIBase) {
 		return nil, fmt.Errorf("opencode client can only work for OpenCode Zen providers, got API base %q", provider.APIBase)
 	}
-	return newAnthropicClientWithTransport(provider, provider.APIBase, openCodeTransport(provider, model, sessionID))
+	return newAnthropicClientWithTransport(provider, provider.APIBase, openCodeAnthropicTransport(provider, model, sessionID))
 }
 
-// openCodeTransport builds the chain both shapes share: pooled session-bound
-// base (provider proxy_url honored, env proxy not inherited), the vendor
-// session layer, then the generic provider chain (rule flags, advisor
-// loopback stamp, logging) on top — the same chain
-// NewOpenAIClient/anthropicTransport assemble, with the vendor layer spliced
-// in at the bottom so the rule flags above it stay decisive.
+// openCodeTransport builds the OpenAI-shape chain: pooled session-bound base
+// (provider proxy_url honored, env proxy not inherited), the vendor session
+// layer, then the generic provider chain (rule flags, advisor loopback stamp,
+// logging) on top — the same chain NewOpenAIClient assembles, with the vendor
+// layer spliced in at the bottom so the rule flags above it stay decisive.
 func openCodeTransport(provider *typ.Provider, model string, sessionID typ.SessionID) http.RoundTripper {
 	base := GetGlobalTransportPool().GetTransport(provider.UUID, model, provider.ProxyURL, ai.Issuer(""), sessionID)
 	return providerTransportChain(&openCodeRoundTripper{RoundTripper: base}, provider)
+}
+
+// openCodeAnthropicTransport builds the Anthropic-shape chain for OpenCode Zen,
+// keeping openCodeRoundTripper underneath the Anthropic provider chain.
+func openCodeAnthropicTransport(provider *typ.Provider, model string, sessionID typ.SessionID) http.RoundTripper {
+	base := GetGlobalTransportPool().GetTransport(provider.UUID, model, provider.ProxyURL, ai.Issuer(""), sessionID)
+	return anthropicProviderTransportChain(&openCodeRoundTripper{RoundTripper: base}, provider)
 }

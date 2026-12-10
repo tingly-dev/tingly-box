@@ -192,6 +192,44 @@ func GetClientUserAgent(ctx context.Context) string {
 	return ""
 }
 
+// ClientAnthropicHeaders holds inbound Anthropic client headers (X-App and
+// anthropic-beta) forwarded upstream on generic api_key Anthropic pass-through
+// chains. Kept separate from ClaudeCodeClientHints, which is reserved for the
+// Claude OAuth native profile.
+type ClientAnthropicHeaders struct {
+	XApp  string   // inbound X-App header (e.g. "cli", "cli-bg")
+	Betas []string // inbound anthropic-beta flags (trimmed and deduplicated)
+}
+
+// IsZero reports whether no inbound Anthropic headers were captured.
+func (h ClientAnthropicHeaders) IsZero() bool {
+	return h.XApp == "" && len(h.Betas) == 0
+}
+
+// ClientAnthropicHeadersKey is the context key for ClientAnthropicHeaders.
+const ClientAnthropicHeadersKey contextKey = "client_anthropic_headers"
+
+// WithClientAnthropicHeaders attaches inbound Anthropic headers to ctx; a zero
+// value is not attached.
+func WithClientAnthropicHeaders(ctx context.Context, headers ClientAnthropicHeaders) context.Context {
+	if headers.IsZero() {
+		return ctx
+	}
+	return context.WithValue(ctx, ClientAnthropicHeadersKey, headers)
+}
+
+// GetClientAnthropicHeaders returns the attached inbound Anthropic headers, or
+// the zero value if none are present.
+func GetClientAnthropicHeaders(ctx context.Context) ClientAnthropicHeaders {
+	if ctx == nil {
+		return ClientAnthropicHeaders{}
+	}
+	if h, ok := ctx.Value(ClientAnthropicHeadersKey).(ClientAnthropicHeaders); ok {
+		return h
+	}
+	return ClientAnthropicHeaders{}
+}
+
 // ClaudeCodeClientHints are inbound Claude Code request facts the Claude
 // OAuth chain may replay upstream on a native profile.
 type ClaudeCodeClientHints struct {
