@@ -232,6 +232,30 @@ export interface paths {
         patch: operations["apiV1ProjectsDefaultsPatch"];
         trace?: never;
     };
+    "/api/v1/projects/defaults/coordinator-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one
+         * @description The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one
+         */
+        get: operations["apiV1ProjectsDefaultsCoordinator-promptGet"];
+        /**
+         * Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change
+         * @description Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change
+         */
+        put: operations["apiV1ProjectsDefaultsCoordinator-promptPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/directories": {
         parameters: {
             query?: never;
@@ -4289,6 +4313,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDefaultsResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsCoordinator-promptGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsCoordinator-promptPut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinatorPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
                 };
             };
         };

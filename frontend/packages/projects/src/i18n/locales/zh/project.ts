@@ -278,6 +278,7 @@ export const project: Dict<typeof projectEn> = {
         coordinatorPrompt: '协调者 system prompt',
         coordinatorPromptHelp: '替换本项目协调者的 Claude Code system prompt，不影响线程。保存后从协调者的下一个回合生效：它会重启，并继续原来的对话。内容与内置版本相同时，项目会跟随内置版本的更新。',
         coordinatorPromptIntro: '协调者始终遵守的规则：它的角色、怎样把工作分给线程、什么时候要问你。默认是内置版本，在这里修改只影响本项目。',
+        coordinatorPromptIntroDefaults: '新建项目的协调者以此为起点，之后每个项目可以单独修改。已有项目不变。',
         promptDefault: '内置', promptCustom: '已自定义', restoreDefault: '恢复内置',
         promptTooLong: '太长了',
         threadDefaults: '线程默认',

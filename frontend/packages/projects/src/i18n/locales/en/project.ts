@@ -275,6 +275,7 @@ export const project = {
         coordinatorPrompt: 'Coordinator system prompt',
         coordinatorPromptHelp: "Replaces Claude Code's system prompt for this project's coordinator. Threads are not affected. A saved change applies from the coordinator's next turn: it restarts and continues the same conversation. While it matches the built-in prompt, the project follows updates to it.",
         coordinatorPromptIntro: 'What the coordinator always follows: its role, how it routes work to threads, when it asks you. It starts as the built-in prompt; edit it here for this project only.',
+        coordinatorPromptIntroDefaults: 'The prompt new projects start with; each project can change its own afterwards. Existing projects keep theirs.',
         promptDefault: 'Built-in', promptCustom: 'Customized', restoreDefault: 'Restore built-in',
         promptTooLong: 'Too long',
         threadDefaults: 'Thread defaults',

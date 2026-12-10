@@ -1002,6 +1002,13 @@ export const projectsHandlers = [
     http.get('/api/v1/projects/:id/memory', ({ params }) => HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/memory`, files: [] })),
     http.get('/api/v1/projects/:id/usage', () => HttpResponse.json({ by_model: [], by_thread: [] })),
     // A shortened stand-in for the built-in coordinator prompt (projects/internal/project/coordinator_prompt.md).
+    http.get('/api/v1/projects/defaults/coordinator-prompt', () => HttpResponse.json(coordinatorPromptView('defaults'))),
+    http.put('/api/v1/projects/defaults/coordinator-prompt', async ({ request }) => {
+        const { prompt } = await request.json() as { prompt: string }
+        const text = prompt.trim()
+        coordinatorPrompts.set('defaults', text === MOCK_COORDINATOR_PROMPT.trim() ? '' : text)
+        return HttpResponse.json(coordinatorPromptView('defaults'))
+    }),
     http.get('/api/v1/projects/:id/coordinator-prompt', ({ params }) => HttpResponse.json(coordinatorPromptView(String(params.id)))),
     http.put('/api/v1/projects/:id/coordinator-prompt', async ({ params, request }) => {
         const { prompt } = await request.json() as { prompt: string }

@@ -154,15 +154,40 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 // its next turn. Empty, or the built-in text itself, follows the built-in
 // prompt, updates included.
 func (s *Service) SetCoordinatorPrompt(p *db.Project, text string) error {
+	text, err := normalizeCoordinatorPrompt(text)
+	if err != nil {
+		return err
+	}
+	p.CoordinatorPrompt = text
+	return s.SaveSettings(p, "Instructions")
+}
+
+// SetDefaultCoordinatorPrompt makes text the coordinator prompt new projects
+// start with, under the same rules as a project's own.
+func (s *Service) SetDefaultCoordinatorPrompt(text string) (*db.Project, error) {
+	text, err := normalizeCoordinatorPrompt(text)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.Defaults()
+	if err != nil {
+		return nil, err
+	}
+	d.CoordinatorPrompt = text
+	return d, s.SaveDefaults(d)
+}
+
+// normalizeCoordinatorPrompt trims a prompt and turns the built-in text into
+// "" (follow the built-in one); an over-long one is refused.
+func normalizeCoordinatorPrompt(text string) (string, error) {
 	text = strings.TrimSpace(text)
 	if text == strings.TrimSpace(defaultCoordinatorPrompt) {
 		text = ""
 	}
 	if n := len([]rune(text)); n > MaxCoordinatorPrompt {
-		return fmt.Errorf("the coordinator system prompt has %d characters, more than %d", n, MaxCoordinatorPrompt)
+		return "", fmt.Errorf("the coordinator system prompt has %d characters, more than %d", n, MaxCoordinatorPrompt)
 	}
-	p.CoordinatorPrompt = text
-	return s.SaveSettings(p, "Instructions")
+	return text, nil
 }
 
 // Navigation metadata does not change how work runs and must not wake a model.
