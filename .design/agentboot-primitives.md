@@ -26,9 +26,9 @@
 - **新功能 = 新的一"种"控制或事件**，不加新原语（§4）。控制和事件都分种类，
   有的种类每个 agent 必须支持，有的是可选的，会话说明自己支持哪些。
 - **存不存、怎么传、怎么编号是实现问题**，不属于原语（§6）。
-- 现状最大的问题是 `agentboot/engine` 依赖 Claude 的消息类型，Projects 通过字符串、
-  settings 文件、内置工具名认识 Claude；审批在 engine 和 Projects 各有一份。
-  迁移从这里开始（§7）。
+- 迁移前最大的问题是 `agentboot/engine` 依赖 Claude 的消息类型，Projects 通过字符串、
+  settings 文件、内置工具名认识 Claude；审批在 engine 和 Projects 各有一份。P1–P3b
+  已解决这几处，代码也已按原语分文件（§7）。
 
 ## 1 使用场景
 
@@ -246,21 +246,23 @@
 | 停某个后台任务 | 控制：stop_task | 可选 |
 | `/review` 等 skill | 一条消息 | — |
 
-今天代码里，"可选"是通过 transport 上的一组可选接口表达的（`MidTurnInputEncoder`、
-`SideQuestionReader`、`Compactor` 等），agent 没有对应能力时返回
-`Err…Unsupported`。这是实现方式；对外只需要一张"支持哪些种类"的清单。
+代码里，对外的清单是 `agentboot.Support`（`Controls`、`Insert`、`Events`），由
+`AgentService.Support` 给出，种类是 `ControlKind` 和事件种类（`agentboot/control.go`）。
+adapter 内部仍用 transport 上的一组可选接口实现（`MidTurnInputEncoder`、
+`SideQuestionReader`、`Compactor` 等），没有对应能力时返回 `Err…Unsupported`。
+web 和 IM 共用的命令表在 `remote/agent`。
 
 ## 5 Claude Code 作为第一个适配
 
 | 原语 | 今天的 Claude 实现 |
 |---|---|
-| 会话 | `--session-id` / `--resume`；`NoInitialTurn`；续接中断的那一轮（`CLAUDE_CODE_RESUME_INTERRUPTED_TURN`）；`claude/session` 读写和复制会话文件 |
+| 会话 | `--session-id` / `--resume`；`NoInitialTurn`；续接中断的那一轮（中立选项 `ResumeInterruptedTurn`，adapter 写成 `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`）；会话配置 `SessionConfig` 由 adapter 写成 settings 文件；`claude/session` 读写和复制会话文件 |
 | 消息 | stream-json user 消息；轮中写入即插入（`MidTurnInputEncoder`） |
 | 控制 | `interrupt`、`stop_task`、`set_model`、`set_permission_mode`、`apply_flag_settings`、`get_context_usage`、`side_question`、`control_cancel_request`；`/compact` 作为一轮 |
 | 事件 | 累加器 ＋ 转换器（Claude 消息 → transcript 条目） |
 | 提问 | `can_use_tool` ↔ `ApprovalResponse` / `AskResponse` |
 | 状态 | 我们从输出推出：本轮、后台任务（`background_tasks_changed`）、活性时钟 |
-| 工具 | `--mcp-config`（Projects MCP 服务的能力 URL）；禁用会和宿主工具冲突的内置工具 |
+| 工具 | `--mcp-config`（Projects MCP 服务的能力 URL）；按工具组（`ToolGroup`）关掉自带工具，adapter 换成 Claude 的工具名 |
 
 第二个 agent 能跑 Projects 线程的最低要求：会话（新建 ＋ 续接）、消息、事件（回复、
 工具调用和结果、用量、出错）、提问（或声明"从不提问"）、interrupt、工具（MCP）。
@@ -298,7 +300,7 @@
 
 ## 7 迁移
 
-现状要解决的问题：
+迁移前的问题（P1–P3b 已解决，留作基线）：
 - `agentboot/engine` 依赖 Claude 的消息类型：转换器在 engine 里，按 Claude 的消息类型分支，
   并直接写 Claude 的环境变量。
 - Projects 通过事件名字符串、`settings.json` 内容、环境变量、内置工具名和会话文件认识 Claude。
@@ -317,7 +319,7 @@
 | **P3** | 提问下沉到 engine：每个会话一本提问簿（打开、回答、到点自动回答、重新计时、重启时暂停、随回合过期），宿主通过 `AskHost` 显示和保存卡片；Projects 的 `threadPrompter` 只留策略；engine 自己的默认提问也跑在上面，取代 `webPrompter` | 已实现（PR #3090） |
 | **P3b** | 中立的会话配置 `SessionConfig`，由 Claude 适配层写成 settings 文件；协调者的工具限制改为 `ToolsOff`、`HostToolsAllowed`、`EagerHostTools`。settings 文件和协调者命令行的 golden 文件逐字节不变 | 已实现（PR #3090） |
 | **R1** | 代码按原语分文件：根包和 engine 各一个 `session.go`、`control.go`、`ask.go`、`event.go`（根包另有 `tool.go`，engine 另有 `message.go`、`state.go`），不改名、不改行为 | 已实现（PR #3104，叠在 #3090 上） |
-| **R2** | 状态原语一次读出：`Engine.State(id)` 返回 `Busy`、`CanRetry`、`AwaitingInput`、`Injectable`、`LastActivity`、`Tasks`；原有六个单项读取保留，作为它的视图 | 已实现（PR #3105，叠在 #3104 上） |
+| **R2** | 状态原语一次读出：`Engine.State(id)` 返回 `Busy`、`CanRetry`、`AwaitingInput`、`Injectable`、`LastActivity`、`Tasks`；原有六个单项读取保留，作为它的视图。同一 PR 修了活性时钟的一个竞态：审批一回答，"等人"计数先撤、活动后记，空档里看门狗会取消刚被回答的那一轮；现在两步在同一把锁里完成 | 已实现（PR #3105，叠在 #3104 上） |
 | P4 | HTTP ＋ SSE 绑定（等到有进程外的使用者） | 未开始 |
 | P5 | 第二个 agent：Codex app-server 适配（先探测） | 未开始 |
 | P6 | 可选：通用 ACP 适配 | 未开始 |
@@ -327,6 +329,8 @@
   也没有做：目前唯一的宿主 Projects 用自己的 `thread_events` 排序和推送，等 P4 有进程外的
   订阅者时再加。消息的回执仍由现有接口表达：`Start` 是否开轮、`Inject` 的错误（能否插入、
   为什么）、`TurnEnd.NotSent`。
+- §2.1 的状态还包括"当前模式和模型"，`Engine.State` 暂未给出：engine 只在启动参数里知道
+  它们，宿主自己持有设置。等 P4 需要推送完整状态时再加。
 - 仍留在 Projects 里的 Claude 知识，不在 P1–P3b 范围：沙箱里挂载的 Claude 配置目录
   （`sandbox.go`）、按事件名字符串读后台任务（`transcript.go`、`db/subagents.go`）、按 Bash
   命令和 AskUserQuestion 结构做的审批策略、导入终端会话时自己解析 Claude 的会话文件。
@@ -351,8 +355,8 @@
 3. 存储、编号、传输是实现，不是原语（§6）。
 4. 登录和认证不属于原语；子 agent 用现有原语表达。
 5. 命名：agent 的输出统一叫 Event，代码里的 `MessageEvent` 以后改名；`ApprovalRequestEvent`、
-   `AskRequestEvent` 以后归到 Ask 之下。
-
+   `AskRequestEvent` 以后归到 Ask 之下（R1 已把它们移到 `agentboot/ask.go`，名字未改；
+   改名会动公开 API，先问）。
 6. 先做进程内的 P1–P3b，在一个 PR（#3090）里完整实现，不拆分。
 7. 代码按原语整理，分步叠在 #3090 上（R1、R2…）；每一步若改公开 API，先问。
 8. 状态原语：加 `Engine.State` 作为一次读出的快照，保留六个单项读取（2026-12-10）。Projects
