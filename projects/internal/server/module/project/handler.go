@@ -403,6 +403,10 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.DELETE("/projects/:id", h.delete, tag,
 		swagger.WithDescription("Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted"),
 		swagger.WithResponseModel(OKResponse{}))
+	api.DELETE("/projects/:id/workdir", h.deleteWorkdir, tag,
+		swagger.WithDescription("Permanently remove an unpinned folder entry and its inactive unpinned sessions, including TB-owned files. Never deletes the original directory. Refuses active work or pinned sessions"),
+		swagger.WithRequestModel(DeleteWorkdirRequest{}),
+		swagger.WithResponseModel(OKResponse{}))
 	api.POST("/projects/:id/fork", h.fork, tag,
 		swagger.WithDescription("Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked"),
 		swagger.WithRequestModel(ForkProjectRequest{}),
@@ -1053,7 +1057,12 @@ func (h *Handler) update(c *gin.Context) {
 		// update_instructions that landed while this request was open must not
 		// be put back by the row loaded here.
 		if req.Instructions == nil {
-			err = h.svc.SaveSettings(p, "Instructions")
+			keep := []string{"Instructions"}
+			if p.Type == db.ProjectFolder && req.Starred != nil {
+				// A retention pin is metadata, not new work in the folder.
+				keep = append(keep, "UpdatedAt")
+			}
+			err = h.svc.SaveSettings(p, keep...)
 		} else {
 			err = h.svc.Save(p)
 		}
@@ -1229,6 +1238,34 @@ func (h *Handler) delete(c *gin.Context) {
 			apierr.BadRequest(c, err.Error())
 			return
 		}
+	}
+	c.JSON(http.StatusOK, OKResponse{OK: true})
+}
+
+type DeleteWorkdirRequest struct {
+	// SessionIDs is the complete session list the user confirmed, including archives.
+	SessionIDs []string `json:"session_ids" binding:"required"`
+}
+
+func (h *Handler) deleteWorkdir(c *gin.Context) {
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	var req DeleteWorkdirRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	if err := h.svc.Threads.DeleteFolder(p.ID, req.SessionIDs); err != nil {
+		var b *rt.BlockedArchive
+		if errors.As(err, &b) {
+			apierr.Message(c, http.StatusConflict, err.Error())
+		} else {
+			apierr.BadRequest(c, err.Error())
+		}
+		return
 	}
 	c.JSON(http.StatusOK, OKResponse{OK: true})
 }

@@ -493,7 +493,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
             setConfirm(null);
             setReport(null);
             setTyped('');
-            onRefresh?.();
+            if (what === 'delete') onBack();
+            else onRefresh?.();
         }
     };
     // Resolving or handing off ends the process and every background task it
@@ -520,6 +521,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         setMenu(null);
         if (session) {
             if (what === 'archive') guarded('archive');
+            else { setReport(null); setTyped(''); setConfirm('delete'); }
             return;
         }
         void (async () => {
@@ -696,11 +698,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         {thread.archived_at ? (
                             <>
                                 <MenuItem disabled={acting} onClick={() => { setMenu(null); void act(ops.restoreSession).then((ok) => { if (ok) onRefresh?.(); }); }}>{session ? t('session.restore') : t('thread.restore')}</MenuItem>
-                                <MenuItem disabled={acting} onClick={() => openCleanup('delete')} sx={{ color: 'error.main' }}>{t('thread.delete')}</MenuItem>
+                                {!session && <MenuItem disabled={acting} onClick={() => openCleanup('delete')} sx={{ color: 'error.main' }}>{t('thread.delete')}</MenuItem>}
                             </>
                         ) : session && (
                             <MenuItem disabled={acting} onClick={() => guarded('archive')}>{t('session.archive')}</MenuItem>
                         )}
+                        {session && <MenuItem disabled={acting || !!thread.pinned} onClick={() => openCleanup('delete')} sx={{ color: 'error.main' }}>{t('thread.delete')}</MenuItem>}
                         {phone && <Box sx={{ px: 2, py: 1, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('phone.desktopNote')}</Box>}
                     </Menu>
                 </Box>
@@ -963,7 +966,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     </Box>
                 ) : confirm === 'delete' ? (
                     <Box sx={{ display: 'grid', gap: 1 }}>
-                        <Typography variant="body2">{t('thread.deleteBody')}</Typography>
+                        <Typography variant="body2">{t(session ? 'session.deleteBody' : 'thread.deleteBody')}</Typography>
                         {report && !report.can_delete && thread?.branch ? (
                             <>
                                 <Alert severity="warning">{t('thread.deleteForce', { branch: thread.branch })}</Alert>

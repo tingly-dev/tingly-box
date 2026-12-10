@@ -202,6 +202,7 @@ export default function WorkdirPage() {
     // The list's stream calls these; they always see this render's folder, thread and loaders.
     useEffect(() => {
         onEvent.current = (ev: ProjectEvent) => {
+            if (ev.type === 'project') void loadSessions();
             if (ev.type === 'thread') {
                 const th = ev.data as Thread;
                 // Only the folders this page lists (the stream carries every project's).
@@ -318,6 +319,44 @@ export default function WorkdirPage() {
     const stopCount = folder ? folder.threads.working + folder.threads.waiting : 0;
     const [confirmRemove, setConfirmRemove] = useState(false);
     const [folderMenu, setFolderMenu] = useState<HTMLElement | null>(null);
+    const [deleteSessions, setDeleteSessions] = useState<string[] | null>(null);
+
+    const pinSession = async (id: string) => {
+        const session = sessions?.find((s) => s.id === id);
+        if (!session) return;
+        try {
+            const saved = await unwrap(api.PUT('/api/v1/threads/{id}/pin', { params: { path: { id } }, body: { pinned: !session.pinned } }));
+            setSessions((list) => upsert(list ?? [], saved));
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+
+    const pinFolder = async () => {
+        if (!folder) return;
+        try {
+            await unwrap(api.PATCH('/api/v1/projects/{id}', { params: { path: { id: folder.id } }, body: { starred: !folder.starred } }));
+            reloadList();
+            refresh();
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+
+    const deleteFolder = async () => {
+        if (!folder) return;
+        try {
+            if (deleteSessions === null) return;
+            await unwrap(api.DELETE('/api/v1/projects/{id}/workdir', { params: { path: { id: folder.id } }, body: { session_ids: deleteSessions } }));
+            window.dispatchEvent(new Event(IM_BINDINGS_CHANGED));
+            reloadList();
+            refresh();
+            go({});
+        } catch (e) {
+            notify((e as Error).message, 'error');
+            void loadSessions();
+        }
+    };
 
     const removeFolder = async () => {
         try {
@@ -342,6 +381,7 @@ export default function WorkdirPage() {
     const sessionList = sessions === null
         ? <Box sx={{ p: 2 }}><Skeleton height={36} /><Skeleton height={36} /></Box>
         : <ThreadsView scope={folder?.id ?? 'folders'} threads={sessions} selectedId={sessionId} onOpen={openSession}
+            pins={{ ids: sessions.filter((s) => s.pinned).map((s) => s.id), toggle: (id) => void pinSession(id) }}
             groups={groups} groupOf={sessionGroup} subtitle={sessionSubtitle}
             countLabel={(count) => t('session.count', { count })} empty={t('session.none')} />;
 
@@ -379,7 +419,9 @@ export default function WorkdirPage() {
                         <Menu anchorEl={folderMenu} open={!!folderMenu} onClose={() => setFolderMenu(null)}>
                             <MenuItem onClick={() => { setFolderMenu(null); openNew(); }}>{t('session.new')}</MenuItem>
                             {folder && <MenuItem onClick={() => { setFolderMenu(null); void showLocal(); }}>{t('session.loadLocal')}</MenuItem>}
+                            {folder && <MenuItem onClick={() => { setFolderMenu(null); void pinFolder(); }}>{t(folder.starred ? 'workdir.unpin' : 'workdir.pin')}</MenuItem>}
                             {removable && <MenuItem onClick={() => { setFolderMenu(null); if (stopCount > 0) setConfirmRemove(true); else void removeFolder(); }}>{t('workdir.remove')}</MenuItem>}
+                            {folder && <MenuItem disabled={folder.starred || sessions === null} sx={{ color: 'error.main' }} onClick={() => { setFolderMenu(null); setDeleteSessions((sessions ?? []).map((s) => s.id)); }}>{t('workdir.delete')}</MenuItem>}
                         </Menu>
                     </>
                 )}
@@ -421,7 +463,7 @@ export default function WorkdirPage() {
                         settingsSaving={settings.saving}
                         canSend={settings.canSend}
                         permissionLabel={selected?.permission_mode ? t(`session.mode.${selected.permission_mode}`, { defaultValue: selected.permission_mode }) : `${t('threadSettings.defaultPermissions')} · ${t(`session.mode.${selectedFolder?.thread_permission_mode || 'auto'}`)}`}
-                        onBack={() => openNew()}
+                        onBack={() => { openNew(); void loadSessions(); reloadList(); }}
                         backLabel={t('session.new')}
                         liveTasks={liveTasks}
                         railExtra={selected && slots?.railCards?.({ thread: selected, launch: { profile: selected.profile ?? '', model: selected.model ?? '' } })}
@@ -429,6 +471,7 @@ export default function WorkdirPage() {
                         onLoadEarlier={transcript.loadEarlier}
                         subagents={transcript.subagents}
                         onRefresh={() => {
+                            void loadSessions();
                             void loadSession(sessionId);
                             transcript.catchUp().catch(() => undefined);
                         }}
@@ -469,6 +512,15 @@ export default function WorkdirPage() {
                 )}
             />
             {im?.dialog}
+            <ConfirmDialog
+                open={deleteSessions !== null}
+                title={t('workdir.deleteTitle')}
+                message={t('workdir.deleteBody', { path: folder?.path ?? '', count: deleteSessions?.length ?? 0 })}
+                confirmLabel={t('workdir.delete')}
+                danger
+                onClose={() => setDeleteSessions(null)}
+                onConfirm={() => void deleteFolder()}
+            />
             <ConfirmDialog
                 open={confirmRemove}
                 title={t('workdir.removeTitle')}

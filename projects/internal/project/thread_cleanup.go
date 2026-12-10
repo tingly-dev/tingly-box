@@ -159,6 +159,9 @@ type DeleteSpec struct {
 // scratch and settings files, and its rows (events, bindings, delivery
 // state). The project's library is not touched.
 func (m *Threads) Delete(threadID string, spec DeleteSpec) error {
+	if t, err := m.store.GetThread(threadID); err == nil && m.isFolder(t.ProjectID) {
+		return m.DeleteSession(threadID)
+	}
 	lock := m.lifecycleLock(threadID)
 	lock.Lock()
 	defer lock.Unlock()

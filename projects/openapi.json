@@ -2482,6 +2482,50 @@
         }
       }
     },
+    "/api/v1/projects/{id}/workdir": {
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Permanently remove an unpinned folder entry and its inactive unpinned sessions, including TB-owned files. Never deletes the original directory. Refuses active work or pinned sessions",
+        "description": "Permanently remove an unpinned folder entry and its inactive unpinned sessions, including TB-owned files. Never deletes the original directory. Refuses active work or pinned sessions",
+        "operationId": "apiV1ProjectsIdWorkdirDelete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteWorkdirRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings": {
       "get": {
         "tags": [
@@ -2692,8 +2736,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/\u003cbranch\u003e), scratch and settings files, and its rows. The project's library is kept",
-        "description": "Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/\u003cbranch\u003e), scratch and settings files, and its rows. The project's library is kept",
+        "summary": "Delete an inactive unpinned folder session (its records, scratch and settings, never its original directory), or an archived project worker with guarded branch cleanup. The shared library is kept",
+        "description": "Delete an inactive unpinned folder session (its records, scratch and settings, never its original directory), or an archived project worker with guarded branch cleanup. The shared library is kept",
         "operationId": "apiV1ThreadsIdDelete",
         "parameters": [
           {
@@ -3730,6 +3774,50 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PermissionModeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/pin": {
+      "put": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Pin or unpin a folder session without changing its activity timestamp. Pinned sessions cannot be deleted",
+        "description": "Pin or unpin a folder session without changing its activity timestamp. Pinned sessions cannot be deleted",
+        "operationId": "apiV1ThreadsIdPinPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinSessionRequest"
               }
             }
           }
@@ -5379,6 +5467,21 @@
           }
         }
       },
+      "DeleteWorkdirRequest": {
+        "type": "object",
+        "properties": {
+          "session_ids": {
+            "type": "array",
+            "description": "Field session_ids",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "session_ids"
+        ]
+      },
       "Diff": {
         "type": "object",
         "properties": {
@@ -6381,6 +6484,18 @@
         },
         "required": [
           "modes"
+        ]
+      },
+      "PinSessionRequest": {
+        "type": "object",
+        "properties": {
+          "pinned": {
+            "type": "boolean",
+            "description": "Field pinned"
+          }
+        },
+        "required": [
+          "pinned"
         ]
       },
       "PreviewScheduleRequest": {
@@ -7985,6 +8100,10 @@
           "permission_mode": {
             "type": "string",
             "description": "Field permission_mode"
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Field pinned"
           },
           "profile": {
             "type": "string",

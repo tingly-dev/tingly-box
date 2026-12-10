@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { api, unwrap, type ProjectSummary, type Thread } from '../client';
 import { folderName, timeAgo } from '../utils/format';
 import { readLocal, writeLocal } from '../utils/storage';
-import { ChevronRight, ExpandMore, Folder, Terminal } from './icons';
+import { ChevronRight, ExpandMore, Folder, Star, Terminal } from './icons';
 import { needsUser, stateColor, ThreadStateMark } from './project/threadStatus';
 import { NAV_ROW_COMPACT_SX } from '@tingly/ui/theme/nav';
 import { radius } from '@tingly/ui/theme/radius';
@@ -27,7 +27,7 @@ const rank = (th: Thread) => (needsUser(th.status) ? 0 : th.status === 'working'
 
 /** Needs-you first, then running, then the latest; archived ones last. */
 export const sortSessions = (threads: Thread[]) =>
-    [...threads].sort((a, b) => rank(a) - rank(b) || b.updated_at.localeCompare(a.updated_at));
+    [...threads].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || rank(a) - rank(b) || b.updated_at.localeCompare(a.updated_at));
 
 /** A folder's sessions, read again when its counts change. Only while the folder is open. */
 function useFolderSessions(folder: ProjectSummary, open: boolean, revision: number): Thread[] {
@@ -152,7 +152,7 @@ function TreeNode({ folder, active, openSession, to, sessionTo, onNavigate, revi
         <Box>
             <Box sx={{ ...ROW_SX, color: selected ? 'text.primary' : 'text.secondary', ...(selected && { backgroundColor: 'action.selected' }) }}>
                 <Box component="span" aria-hidden sx={{ width: 16, flexShrink: 0, display: 'flex', justifyContent: 'center', color: 'text.secondary', '& svg': { fontSize: 16 } }}>
-                    <Folder />
+                    {folder.starred ? <Star color="primary" /> : <Folder />}
                 </Box>
                 <Box
                     component={NavLink}

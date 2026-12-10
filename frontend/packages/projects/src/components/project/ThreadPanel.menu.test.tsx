@@ -103,6 +103,7 @@ describe('the thread menu', () => {
             'session.restart',
             'session.handoff',
             'session.archive',
+            'thread.delete',
         ]);
     });
 

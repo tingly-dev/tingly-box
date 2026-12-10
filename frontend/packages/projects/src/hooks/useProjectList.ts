@@ -43,6 +43,6 @@ export function useProjectList(enabled = true, onEvent?: (ev: ProjectEvent) => v
     );
     const all = useSyncExternalStore(subscribe, () => (enabled ? getProjectList() : null));
     const projects = useMemo(() => all && orderProjects(all.filter((p) => !isFolder(p))), [all]);
-    const folders = useMemo(() => all && all.filter(isFolder).sort((a, b) => (a.name || a.path || '').localeCompare(b.name || b.path || '')), [all]);
+    const folders = useMemo(() => all && all.filter(isFolder).sort((a, b) => Number(b.starred) - Number(a.starred) || (a.name || a.path || '').localeCompare(b.name || b.path || '')), [all]);
     return { all, projects, folders, waiting: waitingCount(all), reload: reloadProjectListSoon };
 }

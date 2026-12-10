@@ -18,6 +18,7 @@ export const session = {
     },
     session: {
         localHint: 'Use one place at a time: close the session in Claude Code before continuing it here.', loadLocal: 'Load local session', noLocal: 'No Claude Code sessions found for this folder.',
+        deleteBody: 'Permanently delete this session and its TB-owned scratch/settings files? Its history cannot be restored. The original working folder, shared uploads and outputs, and agent-native transcripts outside TB are kept. Stop active work and unpin the session first.',
         count_one: '{{count}} session', count_other: '{{count}} sessions',
         sessions: 'Sessions', new: 'New session', none: 'No sessions yet', folder: 'Working folder', chooseFolder: 'Choose a working folder',
         project: 'Project', targetProjects: 'Projects · to the coordinator', targetFolders: 'Workdirs · a session right there', projectPlaceholder: 'For {{name}}\'s coordinator: describe the work…', attachNotForProject: 'Files go with a folder session; open the project to attach them', attachNeedsFolder: 'Choose a working folder to attach files', folderLockedByAttachments: 'Remove attachments to change the working folder.', heading: 'What should Claude work on?', promptPlaceholder: 'Describe a task…',

@@ -44,6 +44,8 @@ export const settings: Dict<typeof settingsEn> = {
     worktreeNotice: { title: '项目线程的工作目录', description: '选择新线程如何使用 Git 主目录。独立 worktree 和分支中的修改在合并之前不会出现在原始检出目录中。', worktree: '独立 worktree（默认）', shared: '共享仓库和当前分支', changeLater: '以后可以在项目设置中修改；已有线程保留原来的工作目录。', continue: '继续并发送' },
     workdir: {
         title: '工作目录', add: '新建工作目录', actions: '目录操作', remove: '从侧栏移除',
+        pin: '固定工作目录', unpin: '取消固定工作目录', delete: '删除工作目录及会话…', deleteTitle: '永久删除此工作目录条目？',
+        deleteBody: '删除此条目和全部 {{count}} 个会话（含归档），以及会话历史和 TB 管理的数据？原始目录 {{path}} 及其中的文件、TB 之外的 Agent 原生记录都会保留。此操作无法撤销。请先取消目录和会话的固定，并停止运行中的任务。',
         removeTitle: '移除此目录？', removeConfirm: '移除',
         removeRunning_one: '这会停止 {{name}} 中 {{count}} 个正在运行的会话，并把该目录从侧栏移除。历史会话会保留。',
         removeRunning_other: '这会停止 {{name}} 中 {{count}} 个正在运行的会话，并把该目录从侧栏移除。历史会话会保留。',

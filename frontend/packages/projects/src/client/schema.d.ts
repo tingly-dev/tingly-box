@@ -1028,6 +1028,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/workdir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Permanently remove an unpinned folder entry and its inactive unpinned sessions, including TB-owned files. Never deletes the original directory. Refuses active work or pinned sessions
+         * @description Permanently remove an unpinned folder entry and its inactive unpinned sessions, including TB-owned files. Never deletes the original directory. Refuses active work or pinned sessions
+         */
+        delete: operations["apiV1ProjectsIdWorkdirDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings": {
         parameters: {
             query?: never;
@@ -1147,8 +1167,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/<branch>), scratch and settings files, and its rows. The project's library is kept
-         * @description Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/<branch>), scratch and settings files, and its rows. The project's library is kept
+         * Delete an inactive unpinned folder session (its records, scratch and settings, never its original directory), or an archived project worker with guarded branch cleanup. The shared library is kept
+         * @description Delete an inactive unpinned folder session (its records, scratch and settings, never its original directory), or an archived project worker with guarded branch cleanup. The shared library is kept
          */
         delete: operations["apiV1ThreadsIdDelete"];
         options?: never;
@@ -1593,6 +1613,26 @@ export interface paths {
          * @description Set the permission mode of the thread's next turn
          */
         put: operations["apiV1ThreadsIdPermission-modePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/threads/{id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin or unpin a folder session without changing its activity timestamp. Pinned sessions cannot be deleted
+         * @description Pin or unpin a folder session without changing its activity timestamp. Pinned sessions cannot be deleted
+         */
+        put: operations["apiV1ThreadsIdPinPut"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2322,6 +2362,10 @@ export interface components {
             /** @description Field force */
             force?: boolean;
         };
+        DeleteWorkdirRequest: {
+            /** @description Field session_ids */
+            session_ids: string[];
+        };
         Diff: {
             /**
              * Format: int64
@@ -2772,6 +2816,10 @@ export interface components {
         PermissionModesResponse: {
             /** @description Field modes */
             modes: string[];
+        };
+        PinSessionRequest: {
+            /** @description Field pinned */
+            pinned: boolean;
         };
         PreviewScheduleRequest: {
             /** @description Field cron */
@@ -3564,6 +3612,8 @@ export interface components {
             parent_id?: string;
             /** @description Field permission_mode */
             permission_mode?: string;
+            /** @description Field pinned */
+            pinned?: boolean;
             /** @description Field profile */
             profile?: string;
             /** @description Field profile_override */
@@ -5692,6 +5742,34 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsIdWorkdirDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteWorkdirRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
     apiV1SettingsGet: {
         parameters: {
             query?: never;
@@ -6490,6 +6568,34 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PermissionModeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdPinPut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinSessionRequest"];
             };
         };
         responses: {

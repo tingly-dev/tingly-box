@@ -392,9 +392,13 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("What archiving (or deleting, once archived) would free right now: sizes, blockers, warnings and what is kept"),
 		swagger.WithResponseModel(CleanupResponse{}))
 	api.DELETE("/threads/:id", h.deleteThread, tag,
-		swagger.WithDescription("Delete an archived thread for good: the branch (only with a merged PR, or force with confirm_branch; its commits stay under refs/tingly/trash/<branch>), scratch and settings files, and its rows. The project's library is kept"),
+		swagger.WithDescription("Delete an inactive unpinned folder session (its records, scratch and settings, never its original directory), or an archived project worker with guarded branch cleanup. The shared library is kept"),
 		swagger.WithRequestModel(DeleteThreadRequest{}),
 		swagger.WithResponseModel(OKResponse{}))
+	api.PUT("/threads/:id/pin", h.pinSession, tag,
+		swagger.WithDescription("Pin or unpin a folder session without changing its activity timestamp. Pinned sessions cannot be deleted"),
+		swagger.WithRequestModel(PinSessionRequest{}),
+		swagger.WithResponseModel(db.Thread{}))
 	api.POST("/threads/:id/reopen", h.reopen, tag,
 		swagger.WithDescription("Reopen a resolved thread"),
 		swagger.WithResponseModel(db.Thread{}))
@@ -1080,6 +1084,27 @@ type DeleteThreadRequest struct {
 	Force bool `json:"force,omitempty"`
 	// ConfirmBranch must repeat the branch name when Force is set.
 	ConfirmBranch string `json:"confirm_branch,omitempty"`
+}
+
+type PinSessionRequest struct {
+	Pinned *bool `json:"pinned" binding:"required"`
+}
+
+func (h *Handler) pinSession(c *gin.Context) {
+	t, ok := h.worker(c)
+	if !ok {
+		return
+	}
+	var req PinSessionRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	out, err := h.svc.Threads.SetSessionPinned(t.ID, *req.Pinned)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 // blocked answers with the blockers of a refused archive or delete.

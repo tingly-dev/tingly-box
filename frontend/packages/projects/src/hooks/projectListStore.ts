@@ -101,9 +101,11 @@ function applyEvent(ev: ProjectEvent) {
         const counts = ev.threads;
         if (!counts || !patchRow(ev.project_id, (p) => ({ ...p, threads: counts }))) reloadProjectListSoon();
     } else if (ev.type === 'project') {
-        const d = ev.data as Partial<Project>;
+        const d = ev.data as Partial<Project> & { deleted?: boolean; resources_changed?: boolean };
         // A memory change ({memory}) is not on the row.
         if (!d.id) return;
+        if (d.deleted) { patchRow(d.id, () => null); return; }
+        if (d.resources_changed) { reloadProjectListSoon(); return; }
         if (!patchRow(d.id, (p) => (d.archived_at ? null : { ...p, ...d })) && !d.archived_at) reloadProjectListSoon();
     } else if (ev.type === 'thread_event' && (ev.data as { kind?: string } | null)?.kind === 'decision') {
         // A decision card was asked, answered or closed: the row's open decisions changed.
