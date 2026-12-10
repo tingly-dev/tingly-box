@@ -1,6 +1,8 @@
 package transform
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -150,7 +152,8 @@ func (t *ConsistencyTransform) applyScenarioFlags(req *openai.ChatCompletionNewP
 // This applies to ALL providers.
 //
 // Normalization rules:
-//   - Truncate tool_call_id to 40 characters (OpenAI API requirement)
+//   - Align orphaned tool messages to user messages
+//   - Shorten tool_call / tool_call_id values longer than 40 characters consistently on both sides
 func (t *ConsistencyTransform) normalizeMessages(req *openai.ChatCompletionNewParams) {
 	if len(req.Messages) == 0 {
 		return
@@ -159,11 +162,54 @@ func (t *ConsistencyTransform) normalizeMessages(req *openai.ChatCompletionNewPa
 	// First, align tool messages to ensure they follow assistant messages with tool_calls
 	t.alignToolMessages(req)
 
+	// Collect all existing <= 40-char IDs so shortened IDs never collide with them.
+	used := make(map[string]bool)
 	for i := range req.Messages {
-		// tool_call_id is a direct struct field on tool messages; truncate it
-		// in place without any JSON round-trip.
+		if assistant := req.Messages[i].OfAssistant; assistant != nil {
+			for j := range assistant.ToolCalls {
+				if id := assistant.ToolCalls[j].GetID(); id != nil && len(*id) <= maxToolCallIDLength {
+					used[*id] = true
+				}
+			}
+		}
+		if tool := req.Messages[i].OfTool; tool != nil && len(tool.ToolCallID) <= maxToolCallIDLength {
+			used[tool.ToolCallID] = true
+		}
+	}
+
+	// Map every over-length ID consistently across assistant tool_calls and tool messages,
+	// avoiding collisions when multiple IDs share the same 40-char prefix.
+	remapped := make(map[string]string)
+	shorten := func(id string) string {
+		if len(id) <= maxToolCallIDLength {
+			return id
+		}
+		if mapped, ok := remapped[id]; ok {
+			return mapped
+		}
+		sum := sha256.Sum256([]byte(id))
+		digest := hex.EncodeToString(sum[:4])
+		prefixLen := maxToolCallIDLength - 1 - len(digest)
+		cand := id[:prefixLen] + "_" + digest
+		for suffix := 1; used[cand]; suffix++ {
+			tag := fmt.Sprintf("_%s_%d", digest, suffix)
+			cand = id[:maxToolCallIDLength-len(tag)] + tag
+		}
+		used[cand] = true
+		remapped[id] = cand
+		return cand
+	}
+
+	for i := range req.Messages {
+		if assistant := req.Messages[i].OfAssistant; assistant != nil {
+			for j := range assistant.ToolCalls {
+				if id := assistant.ToolCalls[j].GetID(); id != nil && len(*id) > maxToolCallIDLength {
+					*id = shorten(*id)
+				}
+			}
+		}
 		if tool := req.Messages[i].OfTool; tool != nil && len(tool.ToolCallID) > maxToolCallIDLength {
-			tool.ToolCallID = tool.ToolCallID[:maxToolCallIDLength]
+			tool.ToolCallID = shorten(tool.ToolCallID)
 		}
 	}
 }

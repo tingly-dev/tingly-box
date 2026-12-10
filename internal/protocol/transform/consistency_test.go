@@ -1,6 +1,7 @@
 package transform
 
 import (
+	"strings"
 	"testing"
 
 	anthropic "github.com/anthropics/anthropic-sdk-go"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tingly-dev/tingly-box/internal/protocol"
+	"github.com/tingly-dev/tingly-box/internal/protocol/request"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -442,4 +444,49 @@ func TestConsistencyTransform_validateResponses(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConsistencyTransform_LongToolCallIDsStayPairedAndDistinct(t *testing.T) {
+	prefix := "call_" + strings.Repeat("x", 45)
+	idA := prefix + "_first"
+	idB := prefix + "_second"
+
+	params := &responses.ResponseNewParams{
+		Model: "m",
+		Input: responses.ResponseNewParamsInputUnion{
+			OfInputItemList: responses.ResponseInputParam{
+				{OfFunctionCall: &responses.ResponseFunctionToolCallParam{CallID: idA, Name: "shell", Arguments: `{}`}},
+				{OfFunctionCall: &responses.ResponseFunctionToolCallParam{CallID: idB, Name: "shell", Arguments: `{}`}},
+				{OfFunctionCallOutput: &responses.ResponseInputItemFunctionCallOutputParam{
+					CallID: param.NewOpt(idA),
+					Output: responses.ResponseInputItemFunctionCallOutputOutputUnionParam{OfString: param.NewOpt("outA")},
+				}},
+				{OfFunctionCallOutput: &responses.ResponseInputItemFunctionCallOutputParam{
+					CallID: param.NewOpt(idB),
+					Output: responses.ResponseInputItemFunctionCallOutputOutputUnionParam{OfString: param.NewOpt("outB")},
+				}},
+			},
+		},
+	}
+
+	chat := request.ConvertOpenAIResponsesToChat(params, 1024)
+	require.NoError(t, NewConsistencyTransform(protocol.TypeOpenAIChat).Apply(&TransformContext{Request: chat}))
+	require.Len(t, chat.Messages, 3)
+
+	assistant := chat.Messages[0].OfAssistant
+	require.NotNil(t, assistant)
+	require.Len(t, assistant.ToolCalls, 2)
+	callIDA := *assistant.ToolCalls[0].GetID()
+	callIDB := *assistant.ToolCalls[1].GetID()
+
+	toolA := chat.Messages[1].OfTool
+	toolB := chat.Messages[2].OfTool
+	require.NotNil(t, toolA)
+	require.NotNil(t, toolB)
+
+	assert.LessOrEqual(t, len(callIDA), maxToolCallIDLength)
+	assert.LessOrEqual(t, len(callIDB), maxToolCallIDLength)
+	assert.Equal(t, callIDA, toolA.ToolCallID, "first assistant tool_call id and tool_call_id must match")
+	assert.Equal(t, callIDB, toolB.ToolCallID, "second assistant tool_call id and tool_call_id must match")
+	assert.NotEqual(t, callIDA, callIDB, "distinct long call IDs sharing a 40-char prefix must not collide")
 }
