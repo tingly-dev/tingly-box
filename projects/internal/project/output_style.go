@@ -112,6 +112,27 @@ func outputStyleKey(p *db.Project) string {
 // the custom style's, kept (trimmed) whichever style is picked; style ""
 // turns it off.
 func (s *Service) SetOutputStyle(p *db.Project, style, text, scope string) error {
+	if err := applyOutputStyle(p, style, text, scope); err != nil {
+		return err
+	}
+	return s.SaveSettings(p, "Instructions")
+}
+
+// SetDefaultOutputStyle makes the style the one new projects start with, under
+// the same rules as a project's own.
+func (s *Service) SetDefaultOutputStyle(style, text, scope string) (*db.Project, error) {
+	d, err := s.Defaults()
+	if err != nil {
+		return nil, err
+	}
+	if err := applyOutputStyle(d, style, text, scope); err != nil {
+		return nil, err
+	}
+	return d, s.SaveDefaults(d)
+}
+
+// applyOutputStyle checks a style and sets it on p.
+func applyOutputStyle(p *db.Project, style, text, scope string) error {
 	if style != "" && style != OutputStyleCustom && presetText(style) == "" {
 		return fmt.Errorf("unknown output style %q", style)
 	}
@@ -126,5 +147,5 @@ func (s *Service) SetOutputStyle(p *db.Project, style, text, scope string) error
 		return fmt.Errorf("a custom output style needs its text")
 	}
 	p.OutputStyle, p.OutputStyleText, p.OutputStyleScope = style, text, scope
-	return s.SaveSettings(p, "Instructions")
+	return nil
 }

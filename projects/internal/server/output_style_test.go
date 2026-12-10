@@ -65,3 +65,29 @@ func TestOutputStyleRoute(t *testing.T) {
 	assert.Equal(t, "", got["style"], "off again, the custom text kept for later")
 	assert.Equal(t, "Answer in haiku.", got["text"])
 }
+
+// The project defaults carry the output style: a new project starts with it.
+func TestOutputStyleInTheProjectDefaults(t *testing.T) {
+	_, c := newServer(t, nil)
+	path := "/projects/defaults/output-style"
+
+	var got map[string]any
+	require.Equal(t, 200, c.do("GET", path, nil, &got))
+	assert.Equal(t, "", got["style"])
+	assert.NotEmpty(t, got["presets"])
+
+	require.Equal(t, 200, c.do("PUT", path, map[string]any{"style": "concise", "scope": "threads"}, &got))
+	assert.Equal(t, "concise", got["style"])
+	assert.Equal(t, 400, c.do("PUT", path, map[string]any{"style": "nope"}, nil))
+	assert.Equal(t, 400, c.do("PUT", path, map[string]any{"style": "custom", "text": ""}, nil))
+
+	var p db.Project
+	require.Equal(t, 201, c.do("POST", "/projects", map[string]any{"name": "Fresh"}, &p))
+	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID+"/output-style", nil, &got))
+	assert.Equal(t, "concise", got["style"], "a new project starts from the default style")
+	assert.Equal(t, "threads", got["scope"])
+
+	require.Equal(t, 200, c.do("PUT", path, map[string]any{"style": ""}, &got))
+	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID+"/output-style", nil, &got))
+	assert.Equal(t, "concise", got["style"], "an existing project keeps what it started with")
+}

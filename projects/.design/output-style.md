@@ -102,8 +102,8 @@ upgrading restarts nothing.
   the agents get changes: editing the kept custom text while a preset is on does
   not count.
 - **Copyable** in [project-defaults.md](./project-defaults.md)'s classification:
-  `Service.Fork` copies all three fields. Project defaults should carry them,
-  using the field names above.
+  `Service.Fork` copies all three fields, and the project defaults carry them
+  (the Prompt tab is a defaults tab; `GET`/`PUT /projects/defaults/output-style`).
 
 **Presets** (text in `project/output_style.go`; they say how to write, never what
 to leave out):

@@ -484,6 +484,13 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one"),
 		swagger.WithRequestModel(CoordinatorPromptRequest{}),
 		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.GET("/projects/defaults/output-style", h.defaultOutputStyle, tag,
+		swagger.WithDescription("The output style new projects start with, and the presets' texts"),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.PUT("/projects/defaults/output-style", h.setDefaultOutputStyle, tag,
+		swagger.WithDescription("Set the output style new projects start with. Existing projects do not change"),
+		swagger.WithRequestModel(OutputStyleRequest{}),
+		swagger.WithResponseModel(OutputStyleResponse{}))
 	api.GET("/projects/:id/output-style", h.outputStyle, tag,
 		swagger.WithDescription("How the project's agents write their messages: off, a preset or custom, and the presets' texts"),
 		swagger.WithResponseModel(OutputStyleResponse{}))
@@ -1403,6 +1410,30 @@ func (h *Handler) setOutputStyle(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, outputStyleView(p))
+}
+
+func (h *Handler) defaultOutputStyle(c *gin.Context) {
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(d))
+}
+
+func (h *Handler) setDefaultOutputStyle(c *gin.Context) {
+	var req OutputStyleRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	d, err := h.svc.SetDefaultOutputStyle(req.Style, req.Text, req.Scope)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(d))
 }
 
 func (h *Handler) listMemory(c *gin.Context) {

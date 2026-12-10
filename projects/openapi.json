@@ -631,6 +631,59 @@
         }
       }
     },
+    "/api/v1/projects/defaults/output-style": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The output style new projects start with, and the presets' texts",
+        "description": "The output style new projects start with, and the presets' texts",
+        "operationId": "apiV1ProjectsDefaultsOutput-styleGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the output style new projects start with. Existing projects do not change",
+        "description": "Set the output style new projects start with. Existing projects do not change",
+        "operationId": "apiV1ProjectsDefaultsOutput-stylePut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputStyleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/directories": {
       "post": {
         "tags": [

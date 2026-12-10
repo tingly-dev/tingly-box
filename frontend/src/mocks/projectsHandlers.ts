@@ -1001,6 +1001,12 @@ export const projectsHandlers = [
     }),
     http.get('/api/v1/projects/:id/memory', ({ params }) => HttpResponse.json({ dir: `/Users/me/.tingly-box/projects/${params.id}/memory`, files: [] })),
     http.get('/api/v1/projects/:id/usage', () => HttpResponse.json({ by_model: [], by_thread: [] })),
+    http.get('/api/v1/projects/defaults/output-style', () => HttpResponse.json(outputStyleView('defaults'))),
+    http.put('/api/v1/projects/defaults/output-style', async ({ request }) => {
+        const body = await request.json() as { style: string; text: string; scope: string }
+        outputStyles.set('defaults', { style: body.style, text: body.text.trim(), scope: body.scope })
+        return HttpResponse.json(outputStyleView('defaults'))
+    }),
     http.get('/api/v1/projects/:id/output-style', ({ params }) => HttpResponse.json(outputStyleView(String(params.id)))),
     http.put('/api/v1/projects/:id/output-style', async ({ params, request }) => {
         const body = await request.json() as { style: string; text: string; scope: string }

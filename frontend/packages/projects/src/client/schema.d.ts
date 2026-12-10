@@ -256,6 +256,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/defaults/output-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The output style new projects start with, and the presets' texts
+         * @description The output style new projects start with, and the presets' texts
+         */
+        get: operations["apiV1ProjectsDefaultsOutput-styleGet"];
+        /**
+         * Set the output style new projects start with. Existing projects do not change
+         * @description Set the output style new projects start with. Existing projects do not change
+         */
+        put: operations["apiV1ProjectsDefaultsOutput-stylePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/directories": {
         parameters: {
             query?: never;
@@ -4419,6 +4443,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsOutput-styleGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsOutput-stylePut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputStyleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
                 };
             };
         };

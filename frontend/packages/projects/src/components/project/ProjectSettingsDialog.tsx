@@ -1246,7 +1246,7 @@ function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyCha
     useEffect(() => {
         const path = { params: { path: { id: projectId } } };
         const prompt = unwrap(inDefaults ? api.GET('/api/v1/projects/defaults/coordinator-prompt') : api.GET('/api/v1/projects/{id}/coordinator-prompt', path));
-        Promise.all([prompt, unwrap(api.GET('/api/v1/projects/{id}/output-style', path))])
+        Promise.all([prompt, unwrap(inDefaults ? api.GET('/api/v1/projects/defaults/output-style') : api.GET('/api/v1/projects/{id}/output-style', path))])
             .then(([p, s]) => { setData(p); setText(p.prompt); setStyle(s); setStyleForm({ style: s.style, text: s.text, scope: s.scope }); })
             .catch((e: Error) => setError(e.message));
     }, [projectId, inDefaults]);
@@ -1266,7 +1266,7 @@ function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyCha
         const path = { params: { path: { id: projectId } } };
         try {
             if (styleDirty) {
-                const s = await unwrap(api.PUT('/api/v1/projects/{id}/output-style', { ...path, body: styleForm }));
+                const s = await unwrap(inDefaults ? api.PUT('/api/v1/projects/defaults/output-style', { body: styleForm }) : api.PUT('/api/v1/projects/{id}/output-style', { ...path, body: styleForm }));
                 setStyle(s);
                 setStyleForm({ style: s.style, text: s.text, scope: s.scope });
             }
