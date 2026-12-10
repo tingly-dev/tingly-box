@@ -119,14 +119,14 @@ There is no "standard" preset: Off already is the agent's standard.
 
 ## UI
 
-The Prompt tab gets an **Output style** card above the coordinator system prompt.
-Both cards share the tab's one SaveBar, and only what changed is PUT.
+The Prompt tab is one **Prompt** card with two sections: **Output style** above the
+coordinator system prompt. They share the tab's one SaveBar, and only what changed is PUT.
 
 - *Style* select (Off · Concise · Detailed · Report · Custom) and *Applies to*
   select (Coordinator and threads · Threads only · Coordinator only; disabled when
   Off).
 - Off shows one line on what the styles are for. A preset shows its exact text,
-  read-only. **Customize** in the card header switches to Custom, starting from
+  read-only. **Customize** in the section header switches to Custom, starting from
   that text. Custom shows an editor with a character count. An empty or
   over-long custom text cannot be saved.
 

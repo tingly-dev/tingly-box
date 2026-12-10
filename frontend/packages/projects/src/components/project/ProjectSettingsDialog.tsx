@@ -1179,7 +1179,21 @@ const sameStyle = (a: StyleForm, b: StyleForm) => a.style === b.style && a.text 
 // it is sent, or the project's own text; "Customize" starts that from the
 // preset in view. The custom text is kept while a preset is picked
 // (projects/.design/output-style.md).
-function OutputStyleCard({ data, form, onChange }: { data: OutputStyle; form: StyleForm; onChange: (f: StyleForm) => void }) {
+/** A titled part of a card: its title and hint, an action on the right, then its content. */
+function CardSection({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
+    return (
+        <Stack spacing={2} role="group" aria-label={title}>
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 32 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0 }}>{title}</Typography>
+                {hint && <Hint text={hint} />}
+                {action}
+            </Box>
+            {children}
+        </Stack>
+    );
+}
+
+function OutputStyleSection({ data, form, onChange }: { data: OutputStyle; form: StyleForm; onChange: (f: StyleForm) => void }) {
     const { t } = useTranslation('projects');
     const preset = data.presets.find((p) => p.id === form.style);
     const off = form.style === '';
@@ -1189,7 +1203,7 @@ function OutputStyleCard({ data, form, onChange }: { data: OutputStyle; form: St
     const scopeName = (v: string) => t(v === 'threads' ? 'projectSettings.outputStyle.scopeThreads' : v === 'coordinator' ? 'projectSettings.outputStyle.scopeCoordinator' : 'projectSettings.outputStyle.scopeBoth');
     const textStyle = { ...mono, fontSize: fontSizes.md, lineHeight: 1.6 };
     return (
-        <Card title={t('projectSettings.outputStyle.title')} hint={t('projectSettings.outputStyle.help')}
+        <CardSection title={t('projectSettings.outputStyle.title')} hint={t('projectSettings.outputStyle.help')}
             action={preset && (
                 <Button size="small" startIcon={<Pencil />} onClick={() => onChange({ ...form, style: 'custom', text: preset.text })}>
                     {t('projectSettings.outputStyle.customize')}
@@ -1222,7 +1236,7 @@ function OutputStyleCard({ data, form, onChange }: { data: OutputStyle; form: St
                     helperText={`${over ? t('projectSettings.promptTooLong') + ' · ' : ''}${form.text.length.toLocaleString()} / ${data.max_length.toLocaleString()}`}
                     slotProps={{ htmlInput: { 'aria-label': t('projectSettings.outputStyle.text'), spellCheck: false, style: textStyle } }} />
             )}
-        </Card>
+        </CardSection>
     );
 }
 
@@ -1293,9 +1307,10 @@ function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyCha
             {error && <Alert severity="error">{error}</Alert>}
             {(!data || !style) && !error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
             {data && style && (
-                <Stack spacing={2}>
-                    <OutputStyleCard data={style} form={styleForm} onChange={setStyleForm} />
-                    <Card title={t('projectSettings.coordinatorPrompt')} hint={t('projectSettings.coordinatorPromptHelp')}
+                <Card title={t('projectSettings.tabPrompt')}>
+                    <OutputStyleSection data={style} form={styleForm} onChange={setStyleForm} />
+                    <Divider />
+                    <CardSection title={t('projectSettings.coordinatorPrompt')} hint={t('projectSettings.coordinatorPromptHelp')}
                         action={<>
                             <Chip size="small" variant="outlined" color={followsDefault ? 'default' : 'primary'}
                                 label={followsDefault ? t('projectSettings.promptDefault') : t('projectSettings.promptCustom')} />
@@ -1308,8 +1323,8 @@ function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyCha
                             error={over}
                             helperText={`${over ? t('projectSettings.promptTooLong') + ' · ' : ''}${text.length.toLocaleString()} / ${max.toLocaleString()} · ${t('common.tokensApprox', { value: formatTokens(estimateTokens(text)) })}`}
                             slotProps={{ htmlInput: { 'aria-label': t('projectSettings.coordinatorPrompt'), spellCheck: false, style: { ...mono, fontSize: fontSizes.md, lineHeight: 1.6 } } }} />
-                    </Card>
-                </Stack>
+                    </CardSection>
+                </Card>
             )}
         </TabPage>
     );
