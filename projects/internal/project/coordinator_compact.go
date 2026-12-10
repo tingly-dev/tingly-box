@@ -146,6 +146,24 @@ func (s *coordinatorSessions) refreshContext(main *db.Thread, res agentboot.Comp
 	_ = s.c.store.SaveThreadUsage(main)
 }
 
+// closeCard settles the compaction card of session id still open when its
+// turn ends (stopCard).
+func (s *coordinatorSessions) closeCard(id string) {
+	s.mu.Lock()
+	run := s.runs[id]
+	var card *db.ThreadEvent
+	if run != nil {
+		card, run.card = run.card, nil
+	}
+	s.mu.Unlock()
+	if card == nil {
+		return
+	}
+	stopCard(card)
+	_ = s.c.store.UpdateThreadEvent(card)
+	s.c.publishEvent(run.projectID, card)
+}
+
 // noteCompact keeps the project conversation's compaction card, like
 // Threads.noteCompact does for a thread. The chats bound to the conversation
 // hear the outcome of a compaction they asked for.
@@ -166,6 +184,10 @@ func (s *coordinatorSessions) noteCompact(sessionID string, e engine.Entry) {
 	s.mu.Lock()
 	card := run.card
 	s.mu.Unlock()
+	if ce.Phase == agentboot.CompactStarted && card != nil {
+		// The same compaction saying it started again (stepCard).
+		return
+	}
 	if ce.Phase == agentboot.CompactStarted || card == nil {
 		card = s.c.addEvent(run.projectID, &db.ThreadEvent{Kind: db.EvCommand, Content: "compact", Payload: jsonString(openingPayload(run.compact))})
 		s.mu.Lock()

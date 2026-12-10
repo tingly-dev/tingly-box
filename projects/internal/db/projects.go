@@ -480,6 +480,15 @@ func (s *Store) UpdateThreadEvent(e *ThreadEvent) error {
 		UpdateColumns(map[string]any{"kind": e.Kind, "content": e.Content, "payload": e.Payload, "updated_at": e.UpdatedAt}).Error
 }
 
+// StopRunningCompactions settles the compaction cards still running, which
+// only a turn of a process that is gone could have ended (the app stopped
+// mid-compaction, or an older build left them open): they read stopped.
+func (s *Store) StopRunningCompactions() error {
+	return s.db.Model(&ThreadEvent{}).
+		Where("kind = ? AND content = ? AND json_extract(payload, '$.state') = ?", EvCommand, "compact", "running").
+		UpdateColumns(map[string]any{"payload": gorm.Expr("json_set(payload, '$.state', ?)", "stopped"), "updated_at": time.Now().UTC()}).Error
+}
+
 // EventPage asks for part of a thread's transcript.
 type EventPage struct {
 	// Parent picks the line to page through: empty is the thread's own
