@@ -68,13 +68,15 @@ func TestForceOverCommitsNotSeenIsAnErrorAndAsksNoOne(t *testing.T) {
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "x", "force": true})
 	require.True(t, isErr, out)
 	assert.Contains(t, out, "origin/tp/work is at "+theirs[:10], "the error names the commit that would be lost")
-	assert.Contains(t, out, "git fetch origin")
+	assert.Contains(t, out, "Call fetch")
 	assert.Contains(t, out, "git said:")
 	assert.Equal(t, theirs, run(t, f.remote, "git", "rev-parse", "tp/work"), "their commit is not overwritten")
 	assert.Empty(t, f.approvals)
 
-	// After a fetch and a rebase onto it the same call goes through.
-	run(t, f.repo, "git", "fetch", "-q", "origin")
+	// After the fetch tool and a rebase onto it the same call goes through:
+	// a fetch the tool ran counts as having seen the commits.
+	out, isErr = f.call(t, cs, "fetch", map[string]any{})
+	require.False(t, isErr, out)
 	run(t, f.repo, "git", "reset", "-q", "--soft", "origin/tp/work") // the rewritten work, on top of theirs
 	run(t, f.repo, "git", "commit", "-qam", "work, rebased onto theirs")
 	out, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "x", "force": true})
@@ -288,6 +290,13 @@ func TestForceOnABranchGitHubNoLongerHasSaysToPrune(t *testing.T) {
 	out, isErr := f.call(t, cs, "create_pr", map[string]any{"title": "x", "force": true})
 	require.True(t, isErr, out)
 	assert.Contains(t, out, "GitHub no longer has branch tp/work")
-	assert.Contains(t, out, "git fetch --prune origin")
+	assert.Contains(t, out, "Call fetch")
 	assert.False(t, f.remoteHas(t, "tp/work"), "nothing was pushed")
+
+	// The fetch tool drops the stale copy; then a plain push opens the branch again.
+	out, isErr = f.call(t, cs, "fetch", map[string]any{})
+	require.False(t, isErr, out)
+	out, isErr = f.call(t, cs, "create_pr", map[string]any{"title": "x"})
+	require.False(t, isErr, out)
+	assert.True(t, f.remoteHas(t, "tp/work"))
 }

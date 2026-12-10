@@ -66,7 +66,7 @@ func TestAnUpdateIsTheFirstToSeeAClose(t *testing.T) {
 	l := f.stackedPR(t, "Fix", "tp/work", "main")
 	f.gh.set(l.Number, func(it *GitHubItem) { it.State = "closed" })
 	title := "Fix it"
-	_, err := f.links.Update(context.Background(), f.thread(t), l.Number, &title, nil, nil)
+	_, err := f.links.Update(context.Background(), f.thread(t), l.Number, &title, nil, nil, nil)
 	require.NoError(t, err)
 	notes := githubNotes(t, f, f.worker.ID)
 	require.Len(t, notes, 1)
