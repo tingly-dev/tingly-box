@@ -4,7 +4,7 @@ import { Fragment, type ReactNode } from 'react';
 import { fontMono } from '../theme/fonts';
 import { DEFAULT_GROUP_LABEL, entityText, groupMark, platformGroupText, shortId, type EntityKind, type EntityParts } from '../utils/entityLabel';
 import { CopyIconButton } from './CopyIconButton';
-import { fontSizes } from '@tingly/ui/theme/fonts';
+import { fontSizes } from '../theme/fonts';
 
 export interface EntityLabelProps extends EntityParts {
     /** Drives id shortening; defaults to `group` / `direct` from `group`. */
