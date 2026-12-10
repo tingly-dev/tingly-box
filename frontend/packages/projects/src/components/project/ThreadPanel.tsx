@@ -45,6 +45,9 @@ import { ImSourceBadge } from '../im/ImSourceBadge';
 import { GitHubEventNote, coordinatorEventOf } from './GitHubEventNote';
 import type { TranscriptEntry } from '../../transcript';
 import { ENABLE_INTERRUPT_SEND } from '../../features';
+import { DecisionCard } from './DecisionCard';
+import { ThreadDecisions } from './ThreadDecisions';
+import { isOpenDecision, parsePayload, withDecisions, type DecisionPayload, type DismissReason } from './decision';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -120,6 +123,12 @@ interface Props {
     revealFile?: string;
     /** Tells the page the file's message was shown (or could not be found). */
     onFileRevealed?: () => void;
+    /** The coordinator's decision cards about this thread, newest first, whatever their state. */
+    decisions?: ThreadEvent[];
+    /** Answers one of those cards: the coordinator's choose, never a message to this thread. */
+    onChooseDecision?: (messageId: string, index: number, custom?: string) => Promise<void>;
+    /** Closes one of those cards without an answer (handled, dismissed). */
+    onDismissDecision?: (messageId: string, reason: DismissReason) => Promise<void>;
 }
 
 type View = 'chat' | 'trajectory';
@@ -131,10 +140,12 @@ const anchorSelector = (anchor: TrajectoryAnchor): string => {
 };
 
 const EMPTY_TASKS: BackgroundTask[] = [];
+const NO_DECISIONS: ThreadEvent[] = [];
+const noChoose = async () => undefined;
 // The checklist tools whose calls the progress panel reads across the whole transcript.
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed }: Props) {
+export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision }: Props) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -167,10 +178,19 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const [detail, setDetail] = useMessageDetail('thread');
     // A GitHub event the coordinator was told of says so under its note; the
     // transcript draws every other entry as it would without a host renderer.
+    // The thread itself, for the cards about it: they name it without a link.
+    const here = useMemo(() => new Map(thread ? [[thread.id, thread]] : []), [thread]);
     const renderCustom = useCallback((message: TranscriptEntry) => {
+        if (message.kind === 'decision') {
+            return (
+                <Box data-testid={`transcript-decision-${message.id}`} sx={{ my: 1 }}>
+                    <DecisionCard message={message} threads={here} here={threadId} fromCoordinator onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={() => undefined} disabled={disabled} />
+                </Box>
+            );
+        }
         if (message.kind === 'system') return coordinatorEventOf(message) ? <GitHubEventNote message={message} onShowReply={onShowCoordinatorReply} /> : null;
         return <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center' }}>{message.content}</Typography>;
-    }, [onShowCoordinatorReply]);
+    }, [onShowCoordinatorReply, here, threadId, onChooseDecision, onDismissDecision, disabled]);
     const [expandAll, setExpandAll] = useState(() => readLocal('thread.expandTools') === '1');
     const toggleExpand = () => {
         writeLocal('thread.expandTools', expandAll ? '0' : '1');
@@ -277,10 +297,16 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const host = useMemo(() => subagents && { ...subagents, focus: (call: string) => setFocus({ threadId, call }) }, [subagents, threadId]);
 
     const coordinator = t('thread.fromCoordinator');
+    // The coordinator's cards about this thread read in its transcript at the
+    // time each was asked; the open ones are also pinned above the composer.
     const { blocks, pendingRequestId } = useMemo(() => {
-        const { entries, pendingRequestId } = threadTranscript(events ?? [], running, (e) => e.source === 'thread' ? coordinator : undefined);
+        const { entries, pendingRequestId } = threadTranscript(withDecisions(events ?? [], decisions, more), running, (e) => e.source === 'thread' ? coordinator : undefined);
         return { blocks: buildTranscript(entries), pendingRequestId };
-    }, [events, running, coordinator]);
+    }, [events, decisions, more, running, coordinator]);
+    const openDecisions = useMemo(() => decisions.filter((e) => {
+        const d = parsePayload<DecisionPayload>(e.payload);
+        return !!d && isOpenDecision(d);
+    }), [decisions]);
     // Every file in the conversation, which a preview steps through.
     const galleryFiles = useMemo(() => blockAttachments(blocks), [blocks]);
 
@@ -415,6 +441,25 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         stick.current = false;
         el.scrollIntoView({ block: 'center' });
         el.animate?.([{ outline: '2px solid transparent' }, { outline: '2px solid var(--mui-palette-primary-main, currentColor)' }, { outline: '2px solid transparent' }], { duration: 1600 });
+    };
+    // "Show in thread" on a pinned card: its place in the transcript. A card
+    // asked before the loaded page is there once Load earlier reaches it.
+    const showDecision = (id: string) => {
+        const find = () => scrollRef.current?.querySelector<HTMLElement>(`[data-testid="transcript-decision-${CSS.escape(id)}"]`);
+        const go = () => {
+            const el = find();
+            if (!el) {
+                notify(t('thread.decisionEarlier'), 'info');
+                return;
+            }
+            stick.current = false;
+            el.scrollIntoView({ block: 'center' });
+            el.animate?.([{ outline: '2px solid transparent' }, { outline: '2px solid var(--mui-palette-primary-main, currentColor)' }, { outline: '2px solid transparent' }], { duration: 1600 });
+        };
+        if (!focused && view === 'chat' && find()) return go();
+        setFocus(null);
+        setView('chat');
+        requestAnimationFrame(go);
     };
     // Shows a message in the conversation, reading the conversation back to
     // it first when it is older than the loaded page.
@@ -841,6 +886,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                 {!phone && (view === 'chat' || focused) && <MessageDetailControl detail={detail} onChange={setDetail} surface="thread" />}
                 {!phone && <ComposerStrip thread={thread} />}
                 <HeldMessages held={held} canInsert={running && thread.insertable !== false} canInterrupt={running} onInsert={insertHeld} onInterrupt={interruptHeld} onEdit={(h) => void takeBack([h.id], true)} onRemove={(h) => void takeBack([h.id], false)} onClear={clearHeld} />
+                <ThreadDecisions decisions={openDecisions} threads={here} here={threadId} onChoose={onChooseDecision} onDismiss={onDismissDecision} onShow={showDecision} disabled={disabled} />
                 {closed ? (
                     <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1.25, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'action.hover' }}>
                         <Typography variant="body2" sx={{ flex: 1, minWidth: 0, color: 'text.secondary' }}>

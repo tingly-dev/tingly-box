@@ -620,6 +620,21 @@ func PendingDecision(e db.ThreadEvent) bool {
 	return json.Unmarshal([]byte(e.Payload), &d) == nil && d.waiting()
 }
 
+// DecisionThread is the thread a decision card is about, "" when it is about
+// none (or the event is not a card).
+func DecisionThread(e db.ThreadEvent) string {
+	if e.Kind != db.EvDecision {
+		return ""
+	}
+	var d struct {
+		ThreadID string `json:"thread_id"`
+	}
+	if json.Unmarshal([]byte(e.Payload), &d) != nil {
+		return ""
+	}
+	return d.ThreadID
+}
+
 // choiceValue is the value of the button of option i of a decision.
 func choiceValue(i int) string { return "o" + strconv.Itoa(i) }
 

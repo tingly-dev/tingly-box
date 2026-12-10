@@ -12,13 +12,15 @@ import { decisionClosedText, decisionSource, parsePayload, type DecisionMessage,
  * it. A card the coordinator asked about the project itself says so, so the
  * absence of a thread is never ambiguous.
  */
-function DecisionSource({ d, threads, onOpen }: { d: DecisionPayload; threads: Map<string, Thread>; onOpen: (id: string) => void }) {
+function DecisionSource({ d, threads, here, onOpen }: { d: DecisionPayload; threads: Map<string, Thread>; here?: string; onOpen: (id: string) => void }) {
     const { t } = useTranslation('projects');
     const { thread: title, item } = decisionSource(d, threads, t);
     return (
         <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0, mb: 0.25 }}>
             <span>{t('conversation.decisionAbout')}</span>
-            {title && d.thread_id && (
+            {/* Inside the thread it is about, its name is not a link back to where the user already is. */}
+            {title && d.thread_id === here && <Box component="span" sx={{ minWidth: 0, fontWeight: 600, color: 'text.primary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</Box>}
+            {title && d.thread_id && d.thread_id !== here && (
                 <Box component="button" type="button" onClick={() => onOpen(d.thread_id!)} title={t('conversation.openThread')}
                     sx={{ minWidth: 0, p: 0, border: 0, bgcolor: 'transparent', font: 'inherit', fontWeight: 600, color: 'text.primary', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}>
                     {title}
@@ -47,15 +49,21 @@ function DecisionSource({ d, threads, onOpen }: { d: DecisionPayload; threads: M
  * waiting can be closed by the user from its menu: handled (answered in the
  * chat or done elsewhere) or dismissed.
  */
-export function DecisionCard({ message, threads, onChoose, onDismiss, onOpen, onShow, disabled }: {
+export function DecisionCard({ message, threads, here, fromCoordinator = false, onChoose, onDismiss, onOpen, onShow, showLabel, disabled }: {
     message: DecisionMessage;
     threads: Map<string, Thread>;
+    /** The thread whose view renders the card (a card about it shows there too): its name is plain text. */
+    here?: string;
+    /** Rendered outside the coordinator's conversation: the header says who asks. */
+    fromCoordinator?: boolean;
     onChoose: (messageId: string, index: number, custom?: string) => Promise<void>;
     /** Closes the card without an answer; no menu when unset. */
     onDismiss?: (messageId: string, reason: DismissReason) => Promise<void>;
     onOpen: (id: string) => void;
     /** When set, a link back to the card's place in the conversation. */
     onShow?: (id: string) => void;
+    /** The link's words, when the card's place is not the coordinator's conversation. */
+    showLabel?: string;
     disabled: boolean;
 }) {
     const { t } = useTranslation('projects');
@@ -93,7 +101,7 @@ export function DecisionCard({ message, threads, onChoose, onDismiss, onOpen, on
         <Paper variant="outlined" data-testid="decision-card" data-event-id={message.id}
             sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                <Typography variant="overline" color="text.secondary" sx={{ flex: 1 }}>{t('conversation.decision')}</Typography>
+                <Typography variant="overline" color="text.secondary" sx={{ flex: 1 }}>{t(fromCoordinator ? 'conversation.decisionFromCoordinator' : 'conversation.decision')}</Typography>
                 {onDismiss && !answered && message.id && (
                     <>
                         <IconButton size="small" aria-label={t('conversation.decisionCloseMenu')} title={t('conversation.decisionCloseMenu')}
@@ -111,11 +119,11 @@ export function DecisionCard({ message, threads, onChoose, onDismiss, onOpen, on
                     <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />}
                         onClick={() => onShow(message.id!)}
                         sx={{ flexShrink: 0, p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                        {t('conversation.showInConversation')}
+                        {showLabel ?? t('conversation.showInConversation')}
                     </Button>
                 )}
             </Box>
-            <DecisionSource d={d} threads={threads} onOpen={onOpen} />
+            <DecisionSource d={d} threads={threads} here={here} onOpen={onOpen} />
             <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
             {d.context && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{d.context}</Typography>}
             {closed && (

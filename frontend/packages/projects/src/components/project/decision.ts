@@ -154,3 +154,52 @@ export function mergeDecisions(server: ThreadEvent[], fromTranscript: ThreadEven
             return at === bt ? (b.id ?? '').localeCompare(a.id ?? '') : bt.localeCompare(at);
         });
 }
+
+const byTime = (a: ThreadEvent, b: ThreadEvent) => {
+    const at = a.created_at ?? '';
+    const bt = b.created_at ?? '';
+    return at === bt ? 0 : at < bt ? -1 : 1;
+};
+
+/**
+ * A thread's events with the coordinator's cards about it put in at the time
+ * each was asked, so the thread's transcript reads them in place. With older
+ * events still unloaded (more), a card older than the page waits for Load
+ * earlier rather than sitting at the top out of order.
+ */
+export function withDecisions(events: ThreadEvent[], cards: ThreadEvent[], more: boolean): ThreadEvent[] {
+    if (cards.length === 0) return events;
+    const from = more ? events[0]?.created_at ?? '' : '';
+    const fit = cards.filter((c) => (c.created_at ?? '') >= from).sort(byTime);
+    if (fit.length === 0) return events;
+    const out: ThreadEvent[] = [];
+    let i = 0;
+    for (const e of events) {
+        while (i < fit.length && byTime(fit[i], e) < 0) out.push(fit[i++]);
+        out.push(e);
+    }
+    while (i < fit.length) out.push(fit[i++]);
+    return out;
+}
+
+/** The thread a card is about, from its payload. */
+export function decisionThreadId(e: ThreadEvent): string | undefined {
+    if (e.kind !== 'decision') return undefined;
+    return parsePayload<DecisionPayload>(e.payload)?.thread_id || undefined;
+}
+
+/**
+ * The cards about a thread (newest first) after the coordinator's stream
+ * brought event: a card about the thread is added or replaced (answered,
+ * closed); anything else leaves the list as it is.
+ */
+export function upsertDecisionAbout(list: ThreadEvent[], event: ThreadEvent, threadId: string): ThreadEvent[] {
+    if (!event.id || decisionThreadId(event) !== threadId) return list;
+    const i = list.findIndex((e) => e.id === event.id);
+    if (i >= 0) {
+        const next = list.slice();
+        next[i] = event;
+        return next;
+    }
+    return [...list, event].sort((a, b) => byTime(b, a));
+}

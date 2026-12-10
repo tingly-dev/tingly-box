@@ -678,12 +678,27 @@ export const projectsHandlers = [
     // Decision cards, newest first; pending ones are neither answered nor closed.
     http.get('/api/v1/threads/:tid/decisions', ({ params, request }) => {
         const pending = new URL(request.url).searchParams.get('pending') === 'true'
-        const cards = messages.filter((m) => m.thread_id === params.tid && m.kind === 'decision').filter((m) => {
+        // A worker thread reads the coordinator's cards about it, as the server does.
+        const about = projects.some((p) => p.main_thread_id === params.tid) ? '' : params.tid as string
+        const cards = messages.filter((m) => m.kind === 'decision' && (about ? (JSON.parse(m.payload ?? '{}') as { thread_id?: string }).thread_id === about : m.thread_id === params.tid)).filter((m) => {
             if (!pending) return true
             const d = JSON.parse(m.payload ?? '{}') as { chosen?: number; custom?: string; closed?: string }
             return d.chosen == null && !d.custom && !d.closed
         })
         return HttpResponse.json({ decisions: [...cards].sort((a, b) => b.created_at.localeCompare(a.created_at)) })
+    }),
+    // An answer: the card records the pick and the coordinator gets it as the user's message.
+    http.post('/api/v1/threads/:tid/events/:eid/choose', async ({ params, request }) => {
+        const body = (await request.json()) as { index: number; custom?: string }
+        const card = messages.find((m) => m.id === params.eid && m.kind === 'decision')
+        if (!card?.payload) return HttpResponse.json({ error: 'not found' }, { status: 404 })
+        const d = JSON.parse(card.payload) as { question: string; options: { label: string }[]; chosen?: number; custom?: string; closed?: string; thread_id?: string; thread_seq?: number; thread_title?: string; number?: number; link_kind?: string }
+        if (d.chosen != null || d.custom || d.closed) return HttpResponse.json({ error: 'already decided' }, { status: 409 })
+        const next = body.custom ? { ...d, custom: body.custom } : { ...d, chosen: body.index }
+        ;(card as { payload?: string }).payload = JSON.stringify(next)
+        const answer = { card: card.id, question: d.question, thread_id: d.thread_id, thread_seq: d.thread_seq, thread_title: d.thread_title, number: d.number, link_kind: d.link_kind, option: body.custom ? -1 : body.index }
+        messages.push(msg(`ans-${card.id}`, 'user', body.custom || d.options[body.index]?.label || '', 0, { answer }, { source: 'web' }))
+        return HttpResponse.json(card)
     }),
     http.post('/api/v1/threads/:tid/decisions/dismiss', async ({ request }) => {
         const body = (await request.json()) as { ids: string[]; reason?: string }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { Thread, ThreadEvent } from '../../client';
-import { decisionAbout, decisionClosedText, decisionMessages, isOpenDecision, mergeDecisions, pendingDecisionMessages } from './decision';
+import { decisionAbout, decisionClosedText, decisionMessages, isOpenDecision, mergeDecisions, pendingDecisionMessages, upsertDecisionAbout, withDecisions } from './decision';
 
 const t = ((key: string) => key) as unknown as TFunction;
 const threads = new Map<string, Thread>([['t1', { id: 't1', seq: 12, title: 'Fix login' } as Thread]]);
@@ -69,5 +69,39 @@ describe('decision helpers', () => {
         expect(decisionClosedText({ ...base, closed: 'superseded' }, tt)).toBe('conversation.decisionClosed.superseded');
         expect(decisionClosedText({ ...base, closed: 'withdrawn', closed_note: 'answered in chat' }, tt)).toBe('conversation.decisionClosed.withdrawnWhy {"reason":"answered in chat"}');
         expect(decisionClosedText({ ...base, closed: 'handled' }, tt)).toBe('conversation.decisionClosed.handled');
+    });
+});
+
+describe('cards inside the thread they are about', () => {
+    const at = (id: string, created_at: string, kind = 'assistant', payload: unknown = '') => ({ id, kind, payload, created_at, updated_at: created_at } as ThreadEvent);
+    const about = (id: string, created_at: string, over: object = {}) =>
+        ({ ...card({ question: id, options, recommended: 0, thread_id: 't1', ...over }, id), created_at, updated_at: created_at, thread_id: 'main' } as ThreadEvent);
+
+    it('puts each card in the thread transcript at the time it was asked', () => {
+        const events = [at('e1', '2026-12-10T10:00:00Z'), at('e2', '2026-12-10T10:05:00Z')];
+        const merged = withDecisions(events, [about('d2', '2026-12-10T10:06:00Z'), about('d1', '2026-12-10T10:02:00Z')], false);
+        expect(merged.map((e) => e.id)).toEqual(['e1', 'd1', 'e2', 'd2']);
+    });
+
+    it('leaves out a card older than the loaded page, which Load earlier brings in', () => {
+        const events = [at('e1', '2026-12-10T10:00:00Z')];
+        expect(withDecisions(events, [about('d0', '2026-12-10T09:00:00Z')], true).map((e) => e.id)).toEqual(['e1']);
+        expect(withDecisions(events, [about('d0', '2026-12-10T09:00:00Z')], false).map((e) => e.id)).toEqual(['d0', 'e1']);
+    });
+
+    it('keeps the events as they are without cards', () => {
+        const events = [at('e1', '2026-12-10T10:00:00Z')];
+        expect(withDecisions(events, [], false)).toBe(events);
+    });
+
+    it('follows a card the stream changes, adds a new one about the thread, ignores the rest', () => {
+        const list = [about('d1', '2026-12-10T10:02:00Z')];
+        const answered = about('d1', '2026-12-10T10:02:00Z', { chosen: 1 });
+        expect(upsertDecisionAbout(list, answered, 't1')[0].payload).toContain('"chosen":1');
+        const fresh = about('d2', '2026-12-10T10:09:00Z');
+        expect(upsertDecisionAbout(list, fresh, 't1').map((e) => e.id)).toEqual(['d2', 'd1']);
+        expect(upsertDecisionAbout(list, about('d3', '2026-12-10T10:09:00Z', { thread_id: 'other' }), 't1')).toBe(list);
+        expect(upsertDecisionAbout(list, at('u', '2026-12-10T10:09:00Z', 'user'), 't1')).toBe(list);
+        expect(upsertDecisionAbout(list, card({ question: 'Project?', options, recommended: 0 }, 'd4'), 't1')).toBe(list);
     });
 });

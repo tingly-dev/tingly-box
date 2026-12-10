@@ -21,7 +21,7 @@ import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { WaitNotice } from '../components/project/WaitNotice';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
-import { decisionMessages, mergeDecisions, type DismissReason } from '../components/project/decision';
+import { decisionMessages, mergeDecisions, upsertDecisionAbout, type DismissReason } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
@@ -170,6 +170,19 @@ export default function ProjectPage() {
         }
     }, []);
 
+    // The coordinator's cards about the open thread, whatever their state, so
+    // its view shows and answers them; the stream keeps them current.
+    const [threadCards, setThreadCards] = useState<{ threadId: string; list: ThreadEvent[] }>({ threadId: '', list: [] });
+    const refreshThreadCards = useCallback(async (tid: string) => {
+        if (!tid) return;
+        try {
+            const d = await unwrap(api.GET('/api/v1/threads/{id}/decisions', { params: { path: { id: tid } } }));
+            if (openThreadId.current === tid) setThreadCards({ threadId: tid, list: d.decisions ?? [] });
+        } catch {
+            // The cards still show in the coordinator's conversation.
+        }
+    }, []);
+
     const load = useCallback(async () => {
         try {
             const d = await unwrap(api.GET('/api/v1/projects/{id}', { params: { path: { id } } }));
@@ -214,7 +227,8 @@ export default function ProjectPage() {
         openThreadId.current = threadId;
         setLiveTasks([]);
         if (threadId) void loadThread(threadId);
-    }, [threadId, loadThread]);
+        if (threadId) void refreshThreadCards(threadId);
+    }, [threadId, loadThread, refreshThreadCards]);
 
     const onEvent = useCallback((ev: ProjectEvent) => {
         switch (ev.type) {
@@ -244,6 +258,10 @@ export default function ProjectPage() {
                     // read whole, not from the transcript window.
                     if (e.kind === 'decision' || (e.kind === 'user' && typeof e.payload === 'string' && e.payload.includes('"answer"'))) {
                         void refreshDecisions(mainThreadId);
+                    }
+                    // The same card inside the thread it is about.
+                    if (e.kind === 'decision' && threadId) {
+                        setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, e, threadId) } : cur);
                     }
                 } else if (e.thread_id === threadId) {
                     applyOpened(e);
@@ -361,6 +379,7 @@ export default function ProjectPage() {
         if (mainThreadId) void refreshDecisions(mainThreadId);
         if (threadId) {
             void loadThread(threadId);
+            void refreshThreadCards(threadId);
             opened.catchUp().catch(() => undefined);
         }
     });
@@ -451,6 +470,7 @@ export default function ProjectPage() {
         try {
             const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
             conversation.apply(m);
+            if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
             // The pick is the user's next message; the reply streams in after it.
             await conversation.catchUp().catch(() => undefined);
         } catch (e) {
@@ -463,7 +483,10 @@ export default function ProjectPage() {
         if (!mainThreadId || ids.length === 0) return;
         try {
             const d = await unwrap(api.POST('/api/v1/threads/{id}/decisions/dismiss', { params: { path: { id: mainThreadId } }, body: { ids, reason } }));
-            for (const m of d.decisions ?? []) conversation.apply(m);
+            for (const m of d.decisions ?? []) {
+                conversation.apply(m);
+                if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
+            }
             void refreshDecisions(mainThreadId);
         } catch (e) {
             notify((e as Error).message, 'error');
@@ -574,6 +597,11 @@ export default function ProjectPage() {
                 initialTask={params.get('task') ?? undefined}
                 onDrillConsumed={clearDrill}
                 onShowCoordinatorReply={showCoordinatorReply}
+                // The coordinator's cards about this thread: shown and answered
+                // here as in the conversation, through the same handlers.
+                decisions={threadCards.threadId === threadId ? threadCards.list : undefined}
+                onChooseDecision={chooseDecision}
+                onDismissDecision={dismissDecision}
                 revealFile={threadReveal?.threadId === threadId ? threadReveal.path : undefined}
                 onFileRevealed={threadRevealDone}
                 actions={canPlace && overviewAt !== 'top' && (
