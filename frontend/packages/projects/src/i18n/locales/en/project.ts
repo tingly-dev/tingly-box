@@ -232,6 +232,8 @@ export const project = {
         searching: 'Searching…', searchResults: 'Search results', searchTruncated: 'Showing the first {{count}} matches. Refine your search to narrow it down.',
     },
     projectDefaults: {
+        resetTab: 'Reset tab to defaults', saveTabAs: 'Save tab as defaults', sameAsDefaults: 'Same as your project defaults',
+        saveAsTitle: 'Make this tab the project defaults?', saveAsBody: 'New projects will start with this tab’s saved settings. Other projects keep theirs.', saveAsConfirm: 'Save as defaults',
         startsWith: 'Starts with your project defaults:', connectionModel: 'the connection’s model',
         threadsAtOnce_one: '{{count}} thread at once', threadsAtOnce_other: '{{count}} threads at once',
         autoStartOn: 'auto-start on', githubOn: 'GitHub: {{groups}}', edit: 'Edit defaults',

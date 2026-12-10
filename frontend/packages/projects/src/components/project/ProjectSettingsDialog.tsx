@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
     Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
     Tab, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
@@ -32,6 +32,27 @@ export const DEFAULTS_TABS: SettingsTab[] = ['basic', 'automation', 'skills', 'g
 // The dialog edits the project defaults rather than one project: the tabs
 // leave out what belongs to one project (name, directories, sources).
 const DefaultsMode = createContext(false);
+
+// In one project's settings: the project defaults, read as the dialog opens,
+// and how to make a tab's saved settings the defaults (after a confirm).
+type TabDefaults = { defaults: Project; saveAs: (body: Patch) => void };
+const TabDefaultsContext = createContext<TabDefaults | null>(null);
+
+/** A tab's link to the project defaults: whether its saved settings differ
+ * from them, a reset that fills the tab's form from them (saved only with
+ * Save), and a save of the tab's saved settings as the defaults. bodyOf reads
+ * the tab's settings off a project, fill puts them into the form. */
+function useTabDefaults(project: Project, bodyOf: (p: Project) => Patch, fill: (p: Project) => void): TabDefaultsBar | undefined {
+    const ctx = useContext(TabDefaultsContext);
+    if (!ctx) return undefined;
+    const mine = bodyOf(project);
+    return {
+        differs: JSON.stringify(mine) !== JSON.stringify(bodyOf(ctx.defaults)),
+        onReset: () => fill(ctx.defaults),
+        onSaveAs: () => ctx.saveAs(mine),
+    };
+}
+type TabDefaultsBar = { differs: boolean; onReset: () => void; onSaveAs: () => void };
 
 const MAX_INSTRUCTIONS = 16000;
 // Until the server reports its limit (/projects/runtime).
@@ -278,12 +299,19 @@ function QuotaFields({ value, onChange, enabled, onEnableSandbox }: { value: Quo
 
 // The footer every tab shares: one save for this tab, and a reset that never
 // touches the project until Save is pressed.
-function SaveBar({ dirty, canSave, onSave, onDiscard }: { dirty: boolean; canSave: boolean; onSave: () => void; onDiscard: () => void }) {
+function SaveBar({ dirty, canSave, onSave, onDiscard, tabDefaults }: { dirty: boolean; canSave: boolean; onSave: () => void; onDiscard: () => void; tabDefaults?: TabDefaultsBar }) {
     const { t } = useTranslation('projects');
     const defaults = useContext(DefaultsMode);
+    // A project's tab, saved: how it stands against the project defaults.
+    const vsDefaults = !dirty && tabDefaults && (tabDefaults.differs ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0, ml: -1 }}>
+            <Button size="small" color="inherit" onClick={tabDefaults.onReset}>{t('projectDefaults.resetTab')}</Button>
+            <Button size="small" color="inherit" onClick={tabDefaults.onSaveAs}>{t('projectDefaults.saveTabAs')}</Button>
+        </Box>
+    ) : <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{t('projectDefaults.sameAsDefaults')}</Typography>);
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pt: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{dirty ? t('projectSettings.unsavedChanges') : defaults ? t('projectDefaults.footer') : ''}</Typography>
+            {vsDefaults || <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{dirty ? t('projectSettings.unsavedChanges') : defaults ? t('projectDefaults.footer') : ''}</Typography>}
             <Button size="small" disabled={!dirty} onClick={onDiscard}>{t('projectSettings.discard')}</Button>
             <Button variant="contained" disabled={!dirty || !canSave} onClick={onSave}>{defaults ? t('projectDefaults.save') : t('common.save')}</Button>
         </Box>
@@ -382,12 +410,24 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
+    // The thread defaults card: what the project defaults hold of this tab.
+    const fillThreads = (src: Project) => {
+        setCoord(src.coordinator_model); setThreadModel(src.thread_model);
+        setCoordProfile(src.coordinator_profile || ''); setThreadProfile(src.thread_profile || '');
+        setCoordEffort((src.coordinator_effort || '') as Effort); setThreadEffort((src.thread_effort || '') as Effort);
+        setMode((src.thread_permission_mode || 'auto') as Mode);
+        setMaxRunning(String(src.max_running_threads));
+    };
+    const threadsOf = (src: Project): Patch => ({
+        coordinator_model: src.coordinator_model, thread_model: src.thread_model,
+        coordinator_effort: (src.coordinator_effort || '') as Effort, thread_effort: (src.thread_effort || '') as Effort,
+        thread_permission_mode: (src.thread_permission_mode || 'auto') as Mode, max_running_threads: src.max_running_threads,
+        ...(session?.launchPickers ? { coordinator_profile: src.coordinator_profile || '', thread_profile: src.thread_profile || '' } : {}),
+    });
+    const tabDefaults = useTabDefaults(project, threadsOf, fillThreads);
     const discard = () => {
-        setName(project.name); setGoal(project.goal); setCoord(project.coordinator_model); setThreadModel(project.thread_model);
-        setCoordProfile(project.coordinator_profile || ''); setThreadProfile(project.thread_profile || '');
-        setCoordEffort((project.coordinator_effort || '') as Effort); setThreadEffort((project.thread_effort || '') as Effort);
-        setMode((project.thread_permission_mode || 'auto') as Mode);
-        setMaxRunning(String(project.max_running_threads)); setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
+        setName(project.name); setGoal(project.goal); fillThreads(project);
+        setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
     };
 
     const save = () => {
@@ -412,7 +452,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
         session?.launchPickers?.({ value, onChange, variant: 'field' });
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave={canSave} onSave={save} onDiscard={discard} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave={canSave} onSave={save} onDiscard={discard} tabDefaults={tabDefaults} />}>
             <Stack spacing={2}>
                 {!defaults && <FormGrid>
                     <Span>
@@ -555,22 +595,29 @@ function AutomationTab({ project, patch, onDirtyChange }: {
     project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
 }) {
     const { t } = useTranslation('projects');
-    const saved = {
-        coordinator: project.coordinator_auto_answer || 'off',
-        thread: project.thread_auto_answer || '',
-        expiry: String(project.decision_expiry_hours ?? 0),
-        autoStart: !!project.auto_start_requests,
-        suggest: !!project.prompt_suggestions,
-    };
+    const formOf = (src: Project) => ({
+        coordinator: src.coordinator_auto_answer || 'off',
+        thread: src.thread_auto_answer || '',
+        expiry: String(src.decision_expiry_hours ?? 0),
+        autoStart: !!src.auto_start_requests,
+        suggest: !!src.prompt_suggestions,
+    });
+    const saved = formOf(project);
     const [coordinator, setCoordinator] = useState(saved.coordinator);
     const [thread, setThread] = useState(saved.thread);
     const [expiry, setExpiry] = useState(saved.expiry);
     const [autoOn, setAutoOn] = useState(saved.autoStart);
     const [suggestOn, setSuggestOn] = useState(saved.suggest);
-    const reset = () => {
-        setCoordinator(saved.coordinator); setThread(saved.thread); setExpiry(saved.expiry);
-        setAutoOn(saved.autoStart); setSuggestOn(saved.suggest);
+    const fill = (src: Project) => {
+        const f = formOf(src);
+        setCoordinator(f.coordinator); setThread(f.thread); setExpiry(f.expiry);
+        setAutoOn(f.autoStart); setSuggestOn(f.suggest);
     };
+    const reset = () => fill(project);
+    const tabDefaults = useTabDefaults(project, (src) => ({
+        coordinator_auto_answer: src.coordinator_auto_answer || '', thread_auto_answer: src.thread_auto_answer || '',
+        decision_expiry_hours: src.decision_expiry_hours ?? 0, auto_start_requests: !!src.auto_start_requests, prompt_suggestions: !!src.prompt_suggestions,
+    }), fill);
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(reset, [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.prompt_suggestions]);
 
@@ -586,7 +633,7 @@ function AutomationTab({ project, patch, onDirtyChange }: {
     });
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave={!expiryInvalid} onSave={save} onDiscard={reset} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave={!expiryInvalid} onSave={save} onDiscard={reset} tabDefaults={tabDefaults} />}>
             <Card title={t('projectSettings.automation.title')} hint={t('projectSettings.automation.help')}>
                 <FormGrid>
                     <AutoAnswerField label={t('projectSettings.automation.coordinatorAnswer')} hint={t('projectSettings.automation.coordinatorAnswerHelp')}
@@ -621,7 +668,9 @@ function SkillsTab({ project, patch, onDirtyChange }: {
     const saved = { repo: !project.skills_repo_off, home: !project.skills_home_off };
     const [repoOn, setRepoOn] = useState(saved.repo);
     const [homeOn, setHomeOn] = useState(saved.home);
-    const reset = () => { setRepoOn(saved.repo); setHomeOn(saved.home); };
+    const fill = (src: Project) => { setRepoOn(!src.skills_repo_off); setHomeOn(!src.skills_home_off); };
+    const reset = () => fill(project);
+    const tabDefaults = useTabDefaults(project, (src) => ({ skills_repo_off: !!src.skills_repo_off, skills_home_off: !!src.skills_home_off }), fill);
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useEffect(reset, [project.skills_repo_off, project.skills_home_off]);
     const dirty = repoOn !== saved.repo || homeOn !== saved.home;
@@ -645,7 +694,7 @@ function SkillsTab({ project, patch, onDirtyChange }: {
     const effective = (s: SkillSource) => (s.scope === 'repo' ? repoOn : s.scope === 'user' ? homeOn : true);
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={save} onDiscard={reset} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={save} onDiscard={reset} tabDefaults={tabDefaults} />}>
             <Stack spacing={2}>
             <Card title={t('projectSettings.skills.title')} hint={t('projectSettings.skills.help')}>
                 <SwitchRow label={t('projectSettings.skills.repo')} hint={t('projectSettings.skills.repoHelp')} checked={repoOn} onChange={setRepoOn} />
@@ -682,6 +731,9 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
     useEffect(() => setGithub(GITHUB_GROUPS.filter((g) => (project.github_auto ?? []).includes(g))), [project.github_auto]);
     const savedNotify = !!project.notify_pr_conflicts;
     const [notify, setNotify] = useState(savedNotify);
+    const groupsOf = (src: Project) => GITHUB_GROUPS.filter((g) => (src.github_auto ?? []).includes(g));
+    const tabDefaults = useTabDefaults(project, (src) => ({ github_auto: groupsOf(src), notify_pr_conflicts: !!src.notify_pr_conflicts }),
+        (src) => { setGithub(groupsOf(src)); setNotify(!!src.notify_pr_conflicts); });
     useEffect(() => setNotify(!!project.notify_pr_conflicts), [project.notify_pr_conflicts]);
 
     const dirty = github.join() !== savedGithub.join() || notify !== savedNotify;
@@ -693,7 +745,7 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
     const applies = defaults || roots.length > 0;
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); }} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); }} tabDefaults={tabDefaults} />}>
             <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
                 action={applies ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
                 {!applies ? (
@@ -768,11 +820,15 @@ function Runtime({ project, patch, runtime, runtimeError, onDirtyChange }: {
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
-    const discard = () => { setSandbox(project.thread_sandbox || 'host'); setQuota(quotaOf(project)); };
+    const fill = (src: Project) => { setSandbox(src.thread_sandbox || 'host'); setQuota(quotaOf(src)); };
+    const discard = () => fill(project);
+    const tabDefaults = useTabDefaults(project, (src) => ({
+        thread_sandbox: src.thread_sandbox || '', thread_memory_bytes: src.thread_memory_bytes ?? 0, thread_tasks: src.thread_tasks ?? 0, thread_cpu: src.thread_cpu ?? 0,
+    }), fill);
     const save = () => void patch({ thread_sandbox: sandbox === 'host' ? '' : sandbox, ...quotaNow });
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave={!quotaInvalid} onSave={save} onDiscard={discard} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave={!quotaInvalid} onSave={save} onDiscard={discard} tabDefaults={tabDefaults} />}>
             <Stack spacing={2}>
                 <Card title={t('projectSettings.sandbox')} hint={t('projectSettings.sandboxHelp')}>
                     {runtime ? (runtimes.length > 0 ? (
@@ -1206,6 +1262,29 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
     }, [open]);
 
     const [restoring, setRestoring] = useState(false);
+    // A project's settings read the project defaults, so each tab can say how
+    // it stands against them and offer reset / save as defaults.
+    const [projectDefaults, setProjectDefaults] = useState<Project | null>(null);
+    const [savingAs, setSavingAs] = useState<Patch | null>(null);
+    useEffect(() => {
+        if (!open || defaults) return;
+        let alive = true;
+        unwrap(api.GET('/api/v1/projects/defaults')).then((r) => { if (alive) setProjectDefaults(r.defaults); }).catch(() => undefined);
+        return () => { alive = false; };
+    }, [open, defaults]);
+    const saveAsDefaults = async () => {
+        const body = savingAs;
+        setSavingAs(null);
+        if (!body) return;
+        try {
+            const r = await unwrap(api.PATCH('/api/v1/projects/defaults', { body }));
+            setProjectDefaults(r.defaults);
+            notify(t('projectDefaults.saved'), 'success');
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+    const tabDefaultsValue = useMemo(() => (projectDefaults ? { defaults: projectDefaults, saveAs: setSavingAs } : null), [projectDefaults]);
     const restore = async () => {
         setRestoring(false);
         try {
@@ -1277,6 +1356,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
             </Tabs>
             {defaults && <Alert severity="info" sx={{ mx: 3, mt: 2, flexShrink: 0 }}>{t('projectDefaults.intro')}</Alert>}
             <DefaultsMode.Provider value={defaults}>
+            <TabDefaultsContext.Provider value={tabDefaultsValue}>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} />}
                 {tab === 'automation' && <AutomationTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
@@ -1287,7 +1367,17 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 {!defaults && tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}
                 {!defaults && tab === 'usage' && <UsageTab projectId={project.id} onDirtyChange={onDirtyChange} />}
             </DialogContent>
+            </TabDefaultsContext.Provider>
             </DefaultsMode.Provider>
+            <ConfirmDialog
+                open={savingAs !== null}
+                title={t('projectDefaults.saveAsTitle')}
+                description={t('projectDefaults.saveAsBody')}
+                confirmLabel={t('projectDefaults.saveAsConfirm')}
+                cancelLabel={t('common.cancel')}
+                onClose={() => setSavingAs(null)}
+                onConfirm={() => void saveAsDefaults()}
+            />
             <ConfirmDialog
                 open={restoring}
                 title={t('projectDefaults.restoreTitle')}

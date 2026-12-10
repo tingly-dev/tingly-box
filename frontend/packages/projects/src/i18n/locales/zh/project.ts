@@ -235,6 +235,8 @@ export const project: Dict<typeof projectEn> = {
         searching: '搜索中…', searchResults: '搜索结果', searchTruncated: '仅显示前 {{count}} 条匹配，缩小搜索范围可查看更多。',
     },
     projectDefaults: {
+        resetTab: '本页恢复为默认设置', saveTabAs: '本页存为默认设置', sameAsDefaults: '与项目默认设置相同',
+        saveAsTitle: '把本页设为项目默认设置？', saveAsBody: '新项目将以本页已保存的设置开始。其他项目保持各自的设置。', saveAsConfirm: '存为默认设置',
         startsWith: '将以项目默认设置开始：', connectionModel: '连接的默认模型',
         threadsAtOnce_one: '同时 {{count}} 个线程', threadsAtOnce_other: '同时 {{count}} 个线程',
         autoStartOn: '自动启动已开', githubOn: 'GitHub：{{groups}}', edit: '修改默认设置',
