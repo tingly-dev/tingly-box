@@ -1,6 +1,6 @@
 # AgentBoot 原语：agent 运行时的七个原语与服务化
 
-> 状态：**原语已定**（2026-12-09）；P1–P3b 已实现（PR #3090），P4–P6 未开始（§7）。本文是 agentboot 原语的唯一设计文档。
+> 状态：**原语已定**（2026-12-09）；P1–P3b 已实现（PR #3090），按原语整理代码的 R1–R2 已实现（#3104、#3105），P4–P6 未开始（§7）。本文是 agentboot 原语的唯一设计文档。
 >
 > 目标：把 agentboot 的原语理清，做成类似 server 的运行时；支持 Claude Code，以后能接入别的
 > agent。原语从我们自己的实际使用中总结，不照搬外部协议，并能覆盖 `/btw`、`/next`、skill
@@ -316,6 +316,8 @@
 | **P2** | 控制和事件的种类（`ControlKind`、可选事件），agent 报告自己支持哪些（`Support`）；engine 在侧问前先看支持情况，不为不支持的 agent 打开进程；web 和 IM 共用 `remote/agent` 的命令表 | 已实现（PR #3090） |
 | **P3** | 提问下沉到 engine：每个会话一本提问簿（打开、回答、到点自动回答、重新计时、重启时暂停、随回合过期），宿主通过 `AskHost` 显示和保存卡片；Projects 的 `threadPrompter` 只留策略；engine 自己的默认提问也跑在上面，取代 `webPrompter` | 已实现（PR #3090） |
 | **P3b** | 中立的会话配置 `SessionConfig`，由 Claude 适配层写成 settings 文件；协调者的工具限制改为 `ToolsOff`、`HostToolsAllowed`、`EagerHostTools`。settings 文件和协调者命令行的 golden 文件逐字节不变 | 已实现（PR #3090） |
+| **R1** | 代码按原语分文件：根包和 engine 各一个 `session.go`、`control.go`、`ask.go`、`event.go`（根包另有 `tool.go`，engine 另有 `message.go`、`state.go`），不改名、不改行为 | 已实现（PR #3104，叠在 #3090 上） |
+| **R2** | 状态原语一次读出：`Engine.State(id)` 返回 `Busy`、`CanRetry`、`AwaitingInput`、`Injectable`、`LastActivity`、`Tasks`；原有六个单项读取保留，作为它的视图 | 已实现（PR #3105，叠在 #3104 上） |
 | P4 | HTTP ＋ SSE 绑定（等到有进程外的使用者） | 未开始 |
 | P5 | 第二个 agent：Codex app-server 适配（先探测） | 未开始 |
 | P6 | 可选：通用 ACP 适配 | 未开始 |
@@ -352,6 +354,10 @@
    `AskRequestEvent` 以后归到 Ask 之下。
 
 6. 先做进程内的 P1–P3b，在一个 PR（#3090）里完整实现，不拆分。
+7. 代码按原语整理，分步叠在 #3090 上（R1、R2…）；每一步若改公开 API，先问。
+8. 状态原语：加 `Engine.State` 作为一次读出的快照，保留六个单项读取（2026-12-10）。Projects
+   目前没有对同一 engine、同一会话读多项的地方（协调者线程的 `Running` 用另一个 engine），
+   所以暂不改调用方。
 
 待定：
 - P4–P6 的先后：第二个 agent 先接 Codex 还是先做通用 ACP 适配。
