@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Box, Button, Chip, IconButton, MenuItem, Select, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Chip, IconButton, MenuItem, Select, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type components, type Project } from '../../client';
 import { Branch, Close, OpenInNew, Warning } from '../icons';
 import { DirectoryPicker } from '../common/DirectoryPicker';
+import { PathInput } from '../common/PathInput';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -123,28 +124,12 @@ export function RepoField({ value, onChange, primary = value[0]?.root ?? '', onP
                     </IconButton>
                 </Box>
             ))}
-            <Box sx={{ display: 'flex', gap: 1 }}>
-                <TextField
-                    size="small"
-                    fullWidth
-                    value={path}
-                    onChange={(e) => setPath(e.target.value)}
-                    onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void add(path);
-                        }
-                    }}
-                    placeholder={t('repo.placeholder')}
-                    error={!!error}
-                    helperText={error ?? undefined}
-                    slotProps={{ htmlInput: { style: { ...mono, fontSize: fontSizes.base }, spellCheck: false } }}
-                />
-                <Button variant="outlined" onClick={() => setBrowsing(true)} sx={{ flexShrink: 0, height: 40 }}>{t('directory.browse')}</Button>
+            <PathInput value={path} onChange={setPath} onEnter={() => void add(path)} onBrowse={() => setBrowsing(true)}
+                placeholder={t('repo.placeholder')} error={error}>
                 <Button variant="outlined" onClick={() => void add(path)} disabled={!path.trim() || busy} sx={{ flexShrink: 0, height: 40 }}>
                     {t('repo.add')}
                 </Button>
-            </Box>
+            </PathInput>
             {/* Picking a folder is the decision to add it, as in AddWorkdirDialog. */}
             {browsing && <DirectoryPicker onClose={() => setBrowsing(false)} onSelect={(selected) => { setError(null); setBrowsing(false); void add(selected); }} />}
         </Box>

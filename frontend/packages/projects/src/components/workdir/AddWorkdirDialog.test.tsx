@@ -50,3 +50,15 @@ it('still adds a typed path with the Add button', async () => {
     await waitFor(() => expect(added).toHaveBeenCalled());
     expect(m.post).toHaveBeenCalledWith('/api/v1/projects', { body: { type: 'folder', path: '/typed' } });
 });
+
+// Same shape as New Project's directory field: a heading with its help line,
+// the path box with Browse beside it (the shared PathInput), a quiet Cancel.
+it('lays out like the New Project dialog', () => {
+    render(<AddWorkdirDialog onClose={vi.fn()} onAdded={vi.fn()} />);
+    expect(screen.getByText('session.folder')).toBeInTheDocument();
+    expect(screen.getByText('workdir.addHelp')).toBeInTheDocument();
+    const box = screen.getByRole('textbox', { name: 'session.folder' });
+    const row = box.closest('[data-path-input]');
+    expect(row).not.toBeNull();
+    expect(row).toContainElement(screen.getByRole('button', { name: 'directory.browse' }));
+});
