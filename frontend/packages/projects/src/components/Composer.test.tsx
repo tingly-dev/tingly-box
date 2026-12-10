@@ -340,6 +340,32 @@ describe('Composer slash menu', () => {
             expect(row(/notes/)).toHaveAttribute('title', expect.stringContaining('composer.tag.tip.global'));
         });
 
+        it('caps the list height, keeps each description on one line with the full text on hover, and scrolls the highlight into view', () => {
+            const long = 'Review a Harbor task for correctness and anti-cheat using real agent rollouts as evidence. Pass 1 reads objective metrics as triage.';
+            const many = Array.from({ length: 20 }, (_, i) => ({ name: `skill${i}`, description: i === 3 ? long : `Skill ${i}`, scope: 'user' }));
+            const scroll = vi.fn();
+            const original = Element.prototype.scrollIntoView;
+            Element.prototype.scrollIntoView = scroll;
+            try {
+                const { input } = setup({ commands: many });
+                fireEvent.change(input, { target: { value: '/' } });
+                const list = screen.getByRole('listbox');
+                expect(list).toHaveStyle({ overflowY: 'auto' });
+                expect(getComputedStyle(list).maxHeight).not.toBe('');
+                expect(getComputedStyle(list).maxHeight).not.toBe('none');
+                const desc = screen.getByText(long);
+                expect(desc).toHaveStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' });
+                expect(screen.getByRole('option', { name: /skill3/ })).toHaveAttribute('title', expect.stringContaining(long));
+                scroll.mockClear();
+                fireEvent.keyDown(input, { key: 'ArrowUp' });
+                const last = screen.getAllByRole('option').at(-1)!;
+                expect(last).toHaveAttribute('aria-selected', 'true');
+                expect(scroll.mock.contexts).toContain(last);
+            } finally {
+                Element.prototype.scrollIntoView = original;
+            }
+        });
+
         it('filters names that contain digits', () => {
             const { input } = setup({ commands: custom });
             fireEvent.change(input, { target: { value: '/a2' } });

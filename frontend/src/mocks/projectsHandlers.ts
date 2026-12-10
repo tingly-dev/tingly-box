@@ -597,6 +597,12 @@ export const projectsHandlers = [
         { name: 'migrate-database-schema-with-rollback-plan', description: 'Plan a schema migration with a rollback for every step', arguments: true, prompt: 'Plan the migration: $ARGUMENTS', source: 'claude-skill', scope: 'repo' },
         { name: 'standup', description: 'Write today\'s stand-up from the commits', arguments: false, prompt: 'Write the stand-up.', source: 'global', scope: 'global' },
         { name: 'pdf-notes', description: 'Summarise a PDF into notes', arguments: true, prompt: 'Summarise the PDF: $ARGUMENTS', source: 'claude-skill', scope: 'user' },
+        // Long descriptions, as real SKILL.md files have: each row cuts them to one line.
+        { name: 'task-qc', description: '静态审查任务包的正确性与评分：只读任务包，不构建镜像、不运行测试；用固定编号输出可汇总的缺陷清单与 ACCEPT/REJECT 结论。Use when asked to QC, review or audit a task package.', arguments: false, source: 'claude-skill', scope: 'user' },
+        { name: 'rollout-review', description: 'Review a task for correctness and anti-cheat using real agent rollouts as evidence. Pass 1 reads objective metrics as triage; Pass 2 reads the trajectories they point at, plus loop detection.', arguments: false, source: 'claude-skill', scope: 'user' },
+        { name: 'release-notes', description: '根据合并的 PR 起草发布说明，按功能、修复、破坏性变更分组，并附上每条的 PR 链接与作者。', arguments: true, source: 'skill', scope: 'project' },
+        { name: 'dataviz', description: 'Use this skill whenever you are about to create any chart, graph, plot, dashboard or data visualization, in any output medium.', arguments: false, source: 'claude-skill', scope: 'user' },
+        { name: 'security-review', description: 'Complete a security review of the pending changes on the current branch.', arguments: false, source: 'claude-skill', scope: 'user' },
     ] })),
     http.get('/api/v1/threads/permission-modes', () => HttpResponse.json({ modes: ['default', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'] })),
     http.get('/api/v1/threads/:tid', ({ params }) => {
