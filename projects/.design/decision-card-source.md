@@ -107,3 +107,40 @@
 - `internal/server/decisions_api_test.go` 的 `TestDecisionsNewestFirstAndDismiss`：列表最新在前；dismiss 接口；关闭的卡不再 pending 但保留；关闭的卡 choose 返回 409；非法 reason 400。
 - 前端：`decision.test.ts`（合并后最新在前、对话里已关闭的卡即使服务端列表过时也不显示、关闭原因文案）、`DecisionCard.test.tsx`（关闭态无按钮、无菜单、显示原因；已答卡无菜单）、`CoordinatorStatus.test.tsx`（列表顺序、单卡菜单“标记为已处理”、“忽略较早的”确认后只关较早的卡）。
 - `tool_list.golden` / `tool_calls.golden`、`TestToolsOfEachScope`、`TestCoordinatorSessionIsOfferedTheWholeToolTable` 加入 `close_decision`。
+
+# 卡片也出现在它所关于的线程里
+
+## 问题
+
+决策卡只出现在协调者对话和顶栏里。用户在线程里工作，协调者问的正是这个线程的事（`thread_id` 指向它），却要离开线程去协调者那里回答。
+
+## 设计
+
+1. **一张卡，一份状态**。卡片仍然只是协调者主线程里的 `kind=decision` 事件，不复制到线程。`GET /threads/{id}/decisions` 在工作线程上返回本项目协调者关于它的卡（payload 的 `thread_id` 等于它；最新在前；`pending=true` 同样适用），在主线程上照旧返回它自己发的全部卡。没有 `thread_id` 的卡（关于整个项目）只在协调者那里出现。
+2. **回答走同一条路**。线程里的卡点选项、写自己的回答、“⋯ → 标记为已处理 / 忽略”，都调用协调者的 `POST /threads/{main}/events/{eid}/choose` 和 `POST /threads/{main}/decisions/dismiss`，和协调者对话里的卡同一个处理函数。协调者收到的仍是同一条 `kind="answer"` 事件；线程不收到任何消息（`TestAThreadReadsTheCardsAboutIt` 断言线程事件数不变）。已答/已关的卡再答返回 409，所以两处不会各答一次。
+3. **在线程里放在哪：和协调者对话里一样，在正常的上下文里**。卡片按提问的时间插入线程的 transcript（`withDecisions`），所有状态都显示：等待中可直接作答，答完显示所选项，关闭显示原因。不另外钉在输入框上方（用户的决定：这张卡在线程里应该和在协调者里一样，就在对话上下文中；钉一份会让同一张卡在一屏出现两次、还挤占线程的对话高度）。已加载页之前的卡等“加载更早的消息”时再出现，不堆在顶部。线程里的卡标题写“协调者需要你来决定”（线程对话里要说明是谁在问），来源行里线程自己的名字不是链接。
+4. **同步**：卡片的每次变化（发卡、回答、关闭、被取代、自动回答）都以主线程的 `thread_event` 发布；页面除了更新协调者对话和顶栏，还把关于当前打开线程的卡更新进线程视图（`upsertDecisionAbout`）。打开线程、断线重连时读一次 `GET /threads/{thread}/decisions`，所以重新加载后状态正确。
+5. **自动回答只看协调者的设置**：线程自己的自动回答（#3060，管线程自己的审批和提问）不会回答协调者关于它的卡；卡片的自动回答只由项目的“协调者自动回答”决定，和协调者视图里一样。协调者自动回答后，线程里看到的是同一张卡，同样显示“已自动回答”（`TestAThreadsAutoAnswerLeavesTheCoordinatorsCardAboutIt`、`ThreadPanel.decisions.test.tsx`）。
+5. **计数不重复**：卡片不改变线程的状态——线程不会因为一张卡变成“等你处理”，所以“N 个等你处理”（按线程状态计）和“N 个决定等你回答”（按卡片计）各数各的，同一张卡只算一次（测试同上，断言线程状态仍为 idle）。
+
+## 测试
+
+- `internal/server/decisions_api_test.go` 的 `TestAThreadReadsTheCardsAboutIt`：线程只读到关于自己的卡（别的线程的、整个项目的不在）、最新在前、是协调者的原事件；从线程视图作答走协调者 choose，协调者恰好收到一条 answer，线程没有新事件；再答 409；pending 与重新读取都看到已答；线程状态不变。
+- 前端 `decision.test.ts`（按时间插入、已加载页之前的卡不插、流更新/新增/忽略别的线程与无线程的卡）、`ThreadPanel.decisions.test.tsx`（对话里按时间出现且只出现一次、选项与“标记为已处理”走决策处理函数而不是 `send`、答完显示所选项、关闭显示原因）。
+
+# 卡片的头：谁在问、要你做什么、会不会自动回答
+
+用户提出（2026-12-10）：卡片上的“需要你来决定”没说清是谁在问；“在问你”对应英文的 ask，中文应写成“请你回答”。等你处理的三种卡统一用一行头（`transcript/CardHeader`）：
+
+| 卡 | 中文 | 英文 |
+| --- | --- | --- |
+| 协调者的决策卡 | 协调者 · 请你决定 | Coordinator · Decision |
+| 线程的审批 | #66 · 请你批准（在线程里：本线程 · 请你批准） | #66 · Approval（This thread · Approval） |
+| 线程的提问 | #66 · 请你回答（在线程里：本线程 · 请你回答） | #66 · Ask（This thread · Ask） |
+
+- **关于什么**：决策卡第二行仍是来源，“关于 #66 <标题> · PR #214”（在它所关于的线程里写“关于本线程 · PR #214”，不链接自己）。没有把来源挤进头里：标题一长，头在顶栏的窄卡片里会被截断，来源恰恰是最需要看全的部分。
+- **右侧：会不会自动回答，按谁的设置**（悬停说明）。决策卡只看项目的“协调者自动回答”（`decisionAutoAt` 按服务端 `autoAnswerDeadline` 计算：off/未知值、设置打开前发出的卡都显示“不会自动回答”，否则“HH:MM 自动选推荐项”）；线程的提问看线程自己的设置（服务端给的 `auto_at`，“HH:MM 前没回答，将按“…”继续”）；审批永远“不会自动批准”（线程的自动回答只回答提问）。卡片答完或关闭后右侧不再显示。时间按界面语言格式化。
+- **已答**：决策卡的标记改为“已由协调者自动回答”；线程提问的答复行写“已由线程按推荐答案自动回答”。
+- **#66 从哪来**：卡片在线程之外显示时（概览里线程卡片的请求弹层），由 `TranscriptHostProvider` 的 `asker` 给出线程编号；线程自己的视图不传，显示“本线程”。
+
+测试：`transcript/CardHeader.test.tsx`（审批/提问的头、`asker`、自动回答说明）、`DecisionCard.test.tsx`（协调者视图的头、来源链接、按协调者设置的说明、已自动回答）、`ThreadPanel.decisions.test.tsx`（线程里“关于本线程”、线程自己设为 now 时仍按协调者设置显示、答完不显示）、`decision.test.ts`（`decisionAutoAt` 与服务端一致）。截图：`pr-assets/pr3112/headers/`。

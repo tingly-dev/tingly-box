@@ -82,47 +82,6 @@ type AgentTransport interface {
 	SetExecutionContext(context ExecutionContext)
 }
 
-// ControlRequest is a host-initiated request to a running agent process —
-// the reverse direction of ApprovalRequestEvent/AskRequestEvent.
-type ControlRequest interface{ isControlRequest() }
-
-// InterruptRequest stops the in-flight turn. The process stays alive and
-// takes the next turn normally; background work it started keeps running.
-type InterruptRequest struct{}
-
-// StopTaskRequest stops one background task (a backgrounded shell command
-// or subagent) by the id the agent reported for it.
-type StopTaskRequest struct{ TaskID string }
-
-// SetModelRequest switches the model of the running process. Takes effect
-// from the next turn; an empty Model resets to the agent's default.
-type SetModelRequest struct{ Model string }
-
-// SetPermissionModeRequest switches the permission mode of the running process.
-type SetPermissionModeRequest struct{ Mode string }
-
-// ApplySettingsRequest layers settings (permission rules, say) over those the
-// running process started with. Each top-level key replaces what an earlier
-// request set for that key; the process's own start-up settings stay under it.
-type ApplySettingsRequest struct{ Settings map[string]any }
-
-func (InterruptRequest) isControlRequest()         {}
-func (StopTaskRequest) isControlRequest()          {}
-func (SetModelRequest) isControlRequest()          {}
-func (SetPermissionModeRequest) isControlRequest() {}
-func (ApplySettingsRequest) isControlRequest()     {}
-
-// ControlRejectedError is the agent's error answer to a control request.
-type ControlRejectedError struct{ Message string }
-
-func (e *ControlRejectedError) Error() string {
-	return "agentboot: agent rejected control request: " + e.Message
-}
-
-// ErrControlUnsupported is returned for a [ControlRequest] the session's
-// agent transport can't encode.
-var ErrControlUnsupported = errors.New("agentboot: agent does not support this control request")
-
 // ControlRequestEncoder is implemented by transports whose agent accepts
 // host-initiated control requests on stdin. Optional: sessions whose
 // transport lacks it return ErrControlUnsupported.

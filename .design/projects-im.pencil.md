@@ -329,3 +329,10 @@ The chats table is Projects' `BotChats` under one `BotChatsProvider`, exported f
 it through a lazy layer (`pages/bots/BotChatsLayer.tsx`), and only while the Workspace is on, so the package stays out
 of the bot page's chunk otherwise. With the Workspace off the cards show the bot alone. Standalone Projects keeps
 `ImSettingsPage`, which is built from the same `BotChats`.
+
+## Update 2026-12-09 (later): the bot page owns the chats table
+
+The chats table on each bot card is now Tingly Box's own (`BotChatTable`), not Projects' `BotChats`: it reads access
+from the Remote APIs and bindings from Projects (`BotChatsLayer` → `bindingsFor`), and says per chat what happens to
+its messages. Access moved from the Access button and the Remote dialog's route diagram into each chat's row and its
+Manage dialog. Details: [bots-access-table.md](./bots-access-table.md).

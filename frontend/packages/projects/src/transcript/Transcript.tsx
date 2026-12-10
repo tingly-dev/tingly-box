@@ -11,6 +11,7 @@ import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react
 import {useTranslation} from 'react-i18next';
 import type {AttachmentsComponent, CodeBlockComponent, DraftStorage, SubagentSteps} from './context';
 import {TranscriptHostProvider, useDraft, useTranscriptHost} from './context';
+import {CardHeader} from './CardHeader';
 import type {ActivityStep, CommandPayload, RequestBlock, RequestOutcome, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptBlock, TranscriptEntry, WorkingVerb} from './model';
 import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolSummary, workingState} from './model';
 import ClampedText from './ClampedText';
@@ -467,7 +468,7 @@ const RequestCard = ({block, onRespond}: {
     onRespond: (approved: boolean, answer: string, remember?: boolean) => Promise<boolean>;
 }) => {
     const {t} = useTranslation();
-    const {rememberLabel, responseRecovery} = useTranscriptHost();
+    const {rememberLabel, responseRecovery, asker} = useTranscriptHost();
     const {message} = block;
     const [request, setRequest, latestRequest] = useDraft(`requestDraft:${message.request_id ?? ''}`, decodeApproval);
     const [details, setDetails] = useState(false);
@@ -493,7 +494,11 @@ const RequestCard = ({block, onRespond}: {
 
     return (
         <Paper data-request-id={message.request_id} variant="outlined" sx={{p: 1.5, borderRadius: radius.card, borderColor: 'primary.main'}}>
-            <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
+            <CardHeader who={asker || t('projects.transcript.askerThread', {defaultValue: 'This thread'})}
+                kind={t('projects.transcript.kindApproval', {defaultValue: 'Approval'})}
+                auto={t('projects.transcript.autoNeverApproval', {defaultValue: 'Won’t auto-approve'})}
+                autoTitle={t('projects.transcript.autoNeverApprovalWhy', {defaultValue: 'A thread’s auto-answer answers questions, never approvals'})}/>
+            <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1, mt: 0.5}}>
                 <Terminal sx={{fontSize: 16, color: 'primary.main'}}/>
                 <Typography variant="body2" sx={{fontWeight: 600, color: 'text.primary', fontSize: fontSizes.base, wordBreak: 'break-word'}}>
                     {t('projects.transcript.approvalTitle', {defaultValue: 'Allow {{tool}}?', tool: message.content})}
@@ -921,6 +926,7 @@ export const CommandCard = ({message}: {message: TranscriptEntry}) => {
     const [open, setOpen] = useState(false);
     const running = pl.state === 'running';
     const failed = pl.state === 'failed';
+    const stopped = pl.state === 'stopped';
     const isNew = pl.name === 'clear' || pl.name === 'new'; // Older session boundaries used /new.
     const parts: string[] = [];
     if (!isNew && pl.state === 'ok') {
@@ -938,13 +944,15 @@ export const CommandCard = ({message}: {message: TranscriptEntry}) => {
                 : t('projects.transcript.newStarted', {defaultValue: 'New session started'})
         : running
             ? t('projects.transcript.compacting', {defaultValue: 'Compacting conversation…'})
+            : stopped
+                ? t('projects.transcript.compactStopped', {defaultValue: 'Compaction stopped before it finished'})
             : failed
                 ? t('projects.transcript.compactFailed', {defaultValue: 'Could not compact: {{reason}}', reason: (pl.reason || t('projects.transcript.compactNoReason', {defaultValue: 'the agent declined'})).replace(/\.$/, '')})
                 : t('projects.transcript.compacted', {defaultValue: 'Conversation compacted'});
     return (
         <Box role="status" data-command={pl.name} sx={{border: 1, borderColor: 'divider', borderRadius: radius.row, px: 1.25, py: 0.75}}>
             <Stack direction="row" spacing={0.75} sx={{alignItems: 'center', color: failed ? (theme) => getReadableAccent(theme, 'warning') : 'text.secondary'}}>
-                {running ? <CircularProgress size={14}/> : failed ? <ErrorOutline sx={{fontSize: 16}}/> : <CheckCircle sx={{fontSize: 16}}/>}
+                {running ? <CircularProgress size={14}/> : failed ? <ErrorOutline sx={{fontSize: 16}}/> : stopped ? <Block sx={{fontSize: 16}}/> : <CheckCircle sx={{fontSize: 16}}/>}
                 <Typography variant="body2" sx={{color: 'inherit', fontWeight: 500}}>{title}</Typography>
                 {parts.length > 0 && <Typography variant="caption" sx={{color: 'text.secondary'}}>{parts.join(' · ')}</Typography>}
                 {!isNew && pl.summary && (

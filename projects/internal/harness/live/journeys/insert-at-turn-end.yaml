@@ -1,0 +1,66 @@
+name: insert-at-turn-end
+description: >
+  The user writes while the coordinator's turn is about to end (its last
+  reply is being produced): the message joins that turn, Claude Code answers
+  it in a turn of its own after the one Projects was running, and the Projects
+  tools still work there, so the thread starts. Until #3030 this was a known
+  gap: the tools refused with "No coordinator turn is active" (and the model
+  reached for Claude Code's own CronCreate instead).
+project:
+  name: Demo
+  goal: Ship the demo app
+model:
+  id: insert-at-turn-end
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: greet
+            expect: {last_text_contains: "Hi"}
+            # Held until the driver has sent the second message, so it is
+            # inserted while this turn's last request is in flight.
+            after: ["signal:sent"]
+            reply: {content: "Hello! What should we work on?"}
+          - id: act
+            expect: {last_user_contains: "add a CHANGELOG"}
+            reply:
+              tool_calls:
+                - id: start
+                  name: mcp__tingly-projects__start_thread
+                  arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md and commit it."}
+                  spawns: thread
+                  expect_result: {contains: "\"state\":\"started\"", is_error: false}
+          - id: answered
+            reply: {content: "Started Add CHANGELOG."}
+          - id: report
+            expect: {last_text_contains: 'kind="check-in"'}
+            reply: {content: "Add CHANGELOG is committed and waits for review."}
+      thread:
+        bind: {system_contains: "Your task: Add CHANGELOG"}
+        capture:
+          cwd: {from: system, regex: "in your own worktree \\(([^)]+)\\)"}
+        steps:
+          - id: write
+            reply:
+              tool_calls:
+                - {id: write, name: Write, arguments: {file_path: "{{cwd}}/CHANGELOG.md", content: "# Changelog\n"}, expect_result: {is_error: false}}
+          - id: commit
+            reply:
+              tool_calls:
+                - {id: commit, name: Bash, arguments: {command: "git add CHANGELOG.md && git commit -qm 'Add CHANGELOG'", description: Commit}, expect_result: {is_error: false}}
+          - id: done
+            reply: {content: "Added CHANGELOG.md and committed it."}
+steps:
+  - say: Hi
+  - reached: coordinator.greet
+  - say: Please add a CHANGELOG.
+  - signal: sent
+  - served: coordinator.report
+expect:
+  threads: 1
+  thread:
+    Add CHANGELOG: {status: ready, commits_ahead: 1}
+  conversation_contains: ["waits for review"]

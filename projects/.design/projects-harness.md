@@ -16,7 +16,7 @@
 - 事件信封与回复预算：场景检查信封的来源和信任标记、伪造信封被转义、`replies_since_user` 与 `minutes_since_user` 的数值；新增不变量 `trust.envelope-intact`。模型是否真的遵守这些规则，要等阶段 4 的真模型评测才能验证。
 - 线程到协调者的通道（`thread_request_test.go`、`notify_test.go`，设计见 `thread-coordinator-channel.md`，已实现）：线程自己的 session 有 `notify_coordinator`，没有 start_thread、propose_threads、message_thread；线程发的通知以 trust="relay" 的 kind="notify" 事件到协调者（伪造的信封被转义），协调者用 `propose_threads` 出卡，用户点开始前什么都没启动，启动后的线程来源是 suggestion；所有 session（协调者和线程）都带 crossSessionInbound=refuse、禁用 ListAgents，线程的 SendMessage 只能发给子 agent id，协调者没有 SendMessage。这些场景变异检查过。
 - MCP 工具表（`.design/mcp-tools.md`）的守护（`mcp_tools_test.go`）：线程从选定的 base 和分支名起步（worktree 里有 base 的工作，合并目标是 base，项目自己的 base 分支不变）；被拒的 base、分支名或提议不留线程、分支和建议卡，协调者能收到原因并改正；Stop 记录是谁停的，Reopen 对运行中的线程不动、对已解决的线程恢复并记录；协调者的 session 拿到整张工具表（16 个，加工具要有意改这里）。新增不变量 `status.resolved-consistent`：线程是 resolved 当且仅当有解决时间。每个场景都做过变异检查：去掉 `propose_threads` 的校验、去掉 Reopen 的状态判断、让 `base` 不生效，对应场景都会失败。
-- 线程的 issue/PR 工具（`github_tools_test.go`，设计见 `github-tools.md`）：线程通过 `create_pr` 工具开 PR（GitHub 是替身，origin 经 `insteadOf` 指向本地裸仓库），只有它自己的分支被推送、main 不动，记录落库，协调者的 `get_thread` 看得到 PR；没有 GitHub origin 时工具拒绝且不留记录。堆叠场景（G3）：线程在同一工作区切换分支，用 `create_pr(head, base)` 依次为两个分支开 PR（上层 base 指向下层），再用 `update` 把上层 base 改回 main；两条记录都带 `head`/`base`，协调者的 `get_thread` 能看到，默认分支和不存在的分支不能当 head。`ActorCtx` 的线程回合可经 `coordtest.ToolSession` 调用自己的 MCP 工具。
+- 线程的 issue/PR 工具（`github_tools_test.go`，设计见 `github-tools.md`）：线程通过 `create_pr` 工具开 PR（GitHub 是替身，origin 经 `insteadOf` 指向本地裸仓库），只有它自己的分支被推送、main 不动，记录落库，协调者的 `get_thread` 看得到 PR；没有 GitHub origin 时工具拒绝且不留记录。堆叠场景（G3）：线程在同一工作区切换分支，用 `create_pr(head, base)` 依次为两个分支开 PR（上层 base 指向下层），再用 `update` 把上层 base 改回 main；两条记录都带 `head`/`base`，协调者的 `get_thread` 能看到，默认分支和不存在的分支不能当 head。G4（事故"堆叠 PR 合进了堆叠分支而不是 main"）：下层 PR squash 合入 main 后，上层 PR 还指着下层分支时 `merge` 被拒、提示先 `update`，改 base 后合入 main。`ActorCtx` 的线程回合可经 `coordtest.ToolSession` 调用自己的 MCP 工具。
 - 下文 §1 起是完整设计，未标注"已实施"的都是后续阶段。
 
 ## 1. 要验证的对象
@@ -134,3 +134,80 @@ vmodel 不再用来测协议。它只在一处有价值：作为**可编程的�
 - **随机检查会不会不稳定？** 固定种子，失败时输出种子和缩小后的序列，保证可复现。
 - **行为画像是不是在测假模型？** 画像是对手，不是被测对象。被测的是协调者循环、状态机和 prompt 约束；画像只负责制造情形。真模型档才检验 prompt 对真实模型的约束力。
 - **没有验证的部分**：真实 Claude Code 线程的行为，需要本机 CLI，只放在真模型档。
+
+## 8. 覆盖驱动（2026-12-09 起）
+
+单元测试已经把 `internal/project` 覆盖到 86%（`go test ./...`），所以"再多覆盖几行"不是目标。缺的是**端到端**：
+同一段代码在真实 CLI、真实进程层、真实时序下有没有走到。度量的对象因此是两档 harness 驱动出来的覆盖，按功能区域看，
+不是总数。
+
+### 8.1 怎么量
+
+- 进程内档：`go test -coverpkg=github.com/tingly-dev/tingly-box/projects/...,github.com/tingly-dev/tingly-box/agentboot/... -coverprofile=inproc.out ./internal/harness/`
+- 真实档：`go build -cover -coverpkg=<同上> -o tingly-project-cover ./projects/cmd/tingly-project`，然后
+  `tingly-project harness run <旅程…> --projects-bin tingly-project-cover --cover-dir D`（服务器收到 SIGTERM 正常退出时写出计数），
+  `go tool covdata textfmt -i=D -o live.out`。
+- 按区域汇总：`script/ci/projects-coverage-areas.py [--files] live.out inproc.out`（多个 profile 取并集；区域是文件清单，在脚本里随代码一起改）。
+
+### 8.2 基线（main 3489a4dd9 + 本次刷新，Claude Code 2.1.337）
+
+刷新前真实档 13 条旅程只过 2 条（auto 模式分类器、MCP 工具延迟加载、`start_thread` 结果格式、`SubagentHandback`，见
+`.design/vmodel-script.md` §9.1）。刷新后 13 条全过，`subagent` 带一个已知缺口步骤。
+
+| 区域 | 真实档 13 条 | 进程内档 | 两档并集 | 全部单元测试 |
+| --- | --- | --- | --- | --- |
+| `internal/project` | 25.3% | 26.8% | 33.6% | 85.9% |
+| agentboot（全部） | 38.3% | 8.7% | 39.8% | 45.7% |
+| 协调者工具 | 58.9% | 62.2% | 69.4% | 87.7% |
+| 决策卡 | 22.4% | 23.4% | 24.1% | 88.0% |
+| 提议 / 自动开始 | 12.3% | 15.8% | 15.8% | 87.1% |
+| GitHub / 堆叠 PR | 5.7% | 13.9% | 16.0% | 78.3% |
+| 存活 / 后台任务 | 40.8% | 39.8% | 61.2% | 89.8% |
+| 会话导入 | 0% | 0% | 0% | 74.1% |
+| 发出的文件 | 24.5% | 0% | 24.5% | 81.1% |
+| 下一句建议 | 25.0% | 25.0% | 25.0% | 91.7% |
+| notify / cite / 用户原话 | 19.0% | 29.7% | 31.5% | 90.3% |
+| 定时任务 | 8.2% | 1.5% | 8.2% | 81.3% |
+| worktree / 共享布局 | 20.1% | 18.2% | 20.9% | 85.9% |
+| 回合 / 停止 / 恢复 | 45.9% | 39.3% | 50.4% | 85.4% |
+| 权限 | 19.0% | 2.0% | 19.0% | 86.5% |
+| agentboot claude 进程层 | 34.3% | 0% | 34.3% | 39.2% |
+
+读法：进程内档几乎不碰 agentboot 进程层（0%），而用户遇到的不少问题（usage、首回合竞态、插入、交回）都在那一层，只有真实档能走到。
+
+### 8.3 把真实事故变成场景
+
+1. **先写旅程再修**：每个事故先在真实档复现成一条旅程（失败），修好后翻成断言；修不了的写成 `KNOWN GAP` 步骤（不可选，修好时会报"未消费"，逼着翻转）。
+2. **每步之后的不变量**（已实施，`live/invariants.go`）：真实档 runner 在每个动作后和结束时经 API 检查
+   `wait.has-reason`、`status.ready-has-commits`、`status.resolved-consistent`、`status.rests-by-one-rule`（与进程内档同名同义），
+   以及 `report.not-empty`（不存空汇报、不给协调者发空的 finished 更新）、`report.once`（协调者收到某线程的 finished 更新不多于该线程的汇报数）；
+   每条只报一次，带首次发现时的步骤。没有 #3087 的修复时，它在 `subagent` 上独立报出空汇报。
+   还没做：协调者输入账本（无 `uncertain` 残留，需要 API）、报告里有 cite、并发槽数。
+3. **故障注入**：脚本步骤已支持 `delay` 和 `error`；加上流中断（中途断开）、进程崩溃（runner 杀掉 `claude` 子进程）、晚到的通知（`after` 扣住）。
+4. **回放**：真实会话的 `~/.claude/projects/*.jsonl` 和 `thread_events` 转成脚本（每个 session 一条轨道，回复照抄），用于"这次真实出过事的对话，改动后还会不会出"。先做半自动转换器，人改断言。
+5. **抖动**：进程内档的新场景跑 `-race -count=20 -cpu 1,2`；真实档的新旅程连跑 3 次再合入。
+
+### 8.4 跟踪（已实施）
+
+- `script/ci/checks/harness-projects-coverage.sh`：进程内档的按区域覆盖表；每日 `test-projects` 在测试之后跑它，表写进 job summary，
+  `continue-on-error`。**只报告、不设门槛**：单测已把多数区域覆盖到 80% 以上，门槛只会奖励不增加信息的测试；要卡就卡不变量清单。
+- `script/ci/checks/harness-projects-live.sh`：真实档全部旅程 + 覆盖表，需要本机 `claude`（没有就 skip），约 3 分钟；
+  `run changed` 在改了 live harness 或 `vmodel/script` 时会挑中它。Claude Code 升级时先跑它（2.1.337 一次弄坏了 13 条里的 11 条）。
+
+### 8.5 逐步补齐的结果（同一构建测，真实档）
+
+| 步骤 | 新增 | 覆盖变化 |
+| --- | --- | --- |
+| 刷新（#3086） | 13 条旅程修复 | 2/13 → 13/13 通过 |
+| 卡片与授权（#3089） | `decision-custom-answer`、`permission-grant` | 权限 19.0% → 47.0% |
+| 堆叠合并（#3094，进程内 G4） | 合入已合并分支的拦截 | GitHub 文件（links*/github*）34.9% → 37.2% |
+| 不变量 | 每步后 6 条 | 独立抓到 #3087 的空汇报 |
+| 定时与后台任务 | `schedule-run`、`background-task` | 定时任务 8.2% → 32.5% |
+| 停止与重试 | `stop-and-resume`、`model-error-retry`（vmodel：放弃等待、错误不重放） | agentboot engine 49.7% → 54.1%，回合/停止/恢复 45.6% → 47.5% |
+| 发出的文件与下一句建议 | `expect.files`、`expect.next_prompts`、`next-prompt`（vmodel：`fork` 背景规则） | 下一句建议 25.0% → 75.0% |
+| 合计（20 条） | | `internal/project` 25.3% → 28.6%，agentboot 38.3% → 43.5%，agentboot 进程层 34.3% → 39.1% |
+
+**范围（用户 2026-12-09 定）**：真实档只是借用 vmodel 驱动真实 CLI，不追求每个流程都覆盖。下面这些不做，除非出了事故需要复现：
+会话导入（需要文件夹项目和 isolated HOME 里活着的终端会话）、协调者看到用户直接发给线程的消息（#3070 合入后若出事故再补）、
+`report.once` 以外的账本不变量（`uncertain` 残留需要 API）、流中断与进程崩溃注入、真实会话回放。新场景按 §8.3 第 1 条：由事故驱动。
+

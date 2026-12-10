@@ -1,0 +1,65 @@
+[
+  {
+    "kind": "system",
+    "content": "claude code session f80f40db-376d-4ab6-b5d4-a783b39f8b21"
+  },
+  {
+    "role": "assistant",
+    "content": "Let me check."
+  },
+  {
+    "kind": "tool_use",
+    "content": "Bash",
+    "request_id": "toolu_d5ee41c456fe4c30aaec",
+    "payload": {
+      "command": "echo hi",
+      "description": "say hi"
+    }
+  },
+  {
+    "kind": "tool_result",
+    "content": "hi",
+    "request_id": "toolu_d5ee41c456fe4c30aaec",
+    "payload": {
+      "is_error": false
+    }
+  },
+  {
+    "role": "assistant",
+    "content": "Done: it printed hi."
+  },
+  {
+    "kind": "usage",
+    "payload": {
+      "model": "cc[1m]",
+      "input_tokens": 12,
+      "output_tokens": 80,
+      "cache_read_tokens": 60000,
+      "cache_write_tokens": 2400,
+      "context_tokens": 32006,
+      "context_window": 1000000,
+      "duration_ms": 187
+    }
+  },
+  {
+    "kind": "system",
+    "content": "claude code session f80f40db-376d-4ab6-b5d4-a783b39f8b21"
+  },
+  {
+    "role": "assistant",
+    "content": "Done: it printed hi."
+  },
+  {
+    "kind": "usage",
+    "payload": {
+      "model": "cc[1m]",
+      "input_tokens": 6,
+      "output_tokens": 40,
+      "cache_read_tokens": 30000,
+      "cache_write_tokens": 1200,
+      "context_tokens": 32006,
+      "context_window": 1000000,
+      "duration_ms": 17
+    }
+  }
+]

@@ -50,6 +50,35 @@ describe('ThreadsView with a working directory\'s groups', () => {
         expect(screen.getByRole('group', { name: 'overview.pinned' })).toBeInTheDocument();
     });
 
+    it('pins from the list too: a star on each row, pinned rows in one section on top, shared with the board', () => {
+        // The star is a keyboard-reachable button of the row; it must not open the thread.
+        const onOpen = vi.fn();
+        show({ onOpen });
+        const star = within(screen.getByRole('region', { name: 'Done' })).getByRole('button', { name: 'overview.pin' });
+        fireEvent.click(star);
+        expect(onOpen).not.toHaveBeenCalled();
+        expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.folder-1') ?? '[]')).toEqual(['c']);
+        // The pinned row leaves its group for the section above every group, and keeps a lit star that unpins.
+        const pinned = screen.getByRole('region', { name: 'overview.pinned' });
+        expect(within(pinned).getByText('README intro')).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Done' })).not.toBeInTheDocument();
+        const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+        expect(regions[0]).toBe('overview.pinned');
+        // The board shows the same pin.
+        fireEvent.click(screen.getByRole('button', { name: 'overview.view.board' }));
+        expect(within(screen.getByRole('group', { name: 'overview.pinned' })).getByText('README intro')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.view.list' }));
+        fireEvent.click(within(screen.getByRole('region', { name: 'overview.pinned' })).getByRole('button', { name: 'overview.unpin' }));
+        expect(screen.queryByRole('region', { name: 'overview.pinned' })).not.toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'Done' })).getByText('README intro')).toBeInTheDocument();
+    });
+
+    it('shows the checkbox, not the star, on a row in the select mode', () => {
+        show({ bulk: { resolve: vi.fn(), archive: vi.fn() } });
+        fireEvent.click(screen.getByRole('button', { name: 'overview.select' }));
+        expect(screen.queryByRole('button', { name: 'overview.pin' })).not.toBeInTheDocument();
+    });
+
     it('takes the line under a title from the page', () => {
         show({ subtitle: (s) => (s.wait_reason ? `reason: ${s.wait_reason}` : undefined) });
         expect(screen.getByText('reason: Approve npm test')).toBeInTheDocument();
@@ -136,6 +165,30 @@ describe('ThreadsView with the select mode', () => {
         expect(screen.getByText('overview.selectedCount:1')).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'overview.bulkResolve' }));
         expect(bulk.resolve).toHaveBeenCalledWith(['a']);
+    });
+
+    it('shows a running pinned thread\'s spinner in its star\'s slot, in the list and on the board', () => {
+        // The pinned section hides the status group, so the star's slot says the thread is running.
+        const queued = th('q', 'Queued one', 'working', { queued: true });
+        localStorage.setItem('tingly-project.overview.pinned.folder-1', JSON.stringify(['b', 'c', 'q']));
+        show({ threads: [...sessions, queued] });
+        const check = (scope: HTMLElement) => {
+            const running = within(scope).getByRole('button', { name: 'overview.pinnedWorking' });
+            // The spinner shows at rest; the star stays in the button for hover and focus, which reveal it to toggle.
+            expect(running.querySelector('.pin-spin')).not.toBeNull();
+            expect(running.querySelector('.pin-icon')).not.toBeNull();
+            fireEvent.click(running);
+            expect(JSON.parse(localStorage.getItem('tingly-project.overview.pinned.folder-1') ?? '[]')).toEqual(['c', 'q']);
+            localStorage.setItem('tingly-project.overview.pinned.folder-1', JSON.stringify(['b', 'c', 'q']));
+            // A pinned thread at rest, or queued and not started, keeps the plain star.
+            expect(within(scope).getAllByRole('button', { name: 'overview.unpin' })).toHaveLength(2);
+            for (const b of within(scope).getAllByRole('button', { name: 'overview.unpin' })) expect(b.querySelector('.pin-spin')).toBeNull();
+        };
+        check(screen.getByRole('region', { name: 'overview.pinned' }));
+        cleanup();
+        show({ threads: [...sessions, queued] });
+        fireEvent.click(screen.getByRole('button', { name: 'overview.view.board' }));
+        check(screen.getByRole('group', { name: 'overview.pinned' }));
     });
 
     it('keeps the toolbar without the select mode when the page cannot bulk-act', () => {

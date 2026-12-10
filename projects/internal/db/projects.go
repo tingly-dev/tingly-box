@@ -3,6 +3,7 @@ package db
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 // the IM /project list.
 func (s *Store) ListProjects(q string, archived bool) ([]Project, error) {
 	var out []Project
-	tx := s.db.Model(&Project{})
+	tx := s.db.Model(&Project{}).Where("deleted_at IS NULL")
 	if archived {
 		tx = tx.Where("archived_at IS NOT NULL")
 	} else {
@@ -81,8 +82,20 @@ func (s *Store) CreateProjectWithMain(p *Project, main *Thread, projectsDir stri
 	})
 }
 
-// GetProject loads a project.
+// GetProject loads a project. A deleted project is ErrNotFound: nothing
+// that serves, routes or runs work sees it; GetProjectAny is for the few
+// places that handle deleted projects themselves.
 func (s *Store) GetProject(id string) (*Project, error) {
+	var p Project
+	if err := s.db.First(&p, "id = ? AND deleted_at IS NULL", id).Error; err != nil {
+		return nil, notFound(err)
+	}
+	return &p, nil
+}
+
+// GetProjectAny loads a project, deleted or not: the cleanup report and
+// Restore read deleted projects.
+func (s *Store) GetProjectAny(id string) (*Project, error) {
 	var p Project
 	if err := s.db.First(&p, "id = ?", id).Error; err != nil {
 		return nil, notFound(err)
@@ -90,13 +103,47 @@ func (s *Store) GetProject(id string) (*Project, error) {
 	return &p, nil
 }
 
-// DeleteProjectCascade removes a project and everything scoped to it: its
-// threads, their events, its coordinator inputs and its IM bindings. No user
-// action deletes a project (archiving is the only removal the app offers);
-// Fork calls this to roll back a copy that failed midway.
+// ListDeletedProjects returns the deleted projects, most recently deleted
+// first.
+func (s *Store) ListDeletedProjects() ([]Project, error) {
+	out := []Project{}
+	err := s.db.Where("deleted_at IS NOT NULL").Order("deleted_at DESC, rowid DESC").Find(&out).Error
+	return out, err
+}
+
+// SetProjectDeleted marks a project deleted (at non-nil) or restores it
+// (nil). Deleting also archives a project that is not archived yet, so a
+// restored project comes back quiet; restoring leaves it archived. It is the
+// only writer of deleted_at (the column is read-only to Save).
+func (s *Store) SetProjectDeleted(id string, at *time.Time) error {
+	var res *gorm.DB
+	if at != nil {
+		res = s.db.Exec("UPDATE projects SET deleted_at = ?, archived_at = COALESCE(archived_at, ?) WHERE id = ?", *at, *at, id)
+	} else {
+		res = s.db.Exec("UPDATE projects SET deleted_at = NULL WHERE id = ?", id)
+	}
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteProjectCascade removes a project's rows and everything scoped to it:
+// its threads, their events and coordinator settings deliveries, its
+// coordinator inputs, its schedules and its IM bindings (by project or by one
+// of its threads). Deleting a project in the app is a soft delete
+// (SetProjectDeleted) that keeps all of this; Fork calls this to roll back a
+// copy that failed midway.
 func (s *Store) DeleteProjectCascade(projectID string) error {
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("target_project_id = ?", projectID).Delete(&ChannelBinding{}).Error; err != nil {
+		threads := tx.Model(&Thread{}).Select("id").Where("project_id = ?", projectID)
+		if err := tx.Where("target_project_id = ? OR thread_id IN (?) OR target_thread_id IN (?)", projectID, threads, threads).Delete(&ChannelBinding{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("thread_id IN (?)", threads).Delete(&CoordinatorSettingsDelivery{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("project_id = ?", projectID).Delete(&WorkerInput{}).Error; err != nil {
@@ -189,6 +236,46 @@ func (s *Store) SaveProjectWithEvent(p *Project, e *ThreadEvent, keep ...string)
 // TouchProject bumps a project's UpdatedAt (recent activity).
 func (s *Store) TouchProject(id string) error {
 	return s.db.Model(&Project{}).Where("id = ?", id).UpdateColumn("updated_at", time.Now()).Error
+}
+
+// OpenDecisions is how many of a project conversation's decision cards still
+// wait on the user (neither answered nor closed), and the newest one's
+// question and time.
+type OpenDecisions struct {
+	Open     int        `json:"open"`
+	Question string     `json:"question,omitempty"`
+	At       *time.Time `json:"at,omitempty"`
+}
+
+// OpenDecisions maps project ID → its waiting decision cards; a project with
+// none is absent. One query over the decision rows of every main thread.
+func (s *Store) OpenDecisions() (map[string]OpenDecisions, error) {
+	var rows []struct {
+		ProjectID string
+		Question  string
+		CreatedAt time.Time
+	}
+	err := s.db.Table("thread_events AS e").
+		Select("p.id AS project_id, COALESCE(json_extract(e.payload, '$.question'), '') AS question, e.created_at AS created_at").
+		Joins("JOIN projects AS p ON p.main_thread_id = e.thread_id").
+		Where("e.kind = ? AND json_valid(e.payload)", EvDecision).
+		Where("json_extract(e.payload, '$.chosen') IS NULL").
+		Where("COALESCE(json_extract(e.payload, '$.custom'), '') = ''").
+		Where("COALESCE(json_extract(e.payload, '$.closed'), '') = ''").
+		Order("e.created_at ASC, e.rowid ASC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]OpenDecisions{}
+	for _, r := range rows {
+		at := r.CreatedAt
+		o := out[r.ProjectID]
+		o.Open++
+		o.Question, o.At = r.Question, &at
+		out[r.ProjectID] = o
+	}
+	return out, nil
 }
 
 // ThreadCounts is how many threads a project has in each Overview group.
@@ -480,6 +567,15 @@ func (s *Store) UpdateThreadEvent(e *ThreadEvent) error {
 		UpdateColumns(map[string]any{"kind": e.Kind, "content": e.Content, "payload": e.Payload, "updated_at": e.UpdatedAt}).Error
 }
 
+// StopRunningCompactions settles the compaction cards still running, which
+// only a turn of a process that is gone could have ended (the app stopped
+// mid-compaction, or an older build left them open): they read stopped.
+func (s *Store) StopRunningCompactions() error {
+	return s.db.Model(&ThreadEvent{}).
+		Where("kind = ? AND content = ? AND json_extract(payload, '$.state') = ?", EvCommand, "compact", "running").
+		UpdateColumns(map[string]any{"payload": gorm.Expr("json_set(payload, '$.state', ?)", "stopped"), "updated_at": time.Now().UTC()}).Error
+}
+
 // EventPage asks for part of a thread's transcript.
 type EventPage struct {
 	// Parent picks the line to page through: empty is the thread's own
@@ -508,6 +604,18 @@ type EventPage struct {
 	// their results, all of them; nothing else applies. The progress panel
 	// reads the checklist calls of a transcript it has only a page of.
 	Tools []string
+}
+
+// RecentThreadEventsOfKinds returns the latest limit events of the thread's
+// own conversation (no subagent steps) of the given kinds, oldest first. It
+// reaches back past the many tool events a long thread piles up between two
+// of the user's messages.
+func (s *Store) RecentThreadEventsOfKinds(threadID string, kinds []string, limit int) ([]ThreadEvent, error) {
+	var out []ThreadEvent
+	err := s.db.Where("thread_id = ? AND parent = '' AND kind IN ?", threadID, kinds).
+		Order("created_at DESC, rowid DESC").Limit(limit).Find(&out).Error
+	slices.Reverse(out)
+	return out, err
 }
 
 // PageThreadEvents returns part of a thread's transcript in order, and

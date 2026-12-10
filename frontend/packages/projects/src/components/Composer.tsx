@@ -35,6 +35,10 @@ interface SlashCommand {
  * names and sources line up on every row. */
 const KIND_COL = '44px';
 const SOURCE_COL = '56px';
+/** The command lists show about eight rows, less when the window is short,
+ * and scroll inside; a row's description is one line, the full text on hover. */
+const SLASH_MAX_HEIGHT = 'min(18rem, 40vh)';
+const PLUS_MAX_HEIGHT = 'min(24rem, 60vh)';
 
 /** The left column: blank for a built-in, "skill" for anything loaded. */
 const kindKey = (c: SlashCommand): string => (c.literal ? 'composer.tag.skill' : '');
@@ -295,6 +299,12 @@ export function Composer({
     const [contextOpen, setContextOpen] = useState(false);
     const [files, setFiles] = useState<Pending[]>([]);
     useLayoutEffect(() => { onAttachmentsChange?.(files.length > 0); }, [files.length, onAttachmentsChange]);
+    // Up/Down recall earlier messages. An open menu takes the keys first: the
+    // slash menu's handler returns before history sees them, and the + menu
+    // holds focus. The suggestion (ghost text) hides while history.browsing.
+    const history = useInputHistory({ value: text, onChange: setText, entries: historyEntries, storageKey: historyKey, enabled: !disabled });
+    const browsingRef = useRef(false);
+    useLayoutEffect(() => { browsingRef.current = history.browsing; }, [history.browsing]);
     const [attachError, setAttachError] = useState('');
     const fileInput = useRef<HTMLInputElement>(null);
     const nextKey = useRef(0);
@@ -383,14 +393,30 @@ export function Composer({
         ctx.font = font;
         return ctx.measureText(value).width > width;
     }, []);
+    // While Up/Down page through history the box only grows: it keeps the
+    // stacked layout and the tallest height it reached, so entries of different
+    // lengths do not make it jump on every key. Leaving history (the draft back,
+    // an edit, a send) lets it fit its text again.
     useLayoutEffect(() => {
         if (oneLine.current.width === 0) measureLayout();
-        setMulti(decideMulti(text));
-    }, [text, measureLayout, decideMulti]);
+        setMulti((was) => (history.browsing && was) || decideMulti(text));
+    }, [text, history.browsing, measureLayout, decideMulti]);
+    const heightFloor = useRef(0);
+    useLayoutEffect(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        if (!history.browsing) {
+            heightFloor.current = 0;
+            el.style.minHeight = '';
+            return;
+        }
+        heightFloor.current = Math.max(heightFloor.current, el.offsetHeight);
+        el.style.minHeight = `${heightFloor.current}px`;
+    }, [text, history.browsing]);
     useEffect(() => {
         const grid = gridRef.current;
         if (!grid || typeof ResizeObserver === 'undefined') return;
-        const ro = new ResizeObserver(() => { measureLayout(); setMulti(decideMulti(inputRef.current?.value ?? '')); });
+        const ro = new ResizeObserver(() => { measureLayout(); setMulti((was) => (browsingRef.current && was) || decideMulti(inputRef.current?.value ?? '')); });
         ro.observe(grid);
         if (attachRef.current) ro.observe(attachRef.current);
         if (actionsRef.current) ro.observe(actionsRef.current);
@@ -458,11 +484,6 @@ export function Composer({
         );
     };
 
-    // Up/Down recall earlier messages. An open menu takes the keys first: the
-    // slash menu's handler returns before history sees them, and the + menu
-    // holds focus. The suggestion (ghost text) hides while history.browsing.
-    const history = useInputHistory({ value: text, onChange: setText, entries: historyEntries, storageKey: historyKey, enabled: !disabled });
-
     // The "/" menu: built-ins first, then the config-defined commands, while
     // the first word is a strict prefix of a command's name. A complete name
     // closes it, so Enter sends the command.
@@ -480,6 +501,13 @@ export function Composer({
     // A recalled "/co…" does not open the slash menu, so Up keeps browsing.
     const slashOpen = slash.length > 0 && slashClosed !== text && !disabled && !history.browsing;
     const slashActive = Math.min(slashPick, slash.length - 1);
+    // The list scrolls inside its capped height: keep the highlighted row in view as Up/Down moves it.
+    const slashActiveRef = useRef<HTMLDivElement>(null);
+    useEffect(() => { slashActiveRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [slashActive, slashOpen]);
+    /** A row's hover text: its source, then the full description (cut to one line in the row), then the prompt. */
+    const commandDescription = (c: SlashCommand) => (c.literal ? c.description : t(c.description));
+    const commandTip = (c: SlashCommand) => [sourceTipKey(c) && t(sourceTipKey(c)), commandDescription(c), c.prompt !== commandDescription(c) && c.prompt]
+        .filter(Boolean).join('\n\n');
     const pickSlash = (name: string) => {
         setText(`/${name} `);
         setSlashPick(0);
@@ -649,7 +677,7 @@ export function Composer({
             onClose={() => setPlusMenu(null)}
             anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
             transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-            slotProps={{ paper: { sx: { minWidth: 320, maxWidth: 460, maxHeight: '60vh' } } }}
+            slotProps={{ paper: { sx: { minWidth: 320, maxWidth: 460, maxHeight: PLUS_MAX_HEIGHT } } }}
         >
             {allCommands.map((c) => (
                 <Tooltip
@@ -657,10 +685,11 @@ export function Composer({
                     placement="right"
                     enterDelay={400}
                     title={(
-                        <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontFamily: c.prompt ? fontMono : undefined, fontSize: fontSizes.sm }}>
+                        <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontSize: fontSizes.sm }}>
                             {c.literal && <Box component="span" sx={{ display: 'block', fontFamily: fontMono, fontWeight: 600, mb: 0.5 }}>/{c.name}</Box>}
                             {sourceTipKey(c) && <Box component="span" sx={{ display: 'block', opacity: 0.8, mb: 0.5, fontFamily: 'inherit' }}>{t(sourceTipKey(c))}</Box>}
-                            {c.prompt ?? (c.literal ? c.description : t(c.description))}
+                            {commandDescription(c)}
+                            {c.prompt && c.prompt !== commandDescription(c) && <Box component="span" sx={{ display: 'block', mt: 0.5, fontFamily: fontMono }}>{c.prompt}</Box>}
                         </Box>
                     )}
                 >
@@ -795,14 +824,15 @@ export function Composer({
             role="listbox"
             aria-label={t('composer.commands')}
             elevation={3}
-            sx={{ position: 'absolute', left: 0, right: 0, bottom: '100%', mb: 0.75, py: 0.5, borderRadius: radius.row, zIndex: 2, overflow: 'hidden' }}
+            sx={{ position: 'absolute', left: 0, right: 0, bottom: '100%', mb: 0.75, py: 0.5, borderRadius: radius.row, zIndex: 2, maxHeight: SLASH_MAX_HEIGHT, overflowY: 'auto', overscrollBehavior: 'contain' }}
         >
             {slash.map((c, i) => (
                 <Box
                     key={c.name}
+                    ref={i === slashActive ? slashActiveRef : undefined}
                     role="option"
                     aria-selected={i === slashActive}
-                    title={sourceTipKey(c) ? `${t(sourceTipKey(c))}\n\n${c.prompt ?? ''}` : c.prompt}
+                    title={commandTip(c)}
                     onMouseDown={(e) => { e.preventDefault(); pickSlash(c.name); }}
                     onMouseEnter={() => setSlashPick(i)}
                     sx={{ display: 'flex', alignItems: 'baseline', gap: 1, px: 1.5, py: 0.75, cursor: 'pointer', bgcolor: i === slashActive ? 'action.selected' : 'transparent' }}
@@ -810,7 +840,7 @@ export function Composer({
                     <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
                     <Typography component="span" title={`/${c.name}`} sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600, flexShrink: 0.3, maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Typography>
                     {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
-                    <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 'auto', textAlign: 'right', flex: '1 1 0', minWidth: '10ch' }}>{c.literal ? c.description : t(c.description)}</Typography>
+                    <Typography component="span" variant="body2" color="text.secondary" noWrap sx={{ ml: 'auto', textAlign: 'right', flex: '1 1 0', minWidth: '10ch' }}>{c.literal ? c.description : t(c.description)}</Typography>
                     <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>
                 </Box>
             ))}
@@ -924,7 +954,7 @@ export function Composer({
                     {stopButton}
                 </Box>
             ) : threadLayout ? (
-                <Box ref={gridRef} sx={{
+                <Box ref={gridRef} data-testid="composer-grid" data-layout={multi ? 'stacked' : 'row'} sx={{
                     display: 'grid',
                     gridTemplateColumns: 'auto minmax(0, 1fr) auto',
                     gridTemplateAreas: multi ? '"input input input" "attach . actions"' : '"attach input actions"',

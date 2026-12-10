@@ -110,6 +110,22 @@ type Project struct {
 	ThreadModel        string `gorm:"size:200" json:"thread_model"`
 	CoordinatorEffort  string `gorm:"size:32" json:"coordinator_effort"`
 	ThreadEffort       string `gorm:"size:32" json:"thread_effort"`
+	// CoordinatorPrompt replaces the built-in system prompt of the project's
+	// coordinator (project.CoordinatorPrompt); empty follows the built-in one.
+	// It is read and written on its own route, so it stays out of the project
+	// JSON every list carries.
+	CoordinatorPrompt string `gorm:"type:text" json:"-"`
+	// OutputStyle is how the project's agents write their messages, above all
+	// the last one of each turn: "" (their own way), a preset (concise,
+	// detailed, report) or custom (OutputStyleText). See project.OutputStyleFor.
+	OutputStyle string `gorm:"size:32" json:"output_style"`
+	// OutputStyleText is the custom style's text. It is kept while a preset is
+	// picked, so switching back does not lose it, and like CoordinatorPrompt it
+	// stays out of the project JSON.
+	OutputStyleText string `gorm:"type:text" json:"-"`
+	// OutputStyleScope says who follows the style: "" both the coordinator and
+	// the threads, "threads" or "coordinator".
+	OutputStyleScope string `gorm:"size:16" json:"output_style_scope"`
 	// CoordinatorAutoAnswer says when the coordinator answers its own decision
 	// card with the recommended option, without the user: off, delay,
 	// delay:<minutes> or now, the same values a thread's AutoAnswer takes.
@@ -177,8 +193,15 @@ type Project struct {
 	Paused            bool       `json:"paused"`
 	Starred           bool       `json:"starred"`
 	ArchivedAt        *time.Time `json:"archived_at,omitempty"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
+	// DeletedAt marks a deleted project: a soft delete that hides it from
+	// everything the app reads (GetProject, lists, routing, schedules) while
+	// its rows stay, so the cleanup view can say what is left on disk and
+	// Restore can bring it back. It is read-only to GORM (->): a settings save
+	// holding an older copy can never undelete a project; only
+	// SetProjectDeleted writes it. See .design/project-deletion.md.
+	DeletedAt *time.Time `gorm:"->;index" json:"deleted_at,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 // DefaultThreadPermissionMode is the permission mode a thread starts in when

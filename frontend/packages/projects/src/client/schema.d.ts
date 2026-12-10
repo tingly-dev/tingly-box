@@ -204,6 +204,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The settings new projects start from: the user's project defaults over the built-in values, and the built-in values
+         * @description The settings new projects start from: the user's project defaults over the built-in values, and the built-in values
+         */
+        get: operations["apiV1ProjectsDefaultsGet"];
+        put?: never;
+        post?: never;
+        /**
+         * Forget the project defaults: new projects start from the built-in values again
+         * @description Forget the project defaults: new projects start from the built-in values again
+         */
+        delete: operations["apiV1ProjectsDefaultsDelete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.
+         * @description Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.
+         */
+        patch: operations["apiV1ProjectsDefaultsPatch"];
+        trace?: never;
+    };
+    "/api/v1/projects/defaults/coordinator-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one
+         * @description The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one
+         */
+        get: operations["apiV1ProjectsDefaultsCoordinator-promptGet"];
+        /**
+         * Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change
+         * @description Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change
+         */
+        put: operations["apiV1ProjectsDefaultsCoordinator-promptPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/defaults/output-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The output style new projects start with, and the presets' texts
+         * @description The output style new projects start with, and the presets' texts
+         */
+        get: operations["apiV1ProjectsDefaultsOutput-styleGet"];
+        /**
+         * Set the output style new projects start with. Existing projects do not change
+         * @description Set the output style new projects start with. Existing projects do not change
+         */
+        put: operations["apiV1ProjectsDefaultsOutput-stylePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List deleted projects, most recently deleted first
+         * @description List deleted projects, most recently deleted first
+         */
+        get: operations["apiV1ProjectsDeletedGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/directories": {
         parameters: {
             query?: never;
@@ -339,8 +435,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted
-         * @description Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted
+         * Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/leftovers lists what is left there. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.
+         * @description Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/leftovers lists what is left there. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.
          */
         delete: operations["apiV1ProjectsIdDelete"];
         options?: never;
@@ -366,6 +462,30 @@ export interface paths {
          * @description Upload files for a message (multipart field "files"); they are kept in the library under uploads/
          */
         post: operations["apiV1ProjectsIdAttachmentsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/coordinator-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The system prompt the project's coordinator runs with, and the built-in one
+         * @description The system prompt the project's coordinator runs with, and the built-in one
+         */
+        get: operations["apiV1ProjectsIdCoordinator-promptGet"];
+        /**
+         * Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one
+         * @description Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one
+         */
+        put: operations["apiV1ProjectsIdCoordinator-promptPut"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -546,6 +666,26 @@ export interface paths {
          * @description Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked
          */
         post: operations["apiV1ProjectsIdForkPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/leftovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a project (deleted or not) still has on disk: its own directory, its threads' worktrees and their local branches, with sizes and whether a worktree has uncommitted changes or a branch unpushed commits. Read only: Projects removes none of it; the user does, by hand, if they want.
+         * @description What a project (deleted or not) still has on disk: its own directory, its threads' worktrees and their local branches, with sizes and whether a worktree has uncommitted changes or a branch unpushed commits. Read only: Projects removes none of it; the user does, by hand, if they want.
+         */
+        get: operations["apiV1ProjectsIdLeftoversGet"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -747,6 +887,50 @@ export interface paths {
          * @description Delete a memory file
          */
         delete: operations["apiV1ProjectsIdMemoryNameDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/output-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the project's agents write their messages: off, a preset or custom, and the presets' texts
+         * @description How the project's agents write their messages: off, a preset or custom, and the presets' texts
+         */
+        get: operations["apiV1ProjectsIdOutput-styleGet"];
+        /**
+         * Set the output style from the agents' next turn; an empty style turns it off
+         * @description Set the output style from the agents' next turn; an empty style turns it off
+         */
+        put: operations["apiV1ProjectsIdOutput-stylePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed.
+         * @description Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed.
+         */
+        post: operations["apiV1ProjectsIdRestorePost"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1184,8 +1368,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
-         * @description A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         * A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript
+         * @description A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript
          */
         get: operations["apiV1ThreadsIdDecisionsGet"];
         put?: never;
@@ -2093,6 +2277,23 @@ export interface components {
             /** @description Field conversations */
             conversations: components["schemas"]["Conversation"][];
         };
+        CoordinatorPromptRequest: {
+            /** @description Field prompt */
+            prompt: string;
+        };
+        CoordinatorPromptResponse: {
+            /** @description Field custom */
+            custom: boolean;
+            /** @description Field default */
+            default: string;
+            /**
+             * Format: int64
+             * @description Field max_length
+             */
+            max_length: number;
+            /** @description Field prompt */
+            prompt: string;
+        };
         CreateConversationRequest: {
             /** @description Field model */
             model?: string;
@@ -2175,11 +2376,19 @@ export interface components {
             /** @description Field decisions */
             decisions: components["schemas"]["ThreadEvent"][];
         };
+        DeleteProjectRequest: {
+            /** @description Field confirm_name */
+            confirm_name: string;
+        };
         DeleteThreadRequest: {
             /** @description Field confirm_branch */
             confirm_branch?: string;
             /** @description Field force */
             force?: boolean;
+        };
+        DeletedProjectListResponse: {
+            /** @description Field projects */
+            projects: components["schemas"]["Project"][];
         };
         Diff: {
             /**
@@ -2581,6 +2790,49 @@ export interface components {
             /** @description Field ok */
             ok: boolean;
         };
+        OpenDecisions: {
+            /**
+             * Format: date-time
+             * @description Field at
+             */
+            at?: string;
+            /**
+             * Format: int64
+             * @description Field open
+             */
+            open: number;
+            /** @description Field question */
+            question?: string;
+        };
+        OutputStylePreset: {
+            /** @description Field id */
+            id: string;
+            /** @description Field text */
+            text: string;
+        };
+        OutputStyleRequest: {
+            /** @description Field scope */
+            scope: string;
+            /** @description Field style */
+            style: string;
+            /** @description Field text */
+            text: string;
+        };
+        OutputStyleResponse: {
+            /**
+             * Format: int64
+             * @description Field max_length
+             */
+            max_length: number;
+            /** @description Field presets */
+            presets: components["schemas"]["OutputStylePreset"][];
+            /** @description Field scope */
+            scope: string;
+            /** @description Field style */
+            style: string;
+            /** @description Field text */
+            text: string;
+        };
         PermissionModeRequest: {
             /** @description Field permission_mode */
             permission_mode: string;
@@ -2638,6 +2890,11 @@ export interface components {
              * @description Field decision_expiry_hours
              */
             decision_expiry_hours: number;
+            /**
+             * Format: date-time
+             * @description Field deleted_at
+             */
+            deleted_at?: string;
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */
@@ -2659,6 +2916,10 @@ export interface components {
             name: string;
             /** @description Field notify_pr_conflicts */
             notify_pr_conflicts: boolean;
+            /** @description Field output_style */
+            output_style: string;
+            /** @description Field output_style_scope */
+            output_style_scope: string;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -2712,6 +2973,10 @@ export interface components {
              */
             updated_at: string;
         };
+        ProjectDefaultsResponse: {
+            builtin: components["schemas"]["Project"];
+            defaults: components["schemas"]["Project"];
+        };
         ProjectDetailResponse: {
             coordinator?: components["schemas"]["Thread"];
             /** @description Field coordinator_busy */
@@ -2735,6 +3000,48 @@ export interface components {
             project: components["schemas"]["Project"];
             /** @description Field threads */
             threads: components["schemas"]["Thread"][];
+        };
+        ProjectLeftover: {
+            /** @description Field branch */
+            branch?: string;
+            /**
+             * Format: int64
+             * @description Field bytes
+             */
+            bytes: number;
+            /**
+             * @description Field kind
+             * @enum {string}
+             */
+            kind: "project_dir" | "worktree" | "branch";
+            /** @description Field path */
+            path?: string;
+            /** @description Field repo */
+            repo?: string;
+            /**
+             * Format: int64
+             * @description Field thread_seq
+             */
+            thread_seq?: number;
+            /** @description Field thread_title */
+            thread_title?: string;
+            /** @description Field uncommitted */
+            uncommitted?: boolean;
+            /** @description Field unpushed */
+            unpushed?: boolean;
+        };
+        ProjectLeftovers: {
+            /**
+             * Format: int64
+             * @description Field bytes_total
+             */
+            bytes_total: number;
+            /** @description Field items */
+            items: components["schemas"]["ProjectLeftover"][];
+            /** @description Field project_id */
+            project_id: string;
+            /** @description Field project_name */
+            project_name: string;
         };
         ProjectListResponse: {
             /** @description Field projects */
@@ -2790,6 +3097,12 @@ export interface components {
              * @description Field decision_expiry_hours
              */
             decision_expiry_hours: number;
+            decisions: components["schemas"]["OpenDecisions"];
+            /**
+             * Format: date-time
+             * @description Field deleted_at
+             */
+            deleted_at?: string;
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */
@@ -2811,6 +3124,10 @@ export interface components {
             name: string;
             /** @description Field notify_pr_conflicts */
             notify_pr_conflicts: boolean;
+            /** @description Field output_style */
+            output_style: string;
+            /** @description Field output_style_scope */
+            output_style_scope: string;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -4140,6 +4457,181 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsDefaultsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaultsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDefaultsDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaultsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDefaultsPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaultsResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsCoordinator-promptGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsCoordinator-promptPut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinatorPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsOutput-styleGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsOutput-stylePut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputStyleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDeletedGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedProjectListResponse"];
+                };
+            };
+        };
+    };
     apiV1ProjectsDirectoriesPost: {
         parameters: {
             query?: never;
@@ -4308,7 +4800,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteProjectRequest"];
+            };
+        };
         responses: {
             /** @description Successful response */
             200: {
@@ -4368,6 +4865,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentsResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdCoordinator-promptGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdCoordinator-promptPut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinatorPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
                 };
             };
         };
@@ -4619,6 +5167,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdLeftoversGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectLeftovers"];
                 };
             };
         };
@@ -4978,6 +5549,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdOutput-styleGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdOutput-stylePut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputStyleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdRestorePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
                 };
             };
         };

@@ -153,7 +153,8 @@ export type TranscriptBlock =
 // tokens_reported is set: otherwise the agent did not say.
 export interface CommandPayload {
     name: string;
-    state: 'running' | 'ok' | 'failed';
+    // stopped: the turn (or the app) ended before the agent said how it went.
+    state: 'running' | 'ok' | 'failed' | 'stopped';
     trigger?: 'manual' | 'auto';
     tokens_before?: number;
     tokens_after?: number;
@@ -162,6 +163,11 @@ export interface CommandPayload {
     summary?: string;
     reason?: string;
 }
+
+const isUnsettledCompaction = (m: TranscriptEntry): boolean => {
+    const pl = m.payload as CommandPayload | undefined;
+    return pl?.name === 'compact' && (pl.state === 'running' || pl.state === 'stopped');
+};
 
 export type RequestBlock = Extract<TranscriptBlock, {type: 'request'}>;
 
@@ -345,9 +351,16 @@ const buildBlocks = (messages: TranscriptEntry[], byParent: Map<string, Transcri
             case 'error':
                 blocks.push({type: 'error', message: m});
                 break;
-            case 'command':
+            case 'command': {
+                // A compaction card left unsettled right before another
+                // compaction card is the same compaction announced twice (an
+                // older build opened a card on every "compacting" heartbeat):
+                // the later card stands for both.
+                const last = blocks[blocks.length - 1];
+                if (last?.type === 'command' && isUnsettledCompaction(last.message) && (m.payload as CommandPayload | undefined)?.name === 'compact') blocks.pop();
                 blocks.push({type: 'command', message: m});
                 break;
+            }
             case 'system':
                 if (!m.content.startsWith(SESSION_INIT_PREFIX)) blocks.push({type: 'system', message: m});
                 break;

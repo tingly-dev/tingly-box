@@ -603,14 +603,34 @@ func TestProjectEndToEnd(t *testing.T) {
 	var list map[string][]map[string]any
 	c.do("GET", "/projects?archived=true", nil, &list)
 	assert.Len(t, list["projects"], 1)
-	// DELETE archives too: nothing is removed, the threads stay readable.
+	// DELETE is a soft delete that needs the project's name: the project
+	// disappears, its rows and everything on disk stay, and it can come back.
 	require.Equal(t, 200, c.do("PATCH", "/projects/"+p.ID, map[string]any{"archived": false}, nil))
-	require.Equal(t, 200, c.do("DELETE", "/projects/"+p.ID, nil, nil))
+	assert.Equal(t, 400, c.do("DELETE", "/projects/"+p.ID, nil, nil), "a bare DELETE (the old archive call) deletes nothing")
+	assert.Equal(t, 400, c.do("DELETE", "/projects/"+p.ID, map[string]any{"confirm_name": "Au"}, nil))
+	assert.Equal(t, 200, c.do("GET", "/projects/"+p.ID, nil, nil))
+	require.Equal(t, 200, c.do("DELETE", "/projects/"+p.ID, map[string]any{"confirm_name": "Auth"}, nil))
+	assert.Equal(t, 404, c.do("GET", "/projects/"+p.ID, nil, nil))
+	assert.Equal(t, 404, c.do("GET", "/threads/"+th.ID, nil, nil), "its threads went with it")
+	assert.Equal(t, 404, c.do("PATCH", "/projects/"+p.ID, map[string]any{"archived": false}, nil), "unarchiving cannot bring it back")
 	c.do("GET", "/projects?archived=true", nil, &list)
-	assert.Len(t, list["projects"], 1)
+	assert.Empty(t, list["projects"])
+	var deleted map[string][]db.Project
+	require.Equal(t, 200, c.do("GET", "/projects/deleted", nil, &deleted))
+	require.Len(t, deleted["projects"], 1)
+	assert.Equal(t, p.ID, deleted["projects"][0].ID)
+	var left map[string]any
+	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID+"/leftovers", nil, &left))
+	assert.NotEmpty(t, left["items"])
 	_, err = store.GetThread(th.ID)
 	require.NoError(t, err)
 	assert.DirExists(t, th.Cwd)
+	var restored db.Project
+	require.Equal(t, 200, c.do("POST", "/projects/"+p.ID+"/restore", nil, &restored))
+	assert.Nil(t, restored.DeletedAt)
+	assert.NotNil(t, restored.ArchivedAt, "it comes back archived")
+	assert.Equal(t, 200, c.do("GET", "/threads/"+th.ID, nil, nil))
+	assert.Equal(t, 404, c.do("POST", "/projects/no-such/restore", nil, nil))
 }
 
 // The composer's effort picks persist beside each model pick, only ladder

@@ -168,7 +168,7 @@ export const StyledBotGraphNode = styled(Box, {
 );
 
 // Horizontal graph row with a thin, mode-aware scrollbar — shared by
-// RemoteControlGraph and the notify graph so both scroll surfaces match.
+// a chat's route (ChatManageDialog) and the notify graph so both scroll surfaces match.
 export const graphRowStyles = (theme: Theme) => ({
     display: 'flex',
     alignItems: 'center',

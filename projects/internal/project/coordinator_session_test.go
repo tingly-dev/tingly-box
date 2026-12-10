@@ -328,7 +328,7 @@ func TestCoordinatorSessionHasNoClaudeCodeScheduling(t *testing.T) {
 	_, err = svc.Coordinator.Post(p.ID, "report every 3 hours", nil, Source{})
 	require.NoError(t, err)
 	require.Eventually(t, func() bool { return len(agent.Launches()) == 1 && !svc.Coordinator.Busy(p.ID) }, 5*time.Second, 10*time.Millisecond)
-	disallowed := agent.Launches()[0].DisallowedTools
+	disallowed := claudeDisallowed(t, agent.Launches()[0])
 	for _, tool := range []string{"CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"} {
 		assert.Contains(t, disallowed, tool)
 	}
@@ -359,9 +359,10 @@ func TestCoordinatorReadsOnlyTheProjectsFiles(t *testing.T) {
 	require.Eventually(t, func() bool { return len(agent.Launches()) == 1 && !svc.Coordinator.Busy(p.ID) }, 5*time.Second, 10*time.Millisecond)
 
 	launch := agent.Launches()[0]
-	assert.NotContains(t, launch.DisallowedTools, "Read")
+	disallowed := claudeDisallowed(t, launch)
+	assert.NotContains(t, disallowed, "Read")
 	for _, tool := range []string{"Bash", "Write", "Edit"} {
-		assert.Contains(t, launch.DisallowedTools, tool)
+		assert.Contains(t, disallowed, tool)
 	}
 	b, err := os.ReadFile(launch.SettingsPath)
 	require.NoError(t, err)

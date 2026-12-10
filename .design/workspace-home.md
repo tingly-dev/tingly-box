@@ -2,76 +2,80 @@
 
 > Status: implemented. Frontend only (`frontend/packages/projects` + Tingly Box routing); no backend or API change.
 > Context: [projects.md](./projects.md), [projects-placement.md](./projects-placement.md).
+> Why it looks like this (audit, principles, the options the user chose between): [workspace-onboarding.md](./workspace-onboarding.md).
 
 ## What
 
-Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`, a page titled **Workspace**, instead of the
-Projects list. Top to bottom it is: the **notifications control** (in the page header), **Needs you** (what waits on the
-user, across everything), then Projects, Workdirs and one line of IM bindings. Projects and Workdirs split the entry in
-two and teach each side:
+Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The page has two things, one above the other
+(why: [workspace-onboarding.md](./workspace-onboarding.md)):
 
-- **Projects**: one line on what it is for, the primary action (New project), and either
-  - a three-step guide when the user has no projects, or
-  - their three most recently active project cards (the same `ProjectCard` as the list) and an "All" button (outlined, neutral: it goes somewhere, it does not create; the section says all of what, its aria-label says it too).
-- **Workdirs**: the same shape: one line, "New Workdir", then a three-step guide when there are no working
-  folders, or the three most recently active folders (`WorkdirCard`) and "All".
-- **IM binding** (host with IM, TEP #2143): a third part. Until the first binding exists it is a section of the same
-  shape — one line, "Bind a chat" (opens the IM settings view) and the three-step guide (connect → message & grant
-  access → bind). Once there are bindings it collapses to **one line** (a bordered row, like the other cards): the count
-  and the newest chats with where each is bound ("Alice (ops) → Payments API latency · …"), and a "Manage ›" that opens
-  the IM settings view. The per-chat cards are gone from the home (the IM page has them); the full list was the part
-  that repeated another page. Without a host IM capability the part is absent, like the sidebar's IM row.
-- **Needs you** (`components/workspace/NeedsYou.tsx`, `hooks/useNeedsYou.ts`). The first block under the header, shown
-  only while something waits: threads whose status is `waiting` or `failed` in any project or folder (the same set
-  the sidebar's waiting signal counts), waiting first, then most recently updated. Each thread is a nested card: a
-  header row (state mark, title, "· project", the line that says what is asked, **Open ›**) that folds open into the
-  thread's own approval or question card (`RequestCards`, the same `PendingRequestCard` a thread's card opens in a
-  popover, #2544) answered in place — allow, deny, pick an answer. Folding is the shared `DisclosureRow`; until the user
-  touches a row the first one that has something to answer is open and the rest are one line each. Threads that need
-  the user but have no answerable request (a failed turn, a report that wants a reply) are a plain row; Open takes the
-  user to the thread, to the same place a notification would (`threadLocation`, shared with the notification engine).
-  Three rows show; "Show N more" reveals the rest.
+- **The start box** (`NewSessionView`, the same prompt as the Workdirs page): its heading is the page's, the target
+  picker sits above the text, the text is focused on open. The picker (`FolderPicker`, opening downward) has two groups
+  on the home: **Projects · to the coordinator** (active projects) and **Workdirs · a session right there**, then
+  **New Workdir**, which opens the same New Workdir dialog as the sidebar and the Workdirs page (no path box in the
+  menu); the folder it adds becomes the target. A folder: Enter starts a session in it and opens it. A project: the
+  placeholder names its coordinator, the model / effort / permission pickers go (the coordinator runs on the project's
+  own settings), files are not taken (they belong to a folder session; the attach button says so), and Enter sends the
+  text to the project's main thread (`POST /threads/{main}/messages`, as the project page's box does) and opens the
+  project. The target used last is remembered (`workspace.lastTarget`) while it still exists. Under the box one quiet
+  line: "A bigger goal that needs several threads? **New project →**" (`/projects?new=1`).
+- **Two tabs** under it, **Recent** and **Learn**:
+  - **Recent** (`components/workspace/RecentThreads.tsx`, `hooks/useRecentThreads.ts`): every open thread across every
+    project and folder (statuses `waiting`, `failed`, `working`, `ready`; main threads, archived, resolved and idle
+    left out), one line each — state mark, title, a badge naming its project or folder (icon by kind), for a thread
+    that waits the line it asks, and when it last moved. A project whose coordinator has decision cards waiting is one
+    line of its own: "Coordinator · [project] · N decisions wait on you — the newest question", opening the project.
+    Waiting (threads, failed turns, coordinators) first, then newest. Six rows, "Show N more" for the rest. A row opens the
+    thread where a notification would (`threadLocation`). The sidebar stops at projects and folders, so this is the one
+    place that lists threads across them.
+  - **"N waiting on you"**: a small toggle at the right of the tab row, only on Recent and only while something waits
+    (a waiting coordinator counts once);
+    it filters the list to those threads. This replaces the old **Needs you** block (approvals answered in place on
+    the home): the user had hardly used it, and it filled the first screen.
+  - **Learn** (`components/workspace/LearnPanel.tsx`): **Get started**, four steps ticked off by the data — open a
+    folder and give Claude a first task (done once a folder has a thread) · come back for the result (a thread ready or
+    resolved) · make a project (one exists) · bind a chat (host with IM; a binding exists). The first open step is
+    expanded with one line on why and the one solid button; the others are a title and a quiet text button (done is
+    not locked). Step 1's button is "Add a folder" (the add dialog) while there is no folder, then "Write a task"
+    (focuses the start box). Under the steps, three **suggestions** ("Explain how this repository is laid out", …) that
+    fill the start box and focus it, never send.
+  - **The notifications bell** ends the tab row, on both tabs (below).
+- **Which tab.** Recent, unless the user last picked Learn (`workspace.homeTab` in localStorage) or there is nothing
+  recent, in which case Learn — so a new user lands on Learn with no mode of its own. A tab clicked during the visit
+  stays, Recent included while empty ("No open threads. Start one above and it shows up here.").
 - **First-visit hint.** The hint is tied to the enablement of the Workspace power-up, not to page visits: enabling it
   (the gate's "Enable Workspace" dialog, or the Projects toggle in the experimental settings) calls
   `armWorkspaceImHint()` (`@tingly/projects/workspace-im-hint`), and the first render of the Workspace home after that
   shows the shared `CoachMark` (`@tingly/ui`, the rail's own tip style) beside the layout's IM entry — the IM
   block at the top of the sidebar (`IM_SIDEBAR_ANCHOR_ID` in `ProjectsSidebar`; the sidebar mounts lazily, so the page
-  waits briefly for it). A layout without that entry falls back to the page's own IM section, scrolled into view.
+  waits briefly for it). A layout without that entry falls back to the Learn tab.
   Showing it spends the arm, so it pops once per enablement. Any close of its "Got it" button is kept in localStorage
   (`workspace.imHintDone`): never again, not even when the feature is enabled again — enforced both when arming and on
   the page. While a hint is up but not dismissed, the rest of the browser visit stays quiet (`sessionStorage` flag),
   so a refresh does not nag. Only shown when the host has IM.
 
-The two sections are independent: a user with projects but no folders sees cards on one side and the guide on the other.
+The home has no page header, card sections, IM line or per-section guides: the sidebar, the IM Bots page and Learn cover them.
 
 ## Decisions
 
-- **Always lands here.** No "remember last used" and no setting (ux-principles: smart defaults over toggles). The rail's
-  `defaultPath` is `/workspace`; so is the Power-ups entry.
+- **Always lands here.** No "remember last used" page and no setting (ux-principles: smart defaults over toggles). The
+  rail's `defaultPath` is `/workspace`; so is the Power-ups entry. Only the tab is remembered.
+- **Start first, recent under it** (not the other way round): the home is where a new task starts, most "getting back"
+  goes through notifications and the sidebar, the focused box and the eye land in the same place, and a growing list
+  never moves the box. The reasoning is in [workspace-onboarding.md](./workspace-onboarding.md) §5.
 - **Existing pages unchanged.** `/projects`, `/projects/folder`, `/projects/:id`, `/projects/im` and the sidebar are as
-  before. The home links to them: New project is `/projects?new=1`, New Workdir is `/projects/folder?add=1`,
-  "All" is the list / Workdir page. The rail stays lit on the home and on every page under Workspace.
-- **Guide open while empty, one click after.** Education sits where the user would act (ux-principles #8). While a
-  side is empty its guide stands in for the cards; once it has items the guide folds away behind a quiet **How it
-  works** button in the section header (on the IM line, next to Manage) that unfolds it in place above the cards
-  (#10: done is not locked). It is not a tour or a dismissable banner. Empty is judged per side from the shared project
-  list (`useProjectList`), the one the sidebar already reads, so the page adds no request or stream of its own. The
-  same guide covers the other Workspace pages; see [Guides](#guides).
-- **Recent = last activity.** Sorted by `updated_at`, newest first, three of each (`RECENT`). Not starred-first like
-  the sidebar: the home answers "where was I", the list answers "what do I have".
+  before. The rail stays lit on the home and on every page under Workspace.
 - **No new route in the standalone Projects app.** `WorkspaceHomePage` is exported for hosts (`embed.ts`); only Tingly Box
   routes it (`/workspace`, behind the same Workspace power-up gate as the other Workspace routes).
-- **Reuse.** `ProjectCard` moved out of `ProjectsPage` into `components/project/` so both pages share it. Strings are in
-  the `projects` namespace (`workspace.*`, en, zh and ru; other languages fall back to English).
+- Strings are in the `projects` namespace (`workspaceHome.*`, en, zh and ru; other languages fall back to English).
 
 ### Guides
 
-Every Workspace page carries its own "how it works" in three steps, with one shared shape (`StepGuide`,
-`GuideButton`, `useStepGuide` in `@tingly/ui`):
+The other Workspace pages each carry their own "how it works" in three steps, with one shared shape (`StepGuide`,
+`GuideButton`, `useStepGuide` in `@tingly/ui`); the home's is the Learn tab above.
 
 | page | open for a newcomer when | steps | ticked off |
 |---|---|---|---|
-| Workspace home | per section: no project / no folder / no bound chat | `workspace.{projects,workdir,im}Step1-3` | past empty: step 1 (IM line: all) |
 | Projects (`/projects`) | no active project | `workspace.projectsStep1-3`, above the list | step 1 once there is a project |
 | Workdirs (`/projects/folder`) | no working folder | `workspace.workdirStep1-3`, above the new-session prompt | step 1 once there is a folder |
 | Bind (`/projects/im`, standalone Projects; Tingly Box shows chats on the bot page) | no chat bound | `workspace.imStep1-3`; step 1 carries the host's "Connect or manage bots" link | bot connected · a chat let in · a chat bound |
@@ -82,43 +86,54 @@ Every Workspace page carries its own "how it works" in three steps, with one sha
 - **Everyone else**: a **How it works** button (help icon, text, quiet) next to the page's primary action toggles the
   same guide in place; **Hide guide** folds it. Not remembered: the page opens folded.
 - **Progress, not just prose.** A step that the data shows is done turns its number into a green check and fades its
-  text; its action stays (the user may come back to it). This matters most for IM, a three-stage setup where the page
-  is no longer empty after step 1. The Bind page's old "Get started with IM" card (always shown) is this guide now.
+  text; its action stays (the user may come back to it).
 
 ### Where the data comes from
 
-No new API. The shared project list (`useProjectList`, one all-projects stream) says which projects have threads waiting
-or failed (its counts); only those projects' threads are read (`GET /projects/{id}/threads`) and then follow the stream's
-`thread` frames (a frame upserts or removes the row). The all-projects stream does not carry transcript entries, so a
-waiting thread's requests are read (`GET /threads/{id}/requests`) when it starts waiting and again on each of its
-frames, and everything is re-read when the stream reconnects. `useThreadRequestsStore` (the store the project page
-uses) holds them; it gained `reread(threadId)` for this.
+No new API. Recent is one read of `GET /api/v1/threads?status=waiting,failed,working,ready` (every project and folder,
+most recently updated first), then the shared all-projects stream's `thread` frames (`useProjectList`'s `onEvent`)
+upsert a row or drop it once it leaves those statuses; a reconnect reads again. Resolved threads are left out on
+purpose: they are history, and there can be many. A coordinator's waiting cards come with the project list: each
+`ProjectSummary` carries `decisions` (`open`, the newest `question` and `at`; `db.Store.OpenDecisions`, one query over
+the main threads' decision rows that are neither answered nor closed). The list reads itself again when the stream
+reports a decision card (a `thread_event` of kind `decision`: asked, answered or closed). Learn reads only what the page
+already has (the shared project list's counts, the bindings list).
 
 ## Notifications control
 
-The browser-notification switch used to be a settings card at the bottom of the home page. It is now one quiet control
-in the page header's actions (`notifications/NotificationControl.tsx`), the first thing on the page; the standalone
-app keeps its Settings card (`NotificationSettingsCard`) on the same state (`notifications/useNotifications.ts`).
+The browser-notification switch is **one bell** at the far right of the home's tab row, after the waiting filter, on
+both tabs (`notifications/NotificationControl.tsx`).
+The standalone app keeps its Settings card (`NotificationSettingsCard`) on the same state (`notifications/useNotifications.ts`).
 
-**On by default.** The app-level preference is on unless the user turned it off (`notificationsPreferred()`: stored
-value is not `'0'`). The browser's permission is separate and cannot be granted without a click, so the control offers
-it; nothing calls `requestPermission` on load. The engine runs when preference and permission are both there
+- **The bell says the state**: on — a bell in the primary colour; off — a muted bell-off; not asked yet — a muted bell;
+  blocked by the browser or not a secure context — a bell-off with a warning dot; unsupported — a muted bell-off. Its
+  tooltip and accessible name say the same in words ("Notifications on", "Notifications blocked by the browser", …).
+- **A click opens a small popover** (Esc closes it and focus returns to the bell): the purpose in one line ("Get told
+  when a thread needs you") with the switch beside it, then the one next step by status (table below) — Enable, or the
+  blocked/insecure explanation and how to fix it, or "Not supported here" — and, wherever it can work, the longer scope
+  line and **Send test**.
+
+**On by default, asked on entry.** The app-level preference is on unless the user turned it off (`notificationsPreferred()`: stored
+value is not `'0'`). The browser's permission is separate: the bell asks the browser the first time it is shown in a visit, while the preference is on and the browser has not
+answered (`ask`); once per visit (`sessionStorage` `notifications.askedOnEntry`), so a dismissal is not repeated on every
+page. Browsers that only show the dialog from a user gesture (Firefox, Safari) leave the first ask unanswered; then the
+first click anywhere on the page asks once more. Denied or turned off: no ask. The engine runs when preference and permission are both there
 (`notificationsEnabled()`); `syncNotifications()` starts or stops it, and the control follows the browser's own
 permission change (`navigator.permissions` `change`), so allowing the site in the browser's settings turns it on without
 a reload.
 
-The control is "Notifications" plus the one next step, by status:
+The popover's next step, by status:
 
 | status | when | shows |
 |---|---|---|
-| `on` | preferred and granted | bell, switch on; the tooltip on the label says what pings and when (hidden tab only) |
-| `off` | the user turned it off | muted bell, switch off (turning it on asks the browser first if needed) |
+| `on` | preferred and granted | switch on; the scope line says what pings and when (hidden tab only) |
+| `off` | the user turned it off | switch off (turning it on asks the browser first if needed) |
 | `ask` | preferred, permission not asked yet | **Enable** — the click opens the browser's dialog; if it is dismissed the control stays here |
-| `blocked` | the browser refuses | "Blocked by browser" and **How to fix**, a popover saying to allow Notifications in the site settings |
+| `blocked` | the browser refuses | "Blocked by browser" and **How to fix**: allow Notifications in the site settings |
 | `insecure` | the page is not a secure context (plain http on a LAN address) | "Needs HTTPS" and **How to fix**: browsers only allow notifications on https and localhost |
 | `unsupported` | no Notification API | the word "Not supported here", no action |
 
-**Send test** sits next to the switch in `on` / `off` / `ask` (and on the Settings card). It runs inside the click:
+**Send test** sits at the bottom of the popover in `on` / `off` / `ask` (and on the Settings card). It runs inside the click:
 asks the browser first when it never was, shows one notification at once (tag `tb-test`, whatever the tab is doing),
 and a toast says how it went — sent (with a nudge to check the OS's Do Not Disturb / Focus mode when nothing showed),
 denied, dismissed, refused by the browser. A grant that arrives through the test also starts the engine
@@ -128,7 +143,7 @@ altogether on an insecure origin.
 **The engine only speaks when the user is not looking** (`pageIsWatched()`): the tab is hidden *or its window has lost
 focus* (a visible tab behind another app is not being watched). One ping per thread or card (a newer replaces an
 older by tag), and the click deep link (`?review=`) are unchanged. The gate stays page-wide rather than per thread:
-while the user is in the tab, the page (Needs you, the rail) is the notification, and an OS ping on top was noise.
+while the user is in the tab, the page (Recent, the rail) is the notification, and an OS ping on top was noise.
 
 **Meaningful or silent** (`notifications/engine.ts`). A bare "Turn finished" told the user nothing and was the most
 frequent ping, so it is gone. What notifies, and what it says:
@@ -151,13 +166,14 @@ permission granted stayed mute until the switch was toggled (`engine.boot.test.t
 
 ## Mock mode
 
-The mock's **New user** profile (`?mockData=newcomer`, or the dev switch under Quota) has no project, folder, binding or bot, so every guide is open; **General user** shows them folded behind How it works.
+The mock's **New user** profile (`?mockData=newcomer`, or the dev switch under Quota) has no project, folder, binding, bot or thread, so the home opens on Learn and every page guide is open; **General user** opens on Recent (the mock serves `GET /api/v1/threads?status=…`) and shows the page guides folded behind How it works.
 
 ## Tests
 
-`WorkspaceHomePage.test.tsx` (empty / populated / mixed / loading, recent cap, navigation targets, the one-line IM
-summary, the notifications control above every section), `NeedsYou.test.tsx` (which threads, read only for projects with
-something waiting, answering in place, open/fold, navigation, the cap), `NotificationControl.test.tsx` (each status, the
+`WorkspaceHomePage.test.tsx` (the focused start box above the tabs, which statuses are read, Learn for a user with
+nothing recent and Recent otherwise, waiting first, the waiting filter, the cap, following the stream and leaving main
+threads out, the remembered tab and its fallback, the Learn steps ticked by data and their actions, suggestions that
+fill without sending, the notifications control on Learn, the IM hint), `NotificationControl.test.tsx` (each status, the
 click-only permission request, the test notification), `notifications/engine.test.ts` (default on, permission arriving later, focus gate, `threadLocation`, what notifies and its text), `notifications/engine.boot.test.ts` (armed at page load),
 `useActivityItems.workspace.test.tsx` (the rail opens `/workspace` and stays lit on every Workspace path),
 `routes.contract.test.tsx` (`/workspace` resolves to its own page).

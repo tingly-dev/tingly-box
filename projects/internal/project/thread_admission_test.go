@@ -65,7 +65,7 @@ func TestStartThreadReportsQueuedPastTheLimitAndTheThreadStartsByItself(t *testi
 
 	threads, _ := g.store.ListThreads(p.ID)
 	g.threads.Annotate(threads)
-	prompt := coordinatorSystemPrompt(g.threads.layout, p, threads, threads[0].CreatedAt)
+	prompt := coordinatorContext(g.threads.layout, p, threads, threads[0].CreatedAt)
 	assert.Contains(t, prompt, "status=queued: the thread has not started because the project's thread concurrency limit is reached")
 	for _, th := range threads {
 		if th.Title == "Do c" {

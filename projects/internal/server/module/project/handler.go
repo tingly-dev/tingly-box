@@ -32,6 +32,9 @@ import (
 type ProjectSummary struct {
 	db.Project
 	Threads db.ThreadCounts `json:"threads"`
+	// Decisions are the conversation's decision cards that still wait on the
+	// user: how many, and the newest one's question.
+	Decisions db.OpenDecisions `json:"decisions"`
 }
 
 // ProjectListResponse lists projects.
@@ -81,6 +84,15 @@ type CreateProjectRequest struct {
 	Directories     *[]rt.DirectorySpec `json:"directories,omitempty"`
 	PrimaryRepoPath *string             `json:"primary_repo_path,omitempty"`
 	DisableWorktree *bool               `json:"disable_worktree,omitempty"`
+}
+
+// ProjectDefaultsResponse is what new projects start from
+// (.design/project-defaults.md): the user's defaults over the built-in
+// values, and the built-in values alone. Only the settings and grants of
+// each are meaningful; the other fields are empty.
+type ProjectDefaultsResponse struct {
+	Defaults db.Project `json:"defaults"`
+	Builtin  db.Project `json:"builtin"`
 }
 
 // ForkProjectRequest names the fork; empty is "<source name> (fork)".
@@ -291,6 +303,17 @@ type SandboxRuntime struct {
 	Levels map[string]string `json:"levels"`
 }
 
+// DeleteProjectRequest confirms a delete with the project's name.
+type DeleteProjectRequest struct {
+	ConfirmName string `json:"confirm_name" binding:"required"`
+}
+
+// DeletedProjectListResponse lists deleted projects, most recently deleted
+// first.
+type DeletedProjectListResponse struct {
+	Projects []db.Project `json:"projects"`
+}
+
 // OKResponse acknowledges an action.
 type OKResponse struct {
 	OK bool `json:"ok"`
@@ -334,6 +357,16 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/runtime", h.runtime, tag,
 		swagger.WithDescription("What threads run on: the Claude Code CLI and the gateway it is pointed at"),
 		swagger.WithResponseModel(ProjectRuntimeResponse{}))
+	api.GET("/projects/defaults", h.getDefaults, tag,
+		swagger.WithDescription("The settings new projects start from: the user's project defaults over the built-in values, and the built-in values"),
+		swagger.WithResponseModel(ProjectDefaultsResponse{}))
+	api.PATCH("/projects/defaults", h.updateDefaults, tag,
+		swagger.WithDescription("Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change."),
+		swagger.WithRequestModel(UpdateProjectRequest{}),
+		swagger.WithResponseModel(ProjectDefaultsResponse{}))
+	api.DELETE("/projects/defaults", h.resetDefaults, tag,
+		swagger.WithDescription("Forget the project defaults: new projects start from the built-in values again"),
+		swagger.WithResponseModel(ProjectDefaultsResponse{}))
 	api.POST("/projects/directories", h.browseDirectories, tag,
 		swagger.WithDescription("Browse non-hidden directories under the server user home"),
 		swagger.WithRequestModel(BrowseDirectoriesRequest{}),
@@ -379,8 +412,18 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(UpdateProjectRequest{}),
 		swagger.WithResponseModel(db.Project{}))
 	api.DELETE("/projects/:id", h.delete, tag,
-		swagger.WithDescription("Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted"),
+		swagger.WithDescription("Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/leftovers lists what is left there. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true."),
+		swagger.WithRequestModel(DeleteProjectRequest{}),
 		swagger.WithResponseModel(OKResponse{}))
+	api.GET("/projects/deleted", h.listDeleted, tag,
+		swagger.WithDescription("List deleted projects, most recently deleted first"),
+		swagger.WithResponseModel(DeletedProjectListResponse{}))
+	api.POST("/projects/:id/restore", h.restore, tag,
+		swagger.WithDescription("Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed."),
+		swagger.WithResponseModel(db.Project{}))
+	api.GET("/projects/:id/leftovers", h.leftovers, tag,
+		swagger.WithDescription("What a project (deleted or not) still has on disk: its own directory, its threads' worktrees and their local branches, with sizes and whether a worktree has uncommitted changes or a branch unpushed commits. Read only: Projects removes none of it; the user does, by hand, if they want."),
+		swagger.WithResponseModel(rt.ProjectLeftovers{}))
 	api.POST("/projects/:id/fork", h.fork, tag,
 		swagger.WithDescription("Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked"),
 		swagger.WithRequestModel(ForkProjectRequest{}),
@@ -448,6 +491,34 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/files", h.listFiles, tag,
 		swagger.WithDescription("The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file"),
 		swagger.WithResponseModel(rt.PublishedFilesResponse{}))
+	api.GET("/projects/defaults/coordinator-prompt", h.defaultCoordinatorPrompt, tag,
+		swagger.WithDescription("The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one"),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.PUT("/projects/defaults/coordinator-prompt", h.setDefaultCoordinatorPrompt, tag,
+		swagger.WithDescription("Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change"),
+		swagger.WithRequestModel(CoordinatorPromptRequest{}),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.GET("/projects/:id/coordinator-prompt", h.coordinatorPrompt, tag,
+		swagger.WithDescription("The system prompt the project's coordinator runs with, and the built-in one"),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.PUT("/projects/:id/coordinator-prompt", h.setCoordinatorPrompt, tag,
+		swagger.WithDescription("Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one"),
+		swagger.WithRequestModel(CoordinatorPromptRequest{}),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.GET("/projects/defaults/output-style", h.defaultOutputStyle, tag,
+		swagger.WithDescription("The output style new projects start with, and the presets' texts"),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.PUT("/projects/defaults/output-style", h.setDefaultOutputStyle, tag,
+		swagger.WithDescription("Set the output style new projects start with. Existing projects do not change"),
+		swagger.WithRequestModel(OutputStyleRequest{}),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.GET("/projects/:id/output-style", h.outputStyle, tag,
+		swagger.WithDescription("How the project's agents write their messages: off, a preset or custom, and the presets' texts"),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.PUT("/projects/:id/output-style", h.setOutputStyle, tag,
+		swagger.WithDescription("Set the output style from the agents' next turn; an empty style turns it off"),
+		swagger.WithRequestModel(OutputStyleRequest{}),
+		swagger.WithResponseModel(OutputStyleResponse{}))
 	api.GET("/projects/:id/usage", h.usage, tag,
 		swagger.WithDescription("Token use by model and by thread"),
 		swagger.WithResponseModel(UsageResponse{}))
@@ -480,9 +551,14 @@ func (h *Handler) list(c *gin.Context) {
 		apierr.Store(c, err, "threads")
 		return
 	}
+	decisions, err := h.svc.Store.OpenDecisions()
+	if err != nil {
+		apierr.Store(c, err, "decisions")
+		return
+	}
 	out := make([]ProjectSummary, 0, len(projects))
 	for _, p := range projects {
-		out = append(out, ProjectSummary{Project: projectView(p), Threads: db.CountsOf(all[p.ID])})
+		out = append(out, ProjectSummary{Project: projectView(p), Threads: db.CountsOf(all[p.ID]), Decisions: decisions[p.ID]})
 	}
 	c.JSON(http.StatusOK, ProjectListResponse{Projects: out})
 }
@@ -604,6 +680,65 @@ func (h *Handler) fork(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, projectView(*fork))
+}
+
+func defaultsView(p *db.Project) db.Project {
+	v := *p
+	v.Repos = []db.Repo{}
+	if v.GitHubAuto == nil {
+		v.GitHubAuto = []string{}
+	}
+	return v
+}
+
+func (h *Handler) writeDefaults(c *gin.Context) {
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, ProjectDefaultsResponse{Defaults: defaultsView(d), Builtin: defaultsView(rt.BuiltinDefaults())})
+}
+
+func (h *Handler) getDefaults(c *gin.Context) { h.writeDefaults(c) }
+
+func (h *Handler) updateDefaults(c *gin.Context) {
+	var req UpdateProjectRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	if req.Name != nil || req.Goal != nil || req.Instructions != nil || req.Repos != nil || req.Directories != nil ||
+		req.PrimaryRepoPath != nil || req.PrimaryDirectoryMode != nil || req.DisableWorktree != nil ||
+		req.ThreadGitHubAccess != nil || req.Starred != nil || req.Paused != nil || req.Archived != nil {
+		apierr.BadRequest(c, "only settings that carry over to new projects can be defaults")
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	if code, msg := h.applySettings(c.Request.Context(), d, req); code != 0 {
+		apierr.Message(c, code, msg)
+		return
+	}
+	if err := h.svc.SaveDefaults(d); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	h.writeDefaults(c)
+}
+
+func (h *Handler) resetDefaults(c *gin.Context) {
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	if err := h.svc.ResetDefaults(); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	h.writeDefaults(c)
 }
 
 func (h *Handler) models(c *gin.Context) {
@@ -910,154 +1045,9 @@ func (h *Handler) update(c *gin.Context) {
 		}
 		primary.WorkspaceMode = change.WorkspaceMode
 	}
-	for _, item := range []struct {
-		in  *string
-		out *string
-	}{{req.CoordinatorProfile, &p.CoordinatorProfile}, {req.ThreadProfile, &p.ThreadProfile}} {
-		if item.in != nil {
-			v := strings.TrimSpace(*item.in)
-			if !h.svc.Threads.Launchable(v) {
-				apierr.BadRequest(c, "profile unavailable")
-				return
-			}
-			*item.out = v
-		}
-	}
-	if req.CoordinatorModel != nil {
-		p.CoordinatorModel = strings.TrimSpace(*req.CoordinatorModel)
-	}
-	if req.ThreadModel != nil {
-		p.ThreadModel = strings.TrimSpace(*req.ThreadModel)
-	}
-	if l, ok := h.svc.Host.(rt.Launcher); ok {
-		for _, item := range []struct {
-			changed        bool
-			profile, model string
-		}{
-			{req.CoordinatorProfile != nil || req.CoordinatorModel != nil, p.CoordinatorProfile, p.CoordinatorModel},
-			{req.ThreadProfile != nil || req.ThreadModel != nil, p.ThreadProfile, p.ThreadModel},
-		} {
-			if item.changed && item.profile != "" {
-				if err := l.CheckLaunch(c.Request.Context(), item.profile, item.model); err != nil {
-					apierr.BadRequest(c, err.Error())
-					return
-				}
-			}
-		}
-	}
-	for _, effort := range []struct {
-		req *string
-		dst *string
-	}{
-		{req.CoordinatorEffort, &p.CoordinatorEffort},
-		{req.ThreadEffort, &p.ThreadEffort},
-	} {
-		if effort.req == nil {
-			continue
-		}
-		v := strings.TrimSpace(*effort.req)
-		if !rt.ValidEffort(v) {
-			apierr.BadRequest(c, "unknown effort level")
-			return
-		}
-		*effort.dst = v
-	}
-	if req.ThreadPermissionMode != nil {
-		switch *req.ThreadPermissionMode {
-		case "default", "acceptEdits", "auto", "bypassPermissions":
-			p.ThreadPermissionMode = *req.ThreadPermissionMode
-		default:
-			apierr.BadRequest(c, "unknown permission mode")
-			return
-		}
-	}
-	if req.CoordinatorAutoAnswer != nil {
-		v := strings.TrimSpace(*req.CoordinatorAutoAnswer)
-		if !rt.ValidAutoAnswer(v) {
-			apierr.BadRequest(c, "unknown auto-answer setting")
-			return
-		}
-		rt.SetCoordinatorAutoAnswer(p, v, time.Now())
-	}
-	if req.DecisionExpiryHours != nil {
-		if h := *req.DecisionExpiryHours; h < 0 || h > rt.MaxDecisionExpiryHours {
-			apierr.BadRequest(c, fmt.Sprintf("decision expiry must be 0 (off) to %d hours", rt.MaxDecisionExpiryHours))
-			return
-		}
-		p.DecisionExpiryHours = *req.DecisionExpiryHours
-	}
-	if req.ThreadAutoAnswer != nil {
-		v := strings.TrimSpace(*req.ThreadAutoAnswer)
-		if !rt.ValidAutoAnswer(v) {
-			apierr.BadRequest(c, "unknown auto-answer setting")
-			return
-		}
-		p.ThreadAutoAnswer = v
-	}
-	if req.AutoStartRequests != nil {
-		p.AutoStartRequests = *req.AutoStartRequests
-	}
-	if req.SkillsRepoOff != nil {
-		p.SkillsRepoOff = *req.SkillsRepoOff
-	}
-	if req.SkillsHomeOff != nil {
-		p.SkillsHomeOff = *req.SkillsHomeOff
-	}
-	if req.PromptSuggestions != nil {
-		p.PromptSuggestions = *req.PromptSuggestions
-	}
-	if req.ThreadSandbox != nil {
-		if !rt.ValidSandbox(*req.ThreadSandbox) {
-			apierr.BadRequest(c, "unknown thread sandbox")
-			return
-		}
-		p.ThreadSandbox = *req.ThreadSandbox
-		if p.ThreadSandbox == sandbox.HostName {
-			p.ThreadSandbox = "" // one way to say "on the host"
-		}
-	}
-	if msg := validQuotas(req); msg != "" {
-		apierr.BadRequest(c, msg)
+	if code, msg := h.applySettings(c.Request.Context(), p, req); code != 0 {
+		apierr.Message(c, code, msg)
 		return
-	}
-	if req.ThreadMemoryBytes != nil {
-		p.ThreadMemoryBytes = *req.ThreadMemoryBytes
-	}
-	if req.ThreadTasks != nil {
-		p.ThreadTasks = *req.ThreadTasks
-	}
-	if req.ThreadCPU != nil {
-		p.ThreadCPU = *req.ThreadCPU
-	}
-	if req.ThreadGitHubAccess != nil {
-		switch *req.ThreadGitHubAccess {
-		case rt.GitHubAsk:
-			p.GitHubAuto = []string{}
-		case rt.GitHubAllow:
-			if !slices.Contains(p.GitHubAuto, rt.GitHubPublish) {
-				p.GitHubAuto = append(slices.Clone(p.GitHubAuto), rt.GitHubPublish)
-			}
-		default:
-			apierr.BadRequest(c, "unknown GitHub access")
-			return
-		}
-		p.ThreadGitHubAccess = *req.ThreadGitHubAccess
-	}
-	if req.GitHubAuto != nil {
-		auto := []string{}
-		for _, g := range *req.GitHubAuto {
-			if !slices.Contains(rt.GitHubGroups, g) {
-				apierr.BadRequest(c, "unknown GitHub group "+g)
-				return
-			}
-			if !slices.Contains(auto, g) {
-				auto = append(auto, g)
-			}
-		}
-		p.GitHubAuto = auto
-	}
-	if req.NotifyPRConflicts != nil {
-		p.NotifyPRConflicts = *req.NotifyPRConflicts
 	}
 	if req.DisableWorktree != nil {
 		for i := range p.Repos {
@@ -1068,13 +1058,6 @@ func (h *Handler) update(c *gin.Context) {
 			}
 		}
 		p.DisableWorktree = *req.DisableWorktree
-	}
-	if req.MaxRunningThreads != nil {
-		if !rt.ValidMaxRunningThreads(*req.MaxRunningThreads) {
-			apierr.BadRequest(c, fmt.Sprintf("max_running_threads must be a whole number from 1 to %d", rt.MaxRunningThreadsLimit))
-			return
-		}
-		p.MaxRunningThreads = *req.MaxRunningThreads
 	}
 	if req.Starred != nil {
 		p.Starred = *req.Starred
@@ -1103,20 +1086,214 @@ func (h *Handler) update(c *gin.Context) {
 	c.JSON(http.StatusOK, projectView(*p))
 }
 
+// applySettings applies the settings part of req to p, checking each value:
+// what both a project's PATCH and the project defaults take
+// (.design/project-defaults.md). It returns a status and a message when a
+// value is refused, and 0 when all of them were applied.
+func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdateProjectRequest) (int, string) {
+	for _, item := range []struct {
+		in  *string
+		out *string
+	}{{req.CoordinatorProfile, &p.CoordinatorProfile}, {req.ThreadProfile, &p.ThreadProfile}} {
+		if item.in != nil {
+			v := strings.TrimSpace(*item.in)
+			if !h.svc.Threads.Launchable(v) {
+				return http.StatusBadRequest, "profile unavailable"
+			}
+			*item.out = v
+		}
+	}
+	if req.CoordinatorModel != nil {
+		p.CoordinatorModel = strings.TrimSpace(*req.CoordinatorModel)
+	}
+	if req.ThreadModel != nil {
+		p.ThreadModel = strings.TrimSpace(*req.ThreadModel)
+	}
+	if l, ok := h.svc.Host.(rt.Launcher); ok {
+		for _, item := range []struct {
+			changed        bool
+			profile, model string
+		}{
+			{req.CoordinatorProfile != nil || req.CoordinatorModel != nil, p.CoordinatorProfile, p.CoordinatorModel},
+			{req.ThreadProfile != nil || req.ThreadModel != nil, p.ThreadProfile, p.ThreadModel},
+		} {
+			if item.changed && item.profile != "" {
+				if err := l.CheckLaunch(ctx, item.profile, item.model); err != nil {
+					return http.StatusBadRequest, err.Error()
+				}
+			}
+		}
+	}
+	for _, effort := range []struct {
+		req *string
+		dst *string
+	}{
+		{req.CoordinatorEffort, &p.CoordinatorEffort},
+		{req.ThreadEffort, &p.ThreadEffort},
+	} {
+		if effort.req == nil {
+			continue
+		}
+		v := strings.TrimSpace(*effort.req)
+		if !rt.ValidEffort(v) {
+			return http.StatusBadRequest, "unknown effort level"
+		}
+		*effort.dst = v
+	}
+	if req.ThreadPermissionMode != nil {
+		switch *req.ThreadPermissionMode {
+		case "default", "acceptEdits", "auto", "bypassPermissions":
+			p.ThreadPermissionMode = *req.ThreadPermissionMode
+		default:
+			return http.StatusBadRequest, "unknown permission mode"
+		}
+	}
+	if req.CoordinatorAutoAnswer != nil {
+		v := strings.TrimSpace(*req.CoordinatorAutoAnswer)
+		if !rt.ValidAutoAnswer(v) {
+			return http.StatusBadRequest, "unknown auto-answer setting"
+		}
+		rt.SetCoordinatorAutoAnswer(p, v, time.Now())
+	}
+	if req.DecisionExpiryHours != nil {
+		if h := *req.DecisionExpiryHours; h < 0 || h > rt.MaxDecisionExpiryHours {
+			return http.StatusBadRequest, fmt.Sprintf("decision expiry must be 0 (off) to %d hours", rt.MaxDecisionExpiryHours)
+		}
+		p.DecisionExpiryHours = *req.DecisionExpiryHours
+	}
+	if req.ThreadAutoAnswer != nil {
+		v := strings.TrimSpace(*req.ThreadAutoAnswer)
+		if !rt.ValidAutoAnswer(v) {
+			return http.StatusBadRequest, "unknown auto-answer setting"
+		}
+		p.ThreadAutoAnswer = v
+	}
+	if req.AutoStartRequests != nil {
+		p.AutoStartRequests = *req.AutoStartRequests
+	}
+	if req.SkillsRepoOff != nil {
+		p.SkillsRepoOff = *req.SkillsRepoOff
+	}
+	if req.SkillsHomeOff != nil {
+		p.SkillsHomeOff = *req.SkillsHomeOff
+	}
+	if req.PromptSuggestions != nil {
+		p.PromptSuggestions = *req.PromptSuggestions
+	}
+	if req.ThreadSandbox != nil {
+		if !rt.ValidSandbox(*req.ThreadSandbox) {
+			return http.StatusBadRequest, "unknown thread sandbox"
+		}
+		p.ThreadSandbox = *req.ThreadSandbox
+		if p.ThreadSandbox == sandbox.HostName {
+			p.ThreadSandbox = "" // one way to say "on the host"
+		}
+	}
+	if msg := validQuotas(req); msg != "" {
+		return http.StatusBadRequest, msg
+	}
+	if req.ThreadMemoryBytes != nil {
+		p.ThreadMemoryBytes = *req.ThreadMemoryBytes
+	}
+	if req.ThreadTasks != nil {
+		p.ThreadTasks = *req.ThreadTasks
+	}
+	if req.ThreadCPU != nil {
+		p.ThreadCPU = *req.ThreadCPU
+	}
+	if req.ThreadGitHubAccess != nil {
+		switch *req.ThreadGitHubAccess {
+		case rt.GitHubAsk:
+			p.GitHubAuto = []string{}
+		case rt.GitHubAllow:
+			if !slices.Contains(p.GitHubAuto, rt.GitHubPublish) {
+				p.GitHubAuto = append(slices.Clone(p.GitHubAuto), rt.GitHubPublish)
+			}
+		default:
+			return http.StatusBadRequest, "unknown GitHub access"
+		}
+		p.ThreadGitHubAccess = *req.ThreadGitHubAccess
+	}
+	if req.GitHubAuto != nil {
+		auto := []string{}
+		for _, g := range *req.GitHubAuto {
+			if !slices.Contains(rt.GitHubGroups, g) {
+				return http.StatusBadRequest, "unknown GitHub group " + g
+			}
+			if !slices.Contains(auto, g) {
+				auto = append(auto, g)
+			}
+		}
+		p.GitHubAuto = auto
+	}
+	if req.NotifyPRConflicts != nil {
+		p.NotifyPRConflicts = *req.NotifyPRConflicts
+	}
+	if req.MaxRunningThreads != nil {
+		if !rt.ValidMaxRunningThreads(*req.MaxRunningThreads) {
+			return http.StatusBadRequest, fmt.Sprintf("max_running_threads must be a whole number from 1 to %d", rt.MaxRunningThreadsLimit)
+		}
+		p.MaxRunningThreads = *req.MaxRunningThreads
+	}
+	return 0, ""
+}
+
 func (h *Handler) delete(c *gin.Context) {
+	var req DeleteProjectRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
 	h.updateMu.Lock()
 	defer h.updateMu.Unlock()
 	p, ok := h.project(c)
 	if !ok {
 		return
 	}
-	if p.ArchivedAt == nil {
-		if err := h.svc.SetArchived(p, true); err != nil {
+	if err := h.svc.DeleteProject(p, req.ConfirmName); err != nil {
+		if errors.Is(err, rt.ErrConfirmName) || errors.Is(err, rt.ErrDeleteFolder) {
 			apierr.BadRequest(c, err.Error())
 			return
 		}
+		apierr.Store(c, err, "project")
+		return
 	}
 	c.JSON(http.StatusOK, OKResponse{OK: true})
+}
+
+func (h *Handler) listDeleted(c *gin.Context) {
+	projects, err := h.svc.Store.ListDeletedProjects()
+	if err != nil {
+		apierr.Store(c, err, "projects")
+		return
+	}
+	for i := range projects {
+		projects[i] = projectView(projects[i])
+	}
+	c.JSON(http.StatusOK, DeletedProjectListResponse{Projects: projects})
+}
+
+func (h *Handler) restore(c *gin.Context) {
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, err := h.svc.RestoreProject(c.Param("id"))
+	if err != nil {
+		apierr.Store(c, err, "project")
+		return
+	}
+	c.JSON(http.StatusOK, projectView(*p))
+}
+
+func (h *Handler) leftovers(c *gin.Context) {
+	r, err := h.svc.Leftovers(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		if errors.Is(err, rt.ErrDeleteFolder) {
+			apierr.BadRequest(c, err.Error())
+			return
+		}
+		apierr.Store(c, err, "project")
+		return
+	}
+	c.JSON(http.StatusOK, r)
 }
 
 func (h *Handler) events(c *gin.Context) {
@@ -1170,6 +1347,158 @@ func (h *Handler) skillSources(c *gin.Context) {
 	c.JSON(http.StatusOK, SkillSourcesResponse{Sources: h.svc.SkillSources(p)})
 }
 
+// CoordinatorPromptResponse is a project's coordinator system prompt.
+type CoordinatorPromptResponse struct {
+	// Prompt is what the coordinator runs with: the project's own, or Default.
+	Prompt string `json:"prompt"`
+	// Custom says the project set its own; false follows Default and its updates.
+	Custom bool `json:"custom"`
+	// Default is the built-in prompt.
+	Default string `json:"default"`
+	// MaxLength is the longest prompt the server takes, in characters.
+	MaxLength int `json:"max_length"`
+}
+
+// CoordinatorPromptRequest sets a project's coordinator system prompt.
+type CoordinatorPromptRequest struct {
+	// Prompt is the new system prompt; empty, or the built-in text, goes back
+	// to the built-in one.
+	Prompt string `json:"prompt"`
+}
+
+func coordinatorPromptView(p *db.Project) CoordinatorPromptResponse {
+	return CoordinatorPromptResponse{Prompt: rt.CoordinatorPrompt(p), Custom: p.CoordinatorPrompt != "", Default: rt.DefaultCoordinatorPrompt(), MaxLength: rt.MaxCoordinatorPrompt}
+}
+
+func (h *Handler) coordinatorPrompt(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(p))
+}
+
+func (h *Handler) setCoordinatorPrompt(c *gin.Context) {
+	var req CoordinatorPromptRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.SetCoordinatorPrompt(p, req.Prompt); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(p))
+}
+
+func (h *Handler) defaultCoordinatorPrompt(c *gin.Context) {
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(d))
+}
+
+func (h *Handler) setDefaultCoordinatorPrompt(c *gin.Context) {
+	var req CoordinatorPromptRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	d, err := h.svc.SetDefaultCoordinatorPrompt(req.Prompt)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(d))
+}
+
+// OutputStyleResponse is a project's output style.
+type OutputStyleResponse struct {
+	// Style is "" (off: the agents write their own way), a preset's id, or
+	// "custom".
+	Style string `json:"style"`
+	// Text is the custom style's text, kept while a preset is picked.
+	Text string `json:"text"`
+	// Scope is who follows it: "" both, "threads" or "coordinator".
+	Scope string `json:"scope"`
+	// Presets are the built-in styles and their texts.
+	Presets []rt.OutputStylePreset `json:"presets"`
+	// MaxLength is the longest custom text the server takes, in characters.
+	MaxLength int `json:"max_length"`
+}
+
+// OutputStyleRequest sets a project's output style.
+type OutputStyleRequest struct {
+	// Style is "" (off), a preset's id, or "custom".
+	Style string `json:"style"`
+	// Text is the custom style's text; it is kept whichever style is picked.
+	Text string `json:"text"`
+	// Scope is "" (the coordinator and the threads), "threads" or "coordinator".
+	Scope string `json:"scope"`
+}
+
+func outputStyleView(p *db.Project) OutputStyleResponse {
+	return OutputStyleResponse{Style: p.OutputStyle, Text: p.OutputStyleText, Scope: p.OutputStyleScope, Presets: rt.OutputStylePresets(), MaxLength: rt.MaxOutputStyleText}
+}
+
+func (h *Handler) outputStyle(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(p))
+}
+
+func (h *Handler) setOutputStyle(c *gin.Context) {
+	var req OutputStyleRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.SetOutputStyle(p, req.Style, req.Text, req.Scope); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(p))
+}
+
+func (h *Handler) defaultOutputStyle(c *gin.Context) {
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(d))
+}
+
+func (h *Handler) setDefaultOutputStyle(c *gin.Context) {
+	var req OutputStyleRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	d, err := h.svc.SetDefaultOutputStyle(req.Style, req.Text, req.Scope)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(d))
+}
+
 func (h *Handler) listMemory(c *gin.Context) {
 	p, ok := h.project(c)
 	if !ok {
@@ -1184,6 +1513,9 @@ func (h *Handler) listMemory(c *gin.Context) {
 }
 
 func (h *Handler) readMemory(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	content, err := h.svc.Layout.ReadMemory(c.Param("id"), c.Param("name"))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -1213,6 +1545,9 @@ func (h *Handler) writeMemory(c *gin.Context) {
 }
 
 func (h *Handler) deleteMemory(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	if err := h.svc.Layout.DeleteMemory(c.Param("id"), c.Param("name")); err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
@@ -1413,6 +1748,9 @@ func libraryErr(c *gin.Context, err error) {
 // downloadLibrary serves the file from the handle it opened under the
 // library's access checks (not by re-opening its path), as an attachment.
 func (h *Handler) downloadLibrary(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	f, info, err := h.svc.Layout.OpenLibraryFile(c.Param("id"), c.Query("path"))
 	if err != nil {
 		libraryErr(c, err)
@@ -1468,6 +1806,9 @@ func (h *Handler) archiveLibrary(c *gin.Context) {
 }
 
 func (h *Handler) deleteLibrary(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	if err := h.svc.Layout.RemoveLibraryFile(c.Param("id"), c.Query("path")); err != nil {
 		libraryErr(c, err)
 		return

@@ -5,28 +5,31 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import type { Thread } from '../../client';
 import { ArrowForward, Check, MoreHoriz } from '../icons';
-import { decisionClosedText, decisionSource, parsePayload, type DecisionMessage, type DecisionPayload, type DismissReason } from './decision';
+import { decisionAutoAt, decisionClosedText, decisionSource, parsePayload, type DecisionAuto, type DecisionMessage, type DecisionPayload, type DismissReason } from './decision';
+import { CardHeader } from '../../transcript';
 
 /**
  * The thread and PR or issue a card is about, with the thread a link to open
  * it. A card the coordinator asked about the project itself says so, so the
  * absence of a thread is never ambiguous.
  */
-function DecisionSource({ d, threads, onOpen }: { d: DecisionPayload; threads: Map<string, Thread>; onOpen: (id: string) => void }) {
+function DecisionSource({ d, threads, here, onOpen }: { d: DecisionPayload; threads: Map<string, Thread>; here?: string; onOpen: (id: string) => void }) {
     const { t } = useTranslation('projects');
     const { thread: title, item } = decisionSource(d, threads, t);
     return (
         <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, minWidth: 0, mb: 0.25 }}>
             <span>{t('conversation.decisionAbout')}</span>
-            {title && d.thread_id && (
+            {/* Inside the thread it is about, the thread is "this thread", not a link back to where the user already is. */}
+            {d.thread_id && d.thread_id === here && <Box component="span" sx={{ flexShrink: 0, fontWeight: 600, color: 'text.primary' }}>{t('conversation.decisionHere')}</Box>}
+            {title && d.thread_id && d.thread_id !== here && (
                 <Box component="button" type="button" onClick={() => onOpen(d.thread_id!)} title={t('conversation.openThread')}
                     sx={{ minWidth: 0, p: 0, border: 0, bgcolor: 'transparent', font: 'inherit', fontWeight: 600, color: 'text.primary', cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', '&:hover': { textDecoration: 'underline' } }}>
                     {title}
                 </Box>
             )}
-            {title && item && <span>·</span>}
+            {(title || (d.thread_id && d.thread_id === here)) && item && <span>·</span>}
             {item && <Box component="span" sx={{ flexShrink: 0 }}>{item}</Box>}
-            {!title && !item && <span>{t('conversation.decisionWholeProject')}</span>}
+            {!title && !item && !(d.thread_id && d.thread_id === here) && <span>{t('conversation.decisionWholeProject')}</span>}
         </Typography>
     );
 }
@@ -47,9 +50,13 @@ function DecisionSource({ d, threads, onOpen }: { d: DecisionPayload; threads: M
  * waiting can be closed by the user from its menu: handled (answered in the
  * chat or done elsewhere) or dismissed.
  */
-export function DecisionCard({ message, threads, onChoose, onDismiss, onOpen, onShow, disabled }: {
+export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss, onOpen, onShow, disabled }: {
     message: DecisionMessage;
     threads: Map<string, Thread>;
+    /** The thread whose view renders the card (a card about it shows there too): its name is plain text. */
+    here?: string;
+    /** The coordinator's auto-answer setting: the header says whether and when an open card answers itself. */
+    auto?: DecisionAuto;
     onChoose: (messageId: string, index: number, custom?: string) => Promise<void>;
     /** Closes the card without an answer; no menu when unset. */
     onDismiss?: (messageId: string, reason: DismissReason) => Promise<void>;
@@ -58,7 +65,7 @@ export function DecisionCard({ message, threads, onChoose, onDismiss, onOpen, on
     onShow?: (id: string) => void;
     disabled: boolean;
 }) {
-    const { t } = useTranslation('projects');
+    const { t, i18n } = useTranslation('projects');
     const [busy, setBusy] = useState(false);
     const [typing, setTyping] = useState(false);
     const [text, setText] = useState('');
@@ -68,6 +75,7 @@ export function DecisionCard({ message, threads, onChoose, onDismiss, onOpen, on
     const closed = decisionClosedText(d, t);
     // A closed card reads like an answered one: no buttons, the options dimmed.
     const answered = (d.chosen !== undefined && d.chosen !== null) || !!d.custom || !!closed;
+    const autoAt = auto && !answered ? decisionAutoAt(message.created_at ?? message.timestamp, auto) : null;
     const dismiss = async (reason: DismissReason) => {
         setMenu(null);
         if (!onDismiss || !message.id) return;
@@ -92,8 +100,9 @@ export function DecisionCard({ message, threads, onChoose, onDismiss, onOpen, on
     return (
         <Paper variant="outlined" data-testid="decision-card" data-event-id={message.id}
             sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                <Typography variant="overline" color="text.secondary" sx={{ flex: 1 }}>{t('conversation.decision')}</Typography>
+            <CardHeader who={t('conversation.decisionWho')} kind={t('conversation.decisionKind')}
+                auto={auto && !answered ? (autoAt ? t('conversation.decisionAutoAt', { time: autoAt.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) }) : t('conversation.decisionAutoNever')) : undefined}
+                autoTitle={t('conversation.decisionAutoBy')}>
                 {onDismiss && !answered && message.id && (
                     <>
                         <IconButton size="small" aria-label={t('conversation.decisionCloseMenu')} title={t('conversation.decisionCloseMenu')}
@@ -114,8 +123,8 @@ export function DecisionCard({ message, threads, onChoose, onDismiss, onOpen, on
                         {t('conversation.showInConversation')}
                     </Button>
                 )}
-            </Box>
-            <DecisionSource d={d} threads={threads} onOpen={onOpen} />
+            </CardHeader>
+            <DecisionSource d={d} threads={threads} here={here} onOpen={onOpen} />
             <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
             {d.context && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{d.context}</Typography>}
             {closed && (

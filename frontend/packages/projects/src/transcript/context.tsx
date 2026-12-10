@@ -82,11 +82,14 @@ interface TranscriptHost {
     // Stops the running turn for a message inserted into it that looks unread;
     // absent for hosts where that is not offered.
     stopPending?: (message: TranscriptEntry) => void;
+    // Who asks a request card, as the card's header names it ("#66") where
+    // the card shows away from its thread; unset in the thread's own view.
+    asker?: string;
 }
 
 const HostContext = createContext<TranscriptHost>({drafts: memoryDrafts, detail: 'detailed'});
 
-export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, children}: {
+export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker, children}: {
     detail?: MessageDetail;
     drafts?: DraftStorage;
     subagents?: SubagentSteps;
@@ -97,9 +100,10 @@ export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, 
     renderCustom?: (message: TranscriptEntry) => ReactNode;
     responseRecovery?: ReactNode;
     stopPending?: (message: TranscriptEntry) => void;
+    asker?: string;
     children: ReactNode;
 }) => {
-    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending}), [detail, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending]);
+    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker}), [detail, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker]);
     return <HostContext.Provider value={value}>{children}</HostContext.Provider>;
 };
 

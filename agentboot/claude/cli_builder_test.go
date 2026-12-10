@@ -223,6 +223,44 @@ func TestDriverBuildArgs(t *testing.T) {
 	}
 }
 
+// An output style ends the system prompt the session runs with: after a
+// replaced one (--system-prompt), else after what is appended to Claude
+// Code's own. Claude Code's native outputStyle setting is not used: it
+// reaches the model as a reminder message, and its built-in texts are
+// written for coding sessions (projects/.design/output-style.md).
+func TestOutputStyleEndsTheSystemPrompt(t *testing.T) {
+	argAfter := func(args []string, flag string) (string, bool) {
+		i := slices.Index(args, flag)
+		if i < 0 || i+1 >= len(args) {
+			return "", false
+		}
+		return args[i+1], true
+	}
+	build := func(opts agentboot.ExecutionOptions) []string {
+		args, err := NewDriver(Config{}).buildArgs(agentboot.OutputFormatStreamJSON, "hi", opts, Config{}, false)
+		require.NoError(t, err)
+		return args
+	}
+
+	args := build(agentboot.ExecutionOptions{CustomSystemPrompt: "You coordinate.", OutputStyle: "Be brief."})
+	got, _ := argAfter(args, "--system-prompt")
+	assert.Equal(t, "You coordinate.\n\nBe brief.", got)
+	assert.NotContains(t, args, "--append-system-prompt")
+
+	args = build(agentboot.ExecutionOptions{AppendSystemPrompt: "You are a thread.", OutputStyle: "Be brief."})
+	got, _ = argAfter(args, "--append-system-prompt")
+	assert.Equal(t, "You are a thread.\n\nBe brief.", got)
+	assert.NotContains(t, args, "--system-prompt")
+
+	args = build(agentboot.ExecutionOptions{OutputStyle: "Be brief."})
+	got, _ = argAfter(args, "--append-system-prompt")
+	assert.Equal(t, "Be brief.", got)
+
+	args = build(agentboot.ExecutionOptions{AppendSystemPrompt: "You are a thread."})
+	got, _ = argAfter(args, "--append-system-prompt")
+	assert.Equal(t, "You are a thread.", got, "no style adds nothing")
+}
+
 // TestDriverBuildMCPArgs tests MCP argument building via BuildCommonArgs
 func TestDriverBuildMCPArgs(t *testing.T) {
 	config := Config{

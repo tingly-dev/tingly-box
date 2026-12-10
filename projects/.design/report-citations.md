@@ -87,6 +87,16 @@ Before this, only `message_thread` could carry the user's words; a thread's firs
 - A proposal is quoted **when it is proposed** (the cited message must still be within `citeLimit` then; it may not be by the time the user clicks) and stored in `Suggestion.Quote`, apart from `Task`, so the card shows the task alone; `StartSuggestions` joins the two. The user's click starts the thread; the quote is what they asked for.
 - Coordinator prompt: cite on `start_thread` / `propose_threads` the messages that ask for, approve, or decide part of the work; the task stays self-contained.
 
+## What the user told the thread (2026-12-09)
+
+Seen in use: the user writes to a thread directly (its own page, or a chat), and the thread acts on it: merges a PR, changes a design. The coordinator never saw those words, read the report as the thread acting on its own, contradicted it, redid the work, or asked the user to approve what they had already approved. `<cited>` cannot help: it only shows what the *coordinator* quoted to the thread.
+
+- **What counts** (`user_words.go`, `directUserWord`): a user event in the thread's own conversation with source web or im, and the user's answer to one of the thread's permission or question cards (state allowed, denied or answered). Not what the coordinator sent (source thread), the system, a schedule, a member of a chat group who is not the owner (the same rule `coordinator_mcp.go` uses), a card answered by its own suggestion (`auto`), or a card still pending. The system reads it off the stored event, so a thread cannot claim it: its own text is escaped (`escapeEnvelope` knows `<user_said`).
+- **Reports**: at turn end the report carries what the user told the thread since it last reported (or failed): up to 5, 300 characters each, as `<user_said msg at via [answering]>text</user_said>` after `<cited>`, inside the report's envelope (`Threads.userWordsSinceReport`, payload `user_words`). What was said before the previous report is not attached again.
+- **`get_thread`**: after the thread's own envelope, a separate `<event kind="user-words" trust="system">` with the latest 5, read from the thread's user, approval and ask events (`RecentThreadEventsOfKinds`, so a long run of tool events does not push them out). It is its own envelope so it is not read as the thread's transcript; `trust="system"` and not `principal`, because the words are the user's to the *thread*, not an instruction to the coordinator.
+- **Coordinator prompt** (`coordinatorRules`): before contradicting a report, redoing the work or asking the user to approve what it did, read `get_thread` for the user's direct words; if they told the thread directly, accept it as the user's instruction to that thread and do not relay it or ask again. It covers only what it says.
+- **Not done**: the web transcript is unchanged (it already shows these messages in the thread view); `message_thread`'s `cite` still takes only messages of the project conversation, so a thread-view message cannot be re-cited.
+
 ## Questions that were open
 
 1. Cover only coordinator-relayed (`cite`d) messages, or also the user's direct thread-view messages and the original task (needs ids for those too)? Proposed: relayed only for now.

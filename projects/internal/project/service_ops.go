@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
 // Create makes a project with its main thread and directories, or opens the
@@ -44,7 +45,8 @@ func (s *Service) Create(ctx context.Context, spec NewProjectSpec) (*db.Project,
 	if err != nil {
 		return nil, err
 	}
-	p := &db.Project{Name: name, Goal: strings.TrimSpace(spec.Goal), ThreadPermissionMode: DefaultPermissionMode, MaxRunningThreads: db.DefaultMaxRunningThreads}
+	p := s.fromDefaults()
+	p.Name, p.Goal = name, strings.TrimSpace(spec.Goal)
 	primary := ""
 	if spec.PrimaryRepoPath != nil {
 		primary = *spec.PrimaryRepoPath
@@ -149,6 +151,46 @@ func (s *Service) SaveSettings(p *db.Project, keep ...string) error {
 	return nil
 }
 
+// SetCoordinatorPrompt sets the system prompt p's coordinator runs with from
+// its next turn. Empty, or the built-in text itself, follows the built-in
+// prompt, updates included.
+func (s *Service) SetCoordinatorPrompt(p *db.Project, text string) error {
+	text, err := normalizeCoordinatorPrompt(text)
+	if err != nil {
+		return err
+	}
+	p.CoordinatorPrompt = text
+	return s.SaveSettings(p, "Instructions")
+}
+
+// SetDefaultCoordinatorPrompt makes text the coordinator prompt new projects
+// start with, under the same rules as a project's own.
+func (s *Service) SetDefaultCoordinatorPrompt(text string) (*db.Project, error) {
+	text, err := normalizeCoordinatorPrompt(text)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.Defaults()
+	if err != nil {
+		return nil, err
+	}
+	d.CoordinatorPrompt = text
+	return d, s.SaveDefaults(d)
+}
+
+// normalizeCoordinatorPrompt trims a prompt and turns the built-in text into
+// "" (follow the built-in one); an over-long one is refused.
+func normalizeCoordinatorPrompt(text string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == strings.TrimSpace(defaultCoordinatorPrompt) {
+		text = ""
+	}
+	if n := len([]rune(text)); n > MaxCoordinatorPrompt {
+		return "", fmt.Errorf("the coordinator system prompt has %d characters, more than %d", n, MaxCoordinatorPrompt)
+	}
+	return text, nil
+}
+
 // Navigation metadata does not change how work runs and must not wake a model.
 func configurationChanges(a, b *db.Project) []string {
 	var fields []string
@@ -163,6 +205,8 @@ func configurationChanges(a, b *db.Project) []string {
 		{"coordinator model", a.CoordinatorModel, b.CoordinatorModel},
 		{"thread model", a.ThreadModel, b.ThreadModel},
 		{"coordinator effort", a.CoordinatorEffort, b.CoordinatorEffort},
+		{"coordinator system prompt", a.CoordinatorPrompt, b.CoordinatorPrompt},
+		{"output style", outputStyleKey(a), outputStyleKey(b)},
 		{"thread effort", a.ThreadEffort, b.ThreadEffort},
 		{"thread permission mode", a.ThreadPermissionMode, b.ThreadPermissionMode},
 		{"thread sandbox", a.ThreadSandbox, b.ThreadSandbox},
@@ -215,36 +259,119 @@ func (s *Service) SetPaused(p *db.Project, paused bool) error {
 }
 
 // SetArchived archives (stopping its threads) or unarchives a project or a
-// folder. Archiving is the only way to remove either: threads, worktrees,
-// branches and memory stay. Its IM chats are unbound, so they go back to what
-// an unbound chat does instead of failing on every message; unarchiving does
-// not bind them again.
+// folder. Threads, worktrees, branches and memory stay. Its IM chats are
+// unbound and told so, so they go back to what an unbound chat does instead
+// of failing on every message; unarchiving does not bind them again.
 func (s *Service) SetArchived(p *db.Project, archived bool) error {
 	if archived {
-		now := time.Now()
-		p.ArchivedAt = &now
-		s.Threads.StopProject(p.ID)
-		s.Coordinator.stop(p)
-	} else {
-		p.ArchivedAt = nil
+		if err := s.archive(p); err != nil {
+			return err
+		}
+		return s.unbindChats(p, "archived")
 	}
+	p.ArchivedAt = nil
+	if err := s.SaveSettings(p, "Instructions"); err != nil {
+		return err
+	}
+	if s.Coordinator.live() && p.MainThreadID != "" {
+		s.Coordinator.wake(p.ID)
+	}
+	return nil
+}
+
+// archive marks p archived and stops everything it runs; its chats are the
+// caller's (unbindChats), which tells them why.
+func (s *Service) archive(p *db.Project) error {
+	now := time.Now()
+	p.ArchivedAt = &now
+	s.Threads.StopProject(p.ID)
+	s.Coordinator.stop(p)
 	// Archiving never edits the instructions: keep a concurrent update_instructions edit.
 	if err := s.SaveSettings(p, "Instructions"); err != nil {
 		return err
 	}
-	if archived {
-		// The project now refuses messages, so nothing can start a session
-		// behind this: close the threads' processes and end their tools.
-		s.Threads.ReleaseProject(p.ID)
+	// The project now refuses messages, so nothing can start a session
+	// behind this: close the threads' processes and end their tools.
+	s.Threads.ReleaseProject(p.ID)
+	return nil
+}
+
+// unbindChats cuts the project's IM chats loose and tells each of them why,
+// so a chat that goes quiet is not left guessing. what is "archived" or
+// "deleted".
+func (s *Service) unbindChats(p *db.Project, what string) error {
+	removed, err := s.Store.DeleteProjectChannelBindings(p.ID)
+	if err != nil {
+		return err
 	}
-	if !archived {
-		if s.Coordinator.live() && p.MainThreadID != "" {
-			s.Coordinator.wake(p.ID)
+	key := msgcat.KeyRelayUnboundArchived
+	if what == "deleted" {
+		key = msgcat.KeyRelayUnboundDeleted
+	}
+	text := msgcat.Text(key, p.Name)
+	for _, b := range removed {
+		go s.Relay.tell(b.BotUUID, b.Platform, b.ChatID, text)
+	}
+	return nil
+}
+
+// Errors of DeleteProject.
+var (
+	ErrConfirmName  = errors.New("type the project's name to confirm")
+	ErrDeleteFolder = errors.New("a folder cannot be deleted; remove it from the sidebar instead")
+)
+
+// DeleteProject soft-deletes a project: the archive steps (stop its threads
+// and coordinator, release their processes and tools, unbind its chats), then
+// the deleted mark, which hides it from everything the app serves, routes or
+// runs. Its rows stay, so Restore can bring it back, and nothing on disk is
+// touched: its worktrees, branches and project directory are the user's to
+// remove.
+// confirmName must be the project's name. See .design/project-deletion.md.
+func (s *Service) DeleteProject(p *db.Project, confirmName string) error {
+	if p.Type == db.ProjectFolder {
+		return ErrDeleteFolder
+	}
+	if strings.TrimSpace(confirmName) != strings.TrimSpace(p.Name) {
+		return ErrConfirmName
+	}
+	if p.ArchivedAt == nil {
+		if err := s.archive(p); err != nil {
+			return err
 		}
-		return nil
 	}
-	_, err := s.Store.DeleteProjectChannelBindings(p.ID)
-	return err
+	// An archived project has no chats left, but one bound since (or the
+	// active project's) goes now and hears the project is gone.
+	if err := s.unbindChats(p, "deleted"); err != nil {
+		return err
+	}
+	now := time.Now()
+	if err := s.Store.SetProjectDeleted(p.ID, &now); err != nil {
+		return err
+	}
+	p.DeletedAt = &now
+	s.Hub.Publish(Event{Type: EventProject, ProjectID: p.ID, Data: p})
+	return nil
+}
+
+// RestoreProject brings a deleted project back, archived: nothing restarts
+// until the user unarchives it. What the user removed from disk meanwhile
+// stays removed.
+func (s *Service) RestoreProject(id string) (*db.Project, error) {
+	p, err := s.Store.GetProjectAny(id)
+	if err != nil {
+		return nil, err
+	}
+	if p.DeletedAt != nil {
+		if err := s.Store.SetProjectDeleted(id, nil); err != nil {
+			return nil, err
+		}
+		if p, err = s.Store.GetProject(id); err != nil {
+			return nil, err
+		}
+	}
+	s.Hub.Publish(Event{Type: EventProject, ProjectID: p.ID, Data: p})
+	return p, nil
 }
 
 // Send gives a thread a message, the one way anything talks to a thread: the

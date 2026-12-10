@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -9,23 +8,6 @@ import (
 	"regexp"
 	"time"
 )
-
-// TaskBrief is one background task Claude Code reports as running: a
-// backgrounded shell command (local_bash) or subagent (local_agent).
-type TaskBrief struct {
-	TaskID      string
-	TaskType    string
-	Description string
-}
-
-// BackgroundTasks returns the background tasks of id's live process, as
-// Claude Code last reported them (background_tasks_changed). Empty when the
-// session has no live process: its tasks ended with it.
-func (e *Engine) BackgroundTasks(id string) []TaskBrief {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return append([]TaskBrief(nil), e.live[id]...)
-}
 
 // trackTasks keeps the live set current from a "task" entry. It runs before
 // the entry is appended, so a store that reads BackgroundTasks when it sees a
@@ -107,19 +89,6 @@ func (e *Engine) clearTasks(id string) {
 		payload, _ := json.Marshal(TaskEvent{Event: "background_tasks_changed", Tasks: []TaskRef{}})
 		e.store.Append(id, Entry{Kind: KindTask, Payload: payload, Timestamp: time.Now()})
 	}
-}
-
-// StopTask stops one of id's background tasks. Claude Code reports the
-// outcome through its own events (the task's "stopped" notification).
-func (e *Engine) StopTask(ctx context.Context, id, taskID string) error {
-	if !e.isLive(id, taskID) {
-		return ErrTaskNotRunning
-	}
-	res, ok := e.residentFor(id)
-	if !ok {
-		return ErrTaskNotRunning
-	}
-	return res.c.StopTask(ctx, taskID)
 }
 
 func (e *Engine) isLive(id, taskID string) bool {

@@ -125,14 +125,31 @@ func (s *Store) DeleteChannelBinding(id string) error {
 }
 
 // DeleteProjectChannelBindings unbinds every chat bound to a thread of the
-// project and returns how many there were.
-func (s *Store) DeleteProjectChannelBindings(projectID string) (int64, error) {
-	res := s.db.Where("target_project_id = ? OR (COALESCE(target_project_id, '') = '' AND ((COALESCE(folder, '') = '' AND thread_id IN (?)) OR folder IN (?)))", projectID, s.db.Model(&Thread{}).Select("id").Where("project_id = ?", projectID), s.db.Model(&Project{}).Select("path").Where("id = ? AND type = ?", projectID, ProjectFolder)).
-		Delete(&ChannelBinding{})
-	if res.RowsAffected > 0 {
+// project and returns the bindings it removed, so the caller can tell those
+// chats.
+func (s *Store) DeleteProjectChannelBindings(projectID string) ([]ChannelBinding, error) {
+	removed := []ChannelBinding{}
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		q := tx.Where("target_project_id = ? OR (COALESCE(target_project_id, '') = '' AND ((COALESCE(folder, '') = '' AND thread_id IN (?)) OR folder IN (?)))", projectID, tx.Model(&Thread{}).Select("id").Where("project_id = ?", projectID), tx.Model(&Project{}).Select("path").Where("id = ? AND type = ?", projectID, ProjectFolder))
+		if err := q.Find(&removed).Error; err != nil {
+			return err
+		}
+		if len(removed) == 0 {
+			return nil
+		}
+		ids := make([]string, len(removed))
+		for i, b := range removed {
+			ids[i] = b.ID
+		}
+		return tx.Where("id IN ?", ids).Delete(&ChannelBinding{}).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(removed) > 0 {
 		s.bindingsChanged()
 	}
-	return res.RowsAffected, res.Error
+	return removed, nil
 }
 
 // SetChannelBindingFolder makes a chat's next message start a new thread in

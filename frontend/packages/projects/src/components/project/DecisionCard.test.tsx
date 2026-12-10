@@ -14,6 +14,24 @@ const message = (payload: object) => ({ id: 'd1', payload: JSON.stringify({ ques
 const base = { threads: new Map<string, Thread>(), onChoose: vi.fn(async () => {}), onDismiss: vi.fn(async () => {}), onOpen: vi.fn(), disabled: false };
 
 describe('DecisionCard', () => {
+    it("leads with who asks and what about, and when the coordinator's setting answers it", () => {
+        const threads = new Map<string, Thread>([['t1', { id: 't1', seq: 66, title: 'Fix login' } as Thread]]);
+        render(<DecisionCard {...base} threads={threads} auto={{ setting: 'delay:10' }}
+            message={{ ...message({ thread_id: 't1', number: 214, link_kind: 'pr' }), created_at: '2026-12-10T10:00:00Z' }} />);
+        const card = screen.getByTestId('decision-card');
+        expect(within(card).getByTestId('card-header')).toHaveTextContent('conversation.decisionWho·conversation.decisionKind');
+        // Away from the thread, its name opens it.
+        expect(within(card).getByRole('button', { name: '#66 Fix login' })).toBeInTheDocument();
+        const auto = within(card).getByTestId('card-auto');
+        expect(auto).toHaveTextContent('conversation.decisionAutoAt');
+        expect(auto).toHaveAttribute('title', 'conversation.decisionAutoBy');
+    });
+
+    it('says an auto-answered card was answered by the coordinator', () => {
+        render(<DecisionCard {...base} message={message({ chosen: 0, auto: true })} />);
+        expect(screen.getByLabelText('conversation.autoAnswered')).toBeInTheDocument();
+    });
+
     it('shows a closed card with its reason and nothing to answer', () => {
         render(<DecisionCard {...base} message={message({ number: 12, link_kind: 'pr', closed: 'resolved', resolved_by: 'pr_merged' })} />);
         const card = screen.getByTestId('decision-card');

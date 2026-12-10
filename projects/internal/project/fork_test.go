@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -132,6 +133,39 @@ func TestForkCopiesAssetsButNotConversations(t *testing.T) {
 	for _, rel := range []string{"uploads/brief.md", "outputs/draft/report.md", ".tmp/old-thread/scratch.txt", ".cache/go-mod/cache.bin"} {
 		_, err := os.Stat(filepath.Join(layout.LibraryDir(p.ID), filepath.FromSlash(rel)))
 		require.NoError(t, err, rel)
+	}
+}
+
+// TestForkCopiesEverySetting gives every field of a project a value and checks
+// the fork by projectFields: settings and content come along, grants do not.
+// With TestEveryProjectFieldIsClassified it keeps a new setting from being
+// silently left out of a fork.
+func TestForkCopiesEverySetting(t *testing.T) {
+	svc, store, layout := forkFixture(t)
+	src := filledProject(t)
+	repo := newRepo(t)
+	src.Repos = []db.Repo{{Path: repo, BaseBranch: "main"}}
+	src.PrimaryRepoPath = repo
+	mkProject(t, store, src)
+	require.NoError(t, layout.Ensure(src.ID))
+
+	fork, err := svc.Fork(src.ID, "")
+	require.NoError(t, err)
+	stored, err := store.GetProject(fork.ID)
+	require.NoError(t, err)
+	reread, err := store.GetProject(src.ID)
+	require.NoError(t, err)
+
+	a, b := reflect.ValueOf(reread).Elem(), reflect.ValueOf(stored).Elem()
+	typ := a.Type()
+	for i := 0; i < typ.NumField(); i++ {
+		name := typ.Field(i).Name
+		switch projectFields[name] {
+		case FieldSetting, FieldContent:
+			require.Equal(t, a.Field(i).Interface(), b.Field(i).Interface(), "Fork did not copy %s", name)
+		case FieldGrant:
+			require.True(t, b.Field(i).IsZero() || b.Field(i).Len() == 0, "Fork copied the grant %s", name)
+		}
 	}
 }
 

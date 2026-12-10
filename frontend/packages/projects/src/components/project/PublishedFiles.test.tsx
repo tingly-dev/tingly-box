@@ -91,7 +91,7 @@ describe('PublishedFilesList', () => {
         const files = Array.from({ length: 8 }, () => file());
         render(<PublishedFilesList files={files} compact />);
         expect(screen.getAllByRole('listitem')).toHaveLength(5);
-        fireEvent.click(screen.getByRole('button', { name: 'sentFiles.showAll:8' }));
+        fireEvent.click(screen.getByRole('button', { name: 'rail.showAll:8' }));
         expect(screen.getAllByRole('listitem')).toHaveLength(8);
     });
 

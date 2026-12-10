@@ -72,6 +72,14 @@ func newCoordinatorCompactFixture(t *testing.T) *coordinatorCompactFixture {
 				Reported: agentboot.CompactReported{Tokens: true}})
 			return nil
 		}
+		if strings.Contains(turn.Prompt, "repeat compacting") {
+			turn.CompactStarting()
+			turn.CompactStarting()
+			turn.Compacted(agentboot.CompactResult{Trigger: agentboot.CompactAuto})
+		}
+		if strings.Contains(turn.Prompt, "cut compacting off") {
+			turn.CompactStarting()
+		}
 		if strings.Contains(turn.Prompt, "trigger auto compact") {
 			turn.Compacted(agentboot.CompactResult{Trigger: agentboot.CompactAuto})
 		}
@@ -210,4 +218,24 @@ func TestCoordinatorHasNothingToCompactBeforeItsFirstTurn(t *testing.T) {
 		}
 	}
 	assert.Contains(t, notes, "nothing to compact yet: this conversation has not started.")
+}
+
+// The coordinator's compaction card: a repeated start keeps one card, and a
+// compaction its turn ended under settles stopped instead of spinning.
+func TestCoordinatorCompactionCardsSettle(t *testing.T) {
+	f := newCoordinatorCompactFixture(t)
+	f.say(t, "repeat compacting", 1)
+	f.say(t, "cut compacting off", 2)
+	require.Eventually(t, func() bool {
+		events, _ := f.store.ListThreadEvents(f.project.MainThreadID)
+		var states []string
+		for _, e := range events {
+			if e.Kind == db.EvCommand {
+				var pl commandPayload
+				_ = json.Unmarshal([]byte(e.Payload), &pl)
+				states = append(states, pl.State)
+			}
+		}
+		return len(states) == 2 && states[0] == "ok" && states[1] == "stopped"
+	}, 5*time.Second, 10*time.Millisecond)
 }
