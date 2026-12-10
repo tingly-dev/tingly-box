@@ -16,13 +16,12 @@ export const workspace: Dict<typeof workspaceEn> = {
     notifications: {
         waiting: '等待你的输入',
         failed: '本轮运行失败',
-        finished: '本轮已完成',
         decision: '等待你拍板',
     },
     needsYou: { title: '需要你处理', open: '打开', failed: '失败', more_one: '再显示 {{count}} 个', more_other: '再显示 {{count}} 个', fewer: '收起' },
     notifyControl: {
         label: '通知',
-        scope: '标签页在后台时，线程需要你处理（提问、审批、失败、完成、决策）就弹出系统通知；点击后直达对应位置。',
+        scope: '标签页在后台时，线程需要你处理（提问、审批、失败、新的报告或协调者回复、决策）就弹出系统通知，标题写明项目和线程，正文给出具体内容；没有新内容的轮次结束不通知。点击后直达对应位置。',
         enable: '开启',
         blocked: '被浏览器拦截',
         howTo: '怎么解除',

@@ -13,13 +13,12 @@ export const workspace = {
     notifications: {
         waiting: 'Waits on your input',
         failed: 'The turn failed',
-        finished: 'Turn finished',
         decision: 'Wants your decision',
     },
     needsYou: { title: 'Needs you', open: 'Open', failed: 'Failed', more_one: 'Show {{count}} more', more_other: 'Show {{count}} more', fewer: 'Show fewer' },
     notifyControl: {
         label: 'Notifications',
-        scope: 'A system notification when a thread needs you and this tab is in the background: a question, an approval, a failed or finished turn, a decision. Clicking it opens the place that waits.',
+        scope: 'A system notification when a thread needs you and this tab is in the background: a question, an approval, a failed turn, a new report or coordinator reply, a decision. It names the project and thread and says what is there; a turn that ends with nothing new stays silent. Clicking it opens the place that waits.',
         enable: 'Enable',
         blocked: 'Blocked by browser',
         howTo: 'How to fix',

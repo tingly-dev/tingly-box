@@ -126,8 +126,24 @@ denied, dismissed, refused by the browser. A grant that arrives through the test
 altogether on an insecure origin.
 
 **The engine only speaks when the user is not looking** (`pageIsWatched()`): the tab is hidden *or its window has lost
-focus* (a visible tab behind another app is not being watched). The finished-turn cooldown, one ping per thread or
-card, and the click deep link (`?review=`) are unchanged.
+focus* (a visible tab behind another app is not being watched). One ping per thread or card (a newer replaces an
+older by tag), and the click deep link (`?review=`) are unchanged. The gate stays page-wide rather than per thread:
+while the user is in the tab, the page (Needs you, the rail) is the notification, and an OS ping on top was noise.
+
+**Meaningful or silent** (`notifications/engine.ts`). A bare "Turn finished" told the user nothing and was the most
+frequent ping, so it is gone. What notifies, and what it says:
+
+| Trigger | Title | Body |
+|---|---|---|
+| thread → `waiting` (question, approval, `NEEDS_INPUT`) | project · `#N title` | its `wait_reason`; "Waits on your input" only without one |
+| thread → `failed` | project · `#N title` | its `wait_reason` ("Failed: …") |
+| worker or session turn ends with a **new** `last_report` | project · `#N title` | the report's first three lines as plain text |
+| coordinator turn ends with a reply | project | the reply's first lines (one read of the conversation, only when a ping would show) |
+| a pending decision card | project · `#N title` of the thread it is about | its question |
+
+A turn that ends with the same report as before (or none), and a coordinator turn whose last conversational entry is
+an input rather than its own reply, are silent. A coordinator reply is told once (by event id). A decision answered
+in the user's own words (`custom`) or closed counts as answered, like a picked one. Bodies are clipped with an ellipsis.
 
 **Armed at import.** `engine.stop` is `null` while not watching; it once held a placeholder function that the guard
 in `startEngine()` never recognised, so the import-time arming silently did nothing and a reloaded page with the
@@ -142,6 +158,6 @@ The mock's **New user** profile (`?mockData=newcomer`, or the dev switch under Q
 `WorkspaceHomePage.test.tsx` (empty / populated / mixed / loading, recent cap, navigation targets, the one-line IM
 summary, the notifications control above every section), `NeedsYou.test.tsx` (which threads, read only for projects with
 something waiting, answering in place, open/fold, navigation, the cap), `NotificationControl.test.tsx` (each status, the
-click-only permission request, the test notification), `notifications/engine.test.ts` (default on, permission arriving later, focus gate, `threadLocation`), `notifications/engine.boot.test.ts` (armed at page load),
+click-only permission request, the test notification), `notifications/engine.test.ts` (default on, permission arriving later, focus gate, `threadLocation`, what notifies and its text), `notifications/engine.boot.test.ts` (armed at page load),
 `useActivityItems.workspace.test.tsx` (the rail opens `/workspace` and stays lit on every Workspace path),
 `routes.contract.test.tsx` (`/workspace` resolves to its own page).
