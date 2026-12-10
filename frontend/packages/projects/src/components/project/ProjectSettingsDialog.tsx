@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
-import { api, unwrap, type MemoryFile, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
+import { api, unwrap, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
 import { Add, Close, Delete, Description, Duplicate, Info, Pencil, PlayArrow, Refresh } from '../icons';
@@ -16,6 +16,7 @@ import { subscribeProjectList } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
+import { estimateTokens } from '../../utils/tokens';
 import { usageEntries } from '../usage/usageData';
 import { UsageCard, UsageHeadCell, UsageRows, UsageStatStrip } from '../usage/UsageViews';
 import { quotaErrors, quotaOf, quotaValues, type MemoryUnit, type Quota } from './quota';
@@ -23,11 +24,11 @@ import { directoryPayload, primaryPath, projectDirectories, RepoField, type Repo
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type SettingsTab = 'basic' | 'automation' | 'skills' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule';
+export type SettingsTab = 'basic' | 'automation' | 'skills' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule' | 'prompt';
 
 /** The tabs the project defaults have: the ones made of settings that carry
  * over to a new project (.design/project-defaults.md in projects/). */
-export const DEFAULTS_TABS: SettingsTab[] = ['basic', 'automation', 'skills', 'github', 'runtime'];
+export const DEFAULTS_TABS: SettingsTab[] = ['basic', 'automation', 'skills', 'github', 'runtime', 'prompt'];
 
 // The dialog edits the project defaults rather than one project: the tabs
 // leave out what belongs to one project (name, directories, sources).
@@ -1170,6 +1171,165 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
     );
 }
 
+type StyleForm = { style: string; text: string; scope: string };
+const sameStyle = (a: StyleForm, b: StyleForm) => a.style === b.style && a.text === b.text && a.scope === b.scope;
+
+// The output style: how the project's agents write, above all the last
+// message of each turn. Off (their own way), a preset whose text is shown as
+// it is sent, or the project's own text; "Customize" starts that from the
+// preset in view. The custom text is kept while a preset is picked
+// (projects/.design/output-style.md).
+/** A titled part of a card: its title and hint, an action on the right, then its content. */
+function CardSection({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
+    return (
+        <Stack spacing={2} role="group" aria-label={title}>
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 32 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0 }}>{title}</Typography>
+                {hint && <Hint text={hint} />}
+                {action}
+            </Box>
+            {children}
+        </Stack>
+    );
+}
+
+function OutputStyleSection({ data, form, onChange }: { data: OutputStyle; form: StyleForm; onChange: (f: StyleForm) => void }) {
+    const { t } = useTranslation('projects');
+    const preset = data.presets.find((p) => p.id === form.style);
+    const off = form.style === '';
+    const custom = form.style === 'custom';
+    const over = form.text.length > data.max_length;
+    const styleName = (id: string) => (id === '' ? t('projectSettings.outputStyle.off') : t(`projectSettings.outputStyle.preset.${id}`));
+    const scopeName = (v: string) => t(v === 'threads' ? 'projectSettings.outputStyle.scopeThreads' : v === 'coordinator' ? 'projectSettings.outputStyle.scopeCoordinator' : 'projectSettings.outputStyle.scopeBoth');
+    const textStyle = { ...mono, fontSize: fontSizes.md, lineHeight: 1.6 };
+    return (
+        <CardSection title={t('projectSettings.outputStyle.title')} hint={t('projectSettings.outputStyle.help')}
+            action={preset && (
+                <Button size="small" startIcon={<Pencil />} onClick={() => onChange({ ...form, style: 'custom', text: preset.text })}>
+                    {t('projectSettings.outputStyle.customize')}
+                </Button>
+            )}>
+            <FormGrid>
+                <Field label={t('projectSettings.outputStyle.style')}>
+                    <TextField select size="small" value={form.style} onChange={(e) => onChange({ ...form, style: e.target.value })}
+                        slotProps={{ select: { displayEmpty: true, renderValue: (v) => styleName(v as string), inputProps: { 'aria-label': t('projectSettings.outputStyle.style') } } }}>
+                        {['', ...data.presets.map((p) => p.id), 'custom'].map((id) => <MenuItem key={id || 'off'} value={id}>{styleName(id)}</MenuItem>)}
+                    </TextField>
+                </Field>
+                <Field label={t('projectSettings.outputStyle.scope')} hint={t('projectSettings.outputStyle.scopeHelp')}>
+                    <TextField select size="small" value={form.scope} disabled={off} onChange={(e) => onChange({ ...form, scope: e.target.value })}
+                        slotProps={{ select: { displayEmpty: true, renderValue: (v) => scopeName(v as string), inputProps: { 'aria-label': t('projectSettings.outputStyle.scope') } } }}>
+                        {['', 'threads', 'coordinator'].map((v) => <MenuItem key={v || 'both'} value={v}>{scopeName(v)}</MenuItem>)}
+                    </TextField>
+                </Field>
+            </FormGrid>
+            {off && <Typography variant="body2" color="text.secondary">{t('projectSettings.outputStyle.offHint')}</Typography>}
+            {preset && (
+                <Box aria-label={t('projectSettings.outputStyle.presetText')} role="note"
+                    sx={{ ...textStyle, whiteSpace: 'pre-wrap', color: 'text.secondary', bgcolor: 'action.hover', borderRadius: radius.card, px: 1.5, py: 1 }}>
+                    {preset.text}
+                </Box>
+            )}
+            {custom && (
+                <TextField multiline minRows={6} maxRows={12} fullWidth value={form.text} onChange={(e) => onChange({ ...form, text: e.target.value })}
+                    placeholder={t('projectSettings.outputStyle.placeholder')} error={over}
+                    helperText={`${over ? t('projectSettings.promptTooLong') + ' · ' : ''}${form.text.length.toLocaleString()} / ${data.max_length.toLocaleString()}`}
+                    slotProps={{ htmlInput: { 'aria-label': t('projectSettings.outputStyle.text'), spellCheck: false, style: textStyle } }} />
+            )}
+        </CardSection>
+    );
+}
+
+// The Prompt tab: how the agents write (output style) and the coordinator's
+// system prompt, saved together. The prompt editor starts from what the
+// coordinator runs with, the built-in prompt until the project sets its own;
+// saving the built-in text (or nothing) goes back to following the built-in
+// one, so later updates to it still reach the project.
+function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
+    const { t } = useTranslation('projects');
+    // In the project defaults it is the prompt new projects start with.
+    const inDefaults = useContext(DefaultsMode);
+    const notify = useNotify();
+    const [data, setData] = useState<CoordinatorPrompt | null>(null);
+    const [style, setStyle] = useState<OutputStyle | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [text, setText] = useState('');
+    const [styleForm, setStyleForm] = useState<StyleForm>({ style: '', text: '', scope: '' });
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        const path = { params: { path: { id: projectId } } };
+        const prompt = unwrap(inDefaults ? api.GET('/api/v1/projects/defaults/coordinator-prompt') : api.GET('/api/v1/projects/{id}/coordinator-prompt', path));
+        Promise.all([prompt, unwrap(inDefaults ? api.GET('/api/v1/projects/defaults/output-style') : api.GET('/api/v1/projects/{id}/output-style', path))])
+            .then(([p, s]) => { setData(p); setText(p.prompt); setStyle(s); setStyleForm({ style: s.style, text: s.text, scope: s.scope }); })
+            .catch((e: Error) => setError(e.message));
+    }, [projectId, inDefaults]);
+
+    const promptDirty = data !== null && text !== data.prompt;
+    const styleDirty = style !== null && !sameStyle(styleForm, style);
+    const dirty = promptDirty || styleDirty;
+    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+    const followsDefault = data !== null && (text.trim() === '' || text.trim() === data.default.trim());
+    const max = data?.max_length ?? 0;
+    const over = data !== null && text.length > max;
+    const styleInvalid = style !== null && (styleForm.text.length > style.max_length || (styleForm.style === 'custom' && styleForm.text.trim() === ''));
+
+    const save = async () => {
+        if (!data || !style) return;
+        setSaving(true);
+        const path = { params: { path: { id: projectId } } };
+        try {
+            if (styleDirty) {
+                const s = await unwrap(inDefaults ? api.PUT('/api/v1/projects/defaults/output-style', { body: styleForm }) : api.PUT('/api/v1/projects/{id}/output-style', { ...path, body: styleForm }));
+                setStyle(s);
+                setStyleForm({ style: s.style, text: s.text, scope: s.scope });
+            }
+            if (promptDirty) {
+                const body = { prompt: followsDefault ? '' : text };
+                const r = await unwrap(inDefaults ? api.PUT('/api/v1/projects/defaults/coordinator-prompt', { body }) : api.PUT('/api/v1/projects/{id}/coordinator-prompt', { ...path, body }));
+                setData(r);
+                setText(r.prompt);
+            }
+            notify(t('settings.saved'), 'success');
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        } finally {
+            setSaving(false);
+        }
+    };
+    const discard = () => {
+        if (data) setText(data.prompt);
+        if (style) setStyleForm({ style: style.style, text: style.text, scope: style.scope });
+    };
+
+    return (
+        <TabPage footer={<SaveBar dirty={dirty} canSave={!over && !styleInvalid && !saving} onSave={() => void save()} onDiscard={discard} />}>
+            {error && <Alert severity="error">{error}</Alert>}
+            {(!data || !style) && !error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
+            {data && style && (
+                <Card title={t('projectSettings.tabPrompt')}>
+                    <OutputStyleSection data={style} form={styleForm} onChange={setStyleForm} />
+                    <Divider />
+                    <CardSection title={t('projectSettings.coordinatorPrompt')} hint={t('projectSettings.coordinatorPromptHelp')}
+                        action={<>
+                            <Chip size="small" variant="outlined" color={followsDefault ? 'default' : 'primary'}
+                                label={followsDefault ? t('projectSettings.promptDefault') : t('projectSettings.promptCustom')} />
+                            <Button size="small" startIcon={<Refresh />} disabled={followsDefault} onClick={() => setText(data.default)}>
+                                {t('projectSettings.restoreDefault')}
+                            </Button>
+                        </>}>
+                        <Typography variant="body2" color="text.secondary">{t(inDefaults ? 'projectSettings.coordinatorPromptIntroDefaults' : 'projectSettings.coordinatorPromptIntro')}</Typography>
+                        <TextField multiline minRows={18} maxRows={18} fullWidth value={text} onChange={(e) => setText(e.target.value)}
+                            error={over}
+                            helperText={`${over ? t('projectSettings.promptTooLong') + ' · ' : ''}${text.length.toLocaleString()} / ${max.toLocaleString()} · ${t('common.tokensApprox', { value: formatTokens(estimateTokens(text)) })}`}
+                            slotProps={{ htmlInput: { 'aria-label': t('projectSettings.coordinatorPrompt'), spellCheck: false, style: { ...mono, fontSize: fontSizes.md, lineHeight: 1.6 } } }} />
+                    </CardSection>
+                </Card>
+            )}
+        </TabPage>
+    );
+}
+
 function UsageTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
     const { t } = useTranslation('projects');
     const [usage, setUsage] = useState<Usage | null>(null);
@@ -1353,6 +1513,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 {!defaults && <Tab value="schedule" label={t('projectSettings.tabSchedule')} />}
                 {!defaults && <Tab value="memory" label={t('projectSettings.tabMemory')} />}
                 {!defaults && <Tab value="usage" label={t('projectSettings.tabUsage')} />}
+                <Tab value="prompt" label={t('projectSettings.tabPrompt')} />
             </Tabs>
             {defaults && <Alert severity="info" sx={{ mx: 3, mt: 2, flexShrink: 0 }}>{t('projectDefaults.intro')}</Alert>}
             <DefaultsMode.Provider value={defaults}>
@@ -1366,6 +1527,7 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 {!defaults && tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
                 {!defaults && tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}
                 {!defaults && tab === 'usage' && <UsageTab projectId={project.id} onDirtyChange={onDirtyChange} />}
+                {tab === 'prompt' && <PromptTab projectId={project.id} onDirtyChange={onDirtyChange} />}
             </DialogContent>
             </TabDefaultsContext.Provider>
             </DefaultsMode.Provider>

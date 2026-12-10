@@ -119,6 +119,19 @@ describe('shared project list', () => {
         leave();
     });
 
+    it('reads the list again when a decision card is asked or answered, and only then', async () => {
+        const leave = subscribeProjectList(() => undefined);
+        await vi.advanceTimersByTimeAsync(0);
+        m.get.mockClear();
+        m.emit?.({ type: 'thread_event', project_id: 'p1', data: { kind: 'assistant' } });
+        await vi.advanceTimersByTimeAsync(RELOAD_DEBOUNCE_MS);
+        expect(m.get).not.toHaveBeenCalled();
+        m.emit?.({ type: 'thread_event', project_id: 'p1', data: { kind: 'decision' } });
+        await vi.advanceTimersByTimeAsync(RELOAD_DEBOUNCE_MS);
+        expect(m.get).toHaveBeenCalledTimes(1);
+        leave();
+    });
+
     it('fetches for a project it does not have', async () => {
         const { leave } = await listed(row('f1'));
         m.emit?.({ type: 'thread', project_id: 'new', data: {}, threads: counts(1) });

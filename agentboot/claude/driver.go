@@ -256,6 +256,8 @@ func (d *Driver) buildArgs(
 		AdditionalMCPConfigPaths: opts.AdditionalMCPConfigPaths,
 	}
 
+	withOutputStyle(&commonOpts, opts.OutputStyle)
+
 	// Auto-enable stdio permission protocol for stream-json mode.
 	if format == agentboot.OutputFormatStreamJSON && commonOpts.PermissionPromptTool == "" {
 		commonOpts.PermissionPromptTool = "stdio"
@@ -327,4 +329,28 @@ func (d *Driver) buildArgs(
 
 func isRoot() bool {
 	return os.Getuid() == 0
+}
+
+// withOutputStyle ends the session's system prompt with style: after a
+// replaced prompt (--system-prompt) when there is one, else after what is
+// appended to Claude Code's own. Claude Code's native outputStyle setting is
+// not used: in 2.1.337 a native style reaches the model as a <system-reminder>
+// user message rather than the system prompt, its built-in styles are written
+// for coding sessions, and a custom one must be a file under the repository's
+// or the user's .claude/output-styles (projects/.design/output-style.md).
+func withOutputStyle(opts *CommonOptions, style string) {
+	if style == "" {
+		return
+	}
+	join := func(prompt string) string {
+		if prompt == "" {
+			return style
+		}
+		return prompt + "\n\n" + style
+	}
+	if opts.CustomSystemPrompt != "" {
+		opts.CustomSystemPrompt = join(opts.CustomSystemPrompt)
+		return
+	}
+	opts.AppendSystemPrompt = join(opts.AppendSystemPrompt)
 }

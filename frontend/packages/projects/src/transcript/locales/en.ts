@@ -38,6 +38,7 @@ export default {
       "newNoReason": "unknown error",
       "compacting": "Compacting conversation…",
       "compacted": "Conversation compacted",
+      "compactStopped": "Compaction stopped before it finished",
       "compactFailed": "Could not compact: {{reason}}",
       "compactNoReason": "the agent declined",
       "compactTokens": "{{before}} → {{after}} tokens",

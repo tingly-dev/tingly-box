@@ -124,6 +124,12 @@ type ExecutionOptions struct {
 	CustomSystemPrompt string
 	AppendSystemPrompt string
 
+	// OutputStyle is how the agent should write its messages, above all the
+	// last one of a turn (length, structure, tone), as instructions. Empty
+	// leaves the agent's own way. The adapter decides where it goes: Claude
+	// Code puts it at the end of the system prompt (projects/.design/output-style.md).
+	OutputStyle string
+
 	// Permission mode (per-execution override)
 	PermissionMode string
 

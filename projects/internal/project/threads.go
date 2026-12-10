@@ -87,6 +87,9 @@ type Report struct {
 	// Cites are the user's messages the report says it answers, as the system
 	// verified them.
 	Cites []Cite
+	// UserWords are what the user told the thread directly since its last
+	// report, as the system copied it.
+	UserWords []UserWord
 	// Events are the PR changes of a github report (Thread is the first one's).
 	Events []prEvent
 }
@@ -1183,6 +1186,7 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 	}
 	if !folder {
 		opts.AppendSystemPrompt = threadSystemPrompt(m.layout, p, t)
+		opts.OutputStyle = OutputStyleFor(p, OutputStyleForThreads)
 		if settings == "" {
 			// The permission mode may have changed since Start wrote the file.
 			if err := m.writeSettings(p, t); err != nil {
@@ -1487,6 +1491,7 @@ func (m *Threads) stoppedBeforeTurn(threadID string, by Source, ending bool) {
 // turnEnded settles a finished turn: the thread's status and counters, its
 // report to the coordinator, and the next queued message.
 func (m *Threads) turnEnded(threadID string, end engine.TurnEnd) {
+	m.closeCard(threadID)
 	m.mu.Lock()
 	a := m.active[threadID]
 	own := a != nil && !end.Unsolicited
@@ -1629,6 +1634,7 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	if !session {
 		report.Text = stripCites(report.Text)
 		report.Cites = m.turnCites(t, tally.quoted)
+		report.UserWords = m.userWordsSinceReport(threadID)
 		if r := tally.reply; r != nil && report.Text != strings.TrimSpace(r.Content) && strings.TrimSpace(r.Content) == strings.TrimSpace(tally.text) {
 			// The CITES line is for the system: the reply in the transcript
 			// reads as the report does, so the two show as one.
@@ -2281,6 +2287,8 @@ const (
 // behind those turns was saved and goes on (restoreQueues).
 func (m *Threads) Recover() {
 	defer m.restoreQueues()
+	// No compaction is running yet: a card that says so was cut off.
+	_ = m.store.StopRunningCompactions()
 	threads, err := m.store.ListThreadsByStatus(db.ThreadWorking)
 	if err != nil {
 		return

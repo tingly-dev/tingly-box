@@ -102,6 +102,12 @@ match the manual ones (UNVERIFIED). Env/settings in the binary:
 `DISABLE_AUTO_COMPACT`, `DISABLE_COMPACT`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`,
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `CLAUDE_CODE_MAX_CONTEXT_TOKENS`.
 
+Heartbeat (read from the installed 2.1.x binary, 2026-12-10): while a
+compaction works, a 30 s interval re-emits `sdk_status{status:"compacting"}`
+(`setInterval(..., 30000)` around the compaction call), so a compaction of
+1m22s says `status{compacting}` three times before its `compact_result`. The
+user saw one spinning card per heartbeat before the transport deduplicated it.
+
 ## 7. Replays after a compaction (verified)
 
 After `compact_boundary` the CLI re-emits the messages it **preserved**

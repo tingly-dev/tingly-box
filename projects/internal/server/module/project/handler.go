@@ -32,6 +32,9 @@ import (
 type ProjectSummary struct {
 	db.Project
 	Threads db.ThreadCounts `json:"threads"`
+	// Decisions are the conversation's decision cards that still wait on the
+	// user: how many, and the newest one's question.
+	Decisions db.OpenDecisions `json:"decisions"`
 }
 
 // ProjectListResponse lists projects.
@@ -467,6 +470,34 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/files", h.listFiles, tag,
 		swagger.WithDescription("The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file"),
 		swagger.WithResponseModel(rt.PublishedFilesResponse{}))
+	api.GET("/projects/defaults/coordinator-prompt", h.defaultCoordinatorPrompt, tag,
+		swagger.WithDescription("The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one"),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.PUT("/projects/defaults/coordinator-prompt", h.setDefaultCoordinatorPrompt, tag,
+		swagger.WithDescription("Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change"),
+		swagger.WithRequestModel(CoordinatorPromptRequest{}),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.GET("/projects/:id/coordinator-prompt", h.coordinatorPrompt, tag,
+		swagger.WithDescription("The system prompt the project's coordinator runs with, and the built-in one"),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.PUT("/projects/:id/coordinator-prompt", h.setCoordinatorPrompt, tag,
+		swagger.WithDescription("Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one"),
+		swagger.WithRequestModel(CoordinatorPromptRequest{}),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.GET("/projects/defaults/output-style", h.defaultOutputStyle, tag,
+		swagger.WithDescription("The output style new projects start with, and the presets' texts"),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.PUT("/projects/defaults/output-style", h.setDefaultOutputStyle, tag,
+		swagger.WithDescription("Set the output style new projects start with. Existing projects do not change"),
+		swagger.WithRequestModel(OutputStyleRequest{}),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.GET("/projects/:id/output-style", h.outputStyle, tag,
+		swagger.WithDescription("How the project's agents write their messages: off, a preset or custom, and the presets' texts"),
+		swagger.WithResponseModel(OutputStyleResponse{}))
+	api.PUT("/projects/:id/output-style", h.setOutputStyle, tag,
+		swagger.WithDescription("Set the output style from the agents' next turn; an empty style turns it off"),
+		swagger.WithRequestModel(OutputStyleRequest{}),
+		swagger.WithResponseModel(OutputStyleResponse{}))
 	api.GET("/projects/:id/usage", h.usage, tag,
 		swagger.WithDescription("Token use by model and by thread"),
 		swagger.WithResponseModel(UsageResponse{}))
@@ -499,9 +530,14 @@ func (h *Handler) list(c *gin.Context) {
 		apierr.Store(c, err, "threads")
 		return
 	}
+	decisions, err := h.svc.Store.OpenDecisions()
+	if err != nil {
+		apierr.Store(c, err, "decisions")
+		return
+	}
 	out := make([]ProjectSummary, 0, len(projects))
 	for _, p := range projects {
-		out = append(out, ProjectSummary{Project: projectView(p), Threads: db.CountsOf(all[p.ID])})
+		out = append(out, ProjectSummary{Project: projectView(p), Threads: db.CountsOf(all[p.ID]), Decisions: decisions[p.ID]})
 	}
 	c.JSON(http.StatusOK, ProjectListResponse{Projects: out})
 }
@@ -1246,6 +1282,158 @@ func (h *Handler) skillSources(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, SkillSourcesResponse{Sources: h.svc.SkillSources(p)})
+}
+
+// CoordinatorPromptResponse is a project's coordinator system prompt.
+type CoordinatorPromptResponse struct {
+	// Prompt is what the coordinator runs with: the project's own, or Default.
+	Prompt string `json:"prompt"`
+	// Custom says the project set its own; false follows Default and its updates.
+	Custom bool `json:"custom"`
+	// Default is the built-in prompt.
+	Default string `json:"default"`
+	// MaxLength is the longest prompt the server takes, in characters.
+	MaxLength int `json:"max_length"`
+}
+
+// CoordinatorPromptRequest sets a project's coordinator system prompt.
+type CoordinatorPromptRequest struct {
+	// Prompt is the new system prompt; empty, or the built-in text, goes back
+	// to the built-in one.
+	Prompt string `json:"prompt"`
+}
+
+func coordinatorPromptView(p *db.Project) CoordinatorPromptResponse {
+	return CoordinatorPromptResponse{Prompt: rt.CoordinatorPrompt(p), Custom: p.CoordinatorPrompt != "", Default: rt.DefaultCoordinatorPrompt(), MaxLength: rt.MaxCoordinatorPrompt}
+}
+
+func (h *Handler) coordinatorPrompt(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(p))
+}
+
+func (h *Handler) setCoordinatorPrompt(c *gin.Context) {
+	var req CoordinatorPromptRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.SetCoordinatorPrompt(p, req.Prompt); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(p))
+}
+
+func (h *Handler) defaultCoordinatorPrompt(c *gin.Context) {
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(d))
+}
+
+func (h *Handler) setDefaultCoordinatorPrompt(c *gin.Context) {
+	var req CoordinatorPromptRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	d, err := h.svc.SetDefaultCoordinatorPrompt(req.Prompt)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(d))
+}
+
+// OutputStyleResponse is a project's output style.
+type OutputStyleResponse struct {
+	// Style is "" (off: the agents write their own way), a preset's id, or
+	// "custom".
+	Style string `json:"style"`
+	// Text is the custom style's text, kept while a preset is picked.
+	Text string `json:"text"`
+	// Scope is who follows it: "" both, "threads" or "coordinator".
+	Scope string `json:"scope"`
+	// Presets are the built-in styles and their texts.
+	Presets []rt.OutputStylePreset `json:"presets"`
+	// MaxLength is the longest custom text the server takes, in characters.
+	MaxLength int `json:"max_length"`
+}
+
+// OutputStyleRequest sets a project's output style.
+type OutputStyleRequest struct {
+	// Style is "" (off), a preset's id, or "custom".
+	Style string `json:"style"`
+	// Text is the custom style's text; it is kept whichever style is picked.
+	Text string `json:"text"`
+	// Scope is "" (the coordinator and the threads), "threads" or "coordinator".
+	Scope string `json:"scope"`
+}
+
+func outputStyleView(p *db.Project) OutputStyleResponse {
+	return OutputStyleResponse{Style: p.OutputStyle, Text: p.OutputStyleText, Scope: p.OutputStyleScope, Presets: rt.OutputStylePresets(), MaxLength: rt.MaxOutputStyleText}
+}
+
+func (h *Handler) outputStyle(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(p))
+}
+
+func (h *Handler) setOutputStyle(c *gin.Context) {
+	var req OutputStyleRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.SetOutputStyle(p, req.Style, req.Text, req.Scope); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(p))
+}
+
+func (h *Handler) defaultOutputStyle(c *gin.Context) {
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(d))
+}
+
+func (h *Handler) setDefaultOutputStyle(c *gin.Context) {
+	var req OutputStyleRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	d, err := h.svc.SetDefaultOutputStyle(req.Style, req.Text, req.Scope)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, outputStyleView(d))
 }
 
 func (h *Handler) listMemory(c *gin.Context) {

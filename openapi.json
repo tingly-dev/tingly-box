@@ -5754,6 +5754,112 @@
         }
       }
     },
+    "/api/v1/projects/defaults/coordinator-prompt": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one",
+        "description": "The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one",
+        "operationId": "apiV1ProjectsDefaultsCoordinator-promptGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change",
+        "description": "Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change",
+        "operationId": "apiV1ProjectsDefaultsCoordinator-promptPut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoordinatorPromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/defaults/output-style": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The output style new projects start with, and the presets' texts",
+        "description": "The output style new projects start with, and the presets' texts",
+        "operationId": "apiV1ProjectsDefaultsOutput-styleGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the output style new projects start with. Existing projects do not change",
+        "description": "Set the output style new projects start with. Existing projects do not change",
+        "operationId": "apiV1ProjectsDefaultsOutput-stylePut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputStyleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/directories": {
       "post": {
         "tags": [
@@ -6051,6 +6157,81 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AttachmentsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/coordinator-prompt": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The system prompt the project's coordinator runs with, and the built-in one",
+        "description": "The system prompt the project's coordinator runs with, and the built-in one",
+        "operationId": "apiV1ProjectsIdCoordinator-promptGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one",
+        "description": "Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one",
+        "operationId": "apiV1ProjectsIdCoordinator-promptPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoordinatorPromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
                 }
               }
             }
@@ -7000,6 +7181,81 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/output-style": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "How the project's agents write their messages: off, a preset or custom, and the presets' texts",
+        "description": "How the project's agents write their messages: off, a preset or custom, and the presets' texts",
+        "operationId": "apiV1ProjectsIdOutput-styleGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the output style from the agents' next turn; an empty style turns it off",
+        "description": "Set the output style from the agents' next turn; an empty style turns it off",
+        "operationId": "apiV1ProjectsIdOutput-stylePut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputStyleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
                 }
               }
             }
@@ -15805,6 +16061,46 @@
           "data"
         ]
       },
+      "CoordinatorPromptRequest": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      },
+      "CoordinatorPromptResponse": {
+        "type": "object",
+        "properties": {
+          "custom": {
+            "type": "boolean",
+            "description": "Field custom"
+          },
+          "default": {
+            "type": "string",
+            "description": "Field default"
+          },
+          "max_length": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field max_length"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "prompt",
+          "custom",
+          "default",
+          "max_length"
+        ]
+      },
       "CreateClientRequest": {
         "type": "object",
         "properties": {
@@ -20948,6 +21244,103 @@
           "scriptUnix"
         ]
       },
+      "OpenDecisions": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field at"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field open"
+          },
+          "question": {
+            "type": "string",
+            "description": "Field question"
+          }
+        },
+        "required": [
+          "open"
+        ]
+      },
+      "OutputStylePreset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      },
+      "OutputStyleRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
+          },
+          "style": {
+            "type": "string",
+            "description": "Field style"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          }
+        },
+        "required": [
+          "style",
+          "text",
+          "scope"
+        ]
+      },
+      "OutputStyleResponse": {
+        "type": "object",
+        "properties": {
+          "max_length": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field max_length"
+          },
+          "presets": {
+            "type": "array",
+            "description": "Field presets",
+            "items": {
+              "$ref": "#/components/schemas/OutputStylePreset"
+            }
+          },
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
+          },
+          "style": {
+            "type": "string",
+            "description": "Field style"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          }
+        },
+        "required": [
+          "style",
+          "text",
+          "scope",
+          "presets",
+          "max_length"
+        ]
+      },
       "PairingCodeResponse": {
         "type": "object",
         "properties": {
@@ -21767,6 +22160,14 @@
             "type": "boolean",
             "description": "Field notify_pr_conflicts"
           },
+          "output_style": {
+            "type": "string",
+            "description": "Field output_style"
+          },
+          "output_style_scope": {
+            "type": "string",
+            "description": "Field output_style_scope"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -21868,6 +22269,8 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "output_style",
+          "output_style_scope",
           "coordinator_auto_answer",
           "decision_expiry_hours",
           "thread_auto_answer",
@@ -22074,6 +22477,9 @@
             "format": "int64",
             "description": "Field decision_expiry_hours"
           },
+          "decisions": {
+            "$ref": "#/components/schemas/OpenDecisions"
+          },
           "disable_worktree": {
             "type": "boolean",
             "description": "Field disable_worktree"
@@ -22113,6 +22519,14 @@
           "notify_pr_conflicts": {
             "type": "boolean",
             "description": "Field notify_pr_conflicts"
+          },
+          "output_style": {
+            "type": "string",
+            "description": "Field output_style"
+          },
+          "output_style_scope": {
+            "type": "string",
+            "description": "Field output_style_scope"
           },
           "path": {
             "type": "string",
@@ -22218,6 +22632,8 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "output_style",
+          "output_style_scope",
           "coordinator_auto_answer",
           "decision_expiry_hours",
           "thread_auto_answer",
@@ -22237,7 +22653,8 @@
           "starred",
           "created_at",
           "updated_at",
-          "threads"
+          "threads",
+          "decisions"
         ]
       },
       "ProviderCatalog": {

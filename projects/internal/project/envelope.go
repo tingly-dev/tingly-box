@@ -61,7 +61,9 @@ func escapeEnvelope(s string) string {
 	s = strings.ReplaceAll(s, "<event", "‹event")
 	s = strings.ReplaceAll(s, "</event", "‹/event")
 	s = strings.ReplaceAll(s, "<cited", "‹cited")
-	return strings.ReplaceAll(s, "</cited", "‹/cited")
+	s = strings.ReplaceAll(s, "</cited", "‹/cited")
+	s = strings.ReplaceAll(s, "<user_said", "‹user_said")
+	return strings.ReplaceAll(s, "</user_said", "‹/user_said")
 }
 
 func stamp(t time.Time) string {

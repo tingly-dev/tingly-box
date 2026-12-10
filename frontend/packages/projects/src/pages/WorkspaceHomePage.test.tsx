@@ -1,16 +1,25 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectsHostProvider, type ProjectsHost } from '../host/ProjectsHost';
 import { armWorkspaceImHint } from '../utils/imHint';
-import WorkspaceHomePage, { RECENT } from './WorkspaceHomePage';
+import WorkspaceHomePage from './WorkspaceHomePage';
 
-const m = vi.hoisted(() => ({ projects: null as unknown[] | null, folders: null as unknown[] | null, all: null as unknown[] | null, bindings: null as unknown[] | null }));
+type Frame = { type: string; data: unknown };
+const m = vi.hoisted(() => ({
+    projects: null as unknown[] | null, folders: null as unknown[] | null, all: null as unknown[] | null, bindings: null as unknown[] | null,
+    threads: [] as unknown[], get: vi.fn(), post: vi.fn(),
+    listCb: null as null | ((ev: Frame) => void),
+}));
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key} ${JSON.stringify(o)}` : key), i18n: { language: 'en' } }),
 }));
+vi.mock('../client', async (actual) => ({ ...(await actual<typeof import('../client')>()), api: { GET: m.get, POST: m.post } }));
 vi.mock('../hooks/useProjectList', () => ({
-    useProjectList: () => ({ projects: m.projects, folders: m.folders, all: m.all, waiting: 0, reload: vi.fn() }),
+    useProjectList: (_on?: boolean, onEvent?: (ev: Frame) => void) => {
+        if (onEvent) m.listCb = onEvent;
+        return { projects: m.projects, folders: m.folders, all: m.all, waiting: 0, reload: vi.fn() };
+    },
 }));
 vi.mock('../client/channelBindings', () => ({
     listChannelBindings: async () => m.bindings,
@@ -18,19 +27,17 @@ vi.mock('../client/channelBindings', () => ({
     unbindChannel: vi.fn(),
 }));
 
-const threads = { working: 0, waiting: 0, failed: 0, ready: 0, idle: 0, resolved: 0 };
-const project = (n: number) => ({
-    id: `p${n}`, name: `Project ${n}`, type: 'project', goal: '', starred: false, paused: false, repos: [], threads, main_thread_id: `m${n}`,
+const counts = (o: Record<string, number> = {}) => ({ working: 0, waiting: 0, failed: 0, ready: 0, idle: 0, resolved: 0, ...o });
+const project = (n: number, c = counts()) => ({
+    id: `p${n}`, name: `Project ${n}`, type: 'project', goal: '', starred: false, paused: false, repos: [], threads: c, main_thread_id: `m${n}`,
     updated_at: `2026-11-0${n}T00:00:00Z`,
 });
-const folder = (n: number) => ({
-    id: `f${n}`, name: `app${n}`, path: `/home/me/app${n}`, type: 'folder', starred: false, paused: false, repos: [], threads,
+const folder = (n: number, c = counts()) => ({
+    id: `f${n}`, name: `app${n}`, path: `/home/me/app${n}`, type: 'folder', starred: false, paused: false, repos: [], threads: c,
     updated_at: `2026-11-0${n}T00:00:00Z`,
 });
-const binding = (n: number, over: Record<string, unknown> = {}) => ({
-    id: `b${n}`, platform: 'telegram', chat_id: `c${n}`, chat_title: `Chat ${n}`,
-    project_id: 'p1', thread_id: 'm1', created_at: `2026-11-0${n}T00:00:00Z`, updated_at: `2026-11-0${n}T00:00:00Z`,
-    verbose: false, ...over,
+const thread = (id: string, over: Record<string, unknown> = {}) => ({
+    id, project_id: 'p1', title: `Thread ${id}`, status: 'working', updated_at: '2026-11-01T00:00:00Z', ...over,
 });
 const host: ProjectsHost = {
     paths: { list: '/projects', project: (id) => `/projects/${id}`, folder: (p) => (p ? `/projects/folder?path=${p}` : '/projects/folder') },
@@ -52,155 +59,310 @@ const show = (hostUsed: ProjectsHost = host) => render(
         </ProjectsHostProvider>
     </MemoryRouter>,
 );
-const section = (name: string) => within(screen.getByRole('region', { name }));
+const settle = () => act(async () => {});
+const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) });
+const recentRows = () => within(screen.getByRole('list', { name: 'workspaceHome.tabRecent' })).getAllByRole('listitem');
 
 beforeAll(() => {
     // jsdom has no layout, so scrolling has nothing to do.
     Element.prototype.scrollIntoView = vi.fn();
 });
 
+beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    m.projects = [];
+    m.folders = [];
+    m.all = [];
+    m.bindings = [];
+    m.threads = [];
+    m.get.mockImplementation(async (url: string) => ({
+        data: url.endsWith('permission-modes') ? { modes: [] } : { threads: m.threads },
+        response: new Response(),
+    }));
+});
+
 afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    m.get.mockReset();
+    m.post.mockReset();
 });
 
 describe('WorkspaceHomePage', () => {
-    it('guides both sides when the user has nothing yet', () => {
-        m.projects = [];
-        m.folders = [];
+    it('opens on the start box, with the tabs below it', async () => {
         show();
-        for (const [name, prefix] of [['nav.projects', 'projects'], ['workdir.title', 'workdir']] as const) {
-            for (const n of [1, 2, 3]) expect(section(name).getByText(`workspace.${prefix}Step${n}`)).toBeInTheDocument();
-        }
-        expect(screen.queryByRole('button', { name: 'workspace.viewAllProjects' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'workspace.viewAllWorkdirs' })).not.toBeInTheDocument();
+        await settle();
+        const box = screen.getByPlaceholderText('session.promptPlaceholder');
+        expect(box).toHaveFocus();
+        const tabs = screen.getByRole('tablist');
+        expect(box.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(tab('workspaceHome.tabRecent')).toBeInTheDocument();
+        expect(tab('workspaceHome.tabLearn')).toBeInTheDocument();
     });
 
-    it('carries the notifications control at the top, before every section, and no settings card', () => {
-        m.projects = [];
-        m.folders = [];
+    it('reads recent threads across every project in the statuses that are still open', async () => {
         show();
-        const control = screen.getByRole('group', { name: 'notifyControl.label' });
-        const sections = screen.getAllByRole('region');
-        expect(control.compareDocumentPosition(sections[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(screen.queryByText('settings.notificationsTitle')).not.toBeInTheDocument();
+        await settle();
+        expect(m.get).toHaveBeenCalledWith('/api/v1/threads', { params: { query: { status: 'waiting,failed,working,ready' } } });
     });
 
-    it('shows the newest items and drops the guide once there are some', () => {
-        m.projects = [1, 2, 3, 4].map(project);
-        m.folders = [folder(1)];
+    it('lands a user with no threads on Learn', async () => {
         show();
-        const projects = section('nav.projects');
-        expect(projects.queryByText('workspace.projectsStep1')).not.toBeInTheDocument();
-        expect(projects.getAllByRole('button', { name: /Project \d/ })).toHaveLength(RECENT);
-        expect(projects.getByText('Project 4')).toBeInTheDocument();
-        expect(projects.queryByText('Project 1')).not.toBeInTheDocument();
-        // Reads "All" on screen; its full name is for assistive tech.
-        expect(projects.getByRole('button', { name: 'workspace.viewAllProjects' })).toHaveTextContent('workspace.viewAll');
-        const workdirs = section('workdir.title');
-        expect(workdirs.getByText('app1')).toBeInTheDocument();
-        expect(workdirs.queryByText('workspace.workdirStep1')).not.toBeInTheDocument();
+        await settle();
+        expect(tab('workspaceHome.tabLearn')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('workspaceHome.step1')).toBeInTheDocument();
     });
 
-    it('unfolds a section guide on request once it has items, and folds it again', () => {
-        m.projects = [project(1)];
-        m.folders = [];
+    it('lands on Recent once there are threads, the ones waiting on the user first', async () => {
+        m.all = [project(1), folder(1)];
+        m.threads = [
+            thread('old', { updated_at: '2026-11-01T00:00:00Z' }),
+            thread('new', { updated_at: '2026-11-03T00:00:00Z' }),
+            thread('ask', { status: 'waiting', wait_reason: 'Which backoff?', updated_at: '2026-11-02T00:00:00Z', project_id: 'f1' }),
+            thread('boom', { status: 'failed', updated_at: '2026-10-01T00:00:00Z' }),
+        ];
         show();
-        const projects = section('nav.projects');
-        // A newcomer side has the guide open already: no button there.
-        expect(section('workdir.title').queryByRole('button', { name: 'workspace.howItWorks' })).not.toBeInTheDocument();
-        fireEvent.click(projects.getByRole('button', { name: 'workspace.howItWorks' }));
-        expect(projects.getByText('workspace.projectsStep1')).toBeInTheDocument();
-        expect(projects.getByText('Project 1')).toBeInTheDocument();
-        fireEvent.click(projects.getByRole('button', { name: 'workspace.hideGuide' }));
-        expect(projects.queryByText('workspace.projectsStep1')).not.toBeInTheDocument();
+        await settle();
+        expect(tab('workspaceHome.tabRecent')).toHaveAttribute('aria-selected', 'true');
+        expect(recentRows().map((r) => r.textContent)).toEqual([
+            expect.stringContaining('Thread ask'), expect.stringContaining('Thread boom'), expect.stringContaining('Thread new'), expect.stringContaining('Thread old'),
+        ]);
+        // Says where it lives and what it asks.
+        expect(recentRows()[0]).toHaveTextContent('app1');
+        expect(recentRows()[0]).toHaveTextContent('Which backoff?');
+        expect(recentRows()[2]).toHaveTextContent('Project 1');
     });
 
-    it('guides one side while the other shows cards', () => {
-        m.projects = [project(1)];
-        m.folders = [];
+    it('opens a folder session or a project thread', async () => {
+        m.all = [project(1), folder(1)];
+        m.threads = [thread('s1', { project_id: 'f1', updated_at: '2026-11-02T00:00:00Z' }), thread('t1')];
         show();
-        expect(section('nav.projects').getByText('Project 1')).toBeInTheDocument();
-        expect(section('workdir.title').getByText('workspace.workdirStep1')).toBeInTheDocument();
+        await settle();
+        fireEvent.click(within(recentRows()[0]).getByRole('button'));
+        expect(screen.getByTestId('where').textContent).toBe('/projects/folder?path=/home/me/app1&session=s1');
+        cleanup();
+        show();
+        await settle();
+        fireEvent.click(within(recentRows()[1]).getByRole('button'));
+        expect(screen.getByTestId('where').textContent).toBe('/projects/p1?thread=t1');
     });
 
-    it('shows placeholders until the lists load', () => {
-        m.projects = null;
-        m.folders = null;
+    it('counts what waits on the user and filters to it', async () => {
+        m.all = [project(1)];
+        m.threads = [thread('a', { status: 'waiting' }), thread('b', { status: 'failed' }), thread('c')];
         show();
-        expect(screen.queryByText('workspace.projectsStep1')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'workspace.viewAllProjects' })).not.toBeInTheDocument();
+        await settle();
+        const chip = screen.getByRole('button', { name: /workspaceHome\.waiting.*"count":2/ });
+        fireEvent.click(chip);
+        expect(chip).toHaveAttribute('aria-pressed', 'true');
+        expect(recentRows()).toHaveLength(2);
+        fireEvent.click(chip);
+        expect(recentRows()).toHaveLength(3);
     });
 
-    it('sends the primary actions and View all to the existing pages', () => {
-        m.projects = [project(1)];
-        m.folders = [folder(1)];
-        const go = (name: string | RegExp) => {
-            cleanup();
-            show();
-            fireEvent.click(screen.getByRole('button', { name }));
-            return screen.getByTestId('where').textContent;
-        };
-        expect(go('projects.new')).toBe('/projects?new=1');
-        expect(go('workdir.add')).toBe('/projects/folder?add=1');
-        expect(go('workspace.viewAllProjects')).toBe('/projects');
-        expect(go('workspace.viewAllWorkdirs')).toBe('/projects/folder');
-        expect(go(/^Project 1/)).toBe('/projects/p1');
-        expect(go(/^app1/)).toBe('/projects/folder?path=/home/me/app1');
+    it('has no waiting chip when nothing waits', async () => {
+        m.all = [project(1)];
+        m.threads = [thread('c')];
+        show();
+        await settle();
+        expect(screen.queryByRole('button', { name: /workspaceHome\.waiting/ })).not.toBeInTheDocument();
+    });
+
+    it('shows six rows, then the rest on request', async () => {
+        m.all = [project(1)];
+        m.threads = Array.from({ length: 9 }, (_, i) => thread(`t${i}`));
+        show();
+        await settle();
+        expect(recentRows()).toHaveLength(6);
+        fireEvent.click(screen.getByRole('button', { name: /workspaceHome\.more.*"count":3/ }));
+        expect(recentRows()).toHaveLength(9);
+    });
+
+    it('follows the stream: a new thread joins, a finished one leaves, a main thread never shows', async () => {
+        m.all = [project(1)];
+        m.threads = [thread('a')];
+        show();
+        await settle();
+        act(() => m.listCb?.({ type: 'thread', data: thread('b', { updated_at: '2026-11-05T00:00:00Z' }) }));
+        expect(recentRows()[0]).toHaveTextContent('Thread b');
+        act(() => m.listCb?.({ type: 'thread', data: thread('a', { status: 'resolved' }) }));
+        expect(recentRows()).toHaveLength(1);
+        act(() => m.listCb?.({ type: 'thread', data: thread('m1', { status: 'working' }) }));
+        expect(recentRows()).toHaveLength(1);
+    });
+
+    it('remembers a pick of Learn, and falls back to Learn when Recent is empty', async () => {
+        m.all = [project(1)];
+        m.threads = [thread('a')];
+        show();
+        await settle();
+        fireEvent.click(tab('workspaceHome.tabLearn'));
+        cleanup();
+        show();
+        await settle();
+        expect(tab('workspaceHome.tabLearn')).toHaveAttribute('aria-selected', 'true');
+        fireEvent.click(tab('workspaceHome.tabRecent'));
+        cleanup();
+        m.threads = [];
+        show();
+        await settle();
+        expect(tab('workspaceHome.tabLearn')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('carries the notifications bell at the end of the tab row, on both tabs', async () => {
+        m.all = [project(1)];
+        m.threads = [thread('a', { status: 'waiting' })];
+        show();
+        await settle();
+        const bell = screen.getByRole('button', { name: /notifyControl\.tip_/ });
+        const chip = screen.getByRole('button', { name: /workspaceHome\.waiting/ });
+        // Same row, the bell last: after the chip and before the list.
+        expect(chip.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(bell.compareDocumentPosition(screen.getByRole('list', { name: 'workspaceHome.tabRecent' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(tab('workspaceHome.tabLearn'));
+        expect(screen.getByRole('button', { name: /notifyControl\.tip_/ })).toBeInTheDocument();
+        expect(screen.queryByText('workspaceHome.notifyTitle')).not.toBeInTheDocument();
+    });
+
+    it('lets Recent be opened while it is empty, and says how it fills', async () => {
+        show();
+        await settle();
+        fireEvent.click(tab('workspaceHome.tabRecent'));
+        expect(screen.getByText('workspaceHome.recentEmpty')).toBeInTheDocument();
     });
 });
 
-describe('WorkspaceHomePage IM section', () => {
-    beforeEach(() => {
-        window.localStorage.clear();
-        window.sessionStorage.clear();
+describe('WorkspaceHomePage projects', () => {
+    it('offers projects as targets, and sends the text to the project\'s coordinator', async () => {
         m.projects = [project(1)];
         m.folders = [folder(1)];
         m.all = [project(1), folder(1)];
-        m.bindings = null;
-    });
-
-    it('stays away entirely when the host has no IM', () => {
-        m.bindings = [];
+        m.post.mockResolvedValue({ data: {}, response: new Response() });
         show();
-        expect(screen.queryByText('workspace.imBody')).not.toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'workspace.imAction' })).not.toBeInTheDocument();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /session\.folder/ }));
+        expect(screen.getByText('session.targetProjects')).toBeInTheDocument();
+        expect(screen.getByText('session.targetFolders')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('menuitem', { name: /Project 1/ }));
+        expect(screen.getByRole('button', { name: /session\.project: Project 1/ })).toBeInTheDocument();
+        const box = screen.getByPlaceholderText(/session\.projectPlaceholder.*Project 1/);
+        // The coordinator runs on the project's own settings, and files are not taken here.
+        expect(screen.queryByRole('button', { name: /effort/i })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'composer.attach' })).toBeDisabled();
+        fireEvent.change(box, { target: { value: 'Ship 2.4' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/messages', { params: { path: { id: 'm1' } }, body: { content: 'Ship 2.4' } }));
+        await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/projects/p1'));
     });
 
-    it('guides IM until a chat is bound, then shows the newest bound chats', async () => {
-        m.bindings = [];
-        show(hostWithIm);
-        await act(async () => {}); // let the bindings load land
-        const im = section('im.title');
-        for (const n of [1, 2, 3]) expect(im.getByText(`workspace.imStep${n}`)).toBeInTheDocument();
-        expect(im.getByRole('button', { name: 'workspace.imAction' })).toBeInTheDocument();
-        expect(im.queryByRole('button', { name: /Chat 1/ })).not.toBeInTheDocument();
-        cleanup();
-
-        m.bindings = [binding(1), binding(2, { updated_at: '2026-11-05T00:00:00Z' })];
-        show(hostWithIm);
-        await act(async () => {});
-        const line = section('im.title');
-        expect(line.queryByText('workspace.imStep1')).not.toBeInTheDocument();
-        // One line: the count, then the newest chats first with where they are bound.
-        expect(line.getByText(/^workspace\.imBound \{"count":2\} · Chat 2 → .*· Chat 1 → /)).toBeInTheDocument();
-        expect(line.queryByRole('button', { name: /Chat/ })).not.toBeInTheDocument();
+    it('opens on the target used last', async () => {
+        m.projects = [project(1)];
+        m.folders = [folder(1)];
+        m.all = [project(1), folder(1)];
+        window.localStorage.setItem('tingly-project.workspace.lastTarget', 'project:p1');
+        show();
+        await settle();
+        expect(screen.getByRole('button', { name: /session\.project: Project 1/ })).toBeInTheDocument();
     });
 
-    it('unfolds the IM guide from the one-line summary', async () => {
-        m.bindings = [binding(1)];
-        show(hostWithIm);
-        await act(async () => {});
-        fireEvent.click(section('im.title').getByRole('button', { name: 'workspace.howItWorks' }));
-        expect(section('im.title').getByText('workspace.imStep2')).toBeInTheDocument();
+    it('shows a coordinator waiting on decisions as one row in Recent, counted as waiting', async () => {
+        const p = { ...project(1), decisions: { open: 2, question: 'Ship 2.4?', at: '2026-11-04T00:00:00Z' } };
+        m.projects = [p];
+        m.all = [p, folder(1)];
+        m.threads = [thread('s1', { project_id: 'f1' })];
+        show();
+        await settle();
+        const rows = recentRows();
+        expect(rows[0]).toHaveTextContent('workspaceHome.coordinator');
+        expect(rows[0]).toHaveTextContent('Project 1');
+        expect(rows[0]).toHaveTextContent('Ship 2.4?');
+        expect(rows[0]).toHaveTextContent(/workspaceHome\.decisions.*"count":2/);
+        expect(screen.getByRole('button', { name: /workspaceHome\.waiting.*"count":1/ })).toBeInTheDocument();
+        // Each row says whether it lives in a project or a folder.
+        expect(rows[0].querySelector('[data-place="project"]')).not.toBeNull();
+        expect(rows[1].querySelector('[data-place="folder"]')).not.toBeNull();
+        fireEvent.click(within(rows[0]).getByRole('button'));
+        expect(screen.getByTestId('where').textContent).toBe('/projects/p1');
     });
 
-    it('opens the IM page from the one-line summary', async () => {
-        m.bindings = [binding(1)];
-        show(hostWithIm);
-        await act(async () => {});
-        fireEvent.click(section('im.title').getByRole('button', { name: 'workspace.imManage' }));
-        expect(screen.getByTestId('where').textContent).toBe('/projects/im');
+    it('lands on Recent when only a coordinator waits', async () => {
+        const p = { ...project(1), decisions: { open: 1, question: 'Merge?', at: '2026-11-04T00:00:00Z' } };
+        m.projects = [p];
+        m.all = [p];
+        show();
+        await settle();
+        expect(tab('workspaceHome.tabRecent')).toHaveAttribute('aria-selected', 'true');
+    });
+});
+
+describe('WorkspaceHomePage Learn tab', () => {
+    const learn = async (hostUsed: ProjectsHost = host) => {
+        show(hostUsed);
+        await settle();
+        fireEvent.click(tab('workspaceHome.tabLearn'));
+    };
+
+    it('offers adding a folder first when there is none', async () => {
+        await learn();
+        fireEvent.click(screen.getByRole('button', { name: 'workspaceHome.addFolder' }));
+        expect(screen.getByRole('dialog', { name: 'workdir.add' })).toBeInTheDocument();
+    });
+
+    it('makes a folder added from the picker the start box target', async () => {
+        m.post.mockResolvedValue({ data: { id: 'f9', type: 'folder', path: '/home/me/new-app', name: 'new-app' }, response: new Response() });
+        show();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /session\.folder/ }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'workdir.add' }));
+        const dialog = screen.getByRole('dialog', { name: 'workdir.add' });
+        fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '/home/me/new-app' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'workdir.add' }));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'workdir.add' })).not.toBeInTheDocument());
+        expect(screen.getByRole('button', { name: /session\.folder/ })).toHaveTextContent('new-app');
+    });
+
+    it('sends the user back to the start box once a folder exists', async () => {
+        m.folders = [folder(1)];
+        m.all = [folder(1)];
+        await learn();
+        fireEvent.click(screen.getByRole('button', { name: 'workspaceHome.writeTask' }));
+        expect(screen.getByPlaceholderText('session.promptPlaceholder')).toHaveFocus();
+    });
+
+    it('ticks steps off from the data', async () => {
+        m.folders = [folder(1, counts({ ready: 1 }))];
+        m.projects = [project(1)];
+        m.all = [...m.folders, ...m.projects];
+        await learn();
+        for (const n of [1, 2, 3]) expect(screen.getByRole('listitem', { name: `workspaceHome.step${n}` })).toHaveAttribute('data-done', 'true');
+        expect(screen.queryByRole('listitem', { name: 'workspaceHome.step4' })).not.toBeInTheDocument();
+    });
+
+    it('asks to bind a chat when the host has IM, done once one is bound', async () => {
+        m.bindings = [{ id: 'b1', platform: 'telegram', chat_id: 'c1', chat_title: 'Chat', project_id: 'p1', thread_id: 'm1', created_at: '', updated_at: '', verbose: false }];
+        await learn(hostWithIm);
+        await settle();
+        expect(screen.getByRole('listitem', { name: 'workspaceHome.step4' })).toHaveAttribute('data-done', 'true');
+    });
+
+    it('fills the start box with a suggestion, without sending it', async () => {
+        await learn();
+        fireEvent.click(screen.getByRole('button', { name: 'workspaceHome.starter1' }));
+        const box = screen.getByPlaceholderText('session.promptPlaceholder');
+        await waitFor(() => expect(box).toHaveValue('workspaceHome.starter1'));
+        expect(box).toHaveFocus();
+        expect(m.post).not.toHaveBeenCalled();
+    });
+
+
+
+    it('opens the new-project dialog from the line under the start box', async () => {
+        show();
+        await settle();
+        // The line under the box comes first; Learn's third step goes to the same place.
+        fireEvent.click(screen.getAllByRole('button', { name: /workspaceHome\.newProject/ })[0]);
+        expect(screen.getByTestId('where').textContent).toBe('/projects?new=1');
     });
 });
 
@@ -217,13 +379,7 @@ describe('WorkspaceHomePage first-visit IM hint', () => {
     };
 
     beforeEach(() => {
-        window.localStorage.clear();
-        window.sessionStorage.clear();
         armWorkspaceImHint();
-        m.projects = [project(1)];
-        m.folders = [folder(1)];
-        m.all = [project(1), folder(1)];
-        m.bindings = [];
     });
 
     afterEach(() => {
@@ -264,7 +420,7 @@ describe('WorkspaceHomePage first-visit IM hint', () => {
         expect(screen.queryByText('workspace.imHintTitle')).not.toBeInTheDocument();
     });
 
-    it('falls back to the page IM section when the layout has no IM entry', () => {
+    it('falls back to the Learn tab when the layout has no IM entry', () => {
         openHint({ sidebar: false });
         expect(screen.getByText('workspace.imHintTitle')).toBeInTheDocument();
     });

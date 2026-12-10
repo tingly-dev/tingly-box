@@ -38,6 +38,7 @@ export default {
       "newNoReason": "неизвестная ошибка",
       "compacting": "Сжатие беседы…",
       "compacted": "Беседа сжата",
+      "compactStopped": "Сжатие прервано, не завершившись",
       "compactFailed": "Не удалось сжать: {{reason}}",
       "compactNoReason": "агент отказался",
       "compactTokens": "{{before}} → {{after}} токенов",
