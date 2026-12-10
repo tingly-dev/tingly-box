@@ -115,3 +115,35 @@ describe('the thread menu', () => {
         expect(screen.getByRole('menu').lastElementChild).toHaveAttribute('role', 'menuitem');
     });
 });
+
+describe('the resolve button in the header', () => {
+    const resolveButton = () => screen.queryByRole('button', { name: 'thread.resolveQuick' });
+
+    it('leads the header’s icon group and resolves the thread in one click', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3 }))} />);
+        const button = resolveButton()!;
+        expect(button).toBeInTheDocument();
+        const details = screen.getByRole('button', { name: /^rail\./ });
+        const more = screen.getByRole('button', { name: 'common.more' });
+        expect(button.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(button.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        fireEvent.click(button);
+        expect(m.ops!.finish).toHaveBeenCalledTimes(1);
+        // The menu keeps its own Resolve.
+        expect((await menuRows())[0]).toBe('thread.resolve');
+    });
+
+    it('resolves a folder session the same way', () => {
+        render(<ThreadPanel {...props(th({ seq: 3 }), { folder: true })} />);
+        fireEvent.click(resolveButton()!);
+        expect(m.ops!.finish).toHaveBeenCalledTimes(1);
+    });
+
+    it('is gone once the thread is resolved or archived', () => {
+        render(<ThreadPanel {...props(th({ seq: 3, status: 'resolved' }))} />);
+        expect(resolveButton()).not.toBeInTheDocument();
+        cleanup();
+        render(<ThreadPanel {...props(th({ seq: 3, archived_at: '2026-11-01T00:00:00Z' }))} />);
+        expect(resolveButton()).not.toBeInTheDocument();
+    });
+});

@@ -146,6 +146,24 @@ func (s *coordinatorSessions) refreshContext(main *db.Thread, res agentboot.Comp
 	_ = s.c.store.SaveThreadUsage(main)
 }
 
+// closeCard settles the compaction card of session id still open when its
+// turn ends (stopCard).
+func (s *coordinatorSessions) closeCard(id string) {
+	s.mu.Lock()
+	run := s.runs[id]
+	var card *db.ThreadEvent
+	if run != nil {
+		card, run.card = run.card, nil
+	}
+	s.mu.Unlock()
+	if card == nil {
+		return
+	}
+	stopCard(card)
+	_ = s.c.store.UpdateThreadEvent(card)
+	s.c.publishEvent(run.projectID, card)
+}
+
 // noteCompact keeps the project conversation's compaction card, like
 // Threads.noteCompact does for a thread. The chats bound to the conversation
 // hear the outcome of a compaction they asked for.
@@ -156,35 +174,26 @@ func (s *coordinatorSessions) noteCompact(sessionID string, e engine.Entry) {
 	}
 	s.mu.Lock()
 	run := s.runs[sessionID]
-	if run != nil && ce.Phase == agentboot.CompactDone {
-		run.compacted = true
-	}
-	s.mu.Unlock()
 	if run == nil {
+		s.mu.Unlock()
 		return
 	}
-	s.mu.Lock()
+	if ce.Phase == agentboot.CompactDone {
+		run.compacted = true
+	}
 	card := run.card
 	s.mu.Unlock()
-	if ce.Phase == agentboot.CompactStarted || card == nil {
-		card = s.c.addEvent(run.projectID, &db.ThreadEvent{Kind: db.EvCommand, Content: "compact", Payload: jsonString(openingPayload(run.compact))})
-		s.mu.Lock()
-		run.card = card
-		s.mu.Unlock()
-		if ce.Phase == agentboot.CompactStarted {
-			return
-		}
-	}
-	var pl commandPayload
-	_ = json.Unmarshal([]byte(card.Payload), &pl)
-	pl = pl.settled(ce)
-	card.Payload = jsonString(pl)
-	_ = s.c.store.UpdateThreadEvent(card)
-	s.c.publishEvent(run.projectID, card)
+	open, settled := stepCard(card, ce, run.compact,
+		func(c *db.ThreadEvent) { s.c.addEvent(run.projectID, c) },
+		func(c *db.ThreadEvent) {
+			card = c
+			_ = s.c.store.UpdateThreadEvent(c)
+			s.c.publishEvent(run.projectID, c)
+		})
 	s.mu.Lock()
-	run.card = nil
+	run.card = open
 	s.mu.Unlock()
-	if run.compact {
-		s.c.final(&db.ThreadEvent{Kind: db.EvAssistant, ThreadID: card.ThreadID, Content: compactLine(pl)})
+	if settled != nil && run.compact {
+		s.c.final(&db.ThreadEvent{Kind: db.EvAssistant, ThreadID: card.ThreadID, Content: compactLine(*settled)})
 	}
 }

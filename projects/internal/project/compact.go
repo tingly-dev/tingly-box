@@ -18,8 +18,10 @@ import (
 
 // commandPayload is the payload of an EvCommand event.
 type commandPayload struct {
-	Name         string `json:"name"`
-	State        string `json:"state"` // running, ok, failed
+	Name string `json:"name"`
+	// State is running, ok, failed, or stopped: the turn (or the app) ended
+	// before the agent said how the compaction went.
+	State        string `json:"state"`
 	Trigger      string `json:"trigger,omitempty"`
 	TokensBefore int64  `json:"tokens_before,omitempty"`
 	TokensAfter  int64  `json:"tokens_after,omitempty"`
@@ -141,9 +143,14 @@ func (pl commandPayload) settled(ce agentboot.CompactEvent) commandPayload {
 
 // stepCard applies a compaction event to the compaction card: the compaction
 // starting (or an event with no card open, as for an automatic compaction)
-// opens a card through add, and its end settles it through update. open is the
-// card still open afterwards, and settled the final payload when ce ended it.
+// opens a card through add, and its end settles it through update. A start
+// while a card is open is the same compaction saying so again: it keeps that
+// card. open is the card still open afterwards, and settled the final payload
+// when ce ended it.
 func stepCard(card *db.ThreadEvent, ce agentboot.CompactEvent, manual bool, add, update func(*db.ThreadEvent)) (open *db.ThreadEvent, settled *commandPayload) {
+	if ce.Phase == agentboot.CompactStarted && card != nil {
+		return card, nil
+	}
 	if ce.Phase == agentboot.CompactStarted || card == nil {
 		card = &db.ThreadEvent{Kind: db.EvCommand, Content: "compact", Payload: jsonString(openingPayload(manual))}
 		add(card)
@@ -157,6 +164,30 @@ func stepCard(card *db.ThreadEvent, ce agentboot.CompactEvent, manual bool, add,
 	card.Payload = jsonString(pl)
 	update(card)
 	return nil, &pl
+}
+
+// stopCard settles an open (running) compaction card the turn ended under:
+// nothing will report its outcome any more, so it must not stay running.
+func stopCard(card *db.ThreadEvent) {
+	var pl commandPayload
+	_ = json.Unmarshal([]byte(card.Payload), &pl)
+	pl.State = "stopped"
+	card.Payload = jsonString(pl)
+}
+
+// closeCard settles the thread's compaction card still open when its turn
+// ends (see stopCard).
+func (m *Threads) closeCard(threadID string) {
+	m.mu.Lock()
+	card := m.cards[threadID]
+	delete(m.cards, threadID)
+	m.mu.Unlock()
+	if card == nil {
+		return
+	}
+	stopCard(card)
+	_ = m.store.UpdateThreadEvent(card)
+	m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: m.kindOf(threadID).projectID, Data: card})
 }
 
 // noteCompact keeps the thread's compaction card: one event, created when the

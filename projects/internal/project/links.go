@@ -395,6 +395,11 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 	if in.Method == MergeMergeRequest {
 		return out, nil
 	}
+	if below := l.mergedBelow(ctx, t, r.repo, r.item); below != nil {
+		into := orBranch(below.Base)
+		return out, fmt.Errorf("PR #%d (%s → %s) was not merged: its base %s is the branch of PR #%d, already merged into %s, so this merge would land in %s and never reach %s. Point it at %s first with update (number %d, base %s), then merge again. The branch was pushed; nothing was merged",
+			r.item.Number, r.item.Head, r.item.Base, r.item.Base, below.Number, into, r.item.Base, into, into, r.item.Number, into)
+	}
 	sha, err := git(ctx, t.Cwd, "rev-parse", "refs/heads/"+r.head)
 	if err != nil {
 		return out, err
@@ -421,6 +426,36 @@ func (l *Links) Merge(ctx context.Context, t *db.Thread, in MergeInput) (MergeOu
 	}
 	out.Item, out.Merged = it, true
 	return out, nil
+}
+
+// mergedBelow is the thread's PR whose head is pr's base when GitHub says it
+// is merged: pr is the upper PR of a stack whose lower PR has gone in, and
+// merging it as it is would put it into that dead branch instead of the
+// lower PR's base (the incident behind this check). nil when pr's base is
+// not such a branch, or GitHub cannot say.
+func (l *Links) mergedBelow(ctx context.Context, t *db.Thread, repo GitHubRepo, pr GitHubItem) *GitHubItem {
+	if pr.Base == "" {
+		return nil
+	}
+	links, err := l.store.ThreadLinks(t.ID)
+	if err != nil {
+		return nil
+	}
+	for _, k := range links {
+		if k.Kind != db.LinkPR || k.Head != pr.Base || k.Number == pr.Number || k.Repo != repo.Slug() {
+			continue
+		}
+		it := GitHubItem{Number: k.Number, Head: k.Head, Base: k.Base, State: k.State}
+		if k.State != db.LinkStateMerged {
+			read, err := l.gh.Read(ctx, repo, k.Number)
+			if err != nil || read.State != db.LinkStateMerged {
+				continue
+			}
+			it = read
+		}
+		return &it
+	}
+	return nil
 }
 
 // prResult is what createPR did: the PR, whether it was already open, and the

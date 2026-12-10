@@ -108,6 +108,11 @@ type Background struct {
 	Reply Reply  `json:"reply"`
 	Min   int    `json:"min,omitempty"`
 	Max   int    `json:"max,omitempty"`
+	// Fork matches before the tracks: the request carries a conversation
+	// (our replies in it) but is a side request that must not take its next
+	// step, such as Claude Code's next-prompt suggestion ("[SUGGESTION
+	// MODE: ...").
+	Fork bool `json:"fork,omitempty"`
 }
 
 // Match is a predicate on a request. Every set field must hold.

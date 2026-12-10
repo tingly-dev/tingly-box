@@ -1,0 +1,53 @@
+name: background-task
+description: >
+  A thread starts a build with Bash run_in_background and ends its turn while
+  it runs: the thread stays working (no report yet). When the build ends,
+  Claude Code follows up by itself with the task's notification, and that
+  turn's text is the thread's one report. Covers liveness and background
+  tasks (#3062) with the real CLI; the runner's report.once and
+  report.not-empty invariants hold throughout.
+project:
+  name: Demo
+  goal: Ship the demo app
+  files:
+    README.md: "demo\n"
+model:
+  id: background-task
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: plan
+            reply:
+              tool_calls:
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Run the build, task: "Run the build in the background and report its result."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
+          - id: started
+            reply: {content: "Started Run the build."}
+          - id: report
+            expect: {last_text_contains: "build ok"}
+            reply: {content: "The build passed."}
+      thread:
+        bind: {system_contains: "Your task: Run the build", class: [main]}
+        steps:
+          - id: build
+            reply:
+              tool_calls:
+                - {id: build, name: Bash, arguments: {command: "sleep 3; echo build ok", description: Run the build, run_in_background: true}, expect_result: {is_error: false}}
+          - id: waiting
+            reply: {content: "The build runs in the background; I will report when it ends."}
+          - id: finished
+            expect: {last_user_contains: "<task-notification>", all: [{last_user_contains: "completed"}]}
+            reply: {content: "The build finished: build ok."}
+steps:
+  - say: Run the build.
+  - reached: thread.finished
+  - served: coordinator.report
+  - settle: true
+expect:
+  threads: 1
+  thread:
+    Run the build: {status: idle}
+  conversation_contains: ["The build passed."]

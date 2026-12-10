@@ -92,6 +92,7 @@ func harnessCmd() *cobra.Command {
 	run.Flags().BoolVar(&o.Keep, "keep", false, "keep the run directory of a passing journey (a failing one is always kept)")
 	run.Flags().BoolVar(&openAfter, "open", false, "after the journeys, serve the last one's project for the web UI until Ctrl-C (implies --keep)")
 	run.Flags().IntVar(&port, "port", 0, "with --open, the port to serve on (default: a free one)")
+	run.Flags().StringVar(&o.CoverDir, "cover-dir", "", "the server's GOCOVERDIR: with --projects-bin built by `go build -cover`, each journey's coverage lands there (merge with `go tool covdata textfmt`)")
 
 	list := &cobra.Command{
 		Use:   "list",

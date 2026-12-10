@@ -356,9 +356,15 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 	if len(t.Links) > 0 {
 		links = "issues and PRs (read from GitHub by the thread's tools):\n" + linksDetail(t.Links, time.Now())
 	}
-	return envelope(trustRelay, fmt.Sprintf("thread %s %q status=%s%s branch=%s base=%s commits_ahead=%d files_changed=%d waiting_on=%q\ntask: %s\nlast report: %s\n%srecent transcript:\n%s",
+	out := envelope(trustRelay, fmt.Sprintf("thread %s %q status=%s%s branch=%s base=%s commits_ahead=%d files_changed=%d waiting_on=%q\ntask: %s\nlast report: %s\n%srecent transcript:\n%s",
 		threadName(t), t.Title, coordinatorStatus(t), tasksNote(t.RunningTasks), orNone(t.Branch), orNone(t.BaseBranch), t.CommitsAhead, t.FilesChanged, t.WaitReason,
-		clip(t.Task, 1500), clip(t.LastReport, 2000), links, lines), "source", "thread", "kind", "get_thread"), nil
+		clip(t.Task, 1500), clip(t.LastReport, 2000), links, lines), "source", "thread", "kind", "get_thread")
+	// What the user told the thread directly goes after, apart from the
+	// thread's own words and vouched for by the system.
+	if recent, err := c.store.RecentThreadEventsOfKinds(t.ID, userWordKinds, userWordEvents); err == nil {
+		out += userWordsEnvelope(t, userWordsOf(recent))
+	}
+	return out, nil
 }
 
 func (c *Coordinator) readConversationTool(_ context.Context, p *db.Project, in struct {

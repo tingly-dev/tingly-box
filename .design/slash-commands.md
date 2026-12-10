@@ -23,7 +23,7 @@ slash text ever leaves Projects.
 
 1. The CLI runs `/compact` sent as a normal stream-json user message (also one-shot `-p "/compact" --resume ID`). (Verified.)
 2. There is no `compact`/`clear` control request. `get_context_usage` (control request) returns the exact context size: `totalTokens`, `maxTokens`, `autoCompactThreshold`. (Verified.)
-3. A compaction emits `status{compacting}`, `status{compact_result:"success"|"failed", compact_error}`, `compact_boundary{trigger, pre_tokens, post_tokens, duration_ms}`, a synthetic summary user message, then a `num_turns:0` `result` with zero usage. Failure leaves `result.is_error:false`. Auto-compaction emits the same events mid-turn (failure path seen; success path inferred, UNVERIFIED).
+3. A compaction emits `status{compacting}` (repeated every 30 s while it works), `status{compact_result:"success"|"failed", compact_error}`, `compact_boundary{trigger, pre_tokens, post_tokens, duration_ms}`, a synthetic summary user message, then a `num_turns:0` `result` with zero usage. Failure leaves `result.is_error:false`. Auto-compaction emits the same events mid-turn (failure path seen; success path inferred, UNVERIFIED).
 4. Today these events are dropped (`accumulator.go`, `convert.go`), and the CLI re-emits preserved messages with the same uuid after a compaction.
 5. Text sent to a thread or folder session reaches the CLI raw, so any CLI command typed there already runs, `/clear` and `/model` included. The coordinator wraps user text in an envelope, so nothing reaches the CLI. IM rejects unknown `/foo`.
 6. The CLI swallows unknown `/word`; a leading space turns it into plain text. A command sent mid-turn runs as its own turn afterwards.
@@ -197,7 +197,8 @@ the backend (`init.slash_commands`), not from Projects.
 - **Coordinator** (phase 3): `coordinatorSessions.turn` builds an envelope and preamble for every message, so a parsed `/compact` takes a different path: `Compact` on `main.SessionID`. After a compaction the project-context preamble may be gone from the summary; mark the main thread so the next turn re-sends it.
 - **IM**: `projectCommand` learns `compact`, then calls the same Projects entry as the web handler; the relay prints the result.
 - **While a turn runs**: `Compact` returns `ErrBusy`; Projects holds the command as the existing "after this turn" chip (the CLI would run it afterwards anyway) and runs it when idle. A decision pending → refused with the reason.
-- **Event**: `db.EvCommand = "command"`, payload `{name, state: running|ok|failed, trigger, tokens_before, tokens_after, window, duration_ms, summary, reason}`; an auto-compaction (a `CompactEvent` with no command in flight) creates the same card with trigger `auto`.
+- **Event**: `db.EvCommand = "command"`, payload `{name, state: running|ok|failed|stopped, trigger, tokens_before, tokens_after, window, duration_ms, summary, reason}`; an auto-compaction (a `CompactEvent` with no command in flight) creates the same card with trigger `auto`.
+- **One compaction, one card, always settled**: while it works the CLI repeats `status{compacting}` every 30 s (a heartbeat, seen in the 2.1.x binary), so a long compaction said "started" several times and older builds left one spinning card per heartbeat. The Claude transport reports a compaction's start once (until a non-compacting status, the boundary or the turn's `result`); the hosts also keep the open card on a repeated start. A card still open when its turn ends becomes `stopped` (nothing will report its outcome), and startup settles any `running` card the same way (`Store.StopRunningCompactions`). The transcript folds an unsettled card that sits right before another compaction card into it, which cleans up the duplicates older builds stored.
 - **Usage**: if `CompactResult.Usage` is reported it is added to the thread's totals; if not (the Claude backend today), the thread's token total omits the compaction call, which only gateway usage sees. Documented, not worked around.
 - **Endpoint**: none new for sending. Phase 4 adds `GET /threads/{id}/commands` for the menu; types via `task codegen`, placeholder until then.
 
@@ -209,6 +210,7 @@ the backend (`init.slash_commands`), not from Projects.
   ◌ Compacting conversation…
   ✓ Compacted  120k → 18k tokens · 12% → 2% · manual · 4.2s   [Summary ▾]
   ⚠ Could not compact: Not enough messages to compact.
+  ⊘ Compaction stopped before it finished
   ```
   Figures not reported by the backend are omitted, not shown as 0.
 - **Status card**: after a compaction, `Thread.ContextTokens := TokensAfter` (or `ContextUsage().Used` when available) and `ContextWindow := Max`; a command turn records no usage entry, so without this the card keeps the old figure until the next real turn. "Compacting…" shows while a compaction is running, also an automatic one.

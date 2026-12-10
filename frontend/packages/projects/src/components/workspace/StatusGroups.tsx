@@ -7,6 +7,7 @@ import { mobile } from '@tingly/ui/theme/mobile';
 import { radius } from '@tingly/ui/theme/radius';
 import { ListRow } from '../ListRow';
 import { ThreadStateMark } from '../project/threadStatus';
+import { pinRevealSx } from './PinStar';
 
 /** One group of the list: what needs the user comes first. */
 export interface StatusGroup {
@@ -38,7 +39,7 @@ export interface StatusRow {
     needsYou?: boolean;
     /** Overrides opening the thread: the select mode's toggle. */
     onClick?: (e?: MouseEvent) => void;
-    /** At the right edge, before the meta: the select mode's checkbox. */
+    /** At the right edge, after the meta: the select mode's checkbox, or the pin star (`PinStar`). */
     end?: ReactNode;
 }
 
@@ -100,7 +101,7 @@ export function GroupHeader({ label, status, count, needsYou = 0, open, onToggle
 export const GROUP_INDENT = 2;
 
 function Row({ row, onOpen }: { row: StatusRow; onOpen: (id: string) => void }) {
-    return <ListRow title={row.title} subtitle={row.subtitle} badges={row.badges} meta={row.meta} footer={row.footer} trail={row.trail} end={row.end} data-pick-id={row.end ? row.id : undefined} selected={row.selected} unseen={row.unseen} onClick={row.onClick ?? (() => onOpen(row.id))} />;
+    return <ListRow title={row.title} subtitle={row.subtitle} badges={row.badges} meta={row.meta} footer={row.footer} trail={row.trail} end={row.end} data-pick-id={row.onClick ? row.id : undefined} selected={row.selected} unseen={row.unseen} onClick={row.onClick ?? (() => onOpen(row.id))} sx={pinRevealSx} />;
 }
 
 /**

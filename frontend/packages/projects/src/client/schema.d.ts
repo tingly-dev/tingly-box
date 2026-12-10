@@ -204,6 +204,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The settings new projects start from: the user's project defaults over the built-in values, and the built-in values
+         * @description The settings new projects start from: the user's project defaults over the built-in values, and the built-in values
+         */
+        get: operations["apiV1ProjectsDefaultsGet"];
+        put?: never;
+        post?: never;
+        /**
+         * Forget the project defaults: new projects start from the built-in values again
+         * @description Forget the project defaults: new projects start from the built-in values again
+         */
+        delete: operations["apiV1ProjectsDefaultsDelete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.
+         * @description Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.
+         */
+        patch: operations["apiV1ProjectsDefaultsPatch"];
+        trace?: never;
+    };
+    "/api/v1/projects/defaults/coordinator-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one
+         * @description The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one
+         */
+        get: operations["apiV1ProjectsDefaultsCoordinator-promptGet"];
+        /**
+         * Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change
+         * @description Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change
+         */
+        put: operations["apiV1ProjectsDefaultsCoordinator-promptPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/defaults/output-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The output style new projects start with, and the presets' texts
+         * @description The output style new projects start with, and the presets' texts
+         */
+        get: operations["apiV1ProjectsDefaultsOutput-styleGet"];
+        /**
+         * Set the output style new projects start with. Existing projects do not change
+         * @description Set the output style new projects start with. Existing projects do not change
+         */
+        put: operations["apiV1ProjectsDefaultsOutput-stylePut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/directories": {
         parameters: {
             query?: never;
@@ -366,6 +442,30 @@ export interface paths {
          * @description Upload files for a message (multipart field "files"); they are kept in the library under uploads/
          */
         post: operations["apiV1ProjectsIdAttachmentsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/coordinator-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The system prompt the project's coordinator runs with, and the built-in one
+         * @description The system prompt the project's coordinator runs with, and the built-in one
+         */
+        get: operations["apiV1ProjectsIdCoordinator-promptGet"];
+        /**
+         * Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one
+         * @description Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one
+         */
+        put: operations["apiV1ProjectsIdCoordinator-promptPut"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -747,6 +847,30 @@ export interface paths {
          * @description Delete a memory file
          */
         delete: operations["apiV1ProjectsIdMemoryNameDelete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/output-style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the project's agents write their messages: off, a preset or custom, and the presets' texts
+         * @description How the project's agents write their messages: off, a preset or custom, and the presets' texts
+         */
+        get: operations["apiV1ProjectsIdOutput-styleGet"];
+        /**
+         * Set the output style from the agents' next turn; an empty style turns it off
+         * @description Set the output style from the agents' next turn; an empty style turns it off
+         */
+        put: operations["apiV1ProjectsIdOutput-stylePut"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2093,6 +2217,23 @@ export interface components {
             /** @description Field conversations */
             conversations: components["schemas"]["Conversation"][];
         };
+        CoordinatorPromptRequest: {
+            /** @description Field prompt */
+            prompt: string;
+        };
+        CoordinatorPromptResponse: {
+            /** @description Field custom */
+            custom: boolean;
+            /** @description Field default */
+            default: string;
+            /**
+             * Format: int64
+             * @description Field max_length
+             */
+            max_length: number;
+            /** @description Field prompt */
+            prompt: string;
+        };
         CreateConversationRequest: {
             /** @description Field model */
             model?: string;
@@ -2581,6 +2722,49 @@ export interface components {
             /** @description Field ok */
             ok: boolean;
         };
+        OpenDecisions: {
+            /**
+             * Format: date-time
+             * @description Field at
+             */
+            at?: string;
+            /**
+             * Format: int64
+             * @description Field open
+             */
+            open: number;
+            /** @description Field question */
+            question?: string;
+        };
+        OutputStylePreset: {
+            /** @description Field id */
+            id: string;
+            /** @description Field text */
+            text: string;
+        };
+        OutputStyleRequest: {
+            /** @description Field scope */
+            scope: string;
+            /** @description Field style */
+            style: string;
+            /** @description Field text */
+            text: string;
+        };
+        OutputStyleResponse: {
+            /**
+             * Format: int64
+             * @description Field max_length
+             */
+            max_length: number;
+            /** @description Field presets */
+            presets: components["schemas"]["OutputStylePreset"][];
+            /** @description Field scope */
+            scope: string;
+            /** @description Field style */
+            style: string;
+            /** @description Field text */
+            text: string;
+        };
         PermissionModeRequest: {
             /** @description Field permission_mode */
             permission_mode: string;
@@ -2659,6 +2843,10 @@ export interface components {
             name: string;
             /** @description Field notify_pr_conflicts */
             notify_pr_conflicts: boolean;
+            /** @description Field output_style */
+            output_style: string;
+            /** @description Field output_style_scope */
+            output_style_scope: string;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -2711,6 +2899,10 @@ export interface components {
              * @description Field updated_at
              */
             updated_at: string;
+        };
+        ProjectDefaultsResponse: {
+            builtin: components["schemas"]["Project"];
+            defaults: components["schemas"]["Project"];
         };
         ProjectDetailResponse: {
             coordinator?: components["schemas"]["Thread"];
@@ -2790,6 +2982,7 @@ export interface components {
              * @description Field decision_expiry_hours
              */
             decision_expiry_hours: number;
+            decisions: components["schemas"]["OpenDecisions"];
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */
@@ -2811,6 +3004,10 @@ export interface components {
             name: string;
             /** @description Field notify_pr_conflicts */
             notify_pr_conflicts: boolean;
+            /** @description Field output_style */
+            output_style: string;
+            /** @description Field output_style_scope */
+            output_style_scope: string;
             /** @description Field path */
             path?: string;
             /** @description Field paused */
@@ -4140,6 +4337,161 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsDefaultsGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaultsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDefaultsDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaultsResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsDefaultsPatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaultsResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsCoordinator-promptGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsCoordinator-promptPut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinatorPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsOutput-styleGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsOutput-stylePut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputStyleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
     apiV1ProjectsDirectoriesPost: {
         parameters: {
             query?: never;
@@ -4368,6 +4720,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentsResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdCoordinator-promptGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdCoordinator-promptPut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinatorPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
                 };
             };
         };
@@ -4978,6 +5381,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OKResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdOutput-styleGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdOutput-stylePut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutputStyleRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutputStyleResponse"];
                 };
             };
         };

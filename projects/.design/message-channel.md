@@ -78,7 +78,7 @@
 
 ### 怎么判定“中间态”（不能只靠 LLM 自觉）
 
-1. **结构信号（主）**：工作线程回合结束时若 `engine.BackgroundTasks(session)` 非空，沿用文件夹会话的特判：状态保持 `working`，**不发汇报**；后台任务结束触发的 unsolicited 回合才是最终汇报。这一条就能消掉问题里“reviewers 在跑”的案例，改动只在 `settle`。
+1. **结构信号（主）**：工作线程回合结束时若 `engine.BackgroundTasks(session)` 非空，沿用文件夹会话的特判：状态保持 `working`，**不发汇报**；后台任务结束触发的 unsolicited 回合才是最终汇报。这一条就能消掉问题里“reviewers 在跑”的案例，改动只在 `settle`。没有文字的 unsolicited 回合不汇报（不存空 report、不发 thread_update）：Claude Code 2.1.337 每结束一个后台任务跟进一次，子 agent 交回后第二次常常一字不说；还压着的汇报照常放出，线程不会漏报（真实档旅程 `subagent` 找到，2026-12-09）。
 2. **线程自声明（辅）**：线程 MCP（现有 `tingly-projects`，目前只有 `send_file`）加 `set_progress(text)`：写卡片的一行进度（更新 `Thread` 的进度字段、发 SSE），**不进 chat、不触发 coordinator**。线程 prompt 改为：中途想让人知道进度用 `set_progress`；等后台任务就等，不要结束回合来“稍后汇报”；回合结束汇报只给最终结果。
 3. **兜底（coordinator）**：T2 之外的仍由 coordinator 判断；但**折叠行不能再先于 coordinator 发出**（见下）。
 

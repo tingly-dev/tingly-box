@@ -101,14 +101,27 @@ describe('ThreadPrsCard', () => {
         expect(screen.queryByText('thread.prDiff.baseStale')).not.toBeInTheDocument();
     });
 
-    it('offers to merge a branch with commits and no open PR, in place of the PR it does not have', () => {
+    it('says a branch with commits has no PR yet, as a fact with no merge button of its own', () => {
         render(<ThreadPrsCard thread={thread([], { commits_ahead: 2, files_changed: 3 })} />);
         const card = screen.getByRole('region', { name: 'links.prs' });
         expect(within(card).getByText(/links\.noPr/)).toBeInTheDocument();
-        expect(within(card).getByRole('button', { name: 'thread.mergeIt' })).toBeInTheDocument();
-        cleanup();
-        // With the branch's PR open, the merge is in its changes, not a second way in.
-        render(<ThreadPrsCard thread={thread([link({})], { commits_ahead: 2, files_changed: 3 })} />);
-        expect(screen.queryByRole('button', { name: 'thread.mergeIt' })).not.toBeInTheDocument();
+        // Merging happens on the PR (or by asking the thread), not from a rail button.
+        expect(within(card).queryByRole('button', { name: 'thread.mergeIt' })).not.toBeInTheDocument();
+    });
+
+    it('once the thread has PRs, says nothing about a gap: after squash merges "ahead" is not unmerged work', () => {
+        render(<ThreadPrsCard thread={thread([link({ state: 'merged' }), link({ number: 13, state: 'merged' })], { commits_ahead: 71, files_changed: 635 })} />);
+        const card = screen.getByRole('region', { name: 'links.prs' });
+        expect(within(card).queryByText(/links\.noPr/)).not.toBeInTheDocument();
+        expect(within(card).queryByRole('button', { name: 'thread.mergeIt' })).not.toBeInTheDocument();
+    });
+
+    it('lists the latest five PRs, and the rest on "show all"', () => {
+        const prs = Array.from({ length: 8 }, (_, i) => link({ number: 100 + i, title: `PR ${i}`, state: 'merged' }));
+        render(<ThreadPrsCard thread={thread(prs)} />);
+        const card = screen.getByRole('region', { name: 'links.prs' });
+        expect(within(card).getAllByRole('link')).toHaveLength(5);
+        fireEvent.click(within(card).getByRole('button', { name: 'rail.showAll:8' }));
+        expect(within(card).getAllByRole('link')).toHaveLength(8);
     });
 });

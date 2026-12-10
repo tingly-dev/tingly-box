@@ -20,7 +20,7 @@ model:
           - id: plan
             reply:
               tool_calls:
-                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Pick a license, task: "Ask the user which license to use and report it."}, spawns: thread, expect_result: {contains: "started thread"}}
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Pick a license, task: "Ask the user which license to use and report it."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
           - id: started
             reply: {content: "Started Pick a license."}
           - id: report

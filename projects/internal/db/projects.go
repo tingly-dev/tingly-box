@@ -3,6 +3,7 @@ package db
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -189,6 +190,46 @@ func (s *Store) SaveProjectWithEvent(p *Project, e *ThreadEvent, keep ...string)
 // TouchProject bumps a project's UpdatedAt (recent activity).
 func (s *Store) TouchProject(id string) error {
 	return s.db.Model(&Project{}).Where("id = ?", id).UpdateColumn("updated_at", time.Now()).Error
+}
+
+// OpenDecisions is how many of a project conversation's decision cards still
+// wait on the user (neither answered nor closed), and the newest one's
+// question and time.
+type OpenDecisions struct {
+	Open     int        `json:"open"`
+	Question string     `json:"question,omitempty"`
+	At       *time.Time `json:"at,omitempty"`
+}
+
+// OpenDecisions maps project ID → its waiting decision cards; a project with
+// none is absent. One query over the decision rows of every main thread.
+func (s *Store) OpenDecisions() (map[string]OpenDecisions, error) {
+	var rows []struct {
+		ProjectID string
+		Question  string
+		CreatedAt time.Time
+	}
+	err := s.db.Table("thread_events AS e").
+		Select("p.id AS project_id, COALESCE(json_extract(e.payload, '$.question'), '') AS question, e.created_at AS created_at").
+		Joins("JOIN projects AS p ON p.main_thread_id = e.thread_id").
+		Where("e.kind = ? AND json_valid(e.payload)", EvDecision).
+		Where("json_extract(e.payload, '$.chosen') IS NULL").
+		Where("COALESCE(json_extract(e.payload, '$.custom'), '') = ''").
+		Where("COALESCE(json_extract(e.payload, '$.closed'), '') = ''").
+		Order("e.created_at ASC, e.rowid ASC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]OpenDecisions{}
+	for _, r := range rows {
+		at := r.CreatedAt
+		o := out[r.ProjectID]
+		o.Open++
+		o.Question, o.At = r.Question, &at
+		out[r.ProjectID] = o
+	}
+	return out, nil
 }
 
 // ThreadCounts is how many threads a project has in each Overview group.
@@ -480,6 +521,15 @@ func (s *Store) UpdateThreadEvent(e *ThreadEvent) error {
 		UpdateColumns(map[string]any{"kind": e.Kind, "content": e.Content, "payload": e.Payload, "updated_at": e.UpdatedAt}).Error
 }
 
+// StopRunningCompactions settles the compaction cards still running, which
+// only a turn of a process that is gone could have ended (the app stopped
+// mid-compaction, or an older build left them open): they read stopped.
+func (s *Store) StopRunningCompactions() error {
+	return s.db.Model(&ThreadEvent{}).
+		Where("kind = ? AND content = ? AND json_extract(payload, '$.state') = ?", EvCommand, "compact", "running").
+		UpdateColumns(map[string]any{"payload": gorm.Expr("json_set(payload, '$.state', ?)", "stopped"), "updated_at": time.Now().UTC()}).Error
+}
+
 // EventPage asks for part of a thread's transcript.
 type EventPage struct {
 	// Parent picks the line to page through: empty is the thread's own
@@ -508,6 +558,18 @@ type EventPage struct {
 	// their results, all of them; nothing else applies. The progress panel
 	// reads the checklist calls of a transcript it has only a page of.
 	Tools []string
+}
+
+// RecentThreadEventsOfKinds returns the latest limit events of the thread's
+// own conversation (no subagent steps) of the given kinds, oldest first. It
+// reaches back past the many tool events a long thread piles up between two
+// of the user's messages.
+func (s *Store) RecentThreadEventsOfKinds(threadID string, kinds []string, limit int) ([]ThreadEvent, error) {
+	var out []ThreadEvent
+	err := s.db.Where("thread_id = ? AND parent = '' AND kind IN ?", threadID, kinds).
+		Order("created_at DESC, rowid DESC").Limit(limit).Find(&out).Error
+	slices.Reverse(out)
+	return out, err
 }
 
 // PageThreadEvents returns part of a thread's transcript in order, and
