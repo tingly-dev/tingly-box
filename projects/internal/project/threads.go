@@ -87,6 +87,9 @@ type Report struct {
 	// Cites are the user's messages the report says it answers, as the system
 	// verified them.
 	Cites []Cite
+	// UserWords are what the user told the thread directly since its last
+	// report, as the system copied it.
+	UserWords []UserWord
 	// Events are the PR changes of a github report (Thread is the first one's).
 	Events []prEvent
 }
@@ -1633,6 +1636,7 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	if !session {
 		report.Text = stripCites(report.Text)
 		report.Cites = m.turnCites(t, tally.quoted)
+		report.UserWords = m.userWordsSinceReport(threadID)
 		if r := tally.reply; r != nil && report.Text != strings.TrimSpace(r.Content) && strings.TrimSpace(r.Content) == strings.TrimSpace(tally.text) {
 			// The CITES line is for the system: the reply in the transcript
 			// reads as the report does, so the two show as one.
