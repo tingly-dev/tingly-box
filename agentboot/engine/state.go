@@ -2,7 +2,54 @@ package engine
 
 import "time"
 
+// State is what a session is doing now: the State primitive
+// (.design/agentboot-primitives.md). Every field is also one of the
+// single-field readers below (Busy, CanRetry, AwaitingInput, Injectable,
+// LastActivity, BackgroundTasks), which are views of it for a caller that
+// needs one; read State when several go together.
+type State struct {
+	// Busy: a turn is in flight (or the session is restarting).
+	Busy bool
+	// CanRetry: the last turn failed and nothing is in flight, so Retry
+	// would accept the session.
+	CanRetry bool
+	// AwaitingInput: the live turn is blocked on an approval or a question
+	// the user has not answered.
+	AwaitingInput bool
+	// Injectable: a message sent now would join the turn in flight.
+	Injectable bool
+	// LastActivity: when the session last showed a sign of life; zero if
+	// never.
+	LastActivity time.Time
+	// Tasks: the background tasks of the session's live process, a copy.
+	Tasks []TaskBrief
+}
+
+// State returns what session id is doing now. The fields are read together
+// under the engine's lock where they share it, the rest right after, so they
+// are as consistent as the single-field readers called one after another.
+func (e *Engine) State(id string) State {
+	var s State
+	e.mu.Lock()
+	r, running := e.runs[id]
+	restarting := e.restarting[id]
+	s.Busy = running || restarting
+	if lt, ok := e.lastTurn[id]; ok && lt.failed && !s.Busy {
+		s.CanRetry = true
+	}
+	s.Tasks = append([]TaskBrief(nil), e.live[id]...)
+	res, resident := e.residents[id]
+	e.mu.Unlock()
+
+	s.AwaitingInput = running && r != nil && e.awaitingEngineAsk(id)
+	s.Injectable = running && !restarting && resident && res.c.CanInject()
+	s.LastActivity = e.LastActivity(id)
+	return s
+}
+
 // Busy reports whether id has a turn in flight.
+//
+// It is [State].Busy, alone.
 func (e *Engine) Busy(id string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -13,6 +60,8 @@ func (e *Engine) Busy(id string) bool {
 // CanRetry reports whether Retry would accept id now: a failed turn is
 // remembered and nothing is in flight. A host uses it to tell a user whether
 // Retry still works (after a host restart the engine remembers nothing).
+//
+// It is [State].CanRetry, alone.
 func (e *Engine) CanRetry(id string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -25,6 +74,8 @@ func (e *Engine) CanRetry(id string) bool {
 
 // AwaitingInput reports whether id's live turn is blocked on the user: an
 // approval or a question nobody has answered yet.
+//
+// It is [State].AwaitingInput, alone.
 func (e *Engine) AwaitingInput(id string) bool {
 	e.mu.Lock()
 	r, ok := e.runs[id]
@@ -36,6 +87,8 @@ func (e *Engine) AwaitingInput(id string) bool {
 // flight: a turn is running on a live process whose agent reads input
 // mid-turn. False means Inject would refuse it with ErrNotInjectable, and the
 // message waits for the next turn.
+//
+// It is [State].Injectable, alone.
 func (e *Engine) Injectable(id string) bool {
 	e.mu.Lock()
 	_, running := e.runs[id]
@@ -47,6 +100,8 @@ func (e *Engine) Injectable(id string) bool {
 
 // LastActivity is when session id last showed a sign of life: output from its
 // process, a message sent to it, or an answered approval. Zero if never.
+//
+// It is [State].LastActivity, alone.
 func (e *Engine) LastActivity(id string) time.Time {
 	e.actMu.Lock()
 	defer e.actMu.Unlock()
@@ -64,6 +119,8 @@ type TaskBrief struct {
 // BackgroundTasks returns the background tasks of id's live process, as
 // Claude Code last reported them (background_tasks_changed). Empty when the
 // session has no live process: its tasks ended with it.
+//
+// It is [State].Tasks, alone.
 func (e *Engine) BackgroundTasks(id string) []TaskBrief {
 	e.mu.Lock()
 	defer e.mu.Unlock()
