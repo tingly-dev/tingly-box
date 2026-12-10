@@ -37,6 +37,8 @@ interface Props {
     countLabel: (count: number) => string;
     /** What the list says when there is nothing in it. */
     empty: string;
+    /** Folder session retention pins are persisted by the server, not in localStorage. */
+    pins?: { ids: string[]; toggle: (id: string) => void };
     /** Given, the toolbar offers a select mode over the non-archived threads and the bar resolves or archives the picked ones. */
     bulk?: {
         resolve: (ids: string[]) => void;
@@ -97,10 +99,12 @@ function Toolbar({ threads, countLabel, onTasks, view, onView, canSelect, foldin
  * a working directory's sessions both draw this; they differ in the groups,
  * the subtitle and the words, never in how the list behaves.
  */
-export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty, bulk }: Props) {
+export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, groups, groupOf = (th) => (th.archived_at ? 'archived' : th.status), subtitle, countLabel, empty, bulk, pins }: Props) {
     const { t, i18n } = useTranslation('projects');
     const [view, setView] = useThreadsView();
-    const [pinnedIds, togglePin] = usePinnedThreads(scope);
+    const [localPins, toggleLocalPin] = usePinnedThreads(scope);
+    const pinnedIds = pins?.ids ?? localPins;
+    const togglePin = pins?.toggle ?? toggleLocalPin;
     // The select mode and the picked threads. Archived ones are not pickable:
     // resolving or archiving them again says nothing.
     const [selecting, setSelecting] = useState(false);

@@ -24,6 +24,16 @@ const show = (over: Partial<React.ComponentProps<typeof ThreadsView>> = {}) => r
 );
 
 describe('ThreadsView with a working directory\'s groups', () => {
+    it('uses persisted retention pins in the list and board without writing browser pins', () => {
+        const toggle = vi.fn();
+        show({ pins: { ids: ['c'], toggle } });
+        fireEvent.click(screen.getByRole('button', { name: 'overview.unpin' }));
+        expect(toggle).toHaveBeenCalledWith('c');
+        expect(localStorage.getItem('tingly-project.overview.pinned.folder-1')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'overview.view.board' }));
+        expect(within(screen.getByRole('group', { name: 'overview.pinned' })).getByText('README intro')).toBeInTheDocument();
+    });
+
     it('has the toolbar a project has: the count, the tasks chip and List | Board', () => {
         show();
         expect(screen.getByText('4 sessions')).toBeInTheDocument();

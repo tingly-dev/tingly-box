@@ -41,6 +41,8 @@ export const settings = {
     worktreeNotice: { title: 'Where project threads work', description: 'Choose how new threads use the primary Git directory. Separate worktrees and branches keep changes out of your original checkout until merged.', worktree: 'Separate worktrees (default)', shared: 'Shared repository and current branch', changeLater: 'You can change this in project settings. Existing threads keep their working directories.', continue: 'Continue and send' },
     workdir: {
         title: 'Workdirs', add: 'New Workdir', actions: 'Folder actions', remove: 'Remove from the sidebar',
+        pin: 'Pin workdir', unpin: 'Unpin workdir', delete: 'Delete workdir and sessions…', deleteTitle: 'Permanently delete this workdir entry?',
+        deleteBody: 'Delete this entry and all {{count}} sessions (including archives), their history and TB-owned files? The original folder {{path}} and its files are kept. Agent-native transcripts outside TB are kept. This cannot be undone. Unpin the workdir and its sessions and stop active work first.',
         removeTitle: 'Remove this folder?', removeConfirm: 'Remove',
         removeRunning_one: 'This stops {{count}} running session in {{name}} and takes the folder off the sidebar. Its past sessions are kept.',
         removeRunning_other: 'This stops {{count}} running sessions in {{name}} and takes the folder off the sidebar. Its past sessions are kept.',

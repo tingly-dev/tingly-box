@@ -21,6 +21,7 @@ export const session: Dict<typeof sessionEn> = {
     },
     session: {
         localHint: '请先在 Claude Code 中关闭该会话，再在此处继续；同一会话请勿同时在多处运行。', loadLocal: '加载本地会话', noLocal: '此目录下没有找到 Claude Code 会话。',
+        deleteBody: '永久删除此会话及其 TB 临时数据和设置？会话历史无法恢复。原始工作目录、共享上传与输出，以及 TB 之外的 Agent 原生记录都会保留。请先停止运行中的任务并取消固定。',
         count_one: '{{count}} 个会话', count_other: '{{count}} 个会话',
         project: '项目', targetProjects: '项目 · 交给协调者', targetFolders: '工作目录 · 直接开会话', projectPlaceholder: '交给「{{name}}」的协调者：描述要做的事…', attachNotForProject: '文件只能随工作目录会话发送；要附文件请打开项目', attachNeedsFolder: '先选择工作目录，再添加附件', folderLockedByAttachments: '移除附件后即可更改工作目录。',
         sessions: '会话', new: '新建会话', none: '还没有会话', folder: '工作目录', chooseFolder: '选择工作目录',

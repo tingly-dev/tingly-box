@@ -93,8 +93,8 @@ func (s *Store) GetProject(id string) (*Project, error) {
 
 // DeleteProjectCascade removes a project and everything scoped to it: its
 // threads, their events, its coordinator inputs and its IM bindings. No user
-// action deletes a project (archiving is the only removal the app offers);
-// Fork calls this to roll back a copy that failed midway.
+// action deletes a coordinator project; folder removal and Fork rollback
+// call this after cleaning up their owned resources.
 func (s *Store) DeleteProjectCascade(projectID string) error {
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("target_project_id = ?", projectID).Delete(&ChannelBinding{}).Error; err != nil {
@@ -127,6 +127,9 @@ func (s *Store) DeleteProjectCascade(projectID string) error {
 func (s *Store) DeleteThreadCascade(threadID string) error {
 	var bound int64
 	err := s.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("thread_id = ?", threadID).Delete(&WorkerInput{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Where("thread_id = ?", threadID).Delete(&ThreadEvent{}).Error; err != nil {
 			return err
 		}
@@ -411,6 +414,11 @@ func (s *Store) SetThreadStatus(id, status, waitReason string) error {
 // edit keeps the thread's place in "recently updated".
 func (s *Store) SetThreadTitle(id, title string) error {
 	return s.db.Model(&Thread{}).Where("id = ?", id).UpdateColumn("title", title).Error
+}
+
+// SetThreadPinned changes only metadata, not the session's activity timestamp.
+func (s *Store) SetThreadPinned(id string, pinned bool) error {
+	return s.db.Model(&Thread{}).Where("id = ?", id).UpdateColumn("pinned", pinned).Error
 }
 
 // ListThreads returns a project's threads, most recently updated first. The

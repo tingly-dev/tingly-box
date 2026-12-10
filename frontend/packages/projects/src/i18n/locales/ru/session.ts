@@ -21,6 +21,7 @@ export const session: PluralDict<typeof en> = {
     },
     session: {
         localHint: 'Закройте сессию в Claude Code, прежде чем продолжить её здесь. Не запускайте сессию одновременно в нескольких местах.', loadLocal: 'Загрузить локальную сессию', noLocal: 'Для этой папки сессии Claude Code не найдены.',
+        deleteBody: 'Удалить сеанс, его историю и временные файлы и настройки TB навсегда? Исходная рабочая папка, общие файлы и записи агента вне TB сохранятся. Сначала остановите работу и открепите сеанс.',
         count_one: '{{count}} сеанс', count_few: '{{count}} сеанса', count_many: '{{count}} сеансов', count_other: '{{count}} сеанса',
         sessions: 'Сеансы', new: 'Новый сеанс', none: 'Сеансов пока нет', folder: 'Рабочая папка', chooseFolder: 'Выберите рабочую папку',
         project: 'Проект', targetProjects: 'Проекты · координатору', targetFolders: 'Рабочие папки · сеанс прямо там', projectPlaceholder: 'Координатору «{{name}}»: опишите работу…', attachNotForProject: 'Файлы прикрепляются к сеансу в папке; чтобы приложить их, откройте проект', attachNeedsFolder: 'Выберите рабочую папку, чтобы прикрепить файлы', folderLockedByAttachments: 'Уберите вложения, чтобы сменить рабочую папку.', heading: 'Над чем должен поработать Claude?', promptPlaceholder: 'Опишите задачу…',

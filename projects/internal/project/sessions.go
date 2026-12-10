@@ -98,6 +98,11 @@ func (m *Threads) StartFolderThread(spec FolderThreadSpec) (*db.Thread, error) {
 // startFolderThread calls beforeStart after persistence and before enqueueing the
 // first turn, allowing an IM binding to exist before replies or prompts arrive.
 func (m *Threads) startFolderThread(spec FolderThreadSpec, beforeStart func(*db.Thread) error) (*db.Thread, error) {
+	// Folder removal holds this through cleanup and row deletion, so a new
+	// session cannot appear after its safety check.
+	lock := m.lifecycleLock("folder:" + spec.ProjectID)
+	lock.Lock()
+	defer lock.Unlock()
 	p, err := m.store.GetProject(spec.ProjectID)
 	if err != nil {
 		return nil, err

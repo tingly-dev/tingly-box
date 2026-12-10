@@ -7,7 +7,7 @@ import WorkdirPage from './WorkdirPage';
 
 type Frame = { type: string; data: unknown };
 const m = vi.hoisted(() => ({
-    get: vi.fn(), del: vi.fn(), post: vi.fn(), put: vi.fn(), folders: [] as unknown[], reload: vi.fn(),
+    get: vi.fn(), del: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), folders: [] as unknown[], reload: vi.fn(),
     // The two streams, split the way the real hub splits them.
     listCb: null as null | ((ev: Frame) => void),
     projectUrls: [] as string[],
@@ -16,7 +16,7 @@ const m = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: Record<string, unknown>) => (o ? `${key} ${JSON.stringify(o)}` : key), i18n: { language: 'en' } }),
 }));
-vi.mock('../client', async (actual) => ({ ...(await actual<typeof import('../client')>()), api: { GET: m.get, DELETE: m.del, POST: m.post, PUT: m.put } }));
+vi.mock('../client', async (actual) => ({ ...(await actual<typeof import('../client')>()), api: { GET: m.get, DELETE: m.del, POST: m.post, PUT: m.put, PATCH: m.patch } }));
 vi.mock('../hooks/useProjectList', () => ({
     useProjectList: (_on: boolean, onEvent: (ev: Frame) => void) => {
         m.listCb = onEvent;
@@ -50,7 +50,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     forgetTranscripts();
-    for (const f of [m.get, m.del, m.post, m.put, m.reload]) f.mockReset();
+    for (const f of [m.get, m.del, m.post, m.put, m.patch, m.reload]) f.mockReset();
 });
 
 describe('WorkdirPage removing a folder', () => {
@@ -213,5 +213,57 @@ describe('folder session archive', () => {
         fireEvent.click(screen.getByRole('button', { name: /session.group.archived/ }));
         expect(await screen.findByText('old session')).toBeVisible();
         expect(screen.queryByText('old error')).not.toBeInTheDocument();
+    });
+});
+
+describe('workdir retention and permanent deletion', () => {
+    it('persists session pins through the API rather than browser storage', async () => {
+        m.folders = [folder(0, 0)];
+        const session = { id: 's1', project_id: 'f1', title: 'Retain me', status: 'idle', cwd: '/home/me/app', updated_at: '2026-12-10T00:00:00Z', running_tasks: 0 };
+        m.get.mockImplementation(async (url: string) => ({ data: url.endsWith('permission-modes') ? { modes: [] } : { threads: [session] }, response: new Response() }));
+        m.put.mockResolvedValue({ data: { ...session, pinned: true }, response: new Response() });
+        show();
+        fireEvent.click(await screen.findByRole('button', { name: 'overview.pin' }));
+        await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/threads/{id}/pin', { params: { path: { id: 's1' } }, body: { pinned: true } }));
+        expect(await screen.findByRole('button', { name: 'overview.unpin' })).toBeInTheDocument();
+    });
+
+    it('requires confirmation with the complete session list before deleting a workdir', async () => {
+        m.folders = [folder(0, 0)];
+        const sessions = [{ id: 's1', project_id: 'f1', title: 'One', status: 'idle', updated_at: '2026-12-10' }, { id: 's2', project_id: 'f1', title: 'Archived', status: 'idle', archived_at: '2026-12-01', updated_at: '2026-12-01' }];
+        m.get.mockImplementation(async (url: string) => ({ data: url.endsWith('permission-modes') ? { modes: [] } : { threads: sessions }, response: new Response() }));
+        show();
+        await screen.findByText('One');
+        fireEvent.click(screen.getByRole('button', { name: 'workdir.actions' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'workdir.delete' }));
+        expect(await screen.findByText(/workdir\.deleteBody.*"count":2/)).toBeInTheDocument();
+        expect(m.del).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'workdir.delete' }));
+        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/{id}/workdir', { params: { path: { id: 'f1' } }, body: { session_ids: ['s1', 's2'] } }));
+    });
+
+    it('offers workdir pinning and protects pinned workdirs from deletion', async () => {
+        m.folders = [{ ...folder(0, 0), starred: true }];
+        m.patch.mockResolvedValue({ data: {}, response: new Response() });
+        show();
+        fireEvent.click(await screen.findByRole('button', { name: 'workdir.actions' }));
+        expect(screen.getByRole('menuitem', { name: 'workdir.delete' })).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(screen.getByRole('menuitem', { name: 'workdir.unpin' }));
+        await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'f1' } }, body: { starred: false } }));
+    });
+
+    it('confirms session deletion even when it was not archived', async () => {
+        m.folders = [folder(0, 0)];
+        const session = { id: 's1', project_id: 'f1', title: 'Delete me', status: 'idle', cwd: '/home/me/app', updated_at: '2026-12-10T00:00:00Z', running_tasks: 0 };
+        m.get.mockImplementation(async (url: string) => ({ data: url.endsWith('permission-modes') ? { modes: [] }
+            : url === '/api/v1/threads/{id}' ? { thread: session, background_tasks: [], running: false }
+                : url === '/api/v1/threads/{id}/events' ? { events: [] } : { threads: [session] }, response: new Response() }));
+        show('/?path=%2Fhome%2Fme%2Fapp&session=s1');
+        fireEvent.click(await screen.findByRole('button', { name: 'common.more' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'thread.delete' }));
+        expect(await screen.findByText('session.deleteBody')).toBeInTheDocument();
+        expect(m.del).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'thread.delete' }));
+        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/threads/{id}', expect.objectContaining({ params: { path: { id: 's1' } } })));
     });
 });
