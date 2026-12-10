@@ -25,10 +25,10 @@ model:
                   name: mcp__tingly-projects__start_thread
                   arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md and commit it."}
                   spawns: thread
-                  expect_result: {contains: "started thread"}
+                  expect_result: {contains: "\"state\":\"started\""}
           - id: started
             capture:
-              tid: {from: "tool_result:plan.start", regex: "started thread ([0-9a-f]+)"}
+              tid: {from: "tool_result:plan.start", regex: "\"thread_id\":\"([0-9a-f-]+)\""}
             reply: {content: "Started Add CHANGELOG."}
           - id: report
             expect: {last_text_contains: 'kind="check-in"'}
@@ -95,11 +95,9 @@ model:
             reply: {content: "Added the 0.1 release to CHANGELOG.md and committed it."}
 steps:
   - say: Add a CHANGELOG please.
-  - approve: {thread: Add CHANGELOG}
   - served: coordinator.report
   - settle: true
   - say: Also note the 0.1 release in it.
-  - approve: {thread: Add CHANGELOG}
   - served: coordinator.renamed
   - settle: true
   - say: I merged it, you can close the thread.

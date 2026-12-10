@@ -1611,7 +1611,7 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	if tally == nil {
 		tally = &turnTally{}
 	}
-	m.dropHeldReport(threadID)
+	prevHeld := m.dropHeldReport(threadID)
 	t, err := m.store.GetThread(threadID)
 	if err != nil {
 		return
@@ -1699,6 +1699,21 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 			t.LastReport = report.Text
 		}
 	})
+	// A turn Claude started by itself (a background task ended) that says
+	// nothing has nothing to report: Claude Code 2.1.337 follows up once per
+	// finished task, and the later ones often end empty. The coordinator heard
+	// the turn that had the result; an empty report would only check it in
+	// again with nothing new. A report still held for this thread goes out as
+	// it would have, so a thread never goes unreported.
+	if end.Unsolicited && out == outcomeDone && report.Kind == ReportFinished && report.Text == "" && !tally.compact && !session {
+		if t == nil || t.Status == db.ThreadResolved || t.ArchivedAt != nil {
+			return
+		}
+		if prevHeld != nil {
+			m.hold(*prevHeld)
+		}
+		return
+	}
 	if t == nil || t.Status == db.ThreadResolved || t.ArchivedAt != nil {
 		return
 	}

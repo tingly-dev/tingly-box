@@ -27,7 +27,9 @@ func TestBuiltinJourneysLoad(t *testing.T) {
 	}
 	j, _ := Load("one-thread")
 	assert.Equal(t, "one-thread", j.ModelID())
-	assert.Equal(t, "approve Add CHANGELOG", j.Steps[1].String())
+	assert.Equal(t, "wait Add CHANGELOG ready", j.Steps[1].String())
+	j, _ = Load("decision-custom-answer")
+	assert.Equal(t, `choose "Neither: make it 0.5, we shipped 0.4 internally."`, j.Steps[1].String())
 }
 
 func TestDecodeRejectsBadJourneys(t *testing.T) {
@@ -198,4 +200,50 @@ func TestEnvironmentStaysInTheRunDirectory(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
 	assert.FileExists(t, filepath.Join(env["HOME"], ".claude.json"))
+}
+
+func TestTheClassifierAllowsUnlessTheJourneySaysOtherwise(t *testing.T) {
+	j, err := Load("thread-tools")
+	require.NoError(t, err)
+	bg := j.modelWithDefaults()["script"].(map[string]any)["background"].([]any)
+	require.Len(t, bg, 2)
+	assert.Equal(t, "classifier-blocks-commit", bg[0].(map[string]any)["id"], "the journey's own rule matches first")
+	assert.Equal(t, ClassifierAllow, bg[1])
+	_, has := j.Model["script"].(map[string]any)["background"].([]any)
+	assert.True(t, has)
+	assert.Len(t, j.Model["script"].(map[string]any)["background"], 1, "the journey itself is not changed")
+
+	j, err = Load("one-thread")
+	require.NoError(t, err)
+	assert.Equal(t, []any{ClassifierAllow}, j.modelWithDefaults()["script"].(map[string]any)["background"])
+}
+
+func TestInvariantsAreCheckedAfterEachStepAndReportedOnce(t *testing.T) {
+	threads := `{"threads":[{"id":"t1","title":"A","status":"waiting"},{"id":"t2","title":"B","status":"ready","branch":"tp/b","commits_ahead":0}]}`
+	events := map[string]string{
+		"t1":   `{"events":[{"kind":"report","content":"done"},{"kind":"report","content":"  "}]}`,
+		"t2":   `{"events":[]}`,
+		"main": `{"events":[{"kind":"thread_update","content":"done","payload":"{\"thread_id\":\"t1\",\"kind\":\"finished\"}"},{"kind":"thread_update","content":"","payload":"{\"thread_id\":\"t1\",\"kind\":\"finished\"}"},{"kind":"thread_update","content":"","payload":"{\"thread_id\":\"t2\",\"kind\":\"stalled\"}"}]}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/projects/p1/threads" {
+			_, _ = w.Write([]byte(threads))
+			return
+		}
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/threads/"), "/events")
+		_, _ = w.Write([]byte(events[id]))
+	}))
+	defer srv.Close()
+	p := &projects{api: newAPI(srv.URL), project: project{ID: "p1", MainThreadID: "main"}}
+	var v invariants
+	v.check(context.Background(), p, "step 1 say hi")
+	v.check(context.Background(), p, "the end")
+	assert.Equal(t, []string{
+		`invariant wait.has-reason after step 1 say hi: "A" is waiting with no reason`,
+		`invariant report.not-empty after step 1 say hi: "A" stored an empty report`,
+		`invariant status.ready-has-commits after step 1 say hi: "B" is ready with no commits`,
+		`invariant status.rests-by-one-rule after step 1 say hi: "B" is ready but rests idle`,
+		`invariant report.not-empty after step 1 say hi: the coordinator got an empty thread update (thread t1)`,
+		`invariant report.once after step 1 say hi: the coordinator got 2 updates about thread t1, which made 1 reports`,
+	}, v.fails)
 }

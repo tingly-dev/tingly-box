@@ -171,14 +171,20 @@ func (m *Threads) releaseWhenQuiet(threadID string) {
 	m.mu.Unlock()
 }
 
-// dropHeldReport forgets a thread's held report and its release timer.
-func (m *Threads) dropHeldReport(threadID string) {
+// dropHeldReport forgets a thread's held report and its release timer, and
+// returns the report it held (nil: none).
+func (m *Threads) dropHeldReport(threadID string) *Report {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if h := m.held[threadID]; h != nil && h.timer != nil {
+	h := m.held[threadID]
+	if h == nil {
+		return nil
+	}
+	if h.timer != nil {
 		h.timer.Stop()
 	}
 	delete(m.held, threadID)
+	return &h.report
 }
 
 // releaseSoon releases a held report after d, if nothing replaced it by then.

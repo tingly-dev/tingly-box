@@ -239,6 +239,12 @@ func (s *Store) PutSetting(key string, v any) error {
 	return s.db.Save(&Setting{Key: key, Value: string(b), UpdatedAt: time.Now()}).Error
 }
 
+// DeleteSetting removes the value stored under key; a key never written is
+// not an error.
+func (s *Store) DeleteSetting(key string) error {
+	return s.db.Delete(&Setting{}, "key = ?", key).Error
+}
+
 // SetConversationTitle renames a conversation without bumping UpdatedAt.
 func (s *Store) SetConversationTitle(id, title string) error {
 	return s.db.Model(&Conversation{}).Where("id = ?", id).UpdateColumn("title", title).Error

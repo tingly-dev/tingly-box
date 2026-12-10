@@ -27,12 +27,12 @@ model:
                   name: mcp__tingly-projects__start_thread
                   arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md and commit it."}
                   spawns: changelog
-                  expect_result: {contains: "started thread"}
+                  expect_result: {contains: "\"state\":\"started\""}
                 - id: greet
                   name: mcp__tingly-projects__start_thread
                   arguments: {title: Add greeting helper, task: "Add Greet(name) in greet.go and commit it."}
                   spawns: greet
-                  expect_result: {contains: "started thread"}
+                  expect_result: {contains: "\"state\":\"started\""}
           - id: started
             reply: {content: "Started two threads: Add CHANGELOG and Add greeting helper."}
           - id: report-changelog
@@ -77,8 +77,6 @@ model:
             reply: {content: "Added Greet in greet.go and committed it."}
 steps:
   - say: "Two things: add a CHANGELOG, and add a Greet(name) helper."
-  - approve: {thread: Add CHANGELOG}
-  - approve: {thread: Add greeting helper}
   - served: coordinator.report-greet
 expect:
   threads: 2

@@ -36,6 +36,9 @@ type Options struct {
 	Keep bool
 	// Out receives progress; nil discards it.
 	Out io.Writer
+	// CoverDir, when set, is the server's GOCOVERDIR: a tingly-project built
+	// with -cover writes its coverage there (see `harness run --cover-dir`).
+	CoverDir string
 }
 
 // Result is the outcome of one journey.
@@ -80,12 +83,20 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 	if err != nil {
 		return nil, err
 	}
+	if o.CoverDir != "" {
+		if w.coverDir, err = filepath.Abs(o.CoverDir); err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(w.coverDir, 0o755); err != nil {
+			return nil, err
+		}
+	}
 	stopModel, modelURL, err := w.startModelFile(ctx, o.TB, filepath.Join(dir, "model.yaml"), j.ModelID(), filepath.Join(dir, "capture"))
 	if err != nil {
 		return nil, err
 	}
 	defer stopModel()
-	stopProjects, projectsURL, err := w.startProjects(ctx, o.Projects, 0)
+	stopProjects, projectsURL, err := w.startProjectsRetrying(ctx, o.Projects)
 	if err != nil {
 		return nil, err
 	}
@@ -100,11 +111,14 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 	if err := writeMeta(dir, RunMeta{Journey: j.Name, Started: time.Now().UTC(), ProjectID: p.project.ID}); err != nil {
 		return nil, err
 	}
+	live := p.watch(ctx)
 
+	var inv invariants
 	for i, a := range j.Steps {
 		stepCtx, cancel := context.WithTimeout(ctx, timeout)
 		note, err := act(stepCtx, p, m, a, timeout)
 		cancel()
+		inv.check(ctx, p, fmt.Sprintf("step %d %s", i+1, a))
 		if err != nil {
 			fmt.Fprintf(out, "  ✗ %d %s: %v\n", i+1, a, err)
 			res.fail("step %d %s: %v", i+1, a, err)
@@ -124,6 +138,15 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 		for _, f := range expectations(ctx, p, j.Expect) {
 			res.fail("expect: %s", f)
 		}
+	}
+	for _, want := range j.Expect.NextPrompts {
+		if !live.suggested(want) {
+			res.fail("expect: no next-prompt suggestion contains %q (saw %q)", want, live.suggestions())
+		}
+	}
+	inv.check(ctx, p, "the end")
+	for _, f := range inv.fails {
+		res.fail("%s", f)
 	}
 	report, err := m.finish(ctx)
 	if err != nil {
@@ -171,9 +194,15 @@ func act(ctx context.Context, p *projects, m *model, a Action, timeout time.Dura
 	case a.StartSuggestions != nil:
 		return p.startSuggestions(ctx, a.StartSuggestions.Indexes)
 	case a.Choose != nil:
-		return p.choose(ctx, a.Choose.Option)
+		return p.choose(ctx, *a.Choose)
 	case a.Settle:
 		return "", p.settle(ctx)
+	case a.RunSchedule:
+		return p.runSchedule(ctx)
+	case a.Stop != "":
+		return "", p.threadAction(ctx, a.Stop, "stop")
+	case a.Retry != "":
+		return "", p.threadAction(ctx, a.Retry, "retry")
 	}
 	return "", m.signal(ctx, a.Signal)
 }
@@ -207,6 +236,9 @@ func expectations(ctx context.Context, p *projects, e Expect) []string {
 		if want.BranchPrefix != "" && !strings.HasPrefix(got.Branch, want.BranchPrefix) {
 			fails = append(fails, fmt.Sprintf("%s is on branch %q, want prefix %q", quote(title), got.Branch, want.BranchPrefix))
 		}
+		if len(want.Files) > 0 {
+			fails = append(fails, p.filesShown(ctx, "/api/v1/threads/"+got.ID+"/files", quote(title), want.Files)...)
+		}
 		if len(want.Events) > 0 {
 			evs, err := p.events(ctx, got.ID)
 			if err != nil {
@@ -221,6 +253,9 @@ func expectations(ctx context.Context, p *projects, e Expect) []string {
 			return append(fails, err.Error())
 		}
 		fails = append(fails, countEvents("the conversation", evs, e.ConversationEvents)...)
+	}
+	if len(e.Files) > 0 {
+		fails = append(fails, p.filesShown(ctx, "/api/v1/projects/"+p.project.ID+"/files", "the project", e.Files)...)
 	}
 	if len(e.MemoryContains) > 0 {
 		all, err := p.memory(ctx)
@@ -302,6 +337,11 @@ func (p *projects) setup(ctx context.Context, j *Journey, repo, modelURL string)
 	if _, err := p.do(ctx, http.MethodPost, "/api/v1/projects", map[string]any{"name": j.Project.Name, "goal": j.Project.Goal, "repos": []string{repo}}, &p.project); err != nil {
 		return err
 	}
+	if j.Project.PromptSuggestions {
+		if _, err := p.do(ctx, http.MethodPatch, "/api/v1/projects/"+p.project.ID, map[string]bool{"prompt_suggestions": true}, nil); err != nil {
+			return err
+		}
+	}
 	if j.Project.Instructions != "" {
 		if _, err := p.do(ctx, http.MethodPatch, "/api/v1/projects/"+p.project.ID, map[string]string{"instructions": j.Project.Instructions}, nil); err != nil {
 			return err
@@ -313,6 +353,8 @@ func (p *projects) setup(ctx context.Context, j *Journey, repo, modelURL string)
 // world is the run's directory: homes, repository, data, logs.
 type world struct {
 	dir, home, repo, data string
+	// coverDir is the server's GOCOVERDIR (empty: none).
+	coverDir string
 }
 
 func worldAt(dir string) *world {
@@ -347,7 +389,7 @@ func newWorld(dir string, j *Journey) (*world, error) {
 			return nil, fmt.Errorf("git %s: %v: %s", args[0], err, b)
 		}
 	}
-	model, err := yaml.Marshal(j.Model)
+	model, err := yaml.Marshal(j.modelWithDefaults())
 	if err != nil {
 		return nil, err
 	}
@@ -447,6 +489,28 @@ func (w *world) startModelFile(ctx context.Context, tb, file, id, captureDir str
 	}
 }
 
+// startProjectsRetrying starts the server on a free port and waits until it
+// answers. The port is free when picked but another process can take it
+// before the server binds it (parallel runs, a CI check); that start is
+// retried on a new port.
+func (w *world) startProjectsRetrying(ctx context.Context, bin string) (func(), string, error) {
+	for attempt := 1; ; attempt++ {
+		stop, url, err := w.startProjects(ctx, bin, 0)
+		if err != nil {
+			return nil, "", err
+		}
+		err = (&projects{api: newAPI(url)}).waitHealthy(ctx)
+		if err == nil {
+			return stop, url, nil
+		}
+		stop()
+		log, _ := os.ReadFile(filepath.Join(w.dir, "server.log"))
+		if attempt == 3 || !strings.Contains(string(log), "address already in use") {
+			return nil, "", err
+		}
+	}
+}
+
 // startProjects runs `tingly-project serve` on port (0: a free one).
 func (w *world) startProjects(ctx context.Context, bin string, port int) (func(), string, error) {
 	if port == 0 {
@@ -464,6 +528,9 @@ func (w *world) startProjects(ctx context.Context, bin string, port int) (func()
 	cmd := exec.CommandContext(ctx, bin, "serve", "--port", strconv.Itoa(port), "--data-dir", w.data)
 	ownGroup(cmd)
 	cmd.Env, cmd.Stdout, cmd.Stderr, cmd.Dir = w.env(), logf, logf, w.dir
+	if w.coverDir != "" {
+		cmd.Env = append(cmd.Env, "GOCOVERDIR="+w.coverDir)
+	}
 	if err := cmd.Start(); err != nil {
 		logf.Close()
 		return nil, "", fmt.Errorf("start %s: %w", bin, err)

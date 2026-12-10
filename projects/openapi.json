@@ -505,6 +505,79 @@
         }
       }
     },
+    "/api/v1/projects/defaults": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The settings new projects start from: the user's project defaults over the built-in values, and the built-in values",
+        "description": "The settings new projects start from: the user's project defaults over the built-in values, and the built-in values",
+        "operationId": "apiV1ProjectsDefaultsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDefaultsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Forget the project defaults: new projects start from the built-in values again",
+        "description": "Forget the project defaults: new projects start from the built-in values again",
+        "operationId": "apiV1ProjectsDefaultsDelete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDefaultsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.",
+        "description": "Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.",
+        "operationId": "apiV1ProjectsDefaultsPatch",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDefaultsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/directories": {
       "post": {
         "tags": [
@@ -6172,6 +6245,21 @@
           "starred",
           "created_at",
           "updated_at"
+        ]
+      },
+      "ProjectDefaultsResponse": {
+        "type": "object",
+        "properties": {
+          "builtin": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "required": [
+          "defaults",
+          "builtin"
         ]
       },
       "ProjectDetailResponse": {

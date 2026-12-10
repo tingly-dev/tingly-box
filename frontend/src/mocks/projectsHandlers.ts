@@ -516,6 +516,20 @@ if (isMockNewcomer()) {
     for (const list of [projects, threads, sessions, bindings]) list.length = 0
 }
 
+const builtinDefaults: Record<string, unknown> = {
+    id: '', type: 'project', name: '', goal: '', instructions: '', repos: [], main_thread_id: '',
+    coordinator_profile: '', thread_profile: '', coordinator_model: '', thread_model: '', coordinator_effort: '', thread_effort: '',
+    coordinator_auto_answer: '', decision_expiry_hours: 0, thread_auto_answer: '', auto_start_requests: false,
+    skills_repo_off: false, skills_home_off: false, prompt_suggestions: false, thread_permission_mode: 'auto',
+    thread_sandbox: '', thread_memory_bytes: 0, thread_tasks: 0, thread_cpu: 0, github_auto: [], notify_pr_conflicts: false,
+    max_running_threads: 4, paused: false, starred: false, created_at: '0001-01-01T00:00:00Z', updated_at: '0001-01-01T00:00:00Z',
+}
+let projectDefaults: Record<string, unknown> = isMockNewcomer() ? { ...builtinDefaults } : {
+    ...builtinDefaults, thread_model: 'sonnet', coordinator_effort: 'high', max_running_threads: 6,
+    auto_start_requests: true, decision_expiry_hours: 24, github_auto: ['publish'], notify_pr_conflicts: true,
+}
+const defaultsBody = () => ({ defaults: projectDefaults, builtin: builtinDefaults })
+
 export const projectsHandlers = [
     // IM channel bindings. Before '/api/v1/projects/:id' so "channel-bindings" is not read as an id.
     http.get('/api/v1/projects/channel-bindings', () => HttpResponse.json({ bindings })),
@@ -824,7 +838,8 @@ export const projectsHandlers = [
             return HttpResponse.json(f, { status: 201 })
         }
         const id = `p-${Date.now()}`
-        const p: Proj = { ...projects[1], id, main_thread_id: `main-${id}`, name: body.name ?? 'New project', goal: body.goal ?? '', repos: body.repos ?? [], starred: false, created_at: ago(0), updated_at: ago(0) }
+        // A new project starts from the project defaults.
+        const p: Proj = { ...projects[1], ...projectDefaults, type: 'project', id, main_thread_id: `main-${id}`, name: body.name ?? 'New project', goal: body.goal ?? '', repos: body.repos ?? [], starred: false, paused: false, created_at: ago(0), updated_at: ago(0) } as Proj
         projects.unshift(p)
         return HttpResponse.json(p, { status: 201 })
     }),
@@ -834,6 +849,20 @@ export const projectsHandlers = [
         { id: 'sonnet', display_name: 'Claude Sonnet 4.5', provider_model: 'claude-sonnet-4-5', provider_name: 'anthropic-primary' },
         { id: 'claude-haiku-4-5', display_name: 'Claude Haiku 4.5' },
     ] })),
+    // The project defaults (.design/project-defaults.md in projects/): the
+    // general user has set a few, a newcomer has the built-in values.
+    http.get('/api/v1/projects/defaults', () => HttpResponse.json(defaultsBody())),
+    http.patch('/api/v1/projects/defaults', async ({ request }) => {
+        const body = await request.json() as Record<string, unknown>
+        const bad = ['name', 'goal', 'instructions', 'repos', 'directories', 'primary_repo_path', 'disable_worktree', 'starred', 'paused', 'archived'].find((k) => k in body)
+        if (bad) return HttpResponse.json({ error: 'only settings that carry over to new projects can be defaults' }, { status: 400 })
+        projectDefaults = { ...projectDefaults, ...body }
+        return HttpResponse.json(defaultsBody())
+    }),
+    http.delete('/api/v1/projects/defaults', () => {
+        projectDefaults = { ...builtinDefaults }
+        return HttpResponse.json(defaultsBody())
+    }),
     http.get('/api/v1/projects/runtime', () => HttpResponse.json({
         cli_path: '/usr/local/bin/claude', base_url: 'http://localhost:12580/tingly/claude_code', max_running_threads_limit: 100,
         sandboxes: [

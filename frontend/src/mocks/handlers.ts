@@ -4273,6 +4273,10 @@ export const handlers = [
         })
     }),
 
+    http.put('/api/v1/bots/:bot/chats/:chat/permissions', () => HttpResponse.json({ok: true})),
+    http.put('/api/v1/bots/:bot/chats/:chat/alias', () => HttpResponse.json({ok: true})),
+    http.put('/api/v1/bots/:bot/groups/:group/alias', () => HttpResponse.json({ok: true})),
+    http.put('/api/v1/bots/:bot/groups/:group/actors/:actor', () => HttpResponse.json({ok: true})),
     http.put('/api/v1/bots/:bot/chats/:chat/permissions/:capability/:action', () => HttpResponse.json({ok: true})),
     http.put('/api/v1/bots/:bot/chats/:chat/blocked', () => HttpResponse.json({ok: true})),
     http.delete('/api/v1/bots/:bot/chats/:chat', () => HttpResponse.json({ok: true})),

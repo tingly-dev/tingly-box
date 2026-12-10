@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
@@ -429,4 +429,103 @@ it('drops a link whose remote is gone after a refresh', async () => {
 it('has no refresh button without a Git directory', () => {
     open();
     expect(screen.queryByRole('button', { name: 'projectSettings.refreshRemotes' })).not.toBeInTheDocument();
+});
+
+describe('defaults mode', () => {
+    const defaults = { ...project, id: '', name: '', max_running_threads: 6, github_auto: [], repos: [] };
+    function openDefaults(tab: 'basic' | 'github' | 'skills' = 'basic') {
+        m.get.mockResolvedValue({ data: { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() });
+        m.patch.mockResolvedValue({ data: { defaults, builtin: defaults }, response: new Response() });
+        const onChanged = vi.fn();
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog defaults project={defaults as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={onChanged} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+        return onChanged;
+    }
+
+    it('shows only the tabs of settings that carry over, and nothing of one project', () => {
+        openDefaults();
+        expect(screen.getByText('projectDefaults.title')).toBeInTheDocument();
+        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+            'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime',
+        ]);
+        expect(screen.queryByRole('textbox', { name: 'project.name' })).not.toBeInTheDocument();
+        expect(screen.queryByText('projectSettings.workingDir')).not.toBeInTheDocument();
+        expect(screen.queryByText('projectSettings.projectManagement')).not.toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('6');
+    });
+
+    it('saves to the defaults, without a name or directories', async () => {
+        const onChanged = openDefaults();
+        fireEvent.change(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' }), { target: { value: '8' } });
+        fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.save' }));
+        await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/defaults', { body: expect.objectContaining({ max_running_threads: 8 }) }));
+        const body = m.patch.mock.calls[0][1].body;
+        expect(body).not.toHaveProperty('name');
+        expect(body).not.toHaveProperty('directories');
+        await waitFor(() => expect(onChanged).toHaveBeenCalledWith(defaults));
+    });
+
+    it('offers the GitHub approvals without a project directory', () => {
+        openDefaults('github');
+        expect(screen.queryByText('projectSettings.githubNoReposTitle')).not.toBeInTheDocument();
+        expect(screen.getByText('projectDefaults.githubAppliesTo')).toBeInTheDocument();
+        expect(screen.getByRole('switch', { name: 'projectSettings.githubGroups.publish' })).toBeInTheDocument();
+    });
+
+    it('lists no skill sources: there is no project to read them for', () => {
+        openDefaults('skills');
+        expect(screen.queryByText('projectSettings.skills.sources')).not.toBeInTheDocument();
+        expect(m.get).not.toHaveBeenCalledWith('/api/v1/projects/{id}/skill-sources', expect.anything());
+    });
+
+    it('restores the built-in values after a confirm', async () => {
+        m.del.mockResolvedValue({ data: { defaults, builtin: defaults }, response: new Response() });
+        const onChanged = openDefaults();
+        fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.restore' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.restoreConfirm' }));
+        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/defaults'));
+        await waitFor(() => expect(onChanged).toHaveBeenCalledWith(defaults));
+    });
+});
+
+describe('reset to and save as the project defaults, per tab', () => {
+    const defaults = { ...project, id: '', name: '', auto_start_requests: false, prompt_suggestions: false, decision_expiry_hours: 0, coordinator_auto_answer: '', thread_auto_answer: '', github_auto: [], repos: [] };
+    function openWith(p: Record<string, unknown>, tab: 'automation' | 'basic' = 'automation') {
+        m.get.mockImplementation((path: string) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults, builtin: defaults } : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
+        m.patch.mockImplementation((path: string, init: { body: Record<string, unknown> }) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults: { ...defaults, ...init.body }, builtin: defaults } : { ...p, ...init.body }, response: new Response() }));
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    }
+    const autoStart = () => screen.getByRole('switch', { name: 'projectSettings.automation.autoStart' });
+
+    it('says so when a tab matches the defaults, and offers nothing to do', async () => {
+        openWith({ ...defaults, id: 'p', name: 'P' });
+        expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'projectDefaults.resetTab' })).not.toBeInTheDocument();
+    });
+
+    it('fills the tab from the defaults; nothing changes until Save', async () => {
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true });
+        expect(autoStart()).toBeChecked();
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
+        expect(autoStart()).not.toBeChecked();
+        expect(m.patch).not.toHaveBeenCalled();
+        fireEvent.click(save());
+        await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } }, body: expect.objectContaining({ auto_start_requests: false }) }));
+    });
+
+    it('saves the tab as the defaults after a confirm, with only this tab’s settings', async () => {
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true, max_running_threads: 9 });
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.saveTabAs' }));
+        expect(m.patch).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.saveAsConfirm' }));
+        await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/defaults', { body: expect.objectContaining({ auto_start_requests: true }) }));
+        expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('max_running_threads');
+        expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
+    });
+
+    it('resets only the thread defaults on Basic, never the name or directories', async () => {
+        openWith({ ...defaults, id: 'p', name: 'Mine', max_running_threads: 9 }, 'basic');
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
+        expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('4');
+        expect(screen.getByRole('textbox', { name: 'project.name' })).toHaveValue('Mine');
+    });
 });

@@ -1,7 +1,7 @@
 name: one-thread
 description: >
-  The coordinator starts one thread; the thread writes a file, asks to commit
-  (an approval card the user allows), commits and reports; the coordinator
+  The coordinator starts one thread; the thread writes a file, commits (the
+  auto-mode classifier lets the commit through) and reports; the coordinator
   passes the report on. The in-process counterpart is
   TestJourneyNewWorkBecomesAThreadAndIsReported.
 project:
@@ -28,7 +28,7 @@ model:
                   name: mcp__tingly-projects__start_thread
                   arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md with an Unreleased section and commit it."}
                   spawns: thread
-                  expect_result: {contains: "started thread", is_error: false}
+                  expect_result: {contains: "\"state\":\"started\"", is_error: false}
           - id: started
             reply: {content: "Started one thread: Add CHANGELOG."}
           - id: report
@@ -62,7 +62,6 @@ model:
             reply: {content: "Added CHANGELOG.md and committed it; git log -1 shows the commit."}
 steps:
   - say: Add a CHANGELOG please.
-  - approve: {thread: Add CHANGELOG}
   - wait: {thread: Add CHANGELOG, status: ready}
   - served: coordinator.report
 expect:
