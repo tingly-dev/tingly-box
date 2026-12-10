@@ -187,6 +187,9 @@ type Engine struct {
 	actMu     sync.Mutex
 	activity  map[string]time.Time // session id -> last sign of life (activity.go)
 	prompting map[string]int       // session id -> approvals/questions a host prompter holds (activity.go)
+	// promptReleased, set by tests only, runs once a host prompter's wait
+	// stops counting (activity.go).
+	promptReleased func(id string)
 	// asks are each session's pending approvals and questions (asks.go).
 	askMu   sync.Mutex
 	asks    map[string]*askBook
