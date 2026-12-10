@@ -142,6 +142,7 @@ script/ci/run frontend-lint go-projects --dry-run
 | —（CI 里没有，需要 `claude` CLI） | 真实档 Projects 旅程（真实服务器 + 真实 `claude` + vmodel 脚本）全部跑一遍，加按区域覆盖表 | `harness-projects-live`（没有 `claude` 时 skip） | 仅本地；改了 live harness / vmodel/script 或 Claude Code 升级时跑 | CI 装 `claude` 后可进每日 |
 | `daily` test-root | 根模块（Tingly Box 本体，不含 gui/wails3）的 vet、`test -race` | `go-root` | 现在 | — |
 | `daily` test-agentskills | vet、`test -race` | `go-agentskills` | 现在 | — |
+| `daily` test-agentboot | vet、`test -race`（Projects 之下的 Claude Code 运行时：engine、claude 适配、进程池、进程） | `go-agentboot` | 现在 | — |
 | `daily` test-imbot | `TestTingly` 集成测试 | `imbot-harness` | 现在 | — |
 | `daily` catalog-check | `harness catalog check` | `catalog-check` | 现在 | — |
 | `homepage` build | `pnpm install` + build | `homepage-build` | 现在 | Pages 上传与部署 |

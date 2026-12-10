@@ -407,6 +407,7 @@ func NewThreads(store *db.Store, layout Layout, hub *Hub, agents Agents, env Thr
 		Pool:      agents.Pool,
 		Store:     threadStore{m},
 		Prompter:  func(sid string) agentboot.Prompter { return m.prompter(m.threadOf(sid)) },
+		AskHost:   threadAsks{m},
 		OnTurnEnd: func(sid string, end engine.TurnEnd) { m.turnEnded(m.threadOf(sid), end) },
 		// A thread's process becoming resident is what makes its running turn
 		// insertable; republish so an open page stops showing a stale "cannot
@@ -908,18 +909,18 @@ func pickRepo(p *db.Project, want string) (*db.Repo, error) {
 	return nil, fmt.Errorf("directory %q is not part of this project", want)
 }
 
-// writeSettings gives the thread's Claude Code session access to the
-// project's library, memory and other repositories.
+// writeSettings gives the thread's session access to the project's library,
+// memory and other repositories, in the config file its agent reads.
 func (m *Threads) writeSettings(p *db.Project, t *db.Thread) error {
-	// autoMemoryDirectory points Claude Code's own memory at the project's, so
-	// a project has one memory whatever each thread's cwd is.
-	settings := map[string]any{"autoMemoryDirectory": m.layout.MemoryDir(p.ID)}
-	m.grantProjectAccess(settings, p, t)
+	out, err := m.engine.RenderSessionConfig(m.threadConfig(p, t, ""))
+	if err != nil {
+		return err
+	}
 	path := m.layout.SettingsFile(p.ID, t.ID)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return writeFileIfChanged(path, []byte(jsonString(settings)), 0o644)
+	return writeFileIfChanged(path, out, 0o644)
 }
 
 // writeFileIfChanged replaces path with data only when its content differs,
@@ -951,21 +952,33 @@ func writeFileIfChanged(path string, data []byte, perm os.FileMode) error {
 	return err
 }
 
-// grantProjectAccess adds the directories every project thread works with to
-// doc: the library (the shared upload directory, with rules so it is writable
-// in any permission mode), the memory and the project's other repositories.
-func (m *Threads) grantProjectAccess(doc map[string]any, p *db.Project, t *db.Thread) {
-	dirs := []string{m.layout.LibraryDir(p.ID), m.layout.MemoryDir(p.ID)}
+// threadConfig is what every project thread is granted, on top of base (a
+// profile's settings, "" for none): the library (the shared upload directory,
+// writable in any permission mode), the memory, the project's other
+// repositories, auto mode's git rules, the Projects tools, the closed native
+// channel and what the user granted on a permission card. autoMemoryDirectory
+// points the agent's own memory at the project's, so a project has one memory
+// whatever each thread's cwd is.
+func (m *Threads) threadConfig(p *db.Project, t *db.Thread, base string) agentboot.SessionConfig {
+	library := m.layout.LibraryDir(p.ID)
+	dirs := []string{library, m.layout.MemoryDir(p.ID)}
 	for _, r := range p.Repos {
 		if r.Path != t.RepoPath {
 			dirs = append(dirs, r.Path)
 		}
 	}
-	addDirectories(doc, dirs...)
-	grantLibrary(doc, m.layout.LibraryDir(p.ID))
-	grantAutoGit(doc, p, t)
-	grantBuiltinTools(doc, p)
-	grantRules(doc, t, time.Now())
+	allow, ask := autoGitRules(p, t)
+	return agentboot.SessionConfig{
+		Base:        base,
+		MemoryDir:   m.layout.MemoryDir(p.ID),
+		Directories: dirs,
+		Shared:      []agentboot.SharedDir{librarySharedDir(library)},
+		Allow:       allow,
+		Ask:         ask,
+		Isolated:    true,
+		HostTools:   []string{builtinToolsServer},
+		Granted:     liveGrants(t, time.Now()),
+	}
 }
 
 // Send gives a Claude Code thread a message; src says who sent it. A busy
@@ -1375,22 +1388,12 @@ func makeWritable(dir string) {
 
 // workerSettings combines profile settings with the project's required access.
 func (m *Threads) workerSettings(p *db.Project, t *db.Thread, host string) (string, error) {
-	doc := map[string]any{}
-	b, err := os.ReadFile(host)
+	out, err := m.engine.RenderSessionConfig(m.threadConfig(p, t, host))
 	if err != nil {
 		return "", err
 	}
-	if err := json.Unmarshal(b, &doc); err != nil {
-		return "", err
-	}
-	m.grantProjectAccess(doc, p, t)
-	doc["autoMemoryDirectory"] = m.layout.MemoryDir(p.ID)
 	path := m.layout.SessionSettingsFile(t.ID)
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return "", err
-	}
-	out, err := json.Marshal(doc)
-	if err != nil {
 		return "", err
 	}
 	return path, os.WriteFile(path, out, 0600)
@@ -1401,35 +1404,29 @@ func (m *Threads) workerSettings(p *db.Project, t *db.Thread, host string) (stri
 // extra directory (and the thread's own legacy upload area when it has one).
 // On error the thread keeps the host's settings.
 func (m *Threads) sessionSettings(p *db.Project, t *db.Thread, host string) (string, error) {
-	doc := map[string]any{}
-	if host != "" {
-		b, err := os.ReadFile(host)
-		if err != nil {
-			return host, err
-		}
-		if err := json.Unmarshal(b, &doc); err != nil {
-			return host, err
-		}
-	}
 	library := m.layout.LibraryDir(UploadOwner(p, t))
-	addDirectories(doc, library)
-	grantLibrary(doc, library)
+	dirs := []string{library}
 	// Uploads of a thread from before they were shared per folder.
 	if legacy := m.layout.LibraryDir(SessionOwner(t.ID)); dirExists(legacy) {
-		addDirectories(doc, legacy)
+		dirs = append(dirs, legacy)
 	}
-	// A folder session has the Projects tools too: the permission rules are the
-	// same as a project thread's.
-	grantBuiltinTools(doc, p)
-	// And what the user granted it on a request_permission card.
-	grantRules(doc, t, time.Now())
-	doc["autoMemoryDirectory"] = m.layout.MemoryDir(p.ID)
-	path := m.layout.SessionSettingsFile(t.ID)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	out, err := m.engine.RenderSessionConfig(agentboot.SessionConfig{
+		Base:        host,
+		MemoryDir:   m.layout.MemoryDir(p.ID),
+		Directories: dirs,
+		Shared:      []agentboot.SharedDir{librarySharedDir(library)},
+		// A folder session has the Projects tools too: the permission rules
+		// are the same as a project thread's, and what the user granted it
+		// on a request_permission card.
+		Isolated:  true,
+		HostTools: []string{builtinToolsServer},
+		Granted:   liveGrants(t, time.Now()),
+	})
+	if err != nil {
 		return host, err
 	}
-	out, err := json.Marshal(doc)
-	if err != nil {
+	path := m.layout.SessionSettingsFile(t.ID)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return host, err
 	}
 	return path, os.WriteFile(path, out, 0o644)
@@ -2470,34 +2467,38 @@ func suggestedAnswers(input map[string]any) (map[string]string, bool) {
 	return out, true
 }
 
-type pending struct {
-	// event is the request as it was asked; the waiting turn keeps updating
-	// its own copy.
-	event db.ThreadEvent
-	tool  string
-	// retime wakes a waiting question when the auto-answer setting changed.
-	retime   chan struct{}
-	ch       chan Answer
-	cancel   context.CancelFunc
-	done     chan struct{}
-	answered bool
+// askState is what a thread keeps about one of its asks while the engine
+// holds it (agentboot/engine Ask): its card and how to settle it.
+type askState struct {
+	kind      string // db.EvApproval or db.EvAsk
+	question  string
+	payload   requestPayload
+	suggested map[string]string // a question's suggested answers (auto-answer)
+	// thread is the thread as it was asked, for OnSettled when it is gone.
+	thread db.Thread
+	// event is the card, kept up to date; opened is the card as it was asked.
+	event  *db.ThreadEvent
+	opened db.ThreadEvent
 }
 
 // threadPrompter routes a turn's approvals and questions to the thread view:
 // the request becomes a transcript entry, the thread waits on the user, and
 // the turn blocks until they answer in the thread (no timeout, as in the
 // official Projects).
+//
+// The engine keeps the asks themselves (open, answer, auto-answer, retime,
+// pause): the thread's book is keyed by its thread id. threadPrompter holds
+// the policy (what needs no card) and, as the engine's AskHost, the cards.
 type threadPrompter struct {
 	m        *Threads
 	threadID string
 
-	mu      sync.Mutex
-	pending map[string]*pending
-	paused  bool
+	mu   sync.Mutex
+	asks map[string]*askState
 }
 
 func newThreadPrompter(m *Threads, threadID string) *threadPrompter {
-	return &threadPrompter{m: m, threadID: threadID, pending: map[string]*pending{}}
+	return &threadPrompter{m: m, threadID: threadID, asks: map[string]*askState{}}
 }
 
 // allowKey is what "allow for this thread" remembers about a request: the tool,
@@ -2549,16 +2550,7 @@ type requestPayload struct {
 }
 
 // retime makes every waiting question read the auto-answer setting again.
-func (p *threadPrompter) retime() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	for _, pd := range p.pending {
-		select {
-		case pd.retime <- struct{}{}:
-		default:
-		}
-	}
-}
+func (p *threadPrompter) retime() { p.m.engine.RetimeAsks(p.threadID) }
 
 // autoDeadline is when a question asked at asked is answered with its
 // suggestion under the thread's setting; nil when it waits for the user.
@@ -2591,119 +2583,155 @@ func (p *threadPrompter) wait(ctx context.Context, kind, tool, question string, 
 	if err != nil {
 		return Answer{}, err
 	}
+	st := &askState{kind: kind, question: question, payload: payload, thread: *t}
 	// A question whose every part has a suggestion can answer itself.
-	var suggested map[string]string
 	if kind == db.EvAsk {
-		suggested, _ = suggestedAnswers(payload.Input)
+		st.suggested, _ = suggestedAnswers(payload.Input)
 	}
-	asked := time.Now()
-	payload.AutoAt = p.autoDeadline(asked, suggested != nil)
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	ev := &db.ThreadEvent{ThreadID: t.ID, Kind: kind, Content: question, Payload: jsonString(payload)}
+	askKind := engine.AskApproval
+	if kind == db.EvAsk {
+		askKind = engine.AskQuestion
+	}
 	p.mu.Lock()
-	if p.paused {
-		p.mu.Unlock()
-		return Answer{}, ErrRestarting
-	}
-	// A reply must find the request even if it arrives via a transcript read.
-	if err := p.m.store.AddThreadEvent(ev); err != nil {
-		p.mu.Unlock()
-		return Answer{}, err
-	}
-	pd := &pending{event: *ev, tool: tool, ch: make(chan Answer, 1), retime: make(chan struct{}, 1), cancel: cancel, done: make(chan struct{})}
-	p.pending[payload.RequestID] = pd
+	p.asks[payload.RequestID] = st
 	p.mu.Unlock()
 	defer func() {
 		p.mu.Lock()
-		defer p.mu.Unlock()
-		if p.pending[payload.RequestID] == pd {
-			delete(p.pending, payload.RequestID)
-		}
-		close(pd.done)
+		delete(p.asks, payload.RequestID)
+		p.mu.Unlock()
 	}()
-	p.m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: ev})
-	reason := question
-	if kind == db.EvApproval {
-		reason = "Approve: " + question
+	ans, err := p.m.engine.Ask(ctx, p.threadID, engine.Ask{
+		ID: payload.RequestID, Kind: askKind, Tool: tool, Input: payload.Input, Text: question, Reason: payload.Reason,
+	})
+	if errors.Is(err, engine.ErrAsksPaused) {
+		return Answer{}, ErrRestarting
 	}
-	waiting, _ := p.m.update(p.threadID, func(t *db.Thread) { t.Status, t.WaitReason = db.ThreadWaiting, reason })
-	if waiting != nil && p.m.OnWait != nil {
-		p.m.OnWait(*waiting, *ev)
-	}
-	settled := func() {
-		if p.m.OnSettled != nil {
-			cur := *t
-			if latest, err := p.m.store.GetThread(p.threadID); err == nil {
-				cur = *latest
-			}
-			p.m.OnSettled(cur, *ev)
-		}
-	}
-
-	var ans Answer
-	timer := time.NewTimer(time.Hour)
-	defer timer.Stop()
-	arm := func() <-chan time.Time {
-		if !timer.Stop() {
-			select {
-			case <-timer.C:
-			default:
-			}
-		}
-		if payload.AutoAt == nil {
-			return nil
-		}
-		timer.Reset(time.Until(*payload.AutoAt))
-		return timer.C
-	}
-	fire := arm()
-wait:
-	for {
-		select {
-		case ans = <-pd.ch:
-			break wait
-		case <-pd.retime:
-			payload.AutoAt = p.autoDeadline(asked, suggested != nil)
-			ev.Payload = jsonString(payload)
-			_ = p.m.store.UpdateThreadEvent(ev)
-			p.m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: ev})
-			fire = arm()
-		case <-fire:
-			p.mu.Lock()
-			still := !p.paused && !pd.answered && p.pending[payload.RequestID] == pd
-			if still {
-				pd.answered = true
-			}
-			p.mu.Unlock()
-			if !still {
-				// Answered at the same moment (theirs wins), or the turn is
-				// being cancelled: wait for whichever lands.
-				fire = nil
-				continue
-			}
-			ans = Answer{Allow: true, Answers: suggested}
-			payload.Auto = true
-			break wait
-		case <-ctx.Done():
-			break wait
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		payload.State, payload.AutoAt = "expired", nil
-		ev.Payload = jsonString(payload)
-		_ = p.m.store.UpdateThreadEvent(ev)
-		p.m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: ev})
-		settled()
+	if err != nil {
 		return Answer{}, err
 	}
+	return fromAskAnswer(ans), nil
+}
 
+func fromAskAnswer(a engine.AskAnswer) Answer {
+	return Answer{Allow: a.Allow, Scope: a.Scope, Answer: a.Text, Answers: a.Answers, Via: a.Via}
+}
+
+func toAskAnswer(a Answer) engine.AskAnswer {
+	return engine.AskAnswer{Allow: a.Allow, Scope: a.Scope, Text: a.Answer, Answers: a.Answers, Via: a.Via}
+}
+
+// state is the ask's state, nil once it is gone.
+func (p *threadPrompter) state(id string) *askState {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.asks[id]
+}
+
+// publish sends the card's current form to the page.
+func (p *threadPrompter) publish(st *askState) {
+	p.m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: st.thread.ProjectID, Data: st.event})
+}
+
+// settled tells the host (IM) that the card is no longer waiting.
+func (p *threadPrompter) settled(st *askState) {
+	if p.m.OnSettled != nil {
+		cur := st.thread
+		if latest, err := p.m.store.GetThread(p.threadID); err == nil {
+			cur = *latest
+		}
+		p.m.OnSettled(cur, *st.event)
+	}
+}
+
+// threadAsks is the engine's AskHost for project threads: the engine calls it
+// with the thread id the ask was opened under.
+type threadAsks struct{ m *Threads }
+
+func (h threadAsks) AskAutoAt(threadID string, a engine.Ask) *time.Time {
+	p := h.m.prompter(threadID)
+	st := p.state(a.ID)
+	if st == nil {
+		return nil
+	}
+	return p.autoDeadline(a.Asked, st.suggested != nil)
+}
+
+func (h threadAsks) AskOpened(threadID string, a engine.Ask) error {
+	p := h.m.prompter(threadID)
+	st := p.state(a.ID)
+	if st == nil {
+		return ErrNoPrompt
+	}
+	st.payload.AutoAt = a.AutoAt
+	ev := &db.ThreadEvent{ThreadID: st.thread.ID, Kind: st.kind, Content: st.question, Payload: jsonString(st.payload)}
+	// A reply must find the request even if it arrives via a transcript read.
+	if err := h.m.store.AddThreadEvent(ev); err != nil {
+		return err
+	}
+	st.event, st.opened = ev, *ev
+	return nil
+}
+
+func (h threadAsks) AskWaiting(threadID string, a engine.Ask) {
+	p := h.m.prompter(threadID)
+	st := p.state(a.ID)
+	if st == nil {
+		return
+	}
+	p.publish(st)
+	reason := st.question
+	if st.kind == db.EvApproval {
+		reason = "Approve: " + st.question
+	}
+	waiting, _ := h.m.update(threadID, func(t *db.Thread) { t.Status, t.WaitReason = db.ThreadWaiting, reason })
+	if waiting != nil && h.m.OnWait != nil {
+		h.m.OnWait(*waiting, *st.event)
+	}
+}
+
+func (h threadAsks) AskRetimed(threadID string, a engine.Ask) {
+	p := h.m.prompter(threadID)
+	st := p.state(a.ID)
+	if st == nil {
+		return
+	}
+	st.payload.AutoAt = a.AutoAt
+	st.event.Payload = jsonString(st.payload)
+	_ = h.m.store.UpdateThreadEvent(st.event)
+	p.publish(st)
+}
+
+func (h threadAsks) AskAutoAnswer(threadID string, a engine.Ask) engine.AskAnswer {
+	st := h.m.prompter(threadID).state(a.ID)
+	if st == nil {
+		return engine.AskAnswer{}
+	}
+	return engine.AskAnswer{Allow: true, Answers: st.suggested}
+}
+
+func (h threadAsks) AskClosed(threadID string, a engine.Ask, got engine.AskAnswer, expired bool) engine.AskAnswer {
+	p := h.m.prompter(threadID)
+	st := p.state(a.ID)
+	if st == nil {
+		return got
+	}
+	payload := &st.payload
 	payload.AutoAt = nil
-	if kind == db.EvAsk {
-		ans = settleAsk(question, payload.Input, ans)
+	if expired {
+		payload.State = "expired"
+		st.event.Payload = jsonString(*payload)
+		_ = h.m.store.UpdateThreadEvent(st.event)
+		p.publish(st)
+		p.settled(st)
+		return got
+	}
+	payload.Auto = payload.Auto || got.Auto
+	ans := fromAskAnswer(got)
+	if st.kind == db.EvAsk {
+		ans = settleAsk(st.question, payload.Input, ans)
 	}
 	switch {
-	case kind == db.EvAsk:
+	case st.kind == db.EvAsk:
 		payload.State = "answered"
 	case ans.Allow:
 		payload.State = "allowed"
@@ -2711,12 +2739,14 @@ wait:
 		payload.State = "denied"
 	}
 	payload.Scope, payload.Answer, payload.Answers, payload.Via = ans.Scope, ans.Answer, ans.Answers, ans.Via
-	ev.Payload = jsonString(payload)
-	_ = p.m.store.UpdateThreadEvent(ev)
-	p.m.hub.Publish(Event{Type: EventThreadEvent, ProjectID: t.ProjectID, Data: ev})
-	_, _ = p.m.update(p.threadID, func(t *db.Thread) { t.Status, t.WaitReason = db.ThreadWorking, "" })
-	settled()
-	return ans, nil
+	st.event.Payload = jsonString(*payload)
+	_ = h.m.store.UpdateThreadEvent(st.event)
+	p.publish(st)
+	_, _ = h.m.update(threadID, func(t *db.Thread) { t.Status, t.WaitReason = db.ThreadWorking, "" })
+	p.settled(st)
+	out := toAskAnswer(ans)
+	out.Auto = got.Auto
+	return out
 }
 
 func (p *threadPrompter) OnApproval(ctx context.Context, req agentboot.ApprovalRequestEvent) (agentboot.ApprovalResponse, error) {
@@ -2852,38 +2882,33 @@ func settleAsk(question string, input map[string]any, ans Answer) Answer {
 }
 
 func (p *threadPrompter) resolve(requestID string, ans Answer) error {
-	p.mu.Lock()
-	pd, ok := p.pending[requestID]
-	defer p.mu.Unlock()
-	if !ok || pd.answered || p.paused {
+	if err := p.m.engine.Answer(p.threadID, requestID, toAskAnswer(ans)); err != nil {
 		return ErrNoPrompt
 	}
-	pd.answered = true
-	pd.ch <- ans
 	return nil
 }
 
-// request returns the transcript event of a pending request.
+// request returns the transcript event of a pending request, as it was asked.
 func (p *threadPrompter) request(requestID string) (db.ThreadEvent, bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	pd, ok := p.pending[requestID]
-	if !ok || pd.answered || p.paused {
+	if _, ok := p.m.engine.PendingAsk(p.threadID, requestID); !ok {
 		return db.ThreadEvent{}, false
 	}
-	return pd.event, true
+	st := p.state(requestID)
+	if st == nil || st.event == nil {
+		return db.ThreadEvent{}, false
+	}
+	return st.opened, true
 }
 
 // requests returns the transcript events of every pending request, oldest first.
 func (p *threadPrompter) requests() []db.ThreadEvent {
-	p.mu.Lock()
-	out := make([]db.ThreadEvent, 0, len(p.pending))
-	for _, pd := range p.pending {
-		if !pd.answered && !p.paused {
-			out = append(out, pd.event)
+	asks := p.m.engine.PendingAsks(p.threadID)
+	out := make([]db.ThreadEvent, 0, len(asks))
+	for _, a := range asks {
+		if st := p.state(a.ID); st != nil && st.event != nil {
+			out = append(out, st.opened)
 		}
 	}
-	p.mu.Unlock()
 	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.Before(out[j].CreatedAt) })
 	return out
 }

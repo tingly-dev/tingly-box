@@ -2,11 +2,8 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"sync"
-	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/pool"
@@ -116,6 +113,11 @@ func (e *Engine) SideQuestion(ctx context.Context, id, dir, question string, res
 	if !resume || e.pool == nil {
 		return agentboot.SideQuestionAnswer{}, agentboot.ErrNoProcess
 	}
+	// Opening a process only to learn the agent has no side question would
+	// cost a launch: ask what it declares first.
+	if !e.Support(ctx).Has(agentboot.ControlSideQuestion) {
+		return agentboot.SideQuestionAnswer{}, agentboot.ErrSideQuestionUnsupported
+	}
 
 	e.sideMu.Lock()
 	defer e.sideMu.Unlock()
@@ -188,26 +190,4 @@ func (e *Engine) openResident(ctx context.Context, id, dir string, resume bool, 
 	e.launch[id] = want
 	e.mu.Unlock()
 	return e.newResident(id, opened), nil
-}
-
-// compactEntry renders a CompactEvent as a transcript entry. Content is a
-// one-line text for hosts that only print it; Payload is the event.
-func compactEntry(ev agentboot.CompactEvent) Entry {
-	payload, _ := json.Marshal(ev)
-	var text string
-	switch ev.Phase {
-	case agentboot.CompactStarted:
-		text = "compacting the conversation"
-	case agentboot.CompactFailed:
-		text = "could not compact"
-		if ev.Reason != "" {
-			text += ": " + ev.Reason
-		}
-	default:
-		text = "compacted the conversation"
-		if ev.Result.Reported.Tokens {
-			text = fmt.Sprintf("compacted the conversation: %d → %d tokens", ev.Result.TokensBefore, ev.Result.TokensAfter)
-		}
-	}
-	return Entry{Kind: KindCompact, Content: text, Payload: payload, Timestamp: time.Now()}
 }

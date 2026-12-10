@@ -18,10 +18,7 @@ func (m *Threads) NewSession(threadID string, src Source) (*db.Thread, error) {
 	if err != nil {
 		return nil, err
 	}
-	prompter := m.prompter(threadID)
-	prompter.mu.Lock()
-	pending := len(prompter.pending) != 0
-	prompter.mu.Unlock()
+	pending := m.engine.AsksOpen(threadID)
 	m.mu.Lock()
 	heldReport := m.held[threadID] != nil
 	m.mu.Unlock()

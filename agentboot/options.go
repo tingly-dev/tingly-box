@@ -70,6 +70,12 @@ type ExecutionOptions struct {
 	SessionID string
 	// Resume indicates whether to resume an existing session (true) or create a new one (false)
 	Resume bool
+	// ResumeInterruptedTurn asks the agent, on a resumed session, to continue
+	// the turn its previous process left unfinished instead of waiting for a
+	// new message: the prompt is empty and the agent replays the interrupted
+	// turn itself, so the host never re-sends it (Claude Code:
+	// CLAUDE_CODE_RESUME_INTERRUPTED_TURN). An agent that cannot ignores it.
+	ResumeInterruptedTurn bool
 	// NoInitialTurn opens a persistent session without submitting a first
 	// turn: the process starts (resuming SessionID when Resume is set) and
 	// waits for input. Only meaningful with Open and an empty prompt; the
@@ -91,6 +97,18 @@ type ExecutionOptions struct {
 	// Tool filtering (per-execution override)
 	AllowedTools    []string
 	DisallowedTools []string
+
+	// ToolsOff turns groups of the agent's own tools off, in order (after
+	// DisallowedTools, which names the agent's tools directly).
+	ToolsOff []ToolGroup
+	// HostToolsAllowed are host tool servers (MCP) whose tools run without
+	// an approval prompt.
+	HostToolsAllowed []string
+	// EagerHostTools loads the host's tools with the session's first model
+	// request instead of leaving the model to discover them (Claude Code
+	// otherwise defers MCP tools behind its tool search, which small or
+	// compatible models may never call).
+	EagerHostTools bool
 
 	// MCP servers (per-execution override)
 	MCPServers map[string]interface{}

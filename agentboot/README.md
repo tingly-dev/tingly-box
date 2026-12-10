@@ -45,6 +45,25 @@ treat this as the change-review checklist, not an aspiration.
   `claude.Transport` (constructor types) + `claude/fixture` (scripted CLI
   output). This is how external tests substitute a fake Claude CLI process;
   it is a real, supported extension point, not incidental exposure.
+- **Transcript** — `agentboot/transcript` (`Entry`, the `Kind*` kinds,
+  `TurnUsage`, `TaskEvent`), the agent-neutral transcript vocabulary, and the
+  optional `Transcriber` capability (`AgentService.NewTranscript`,
+  `Transcript`, `CompactEntry`) through which an agent turns its own messages
+  into entries. `claude.Agent` implements it; `agentboot/engine` consumes
+  only this and imports no agent package
+  (`.design/agentboot-primitives.md`, P1).
+- **Kinds and support** — `ControlKind` and its constants, the optional
+  event kinds, `Support` (`Supporter`, `TransportSupport`,
+  `AgentCapabilities`, `AgentService.Support`, `Engine.Support`): which
+  optional controls and events an agent has (P2).
+- **Asks** — the engine's per-session book of approvals and questions:
+  `engine.Ask`, `AskAnswer`, `AskHost`, `Engine.Ask`/`Answer`/`PendingAsk(s)`/
+  `AsksOpen`/`RetimeAsks`/`PauseAsks`/`ResumeAsks`, `ErrAsksPaused` (P3).
+- **Session config** — `SessionConfig`, `SharedDir`, `Grant`,
+  `ConfigRenderer` (`AgentService`/`Engine.RenderSessionConfig`), and the
+  launch options `ToolsOff` (`ToolGroup`), `HostToolsAllowed`,
+  `EagerHostTools`, `ResumeInterruptedTurn`: what a host grants a session,
+  written by the agent's adapter (P3b).
 - **Persistent sessions** — `AgentService.Open` (returns a `PersistentSession`
   via the optional `PersistentAgent` capability interface — see
   `.design/claude-code-session.md`), `RunTurnWithPrompter`, `TurnCompleteEvent`,
@@ -279,6 +298,7 @@ agentboot/
 ├── conductor.go          # One reader per resident process (turns, unsolicited turns, tasks)
 ├── engine/               # Drive sessions for a page: turns, transcript entries, approvals, background tasks; storage via a host Store
 ├── pool/                 # Resident process pool
+├── transcript/           # Agent-neutral transcript entries (kinds, usage, task payloads)
 ├── history/              # SessionReader + historical session types
 ├── process/              # LaunchSpec + process abstraction (OS/fake)
 ├── protocol/             # Stream-JSON encoder / decoder + canonical Event
@@ -291,6 +311,7 @@ agentboot/
     ├── discovery.go      # Verified Claude Code CLI discovery
     ├── environment.go    # Clean/merged CLI environment
     ├── accumulator.go    # Per-message accumulation
+    ├── transcript.go     # Claude messages → transcript entries (Transcriber)
     ├── message.go        # Claude wire message types
     ├── content.go        # Content block decoding
     ├── prompt_builder.go # Prompt assembly

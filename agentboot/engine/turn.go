@@ -14,7 +14,6 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
 )
 
 // maxPreOutputRetries bounds the automatic relaunch of a first turn that
@@ -58,7 +57,6 @@ func (e *Engine) Start(id, dir, prompt string, resume bool, launch Launch) bool 
 // is not recorded as the user's message and is not offered to Retry.
 func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool, launch Launch, capture *compactCapture) (*run, bool) {
 	turnCtx, cancel := e.turnContext(context.Background(), id)
-	prompter := newWebPrompter(id, e.store)
 	done := make(chan struct{})
 
 	e.mu.Lock()
@@ -76,7 +74,7 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 		cancel()
 		return nil, false
 	}
-	r := &run{cancel: cancel, prompter: prompter, done: done, compact: capture}
+	r := &run{cancel: cancel, done: done, compact: capture}
 	e.runs[id] = r
 	e.mu.Unlock()
 
@@ -94,11 +92,11 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 		e.mu.Unlock()
 	}
 
-	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, prompter, cancel, done)
+	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, cancel, done)
 	return r, true
 }
 
-func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt string, resume bool, launch Launch, webPrompt *webPrompter, cancel context.CancelFunc, done chan struct{}) {
+func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt string, resume bool, launch Launch, cancel context.CancelFunc, done chan struct{}) {
 	var end TurnEnd
 	defer func() {
 		e.mu.Lock()
@@ -125,7 +123,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	opts.Resume = resume
 	opts.PermissionPromptTool = "stdio"
 
-	prompter := e.prompterFor(sessionID, webPrompt, opts.PermissionMode)
+	prompter := e.prompterFor(sessionID, opts.PermissionMode)
 
 	var werr error
 	if e.pool != nil {
@@ -164,7 +162,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 
 	settled := &settleStore{LifecycleStore: e.store}
 	opts.Store = settled
-	conv := newConverter()
+	conv := e.newTranscript()
 	sink := func(raw any) { e.record(sessionID, conv, raw) }
 	res, werr := e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
 	if opts.Resume && prompt != "" && ctx.Err() == nil && missingConversation(werr, sessionID) {
@@ -174,7 +172,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 		opts.Resume = false
 		settled = &settleStore{LifecycleStore: e.store}
 		opts.Store = settled
-		conv = newConverter()
+		conv = e.newTranscript()
 		res, werr = e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
 	}
 	// A one-shot process exits with its turn, and its background tasks
@@ -411,7 +409,7 @@ func (e *Engine) recoverInterruptedTurn(ctx context.Context, sessionID, projectP
 
 	recOpts := opts
 	recOpts.Resume = true
-	recOpts.Env = append(append([]string(nil), opts.Env...), claude.EnvResumeInterruptedTurn+"=1")
+	recOpts.ResumeInterruptedTurn = true
 	recWant := launchState{sig: launchSignature(recOpts), model: opts.Model, mode: opts.PermissionMode, live: liveSettings(recOpts)}
 	return e.openPersistentTurn(ctx, sessionID, projectPath, "", recOpts, recWant, prompter)
 }
@@ -438,9 +436,8 @@ func (e *Engine) Retry(id, dir string, launch Launch) bool {
 	}
 	delete(e.lastTurn, id)
 	turnCtx, cancel := e.turnContext(context.Background(), id)
-	prompter := newWebPrompter(id, e.store)
 	done := make(chan struct{})
-	e.runs[id] = &run{cancel: cancel, prompter: prompter, done: done}
+	e.runs[id] = &run{cancel: cancel, done: done}
 	e.mu.Unlock()
 
 	prompt, resume := "", true
@@ -450,13 +447,13 @@ func (e *Engine) Retry(id, dir string, launch Launch) bool {
 		base := launch
 		launch = func(ctx context.Context) agentboot.ExecutionOptions {
 			opts := base(ctx)
-			opts.Env = append(opts.Env, claude.EnvResumeInterruptedTurn+"=1")
+			opts.ResumeInterruptedTurn = true
 			return opts
 		}
 	}
 	e.store.SetRunning(id)
 
-	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, prompter, cancel, done)
+	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, cancel, done)
 	return true
 }
 
@@ -653,12 +650,11 @@ func (e *Engine) fallBack(sessionID string, res liveController, have, want launc
 // checkInitMode compares the mode a turn's init message reports with the one
 // the process was asked for. Claude Code starts an auto mode it cannot have
 // in default mode without a word; it is moved to the fallback mode.
-func (e *Engine) checkInitMode(sessionID string, raw any) {
-	m, ok := raw.(*claude.SystemMessage)
-	if !ok || m.SubType != claude.SystemSubtypeInit {
+func (e *Engine) checkInitMode(sessionID string, conv agentboot.Transcript, raw any) {
+	got, ok := conv.InitMode(raw)
+	if !ok {
 		return
 	}
-	got, _ := m.Raw["permissionMode"].(string)
 	e.mu.Lock()
 	have, r := e.launch[sessionID], e.residents[sessionID]
 	e.mu.Unlock()
@@ -813,6 +809,15 @@ func launchSignature(opts agentboot.ExecutionOptions) string {
 	suggest := ""
 	if opts.PromptSuggestions {
 		suggest = "suggest"
+	}
+	// A recovery launch differs from an ordinary one, as it did when the
+	// request travelled in Env: the next ordinary turn relaunches.
+	if opts.ResumeInterruptedTurn {
+		suggest += "\x00resume-interrupted"
+	}
+	// Launch-time, as it was when it travelled in Env (ENABLE_TOOL_SEARCH).
+	if opts.EagerHostTools {
+		suggest += "\x00eager-host-tools"
 	}
 	// A replaced system prompt is read once, at launch. Only a host that sets
 	// one on purpose (the Projects coordinator, edited by the user) has one,

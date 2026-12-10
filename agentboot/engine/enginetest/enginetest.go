@@ -46,6 +46,23 @@ func (a *Agent) CompactPrompt(instructions string) string {
 	return (&claude.Agent{}).CompactPrompt(instructions)
 }
 
+// NewTranscript records the script's turns as the Claude agent records Claude
+// Code's: the script emits Claude messages (agentboot.Transcriber).
+func (a *Agent) NewTranscript() agentboot.Transcript { return claude.NewTranscript() }
+
+// Support reports what Claude Code supports, the agent this stands in for;
+// the script can send prompt suggestions (Turn.Suggest).
+func (a *Agent) Support(context.Context) agentboot.Support {
+	s := agentboot.AgentCapabilities(a, agentboot.TransportSupport(claude.NewTransport()))
+	return s.WithEvent(agentboot.EventPromptSuggestion)
+}
+
+// RenderSessionConfig writes session configs as Claude Code's settings files,
+// the agent this stands in for.
+func (a *Agent) RenderSessionConfig(c agentboot.SessionConfig) ([]byte, error) {
+	return (&claude.Agent{}).RenderSessionConfig(c)
+}
+
 // Launches returns the options of every turn started so far, in order.
 func (a *Agent) Launches() []agentboot.ExecutionOptions {
 	a.mu.Lock()

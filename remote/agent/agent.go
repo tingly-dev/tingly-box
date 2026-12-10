@@ -9,6 +9,7 @@ package agent
 import (
 	"slices"
 
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/remote/msgcat"
 )
 
@@ -123,6 +124,13 @@ type CommandSpec struct {
 	Help string
 	// Order places it among all commands; higher is listed first.
 	Order int
+	// Web: the web composer offers it as a built-in too (Projects), so a
+	// skill or custom command may not take its name. One table for both.
+	Web bool
+	// Control is the kind of control the command runs on the session, ""
+	// when it runs none (it reads or moves the chat, or starts a session). A
+	// host can hide a command whose control its agent lacks.
+	Control agentboot.ControlKind
 }
 
 // The session commands an agent runs for a chat.
@@ -143,19 +151,31 @@ const (
 )
 
 var commands = []CommandSpec{
-	{CommandSession, msgcat.Text(msgcat.KeyCmdSessionUsage), msgcat.Text(msgcat.KeyCmdSessionHelp), 80},
-	{CommandNew, msgcat.Text(msgcat.KeyCmdNewUsage), msgcat.Text(msgcat.KeyCmdNewHelp), 79},
-	{CommandStop, msgcat.Text(msgcat.KeyCmdStopUsage), msgcat.Text(msgcat.KeyCmdStopHelp), 78},
-	{CommandClear, msgcat.Text(msgcat.KeyCmdClearUsage), msgcat.Text(msgcat.KeyCmdClearHelp), 77},
-	{CommandStatus, msgcat.Text(msgcat.KeyCmdStatusUsage), msgcat.Text(msgcat.KeyCmdStatusHelp), 76},
-	{CommandVerbose, msgcat.Text(msgcat.KeyCmdVerboseUsage), msgcat.Text(msgcat.KeyCmdVerboseHelp), 75},
-	{CommandYolo, msgcat.Text(msgcat.KeyCmdYoloUsage), msgcat.Text(msgcat.KeyCmdYoloHelp), 74},
-	{CommandCompact, msgcat.Text(msgcat.KeyCmdCompactUsage), msgcat.Text(msgcat.KeyCmdCompactHelp), 73},
-	{CommandBtw, msgcat.Text(msgcat.KeyCmdBtwUsage), msgcat.Text(msgcat.KeyCmdBtwHelp), 72},
+	{CommandSession, msgcat.Text(msgcat.KeyCmdSessionUsage), msgcat.Text(msgcat.KeyCmdSessionHelp), 80, false, ""},
+	{CommandNew, msgcat.Text(msgcat.KeyCmdNewUsage), msgcat.Text(msgcat.KeyCmdNewHelp), 79, false, ""},
+	{CommandStop, msgcat.Text(msgcat.KeyCmdStopUsage), msgcat.Text(msgcat.KeyCmdStopHelp), 78, false, agentboot.ControlInterrupt},
+	{CommandClear, msgcat.Text(msgcat.KeyCmdClearUsage), msgcat.Text(msgcat.KeyCmdClearHelp), 77, true, ""},
+	{CommandStatus, msgcat.Text(msgcat.KeyCmdStatusUsage), msgcat.Text(msgcat.KeyCmdStatusHelp), 76, false, ""},
+	{CommandVerbose, msgcat.Text(msgcat.KeyCmdVerboseUsage), msgcat.Text(msgcat.KeyCmdVerboseHelp), 75, false, ""},
+	{CommandYolo, msgcat.Text(msgcat.KeyCmdYoloUsage), msgcat.Text(msgcat.KeyCmdYoloHelp), 74, false, agentboot.ControlSetPermissionMode},
+	{CommandCompact, msgcat.Text(msgcat.KeyCmdCompactUsage), msgcat.Text(msgcat.KeyCmdCompactHelp), 73, true, agentboot.ControlCompact},
+	{CommandBtw, msgcat.Text(msgcat.KeyCmdBtwUsage), msgcat.Text(msgcat.KeyCmdBtwHelp), 72, true, agentboot.ControlSideQuestion},
 }
 
 // Commands are the session commands, in listing order.
 func Commands() []CommandSpec { return slices.Clone(commands) }
+
+// WebCommandNames are the commands the web composer offers as built-ins, in
+// listing order.
+func WebCommandNames() []string {
+	var names []string
+	for _, c := range commands {
+		if c.Web {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
 
 // IsCommand reports whether name is one of Commands.
 func IsCommand(name string) bool {

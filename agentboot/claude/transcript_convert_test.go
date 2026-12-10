@@ -1,4 +1,4 @@
-package engine
+package claude
 
 import (
 	"bufio"
@@ -10,22 +10,22 @@ import (
 
 	anthropic "github.com/anthropics/anthropic-sdk-go"
 	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
 	"github.com/tingly-dev/tingly-box/agentboot/protocol"
+	"github.com/tingly-dev/tingly-box/agentboot/transcript"
 )
 
-func assistantCall(id string, parent *string, in, cacheRead, out int64) *claude.AssistantMessage {
-	return &claude.AssistantMessage{
+func assistantCall(id string, parent *string, in, cacheRead, out int64) *AssistantMessage {
+	return &AssistantMessage{
 		Message:         anthropic.Message{ID: id, Usage: anthropic.Usage{InputTokens: in, CacheReadInputTokens: cacheRead, OutputTokens: out}},
 		ParentToolUseID: parent,
 	}
 }
 
-func usageOf(t *testing.T, msgs []Entry) TurnUsage {
+func usageOf(t *testing.T, msgs []transcript.Entry) transcript.TurnUsage {
 	t.Helper()
 	for _, m := range msgs {
 		if m.Kind == "usage" {
-			var u TurnUsage
+			var u transcript.TurnUsage
 			if err := json.Unmarshal(m.Payload, &u); err != nil {
 				t.Fatalf("usage payload: %v", err)
 			}
@@ -33,12 +33,12 @@ func usageOf(t *testing.T, msgs []Entry) TurnUsage {
 		}
 	}
 	t.Fatalf("no usage entry in %+v", msgs)
-	return TurnUsage{}
+	return transcript.TurnUsage{}
 }
 
 func TestConverter_TurnUsage(t *testing.T) {
-	c := newConverter()
-	c.messages(&claude.SystemMessage{SubType: claude.SystemSubtypeInit, SessionID: "s", Raw: map[string]interface{}{"model": "tingly/cc"}})
+	c := newEntryConverter()
+	c.messages(&SystemMessage{SubType: SystemSubtypeInit, SessionID: "s", Raw: map[string]interface{}{"model": "tingly/cc"}})
 	// One API call arrives as several assistant events carrying the same usage.
 	c.messages(assistantCall("m1", nil, 100, 1000, 20))
 	c.messages(assistantCall("m1", nil, 100, 1000, 20))
@@ -47,11 +47,11 @@ func TestConverter_TurnUsage(t *testing.T) {
 	c.messages(assistantCall("m2", &parent, 50, 0, 5))
 	c.messages(assistantCall("m3", nil, 30, 1500, 40))
 
-	u := usageOf(t, c.messages(&claude.ResultMessage{
+	u := usageOf(t, c.messages(&ResultMessage{
 		DurationMS: 4200,
-		ModelUsage: map[string]claude.ModelUsage{"tingly/cc": {OutputTokens: 60, ContextWindow: 200000}},
+		ModelUsage: map[string]ModelUsage{"tingly/cc": {OutputTokens: 60, ContextWindow: 200000}},
 	}))
-	want := TurnUsage{
+	want := transcript.TurnUsage{
 		Model: "tingly/cc", InputTokens: 180, OutputTokens: 65, CacheReadTokens: 2500,
 		ContextTokens: 1530, ContextWindow: 200000, DurationMS: 4200,
 	}
@@ -62,9 +62,9 @@ func TestConverter_TurnUsage(t *testing.T) {
 
 func TestConverter_TurnUsageWithoutInitFallsBackToModelUsage(t *testing.T) {
 	// A resident process's later turns have no init message.
-	c := newConverter()
+	c := newEntryConverter()
 	c.messages(assistantCall("m1", nil, 10, 0, 5))
-	u := usageOf(t, c.messages(&claude.ResultMessage{ModelUsage: map[string]claude.ModelUsage{
+	u := usageOf(t, c.messages(&ResultMessage{ModelUsage: map[string]ModelUsage{
 		"tingly/cc-haiku": {OutputTokens: 2, ContextWindow: 200000},
 		"tingly/cc":       {OutputTokens: 900, ContextWindow: 1000000},
 	}}))
@@ -75,9 +75,9 @@ func TestConverter_TurnUsageWithoutInitFallsBackToModelUsage(t *testing.T) {
 
 func TestConverter_ModelUsageTieIsStable(t *testing.T) {
 	for range 20 {
-		c := newConverter()
+		c := newEntryConverter()
 		c.messages(assistantCall("m1", nil, 10, 0, 5))
-		u := usageOf(t, c.messages(&claude.ResultMessage{ModelUsage: map[string]claude.ModelUsage{
+		u := usageOf(t, c.messages(&ResultMessage{ModelUsage: map[string]ModelUsage{
 			"tingly/cc-haiku": {}, "tingly/cc": {}, "tingly/cc-opus": {},
 		}}))
 		if u.Model != "tingly/cc" {
@@ -87,8 +87,8 @@ func TestConverter_ModelUsageTieIsStable(t *testing.T) {
 }
 
 func TestConverter_NoUsageForATurnWithoutCalls(t *testing.T) {
-	c := newConverter()
-	for _, m := range c.messages(&claude.ResultMessage{IsError: true, Result: "boom"}) {
+	c := newEntryConverter()
+	for _, m := range c.messages(&ResultMessage{IsError: true, Result: "boom"}) {
 		if m.Kind == "usage" {
 			t.Fatalf("usage entry for a turn that never reached the model: %+v", m)
 		}
@@ -98,16 +98,16 @@ func TestConverter_NoUsageForATurnWithoutCalls(t *testing.T) {
 // replayFixture feeds a captured Claude Code stream-json run through the
 // real agentboot accumulator and the converter, the way a live process's
 // output reaches the transcript.
-func replayFixture(t *testing.T, name string) []Entry {
+func replayFixture(t *testing.T, name string) []transcript.Entry {
 	t.Helper()
 	f, err := os.Open(filepath.Join("testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	tr := claude.NewTransport()
-	conv := newConverter()
-	var out []Entry
+	tr := NewTransport()
+	conv := newEntryConverter()
+	var out []transcript.Entry
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
@@ -129,42 +129,42 @@ func replayFixture(t *testing.T, name string) []Entry {
 func TestConverter_AttributesSubagentsAndRecordsTasks(t *testing.T) {
 	msgs := replayFixture(t, "claude-2.1.282-agents-and-background.jsonl")
 
-	find := func(pred func(Entry) bool) (Entry, bool) {
+	find := func(pred func(transcript.Entry) bool) (transcript.Entry, bool) {
 		for _, m := range msgs {
 			if pred(m) {
 				return m, true
 			}
 		}
-		return Entry{}, false
+		return transcript.Entry{}, false
 	}
 
 	// The subagents' own output is attributed to the Agent call that ran them…
-	if m, ok := find(func(m Entry) bool { return m.Content == "sub bg done" && m.Role == "assistant" }); !ok || m.Parent != "toolu_agent_bg" {
+	if m, ok := find(func(m transcript.Entry) bool { return m.Content == "sub bg done" && m.Role == "assistant" }); !ok || m.Parent != "toolu_agent_bg" {
 		t.Fatalf("background subagent text = %+v, want parent toolu_agent_bg", m)
 	}
-	if m, ok := find(func(m Entry) bool { return m.Kind == "tool_use" && m.RequestID == "toolu_subfg_bash" }); !ok || m.Parent != "toolu_agent_fg" {
+	if m, ok := find(func(m transcript.Entry) bool { return m.Kind == "tool_use" && m.RequestID == "toolu_subfg_bash" }); !ok || m.Parent != "toolu_agent_fg" {
 		t.Fatalf("subagent's tool call = %+v, want parent toolu_agent_fg", m)
 	}
-	if m, ok := find(func(m Entry) bool { return m.Kind == "tool_result" && m.RequestID == "toolu_subfg_bash" }); !ok || m.Parent != "toolu_agent_fg" {
+	if m, ok := find(func(m transcript.Entry) bool { return m.Kind == "tool_result" && m.RequestID == "toolu_subfg_bash" }); !ok || m.Parent != "toolu_agent_fg" {
 		t.Fatalf("subagent's tool result = %+v, want parent toolu_agent_fg (inherited from its call)", m)
 	}
 	// …and the main conversation's is not.
-	if m, ok := find(func(m Entry) bool { return m.Kind == "tool_use" && m.RequestID == "toolu_agent_fg" }); !ok || m.Parent != "" {
+	if m, ok := find(func(m transcript.Entry) bool { return m.Kind == "tool_use" && m.RequestID == "toolu_agent_fg" }); !ok || m.Parent != "" {
 		t.Fatalf("main Agent call = %+v, want no parent", m)
 	}
 
-	task := func(event, toolUseID string) (TaskEvent, bool) {
+	task := func(event, toolUseID string) (transcript.TaskEvent, bool) {
 		for _, m := range msgs {
 			if m.Kind != "task" || m.RequestID != toolUseID {
 				continue
 			}
-			var ev TaskEvent
+			var ev transcript.TaskEvent
 			_ = json.Unmarshal(m.Payload, &ev)
 			if ev.Event == event {
 				return ev, true
 			}
 		}
-		return TaskEvent{}, false
+		return transcript.TaskEvent{}, false
 	}
 	started, ok := task("task_started", "toolu_agent_bg")
 	if !ok || started.SubagentType != "general-purpose" || started.Background == nil || !*started.Background || started.TaskType != "local_agent" {
@@ -184,9 +184,9 @@ func TestConverter_AttributesSubagentsAndRecordsTasks(t *testing.T) {
 
 func TestConverter_RecordsWhereABackgroundTaskWritesItsOutput(t *testing.T) {
 	msgs := replayFixture(t, "claude-2.1.282-agents-and-background.jsonl")
-	outputs := map[string]TaskEvent{}
+	outputs := map[string]transcript.TaskEvent{}
 	for _, m := range msgs {
-		var ev TaskEvent
+		var ev transcript.TaskEvent
 		if m.Kind == "task" && json.Unmarshal(m.Payload, &ev) == nil && ev.Event == "output_file" {
 			outputs[m.RequestID] = ev
 		}
@@ -200,15 +200,15 @@ func TestConverter_RecordsWhereABackgroundTaskWritesItsOutput(t *testing.T) {
 }
 
 func TestConverter_ResultUsageIsTheTurnsTotalAndEachTurnCountsFromZero(t *testing.T) {
-	c := newConverter()
+	c := newEntryConverter()
 	c.messages(assistantCall("m1", nil, 100, 1000, 1)) // message_start snapshot: output not final
-	first := usageOf(t, c.messages(&claude.ResultMessage{Usage: claude.UsageInfo{InputTokens: 100, CacheReadInputTokens: 1000, OutputTokens: 55}}))
+	first := usageOf(t, c.messages(&ResultMessage{Usage: UsageInfo{InputTokens: 100, CacheReadInputTokens: 1000, OutputTokens: 55}}))
 	if first.OutputTokens != 55 || first.InputTokens != 100 || first.CacheReadTokens != 1000 {
 		t.Fatalf("first turn = %+v, want the result's own totals", first)
 	}
 	// The next turn of the same process: nothing of the first may carry over.
 	c.messages(assistantCall("m2", nil, 10, 2000, 1))
-	second := usageOf(t, c.messages(&claude.ResultMessage{Usage: claude.UsageInfo{InputTokens: 10, CacheReadInputTokens: 2000, OutputTokens: 7}}))
+	second := usageOf(t, c.messages(&ResultMessage{Usage: UsageInfo{InputTokens: 10, CacheReadInputTokens: 2000, OutputTokens: 7}}))
 	if second.InputTokens != 10 || second.OutputTokens != 7 || second.CacheReadTokens != 2000 || second.ContextTokens != 2010 {
 		t.Fatalf("second turn = %+v, want its own numbers only", second)
 	}
@@ -216,8 +216,8 @@ func TestConverter_ResultUsageIsTheTurnsTotalAndEachTurnCountsFromZero(t *testin
 
 func TestConverter_ResultWithUsageButNoCallsKeepsNoContext(t *testing.T) {
 	// A turn Claude ran on its own may report spending with no main-thread call seen.
-	c := newConverter()
-	u := usageOf(t, c.messages(&claude.ResultMessage{Usage: claude.UsageInfo{InputTokens: 5, OutputTokens: 2}}))
+	c := newEntryConverter()
+	u := usageOf(t, c.messages(&ResultMessage{Usage: UsageInfo{InputTokens: 5, OutputTokens: 2}}))
 	if u.InputTokens != 5 || u.ContextTokens != 0 {
 		t.Fatalf("usage = %+v", u)
 	}
@@ -226,9 +226,9 @@ func TestConverter_ResultWithUsageButNoCallsKeepsNoContext(t *testing.T) {
 // After a compaction Claude Code emits the messages it kept again, with the
 // same uuid; the transcript must not repeat them.
 func TestConverter_DropsReplayedAssistantMessages(t *testing.T) {
-	c := newConverter()
-	reply := func(uuid, text string) *claude.AssistantMessage {
-		return &claude.AssistantMessage{UUID: uuid, Message: anthropic.Message{ID: "m-" + uuid, Content: []anthropic.ContentBlockUnion{{Type: "text", Text: text}}}}
+	c := newEntryConverter()
+	reply := func(uuid, text string) *AssistantMessage {
+		return &AssistantMessage{UUID: uuid, Message: anthropic.Message{ID: "m-" + uuid, Content: []anthropic.ContentBlockUnion{{Type: "text", Text: text}}}}
 	}
 	if got := c.messages(reply("u1", "first")); len(got) != 1 {
 		t.Fatalf("first emission = %+v", got)
@@ -251,17 +251,17 @@ func TestConverter_DropsReplayedAssistantMessages(t *testing.T) {
 // after an automatic compaction; only a compaction the host asked for hides
 // the text Claude Code writes for it.
 func TestConverter_SyntheticTextOnlyHiddenForARequestedCompaction(t *testing.T) {
-	notice := func() *claude.AssistantMessage {
-		return &claude.AssistantMessage{UUID: "n", Message: anthropic.Message{ID: "m", Model: "<synthetic>", Content: []anthropic.ContentBlockUnion{{Type: "text", Text: "API Error: 529"}}}}
+	notice := func() *AssistantMessage {
+		return &AssistantMessage{UUID: "n", Message: anthropic.Message{ID: "m", Model: "<synthetic>", Content: []anthropic.ContentBlockUnion{{Type: "text", Text: "API Error: 529"}}}}
 	}
-	c := newConverter()
+	c := newEntryConverter()
 	c.messages(agentboot.CompactEvent{Phase: agentboot.CompactStarted})
 	c.messages(agentboot.CompactEvent{Phase: agentboot.CompactDone})
 	if got := c.messages(notice()); len(got) != 1 {
 		t.Errorf("an error notice after an automatic compaction was dropped: %+v", got)
 	}
 
-	c = newConverter()
+	c = newEntryConverter()
 	c.localText = true
 	if got := c.messages(notice()); len(got) != 0 {
 		t.Errorf("the text of a requested compaction became a reply: %+v", got)
@@ -269,9 +269,9 @@ func TestConverter_SyntheticTextOnlyHiddenForARequestedCompaction(t *testing.T) 
 }
 
 func TestConverter_ReplayCheckIsBounded(t *testing.T) {
-	c := newConverter()
-	reply := func(uuid string) *claude.AssistantMessage {
-		return &claude.AssistantMessage{UUID: uuid, Message: anthropic.Message{ID: "m-" + uuid, Content: []anthropic.ContentBlockUnion{{Type: "text", Text: uuid}}}}
+	c := newEntryConverter()
+	reply := func(uuid string) *AssistantMessage {
+		return &AssistantMessage{UUID: uuid, Message: anthropic.Message{ID: "m-" + uuid, Content: []anthropic.ContentBlockUnion{{Type: "text", Text: uuid}}}}
 	}
 	for i := 0; i < maxSeenAssistant+50; i++ {
 		c.messages(reply(fmt.Sprint("u", i)))

@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
@@ -193,19 +194,18 @@ func TestGetThreadShowsLinksToTheCoordinator(t *testing.T) {
 // their own card from the project's settings (Links.gate). Only the native
 // SendMessage asks, which the approval prompt answers (native_channel.go).
 func TestBuiltinToolPermissionRules(t *testing.T) {
+	m := &Threads{layout: Layout{Root: t.TempDir()}, engine: renderEngine()}
 	for _, auto := range [][]string{nil, {}, GitHubGroups} {
-		doc := map[string]any{}
-		grantBuiltinTools(doc, &db.Project{GitHubAuto: auto})
-		perms := permissionsOf(doc)
+		c := m.threadConfig(&db.Project{ID: "p", GitHubAuto: auto}, &db.Thread{ID: "t", ProjectID: "p"}, "")
+		perms := renderedPerms(t, agentboot.SessionConfig{Isolated: c.Isolated, HostTools: c.HostTools})
 		assert.Equal(t, []any{"mcp__tingly-projects"}, perms["allow"], "the whole server, tools added later included: %v", auto)
 		assert.Equal(t, []any{toolSendMessage}, perms["ask"], "no ask rule for a GitHub tool: %v", auto)
 	}
 
 	// The Bash commands keep asking whatever the project says.
-	doc := map[string]any{}
-	grantAutoGit(doc, &db.Project{GitHubAuto: GitHubGroups, ThreadPermissionMode: "auto"}, &db.Thread{Branch: "tp/x", BaseBranch: "main"})
-	assert.Contains(t, permissionsOf(doc)["ask"], "Bash(gh pr create *)")
-	assert.Contains(t, permissionsOf(doc)["ask"], "Bash(gh pr merge *)")
+	_, ask := autoGitRules(&db.Project{GitHubAuto: GitHubGroups, ThreadPermissionMode: "auto"}, &db.Thread{Branch: "tp/x", BaseBranch: "main"})
+	assert.Contains(t, ask, "Bash(gh pr create *)")
+	assert.Contains(t, ask, "Bash(gh pr merge *)")
 }
 
 func TestThreadSettingsFileAllowsTheProjectsTools(t *testing.T) {
@@ -311,7 +311,7 @@ func TestFolderSessionSettingsCarryTheGitHubRules(t *testing.T) {
 	store, err := db.Open(":memory:")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = store.Close() })
-	m := &Threads{layout: Layout{Root: t.TempDir()}}
+	m := &Threads{layout: Layout{Root: t.TempDir()}, engine: renderEngine()}
 	folder := t.TempDir()
 	p, err := store.OpenFolder(folder, "")
 	require.NoError(t, err)
