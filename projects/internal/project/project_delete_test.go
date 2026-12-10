@@ -171,6 +171,77 @@ func TestDeleteRefusesAFolder(t *testing.T) {
 	folder, err := f.store.OpenFolder(t.TempDir(), "")
 	require.NoError(t, err)
 	assert.ErrorIs(t, svc.DeleteProject(folder, folder.Name), ErrDeleteFolder)
+	_, err = svc.Leftovers(t.Context(), folder.ID)
+	assert.ErrorIs(t, err, ErrDeleteFolder)
+}
+
+func leftoversOf(r *ProjectLeftovers, kind string) []ProjectLeftover {
+	var out []ProjectLeftover
+	for _, it := range r.Items {
+		if it.Kind == kind {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func TestLeftoversListWhatIsLeftAndOnlyRead(t *testing.T) {
+	f := newDeletionFixture(t)
+	p, err := f.store.GetProject(f.project.ID)
+	require.NoError(t, err)
+	require.NoError(t, f.svc.DeleteProject(p, "Demo"))
+	before := diskSnapshot(t, f.roots()...)
+	r, err := f.svc.Leftovers(t.Context(), f.project.ID)
+	require.NoError(t, err)
+	assert.Equal(t, before, diskSnapshot(t, f.roots()...), "listing only reads")
+
+	require.Len(t, r.Items, 3)
+	assert.Equal(t, ProjectLeftover{Kind: LeftoverProjectDir, Path: f.svc.Layout.Dir(f.project.ID), Bytes: r.Items[0].Bytes}, r.Items[0], "the project's own directory comes first")
+	assert.Positive(t, r.Items[0].Bytes)
+	wt := leftoversOf(r, LeftoverWorktree)
+	require.Len(t, wt, 1)
+	assert.Equal(t, f.thread.Cwd, wt[0].Path)
+	assert.Equal(t, f.repo, wt[0].Repo)
+	assert.True(t, wt[0].Uncommitted)
+	assert.Positive(t, wt[0].Bytes)
+	br := leftoversOf(r, LeftoverBranch)
+	require.Len(t, br, 1)
+	assert.Equal(t, f.thread.Branch, br[0].Branch)
+	assert.True(t, br[0].Unpushed)
+	assert.Equal(t, r.Items[0].Bytes+wt[0].Bytes, r.BytesTotal)
+	for _, it := range r.Items {
+		assert.NotContains(t, it.Path, f.config, "Claude Code's transcripts are not listed")
+	}
+}
+
+func TestLeftoversWarnOnlyWhereWorkWouldBeLost(t *testing.T) {
+	f := newDeletionFixture(t)
+	require.NoError(t, os.Remove(filepath.Join(f.thread.Cwd, "draft.txt")))
+	remote := t.TempDir()
+	run(t, remote, "git", "init", "-q", "--bare")
+	run(t, f.repo, "git", "remote", "add", "origin", remote)
+	run(t, f.repo, "git", "push", "-q", "origin", f.thread.Branch)
+	r, err := f.svc.Leftovers(t.Context(), f.project.ID)
+	require.NoError(t, err)
+	assert.False(t, leftoversOf(r, LeftoverWorktree)[0].Uncommitted)
+	assert.False(t, leftoversOf(r, LeftoverBranch)[0].Unpushed)
+}
+
+func TestLeftoversNeverListTheRepositoryOrAStrayDirectory(t *testing.T) {
+	f := newDeletionFixture(t)
+	stray := t.TempDir()
+	for _, cwd := range []string{f.repo, stray} {
+		th := &db.Thread{ProjectID: f.project.ID, ParentID: f.project.MainThreadID, Agent: db.AgentClaudeCode, Title: "Shared", Status: db.ThreadIdle, RepoPath: f.repo, Cwd: cwd}
+		require.NoError(t, f.store.CreateThread(th))
+		require.NoError(t, f.store.SaveThread(th))
+	}
+	r, err := f.svc.Leftovers(t.Context(), f.project.ID)
+	require.NoError(t, err)
+	for _, it := range r.Items {
+		assert.NotEqual(t, f.repo, it.Path, "the repository itself is never listed")
+		assert.NotEqual(t, stray, it.Path, "a directory git does not register as a worktree is not listed")
+	}
+	assert.Len(t, leftoversOf(r, LeftoverWorktree), 1)
 }
 
 // Deleting, restoring and archiving a project are the user's alone: no tool

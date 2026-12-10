@@ -41,7 +41,8 @@ const projects: Proj[] = [
         created_at: ago(60 * 24 * 12), updated_at: ago(60 * 24 * 2),
     },
 ]
-// A deleted project: gone from every list but the Deleted tab.
+// A deleted project: gone from every list but the Deleted tab, its files
+// still on disk (leftoversOf below lists them).
 projects.push({
     id: 'p-legacy', type: 'project', main_thread_id: 'main-p-legacy', name: 'Legacy billing export', goal: 'Retire the nightly CSV export.',
     instructions: '', paused: false, starred: false, repos: [repo('/Users/me/code/billing')],
@@ -528,9 +529,22 @@ const openDecisions = (p: Proj) => {
     return last ? { open: open.length, question: (JSON.parse(last.payload ?? '{}') as { question?: string }).question, at: last.created_at } : { open: 0 }
 }
 const summary = (p: Proj) => ({ ...p, threads: counts(p.id), decisions: openDecisions(p) })
-// A deleted project is gone from the app: only findAny (restore) sees it.
+// A deleted project is gone from the app: only findAny (leftovers, restore) sees it.
 const find = (id: string) => projects.find((p) => p.id === id && !p.deleted_at)
 const findAny = (id: string) => projects.find((p) => p.id === id)
+// What a project still has on disk, as GET /projects/:id/leftovers reports it.
+const leftoversOf = (p: Proj) => {
+    const repoPath = p.repos[0]?.path ?? '/Users/me/code/app'
+    const slug = p.id.replace(/^p-/, '')
+    const items = [
+        { kind: 'project_dir', path: `/Users/me/.tingly-box/projects/${p.id}`, bytes: Math.round(2.4 * 1024 ** 3) },
+        { kind: 'worktree', path: `${repoPath}/.claude/worktrees/${slug}-fix-a1b2c3`, repo: repoPath, branch: `tp/${slug}-fix-a1b2c3`, thread_title: 'Fix the retry storm', thread_seq: 3, bytes: 812 * 1024 ** 2, uncommitted: true },
+        { kind: 'worktree', path: `${repoPath}/.claude/worktrees/${slug}-docs-d4e5f6`, repo: repoPath, branch: `tp/${slug}-docs-d4e5f6`, thread_title: 'Document the export format', thread_seq: 5, bytes: 96 * 1024 ** 2 },
+        { kind: 'branch', repo: repoPath, branch: `tp/${slug}-fix-a1b2c3`, thread_title: 'Fix the retry storm', thread_seq: 3, bytes: 0, unpushed: true },
+        { kind: 'branch', repo: repoPath, branch: `tp/${slug}-docs-d4e5f6`, thread_title: 'Document the export format', thread_seq: 5, bytes: 0 },
+    ]
+    return { project_id: p.id, project_name: p.name, items, bytes_total: items.reduce((n, i) => n + i.bytes, 0) }
+}
 const notFound = () => HttpResponse.json({ error: 'project not found' }, { status: 404 })
 
 // A newcomer (?mockData=newcomer) has no projects, folders, threads or chat
@@ -971,6 +985,11 @@ export const projectsHandlers = [
         p.archived_at ??= ago(0)
         p.deleted_at = ago(0)
         return HttpResponse.json({ ok: true })
+    }),
+    http.get('/api/v1/projects/:id/leftovers', ({ params }) => {
+        const p = findAny(params.id as string)
+        if (!p) return notFound()
+        return HttpResponse.json(leftoversOf(p))
     }),
     http.post('/api/v1/projects/:id/restore', ({ params }) => {
         const p = findAny(params.id as string)
