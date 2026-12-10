@@ -160,11 +160,12 @@ Nothing. The defaults dialog says so ("Projects you already have keep theirs").
 To pick up new defaults a user opens the project and uses "Reset tab to
 defaults" on the tabs they want.
 
-**Optional "differs from defaults" marker (phase 3).** In a project's settings, a
-small dot beside a field whose saved value differs from the current defaults,
-and the tab's Reset button enabled only when something differs. It is computed
-in the browser from the project and the defaults (both already loaded), so it
-needs no storage. It informs; it does not suggest that differing is wrong.
+**How a project shows it differs.** Each copyable tab's footer, when saved, says
+"Same as your project defaults", or offers "Reset tab to defaults" and "Save tab
+as defaults". It is computed in the browser from the project and the defaults
+(read when the dialog opens), so it needs no storage. It informs; it does not
+suggest that differing is wrong. (Proposed first as a dot per field; the footer
+line was built instead, see §6.)
 
 A bulk "apply to all projects" is left out (Q4): it is the live-inheritance side
 effect in one click.
@@ -188,12 +189,12 @@ effect in one click.
   drops the rest). An untouched field therefore keeps following the built-in, so
   a later change of a built-in default (as `acceptEdits` → `auto` once was)
   still reaches the users who saved defaults for something else.
-- **API:** `GET /api/v1/projects/defaults` returns `{ values, builtin }` (both
-  complete, so the dialog can show effective values and mark changed ones);
-  `PUT` replaces the stored values after the same validation a project PATCH
-  runs (one validation function, not two); `DELETE` (a "Restore built-in
-  defaults" action) clears it. The route is static and sits beside
-  `/projects/{id}`.
+- **API:** `GET`, `PATCH` and `DELETE /api/v1/projects/defaults`, each
+  answering `{ defaults, builtin }` (both complete and `Project`-shaped, so the
+  dialog shows effective values and reuses its tabs). PATCH takes the settings
+  part of a project's PATCH and runs the same checks (one function,
+  `applySettings`); DELETE ("Restore built-in") clears the row. The route is
+  static and sits beside `/projects/{id}`.
 - **One list of fields.** A table in `project/` classifies every `db.Project`
   field: `copyable` (defaults and fork), `fork-only` (directories, goal,
   instructions), `granted` (auto-start, GitHub: copied from defaults, where the
@@ -204,7 +205,7 @@ effect in one click.
 - **Applying at create:** `Create` = built-in ← stored defaults ← what the
   create request names. Values that may no longer be valid are checked then:
   a profile that was deleted or a sandbox missing on this machine falls back to
-  the built-in, and the new project opens with a notice saying which. An
+  the built-in and is logged (a notice on the new project is not built yet). An
   unknown key from a newer version is ignored and kept on save.
 
 ### Migrations
@@ -225,9 +226,9 @@ effect in one click.
 
 | Phase | What | Estimate |
 |---|---|---|
-| 1. Backend | Field classification + reflection test; fork reads it (fixes the two missing fields); `project_defaults` row; `GET/PUT/DELETE /api/v1/projects/defaults` with shared validation; `Create` applies defaults with the fallback notice; codegen | ~1 day |
+| 1. Backend | Field classification + reflection test; fork reads it (fixes the three missing fields); `project_defaults` row; `GET/PATCH/DELETE /api/v1/projects/defaults` with shared validation; `Create` applies defaults with the fallback; codegen | ~1 day |
 | 2. Defaults UI | Defaults mode of `ProjectSettingsDialog`; "Project defaults" on the Projects page; summary + "Edit defaults" in New project; en/zh/ru strings; mock handlers; tests | ~1.5–2 days |
-| 3. Per-project actions | "Reset tab to defaults", "Save tab as defaults" (with confirm), "differs from defaults" dots | ~1 day |
+| 3. Per-project actions | "Reset tab to defaults", "Save tab as defaults" (with confirm), "same as defaults" in the footer | ~1 day |
 | later | Named templates (c), only if asked for | ~2–3 days |
 
 Phases 1 and 2 ship together (a backend without the UI helps nobody). The
