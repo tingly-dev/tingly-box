@@ -107,7 +107,9 @@ export default function ChatManageDialog({ open, onClose, bot, subject, route, w
                         </Box>
                     </Box>
 
-                    <Box sx={(th) => ({ ...graphRowStyles(th), gap: th.spacing(1), px: 2, pt: 0.5, pb: 2, alignItems: 'flex-start' })}>
+                    <Box sx={(th) => ({ ...graphRowStyles(th), gap: th.spacing(1), px: 2, pt: 0.5, alignItems: 'center',
+                        // A stop on a route node hangs its reason and fix below the node; leave room for it.
+                        pb: stopAt >= 1 && stopAt !== Infinity ? 13 : 2 })}>
                         <AccessGate
                             bot={bot} subject={subject} actions={actions}
                             blocked={blockedAt(0)}
@@ -115,7 +117,7 @@ export default function ChatManageDialog({ open, onClose, bot, subject, route, w
                             fix={blockedAt(0) ? fixButton(blocker?.fix) : undefined}
                         />
 
-                        <Box sx={{ alignSelf: 'center', mt: -4 }}><ArrowNode direction="forward" /></Box>
+                        <ArrowNode direction="forward" />
 
                         <GateNode
                             ariaLabel={t('botChats.manage.botNode', { defaultValue: 'The bot' })}
@@ -130,7 +132,7 @@ export default function ChatManageDialog({ open, onClose, bot, subject, route, w
                             fix={botStopped ? fixButton(blocker?.fix) : undefined}
                         />
 
-                        <Box sx={{ alignSelf: 'center', mt: -4 }}><ArrowNode direction="forward" /></Box>
+                        <ArrowNode direction="forward" />
 
                         <GateNode
                             ariaLabel={t('botChats.manage.agentNode', { defaultValue: 'Claude Code profile' })}
@@ -143,7 +145,7 @@ export default function ChatManageDialog({ open, onClose, bot, subject, route, w
                         />
 
                         {withBindings && <>
-                            <Box sx={{ alignSelf: 'center', mt: -4 }}><ArrowNode direction="forward" /></Box>
+                            <ArrowNode direction="forward" />
                             <GateNode
                                 ariaLabel={t('botChats.manage.projectNode', { defaultValue: 'Bound project' })}
                                 tooltip={bound ? t('botChats.manage.moveTooltip', { defaultValue: 'Click to move or unbind this chat.' }) : t('botChats.manage.bindTooltip', { defaultValue: 'Click to bind this chat to a project.' })}
@@ -185,10 +187,12 @@ function GateNode({ ariaLabel, title, icon, tags, blocked = false, dim = false, 
         </StyledBotGraphNode>
     );
     return (
-        <NodeContainer sx={{ flexShrink: 0, width: 220, pt: 4 }}>
+        // Only the node takes part in the row's centring, so arrows meet it mid-height;
+        // a stop's reason and fix hang below it.
+        <NodeContainer sx={{ flexShrink: 0, width: 220, position: 'relative' }}>
             {tooltip ? <NodeTooltip title={tooltip} placement="top">{node}</NodeTooltip> : node}
             {(why || fix) && (
-                <Stack spacing={1} sx={{ alignItems: 'center', width: '100%' }}>
+                <Stack spacing={1} sx={{ alignItems: 'center', width: '100%', position: 'absolute', top: '100%', mt: 1 }}>
                     {why && <Typography variant="caption" sx={{ color: 'warning.main', textAlign: 'center' }}>{why}</Typography>}
                     {fix}
                 </Stack>
