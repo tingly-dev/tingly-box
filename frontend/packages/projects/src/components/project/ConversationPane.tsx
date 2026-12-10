@@ -32,7 +32,7 @@ import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
-import { decisionSource, type DecisionSourceFields, type DismissReason } from './decision';
+import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { readLocal, writeLocal } from '../../utils/storage';
@@ -386,6 +386,8 @@ interface Props {
     onChooseDecision: (messageId: string, index: number, custom?: string) => Promise<void>;
     /** Closes a decision card without an answer, from its menu. */
     onDismissDecision?: (messageId: string, reason: DismissReason) => Promise<void>;
+    /** The project's coordinator auto-answer: whether and when an open card answers itself. */
+    decisionAuto?: DecisionAuto;
     /** Interrupts the running coordinator turn, like a thread's stop. */
     onStop?: () => Promise<void>;
     /** An entry to bring into view and mark for a moment (a thread's "View reply"); onFocused says it was shown. */
@@ -399,7 +401,7 @@ interface Props {
     onFileRevealed?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -492,7 +494,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
             case 'suggestions':
                 return <SuggestionsCard message={message} threads={threads} onAction={onCardAction} onOpen={onOpenThread} onTasks={onOpenTasks} disabled={disabled} />;
             case 'decision':
-                return <DecisionCard message={message} threads={threads} onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={onOpenThread} disabled={disabled} />;
+                return <DecisionCard message={message} threads={threads} auto={decisionAuto} onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={onOpenThread} disabled={disabled} />;
             case 'thread_update':
                 return <Box data-event-id={message.id} sx={{ borderRadius: radius.row, transition: 'background-color 0.6s', '&[data-focused]': { bgcolor: 'action.selected' } }}><ThreadUpdateRow message={message} onOpen={onOpenThread} /></Box>;
             case 'system':
@@ -505,7 +507,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
             default:
                 return null;
         }
-    }, [threads, disabled, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, t]);
+    }, [threads, disabled, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, t]);
     // A user message's files, fetched against the project like a thread's.
     const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
 

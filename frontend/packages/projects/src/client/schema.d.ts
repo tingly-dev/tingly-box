@@ -1308,8 +1308,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
-         * @description A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript
+         * A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript
+         * @description A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript
          */
         get: operations["apiV1ThreadsIdDecisionsGet"];
         put?: never;

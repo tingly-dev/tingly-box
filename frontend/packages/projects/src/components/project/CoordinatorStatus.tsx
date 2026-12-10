@@ -130,7 +130,7 @@ export function CoordinatorStatus({ project, coordinator, queued, decisions = NO
                             </Box>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 0.5, maxHeight: '50vh', overflowY: 'auto' }}>
                                 {decisions.map((e) => (
-                                    <DecisionCard key={e.id} message={e} threads={threads} onChoose={onChooseDecision} onDismiss={dismissOne}
+                                    <DecisionCard key={e.id} message={e} threads={threads} auto={{ setting: project.coordinator_auto_answer, since: project.coordinator_auto_answer_since }} onChoose={onChooseDecision} onDismiss={dismissOne}
                                         onOpen={onOpenThread} onShow={onShowDecision} disabled={disabled} />
                                 ))}
                             </Box>

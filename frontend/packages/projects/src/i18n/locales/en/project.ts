@@ -88,7 +88,7 @@ export const project = {
         dismissConfirmTitle: 'Dismiss this proposal?',
         dismissConfirm: '"{{title}}" will not start. The record stays in the conversation.',
         dismissAllConfirm: 'Dismiss all {{count}} proposals? None of them will start.',
-        decision: 'Needs your decision', recommended: 'Recommended', choose: 'Choose', chosen: 'Chosen', autoAnswered: 'Auto-answered', autoAnsweredBy: 'The coordinator answered this automatically.',
+        decisionWho: 'Coordinator', decisionKind: 'Decision', decisionHere: 'this thread', decisionAutoAt: 'Picks the recommended option at {{time}}', decisionAutoNever: 'Won’t auto-answer', decisionAutoBy: 'By the coordinator’s auto-answer setting', recommended: 'Recommended', choose: 'Choose', chosen: 'Chosen', autoAnswered: 'Auto-answered by the coordinator', autoAnsweredBy: 'The coordinator answered this automatically.',
         customOption: 'Something else…', customPlaceholder: 'Or answer in your own words', customSend: 'Send', customCancel: 'Cancel', customAnswer: 'Your answer',
         decisionAbout: 'About', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Re: {{question}}',
         decisionPending_one: '{{count}} decision waits on you', decisionPending_other: '{{count}} decisions wait on you',

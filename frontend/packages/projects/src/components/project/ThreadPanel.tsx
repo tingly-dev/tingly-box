@@ -45,6 +45,8 @@ import { ImSourceBadge } from '../im/ImSourceBadge';
 import { GitHubEventNote, coordinatorEventOf } from './GitHubEventNote';
 import type { TranscriptEntry } from '../../transcript';
 import { ENABLE_INTERRUPT_SEND } from '../../features';
+import { DecisionCard } from './DecisionCard';
+import { withDecisions, type DecisionAuto, type DismissReason } from './decision';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -120,6 +122,14 @@ interface Props {
     revealFile?: string;
     /** Tells the page the file's message was shown (or could not be found). */
     onFileRevealed?: () => void;
+    /** The coordinator's decision cards about this thread, newest first, whatever their state. */
+    decisions?: ThreadEvent[];
+    /** Answers one of those cards: the coordinator's choose, never a message to this thread. */
+    onChooseDecision?: (messageId: string, index: number, custom?: string) => Promise<void>;
+    /** Closes one of those cards without an answer (handled, dismissed). */
+    onDismissDecision?: (messageId: string, reason: DismissReason) => Promise<void>;
+    /** The project's coordinator auto-answer: whether and when those cards answer themselves. */
+    decisionAuto?: DecisionAuto;
 }
 
 type View = 'chat' | 'trajectory';
@@ -131,10 +141,12 @@ const anchorSelector = (anchor: TrajectoryAnchor): string => {
 };
 
 const EMPTY_TASKS: BackgroundTask[] = [];
+const NO_DECISIONS: ThreadEvent[] = [];
+const noChoose = async () => undefined;
 // The checklist tools whose calls the progress panel reads across the whole transcript.
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed }: Props) {
+export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto }: Props) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -167,10 +179,19 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const [detail, setDetail] = useMessageDetail('thread');
     // A GitHub event the coordinator was told of says so under its note; the
     // transcript draws every other entry as it would without a host renderer.
+    // The thread itself, for the cards about it: they name it without a link.
+    const here = useMemo(() => new Map(thread ? [[thread.id, thread]] : []), [thread]);
     const renderCustom = useCallback((message: TranscriptEntry) => {
+        if (message.kind === 'decision') {
+            return (
+                <Box data-testid={`transcript-decision-${message.id}`} sx={{ my: 1 }}>
+                    <DecisionCard message={message} threads={here} here={threadId} auto={decisionAuto} onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={() => undefined} disabled={disabled} />
+                </Box>
+            );
+        }
         if (message.kind === 'system') return coordinatorEventOf(message) ? <GitHubEventNote message={message} onShowReply={onShowCoordinatorReply} /> : null;
         return <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center' }}>{message.content}</Typography>;
-    }, [onShowCoordinatorReply]);
+    }, [onShowCoordinatorReply, here, threadId, decisionAuto, onChooseDecision, onDismissDecision, disabled]);
     const [expandAll, setExpandAll] = useState(() => readLocal('thread.expandTools') === '1');
     const toggleExpand = () => {
         writeLocal('thread.expandTools', expandAll ? '0' : '1');
@@ -277,10 +298,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const host = useMemo(() => subagents && { ...subagents, focus: (call: string) => setFocus({ threadId, call }) }, [subagents, threadId]);
 
     const coordinator = t('thread.fromCoordinator');
+    // The coordinator's cards about this thread read in its transcript at the
+    // time each was asked, as they do in the coordinator's conversation.
     const { blocks, pendingRequestId } = useMemo(() => {
-        const { entries, pendingRequestId } = threadTranscript(events ?? [], running, (e) => e.source === 'thread' ? coordinator : undefined);
+        const { entries, pendingRequestId } = threadTranscript(withDecisions(events ?? [], decisions, more), running, (e) => e.source === 'thread' ? coordinator : undefined);
         return { blocks: buildTranscript(entries), pendingRequestId };
-    }, [events, running, coordinator]);
+    }, [events, decisions, more, running, coordinator]);
     // Every file in the conversation, which a preview steps through.
     const galleryFiles = useMemo(() => blockAttachments(blocks), [blocks]);
 

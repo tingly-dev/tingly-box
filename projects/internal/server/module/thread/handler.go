@@ -318,7 +318,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("The approvals and questions the thread is waiting on right now, oldest first (empty once answered, expired or the turn ended): what to show to answer without opening the thread. Answer one with /threads/{id}/respond"),
 		swagger.WithResponseModel(RequestsResponse{}))
 	api.GET("/threads/:id/decisions", h.decisions, tag,
-		swagger.WithDescription("A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript"),
+		swagger.WithDescription("A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript"),
 		swagger.WithQuery("pending", "boolean", "Only cards still waiting for an answer (neither answered nor closed)"),
 		swagger.WithResponseModel(DecisionsResponse{}))
 	api.POST("/threads/:id/decisions/dismiss", h.dismissDecisions, tag,
@@ -732,7 +732,22 @@ func (h *Handler) decisions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	events, err := h.svc.Store.ListDecisionEvents(t.ID)
+	// A main thread asks the cards; a worker reads the ones its project's
+	// coordinator asked about it, so its own view can show and answer them.
+	asker, about := t.ID, ""
+	if t.Agent != db.AgentLLM {
+		p, err := h.svc.Store.GetProject(t.ProjectID)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		if p.MainThreadID == "" || p.MainThreadID == t.ID {
+			c.JSON(http.StatusOK, DecisionsResponse{Decisions: []db.ThreadEvent{}})
+			return
+		}
+		asker, about = p.MainThreadID, t.ID
+	}
+	events, err := h.svc.Store.ListDecisionEvents(asker)
 	if err != nil {
 		fail(c, err)
 		return
@@ -741,6 +756,9 @@ func (h *Handler) decisions(c *gin.Context) {
 	// Newest first: the card most likely to be acted on leads.
 	out := make([]db.ThreadEvent, 0, len(events))
 	for i := len(events) - 1; i >= 0; i-- {
+		if about != "" && rt.DecisionThread(events[i]) != about {
+			continue
+		}
 		if !pending || rt.PendingDecision(events[i]) {
 			out = append(out, events[i])
 		}

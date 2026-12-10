@@ -280,3 +280,39 @@ func TestCoordinatorAutoAnswerDeadlineFollowsThreadPolicy(t *testing.T) {
 	require.True(t, ok)
 	assert.WithinDuration(t, time.Now(), at, time.Second)
 }
+
+// A card about a thread is also shown in that thread, but the thread's own
+// auto-answer (for its approvals and questions) never answers it: only the
+// coordinator's setting does, as in the coordinator's view.
+func TestAThreadsAutoAnswerLeavesTheCoordinatorsCardAboutIt(t *testing.T) {
+	c, p := citeFixture(t)
+	p.ThreadAutoAnswer = AutoAnswerNow
+	require.NoError(t, c.store.SaveProject(p))
+	th := conflictThread(t, c, p, "Fix login", 12)
+	th.AutoAnswer = AutoAnswerNow
+	now := time.Now().Add(-time.Hour)
+	th.AutoAnswerSince = &now
+	require.NoError(t, c.store.SaveThread(th))
+
+	card := askAbout(t, c, p, `{"question":"Merge?","thread_id":"`+th.ID+`",`+autoAnswerOptions+`}`)
+	require.Equal(t, th.ID, decisionNow(t, c, card.ID).ThreadID)
+	time.Sleep(100 * time.Millisecond)
+	assert.False(t, decisionNow(t, c, card.ID).answered(), "the thread's own setting does not answer the coordinator's card")
+	c.autoMu.Lock()
+	timers := len(c.autoTimers)
+	c.autoMu.Unlock()
+	assert.Zero(t, timers, "no timer: the coordinator's setting is off")
+	assert.Nil(t, lastAnswerEvent(t, c, p))
+
+	// The coordinator's setting does, and the card says it answered itself:
+	// the one card both views render.
+	setCoordinatorAutoAnswer(t, c, p, AutoAnswerNow)
+	card2 := askAbout(t, c, p, `{"question":"Rebase?","thread_id":"`+th.ID+`",`+autoAnswerOptions+`}`)
+	require.Eventually(t, func() bool { return decisionNow(t, c, card2.ID).answered() }, 2*time.Second, 5*time.Millisecond)
+	d := decisionNow(t, c, card2.ID)
+	assert.True(t, d.Auto)
+	assert.Equal(t, th.ID, d.ThreadID)
+	stored, err := c.store.GetThreadEvent(card2.ID)
+	require.NoError(t, err)
+	assert.Equal(t, p.MainThreadID, stored.ThreadID, "the thread reads this same card, auto-answered")
+}
