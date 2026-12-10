@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, TextField } from '@mui/material';
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { fontMono } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type Project } from '../../client';
 import { DirectoryPicker } from '../common/DirectoryPicker';
+import { PathInput } from '../common/PathInput';
 
 /** Opens an existing folder as a folder project, which puts it in the sidebar; the server checks that it is one. */
 export function AddWorkdirDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (w: Project) => void }) {
@@ -38,25 +38,22 @@ export function AddWorkdirDialog({ onClose, onAdded }: { onClose: () => void; on
         void submit(path);
     };
 
+    // The same shape as New Project (NewProjectDialog): a heading and its help
+    // line, the shared path box with Browse beside it, a quiet Cancel.
     return (
         <Dialog open onClose={onClose} maxWidth="sm" fullWidth aria-labelledby="add-workdir-title">
             <form onSubmit={(e) => { e.preventDefault(); if (value.trim()) void submit(value); }}>
                 <DialogTitle id="add-workdir-title">{t('workdir.add')}</DialogTitle>
                 <DialogContent>
-                    <DialogContentText sx={{ mb: 2 }}>{t('workdir.addHelp')}</DialogContentText>
-                    <TextField
-                        autoFocus fullWidth label={t('session.folder')}
-                        placeholder={t('workdir.pathExample')}
-                        value={value}
-                        onChange={(e) => { setValue(e.target.value); setError(''); }}
-                        error={!!error}
-                        helperText={error || undefined}
-                        slotProps={{ htmlInput: { style: { fontFamily: fontMono } } }}
-                    />
-                    <Button onClick={() => setBrowsing(true)} disabled={busy} sx={{ mt: 1 }}>{t('directory.browse')}</Button>
+                    <Box sx={{ pt: 1 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', mb: 0.25 }}>{t('session.folder')}</Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>{t('workdir.addHelp')}</Typography>
+                        <PathInput value={value} onChange={(v) => { setValue(v); setError(''); }} onBrowse={() => setBrowsing(true)}
+                            placeholder={t('workdir.pathExample')} label={t('session.folder')} error={error} disabled={busy} autoFocus />
+                    </Box>
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2 }}>
-                    <Button onClick={onClose}>{t('common.cancel')}</Button>
+                    <Button onClick={onClose} color="inherit">{t('common.cancel')}</Button>
                     <Button type="submit" variant="contained" disabled={!value.trim() || busy}>{t('workdir.add')}</Button>
                 </DialogActions>
             </form>

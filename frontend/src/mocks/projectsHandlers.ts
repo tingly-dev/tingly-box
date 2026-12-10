@@ -506,7 +506,18 @@ const sentFiles = (pid: string) => {
         }))
     }).sort((a, b) => b.created_at.localeCompare(a.created_at))
 }
-const summary = (p: Proj) => ({ ...p, threads: counts(p.id) })
+// The conversation's decision cards that still wait (neither answered nor closed): how many, and the newest question.
+const openDecisions = (p: Proj) => {
+    const events: { kind: string; payload?: string; created_at: string }[] = p.id === 'p-latency' ? messages : p.id === 'p-docs' ? docsMessages : []
+    const open = events.filter((e) => {
+        if (e.kind !== 'decision') return false
+        const d = JSON.parse(e.payload ?? '{}') as { chosen?: number | null; custom?: string; closed?: string }
+        return d.chosen == null && !d.custom && !d.closed
+    })
+    const last = open[open.length - 1]
+    return last ? { open: open.length, question: (JSON.parse(last.payload ?? '{}') as { question?: string }).question, at: last.created_at } : { open: 0 }
+}
+const summary = (p: Proj) => ({ ...p, threads: counts(p.id), decisions: openDecisions(p) })
 const find = (id: string) => projects.find((p) => p.id === id)
 const notFound = () => HttpResponse.json({ error: 'project not found' }, { status: 404 })
 
@@ -921,6 +932,12 @@ export const projectsHandlers = [
         return HttpResponse.json({ ok: true })
     }),
     // A project's threads (not its main thread); a folder's, plain threads.
+    // Every project's threads, filtered by status (Workspace home's "Needs you").
+    http.get('/api/v1/threads', ({ request }) => {
+        const want = new URL(request.url).searchParams.get('status')?.split(',').filter(Boolean)
+        const all = [...threads, ...sessions] as { status: string }[]
+        return HttpResponse.json({ threads: want ? all.filter((x) => want.includes(x.status)) : all })
+    }),
     http.get('/api/v1/projects/:id/threads', ({ params }) => {
         const id = params.id as string
         if (!find(id)) return notFound()

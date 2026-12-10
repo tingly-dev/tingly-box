@@ -20,7 +20,7 @@ export const session = {
         localHint: 'Use one place at a time: close the session in Claude Code before continuing it here.', loadLocal: 'Load local session', noLocal: 'No Claude Code sessions found for this folder.',
         count_one: '{{count}} session', count_other: '{{count}} sessions',
         sessions: 'Sessions', new: 'New session', none: 'No sessions yet', folder: 'Working folder', chooseFolder: 'Choose a working folder',
-        folderPlaceholder: '/path/to/folder', attachNeedsFolder: 'Choose a working folder to attach files', folderLockedByAttachments: 'Remove attachments to change the working folder.', heading: 'What should Claude work on?', promptPlaceholder: 'Describe a task…',
+        project: 'Project', targetProjects: 'Projects · to the coordinator', targetFolders: 'Workdirs · a session right there', projectPlaceholder: 'For {{name}}\'s coordinator: describe the work…', attachNotForProject: 'Files go with a folder session; open the project to attach them', attachNeedsFolder: 'Choose a working folder to attach files', folderLockedByAttachments: 'Remove attachments to change the working folder.', heading: 'What should Claude work on?', promptPlaceholder: 'Describe a task…',
         placeholder: 'Message this session…', queuePlaceholder: 'Message this session — it reads it at its next step…',
         resolve: 'Mark session resolved', reopen: 'Reopen session', archive: 'Archive session', restore: 'Restore session',
         closed: { resolved: 'This session is resolved', archived: 'This session is archived' },

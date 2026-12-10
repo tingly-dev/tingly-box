@@ -201,7 +201,7 @@ export function threadUrl(thread: Thread): string | undefined {
     return withParams(ui.paths.project(thread.project_id), { thread: thread.id });
 }
 
-/** The place of a thread in the host's router (see threadUrl); the home's "needs you" rows open threads the same way. */
+/** The place of a thread in the host's router (see threadUrl); the home's recent rows open threads the same way. */
 export function threadLocation(paths: NotificationUi['paths'], project: ProjectSummary, thread: Thread): string {
     if (isFolder(project)) return withParams(paths.folder(project.path), { session: thread.id });
     if (thread.id === project.main_thread_id) return paths.project(project.id);

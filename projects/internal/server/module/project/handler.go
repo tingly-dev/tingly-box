@@ -32,6 +32,9 @@ import (
 type ProjectSummary struct {
 	db.Project
 	Threads db.ThreadCounts `json:"threads"`
+	// Decisions are the conversation's decision cards that still wait on the
+	// user: how many, and the newest one's question.
+	Decisions db.OpenDecisions `json:"decisions"`
 }
 
 // ProjectListResponse lists projects.
@@ -499,9 +502,14 @@ func (h *Handler) list(c *gin.Context) {
 		apierr.Store(c, err, "threads")
 		return
 	}
+	decisions, err := h.svc.Store.OpenDecisions()
+	if err != nil {
+		apierr.Store(c, err, "decisions")
+		return
+	}
 	out := make([]ProjectSummary, 0, len(projects))
 	for _, p := range projects {
-		out = append(out, ProjectSummary{Project: projectView(p), Threads: db.CountsOf(all[p.ID])})
+		out = append(out, ProjectSummary{Project: projectView(p), Threads: db.CountsOf(all[p.ID]), Decisions: decisions[p.ID]})
 	}
 	c.JSON(http.StatusOK, ProjectListResponse{Projects: out})
 }
