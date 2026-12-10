@@ -398,6 +398,9 @@ export default function ProjectPage() {
     // whole pending list, plus the transcript's copy of each.
     const decisions = useMemo(() => mergeDecisions(serverDecisions, decisionMessages(messages)), [serverDecisions, messages]);
     const waiting = threads.filter((th) => needsUser(th.status)).length;
+    // The one setting that answers decision cards by itself, wherever they show.
+    const decisionAuto = useMemo(() => project ? { setting: project.coordinator_auto_answer, since: project.coordinator_auto_answer_since } : undefined,
+        [project]);
 
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
         // A drill-in names the one subagent (focus) or background task (task) to open with the thread.
@@ -602,6 +605,7 @@ export default function ProjectPage() {
                 decisions={threadCards.threadId === threadId ? threadCards.list : undefined}
                 onChooseDecision={chooseDecision}
                 onDismissDecision={dismissDecision}
+                decisionAuto={decisionAuto}
                 revealFile={threadReveal?.threadId === threadId ? threadReveal.path : undefined}
                 onFileRevealed={threadRevealDone}
                 actions={canPlace && overviewAt !== 'top' && (
@@ -833,6 +837,7 @@ export default function ProjectPage() {
                         }}
                         onChooseDecision={chooseDecision}
                         onDismissDecision={dismissDecision}
+                        decisionAuto={decisionAuto}
                         onCardAction={async (mid, action, indexes) => {
                             try {
                                 const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));

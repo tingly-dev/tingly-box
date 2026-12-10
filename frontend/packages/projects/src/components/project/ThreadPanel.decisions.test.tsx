@@ -38,7 +38,11 @@ describe("a coordinator's decision card inside the thread it is about", () => {
         expect(screen.getAllByTestId('decision-card')).toHaveLength(1);
         const inline = screen.getByTestId('transcript-decision-d1');
         expect(inline).toHaveTextContent('Q d1');
-        expect(inline).toHaveTextContent('conversation.decisionFromCoordinator');
+        // Who asks and what about: the coordinator, about this thread (not a link to itself).
+        const header = within(inline).getByTestId('card-header');
+        expect(header).toHaveTextContent('conversation.decisionWho·conversation.decisionKind');
+        expect(inline).toHaveTextContent('conversation.decisionAboutconversation.decisionHere');
+        expect(within(inline).queryByRole('button', { name: 'conversation.openThread' })).not.toBeInTheDocument();
         const first = screen.getByText('reply e1');
         const second = screen.getByText('reply e2');
         expect(first.compareDocumentPosition(inline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -76,6 +80,21 @@ describe("a coordinator's decision card inside the thread it is about", () => {
         expect(within(inline).getByLabelText('conversation.autoAnswered')).toBeInTheDocument();
         expect(within(inline).queryByLabelText('conversation.chosen')).not.toBeInTheDocument();
         expect(within(inline).queryByRole('button', { name: 'conversation.choose' })).not.toBeInTheDocument();
+    });
+
+    it("says when an open card answers itself, by the coordinator's setting, not the thread's", () => {
+        const thread = { ...th, auto_answer: 'now' } as Thread;
+        const view = render(<ThreadPanel {...props({ thread, decisions: [card('d1', '2026-12-10T10:02:00Z')], decisionAuto: { setting: 'delay' } })} />);
+        const auto = within(screen.getByTestId('transcript-decision-d1')).getByTestId('card-auto');
+        expect(auto).toHaveTextContent('conversation.decisionAutoAt');
+        expect(auto).toHaveAttribute('title', 'conversation.decisionAutoBy');
+        view.rerender(<ThreadPanel {...props({ thread, decisions: [card('d1', '2026-12-10T10:02:00Z')], decisionAuto: { setting: 'off' } })} />);
+        expect(within(screen.getByTestId('transcript-decision-d1')).getByTestId('card-auto')).toHaveTextContent('conversation.decisionAutoNever');
+    });
+
+    it('drops the auto note once the card is answered', () => {
+        render(<ThreadPanel {...props({ decisions: [card('d1', '2026-12-10T10:02:00Z', { chosen: 0, auto: true })], decisionAuto: { setting: 'now' } })} />);
+        expect(within(screen.getByTestId('transcript-decision-d1')).queryByTestId('card-auto')).not.toBeInTheDocument();
     });
 
     it('keeps a closed card with its reason and no buttons', () => {

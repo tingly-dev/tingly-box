@@ -46,7 +46,7 @@ import { GitHubEventNote, coordinatorEventOf } from './GitHubEventNote';
 import type { TranscriptEntry } from '../../transcript';
 import { ENABLE_INTERRUPT_SEND } from '../../features';
 import { DecisionCard } from './DecisionCard';
-import { withDecisions, type DismissReason } from './decision';
+import { withDecisions, type DecisionAuto, type DismissReason } from './decision';
 
 const mono = { fontFamily: fontMono } as const;
 
@@ -128,6 +128,8 @@ interface Props {
     onChooseDecision?: (messageId: string, index: number, custom?: string) => Promise<void>;
     /** Closes one of those cards without an answer (handled, dismissed). */
     onDismissDecision?: (messageId: string, reason: DismissReason) => Promise<void>;
+    /** The project's coordinator auto-answer: whether and when those cards answer themselves. */
+    decisionAuto?: DecisionAuto;
 }
 
 type View = 'chat' | 'trajectory';
@@ -144,7 +146,7 @@ const noChoose = async () => undefined;
 // The checklist tools whose calls the progress panel reads across the whole transcript.
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision }: Props) {
+export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto }: Props) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -183,13 +185,13 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         if (message.kind === 'decision') {
             return (
                 <Box data-testid={`transcript-decision-${message.id}`} sx={{ my: 1 }}>
-                    <DecisionCard message={message} threads={here} here={threadId} fromCoordinator onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={() => undefined} disabled={disabled} />
+                    <DecisionCard message={message} threads={here} here={threadId} auto={decisionAuto} onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={() => undefined} disabled={disabled} />
                 </Box>
             );
         }
         if (message.kind === 'system') return coordinatorEventOf(message) ? <GitHubEventNote message={message} onShowReply={onShowCoordinatorReply} /> : null;
         return <Typography variant="body2" sx={{ color: 'text.secondary', textAlign: 'center' }}>{message.content}</Typography>;
-    }, [onShowCoordinatorReply, here, threadId, onChooseDecision, onDismissDecision, disabled]);
+    }, [onShowCoordinatorReply, here, threadId, decisionAuto, onChooseDecision, onDismissDecision, disabled]);
     const [expandAll, setExpandAll] = useState(() => readLocal('thread.expandTools') === '1');
     const toggleExpand = () => {
         writeLocal('thread.expandTools', expandAll ? '0' : '1');

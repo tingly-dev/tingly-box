@@ -16,7 +16,7 @@ type Proj = {
     id: string; type: 'project' | 'folder'; path?: string; main_thread_id?: string
     name: string; goal: string; instructions: string; paused: boolean; starred: boolean
     repos: { path: string; base_branch: string; remote_url?: string }[]; coordinator_model: string; thread_model: string
-    coordinator_effort: string; thread_effort: string
+    coordinator_effort: string; thread_effort: string; coordinator_auto_answer?: string
     thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string
 }
 
@@ -25,7 +25,7 @@ const projects: Proj[] = [
         id: 'p-latency', type: 'project', main_thread_id: 'main-p-latency', name: 'Payments API latency', goal: 'Get p99 of /charge under 300 ms without dropping retries.',
         instructions: 'Keep changes behind the existing feature flags.', paused: false, starred: true,
         repos: [repo('/Users/me/code/payments-api', 'https://github.com/acme/payments-api'), repo('/Users/me/code/payments-sdk', 'https://gitlab.acme.dev/payments/sdk')],
-        coordinator_model: 'sonnet', thread_model: 'claude-haiku-4-5', coordinator_effort: 'medium', thread_effort: 'high', thread_permission_mode: 'acceptEdits', thread_sandbox: 'bwrap', thread_memory_bytes: 4 * 1024 ** 3, thread_tasks: 512, thread_cpu: 2000, github_auto: ['publish'], max_running_threads: 4,
+        coordinator_model: 'sonnet', thread_model: 'claude-haiku-4-5', coordinator_auto_answer: 'delay:30', coordinator_effort: 'medium', thread_effort: 'high', thread_permission_mode: 'acceptEdits', thread_sandbox: 'bwrap', thread_memory_bytes: 4 * 1024 ** 3, thread_tasks: 512, thread_cpu: 2000, github_auto: ['publish'], max_running_threads: 4,
         created_at: ago(60 * 26), updated_at: ago(4),
     },
     {
@@ -312,6 +312,8 @@ const messages = [
     msg('m7h', 'decision', '', 9.6, { question: 'Merge PR #212 (the lookup interface) into main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 212, link_kind: 'pr', options: [{ label: 'Merge it' }, { label: 'Wait for review' }], recommended: 0, closed: 'resolved', resolved_by: 'pr_merged', closed_note: 'PR #212 merged', closed_at: ago(9) }),
     msg('m8', 'thread_update', '', 4, { thread_id: 't-pool', title: 'Tune the DB connection pool', kind: 'needs_input' }),
     msg('m8a', 'decision', '', 3.8, { question: 'Run the pool benchmark against staging now?', thread_id: 't-pool', thread_seq: 1, thread_title: 'Tune the DB connection pool', options: [{ label: 'Run it now', consequence: 'Staging sees load for about five minutes.' }, { label: 'Wait for tonight' }], recommended: 1, reason: 'Staging is shared during the day.' }),
+    // A card the coordinator's auto-answer settled with its recommended option.
+    msg('m8b', 'decision', '', 3.4, { question: 'Run the SDK test suite against the sandbox account?', thread_id: 't-sdk', thread_seq: 3, thread_title: 'Retry budget in the SDK', options: [{ label: 'Run it', consequence: 'About four minutes against the sandbox.' }, { label: 'Skip for now' }], recommended: 0, reason: 'The sandbox is not shared.', chosen: 0, auto: true }),
     msg('m9b', 'assistant', 'Where things stand:\n- #2 Cache idempotency keys in Redis: PR #214 is open and its CI is failing.\n- #3 Retry budget in the SDK: https://github.com/acme/payments-sdk/pull/37 conflicts with main.\n- #1 Tune the DB connection pool waits on you for the staging benchmark; the runbook is https://wiki.example.com/payments/pool。\n\nThe pool sizing landed in `fix(db): size the pool (#1)`.', 2.9),
     msg('m9', 'assistant', 'The Redis change is ready for review, and the tracing work is merged. Next, approve or deny the staging benchmark in the pool thread; I will keep the retry-budget work separate until its tests finish.', 3),
     msg('m9c', 'file', 'Where things stand, as a page', 2.95, { attachments: [{ name: 'summary.md', path: 'outputs/summary.md', type: 'text/markdown', size: 2_410 }] }),

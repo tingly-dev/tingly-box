@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { Thread, ThreadEvent } from '../../client';
-import { decisionAbout, decisionClosedText, decisionMessages, isOpenDecision, mergeDecisions, pendingDecisionMessages, upsertDecisionAbout, withDecisions } from './decision';
+import { decisionAbout, decisionClosedText, decisionMessages, isOpenDecision, mergeDecisions, pendingDecisionMessages, upsertDecisionAbout, withDecisions, decisionAutoAt } from './decision';
 
 const t = ((key: string) => key) as unknown as TFunction;
 const threads = new Map<string, Thread>([['t1', { id: 't1', seq: 12, title: 'Fix login' } as Thread]]);
@@ -103,5 +103,24 @@ describe('cards inside the thread they are about', () => {
         expect(upsertDecisionAbout(list, about('d3', '2026-12-10T10:09:00Z', { thread_id: 'other' }), 't1')).toBe(list);
         expect(upsertDecisionAbout(list, at('u', '2026-12-10T10:09:00Z', 'user'), 't1')).toBe(list);
         expect(upsertDecisionAbout(list, card({ question: 'Project?', options, recommended: 0 }, 'd4'), 't1')).toBe(list);
+    });
+});
+
+describe("when the coordinator's auto-answer picks a card's recommended option", () => {
+    const asked = '2026-12-10T10:00:00Z';
+    const at = (setting: string, since?: string) => decisionAutoAt(asked, { setting, since })?.toISOString() ?? null;
+    it('follows the setting as the server times it', () => {
+        expect(at('now')).toBe('2026-12-10T10:00:00.000Z');
+        expect(at('delay')).toBe('2026-12-10T10:05:00.000Z');
+        expect(at('delay:20')).toBe('2026-12-10T10:20:00.000Z');
+    });
+    it('never for off, an unknown setting, or a card asked before the setting was turned on', () => {
+        expect(at('')).toBeNull();
+        expect(at('off')).toBeNull();
+        expect(at('delay:0')).toBeNull();
+        expect(at('delay:61')).toBeNull();
+        expect(at('soon')).toBeNull();
+        expect(at('delay', '2026-12-10T11:00:00Z')).toBeNull();
+        expect(at('delay', '2026-12-10T09:00:00Z')).toBe('2026-12-10T10:05:00.000Z');
     });
 });
