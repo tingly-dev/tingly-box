@@ -136,8 +136,9 @@ describe('OverviewPane view', () => {
         expect(getComputedStyle(star).opacity).toBe('0');
         fireEvent.click(star);
         // The pinned card now lives in the pinned section above every status.
+        // It is running, so its slot is labelled for both: pinned and running.
         const pinned = screen.getByRole('group', { name: 'overview.pinned' });
-        expect(getComputedStyle(within(pinned).getByRole('button', { name: 'overview.unpin' })).opacity).toBe('1');
+        expect(getComputedStyle(within(pinned).getByRole('button', { name: 'overview.pinnedWorking' })).opacity).toBe('1');
     });
 });
 

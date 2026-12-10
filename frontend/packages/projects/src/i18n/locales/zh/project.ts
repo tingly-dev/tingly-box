@@ -109,7 +109,7 @@ export const project: Dict<typeof projectEn> = {
     },
     overview: {
         view: { label: '视图', list: '列表', board: '看板' },
-        threads: '线程', threadsWaiting: '线程 · {{count}} 个等你处理', library: '文件库', pin: '置顶', unpin: '取消置顶', pinned: '已置顶',
+        threads: '线程', threadsWaiting: '线程 · {{count}} 个等你处理', library: '文件库', pin: '置顶', unpin: '取消置顶', pinned: '已置顶', pinnedWorking: '已置顶 · 运行中',
         threadCount_one: '{{count}} 个线程', threadCount_other: '{{count}} 个线程',
         noThreads: '还没有线程。在对话里发送工作，线程会出现在这里。',
         collapseAll: '全部折叠', expandAll: '全部展开',
