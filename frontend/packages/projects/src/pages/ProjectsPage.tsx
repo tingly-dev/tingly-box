@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Box, Button, InputAdornment, Skeleton, Tab, Tabs, TextField } from '@mui/material';
+import { Box, Button, InputAdornment, Skeleton, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, isFolder, unwrap, type Project, type ProjectSummary } from '../client';
@@ -7,6 +7,8 @@ import { Add, Folder, Search, Settings } from '../components/icons';
 import { ProjectCard } from '../components/project/ProjectCard';
 import { NewProjectDialog } from '../components/project/NewProjectDialog';
 import { ProjectDefaultsDialog } from '../components/project/ProjectDefaultsDialog';
+import { timeAgo } from '../utils/format';
+import { radius } from '@tingly/ui/theme/radius';
 import { useNotify } from '../hooks/useNotify';
 import { PROJECTS_CHANGED, useProjectsHost } from '../host/ProjectsHost';
 import { useProjectList } from '../hooks/useProjectList';
@@ -17,12 +19,12 @@ import { EmptyState, GuideButton, PageHeader, StepGuide, useDocumentTitle, useSt
 const SEARCH_FROM = 6;
 
 export default function ProjectsPage() {
-    const { t } = useTranslation('projects');
+    const { t, i18n } = useTranslation('projects');
     useDocumentTitle([t('workspace.title')]);
     const navigate = useNavigate();
     const notify = useNotify();
     const { onProjectsChanged: refresh, paths: routes, embedded } = useProjectsHost();
-    const [tab, setTab] = useState<'active' | 'archived'>('active');
+    const [tab, setTab] = useState<'active' | 'archived' | 'deleted'>('active');
     const [q, setQ] = useState('');
     const [many, setMany] = useState(false);
     const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -40,6 +42,7 @@ export default function ProjectsPage() {
     // A newcomer (no active project yet) gets the guide open; anyone else can unfold it.
     const { projects: active } = useProjectList();
     const guide = useStepGuide(active && active.length === 0);
+    const [deleted, setDeleted] = useState<Project[] | null>(null);
 
     // The sidebar's "New project" lands here with ?new=1.
     useEffect(() => {
@@ -58,7 +61,27 @@ export default function ProjectsPage() {
         return () => window.removeEventListener(PROJECTS_CHANGED, bump);
     }, []);
 
+    const loadDeleted = () => unwrap(api.GET('/api/v1/projects/deleted'))
+        .then((r) => setDeleted(r.projects))
+        .catch((e: Error) => notify(e.message, 'error'));
     useEffect(() => {
+        if (tab === 'deleted') void loadDeleted();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- loads on entering the tab
+    }, [tab]);
+
+    const restore = async (id: string) => {
+        try {
+            const p = await unwrap(api.POST('/api/v1/projects/{id}/restore', { params: { path: { id } } }));
+            notify(t('deletion.restored', { name: p.name }), 'success');
+            refresh();
+            void loadDeleted();
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+
+    useEffect(() => {
+        if (tab === 'deleted') return;
         let alive = true;
         const timer = window.setTimeout(() => {
             unwrap(api.GET('/api/v1/projects', { params: { query: { q: q || undefined, archived: tab === 'archived' || undefined } } }))
@@ -100,16 +123,33 @@ export default function ProjectsPage() {
                     <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1, minHeight: 40, '& .MuiTab-root': { minHeight: 40 } }}>
                         <Tab value="active" label={t('projects.tabActive')} />
                         <Tab value="archived" label={t('projects.tabArchived')} />
+                        <Tab value="deleted" label={t('deletion.tabDeleted')} />
                     </Tabs>
                     {/* A handful of projects is read at a glance; search only once there are more. */}
-                    {(many || q) && (
+                    {(many || q) && tab !== 'deleted' && (
                         <TextField size="small" placeholder={t('projects.search')} value={q} onChange={(e) => setQ(e.target.value)}
                             slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search fontSize="small" /></InputAdornment> } }}
                             sx={{ width: { xs: 160, sm: 240 }, mb: 0.5 }} />
                     )}
                 </Box>
 
-                {projects === null ? (
+                {tab === 'deleted' ? (
+                    deleted === null ? <Skeleton variant="rounded" height={64} /> : deleted.length === 0 ? (
+                        <EmptyState icon={<Folder sx={{ fontSize: 40 }} />} title={t('deletion.noDeleted')} />
+                    ) : (
+                        <Stack spacing={1}>
+                            {deleted.map((p) => (
+                                <Box key={p.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, border: 1, borderColor: 'divider', borderRadius: radius.card, px: 2, py: 1.5 }}>
+                                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                                        <Typography sx={{ fontWeight: 600 }} noWrap>{p.name}</Typography>
+                                        <Typography variant="body2" color="text.secondary">{t('deletion.deletedAt', { time: timeAgo(p.deleted_at, i18n.language) })}</Typography>
+                                    </Box>
+                                    <Button onClick={() => void restore(p.id)} color="inherit">{t('deletion.restore')}</Button>
+                                </Box>
+                            ))}
+                        </Stack>
+                    )
+                ) : projects === null ? (
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' }, gap: 2 }}>
                         {[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={150} />)}
                     </Box>

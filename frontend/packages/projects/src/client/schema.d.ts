@@ -280,6 +280,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List deleted projects, most recently deleted first
+         * @description List deleted projects, most recently deleted first
+         */
+        get: operations["apiV1ProjectsDeletedGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/directories": {
         parameters: {
             query?: never;
@@ -415,8 +435,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted
-         * @description Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted
+         * Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.
+         * @description Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.
          */
         delete: operations["apiV1ProjectsIdDelete"];
         options?: never;
@@ -870,6 +890,26 @@ export interface paths {
          */
         put: operations["apiV1ProjectsIdOutput-stylePut"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed.
+         * @description Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed.
+         */
+        post: operations["apiV1ProjectsIdRestorePost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2316,11 +2356,19 @@ export interface components {
             /** @description Field decisions */
             decisions: components["schemas"]["ThreadEvent"][];
         };
+        DeleteProjectRequest: {
+            /** @description Field confirm_name */
+            confirm_name: string;
+        };
         DeleteThreadRequest: {
             /** @description Field confirm_branch */
             confirm_branch?: string;
             /** @description Field force */
             force?: boolean;
+        };
+        DeletedProjectListResponse: {
+            /** @description Field projects */
+            projects: components["schemas"]["Project"][];
         };
         Diff: {
             /**
@@ -2822,6 +2870,11 @@ export interface components {
              * @description Field decision_expiry_hours
              */
             decision_expiry_hours: number;
+            /**
+             * Format: date-time
+             * @description Field deleted_at
+             */
+            deleted_at?: string;
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */
@@ -2983,6 +3036,11 @@ export interface components {
              */
             decision_expiry_hours: number;
             decisions: components["schemas"]["OpenDecisions"];
+            /**
+             * Format: date-time
+             * @description Field deleted_at
+             */
+            deleted_at?: string;
             /** @description Field disable_worktree */
             disable_worktree?: boolean;
             /** @description Field github_auto */
@@ -4492,6 +4550,26 @@ export interface operations {
             };
         };
     };
+    apiV1ProjectsDeletedGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedProjectListResponse"];
+                };
+            };
+        };
+    };
     apiV1ProjectsDirectoriesPost: {
         parameters: {
             query?: never;
@@ -4660,7 +4738,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteProjectRequest"];
+            };
+        };
         responses: {
             /** @description Successful response */
             200: {
@@ -5432,6 +5515,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutputStyleResponse"];
+                };
+            };
+        };
+    };
+    apiV1ProjectsIdRestorePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Project"];
                 };
             };
         };

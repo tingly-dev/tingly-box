@@ -18,7 +18,7 @@ import (
 // the IM /project list.
 func (s *Store) ListProjects(q string, archived bool) ([]Project, error) {
 	var out []Project
-	tx := s.db.Model(&Project{})
+	tx := s.db.Model(&Project{}).Where("deleted_at IS NULL")
 	if archived {
 		tx = tx.Where("archived_at IS NOT NULL")
 	} else {
@@ -82,8 +82,20 @@ func (s *Store) CreateProjectWithMain(p *Project, main *Thread, projectsDir stri
 	})
 }
 
-// GetProject loads a project.
+// GetProject loads a project. A deleted project is ErrNotFound: nothing
+// that serves, routes or runs work sees it; GetProjectAny is for the few
+// places that handle deleted projects themselves.
 func (s *Store) GetProject(id string) (*Project, error) {
+	var p Project
+	if err := s.db.First(&p, "id = ? AND deleted_at IS NULL", id).Error; err != nil {
+		return nil, notFound(err)
+	}
+	return &p, nil
+}
+
+// GetProjectAny loads a project, deleted or not: the cleanup report and
+// Restore read deleted projects.
+func (s *Store) GetProjectAny(id string) (*Project, error) {
 	var p Project
 	if err := s.db.First(&p, "id = ?", id).Error; err != nil {
 		return nil, notFound(err)
@@ -91,13 +103,47 @@ func (s *Store) GetProject(id string) (*Project, error) {
 	return &p, nil
 }
 
-// DeleteProjectCascade removes a project and everything scoped to it: its
-// threads, their events, its coordinator inputs and its IM bindings. No user
-// action deletes a project (archiving is the only removal the app offers);
-// Fork calls this to roll back a copy that failed midway.
+// ListDeletedProjects returns the deleted projects, most recently deleted
+// first.
+func (s *Store) ListDeletedProjects() ([]Project, error) {
+	out := []Project{}
+	err := s.db.Where("deleted_at IS NOT NULL").Order("deleted_at DESC, rowid DESC").Find(&out).Error
+	return out, err
+}
+
+// SetProjectDeleted marks a project deleted (at non-nil) or restores it
+// (nil). Deleting also archives a project that is not archived yet, so a
+// restored project comes back quiet; restoring leaves it archived. It is the
+// only writer of deleted_at (the column is read-only to Save).
+func (s *Store) SetProjectDeleted(id string, at *time.Time) error {
+	var res *gorm.DB
+	if at != nil {
+		res = s.db.Exec("UPDATE projects SET deleted_at = ?, archived_at = COALESCE(archived_at, ?) WHERE id = ?", *at, *at, id)
+	} else {
+		res = s.db.Exec("UPDATE projects SET deleted_at = NULL WHERE id = ?", id)
+	}
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteProjectCascade removes a project's rows and everything scoped to it:
+// its threads, their events and coordinator settings deliveries, its
+// coordinator inputs, its schedules and its IM bindings (by project or by one
+// of its threads). Deleting a project in the app is a soft delete
+// (SetProjectDeleted) that keeps all of this; Fork calls this to roll back a
+// copy that failed midway.
 func (s *Store) DeleteProjectCascade(projectID string) error {
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("target_project_id = ?", projectID).Delete(&ChannelBinding{}).Error; err != nil {
+		threads := tx.Model(&Thread{}).Select("id").Where("project_id = ?", projectID)
+		if err := tx.Where("target_project_id = ? OR thread_id IN (?) OR target_thread_id IN (?)", projectID, threads, threads).Delete(&ChannelBinding{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("thread_id IN (?)", threads).Delete(&CoordinatorSettingsDelivery{}).Error; err != nil {
 			return err
 		}
 		if err := tx.Where("project_id = ?", projectID).Delete(&WorkerInput{}).Error; err != nil {

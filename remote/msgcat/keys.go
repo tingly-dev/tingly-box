@@ -256,6 +256,8 @@ const (
 	KeyRelayFoldGitHubReply             Key = "relay.fold.github_reply"
 	KeyRelayFoldGitHubWeb               Key = "relay.fold.github_web"
 	KeyRelayFoldFinished                Key = "relay.fold.finished"
+	KeyRelayUnboundArchived             Key = "relay.unbound.archived"
+	KeyRelayUnboundDeleted              Key = "relay.unbound.deleted"
 	KeyRelayThreadTagSeqTitle           Key = "relay.thread.tag_seq_title"
 	KeyRelayThreadTagSeq                Key = "relay.thread.tag_seq"
 	KeyRelayThreadFallback              Key = "relay.thread.fallback"

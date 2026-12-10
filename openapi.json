@@ -5860,6 +5860,28 @@
         }
       }
     },
+    "/api/v1/projects/deleted": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "List deleted projects, most recently deleted first",
+        "description": "List deleted projects, most recently deleted first",
+        "operationId": "apiV1ProjectsDeletedGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedProjectListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/directories": {
       "post": {
         "tags": [
@@ -6061,8 +6083,8 @@
         "tags": [
           "projects"
         ],
-        "summary": "Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted",
-        "description": "Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted",
+        "summary": "Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.",
+        "description": "Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.",
         "operationId": "apiV1ProjectsIdDelete",
         "parameters": [
           {
@@ -6075,6 +6097,17 @@
             }
           }
         ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteProjectRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful response",
@@ -7256,6 +7289,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/restore": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed.",
+        "description": "Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed.",
+        "operationId": "apiV1ProjectsIdRestorePost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
                 }
               }
             }
@@ -16734,6 +16800,18 @@
           "cutoff_date"
         ]
       },
+      "DeleteProjectRequest": {
+        "type": "object",
+        "properties": {
+          "confirm_name": {
+            "type": "string",
+            "description": "Field confirm_name"
+          }
+        },
+        "required": [
+          "confirm_name"
+        ]
+      },
       "DeleteProviderResponse": {
         "type": "object",
         "properties": {
@@ -16801,6 +16879,21 @@
             "description": "Field force"
           }
         }
+      },
+      "DeletedProjectListResponse": {
+        "type": "object",
+        "properties": {
+          "projects": {
+            "type": "array",
+            "description": "Field projects",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            }
+          }
+        },
+        "required": [
+          "projects"
+        ]
       },
       "Diff": {
         "type": "object",
@@ -22120,6 +22213,11 @@
             "format": "int64",
             "description": "Field decision_expiry_hours"
           },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field deleted_at"
+          },
           "disable_worktree": {
             "type": "boolean",
             "description": "Field disable_worktree"
@@ -22479,6 +22577,11 @@
           },
           "decisions": {
             "$ref": "#/components/schemas/OpenDecisions"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field deleted_at"
           },
           "disable_worktree": {
             "type": "boolean",

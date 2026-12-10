@@ -303,6 +303,17 @@ type SandboxRuntime struct {
 	Levels map[string]string `json:"levels"`
 }
 
+// DeleteProjectRequest confirms a delete with the project's name.
+type DeleteProjectRequest struct {
+	ConfirmName string `json:"confirm_name" binding:"required"`
+}
+
+// DeletedProjectListResponse lists deleted projects, most recently deleted
+// first.
+type DeletedProjectListResponse struct {
+	Projects []db.Project `json:"projects"`
+}
+
 // OKResponse acknowledges an action.
 type OKResponse struct {
 	OK bool `json:"ok"`
@@ -401,8 +412,15 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(UpdateProjectRequest{}),
 		swagger.WithResponseModel(db.Project{}))
 	api.DELETE("/projects/:id", h.delete, tag,
-		swagger.WithDescription("Archive a project or folder (the same as PATCH archived=true): its threads stop and stay readable, its IM chats are unbound, nothing is deleted"),
+		swagger.WithDescription("Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true."),
+		swagger.WithRequestModel(DeleteProjectRequest{}),
 		swagger.WithResponseModel(OKResponse{}))
+	api.GET("/projects/deleted", h.listDeleted, tag,
+		swagger.WithDescription("List deleted projects, most recently deleted first"),
+		swagger.WithResponseModel(DeletedProjectListResponse{}))
+	api.POST("/projects/:id/restore", h.restore, tag,
+		swagger.WithDescription("Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed."),
+		swagger.WithResponseModel(db.Project{}))
 	api.POST("/projects/:id/fork", h.fork, tag,
 		swagger.WithDescription("Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked"),
 		swagger.WithRequestModel(ForkProjectRequest{}),
@@ -1218,19 +1236,48 @@ func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdatePr
 }
 
 func (h *Handler) delete(c *gin.Context) {
+	var req DeleteProjectRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
 	h.updateMu.Lock()
 	defer h.updateMu.Unlock()
 	p, ok := h.project(c)
 	if !ok {
 		return
 	}
-	if p.ArchivedAt == nil {
-		if err := h.svc.SetArchived(p, true); err != nil {
+	if err := h.svc.DeleteProject(p, req.ConfirmName); err != nil {
+		if errors.Is(err, rt.ErrConfirmName) || errors.Is(err, rt.ErrDeleteFolder) {
 			apierr.BadRequest(c, err.Error())
 			return
 		}
+		apierr.Store(c, err, "project")
+		return
 	}
 	c.JSON(http.StatusOK, OKResponse{OK: true})
+}
+
+func (h *Handler) listDeleted(c *gin.Context) {
+	projects, err := h.svc.Store.ListDeletedProjects()
+	if err != nil {
+		apierr.Store(c, err, "projects")
+		return
+	}
+	for i := range projects {
+		projects[i] = projectView(projects[i])
+	}
+	c.JSON(http.StatusOK, DeletedProjectListResponse{Projects: projects})
+}
+
+func (h *Handler) restore(c *gin.Context) {
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, err := h.svc.RestoreProject(c.Param("id"))
+	if err != nil {
+		apierr.Store(c, err, "project")
+		return
+	}
+	c.JSON(http.StatusOK, projectView(*p))
 }
 
 func (h *Handler) events(c *gin.Context) {
@@ -1450,6 +1497,9 @@ func (h *Handler) listMemory(c *gin.Context) {
 }
 
 func (h *Handler) readMemory(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	content, err := h.svc.Layout.ReadMemory(c.Param("id"), c.Param("name"))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -1479,6 +1529,9 @@ func (h *Handler) writeMemory(c *gin.Context) {
 }
 
 func (h *Handler) deleteMemory(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	if err := h.svc.Layout.DeleteMemory(c.Param("id"), c.Param("name")); err != nil {
 		apierr.BadRequest(c, err.Error())
 		return
@@ -1679,6 +1732,9 @@ func libraryErr(c *gin.Context, err error) {
 // downloadLibrary serves the file from the handle it opened under the
 // library's access checks (not by re-opening its path), as an attachment.
 func (h *Handler) downloadLibrary(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	f, info, err := h.svc.Layout.OpenLibraryFile(c.Param("id"), c.Query("path"))
 	if err != nil {
 		libraryErr(c, err)
@@ -1734,6 +1790,9 @@ func (h *Handler) archiveLibrary(c *gin.Context) {
 }
 
 func (h *Handler) deleteLibrary(c *gin.Context) {
+	if _, ok := h.project(c); !ok {
+		return
+	}
 	if err := h.svc.Layout.RemoveLibraryFile(c.Param("id"), c.Query("path")); err != nil {
 		libraryErr(c, err)
 		return

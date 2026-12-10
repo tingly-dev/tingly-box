@@ -75,7 +75,7 @@ func TestChannelBindingRoutes(t *testing.T) {
 	require.Equal(t, 200, c.do("GET", "/projects/channel-bindings?project_id="+f.ID, nil, &l))
 	require.Len(t, l.Bindings, 1)
 	assert.Equal(t, folderBinding.ID, l.Bindings[0].ID)
-	require.Equal(t, 200, c.do("DELETE", "/projects/"+f.ID, nil, nil))
+	require.Equal(t, 200, c.do("PATCH", "/projects/"+f.ID, map[string]any{"archived": true}, nil))
 	require.Equal(t, 200, c.do("GET", "/projects/channel-bindings", nil, &l))
 	require.Len(t, l.Bindings, 1, "archiving removes pending folder bindings")
 

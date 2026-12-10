@@ -17,7 +17,7 @@ type Proj = {
     name: string; goal: string; instructions: string; paused: boolean; starred: boolean
     repos: { path: string; base_branch: string; remote_url?: string }[]; coordinator_model: string; thread_model: string
     coordinator_effort: string; thread_effort: string; coordinator_auto_answer?: string
-    thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string
+    thread_permission_mode: string; thread_sandbox?: string; thread_memory_bytes?: number; thread_tasks?: number; thread_cpu?: number; github_auto: string[]; max_running_threads: number; created_at: string; updated_at: string; archived_at?: string; deleted_at?: string
 }
 
 const projects: Proj[] = [
@@ -41,6 +41,14 @@ const projects: Proj[] = [
         created_at: ago(60 * 24 * 12), updated_at: ago(60 * 24 * 2),
     },
 ]
+// A deleted project: gone from every list but the Deleted tab.
+projects.push({
+    id: 'p-legacy', type: 'project', main_thread_id: 'main-p-legacy', name: 'Legacy billing export', goal: 'Retire the nightly CSV export.',
+    instructions: '', paused: false, starred: false, repos: [repo('/Users/me/code/billing')],
+    coordinator_model: 'sonnet', thread_model: 'sonnet', coordinator_effort: '', thread_effort: '', thread_permission_mode: 'default', github_auto: [], max_running_threads: 4,
+    created_at: ago(60 * 24 * 40), updated_at: ago(60 * 24 * 3), archived_at: ago(60 * 24 * 3), deleted_at: ago(60 * 24 * 2),
+})
+
 
 // Working folders: projects of type folder (no goal, memory or main thread).
 const folderProject = (id: string, path: string, min: number): Proj => ({
@@ -520,7 +528,9 @@ const openDecisions = (p: Proj) => {
     return last ? { open: open.length, question: (JSON.parse(last.payload ?? '{}') as { question?: string }).question, at: last.created_at } : { open: 0 }
 }
 const summary = (p: Proj) => ({ ...p, threads: counts(p.id), decisions: openDecisions(p) })
-const find = (id: string) => projects.find((p) => p.id === id)
+// A deleted project is gone from the app: only findAny (restore) sees it.
+const find = (id: string) => projects.find((p) => p.id === id && !p.deleted_at)
+const findAny = (id: string) => projects.find((p) => p.id === id)
 const notFound = () => HttpResponse.json({ error: 'project not found' }, { status: 404 })
 
 // A newcomer (?mockData=newcomer) has no projects, folders, threads or chat
@@ -853,7 +863,7 @@ export const projectsHandlers = [
         const archived = url.searchParams.get('archived') === 'true'
         // Projects and folders in one list, each with its type.
         const list = projects
-            .filter((p) => !!p.archived_at === archived)
+            .filter((p) => !p.deleted_at && !!p.archived_at === archived)
             .filter((p) => !q || p.name.toLowerCase().includes(q) || p.goal.toLowerCase().includes(q))
         return HttpResponse.json({ projects: list.map(summary) })
     }),
@@ -907,6 +917,9 @@ export const projectsHandlers = [
             { name: 'seatbelt', isolation: 'process', available: false, reason: 'Seatbelt runs on macOS only (this is linux)', levels: { storage: 'confined', network: 'internet', exec: 'confined', credentials: 'explicit', resources: 'unlimited' } },
         ],
     })),
+    http.get('/api/v1/projects/deleted', () => HttpResponse.json({
+        projects: projects.filter((p) => p.deleted_at).sort((a, b) => (b.deleted_at ?? '').localeCompare(a.deleted_at ?? '')),
+    })),
     http.get('/api/v1/projects/:id', ({ params }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
@@ -947,12 +960,23 @@ export const projectsHandlers = [
         }
         return HttpResponse.json(p)
     }),
-    // Removing a project or a folder is archiving it: there is no hard delete.
-    http.delete('/api/v1/projects/:id', ({ params }) => {
+    // Deleting is a soft delete with the name typed back; nothing on disk goes.
+    http.delete('/api/v1/projects/:id', async ({ params, request }) => {
         const p = find(params.id as string)
         if (!p) return notFound()
-        p.archived_at = ago(0)
+        const body = (await request.json().catch(() => ({}))) as { confirm_name?: string }
+        if (!body.confirm_name) return HttpResponse.json({ error: 'confirm_name is required' }, { status: 400 })
+        if (p.type === 'folder') return HttpResponse.json({ error: 'a folder cannot be deleted; remove it from the sidebar instead' }, { status: 400 })
+        if (body.confirm_name.trim() !== p.name.trim()) return HttpResponse.json({ error: "type the project's name to confirm" }, { status: 400 })
+        p.archived_at ??= ago(0)
+        p.deleted_at = ago(0)
         return HttpResponse.json({ ok: true })
+    }),
+    http.post('/api/v1/projects/:id/restore', ({ params }) => {
+        const p = findAny(params.id as string)
+        if (!p) return notFound()
+        delete p.deleted_at
+        return HttpResponse.json(p)
     }),
     // A project's threads (not its main thread); a folder's, plain threads.
     // Every project's threads, filtered by status (Workspace home's "Needs you").

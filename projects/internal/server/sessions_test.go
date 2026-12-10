@@ -123,8 +123,9 @@ func TestFolderThreadEndToEnd(t *testing.T) {
 	assert.Equal(t, db.AgentLLM, detail.Thread.Agent)
 	assert.Equal(t, 400, c.do("POST", "/threads/"+p.MainThreadID+"/restart", nil, &e))
 
-	// Archiving a folder is how it goes away; DELETE does the same.
-	assert.Equal(t, 200, c.do("DELETE", "/projects/"+f.ID, nil, nil))
+	// Archiving a folder is how it goes away; it cannot be deleted.
+	assert.Equal(t, 400, c.do("DELETE", "/projects/"+f.ID, map[string]any{"confirm_name": f.Name}, nil))
+	assert.Equal(t, 200, c.do("PATCH", "/projects/"+f.ID, map[string]any{"archived": true}, nil))
 	var archived struct {
 		Projects []db.Project `json:"projects"`
 	}

@@ -549,6 +549,10 @@ func fail(c *gin.Context, err error) {
 // thread loads the thread named in the path.
 func (h *Handler) thread(c *gin.Context) (*db.Thread, bool) {
 	t, err := h.svc.Store.GetThread(c.Param("id"))
+	if err == nil {
+		// A deleted project's threads are gone from the app with it.
+		_, err = h.svc.Store.GetProject(t.ProjectID)
+	}
 	if err != nil {
 		fail(c, err)
 		return nil, false

@@ -73,6 +73,7 @@ var projectFields = map[string]FieldKind{
 	"Paused":                     FieldState,
 	"Starred":                    FieldState,
 	"ArchivedAt":                 FieldState,
+	"DeletedAt":                  FieldState,
 	"CreatedAt":                  FieldState,
 	"UpdatedAt":                  FieldState,
 }
