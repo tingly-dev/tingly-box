@@ -412,7 +412,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(UpdateProjectRequest{}),
 		swagger.WithResponseModel(db.Project{}))
 	api.DELETE("/projects/:id", h.delete, tag,
-		swagger.WithDescription("Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/cleanup lists what is left with the commands to remove it. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true."),
+		swagger.WithDescription("Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true."),
 		swagger.WithRequestModel(DeleteProjectRequest{}),
 		swagger.WithResponseModel(OKResponse{}))
 	api.GET("/projects/deleted", h.listDeleted, tag,
@@ -421,9 +421,6 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.POST("/projects/:id/restore", h.restore, tag,
 		swagger.WithDescription("Restore a deleted project. It comes back archived: nothing restarts until it is unarchived. What was removed from disk meanwhile stays removed."),
 		swagger.WithResponseModel(db.Project{}))
-	api.GET("/projects/:id/cleanup", h.cleanup, tag,
-		swagger.WithDescription("What of a project (deleted or not) is still on disk — thread worktrees, local branches, Claude Code transcripts, the project directory — with sizes, warnings and the shell command that removes each, in order, plus them all as a script. Read only: Projects runs none of them."),
-		swagger.WithResponseModel(rt.ProjectCleanup{}))
 	api.POST("/projects/:id/fork", h.fork, tag,
 		swagger.WithDescription("Fork a project into a new one: its settings, library files and memory are copied; its conversation, threads and usage are not (the fork starts like a new project). A folder cannot be forked"),
 		swagger.WithRequestModel(ForkProjectRequest{}),
@@ -1281,19 +1278,6 @@ func (h *Handler) restore(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, projectView(*p))
-}
-
-func (h *Handler) cleanup(c *gin.Context) {
-	r, err := h.svc.CleanupPlan(c.Request.Context(), c.Param("id"))
-	if err != nil {
-		if errors.Is(err, rt.ErrDeleteFolder) {
-			apierr.BadRequest(c, err.Error())
-			return
-		}
-		apierr.Store(c, err, "project")
-		return
-	}
-	c.JSON(http.StatusOK, r)
 }
 
 func (h *Handler) events(c *gin.Context) {

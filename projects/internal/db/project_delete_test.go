@@ -89,14 +89,3 @@ func TestDeleteProjectCascadeLeavesNoRowsBehind(t *testing.T) {
 	_, err := s.GetChannelBinding("telegram", "2")
 	assert.NoError(t, err)
 }
-
-func TestThreadSessionIDsListsEveryKnownSession(t *testing.T) {
-	s := newStore(t)
-	_, main := newProject(t, s, "P")
-	main.SessionID = "first"
-	require.NoError(t, s.SaveThread(main))
-	require.NoError(t, s.RotateThreadSession(main.ID, "first", "second", &ThreadEvent{}))
-	ids, err := s.ThreadSessionIDs(main.ID)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"first", "second"}, ids)
-}

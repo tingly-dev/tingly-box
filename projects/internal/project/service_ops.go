@@ -324,8 +324,9 @@ var (
 // DeleteProject soft-deletes a project: the archive steps (stop its threads
 // and coordinator, release their processes and tools, unbind its chats), then
 // the deleted mark, which hides it from everything the app serves, routes or
-// runs. Its rows stay, and nothing on disk is touched — CleanupPlan lists
-// what is left there with the commands to remove it, for the user to run.
+// runs. Its rows stay, so Restore can bring it back, and nothing on disk is
+// touched: its worktrees, branches and project directory are the user's to
+// remove.
 // confirmName must be the project's name. See .design/project-deletion.md.
 func (s *Service) DeleteProject(p *db.Project, confirmName string) error {
 	if p.Type == db.ProjectFolder {

@@ -619,9 +619,6 @@ func TestProjectEndToEnd(t *testing.T) {
 	require.Equal(t, 200, c.do("GET", "/projects/deleted", nil, &deleted))
 	require.Len(t, deleted["projects"], 1)
 	assert.Equal(t, p.ID, deleted["projects"][0].ID)
-	var report map[string]any
-	require.Equal(t, 200, c.do("GET", "/projects/"+p.ID+"/cleanup", nil, &report))
-	assert.NotEmpty(t, report["script"])
 	_, err = store.GetThread(th.ID)
 	require.NoError(t, err)
 	assert.DirExists(t, th.Cwd)

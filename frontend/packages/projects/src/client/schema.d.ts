@@ -435,8 +435,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/cleanup lists what is left with the commands to remove it. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.
-         * @description Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched: GET /projects/{id}/cleanup lists what is left with the commands to remove it. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.
+         * Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.
+         * @description Delete a project: a soft delete. It is archived (its threads and coordinator stop, its IM chats are unbound and told), then hidden from everything; its records stay and Restore brings it back. Nothing on disk is touched. confirm_name must be the project's name. A folder cannot be deleted (400); remove it from the sidebar with PATCH archived=true.
          */
         delete: operations["apiV1ProjectsIdDelete"];
         options?: never;
@@ -462,26 +462,6 @@ export interface paths {
          * @description Upload files for a message (multipart field "files"); they are kept in the library under uploads/
          */
         post: operations["apiV1ProjectsIdAttachmentsPost"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{id}/cleanup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * What of a project (deleted or not) is still on disk — thread worktrees, local branches, Claude Code transcripts, the project directory — with sizes, warnings and the shell command that removes each, in order, plus them all as a script. Read only: Projects runs none of them.
-         * @description What of a project (deleted or not) is still on disk — thread worktrees, local branches, Claude Code transcripts, the project directory — with sizes, warnings and the shell command that removes each, in order, plus them all as a script. Read only: Projects runs none of them.
-         */
-        get: operations["apiV1ProjectsIdCleanupGet"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2973,72 +2953,6 @@ export interface components {
              */
             updated_at: string;
         };
-        ProjectCleanup: {
-            /**
-             * Format: int64
-             * @description Field bytes_total
-             */
-            bytes_total: number;
-            /** @description Field deleted */
-            deleted: boolean;
-            /** @description Field items */
-            items: components["schemas"]["ProjectCleanupItem"][];
-            /** @description Field project_id */
-            project_id: string;
-            /** @description Field project_name */
-            project_name: string;
-            /**
-             * Format: int64
-             * @description Field remaining
-             */
-            remaining: number;
-            /** @description Field script */
-            script: string;
-        };
-        ProjectCleanupItem: {
-            /** @description Field branch */
-            branch?: string;
-            /**
-             * Format: int64
-             * @description Field bytes
-             */
-            bytes: number;
-            /** @description Field bytes_capped */
-            bytes_capped?: boolean;
-            /** @description Field command */
-            command?: string;
-            /** @description Field exists */
-            exists: boolean;
-            /**
-             * @description Field kind
-             * @enum {string}
-             */
-            kind: "worktree" | "prune" | "branch" | "transcript" | "project_dir";
-            note?: components["schemas"]["ProjectCleanupNote"];
-            /** @description Field path */
-            path?: string;
-            /** @description Field repo */
-            repo?: string;
-            /** @description Field risky */
-            risky?: boolean;
-            /** @description Field thread_id */
-            thread_id?: string;
-            /**
-             * Format: int64
-             * @description Field thread_seq
-             */
-            thread_seq?: number;
-            /** @description Field thread_title */
-            thread_title?: string;
-            /** @description Field warnings */
-            warnings: components["schemas"]["ProjectCleanupNote"][];
-        };
-        ProjectCleanupNote: {
-            /** @description Field code */
-            code: string;
-            /** @description Field detail */
-            detail?: string;
-        };
         ProjectDefaultsResponse: {
             builtin: components["schemas"]["Project"];
             defaults: components["schemas"]["Project"];
@@ -4889,29 +4803,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentsResponse"];
-                };
-            };
-        };
-    };
-    apiV1ProjectsIdCleanupGet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Resource ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectCleanup"];
                 };
             };
         };

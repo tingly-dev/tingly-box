@@ -1585,12 +1585,11 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
             <ForkProjectDialog project={project} open={forking} onClose={() => setForking(false)} onForked={onClose} />
             <DeleteProjectDialog project={project} open={deleting} onClose={() => setDeleting(false)}
                 onDeleted={() => {
-                    // The project is gone from the app: leave it, and show what is
-                    // left on disk from the project list.
+                    // The project is gone from the app: leave it for the list.
                     setDeleting(false);
                     onClose();
                     onProjectsChanged();
-                    navigate(`${routes.list}?cleanup=${encodeURIComponent(project.id)}`);
+                    navigate(routes.list);
                 }} />
             <ConfirmDialog
                 open={pending !== null}

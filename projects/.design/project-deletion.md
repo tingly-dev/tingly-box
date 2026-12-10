@@ -1,8 +1,11 @@
 # Project deletion
 
-> Status: **Implemented (r2), 2026-12-07.** The user approved r2 with the
-> recommended answers (§10). Where the code differs from an earlier line of
-> this design, §11 says so. r1 had the app remove files, worktrees and branches;
+> Status: **Implemented (r2), 2026-12-07; split 2026-12-10.** The user approved
+> r2 with the recommended answers (§10). At the user's request the work is two
+> stacked PRs: the basic soft delete (§3, §5 without the cleanup endpoint, the
+> Danger zone, the confirmation, Restore and the Deleted tab), then the
+> cleanup view (§4, `GET /projects/:id/cleanup`, "Clean up…"). Where the code
+> differs from an earlier line of this design, §11 says so. r1 had the app remove files, worktrees and branches;
 > the user changed that (2026-12-07): **Projects removes nothing on disk.**
 > Delete is a soft delete that cuts the project off from the app, and the
 > app shows the user the paths and the exact commands to clean up, to run or
