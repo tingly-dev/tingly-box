@@ -229,7 +229,7 @@ func TestCoordinatorSeesWhichThreadsRunBackgroundTasks(t *testing.T) {
 		{ID: "11111111-aaaa", Title: "Review", Status: db.ThreadWorking, RunningTasks: 2},
 		{ID: "22222222-bbbb", Title: "Docs", Status: db.ThreadWorking},
 	}
-	s := coordinatorSystemPrompt(Layout{Root: t.TempDir()}, p, threads, time.Now())
+	s := coordinatorContext(Layout{Root: t.TempDir()}, p, threads, time.Now())
 	assert.Contains(t, s, "status=working background_tasks=2")
 	assert.Equal(t, 1, strings.Count(s, "background_tasks=2"), "only the thread that has some says so")
 	assert.NotContains(t, s, "background_tasks=0")

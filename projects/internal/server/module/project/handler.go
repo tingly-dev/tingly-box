@@ -470,6 +470,20 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 	api.GET("/projects/:id/files", h.listFiles, tag,
 		swagger.WithDescription("The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file"),
 		swagger.WithResponseModel(rt.PublishedFilesResponse{}))
+	api.GET("/projects/defaults/coordinator-prompt", h.defaultCoordinatorPrompt, tag,
+		swagger.WithDescription("The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one"),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.PUT("/projects/defaults/coordinator-prompt", h.setDefaultCoordinatorPrompt, tag,
+		swagger.WithDescription("Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change"),
+		swagger.WithRequestModel(CoordinatorPromptRequest{}),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.GET("/projects/:id/coordinator-prompt", h.coordinatorPrompt, tag,
+		swagger.WithDescription("The system prompt the project's coordinator runs with, and the built-in one"),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
+	api.PUT("/projects/:id/coordinator-prompt", h.setCoordinatorPrompt, tag,
+		swagger.WithDescription("Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one"),
+		swagger.WithRequestModel(CoordinatorPromptRequest{}),
+		swagger.WithResponseModel(CoordinatorPromptResponse{}))
 	api.GET("/projects/:id/usage", h.usage, tag,
 		swagger.WithDescription("Token use by model and by thread"),
 		swagger.WithResponseModel(UsageResponse{}))
@@ -1254,6 +1268,79 @@ func (h *Handler) skillSources(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, SkillSourcesResponse{Sources: h.svc.SkillSources(p)})
+}
+
+// CoordinatorPromptResponse is a project's coordinator system prompt.
+type CoordinatorPromptResponse struct {
+	// Prompt is what the coordinator runs with: the project's own, or Default.
+	Prompt string `json:"prompt"`
+	// Custom says the project set its own; false follows Default and its updates.
+	Custom bool `json:"custom"`
+	// Default is the built-in prompt.
+	Default string `json:"default"`
+	// MaxLength is the longest prompt the server takes, in characters.
+	MaxLength int `json:"max_length"`
+}
+
+// CoordinatorPromptRequest sets a project's coordinator system prompt.
+type CoordinatorPromptRequest struct {
+	// Prompt is the new system prompt; empty, or the built-in text, goes back
+	// to the built-in one.
+	Prompt string `json:"prompt"`
+}
+
+func coordinatorPromptView(p *db.Project) CoordinatorPromptResponse {
+	return CoordinatorPromptResponse{Prompt: rt.CoordinatorPrompt(p), Custom: p.CoordinatorPrompt != "", Default: rt.DefaultCoordinatorPrompt(), MaxLength: rt.MaxCoordinatorPrompt}
+}
+
+func (h *Handler) coordinatorPrompt(c *gin.Context) {
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(p))
+}
+
+func (h *Handler) setCoordinatorPrompt(c *gin.Context) {
+	var req CoordinatorPromptRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	p, ok := h.project(c)
+	if !ok {
+		return
+	}
+	if err := h.svc.SetCoordinatorPrompt(p, req.Prompt); err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(p))
+}
+
+func (h *Handler) defaultCoordinatorPrompt(c *gin.Context) {
+	d, err := h.svc.Defaults()
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(d))
+}
+
+func (h *Handler) setDefaultCoordinatorPrompt(c *gin.Context) {
+	var req CoordinatorPromptRequest
+	if !apierr.Bind(c, &req) {
+		return
+	}
+	h.updateMu.Lock()
+	defer h.updateMu.Unlock()
+	d, err := h.svc.SetDefaultCoordinatorPrompt(req.Prompt)
+	if err != nil {
+		apierr.BadRequest(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, coordinatorPromptView(d))
 }
 
 func (h *Handler) listMemory(c *gin.Context) {

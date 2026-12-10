@@ -267,8 +267,9 @@ left out, Q6 one set of defaults now, templates later.
   are `FieldSetting` (fork + defaults), `FieldGrant` (defaults only),
   `FieldContent` (fork only) and `FieldState`. `copyFields` copies by kind and
   panics on an unclassified field; `TestEveryProjectFieldIsClassified` catches
-  one first. A new column (the output style, `CoordinatorPrompt` of #3027) needs
-  its entry there.
+  one first. A new column needs its entry there. `CoordinatorPrompt` is a
+  `FieldSetting`: the Prompt tab is a defaults tab, and the prompt has its own
+  route, `GET`/`PUT /projects/defaults/coordinator-prompt`, like a project's.
 - **API**: `GET`, `PATCH` and `DELETE /api/v1/projects/defaults`, each
   answering `{ defaults, builtin }` (both `Project`-shaped, so the dialog
   reuses its tabs unchanged). PATCH rather than PUT: it takes the settings part

@@ -47,6 +47,7 @@ var projectFields = map[string]FieldKind{
 	"CoordinatorModel":           FieldSetting,
 	"ThreadModel":                FieldSetting,
 	"CoordinatorEffort":          FieldSetting,
+	"CoordinatorPrompt":          FieldSetting,
 	"ThreadEffort":               FieldSetting,
 	"CoordinatorAutoAnswer":      FieldSetting,
 	"CoordinatorAutoAnswerSince": FieldState, // restamped when a project is made with auto-answer on

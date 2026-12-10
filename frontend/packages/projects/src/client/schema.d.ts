@@ -232,6 +232,30 @@ export interface paths {
         patch: operations["apiV1ProjectsDefaultsPatch"];
         trace?: never;
     };
+    "/api/v1/projects/defaults/coordinator-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one
+         * @description The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one
+         */
+        get: operations["apiV1ProjectsDefaultsCoordinator-promptGet"];
+        /**
+         * Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change
+         * @description Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change
+         */
+        put: operations["apiV1ProjectsDefaultsCoordinator-promptPut"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/directories": {
         parameters: {
             query?: never;
@@ -394,6 +418,30 @@ export interface paths {
          * @description Upload files for a message (multipart field "files"); they are kept in the library under uploads/
          */
         post: operations["apiV1ProjectsIdAttachmentsPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/coordinator-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The system prompt the project's coordinator runs with, and the built-in one
+         * @description The system prompt the project's coordinator runs with, and the built-in one
+         */
+        get: operations["apiV1ProjectsIdCoordinator-promptGet"];
+        /**
+         * Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one
+         * @description Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one
+         */
+        put: operations["apiV1ProjectsIdCoordinator-promptPut"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2120,6 +2168,23 @@ export interface components {
         ConversationListResponse: {
             /** @description Field conversations */
             conversations: components["schemas"]["Conversation"][];
+        };
+        CoordinatorPromptRequest: {
+            /** @description Field prompt */
+            prompt: string;
+        };
+        CoordinatorPromptResponse: {
+            /** @description Field custom */
+            custom: boolean;
+            /** @description Field default */
+            default: string;
+            /**
+             * Format: int64
+             * @description Field max_length
+             */
+            max_length: number;
+            /** @description Field prompt */
+            prompt: string;
         };
         CreateConversationRequest: {
             /** @description Field model */
@@ -4252,6 +4317,51 @@ export interface operations {
             };
         };
     };
+    "apiV1ProjectsDefaultsCoordinator-promptGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsDefaultsCoordinator-promptPut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinatorPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
     apiV1ProjectsDirectoriesPost: {
         parameters: {
             query?: never;
@@ -4480,6 +4590,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentsResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdCoordinator-promptGet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
+                };
+            };
+        };
+    };
+    "apiV1ProjectsIdCoordinator-promptPut": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Request body */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinatorPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoordinatorPromptResponse"];
                 };
             };
         };
