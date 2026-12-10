@@ -16,6 +16,7 @@ func TestNewServerMCPRuntimeOnFirstRun(t *testing.T) {
 		t.Fatalf("new config: %v", err)
 	}
 	s := NewServer(cfg)
+	t.Cleanup(s.Cancel()) // stops the limits sweeper, which reads clock.Now
 	defer s.CloseVirtualModelServer()
 
 	if s.mcpRuntime == nil {

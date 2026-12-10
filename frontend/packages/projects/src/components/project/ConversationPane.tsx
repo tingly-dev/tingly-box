@@ -9,7 +9,10 @@ import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
+import { REVEAL_RETRY_MS, REVEAL_TRIES, revealAttachment } from './PublishedFiles';
+import { useNotify } from '../../hooks/useNotify';
 import { HeldMessages } from './HeldMessages';
+import { userInputHistory } from './inputHistory';
 import type { BtwAnswer, SendMode } from '../Composer';
 import { ModelPicker } from '../ModelPicker';
 import { EffortPicker } from '../EffortPicker';
@@ -29,7 +32,7 @@ import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
-import { decisionSource, type DecisionSourceFields, type DismissReason } from './decision';
+import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { readLocal, writeLocal } from '../../utils/storage';
@@ -154,6 +157,11 @@ interface SuggestionsPayload {
     intent?: string;
     /** Omitted keeps the built-in actions; an explicit empty list offers none. */
     actions?: ProposalAction[];
+    /** The thread whose request the card is (propose_threads' requested_by). */
+    requested_by?: string;
+    requested_by_seq?: number;
+    /** What the project's auto-start did: how many it started; held is why the rest are not (busy: waiting for a slot, it keeps trying). */
+    auto_start?: { started: number; held?: 'busy' | 'chained' | 'unverified' | 'off' | 'failed' };
 }
 
 /**
@@ -185,6 +193,17 @@ function actionLabel(a: ProposalAction, t: TFunction, count: number): string {
  * dismissed proposal stays gone; a superseded one keeps its row, weak and
  * labelled expired, so it can still be started or dismissed.
  */
+/** Who asked for a card's proposals, and what auto-start did with them; none for the coordinator's own plan. */
+function originLines(pl: SuggestionsPayload | null | undefined, t: TFunction): string[] {
+    if (!pl?.requested_by) return [];
+    const seq = pl.requested_by_seq ?? 0;
+    const auto = pl.auto_start;
+    return [
+        auto && auto.started > 0 ? t('conversation.autoStarted', { seq }) : t('conversation.askedBy', { seq }),
+        ...(auto?.held ? [t(`conversation.autoHeld.${auto.held}`)] : []),
+    ];
+}
+
 function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled }: {
     message: TranscriptEntry;
     threads: Map<string, Thread>;
@@ -248,6 +267,9 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
         <Paper variant="outlined" sx={{ borderRadius: radius.card, p: 1.5 }} data-testid="suggestions-card">
             <Typography variant="overline" color="text.secondary">{pl?.title || t('conversation.suggested')}</Typography>
             {pl?.intent && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{pl.intent}</Typography>}
+            {originLines(pl, t).map((line) => (
+                <Typography key={line} variant="body2" color="text.secondary" data-testid="proposal-origin" sx={{ mt: 0.25 }}>{line}</Typography>
+            ))}
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 1 }}>
                 {visible.map(({ s, i }) => {
                     const th = s.thread_id ? threads.get(s.thread_id) : undefined;
@@ -364,14 +386,22 @@ interface Props {
     onChooseDecision: (messageId: string, index: number, custom?: string) => Promise<void>;
     /** Closes a decision card without an answer, from its menu. */
     onDismissDecision?: (messageId: string, reason: DismissReason) => Promise<void>;
+    /** The project's coordinator auto-answer: whether and when an open card answers itself. */
+    decisionAuto?: DecisionAuto;
     /** Interrupts the running coordinator turn, like a thread's stop. */
     onStop?: () => Promise<void>;
     /** An entry to bring into view and mark for a moment (a thread's "View reply"); onFocused says it was shown. */
     focusEventId?: string | null;
     onFocused?: () => void;
+    /** The prompt the coordinator predicts the user will type next, offered in the empty box. */
+    nextPrompt?: string;
+    /** A sent file (its library path) whose message to bring into view, reading earlier pages as needed. */
+    revealFile?: string | null;
+    /** Called once revealFile's message was shown, or could not be found. */
+    onFileRevealed?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, onStop, focusEventId, onFocused }: Props) {
+export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -393,6 +423,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     // The conversation's scroll: the latest entry by default, a position the
     // user scrolled to kept per conversation (it survives opening the chat
     // again), and new entries followed only while the view is at the bottom.
+    const inputHistory = useMemo(() => userInputHistory(messages), [messages]);
     const { scroller: scrollRef, contentRef, onScroll, awayFromBottom, toLatest, pause } = useConversationScroll({ conversationId: threadId, messages, busy, detail });
     const [settingsOpen, setSettingsOpen] = useState(() => readLocal('conversation.threadDefaultsOpen') === '1');
     const toggleSettings = () => {
@@ -463,7 +494,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
             case 'suggestions':
                 return <SuggestionsCard message={message} threads={threads} onAction={onCardAction} onOpen={onOpenThread} onTasks={onOpenTasks} disabled={disabled} />;
             case 'decision':
-                return <DecisionCard message={message} threads={threads} onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={onOpenThread} disabled={disabled} />;
+                return <DecisionCard message={message} threads={threads} auto={decisionAuto} onChoose={onChooseDecision} onDismiss={onDismissDecision} onOpen={onOpenThread} disabled={disabled} />;
             case 'thread_update':
                 return <Box data-event-id={message.id} sx={{ borderRadius: radius.row, transition: 'background-color 0.6s', '&[data-focused]': { bgcolor: 'action.selected' } }}><ThreadUpdateRow message={message} onOpen={onOpenThread} /></Box>;
             case 'system':
@@ -476,7 +507,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
             default:
                 return null;
         }
-    }, [threads, disabled, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, t]);
+    }, [threads, disabled, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, t]);
     // A user message's files, fetched against the project like a thread's.
     const attachments = useMemo<AttachmentsComponent>(() => ({ items, align, captions }) => <AttachmentChips owner={{ projectId }} items={items} align={align} captions={captions} />, [projectId]);
 
@@ -496,6 +527,37 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
         setTimeout(() => row.removeAttribute('data-focused'), 2000);
         onFocused?.();
     }, [focusEventId, messages, onFocused, pause, scrollRef]);
+
+    // The project's Files asked to show the message that carried a file.
+    const notify = useNotify();
+    const loadingEarlier = useRef(false);
+    useEffect(() => {
+        if (!revealFile) return;
+        let tries = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const look = () => {
+            if (revealAttachment(scrollRef.current, revealFile)) {
+                pause();
+                onFileRevealed?.();
+                return;
+            }
+            if (more && onLoadEarlier) {
+                if (loadingEarlier.current) return;
+                loadingEarlier.current = true;
+                onLoadEarlier().catch(() => onFileRevealed?.()).finally(() => { loadingEarlier.current = false; });
+                return;
+            }
+            // The conversation may still be rendering (a thread pane closing over it).
+            if (++tries < REVEAL_TRIES) {
+                timer = setTimeout(look, REVEAL_RETRY_MS);
+                return;
+            }
+            notify(t('sentFiles.notLoaded'), 'info');
+            onFileRevealed?.();
+        };
+        look();
+        return () => clearTimeout(timer);
+    }, [revealFile, messages, more, onLoadEarlier, onFileRevealed, pause, scrollRef, notify, t]);
 
     return (
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
@@ -566,6 +628,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     // Per conversation: its draft starts fresh.
                     key={threadId}
                     draftKey={threadId}
+                    history={inputHistory}
                     autoFocus
                     disabled={disabled}
                     seed={seed}
@@ -577,6 +640,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                     sendModes
                     insertable={insertable}
                     onBtw={onBtw}
+                    suggestion={nextPrompt}
                     commands={customCommands.commands}
                     onManageCommands={customCommands.editable && customCommands.ready ? () => setManageCommands(true) : undefined}
                     onSend={async (text, attachments, mode) => {

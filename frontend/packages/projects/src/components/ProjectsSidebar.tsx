@@ -5,7 +5,8 @@ import { fontSizes } from '@tingly/ui/theme/fonts';
 import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useProjectList } from '../hooks/useProjectList';
-import { toggleProjectPin, useProjectPins } from '../hooks/useProjectPins';
+import { setProjectStarred } from '../hooks/projectListStore';
+import { useNotify } from '../hooks/useNotify';
 import { Add, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
@@ -31,8 +32,9 @@ export interface ProjectsSidebarRow {
     /** Trailing content: a count, a status mark. */
     end?: ReactNode;
     /**
-     * A pin control, beside the row rather than in its link (a button cannot
-     * sit inside an anchor). Hidden until the row is hovered or focused.
+     * A star control, beside the row rather than in its link (a button cannot
+     * sit inside an anchor). Hidden until the row is hovered or focused; a
+     * starred row already shows the star as its icon.
      */
     pin?: { pinned: boolean; label: string; onToggle: () => void };
 }
@@ -63,12 +65,16 @@ export interface ProjectsSidebarProps {
     showProjects?: boolean;
     /** List the working folders (default false): the saved ones and any folder with a session, with what waits there. */
     showWorkdirs?: boolean;
-    /** Host sections, rendered after Projects. */
+    /** Host sections, rendered after Projects and Workdirs. */
     sections?: ProjectsSidebarSection[];
-    /** Show the IM entry at the bottom when the host has IM (default true). */
+    /** Show the IM entry at the top when the host has IM (default true). */
     showIm?: boolean;
-    /** Host-specific destinations displayed below the IM chats entry. */
-    imRows?: ProjectsSidebarRow[];
+    /**
+     * How the host shows the IM entry, when its IM page is its own (Tingly
+     * Box's bot page, which binds chats too): its label, icon and when it is
+     * the open page. Where it leads is `paths.im`.
+     */
+    imRow?: Pick<ProjectsSidebarRow, 'label' | 'icon' | 'selected'>;
     /** Called after a row or link is followed (closes a host's mobile drawer). */
     onNavigate?: () => void;
 }
@@ -226,7 +232,7 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
 
 const EMPTY_SECTIONS: NonNullable<ProjectsSidebarProps['sections']> = [];
 
-/** The sticky IM block at the sidebar's bottom; the Workspace home's enablement hint anchors here. */
+/** The IM block at the sidebar's top; the Workspace home's enablement hint anchors here. */
 export const IM_SIDEBAR_ANCHOR_ID = 'projects-sidebar-im';
 
 /**
@@ -235,7 +241,7 @@ export const IM_SIDEBAR_ANCHOR_ID = 'projects-sidebar-im';
  * whatever sections the host adds. It knows nothing about the host; Tingly Box
  * passes its working folders in as a section.
  */
-export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, showIm = true, imRows = [], sections = EMPTY_SECTIONS, onNavigate }: ProjectsSidebarProps) {
+export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, showIm = true, imRow, sections = EMPTY_SECTIONS, onNavigate }: ProjectsSidebarProps) {
     const { t } = useTranslation('projects');
     const navigate = useNavigate();
     const location = useLocation();
@@ -247,8 +253,7 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
     const { projects, folders } = useProjectList(showProjects || showWorkdirs, (ev) => {
         if (ev.type === 'thread') setRevisions((r) => ({ ...r, [ev.project_id]: (r[ev.project_id] ?? 0) + 1 }));
     }, () => setReconnect((n) => n + 1));
-    // The device's own pins: the list sorts by them, the rows toggle and show them.
-    const pinnedIds = useProjectPins();
+    const notify = useNotify();
     const [params] = useSearchParams();
     const scope = location.pathname === paths.folder().split('?')[0] ? params.get('path') ?? '' : undefined;
 
@@ -269,25 +274,25 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
                 onNavigate?.();
             },
         },
-        rows: (projects ?? []).map((p) => {
-            const pinned = pinnedIds.has(p.id);
-            return {
-                key: p.id,
-                label: p.name,
-                title: p.name,
-                // A paused project's icon is the pause mark itself — uncolored, like every row icon.
-                icon: p.paused ? <Pause /> : p.starred ? <Star /> : <Stack />,
-                to: paths.project(p.id),
-                selected: location.pathname === paths.project(p.id),
-                paused: p.paused,
-                pin: {
-                    pinned,
-                    label: pinned ? t('sidebar.unpin') : t('sidebar.pin'),
-                    onToggle: () => toggleProjectPin(p.id),
-                },
-                ...state(p),
-            };
-        }),
+        // The row's star is the project's own (the project page's star):
+        // starred projects lead the list, paused ones sink (useProjectList).
+        rows: (projects ?? []).map((p) => ({
+            key: p.id,
+            label: p.name,
+            title: p.name,
+            // A paused project's icon is the pause mark itself, a starred one the
+            // star — uncolored, like every row icon.
+            icon: p.paused ? <Pause /> : p.starred ? <Star /> : <Stack />,
+            to: paths.project(p.id),
+            selected: location.pathname === paths.project(p.id),
+            paused: p.paused,
+            pin: {
+                pinned: p.starred,
+                label: p.starred ? t('common.unstar') : t('common.star'),
+                onToggle: () => void setProjectStarred(p.id, !p.starred).catch((e: Error) => notify(e.message, 'error')),
+            },
+            ...state(p),
+        })),
         empty: projects ? t('sidebar.noProjects') : undefined,
     } : null;
 
@@ -309,36 +314,35 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
         empty: folders ? t('sidebar.noWorkdirs') : undefined,
     } : null;
 
-    // IM is configuration, not content: one row pinned at the bottom (TEP #2143).
+    // IM is configuration, not content (TEP #2143): one fixed row without a
+    // header, first in the sidebar so it never scrolls out of reach.
     const imSection: ProjectsSidebarSection | null = showIm && im && paths.im ? {
         key: 'im',
         title: '',
-        rows: [...imRows, {
+        rows: [{
             key: 'im',
-            label: t('im.title'),
-            icon: <ChatBubble />,
+            label: imRow?.label ?? t('im.title'),
+            icon: imRow?.icon ?? <ChatBubble />,
             end: botCount == null ? undefined : <Typography component="span" sx={{ fontSize: fontSizes.micro, color: 'text.disabled' }}>{t('im.bots', { count: botCount })}</Typography>,
             to: paths.im,
-            selected: location.pathname === paths.im,
+            selected: imRow?.selected ?? location.pathname === paths.im,
         }],
     } : null;
 
     return (
-        <Box component="nav" aria-label={t('nav.projects')} sx={{ py: 1, minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
-            <Box sx={{ flex: 1 }}>
-                {[...(projectSection ? [projectSection] : []), ...(workdirSection ? [workdirSection] : []), ...sections].map((s, i) => (
-                    <Box key={s.key}>
-                        {i > 0 && <Divider sx={{ mx: 2, my: 1 }} />}
-                        <SectionView section={s} onNavigate={onNavigate} />
-                    </Box>
-                ))}
-            </Box>
+        <Box component="nav" aria-label={t('nav.projects')} sx={{ py: 1 }}>
             {imSection && (
-                <Box id={IM_SIDEBAR_ANCHOR_ID} sx={{ position: 'sticky', bottom: 0, bgcolor: 'background.paper', mt: 1 }}>
-                    <Divider sx={{ mx: 2, mb: 1 }} />
+                <Box id={IM_SIDEBAR_ANCHOR_ID}>
                     <SectionView section={imSection} onNavigate={onNavigate} />
+                    <Divider sx={{ mx: 2, my: 1 }} />
                 </Box>
             )}
+            {[...(projectSection ? [projectSection] : []), ...(workdirSection ? [workdirSection] : []), ...sections].map((s, i) => (
+                <Box key={s.key}>
+                    {i > 0 && <Divider sx={{ mx: 2, my: 1 }} />}
+                    <SectionView section={s} onNavigate={onNavigate} />
+                </Box>
+            ))}
         </Box>
     );
 }

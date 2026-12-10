@@ -9,6 +9,13 @@ afterEach(cleanup);
 const projectCommand: CustomCommandInfo = { name: 'review', description: 'Review the diff', prompt: 'Review: $ARGUMENTS', arguments: true, source: 'skill' };
 
 describe('CustomCommandsDialog', () => {
+    it('edits only the project\'s own skills, not the ones read from the repo or home', () => {
+        const repo: CustomCommandInfo = { name: 'changelog', description: 'From the repo', prompt: 'x', arguments: false, source: 'skill', scope: 'repo' };
+        render(<CustomCommandsDialog open onClose={vi.fn()} commands={[{ ...projectCommand, scope: 'project' }, repo]} onSave={vi.fn()} />);
+        expect(screen.getByText('/review')).toBeVisible();
+        expect(screen.queryByText('/changelog')).toBeNull();
+    });
+
     it('lists the project commands and saves an added one', async () => {
         const save = vi.fn().mockResolvedValue(undefined);
         const onClose = vi.fn();

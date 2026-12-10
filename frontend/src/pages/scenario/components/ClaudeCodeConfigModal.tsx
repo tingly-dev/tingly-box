@@ -9,13 +9,11 @@ import { resolveLanguage } from '@/i18n';
 import CodeBlock from '@/components/CodeBlock';
 import { shouldIgnoreDialogClose } from '@/pages/scenario/components/dialogClose';
 import { ManualFileSection, type ManualFileTab } from './config/ManualFileSection';
-import { useScenarioPageModal } from '@/features/scenario/ScenarioPageContext';
-import ClaudeCodeQuickConfig, { CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY, CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES, coAuthoredBySettings, derivePrefsFromRules, prefsToEnvPreview } from './ClaudeCodeQuickConfig';
+import ClaudeCodeQuickConfig, { CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY, CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES, coAuthoredBySettings } from './ClaudeCodeQuickConfig';
 import type { ClaudeCodeDefaultMode, ClaudeCodePrefs } from './ClaudeCodeQuickConfig';
 import type { AgentApplyResult } from './agentSetup';
 import Context1MChangeBanner from './Context1MChangeBanner';
 import { api } from '@/services/api';
-import { restoreAppliedClaudeCodePrefs } from './claudeCodePrefsState';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -29,10 +27,6 @@ const STATUSLINE_SCRIPT_PS1_URL = 'https://raw.githubusercontent.com/tingly-dev/
 interface ClaudeCodeConfigModalProps {
     open: boolean;
     onClose: () => void;
-    /** Unified mode: slots with a rule of their own. */
-    slots?: string[];
-    baseUrl: string;
-    rules: any[];
     copyToClipboard: (text: string, label: string) => Promise<void>;
     // Apply the current quick-config prefs. The modal owns prefs state;
     // this callback is what writes them to ~/.claude/settings.json. The
@@ -43,7 +37,8 @@ interface ClaudeCodeConfigModalProps {
     // the files); without it, success is shown in-modal like a failure.
     onApplied?: (result: AgentApplyResult) => void;
     isApplyLoading?: boolean;
-    // Pending 1M context change (scoped to the toggled rule) to preview in the modal
+    // Pending 1M context change, announced by a banner (the backend preview
+    // reads the saved rule)
     pendingContext1MChange?: { enabled: boolean; ruleUuid?: string } | null;
 }
 
@@ -125,16 +120,12 @@ console.log("Config written to", targetPath);`;
 const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
     open,
     onClose,
-    slots,
-    baseUrl,
-    rules,
     copyToClipboard,
     onApplyWithPrefs,
     onApplied,
     isApplyLoading = false,
     pendingContext1MChange,
 }) => {
-    const { token } = useScenarioPageModal();
     const { t, i18n } = useTranslation();
     const modalText = MODAL_TEXT[resolveLanguage(i18n.language)];
     const [mainTab, setMainTab] = React.useState<MainTab>('quick');
@@ -147,15 +138,14 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
     const [coAuthoredBy, setCoAuthoredBy] = React.useState(CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
     const [isConfigLoading, setIsConfigLoading] = React.useState(false);
 
-    // Prefs is the single source of truth for both tabs. On open, restore the
-    // values previously applied to ~/.claude/settings.json; first-time users
-    // still start from routing-aware recommendations.
-    const [prefs, setPrefs] = React.useState<ClaudeCodePrefs>(() =>
-        derivePrefsFromRules({ rules, slots })
-    );
+    // Prefs is the single source of truth for both tabs. On open they are what
+    // ~/.claude/settings.json holds (tb's defaults for a first apply), with the
+    // model slots and window the rules give now: the backend works them out
+    // (POST /config/claude/preview), the page keeps no copy of the rules.
+    const [prefs, setPrefs] = React.useState<ClaudeCodePrefs>({});
     React.useEffect(() => {
         if (!open) {
-            setPrefs(derivePrefsFromRules({ rules, slots }));
+            setPrefs({});
             setDefaultMode('auto');
             setShowThinkingSummaries(CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
             setCoAuthoredBy(CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
@@ -166,50 +156,29 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
             return;
         }
 
-        // A pending routing 1M change previews the rule's new model slots
-        // (with the [1m] suffix applied). It must NOT discard the user's other
-        // applied prefs (max tokens, timeout, privacy switches): those are
-        // restored exactly as on a normal open, then the model slots + the
-        // 1M-driven auto-compact window are overlaid from the rule-derived
-        // generated prefs. So we still fetch the applied config here and merge
-        // via restoreAppliedClaudeCodePrefs — only the `generated` input differs.
-        const tempRules = pendingContext1MChange == null ? rules : rules.map(rule => {
-            if (pendingContext1MChange.ruleUuid && rule.uuid !== pendingContext1MChange.ruleUuid) {
-                return rule;
-            }
-            return {
-                ...rule,
-                flags: {
-                    ...rule.flags,
-                    context1m: pendingContext1MChange.enabled,
-                },
-            };
-        });
-        const generated = derivePrefsFromRules({ rules: tempRules, slots });
-
         let active = true;
         setIsConfigLoading(true);
-        void api.getAppliedClaudeConfig().then(result => {
+        void Promise.all([api.getAppliedClaudeConfig(), api.previewClaudeConfig()]).then(([applied, preview]) => {
             if (!active) return;
-            if (result?.success && result.exists) {
-                setPrefs(restoreAppliedClaudeCodePrefs({
-                    generated,
-                    applied: result.preferences || {},
-                }));
-                setDefaultMode((result.defaultMode || 'auto') as ClaudeCodeDefaultMode);
-                setShowThinkingSummaries(result.showThinkingSummaries ?? CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
-                setCoAuthoredBy(result.coAuthoredBy ?? CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
-                setSkipWebFetchPreflight(result.skipWebFetchPreflight ?? undefined);
-                setInstallStatusLine(!!result.installStatusLine);
+            if (preview?.success) {
+                setPrefs(preview.preferences || {});
             } else {
-                setPrefs(generated);
+                setApplyResult({ success: false, error: preview?.error || 'Failed to load the Claude Code configuration' });
+            }
+            if (applied?.success && applied.exists) {
+                setDefaultMode((applied.defaultMode || 'auto') as ClaudeCodeDefaultMode);
+                setShowThinkingSummaries(applied.showThinkingSummaries ?? CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
+                setCoAuthoredBy(applied.coAuthoredBy ?? CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
+                setSkipWebFetchPreflight(applied.skipWebFetchPreflight ?? undefined);
+                setInstallStatusLine(!!applied.installStatusLine);
+            } else {
                 setDefaultMode('auto');
                 setShowThinkingSummaries(CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
                 setCoAuthoredBy(CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
                 setSkipWebFetchPreflight(undefined);
                 setInstallStatusLine(true);
-                if (result?.success === false) {
-                    setApplyResult({ success: false, error: result.error || 'Failed to load the applied Claude Code configuration' });
+                if (applied?.success === false) {
+                    setApplyResult({ success: false, error: applied.error || 'Failed to load the applied Claude Code configuration' });
                 }
             }
         }).finally(() => {
@@ -219,7 +188,7 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
         return () => {
             active = false;
         };
-    }, [pendingContext1MChange, rules, slots, open]);
+    }, [open]);
 
     // Editing prefs after a previous Apply invalidates the success state —
     // hide the old alert so the user can tell their next Apply hasn't run yet.
@@ -245,12 +214,23 @@ const ClaudeCodeConfigModal: React.FC<ClaudeCodeConfigModalProps> = ({
 
     const claudeJsonConfig = { hasCompletedOnboarding: true };
 
-    // Env map for both the manual tab (display/copy) and the preview dialog.
-    // Derived from prefs so what the user sees matches what Apply will write.
-    const envConfig = React.useMemo(
-        () => prefsToEnvPreview(prefs, baseUrl, token),
-        [prefs, baseUrl, token],
-    );
+    // Env map for both the manual tab (display/copy) and the preview dialog:
+    // what an apply of prefs writes, worked out by the backend (rules' slots
+    // and window), pointed at this page's address for copy-paste use.
+    const [envConfig, setEnvConfig] = React.useState<Record<string, string>>({});
+    React.useEffect(() => {
+        if (!open || Object.keys(prefs).length === 0) return;
+        let active = true;
+        const timer = setTimeout(() => {
+            void api.previewClaudeConfig({ preferences: prefs as Record<string, string> }).then(preview => {
+                if (active && preview?.success) setEnvConfig(preview.env || {});
+            });
+        }, 250);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+        };
+    }, [open, prefs]);
 
     const settingsConfig = React.useMemo(
         () => ({ env: envConfig, defaultMode, showThinkingSummaries, ...(skipWebFetchPreflight === undefined ? {} : { skipWebFetchPreflight }), ...coAuthoredBySettings(coAuthoredBy) }),
@@ -375,12 +355,14 @@ node -e '${nodeCode.replace(/'/g, "'\\''")}'`;
     };
 
     const handleResetDefaults = React.useCallback(() => {
-        setPrefsAndClearResult(derivePrefsFromRules({ rules, slots }));
+        void api.previewClaudeConfig({ defaults: true }).then(preview => {
+            if (preview?.success) setPrefsAndClearResult(preview.preferences || {});
+        });
         setDefaultModeAndClearResult('auto');
         setShowThinkingSummariesAndClearResult(CLAUDE_CODE_DEFAULT_SHOW_THINKING_SUMMARIES);
         setCoAuthoredByAndClearResult(CLAUDE_CODE_DEFAULT_CO_AUTHORED_BY);
         setSkipWebFetchPreflight(false);
-    }, [rules, slots, setCoAuthoredByAndClearResult, setDefaultModeAndClearResult, setPrefsAndClearResult, setShowThinkingSummariesAndClearResult]);
+    }, [setCoAuthoredByAndClearResult, setDefaultModeAndClearResult, setPrefsAndClearResult, setShowThinkingSummariesAndClearResult]);
 
     const canApply = !!onApplyWithPrefs;
 

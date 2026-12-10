@@ -1,5 +1,6 @@
 import type { ReferenceImage } from '@/pages/image/components/ImageGenReferenceImages';
 import type { ImageProfile } from '@/features/image/imageProfileTypes';
+import { populatedOnly } from '../mockConfig';
 
 // Placeholder artwork for the prototype: flat SVGs, so the library looks like
 // a library without shipping binary fixtures.
@@ -75,7 +76,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
 
 // Mock-mode seed (`pnpm dev:mock` only) — what a user with a few profiles would see.
-export const mockProfiles = (): ImageProfile[] => [
+export const mockProfiles = (): ImageProfile[] => populatedOnly([
     {
         id: 'linxia-film',
         name: '林夏 · 胶片人像',
@@ -128,4 +129,4 @@ export const mockProfiles = (): ImageProfile[] => [
         count: 1,
         updatedAt: now - 10 * DAY,
     },
-];
+]);

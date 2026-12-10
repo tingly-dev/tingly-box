@@ -87,9 +87,9 @@ Consequences:
 | Property | How it works |
 |---|---|
 | **All fields use `omitempty`** | A reflection test (`TestClaudeCodePrefs_AllTypedFieldsUseOmitempty`) keeps this honest — without it the marshal would emit `"FOO": ""` and ToEnv would write a blank env into settings.json. |
-| **Server-injected keys win** | `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` come from the server context, applied **after** `Extra` is merged. A malicious or sloppy prefs payload cannot redirect the proxy URL or swap the auth token. |
+| **Server-injected keys win** | `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` come from the server context, applied **after** `Extra` is merged. A malicious or sloppy prefs payload cannot redirect the proxy URL or swap the auth token. The base URL is the listen address (§5.6), and the model slots are overwritten from the rules (§5.5). |
 | **Frontend speaks the same JSON** | The TS interface uses env names as keys (`prefs.ANTHROPIC_DEFAULT_SONNET_MODEL`). What the form edits is exactly what gets POST'd is exactly what lands in settings.json. |
-| **1M suffix is just text** | `[1m]` is a substring of the model ID. The UI toggles append/strip; the backend never special-cases it. The gateway handles the suffix at routing time. |
+| **1M suffix comes from the rule** | `[1m]` is a substring of the model ID, appended by `ClaudeCodeSlotModels` when the slot's rule has `context_1m`. The gateway handles the suffix at routing time. |
 
 ### 3.1 `defaultMode` lives under `permissions`, not top-level
 
@@ -204,7 +204,10 @@ A "Preview generated env" button opens a secondary dialog showing
 `JSON.stringify({env: prefsToEnv(...)}, null, 2)`. This is the literal
 content that will land under the `env` key in `settings.json` — including
 the 1M suffix on the model string, the server-injected base URL, and the
-real auth token. Reused by the Manual tab.
+real auth token. Reused by the Manual tab. The preview's base URL is the
+address the browser uses (what a client on another machine would need for the
+Manual tab); Apply itself writes the server's listen address (§5.6), so the
+two differ when the UI is reached through a forwarded port or a proxy.
 
 ### 4.5 Applied-state persistence
 
@@ -216,6 +219,8 @@ values, while the five model slots are always regenerated from the current
 mode's well-known rule UUIDs. This keeps max-output, timeout, privacy, and
 network adjustments durable without allowing stale strings in the local file
 to mask a renamed rule `request_model` or a unified/separate mode change.
+The auto-compact window is restored too, except that a tb default
+(`200000` / `1000000`) follows the rules' current 1M flag (§5.6).
 
 `CLAUDE_CODE_MAX_OUTPUT_TOKENS` stays in the first expanded Model routing group.
 It is adjusted often enough that hiding it with the advanced limits creates
@@ -269,13 +274,13 @@ plus the rules of the slots that have one of their own (see
 `claude-code-slots.md`); the modal receives that slot list alongside the
 rules and does not re-filter anything.
 
-### 5.3 UUID lookup (modal side)
+### 5.3 UUID lookup (backend side)
 
-`derivePrefsFromRules({ rules, slots })` in `ClaudeCodeQuickConfig.tsx` uses
-the UUIDs as keys. It does not depend on array order or canonical
-canonical names:
+`agent.ClaudeCodeSlotModels` uses the UUIDs as keys; the modal gets the
+slots it shows from `POST /config/claude/preview` and does not resolve them
+itself. It does not depend on array order or canonical names:
 
-- a slot in `slots` whose `builtin:claude_code:<slot>` rule is active
+- a slot with an active `builtin:claude_code:<slot>` rule of its own
   requests that rule's `request_model`;
 - every other slot requests the `builtin:claude_code:cc` rule's.
 
@@ -305,27 +310,43 @@ The env string is the rule's primary key for routing. That's why the
 form's "model slot" input is, semantically, the routing key — not a
 display label.
 
-### 5.5 Intentional decoupling: Quick Config edits env, not rules
+### 5.5 Model slots are the rules' (superseded the env/rule decoupling)
 
-Typing a different model in a Quick Config slot only changes the env
-written to `settings.json`. It does **not** mutate the corresponding
-rule. The consequence:
+Until 2026-12 a Quick Config slot was free text: typing a model only changed
+the env, not the rule, so advanced users could point Claude Code at a model tb
+does not route. That decoupling no longer holds and the slot inputs are
+read-only, showing what the rule gives:
 
-- If the user types `claude-3-5-sonnet-20241022` into the Sonnet slot,
-  Claude Code will send that string as the model. tb has no rule with
-  `request_model = "claude-3-5-sonnet-20241022"` under the `claude_code`
-  scenario, so the request 404s (or falls through to a configured
-  default, depending on the routing logic).
-- To make it actually route, the user must also edit the rule's
-  `request_model` from the rules table on the page.
+- reopening the dialog already regenerated every slot from the rules (§4.5), so
+  a typed model lasted one apply and was then lost;
+- `/config/claude/status` compares the file with the rule-derived slots, so a
+  typed model left the page "outdated" for good;
+- the CLI, Projects threads and profiles all take slots from the rules
+  (`agent-config-ssot.md`), and the page that applied could hold stale rules
+  (a rename in another tab, a 1M re-apply that dropped the split slots).
 
-We kept this decoupling on purpose. It lets advanced users bypass tb's
-own routing layer entirely — for example, configuring Claude Code to
-target a model name routed by a different gateway on the same proxy
-URL — without forcing the form to surface concepts ("rule", "service",
-"provider") that are normally hidden one level below.
+So `POST /config/apply/claude` now overwrites the six slots with
+`ClaudeCodeSlotModels` (`agent.ApplyMainClaudeCodeRouting`) whatever the body
+says. A model the rules do not route is set by renaming the rule.
 
-### 5.6 Profile settings are inherited, overridable derived artifacts
+### 5.6 What an apply writes (rules checked by the config apply harness)
+
+`internal/server/configapply_harness_test.go` drives these through the real
+router into an isolated HOME (`script/ci/checks/harness-config-apply.sh`,
+`verify-config-apply.yml` on PRs touching apply code):
+
+| Part | Rule |
+|---|---|
+| Base URL (`ANTHROPIC_BASE_URL`, `TINGLY_API_URL`; Codex / OpenCode / dsh / WorkBuddy / profile files, Projects env and MCP configs too) | `Config.LocalBaseURL()` in the server, `AppManager.RuntimeBaseURL()` in a CLI process (the running server's port and host files), both `config.LocalBaseURLFor`: the server's own listen host and port, never the request's Host / Origin / X-Forwarded-*. An empty or wildcard host (`0.0.0.0`, `::`) becomes `localhost`; any other host is used as given. Apply writes files on the server's machine, so the listen address is what reaches it from there; a browser on a forwarded port or a proxy sees another address. There is no per-apply override. |
+| Manual configs (the Manual tab, copy-paste snippets and scripts, the Codex / OpenCode / dsh previews) | the address the page reached tb at (`getApiBaseUrl`, i.e. the browser's origin; the desktop app's gateway port), sent as `baseUrl` to the preview endpoints and checked by `manualBaseURL` (http(s) URL with a host); empty falls back to the listen address. A manual config is used wherever the user pastes it, usually another machine, so the listen address (`localhost`) would be wrong there. Apply never reads `baseUrl`. SSH tunnels and proxies that only expose the UI have no clean answer and are left to the user. |
+| Model slots | the rules (§5.5), `ANTHROPIC_MODEL` left out when it equals the sonnet slot. |
+| 1M | a slot whose rule has `context_1m` gets `[1m]`; the auto-compact window follows the flag while it holds tb's default for the other state (`200000` ↔ `1000000`, or nothing with 1M on); any other window is the user's and is kept. The same policy (`followContext1MWindow`) applies to Projects launches and profiles (a profile's window follows its own rules, not the main file's), and `/config/claude/status` compares the window. |
+| env | merged, not replaced: the typed preference keys and the connection keys (`ClaudeCodeManagedEnvKeys`) are rewritten (an empty preference removes the key), every other key in the user's env stays (#3036). The CLI's `agent apply claude-code` is the same apply (`agent.ApplyMainClaudeCodeSettings`), re-run on what the file holds; a file tb has not applied yet gets tb's defaults for what it does not set. |
+| Other settings | only the keys apply owns change (`defaultMode`, `permissions.defaultMode`, `showThinkingSummaries`, Co-Authored-By, statusLine when asked); `model`, hooks, plugins, permission lists stay. |
+| Re-apply from the page | one-click Apply and a rule's 1M toggle send `{reapply: true}`: the backend re-applies what the file holds (preferences, mode, thinking summaries, status line) with the rules' slots and window, the same apply as the CLI's. The 1M toggle re-applies only after the rule is saved. |
+| Dialog | its preferences and env come from `POST /config/claude/preview` (what the file holds, `defaults` for reset, or the edited values), through the rules; the Manual tab's env points at the page's address. The page keeps no copy of the slot or window rules. |
+
+### 5.7 Profile settings are inherited, overridable derived artifacts
 
 The profile system at `/agent/claude_code/profile/:profileId` uses the
 scenario string `claude_code:<profileId>` and its **own** set of rules
@@ -475,8 +496,8 @@ explanations, etc.).
    translation as a compile error.
 
 4. (Optional) **Default value** — if tb has an opinion, add it to
-   `DefaultClaudeCodePrefs` (`prefs.go`) and `derivePrefsFromRules`
-   (`ClaudeCodeQuickConfig.tsx`).
+   `DefaultClaudeCodePrefs` (`prefs.go`); the dialog gets it from the
+   preview endpoint.
 
 No swagger / OpenAPI regen step is required for the env itself — the
 field flows through the existing `Preferences` body. The only thing that

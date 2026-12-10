@@ -22,6 +22,8 @@ type Driver struct {
 	cliPath        string
 	discovery      *CLIDiscovery
 	forceAvailable bool
+	// flags caches which flags each binary's --help lists (see listsFlag).
+	flags sync.Map // flagKey -> bool
 }
 
 // NewDriver creates a new Claude Driver.
@@ -117,6 +119,9 @@ func (d *Driver) Prepare(ctx context.Context, prompt string, opts agentboot.Exec
 	if err != nil {
 		return nil, err
 	}
+	if opts.PromptSuggestions && format == agentboot.OutputFormatStreamJSON && d.listsFlag(ctx, binary, flagPromptSuggestions) {
+		args = append(args, flagPromptSuggestions)
+	}
 
 	logrus.Infof("claude code cmd: %s %s", binary, strings.Join(args, " "))
 
@@ -138,6 +143,13 @@ func (d *Driver) Prepare(ctx context.Context, prompt string, opts agentboot.Exec
 	// Per-execution env overrides (e.g. gateway routing for remote control).
 	if len(opts.Env) > 0 {
 		env = MergeEnv(env, opts.Env)
+	}
+	if opts.EagerHostTools {
+		// Claude Code defers MCP discovery behind ToolSearch unless told not to.
+		env = MergeEnv(env, []string{FormatEnv(EnvEnableToolSearch, "false")})
+	}
+	if opts.ResumeInterruptedTurn {
+		env = MergeEnv(env, []string{FormatEnv(EnvResumeInterruptedTurn, "1")})
 	}
 
 	// Build the initial prompt channel (stream-json mode injects a user message into stdin)
@@ -232,8 +244,8 @@ func (d *Driver) buildArgs(
 		MaxTurns:             opts.MaxTurns,
 		CustomSystemPrompt:   opts.CustomSystemPrompt,
 		AppendSystemPrompt:   opts.AppendSystemPrompt,
-		AllowedTools:         opts.AllowedTools,
-		DisallowedTools:      opts.DisallowedTools,
+		AllowedTools:         allowedTools(opts),
+		DisallowedTools:      disallowedTools(opts),
 		MCPServers:           opts.MCPServers,
 		MCPConfigPath:        opts.MCPConfigPath,
 		StrictMcpConfig:      opts.StrictMcpConfig,
@@ -243,6 +255,8 @@ func (d *Driver) buildArgs(
 
 		AdditionalMCPConfigPaths: opts.AdditionalMCPConfigPaths,
 	}
+
+	withOutputStyle(&commonOpts, opts.OutputStyle)
 
 	// Auto-enable stdio permission protocol for stream-json mode.
 	if format == agentboot.OutputFormatStreamJSON && commonOpts.PermissionPromptTool == "" {
@@ -315,4 +329,28 @@ func (d *Driver) buildArgs(
 
 func isRoot() bool {
 	return os.Getuid() == 0
+}
+
+// withOutputStyle ends the session's system prompt with style: after a
+// replaced prompt (--system-prompt) when there is one, else after what is
+// appended to Claude Code's own. Claude Code's native outputStyle setting is
+// not used: in 2.1.337 a native style reaches the model as a <system-reminder>
+// user message rather than the system prompt, its built-in styles are written
+// for coding sessions, and a custom one must be a file under the repository's
+// or the user's .claude/output-styles (projects/.design/output-style.md).
+func withOutputStyle(opts *CommonOptions, style string) {
+	if style == "" {
+		return
+	}
+	join := func(prompt string) string {
+		if prompt == "" {
+			return style
+		}
+		return prompt + "\n\n" + style
+	}
+	if opts.CustomSystemPrompt != "" {
+		opts.CustomSystemPrompt = join(opts.CustomSystemPrompt)
+		return
+	}
+	opts.AppendSystemPrompt = join(opts.AppendSystemPrompt)
 }

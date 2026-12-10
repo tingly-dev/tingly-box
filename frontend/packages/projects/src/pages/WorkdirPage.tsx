@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, IconButton, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, List, ListItemButton, ListItemText, Menu, MenuItem, Skeleton, Tooltip, Typography } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useDocumentTitle } from '@tingly/ui';
+import { GuideButton, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { api, unwrap, type Attachment, type BackgroundTask, type Project, type Thread, type ThreadEvent } from '../client';
 import { AddWorkdirDialog } from '../components/workdir/AddWorkdirDialog';
@@ -81,6 +81,8 @@ export default function WorkdirPage() {
     const onThreadEvent = useRef<(ev: ProjectEvent) => void>(() => undefined);
     const { folders, reload: reloadList } = useProjectList(true, (ev) => onEvent.current(ev), () => onOpen.current());
     const folder = scope ? folders?.find((f) => f.path === scope) : undefined;
+    // A newcomer (no working folder yet) gets the guide open above the prompt; anyone else can unfold it.
+    const guide = useStepGuide(folders && folders.length === 0);
     // Which folders' threads this page lists, including folders with only archived sessions.
     const listed = !folders ? null
         : scope ? (folder ? [folder.id] : [])
@@ -99,6 +101,29 @@ export default function WorkdirPage() {
     // The add dialog lives in the URL, so a link (the sidebar's "add") opens it.
     const adding = params.get('add') === '1';
     const [error, setError] = useState<string | null>(null);
+    const [localOpen, setLocalOpen] = useState(false);
+    const [localLoading, setLocalLoading] = useState(false);
+    const [localError, setLocalError] = useState('');
+    const [localSessions, setLocalSessions] = useState<{session_id: string; first_message?: string; start_time: string}[]>([]);
+    const showLocal = async () => {
+        if (!folder) return;
+        setLocalOpen(true); setLocalLoading(true); setLocalError('');
+        try {
+            const result = await unwrap(api.GET('/api/v1/projects/{id}/local-sessions', {params: {path: {id: folder.id}}}));
+            setLocalSessions((result.sessions ?? []).filter((s) => !!s.session_id));
+        } catch (e) { setLocalError((e as Error).message); }
+        finally { setLocalLoading(false); }
+    };
+    const loadLocal = async (id: string) => {
+        if (!folder) return;
+        setLocalLoading(true); setLocalError('');
+        try {
+            const thread = await unwrap(api.POST('/api/v1/projects/{id}/local-sessions', {params: {path: {id: folder.id}}, body: {session_id: id}}));
+            setSessions((list) => upsert(list ?? [], thread));
+            setLocalOpen(false); openSession(thread.id); refresh(); reloadList();
+        } catch (e) { setLocalError((e as Error).message); }
+        finally { setLocalLoading(false); }
+    };
 
     useEffect(() => {
         loadPermissionModes().then(setModes).catch(() => {
@@ -322,6 +347,18 @@ export default function WorkdirPage() {
 
     return (
         <ReferenceProvider value={references}>
+            <Dialog open={localOpen} onClose={() => setLocalOpen(false)} fullWidth maxWidth="sm">
+                <DialogTitle>{t('session.loadLocal')}</DialogTitle>
+                <DialogContent>
+                    <Typography color="text.secondary" variant="body2">{t('session.localHint')}</Typography>
+                    {localError && <Alert severity="error">{localError}</Alert>}
+                    {localLoading && <Skeleton height={48} />}
+                    {!localLoading && !localError && localSessions.length === 0 && <Typography color="text.secondary">{t('session.noLocal')}</Typography>}
+                    <List>{localSessions.map((s) => <ListItemButton key={s.session_id} disabled={localLoading} onClick={() => void loadLocal(s.session_id)}>
+                        <ListItemText primary={s.first_message || s.session_id} secondary={`${s.start_time ? new Date(s.start_time).toLocaleString() : ''} · ${s.session_id}`} />
+                    </ListItemButton>)}</List>
+                </DialogContent>
+            </Dialog>
             <WorkspaceLayout
                 pane={pane}
                 hideHeader={phone && !!sessionId}
@@ -337,9 +374,11 @@ export default function WorkdirPage() {
                 actions={(
                     <>
                         {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
+                        {guide.offer && !sessionId && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
                         <Tooltip title={t('workdir.actions')}><IconButton size="small" aria-label={t('workdir.actions')} aria-haspopup="menu" onClick={(e) => setFolderMenu(e.currentTarget)}><MoreVert fontSize="small" /></IconButton></Tooltip>
                         <Menu anchorEl={folderMenu} open={!!folderMenu} onClose={() => setFolderMenu(null)}>
                             <MenuItem onClick={() => { setFolderMenu(null); openNew(); }}>{t('session.new')}</MenuItem>
+                            {folder && <MenuItem onClick={() => { setFolderMenu(null); void showLocal(); }}>{t('session.loadLocal')}</MenuItem>}
                             {removable && <MenuItem onClick={() => { setFolderMenu(null); if (stopCount > 0) setConfirmRemove(true); else void removeFolder(); }}>{t('workdir.remove')}</MenuItem>}
                         </Menu>
                     </>
@@ -425,6 +464,7 @@ export default function WorkdirPage() {
                         onCreate={create}
                         onAddFolder={() => setAdding(true)}
                         onAttach={attach}
+                        guide={guide.shown && <StepGuide steps={[1, 2, 3].map((n) => ({ text: t(`workspace.workdirStep${n}`), done: n === 1 && guide.offer }))} />}
                     />
                 )}
             />

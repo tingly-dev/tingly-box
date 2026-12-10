@@ -259,7 +259,7 @@ func TestWorkerProfileIsPinnedAtStartAndResetCopiesTheProjects(t *testing.T) {
 	assert.Empty(t, *saved.ProfileOverride)
 	cmd, err = f.threads.Handoff(th.ID)
 	require.NoError(t, err)
-	assert.Contains(t, cmd, "tb cc")
+	assert.Contains(t, cmd, "tb profile default")
 	saved, err = f.threads.SetWorkerProfile(context.Background(), th.ID, "", true)
 	require.NoError(t, err)
 	require.NotNil(t, saved.ProfileOverride)

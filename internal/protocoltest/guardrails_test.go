@@ -82,7 +82,7 @@ func TestGuardrailsRestoresCredentialAliasAnthropic(t *testing.T) {
 				Policy: guardrailsPolicyFunc(func(context.Context, guardrailscore.Input) (guardrailscore.Result, error) {
 					return guardrailscore.Result{Verdict: guardrailscore.VerdictAllow}, nil
 				}),
-				HasActivePolicies: true,
+				HasActivePolicies: false, // Secrets work even without active policies.
 			}
 			env := NewTestEnv(t, NewTestEnvOptionWithGuardrails(runtime))
 			installProtectedCredential(env, secret, alias)
@@ -115,6 +115,9 @@ func TestGuardrailsRestoresCredentialAliasAnthropic(t *testing.T) {
 			}
 			if upstream := string(env.virtual.LastRequest(EndpointAnthropic).Body); strings.Contains(upstream, secret) {
 				t.Fatalf("secret reached upstream unmasked:\n%s", upstream)
+			}
+			if upstream := string(env.virtual.LastRequest(EndpointAnthropic).Body); !strings.Contains(upstream, alias) {
+				t.Fatalf("credential alias missing upstream: %s", upstream)
 			}
 			if strings.Contains(raw, alias) {
 				t.Fatalf("credential alias leaked to client:\n%s", raw)

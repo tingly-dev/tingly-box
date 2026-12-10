@@ -2,11 +2,14 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -66,7 +69,15 @@ func backupFileWithRetention(path string, retention int) (string, error) {
 		return "", fmt.Errorf("failed to create backup directory: %w", err)
 	}
 
+	// The name has a one-second timestamp: a second backup in the same second
+	// (an apply right after another) takes the next free -<n> suffix.
+	first := backupPath
 	dst, err := os.OpenFile(backupPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0644)
+	for seq := 1; errors.Is(err, fs.ErrExist) && seq < 1000; seq++ {
+		ext := filepath.Ext(first)
+		backupPath = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(first, ext), seq, ext)
+		dst, err = os.OpenFile(backupPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0644)
+	}
 	if err != nil {
 		return "", fmt.Errorf("failed to create backup file: %w", err)
 	}
@@ -90,6 +101,8 @@ func backupFileWithRetention(path string, retention int) (string, error) {
 type BackupInfo struct {
 	Path      string    `json:"path"`
 	Timestamp time.Time `json:"timestamp"`
+	// seq orders backups made in the same second (the -<n> name suffix).
+	seq int
 }
 
 // ListBackups returns all backup files for originalPath in <dir>/backup/,
@@ -119,21 +132,42 @@ func ListBackups(originalPath string) ([]BackupInfo, error) {
 		if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ext) {
 			continue
 		}
-		stamp := strings.TrimSuffix(strings.TrimPrefix(name, prefix), ext)
-		ts, err := time.ParseInLocation(backupTimestampLayout, stamp, time.Local)
-		if err != nil {
+		ts, seq, ok := parseBackupStamp(strings.TrimSuffix(strings.TrimPrefix(name, prefix), ext))
+		if !ok {
 			continue
 		}
 		backups = append(backups, BackupInfo{
 			Path:      filepath.Join(backupDir, name),
 			Timestamp: ts,
+			seq:       seq,
 		})
 	}
 
 	sort.Slice(backups, func(i, j int) bool {
-		return backups[i].Timestamp.After(backups[j].Timestamp)
+		if !backups[i].Timestamp.Equal(backups[j].Timestamp) {
+			return backups[i].Timestamp.After(backups[j].Timestamp)
+		}
+		return backups[i].seq > backups[j].seq
 	})
 	return backups, nil
+}
+
+// parseBackupStamp reads "<timestamp>" or "<timestamp>-<n>" from a backup
+// file name.
+func parseBackupStamp(stamp string) (time.Time, int, bool) {
+	seq := 0
+	if len(stamp) > len(backupTimestampLayout) {
+		n, err := strconv.Atoi(strings.TrimPrefix(stamp[len(backupTimestampLayout):], "-"))
+		if err != nil || stamp[len(backupTimestampLayout)] != '-' || n < 1 {
+			return time.Time{}, 0, false
+		}
+		seq, stamp = n, stamp[:len(backupTimestampLayout)]
+	}
+	ts, err := time.ParseInLocation(backupTimestampLayout, stamp, time.Local)
+	if err != nil {
+		return time.Time{}, 0, false
+	}
+	return ts, seq, true
 }
 
 // rotateBackups deletes older backups for originalPath, keeping at most the
@@ -255,6 +289,10 @@ type applyOptions struct {
 	defaultMode           string
 	showThinkingSummaries *bool
 	coAuthoredBy          *bool
+	// managedEnvKeys, when set, makes the env a merge: these keys are
+	// replaced by the generated env (dropped when it has none), every other
+	// key already in the file stays.
+	managedEnvKeys []string
 }
 
 // WithBackup enables or disables backup when applying settings.
@@ -294,6 +332,15 @@ func WithShowThinkingSummaries(show bool) ApplyOption {
 func WithCoAuthoredBy(include bool) ApplyOption {
 	return func(opts *applyOptions) {
 		opts.coAuthoredBy = &include
+	}
+}
+
+// WithManagedEnvKeys merges the generated env into the file's env instead of
+// replacing it: the keys listed (the ones tb writes) take the generated value
+// or are removed, and the user's own keys are kept.
+func WithManagedEnvKeys(keys []string) ApplyOption {
+	return func(opts *applyOptions) {
+		opts.managedEnvKeys = keys
 	}
 }
 

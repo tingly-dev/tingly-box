@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
     Alert,
     Box,
+    Button,
     CircularProgress,
     Grid,
     IconButton,
@@ -12,7 +13,7 @@ import {
     ToggleButtonGroup,
     Tooltip,
 } from '@mui/material';
-import { Refresh } from '@/components/icons';
+import { ArrowForward, Refresh } from '@/components/icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { visuallyHidden } from '@/components/dashboard/visuallyHidden';
 import {
@@ -46,6 +47,11 @@ import {
 } from './userUsageModel';
 import type { TimeRange, ViewMode, UserUsageRow, PrimaryColumn } from './userUsageModel';
 import { radius } from '@tingly/ui/theme/radius';
+import { Link as RouterLink } from 'react-router-dom';
+import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
+import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from '@/components/dashboard/usageRanges';
+import { useTeamContext } from '@/contexts/TeamContext';
+import { teamScopeValue } from '@/features/dashboard/identityScope';
 
 const UserUsageSkeleton = () => (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -70,6 +76,7 @@ export default function UserUsagePage() {
     const [viewMode, setViewMode] = useState<ViewMode>('account');
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const detailPanelRef = useRef<HTMLDivElement>(null);
+    const { teams } = useTeamContext();
 
     const {
         loadRosters,
@@ -267,6 +274,26 @@ export default function UserUsagePage() {
         });
     };
 
+    // This page answers "who used it"; the requests behind an account live in
+    // the Usage dashboard, scoped to that key or to its whole Team.
+    const selectedTeam = viewMode === 'account' && selectedUser?.team_id
+        ? teams.find((team) => team.id === selectedUser.team_id)
+        : undefined;
+    const requestsLink = (scope: string) =>
+        `/dashboard/${range}?user=${encodeURIComponent(scope)}&view=requests`;
+    const detailActions = viewMode === 'account' && selectedUser ? (
+        <>
+            {selectedTeam && (
+                <Button size="small" component={RouterLink} to={requestsLink(teamScopeValue(selectedTeam.id))}>
+                    {t('dashboard.overview.scopeTeam', { team: selectedTeam.name })}
+                </Button>
+            )}
+            <Button size="small" variant="outlined" endIcon={<ArrowForward />} component={RouterLink} to={requestsLink(selectedUser.user_id)}>
+                {t('dashboard.overview.viewRequests', { defaultValue: 'View requests' })}
+            </Button>
+        </>
+    ) : undefined;
+
     if (loading) return <UserUsageSkeleton />;
 
     return (
@@ -284,6 +311,7 @@ export default function UserUsagePage() {
                             onChange={(_, value: ViewMode | null) => value && setViewMode(value)}
                             aria-label={t('dashboard.userUsage.viewMode', { defaultValue: 'View' })}
                             sx={{
+                                height: TOOLBAR_CONTROL_HEIGHT,
                                 '& .MuiToggleButton-root': {
                                     px: 1.5,
                                     py: 0.25,
@@ -303,18 +331,14 @@ export default function UserUsagePage() {
                             </ToggleButton>
                         </ToggleButtonGroup>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <ToggleButtonGroup
-                            size="small"
-                            exclusive
+                        <TimeRangeControl
                             value={range}
-                            onChange={(_, value: TimeRange | null) => value && setRange(value)}
-                            aria-label={t('dashboard.userUsage.timeRange', { defaultValue: 'Time range' })}
-                        >
-                            <ToggleButton value="today">{t('layout.today')}</ToggleButton>
-                            <ToggleButton value="7d">7D</ToggleButton>
-                            <ToggleButton value="30d">30D</ToggleButton>
-                            <ToggleButton value="90d">90D</ToggleButton>
-                        </ToggleButtonGroup>
+                            onChange={setRange}
+                            ariaLabel={t('dashboard.userUsage.timeRange', { defaultValue: 'Time range' })}
+                            moreLabel={t('dashboard.overview.rangeMore', { defaultValue: 'More' })}
+                            presets={USAGE_PRESET_RANGES.map((value) => usageRangeOption(t, value))}
+                            more={USAGE_MORE_RANGES.map((value) => usageRangeOption(t, value))}
+                        />
                         <Tooltip title={t('common.refresh', { defaultValue: 'Refresh' })}>
                             <span>
                                 <IconButton
@@ -383,6 +407,7 @@ export default function UserUsagePage() {
                 selectedProvider={selectedProvider}
                 usageMetricLabels={usageMetricLabels}
                 accountDisplayName={accountDisplayName}
+                headerActions={detailActions}
             />
         </Box>
     );

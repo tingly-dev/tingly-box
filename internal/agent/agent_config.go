@@ -12,24 +12,20 @@ import (
 
 // AgentConfigPreset selects which layers ResolveAgentConfig reads. The
 // composition order is the same for every preset; the preset only decides
-// which sources participate. This is the single pipeline behind the CLI
-// (`tingly-box cc`), Projects threads, folder sessions and the coordinator.
+// which sources participate. This is the single pipeline behind
+// `tingly-box profile`, Projects threads, folder sessions, the coordinator,
+// remote chats (Projects threads) and the tbclient env.
 //
 // See .design/agent-config-ssot.md.
 type AgentConfigPreset int
 
 const (
-	// AgentConfigCLIDefault is `tingly-box cc` with no named profile. It keeps
-	// Claude Code's own preference defaults and only injects tb's routing and
-	// the historical canonical switches; it does not layer the user's settings
-	// env (the CLI reads that file itself).
-	AgentConfigCLIDefault AgentConfigPreset = iota
-	// AgentConfigProjectDefault is a Projects thread, folder session or
-	// coordinator with no named profile. A sandboxed thread cannot read
-	// ~/.claude/settings.json, so the launch env must carry it: tb's canonical
-	// defaults, then the user's settings env key-for-key, then routing. This
-	// preserves PR #2841's behaviour.
-	AgentConfigProjectDefault
+	// AgentConfigDefault is a launch with no named profile: `tingly-box
+	// profile default`, and a Projects thread, folder session or coordinator
+	// without one. A sandboxed thread cannot read ~/.claude/settings.json, so
+	// the launch carries it: tb's canonical defaults, then the user's settings
+	// env key-for-key, then routing (PR #2841).
+	AgentConfigDefault AgentConfigPreset = iota
 	// AgentConfigProfile is a named Claude Code profile: the user's settings
 	// env (or tb's defaults when the file is absent), routing, then the
 	// profile's stored overrides.
@@ -64,97 +60,70 @@ type ResolvedAgentConfig struct {
 	HasOverrides         bool
 }
 
-// ResolveAgentConfig is the one explicit resolution pipeline. Precedence, low
-// to high:
+// ResolveAgentConfig is the one explicit resolution pipeline. Every launch
+// starts from what `agent apply` writes to the main settings
+// (mainClaudeCodeBaseEnv); precedence, low to high:
 //
-//	canonical defaults < user's ~/.claude/settings.json < rule-derived model
-//	slots/routing < profile overrides (profile preset) < connection values
+//	the main settings as applied (the user's keys, the applied preferences)
+//	< rule-derived model slots/routing (the profile's own rules for a profile)
+//	< profile overrides (profile preset) < connection values
 //
 // The connection values (gateway URL, token, NO_PROXY) always win so the
 // launch reaches this server. Unknown env keys in the user's settings survive
 // untouched (no whitelist).
 func ResolveAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest) (ResolvedAgentConfig, error) {
-	if req.Preset == AgentConfigCLIDefault {
-		// The CLI default keeps Claude Code's own preferences; it does not read
-		// the main settings env, so it does not need the snapshot.
-		env := GenerateCCEnv(cfg, req.BaseURL, req.APIKey, req.ScenarioPath, false)
-		return ResolvedAgentConfig{
-			Env:          env,
-			DefaultModel: defaultModelFor(cfg, req.ScenarioPath, false),
-		}, nil
-	}
-
 	snapshot, err := ReadMainClaudeCodeSettings()
+	if err != nil {
+		return ResolvedAgentConfig{}, err
+	}
+	base, applied, err := mainClaudeCodeBaseEnv(snapshot)
 	if err != nil {
 		return ResolvedAgentConfig{}, err
 	}
 
 	switch req.Preset {
-	case AgentConfigProjectDefault:
-		env, err := projectDefaultEnv(cfg, req, snapshot)
-		if err != nil {
-			return ResolvedAgentConfig{}, err
-		}
+	case AgentConfigDefault:
 		return ResolvedAgentConfig{
-			Env:          env,
+			Env:          defaultLaunchEnv(cfg, req, base),
 			DefaultModel: defaultModelFor(cfg, req.ScenarioPath, false),
 		}, nil
 
 	case AgentConfigProfile:
-		return profileAgentConfig(cfg, req, snapshot)
+		return profileAgentConfig(cfg, req, base, applied.DefaultMode)
 
 	default:
 		return ResolvedAgentConfig{}, fmt.Errorf("unknown agent config preset %d", req.Preset)
 	}
 }
 
-// projectDefaultEnv is the connection default for a profile-less Projects
-// launch (#2841): canonical defaults, then the user's settings env including
-// unknown keys, then the rule-derived model slots, then connection values.
-func projectDefaultEnv(cfg *serverconfig.Config, req AgentConfigRequest, snapshot ClaudeCodeSettingsSnapshot) (map[string]string, error) {
-	env, err := DefaultClaudeCodePrefs().Values()
-	if err != nil {
-		return nil, err
-	}
-	maps.Copy(env, snapshot.Env)
-
-	models, context1M := ClaudeCodeSlotModels(cfg, req.ScenarioPath, false)
-	maps.Copy(env, models)
-	if context1M {
-		env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = "1000000"
-	}
-
+// defaultLaunchEnv is a launch without a profile: the main settings exactly
+// as `agent apply` writes them (BuildMainClaudeCodeEnv: the rules' slots and
+// 1M window, the connection), and the user's other keys.
+func defaultLaunchEnv(cfg *serverconfig.Config, req AgentConfigRequest, base map[string]string) map[string]string {
+	env := maps.Clone(base)
+	ApplyMainClaudeCodeRouting(cfg, env)
 	ApplyConnectionEnv(env, req.BaseURL, req.APIKey)
 	env["TINGLY_API_URL"] = req.BaseURL
-	withAutoModeServerDefault(env)
-	OmitFollowedDefaultModel(env)
-	return env, nil
+	return env
 }
 
-// profileAgentConfig composes a named profile exactly as
-// ResolveCCProfileSettings always has.
-func profileAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest, snapshot ClaudeCodeSettingsSnapshot) (ResolvedAgentConfig, error) {
+// profileAgentConfig composes a named profile: the main settings as applied,
+// the profile's own rules (slots, 1M window), its stored overrides, then the
+// connection. Its plugins (MCP profile and the rest) are its own as well, on
+// its scenario.
+func profileAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest, base map[string]string, inheritedDefaultMode string) (ResolvedAgentConfig, error) {
 	if req.Profile == nil {
 		return ResolvedAgentConfig{}, fmt.Errorf("agent config profile preset requires a profile")
 	}
 	profile := *req.Profile
 
-	var baseEnv map[string]string
-	if snapshot.Exists {
-		baseEnv = maps.Clone(snapshot.Env)
-	} else {
-		defaults, err := DefaultClaudeCodePrefs().Values()
-		if err != nil {
-			return ResolvedAgentConfig{}, err
-		}
-		baseEnv = defaults
-	}
-	baseEnv = upgradeLegacyCCEnv(baseEnv)
-	// A main settings file written before this default existed lacks it.
-	withAutoModeServerDefault(baseEnv)
+	baseEnv := maps.Clone(base)
 
-	generated := GenerateCCEnv(cfg, req.BaseURL, req.APIKey, req.ScenarioPath, true)
+	generated, context1M := routingEnv(cfg, req.BaseURL, req.APIKey, req.ScenarioPath, true)
 	maps.Copy(baseEnv, generated)
+	// The window inherited from the main settings follows this profile's
+	// rules, not the main ones.
+	followContext1MWindow(baseEnv, context1M)
 	if _, ok := generated["ANTHROPIC_MODEL"]; !ok {
 		// An earlier apply may have left it in the main settings file.
 		delete(baseEnv, "ANTHROPIC_MODEL")
@@ -193,8 +162,7 @@ func profileAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest, snapsh
 	}
 	effectiveEnv["NO_PROXY"] = appendNoProxy(effectiveEnv["NO_PROXY"], "localhost", "127.0.0.1", "::1")
 
-	inheritedDefaultMode, ok := NormalizeClaudeCodeDefaultMode(snapshot.DefaultMode)
-	if !ok {
+	if inheritedDefaultMode == "" {
 		inheritedDefaultMode = DefaultClaudeCodeDefaultMode
 	}
 	effectiveDefaultMode := inheritedDefaultMode
@@ -242,19 +210,17 @@ func (r ResolvedAgentConfig) EnvList() []string {
 	return list
 }
 
-// MaterializeAgentConfig resolves and, where the preset has a settings file,
-// writes it. It is the only writer: the CLI and Projects both call it (or
-// BuildCCProfileSettings through it). AgentConfigProjectDefault writes nothing
-// because its env is the carrier; the return path is "".
+// MaterializeAgentConfig resolves and writes the launch's settings file (the
+// "default" one for AgentConfigDefault, the profile's own otherwise), which
+// `claude --settings` reads. It is the only writer: `tingly-box profile` and
+// Projects both call it (or BuildCCProfileSettings through it). A Projects
+// launch without a profile passes the resolved env instead (a sandbox cannot
+// read the file's home).
 func MaterializeAgentConfig(cfg *serverconfig.Config, req AgentConfigRequest) (ResolvedAgentConfig, string, error) {
 	resolved, err := ResolveAgentConfig(cfg, req)
 	if err != nil {
 		return resolved, "", err
 	}
-	if req.Preset == AgentConfigProjectDefault {
-		return resolved, "", nil
-	}
-
 	profileID, name := "default", ""
 	if req.Preset == AgentConfigProfile && req.Profile != nil {
 		profileID, name = req.Profile.ID, req.Profile.Name

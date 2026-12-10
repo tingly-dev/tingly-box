@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Subagent, Thread } from '../../client';
+import type { PublishedFile, Subagent, Thread } from '../../client';
 
 const { writeToClipboard } = vi.hoisted(() => ({ writeToClipboard: vi.fn(() => Promise.resolve()) }));
 vi.mock('@tingly/ui/utils/clipboard', async (importOriginal) => ({ ...(await importOriginal<object>()), writeToClipboard }));
@@ -27,6 +27,72 @@ const task = (o: Partial<BackgroundTaskRow>): BackgroundTaskRow => ({ taskId: 'a
 const props = { onChanged: () => undefined, onReveal: () => undefined };
 
 describe('ThreadInfoRail', () => {
+    it('starts Status, Environment and Usage folded, each saying the gist in its header; Files stays open', () => {
+        const sentFile = { event_id: 'e1', thread_id: 't', name: 'a.md', path: 'uploads/a.md', size: 1, created_at: '' } as PublishedFile;
+        render(<ThreadInfoRail {...props} thread={thread({ status: 'working' })} folder={false} tasks={[]} files={[sentFile]} />);
+        const header = (name: string) => within(screen.getByRole('region', { name })).getAllByRole('button')[0];
+        for (const name of ['rail.status', 'rail.environment', 'rail.usage']) {
+            expect(header(name)).toHaveAttribute('aria-expanded', 'false');
+        }
+        expect(header('sentFiles.title')).toHaveAttribute('aria-expanded', 'true');
+        // Status: the state, how full the context is and the window, right in the header (150k of 200k).
+        expect(header('rail.status')).toHaveTextContent(/^rail\.statusthread\.status\.working · 75% · 200k$/);
+        expect(within(header('rail.status')).queryByTitle(/./)).not.toBeInTheDocument();
+        // Environment: the branch, whole on hover.
+        expect(within(header('rail.environment')).getByTitle('tb/fix')).toHaveTextContent('tb/fix');
+        expect(header('rail.usage')).toHaveTextContent('450k');
+        expect(header('sentFiles.title')).toHaveTextContent('1');
+        // The PR card keeps opening by default.
+        expect(within(screen.getByRole('region', { name: 'links.prs' })).getAllByRole('button')[0]).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('caps an open card and scrolls inside it, so a long list does not push the rest of the rail away', () => {
+        const files = Array.from({ length: 30 }, (_, i) => ({ event_id: `e${i}`, thread_id: 't', name: `f${i}.md`, path: `uploads/f${i}.md`, size: 1, created_at: '' }) as PublishedFile);
+        render(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} files={files} />);
+        const card = screen.getByRole('region', { name: 'sentFiles.title' });
+        // Like every list card: the latest five, the rest on "show all", and the open card scrolls past its cap.
+        expect(within(card).getAllByRole('listitem')).toHaveLength(5);
+        fireEvent.click(within(card).getByRole('button', { name: 'rail.showAll:30' }));
+        expect(within(card).getAllByRole('listitem')).toHaveLength(30);
+        const body = within(card).getByTestId('rail-card-body');
+        expect(body).toHaveStyle({ overflowY: 'auto' });
+        expect(getComputedStyle(body).maxHeight).not.toBe('none');
+    });
+
+    it('names a 1M window in the folded status the same way', () => {
+        render(<ThreadInfoRail {...props} thread={thread({ status: 'working', context_tokens: 420_000, context_window: 1_000_000 })} folder={false} tasks={[]} />);
+        const header = within(screen.getByRole('region', { name: 'rail.status' })).getAllByRole('button')[0];
+        expect(header).toHaveTextContent('thread.status.working · 42% · 1M');
+    });
+
+    it('remembers a card the user opened', () => {
+        const { unmount } = render(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} />);
+        fireEvent.click(within(screen.getByRole('region', { name: 'rail.status' })).getAllByRole('button')[0]);
+        unmount();
+        render(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} />);
+        expect(within(screen.getByRole('region', { name: 'rail.status' })).getAllByRole('button')[0]).toHaveAttribute('aria-expanded', 'true');
+        expect(within(screen.getByRole('region', { name: 'rail.environment' })).getAllByRole('button')[0]).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('sums up the environment by the model when there is no branch', () => {
+        render(<ThreadInfoRail {...props} thread={thread({ branch: '', base_branch: '' })} configuredModel="claude-sonnet-4-5" folder={false} tasks={[]} />);
+        expect(within(screen.getByRole('region', { name: 'rail.environment' })).getAllByRole('button')[0]).toHaveTextContent('claude-sonnet-4-5');
+    });
+
+    it('lists the files the thread sent, with a way to the message that carried each', () => {
+        const onShowFile = vi.fn();
+        const sentFile = { event_id: 'e1', thread_id: 't', name: 'report.md', path: 'uploads/report.md', size: 10, caption: 'The report', created_at: new Date().toISOString() } as PublishedFile;
+        const { rerender } = render(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} />);
+        expect(screen.queryByRole('region', { name: 'sentFiles.title' })).not.toBeInTheDocument();
+        rerender(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} files={[sentFile]} onShowFile={onShowFile} />);
+        const card = screen.getByRole('region', { name: 'sentFiles.title' });
+        expect(within(card).getByText('report.md')).toBeInTheDocument();
+        fireEvent.click(within(card).getByRole('button', { name: 'sentFiles.jump' }));
+        expect(onShowFile).toHaveBeenCalledWith(sentFile);
+        rerender(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} files={[]} />);
+        expect(within(screen.getByRole('region', { name: 'sentFiles.title' })).getByText('sentFiles.empty')).toBeInTheDocument();
+    });
+
     it('shows the PRs and the issues the thread opened in their own cards, and nothing when it opened none', () => {
         const none = { commits_ahead: 0 };
         const { rerender } = render(<ThreadInfoRail {...props} thread={thread(none)} folder={false} tasks={[]} />);
@@ -40,11 +106,12 @@ describe('ThreadInfoRail', () => {
         expect(screen.queryByRole('region', { name: 'rail.changes' })).not.toBeInTheDocument();
     });
 
-    it('shows where the thread runs, and for a branch with commits and no PR a row to merge it', () => {
+    it('shows where the thread runs, and for a branch with commits and no PR says so, with no merge button', () => {
         render(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} />);
         expect(screen.getByText('/work/app')).toBeInTheDocument();
         expect(screen.getByText('main → tb/fix')).toBeInTheDocument();
-        expect(within(screen.getByRole('region', { name: 'links.prs' })).getByRole('button', { name: 'thread.mergeIt' })).toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'links.prs' })).getByText(/links\.noPr/)).toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'links.prs' })).queryByRole('button', { name: 'thread.mergeIt' })).not.toBeInTheDocument();
         // A project thread with no background tasks has no card for them.
         expect(screen.queryByRole('region', { name: 'session.backgroundTasks' })).not.toBeInTheDocument();
     });
@@ -114,6 +181,8 @@ describe('ThreadInfoRail', () => {
     it('shows the same status and usage as the coordinator: state, context fill, turns, cache', () => {
         render(<ThreadInfoRail {...props} thread={thread({ status: 'working' })} folder={false} tasks={[]} />);
         const status = screen.getByRole('region', { name: 'rail.status' });
+        fireEvent.click(within(status).getAllByRole('button')[0]);
+        fireEvent.click(within(screen.getByRole('region', { name: 'rail.usage' })).getAllByRole('button')[0]);
         expect(within(status).getByText('thread.status.working')).toBeInTheDocument();
         expect(within(status).getByText('150k / 200k · 75%')).toBeInTheDocument();
         expect(within(status).getByRole('progressbar', { name: 'rail.context' })).toHaveAttribute('aria-valuenow', '75');
@@ -139,6 +208,9 @@ describe('ThreadInfoRail', () => {
 
     it('remembers a folded card', () => {
         const { unmount } = render(<ThreadInfoRail {...props} thread={thread()} folder={false} tasks={[]} />);
+        // Environment starts folded: one click opens it, and that is kept.
+        fireEvent.click(screen.getByRole('button', { name: /rail.environment/ }));
+        expect(readLocal('thread.rail.env')).toBe('1');
         fireEvent.click(screen.getByRole('button', { name: /rail.environment/ }));
         expect(readLocal('thread.rail.env')).toBe('0');
         unmount();

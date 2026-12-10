@@ -1,17 +1,18 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Box, CircularProgress, Collapse, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { getReadableAccent } from '@tingly/ui/theme/status';
 import { fontSizes } from '@tingly/ui/theme/fonts';
-import { api, unwrap, type Subagent, type Thread } from '../../client';
+import { api, unwrap, type PublishedFile, type Subagent, type Thread } from '../../client';
 import { Cancel, CheckCircle, ChevronRight, PlayerStop, Robot, Terminal } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
 import { useNotify } from '../../hooks/useNotify';
 import { formatDuration, useNow } from '../workdir/BackgroundTasksPanel';
 import type { BackgroundTaskRow } from '../workdir/backgroundTasks';
 import { timeAgo } from '../../utils/format';
-import { CopyValue, Fact, InfoRailFrame, RailCard, StatusCard, UsageCard, shortSession } from './infoRail';
+import { CopyValue, Fact, InfoRailFrame, RailCard, RailShowAll, StatusCard, UsageCard, shortSession, useRailList } from './infoRail';
 import { agentIcon, agentState } from './ThreadActivityPopover';
+import { PublishedFilesList } from './PublishedFiles';
 import { ThreadIssuesCard, ThreadPrsCard } from './LinksCard';
 
 const isRunning = (task: BackgroundTaskRow) => task.status === 'running' && !task.ended;
@@ -72,14 +73,17 @@ function SubagentsCard({ subagents, onOpenAgent, onShowAgent }: { subagents: { l
         subagents.list().then((list) => { if (live) setAgents(list); }).catch(() => { if (live) setAgents([]); });
         return () => { live = false; };
     }, [subagents]);
+    // Newest first, like every list card: the latest five, then "show all".
+    const newest = useMemo(() => (agents ? [...agents].reverse() : []), [agents]);
+    const list = useRailList(newest);
     if (agents != null && agents.length === 0) return null;
     return (
         <RailCard id="agents" title={t('subagents.title')} aside={agents != null && agents.length > 0 ? String(agents.length) : undefined}>
             {agents === null
                 ? <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary', fontSize: fontSizes.sm }}><CircularProgress size={14} />{t('subagents.loading')}</Box>
                 : (
-                    <Box sx={{ mx: -0.75, maxHeight: 320, overflowY: 'auto' }}>
-                        {[...agents].reverse().map((agent) => (
+                    <Box sx={{ mx: -0.75 }}>
+                        {list.shown.map((agent) => (
                             <Stack key={agent.call} direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, py: 0.5, borderTop: 1, borderColor: 'divider' }}>
                                 <Robot sx={{ fontSize: 16, color: 'text.secondary' }} />
                                 <Typography noWrap title={agent.description} onClick={() => onOpenAgent(agent)}
@@ -101,6 +105,7 @@ function SubagentsCard({ subagents, onOpenAgent, onShowAgent }: { subagents: { l
                                 </Tooltip>
                             </Stack>
                         ))}
+                        <Box sx={{ px: 0.75 }}><RailShowAll total={newest.length} more={list.more} onClick={list.showAll} /></Box>
                     </Box>
                 )}
         </RailCard>
@@ -129,6 +134,10 @@ interface Props {
     onOpenAgent?: (agent: Subagent) => void;
     /** Shows a subagent where it was called, in the conversation. */
     onShowAgent?: (agent: Subagent) => void;
+    /** The files the thread sent with send_file, newest first; null while they load. */
+    files?: PublishedFile[] | null;
+    /** Shows the message that carried a sent file. */
+    onShowFile?: (file: PublishedFile) => void;
 }
 
 /**
@@ -137,16 +146,19 @@ interface Props {
  * answers one question and folds; the numbers are the ones the thread
  * already carries.
  */
-export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, permission, configuredModel, extra, subagents, onOpenAgent, onShowAgent, sheet }: Props) {
+export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, permission, configuredModel, extra, subagents, onOpenAgent, onShowAgent, sheet, files, onShowFile }: Props) {
     const { t } = useTranslation('projects');
     const [showFinished, setShowFinished] = useState(false);
     const running = tasks.filter(isRunning);
     const finished = tasks.filter((x) => !isRunning(x));
     const branch = thread.branch && (thread.base_branch ? `${thread.base_branch} → ${thread.branch}` : thread.branch);
+    // The environment in a word: the branch it works on, else the model, else the folder's name.
+    const envSummary = thread.branch || configuredModel || thread.model || thread.cwd.split('/').filter(Boolean).pop() || undefined;
     return (
         <InfoRailFrame label={t('rail.title')} sheet={sheet}>
-            <StatusCard thread={thread} />
-            <RailCard id="env" title={t('rail.environment')}>
+            {/* Status, Environment and Usage start folded, each saying its gist in the header. List cards show their latest five and "show all"; every open card scrolls past a height cap. */}
+            <StatusCard thread={thread} defaultOpen={false} />
+            <RailCard id="env" title={t('rail.environment')} aside={envSummary} defaultOpen={false}>
                 <Fact label={t('rail.folder')} labelWidth={64}><CopyValue value={thread.cwd} /></Fact>
                 {branch && <Fact label={t('rail.branch')} labelWidth={64}><CopyValue value={branch} /></Fact>}
                 {configuredModel && <Fact label={t('rail.model')} labelWidth={64}><CopyValue value={configuredModel} /></Fact>}
@@ -155,10 +167,15 @@ export function ThreadInfoRail({ thread, folder, tasks, onChanged, onReveal, per
                 {permission && <Fact label={t('rail.permissions')} labelWidth={64}><CopyValue value={permission} /></Fact>}
                 {thread.session_id && <Fact label={t('rail.session')} labelWidth={64}><CopyValue value={shortSession(thread.session_id)} copy={thread.session_id} /></Fact>}
             </RailCard>
-            <UsageCard thread={thread} />
+            <UsageCard thread={thread} defaultOpen={false} />
             {extra}
             <ThreadPrsCard thread={thread} />
             <ThreadIssuesCard thread={thread} />
+            {files && (
+                <RailCard id="files" title={t('sentFiles.title')} aside={files.length > 0 ? String(files.length) : undefined}>
+                    <PublishedFilesList files={files} compact onJump={onShowFile} />
+                </RailCard>
+            )}
             {tasks.length > 0 && (
                 <RailCard id="tasks" title={t('session.backgroundTasks')} aside={running.length > 0 ? t('session.tasksRunning', { count: running.length }) : undefined}>
                     {running.map((x) => <TaskLine key={x.taskId} threadId={thread.id} task={x} onChanged={onChanged} onReveal={onReveal} />)}

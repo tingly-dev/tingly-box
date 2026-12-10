@@ -5,11 +5,8 @@ import (
 	"testing"
 )
 
-// TestMain isolates every test in this package from the developer's real
-// home directory. Apply/Restore functions resolve their target paths from
-// os.UserHomeDir() (e.g. ~/.claude/settings.json, ~/.codex/config.toml), so
-// the whole binary is redirected to a throwaway HOME before any test runs.
-// Mirrors internal/config/main_test.go's isolation strategy.
+// TestMain keeps every test in this package away from the developer's real
+// home directory, should one ever resolve a config path.
 func TestMain(m *testing.M) {
 	tmp, err := os.MkdirTemp("", "tb-agent-test-home-")
 	if err != nil {

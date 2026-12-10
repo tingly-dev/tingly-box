@@ -1,9 +1,10 @@
 package configapply
 
 import (
-	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 
@@ -12,31 +13,18 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/tbclient"
-	"github.com/tingly-dev/tingly-box/internal/typ"
 )
-
-// defaultServerPort is used when no server port is configured.
-const defaultServerPort = 12580
-
-// resolvedPort returns the configured server port, falling back to the default.
-func (h *Handler) resolvedPort() int {
-	return cmp.Or(h.config.ServerPort, defaultServerPort)
-}
 
 // Handler handles config apply HTTP requests
 type Handler struct {
 	config *config.Config
-	host   string
 }
 
-// NewHandler creates a new configapply handler
-func NewHandler(cfg *config.Config, host string) *Handler {
-	return &Handler{
-		config: cfg,
-		host:   host,
-	}
+// NewHandler creates a new configapply handler. The configs it writes point
+// at the server's listen address (config.LocalBaseURL).
+func NewHandler(cfg *config.Config) *Handler {
+	return &Handler{config: cfg}
 }
 
 // GetClaudeConfig reads the values previously applied to the user's main
@@ -66,6 +54,42 @@ func (h *Handler) GetClaudeConfig(c *gin.Context) {
 		CoAuthoredBy:          agent.NormalizeClaudeCodeCoAuthoredBy(snapshot.CoAuthoredBy),
 		SkipWebFetchPreflight: snapshot.SkipWebFetchPreflight,
 	})
+}
+
+// PreviewClaudeConfig is what the Claude Code dialog shows: the preferences
+// it edits and the env an apply of them writes, both through the rules (model
+// slots, 1M window), so the page holds no copy of those rules.
+func (h *Handler) PreviewClaudeConfig(c *gin.Context) {
+	var req PreviewClaudeConfigRequest
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		apierr.Failure(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
+		return
+	}
+	baseURL, err := manualBaseURL(h.config, req.BaseURL)
+	if err != nil {
+		apierr.Failure(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	var prefs agent.ClaudeCodePrefs
+	switch {
+	case req.Defaults:
+		prefs = agent.DefaultClaudeCodePrefs()
+	case req.Preferences != nil:
+		prefs = *req.Preferences
+	default:
+		applied, _, err := agent.AppliedMainClaudeCodeApply()
+		if err != nil {
+			apierr.Failure(c, http.StatusInternalServerError, err.Error())
+			return
+		}
+		prefs = applied.Prefs
+	}
+	out, env, err := agent.PreviewMainClaudeCode(h.config, prefs, baseURL)
+	if err != nil {
+		apierr.Failure(c, http.StatusBadRequest, "Invalid preferences: "+err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, ClaudeConfigPreviewResponse{Success: true, Preferences: out, Env: env})
 }
 
 // GetClaudeCodeEnv returns the gateway-routing environment variables for the
@@ -198,79 +222,46 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		})
 		return
 	}
-	if req.Preferences == nil {
-		c.JSON(http.StatusBadRequest, config.ApplyResult{
-			Success: false,
-			Message: "preferences field is required",
-		})
-		return
-	}
-	defaultMode, ok := agent.NormalizeClaudeCodeDefaultMode(req.DefaultMode)
-	if !ok {
-		c.JSON(http.StatusBadRequest, config.ApplyResult{
-			Success: false,
-			Message: "Invalid defaultMode: " + req.DefaultMode,
-		})
-		return
-	}
-
-	// Get base URL from the user's request (respects reverse proxy headers)
-	port := h.resolvedPort()
-	baseURL := middleware.BaseURLFromRequest(c, port)
-	// Use the model token from config (tingly-box- prefixed JWT)
-	apiKey := h.config.GetModelToken()
-
-	// Materialize prefs to the env map written into settings.json.
-	env, prefsErr := req.Preferences.ToEnv(baseURL, apiKey)
-	if prefsErr != nil {
-		c.JSON(http.StatusBadRequest, config.ApplyResult{
-			Success: false,
-			Message: "Invalid preferences: " + prefsErr.Error(),
-		})
-		return
-	}
-
-	// Always inject TINGLY_API_URL so the statusline script (if installed)
-	// targets the correct tingly-box port.  The env section is replaced on
-	// every apply, so this must be set unconditionally to survive re-applies.
-	env["TINGLY_API_URL"] = baseURL
-	agent.OmitFollowedDefaultModel(env)
-
-	// Install status line script if requested (before applying settings)
-	var err error
-
-	var statusLineInstalled bool
-	var statusLinePath string
-
-	var opts []config.ApplyOption
-	if req.SkipWebFetchPreflight != nil {
-		opts = append(opts, config.WithExtra("skipWebFetchPreflight", *req.SkipWebFetchPreflight))
-	}
-	opts = append(opts, config.WithDefaultMode(defaultMode))
-	opts = append(opts, config.WithShowThinkingSummaries(agent.NormalizeClaudeCodeShowThinkingSummaries(req.ShowThinkingSummaries)))
-	if snapshot, readErr := agent.ReadMainClaudeCodeSettings(); readErr == nil {
-		if include, write := coAuthoredByToWrite(req.CoAuthoredBy, snapshot.CoAuthoredBy); write {
-			opts = append(opts, config.WithCoAuthoredBy(include))
-		}
-	}
-	if req.InstallStatusLine {
-		var scriptCreated bool
-		statusLinePath, scriptCreated, err = config.InstallStatusLineScript()
+	var applyReq agent.MainClaudeCodeApply
+	if req.Reapply {
+		// One-click Apply and a rule's 1M toggle: what the file holds, the
+		// way the CLI re-applies it.
+		applied, _, err := agent.AppliedMainClaudeCodeApply()
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, config.ApplyResult{
+			c.JSON(http.StatusInternalServerError, config.ApplyResult{Success: false, Message: "Read Claude Code settings: " + err.Error()})
+			return
+		}
+		applied.InstallStatusLine = applied.InstallStatusLine || req.InstallStatusLine
+		applyReq = applied
+	} else {
+		if req.Preferences == nil {
+			c.JSON(http.StatusBadRequest, config.ApplyResult{
 				Success: false,
-				Message: "Failed to install status line script: " + err.Error(),
+				Message: "preferences field is required",
 			})
 			return
 		}
-		statusLineInstalled = true
-		_ = scriptCreated // Used for tracking but not needed for response
-		statusLine := map[string]any{"type": "command", "command": "~/.claude/tingly-statusline.sh"}
-		opts = append(opts, config.WithExtra("statusLine", statusLine))
+		defaultMode, ok := agent.NormalizeClaudeCodeDefaultMode(req.DefaultMode)
+		if !ok {
+			c.JSON(http.StatusBadRequest, config.ApplyResult{
+				Success: false,
+				Message: "Invalid defaultMode: " + req.DefaultMode,
+			})
+			return
+		}
+		applyReq = agent.MainClaudeCodeApply{
+			Prefs:                 *req.Preferences,
+			DefaultMode:           defaultMode,
+			ShowThinkingSummaries: req.ShowThinkingSummaries,
+			CoAuthoredBy:          req.CoAuthoredBy,
+			SkipWebFetchPreflight: req.SkipWebFetchPreflight,
+			InstallStatusLine:     req.InstallStatusLine,
+		}
 	}
 
-	// Apply settings.json (now including statusLine config if requested)
-	settingsResult, err := config.ApplyClaudeSettingsFromEnv(env, opts...)
+	// The same apply as the CLI's: the rules' model slots and 1M window, the
+	// server's listen address, merged into the user's settings.
+	result, err := agent.ApplyMainClaudeCodeSettings(cfg, cfg.LocalBaseURL(), applyReq)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, config.ApplyResult{
 			Success: false,
@@ -278,70 +269,41 @@ func (h *Handler) ApplyClaudeConfig(c *gin.Context) {
 		})
 		return
 	}
-
-	if !settingsResult.Success {
-		c.JSON(http.StatusInternalServerError, settingsResult)
+	if !result.Settings.Success {
+		c.JSON(http.StatusInternalServerError, result.Settings)
 		return
 	}
 
-	// Apply .claude.json
-	onboardingPayload := map[string]interface{}{
-		"hasCompletedOnboarding": true,
-	}
-	onboardingResult, err := config.ApplyClaudeOnboarding(onboardingPayload)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, config.ApplyResult{
-			Success: false,
-			Message: "Internal error: " + err.Error(),
-		})
-		return
-	}
-
-	// Combine results
-	combinedResult := config.ApplyResult{
-		Success: settingsResult.Success && onboardingResult.Success,
-		Message: "",
-	}
-
-	// Track backup paths
 	backupPaths := []string{}
-	if settingsResult.BackupPath != "" {
-		backupPaths = append(backupPaths, settingsResult.BackupPath)
+	for _, path := range []string{result.Settings.BackupPath, result.Onboarding.BackupPath} {
+		if path != "" {
+			backupPaths = append(backupPaths, path)
+		}
 	}
-	if onboardingResult.BackupPath != "" {
-		backupPaths = append(backupPaths, onboardingResult.BackupPath)
-	}
-
-	// Track created/updated
 	createdFiles := []string{}
 	updatedFiles := []string{}
-	if settingsResult.Created {
-		createdFiles = append(createdFiles, "~/.claude/settings.json")
-	} else {
-		updatedFiles = append(updatedFiles, "~/.claude/settings.json")
+	for _, f := range []struct {
+		name    string
+		created bool
+	}{{"~/.claude/settings.json", result.Settings.Created}, {"~/.claude.json", result.Onboarding.Created}} {
+		if f.created {
+			createdFiles = append(createdFiles, f.name)
+		} else {
+			updatedFiles = append(updatedFiles, f.name)
+		}
 	}
-	if onboardingResult.Created {
-		createdFiles = append(createdFiles, "~/.claude.json")
-	} else {
-		updatedFiles = append(updatedFiles, "~/.claude.json")
-	}
-
-	// Add status line script to created/updated files
-	if statusLineInstalled {
-		createdFiles = append(createdFiles, statusLinePath)
+	if result.StatusLinePath != "" {
+		createdFiles = append(createdFiles, result.StatusLinePath)
 	}
 
-	// Build response
-	response := ApplyConfigResponse{
-		Success:          combinedResult.Success,
-		SettingsResult:   *settingsResult,
-		OnboardingResult: *onboardingResult,
+	c.JSON(http.StatusOK, ApplyConfigResponse{
+		Success:          result.Settings.Success && result.Onboarding.Success,
+		SettingsResult:   result.Settings,
+		OnboardingResult: result.Onboarding,
 		CreatedFiles:     createdFiles,
 		UpdatedFiles:     updatedFiles,
 		BackupPaths:      backupPaths,
-	}
-
-	c.JSON(http.StatusOK, response)
+	})
 }
 
 // ApplyOpenCodeConfig generates and applies OpenCode configuration from system state
@@ -355,22 +317,8 @@ func (h *Handler) ApplyOpenCodeConfigFromState(c *gin.Context) {
 		return
 	}
 
-	// Get base URL from the user's request (respects reverse proxy headers)
-	port := h.resolvedPort()
-	baseURL := middleware.BaseURLFromRequest(c, port)
-	configBaseURL := baseURL + "/tingly/opencode"
-
-	// Use the model token from config (tingly-box- prefixed JWT)
-	apiKey := h.config.GetModelToken()
-
-	// Models are collected from active OpenCode-scenario rules; an empty
-	// list is fine — BuildOpenCodeModels fills in a sensible default.
-	models := agent.BuildOpenCodeModels(collectOpenCodeRuleModels(cfg))
-
-	// Generate OpenCode config with collected models
-	payload := agent.BuildOpenCodeConfig(configBaseURL, apiKey, models)
-
-	result, err := config.ApplyOpenCodeConfig(payload)
+	// The same apply as the CLI's `agent apply opencode`.
+	result, err := agent.ApplyOpenCode(cfg, cfg.LocalBaseURL())
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, config.ApplyResult{
 			Success: false,
@@ -410,8 +358,7 @@ func (h *Handler) restoreAgent(c *gin.Context, agentType agent.AgentType) {
 		return
 	}
 
-	host := cmp.Or(h.host, "localhost")
-	apply := agent.NewAgentApply(h.config, host)
+	apply := agent.NewAgentApply(h.config, h.config.LocalBaseURL())
 
 	result, err := apply.RestoreAgent(&agent.RestoreAgentRequest{
 		AgentType: agentType,
@@ -455,20 +402,18 @@ func (h *Handler) GetOpenCodeConfigPreview(c *gin.Context) {
 		return
 	}
 
-	// Get base URL from the user's request (respects reverse proxy headers)
-	port := h.resolvedPort()
-	baseURL := middleware.BaseURLFromRequest(c, port)
+	baseURL, err := manualBaseURL(cfg, c.Query("baseUrl"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, OpenCodeConfigPreviewResponse{Success: false, Message: err.Error()})
+		return
+	}
 	configBaseURL := baseURL + "/tingly/opencode"
 
 	// Use the model token from config (tingly-box- prefixed JWT)
 	apiKey := h.config.GetModelToken()
 
-	// Models are collected from active OpenCode-scenario rules; an empty
-	// list is fine — BuildOpenCodeModels fills in a sensible default.
-	models := agent.BuildOpenCodeModels(collectOpenCodeRuleModels(cfg))
-
-	// Generate OpenCode config JSON
-	configPayload := agent.BuildOpenCodeConfig(configBaseURL, apiKey, models)
+	// The config ApplyOpenCode writes, pointed at the manual address.
+	configPayload, models := agent.OpenCodeConfig(cfg, baseURL)
 
 	configJSON, err := json.MarshalIndent(configPayload, "", "  ")
 	if err != nil {
@@ -560,40 +505,6 @@ console.log("OpenCode config written to", configPath);`, modelsJSON, configBaseU
 	return "# Bash - Run in terminal\nnode -e '" + escapedCode + "'"
 }
 
-// collectCodexRuleModels returns the request_models of every active rule in
-// the Codex scenario, deduplicated and in declaration order.
-func collectCodexRuleModels(cfg *config.Config) []string {
-	return collectScenarioRuleModels(cfg, typ.ScenarioCodex)
-}
-
-// collectOpenCodeRuleModels returns the request_models of every active rule
-// in the OpenCode scenario, deduplicated and in declaration order.
-func collectOpenCodeRuleModels(cfg *config.Config) []string {
-	return collectScenarioRuleModels(cfg, typ.ScenarioOpenCode)
-}
-
-// collectScenarioRuleModels returns the request_models of every active rule
-// under the given scenario, deduplicated and in declaration order.
-func collectScenarioRuleModels(cfg *config.Config, scenario typ.RuleScenario) []string {
-	seen := map[string]struct{}{}
-	var out []string
-	for _, rule := range cfg.GetRequestConfigs() {
-		if rule.GetScenario() != scenario || !rule.Active {
-			continue
-		}
-		model := strings.TrimSpace(rule.RequestModel)
-		if model == "" {
-			continue
-		}
-		if _, dup := seen[model]; dup {
-			continue
-		}
-		seen[model] = struct{}{}
-		out = append(out, model)
-	}
-	return out
-}
-
 // ApplyCodexConfigFromState applies the Codex CLI configuration derived from
 // the active Codex scenario rules. Mirrors the OpenCode endpoint: it does NOT
 // touch routing rules — those are managed via the rules UI.
@@ -610,22 +521,6 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	// preferences is optional; an absent/empty body falls back to defaults.
 	var req ApplyCodexConfigRequest
 	_ = c.ShouldBindJSON(&req)
-	prefs := req.Preferences
-	if prefs == nil {
-		prefs = config.DefaultCodexPrefs()
-	}
-
-	models := collectCodexRuleModels(cfg)
-
-	// Build context windows map from rules for models with context_1m flag
-	contextWindows := config.BuildContextWindowsFromRules(cfg)
-	prefs.ModelAutoCompactPercent = config.BuildCompactPercentsFromRules(cfg)
-
-	port := h.resolvedPort()
-	codexBaseURL := middleware.BaseURLFromRequest(c, port) + "/tingly/codex"
-	apiKey := h.config.GetModelToken()
-
-	writeCatalog := req.WriteCatalog == nil || *req.WriteCatalog
 
 	authMode := config.CodexAuthMode(req.AuthMode)
 	// ChatGPT mode requires a stored Codex OAuth provider; hybrid mode can use
@@ -646,31 +541,13 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 		chatgptTokens = tokens
 	}
 
-	// ChatGPT mode: clear tingly gateway keys from config.toml so codex CLI
-	// uses its own defaults, then leave the rest of config.toml untouched.
-	// Hybrid mode: full gateway rewrite, but the gateway token rides in the
-	// provider stanza (experimental_bearer_token) instead of auth.json.
-	// Gateway (apikey) mode: full rewrite, token in auth.json as before.
-	var (
-		configResult *config.ApplyResult
-		err          error
-	)
-	switch authMode {
-	case config.CodexAuthChatGPT:
-		configResult, err = config.ClearCodexGatewayConfig()
-	case config.CodexAuthHybrid:
-		configResult, err = config.ApplyCodexConfigWithContextWindows(codexBaseURL, models, prefs, writeCatalog, contextWindows, apiKey)
-	default:
-		configResult, err = config.ApplyCodexConfigWithContextWindows(codexBaseURL, models, prefs, writeCatalog, contextWindows, "")
-	}
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, ApplyCodexConfigResponse{
-			Success: false,
-			Message: "Internal error: " + err.Error(),
-		})
-		return
-	}
-	authResult, err := config.ApplyCodexAuth(authMode, apiKey, chatgptTokens)
+	// The same apply as the CLI's `agent apply codex`.
+	result, err := agent.ApplyCodex(cfg, cfg.LocalBaseURL(), agent.CodexApply{
+		Prefs:         req.Preferences,
+		WriteCatalog:  req.WriteCatalog == nil || *req.WriteCatalog,
+		AuthMode:      authMode,
+		ChatGPTTokens: chatgptTokens,
+	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ApplyCodexConfigResponse{
 			Success: false,
@@ -680,11 +557,11 @@ func (h *Handler) ApplyCodexConfigFromState(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, ApplyCodexConfigResponse{
-		Success:        configResult.Success && authResult.Success,
-		ConfigResult:   *configResult,
-		AuthResult:     *authResult,
-		CatalogWritten: writeCatalog && len(models) > 0 && authMode != config.CodexAuthChatGPT,
-		Models:         models,
+		Success:        result.Config.Success && result.Auth.Success,
+		ConfigResult:   result.Config,
+		AuthResult:     result.Auth,
+		CatalogWritten: result.CatalogWritten,
+		Models:         result.Models,
 	})
 }
 
@@ -726,21 +603,21 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 	}
 
 	// preferences is optional; an absent/empty body falls back to defaults.
-	var req ApplyCodexConfigRequest
-	_ = c.ShouldBindJSON(&req)
-	prefs := req.Preferences
-	if prefs == nil {
-		prefs = config.DefaultCodexPrefs()
+	var req PreviewCodexConfigRequest
+	// An absent body is fine; a malformed one would silently drop baseUrl.
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, CodexConfigPreviewResponse{Success: false, Message: "Invalid request body: " + err.Error()})
+		return
 	}
+	baseURL, err := manualBaseURL(cfg, req.BaseURL)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, CodexConfigPreviewResponse{Success: false, Message: err.Error()})
+		return
+	}
+	// The same inputs ApplyCodex writes.
+	models, contextWindows, prefs := agent.CodexRuleInputs(cfg, req.Preferences)
 
-	models := collectCodexRuleModels(cfg)
-
-	// Build context windows map from rules for models with context_1m flag
-	contextWindows := config.BuildContextWindowsFromRules(cfg)
-	prefs.ModelAutoCompactPercent = config.BuildCompactPercentsFromRules(cfg)
-
-	port := h.resolvedPort()
-	codexBaseURL := middleware.BaseURLFromRequest(c, port) + "/tingly/codex"
+	codexBaseURL := baseURL + "/tingly/codex"
 	apiKey := h.config.GetModelToken()
 
 	writeCatalog := req.WriteCatalog == nil || *req.WriteCatalog
@@ -794,20 +671,4 @@ func (h *Handler) GetCodexConfigPreview(c *gin.Context) {
 // RestoreCodexConfig rolls back Codex config files to their most recent backup.
 func (h *Handler) RestoreCodexConfig(c *gin.Context) {
 	h.restoreAgent(c, agent.AgentTypeCodex)
-}
-
-// coAuthoredByToWrite decides whether an apply rewrites the Co-Authored-By
-// keys. What the user's settings.json already says wins: a request that
-// carries no choice (one-click apply, the 1M re-apply), or one that matches the
-// file, leaves includeCoAuthoredBy and attribution exactly as written, custom
-// attribution text included. Only a real flip, or a file that says nothing
-// (tb's default, off), writes them.
-func coAuthoredByToWrite(requested, current *bool) (include bool, write bool) {
-	if current == nil {
-		return agent.NormalizeClaudeCodeCoAuthoredBy(requested), true
-	}
-	if requested == nil || *requested == *current {
-		return false, false
-	}
-	return *requested, true
 }

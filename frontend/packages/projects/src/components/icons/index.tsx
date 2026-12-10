@@ -6,11 +6,14 @@
  */
 import {
     IconArchiveOff,
+    IconFileOff,
+    IconFiles,
     IconArrowUp,
     IconBellOff,
     IconChevronsDown,
     IconChevronsUp,
     IconCircleDashed,
+    IconCircleDashedCheck,
     IconCircleDot,
     IconCommand,
     IconFileArrowRight,
@@ -100,6 +103,8 @@ export const Refresh = tablerMui(IconRefresh);
 export const HandStop = tablerMui(IconHandStop);
 export const NewFolder = tablerMui(IconFolderPlus);
 export const CircleDashed = tablerMui(IconCircleDashed);
+/** Mark a thread resolved: the header's one-click button. */
+export const ResolveThread = tablerMui(IconCircleDashedCheck);
 export const FloatWindow = tablerMui(IconPictureInPictureOn);
 export const Minimize = tablerMui(IconMinus);
 export const LayoutIcon = tablerMui(IconLayout2);
@@ -112,3 +117,7 @@ export const FileAdded = tablerMui(IconFilePlus);
 export const FileModified = tablerMui(IconFilePencil);
 export const FileDeleted = tablerMui(IconFileMinus);
 export const FileRenamed = tablerMui(IconFileArrowRight);
+/** The files threads sent (send_file): the project's and a thread's Files lists. */
+export const SentFiles = tablerMui(IconFiles);
+/** A sent file no longer in the library. */
+export const FileMissing = tablerMui(IconFileOff);

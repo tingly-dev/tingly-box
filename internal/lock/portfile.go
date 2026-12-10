@@ -11,6 +11,7 @@ import (
 const (
 	portFileName    = "tingly-server.port"
 	versionFileName = "tingly-server.version"
+	hostFileName    = "tingly-server.host"
 )
 
 // runtimeFile is a single-value runtime artifact in the config directory —

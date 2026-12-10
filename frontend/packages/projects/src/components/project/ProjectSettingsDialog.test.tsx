@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectsHostProvider } from '../../host/ProjectsHost';
 
-const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn(), del: vi.fn() }));
+const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), post: vi.fn(), del: vi.fn(), put: vi.fn() }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, o?: { max?: number }) => (o?.max != null ? `${key}:${o.max}` : key), i18n: { language: 'en' } }) }));
-vi.mock('../../client', async (actual) => ({ ...await actual<typeof import('../../client')>(), api: { GET: m.get, PATCH: m.patch, POST: m.post, DELETE: m.del } }));
+vi.mock('../../client', async (actual) => ({ ...await actual<typeof import('../../client')>(), api: { GET: m.get, PATCH: m.patch, POST: m.post, DELETE: m.del, PUT: m.put } }));
 vi.mock('../../hooks/useModels', () => ({ useModels: () => ({ models: [] }) }));
 // The page's all-projects stream, as the schedule tab joins it.
 const stream = vi.hoisted(() => ({ emit: undefined as undefined | ((ev: { type: string; project_id: string; data: unknown }) => void), reopen: undefined as undefined | (() => void) }));
@@ -180,10 +180,10 @@ it('starts the conflicts switch from the project and discards a change', () => {
     expect(conflictsSwitch()).toBeChecked();
 });
 
-it('has six tabs in order: Basic, GitHub, Runtime, Schedule, Memory, Usage', () => {
+it('has nine tabs in order: Basic, Automation, Skills, GitHub, Runtime, Schedule, Memory, Usage, Prompt', () => {
     open();
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
-        'projectSettings.tabBasic', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabSchedule', 'projectSettings.tabMemory', 'projectSettings.tabUsage',
+        'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabSchedule', 'projectSettings.tabMemory', 'projectSettings.tabUsage', 'projectSettings.tabPrompt',
     ]);
 });
 
@@ -201,12 +201,13 @@ it('keeps Basic to the non-GitHub cards, in order', () => {
 it('keeps archive and delete in the danger zone, last on Basic', () => {
     open();
     const zone = screen.getByRole('region', { name: 'deletion.dangerZone' });
-    expect(within(zone).getByRole('button', { name: 'projectSettings.archive' })).toBeTruthy();
+    expect(within(zone).getByRole('button', { name: 'projectSettings.archiveAction' })).toBeTruthy();
     // Like their neighbours, the actions carry no icon.
-    for (const name of ['projectSettings.archive', 'deletion.delete', 'projectSettings.fork']) {
+    // One word each, no icon: the row's title already says what it acts on.
+    for (const name of ['projectSettings.pauseAction', 'projectSettings.forkAction', 'projectSettings.archiveAction', 'deletion.deleteAction']) {
         expect(screen.getByRole('button', { name }).querySelector('svg')).toBeNull();
     }
-    fireEvent.click(within(zone).getByRole('button', { name: 'deletion.delete' }));
+    fireEvent.click(within(zone).getByRole('button', { name: 'deletion.deleteAction' }));
     expect(screen.getByRole('button', { name: 'deletion.confirm' })).toBeDisabled();
 });
 
@@ -442,4 +443,214 @@ it('drops a link whose remote is gone after a refresh', async () => {
 it('has no refresh button without a Git directory', () => {
     open();
     expect(screen.queryByRole('button', { name: 'projectSettings.refreshRemotes' })).not.toBeInTheDocument();
+});
+
+describe('defaults mode', () => {
+    const defaults = { ...project, id: '', name: '', max_running_threads: 6, github_auto: [], repos: [] };
+    function openDefaults(tab: 'basic' | 'github' | 'skills' | 'prompt' = 'basic') {
+        const styleView = (s: Style) => ({ ...s, presets: PRESETS, max_length: 30 });
+        m.get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith('/coordinator-prompt') ? { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 } : url.endsWith('/output-style') ? styleView({ style: '', text: '', scope: '' }) : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
+        m.put.mockImplementation((url: string, o: { body: { prompt: string } & Style }) => Promise.resolve({ data: url.endsWith('/output-style') ? styleView(o.body) : { prompt: o.body.prompt || BUILT_IN, custom: o.body.prompt !== '', default: BUILT_IN, max_length: 40 }, response: new Response() }));
+        m.patch.mockResolvedValue({ data: { defaults, builtin: defaults }, response: new Response() });
+        const onChanged = vi.fn();
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog defaults project={defaults as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={onChanged} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+        return onChanged;
+    }
+
+    it('edits the coordinator prompt new projects start with, on the defaults route', async () => {
+        openDefaults('prompt');
+        const box = await promptBox();
+        expect(box.value).toBe(BUILT_IN);
+        expect(m.get).toHaveBeenCalledWith('/api/v1/projects/defaults/coordinator-prompt');
+        fireEvent.change(box, { target: { value: 'Be terse.' } });
+        fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.save' }));
+        await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/defaults/coordinator-prompt', { body: { prompt: 'Be terse.' } }));
+    });
+
+    it('edits the output style new projects start with, on the defaults route', async () => {
+        openDefaults('prompt');
+        expect(m.get).toHaveBeenCalledWith('/api/v1/projects/defaults/output-style');
+        await pick(await styleSelect(), 'projectSettings.outputStyle.preset.report');
+        fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.save' }));
+        await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/defaults/output-style', { body: { style: 'report', text: '', scope: '' } }));
+    });
+
+    it('shows only the tabs of settings that carry over, and nothing of one project', () => {
+        openDefaults();
+        expect(screen.getByText('projectDefaults.title')).toBeInTheDocument();
+        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+            'projectSettings.tabBasic', 'projectSettings.tabAutomation', 'projectSettings.tabSkills', 'projectSettings.tabGithub', 'projectSettings.tabRuntime', 'projectSettings.tabPrompt',
+        ]);
+        expect(screen.queryByRole('textbox', { name: 'project.name' })).not.toBeInTheDocument();
+        expect(screen.queryByText('projectSettings.workingDir')).not.toBeInTheDocument();
+        expect(screen.queryByText('projectSettings.projectManagement')).not.toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('6');
+    });
+
+    it('saves to the defaults, without a name or directories', async () => {
+        const onChanged = openDefaults();
+        fireEvent.change(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' }), { target: { value: '8' } });
+        fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.save' }));
+        await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/defaults', { body: expect.objectContaining({ max_running_threads: 8 }) }));
+        const body = m.patch.mock.calls[0][1].body;
+        expect(body).not.toHaveProperty('name');
+        expect(body).not.toHaveProperty('directories');
+        await waitFor(() => expect(onChanged).toHaveBeenCalledWith(defaults));
+    });
+
+    it('offers the GitHub approvals without a project directory', () => {
+        openDefaults('github');
+        expect(screen.queryByText('projectSettings.githubNoReposTitle')).not.toBeInTheDocument();
+        expect(screen.getByText('projectDefaults.githubAppliesTo')).toBeInTheDocument();
+        expect(screen.getByRole('switch', { name: 'projectSettings.githubGroups.publish' })).toBeInTheDocument();
+    });
+
+    it('lists no skill sources: there is no project to read them for', () => {
+        openDefaults('skills');
+        expect(screen.queryByText('projectSettings.skills.sources')).not.toBeInTheDocument();
+        expect(m.get).not.toHaveBeenCalledWith('/api/v1/projects/{id}/skill-sources', expect.anything());
+    });
+
+    it('restores the built-in values after a confirm', async () => {
+        m.del.mockResolvedValue({ data: { defaults, builtin: defaults }, response: new Response() });
+        const onChanged = openDefaults();
+        fireEvent.click(screen.getByRole('button', { name: 'projectDefaults.restore' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.restoreConfirm' }));
+        await waitFor(() => expect(m.del).toHaveBeenCalledWith('/api/v1/projects/defaults'));
+        await waitFor(() => expect(onChanged).toHaveBeenCalledWith(defaults));
+    });
+});
+
+describe('reset to and save as the project defaults, per tab', () => {
+    const defaults = { ...project, id: '', name: '', auto_start_requests: false, prompt_suggestions: false, decision_expiry_hours: 0, coordinator_auto_answer: '', thread_auto_answer: '', github_auto: [], repos: [] };
+    function openWith(p: Record<string, unknown>, tab: 'automation' | 'basic' = 'automation') {
+        m.get.mockImplementation((path: string) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults, builtin: defaults } : { max_running_threads_limit: 100, sandboxes: [] }, response: new Response() }));
+        m.patch.mockImplementation((path: string, init: { body: Record<string, unknown> }) => Promise.resolve({ data: path === '/api/v1/projects/defaults' ? { defaults: { ...defaults, ...init.body }, builtin: defaults } : { ...p, ...init.body }, response: new Response() }));
+        render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={p as never} open tab={tab} onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+    }
+    const autoStart = () => screen.getByRole('switch', { name: 'projectSettings.automation.autoStart' });
+
+    it('says so when a tab matches the defaults, and offers nothing to do', async () => {
+        openWith({ ...defaults, id: 'p', name: 'P' });
+        expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'projectDefaults.resetTab' })).not.toBeInTheDocument();
+    });
+
+    it('fills the tab from the defaults; nothing changes until Save', async () => {
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true });
+        expect(autoStart()).toBeChecked();
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
+        expect(autoStart()).not.toBeChecked();
+        expect(m.patch).not.toHaveBeenCalled();
+        fireEvent.click(save());
+        await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } }, body: expect.objectContaining({ auto_start_requests: false }) }));
+    });
+
+    it('saves the tab as the defaults after a confirm, with only this tab’s settings', async () => {
+        openWith({ ...defaults, id: 'p', name: 'P', auto_start_requests: true, max_running_threads: 9 });
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.saveTabAs' }));
+        expect(m.patch).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.saveAsConfirm' }));
+        await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/defaults', { body: expect.objectContaining({ auto_start_requests: true }) }));
+        expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('max_running_threads');
+        expect(await screen.findByText('projectDefaults.sameAsDefaults')).toBeInTheDocument();
+    });
+
+    it('resets only the thread defaults on Basic, never the name or directories', async () => {
+        openWith({ ...defaults, id: 'p', name: 'Mine', max_running_threads: 9 }, 'basic');
+        fireEvent.click(await screen.findByRole('button', { name: 'projectDefaults.resetTab' }));
+        expect(screen.getByRole('textbox', { name: 'projectSettings.maxRunning' })).toHaveValue('4');
+        expect(screen.getByRole('textbox', { name: 'project.name' })).toHaveValue('Mine');
+    });
+});
+
+const BUILT_IN = 'You are the project coordinator.';
+const PRESETS = [{ id: 'concise', text: 'Lead with the result.' }, { id: 'detailed', text: 'Explain the reasoning.' }, { id: 'report', text: '**Outcome**' }];
+type Style = { style: string; text: string; scope: string };
+function openPrompt(prompt = { prompt: BUILT_IN, custom: false, default: BUILT_IN, max_length: 40 }, style: Style = { style: '', text: '', scope: '' }) {
+    const styleView = (s: Style) => ({ ...s, presets: PRESETS, max_length: 30 });
+    m.get.mockImplementation((url: string) => Promise.resolve({
+        data: url.endsWith('/coordinator-prompt') ? prompt : url.endsWith('/output-style') ? styleView(style) : { max_running_threads_limit: 100 }, response: new Response(),
+    }));
+    m.put.mockImplementation((url: string, o: { body: { prompt: string } & Style }) => Promise.resolve({
+        data: url.endsWith('/output-style') ? styleView(o.body) : { prompt: o.body.prompt || BUILT_IN, custom: o.body.prompt !== '', default: BUILT_IN, max_length: 40 }, response: new Response(),
+    }));
+    render(<ProjectsHostProvider host={host}><MemoryRouter><ProjectSettingsDialog project={project as never} open tab="prompt" onTab={vi.fn()} onClose={vi.fn()} onChanged={vi.fn()} memoryKey={0} /></MemoryRouter></ProjectsHostProvider>);
+}
+const promptBox = () => screen.findByRole('textbox', { name: 'projectSettings.coordinatorPrompt' }) as Promise<HTMLTextAreaElement>;
+
+it('starts the coordinator prompt editor from the built-in prompt and saves an edit', async () => {
+    openPrompt();
+    const box = await promptBox();
+    expect(box.value).toBe(BUILT_IN);
+    expect(screen.getByText('projectSettings.promptDefault')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'projectSettings.restoreDefault' })).toBeDisabled();
+    expect(save()).toBeDisabled();
+
+    fireEvent.change(box, { target: { value: 'Be terse.' } });
+    expect(screen.getByText('projectSettings.promptCustom')).toBeTruthy();
+    fireEvent.click(save());
+    await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/{id}/coordinator-prompt', { params: { path: { id: 'p' } }, body: { prompt: 'Be terse.' } }));
+    await waitFor(() => expect(save()).toBeDisabled());
+});
+
+it('restoring the built-in text saves the project back to following it', async () => {
+    openPrompt({ prompt: 'Be terse.', custom: true, default: BUILT_IN, max_length: 40 });
+    const box = await promptBox();
+    expect(screen.getByText('projectSettings.promptCustom')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.restoreDefault' }));
+    expect(box.value).toBe(BUILT_IN);
+    expect(screen.getByText('projectSettings.promptDefault')).toBeTruthy();
+    fireEvent.click(save());
+    await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/{id}/coordinator-prompt', { params: { path: { id: 'p' } }, body: { prompt: '' } }));
+});
+
+it('will not save a coordinator prompt over the server limit', async () => {
+    openPrompt();
+    fireEvent.change(await promptBox(), { target: { value: 'x'.repeat(41) } });
+    expect(screen.getByText(/projectSettings.promptTooLong/)).toBeTruthy();
+    expect(save()).toBeDisabled();
+});
+
+const styleSelect = () => screen.findByRole('combobox', { name: 'projectSettings.outputStyle.style' });
+const pick = async (combo: HTMLElement, option: string) => {
+    fireEvent.mouseDown(combo);
+    fireEvent.click(await screen.findByRole('option', { name: option }));
+};
+
+it('starts with no output style and shows what each preset tells the agents', async () => {
+    openPrompt();
+    expect((await styleSelect()).textContent).toBe('projectSettings.outputStyle.off');
+    expect(screen.getByText('projectSettings.outputStyle.offHint')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'projectSettings.outputStyle.scope' })).toHaveAttribute('aria-disabled', 'true');
+
+    await pick(await styleSelect(), 'projectSettings.outputStyle.preset.report');
+    expect(screen.getByText('**Outcome**')).toBeTruthy();
+    expect(save()).toBeEnabled();
+    fireEvent.click(save());
+    await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/{id}/output-style', { params: { path: { id: 'p' } }, body: { style: 'report', text: '', scope: '' } }));
+    expect(m.put).not.toHaveBeenCalledWith('/api/v1/projects/{id}/coordinator-prompt', expect.anything());
+    await waitFor(() => expect(save()).toBeDisabled());
+});
+
+it('customizes a preset from its text and limits it to the threads', async () => {
+    openPrompt(undefined, { style: 'concise', text: '', scope: '' });
+    await styleSelect();
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.outputStyle.customize' }));
+    const box = screen.getByRole('textbox', { name: 'projectSettings.outputStyle.text' }) as HTMLTextAreaElement;
+    expect(box.value).toBe('Lead with the result.');
+    fireEvent.change(box, { target: { value: 'Answer in haiku.' } });
+    await pick(screen.getByRole('combobox', { name: 'projectSettings.outputStyle.scope' }), 'projectSettings.outputStyle.scopeThreads');
+    fireEvent.click(save());
+    await waitFor(() => expect(m.put).toHaveBeenCalledWith('/api/v1/projects/{id}/output-style', { params: { path: { id: 'p' } }, body: { style: 'custom', text: 'Answer in haiku.', scope: 'threads' } }));
+});
+
+it('will not save an empty or too long custom style', async () => {
+    openPrompt(undefined, { style: 'custom', text: 'Answer in haiku.', scope: '' });
+    const box = await screen.findByRole('textbox', { name: 'projectSettings.outputStyle.text' });
+    fireEvent.change(box, { target: { value: '   ' } });
+    expect(save()).toBeDisabled();
+    fireEvent.change(box, { target: { value: 'x'.repeat(31) } });
+    expect(screen.getByText(/projectSettings.promptTooLong/)).toBeTruthy();
+    expect(save()).toBeDisabled();
 });

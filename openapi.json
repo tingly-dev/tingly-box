@@ -2117,6 +2117,39 @@
         }
       }
     },
+    "/api/v1/config/claude/preview": {
+      "post": {
+        "tags": [
+          "config"
+        ],
+        "summary": "Preview the Claude Code dialog: the preferences and env an apply writes, with the rules' model slots and 1M window",
+        "description": "Preview the Claude Code dialog: the preferences and env an apply writes, with the rules' model slots and 1M window",
+        "operationId": "apiV1ConfigClaudePreviewPost",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewClaudeConfigRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeConfigPreviewResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config/claude/status": {
       "get": {
         "tags": [
@@ -2241,7 +2274,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApplyCodexConfigRequest"
+                "$ref": "#/components/schemas/PreviewCodexConfigRequest"
               }
             }
           }
@@ -2274,7 +2307,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ApplyDshConfigRequest"
+                "$ref": "#/components/schemas/PreviewDshConfigRequest"
               }
             }
           }
@@ -2298,9 +2331,20 @@
         "tags": [
           "config"
         ],
-        "summary": "Generate OpenCode configuration preview from system state",
-        "description": "Generate OpenCode configuration preview from system state",
+        "summary": "Generate the manual OpenCode configuration and setup scripts from system state",
+        "description": "Generate the manual OpenCode configuration and setup scripts from system state",
         "operationId": "apiV1ConfigPreviewOpencodeGet",
+        "parameters": [
+          {
+            "name": "baseUrl",
+            "in": "query",
+            "description": "Address the manual config points at (the one the browser reached tb at); empty means the server's listen address",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -5637,6 +5681,185 @@
         }
       }
     },
+    "/api/v1/projects/defaults": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The settings new projects start from: the user's project defaults over the built-in values, and the built-in values",
+        "description": "The settings new projects start from: the user's project defaults over the built-in values, and the built-in values",
+        "operationId": "apiV1ProjectsDefaultsGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDefaultsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Forget the project defaults: new projects start from the built-in values again",
+        "description": "Forget the project defaults: new projects start from the built-in values again",
+        "operationId": "apiV1ProjectsDefaultsDelete",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDefaultsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.",
+        "description": "Change the project defaults: the settings part of a project's PATCH, checked the same way. Fields that belong to one project (name, goal, instructions, directories, star, pause, archive) are a 400. Existing projects do not change.",
+        "operationId": "apiV1ProjectsDefaultsPatch",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProjectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDefaultsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/defaults/coordinator-prompt": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one",
+        "description": "The coordinator system prompt new projects start with (the built-in one until the defaults set their own), and the built-in one",
+        "operationId": "apiV1ProjectsDefaultsCoordinator-promptGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change",
+        "description": "Set the coordinator system prompt new projects start with; empty, or the built-in text, follows the built-in one. Existing projects do not change",
+        "operationId": "apiV1ProjectsDefaultsCoordinator-promptPut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoordinatorPromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/defaults/output-style": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The output style new projects start with, and the presets' texts",
+        "description": "The output style new projects start with, and the presets' texts",
+        "operationId": "apiV1ProjectsDefaultsOutput-styleGet",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the output style new projects start with. Existing projects do not change",
+        "description": "Set the output style new projects start with. Existing projects do not change",
+        "operationId": "apiV1ProjectsDefaultsOutput-stylePut",
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputStyleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/deleted": {
       "get": {
         "tags": [
@@ -6007,6 +6230,81 @@
         }
       }
     },
+    "/api/v1/projects/{id}/coordinator-prompt": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The system prompt the project's coordinator runs with, and the built-in one",
+        "description": "The system prompt the project's coordinator runs with, and the built-in one",
+        "operationId": "apiV1ProjectsIdCoordinator-promptGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one",
+        "description": "Set the coordinator's system prompt from its next turn; empty, or the built-in text, follows the built-in one",
+        "operationId": "apiV1ProjectsIdCoordinator-promptPut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoordinatorPromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorPromptResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/coordinator/queue/{eid}/insert": {
       "post": {
         "tags": [
@@ -6299,6 +6597,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/files": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file",
+        "description": "The files every thread of the project sent with send_file, the coordinator's included, newest first (at most 1000), each named by its thread; missing marks one no longer in the library. Download one through its thread's attachments/file",
+        "operationId": "apiV1ProjectsIdFilesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedFilesResponse"
                 }
               }
             }
@@ -6682,6 +7013,81 @@
         }
       }
     },
+    "/api/v1/projects/{id}/local-sessions": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "List Claude Code sessions in a folder",
+        "description": "List Claude Code sessions in a folder",
+        "operationId": "apiV1ProjectsIdLocal-sessionsGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalSessionsResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Load a Claude Code session in a folder",
+        "description": "Load a Claude Code session in a folder",
+        "operationId": "apiV1ProjectsIdLocal-sessionsPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoadLocalSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{id}/memory": {
       "get": {
         "tags": [
@@ -6841,6 +7247,81 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OKResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/output-style": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "How the project's agents write their messages: off, a preset or custom, and the presets' texts",
+        "description": "How the project's agents write their messages: off, a preset or custom, and the presets' texts",
+        "operationId": "apiV1ProjectsIdOutput-styleGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Set the output style from the agents' next turn; an empty style turns it off",
+        "description": "Set the output style from the agents' next turn; an empty style turns it off",
+        "operationId": "apiV1ProjectsIdOutput-stylePut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Request body",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OutputStyleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputStyleResponse"
                 }
               }
             }
@@ -7128,6 +7609,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/skill-sources": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds",
+        "description": "The places the composer reads skills from for this project (its own folders, its repository, the user's home), whether each is on and how many skills it holds",
+        "operationId": "apiV1ProjectsIdSkill-sourcesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillSourcesResponse"
                 }
               }
             }
@@ -9756,8 +10270,8 @@
         "tags": [
           "threads"
         ],
-        "summary": "A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
-        "description": "A thread's decision cards, newest first (main threads ask them); with pending=true only those still waiting for an answer, without reading the transcript",
+        "summary": "A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript",
+        "description": "A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript",
         "operationId": "apiV1ThreadsIdDecisionsGet",
         "parameters": [
           {
@@ -10138,6 +10652,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ThreadEvent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/threads/{id}/files": {
+      "get": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
+        "description": "The files the thread sent with send_file, newest first (at most 1000); missing marks one no longer in the library. Download one through the thread's attachments/file",
+        "operationId": "apiV1ThreadsIdFilesGet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedFilesResponse"
                 }
               }
             }
@@ -11869,6 +12416,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team the request was recorded under (Team UUID)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11962,6 +12518,15 @@
             "name": "user_id",
             "in": "query",
             "description": "Filter by user ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team the request was recorded under (Team UUID)",
             "required": false,
             "schema": {
               "type": "string"
@@ -12158,6 +12723,15 @@
             }
           },
           {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team the request was recorded under (Team UUID)",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "in": "query",
             "description": "Filter by status: success, error, partial",
@@ -12312,6 +12886,15 @@
             "name": "user_id",
             "in": "query",
             "description": "Filter by user ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Filter by the Team the request was recorded under (Team UUID)",
             "required": false,
             "schema": {
               "type": "string"
@@ -13768,6 +14351,10 @@
           "preferences": {
             "$ref": "#/components/schemas/ClaudeCodePrefs"
           },
+          "reapply": {
+            "type": "boolean",
+            "description": "Field reapply"
+          },
           "showThinkingSummaries": {
             "type": "boolean",
             "description": "Field showThinkingSummaries"
@@ -13776,10 +14363,7 @@
             "type": "boolean",
             "description": "Field skipWebFetchPreflight"
           }
-        },
-        "required": [
-          "preferences"
-        ]
+        }
       },
       "ApplyCodexConfigRequest": {
         "type": "object",
@@ -15143,6 +15727,30 @@
           "success"
         ]
       },
+      "ClaudeConfigPreviewResponse": {
+        "type": "object",
+        "properties": {
+          "env": {
+            "type": "object",
+            "description": "Field env",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/ClaudeCodePrefs"
+          },
+          "success": {
+            "type": "boolean",
+            "description": "Field success"
+          }
+        },
+        "required": [
+          "success",
+          "preferences",
+          "env"
+        ]
+      },
       "ClaudeConfigResponse": {
         "type": "object",
         "properties": {
@@ -15550,6 +16158,46 @@
         "required": [
           "success",
           "data"
+        ]
+      },
+      "CoordinatorPromptRequest": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      },
+      "CoordinatorPromptResponse": {
+        "type": "object",
+        "properties": {
+          "custom": {
+            "type": "boolean",
+            "description": "Field custom"
+          },
+          "default": {
+            "type": "string",
+            "description": "Field default"
+          },
+          "max_length": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field max_length"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Field prompt"
+          }
+        },
+        "required": [
+          "prompt",
+          "custom",
+          "default",
+          "max_length"
         ]
       },
       "CreateClientRequest": {
@@ -16036,6 +16684,10 @@
           "prompt": {
             "type": "string",
             "description": "Field prompt"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
           },
           "source": {
             "type": "string",
@@ -18957,6 +19609,33 @@
           "teams"
         ]
       },
+      "LoadLocalSessionRequest": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "Field session_id"
+          }
+        },
+        "required": [
+          "session_id"
+        ]
+      },
+      "LocalSessionsResponse": {
+        "type": "object",
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "description": "Field sessions",
+            "items": {
+              "$ref": "#/components/schemas/SessionMetadata"
+            }
+          }
+        },
+        "required": [
+          "sessions"
+        ]
+      },
       "LogEntry": {
         "type": "object",
         "properties": {
@@ -20691,6 +21370,103 @@
           "scriptUnix"
         ]
       },
+      "OpenDecisions": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field at"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field open"
+          },
+          "question": {
+            "type": "string",
+            "description": "Field question"
+          }
+        },
+        "required": [
+          "open"
+        ]
+      },
+      "OutputStylePreset": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Field id"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      },
+      "OutputStyleRequest": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
+          },
+          "style": {
+            "type": "string",
+            "description": "Field style"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          }
+        },
+        "required": [
+          "style",
+          "text",
+          "scope"
+        ]
+      },
+      "OutputStyleResponse": {
+        "type": "object",
+        "properties": {
+          "max_length": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field max_length"
+          },
+          "presets": {
+            "type": "array",
+            "description": "Field presets",
+            "items": {
+              "$ref": "#/components/schemas/OutputStylePreset"
+            }
+          },
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
+          },
+          "style": {
+            "type": "string",
+            "description": "Field style"
+          },
+          "text": {
+            "type": "string",
+            "description": "Field text"
+          }
+        },
+        "required": [
+          "style",
+          "text",
+          "scope",
+          "presets",
+          "max_length"
+        ]
+      },
       "PairingCodeResponse": {
         "type": "object",
         "properties": {
@@ -21147,6 +21923,65 @@
           "verdict"
         ]
       },
+      "PreviewClaudeConfigRequest": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "description": "Field baseUrl"
+          },
+          "defaults": {
+            "type": "boolean",
+            "description": "Field defaults"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/ClaudeCodePrefs"
+          }
+        }
+      },
+      "PreviewCodexConfigRequest": {
+        "type": "object",
+        "properties": {
+          "authMode": {
+            "type": "string",
+            "description": "Field authMode"
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "Field baseUrl"
+          },
+          "oauthProviderUuid": {
+            "type": "string",
+            "description": "Field oauthProviderUuid"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/CodexPrefs"
+          },
+          "writeCatalog": {
+            "type": "boolean",
+            "description": "Field writeCatalog"
+          }
+        },
+        "required": [
+          "preferences",
+          "writeCatalog"
+        ]
+      },
+      "PreviewDshConfigRequest": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "description": "Field baseUrl"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/DshPrefs"
+          }
+        },
+        "required": [
+          "preferences"
+        ]
+      },
       "PreviewScheduleRequest": {
         "type": "object",
         "properties": {
@@ -21376,6 +22211,10 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "auto_start_requests": {
+            "type": "boolean",
+            "description": "Field auto_start_requests"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -21452,6 +22291,14 @@
             "type": "boolean",
             "description": "Field notify_pr_conflicts"
           },
+          "output_style": {
+            "type": "string",
+            "description": "Field output_style"
+          },
+          "output_style_scope": {
+            "type": "string",
+            "description": "Field output_style_scope"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -21464,6 +22311,10 @@
             "type": "string",
             "description": "Field primary_repo_path"
           },
+          "prompt_suggestions": {
+            "type": "boolean",
+            "description": "Field prompt_suggestions"
+          },
           "repos": {
             "type": "array",
             "description": "Field repos",
@@ -21471,9 +22322,21 @@
               "$ref": "#/components/schemas/Repo"
             }
           },
+          "skills_home_off": {
+            "type": "boolean",
+            "description": "Field skills_home_off"
+          },
+          "skills_repo_off": {
+            "type": "boolean",
+            "description": "Field skills_repo_off"
+          },
           "starred": {
             "type": "boolean",
             "description": "Field starred"
+          },
+          "thread_auto_answer": {
+            "type": "string",
+            "description": "Field thread_auto_answer"
           },
           "thread_cpu": {
             "type": "integer",
@@ -21537,8 +22400,15 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "output_style",
+          "output_style_scope",
           "coordinator_auto_answer",
           "decision_expiry_hours",
+          "thread_auto_answer",
+          "auto_start_requests",
+          "skills_repo_off",
+          "skills_home_off",
+          "prompt_suggestions",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -21694,6 +22564,21 @@
           "code"
         ]
       },
+      "ProjectDefaultsResponse": {
+        "type": "object",
+        "properties": {
+          "builtin": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "required": [
+          "defaults",
+          "builtin"
+        ]
+      },
       "ProjectDetailResponse": {
         "type": "object",
         "properties": {
@@ -21829,6 +22714,10 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "auto_start_requests": {
+            "type": "boolean",
+            "description": "Field auto_start_requests"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -21859,6 +22748,9 @@
             "type": "integer",
             "format": "int64",
             "description": "Field decision_expiry_hours"
+          },
+          "decisions": {
+            "$ref": "#/components/schemas/OpenDecisions"
           },
           "deleted_at": {
             "type": "string",
@@ -21905,6 +22797,14 @@
             "type": "boolean",
             "description": "Field notify_pr_conflicts"
           },
+          "output_style": {
+            "type": "string",
+            "description": "Field output_style"
+          },
+          "output_style_scope": {
+            "type": "string",
+            "description": "Field output_style_scope"
+          },
           "path": {
             "type": "string",
             "description": "Field path"
@@ -21917,6 +22817,10 @@
             "type": "string",
             "description": "Field primary_repo_path"
           },
+          "prompt_suggestions": {
+            "type": "boolean",
+            "description": "Field prompt_suggestions"
+          },
           "repos": {
             "type": "array",
             "description": "Field repos",
@@ -21924,9 +22828,21 @@
               "$ref": "#/components/schemas/Repo"
             }
           },
+          "skills_home_off": {
+            "type": "boolean",
+            "description": "Field skills_home_off"
+          },
+          "skills_repo_off": {
+            "type": "boolean",
+            "description": "Field skills_repo_off"
+          },
           "starred": {
             "type": "boolean",
             "description": "Field starred"
+          },
+          "thread_auto_answer": {
+            "type": "string",
+            "description": "Field thread_auto_answer"
           },
           "thread_cpu": {
             "type": "integer",
@@ -21993,8 +22909,15 @@
           "thread_model",
           "coordinator_effort",
           "thread_effort",
+          "output_style",
+          "output_style_scope",
           "coordinator_auto_answer",
           "decision_expiry_hours",
+          "thread_auto_answer",
+          "auto_start_requests",
+          "skills_repo_off",
+          "skills_home_off",
+          "prompt_suggestions",
           "thread_permission_mode",
           "thread_sandbox",
           "thread_memory_bytes",
@@ -22007,7 +22930,8 @@
           "starred",
           "created_at",
           "updated_at",
-          "threads"
+          "threads",
+          "decisions"
         ]
       },
       "ProviderCatalog": {
@@ -22474,6 +23398,85 @@
         "required": [
           "success",
           "data"
+        ]
+      },
+      "PublishedFile": {
+        "type": "object",
+        "properties": {
+          "caption": {
+            "type": "string",
+            "description": "Field caption"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field created_at"
+          },
+          "event_id": {
+            "type": "string",
+            "description": "Field event_id"
+          },
+          "main": {
+            "type": "boolean",
+            "description": "Field main"
+          },
+          "missing": {
+            "type": "boolean",
+            "description": "Field missing"
+          },
+          "name": {
+            "type": "string",
+            "description": "Field name"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field size"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Field thread_id"
+          },
+          "thread_seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field thread_seq"
+          },
+          "thread_title": {
+            "type": "string",
+            "description": "Field thread_title"
+          },
+          "type": {
+            "type": "string",
+            "description": "Field type"
+          }
+        },
+        "required": [
+          "event_id",
+          "thread_id",
+          "name",
+          "path",
+          "size",
+          "created_at"
+        ]
+      },
+      "PublishedFilesResponse": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "description": "Field files",
+            "items": {
+              "$ref": "#/components/schemas/PublishedFile"
+            }
+          }
+        },
+        "required": [
+          "files"
         ]
       },
       "QRStartData": {
@@ -24066,6 +25069,89 @@
           "time_window"
         ]
       },
+      "SessionMetadata": {
+        "type": "object",
+        "properties": {
+          "cache_read_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field cache_read_tokens"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field duration_ms"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field end_time"
+          },
+          "error": {
+            "type": "string",
+            "description": "Field error"
+          },
+          "first_message": {
+            "type": "string",
+            "description": "Field first_message"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field input_tokens"
+          },
+          "last_assistant_message": {
+            "type": "string",
+            "description": "Field last_assistant_message"
+          },
+          "last_result": {
+            "type": "string",
+            "description": "Field last_result"
+          },
+          "last_user_message": {
+            "type": "string",
+            "description": "Field last_user_message"
+          },
+          "num_turns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field num_turns"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field output_tokens"
+          },
+          "project_path": {
+            "type": "string",
+            "description": "Field project_path"
+          },
+          "session_id": {
+            "type": "string",
+            "description": "Field session_id"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Field start_time"
+          },
+          "status": {
+            "type": "string",
+            "description": "Field status"
+          },
+          "total_cost_usd": {
+            "type": "number",
+            "format": "double",
+            "description": "Field total_cost_usd"
+          }
+        },
+        "required": [
+          "session_id",
+          "project_path",
+          "status",
+          "start_time"
+        ]
+      },
       "SetCommandsRequest": {
         "type": "object",
         "properties": {
@@ -24409,6 +25495,54 @@
         "required": [
           "success",
           "data"
+        ]
+      },
+      "SkillSource": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Field count"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Field enabled"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Field kind"
+          },
+          "path": {
+            "type": "string",
+            "description": "Field path"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Field scope"
+          }
+        },
+        "required": [
+          "scope",
+          "kind",
+          "path",
+          "enabled",
+          "count"
+        ]
+      },
+      "SkillSourcesResponse": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "description": "Field sources",
+            "items": {
+              "$ref": "#/components/schemas/SkillSource"
+            }
+          }
+        },
+        "required": [
+          "sources"
         ]
       },
       "SmartOp": {
@@ -26222,6 +27356,10 @@
             "type": "boolean",
             "description": "Field archived"
           },
+          "auto_start_requests": {
+            "type": "boolean",
+            "description": "Field auto_start_requests"
+          },
           "coordinator_auto_answer": {
             "type": "string",
             "description": "Field coordinator_auto_answer"
@@ -26300,6 +27438,10 @@
             "type": "string",
             "description": "Field primary_repo_path"
           },
+          "prompt_suggestions": {
+            "type": "boolean",
+            "description": "Field prompt_suggestions"
+          },
           "repos": {
             "type": "array",
             "description": "Field repos",
@@ -26307,9 +27449,21 @@
               "type": "string"
             }
           },
+          "skills_home_off": {
+            "type": "boolean",
+            "description": "Field skills_home_off"
+          },
+          "skills_repo_off": {
+            "type": "boolean",
+            "description": "Field skills_repo_off"
+          },
           "starred": {
             "type": "boolean",
             "description": "Field starred"
+          },
+          "thread_auto_answer": {
+            "type": "string",
+            "description": "Field thread_auto_answer"
           },
           "thread_cpu": {
             "type": "integer",

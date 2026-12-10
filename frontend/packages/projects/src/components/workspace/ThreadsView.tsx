@@ -12,6 +12,7 @@ import { Checklist, CollapseAll, ExpandAll } from '../icons';
 import { needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
 import { ThreadLinkRows } from '../project/ThreadLinks';
+import { PinStar, threadRunning } from './PinStar';
 import { StatusBoard } from './StatusBoard';
 import { StatusGroups, type GroupFold, type StatusGroup } from './StatusGroups';
 import { applyPick } from './pickRange';
@@ -129,17 +130,19 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
         isOpen: (key, holdsSelected) => (key in folds ? !folds[key] : !defaultFolded(key) || holdsSelected),
         onToggle: (key, open) => setFolds([key], !open),
     };
-    // The groups on screen: the pinned section (board only) and every group that has a thread.
-    const pinnedShown = view === 'board' && pinnedIds.some((id) => threads.some((th) => th.id === id));
-    const shownKeys = [...(pinnedShown ? ['pinned'] : []), ...new Set(threads.filter((th) => !(view === 'board' && pinnedIds.includes(th.id))).map(groupOf))].filter((k) => k === 'pinned' || lanes.some((g) => g.key === k));
+    // Pinned threads leave their groups for one section above them all, newest pin first, in the list and on the board alike.
+    const pinnedList = pinnedIds.map((id) => threads.find((th) => th.id === id)).filter((th): th is Thread => th != null);
+    const isPinned = (th: Thread) => pinnedIds.includes(th.id);
+    // The groups on screen: the pinned section and every group that has a thread.
+    const pinnedShown = pinnedList.length > 0;
+    const shownKeys = [...(pinnedShown ? ['pinned'] : []), ...new Set(threads.filter((th) => !isPinned(th)).map(groupOf))].filter((k) => k === 'pinned' || lanes.some((g) => g.key === k));
     const allFolded = shownKeys.every((k) => !fold.isOpen(k, false));
-    // The pickable threads in the order they are on screen: the pinned section first on the board,
+    // The pickable threads in the order they are on screen: the pinned section first,
     // then each group; a folded group's threads are not on screen and not in the range.
     const visibleOrder = (): string[] => {
         const ids: string[] = [];
-        const sections = view === 'board' && pinnedShown ? [{ key: 'pinned', list: pinnedIds.map((id) => threads.find((th) => th.id === id)).filter((th): th is Thread => th != null) }] : [];
-        const onBoardPinned = (th: Thread) => view === 'board' && pinnedIds.includes(th.id);
-        for (const g of lanes) sections.push({ key: g.key, list: threads.filter((th) => groupOf(th) === g.key && !onBoardPinned(th)) });
+        const sections = pinnedShown ? [{ key: 'pinned', list: pinnedList }] : [];
+        for (const g of lanes) sections.push({ key: g.key, list: threads.filter((th) => groupOf(th) === g.key && !isPinned(th)) });
         for (const s of sections) {
             if (s.list.length === 0 || !fold.isOpen(s.key, s.list.some((th) => th.id === selectedId))) continue;
             for (const th of s.list) if (pickable.has(th.id)) ids.push(th.id);
@@ -147,13 +150,16 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
         return ids;
     };
     const marquee = useMarquee(selecting, picked, setPicked);
-    const rows = threads.map((th) => ({
-        id: th.id, group: groupOf(th), title: <NumberedTitle thread={th} />, selected: th.id === selectedId, needsYou: needsUser(th.status) && !th.archived_at,
+    const rows = [...pinnedList, ...threads.filter((th) => !isPinned(th))].map((th) => ({
+        id: th.id, group: isPinned(th) ? 'pinned' : groupOf(th), title: <NumberedTitle thread={th} />, selected: th.id === selectedId, needsYou: needsUser(th.status) && !th.archived_at,
         subtitle: subtitle ? subtitle(th) : <ThreadRequestSubtitle thread={th} />,
         // The list shows the thread's issues and PRs in full, under the row.
         footer: <ThreadRequestsStrip thread={th} onOpen={onOpen} />, trail: <ThreadLinkRows links={th.links} />, badges: <ThreadBadges thread={th} onTasks={onTasks} />, meta: timeAgo(th.updated_at, i18n.language),
         onClick: selecting && pickable.has(th.id) ? (e?: MouseEvent) => togglePick(th.id, !!e?.shiftKey) : undefined,
-        end: selecting && pickable.has(th.id) ? <Checkbox size="small" checked={picked.has(th.id)} onChange={(e) => togglePick(th.id, (e.nativeEvent as unknown as { shiftKey: boolean }).shiftKey)} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} /> : undefined,
+        // The select mode's checkbox stands where the star is, as on the board's cards.
+        end: selecting
+            ? (pickable.has(th.id) ? <Checkbox size="small" checked={picked.has(th.id)} onChange={(e) => togglePick(th.id, (e.nativeEvent as unknown as { shiftKey: boolean }).shiftKey)} onClick={(e) => e.stopPropagation()} sx={{ p: 0.5 }} /> : undefined)
+            : <PinStar pinned={isPinned(th)} running={threadRunning(th)} onToggle={() => togglePin(th.id)} />,
     }));
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -163,7 +169,7 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
                 onPick={pick} onResolve={() => act(bulk!.resolve)} onArchive={() => act(bulk!.archive)} />
             <Box ref={marquee.ref} onMouseDown={marquee.onMouseDown} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
                 {view === 'list'
-                    ? <StatusGroups groups={lanes} rows={rows} onOpen={onOpen} fold={fold} empty={empty} />
+                    ? <StatusGroups groups={pinnedShown ? [{ key: 'pinned', label: t('overview.pinned') }, ...lanes] : lanes} rows={rows} onOpen={onOpen} fold={fold} empty={empty} />
                     // The board takes the pane's width and grows downward: the pane scrolls vertically, never sideways.
                     : threads.length === 0
                         ? <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{empty}</Typography>

@@ -1,7 +1,7 @@
 import { Settings as IconSettings, ChevronRight as IconChevronRight, Lightbulb as IconLightbulb, Error as IconAlertCircle, Star as IconStar } from '@/components/icons';
 import { displayVersion } from '@/utils/version';
 import { Badge, Box, Divider, IconButton, ListItemButton, ListItemIcon, Tooltip, Typography } from '@mui/material';
-import React, { useCallback, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useState } from 'react';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useVersion as useAppVersion } from '../contexts/VersionContext';
@@ -28,12 +28,14 @@ import { PreferencesMenu } from './PreferencesMenu';
 import { QuotaMenu } from './QuotaMenu';
 import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
+import { POWER_UPS_TIP_KEY, WORKSPACE_TIP_KEY } from '@/utils/onboardingFlags';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
-// Power-ups moved off the /agent page into the user menu's submenu; a
-// one-time callout on the user button says where they went.
-export const WORKSPACE_TIP_KEY = 'layout.workspaceTip.dismissed';
-export const POWER_UPS_TIP_KEY = 'layout.powerUpsTip.dismissed';
+// Mock data profile switch: on the dev server in mock mode only. Loaded
+// lazily so a production build has neither the switch nor the mock config.
+const MockProfileSwitch = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK === 'true'
+    ? lazy(() => import('./MockProfileSwitch').then((module) => ({ default: module.MockProfileSwitch })))
+    : null;
 
 interface ActivityBarProps {
     activityItems: ActivityItem[];
@@ -225,6 +227,8 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                 </Tooltip>
 
                 <QuotaMenu onNavigate={onStandaloneNavigate} />
+
+                {MockProfileSwitch && <Suspense fallback={null}><MockProfileSwitch /></Suspense>}
 
             </Box>
 

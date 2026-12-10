@@ -95,7 +95,8 @@ func (t *antigravityRoundTripper) RoundTrip(req *http.Request) (*http.Response, 
 	key := req.Header.Get("X-Goog-Api-Key")
 	isStreaming := isStreamingRequest(req)
 	path, operation, _ := strings.Cut(req.URL.Path, ":")
-	if operation == "generateContent" || operation == "streamGenerateContent" {
+	isGeneration := operation == "generateContent" || operation == "streamGenerateContent"
+	if isGeneration {
 		model := path[strings.LastIndex(path, "/")+1:]
 		if req.Body == nil {
 			return nil, fmt.Errorf("antigravity generateContent requires a JSON request body")
@@ -159,7 +160,7 @@ func (t *antigravityRoundTripper) RoundTrip(req *http.Request) (*http.Response, 
 		return nil, err
 	}
 	// Errors on streaming endpoints are ordinary Google JSON, not SSE.
-	if resp.Body != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+	if isGeneration && resp.Body != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		if isStreaming {
 			resp.Body = &streamingUnwrapReader{reader: resp.Body}
 			resp.ContentLength = -1

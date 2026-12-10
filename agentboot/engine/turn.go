@@ -14,12 +14,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot"
-	"github.com/tingly-dev/tingly-box/agentboot/claude"
 )
-
-// turnTimeout bounds one turn. Coding tasks run far longer than a chat
-// reply, so this is looser than a plain chat default.
-const turnTimeout = 2 * time.Hour
 
 // maxPreOutputRetries bounds the automatic relaunch of a first turn that
 // failed strictly pre-output; preOutputPause is the fixed wait between
@@ -44,25 +39,11 @@ func retryPause(ctx context.Context) bool {
 	}
 }
 
-// Start claims session id for one turn, records prompt as the user's
-// message, marks the session running and runs the turn in the background in
-// dir. resume continues the Claude session id (false only on its first
-// turn). launch builds the turn's options once the turn starts.
-//
-// Returns false, recording nothing, if the session already has a turn in
-// flight: the claim is atomic, so of two requests for one session arriving
-// together exactly one wins.
-func (e *Engine) Start(id, dir, prompt string, resume bool, launch Launch) bool {
-	_, ok := e.begin(context.Background(), id, dir, prompt, resume, launch, nil)
-	return ok
-}
-
 // begin claims the session and starts its turn. A non-nil capture makes it a
 // compaction (Compact): the prompt is the backend's compaction request, which
 // is not recorded as the user's message and is not offered to Retry.
 func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool, launch Launch, capture *compactCapture) (*run, bool) {
-	turnCtx, cancel := context.WithTimeout(context.Background(), turnTimeout)
-	prompter := newWebPrompter(id, e.store)
+	turnCtx, cancel := e.turnContext(context.Background(), id)
 	done := make(chan struct{})
 
 	e.mu.Lock()
@@ -80,7 +61,7 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 		cancel()
 		return nil, false
 	}
-	r := &run{cancel: cancel, prompter: prompter, done: done, compact: capture}
+	r := &run{cancel: cancel, done: done, compact: capture}
 	e.runs[id] = r
 	e.mu.Unlock()
 
@@ -98,11 +79,11 @@ func (e *Engine) begin(ctx context.Context, id, dir, prompt string, resume bool,
 		e.mu.Unlock()
 	}
 
-	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, prompter, cancel, done)
+	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, cancel, done)
 	return r, true
 }
 
-func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt string, resume bool, launch Launch, webPrompt *webPrompter, cancel context.CancelFunc, done chan struct{}) {
+func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt string, resume bool, launch Launch, cancel context.CancelFunc, done chan struct{}) {
 	var end TurnEnd
 	defer func() {
 		e.mu.Lock()
@@ -129,7 +110,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 	opts.Resume = resume
 	opts.PermissionPromptTool = "stdio"
 
-	prompter := e.prompterFor(sessionID, webPrompt, opts.PermissionMode)
+	prompter := e.prompterFor(sessionID, opts.PermissionMode)
 
 	var werr error
 	if e.pool != nil {
@@ -168,7 +149,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 
 	settled := &settleStore{LifecycleStore: e.store}
 	opts.Store = settled
-	conv := newConverter()
+	conv := e.newTranscript()
 	sink := func(raw any) { e.record(sessionID, conv, raw) }
 	res, werr := e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
 	if opts.Resume && prompt != "" && ctx.Err() == nil && missingConversation(werr, sessionID) {
@@ -178,7 +159,7 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 		opts.Resume = false
 		settled = &settleStore{LifecycleStore: e.store}
 		opts.Store = settled
-		conv = newConverter()
+		conv = e.newTranscript()
 		res, werr = e.agent.Run(ctx, agentboot.RunRequest{ProjectPath: projectPath, Prompt: prompt, Opts: opts}, prompter, sink)
 	}
 	// A one-shot process exits with its turn, and its background tasks
@@ -415,53 +396,9 @@ func (e *Engine) recoverInterruptedTurn(ctx context.Context, sessionID, projectP
 
 	recOpts := opts
 	recOpts.Resume = true
-	recOpts.Env = append(append([]string(nil), opts.Env...), claude.EnvResumeInterruptedTurn+"=1")
+	recOpts.ResumeInterruptedTurn = true
 	recWant := launchState{sig: launchSignature(recOpts), model: opts.Model, mode: opts.PermissionMode, live: liveSettings(recOpts)}
 	return e.openPersistentTurn(ctx, sessionID, projectPath, "", recOpts, recWant, prompter)
-}
-
-// Retry re-runs a failed turn without adding anything to the transcript.
-// How it relaunches depends on the failed turn (settleTurn/markTurnOutput):
-// output seen means staged work reached the CLI's transcript, so the
-// relaunch resumes the same Claude session with
-// CLAUDE_CODE_RESUME_INTERRUPTED_TURN and an empty prompt — the CLI replays
-// the interrupted turn itself, exactly like the automatic mid-turn recovery.
-// No output means the prompt never reached Claude, so the recorded prompt is
-// sent again as a fresh turn. It returns false when the session is busy or
-// has no failed turn to retry; like Start, the claim is atomic.
-func (e *Engine) Retry(id, dir string, launch Launch) bool {
-	e.mu.Lock()
-	if _, busy := e.runs[id]; busy {
-		e.mu.Unlock()
-		return false
-	}
-	failed, ok := e.lastTurn[id]
-	if !ok || !failed.failed {
-		e.mu.Unlock()
-		return false
-	}
-	delete(e.lastTurn, id)
-	turnCtx, cancel := context.WithTimeout(context.Background(), turnTimeout)
-	prompter := newWebPrompter(id, e.store)
-	done := make(chan struct{})
-	e.runs[id] = &run{cancel: cancel, prompter: prompter, done: done}
-	e.mu.Unlock()
-
-	prompt, resume := "", true
-	if !failed.outputSeen {
-		prompt, resume = failed.prompt, false
-	} else if launch != nil {
-		base := launch
-		launch = func(ctx context.Context) agentboot.ExecutionOptions {
-			opts := base(ctx)
-			opts.Env = append(opts.Env, claude.EnvResumeInterruptedTurn+"=1")
-			return opts
-		}
-	}
-	e.store.SetRunning(id)
-
-	go e.runTurn(turnCtx, id, dir, prompt, resume, launch, prompter, cancel, done)
-	return true
 }
 
 // finishTurn applies the two corrections both the one-shot and persistent
@@ -479,7 +416,9 @@ func (e *Engine) finishTurn(ctx context.Context, sessionID string, werr error, s
 	if werr == nil {
 		return nil, false
 	}
-	if ctx.Err() == context.Canceled {
+	if context.Cause(ctx) == errTurnIdle {
+		werr = errTurnIdle
+	} else if ctx.Err() == context.Canceled {
 		e.store.SetInterrupted(sessionID)
 		e.appendSystem(sessionID, "interrupted; send a message to resume")
 		return nil, true
@@ -655,12 +594,11 @@ func (e *Engine) fallBack(sessionID string, res liveController, have, want launc
 // checkInitMode compares the mode a turn's init message reports with the one
 // the process was asked for. Claude Code starts an auto mode it cannot have
 // in default mode without a word; it is moved to the fallback mode.
-func (e *Engine) checkInitMode(sessionID string, raw any) {
-	m, ok := raw.(*claude.SystemMessage)
-	if !ok || m.SubType != claude.SystemSubtypeInit {
+func (e *Engine) checkInitMode(sessionID string, conv agentboot.Transcript, raw any) {
+	got, ok := conv.InitMode(raw)
+	if !ok {
 		return
 	}
-	got, _ := m.Raw["permissionMode"].(string)
 	e.mu.Lock()
 	have, r := e.launch[sessionID], e.residents[sessionID]
 	e.mu.Unlock()
@@ -722,19 +660,6 @@ func splitSettings(path string) (rest []byte, live string) {
 func liveSettings(opts agentboot.ExecutionOptions) string {
 	_, live := splitSettings(opts.SettingsPath)
 	return live
-}
-
-// RefreshSettings sends session id's resident process the live part (the
-// permission rules) of the settings file at path now, as the next turn would,
-// so a rule added mid-turn holds from the process's next tool call. Nothing is
-// sent when no process is resident or nothing changed; on an error the next
-// turn sends it as usual.
-func (e *Engine) RefreshSettings(ctx context.Context, id, path string) error {
-	res, ok := e.residentFor(id)
-	if !ok {
-		return nil
-	}
-	return e.refreshLive(ctx, id, res.c, path)
 }
 
 // refreshLive is RefreshSettings for the process ctl controls.
@@ -812,5 +737,28 @@ func launchSignature(opts agentboot.ExecutionOptions) string {
 	mcpHash := sha256.Sum256(mcpConfig)
 	// A changed sandbox (turned on or off, other mounts) needs a new process.
 	sandbox, _ := json.Marshal(opts.Sandbox)
-	return opts.Entrypoint + "\x00" + settings + "\x00" + opts.Effort + "\x00" + strings.Join(env, "\x00") + "\x00" + hex.EncodeToString(mcpHash[:]) + "\x00" + string(sandbox)
+	suggest := ""
+	if opts.PromptSuggestions {
+		suggest = "suggest"
+	}
+	// A recovery launch differs from an ordinary one, as it did when the
+	// request travelled in Env: the next ordinary turn relaunches.
+	if opts.ResumeInterruptedTurn {
+		suggest += "\x00resume-interrupted"
+	}
+	// Launch-time, as it was when it travelled in Env (ENABLE_TOOL_SEARCH).
+	if opts.EagerHostTools {
+		suggest += "\x00eager-host-tools"
+	}
+	// A replaced system prompt is read once, at launch. Only a host that sets
+	// one on purpose (the Projects coordinator, edited by the user) has one,
+	// and it stays the same from turn to turn.
+	// The output style ends the system prompt, so it is read at launch too;
+	// none keeps the signature a process started before it had.
+	promptText := opts.CustomSystemPrompt
+	if opts.OutputStyle != "" {
+		promptText += "\x00" + opts.OutputStyle
+	}
+	prompt := sha256.Sum256([]byte(promptText))
+	return opts.Entrypoint + "\x00" + suggest + "\x00" + settings + "\x00" + opts.Effort + "\x00" + strings.Join(env, "\x00") + "\x00" + hex.EncodeToString(mcpHash[:]) + "\x00" + string(sandbox) + "\x00" + hex.EncodeToString(prompt[:])
 }

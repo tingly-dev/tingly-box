@@ -103,3 +103,15 @@ func (a *Agent) SetSkipPermissions(enabled bool) {
 func (a *Agent) SetCLIPath(path string) {
 	a.driver.SetCLIPath(path)
 }
+
+// Support implements [agentboot.Supporter]: every optional control agentboot
+// defines, a message joining the running turn, compaction, and prompt
+// suggestions when the binary's --help lists --prompt-suggestions (the same
+// probe a launch uses, cached per binary build).
+func (a *Agent) Support(ctx context.Context) agentboot.Support {
+	s := agentboot.AgentCapabilities(a, agentboot.TransportSupport(NewTransport()))
+	if binary, err := a.driver.resolveBinary(ctx); err == nil && a.driver.listsFlag(ctx, binary, flagPromptSuggestions) {
+		s = s.WithEvent(agentboot.EventPromptSuggestion)
+	}
+	return s
+}

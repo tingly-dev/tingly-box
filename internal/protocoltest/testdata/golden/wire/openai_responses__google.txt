@@ -1,0 +1,724 @@
+=== error stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-error:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 429)
+{"error":{"message":"Failed to forward request: Error 429, Message: simulated rate limit, Status: api_error, Details: []","type":"api_error"}}
+
+=== error stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-error:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 429)
+{"error":{"message":"Failed to create streaming request: Error 429, Message: simulated rate limit, Status: api_error, Details: []","type":"api_error"}}
+
+=== error-500 stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-error-500:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 500)
+{"error":{"message":"Failed to forward request: Error 500, Message: simulated upstream error, Status: api_error, Details: []","type":"api_error"}}
+
+=== error-500 stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-error-500:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 500)
+{"error":{"message":"Failed to create streaming request: Error 500, Message: simulated upstream error, Status: api_error, Details: []","type":"api_error"}}
+
+=== error-auth-401 stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-error-auth-401:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 401)
+{"error":{"message":"Failed to forward request: Error 401, Message: authentication failed, Status: api_error, Details: []","type":"api_error"}}
+
+=== error-auth-401 stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-error-auth-401:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 401)
+{"error":{"message":"Failed to create streaming request: Error 401, Message: authentication failed, Status: api_error, Details: []","type":"api_error"}}
+
+=== error-midstream-close stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-error-midstream-close:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 500)
+{"error":{"message":"Google response has no terminal finish reason","type":"api_error","code":"streaming_unsupported"}}
+
+=== error-midstream-close stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-error-midstream-close:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-error-midstream-close","incomplete_details":null,"error":null}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-error-midstream-close","incomplete_details":null,"error":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"in_progress","content":[{"annotations":[],"text":"","type":"output_text"}]}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","sequence_number":3,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"","type":"output_text"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":4,"item_id":"<ID2>","output_index":0,"content_index":0,"delta":"hello world this stream will be truncated","logprobs":[]}
+
+event: error
+data: {"type":"error","sequence_number":5,"code":"stream_failed","message":"chat stream ended without a finish reason","param":null}
+
+=== incomplete stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-incomplete:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+{"id":"<ID1>","object":"response","created_at":<TS>,"status":"incomplete","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"incomplete","content":[{"annotations":[],"text":"This response was truncated due to output limit.","type":"output_text"}]}],"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":50,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":60},"model":"pv-openai_responses-to-google-incomplete","incomplete_details":{"reason":"max_output_tokens"},"error":null}
+
+=== incomplete stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-incomplete:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-incomplete","incomplete_details":null,"error":null}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-incomplete","incomplete_details":null,"error":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"in_progress","content":[{"annotations":[],"text":"","type":"output_text"}]}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","sequence_number":3,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"","type":"output_text"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":4,"item_id":"<ID2>","output_index":0,"content_index":0,"delta":"This response was truncated due to output limit.","logprobs":[]}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","sequence_number":5,"item_id":"<ID2>","output_index":0,"content_index":0,"text":"This response was truncated due to output limit.","logprobs":[]}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","sequence_number":6,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"This response was truncated due to output limit.","type":"output_text"}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"This response was truncated due to output limit.","type":"output_text"}]}}
+
+event: response.incomplete
+data: {"type":"response.incomplete","sequence_number":8,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"incomplete","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"incomplete","content":[{"annotations":[],"text":"This response was truncated due to output limit.","type":"output_text"}]}],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":12,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":12},"model":"pv-openai_responses-to-google-incomplete","incomplete_details":{"reason":"max_output_tokens"},"error":null}}
+
+data: [DONE]
+
+=== multi_turn stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-multi_turn:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":8,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":18},"model":"pv-openai_responses-to-google-multi_turn","incomplete_details":null,"error":null}
+
+=== multi_turn stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-multi_turn:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-multi_turn","incomplete_details":null,"error":null}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-multi_turn","incomplete_details":null,"error":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"in_progress","content":[{"annotations":[],"text":"","type":"output_text"}]}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","sequence_number":3,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"","type":"output_text"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":4,"item_id":"<ID2>","output_index":0,"content_index":0,"delta":"The capital of France is Paris.","logprobs":[]}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","sequence_number":5,"item_id":"<ID2>","output_index":0,"content_index":0,"text":"The capital of France is Paris.","logprobs":[]}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","sequence_number":6,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":8,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":7,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":7},"model":"pv-openai_responses-to-google-multi_turn","incomplete_details":null,"error":null}}
+
+data: [DONE]
+
+=== streaming_text stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-streaming_text:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":8,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":18},"model":"pv-openai_responses-to-google-streaming_text","incomplete_details":null,"error":null}
+
+=== streaming_text stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-streaming_text:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-streaming_text","incomplete_details":null,"error":null}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-streaming_text","incomplete_details":null,"error":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"in_progress","content":[{"annotations":[],"text":"","type":"output_text"}]}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","sequence_number":3,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"","type":"output_text"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":4,"item_id":"<ID2>","output_index":0,"content_index":0,"delta":"The capital of France is Paris.","logprobs":[]}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","sequence_number":5,"item_id":"<ID2>","output_index":0,"content_index":0,"text":"The capital of France is Paris.","logprobs":[]}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","sequence_number":6,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":8,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":7,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":7},"model":"pv-openai_responses-to-google-streaming_text","incomplete_details":null,"error":null}}
+
+data: [DONE]
+
+=== streaming_tool_use stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-streaming_tool_use:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"function_call","status":"completed","call_id":"<ID3>","name":"get_weather","arguments":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}],"usage":{"input_tokens":15,"input_tokens_details":{"cached_tokens":0},"output_tokens":20,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":35},"model":"pv-openai_responses-to-google-streaming_tool_use","incomplete_details":null,"error":null}
+
+=== streaming_tool_use stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-streaming_tool_use:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-streaming_tool_use","incomplete_details":null,"error":null}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-streaming_tool_use","incomplete_details":null,"error":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"<ID2>","type":"function_call","status":"in_progress","call_id":"<ID3>","name":"get_weather","arguments":""}}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","sequence_number":3,"item_id":"<ID2>","output_index":0,"delta":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}
+
+event: response.function_call_arguments.done
+data: {"type":"response.function_call_arguments.done","sequence_number":4,"item_id":"<ID2>","output_index":0,"arguments":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":5,"output_index":0,"item":{"id":"<ID2>","type":"function_call","status":"completed","call_id":"<ID3>","name":"get_weather","arguments":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":6,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"function_call","status":"completed","call_id":"<ID3>","name":"get_weather","arguments":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":9,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":9},"model":"pv-openai_responses-to-google-streaming_tool_use","incomplete_details":null,"error":null}}
+
+data: [DONE]
+
+=== text stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-text:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":8,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":18},"model":"pv-openai_responses-to-google-text","incomplete_details":null,"error":null}
+
+=== text stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-text:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-text","incomplete_details":null,"error":null}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-text","incomplete_details":null,"error":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"in_progress","content":[{"annotations":[],"text":"","type":"output_text"}]}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","sequence_number":3,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"","type":"output_text"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":4,"item_id":"<ID2>","output_index":0,"content_index":0,"delta":"The capital of France is Paris.","logprobs":[]}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","sequence_number":5,"item_id":"<ID2>","output_index":0,"content_index":0,"text":"The capital of France is Paris.","logprobs":[]}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","sequence_number":6,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":8,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":7,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":7},"model":"pv-openai_responses-to-google-text","incomplete_details":null,"error":null}}
+
+data: [DONE]
+
+=== thinking stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-thinking:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":8,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":18},"model":"pv-openai_responses-to-google-thinking","incomplete_details":null,"error":null}
+
+=== thinking stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-thinking:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-thinking","incomplete_details":null,"error":null}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-thinking","incomplete_details":null,"error":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"in_progress","content":[{"annotations":[],"text":"","type":"output_text"}]}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","sequence_number":3,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"","type":"output_text"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":4,"item_id":"<ID2>","output_index":0,"content_index":0,"delta":"The capital of France is Paris.","logprobs":[]}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","sequence_number":5,"item_id":"<ID2>","output_index":0,"content_index":0,"text":"The capital of France is Paris.","logprobs":[]}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","sequence_number":6,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":8,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":7,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":7},"model":"pv-openai_responses-to-google-thinking","incomplete_details":null,"error":null}}
+
+data: [DONE]
+
+=== tool_result stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-tool_result:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":8,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":18},"model":"pv-openai_responses-to-google-tool_result","incomplete_details":null,"error":null}
+
+=== tool_result stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-tool_result:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-tool_result","incomplete_details":null,"error":null}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-tool_result","incomplete_details":null,"error":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"in_progress","content":[{"annotations":[],"text":"","type":"output_text"}]}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","sequence_number":3,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"","type":"output_text"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":4,"item_id":"<ID2>","output_index":0,"content_index":0,"delta":"The capital of France is Paris.","logprobs":[]}
+
+event: response.output_text.done
+data: {"type":"response.output_text.done","sequence_number":5,"item_id":"<ID2>","output_index":0,"content_index":0,"text":"The capital of France is Paris.","logprobs":[]}
+
+event: response.content_part.done
+data: {"type":"response.content_part.done","sequence_number":6,"item_id":"<ID2>","output_index":0,"content_index":0,"part":{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":8,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"message","role":"assistant","status":"completed","content":[{"annotations":[],"text":"The capital of France is Paris.","type":"output_text"}]}],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":7,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":7},"model":"pv-openai_responses-to-google-tool_result","incomplete_details":null,"error":null}}
+
+data: [DONE]
+
+=== tool_use stream=false
+--- upstream request
+POST /v1beta/models/virtual-model-tool_use:generateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"function_call","status":"completed","call_id":"<ID3>","name":"get_weather","arguments":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}],"usage":{"input_tokens":15,"input_tokens_details":{"cached_tokens":0},"output_tokens":20,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":35},"model":"pv-openai_responses-to-google-tool_use","incomplete_details":null,"error":null}
+
+=== tool_use stream=true
+--- upstream request
+POST /v1beta/models/virtual-model-tool_use:streamGenerateContent
+{
+  "contents": [
+    {
+      "parts": [
+        {
+          "text": "What is the capital of France?"
+        }
+      ],
+      "role": "user"
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4096
+  }
+}
+--- client response (status 200)
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-tool_use","incomplete_details":null,"error":null}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":1,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"in_progress","output":[],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":0,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":0},"model":"pv-openai_responses-to-google-tool_use","incomplete_details":null,"error":null}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"id":"<ID2>","type":"function_call","status":"in_progress","call_id":"<ID3>","name":"get_weather","arguments":""}}
+
+event: response.function_call_arguments.delta
+data: {"type":"response.function_call_arguments.delta","sequence_number":3,"item_id":"<ID2>","output_index":0,"delta":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}
+
+event: response.function_call_arguments.done
+data: {"type":"response.function_call_arguments.done","sequence_number":4,"item_id":"<ID2>","output_index":0,"arguments":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":5,"output_index":0,"item":{"id":"<ID2>","type":"function_call","status":"completed","call_id":"<ID3>","name":"get_weather","arguments":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":6,"response":{"id":"<ID1>","object":"response","created_at":<TS>,"status":"completed","output":[{"id":"<ID2>","type":"function_call","status":"completed","call_id":"<ID3>","name":"get_weather","arguments":"{\"location\":\"Paris\",\"unit\":\"celsius\"}"}],"usage":{"input_tokens":0,"input_tokens_details":{"cached_tokens":0},"output_tokens":9,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":9},"model":"pv-openai_responses-to-google-tool_use","incomplete_details":null,"error":null}}
+
+data: [DONE]
+

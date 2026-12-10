@@ -3,7 +3,7 @@ import { useDocumentTitle } from '@tingly/ui';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, Link, MenuItem, Popover, Radio, RadioGroup, Select, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type Thread, type ThreadEvent } from '../client';
+import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
 import { ConversationPane } from '../components/project/ConversationPane';
 import { OverviewPane, type OverviewTab } from '../components/project/OverviewPane';
 import { ThreadActivityPopover } from '../components/project/ThreadActivityPopover';
@@ -21,12 +21,13 @@ import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
 import { WaitNotice } from '../components/project/WaitNotice';
 import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
-import { decisionMessages, mergeDecisions, type DismissReason } from '../components/project/decision';
+import { decisionMessages, mergeDecisions, upsertDecisionAbout, type DismissReason } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { ExpandMore, FloatWindow, Folder, Pause, Refresh, Settings, Star, StarBorder } from '../components/icons';
+import { ExpandMore, FloatWindow, Folder, Pause, Refresh, SentFiles, Settings, Star, StarBorder } from '../components/icons';
+import { ProjectFilesDialog } from '../components/project/PublishedFiles';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
 import { ThreadRequestsProvider, useThreadRequestsStore } from '../hooks/threadRequests';
@@ -80,6 +81,9 @@ export default function ProjectPage() {
     const { observe: observeRequest, refresh: refreshRequests } = requests;
     // The project conversation: the main thread's events.
     const [busy, setBusy] = useState(false);
+    // Each thread's suggested next prompt, as the stream offers and takes it
+    // back; kept only while the page is open.
+    const [nextPrompts, setNextPrompts] = useState<Record<string, string>>({});
     // Whether a message sent now joins the coordinator's running turn.
     const [insertable, setInsertable] = useState(true);
     const [worktreeMenuOpen, setWorktreeMenuOpen] = useState(false);
@@ -166,6 +170,19 @@ export default function ProjectPage() {
         }
     }, []);
 
+    // The coordinator's cards about the open thread, whatever their state, so
+    // its view shows and answers them; the stream keeps them current.
+    const [threadCards, setThreadCards] = useState<{ threadId: string; list: ThreadEvent[] }>({ threadId: '', list: [] });
+    const refreshThreadCards = useCallback(async (tid: string) => {
+        if (!tid) return;
+        try {
+            const d = await unwrap(api.GET('/api/v1/threads/{id}/decisions', { params: { path: { id: tid } } }));
+            if (openThreadId.current === tid) setThreadCards({ threadId: tid, list: d.decisions ?? [] });
+        } catch {
+            // The cards still show in the coordinator's conversation.
+        }
+    }, []);
+
     const load = useCallback(async () => {
         try {
             const d = await unwrap(api.GET('/api/v1/projects/{id}', { params: { path: { id } } }));
@@ -202,6 +219,7 @@ export default function ProjectPage() {
         setThreads([]);
         setServerDecisions([]);
         setBusy(false);
+        setNextPrompts({});
         void load();
     }, [load]);
 
@@ -209,7 +227,8 @@ export default function ProjectPage() {
         openThreadId.current = threadId;
         setLiveTasks([]);
         if (threadId) void loadThread(threadId);
-    }, [threadId, loadThread]);
+        if (threadId) void refreshThreadCards(threadId);
+    }, [threadId, loadThread, refreshThreadCards]);
 
     const onEvent = useCallback((ev: ProjectEvent) => {
         switch (ev.type) {
@@ -240,11 +259,26 @@ export default function ProjectPage() {
                     if (e.kind === 'decision' || (e.kind === 'user' && typeof e.payload === 'string' && e.payload.includes('"answer"'))) {
                         void refreshDecisions(mainThreadId);
                     }
+                    // The same card inside the thread it is about.
+                    if (e.kind === 'decision' && threadId) {
+                        setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, e, threadId) } : cur);
+                    }
                 } else if (e.thread_id === threadId) {
                     applyOpened(e);
                     // The live tasks come with the thread, not its transcript.
                     if (changesLiveTasks(e)) void loadThread(threadId);
                 }
+                break;
+            }
+            case 'next_prompt': {
+                const d = ev.data as { thread_id: string; text: string };
+                setNextPrompts((cur) => {
+                    if ((cur[d.thread_id] ?? '') === d.text) return cur;
+                    const next = { ...cur };
+                    if (d.text) next[d.thread_id] = d.text;
+                    else delete next[d.thread_id];
+                    return next;
+                });
                 break;
             }
             case 'coordinator': {
@@ -345,6 +379,7 @@ export default function ProjectPage() {
         if (mainThreadId) void refreshDecisions(mainThreadId);
         if (threadId) {
             void loadThread(threadId);
+            void refreshThreadCards(threadId);
             opened.catchUp().catch(() => undefined);
         }
     });
@@ -363,6 +398,9 @@ export default function ProjectPage() {
     // whole pending list, plus the transcript's copy of each.
     const decisions = useMemo(() => mergeDecisions(serverDecisions, decisionMessages(messages)), [serverDecisions, messages]);
     const waiting = threads.filter((th) => needsUser(th.status)).length;
+    // The one setting that answers decision cards by itself, wherever they show.
+    const decisionAuto = useMemo(() => project ? { setting: project.coordinator_auto_answer, since: project.coordinator_auto_answer_since } : undefined,
+        [project]);
 
     const openThread = (tid: string, drill?: { focus?: string; task?: string }) => {
         // A drill-in names the one subagent (focus) or background task (task) to open with the thread.
@@ -412,12 +450,30 @@ export default function ProjectPage() {
         if (threadAt === 'main') closeThread();
     };
     const focusDone = useCallback(() => setFocusEvent(null), []);
+    // The project's Files (top bar): every file its threads sent. "Show in
+    // conversation" opens the message that carried one: the coordinator's in
+    // the conversation, a thread's in that thread.
+    const [filesOpen, setFilesOpen] = useState(false);
+    const [mainReveal, setMainReveal] = useState<string | null>(null);
+    const [threadReveal, setThreadReveal] = useState<{ threadId: string; path: string } | null>(null);
+    const showSentFile = (f: PublishedFile) => {
+        if (f.main) {
+            setMainReveal(f.path);
+            if (threadAt === 'main') closeThread();
+            return;
+        }
+        openThread(f.thread_id);
+        setThreadReveal({ threadId: f.thread_id, path: f.path });
+    };
+    const mainRevealDone = useCallback(() => setMainReveal(null), []);
+    const threadRevealDone = useCallback(() => setThreadReveal(null), []);
     // One answer path for a decision: the conversation's card and the status
     // bar's copy of it both call this.
     const chooseDecision = async (mid: string, index: number, custom?: string) => {
         try {
             const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: mainThreadId, eid: mid } }, body: custom ? { index: 0, custom } : { index } }));
             conversation.apply(m);
+            if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
             // The pick is the user's next message; the reply streams in after it.
             await conversation.catchUp().catch(() => undefined);
         } catch (e) {
@@ -430,7 +486,10 @@ export default function ProjectPage() {
         if (!mainThreadId || ids.length === 0) return;
         try {
             const d = await unwrap(api.POST('/api/v1/threads/{id}/decisions/dismiss', { params: { path: { id: mainThreadId } }, body: { ids, reason } }));
-            for (const m of d.decisions ?? []) conversation.apply(m);
+            for (const m of d.decisions ?? []) {
+                conversation.apply(m);
+                if (threadId) setThreadCards((cur) => cur.threadId === threadId ? { threadId, list: upsertDecisionAbout(cur.list, m, threadId) } : cur);
+            }
             void refreshDecisions(mainThreadId);
         } catch (e) {
             notify((e as Error).message, 'error');
@@ -495,6 +554,7 @@ export default function ProjectPage() {
                 key={threadId}
                 projectId={id}
                 threadId={threadId}
+                nextPrompt={nextPrompts[threadId]}
                 thread={selected}
                 events={threadEvents}
                 more={opened.more}
@@ -540,6 +600,14 @@ export default function ProjectPage() {
                 initialTask={params.get('task') ?? undefined}
                 onDrillConsumed={clearDrill}
                 onShowCoordinatorReply={showCoordinatorReply}
+                // The coordinator's cards about this thread: shown and answered
+                // here as in the conversation, through the same handlers.
+                decisions={threadCards.threadId === threadId ? threadCards.list : undefined}
+                onChooseDecision={chooseDecision}
+                onDismissDecision={dismissDecision}
+                decisionAuto={decisionAuto}
+                revealFile={threadReveal?.threadId === threadId ? threadReveal.path : undefined}
+                onFileRevealed={threadRevealDone}
                 actions={canPlace && overviewAt !== 'top' && (
                     <Tooltip title={t(threadAt === 'float' ? 'window.dock' : 'window.float')}>
                         <IconButton
@@ -598,6 +666,10 @@ export default function ProjectPage() {
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
                         {canPlace && <PlacementMenu overview={placement.overview} thread={placement.thread} onOverview={placement.setOverview} onThread={placement.setThread} overviewFloat={placement.overviewFloat} onOverviewFloat={placement.setOverviewFloat} />}
+                        <Tooltip title={t('sentFiles.open')}>
+                            <IconButton size="small" onClick={() => setFilesOpen(true)} aria-label={t('sentFiles.open')}><SentFiles fontSize="small" /></IconButton>
+                        </Tooltip>
+                        <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
                         <Tooltip title={project.starred ? t('common.unstar') : t('common.star')}>
                             <IconButton size="small" onClick={() => void patch({ starred: !project.starred })}>{project.starred ? <Star fontSize="small" color="primary" /> : <StarBorder fontSize="small" />}</IconButton>
                         </Tooltip>
@@ -628,6 +700,7 @@ export default function ProjectPage() {
                 ) : (
                     <ConversationPane
                         projectId={id}
+                        nextPrompt={nextPrompts[mainThreadId]}
                         messages={messages}
                         more={conversation.more}
                         onLoadEarlier={conversation.loadEarlier}
@@ -665,6 +738,8 @@ export default function ProjectPage() {
                         // Only once the conversation shows: a thread over it closes first.
                         focusEventId={threadId && threadAt === 'main' ? null : focusEvent}
                         onFocused={focusDone}
+                        revealFile={threadId && threadAt === 'main' ? null : mainReveal}
+                        onFileRevealed={mainRevealDone}
                         model={project?.coordinator_model}
                         onModelChange={session?.launchPickers ? undefined : (m) => void patch({ coordinator_model: m })}
                         modelControl={project && session?.launchPickers?.({ value: { profile: project.coordinator_profile || '', model: project.coordinator_model || '' }, disabled: blocked || savingDefaults, onChange: (next) => void patch({ coordinator_profile: next.profile, coordinator_model: next.model }) })}
@@ -762,6 +837,7 @@ export default function ProjectPage() {
                         }}
                         onChooseDecision={chooseDecision}
                         onDismissDecision={dismissDecision}
+                        decisionAuto={decisionAuto}
                         onCardAction={async (mid, action, indexes) => {
                             try {
                                 const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));

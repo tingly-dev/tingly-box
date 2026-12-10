@@ -23,9 +23,9 @@ type resident struct {
 func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *resident {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &resident{cancel: cancel}
-	// One converter for the process's life: its dedupe state spans turns
+	// One transcript for the process's life: its dedupe state spans turns
 	// and it resets its usage tally at each turn's result.
-	conv := newConverter()
+	conv := e.newTranscript()
 	e.mu.Lock()
 	r.c = agentboot.NewConductor(ps, agentboot.ConductorHooks{
 		Sink: func(raw any) {
@@ -52,6 +52,9 @@ func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *
 			if gone {
 				// Its background tasks ended with it.
 				e.clearTasks(sessionID)
+				e.actMu.Lock()
+				delete(e.activity, sessionID)
+				e.actMu.Unlock()
 			}
 		},
 	})
@@ -66,8 +69,9 @@ func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *
 }
 
 // record turns one agent message into transcript entries.
-func (e *Engine) record(sessionID string, conv *converter, raw any) {
-	e.checkInitMode(sessionID, raw)
+func (e *Engine) record(sessionID string, conv agentboot.Transcript, raw any) {
+	e.Touch(sessionID)
+	e.checkInitMode(sessionID, conv, raw)
 	if ev, ok := raw.(agentboot.ErrorEvent); ok {
 		if ev.Err != nil {
 			e.appendError(sessionID, ev.Err.Error())
@@ -84,8 +88,12 @@ func (e *Engine) record(sessionID string, conv *converter, raw any) {
 	if ev, ok := raw.(agentboot.CompactEvent); ok && capture != nil {
 		capture.add(ev)
 	}
-	conv.localText = capture != nil
-	for _, m := range conv.messages(raw) {
+	for _, m := range conv.Entries(raw, capture != nil) {
+		if m.Kind == KindPromptSuggestion && e.turnUnderWay(sessionID) {
+			// Claude Code wrote it before reading the message that started
+			// this turn: it predicts a reply to a turn that is over.
+			continue
+		}
 		e.trackTasks(sessionID, m)
 		e.store.Append(sessionID, m)
 		e.noteTask(sessionID, m)
@@ -103,8 +111,7 @@ const (
 // the session's run, so the page shows it working and its approvals, Stop
 // and the "busy" check all behave as for any turn.
 func (e *Engine) beginUnsolicitedTurn(residentCtx context.Context, sessionID string) (context.Context, agentboot.Prompter) {
-	ctx, cancel := context.WithTimeout(residentCtx, turnTimeout)
-	wp := newWebPrompter(sessionID, e.store)
+	ctx, cancel := e.turnContext(residentCtx, sessionID)
 
 	e.mu.Lock()
 	if e.restarting[sessionID] {
@@ -112,7 +119,7 @@ func (e *Engine) beginUnsolicitedTurn(residentCtx context.Context, sessionID str
 		cancel()
 		return ctx, nil
 	}
-	r := &run{cancel: cancel, prompter: wp, done: make(chan struct{}), unsolicited: true}
+	r := &run{cancel: cancel, done: make(chan struct{}), unsolicited: true}
 	_, held := e.runs[sessionID]
 	if held {
 		// The session's run is still held: the previous turn is settling
@@ -133,7 +140,7 @@ func (e *Engine) beginUnsolicitedTurn(residentCtx context.Context, sessionID str
 		e.store.SetRunning(sessionID)
 	}
 
-	return ctx, e.prompterFor(sessionID, wp, e.currentMode(sessionID))
+	return ctx, e.prompterFor(sessionID, e.currentMode(sessionID))
 }
 
 func (e *Engine) currentMode(id string) string {
@@ -194,6 +201,14 @@ func (e *Engine) endUnsolicitedTurn(sessionID string, res *agentboot.Result, err
 		e.store.SetCompleted(sessionID, "")
 	}
 	e.turnEnded(sessionID, end)
+}
+
+// turnUnderWay reports whether id's resident process has a turn in flight.
+// Its reader calls this in event order, so a line read after the next turn
+// was sent sees that turn. A one-shot process has only its own turn: false.
+func (e *Engine) turnUnderWay(id string) bool {
+	res, ok := e.residentFor(id)
+	return ok && res.c.InTurn()
 }
 
 // residentFor returns the Conductor of id's pooled process, if it has one.

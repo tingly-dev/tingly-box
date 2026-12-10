@@ -89,7 +89,8 @@ export interface UnifiedRoutingGraphProps {
     guideMode?: boolean;
 
     // Callbacks
-    onUpdateRecord?: (field: keyof ConfigRecord, value: any) => void;
+    /** Resolves to false when the save failed (RuleCard's updateField). */
+    onUpdateRecord?: (field: keyof ConfigRecord, value: any) => void | Promise<boolean>;
     onServiceNodeClick?: (serviceUuid: string) => void;
     onEditProvider?: (providerUuid: string) => void;
     onTierChange?: (serviceUuid: string, tier: number) => void;
@@ -489,8 +490,8 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                 ) : null}
 
                 {/* Add condition sits in the condition column; the turn-off node lines up with the service column.
-                    The whole row is optional controls: it folds away at rest (the nodes themselves stay
-                    full-size — the row carries the quiet behavior). */}
+                    The whole row is optional controls: it is transparent at rest but keeps its place, so
+                    hovering the rule never changes its height (the row carries the quiet behavior). */}
                 <Box className={ROUTE_GRAPH_QUIET_ROW_CLASS}>
                     <GraphRow>
                         <NodeContainer>
@@ -549,8 +550,8 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
         const addCondition = !showSmartRouting;
         if (!addCondition && !canAddFallbackTier) return null;
         return (
-            // Optional controls only: the row folds away at rest, so no blank
-            // strip is reserved under the tiers (nodes stay full-size).
+            // Optional controls only: the row is transparent at rest but keeps
+            // its place, so hovering the rule never changes its height.
             <Box className={ROUTE_GRAPH_QUIET_ROW_CLASS}>
                 <GraphRow>
                     <NodeContainer sx={{width: SMART_NODE_STYLES.width}}>
@@ -617,12 +618,13 @@ export const UnifiedRoutingGraph: React.FC<UnifiedRoutingGraphProps> = ({
                 isExpanded={isExpanded}
                 onToggleExpanded={onToggleExpanded}
                 context1M={record.flags?.context1m || false}
-                onContext1MToggle={() => {
+                onContext1MToggle={async () => {
                     const newState = !(record.flags?.context1m || false);
                     // Update the flags
                     const updatedFlags = { ...record.flags, context1m: newState };
-                    onUpdateRecord?.('flags', updatedFlags);
-                    // Notify parent for scenario-specific handling
+                    // Notify the parent once the rule is saved: a Claude Code
+                    // re-apply reads the flag from the saved rule.
+                    if (await onUpdateRecord?.('flags', updatedFlags) === false) return;
                     onContext1MToggle?.(newState, record.uuid);
                 }}
                 endpointSelection={endpointSelection}

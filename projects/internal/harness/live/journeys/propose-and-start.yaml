@@ -52,7 +52,6 @@ model:
 steps:
   - say: Add a CHANGELOG and a greeting helper, but show me the plan first.
   - start_suggestions: {indexes: [0]}
-  - approve: {thread: Add CHANGELOG}
   - wait: {thread: Add CHANGELOG, status: ready}
   - served: coordinator.report
 expect:

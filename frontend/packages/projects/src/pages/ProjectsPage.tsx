@@ -3,15 +3,18 @@ import { Box, Button, InputAdornment, Skeleton, Stack, Tab, Tabs, TextField, Typ
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, isFolder, unwrap, type Project, type ProjectSummary } from '../client';
-import { Add, Folder, Search } from '../components/icons';
+import { Add, Folder, Search, Settings } from '../components/icons';
 import { ProjectCard } from '../components/project/ProjectCard';
 import { NewProjectDialog } from '../components/project/NewProjectDialog';
+import { ProjectDefaultsDialog } from '../components/project/ProjectDefaultsDialog';
 import { ProjectCleanupDialog } from '../components/project/ProjectCleanupDialog';
 import { timeAgo } from '../utils/format';
 import { radius } from '@tingly/ui/theme/radius';
 import { useNotify } from '../hooks/useNotify';
-import { useProjectsHost } from '../host/ProjectsHost';
-import { EmptyState, PageHeader, useDocumentTitle } from '@tingly/ui';
+import { PROJECTS_CHANGED, useProjectsHost } from '../host/ProjectsHost';
+import { useProjectList } from '../hooks/useProjectList';
+import { orderProjects } from '../utils/projectOrder';
+import { EmptyState, GuideButton, PageHeader, StepGuide, useDocumentTitle, useStepGuide } from '@tingly/ui';
 
 // Search shows once a tab lists more projects than this.
 const SEARCH_FROM = 6;
@@ -28,6 +31,18 @@ export default function ProjectsPage() {
     const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
     const [params, setParams] = useSearchParams();
     const [creating, setCreating] = useState(false);
+    const [editingDefaults, setEditingDefaults] = useState(false);
+    // What a new project starts from, read as the New project dialog opens.
+    const [defaults, setDefaults] = useState<Project | null>(null);
+    useEffect(() => {
+        if (!creating) return;
+        let alive = true;
+        unwrap(api.GET('/api/v1/projects/defaults')).then((r) => { if (alive) setDefaults(r.defaults); }).catch(() => undefined);
+        return () => { alive = false; };
+    }, [creating]);
+    // A newcomer (no active project yet) gets the guide open; anyone else can unfold it.
+    const { projects: active } = useProjectList();
+    const guide = useStepGuide(active && active.length === 0);
     const [deleted, setDeleted] = useState<Project[] | null>(null);
     // The project whose cleanup view is open: right after a delete (?cleanup=<id>) or from the Deleted tab.
     const [cleanup, setCleanup] = useState<string | null>(null);
@@ -45,6 +60,15 @@ export default function ProjectsPage() {
             setParams({}, { replace: true });
         }
     }, [params, setParams]);
+
+    // A star, pause or rename elsewhere (the sidebar, a project page) reports
+    // a change: fetch again so the cards and their order follow.
+    const [changed, setChanged] = useState(0);
+    useEffect(() => {
+        const bump = () => setChanged((n) => n + 1);
+        window.addEventListener(PROJECTS_CHANGED, bump);
+        return () => window.removeEventListener(PROJECTS_CHANGED, bump);
+    }, []);
 
     const loadDeleted = () => unwrap(api.GET('/api/v1/projects/deleted'))
         .then((r) => setDeleted(r.projects))
@@ -74,7 +98,8 @@ export default function ProjectsPage() {
                 .then((r) => {
                     if (!alive) return;
                     // Folders live in the sidebar's Folders group, not here.
-                    const list = r.projects.filter((p) => !isFolder(p));
+                    // Same order as the sidebar: starred first, paused last.
+                    const list = orderProjects(r.projects.filter((p) => !isFolder(p)));
                     setProjects(list);
                     if (!q) setMany(list.length > SEARCH_FROM);
                 })
@@ -84,7 +109,7 @@ export default function ProjectsPage() {
             alive = false;
             window.clearTimeout(timer);
         };
-    }, [q, tab, notify]);
+    }, [q, tab, notify, changed]);
 
     return (
         <Box sx={{ flex: 1, overflowY: 'auto' }}>
@@ -94,9 +119,15 @@ export default function ProjectsPage() {
                 <PageHeader
                     title={t('projects.title')}
                     subtitle={t('projects.intro')}
-                    actions={<Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)}>{t('projects.new')}</Button>}
+                    actions={<>
+                        {guide.offer && <GuideButton open={guide.asked} onToggle={guide.toggle} label={t('workspace.howItWorks')} hideLabel={t('workspace.hideGuide')} />}
+                        <Button color="inherit" startIcon={<Settings />} onClick={() => setEditingDefaults(true)}>{t('projectDefaults.open')}</Button>
+                        <Button variant="contained" startIcon={<Add />} onClick={() => setCreating(true)}>{t('projects.new')}</Button>
+                    </>}
                     sx={{ mb: 3 }}
                 />
+
+                {guide.shown && <StepGuide steps={[1, 2, 3].map((n) => ({ text: t(`workspace.projectsStep${n}`), done: n === 1 && guide.offer }))} sx={{ mb: 3 }} />}
 
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3, borderBottom: 1, borderColor: 'divider' }}>
                     <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ flex: 1, minHeight: 40, '& .MuiTab-root': { minHeight: 40 } }}>
@@ -148,6 +179,8 @@ export default function ProjectsPage() {
             </Box>
             <ProjectCleanupDialog projectId={cleanup} onClose={() => setCleanup(null)} onRestore={cleanup ? () => void restore(cleanup) : undefined} />
             <NewProjectDialog
+                defaults={defaults}
+                onEditDefaults={() => setEditingDefaults(true)}
                 open={creating}
                 onClose={() => setCreating(false)}
                 onCreate={async (v) => {
@@ -161,6 +194,7 @@ export default function ProjectsPage() {
                     }
                 }}
             />
+            <ProjectDefaultsDialog open={editingDefaults} onClose={() => setEditingDefaults(false)} onChanged={setDefaults} />
         </Box>
     );
 }

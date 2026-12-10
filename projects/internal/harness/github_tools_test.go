@@ -327,3 +327,101 @@ func TestJourneyThreadOpensAStackOfPRs(t *testing.T) {
 	}
 	assert.Equal(t, git(t, w.Repo, "rev-parse", "main"), git(t, bare, "rev-parse", "main"), "main is untouched")
 }
+
+// mergeGitHub is stackGitHub that also merges: a merged PR is merged when
+// read, and OpenPR finds an open PR by its head as GitHub does.
+type mergeGitHub struct {
+	stackGitHub
+}
+
+func (g *mergeGitHub) OpenPR(_ context.Context, _ project.GitHubRepo, head string) (*project.GitHubItem, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, it := range g.prs {
+		if it.Head == head && it.State == "open" {
+			it := it
+			return &it, nil
+		}
+	}
+	return nil, nil
+}
+
+func (g *mergeGitHub) MergePR(_ context.Context, _ project.GitHubRepo, n int, method, _, _, _ string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	it := g.prs[n]
+	g.calls = append(g.calls, fmt.Sprintf("%s-pr #%d into %s", method, n, it.Base))
+	it.State = "merged"
+	g.prs[n] = it
+	return nil
+}
+
+func (g *mergeGitHub) Read(_ context.Context, _ project.GitHubRepo, n int) (project.GitHubItem, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	it := g.prs[n]
+	it.IsPR = true
+	return it, nil
+}
+
+// G4: the incident "stacked PRs merged into a stack branch instead of main".
+// The lower PR of a stack is squash-merged into main; merging the upper PR
+// while it still points at the lower branch would land it there, where nobody
+// looks, so merge refuses and says to retarget it. After update(base=main) it
+// merges into main.
+func TestJourneyAStackedPRIsNotMergedIntoAMergedBranch(t *testing.T) {
+	gh := &mergeGitHub{}
+	var refused string
+	w := New(t, Options{
+		Files: projectsRepo,
+		Actor: func(a *ActorCtx) error {
+			bottom := git(t, a.Dir, "branch", "--show-current")
+			a.Commit("bottom.txt", "bottom\n")
+			out, isErr := callTool(a, "create_pr", map[string]any{"title": "Bottom"})
+			require.False(t, isErr, out)
+			git(t, a.Dir, "switch", "-q", "-c", "stack/top")
+			a.Commit("top.txt", "top\n")
+			out, isErr = callTool(a, "create_pr", map[string]any{"title": "Top", "head": "stack/top", "base": bottom})
+			require.False(t, isErr, out)
+
+			out, isErr = callTool(a, "merge", map[string]any{"method": "squash", "head": bottom})
+			require.False(t, isErr, out)
+			// The upper PR still points at the merged lower branch.
+			refused, isErr = callTool(a, "merge", map[string]any{"method": "squash", "head": "stack/top"})
+			assert.True(t, isErr, refused)
+
+			out, isErr = callTool(a, "update", map[string]any{"number": 8, "base": "main"})
+			require.False(t, isErr, out)
+			out, isErr = callTool(a, "merge", map[string]any{"method": "squash", "head": "stack/top"})
+			require.False(t, isErr, out)
+			a.Say("Merged the stack into main.")
+			return nil
+		},
+		Brain: func(c *coordtest.Turn) error {
+			if c.FromUser() && !c.CheckIn() {
+				c.Call("start_thread", map[string]string{"title": endTool, "task": "Merge the stack."})
+				c.Reply("Started.")
+				return nil
+			}
+			c.Reply(NoUpdate)
+			return nil
+		},
+	})
+	gh.bare = pointOriginAtGitHub(t, w.Repo)
+	w.Service.SetGitHub(gh)
+	w.UpdateProject(func(p *db.Project) { p.GitHubAuto = []string{project.GitHubPublish, project.GitHubMerge} })
+
+	w.Say("Merge the stack.")
+	th := w.ThreadIs(endTool, db.ThreadReady)
+	w.Quiet()
+
+	assert.Contains(t, refused, "#8")
+	assert.Contains(t, refused, "update")
+	assert.Equal(t, []string{
+		"create-pr Bottom " + th.Branch + "->main",
+		"create-pr Top stack/top->" + th.Branch,
+		"squash-pr #7 into main",
+		"update-pr #8 base=main",
+		"squash-pr #8 into main",
+	}, gh.calls, "nothing is merged into the merged lower branch")
+}

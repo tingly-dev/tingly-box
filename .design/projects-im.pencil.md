@@ -229,7 +229,7 @@ Remote page (today)                      Projects (after)
                                          │ ⚙ IM        │  ← bots, access control        │
                                          └─────────────┴──────────────────────────────┘
 
-bot connection, pairing, whitelist ──▶ IM settings (sidebar bottom)      config, not content
+bot connection, pairing, whitelist ──▶ IM bots page (sidebar top)       config, not content
 @cc profile / model / permission    ──▶ per project / per folder session  already Thread fields
 @tb model                           ──▶ removed (coordinator model)
 chat transcript                     ──▶ the normal session view, with a platform icon
@@ -317,3 +317,22 @@ ChannelBinding(platform, chat_id) ──▶ thread_id
 who a chat hears:  its thread's events + "needs you" events of all descendants
 Send(thread_id, text, source)  is the only way to talk to a thread
 ```
+
+## Update 2026-12-09: Bind merged into the bot page (Tingly Box)
+
+In Tingly Box the separate Bind page (`/projects/im`) is gone: `/bots/overview` is the IM page. Each bot is one card.
+The card header holds the switch, capabilities (Remote / Notify), Access, restart, edit and delete. The card body is
+that bot's chats: where each is bound, and Bind / Move. The sidebar has one IM entry, "IM Bots", whose bot count
+comes from the package's own IM row (`ProjectsSidebar` `imRow`). `paths.im` is `/bots/overview`, so every
+"manage chats" link (home strip, project header) lands there, and `/projects/im` redirects there.
+The chats table is Projects' `BotChats` under one `BotChatsProvider`, exported from `@tingly/projects`. The bot page loads
+it through a lazy layer (`pages/bots/BotChatsLayer.tsx`), and only while the Workspace is on, so the package stays out
+of the bot page's chunk otherwise. With the Workspace off the cards show the bot alone. Standalone Projects keeps
+`ImSettingsPage`, which is built from the same `BotChats`.
+
+## Update 2026-12-09 (later): the bot page owns the chats table
+
+The chats table on each bot card is now Tingly Box's own (`BotChatTable`), not Projects' `BotChats`: it reads access
+from the Remote APIs and bindings from Projects (`BotChatsLayer` → `bindingsFor`), and says per chat what happens to
+its messages. Access moved from the Access button and the Remote dialog's route diagram into each chat's row and its
+Manage dialog. Details: [bots-access-table.md](./bots-access-table.md).

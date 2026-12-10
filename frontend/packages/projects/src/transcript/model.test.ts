@@ -26,6 +26,21 @@ describe('buildTranscript', () => {
         ]);
     });
 
+    it('folds the unsettled compaction cards an older build left before the finished one into it', () => {
+        const compact = (state: string) => msg({kind: 'command', content: 'compact', payload: {name: 'compact', state, trigger: 'auto'}});
+        const blocks = buildTranscript([
+            msg({role: 'user', content: 'go on'}),
+            compact('running'),
+            compact('stopped'),
+            compact('ok'),
+            msg({role: 'user', content: 'and a compaction cut off'}),
+            compact('stopped'),
+            msg({role: 'assistant', content: 'done'}),
+        ]);
+        expect(blocks.map((b) => b.type === 'command' ? `command:${(b.message.payload as {state: string}).state}` : b.type))
+            .toEqual(['user', 'command:ok', 'user', 'command:stopped', 'assistant']);
+    });
+
     it('attaches an approval answer to its request instead of showing it separately', () => {
         const blocks = buildTranscript([
             msg({kind: 'approval_request', content: 'Bash', request_id: 'r1'}),

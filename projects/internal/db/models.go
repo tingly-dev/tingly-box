@@ -110,6 +110,22 @@ type Project struct {
 	ThreadModel        string `gorm:"size:200" json:"thread_model"`
 	CoordinatorEffort  string `gorm:"size:32" json:"coordinator_effort"`
 	ThreadEffort       string `gorm:"size:32" json:"thread_effort"`
+	// CoordinatorPrompt replaces the built-in system prompt of the project's
+	// coordinator (project.CoordinatorPrompt); empty follows the built-in one.
+	// It is read and written on its own route, so it stays out of the project
+	// JSON every list carries.
+	CoordinatorPrompt string `gorm:"type:text" json:"-"`
+	// OutputStyle is how the project's agents write their messages, above all
+	// the last one of each turn: "" (their own way), a preset (concise,
+	// detailed, report) or custom (OutputStyleText). See project.OutputStyleFor.
+	OutputStyle string `gorm:"size:32" json:"output_style"`
+	// OutputStyleText is the custom style's text. It is kept while a preset is
+	// picked, so switching back does not lose it, and like CoordinatorPrompt it
+	// stays out of the project JSON.
+	OutputStyleText string `gorm:"type:text" json:"-"`
+	// OutputStyleScope says who follows the style: "" both the coordinator and
+	// the threads, "threads" or "coordinator".
+	OutputStyleScope string `gorm:"size:16" json:"output_style_scope"`
 	// CoordinatorAutoAnswer says when the coordinator answers its own decision
 	// card with the recommended option, without the user: off, delay,
 	// delay:<minutes> or now, the same values a thread's AutoAnswer takes.
@@ -124,6 +140,26 @@ type Project struct {
 	// unanswered, as expired (kept in the conversation). Zero, the default, is
 	// off: cards wait for the user.
 	DecisionExpiryHours int `json:"decision_expiry_hours"`
+	// ThreadAutoAnswer is the auto-answer setting copied onto each new thread
+	// (a thread's AutoAnswer values). Empty leaves a new thread on its kind's
+	// default, what threads did before the setting.
+	ThreadAutoAnswer string `gorm:"size:20" json:"thread_auto_answer"`
+	// AutoStartRequests lets proposals a thread asked for (through
+	// notify_coordinator) start without the user, as running slots free.
+	// Off, the default, leaves the proposal card for the user. See
+	// .design/automation-settings.md.
+	AutoStartRequests bool `json:"auto_start_requests"`
+	// SkillsRepoOff and SkillsHomeOff stop the composer from offering the
+	// skills found in a thread's working directory and in the user's home
+	// directory (.design/composer-skills.md). Both read false, the default,
+	// so existing projects keep reading them.
+	SkillsRepoOff bool `json:"skills_repo_off"`
+	SkillsHomeOff bool `json:"skills_home_off"`
+	// PromptSuggestions runs the coordinator and threads with Claude Code's
+	// next-prompt suggestions: after a turn it predicts what the user will
+	// type, and the composer offers it. Off, the default: each suggestion is
+	// one more model request per turn.
+	PromptSuggestions bool `json:"prompt_suggestions"`
 	// ThreadPermissionMode is the Claude Code permission mode threads run in.
 	ThreadPermissionMode string `gorm:"size:40" json:"thread_permission_mode"`
 	// ThreadSandbox is the sandbox runtime threads run in (a name in the

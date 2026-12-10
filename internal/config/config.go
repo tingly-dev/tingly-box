@@ -60,7 +60,10 @@ type Config struct {
 	Providers   []*typ.Provider          `json:"providers_v2"`
 	ServerPort  int                      `json:"-"`
 	ServerHost  string                   `json:"-"` // Server host address (e.g., "localhost", "0.0.0.0", "192.168.1.100")
-	JWTSecret   string                   `json:"jwt_secret"`
+	// ServerListenHost is the host the server was told to listen on, as given
+	// (--host), before ServerHost resolves 0.0.0.0 to a LAN address. See LocalBaseURL.
+	ServerListenHost string `json:"-"`
+	JWTSecret        string `json:"jwt_secret"`
 
 	// ProjectsDir is the Projects data directory chosen with --projects-dir,
 	// remembered so a later start or restart without the flag keeps using it.

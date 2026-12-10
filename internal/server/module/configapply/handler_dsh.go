@@ -1,39 +1,17 @@
 package configapply
 
 import (
+	"errors"
+	"io"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
-
-// collectDshRuleModels returns the request_models of every active rule in
-// the dsh scenario, deduplicated and in declaration order.
-func collectDshRuleModels(cfg *config.Config) []string {
-	seen := map[string]struct{}{}
-	var out []string
-	for _, rule := range cfg.GetRequestConfigs() {
-		if rule.GetScenario() != typ.ScenarioDsh || !rule.Active {
-			continue
-		}
-		model := strings.TrimSpace(rule.RequestModel)
-		if model == "" {
-			continue
-		}
-		if _, dup := seen[model]; dup {
-			continue
-		}
-		seen[model] = struct{}{}
-		out = append(out, model)
-	}
-	return out
-}
 
 // GetDshConfig reads the values previously applied to the user's
 // $DSH_HOME/settings.yaml so reopening the editor restores durable state.
@@ -70,26 +48,9 @@ func (h *Handler) ApplyDshConfigFromState(c *gin.Context) {
 	// preferences is optional; an absent/empty body falls back to defaults.
 	var req ApplyDshConfigRequest
 	_ = c.ShouldBindJSON(&req)
-	prefs := req.Preferences
-	if prefs == nil {
-		prefs = config.DefaultDshPrefs()
-	}
 
-	models := collectDshRuleModels(cfg)
-
-	port := h.resolvedPort()
-	dshBaseURL := middleware.BaseURLFromRequest(c, port) + "/tingly/dsh"
-	apiKey := h.config.GetModelToken()
-
-	settingsResult, err := config.ApplyDshSettings(dshBaseURL, models, prefs)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, ApplyDshConfigResponse{
-			Success: false,
-			Message: "Internal error: " + err.Error(),
-		})
-		return
-	}
-	credsResult, err := config.ApplyDshCredentials(apiKey)
+	// The same apply as the CLI's `agent apply dsh`.
+	result, err := agent.ApplyDsh(cfg, cfg.LocalBaseURL(), req.Preferences)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ApplyDshConfigResponse{
 			Success: false,
@@ -99,10 +60,10 @@ func (h *Handler) ApplyDshConfigFromState(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, ApplyDshConfigResponse{
-		Success:           settingsResult.Success && credsResult.Success,
-		SettingsResult:    *settingsResult,
-		CredentialsResult: *credsResult,
-		Models:            models,
+		Success:           result.Settings.Success && result.Credentials.Success,
+		SettingsResult:    result.Settings,
+		CredentialsResult: result.Credentials,
+		Models:            result.Models,
 	})
 }
 
@@ -120,17 +81,25 @@ func (h *Handler) GetDshConfigPreview(c *gin.Context) {
 		return
 	}
 
-	var req ApplyDshConfigRequest
-	_ = c.ShouldBindJSON(&req)
+	var req PreviewDshConfigRequest
+	// An absent body is fine; a malformed one would silently drop baseUrl.
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, DshConfigPreviewResponse{Success: false, Message: "Invalid request body: " + err.Error()})
+		return
+	}
+	baseURL, err := manualBaseURL(cfg, req.BaseURL)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, DshConfigPreviewResponse{Success: false, Message: err.Error()})
+		return
+	}
 	prefs := req.Preferences
 	if prefs == nil {
 		prefs = config.DefaultDshPrefs()
 	}
 
-	models := collectDshRuleModels(cfg)
+	models := agent.ScenarioRuleModels(cfg, typ.ScenarioDsh)
 
-	port := h.resolvedPort()
-	dshBaseURL := middleware.BaseURLFromRequest(c, port) + "/tingly/dsh"
+	dshBaseURL := baseURL + "/tingly/dsh"
 	apiKey := h.config.GetModelToken()
 
 	settingsYaml, err := config.RenderDshSettingsYAML(dshBaseURL, models, prefs)

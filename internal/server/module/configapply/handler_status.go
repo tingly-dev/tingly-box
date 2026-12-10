@@ -9,7 +9,7 @@ import (
 
 	"github.com/tingly-dev/tingly-box/internal/agent"
 	"github.com/tingly-dev/tingly-box/internal/config"
-	"github.com/tingly-dev/tingly-box/internal/tbclient"
+	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
 // Client config status: is the tool's config on this machine what the
@@ -24,7 +24,8 @@ const (
 )
 
 // claudeRoutedKeys are the settings.json env keys the gateway owns: the
-// token and the six model slots. ANTHROPIC_BASE_URL is only checked for
+// token, the six model slots and the auto-compact window, which follows the
+// rules' 1M flag. ANTHROPIC_BASE_URL is only checked for
 // pointing at this gateway's Claude Code endpoint — its host legitimately
 // differs by how the UI was reached (localhost vs 127.0.0.1 vs a proxy).
 var claudeRoutedKeys = []string{
@@ -35,6 +36,7 @@ var claudeRoutedKeys = []string{
 	"ANTHROPIC_DEFAULT_OPUS_MODEL",
 	"ANTHROPIC_DEFAULT_FABLE_MODEL",
 	"CLAUDE_CODE_SUBAGENT_MODEL",
+	"CLAUDE_CODE_AUTO_COMPACT_WINDOW",
 }
 
 const claudeCodeEndpointSuffix = "/tingly/claude_code"
@@ -93,23 +95,26 @@ func compareClaudeCodeEnv(exists bool, applied, expected map[string]string) (str
 }
 
 // GetClaudeConfigStatus compares ~/.claude/settings.json with what Auto
-// Config would write for the current mode and rules.
+// Config would write for the current rules (agent.BuildMainClaudeCodeEnv).
 func (h *Handler) GetClaudeConfigStatus(c *gin.Context) {
 	snapshot, err := agent.ReadMainClaudeCodeSettings()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	lines, err := tbclient.NewTBClient(h.config).GetClaudeCodeEnv(c.Request.Context())
+	// Expected is exactly what an apply would write now: the same builder,
+	// fed the preferences the file holds.
+	prefs, err := agent.ClaudeCodePrefsFromEnv(snapshot.Env)
+	if err == nil && !snapshot.Exists {
+		prefs = agent.DefaultClaudeCodePrefs()
+	}
+	var expected map[string]string
+	if err == nil {
+		expected, err = agent.BuildMainClaudeCodeEnv(h.config, prefs, h.config.LocalBaseURL())
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
-	}
-	expected := make(map[string]string, len(lines))
-	for _, line := range lines {
-		if k, v, ok := strings.Cut(line, "="); ok {
-			expected[k] = v
-		}
 	}
 	state, diffs := compareClaudeCodeEnv(snapshot.Exists, snapshot.Env, expected)
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
@@ -136,7 +141,7 @@ func (h *Handler) GetCodexConfigStatus(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := config.CompareCodexConfig(applied, collectCodexRuleModels(h.config), config.BuildContextWindowsFromRules(h.config))
+	state, diffs := config.CompareCodexConfig(applied, agent.ScenarioRuleModels(h.config, typ.ScenarioCodex), config.BuildContextWindowsFromRules(h.config))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,
@@ -153,7 +158,7 @@ func (h *Handler) GetDshConfigStatus(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, ClientConfigStatusResponse{Error: err.Error()})
 		return
 	}
-	state, diffs := config.CompareDshConfig(applied, collectDshRuleModels(h.config))
+	state, diffs := config.CompareDshConfig(applied, agent.ScenarioRuleModels(h.config, typ.ScenarioDsh))
 	c.JSON(http.StatusOK, ClientConfigStatusResponse{
 		Success:     true,
 		State:       state,

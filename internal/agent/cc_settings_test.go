@@ -48,7 +48,7 @@ func writeGeneratedArtifacts(t *testing.T, dir string) {
 	writeTestFile(t, filepath.Join(dir, "statusline.sh"), "generated")
 }
 
-func TestGenerateCCEnv_ProfileSlots_ResolvesModelsFromCanonicalRules(t *testing.T) {
+func TestGenerateRoutingEnv_ProfileSlots_ResolvesModelsFromCanonicalRules(t *testing.T) {
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
 		// Renamed request model — env must follow the rule, not the seeded name.
 		{UUID: "builtin:claude_code:p1:haiku", Scenario: "claude_code:p1", RequestModel: "my-fast", Active: true},
@@ -58,7 +58,7 @@ func TestGenerateCCEnv_ProfileSlots_ResolvesModelsFromCanonicalRules(t *testing.
 		// cc / subagent rules absent → the seeded default name.
 	}}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
 
 	wants := map[string]string{
 		"ANTHROPIC_BASE_URL":             "http://localhost:12580/tingly/claude_code:p1",
@@ -76,7 +76,7 @@ func TestGenerateCCEnv_ProfileSlots_ResolvesModelsFromCanonicalRules(t *testing.
 	}
 }
 
-func TestGenerateCCEnv_Profile_Context1MSuffix(t *testing.T) {
+func TestGenerateRoutingEnv_Profile_Context1MSuffix(t *testing.T) {
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
 		// Flag set → env model advertises [1m] to Claude Code.
 		{UUID: "builtin:claude_code:p1:haiku", Scenario: "claude_code:p1", RequestModel: "haiku",
@@ -88,7 +88,7 @@ func TestGenerateCCEnv_Profile_Context1MSuffix(t *testing.T) {
 		{UUID: "builtin:claude_code:p1:sonnet", Scenario: "claude_code:p1", RequestModel: "sonnet", Active: true},
 	}}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
 
 	if got := env["ANTHROPIC_DEFAULT_HAIKU_MODEL"]; got != "haiku[1m]" {
 		t.Errorf("haiku model = %q, want %q", got, "haiku[1m]")
@@ -101,12 +101,12 @@ func TestGenerateCCEnv_Profile_Context1MSuffix(t *testing.T) {
 	}
 }
 
-func TestGenerateCCEnv_ProfileUnified_ResolvesCCRule(t *testing.T) {
+func TestGenerateRoutingEnv_ProfileUnified_ResolvesCCRule(t *testing.T) {
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
 		{UUID: "builtin:claude_code:p2:cc", Scenario: "claude_code:p2", RequestModel: "renamed-cc", Active: true},
 	}}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code:p2", true)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code:p2", true)
 
 	for _, k := range []string{
 		"ANTHROPIC_DEFAULT_HAIKU_MODEL",
@@ -125,7 +125,7 @@ func TestGenerateCCEnv_ProfileUnified_ResolvesCCRule(t *testing.T) {
 	}
 }
 
-func TestGenerateCCEnv_Profile_Context1MAutoCompactWindow(t *testing.T) {
+func TestGenerateRoutingEnv_Profile_Context1MAutoCompactWindow(t *testing.T) {
 	// When any rule in the profile has Context1M=true, the auto-compact
 	// window must be adjusted to 1M so Claude Code doesn't compact prematurely.
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
@@ -133,14 +133,14 @@ func TestGenerateCCEnv_Profile_Context1MAutoCompactWindow(t *testing.T) {
 			Flags: typ.RuleFlags{Context1M: true}, Active: true},
 	}}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
 
 	if got := env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]; got != "1000000" {
 		t.Errorf("CLAUDE_CODE_AUTO_COMPACT_WINDOW = %q, want %q", got, "1000000")
 	}
 }
 
-func TestGenerateCCEnv_Profile_No1M_NoAutoCompactWindow(t *testing.T) {
+func TestGenerateRoutingEnv_Profile_No1M_NoAutoCompactWindow(t *testing.T) {
 	// Without the 1M flag, the env should NOT include the auto-compact
 	// window override — let Claude Code use its own default.
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
@@ -148,32 +148,32 @@ func TestGenerateCCEnv_Profile_No1M_NoAutoCompactWindow(t *testing.T) {
 			Flags: typ.RuleFlags{Context1M: false}, Active: true},
 	}}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
 
 	if _, ok := env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]; ok {
 		t.Errorf("CLAUDE_CODE_AUTO_COMPACT_WINDOW should not be set without Context1M, got %q", env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
 	}
 }
 
-func TestGenerateCCEnv_MainScenario_ResolvesModernBuiltins(t *testing.T) {
+func TestGenerateRoutingEnv_MainScenario_ResolvesModernBuiltins(t *testing.T) {
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
 		{UUID: serverconfig.RuleUUIDCCHaiku, Scenario: typ.ScenarioClaudeCode, RequestModel: "vendor/fast", Active: true},
 	}}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
 
 	if got := env["ANTHROPIC_DEFAULT_HAIKU_MODEL"]; got != "vendor/fast" {
 		t.Errorf("haiku model = %q, want %q", got, "vendor/fast")
 	}
 }
 
-func TestGenerateCCEnv_MainScenario_ResolvesLegacyBuiltins(t *testing.T) {
+func TestGenerateRoutingEnv_MainScenario_ResolvesLegacyBuiltins(t *testing.T) {
 	// Pre-migration configs still carry the legacy built-in-cc-* UUIDs.
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
 		{UUID: serverconfig.RuleUUIDBuiltinCCHaiku, Scenario: typ.ScenarioClaudeCode, RequestModel: "vendor/fast", Active: true},
 	}}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
 
 	if got := env["ANTHROPIC_DEFAULT_HAIKU_MODEL"]; got != "vendor/fast" {
 		t.Errorf("haiku model = %q, want %q", got, "vendor/fast")
@@ -707,7 +707,7 @@ func TestUpgradeLegacyCCEnv(t *testing.T) {
 	}
 }
 
-func TestGenerateCCEnv_FableFollowsDefaultWithoutActiveRule(t *testing.T) {
+func TestGenerateRoutingEnv_FableFollowsDefaultWithoutActiveRule(t *testing.T) {
 	for name, fable := range map[string]*typ.Rule{
 		"missing":  nil,
 		"inactive": {UUID: "builtin:claude_code:fable", Scenario: typ.ScenarioClaudeCode, RequestModel: "fable", Active: false},
@@ -717,13 +717,13 @@ func TestGenerateCCEnv_FableFollowsDefaultWithoutActiveRule(t *testing.T) {
 			if fable != nil {
 				rules = append(rules, *fable)
 			}
-			env := GenerateCCEnv(&serverconfig.Config{Rules: rules}, "http://localhost:12580", "tok", "claude_code", false)
+			env := GenerateRoutingEnv(&serverconfig.Config{Rules: rules}, "http://localhost:12580", "tok", "claude_code", false)
 			if got := env["ANTHROPIC_DEFAULT_FABLE_MODEL"]; got != "cc" {
 				t.Errorf("fable = %q, want it to follow the default slot", got)
 			}
 		})
 	}
-	env := GenerateCCEnv(&serverconfig.Config{Rules: []typ.Rule{
+	env := GenerateRoutingEnv(&serverconfig.Config{Rules: []typ.Rule{
 		{UUID: "builtin:claude_code:fable", Scenario: typ.ScenarioClaudeCode, RequestModel: "my-fable", Active: true},
 	}}, "http://localhost:12580", "tok", "claude_code", false)
 	if got := env["ANTHROPIC_DEFAULT_FABLE_MODEL"]; got != "my-fable" {
@@ -731,11 +731,11 @@ func TestGenerateCCEnv_FableFollowsDefaultWithoutActiveRule(t *testing.T) {
 	}
 }
 
-func TestGenerateCCEnv_ProfileWithoutFableRuleFollowsDefault(t *testing.T) {
+func TestGenerateRoutingEnv_ProfileWithoutFableRuleFollowsDefault(t *testing.T) {
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
 		{UUID: "builtin:claude_code:p1:cc", Scenario: "claude_code:p1", RequestModel: "cc", Active: true},
 	}}
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
 	if got := env["ANTHROPIC_DEFAULT_FABLE_MODEL"]; got != "cc" {
 		t.Errorf("profile fable = %q, want the default slot", got)
 	}
@@ -775,7 +775,7 @@ func TestReadClaudeCodeSettings_CoAuthoredBy(t *testing.T) {
 
 func boolPtr(v bool) *bool { return &v }
 
-func TestGenerateCCEnv_UnifiedWithSubagentOnItsOwnRule(t *testing.T) {
+func TestGenerateRoutingEnv_UnifiedWithSubagentOnItsOwnRule(t *testing.T) {
 	cfg := &serverconfig.Config{
 		Rules: []typ.Rule{
 			{UUID: serverconfig.RuleUUIDCC, Scenario: typ.ScenarioClaudeCode, RequestModel: "cc", Active: true},
@@ -785,7 +785,7 @@ func TestGenerateCCEnv_UnifiedWithSubagentOnItsOwnRule(t *testing.T) {
 		},
 	}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
 
 	for key, want := range map[string]string{
 		"ANTHROPIC_DEFAULT_HAIKU_MODEL":  "cc",
@@ -803,20 +803,20 @@ func TestGenerateCCEnv_UnifiedWithSubagentOnItsOwnRule(t *testing.T) {
 	}
 }
 
-func TestGenerateCCEnv_SplitSonnetKeepsDefaultModel(t *testing.T) {
+func TestGenerateRoutingEnv_SplitSonnetKeepsDefaultModel(t *testing.T) {
 	cfg := &serverconfig.Config{Rules: []typ.Rule{
 		{UUID: "builtin:claude_code:cc", Scenario: typ.ScenarioClaudeCode, RequestModel: "cc", Active: true},
 		{UUID: "builtin:claude_code:sonnet", Scenario: typ.ScenarioClaudeCode, RequestModel: "sonnet", Active: true},
 	}}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
 
 	if env["ANTHROPIC_MODEL"] != "cc" || env["ANTHROPIC_DEFAULT_SONNET_MODEL"] != "sonnet" {
 		t.Errorf("default/sonnet = %q/%q, want cc/sonnet", env["ANTHROPIC_MODEL"], env["ANTHROPIC_DEFAULT_SONNET_MODEL"])
 	}
 }
 
-func TestGenerateCCEnv_UnifiedProfileSlot(t *testing.T) {
+func TestGenerateRoutingEnv_UnifiedProfileSlot(t *testing.T) {
 	cfg := &serverconfig.Config{
 		Rules: []typ.Rule{
 			{UUID: "builtin:claude_code:p1:cc", Scenario: "claude_code:p1", RequestModel: "cc", Active: true},
@@ -826,7 +826,7 @@ func TestGenerateCCEnv_UnifiedProfileSlot(t *testing.T) {
 		},
 	}
 
-	env := GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
+	env := GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code:p1", true)
 
 	if got := env["ANTHROPIC_DEFAULT_HAIKU_MODEL"]; got != "fast" {
 		t.Errorf("haiku = %q, want fast", got)
@@ -837,21 +837,5 @@ func TestGenerateCCEnv_UnifiedProfileSlot(t *testing.T) {
 	}
 	if got := env["ANTHROPIC_DEFAULT_OPUS_MODEL"]; got != "cc" {
 		t.Errorf("opus = %q, want cc", got)
-	}
-}
-
-func TestBuildClaudeCodeModelConfig_UnifiedFollowsSplitSlots(t *testing.T) {
-	cfg := &serverconfig.Config{
-		Rules: []typ.Rule{
-			{UUID: serverconfig.RuleUUIDCC, Scenario: typ.ScenarioClaudeCode, RequestModel: "cc", Active: true},
-			{UUID: serverconfig.RuleUUIDCCSubagent, Scenario: typ.ScenarioClaudeCode, RequestModel: "subagent", Active: true},
-		},
-	}
-	mc := BuildClaudeCodeModelConfig(cfg)
-	if mc.Default != "cc" || mc.SubAgent != "subagent" || mc.Haiku != "" {
-		t.Errorf("model config = %+v, want default cc, subagent subagent, the rest following default", mc)
-	}
-	if got := BuildClaudeCodeModelConfig(nil); got.Default != "cc" || got.SubAgent != "" {
-		t.Errorf("without config = %+v", got)
 	}
 }

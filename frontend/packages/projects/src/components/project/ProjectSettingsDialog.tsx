@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
     Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent, DialogTitle, Divider, IconButton, MenuItem, Stack, Switch,
     Tab, TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
@@ -6,7 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog, EmptyState } from '@tingly/ui';
-import { api, unwrap, type MemoryFile, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
+import { api, unwrap, type CoordinatorPrompt, type MemoryFile, type OutputStyle, type paths, type Project, type ProjectRuntime, type SandboxRuntime, type Schedule, type Usage } from '../../client';
 import { TextEditDialog } from '../TextEditDialog';
 import { EffortPicker } from '../EffortPicker';
 import { Add, Close, Delete, Description, Info, Pencil, PlayArrow, Refresh } from '../icons';
@@ -18,6 +18,7 @@ import { subscribeProjectList } from '../../hooks/projectListStore';
 import { useNotify } from '../../hooks/useNotify';
 import { useProjectsHost } from '../../host/ProjectsHost';
 import { formatBytes, formatTokens, timeAgo } from '../../utils/format';
+import { estimateTokens } from '../../utils/tokens';
 import { usageEntries } from '../usage/usageData';
 import { UsageCard, UsageHeadCell, UsageRows, UsageStatStrip } from '../usage/UsageViews';
 import { quotaErrors, quotaOf, quotaValues, type MemoryUnit, type Quota } from './quota';
@@ -25,7 +26,36 @@ import { directoryPayload, primaryPath, projectDirectories, RepoField, type Repo
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type SettingsTab = 'basic' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule';
+export type SettingsTab = 'basic' | 'automation' | 'skills' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule' | 'prompt';
+
+/** The tabs the project defaults have: the ones made of settings that carry
+ * over to a new project (.design/project-defaults.md in projects/). */
+export const DEFAULTS_TABS: SettingsTab[] = ['basic', 'automation', 'skills', 'github', 'runtime', 'prompt'];
+
+// The dialog edits the project defaults rather than one project: the tabs
+// leave out what belongs to one project (name, directories, sources).
+const DefaultsMode = createContext(false);
+
+// In one project's settings: the project defaults, read as the dialog opens,
+// and how to make a tab's saved settings the defaults (after a confirm).
+type TabDefaults = { defaults: Project; saveAs: (body: Patch) => void };
+const TabDefaultsContext = createContext<TabDefaults | null>(null);
+
+/** A tab's link to the project defaults: whether its saved settings differ
+ * from them, a reset that fills the tab's form from them (saved only with
+ * Save), and a save of the tab's saved settings as the defaults. bodyOf reads
+ * the tab's settings off a project, fill puts them into the form. */
+function useTabDefaults(project: Project, bodyOf: (p: Project) => Patch, fill: (p: Project) => void): TabDefaultsBar | undefined {
+    const ctx = useContext(TabDefaultsContext);
+    if (!ctx) return undefined;
+    const mine = bodyOf(project);
+    return {
+        differs: JSON.stringify(mine) !== JSON.stringify(bodyOf(ctx.defaults)),
+        onReset: () => fill(ctx.defaults),
+        onSaveAs: () => ctx.saveAs(mine),
+    };
+}
+type TabDefaultsBar = { differs: boolean; onReset: () => void; onSaveAs: () => void };
 
 const MAX_INSTRUCTIONS = 16000;
 // Until the server reports its limit (/projects/runtime).
@@ -43,6 +73,8 @@ const mono = { fontFamily: fontMono } as const;
 
 /** The server's cap on the decision card expiry (MaxDecisionExpiryHours): thirty days. */
 const MAX_DECISION_EXPIRY_HOURS = 720;
+/** The auto-answer choices the Automation tab offers; a custom wait set elsewhere is kept as one more. */
+const AUTO_ANSWER_CHOICES = ['off', 'delay', 'delay:15', 'delay:30', 'delay:60', 'now'] as const;
 
 type Patch = NonNullable<paths['/api/v1/projects/{id}']['patch']['requestBody']>['content']['application/json'];
 type Mode = NonNullable<Patch['thread_permission_mode']>;
@@ -237,6 +269,11 @@ function DangerZone({ title, hint, children }: { title: string; hint: string; ch
     );
 }
 
+/** An ActionRow's button: one word, all the same width, so the column lines up. */
+function ActionButton({ color, onClick, children }: { color?: 'error'; onClick: () => void; children: ReactNode }) {
+    return <Button variant="outlined" color={color} onClick={onClick} sx={{ minWidth: 112 }}>{children}</Button>;
+}
+
 /** One settings action: what it does on the left, its button on the right. */
 function ActionRow({ title, hint, action }: { title: string; hint: string; action: ReactNode }) {
     return (
@@ -284,13 +321,21 @@ function QuotaFields({ value, onChange, enabled, onEnableSandbox }: { value: Quo
 
 // The footer every tab shares: one save for this tab, and a reset that never
 // touches the project until Save is pressed.
-function SaveBar({ dirty, canSave, onSave, onDiscard }: { dirty: boolean; canSave: boolean; onSave: () => void; onDiscard: () => void }) {
+function SaveBar({ dirty, canSave, onSave, onDiscard, tabDefaults }: { dirty: boolean; canSave: boolean; onSave: () => void; onDiscard: () => void; tabDefaults?: TabDefaultsBar }) {
     const { t } = useTranslation('projects');
+    const defaults = useContext(DefaultsMode);
+    // A project's tab, saved: how it stands against the project defaults.
+    const vsDefaults = !dirty && tabDefaults && (tabDefaults.differs ? (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0, ml: -1 }}>
+            <Button size="small" color="inherit" onClick={tabDefaults.onReset}>{t('projectDefaults.resetTab')}</Button>
+            <Button size="small" color="inherit" onClick={tabDefaults.onSaveAs}>{t('projectDefaults.saveTabAs')}</Button>
+        </Box>
+    ) : <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{t('projectDefaults.sameAsDefaults')}</Typography>);
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pt: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}>
-            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{dirty ? t('projectSettings.unsavedChanges') : ''}</Typography>
+            {vsDefaults || <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{dirty ? t('projectSettings.unsavedChanges') : defaults ? t('projectDefaults.footer') : ''}</Typography>}
             <Button size="small" disabled={!dirty} onClick={onDiscard}>{t('projectSettings.discard')}</Button>
-            <Button variant="contained" disabled={!dirty || !canSave} onClick={onSave}>{t('common.save')}</Button>
+            <Button variant="contained" disabled={!dirty || !canSave} onClick={onSave}>{defaults ? t('projectDefaults.save') : t('common.save')}</Button>
         </Box>
     );
 }
@@ -336,6 +381,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const { t } = useTranslation('projects');
     const { session } = useProjectsHost();
     const notify = useNotify();
+    const defaults = useContext(DefaultsMode);
     const [name, setName] = useState(project.name);
     const [goal, setGoal] = useState(project.goal);
     const [coord, setCoord] = useState(project.coordinator_model);
@@ -346,7 +392,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [threadEffort, setThreadEffort] = useState<Effort>((project.thread_effort || '') as Effort);
     const [mode, setMode] = useState<Mode>((project.thread_permission_mode || 'auto') as Mode);
     const [maxRunning, setMaxRunning] = useState(String(project.max_running_threads));
-    const [expiry, setExpiry] = useState(String(project.decision_expiry_hours ?? 0));
     const initialRepos = projectDirectories(project);
     const [repos, setRepos] = useState<RepoEntry[]>(initialRepos);
     const [primary, setPrimary] = useState(primaryPath(project));
@@ -361,7 +406,6 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     useEffect(() => setThreadEffort((project.thread_effort || '') as Effort), [project.thread_effort]);
     useEffect(() => setMode((project.thread_permission_mode || 'auto') as Mode), [project.thread_permission_mode]);
     useEffect(() => setMaxRunning(String(project.max_running_threads)), [project.max_running_threads]);
-    useEffect(() => setExpiry(String(project.decision_expiry_hours ?? 0)), [project.decision_expiry_hours]);
     useEffect(() => { setRepos(projectDirectories(project)); setPrimary(primaryPath(project)); }, [project.repos, project.primary_repo_path]);
     // A directory's remote page is recorded when it is added; a remote changed
     // later (or a directory added before pages were recorded) is caught up here,
@@ -377,36 +421,47 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
 
     const runningValue = /^\d+$/.test(maxRunning.trim()) ? Number(maxRunning) : NaN;
     const runningInvalid = !(runningValue >= 1 && runningValue <= maxLimit);
-    // Empty reads as 0: off.
-    const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
-    const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
     const dirPayload = directoryPayload(repos, primary);
     const dirDirty = JSON.stringify(dirPayload) !== JSON.stringify(directoryPayload(projectDirectories(project), primaryPath(project)));
     const dirty = name !== project.name || goal !== project.goal || coord !== project.coordinator_model || threadModel !== project.thread_model
         || coordEffort !== (project.coordinator_effort || '') || threadEffort !== (project.thread_effort || '')
         || mode !== (project.thread_permission_mode || 'auto')
-        || runningValue !== project.max_running_threads || expiryValue !== (project.decision_expiry_hours ?? 0) || dirDirty
+        || runningValue !== project.max_running_threads || dirDirty
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
-    const canSave = !!name.trim() && !runningInvalid && !expiryInvalid;
+    const canSave = (defaults || !!name.trim()) && !runningInvalid;
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
+    // The thread defaults card: what the project defaults hold of this tab.
+    const fillThreads = (src: Project) => {
+        setCoord(src.coordinator_model); setThreadModel(src.thread_model);
+        setCoordProfile(src.coordinator_profile || ''); setThreadProfile(src.thread_profile || '');
+        setCoordEffort((src.coordinator_effort || '') as Effort); setThreadEffort((src.thread_effort || '') as Effort);
+        setMode((src.thread_permission_mode || 'auto') as Mode);
+        setMaxRunning(String(src.max_running_threads));
+    };
+    const threadsOf = (src: Project): Patch => ({
+        coordinator_model: src.coordinator_model, thread_model: src.thread_model,
+        coordinator_effort: (src.coordinator_effort || '') as Effort, thread_effort: (src.thread_effort || '') as Effort,
+        thread_permission_mode: (src.thread_permission_mode || 'auto') as Mode, max_running_threads: src.max_running_threads,
+        ...(session?.launchPickers ? { coordinator_profile: src.coordinator_profile || '', thread_profile: src.thread_profile || '' } : {}),
+    });
+    const tabDefaults = useTabDefaults(project, threadsOf, fillThreads);
     const discard = () => {
-        setName(project.name); setGoal(project.goal); setCoord(project.coordinator_model); setThreadModel(project.thread_model);
-        setCoordProfile(project.coordinator_profile || ''); setThreadProfile(project.thread_profile || '');
-        setCoordEffort((project.coordinator_effort || '') as Effort); setThreadEffort((project.thread_effort || '') as Effort);
-        setMode((project.thread_permission_mode || 'auto') as Mode);
-        setMaxRunning(String(project.max_running_threads)); setExpiry(String(project.decision_expiry_hours ?? 0)); setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
+        setName(project.name); setGoal(project.goal); fillThreads(project);
+        setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
     };
 
     const save = () => {
         const body: Patch = {
-            name, goal, coordinator_model: coord, thread_model: threadModel,
+            // The defaults hold no name, goal or directories.
+            ...(defaults ? {} : { name, goal }),
+            coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
-            thread_permission_mode: mode, max_running_threads: runningValue, decision_expiry_hours: expiryValue,
+            thread_permission_mode: mode, max_running_threads: runningValue,
             // The directory list goes only when it changed: the server checks
             // the directories a save names, so a rename need not wait on them.
-            ...(dirDirty ? dirPayload : {}),
+            ...(dirDirty && !defaults ? dirPayload : {}),
         };
         if (session?.launchPickers) {
             body.coordinator_profile = coordProfile;
@@ -419,9 +474,9 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
         session?.launchPickers?.({ value, onChange, variant: 'field' });
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave={canSave} onSave={save} onDiscard={discard} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave={canSave} onSave={save} onDiscard={discard} tabDefaults={tabDefaults} />}>
             <Stack spacing={2}>
-                <FormGrid>
+                {!defaults && <FormGrid>
                     <Span>
                         <Field label={t('project.name')}>
                             <TextField value={name} onChange={(e) => setName(e.target.value)} size="small" fullWidth
@@ -434,7 +489,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                                 slotProps={{ htmlInput: { 'aria-label': t('project.goal') } }} />
                         </Field>
                     </Span>
-                </FormGrid>
+                </FormGrid>}
 
                 <Card title={t('projectSettings.threadDefaults')} hint={t('projectSettings.threadDefaultsHelp')}>
                     <Field label={t('projectSettings.permissionMode')} hint={t(`projectSettings.mode.${mode}Help`)}>
@@ -462,14 +517,10 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                         <NumericField label={t('projectSettings.maxRunning')} hint={t('projectSettings.maxRunningHelp')} value={maxRunning} onChange={setMaxRunning}
                             inputMode="numeric" error={runningInvalid}
                             helperText={runningInvalid ? t('projectSettings.maxRunningInvalid', { max: maxLimit }) : undefined} />
-                        <NumericField label={t('projectSettings.decisionExpiry')} hint={t('projectSettings.decisionExpiryHelp')} value={expiry} onChange={setExpiry}
-                            inputMode="numeric" error={expiryInvalid}
-                            unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5 }}>{t('projectSettings.hoursUnit')}</Typography>}
-                            helperText={expiryInvalid ? t('projectSettings.decisionExpiryInvalid', { max: MAX_DECISION_EXPIRY_HOURS }) : undefined} />
                     </FormGrid>
                 </Card>
 
-                <Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
+                {!defaults && <><Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
                     action={repos.some((r) => r.kind === 'git') && (
                         <Tooltip title={t('projectSettings.refreshRemotes')}>
                             <span>
@@ -504,10 +555,10 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                 <Card title={t('projectSettings.projectManagement')} hint={t('projectSettings.projectManagementHelp')}>
                     <Stack spacing={1.5} divider={<Divider />}>
                         <ActionRow title={project.paused ? t('projectSettings.resume') : t('projectSettings.pause')} hint={t('projectSettings.pauseHelp')}
-                            action={<Button variant="outlined" onClick={() => void patch({ paused: !project.paused })}>{project.paused ? t('projectSettings.resume') : t('projectSettings.pause')}</Button>} />
+                            action={<ActionButton onClick={() => void patch({ paused: !project.paused })}>{project.paused ? t('projectSettings.resumeAction') : t('projectSettings.pauseAction')}</ActionButton>} />
                         {project.type !== 'folder' && (
                             <ActionRow title={t('projectSettings.fork')} hint={t('projectSettings.forkHelp')}
-                                action={<Button variant="outlined" onClick={onFork}>{t('projectSettings.fork')}</Button>} />
+                                action={<ActionButton onClick={onFork}>{t('projectSettings.forkAction')}</ActionButton>} />
                         )}
                     </Stack>
                 </Card>
@@ -515,13 +566,184 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
                 <DangerZone title={t('deletion.dangerZone')} hint={t('deletion.dangerZoneHelp')}>
                     <Stack spacing={1.5} divider={<Divider />}>
                         <ActionRow title={project.archived_at ? t('projectSettings.unarchive') : t('projectSettings.archive')} hint={t('projectSettings.archiveHelp')}
-                            action={<Button variant="outlined" color="error" onClick={() => void patch({ archived: !project.archived_at })}>{project.archived_at ? t('projectSettings.unarchive') : t('projectSettings.archive')}</Button>} />
+                            action={<ActionButton color="error" onClick={() => void patch({ archived: !project.archived_at })}>{project.archived_at ? t('projectSettings.unarchiveAction') : t('projectSettings.archiveAction')}</ActionButton>} />
                         {project.type !== 'folder' && (
                             <ActionRow title={t('deletion.deleteTitle')} hint={t('deletion.deleteHelp')}
-                                action={<Button variant="outlined" color="error" onClick={onDelete}>{t('deletion.delete')}</Button>} />
+                                action={<ActionButton color="error" onClick={onDelete}>{t('deletion.deleteAction')}</ActionButton>} />
                         )}
                     </Stack>
-                </DangerZone>
+                </DangerZone></>}
+            </Stack>
+        </TabPage>
+    );
+}
+
+// The minutes of a `delay:<minutes>` auto-answer setting, 5 for plain delay.
+const delayMinutes = (v: string) => (v === 'delay' ? 5 : Number(/^delay:(\d+)$/.exec(v)?.[1] ?? NaN));
+
+// One auto-answer setting as a settings select: off, a few waits, right away,
+// and (for the thread default) the threads' own default. A custom wait set
+// from a message box is kept as a choice so the tab never rewrites it.
+function AutoAnswerField({ label, hint, value, onChange, withDefault }: {
+    label: string; hint: string; value: string; onChange: (v: string) => void; withDefault?: boolean;
+}) {
+    const { t } = useTranslation('projects');
+    const choices: string[] = [...(withDefault ? [''] : []), ...AUTO_ANSWER_CHOICES];
+    if (!choices.includes(value)) choices.splice(choices.length - 1, 0, value);
+    const name = (v: string) => {
+        if (v === '') return t('projectSettings.automation.threadDefault');
+        if (v === 'off' || v === 'now' || v === 'delay') return t(`autoAnswer.${v}`);
+        return t('projectSettings.automation.afterMinutes', { minutes: delayMinutes(v) });
+    };
+    return (
+        <Field label={label} hint={hint}>
+            <TextField select value={value} onChange={(e) => onChange(e.target.value)} size="small"
+                slotProps={{ select: { displayEmpty: true, renderValue: (v) => name(v as string), inputProps: { 'aria-label': label } } }}>
+                {choices.map((v) => <MenuItem key={v || 'default'} value={v}>{name(v)}</MenuItem>)}
+            </TextField>
+        </Field>
+    );
+}
+
+/** A switch row: what it turns on at the left with its explanation, the switch at the right. */
+function SwitchRow({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
+    return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>{label}</Typography>
+                <Hint text={hint} />
+            </Box>
+            <Switch checked={checked} onChange={(_, on) => onChange(on)} slotProps={{ input: { role: 'switch', 'aria-label': label } }} />
+        </Box>
+    );
+}
+
+// What the project does without the user, in one card: who answers
+// questions when the user is away, when unanswered cards close, and whether
+// threads a thread asks for start on their own. Every switch is off for a new
+// project (.design/automation-settings.md in projects/).
+function AutomationTab({ project, patch, onDirtyChange }: {
+    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
+}) {
+    const { t } = useTranslation('projects');
+    const formOf = (src: Project) => ({
+        coordinator: src.coordinator_auto_answer || 'off',
+        thread: src.thread_auto_answer || '',
+        expiry: String(src.decision_expiry_hours ?? 0),
+        autoStart: !!src.auto_start_requests,
+        suggest: !!src.prompt_suggestions,
+    });
+    const saved = formOf(project);
+    const [coordinator, setCoordinator] = useState(saved.coordinator);
+    const [thread, setThread] = useState(saved.thread);
+    const [expiry, setExpiry] = useState(saved.expiry);
+    const [autoOn, setAutoOn] = useState(saved.autoStart);
+    const [suggestOn, setSuggestOn] = useState(saved.suggest);
+    const fill = (src: Project) => {
+        const f = formOf(src);
+        setCoordinator(f.coordinator); setThread(f.thread); setExpiry(f.expiry);
+        setAutoOn(f.autoStart); setSuggestOn(f.suggest);
+    };
+    const reset = () => fill(project);
+    const tabDefaults = useTabDefaults(project, (src) => ({
+        coordinator_auto_answer: src.coordinator_auto_answer || '', thread_auto_answer: src.thread_auto_answer || '',
+        decision_expiry_hours: src.decision_expiry_hours ?? 0, auto_start_requests: !!src.auto_start_requests, prompt_suggestions: !!src.prompt_suggestions,
+    }), fill);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(reset, [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.prompt_suggestions]);
+
+    // Empty reads as 0: off.
+    const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
+    const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
+    const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || autoOn !== saved.autoStart || suggestOn !== saved.suggest;
+    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+
+    const save = () => void patch({
+        coordinator_auto_answer: coordinator === 'off' ? '' : coordinator, thread_auto_answer: thread,
+        decision_expiry_hours: expiryValue, auto_start_requests: autoOn, prompt_suggestions: suggestOn,
+    });
+
+    return (
+        <TabPage footer={<SaveBar dirty={dirty} canSave={!expiryInvalid} onSave={save} onDiscard={reset} tabDefaults={tabDefaults} />}>
+            <Card title={t('projectSettings.automation.title')} hint={t('projectSettings.automation.help')}>
+                <FormGrid>
+                    <AutoAnswerField label={t('projectSettings.automation.coordinatorAnswer')} hint={t('projectSettings.automation.coordinatorAnswerHelp')}
+                        value={coordinator} onChange={setCoordinator} />
+                    <AutoAnswerField label={t('projectSettings.automation.threadAnswer')} hint={t('projectSettings.automation.threadAnswerHelp')}
+                        value={thread} onChange={setThread} withDefault />
+                    <NumericField label={t('projectSettings.decisionExpiry')} hint={t('projectSettings.decisionExpiryHelp')} value={expiry} onChange={setExpiry}
+                        inputMode="numeric" error={expiryInvalid}
+                        unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5 }}>{t('projectSettings.hoursUnit')}</Typography>}
+                        helperText={expiryInvalid ? t('projectSettings.decisionExpiryInvalid', { max: MAX_DECISION_EXPIRY_HOURS }) : undefined} />
+                </FormGrid>
+                <Divider />
+                <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
+                    checked={autoOn} onChange={setAutoOn} />
+                <Divider />
+                <SwitchRow label={t('projectSettings.automation.suggestNext')} hint={t('projectSettings.automation.suggestNextHelp')}
+                    checked={suggestOn} onChange={setSuggestOn} />
+            </Card>
+        </TabPage>
+    );
+}
+
+// Where the composer reads skills from: the project's own folders (always),
+// the repository and the user's home (a switch each), with what each place
+// holds right now (.design/composer-skills.md).
+type SkillSource = { scope: string; kind: string; path: string; enabled: boolean; count: number };
+
+function SkillsTab({ project, patch, onDirtyChange }: {
+    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
+}) {
+    const { t } = useTranslation('projects');
+    const saved = { repo: !project.skills_repo_off, home: !project.skills_home_off };
+    const [repoOn, setRepoOn] = useState(saved.repo);
+    const [homeOn, setHomeOn] = useState(saved.home);
+    const fill = (src: Project) => { setRepoOn(!src.skills_repo_off); setHomeOn(!src.skills_home_off); };
+    const reset = () => fill(project);
+    const tabDefaults = useTabDefaults(project, (src) => ({ skills_repo_off: !!src.skills_repo_off, skills_home_off: !!src.skills_home_off }), fill);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(reset, [project.skills_repo_off, project.skills_home_off]);
+    const dirty = repoOn !== saved.repo || homeOn !== saved.home;
+    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+
+    const defaults = useContext(DefaultsMode);
+    const [sources, setSources] = useState<SkillSource[] | null>(null);
+    useEffect(() => {
+        if (defaults) return;
+        let alive = true;
+        void unwrap(api.GET('/api/v1/projects/{id}/skill-sources', { params: { path: { id: project.id } } }))
+            .then((r) => { if (alive) setSources(r.sources ?? []); })
+            .catch(() => { if (alive) setSources([]); });
+        return () => { alive = false; };
+        // The list reflects what is saved, so it is read again after a save.
+    }, [defaults, project.id, project.skills_repo_off, project.skills_home_off]);
+
+    const save = () => void patch({ skills_repo_off: !repoOn, skills_home_off: !homeOn });
+    // A switched-off source reads as off whatever the saved state says, so the
+    // list follows the switches before they are saved.
+    const effective = (s: SkillSource) => (s.scope === 'repo' ? repoOn : s.scope === 'user' ? homeOn : true);
+
+    return (
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={save} onDiscard={reset} tabDefaults={tabDefaults} />}>
+            <Stack spacing={2}>
+            <Card title={t('projectSettings.skills.title')} hint={t('projectSettings.skills.help')}>
+                <SwitchRow label={t('projectSettings.skills.repo')} hint={t('projectSettings.skills.repoHelp')} checked={repoOn} onChange={setRepoOn} />
+                <SwitchRow label={t('projectSettings.skills.home')} hint={t('projectSettings.skills.homeHelp')} checked={homeOn} onChange={setHomeOn} />
+            </Card>
+            {!defaults && <Card title={t('projectSettings.skills.sources')}>
+                {sources === null && <CircularProgress size={18} aria-label={t('common.loading')} />}
+                {sources?.length === 0 && <Typography variant="body2" color="text.secondary">{t('projectSettings.skills.none')}</Typography>}
+                {sources?.map((s) => (
+                    <Box key={`${s.scope}|${s.path}`} data-testid="skill-source" sx={{ display: 'flex', alignItems: 'baseline', gap: 1, opacity: effective(s) ? 1 : 0.55 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ flex: '0 0 64px' }}>{t(`projectSettings.skills.scope.${s.scope}`)}</Typography>
+                        <Typography title={s.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left' }}>{s.path}</Typography>
+                        <Typography variant="caption" color="text.secondary" sx={{ flex: '0 0 auto' }}>
+                            {effective(s) ? t('projectSettings.skills.count', { count: s.count }) : t('projectSettings.skills.off')}
+                        </Typography>
+                    </Box>
+                ))}
+            </Card>}
             </Stack>
         </TabPage>
     );
@@ -540,30 +762,36 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
     useEffect(() => setGithub(GITHUB_GROUPS.filter((g) => (project.github_auto ?? []).includes(g))), [project.github_auto]);
     const savedNotify = !!project.notify_pr_conflicts;
     const [notify, setNotify] = useState(savedNotify);
+    const groupsOf = (src: Project) => GITHUB_GROUPS.filter((g) => (src.github_auto ?? []).includes(g));
+    const tabDefaults = useTabDefaults(project, (src) => ({ github_auto: groupsOf(src), notify_pr_conflicts: !!src.notify_pr_conflicts }),
+        (src) => { setGithub(groupsOf(src)); setNotify(!!src.notify_pr_conflicts); });
     useEffect(() => setNotify(!!project.notify_pr_conflicts), [project.notify_pr_conflicts]);
 
     const dirty = github.join() !== savedGithub.join() || notify !== savedNotify;
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
+    const defaults = useContext(DefaultsMode);
     const roots = projectDirectories(project).map((r) => r.root);
+    // The defaults apply to whatever directories a new project gets.
+    const applies = defaults || roots.length > 0;
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); }} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); }} tabDefaults={tabDefaults} />}>
             <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
-                action={roots.length > 0 ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
-                {roots.length === 0 ? (
+                action={applies ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
+                {!applies ? (
                     <EmptyState compact title={t('projectSettings.githubNoReposTitle')} description={t('projectSettings.githubNoReposBody')}
                         primaryAction={{ label: t('projectSettings.githubOpenBasic'), onClick: onOpenBasic }} />
                 ) : (
                     <>
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                        {defaults ? <Typography variant="body2" color="text.secondary">{t('projectDefaults.githubAppliesTo')}</Typography> : <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                             <Typography variant="body2" color="text.secondary">{t('projectSettings.githubAppliesTo')}</Typography>
                             <Typography variant="body2" title={roots.join(', ')}
                                 sx={{ ...mono, color: 'text.primary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {roots.join(', ')}
                             </Typography>
                             <Button size="small" onClick={onOpenBasic}>{t('projectSettings.githubChangeDir')}</Button>
-                        </Box>
+                        </Box>}
                         <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
                             {GITHUB_PRESETS.map((p) => {
                                 const active = sameGroups(github, p.groups);
@@ -586,7 +814,7 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
                     </>
                 )}
             </Card>
-            {roots.length > 0 && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
+            {applies && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
                         <Typography sx={{ color: 'text.primary' }}>{t('projectSettings.githubConflictsNotify')}</Typography>
@@ -623,11 +851,15 @@ function Runtime({ project, patch, runtime, runtimeError, onDirtyChange }: {
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
-    const discard = () => { setSandbox(project.thread_sandbox || 'host'); setQuota(quotaOf(project)); };
+    const fill = (src: Project) => { setSandbox(src.thread_sandbox || 'host'); setQuota(quotaOf(src)); };
+    const discard = () => fill(project);
+    const tabDefaults = useTabDefaults(project, (src) => ({
+        thread_sandbox: src.thread_sandbox || '', thread_memory_bytes: src.thread_memory_bytes ?? 0, thread_tasks: src.thread_tasks ?? 0, thread_cpu: src.thread_cpu ?? 0,
+    }), fill);
     const save = () => void patch({ thread_sandbox: sandbox === 'host' ? '' : sandbox, ...quotaNow });
 
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave={!quotaInvalid} onSave={save} onDiscard={discard} />}>
+        <TabPage footer={<SaveBar dirty={dirty} canSave={!quotaInvalid} onSave={save} onDiscard={discard} tabDefaults={tabDefaults} />}>
             <Stack spacing={2}>
                 <Card title={t('projectSettings.sandbox')} hint={t('projectSettings.sandboxHelp')}>
                     {runtime ? (runtimes.length > 0 ? (
@@ -969,6 +1201,165 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
     );
 }
 
+type StyleForm = { style: string; text: string; scope: string };
+const sameStyle = (a: StyleForm, b: StyleForm) => a.style === b.style && a.text === b.text && a.scope === b.scope;
+
+// The output style: how the project's agents write, above all the last
+// message of each turn. Off (their own way), a preset whose text is shown as
+// it is sent, or the project's own text; "Customize" starts that from the
+// preset in view. The custom text is kept while a preset is picked
+// (projects/.design/output-style.md).
+/** A titled part of a card: its title and hint, an action on the right, then its content. */
+function CardSection({ title, hint, action, children }: { title: string; hint?: string; action?: ReactNode; children: ReactNode }) {
+    return (
+        <Stack spacing={2} role="group" aria-label={title}>
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 32 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0 }}>{title}</Typography>
+                {hint && <Hint text={hint} />}
+                {action}
+            </Box>
+            {children}
+        </Stack>
+    );
+}
+
+function OutputStyleSection({ data, form, onChange }: { data: OutputStyle; form: StyleForm; onChange: (f: StyleForm) => void }) {
+    const { t } = useTranslation('projects');
+    const preset = data.presets.find((p) => p.id === form.style);
+    const off = form.style === '';
+    const custom = form.style === 'custom';
+    const over = form.text.length > data.max_length;
+    const styleName = (id: string) => (id === '' ? t('projectSettings.outputStyle.off') : t(`projectSettings.outputStyle.preset.${id}`));
+    const scopeName = (v: string) => t(v === 'threads' ? 'projectSettings.outputStyle.scopeThreads' : v === 'coordinator' ? 'projectSettings.outputStyle.scopeCoordinator' : 'projectSettings.outputStyle.scopeBoth');
+    const textStyle = { ...mono, fontSize: fontSizes.md, lineHeight: 1.6 };
+    return (
+        <CardSection title={t('projectSettings.outputStyle.title')} hint={t('projectSettings.outputStyle.help')}
+            action={preset && (
+                <Button size="small" startIcon={<Pencil />} onClick={() => onChange({ ...form, style: 'custom', text: preset.text })}>
+                    {t('projectSettings.outputStyle.customize')}
+                </Button>
+            )}>
+            <FormGrid>
+                <Field label={t('projectSettings.outputStyle.style')}>
+                    <TextField select size="small" value={form.style} onChange={(e) => onChange({ ...form, style: e.target.value })}
+                        slotProps={{ select: { displayEmpty: true, renderValue: (v) => styleName(v as string), inputProps: { 'aria-label': t('projectSettings.outputStyle.style') } } }}>
+                        {['', ...data.presets.map((p) => p.id), 'custom'].map((id) => <MenuItem key={id || 'off'} value={id}>{styleName(id)}</MenuItem>)}
+                    </TextField>
+                </Field>
+                <Field label={t('projectSettings.outputStyle.scope')} hint={t('projectSettings.outputStyle.scopeHelp')}>
+                    <TextField select size="small" value={form.scope} disabled={off} onChange={(e) => onChange({ ...form, scope: e.target.value })}
+                        slotProps={{ select: { displayEmpty: true, renderValue: (v) => scopeName(v as string), inputProps: { 'aria-label': t('projectSettings.outputStyle.scope') } } }}>
+                        {['', 'threads', 'coordinator'].map((v) => <MenuItem key={v || 'both'} value={v}>{scopeName(v)}</MenuItem>)}
+                    </TextField>
+                </Field>
+            </FormGrid>
+            {off && <Typography variant="body2" color="text.secondary">{t('projectSettings.outputStyle.offHint')}</Typography>}
+            {preset && (
+                <Box aria-label={t('projectSettings.outputStyle.presetText')} role="note"
+                    sx={{ ...textStyle, whiteSpace: 'pre-wrap', color: 'text.secondary', bgcolor: 'action.hover', borderRadius: radius.card, px: 1.5, py: 1 }}>
+                    {preset.text}
+                </Box>
+            )}
+            {custom && (
+                <TextField multiline minRows={6} maxRows={12} fullWidth value={form.text} onChange={(e) => onChange({ ...form, text: e.target.value })}
+                    placeholder={t('projectSettings.outputStyle.placeholder')} error={over}
+                    helperText={`${over ? t('projectSettings.promptTooLong') + ' · ' : ''}${form.text.length.toLocaleString()} / ${data.max_length.toLocaleString()}`}
+                    slotProps={{ htmlInput: { 'aria-label': t('projectSettings.outputStyle.text'), spellCheck: false, style: textStyle } }} />
+            )}
+        </CardSection>
+    );
+}
+
+// The Prompt tab: how the agents write (output style) and the coordinator's
+// system prompt, saved together. The prompt editor starts from what the
+// coordinator runs with, the built-in prompt until the project sets its own;
+// saving the built-in text (or nothing) goes back to following the built-in
+// one, so later updates to it still reach the project.
+function PromptTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
+    const { t } = useTranslation('projects');
+    // In the project defaults it is the prompt new projects start with.
+    const inDefaults = useContext(DefaultsMode);
+    const notify = useNotify();
+    const [data, setData] = useState<CoordinatorPrompt | null>(null);
+    const [style, setStyle] = useState<OutputStyle | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [text, setText] = useState('');
+    const [styleForm, setStyleForm] = useState<StyleForm>({ style: '', text: '', scope: '' });
+    const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        const path = { params: { path: { id: projectId } } };
+        const prompt = unwrap(inDefaults ? api.GET('/api/v1/projects/defaults/coordinator-prompt') : api.GET('/api/v1/projects/{id}/coordinator-prompt', path));
+        Promise.all([prompt, unwrap(inDefaults ? api.GET('/api/v1/projects/defaults/output-style') : api.GET('/api/v1/projects/{id}/output-style', path))])
+            .then(([p, s]) => { setData(p); setText(p.prompt); setStyle(s); setStyleForm({ style: s.style, text: s.text, scope: s.scope }); })
+            .catch((e: Error) => setError(e.message));
+    }, [projectId, inDefaults]);
+
+    const promptDirty = data !== null && text !== data.prompt;
+    const styleDirty = style !== null && !sameStyle(styleForm, style);
+    const dirty = promptDirty || styleDirty;
+    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+    const followsDefault = data !== null && (text.trim() === '' || text.trim() === data.default.trim());
+    const max = data?.max_length ?? 0;
+    const over = data !== null && text.length > max;
+    const styleInvalid = style !== null && (styleForm.text.length > style.max_length || (styleForm.style === 'custom' && styleForm.text.trim() === ''));
+
+    const save = async () => {
+        if (!data || !style) return;
+        setSaving(true);
+        const path = { params: { path: { id: projectId } } };
+        try {
+            if (styleDirty) {
+                const s = await unwrap(inDefaults ? api.PUT('/api/v1/projects/defaults/output-style', { body: styleForm }) : api.PUT('/api/v1/projects/{id}/output-style', { ...path, body: styleForm }));
+                setStyle(s);
+                setStyleForm({ style: s.style, text: s.text, scope: s.scope });
+            }
+            if (promptDirty) {
+                const body = { prompt: followsDefault ? '' : text };
+                const r = await unwrap(inDefaults ? api.PUT('/api/v1/projects/defaults/coordinator-prompt', { body }) : api.PUT('/api/v1/projects/{id}/coordinator-prompt', { ...path, body }));
+                setData(r);
+                setText(r.prompt);
+            }
+            notify(t('settings.saved'), 'success');
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        } finally {
+            setSaving(false);
+        }
+    };
+    const discard = () => {
+        if (data) setText(data.prompt);
+        if (style) setStyleForm({ style: style.style, text: style.text, scope: style.scope });
+    };
+
+    return (
+        <TabPage footer={<SaveBar dirty={dirty} canSave={!over && !styleInvalid && !saving} onSave={() => void save()} onDiscard={discard} />}>
+            {error && <Alert severity="error">{error}</Alert>}
+            {(!data || !style) && !error && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>}
+            {data && style && (
+                <Card title={t('projectSettings.tabPrompt')}>
+                    <OutputStyleSection data={style} form={styleForm} onChange={setStyleForm} />
+                    <Divider />
+                    <CardSection title={t('projectSettings.coordinatorPrompt')} hint={t('projectSettings.coordinatorPromptHelp')}
+                        action={<>
+                            <Chip size="small" variant="outlined" color={followsDefault ? 'default' : 'primary'}
+                                label={followsDefault ? t('projectSettings.promptDefault') : t('projectSettings.promptCustom')} />
+                            <Button size="small" startIcon={<Refresh />} disabled={followsDefault} onClick={() => setText(data.default)}>
+                                {t('projectSettings.restoreDefault')}
+                            </Button>
+                        </>}>
+                        <Typography variant="body2" color="text.secondary">{t(inDefaults ? 'projectSettings.coordinatorPromptIntroDefaults' : 'projectSettings.coordinatorPromptIntro')}</Typography>
+                        <TextField multiline minRows={18} maxRows={18} fullWidth value={text} onChange={(e) => setText(e.target.value)}
+                            error={over}
+                            helperText={`${over ? t('projectSettings.promptTooLong') + ' · ' : ''}${text.length.toLocaleString()} / ${max.toLocaleString()} · ${t('common.tokensApprox', { value: formatTokens(estimateTokens(text)) })}`}
+                            slotProps={{ htmlInput: { 'aria-label': t('projectSettings.coordinatorPrompt'), spellCheck: false, style: { ...mono, fontSize: fontSizes.md, lineHeight: 1.6 } } }} />
+                    </CardSection>
+                </Card>
+            )}
+        </TabPage>
+    );
+}
+
 function UsageTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChange: (dirty: boolean) => void }) {
     const { t } = useTranslation('projects');
     const [usage, setUsage] = useState<Usage | null>(null);
@@ -1037,16 +1428,19 @@ interface Props {
     onClose: () => void;
     onChanged: (p: Project) => void;
     memoryKey: number;
+    /** Edit the project defaults instead of one project: `project` is the
+     * defaults (GET /projects/defaults), saves go there, and only the tabs
+     * of settings that carry over are shown. */
+    defaults?: boolean;
 }
 
-export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onChanged, memoryKey }: Props) {
+export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
-    const { onProjectsChanged } = useProjectsHost();
+    const { onProjectsChanged, paths: routes } = useProjectsHost();
     const [forking, setForking] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const navigate = useNavigate();
-    const { paths: routes } = useProjectsHost();
     const [runtime, setRuntime] = useState<ProjectRuntime | null>(null);
     const [runtimeError, setRuntimeError] = useState(false);
     const [pending, setPending] = useState<SettingsTab | 'close' | null>(null);
@@ -1059,7 +1453,52 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
         unwrap(api.GET('/api/v1/projects/runtime')).then(setRuntime).catch(() => setRuntimeError(true));
     }, [open]);
 
+    const [restoring, setRestoring] = useState(false);
+    // A project's settings read the project defaults, so each tab can say how
+    // it stands against them and offer reset / save as defaults.
+    const [projectDefaults, setProjectDefaults] = useState<Project | null>(null);
+    const [savingAs, setSavingAs] = useState<Patch | null>(null);
+    useEffect(() => {
+        if (!open || defaults) return;
+        let alive = true;
+        unwrap(api.GET('/api/v1/projects/defaults')).then((r) => { if (alive) setProjectDefaults(r.defaults); }).catch(() => undefined);
+        return () => { alive = false; };
+    }, [open, defaults]);
+    const saveAsDefaults = async () => {
+        const body = savingAs;
+        setSavingAs(null);
+        if (!body) return;
+        try {
+            const r = await unwrap(api.PATCH('/api/v1/projects/defaults', { body }));
+            setProjectDefaults(r.defaults);
+            notify(t('projectDefaults.saved'), 'success');
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+    const tabDefaultsValue = useMemo(() => (projectDefaults ? { defaults: projectDefaults, saveAs: setSavingAs } : null), [projectDefaults]);
+    const restore = async () => {
+        setRestoring(false);
+        try {
+            const r = await unwrap(api.DELETE('/api/v1/projects/defaults'));
+            onChanged(r.defaults);
+            notify(t('projectDefaults.restored'), 'success');
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
+
     const patch = async (body: Patch) => {
+        if (defaults) {
+            try {
+                const r = await unwrap(api.PATCH('/api/v1/projects/defaults', { body }));
+                onChanged(r.defaults);
+                notify(t('projectDefaults.saved'), 'success');
+            } catch (e) {
+                notify((e as Error).message, 'error');
+            }
+            return;
+        }
         try {
             const p = await unwrap(api.PATCH('/api/v1/projects/{id}', { params: { path: { id: project.id } }, body }));
             onChanged(p);
@@ -1093,25 +1532,55 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
         <Dialog open={open} onClose={requestClose} maxWidth="md" fullWidth
             slotProps={{ paper: { sx: { height: { xs: 'calc(100vh - 32px)', md: '82vh' }, display: 'flex', flexDirection: 'column' } } }}>
             <DialogTitle sx={{ display: 'flex', alignItems: 'center', pb: 0, flexShrink: 0 }}>
-                <Box component="span" sx={{ flex: 1 }}>{t('projectSettings.title')}</Box>
+                <Box component="span" sx={{ flex: 1 }}>{defaults ? t('projectDefaults.title') : t('projectSettings.title')}</Box>
+                {defaults && <Button size="small" color="inherit" onClick={() => setRestoring(true)} sx={{ mr: 1 }}>{t('projectDefaults.restore')}</Button>}
                 <IconButton onClick={requestClose} aria-label={t('common.close')}><Close /></IconButton>
             </DialogTitle>
             <Tabs value={tab} onChange={(_, v) => requestTab(v as SettingsTab)} variant="scrollable" scrollButtons="auto" sx={{ px: 3, borderBottom: 1, borderColor: 'divider', flexShrink: 0, '& .MuiTab-root': { minWidth: 64 } }}>
                 <Tab value="basic" label={t('projectSettings.tabBasic')} />
+                <Tab value="automation" label={t('projectSettings.tabAutomation')} />
+                <Tab value="skills" label={t('projectSettings.tabSkills')} />
                 <Tab value="github" label={t('projectSettings.tabGithub')} />
                 <Tab value="runtime" label={t('projectSettings.tabRuntime')} />
-                <Tab value="schedule" label={t('projectSettings.tabSchedule')} />
-                <Tab value="memory" label={t('projectSettings.tabMemory')} />
-                <Tab value="usage" label={t('projectSettings.tabUsage')} />
+                {!defaults && <Tab value="schedule" label={t('projectSettings.tabSchedule')} />}
+                {!defaults && <Tab value="memory" label={t('projectSettings.tabMemory')} />}
+                {!defaults && <Tab value="usage" label={t('projectSettings.tabUsage')} />}
+                <Tab value="prompt" label={t('projectSettings.tabPrompt')} />
             </Tabs>
+            {defaults && <Alert severity="info" sx={{ mx: 3, mt: 2, flexShrink: 0 }}>{t('projectDefaults.intro')}</Alert>}
+            <DefaultsMode.Provider value={defaults}>
+            <TabDefaultsContext.Provider value={tabDefaultsValue}>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
+                {tab === 'automation' && <AutomationTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
+                {tab === 'skills' && <SkillsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}
-                {tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
-                {tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}
-                {tab === 'usage' && <UsageTab projectId={project.id} onDirtyChange={onDirtyChange} />}
+                {!defaults && tab === 'schedule' && <SchedulesTab project={project} onDirtyChange={onDirtyChange} />}
+                {!defaults && tab === 'memory' && <Memory project={project} patch={patch} refreshKey={memoryKey} onDirtyChange={onDirtyChange} />}
+                {!defaults && tab === 'usage' && <UsageTab projectId={project.id} onDirtyChange={onDirtyChange} />}
+                {tab === 'prompt' && <PromptTab projectId={project.id} onDirtyChange={onDirtyChange} />}
             </DialogContent>
+            </TabDefaultsContext.Provider>
+            </DefaultsMode.Provider>
+            <ConfirmDialog
+                open={savingAs !== null}
+                title={t('projectDefaults.saveAsTitle')}
+                description={t('projectDefaults.saveAsBody')}
+                confirmLabel={t('projectDefaults.saveAsConfirm')}
+                cancelLabel={t('common.cancel')}
+                onClose={() => setSavingAs(null)}
+                onConfirm={() => void saveAsDefaults()}
+            />
+            <ConfirmDialog
+                open={restoring}
+                title={t('projectDefaults.restoreTitle')}
+                description={t('projectDefaults.restoreBody')}
+                confirmLabel={t('projectDefaults.restoreConfirm')}
+                cancelLabel={t('common.cancel')}
+                onClose={() => setRestoring(false)}
+                onConfirm={() => void restore()}
+            />
             {/* Forking can only be armed from Basic's guarded row above. */}
             <ForkProjectDialog project={project} open={forking} onClose={() => setForking(false)} onForked={onClose} />
             <DeleteProjectDialog project={project} open={deleting} onClose={() => setDeleting(false)}

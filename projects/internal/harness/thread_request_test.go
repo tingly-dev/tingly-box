@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/projects/internal/coordtest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 	"github.com/tingly-dev/tingly-box/projects/internal/project"
@@ -220,8 +221,7 @@ func TestSessionsAreLaunchedWithTheNativeChannelClosed(t *testing.T) {
 		assert.Contains(t, string(b), `"ListAgents"`, "denied")
 		if coordtest.IsCoordinator(l) {
 			coordinators++
-			assert.Contains(t, l.DisallowedTools, "SendMessage")
-			assert.Contains(t, l.DisallowedTools, "ListAgents")
+			assert.Contains(t, l.ToolsOff, agentboot.ToolCrossSession, "SendMessage and ListAgents")
 		} else {
 			threads++
 			assert.Contains(t, string(b), `"SendMessage"`, "asks")

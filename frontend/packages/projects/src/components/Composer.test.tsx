@@ -315,6 +315,57 @@ describe('Composer slash menu', () => {
             expect(send).toHaveBeenCalledExactlyOnceWith('/review', []);
         });
 
+        it('shows the kind on the left and the source on the right of every row', () => {
+            const long = 'migrate-database-schema-with-rollback-plan';
+            const { input } = setup({ commands: [
+                { name: 'review', description: 'Own', scope: 'project' },
+                { name: 'changelog', description: 'From the repo', scope: 'repo' },
+                { name: 'notes', description: 'From home', scope: 'user' },
+                { name: 'standup', description: 'From config', scope: 'global' },
+                { name: long, description: 'Long', scope: 'repo' },
+            ] });
+            fireEvent.change(input, { target: { value: '/' } });
+            const row = (name: RegExp) => screen.getByRole('option', { name });
+            // Built-ins: no kind, no source.
+            expect(row(/compact/)).not.toHaveTextContent('composer.tag');
+            // Loaded skills: kind "skill"; project and repo read project, home and config.json read global.
+            expect(row(/review/)).toHaveTextContent('composer.tag.skill');
+            expect(row(/review/)).toHaveTextContent('composer.tag.from.project');
+            expect(row(/changelog/)).toHaveTextContent('composer.tag.from.project');
+            expect(row(/notes/)).toHaveTextContent('composer.tag.from.global');
+            expect(row(/standup/)).toHaveTextContent('composer.tag.from.global');
+            // The full name is on the name's tooltip, so a long one can be cut off with an ellipsis.
+            expect(screen.getByTitle(`/${long}`)).toBeInTheDocument();
+            // The row's tooltip carries the source sentence.
+            expect(row(/notes/)).toHaveAttribute('title', expect.stringContaining('composer.tag.tip.global'));
+        });
+
+        it('caps the list height, keeps each description on one line with the full text on hover, and scrolls the highlight into view', () => {
+            const long = 'Review a Harbor task for correctness and anti-cheat using real agent rollouts as evidence. Pass 1 reads objective metrics as triage.';
+            const many = Array.from({ length: 20 }, (_, i) => ({ name: `skill${i}`, description: i === 3 ? long : `Skill ${i}`, scope: 'user' }));
+            const scroll = vi.fn();
+            const original = Element.prototype.scrollIntoView;
+            Element.prototype.scrollIntoView = scroll;
+            try {
+                const { input } = setup({ commands: many });
+                fireEvent.change(input, { target: { value: '/' } });
+                const list = screen.getByRole('listbox');
+                expect(list).toHaveStyle({ overflowY: 'auto' });
+                expect(getComputedStyle(list).maxHeight).not.toBe('');
+                expect(getComputedStyle(list).maxHeight).not.toBe('none');
+                const desc = screen.getByText(long);
+                expect(desc).toHaveStyle({ whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' });
+                expect(screen.getByRole('option', { name: /skill3/ })).toHaveAttribute('title', expect.stringContaining(long));
+                scroll.mockClear();
+                fireEvent.keyDown(input, { key: 'ArrowUp' });
+                const last = screen.getAllByRole('option').at(-1)!;
+                expect(last).toHaveAttribute('aria-selected', 'true');
+                expect(scroll.mock.contexts).toContain(last);
+            } finally {
+                Element.prototype.scrollIntoView = original;
+            }
+        });
+
         it('filters names that contain digits', () => {
             const { input } = setup({ commands: custom });
             fireEvent.change(input, { target: { value: '/a2' } });
@@ -421,5 +472,121 @@ describe('Composer slash menu', () => {
             expect(btw).not.toHaveBeenCalled();
             expect(send).toHaveBeenCalledWith('please /btw this', []);
         });
+    });
+});
+
+describe('Composer input history', () => {
+    afterEach(() => localStorage.clear());
+
+    it('Up recalls earlier messages, Down brings the draft back', () => {
+        render(<Composer placeholder="Reply" history={['newest', 'older']} onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply') as HTMLTextAreaElement;
+        fireEvent.change(input, { target: { value: 'draft' } });
+        input.setSelectionRange(0, 0);
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('newest');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('older');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveValue('draft');
+    });
+
+    it('the slash menu keeps Up and Down while it is open', () => {
+        render(<Composer placeholder="Reply" slashCommands history={['earlier']} onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.change(input, { target: { value: '/' } });
+        expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('/');
+        expect(screen.getAllByRole('option').at(-1)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('a recalled command does not open the slash menu, so Up keeps browsing', () => {
+        render(<Composer placeholder="Reply" slashCommands history={['/co', 'first']} onSend={vi.fn()} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('/co');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('first');
+    });
+
+    it('remembers what was sent under historyKey', async () => {
+        const send = vi.fn().mockResolvedValue(true);
+        const view = render(<Composer placeholder="Reply" historyKey="test.history" onSend={send} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.change(input, { target: { value: 'sent once' } });
+        await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+        expect(input).toHaveValue('');
+        view.unmount();
+        render(<Composer placeholder="Reply" historyKey="test.history" onSend={send} />);
+        const again = screen.getByPlaceholderText('Reply');
+        fireEvent.keyDown(again, { key: 'ArrowUp' });
+        expect(again).toHaveValue('sent once');
+    });
+
+    it('does not remember a refused message', async () => {
+        const send = vi.fn().mockResolvedValue(false);
+        render(<Composer placeholder="Reply" historyKey="test.refused" onSend={send} />);
+        const input = screen.getByPlaceholderText('Reply');
+        fireEvent.change(input, { target: { value: 'nope' } });
+        await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+        expect(localStorage.getItem('test.refused')).toBeNull();
+    });
+});
+
+describe('Composer input history keeps the box steady', () => {
+    // jsdom has no layout: a textarea is 23px a line, as it renders here.
+    let restore: () => void;
+    beforeEach(() => {
+        const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
+        Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+            configurable: true,
+            get(this: HTMLElement) { return this instanceof HTMLTextAreaElement ? 23 * this.value.split('\n').length : 0; },
+        });
+        restore = () => Object.defineProperty(HTMLElement.prototype, 'offsetHeight', desc);
+    });
+    afterEach(() => restore());
+
+    const setup = () => {
+        render(<Composer placeholder="Reply" modelSlot={<span />} history={['short', 'line one\nline two\nline three', 'old']} onSend={vi.fn()} />);
+        return screen.getByPlaceholderText('Reply') as HTMLTextAreaElement;
+    };
+    const layout = () => screen.getByTestId('composer-grid').getAttribute('data-layout');
+
+    it('while browsing, never goes back from the stacked layout or shrinks; leaving history settles it', () => {
+        const input = setup();
+        expect(layout()).toBe('row');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('short');
+        expect(layout()).toBe('row');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(layout()).toBe('stacked');
+        // Older and shorter again: the box holds its size instead of snapping back.
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        expect(input).toHaveValue('old');
+        expect(layout()).toBe('stacked');
+        expect(input.style.minHeight).toBe('69px');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveValue('short');
+        expect(layout()).toBe('stacked');
+        // Back at the draft: the box fits its own text again.
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).toHaveValue('');
+        expect(layout()).toBe('row');
+        expect(input.style.minHeight).toBe('');
+    });
+
+    it('editing a recalled entry ends the hold, so the box fits what is typed', () => {
+        const input = setup();
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(layout()).toBe('stacked');
+        fireEvent.change(input, { target: { value: 'short!' } });
+        expect(layout()).toBe('row');
+        expect(input.style.minHeight).toBe('');
     });
 });

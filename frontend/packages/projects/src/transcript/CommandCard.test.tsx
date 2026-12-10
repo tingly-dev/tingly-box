@@ -52,6 +52,13 @@ describe('command card', () => {
         expect(screen.getByRole('status')).toHaveTextContent('Could not start a new session: Session is busy');
     });
 
+    it('shows a compaction cut off before it finished as stopped, not spinning', () => {
+        show(card({state: 'stopped', trigger: 'auto'}));
+        const status = screen.getByRole('status');
+        expect(status).toHaveTextContent('Compaction stopped before it finished');
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    });
+
     it('says why a compaction could not run', () => {
         show(card({state: 'failed', reason: 'Not enough messages to compact.'}));
         expect(screen.getByRole('status')).toHaveTextContent('Could not compact: Not enough messages to compact');

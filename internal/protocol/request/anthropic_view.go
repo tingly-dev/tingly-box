@@ -1,6 +1,7 @@
 package request
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 
@@ -30,6 +31,8 @@ import (
 type anthropicRequestView struct {
 	Model        anthropic.Model
 	MaxTokens    int64
+	Temperature  anthropicparam.Opt[float64]
+	TopP         anthropicparam.Opt[float64]
 	CacheControl anthropic.CacheControlEphemeralParam
 	System       []anthropic.TextBlockParam
 	Messages     []anthropic.MessageParam
@@ -60,6 +63,8 @@ func viewAnthropicV1Request(req *anthropic.MessageNewParams) anthropicRequestVie
 	return anthropicRequestView{
 		Model:          req.Model,
 		MaxTokens:      req.MaxTokens,
+		Temperature:    req.Temperature,
+		TopP:           req.TopP,
 		CacheControl:   req.CacheControl,
 		System:         req.System,
 		Messages:       req.Messages,
@@ -255,6 +260,8 @@ func viewAnthropicBetaRequest(req *anthropic.BetaMessageNewParams) anthropicRequ
 	view := anthropicRequestView{
 		Model:        req.Model,
 		MaxTokens:    req.MaxTokens,
+		Temperature:  req.Temperature,
+		TopP:         req.TopP,
 		CacheControl: viewAnthropicBetaCacheControl(&req.CacheControl),
 		Tools:        viewAnthropicBetaTools(req.Tools),
 		ToolChoice:   viewAnthropicBetaToolChoice(&req.ToolChoice),
@@ -740,6 +747,14 @@ func convertAnthropicViewToGoogleRequest(view anthropicRequestView) (string, []*
 
 	// Set max_tokens
 	config.MaxOutputTokens = int32(view.MaxTokens)
+	if view.Temperature.Valid() {
+		v := float32(view.Temperature.Value)
+		config.Temperature = &v
+	}
+	if view.TopP.Valid() {
+		v := float32(view.TopP.Value)
+		config.TopP = &v
+	}
 
 	// Convert system message (joined with newlines)
 	if len(view.System) > 0 {
@@ -755,8 +770,9 @@ func convertAnthropicViewToGoogleRequest(view anthropicRequestView) (string, []*
 	}
 
 	// Convert messages
+	callNames := make(map[string]string)
 	for _, msg := range view.Messages {
-		if content := convertAnthropicViewMessageToGoogle(msg); content != nil {
+		if content := convertAnthropicViewMessageToGoogle(msg, callNames); content != nil {
 			contents = append(contents, content)
 		}
 	}
@@ -771,7 +787,7 @@ func convertAnthropicViewToGoogleRequest(view anthropicRequestView) (string, []*
 	}
 
 	// Convert tool choice
-	if view.ToolChoice.OfAuto != nil || view.ToolChoice.OfTool != nil || view.ToolChoice.OfAny != nil {
+	if view.ToolChoice.OfAuto != nil || view.ToolChoice.OfTool != nil || view.ToolChoice.OfAny != nil || view.ToolChoice.OfNone != nil {
 		config.ToolConfig = convertAnthropicToolChoiceViewToGoogle(view.ToolChoice)
 	}
 
@@ -781,7 +797,7 @@ func convertAnthropicViewToGoogleRequest(view anthropicRequestView) (string, []*
 // convertAnthropicViewMessageToGoogle converts one normalized message to a
 // Google content. Returns nil when the message produces no parts or has an
 // unsupported role.
-func convertAnthropicViewMessageToGoogle(msg anthropic.MessageParam) *genai.Content {
+func convertAnthropicViewMessageToGoogle(msg anthropic.MessageParam, callNames map[string]string) *genai.Content {
 	switch msg.Role {
 	case anthropic.MessageParamRoleUser:
 		content := &genai.Content{
@@ -795,12 +811,9 @@ func convertAnthropicViewMessageToGoogle(msg anthropic.MessageParam) *genai.Cont
 			case block.OfImage != nil:
 				// For Google API, images need to be passed as inline data with MIME type
 				if block.OfImage.Source.OfBase64 != nil {
-					content.Parts = append(content.Parts, &genai.Part{
-						InlineData: &genai.Blob{
-							MIMEType: string(block.OfImage.Source.OfBase64.MediaType),
-							Data:     []byte(block.OfImage.Source.OfBase64.Data),
-						},
-					})
+					if data, err := base64.StdEncoding.DecodeString(block.OfImage.Source.OfBase64.Data); err == nil {
+						content.Parts = append(content.Parts, genai.NewPartFromBytes(data, string(block.OfImage.Source.OfBase64.MediaType)))
+					}
 				} else if block.OfImage.Source.OfURL != nil {
 					// For URL images, we'd need to fetch them first
 					// For now, skip or handle as text reference
@@ -808,18 +821,30 @@ func convertAnthropicViewMessageToGoogle(msg anthropic.MessageParam) *genai.Cont
 				}
 			case block.OfToolResult != nil:
 				// Convert tool_result to function_response.
-				// FunctionResponse.Name should be the tool_use ID for Google API.
-				// Try to parse as JSON first; if it fails, wrap as plain text output.
+				// The function name and correlation ID are separate fields.
 				resultText := convertToolResultContent(block.OfToolResult.Content)
-				var response map[string]any
-				if err := json.Unmarshal([]byte(resultText), &response); err != nil {
-					// Not valid JSON, wrap in "output" key
-					response = map[string]any{"output": resultText}
+				response := googleToolResponse(resultText)
+				if block.OfToolResult.IsError.Value {
+					response = map[string]any{"error": resultText}
+				}
+				var media []*genai.FunctionResponsePart
+				for _, item := range block.OfToolResult.Content {
+					if item.OfImage == nil || item.OfImage.Source.OfBase64 == nil {
+						continue
+					}
+					source := item.OfImage.Source.OfBase64
+					if data, err := base64.StdEncoding.DecodeString(source.Data); err == nil {
+						media = append(media, &genai.FunctionResponsePart{
+							InlineData: &genai.FunctionResponseBlob{Data: data, MIMEType: string(source.MediaType)},
+						})
+					}
 				}
 				content.Parts = append(content.Parts, &genai.Part{
 					FunctionResponse: &genai.FunctionResponse{
-						Name:     block.OfToolResult.ToolUseID, // Use tool_use ID as Name
+						ID:       block.OfToolResult.ToolUseID,
+						Name:     googleToolName(callNames, block.OfToolResult.ToolUseID),
 						Response: response,
+						Parts:    media,
 					},
 				})
 			case block.OfThinking != nil, block.OfRedactedThinking != nil:
@@ -842,10 +867,13 @@ func convertAnthropicViewMessageToGoogle(msg anthropic.MessageParam) *genai.Cont
 				content.Parts = append(content.Parts, genai.NewPartFromText(block.OfText.Text))
 			case block.OfToolUse != nil:
 				// Convert tool_use to function_call
-				var argsInput map[string]interface{}
+				var argsInput map[string]any
 				if inputBytes, ok := block.OfToolUse.Input.([]byte); ok {
-					_ = json.Unmarshal(inputBytes, &argsInput)
+					argsInput = decodeGoogleJSONObject(inputBytes)
+				} else if inputBytes, err := json.Marshal(block.OfToolUse.Input); err == nil {
+					argsInput = decodeGoogleJSONObject(inputBytes)
 				}
+				callNames[block.OfToolUse.ID] = block.OfToolUse.Name
 				content.Parts = append(content.Parts, &genai.Part{
 					FunctionCall: &genai.FunctionCall{
 						ID:   block.OfToolUse.ID,
@@ -915,6 +943,9 @@ func convertAnthropicToolChoiceViewToGoogle(tc anthropic.ToolChoiceUnionParam) *
 	}
 	if tc.OfAny != nil {
 		config.FunctionCallingConfig.Mode = genai.FunctionCallingConfigModeAny
+	}
+	if tc.OfNone != nil {
+		config.FunctionCallingConfig.Mode = genai.FunctionCallingConfigModeNone
 	}
 
 	// Default to auto

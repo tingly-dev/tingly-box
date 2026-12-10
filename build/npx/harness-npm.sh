@@ -223,7 +223,7 @@ build_shim() { # <pkg dir> <built list> <version>
 	  while read -r name; do name="${name%$'\r'}"; [ -n "$name" ] && npm pkg set "optionalDependencies.${name}=${ver}"; done < "$list"
 	  sed -i.bak "s|const BINARY_RELEASE_BRANCH = .*|const BINARY_RELEASE_BRANCH = 'v$ver';|g" bin.js && rm -f bin.js.bak
 	  # the real registry for esbuild: the user config points npm at the local one
-	  npm_config_registry="$REAL_REGISTRY" npx --yes esbuild@0.25.9 bin.js --bundle --platform=node --target=node18 \
+	  npm_config_registry="$REAL_REGISTRY" npx --yes esbuild@0.25.9 bin.js --bundle --minify --platform=node --target=node18 \
 		--format=esm --external:@aws-sdk/client-s3 \
 		--banner:js="import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" \
 		--outfile=bin.bundled.js --log-level=warning || exit 1

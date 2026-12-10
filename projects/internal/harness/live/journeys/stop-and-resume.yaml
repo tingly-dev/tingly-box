@@ -1,0 +1,52 @@
+name: stop-and-resume
+description: >
+  The user stops a thread while its model request is still in flight (the
+  reply is held): the turn ends as stopped, the thread rests and reports
+  nothing. A message afterwards resumes it in the same session, and that turn
+  reports once. Fault injection by a held reply, the shape of a slow model.
+project:
+  name: Demo
+  goal: Ship the demo app
+model:
+  id: stop-and-resume
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: plan
+            reply:
+              tool_calls:
+                - {id: start, name: mcp__tingly-projects__start_thread, arguments: {title: Long task, task: "Think about the release plan."}, spawns: thread, expect_result: {contains: "\"state\":\"started\""}}
+          - id: started
+            reply: {content: "Started Long task."}
+          - id: report
+            expect: {last_text_contains: "Finished after the stop"}
+            reply: {content: "Long task finished after you stopped and resumed it."}
+      thread:
+        bind: {system_contains: "Your task: Long task", class: [main]}
+        steps:
+          - id: slow
+            # Held until the driver has stopped the thread: a model that does
+            # not answer in time.
+            after: ["signal:stopped"]
+            reply: {content: "This answer arrives after the stop and is dropped."}
+          - id: resumed
+            expect: {last_user_contains: "finish now"}
+            reply: {content: "Finished after the stop: the plan is one release a month."}
+steps:
+  - say: Think about the release plan.
+  - reached: thread.slow
+  - stop: Long task
+  - wait: {thread: Long task, status: idle}
+  - signal: stopped
+  - message: {thread: Long task, content: "Please finish now."}
+  - served: coordinator.report
+  - settle: true
+expect:
+  threads: 1
+  thread:
+    Long task: {status: idle}
+  conversation_contains: ["after you stopped and resumed it"]

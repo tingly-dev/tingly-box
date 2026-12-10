@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentskills"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
+	"github.com/tingly-dev/tingly-box/remote/agent"
 )
 
 // Slash commands in a person's message (.design/slash-commands.md). The text
@@ -150,11 +152,22 @@ type CustomCommandInfo struct {
 	Arguments   bool   `json:"arguments"`
 	Prompt      string `json:"prompt,omitempty"`
 	Source      string `json:"source"`
+	// Scope is where the skill lives: project (the project's own files, the
+	// only scope the editor writes), repo (the thread's working directory),
+	// user (the home directory's skills) or global (config.json).
+	Scope string `json:"scope,omitempty"`
 }
 
 // builtInCommandNames are the commands Projects runs itself; a custom command
-// may not take one of their names.
-var builtInCommandNames = map[string]bool{"compact": true, "clear": true, "btw": true}
+// may not take one of their names. They are the web commands of the command
+// table IM uses too (remote/agent), so the two never drift apart.
+var builtInCommandNames = func() map[string]bool {
+	names := map[string]bool{}
+	for _, n := range agent.WebCommandNames() {
+		names[n] = true
+	}
+	return names
+}()
 
 // ValidateCustomCommands drops entries a custom command may not use: a
 // malformed or duplicate name, an empty prompt or description, or a name that
@@ -236,21 +249,46 @@ func (s *Service) skillLoader(projectID string) *agentskills.Loader {
 func (s *Service) commandSet(t *db.Thread) (info []CustomCommandInfo, byName map[string]CustomCommand) {
 	merged := make(map[string]CustomCommand)
 	source := make(map[string]string)
+	scope := make(map[string]string)
 	for _, c := range s.globalCommands {
 		merged[c.Name] = c
 		source[c.Name] = "global"
+		scope[c.Name] = "global"
 	}
-	list, problems := s.skillLoader(t.ProjectID).List()
+	// Lowest precedence first, so a later (nearer) source overwrites.
+	var tiers []skillTier
+	var off struct{ repo, home bool }
+	if p, err := s.Store.GetProject(t.ProjectID); err == nil {
+		off.repo, off.home = p.SkillsRepoOff, p.SkillsHomeOff
+	}
+	if home := s.userHome(); home != "" && !off.home {
+		tiers = append(tiers, skillTier{"user", s.dirSkills(agentskills.StandardDirs(home, ""))})
+	}
+	if t.Cwd != "" && t.Cwd != s.Layout.Dir(t.ProjectID) && !off.repo {
+		tiers = append(tiers, skillTier{"repo", s.dirSkills(agentskills.StandardDirs("", t.Cwd))})
+	}
+	own, problems := s.skillLoader(t.ProjectID).List()
 	for _, p := range problems {
 		logrus.WithError(p).Warn("read project skills")
 	}
-	for _, sk := range list {
-		if builtInCommandNames[sk.Name] || unsupportedCommands[sk.Name] {
-			logrus.Warnf("Ignoring skill %q: the name is reserved by Projects or Claude Code", sk.Name)
-			continue
+	tiers = append(tiers, skillTier{"project", own})
+	for _, tier := range tiers {
+		for _, sk := range tier.skills {
+			if builtInCommandNames[sk.Name] || unsupportedCommands[sk.Name] {
+				logrus.Warnf("Ignoring skill %q: the name is reserved by Projects or Claude Code", sk.Name)
+				continue
+			}
+			if !sk.UserInvocable() {
+				// Not offered, and a lower source's same-named skill stays hidden too.
+				delete(merged, sk.Name)
+				delete(source, sk.Name)
+				delete(scope, sk.Name)
+				continue
+			}
+			merged[sk.Name] = CustomCommand{Name: sk.Name, Description: sk.Description, Prompt: sk.Prompt, Arguments: sk.Arguments}
+			source[sk.Name] = string(sk.Source)
+			scope[sk.Name] = tier.scope
 		}
-		merged[sk.Name] = CustomCommand{Name: sk.Name, Description: sk.Description, Prompt: sk.Prompt, Arguments: sk.Arguments}
-		source[sk.Name] = string(sk.Source)
 	}
 	names := make([]string, 0, len(merged))
 	for name := range merged {
@@ -260,9 +298,78 @@ func (s *Service) commandSet(t *db.Thread) (info []CustomCommandInfo, byName map
 	info = make([]CustomCommandInfo, 0, len(names))
 	for _, name := range names {
 		c := merged[name]
-		info = append(info, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt, Source: source[name]})
+		info = append(info, CustomCommandInfo{Name: c.Name, Description: c.Description, Arguments: c.Arguments, Prompt: c.Prompt, Source: source[name], Scope: scope[name]})
 	}
 	return info, merged
+}
+
+// skillTier is the skills one scope contributes to commandSet.
+type skillTier struct {
+	scope  string
+	skills []agentskills.Skill
+}
+
+// userHome is the home directory whose skills the composer offers.
+func (s *Service) userHome() string {
+	if s.UserHome != "" {
+		return s.UserHome
+	}
+	home, _ := os.UserHomeDir()
+	return home
+}
+
+// dirSkills lists the skills of a set of directories (the loader keeps the
+// first of a name). A skill shadowed by a nearer one in the same set is not an error
+// worth a warning here.
+func (s *Service) dirSkills(dirs []agentskills.Dir) []agentskills.Skill {
+	list, problems := agentskills.NewLoader(dirs...).List()
+	for _, p := range problems {
+		logrus.WithError(p).Debug("read skills")
+	}
+	return list
+}
+
+// SkillSource is one place the composer reads skills from, for the project's
+// settings: whether it is switched on and how many skills it holds.
+type SkillSource struct {
+	// Scope is project, repo or user, as on CustomCommandInfo.
+	Scope string `json:"scope"`
+	// Kind is skills (a SKILL.md per folder) or commands (flat .md files).
+	Kind    string `json:"kind"`
+	Path    string `json:"path"`
+	Enabled bool   `json:"enabled"`
+	Count   int    `json:"count"`
+}
+
+// SkillSources lists every place skills are read from for project p: its own
+// folders, its primary repository (threads read their own working directory,
+// which is the repository or a worktree of it) and the user's home. A switched
+// off source is still listed, with what it holds.
+func (s *Service) SkillSources(p *db.Project) []SkillSource {
+	var out []SkillSource
+	add := func(scope string, enabled bool, dirs []agentskills.Dir) {
+		for _, d := range dirs {
+			list, _ := agentskills.NewLoader(d).List()
+			kind := "skills"
+			if d.Flat {
+				kind = "commands"
+			}
+			out = append(out, SkillSource{Scope: scope, Kind: kind, Path: d.Path, Enabled: enabled, Count: len(list)})
+		}
+	}
+	own := []agentskills.Dir{
+		{Path: s.Layout.SkillsDir(p.ID), Source: agentskills.SourceSkill},
+		{Path: s.Layout.ClaudeSkillsDir(p.ID), Source: agentskills.SourceClaudeSkill},
+		{Path: s.Layout.CommandsDir(p.ID), Source: agentskills.SourceClaudeCommand, Flat: true},
+	}
+	add("project", true, own)
+	if p.PrimaryRepoPath != "" {
+		add("repo", !p.SkillsRepoOff, agentskills.StandardDirs("", p.PrimaryRepoPath))
+	}
+	if home := s.userHome(); home != "" {
+		add("user", !p.SkillsHomeOff, agentskills.StandardDirs(home, ""))
+	}
+	return out
 }
 
 // CommandsForThread returns the composer commands for thread t.

@@ -10,6 +10,11 @@ export { default as ProjectPage } from './pages/ProjectPage';
 export { default as WorkdirPage } from './pages/WorkdirPage';
 export { default as WorkspaceHomePage } from './pages/WorkspaceHomePage';
 export { default as ImSettingsPage } from './pages/ImSettingsPage';
+// One bot's chats and their bindings, for a host page that lists its bots
+// itself (Tingly Box's bot page): one provider, then <BotChats> per bot.
+export { BotChats, BotChatsProvider, useBotChats } from './components/im/BotChats';
+// Where a bound chat opens (its thread, folder session or project), for a host's own chats table.
+export { chatKey, imDestination } from './components/im/useImBindings';
 // The browser-notification engine's strings and routes, from the host surface.
 export { NotificationsBridge } from './notifications/NotificationsBridge';
 export {

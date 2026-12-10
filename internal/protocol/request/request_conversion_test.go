@@ -696,7 +696,8 @@ func TestConvertAnthropicToGoogleRequestComplex(t *testing.T) {
 		// Third: function response
 		assert.Equal(t, "user", contents[2].Role)
 		assert.NotNil(t, contents[2].Parts[0].FunctionResponse)
-		assert.Equal(t, "toolu_123", contents[2].Parts[0].FunctionResponse.Name)
+		assert.Equal(t, "get_weather", contents[2].Parts[0].FunctionResponse.Name)
+		assert.Equal(t, "toolu_123", contents[2].Parts[0].FunctionResponse.ID)
 	})
 
 	t.Run("with system instruction", func(t *testing.T) {

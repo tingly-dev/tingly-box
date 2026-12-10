@@ -14,6 +14,7 @@ import { precheckUploads, uploadLimitLabel } from '../utils/uploadLimit';
 import { radius } from '@tingly/ui/theme/radius';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { elevation } from '@tingly/ui/theme/elevation';
+import { useInputHistory, type HistoryItem } from '@tingly/ui/hooks/useInputHistory';
 
 /** A command in the slash menu. Built-ins carry i18n keys; a custom command's
  * description is the user's own text. */
@@ -26,7 +27,27 @@ interface SlashCommand {
     literal?: boolean;
     /** The prompt a custom command expands to, shown on hover. */
     prompt?: string;
+    /** Where a loaded skill lives: project, repo, user (home) or global (config.json). */
+    scope?: string;
 }
+
+/** Width of the left (kind) and right (source) columns of a command row, so
+ * names and sources line up on every row. */
+const KIND_COL = '44px';
+const SOURCE_COL = '56px';
+/** The command lists show about eight rows, less when the window is short,
+ * and scroll inside; a row's description is one line, the full text on hover. */
+const SLASH_MAX_HEIGHT = 'min(18rem, 40vh)';
+const PLUS_MAX_HEIGHT = 'min(24rem, 60vh)';
+
+/** The left column: blank for a built-in, "skill" for anything loaded. */
+const kindKey = (c: SlashCommand): string => (c.literal ? 'composer.tag.skill' : '');
+/** Home and config.json skills are "global"; everything nearer is "project". */
+const isGlobalScope = (scope?: string): boolean => scope === 'user' || scope === 'global';
+/** The right column: the source of a loaded skill, blank for a built-in. */
+const sourceKey = (c: SlashCommand): string => (c.literal ? (isGlobalScope(c.scope) ? 'composer.tag.from.global' : 'composer.tag.from.project') : '');
+/** The tooltip's source sentence. */
+const sourceTipKey = (c: SlashCommand): string => (c.literal ? (isGlobalScope(c.scope) ? 'composer.tag.tip.global' : 'composer.tag.tip.project') : '');
 
 /** The commands the slash menu offers; the host runs them (Projects intercepts the text). */
 const SLASH_COMMANDS: SlashCommand[] = [
@@ -153,7 +174,7 @@ export interface ComposerProps {
      * Code's files and config.json as read-compatible fallbacks. Selecting one
      * inserts "/name "; the host expands it to its instructions.
      */
-    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string; source?: string }>;
+    commands?: Array<{ name: string; description: string; arguments?: boolean; prompt?: string; source?: string; scope?: string }>;
     /**
      * Opens the project's skill editor from the + menu's bottom area.
      * Without it the menu lists the skills but offers no editing.
@@ -165,6 +186,22 @@ export interface ComposerProps {
      * request is aborted when the card is closed.
      */
     onBtw?: (question: string, signal: AbortSignal) => Promise<BtwAnswer>;
+    /**
+     * The next prompt the agent predicts the user will type. While the box is
+     * empty it shows as ghost text, and Tab (or →) puts it in the box to edit
+     * or send; a touch screen gets a chip to tap instead. It is never sent by
+     * itself, and it hides while a menu or the /btw card is open, while a turn
+     * runs, or once anything is typed.
+     */
+    suggestion?: string;
+    /**
+     * The user's earlier messages, newest first, for Up/Down recall (see
+     * useInputHistory in @tingly/ui). Give `at` to interleave them with the
+     * stored list by time.
+     */
+    history?: ReadonlyArray<string | HistoryItem>;
+    /** localStorage key under which sent messages are kept for recall across reloads. */
+    historyKey?: string;
 }
 
 /** A callback with a stable identity that always runs the latest closure, so memoized children are not re-rendered by it. */
@@ -243,10 +280,12 @@ const SendButton = memo(function SendButton({ title, label, disabled, sending, o
  */
 export function Composer({
     onSend, attach, attachBlocked, onAttachmentsChange, streaming, onStop, sendWhileStreaming, sendModes, insertable = true, disabled, canSubmit = true, placeholder, autoFocus, model, onModelChange, modelLabel, effort, onEffortChange, effortLabel, modelSource,
-    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw,
+    context, contextCollapsible = false, contextLabel, leftSlot, modelSlot, inlineRow = false, compactToolbar = false, minRows = 1, seed, keepUntilSent, text: controlled, onTextChange, onAccepted, keysHint, slashCommands, commands, onManageCommands, onBtw, suggestion, history: historyEntries, historyKey,
 }: ComposerProps) {
     const { t } = useTranslation('projects');
     const mobile = useMediaQuery(useTheme().breakpoints.down('sm'));
+    // No Tab key to accept with: the suggestion is a chip to tap instead.
+    const touch = useMediaQuery('(pointer: coarse)') || mobile;
     const [own, setOwn] = useState('');
     const text = controlled ?? own;
     const textRef = useRef(text);
@@ -260,6 +299,12 @@ export function Composer({
     const [contextOpen, setContextOpen] = useState(false);
     const [files, setFiles] = useState<Pending[]>([]);
     useLayoutEffect(() => { onAttachmentsChange?.(files.length > 0); }, [files.length, onAttachmentsChange]);
+    // Up/Down recall earlier messages. An open menu takes the keys first: the
+    // slash menu's handler returns before history sees them, and the + menu
+    // holds focus. The suggestion (ghost text) hides while history.browsing.
+    const history = useInputHistory({ value: text, onChange: setText, entries: historyEntries, storageKey: historyKey, enabled: !disabled });
+    const browsingRef = useRef(false);
+    useLayoutEffect(() => { browsingRef.current = history.browsing; }, [history.browsing]);
     const [attachError, setAttachError] = useState('');
     const fileInput = useRef<HTMLInputElement>(null);
     const nextKey = useRef(0);
@@ -348,14 +393,30 @@ export function Composer({
         ctx.font = font;
         return ctx.measureText(value).width > width;
     }, []);
+    // While Up/Down page through history the box only grows: it keeps the
+    // stacked layout and the tallest height it reached, so entries of different
+    // lengths do not make it jump on every key. Leaving history (the draft back,
+    // an edit, a send) lets it fit its text again.
     useLayoutEffect(() => {
         if (oneLine.current.width === 0) measureLayout();
-        setMulti(decideMulti(text));
-    }, [text, measureLayout, decideMulti]);
+        setMulti((was) => (history.browsing && was) || decideMulti(text));
+    }, [text, history.browsing, measureLayout, decideMulti]);
+    const heightFloor = useRef(0);
+    useLayoutEffect(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        if (!history.browsing) {
+            heightFloor.current = 0;
+            el.style.minHeight = '';
+            return;
+        }
+        heightFloor.current = Math.max(heightFloor.current, el.offsetHeight);
+        el.style.minHeight = `${heightFloor.current}px`;
+    }, [text, history.browsing]);
     useEffect(() => {
         const grid = gridRef.current;
         if (!grid || typeof ResizeObserver === 'undefined') return;
-        const ro = new ResizeObserver(() => { measureLayout(); setMulti(decideMulti(inputRef.current?.value ?? '')); });
+        const ro = new ResizeObserver(() => { measureLayout(); setMulti((was) => (browsingRef.current && was) || decideMulti(inputRef.current?.value ?? '')); });
         ro.observe(grid);
         if (attachRef.current) ro.observe(attachRef.current);
         if (actionsRef.current) ro.observe(actionsRef.current);
@@ -431,16 +492,37 @@ export function Composer({
         ...(commands ?? [])
             .slice()
             .sort((a, b) => a.name.localeCompare(b.name))
-            .map((c) => ({ name: c.name, hint: c.arguments ? 'composer.commandsArgsHint' : '', description: c.description, literal: true, prompt: c.prompt })),
+            .map((c) => ({ name: c.name, hint: c.arguments ? 'composer.commandsArgsHint' : '', description: c.description, literal: true, prompt: c.prompt, scope: c.scope })),
     ];
     const slash = slashCommands ? allCommands.filter((c) => /^\/[a-z0-9-]*$/.test(text) && c.name.startsWith(text.slice(1)) && c.name !== text.slice(1)) : [];
     const [slashPick, setSlashPick] = useState(0);
+    const [plusMenu, setPlusMenu] = useState<HTMLElement | null>(null);
     const [slashClosed, setSlashClosed] = useState('');
-    const slashOpen = slash.length > 0 && slashClosed !== text && !disabled;
+    // A recalled "/co…" does not open the slash menu, so Up keeps browsing.
+    const slashOpen = slash.length > 0 && slashClosed !== text && !disabled && !history.browsing;
     const slashActive = Math.min(slashPick, slash.length - 1);
+    // The list scrolls inside its capped height: keep the highlighted row in view as Up/Down moves it.
+    const slashActiveRef = useRef<HTMLDivElement>(null);
+    useEffect(() => { slashActiveRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [slashActive, slashOpen]);
+    /** A row's hover text: its source, then the full description (cut to one line in the row), then the prompt. */
+    const commandDescription = (c: SlashCommand) => (c.literal ? c.description : t(c.description));
+    const commandTip = (c: SlashCommand) => [sourceTipKey(c) && t(sourceTipKey(c)), commandDescription(c), c.prompt !== commandDescription(c) && c.prompt]
+        .filter(Boolean).join('\n\n');
     const pickSlash = (name: string) => {
         setText(`/${name} `);
         setSlashPick(0);
+        inputRef.current?.focus();
+    };
+
+    // The suggestion shows only in an empty, idle box with nothing open over
+    // it; Tab and → accept it only then, so they keep their usual meaning
+    // whenever it is not on screen.
+    const suggested = suggestion?.trim() ?? '';
+    const showSuggestion = suggested !== '' && text === '' && files.length === 0 && !streaming && !disabled
+        && !slashOpen && !plusMenu && btw.kind === 'idle' && !history.browsing;
+    const ghost = showSuggestion && !touch;
+    const acceptSuggestion = () => {
+        setText(suggested);
         inputRef.current?.focus();
     };
 
@@ -457,7 +539,10 @@ export function Composer({
         if (!keepUntilSent) setText('');
         try {
             const ok = (await (mode ? onSend(value.trim(), ready, mode) : onSend(value.trim(), ready))) !== false;
-            if (ok) setFiles([]);
+            if (ok) {
+                setFiles([]);
+                history.record(value);
+            }
             if (ok && keepUntilSent) {
                 if (onAccepted) onAccepted(value);
                 else if (textRef.current === value) setText('');
@@ -568,7 +653,6 @@ export function Composer({
     // runs slash commands, the commands; picking one inserts "/name " into the
     // box, so arguments can be added before sending. Hover shows a custom
     // command's full prompt. Without commands it stays a direct attach button.
-    const [plusMenu, setPlusMenu] = useState<HTMLElement | null>(null);
     const plusButton = slashCommands ? (
         <ControlTooltip title={t('composer.add')}>
             <span>
@@ -593,7 +677,7 @@ export function Composer({
             onClose={() => setPlusMenu(null)}
             anchorOrigin={{ vertical: 'top', horizontal: 'left' }}
             transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-            slotProps={{ paper: { sx: { minWidth: 320, maxWidth: 460, maxHeight: '60vh' } } }}
+            slotProps={{ paper: { sx: { minWidth: 320, maxWidth: 460, maxHeight: PLUS_MAX_HEIGHT } } }}
         >
             {allCommands.map((c) => (
                 <Tooltip
@@ -601,15 +685,20 @@ export function Composer({
                     placement="right"
                     enterDelay={400}
                     title={(
-                        <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontFamily: c.prompt ? fontMono : undefined, fontSize: fontSizes.sm }}>
-                            {c.prompt ?? (c.literal ? c.description : t(c.description))}
+                        <Box component="span" sx={{ display: 'block', whiteSpace: 'pre-wrap', fontSize: fontSizes.sm }}>
+                            {c.literal && <Box component="span" sx={{ display: 'block', fontFamily: fontMono, fontWeight: 600, mb: 0.5 }}>/{c.name}</Box>}
+                            {sourceTipKey(c) && <Box component="span" sx={{ display: 'block', opacity: 0.8, mb: 0.5, fontFamily: 'inherit' }}>{t(sourceTipKey(c))}</Box>}
+                            {commandDescription(c)}
+                            {c.prompt && c.prompt !== commandDescription(c) && <Box component="span" sx={{ display: 'block', mt: 0.5, fontFamily: fontMono }}>{c.prompt}</Box>}
                         </Box>
                     )}
                 >
                     <MenuItem onClick={() => { setPlusMenu(null); pickSlash(c.name); }} sx={{ gap: 1 }}>
-                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base }}>/{c.name}</Box>
-                        {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
-                        <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220 }}>{c.literal ? c.description : t(c.description)}</Typography>
+                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
+                        <Box component="span" sx={{ fontFamily: fontMono, fontWeight: 600, fontSize: fontSizes.base, flexShrink: 0.3, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Box>
+                        {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
+                        <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ ml: 'auto', pl: 2, textAlign: 'right', maxWidth: 220, flex: '1 1 0', minWidth: 0 }}>{c.literal ? c.description : t(c.description)}</Typography>
+                        <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>
                     </MenuItem>
                 </Tooltip>
             ))}
@@ -671,8 +760,13 @@ export function Composer({
             fullWidth
             value={text}
             disabled={disabled}
-            placeholder={placeholder ?? t('composer.placeholder')}
-            inputProps={{ 'aria-label': placeholder ?? t('composer.placeholder') }}
+            placeholder={ghost ? suggested : placeholder ?? t('composer.placeholder')}
+            inputProps={{ 'aria-label': placeholder ?? t('composer.placeholder'), ...(ghost && { 'aria-description': t('composer.suggestionHint', { text: suggested }) }) }}
+            endAdornment={ghost ? (
+                <Box component="kbd" aria-hidden sx={{ alignSelf: 'center', ml: 1, px: 0.75, py: 0.125, border: 1, borderColor: 'divider', borderRadius: radius.chip, fontFamily: 'inherit', fontSize: fontSizes.micro, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {t('composer.suggestionKey')}
+                </Box>
+            ) : undefined}
             onChange={(e) => setText(e.target.value)}
             onPaste={attach && !attachBlocked ? (e) => {
                 const pasted = Array.from(e.clipboardData.files);
@@ -688,6 +782,11 @@ export function Composer({
                 }
             } : undefined}
             onKeyDown={(e) => {
+                if (ghost && !e.nativeEvent.isComposing && (e.key === 'Tab' || e.key === 'ArrowRight') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+                    e.preventDefault();
+                    acceptSuggestion();
+                    return;
+                }
                 if (slashOpen && !e.nativeEvent.isComposing) {
                     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                         e.preventDefault();
@@ -705,6 +804,7 @@ export function Composer({
                         return;
                     }
                 }
+                if (history.onKeyDown(e)) return;
                 if (e.key === 'Escape' && btw.kind !== 'idle') {
                     e.preventDefault();
                     closeBtw();
@@ -724,21 +824,24 @@ export function Composer({
             role="listbox"
             aria-label={t('composer.commands')}
             elevation={3}
-            sx={{ position: 'absolute', left: 0, right: 0, bottom: '100%', mb: 0.75, py: 0.5, borderRadius: radius.row, zIndex: 2, overflow: 'hidden' }}
+            sx={{ position: 'absolute', left: 0, right: 0, bottom: '100%', mb: 0.75, py: 0.5, borderRadius: radius.row, zIndex: 2, maxHeight: SLASH_MAX_HEIGHT, overflowY: 'auto', overscrollBehavior: 'contain' }}
         >
             {slash.map((c, i) => (
                 <Box
                     key={c.name}
+                    ref={i === slashActive ? slashActiveRef : undefined}
                     role="option"
                     aria-selected={i === slashActive}
-                    title={c.prompt}
+                    title={commandTip(c)}
                     onMouseDown={(e) => { e.preventDefault(); pickSlash(c.name); }}
                     onMouseEnter={() => setSlashPick(i)}
                     sx={{ display: 'flex', alignItems: 'baseline', gap: 1, px: 1.5, py: 0.75, cursor: 'pointer', bgcolor: i === slashActive ? 'action.selected' : 'transparent' }}
                 >
-                    <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600 }}>/{c.name}</Typography>
-                    {c.hint && <Typography component="span" variant="caption" color="text.secondary">{t(c.hint)}</Typography>}
-                    <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 'auto', textAlign: 'right' }}>{c.literal ? c.description : t(c.description)}</Typography>
+                    <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${KIND_COL}` }}>{kindKey(c) && t(kindKey(c))}</Typography>
+                    <Typography component="span" title={`/${c.name}`} sx={{ fontFamily: fontMono, fontSize: fontSizes.base, fontWeight: 600, flexShrink: 0.3, maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>/{c.name}</Typography>
+                    {c.hint && <Typography component="span" variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 2, minWidth: 0 }}>{t(c.hint)}</Typography>}
+                    <Typography component="span" variant="body2" color="text.secondary" noWrap sx={{ ml: 'auto', textAlign: 'right', flex: '1 1 0', minWidth: '10ch' }}>{c.literal ? c.description : t(c.description)}</Typography>
+                    <Typography component="span" variant="caption" color="text.disabled" sx={{ flex: `0 0 ${SOURCE_COL}`, textAlign: 'right' }}>{sourceKey(c) && t(sourceKey(c))}</Typography>
                 </Box>
             ))}
         </Paper>
@@ -827,6 +930,20 @@ export function Composer({
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', rowGap: 0.5, mb: 1.25, pb: 1, borderBottom: 1, borderColor: 'divider' }}>{context}</Box>
             )}
             {chips}
+            {showSuggestion && touch && (
+                <Box sx={{ mb: 0.75 }}>
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        color="inherit"
+                        onClick={acceptSuggestion}
+                        aria-label={t('composer.suggestionUse', { text: suggested })}
+                        sx={{ textTransform: 'none', borderColor: 'divider', color: 'text.secondary', borderRadius: radius.chip, maxWidth: '100%', justifyContent: 'flex-start' }}
+                    >
+                        <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{suggested}</Box>
+                    </Button>
+                </Box>
+            )}
             {inline ? (
                 <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
                     {plusButton}
@@ -837,7 +954,7 @@ export function Composer({
                     {stopButton}
                 </Box>
             ) : threadLayout ? (
-                <Box ref={gridRef} sx={{
+                <Box ref={gridRef} data-testid="composer-grid" data-layout={multi ? 'stacked' : 'row'} sx={{
                     display: 'grid',
                     gridTemplateColumns: 'auto minmax(0, 1fr) auto',
                     gridTemplateAreas: multi ? '"input input input" "attach . actions"' : '"attach input actions"',

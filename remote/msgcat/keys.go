@@ -249,6 +249,7 @@ const (
 	KeyRelayCardStillProposed           Key = "relay.card.still_proposed"
 	KeyRelayWhereWeb                    Key = "relay.where.web"
 	KeyRelayWhereChat                   Key = "relay.where.chat"
+	KeyRelayWhereAuto                   Key = "relay.where.auto"
 	KeyRelayFoldFailed                  Key = "relay.fold.failed"
 	KeyRelayFoldNeedsYouReply           Key = "relay.fold.needs_you_reply"
 	KeyRelayFoldNeedsYouWeb             Key = "relay.fold.needs_you_web"

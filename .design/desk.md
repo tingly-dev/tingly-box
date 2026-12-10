@@ -272,7 +272,7 @@ the routed provider's quota and balance.
 ### 3.5 Handoff to a terminal
 
 `POST /desk/sessions/:id/handoff` returns `cd '<folder>' && '<tingly-box>'
-cc --resume '<id>'` (`… profile '<profile>' …` for a profile), all
+profile default --resume '<id>'` (`… profile '<profile>' …` for a profile), all
 shell-quoted. `<tingly-box>` is the server's own executable by absolute path
 (`os.Executable`, symlinks resolved), so the command works when tingly-box
 isn't on PATH, e.g. under npx. Going through tingly-box rather than bare `claude` keeps the

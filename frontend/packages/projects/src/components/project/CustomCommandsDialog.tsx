@@ -54,7 +54,7 @@ export function CustomCommandsDialog({ open, onClose, commands, onSave, ready = 
     // the form, so refreshing the list does not disturb them.
     useEffect(() => {
         if (!open) return;
-        setDraft(commands.filter((c) => c.source === 'skill'));
+        setDraft(commands.filter((c) => c.source === 'skill' && (c.scope ?? 'project') === 'project'));
     }, [open, commands]);
 
     const close = () => { if (!saving) onClose(); };

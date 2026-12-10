@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { mockClaudeCodeModels } from './claudeCodeModels'
 import { projectsHandlers } from './projectsHandlers'
-import { resolveMockDataProfile } from './mockConfig'
+import { isMockNewcomer } from './mockConfig'
 import { systemHandlers } from './systemHandlers'
 import { createSkillHandlers } from './skillHandlers'
 import providerCatalog from '../../../internal/catalog/providers.json'
@@ -1081,8 +1081,9 @@ validateMockRuleCatalog()
 // ?mockData=newcomer (see mockConfig.ts): a fresh install. It keeps the
 // built-in rules — a real first run has them too, just with no services — and
 // empties everything the user would have added. Runs after validation so the
-// populated catalog is still checked on every load.
-const isNewcomer = resolveMockDataProfile() === 'newcomer'
+// populated catalog is still checked on every load. The other data sets are
+// emptied where they are defined (search for isNewcomer).
+const isNewcomer = isMockNewcomer()
 if (isNewcomer) {
     mockStandardProviderCatalog.length = 0
     mockOAuthProviderCatalog.length = 0
@@ -2018,6 +2019,8 @@ const mockRemoteGraphs: any[] = [
     }
 ]
 
+if (isNewcomer) mockRemoteGraphs.length = 0
+
 // ============================================
 // Mock Claude Code Profiles
 // ============================================
@@ -2121,6 +2124,13 @@ let mockSharingKeys = [
     { token_id: 'tb-share-platform00000000000000000000000001', user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002', display_name: 'Platform CI', enabled: true, created_at: '2026-07-12T00:00:00Z', permissions: ['quota.read'] as string[] },
 ]
 
+// A fresh install has the default team only, and no keys or limits.
+if (isNewcomer) {
+    mockTeams = mockTeams.filter((team) => team.is_default)
+    mockLimitPolicies = []
+    mockSharingKeys = []
+}
+
 // Shared by the imagegen fixtures below: SVG source -> data URL.
 const svgDataUrl = (svg: string): string =>
     `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`
@@ -2139,6 +2149,9 @@ const newcomerHandlers = isNewcomer ? [
     })),
     http.get('/api/v1/requests', () => HttpResponse.json({ total: 0, requests: [] })),
 ] : []
+
+// MCP sources a fresh install ships with; the newcomer has only these.
+const mockBuiltinMcpSources = new Set(['server-webtools', 'advisor'])
 
 const mockUiPrefs: Record<string, unknown> = {};
 
@@ -2635,7 +2648,7 @@ export const handlers = [
     http.get('/api/v1/limits/status', () => {
         return HttpResponse.json({
             success: true,
-            data: [
+            data: isNewcomer ? [] : [
                 { scope: 'team', key: 'team:00000000-0000-0000-0000-000000000002', ref: '00000000-0000-0000-0000-000000000002', label: 'Platform',
                   limits: { max_concurrent: 6, max_tokens: 5000000, window_seconds: 18000 }, inflight: 3, requests: 212, tokens: 3900000, pressure: 0.78, state: 'ok' },
                 { scope: 'user', key: 'user:user-platform', ref: 'user-platform', label: 'Platform CI', inherited_from: 'team_member',
@@ -3165,7 +3178,7 @@ export const handlers = [
             success: true,
             config: {
                 groups: mockGuardrailsGroups,
-                policies: [
+                policies: isNewcomer ? [] : [
                     {
                         id: 'policy-001',
                         name: 'Block Sensitive Data',
@@ -3208,7 +3221,7 @@ export const handlers = [
                     },
                 ],
             },
-            imports: [
+            imports: isNewcomer ? [] : [
                 { path: '/etc/tingly/guardrails/default.yml', name: 'Default Policy', policy_count: 3 },
                 { path: '/etc/tingly/guardrails/enterprise.yml', name: 'Enterprise Rules', policy_count: 8 },
             ],
@@ -3265,7 +3278,7 @@ export const handlers = [
         const now = Date.now()
         return HttpResponse.json({
             success: true,
-            data: [
+            data: isNewcomer ? [] : [
                 { time: new Date(now - 2 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'claude_code', alias_hits: ['credit_card'], credential_names: [] },
                 { time: new Date(now - 8 * 60 * 1000).toISOString(), verdict: 'allow', phase: 'response', scenario: 'openai', alias_hits: [], credential_names: [] },
                 { time: new Date(now - 15 * 60 * 1000).toISOString(), verdict: 'block', phase: 'request', scenario: 'openai', alias_hits: ['prompt_injection'], credential_names: ['OpenAI'] },
@@ -3326,8 +3339,8 @@ export const handlers = [
                         command: 'npx', args: ['-y', '@modelcontextprotocol/server-postgres'],
                         tools: ['query'],
                     },
-                ],
-                profiles: [{ id: 'prof-1a2b3c4d', name: 'Work repos', tools: [] }],
+                ].filter((source) => !isNewcomer || mockBuiltinMcpSources.has(source.id)),
+                profiles: isNewcomer ? [] : [{ id: 'prof-1a2b3c4d', name: 'Work repos', tools: [] }],
                 request_timeout: 30000,
                 strip_disabled_mcp_tools: true,
             },
@@ -3385,8 +3398,10 @@ export const handlers = [
             success: true,
             enabled: true,
             routing: {
-                sources: [filesystem, github, postgres, serverWebtools, advisor],
-                profiles: [
+                sources: [filesystem, github, postgres, serverWebtools, advisor].filter((source) => !isNewcomer || mockBuiltinMcpSources.has(source.id)),
+                profiles: isNewcomer ? [
+                    { id: 'default', name: 'MCP Integration', endpoint: '/api/v1/mcp/default', enabled: true, default: true, sources: [] },
+                ] : [
                     { id: 'default', name: 'MCP Integration', endpoint: '/api/v1/mcp/default', enabled: true, default: true, sources: [filesystem, github] },
                     { id: 'prof-1a2b3c4d', name: 'Work repos', endpoint: '/api/v1/mcp/prof-1a2b3c4d', enabled: true, default: false, sources: [github] },
                 ],
@@ -3669,7 +3684,10 @@ export const handlers = [
     http.get('/api/v1/usage/stats', ({ request }) => {
         const url = new URL(request.url)
         const groupBy = url.searchParams.get('group_by')
+        // A Team scope reads as its (single, in this mock) key's usage.
+        const teamID = url.searchParams.get('team_id')
         const userID = url.searchParams.get('user_id')
+            || (teamID ? mockSharingKeys.find((key) => key.team_id === teamID)?.user_id ?? 'none' : null)
         const modelParam = url.searchParams.get('model')
         const providerParam = url.searchParams.get('provider')
         const userUsage = [
@@ -3845,6 +3863,7 @@ export const handlers = [
                         total_output_tokens: scale(model.total_output_tokens),
                         cache_read_tokens: scale(model.cache_read_tokens),
                         cache_write_tokens: scale(model.cache_write_tokens),
+                        streamed_count: scale(model.streamed_count),
                         error_count: errorCount,
                         error_rate: requestCount > 0 ? errorCount / requestCount : 0,
                     }
@@ -3984,8 +4003,15 @@ export const handlers = [
             )
             const ttft = (m.streamed && !isError) ? Math.round(latency * (0.05 + Math.random() * 0.15)) : 0
             const ts = new Date(dayStart.getTime() + Math.random() * (now - dayStart.getTime()))
+            // Who sent it: the main account or a team's sharing key.
+            const owner = [
+                { user_id: 'admin', team_id: '' },
+                { user_id: 'user-platform', team_id: '00000000-0000-0000-0000-000000000002' },
+                { user_id: 'user-design', team_id: defaultMockTeamID },
+            ][i % 3]
             return {
                 id: i + 1,
+                ...owner,
                 provider_uuid: `mock-provider-${m.provider_name.toLowerCase()}`,
                 provider_name: m.provider_name,
                 model: m.model,
@@ -4008,7 +4034,12 @@ export const handlers = [
         }).sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
 
         const byStatus = statusFilter ? all.filter(r => r.status === statusFilter) : all
-        const filtered = scenarioFilter ? byStatus.filter(r => r.scenario === scenarioFilter) : byStatus
+        const userFilter = url.searchParams.get('user_id') || ''
+        const teamFilter = url.searchParams.get('team_id') || ''
+        const filtered = byStatus
+            .filter(r => !scenarioFilter || r.scenario === scenarioFilter)
+            .filter(r => !userFilter || r.user_id === userFilter)
+            .filter(r => !teamFilter || r.team_id === teamFilter)
         const page = filtered.slice(offset, offset + limit)
 
         return HttpResponse.json({
@@ -4080,7 +4111,7 @@ export const handlers = [
     http.get('/api/v1/imbot-settings', () => {
         return HttpResponse.json({
             success: true,
-            settings: [
+            settings: isNewcomer ? [] : [
                 {
                     uuid: 'mock-bot-001',
                     name: 'My Claude Code Bot',
@@ -4138,7 +4169,7 @@ export const handlers = [
                     created_at: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(), auth: { bot_id: 'wx-mock-bot' },
                 },
             ],
-            statuses: {
+            statuses: isNewcomer ? {} : {
                 'mock-bot-004': {
                     uuid: 'mock-bot-004', name: 'Support Weixin', platform: 'weixin', running: true,
                     error: 'session expired', paused_until: Math.floor(Date.now() / 1000) + 47 * 60,
@@ -4242,6 +4273,10 @@ export const handlers = [
         })
     }),
 
+    http.put('/api/v1/bots/:bot/chats/:chat/permissions', () => HttpResponse.json({ok: true})),
+    http.put('/api/v1/bots/:bot/chats/:chat/alias', () => HttpResponse.json({ok: true})),
+    http.put('/api/v1/bots/:bot/groups/:group/alias', () => HttpResponse.json({ok: true})),
+    http.put('/api/v1/bots/:bot/groups/:group/actors/:actor', () => HttpResponse.json({ok: true})),
     http.put('/api/v1/bots/:bot/chats/:chat/permissions/:capability/:action', () => HttpResponse.json({ok: true})),
     http.put('/api/v1/bots/:bot/chats/:chat/blocked', () => HttpResponse.json({ok: true})),
     http.delete('/api/v1/bots/:bot/chats/:chat', () => HttpResponse.json({ok: true})),
@@ -4547,6 +4582,33 @@ export const handlers = [
     http.post('/api/v1/config/apply/claude', () => HttpResponse.json({
         success: true, updatedFiles: ['~/.claude/settings.json'], backupPaths: [],
     })),
+
+    // The dialog preview (mock: the main rule's request_model on every slot,
+    // no 1M; the real rules are internal/agent PreviewMainClaudeCode).
+    http.post('/api/v1/config/claude/preview', async ({ request }) => {
+        const body = await request.json().catch(() => ({})) as { preferences?: Record<string, string>; defaults?: boolean; baseUrl?: string }
+        const main = getMockRulesForScenario('claude_code').find(r => r.uuid === 'builtin:claude_code:cc')
+        const model = main?.request_model || 'cc'
+        const preferences: Record<string, string> = {
+            ...(body.defaults ? mockMainClaudeCodePreferences : (body.preferences ?? mockMainClaudeCodePreferences)),
+            ANTHROPIC_MODEL: model,
+            ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
+            ANTHROPIC_DEFAULT_SONNET_MODEL: model,
+            ANTHROPIC_DEFAULT_OPUS_MODEL: model,
+            ANTHROPIC_DEFAULT_FABLE_MODEL: model,
+            CLAUDE_CODE_SUBAGENT_MODEL: model,
+        }
+        const baseUrl = (body.baseUrl || 'http://localhost:12580').replace(/\/$/, '')
+        const env: Record<string, string> = Object.fromEntries(Object.entries(preferences).filter(([, v]) => v !== ''))
+        delete env.ANTHROPIC_MODEL
+        Object.assign(env, {
+            ANTHROPIC_BASE_URL: `${baseUrl}/tingly/claude_code`,
+            ANTHROPIC_AUTH_TOKEN: 'tingly-box-mock-token',
+            TINGLY_API_URL: baseUrl,
+            NO_PROXY: 'localhost,127.0.0.1,::1',
+        })
+        return HttpResponse.json({ success: true, preferences, env })
+    }),
 
     http.get('/api/v1/config/claude', () => {
         return HttpResponse.json({

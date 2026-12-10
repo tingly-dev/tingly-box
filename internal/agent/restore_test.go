@@ -1,0 +1,62 @@
+package agent
+
+import (
+	"os"
+	"testing"
+)
+
+func TestRestoreAgent_InvalidAgentType(t *testing.T) {
+	if _, err := RestoreAgent(AgentType("not-a-real-agent")); err == nil {
+		t.Fatal("expected error for invalid agent type")
+	}
+}
+
+func TestRestoreAgent_PartialFailure(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	// Claude Code manages two files: ~/.claude/settings.json and
+	// ~/.claude.json. Both files have a backup (as after two applies), then delete
+	// .claude.json's backup directory so only one of the two files can be
+	// restored — RestoreAgent should report a partial (non-aborting) failure.
+	writeClaudeFilesTwice(t, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-1"}}`, `{"env":{"ANTHROPIC_AUTH_TOKEN":"key-2"}}`)
+
+	onboardingBackupDir := home + "/backup"
+	if err := os.RemoveAll(onboardingBackupDir); err != nil {
+		t.Fatalf("failed to remove onboarding backup dir: %v", err)
+	}
+
+	result, err := RestoreAgent(AgentTypeClaudeCode)
+	if err != nil {
+		t.Fatalf("RestoreAgent returned error: %v", err)
+	}
+	if result.Success {
+		t.Fatalf("expected partial restore to report Success=false, got %+v", result)
+	}
+	if len(result.RestoredFiles) == 0 {
+		t.Error("expected settings.json to still be restored")
+	}
+	if len(result.Failures) == 0 {
+		t.Error("expected .claude.json restore to fail (no backup)")
+	}
+	if result.Message == "" {
+		t.Error("expected a human-readable message to be built")
+	}
+}
+
+func TestRestoreAgent_UnknownAgentInfo(t *testing.T) {
+	// AgentType.IsValid() only recognizes the three registered constants, so
+	// this path (valid-looking but unregistered type) is unreachable through
+	// normal parsing — RestoreAgent should still fail closed rather than panic.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	result, err := RestoreAgent(AgentType("codex"))
+	if err != nil {
+		t.Fatalf("RestoreAgent returned error: %v", err)
+	}
+	if result.Success {
+		t.Fatalf("expected failure with no codex backups present, got %+v", result)
+	}
+}

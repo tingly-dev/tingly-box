@@ -140,6 +140,14 @@ trace、控制接口）在 vmodel；具体应用——Projects 的旅程文件�
 - 一步回答成功、却又收到同一位置、同一新尾部的请求（CLI 自己重试，或像 capture 文档里那次
   流格式错误导致的 `stream:false` 重发）→ 原样重放那一步的回答，trace 标 `retry`，
   并默认算一条警告（意外重试通常说明我们的回答有问题）。
+- （2026-12-09 对齐实现）原先引擎把错误回答也当作"已回答"原样重放，与上面第一条相反；现在错误回答不重放，
+  再来的请求（CLI 重试、用户在 Projects 点 Retry）走下一步。Claude Code 2.1.337 对 400 会自己重发一次，
+  所以想让一个回合真的失败，用不重试的状态（`403 permission_error`，见旅程 `model-error-retry`）。
+- **分叉请求**：背景规则 `fork: true` 在轨道之前匹配。Claude Code 的"下一句建议"带着整段对话（含我们的回答）发到主模型，
+  不加 `fork` 会被当成续接、吃掉下一步（实测：协调者的 `report` 步被建议请求占了）。
+- **客户端放弃等待**：一步被 `after` 扣住时客户端断开（用户按了 Stop），不算 `after_timeout`，记一条
+  `abandoned` 警告，这一步算用掉。这条轨道（以及回答了错误的轨道）此后同一 session 的请求里没有我们的回答，
+  引擎按 session 接到这条轨道的下一步（旅程 `stop-and-resume`）。
 
 ## 3. 脚本格式
 
@@ -411,7 +419,7 @@ expect:                             # 结束时 Projects 侧的断言
 ```
 
 用户一端的动作（第一批）：`say`（发到项目对话）、`message`（发到某线程，`mode: insert|next_turn`）、
-`approve` / `deny`（等审批卡）、`choose`（决策卡选项）、`start_suggestions`、`wait`（线程状态）、
+`approve` / `deny`（等审批卡）、`choose`（决策卡选项，或 `custom` 自己的话）、`run_schedule`（最新的定时任务 Run now）、`stop` / `retry`（线程的停止 / 重试按钮）、`start_suggestions`、`wait`（线程状态）、
 `served`（模型一端某步已送出）、`signal`（给模型一端发信号）。每个等待都有超时（默认 60s）。
 
 运行结果：一张表（每步通过/失败）+ 脚本报告（未匹配、未消费、断言失败）+ Projects 侧断言；
@@ -426,7 +434,7 @@ expect:                             # 结束时 Projects 侧的断言
 | --- | --- | --- |
 | 开线程 / 并行开多个 | `start_thread` + `spawns`；多个线程各一条轨道 | 线程列表、分支、worktree |
 | 线程调 MCP 工具（`notify_coordinator`、`create_pr`、`update`…） | 线程轨道发出调用，`expect_result` 断言结果 | 事件、PR 记录、协调者收到的信封 |
-| 审批卡 | 发出需要审批的 Bash；`expect_result.is_error` 区分批准/拒绝 | 等卡片、点允许/拒绝 |
+| 审批卡 | 线程是 auto 模式：分类器请求由 `background` 回答（runner 默认追加 `classifier-allow`，旅程自己的规则在前可改成拦截）；被拦后线程调 `request_permission` 出卡 | 等卡片、点允许/拒绝 |
 | 决策卡 / `propose_threads` | 协调者发出调用；用户回答后下一回合的用户消息里有回答 | 等卡片、选择 |
 | 消息插入（运行中发消息） | `hold: {before: stop, until: signal:sent}`；下一步 `expect: last_user_contains: "while you were working"` | `message` 后 `signal: sent` |
 | 子 agent | `Agent` 调用 + `spawns`，子轨道 `bind: {class: [subagent]}`；父轨道为后台完成通知多写一步（实测） | — |
@@ -438,20 +446,28 @@ expect:                             # 结束时 Projects 侧的断言
 
 | 旅程 | 覆盖的功能 |
 | --- | --- |
-| `one-thread` | 开线程、线程写文件、审批卡（允许）、提交、汇报、协调者转述 |
-| `parallel-threads` | 一个回复开两个线程、两个审批卡、`after` 固定汇报顺序 |
+| `one-thread` | 开线程、线程写文件、提交（分类器放行）、汇报、协调者转述 |
+| `parallel-threads` | 一个回复开两个线程、两次提交、`after` 固定汇报顺序 |
 | `propose-and-start` | `propose_threads` 建议卡、只启动其中一个 |
 | `decision` | `request_decision` 决策卡、用户选择回到协调者、`remember` |
+| `decision-custom-answer` | 用户用自己的话回答决策卡（`choose: {custom: …}`）；协调者收到的输入先说是哪张卡、注明"用户自己的话"，并据此开线程（事故"回答了决策卡却没反应"） |
+| `permission-grant` | 分类器拦下提交、`request_permission` 卡（允许）、同一回合重跑通过且不再经过分类器（分类器规则一律拦截，`min: 1`） |
+| `schedule-run` | 协调者 `schedule_create`；`run_schedule`（Run now）两次，每次恰好一个协调者回合，没有残留的定时器反复触发 |
+| `background-task` | 线程 `Bash run_in_background` 后结束回合，任务结束时 Claude Code 自己跟进（task-notification），只汇报一次 |
+| `stop-and-resume` | 模型回答被扣住时用户 `stop` 线程：回合按停止结束、不汇报；再发消息在同一 session 继续，只汇报一次 |
+| `model-error-retry` | 线程回合遇到 403 失败：线程 failed、协调者收到一次失败汇报；用户 `retry` 后完成、再汇报一次 |
+| `next-prompt` | 开了"建议下一句"：Claude Code 的 `[SUGGESTION MODE` 请求由 `fork: true` 的背景规则回答（不占轨道步骤），Projects 发出 `next_prompt` 事件（runner 全程订阅项目 SSE，`expect.next_prompts`） |
 | `follow-up` | `message_thread` 转给已有线程、第二次提交、`rename_thread`、`remember`、`resolve_thread` |
 | `needs-input` | 线程 `NEEDS_INPUT` 进入等待、用户在线程里回答、继续 |
-| `thread-tools` | 没有 GitHub origin 时 `create_pr` 被拒、`send_file`、审批卡（拒绝）、无提交 |
+| `thread-tools` | 没有 GitHub origin 时 `create_pr` 被拒、`send_file`、分类器拦下提交、`request_permission` 卡（拒绝）、无提交 |
 | `ask-user` | `AskUserQuestion` 问题卡、用户回答回到工具结果 |
 | `insert-into-thread` | 线程运行中用户发消息，落在下一个模型请求里 |
 | `notify-coordinator` | 线程 `notify_coordinator`、协调者收到 `kind="notify"` 并出建议卡 |
-| `subagent` | 线程 `Agent` 子 agent（后台）、完成通知带来的额外回合、只汇报一次 |
-| `known-gap-insert-at-turn-end` | 已知缺口：回合收尾时插入的消息拿不到工具（§9.1） |
+| `subagent` | 线程 `Agent` 子 agent（后台）、`SubagentHandback` 交回、交回带来的额外回合；已知缺口：多一次空汇报（§9.1） |
+| `insert-at-turn-end` | 回合收尾时插入的消息在 Claude Code 自开的回合里仍能用工具、开出线程（#3030 修好前是已知缺口，§9.1） |
 
-还没覆盖：stalled 检测（需要可调阈值）、暂停/归档、IM、合并（`/merge`）、压缩、协调者 `send_file`/共享文件读取、
+断言 `files`（项目和线程的"发出的文件"列表，#3079）和 `next_prompts` 见 `thread-tools`、`next-prompt`。
+还没覆盖：会话导入（需要文件夹项目和 isolated HOME 里一个活着的终端会话）、stalled 检测（需要可调阈值）、暂停/归档、IM、合并（`/merge`）、压缩、协调者 `send_file`/共享文件读取、
 `update_instructions`、线程 `merge`/`view` 等 GitHub 工具（需要 GitHub 替身）。
 
 ### 5.4 与 `projects/internal/harness` 的关系：补充，不替代
@@ -523,7 +539,7 @@ GitHub 工具）各做一条真实版本，名字对齐，便于对照"进程内
 
 ### 9.1 旅程找到的问题
 
-- **回合收尾时插入的用户消息拿不到工具**（`known-gap-insert-at-turn-end`）：用户在协调者正在产出最后一段回复时
+- **回合收尾时插入的用户消息拿不到工具**（原 `known-gap-insert-at-turn-end`，#3030 已修，旅程改名 `insert-at-turn-end` 并断言线程已开）：用户在协调者正在产出最后一段回复时
   发消息，消息被插进这个回合（`coordinator_insert.go` 的 `answerOutsideRun`）；Claude Code 在 Projects 跟踪的
   回合结束后自己再开一个回合来回答它，这个回合里 Projects 的 MCP 工具一律回 "No coordinator turn is active."
   （`coordinator_mcp.go`），于是"开个线程"之类的请求没有被执行。旅程按现状断言这个错误；修好后把
@@ -534,6 +550,20 @@ GitHub 工具）各做一条真实版本，名字对齐，便于对照"进程内
   不在 user 消息里；引擎加了 `inserted_contains`。
 - **后台子 agent 时线程只汇报一次**（`subagent`）：回合结束时还有后台任务在跑，不算汇报；子 agent 完成通知带来
   的下一个回合结束后才汇报。探针里子 agent 先结束时有两次汇报，所以旅程用 `after` 固定了先后。
+- **Claude Code 2.1.337 的变化（2026-12-09 刷新旅程时实测，13 条里 11 条因此失败）**：
+  - 线程跑 auto 模式，没有规则的工具调用先发一个分类器请求（`You are a security monitor…`，无工具，归为 auxiliary），
+    要 `<severity>N</severity>`；脚本没答就 400，工具报"auto mode cannot determine the safety"。runner 给每条旅程
+    追加一条背景规则 `classifier-allow`（`<severity>5</severity>`），旅程自己的背景规则排在它前面。Bash 提交不再出审批卡，
+    审批卡只来自 `request_permission`（`thread-tools` 演示"被拦→请求→拒绝"）。
+  - MCP 工具延迟加载：线程请求的 tools 里只有 `ToolSearch`，MCP 工具名列在一条 role=system 条目
+    （"The following deferred tools are now available via ToolSearch"）里；出错重试的请求又会带上全部工具。
+    引擎把这份名单记为 `Deferred`，`tools_include` / `tools_exclude` 同时看两处。脚本直接调用延迟的工具照常执行。
+  - `start_thread` 的结果是 JSON（`{"thread_id":…,"state":"started"}`），不再是 "started thread …"。
+  - 子 agent 用 `SubagentHandback({message})` 交回结果，以 "Another Claude session sent a message: … [Subagent hand-back]"
+    进到线程，不再是 task-notification；只回文本会被反复要求调用它。
+- **子 agent 交回后多一次空汇报**（`subagent`）：交回后 Claude Code 跑两次"a background task finished"
+  的跟进回合，第二次没有文字，Projects 曾存下空 report 并发出第二个 thread_update，协调者收到一次没有新内容的 check-in。
+  已修：Claude 自己开的回合没有文字就不汇报（`settle`），还压着的汇报照常放出；旅程不再有已知缺口步骤。
 - `served` 只说明模型的回复已写出，不说明 Claude Code 的回合已结束；需要"回合结束后"语义的地方用 `settle`。
 
 ## 10. 原待定点的决定

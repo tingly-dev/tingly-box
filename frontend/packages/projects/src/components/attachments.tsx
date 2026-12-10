@@ -44,14 +44,14 @@ export async function uploadAttachments(owner: AttachOwner, files: File[]): Prom
 }
 
 /** Hands a file the preview does not know to the browser, as before: it opens or downloads as the browser decides. */
-const openStored = async (url: string) => {
+export const openStored = async (url: string) => {
     const res = await apiFetch(url).catch(() => null);
     if (!res?.ok) return;
     window.open(URL.createObjectURL(await res.blob()), '_blank', 'noopener');
 };
 
 /** Loads a stored file through the host's fetch (so its auth applies); null once it is gone. */
-function useStoredFile(srcOf: (path: string) => string, path: string, enabled: boolean): string | null | undefined {
+export function useStoredFile(srcOf: (path: string) => string, path: string, enabled: boolean): string | null | undefined {
     const [url, setUrl] = useState<string | null | undefined>(undefined);
     const source = srcOf(path);
     useEffect(() => {
@@ -142,7 +142,12 @@ export function AttachmentChips({ owner, items, align = 'flex-end', captions }: 
     if (items.length === 0) return null;
     return (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, justifyContent: align, mb: 0.75 }}>
-            {items.map((a) => <AttachmentChip key={a.path} srcOf={srcOf} item={a} caption={captions?.[a.path]} onOpen={gallery ?? setPreview} />)}
+            {/* data-attachment-path: a files list's "show in conversation" finds the message by it. */}
+            {items.map((a) => (
+                <Box key={a.path} component="span" data-attachment-path={a.path} sx={{ display: 'inline-flex', borderRadius: radius.row }}>
+                    <AttachmentChip srcOf={srcOf} item={a} caption={captions?.[a.path]} onOpen={gallery ?? setPreview} />
+                </Box>
+            ))}
             {!gallery && <PreviewDialog srcOf={srcOf} files={items} file={preview} onOpen={setPreview} onClose={() => setPreview(null)} />}
         </Box>
     );

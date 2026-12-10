@@ -145,7 +145,7 @@ Per command, as of this note:
 | `log` | lock, port file, user token from `config.json`, HTTP | never |
 | `open` on a running server | lock, port file, user token, browser | never |
 | `open` on a stopped server, `start`, `restart` | the server itself | yes — it *is* the server |
-| `status`, `provider …`, `rule …`, `agent …`, `token …`, `quota …`, `oauth`, `cc`, `profile`, `remote …`, `tui`, `swagger` | providers / rules / profiles | yes — they are the toolbox over the data |
+| `status`, `provider …`, `rule …`, `agent …`, `token …`, `quota …`, `oauth`, `profile`, `remote …`, `tui`, `swagger` | providers / rules / profiles | yes — they are the toolbox over the data |
 
 `TestCommandsThatMustNotOpenTheDatabase` (`cli/tingly-box/main_test.go`)
 runs the never-rows through the same `AppManager` `main()` builds against a

@@ -158,3 +158,19 @@ func TestAntigravityRoundTripper_StreamAndErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestAntigravityRoundTripperNonGenerationResponseIsNotUnwrapped(t *testing.T) {
+	input := `{"response":{"value":1},"metadata":"keep"}`
+	fake := &fakeRoundTripper{resp: &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(input))}}
+	req, _ := http.NewRequest("GET", "https://cloudcode-pa.googleapis.com/v1beta/models", nil)
+	rt := &antigravityRoundTripper{RoundTripper: fake, project: "project"}
+	resp, err := rt.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || string(body) != input {
+		t.Fatalf("body=%s err=%v", body, err)
+	}
+}

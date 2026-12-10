@@ -97,6 +97,10 @@ export default {
       "unnamedSharingKey": "未命名 Team 密钥",
       "sharingKeysForTeam": "Team 密钥 · {{team}}",
       "timeRange": "时间范围",
+      "rangeShort": { "3d": "3天", "7d": "7天", "30d": "30天", "90d": "90天" },
+      "rangeMore": "更多",
+      "scopeTeam": "整个团队 · {{team}}",
+      "viewRequests": "查看请求",
       "range": {
         "today": "今天",
         "yesterday": "昨天",
@@ -124,7 +128,6 @@ export default {
         "cacheRead": "读取",
         "cacheWrite": "写入"
       },
-      "byRequestHourlyOnly": "按请求只列出今天和昨天的请求。",
       "viewModes": {
         "summary": "概览",
         "byRequest": "按请求",

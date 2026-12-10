@@ -1,0 +1,1 @@
+{"autoMode":{"environment":["the profile's note"]},"crossSessionInbound":"refuse","env":{"ANTHROPIC_BASE_URL":"http://gw"},"permissions":{"additionalDirectories":["/extra"],"allow":["Bash(ls)","Read(/<root>/data/p1/**)","Read(//repo/a/**)","Read(//repo/b/**)"],"ask":["SendMessage"],"deny":["ListAgents"]}}

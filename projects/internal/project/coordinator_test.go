@@ -45,6 +45,7 @@ func newServiceFixture(t *testing.T, host Host, thread func(*enginetest.Turn) er
 	require.NoError(t, layout.Ensure(p.ID))
 	a := &enginetest.Agent{Script: coordtest.Script(coord, thread)}
 	svc := NewService(store, layout, Agents{Service: a.Service()}, host)
+	svc.UserHome = t.TempDir() // never the real ~/.claude/skills
 	t.Cleanup(func() {
 		shutdownAndSettle(svc.Threads)
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

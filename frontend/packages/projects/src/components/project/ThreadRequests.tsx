@@ -126,7 +126,7 @@ export function RequestCards({ thread, requests, onSettled }: { thread: Thread; 
     };
 
     return (
-        <TranscriptHostProvider rememberLabel={(tool) => t('thread.allowThread', { tool })}>
+        <TranscriptHostProvider rememberLabel={(tool) => t('thread.allowThread', { tool })} asker={thread.seq ? `#${thread.seq}` : thread.title}>
             <Box sx={{ display: 'grid', gap: 1 }}>
                 {requests.map((r) => (
                     <PendingRequestCard key={r.id} block={{ type: 'request', message: r.entry }} onRespond={respond} />

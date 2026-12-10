@@ -139,6 +139,8 @@ func cacheControlEndpoint(target protocol.APIType) EndpointKind {
 		return EndpointChat
 	case protocol.TypeOpenAIResponses:
 		return EndpointResponses
+	case protocol.TypeGoogle:
+		return EndpointGoogle
 	default:
 		return ""
 	}
@@ -211,7 +213,8 @@ func countCacheMarkers(t flagTB, value any, markerKey, discriminator, wantValue 
 // a bug this suite should paper over — a dedicated vendor-transform suite
 // (protocoltest vendor category) exercises the allowlisted case.
 func cacheSurvivesPath(hops ...protocol.APIType) bool {
-	return !slices.Contains(hops, protocol.TypeOpenAIChat)
+	// Google has no OpenAI/Anthropic prompt-cache marker contract.
+	return !slices.Contains(hops, protocol.TypeOpenAIChat) && !slices.Contains(hops, protocol.TypeGoogle)
 }
 
 // requireLastRequest returns the request the final provider received on the

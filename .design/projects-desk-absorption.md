@@ -25,7 +25,7 @@ absorbed part is split by one rule:
 - **Generic** (works with just a `claude` on PATH): lives in `projects/` and
   `@tingly/projects`.
 - **Tingly Box only** (profiles, model tiers, quota status line, the
-  `tingly-box cc --resume` handoff, `@cc` session sharing): stays in Tingly
+  `tingly-box profile default --resume` handoff, `@cc` session sharing): stays in Tingly
   Box and reaches Projects through an optional `Host` capability on the
   backend and a slot/prop on the frontend. Projects never learns what a
   profile or a quota is.
@@ -54,7 +54,7 @@ worktrees or merging.
 | Profile (Claude Code settings per session) | `ProfileSelect`, `SetProfile`, `GetClaudeCodeSettingsPathForProfile` | **TB**, as a host capability + picker slot |
 | Model tier (separate vs unified profile) | `ModelSelect`, `/scenario/claude_code/models` | **TB** slot; the generic part is `Thread.Model` |
 | Status line (routed model, context, tokens, quota) | `StatusLine`, `/desk/sessions/:id/status` | **TB** slot below the box, TB route keyed by session id |
-| Handoff to a terminal | `POST …/handoff` | generic `claude --resume` command in Projects; **TB** overrides with `tingly-box cc --resume` through the host |
+| Handoff to a terminal | `POST …/handoff` | generic `claude --resume` command in Projects; **TB** overrides with `tingly-box profile default|<id> --resume` through the host |
 | Sessions shared with IM `@cc` (`ChatID="web"`, same store) | `remote/session` | **decision needed**, see below |
 | `desk` flag, `/desk` route, rail placement, `desk` i18n | TB | removed; everything sits under the `projects` flag and namespace |
 
@@ -139,7 +139,7 @@ until phase 4.
      each task's output and stop; archive and handoff ask first while tasks run.
    - [x] Trajectory view and expand/collapse tools, remembered per browser.
    - [x] Continue in terminal: `POST …/handoff` releases the resident process
-     and returns the command; TB's `Handoffer` launches `tingly-box cc|profile`.
+     and returns the command; TB's `Handoffer` launches `tingly-box profile default|<id>`.
    - [x] Profile and model per session (`Launcher`; standalone rejects a
      profile), pickers through the `session.launchPickers` slot.
    - [x] Status line: `GET /scenario/:scenario/route` resolves the route and

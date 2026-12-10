@@ -694,6 +694,11 @@ func startServerWithHook(appManager *app.AppManager, opts options.StartServerOpt
 	if err := fileLock.WritePort(port); err != nil {
 		logrus.Warnf("Failed to record server port: %v", err)
 	}
+	// And the listen host, so a CLI apply points clients at this server's
+	// address (config.LocalBaseURLFor), not just its port.
+	if err := fileLock.WriteHost(opts.Host); err != nil {
+		logrus.Warnf("Failed to record server host: %v", err)
+	}
 
 	// Record the running version alongside the port, so a later launcher
 	// (bare `tingly-box`, `start`) can tell whether this server already

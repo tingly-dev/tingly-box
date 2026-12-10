@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { Box, Button, Grid, Skeleton, Stack, Tab, Tabs, Typography } from '@mui/material';
+import { Box, Grid, Skeleton, Tab, Tabs } from '@mui/material';
 import {
     StatCard,
     DailyTokenHistoryChart,
@@ -53,6 +53,9 @@ export default function DashboardPage() {
     // owns it from then on.
     const [searchParams] = useSearchParams();
     const initialScenario = searchParams.get('scenario') || 'all';
+    // `?user=<user_id | team:<team id>>&view=requests` opens one key's or one
+    // Team's requests (the Team usage page links here).
+    const initialUser = searchParams.get('user') || 'all';
 
     // Validate and set time range from URL
     const validTimeRanges: TimeRange[] = ['today', 'yesterday', '3d', '7d', '30d', '90d'];
@@ -60,14 +63,12 @@ export default function DashboardPage() {
         ? (urlTimeRange as TimeRange)
         : 'today';
 
-    const isHourlyRange = timeRange === 'today' || timeRange === 'yesterday';
-
     // Analysis mode: token trend ('summary'), per-request list ('requests'),
-    // or the fixed 12-month heatmap ('activity').
-    const [viewMode, setViewMode] = useState<'summary' | 'requests' | 'activity'>('summary');
-    // Single requests are only listed for hourly ranges. The tab stays put on
-    // a daily range and says so, rather than disappearing under the user.
-    const requestsUnavailable = viewMode === 'requests' && !isHourlyRange;
+    // or the fixed 12-month heatmap ('activity'). Requests are paged on the
+    // server, so they are listed for every range.
+    const [viewMode, setViewMode] = useState<'summary' | 'requests' | 'activity'>(
+        searchParams.get('view') === 'requests' ? 'requests' : 'summary',
+    );
 
     const {
         loading,
@@ -94,9 +95,11 @@ export default function DashboardPage() {
         modelOptions,
         usageIdentities,
         selectedIdentityLabel,
+        accountLabel,
     } = useDashboardData({
         timeRange,
         initialScenario,
+        initialUser,
     });
 
     // Calculate totals from stats — single shared pass over the rows (same
@@ -227,7 +230,7 @@ export default function DashboardPage() {
                     </Grid>
                 </Grid>
 
-                {/* View tabs: Summary trend, By Request (hourly only), or the
+                {/* View tabs: Summary trend, By Request (any range; server-paged), or the
                     12-month Activity heatmap. They sit at the top of the content
                     panel; flex: 1 so the active view can use the full pane
                     height (the Activity grid centers itself vertically in it). */}
@@ -288,23 +291,8 @@ export default function DashboardPage() {
                             {/* Per-model totals belong to the summary, not to every tab. */}
                             <ServiceStatsTable stats={stats} />
                             </>
-                        ) : requestsUnavailable ? (
-                            <Stack spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'center', py: 8, textAlign: 'center' }}>
-                                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                                    {t('dashboard.overview.byRequestHourlyOnly', {
-                                        defaultValue: 'Single requests are listed for today and yesterday.',
-                                    })}
-                                </Typography>
-                                <Stack direction="row" spacing={1}>
-                                    {(['today', 'yesterday'] as const).map((range) => (
-                                        <Button key={range} variant="outlined" size="small" onClick={() => navigate(`/dashboard/${range}`)}>
-                                            {t(TIME_RANGE_CONFIG[range].labelKey)}
-                                        </Button>
-                                    ))}
-                                </Stack>
-                            </Stack>
                         ) : (
-                            <RequestsView queryParams={recordsParams} />
+                            <RequestsView queryParams={recordsParams} accountLabel={accountLabel} />
                         )}
                     </Box>
                 </Box>

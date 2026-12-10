@@ -264,8 +264,17 @@ func (t *BaseTransform) convertToGoogle(ctx *TransformContext) error {
 		}
 
 	case *responses.ResponseNewParams:
-		// OpenAI Responses API to Google conversion is not yet implemented
-		return fmt.Errorf("OpenAI Responses to Google conversion is not yet implemented")
+		model, contents, config, err := request.ConvertResponsesToGoogleRequest(req, 4096)
+		if err != nil {
+			return err
+		}
+		if namespaces := toolnamespace.IndexOf(req.Tools); len(namespaces) > 0 {
+			if ctx.Extra == nil {
+				ctx.Extra = map[string]interface{}{}
+			}
+			ctx.Extra[ExtraResponsesNamespaces] = namespaces
+		}
+		ctx.Request = &protocol.GoogleRequest{Model: model, Contents: contents, Config: config}
 
 	case *protocol.GoogleRequest:
 		// Already in Google format, no conversion needed

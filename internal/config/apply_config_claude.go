@@ -37,8 +37,17 @@ func buildClaudeSettings(base []byte, env map[string]string, applyOpts *applyOpt
 		existingConfig = make(map[string]interface{})
 	}
 
-	// Replace the entire env key with the generated environment.
+	// Replace the env key with the generated environment; with managed keys,
+	// keep the user's other keys (see WithManagedEnvKeys).
 	envInterface := make(map[string]interface{}, len(env))
+	if applyOpts.managedEnvKeys != nil {
+		if existing, ok := existingConfig["env"].(map[string]interface{}); ok {
+			maps.Copy(envInterface, existing)
+		}
+		for _, k := range applyOpts.managedEnvKeys {
+			delete(envInterface, k)
+		}
+	}
 	for k, v := range env {
 		envInterface[k] = v
 	}

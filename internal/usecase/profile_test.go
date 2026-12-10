@@ -132,3 +132,22 @@ func TestProfileUseCase_GetNotFound(t *testing.T) {
 		t.Errorf("error = %#v", notFound)
 	}
 }
+
+// "default" is the base scenario's own routing (`tingly-box profile --show
+// default`), not a named profile.
+func TestProfileUseCase_GetDefault(t *testing.T) {
+	cfg, _, _ := newTestProfileConfig(t)
+	if err := cfg.AddRequestConfig(typ.Rule{UUID: "main-cc", Scenario: typ.ScenarioClaudeCode, RequestModel: "cc", Active: true}); err != nil {
+		t.Fatalf("AddRequestConfig: %v", err)
+	}
+	result, err := NewProfileUseCase(cfg).Get(GetProfileRequest{Scenario: typ.ScenarioClaudeCode, Identifier: "Default"})
+	if err != nil {
+		t.Fatalf("Get default: %v", err)
+	}
+	if result.Scenario != typ.ScenarioClaudeCode || result.Profile.ID != "default" {
+		t.Fatalf("Get default = %+v", result)
+	}
+	if len(result.Rules) != 1 || result.Rules[0].RequestModel != "cc" {
+		t.Fatalf("rules = %+v, want the main scenario's", result.Rules)
+	}
+}

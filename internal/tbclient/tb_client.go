@@ -60,15 +60,10 @@ func NewTBClient(cfg *serverconfig.Config) *TBClientImpl {
 // server connection values. Basing it on the layered resolver also carries the
 // settings env into a sandboxed thread, whose HOME cannot read settings.json.
 func (c *TBClientImpl) GetClaudeCodeEnv(ctx context.Context) ([]string, error) {
-	port := c.config.GetServerPort()
-	if port == 0 {
-		port = 12580
-	}
-	host := c.config.GetServerHost()
-	baseURL := fmt.Sprintf("http://%s:%d", host, port)
+	baseURL := c.config.LocalBaseURL()
 
 	resolved, err := tbagent.ResolveAgentConfig(c.config, tbagent.AgentConfigRequest{
-		Preset:       tbagent.AgentConfigProjectDefault,
+		Preset:       tbagent.AgentConfigDefault,
 		ScenarioPath: string(typ.ScenarioClaudeCode),
 		BaseURL:      baseURL,
 		APIKey:       c.config.GetModelToken(),
@@ -98,12 +93,7 @@ func (c *TBClientImpl) GetClaudeCodeSettingsPathForProfile(ctx context.Context, 
 		return "", fmt.Errorf("claude code profile %q not found", profileID)
 	}
 
-	port := c.config.GetServerPort()
-	if port == 0 {
-		port = 12580
-	}
-	host := c.config.GetServerHost()
-	baseURL := fmt.Sprintf("http://%s:%d", host, port)
+	baseURL := c.config.LocalBaseURL()
 	apiKey := c.config.GetModelToken()
 	scenarioPath := string(typ.ProfiledScenarioName(typ.ScenarioClaudeCode, meta.ID))
 
@@ -126,13 +116,7 @@ func (c *TBClientImpl) GetHTTPEndpointForScenario(ctx context.Context, scenario 
 		return nil, fmt.Errorf("failed to get rule for scenario %s: %w", scenario, err)
 	}
 
-	port := c.config.GetServerPort()
-	if port == 0 {
-		port = 12580
-	}
-	host := c.config.GetServerHost()
-	scenarioPath := GetScenarioEndpointPath(scenario)
-	baseURL := fmt.Sprintf("http://%s:%d%s", host, port, scenarioPath)
+	baseURL := c.config.LocalBaseURL() + GetScenarioEndpointPath(scenario)
 	apiKey := c.config.GetModelToken()
 
 	return &HTTPEndpointConfig{

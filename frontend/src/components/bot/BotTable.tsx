@@ -55,7 +55,7 @@ interface BotTableProps {
 // and doing so here made the On and Off switches render inconsistently.
 // A capability chip: a status dot carries on/off, the label stays neutral;
 // an off capability is dashed (it can still be opened to turn it on).
-const capabilityChipProps = (on: boolean) => ({
+export const capabilityChipProps = (on: boolean) => ({
     size: 'small' as const,
     variant: 'outlined' as const,
     icon: <StatusDot tone={on ? 'success' : 'muted'} sx={{ml: '8px !important', mr: '-2px !important'}}/>,
@@ -80,7 +80,7 @@ const formatRetryAt = (unixSeconds: number) => {
 // A running bot that has stopped talking to its platform for a while (a WeChat
 // session that expired) says so under its name, with when it retries and how
 // to retry sooner — it otherwise looks exactly like a healthy bot.
-const PausedNotice: React.FC<{bot: BotSettings}> = ({bot}) => {
+export const PausedNotice: React.FC<{bot: BotSettings}> = ({bot}) => {
     const {t} = useTranslation();
     const until = bot.runtime?.paused_until;
     if (!until) return null;

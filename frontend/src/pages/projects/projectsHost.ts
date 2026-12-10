@@ -26,7 +26,8 @@ export const projectsHost: ProjectsHost = {
         list: '/projects',
         project: (id) => `/projects/${id}`,
         folder: (path) => (path ? `/projects/folder?path=${encodeURIComponent(path)}` : '/projects/folder'),
-        im: '/projects/im',
+        // Chats are bound on the bot page, next to the bots that carry them.
+        im: '/bots/overview',
     },
     // The rail's waiting dot keeps the all-projects stream open on every
     // page; the Projects pages share that one connection.

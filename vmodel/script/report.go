@@ -44,6 +44,7 @@ const (
 	IssueResultMissed = "result_missed" // a call with expect_result never had its result seen
 	IssueBackground   = "background"    // a background rule ran outside min/max
 	IssueRetry        = "retry"         // a request repeated an answered one (warning)
+	IssueAbandoned    = "abandoned"     // the client stopped waiting for a held step (warning)
 	IssueFinished     = "finished"      // a request arrived after Finish
 )
 

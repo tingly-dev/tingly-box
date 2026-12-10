@@ -41,9 +41,10 @@ func (c *Coordinator) coordinatorTools() []Tool {
 	}
 	tools := []Tool{
 		{Name: "start_thread", CoordinatorOnly: true, Description: "Start a new thread (a Claude Code session) for one task, using the selected directory's workspace mode.", Properties: threadSpec, Required: []string{"title", "task"}, Output: startThreadOutput, Handle: c.startThreadTool},
-		{Name: "propose_threads", CoordinatorOnly: true, Description: "Propose threads for the user to start, instead of starting them. Use when the user wants to review a plan first.",
-			Properties: map[string]any{"threads": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": threadSpec, "required": []string{"title", "task"}}}},
-			Required:   []string{"threads"}, Handle: textTool(c.proposeThreads)},
+		{Name: "propose_threads", CoordinatorOnly: true, Description: "Propose threads for the user to start, instead of starting them. Use when the user wants to review a plan first, or when a thread asked for another thread.",
+			Properties: map[string]any{"threads": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": threadSpec, "required": []string{"title", "task"}}},
+				"requested_by": strProp("Optional. The thread (#3 or id) whose notify asked for these threads; omit for your own plan. The card names it, and when the project turned auto-start on, the system may start them within its limits.")},
+			Required: []string{"threads"}, Handle: textTool(c.proposeThreads)},
 		{Name: "request_decision", CoordinatorOnly: true, Description: "Ask the user to pick one option on a card, when a choice changes their goal or a step cannot be undone. Ask once: two to four options, one recommended; do not repeat the question in text. Meanwhile keep working on the recommended option unless that step cannot be undone.",
 			Properties: map[string]any{
 				"question": strProp("The question, verb first, in about twelve words."),
@@ -208,27 +209,6 @@ type proposedThread struct {
 	Cite []string `json:"cite"`
 }
 
-func (c *Coordinator) proposeThreads(ctx context.Context, p *db.Project, in struct{ Threads []proposedThread }) (string, error) {
-	if len(in.Threads) == 0 {
-		return "", errors.New("threads is empty")
-	}
-	card := ProposalCard{Suggestions: make([]Suggestion, len(in.Threads))}
-	for i, s := range in.Threads {
-		// Quoted now, while the cited messages are within reach; the quote
-		// joins the task when the user starts the thread.
-		quote, err := c.citeQuote(p, s.Task, s.Cite)
-		if err != nil {
-			return "", fmt.Errorf("thread %d: %w", i+1, err)
-		}
-		s.Quote = quote
-		card.Suggestions[i] = s.Suggestion
-	}
-	if _, err := c.ProposeCard(ctx, p, card); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("proposed %d threads; the user can start them from the card", len(in.Threads)), nil
-}
-
 func (c *Coordinator) requestDecision(_ context.Context, p *db.Project, d Decision) (string, error) {
 	if err := d.validate(); err != nil {
 		return "", err
@@ -376,9 +356,15 @@ func (c *Coordinator) getThread(_ context.Context, p *db.Project, in struct {
 	if len(t.Links) > 0 {
 		links = "issues and PRs (read from GitHub by the thread's tools):\n" + linksDetail(t.Links, time.Now())
 	}
-	return envelope(trustRelay, fmt.Sprintf("thread %s %q status=%s%s branch=%s base=%s commits_ahead=%d files_changed=%d waiting_on=%q\ntask: %s\nlast report: %s\n%srecent transcript:\n%s",
+	out := envelope(trustRelay, fmt.Sprintf("thread %s %q status=%s%s branch=%s base=%s commits_ahead=%d files_changed=%d waiting_on=%q\ntask: %s\nlast report: %s\n%srecent transcript:\n%s",
 		threadName(t), t.Title, coordinatorStatus(t), tasksNote(t.RunningTasks), orNone(t.Branch), orNone(t.BaseBranch), t.CommitsAhead, t.FilesChanged, t.WaitReason,
-		clip(t.Task, 1500), clip(t.LastReport, 2000), links, lines), "source", "thread", "kind", "get_thread"), nil
+		clip(t.Task, 1500), clip(t.LastReport, 2000), links, lines), "source", "thread", "kind", "get_thread")
+	// What the user told the thread directly goes after, apart from the
+	// thread's own words and vouched for by the system.
+	if recent, err := c.store.RecentThreadEventsOfKinds(t.ID, userWordKinds, userWordEvents); err == nil {
+		out += userWordsEnvelope(t, userWordsOf(recent))
+	}
+	return out, nil
 }
 
 func (c *Coordinator) readConversationTool(_ context.Context, p *db.Project, in struct {

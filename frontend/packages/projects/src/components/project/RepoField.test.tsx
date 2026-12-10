@@ -121,3 +121,11 @@ it('reads the remote page from the project and from an inspected directory', asy
     fireEvent.click(screen.getByRole('button', { name: 'stub-pick' }));
     await waitFor(() => expect(change).toHaveBeenCalledWith([expect.objectContaining({ root: '/picked/repo', remote_url: 'https://github.com/acme/repo' })]));
 });
+
+it('takes a path through the shared PathInput, with Browse and Add beside it', () => {
+    render(<RepoField value={[]} onChange={vi.fn()} />);
+    const row = screen.getByPlaceholderText('repo.placeholder').closest('[data-path-input]');
+    expect(row).not.toBeNull();
+    expect(row).toContainElement(screen.getByRole('button', { name: 'directory.browse' }));
+    expect(row).toContainElement(screen.getByRole('button', { name: 'repo.add' }));
+});

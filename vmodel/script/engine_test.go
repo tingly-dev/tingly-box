@@ -484,3 +484,108 @@ tracks:
 	assert.Equal(t, "switched", c.post().text)
 	assert.True(t, e.Finish().OK)
 }
+
+// Claude Code 2.1.3xx defers MCP tools: the tools list carries ToolSearch and
+// a role "system" entry names them; a request that failed is retried with
+// them all. tools_include/tools_exclude see both forms.
+func TestDeferredToolsCountAsOffered(t *testing.T) {
+	e, url := serve(t, `
+tracks:
+  t:
+    bind: {tools_include: ["__notify_coordinator"], tools_exclude: [ListAgents]}
+    steps:
+      - reply: {content: bound}
+`)
+	c := newConv(t, url, "thread", "Bash", "ToolSearch")
+	c.msgs = append(c.msgs, map[string]any{"role": "system", "content": []map[string]any{{"type": "text", "text": "The following deferred tools are now available via ToolSearch. Use ToolSearch to load them:\nCronCreate\nmcp__tingly-projects__notify_coordinator\n\nAvailable agent types: ListAgents is not one"}}})
+	assert.Equal(t, "bound", c.say("go").text)
+	assert.True(t, e.Finish().OK)
+
+	r := &request{Deferred: deferredTools("x deferred tools are now available via ToolSearch. Load:\nA\nmcp__b\n\nC\n")}
+	assert.Equal(t, []string{"A", "mcp__b"}, r.Deferred)
+	assert.True(t, r.hasTool("__b"))
+	assert.False(t, r.hasTool("C"))
+}
+
+// A user's Stop while a step's reply is held: the client goes away, which is
+// no failure, and the session's next request (with none of our replies in it)
+// continues the track.
+func TestAnAbandonedHeldStepIsNoFailureAndTheSessionGoesOn(t *testing.T) {
+	e, url := serve(t, `
+tracks:
+  t:
+    bind: {}
+    steps:
+      - id: slow
+        after: ["signal:never"]
+        reply: {content: dropped}
+      - id: resumed
+        expect: {last_user_contains: "finish now"}
+        reply: {content: resumed}
+`)
+	c := newConv(t, url, "thread", "Bash")
+	c.msgs = append(c.msgs, map[string]any{"role": "user", "content": "start"})
+	body, _ := json.Marshal(map[string]any{"model": "demo", "system": c.system, "tools": []map[string]any{{"name": "Bash", "input_schema": map[string]any{"type": "object"}}}, "messages": c.msgs, "max_tokens": 10})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url+"/v1/messages", bytes.NewReader(body))
+	req.Header.Set("X-Claude-Code-Session-Id", c.session)
+	_, err := http.DefaultClient.Do(req)
+	require.Error(t, err, "the client gave up")
+	wctx, wcancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer wcancel()
+	require.NoError(t, e.WaitServed(wctx, "t.slow"), "the held step is spent")
+
+	assert.Equal(t, "resumed", c.say("Please finish now.").text)
+	rep := e.Finish()
+	assert.True(t, rep.OK, "%+v", rep.Failures)
+	require.NotEmpty(t, rep.Warnings)
+	assert.Equal(t, IssueAbandoned, rep.Warnings[0].Kind)
+}
+
+// An error step is not replayed: the request that comes again after it (a
+// user's Retry, the same first request) takes the next step, so a script can
+// say "fail once, then answer".
+func TestAnErrorStepIsFollowedByTheNextStepOnRetry(t *testing.T) {
+	e, url := serve(t, `
+tracks:
+  t:
+    bind: {}
+    steps:
+      - id: fail
+        reply: {error: {status: 400, message: injected}}
+      - id: ok
+        reply: {content: answered}
+`)
+	c := newConv(t, url, "thread", "Bash")
+	assert.Equal(t, 400, c.say("go").status)
+	assert.Equal(t, "answered", c.post().text, "the same request again")
+	rep := e.Finish()
+	assert.True(t, rep.OK, "%+v", rep.Failures)
+}
+
+// A fork background (Claude Code's next-prompt suggestion) carries the
+// conversation but takes no step of it.
+func TestAForkBackgroundTakesNoStep(t *testing.T) {
+	e, url := serve(t, `
+background:
+  - {id: suggest, fork: true, min: 1, when: {last_user_contains: "SUGGESTION MODE"}, reply: {content: "next prompt"}}
+tracks:
+  t:
+    bind: {}
+    steps:
+      - id: one
+        reply: {content: first}
+      - id: two
+        reply: {content: second}
+`)
+	c := newConv(t, url, "s", "Bash")
+	assert.Equal(t, "first", c.say("go").text)
+	fork := *c
+	fork.msgs = append(append([]map[string]any{}, c.msgs...), map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "first"}}})
+	assert.Equal(t, "next prompt", fork.say("[SUGGESTION MODE: Suggest what the user might type next.]").text)
+	c.msgs = append(c.msgs, map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "first"}}})
+	assert.Equal(t, "second", c.say("and then").text, "the fork took no step")
+	rep := e.Finish()
+	assert.True(t, rep.OK, "%+v", rep.Failures)
+}

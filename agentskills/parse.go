@@ -13,6 +13,13 @@ import (
 // frontmatter, or a missing description, is an error so the file is skipped
 // rather than shown half-parsed.
 func ParseSkill(content, fallbackName string) (Skill, error) {
+	return parseSkill(content, fallbackName, false)
+}
+
+// parseSkill is ParseSkill; lenient is for a file written for Claude Code,
+// where the description is optional: without one, the body's first line stands
+// in (what Claude Code itself does).
+func parseSkill(content, fallbackName string, lenient bool) (Skill, error) {
 	text := Normalize(content)
 	fm, body, hasFrontmatter, err := SplitFrontmatter(text)
 	if err != nil {
@@ -25,7 +32,7 @@ func ParseSkill(content, fallbackName string) (Skill, error) {
 		s.Name = fallbackName
 	}
 	s.Description = strings.TrimSpace(fm.Description)
-	if s.Description == "" && !hasFrontmatter {
+	if s.Description == "" && (!hasFrontmatter || lenient) {
 		s.Description = firstLine(s.Prompt)
 	}
 	if err := CheckName(s.Name); err != nil {
@@ -38,6 +45,7 @@ func ParseSkill(content, fallbackName string) (Skill, error) {
 	s.Compatibility = strings.TrimSpace(fm.Compatibility)
 	s.AllowedTools = strings.TrimSpace(fm.AllowedTools)
 	s.Metadata = fm.Metadata
+	s.Extra = fm.Extra
 	s.Arguments = TakesArguments(s.Prompt)
 	return s, nil
 }
@@ -130,7 +138,11 @@ func parseFrontmatter(header string) (Frontmatter, error) {
 		}
 		key, rest = strings.TrimSpace(key), strings.TrimSpace(rest)
 		switch key {
-		case "name", "description", "license", "compatibility", "allowed-tools":
+		case "allowed-tools":
+			value, next := toolList(rest, lines, i)
+			fm.AllowedTools = value
+			i = next
+		case "name", "description", "license", "compatibility":
 			value, next, err := blockScalar(rest, lines, i)
 			if err != nil {
 				return fm, err
@@ -144,8 +156,6 @@ func parseFrontmatter(header string) (Frontmatter, error) {
 				fm.License = value
 			case "compatibility":
 				fm.Compatibility = value
-			case "allowed-tools":
-				fm.AllowedTools = value
 			}
 			i = next
 		case "metadata":
@@ -156,7 +166,14 @@ func parseFrontmatter(header string) (Frontmatter, error) {
 			fm.Metadata = m
 			i = next
 		default:
-			// Unknown key: skip its value and any indented block it opens.
+			// Unknown key: keep a one-line scalar in Extra, skip any
+			// indented block it opens.
+			if rest != "" && rest[0] != '|' && rest[0] != '>' {
+				if fm.Extra == nil {
+					fm.Extra = make(map[string]string)
+				}
+				fm.Extra[key] = flowScalar(rest)
+			}
 			i++
 			for i < len(lines) && (strings.TrimSpace(lines[i]) == "" || strings.HasPrefix(lines[i], " ") || strings.HasPrefix(lines[i], "\t")) {
 				i++
@@ -292,4 +309,31 @@ func firstLine(s string) string {
 		}
 	}
 	return ""
+}
+
+// toolList reads allowed-tools in the forms Claude Code accepts: a scalar
+// ("Read Grep" or "Read, Grep"), a flow list ("[Read, Grep]") or a block list
+// ("- Read" lines). A scalar and a flow list are kept as written, because a tool
+// pattern may hold spaces ("Bash(git add:*)"); a block list is joined with ", ".
+func toolList(rest string, lines []string, i int) (string, int) {
+	if rest != "" {
+		v := flowScalar(rest)
+		if strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]") {
+			v = strings.TrimSpace(v[1 : len(v)-1])
+		}
+		return v, i + 1
+	}
+	var tools []string
+	j := i + 1
+	for ; j < len(lines); j++ {
+		t := strings.TrimSpace(lines[j])
+		if t == "" {
+			continue
+		}
+		if !strings.HasPrefix(t, "- ") && t != "-" {
+			break
+		}
+		tools = append(tools, flowScalar(strings.TrimSpace(strings.TrimPrefix(t, "-"))))
+	}
+	return strings.Join(tools, ", "), j
 }

@@ -342,7 +342,7 @@ func TestResolveClaudeCodeModels_MatchesSettingsFile(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			env := tbagent.GenerateCCEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
+			env := tbagent.GenerateRoutingEnv(cfg, "http://localhost:12580", "tok", "claude_code", false)
 			m := NewTBClient(cfg).resolveClaudeCodeModels()
 			// An unset ANTHROPIC_MODEL means the default is the sonnet slot.
 			wantDef := env["ANTHROPIC_MODEL"]
@@ -357,4 +357,17 @@ func TestResolveClaudeCodeModels_MatchesSettingsFile(t *testing.T) {
 			assert.Equal(t, env["CLAUDE_CODE_SUBAGENT_MODEL"], m.subagent)
 		})
 	}
+}
+
+// A server started with --host 0.0.0.0 resolves ServerHost to a LAN address,
+// but a sandboxed Projects thread only reaches the host's loopback: the env
+// must point at the listen address (LocalBaseURL), here localhost.
+func TestGetClaudeCodeEnv_WildcardListenHostUsesLoopback(t *testing.T) {
+	isolatedHome(t)
+	cfg := &serverconfig.Config{ServerHost: "192.168.1.20", ServerListenHost: "0.0.0.0", ServerPort: 23580}
+	list, err := NewTBClient(cfg).GetClaudeCodeEnv(context.Background())
+	require.NoError(t, err)
+	env := envMapFromList(list)
+	assert.Equal(t, "http://localhost:23580/tingly/claude_code", env["ANTHROPIC_BASE_URL"])
+	assert.Equal(t, "http://localhost:23580", env["TINGLY_API_URL"])
 }

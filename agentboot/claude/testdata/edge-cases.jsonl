@@ -1,0 +1,10 @@
+{"type":"system","subtype":"init","session_id":"s-edge","model":"tingly/cc","permissionMode":"default","cwd":"/w"}
+{"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"retry_delay_ms":4000,"error":"rate_limit","session_id":"s-edge"}
+{"type":"system","subtype":"api_retry","attempt":1,"session_id":"s-edge"}
+{"type":"assistant","uuid":"a1","session_id":"s-edge","message":{"id":"m1","type":"message","role":"assistant","model":"tingly/cc","content":[{"type":"thinking","thinking":"plan it","signature":"x"},{"type":"text","text":"first"},{"type":"text","text":"second"},{"type":"tool_use","id":"tu1","name":"Bash","input":{"command":"ls"}}],"usage":{"input_tokens":10,"cache_read_input_tokens":100,"output_tokens":5}}}
+{"type":"assistant","uuid":"a1","session_id":"s-edge","message":{"id":"m1","type":"message","role":"assistant","model":"tingly/cc","content":[{"type":"text","text":"replayed after a compaction: dropped"}],"usage":{"input_tokens":10,"output_tokens":5}}}
+{"type":"user","uuid":"u1","session_id":"s-edge","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu1","content":"Command running in background with ID: bx1. Output is being written to: /tmp/claude-1/-w/s-edge/tasks/bx1.output","is_error":false}]}}
+{"type":"assistant","uuid":"a2","session_id":"s-edge","message":{"id":"m2","type":"message","role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"API Error: 529"}],"usage":{"input_tokens":0,"output_tokens":0}}}
+{"type":"user","uuid":"u2","session_id":"s-edge","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu-err","content":[{"type":"text","text":"line one"},{"type":"text","text":"line two"}],"is_error":true}]}}
+{"type":"result","subtype":"error_during_execution","is_error":true,"result":"","session_id":"s-edge","duration_ms":1500,"num_turns":1,"usage":{"input_tokens":0,"output_tokens":0},"modelUsage":{"tingly/cc":{"outputTokens":5,"contextWindow":200000}}}
+{"type":"prompt_suggestion","suggestion":"run the tests","uuid":"ps1","session_id":"s-edge"}
