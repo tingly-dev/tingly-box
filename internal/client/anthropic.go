@@ -135,12 +135,20 @@ func newAnthropicClientWithTransport(provider *typ.Provider, baseURL string, tra
 
 // anthropicTransport builds the transport chain generic Anthropic providers
 // use: pooled session-bound base (provider proxy_url honored, env proxy not
-// inherited), rule-flag layer, advisor loopback stamp, logging. Shared with the
-// Vertex path, which must rebuild this chain under its OAuth transport (see
-// vertexAnthropicOptions).
+// inherited), Anthropic rule-flag layer, advisor loopback stamp, logging.
+// Shared with the Vertex path, which must rebuild this chain under its OAuth
+// transport (see vertexAnthropicOptions); Vertex has IsAPIKey()==false so
+// inbound Anthropic headers and extra_headers stay disabled there.
 func anthropicTransport(provider *typ.Provider, model string, sessionID typ.SessionID) http.RoundTripper {
 	base := GetGlobalTransportPool().GetTransport(provider.UUID, model, provider.ProxyURL, ai.Issuer(""), sessionID)
-	return providerTransportChain(base, provider)
+	return anthropicProviderTransportChain(base, provider)
+}
+
+// anthropicProviderTransportChain layers the generic Anthropic round-trippers
+// (rule flags with api_key Anthropic header forwarding, advisor loopback stamp,
+// logging) over base.
+func anthropicProviderTransportChain(base http.RoundTripper, provider *typ.Provider) http.RoundTripper {
+	return wrapWithLogging(wrapWithAdvisorLoopback(wrapWithAnthropicRuleFlags(base, provider)), provider)
 }
 
 // ProviderType returns the provider type

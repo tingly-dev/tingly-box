@@ -248,10 +248,47 @@ func ResolveRuleFlagsWithScenario(
 	// SDK default), so no precedence judgment is duplicated here.
 	applyClientUserAgent(c)
 
+	// Capture inbound X-App and anthropic-beta only for Anthropic ingress
+	// (V1 / Beta) so generic api_key Anthropic pass-through chains can forward
+	// them upstream without affecting non-Anthropic requests.
+	if sourceAPI == protocol.TypeAnthropicV1 || sourceAPI == protocol.TypeAnthropicBeta {
+		applyClientAnthropicHeaders(c)
+	}
+
 	// Inbound Claude Code facts; only the Claude OAuth chain reads them.
 	applyClaudeCodeClientHints(c)
 
 	return flags
+}
+
+// applyClientAnthropicHeaders extracts inbound X-App and anthropic-beta
+// headers into the request context (typ.GetClientAnthropicHeaders) for generic
+// api_key Anthropic pass-through forwarding.
+func applyClientAnthropicHeaders(c *gin.Context) {
+	if c == nil || c.Request == nil {
+		return
+	}
+	headers := typ.ClientAnthropicHeaders{
+		XApp: strings.TrimSpace(c.GetHeader("x-app")),
+	}
+	seen := make(map[string]struct{})
+	for _, v := range c.Request.Header.Values("anthropic-beta") {
+		for _, flag := range strings.Split(v, ",") {
+			flag = strings.TrimSpace(flag)
+			if flag == "" {
+				continue
+			}
+			if _, dup := seen[flag]; dup {
+				continue
+			}
+			seen[flag] = struct{}{}
+			headers.Betas = append(headers.Betas, flag)
+		}
+	}
+	if headers.IsZero() {
+		return
+	}
+	c.Request = c.Request.WithContext(typ.WithClientAnthropicHeaders(c.Request.Context(), headers))
 }
 
 const claudeXAppBackground = "cli-bg" // x-app of a background session

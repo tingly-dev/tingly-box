@@ -2,6 +2,7 @@ package client
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
@@ -16,6 +17,10 @@ import (
 //   - extra_headers: api_key providers only (release gate, mirroring the API
 //     validation gate). Vendor/OAuth/multi-field-credential chains never see
 //     rule-configured headers.
+//   - inbound Anthropic headers (X-App, anthropic-beta): generic api_key
+//     Anthropic pass-through chains only (wrapWithAnthropicRuleFlags). Explicit
+//     extra_headers override these values; Vertex/OAuth/Bedrock and OpenAI/Google
+//     chains never forward them.
 //   - custom_user_agent + inbound client UA forwarding: only chains mounted
 //     with resolveUA=true (the generic OpenAI and non-OAuth Anthropic
 //     pass-through chains). Vendor-specialized chains (Claude Code OAuth,
@@ -36,6 +41,10 @@ type ruleFlagTransport struct {
 	// applyExtraHeaders is the api_key release gate, decided once at wrap time
 	// (the provider is fixed for the transport's lifetime).
 	applyExtraHeaders bool
+	// forwardAnthropicHeaders enables forwarding inbound X-App and
+	// anthropic-beta headers on generic api_key Anthropic pass-through chains
+	// (mounted via wrapWithAnthropicRuleFlags).
+	forwardAnthropicHeaders bool
 }
 
 // wrapWithRuleFlags mounts the rule-flag layer on a client transport chain.
@@ -43,19 +52,38 @@ type ruleFlagTransport struct {
 // unwrapped so no rule flag can reach into a vendor handshake.
 //
 // Mount inventory (authoritative): NewOpenAIClient (openai.go, resolveUA=true),
-// anthropicTransport (anthropic.go non-OAuth branch, resolveUA=true; reused by
-// the Vertex chain), NewGoogleClient (google.go, resolveUA=false). Nothing
+// anthropicTransport (anthropic.go non-OAuth branch, resolveUA=true +
+// forwardAnthropicHeaders for api_key; reused by the Vertex chain where
+// IsAPIKey is false), NewGoogleClient (google.go, resolveUA=false). Nothing
 // else mounts it.
 //
 // Returns inner unchanged when no flag can ever apply on this chain
 // (non-api_key provider and no UA resolution) — same zero-cost no-op the old
 // per-flag wrappers provided.
 func wrapWithRuleFlags(inner http.RoundTripper, provider *typ.Provider, resolveUA bool) http.RoundTripper {
+	return wrapWithRuleFlagsWithOptions(inner, provider, resolveUA, false)
+}
+
+// wrapWithAnthropicRuleFlags mounts ruleFlagTransport for generic Anthropic
+// pass-through chains, forwarding inbound X-App and anthropic-beta headers
+// when provider is api_key (non-api_key providers such as Vertex gcp_sa or
+// vmodel keep forwarding disabled).
+func wrapWithAnthropicRuleFlags(inner http.RoundTripper, provider *typ.Provider) http.RoundTripper {
+	return wrapWithRuleFlagsWithOptions(inner, provider, true, true)
+}
+
+func wrapWithRuleFlagsWithOptions(inner http.RoundTripper, provider *typ.Provider, resolveUA bool, allowAnthropicHeaders bool) http.RoundTripper {
 	applyExtraHeaders := provider != nil && provider.IsAPIKey()
+	forwardAnthropicHeaders := applyExtraHeaders && allowAnthropicHeaders
 	if !resolveUA && !applyExtraHeaders {
 		return inner
 	}
-	return &ruleFlagTransport{inner: inner, resolveUA: resolveUA, applyExtraHeaders: applyExtraHeaders}
+	return &ruleFlagTransport{
+		inner:                   inner,
+		resolveUA:               resolveUA,
+		applyExtraHeaders:       applyExtraHeaders,
+		forwardAnthropicHeaders: forwardAnthropicHeaders,
+	}
 }
 
 func (t *ruleFlagTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -66,6 +94,13 @@ func (t *ruleFlagTransport) RoundTrip(req *http.Request) (*http.Response, error)
 
 	ctx := req.Context()
 	flags := typ.GetRuleFlags(ctx)
+
+	// Inbound Anthropic headers (X-App / anthropic-beta): generic api_key
+	// Anthropic pass-through chains only.
+	var anthropicHeaders typ.ClientAnthropicHeaders
+	if t.forwardAnthropicHeaders {
+		anthropicHeaders = typ.GetClientAnthropicHeaders(ctx)
+	}
 
 	// extra_headers: api_key providers only. Applied verbatim — user-driven
 	// config, no filtering.
@@ -84,14 +119,26 @@ func (t *ruleFlagTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		}
 	}
 
-	if len(extra) == 0 && ua == "" {
+	if anthropicHeaders.IsZero() && len(extra) == 0 && ua == "" {
 		return inner.RoundTrip(req)
 	}
 
 	// Clone before mutating so concurrent retries never race on shared headers.
 	req = req.Clone(ctx)
 
-	// Extra headers first, UA second: on a User-Agent name conflict the UA
+	// Precedence: inbound Anthropic headers < rule extra_headers < UA
+	// resolution. Explicit extra_headers override forwarded X-App /
+	// Anthropic-Beta, and inner vendor round-trippers still write last.
+	if anthropicHeaders.XApp != "" && req.Header.Get("X-App") == "" {
+		req.Header.Set("X-App", anthropicHeaders.XApp)
+	}
+	if len(anthropicHeaders.Betas) > 0 {
+		if merged := mergeAnthropicBetas(anthropicHeaders.Betas, req.Header.Values("Anthropic-Beta")); merged != "" {
+			req.Header.Set("Anthropic-Beta", merged)
+		}
+	}
+
+	// Extra headers second, UA third: on a User-Agent name conflict the UA
 	// resolution wins, same precedence the old two-transport stack produced
 	// (extra headers outermost, UA innermost). Inner chains still write after
 	// this layer and win any remaining conflict by ordering.
@@ -108,4 +155,32 @@ func (t *ruleFlagTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		req.Header.Set("User-Agent", ua)
 	}
 	return inner.RoundTrip(req)
+}
+
+// mergeAnthropicBetas merges inbound anthropic-beta flags with any existing
+// Anthropic-Beta header values on the outbound request (such as
+// context-1m-2025-08-07 added by the SDK), preserving order and deduplicating.
+func mergeAnthropicBetas(inbound []string, existingHeaderValues []string) string {
+	seen := make(map[string]struct{}, len(inbound)+len(existingHeaderValues))
+	merged := make([]string, 0, len(inbound)+len(existingHeaderValues))
+	appendFlag := func(raw string) {
+		for _, part := range strings.Split(raw, ",") {
+			flag := strings.TrimSpace(part)
+			if flag == "" {
+				continue
+			}
+			if _, ok := seen[flag]; ok {
+				continue
+			}
+			seen[flag] = struct{}{}
+			merged = append(merged, flag)
+		}
+	}
+	for _, flag := range inbound {
+		appendFlag(flag)
+	}
+	for _, val := range existingHeaderValues {
+		appendFlag(val)
+	}
+	return strings.Join(merged, ",")
 }

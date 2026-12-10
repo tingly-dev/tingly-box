@@ -6,7 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/tingly-dev/tingly-box/ai"
+	"github.com/tingly-dev/tingly-box/internal/protocol"
 	"github.com/tingly-dev/tingly-box/internal/typ"
 )
 
@@ -352,5 +354,176 @@ func TestWrapWithLogging_IsLoggingOnly(t *testing.T) {
 	}
 	if got := capture.lastReq.Header.Get("X-Title"); got != "" {
 		t.Errorf("X-Title = %q, want unset (logging layer must not apply flags)", got)
+	}
+}
+
+// ── inbound Anthropic client headers (X-App / anthropic-beta) ──────────────
+
+func TestRuleFlagTransport_ForwardsInboundAnthropicHeaders(t *testing.T) {
+	capture := &captureTransport{}
+	rt := wrapWithAnthropicRuleFlags(capture, apiKeyProvider())
+
+	ctx := typ.WithClientAnthropicHeaders(context.Background(), typ.ClientAnthropicHeaders{
+		XApp:  "cli",
+		Betas: []string{"claude-code-20250219", "interleaved-thinking-2025-05-14"},
+	})
+	orig := newReq(t, ctx, "sdk-default/1.0")
+	if _, err := rt.RoundTrip(orig); err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	if got := capture.lastReq.Header.Get("X-App"); got != "cli" {
+		t.Errorf("X-App = %q, want %q", got, "cli")
+	}
+	wantBeta := "claude-code-20250219,interleaved-thinking-2025-05-14"
+	if got := capture.lastReq.Header.Get("Anthropic-Beta"); got != wantBeta {
+		t.Errorf("Anthropic-Beta = %q, want %q", got, wantBeta)
+	}
+	if orig.Header.Get("X-App") != "" || orig.Header.Get("Anthropic-Beta") != "" {
+		t.Errorf("caller's request mutated: X-App=%q Anthropic-Beta=%q", orig.Header.Get("X-App"), orig.Header.Get("Anthropic-Beta"))
+	}
+}
+
+func TestRuleFlagTransport_MergesAndDeduplicatesAnthropicBetas(t *testing.T) {
+	capture := &captureTransport{}
+	rt := wrapWithAnthropicRuleFlags(capture, apiKeyProvider())
+
+	ctx := typ.WithClientAnthropicHeaders(context.Background(), typ.ClientAnthropicHeaders{
+		Betas: []string{"claude-code-20250219", "interleaved-thinking-2025-05-14"},
+	})
+	req := newReq(t, ctx, "sdk-default/1.0")
+	req.Header.Add("Anthropic-Beta", "interleaved-thinking-2025-05-14")
+	req.Header.Add("Anthropic-Beta", "context-1m-2025-08-07")
+
+	if _, err := rt.RoundTrip(req); err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	want := "claude-code-20250219,interleaved-thinking-2025-05-14,context-1m-2025-08-07"
+	if got := capture.lastReq.Header.Get("Anthropic-Beta"); got != want {
+		t.Errorf("Anthropic-Beta = %q, want %q", got, want)
+	}
+	if vals := capture.lastReq.Header.Values("Anthropic-Beta"); len(vals) != 1 {
+		t.Errorf("Anthropic-Beta header count = %d, want 1 (%v)", len(vals), vals)
+	}
+}
+
+func TestRuleFlagTransport_ExtraHeadersWinOverInboundAnthropicHeaders(t *testing.T) {
+	capture := &captureTransport{}
+	rt := wrapWithAnthropicRuleFlags(capture, apiKeyProvider())
+
+	ctx := typ.WithClientAnthropicHeaders(context.Background(), typ.ClientAnthropicHeaders{
+		XApp:  "cli",
+		Betas: []string{"claude-code-20250219"},
+	})
+	ctx = typ.WithRuleFlags(ctx, typ.RuleFlags{
+		ExtraHeaders: map[string]string{
+			"X-App":          "custom-app",
+			"Anthropic-Beta": "custom-beta-2026-01-01",
+		},
+	})
+	if _, err := rt.RoundTrip(newReq(t, ctx, "sdk-default/1.0")); err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	if got := capture.lastReq.Header.Get("X-App"); got != "custom-app" {
+		t.Errorf("X-App = %q, want extra_headers override %q", got, "custom-app")
+	}
+	if got := capture.lastReq.Header.Get("Anthropic-Beta"); got != "custom-beta-2026-01-01" {
+		t.Errorf("Anthropic-Beta = %q, want extra_headers override %q", got, "custom-beta-2026-01-01")
+	}
+}
+
+func TestRuleFlagTransport_AnthropicHeadersDisabledOnNonAPIKey(t *testing.T) {
+	for _, authType := range []ai.AuthType{ai.AuthTypeGCPVertex, ai.AuthTypeOAuth, ai.AuthTypeVirtual} {
+		t.Run(string(authType), func(t *testing.T) {
+			capture := &captureTransport{}
+			rt := wrapWithAnthropicRuleFlags(capture, &typ.Provider{UUID: "p-non-apikey", AuthType: authType})
+
+			ctx := typ.WithClientAnthropicHeaders(context.Background(), typ.ClientAnthropicHeaders{
+				XApp:  "cli",
+				Betas: []string{"claude-code-20250219"},
+			})
+			if _, err := rt.RoundTrip(newReq(t, ctx, "sdk-default/1.0")); err != nil {
+				t.Fatalf("RoundTrip: %v", err)
+			}
+			if got := capture.lastReq.Header.Get("X-App"); got != "" {
+				t.Errorf("X-App = %q, want unset on %s provider", got, authType)
+			}
+			if got := capture.lastReq.Header.Get("Anthropic-Beta"); got != "" {
+				t.Errorf("Anthropic-Beta = %q, want unset on %s provider", got, authType)
+			}
+		})
+	}
+}
+
+func TestRuleFlagTransport_AnthropicHeadersDisabledOnGenericOpenAIChain(t *testing.T) {
+	capture := &captureTransport{}
+	rt := wrapWithRuleFlags(capture, apiKeyProvider(), true)
+
+	ctx := typ.WithClientAnthropicHeaders(context.Background(), typ.ClientAnthropicHeaders{
+		XApp:  "cli",
+		Betas: []string{"claude-code-20250219"},
+	})
+	if _, err := rt.RoundTrip(newReq(t, ctx, "sdk-default/1.0")); err != nil {
+		t.Fatalf("RoundTrip: %v", err)
+	}
+	if got := capture.lastReq.Header.Get("X-App"); got != "" {
+		t.Errorf("X-App = %q, want unset on OpenAI chain", got)
+	}
+	if got := capture.lastReq.Header.Get("Anthropic-Beta"); got != "" {
+		t.Errorf("Anthropic-Beta = %q, want unset on OpenAI chain", got)
+	}
+}
+
+// TestAnthropicClient_ForwardsInboundAnthropicHeadersWithContext1M verifies the
+// real NewAnthropicClient -> anthropicTransport -> wrapWithAnthropicRuleFlags
+// wiring on the HTTP wire, including merging inbound anthropic-beta flags with
+// context-1m-2025-08-07 added by withContext1MBeta.
+func TestAnthropicClient_ForwardsInboundAnthropicHeadersWithContext1M(t *testing.T) {
+	var gotHeaders http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeaders = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_test","type":"message","role":"assistant","model":"claude-sonnet-4-5","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`))
+	}))
+	defer srv.Close()
+
+	provider := &typ.Provider{
+		UUID:     "p-anthropic-wire",
+		Name:     "relay",
+		APIBase:  srv.URL,
+		APIStyle: protocol.APIStyleAnthropic,
+		AuthType: ai.AuthTypeAPIKey,
+		Token:    "cr_test",
+	}
+	ac, err := NewAnthropicClient(provider, "claude-sonnet-4-5", typ.SessionID{})
+	if err != nil {
+		t.Fatalf("NewAnthropicClient: %v", err)
+	}
+	defer ac.Close()
+
+	ctx := typ.WithClientUserAgent(context.Background(), "claude-cli/2.1.332 (external, cli)")
+	ctx = typ.WithClientAnthropicHeaders(ctx, typ.ClientAnthropicHeaders{
+		XApp:  "cli",
+		Betas: []string{"claude-code-20250219", "interleaved-thinking-2025-05-14"},
+	})
+	ctx = typ.WithRuleFlags(ctx, typ.RuleFlags{Context1M: true})
+
+	req := &anthropic.BetaMessageNewParams{
+		Model:     "claude-sonnet-4-5",
+		MaxTokens: 16,
+		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock("hi"))},
+	}
+	if _, err := ac.BetaMessagesNew(ctx, req); err != nil {
+		t.Fatalf("BetaMessagesNew: %v", err)
+	}
+
+	if got := gotHeaders.Get("User-Agent"); got != "claude-cli/2.1.332 (external, cli)" {
+		t.Errorf("User-Agent = %q, want %q", got, "claude-cli/2.1.332 (external, cli)")
+	}
+	if got := gotHeaders.Get("X-App"); got != "cli" {
+		t.Errorf("X-App = %q, want %q", got, "cli")
+	}
+	wantBeta := "claude-code-20250219,interleaved-thinking-2025-05-14," + AnthropicContext1m
+	if got := gotHeaders.Get("Anthropic-Beta"); got != wantBeta {
+		t.Errorf("Anthropic-Beta = %q, want %q", got, wantBeta)
 	}
 }
