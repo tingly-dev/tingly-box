@@ -48,9 +48,10 @@ func (f *XAIFetcher) Validate(provider *ai.Provider) error {
 
 type xaiBillingResponse struct {
 	Config *xaiBillingConfig `json:"config"`
-	// Older integrations may include the tier here. Official CLI clients
-	// enrich it separately from /settings, which is preferred below.
-	SubscriptionTier string `json:"subscriptionTier"`
+	// Settings are preferred, but preserve a tier carried by billing when
+	// optional enrichment is unavailable. Older integrations use camelCase.
+	SubscriptionTier       string `json:"subscription_tier"`
+	LegacySubscriptionTier string `json:"subscriptionTier"`
 }
 
 type xaiBillingConfig struct {
@@ -156,6 +157,9 @@ func (f *XAIFetcher) Fetch(ctx context.Context, provider *ai.Provider) (*quota.P
 	tier := f.subscriptionTier(ctx, client, provider)
 	if tier == "" {
 		tier = data.SubscriptionTier
+	}
+	if tier == "" {
+		tier = data.LegacySubscriptionTier
 	}
 	if tier != "" {
 		usage.Account = &quota.UsageAccount{Tier: tier}

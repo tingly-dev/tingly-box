@@ -152,6 +152,38 @@ func TestXAISettingsOptional(t *testing.T) {
 	}
 }
 
+func TestXAIBillingTierFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields, settings, tier string
+	}{
+		{"official", `"subscription_tier":"SuperGrok Heavy"`, `{}`, "SuperGrok Heavy"},
+		{"legacy", `"subscriptionTier":"SuperGrok"`, `{}`, "SuperGrok"},
+		{"prefer official", `"subscription_tier":"SuperGrok Heavy","subscriptionTier":"SuperGrok"`, `{}`, "SuperGrok Heavy"},
+		{"prefer settings", `"subscription_tier":"SuperGrok"`, `{"subscription_tier_display":"SuperGrok Heavy"}`, "SuperGrok Heavy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/settings" {
+					fmt.Fprint(w, tc.settings)
+					return
+				}
+				fmt.Fprintf(w, `{%s,"config":{"creditUsagePercent":20,"prepaidBalance":{"val":1250}}}`, tc.fields)
+			}))
+			defer s.Close()
+			u, err := (&XAIFetcher{baseURL: s.URL}).Fetch(context.Background(), xaiTestProvider())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u.Account == nil || u.Account.Tier != tc.tier {
+				t.Errorf("tier=%+v, want %q", u.Account, tc.tier)
+			}
+			if p, ok := u.Pct(); !ok || p != 20 {
+				t.Errorf("tier fallback discarded allowance: %+v", u)
+			}
+		})
+	}
+}
+
 func TestXAIOnDemandUnknownAndZero(t *testing.T) {
 	for _, tc := range []struct {
 		name, config string
