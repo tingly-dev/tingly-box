@@ -167,13 +167,11 @@ type Engine struct {
 	settling   map[string]int
 	settled    map[string]chan struct{}
 	restarting map[string]bool
-	// launch records what each resident process was started with (see
-	// launchSignature), so a changed setting restarts it instead of being
-	// silently ignored.
-	launch map[string]launchState
 	// lastTurn remembers each session's latest turn for Retry (turn.go).
 	lastTurn map[string]lastTurn
-	// residents holds the Conductor of each pooled process (resident.go).
+	// residents holds each pooled process: its Conductor and what it was
+	// started with, so a changed setting restarts it instead of being
+	// silently ignored (resident.go).
 	residents map[string]*resident
 	// opening marks a session whose process is being opened for a side
 	// question (no turn). begin waits for it so a message and a side question
@@ -252,7 +250,6 @@ func New(cfg Config) *Engine {
 		settling:       map[string]int{},
 		settled:        map[string]chan struct{}{},
 		restarting:     map[string]bool{},
-		launch:         map[string]launchState{},
 		lastTurn:       map[string]lastTurn{},
 		residents:      map[string]*resident{},
 		opening:        map[string]bool{},

@@ -169,27 +169,14 @@ func (e *Engine) openResident(ctx context.Context, id, dir string, resume bool, 
 		}
 		return nil, rerr
 	}
-	opened, err := e.agent.Open(ctx, "", dir, "", opts)
-	if err != nil {
-		e.pool.Unreserve(id)
-		return nil, err
-	}
-	if perr := e.pool.Open(ctx, id, opened); perr != nil {
-		closeCtx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
-		_ = opened.Close(closeCtx)
-		cancel()
-		if errors.Is(perr, pool.ErrKeyAlreadyOpen) {
-			// Another opener won the race; use its process.
-			if res, ok := e.residentFor(id); ok {
-				return res, nil
-			}
+	res, err := e.startResident(ctx, id, dir, "", opts, want)
+	if errors.Is(err, pool.ErrKeyAlreadyOpen) {
+		// Another opener won the race; use its process.
+		if res, ok := e.residentFor(id); ok {
+			return res, nil
 		}
-		return nil, perr
 	}
-	e.mu.Lock()
-	e.launch[id] = want
-	e.mu.Unlock()
-	return e.newResident(id, opened), nil
+	return res, err
 }
 
 // Stop cancels id's in-flight turn, if any, and returns a channel closed

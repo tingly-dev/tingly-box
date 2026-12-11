@@ -13,16 +13,43 @@ import (
 // the turn that launched it. Reading only during the host's turns would leave
 // that output unread and misattributed to the next message (.design/desk.md
 // §3.7).
+//
+// It is the one record of a held process: its reader, and what it was
+// started with and has since been told (launch). Both live and go with the
+// process, so nothing about a process outlives it or is kept apart from it.
 type resident struct {
 	c      *agentboot.Conductor
 	cancel context.CancelFunc
+	// launch is what the process runs with: what it was started with, then
+	// what live control requests changed (turn.go). Guarded by e.mu.
+	launch launchState
 }
 
-// newResident starts conducting a freshly opened process. Call it right
-// after Open, before the first turn's events pile up.
-func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession) *resident {
+// startResident launches session id's process and makes it the session's
+// resident. The caller has reserved the pool's room for id (pool.Reserve);
+// a failure gives it back. prompt is the first turn, submitted at launch
+// (empty with opts.NoInitialTurn). On an error no process is left running
+// and nothing is registered; a pool.Open error is returned as it came.
+func (e *Engine) startResident(ctx context.Context, id, dir, prompt string, opts agentboot.ExecutionOptions, want launchState) (*resident, error) {
+	opened, err := e.agent.Open(ctx, "", dir, prompt, opts)
+	if err != nil {
+		e.pool.Unreserve(id)
+		return nil, err
+	}
+	if err := e.pool.Open(ctx, id, opened); err != nil {
+		closeCtx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
+		_ = opened.Close(closeCtx)
+		cancel()
+		return nil, err
+	}
+	return e.newResident(id, opened, want), nil
+}
+
+// newResident starts conducting a freshly opened process, started with
+// want. Call it right after Open, before the first turn's events pile up.
+func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession, want launchState) *resident {
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &resident{cancel: cancel}
+	r := &resident{cancel: cancel, launch: want}
 	// One transcript for the process's life: its dedupe state spans turns
 	// and it resets its usage tally at each turn's result.
 	conv := e.newTranscript()
