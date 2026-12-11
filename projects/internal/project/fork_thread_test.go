@@ -22,6 +22,15 @@ func (e configEnv) ThreadEnv(context.Context) ([]string, string) {
 	return []string{"ANTHROPIC_BASE_URL=http://gw", "CLAUDE_CONFIG_DIR=" + e.dir}, "default-model"
 }
 
+// settledAt waits until th's turn is over: its status is written before the
+// turn lets go of the thread, and a fork is refused until then.
+func settledAt(t *testing.T, f *testFixture, th *db.Thread, status string) *db.Thread {
+	t.Helper()
+	got := waitStatus(t, f.store, th.ID, status)
+	require.Eventually(t, func() bool { return !f.threads.Running(th.ID) && !f.threads.hasBackground(th.ID) }, 5*time.Second, 5*time.Millisecond)
+	return got
+}
+
 // writeSession lays down the transcript Claude Code would have written for
 // t's session, and returns its path.
 func writeSession(t *testing.T, config string, th *db.Thread) string {
@@ -44,7 +53,7 @@ func TestForkWorktreeThreadCopiesTheSessionOntoANewBranch(t *testing.T) {
 	ctx := context.Background()
 	src, err := f.threads.Start(ctx, f.project, StartSpec{Title: "Draft", Task: "write a draft", Origin: "user"})
 	require.NoError(t, err)
-	src = waitStatus(t, f.store, src.ID, db.ThreadIdle)
+	src = settledAt(t, f, src, db.ThreadIdle)
 	// The source commits on its branch, and leaves a change uncommitted.
 	require.NoError(t, os.WriteFile(filepath.Join(src.Cwd, "draft.md"), []byte("draft\n"), 0o644))
 	run(t, src.Cwd, "git", "add", ".")
@@ -108,7 +117,7 @@ func TestForkWorktreeThreadCopiesTheSessionOntoANewBranch(t *testing.T) {
 	assert.Equal(t, fork.SessionID, spec.SessionID)
 	assert.True(t, spec.Resume)
 	assert.Equal(t, fork.Cwd, spec.ProjectPath)
-	waitStatus(t, f.store, fork.ID, db.ThreadReady)
+	settledAt(t, f, fork, db.ThreadReady)
 
 	// A fork of the fork keeps one suffix.
 	writeSession(t, config, fork)
@@ -124,7 +133,7 @@ func TestForkFolderThreadStaysInTheFolder(t *testing.T) {
 	folder := realTempDir(t)
 	s, err := f.startFolder(folder, FolderThreadSpec{Task: "look around", Effort: "high"})
 	require.NoError(t, err)
-	s = waitStatus(t, f.store, s.ID, db.ThreadIdle)
+	s = settledAt(t, f, s, db.ThreadIdle)
 	srcFile := writeSession(t, config, s)
 	// A resolved thread forks too, and stays resolved.
 	s.Status = db.ThreadResolved
@@ -162,7 +171,7 @@ func TestForkRefusesWhatCannotBeForked(t *testing.T) {
 	// A session file that is gone is said, and nothing is left behind.
 	s, err := f.threads.Start(ctx, f.project, StartSpec{Title: "Lost", Task: "x", Origin: "user"})
 	require.NoError(t, err)
-	waitStatus(t, f.store, s.ID, db.ThreadIdle)
+	settledAt(t, f, s, db.ThreadIdle)
 	before, _ := f.store.ListThreads(f.project.ID)
 	_, err = f.threads.ForkThread(ctx, s.ID)
 	require.Error(t, err)
