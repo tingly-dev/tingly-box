@@ -100,7 +100,6 @@ interface UpdatePayload {
  */
 export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry; onOpen: (id: string) => void }) {
     const { t } = useTranslation('projects');
-    const { t: tt } = useTranslation();
     const { detail } = useTranscriptHost();
     const [open, setOpen] = useState(false);
     const pl = parse<UpdatePayload>(message.payload);
@@ -114,7 +113,7 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
         return (
             <>
                 <PreviewSection text={shown.text} mono={false} />
-                {shown.clipped && <PreviewHint>{tt('projects.transcript.previewClipped', { defaultValue: 'Shortened — click to see it all' })}</PreviewHint>}
+                {shown.clipped && <PreviewHint>{t('conversation.previewClipped')}</PreviewHint>}
             </>
         );
     };
