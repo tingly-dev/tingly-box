@@ -383,8 +383,33 @@ describe('host extensions', () => {
             {role: 'user', content: 'From web', timestamp: '2026-10-04T00:00:01Z'},
         ];
         render(<Transcript blocks={buildTranscript(entries)} working={false} onRespond={vi.fn()} messageSource={(m) => m.imSource && <span>From {m.imSource.platform} · {m.imSource.chatId}</span>}/>);
-        expect(screen.getByText('From IM').parentElement?.parentElement).toHaveTextContent('From telegram · 42');
-        expect(screen.getByText('From web').parentElement?.parentElement).not.toHaveTextContent('From telegram');
+        const im = screen.getByText('From IM').closest('[data-block]')!;
+        const web = screen.getByText('From web').closest('[data-block]')!;
+        expect(im).toHaveTextContent('From telegram · 42');
+        expect(web).not.toHaveTextContent('From telegram');
+        // The source shares the footer line with the time and copy action, under the message.
+        const footer = im.querySelector('.message-footer')!;
+        expect(footer).toHaveTextContent('From telegram · 42');
+        expect(footer.querySelector('time.message-stamp')).not.toBeNull();
+        expect(footer.querySelector('button[data-copy-state]')).not.toBeNull();
+        expect(screen.getByText('From IM').compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('puts every message footer (time, copy) under its message, never above', () => {
+        const entries: TranscriptEntry[] = [
+            {role: 'user', content: 'ask', timestamp: '2026-10-04T00:00:00Z'},
+            {role: 'assistant', content: 'reply', timestamp: '2026-10-04T00:00:01Z'},
+        ];
+        const {container} = render(<Transcript blocks={buildTranscript(entries)} working={false} onRespond={vi.fn()}/>);
+        const blocks = [...container.querySelectorAll('[data-block]')];
+        expect(blocks).toHaveLength(2);
+        for (const block of blocks) {
+            const footer = block.querySelector('.message-footer')!;
+            expect(footer).not.toBeNull();
+            expect(block.lastElementChild).toBe(footer);
+            expect(footer.querySelector('time.message-stamp')).not.toBeNull();
+            expect(footer.querySelector('button[data-copy-state]')).not.toBeNull();
+        }
     });
 });
 
