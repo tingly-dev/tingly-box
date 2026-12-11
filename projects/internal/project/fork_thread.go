@@ -17,6 +17,10 @@ import (
 // ErrNothingToFork is a fork of a thread whose session has no turn yet.
 var ErrNothingToFork = errors.New("the thread has no conversation to fork yet")
 
+// ErrForkPending is what needs a fork's own session before its first
+// message made it.
+var ErrForkPending = errors.New("the fork has no session of its own until its first message; send it one first")
+
 // forkedEventKinds are the transcript entries a forked thread shows: the
 // conversation and its tool calls. Requests, questions, held messages, usage
 // and lifecycle notes belong to the source's own run and stay there.
@@ -26,16 +30,17 @@ var forkedEventKinds = map[string]bool{
 }
 
 // ForkThread starts a new thread in the same project whose Claude Code
-// session is a copy of id's, under a new session id (what --fork-session
-// does), so its first message resumes from the same context. The source
-// thread and its session file are only read. See .design/thread-fork.md.
+// session is a fork of id's: a new session id that its first launch creates
+// with --fork-session from the source's conversation as it is now, so the
+// first message resumes from the same context. The source thread and its
+// session file are only read. See .design/thread-fork.md.
 //
-// The workspace follows the source: a worktree thread gets a new branch
-// started from the source's branch (its commits come along, uncommitted
-// changes do not), a shared-directory or folder thread works in the same
-// directory, and a thread without a repository gets a fresh scratch
-// directory. A thread with a turn or background task running is refused:
-// its transcript is still being written.
+// The workspace follows the directory's configured mode, not the source's
+// own: a worktree directory gives the fork a new branch started from the
+// source's branch (its commits come along, uncommitted changes do not); a
+// shared directory, a working folder or a thread without a repository is
+// shared with the source. A thread with a turn or background task running
+// is refused: its transcript is still being written.
 func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error) {
 	lock := m.lifecycleLock(id)
 	lock.Lock()
@@ -69,7 +74,9 @@ func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error)
 	t := &db.Thread{
 		ProjectID: src.ProjectID, ParentID: src.ParentID, Agent: src.Agent,
 		Title: forkTitle(src.Title), Task: src.Task, Status: db.ThreadIdle, Origin: "user",
-		SessionID: uuid.NewString(), Turns: src.Turns,
+		// The copy is made by the fork's first launch (Claude Code's
+		// --fork-session), cut at the source's last message as of now.
+		SessionID: uuid.NewString(), ForkFrom: src.SessionID, ForkAt: session.LastMessageID(srcFile),
 		Model: src.Model, ProfileOverride: src.ProfileOverride, ModelOverride: src.ModelOverride,
 		EffortOverride: src.EffortOverride, PermissionMode: src.PermissionMode, Profile: src.Profile,
 		AutoAnswer: src.AutoAnswer, AutoAnswerSince: src.AutoAnswerSince,
@@ -103,14 +110,25 @@ func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error)
 	}
 
 	var note string
-	if !folder && src.Branch != "" {
-		// A worktree thread: a new branch from where the source's stands.
-		repo := findRepo(p, src.RepoPath)
-		if repo == nil {
-			return fail(fmt.Errorf("the repository %s is no longer part of this project", src.RepoPath))
+	var repo *db.Repo
+	if !folder && src.RepoPath != "" {
+		if repo = findRepo(p, src.RepoPath); repo == nil {
+			return fail(fmt.Errorf("the directory %s is no longer part of this project", src.RepoPath))
+		}
+	}
+	switch {
+	case folder, repo == nil:
+		// A working folder's threads all work in the folder itself, and a
+		// thread without a repository shares its directory as it is.
+	case p.EffectiveRepo(*repo).WorkspaceMode == db.WorkspaceWorktree:
+		// The directory is set to give each thread a worktree: a new branch
+		// from where the source's stands (its base when it had none).
+		from := src.Branch
+		if from == "" {
+			from = t.BaseBranch
 		}
 		t.Cwd = m.layout.ThreadDir(p.ID, t.ID)
-		if note, err = addThreadWorktree(ctx, repo.Path, t.Title, src.Branch, t); err != nil {
+		if note, err = addThreadWorktree(ctx, repo.Path, t.Title, from, t); err != nil {
 			return fail(fmt.Errorf("could not create the fork's worktree: %v", err))
 		}
 		stats := Stats(ctx, t.Cwd, t.BaseBranch)
@@ -119,19 +137,13 @@ func (m *Threads) ForkThread(ctx context.Context, id string) (*db.Thread, error)
 		if src.Uncommitted {
 			note = strings.TrimSpace(note + " The source's uncommitted changes are not in the fork: only its commits are.")
 		}
-	} else if !folder && src.RepoPath == "" {
-		// No repository: the source's scratch files stay with it.
-		t.Cwd = m.layout.ThreadDir(p.ID, t.ID)
-		if err := os.MkdirAll(t.Cwd, 0o755); err != nil {
+	default:
+		// The directory is shared: the fork works in it too, beside the source.
+		workspace, err := checkWorkspace(ctx, p.EffectiveRepo(*repo))
+		if err != nil {
 			return fail(err)
 		}
-	}
-	// Claude Code finds a session under its working directory's name.
-	if _, err := session.ForkFile(srcFile, filepath.Join(config, "projects", session.ProjectDirName(t.Cwd)), t.SessionID); err != nil {
-		if t.Branch != "" {
-			_ = RemoveWorktree(ctx, t.RepoPath, t.Cwd)
-		}
-		return fail(fmt.Errorf("could not copy the session: %v", err))
+		t.Cwd = workspace
 	}
 	if !folder {
 		if err := m.writeSettings(p, t); err != nil {
@@ -183,4 +195,13 @@ func (m *Threads) claudeConfigDir(ctx context.Context, t *db.Thread, folder bool
 	}
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".claude")
+}
+
+// sessionMade reports whether t's own session file exists.
+func (m *Threads) sessionMade(t *db.Thread) bool {
+	p, err := m.store.GetProject(t.ProjectID)
+	if err != nil {
+		return false
+	}
+	return session.FindFile(m.claudeConfigDir(context.Background(), t, p.Type == db.ProjectFolder), t.Cwd, t.SessionID) != ""
 }

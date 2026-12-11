@@ -1022,7 +1022,8 @@ func (m *Threads) SideQuestion(ctx context.Context, threadID, question string) (
 		return SideAnswer{}, err
 	}
 	sid := m.sessionOf(threadID)
-	if sid == "" {
+	if sid == "" || t.ForkFrom != "" {
+		// A fork before its first message has no session of its own yet.
 		return SideAnswer{}, ErrBtwNoSession
 	}
 	p, err := m.store.GetProject(t.ProjectID)
@@ -1180,6 +1181,8 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 	effort := t.EffortOverride
 	env = m.withTmpEnv(env, p, t)
 	opts = agentboot.ExecutionOptions{Model: model, Effort: effort, PermissionMode: threadPermissionMode(p, t), Env: env, SettingsPath: settings, Entrypoint: sessionEntrypoint, PromptSuggestions: p.PromptSuggestions}
+	// A fork's first launch makes its session (.design/thread-fork.md).
+	opts.ForkFrom, opts.ForkAt = t.ForkFrom, t.ForkAt
 	if m.SessionToolsConfig != nil {
 		if config, err := m.SessionToolsConfig(threadID); err == nil {
 			opts.MCPConfigPath = config
@@ -1656,6 +1659,13 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 		}
 	}
 	held := false
+	// A fork whose first turn never started may still have made its session
+	// (the process started, then failed): launching the fork again would
+	// clash with it.
+	forkMade := false
+	if cur, err := m.store.GetThread(threadID); err == nil && cur.ForkFrom != "" && end.NotStarted {
+		forkMade = m.sessionMade(cur)
+	}
 	t, _ = m.update(threadID, func(t *db.Thread) {
 		// A compaction is not a conversation turn and makes no model call: it
 		// leaves the turn count, the model that answered and the last turn's
@@ -1663,6 +1673,14 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 		if !tally.compact && !end.NotStarted {
 			t.Turns++
 			tally.record(t, time.Now().UTC())
+		}
+		// A fork's session exists once its first turn ran: from now on it
+		// resumes as its own.
+		if t.ForkFrom != "" && (t.Turns > 0 || forkMade) {
+			t.ForkFrom, t.ForkAt = "", ""
+			if t.Turns == 0 {
+				t.Turns = 1
+			}
 		}
 		// A session's Model is the owner's pick; a project thread shows the
 		// model that answered.

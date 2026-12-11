@@ -4,12 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tingly-dev/tingly-box/agentboot"
 	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
 	"github.com/tingly-dev/tingly-box/agentboot/engine/enginetest"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
@@ -32,24 +32,41 @@ func settledAt(t *testing.T, f *testFixture, th *db.Thread, status string) *db.T
 }
 
 // writeSession lays down the transcript Claude Code would have written for
-// t's session, and returns its path.
+// t's session, and returns its path. Its last message is "a-<session id>".
 func writeSession(t *testing.T, config string, th *db.Thread) string {
 	t.Helper()
 	path := filepath.Join(config, "projects", session.ProjectDirName(th.Cwd), th.SessionID+".jsonl")
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
-	body := `{"type":"user","sessionId":"` + th.SessionID + `","cwd":"` + th.Cwd + `","message":{"role":"user","content":"remember the word kiwi"}}` + "\n" +
-		`{"type":"assistant","sessionId":"` + th.SessionID + `","message":{"role":"assistant","content":[{"type":"text","text":"kiwi noted"}]}}` + "\n"
+	body := `{"type":"user","uuid":"u-` + th.SessionID + `","sessionId":"` + th.SessionID + `","message":{"role":"user","content":"remember the word kiwi"}}` + "\n" +
+		`{"type":"assistant","uuid":"a-` + th.SessionID + `","sessionId":"` + th.SessionID + `","message":{"role":"assistant","content":[{"type":"text","text":"kiwi noted"}]}}` + "\n"
 	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
 	return path
 }
 
-func TestForkWorktreeThreadCopiesTheSessionOntoANewBranch(t *testing.T) {
+// forkFixture is a fixture whose threads keep their Claude Code config in a
+// directory of the test's.
+func forkThreadFixture(t *testing.T) (*testFixture, string) {
 	f := newFixture(t, func(turn *enginetest.Turn) error {
 		turn.Say("Done.", 5, 2)
 		return nil
 	})
 	config := realTempDir(t)
 	f.threads.env = configEnv{dir: config}
+	return f, config
+}
+
+// sendAndLaunch sends th a message and returns the launch its turn ran with.
+func sendAndLaunch(t *testing.T, f *testFixture, th *db.Thread, text string) agentboot.ExecutionOptions {
+	t.Helper()
+	n := len(f.agent.Launches())
+	_, err := f.threads.Send(context.Background(), th.ID, text, Source{}, nil)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(f.agent.Launches()) > n }, 5*time.Second, 10*time.Millisecond)
+	return f.agent.Launches()[n]
+}
+
+func TestForkWorktreeThreadForksTheSessionOntoANewBranch(t *testing.T) {
+	f, config := forkThreadFixture(t)
 	ctx := context.Background()
 	src, err := f.threads.Start(ctx, f.project, StartSpec{Title: "Draft", Task: "write a draft", Origin: "user"})
 	require.NoError(t, err)
@@ -75,27 +92,24 @@ func TestForkWorktreeThreadCopiesTheSessionOntoANewBranch(t *testing.T) {
 	assert.Equal(t, src.ParentID, fork.ParentID)
 	assert.Equal(t, src.Seq+1, fork.Seq)
 	assert.Equal(t, db.ThreadReady, fork.Status, "the source's commit is on the fork's branch")
-	assert.Equal(t, src.Turns, fork.Turns, "the next message resumes the copy")
 	assert.NotEqual(t, src.SessionID, fork.SessionID)
+	assert.Equal(t, src.SessionID, fork.ForkFrom)
+	assert.Equal(t, "a-"+src.SessionID, fork.ForkAt, "cut at the source's last message")
+	assert.Zero(t, fork.Turns, "the fork's session is made by its first launch")
 	assert.NotEqual(t, src.Branch, fork.Branch)
 	assert.NotEqual(t, src.Cwd, fork.Cwd)
 	assert.Equal(t, src.BaseBranch, fork.BaseBranch)
 	assert.Equal(t, 1, fork.CommitsAhead)
 	assert.FileExists(t, filepath.Join(fork.Cwd, "draft.md"))
 	assert.NoFileExists(t, filepath.Join(fork.Cwd, "wip.md"), "uncommitted changes stay with the source")
-
+	assert.NoFileExists(t, filepath.Join(config, "projects", session.ProjectDirName(fork.Cwd), fork.SessionID+".jsonl"), "nothing is copied by hand")
 	after, err := os.ReadFile(srcFile)
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "the source session is untouched")
-	copied, err := os.ReadFile(filepath.Join(config, "projects", session.ProjectDirName(fork.Cwd), fork.SessionID+".jsonl"))
-	require.NoError(t, err)
-	assert.Equal(t, 2, strings.Count(string(copied), `"sessionId":"`+fork.SessionID+`"`))
-	assert.NotContains(t, string(copied), src.SessionID)
 
 	events, err := f.store.ListThreadEvents(fork.ID)
 	require.NoError(t, err)
-	var kinds []string
-	var notes []string
+	var kinds, notes []string
 	for _, e := range events {
 		kinds = append(kinds, e.Kind)
 		if e.Kind == db.EvSystem {
@@ -108,15 +122,27 @@ func TestForkWorktreeThreadCopiesTheSessionOntoANewBranch(t *testing.T) {
 	assert.Contains(t, notes[0], "Forked from #1 Draft")
 	assert.Contains(t, notes[1], "uncommitted changes")
 
-	// The fork's first message resumes the copied session in its worktree.
-	n := len(f.agent.Launches())
-	_, err = f.threads.Send(ctx, fork.ID, "what was the word?", Source{}, nil)
-	require.NoError(t, err)
-	require.Eventually(t, func() bool { return len(f.agent.Launches()) > n }, 5*time.Second, 10*time.Millisecond)
-	spec := f.agent.Launches()[n]
+	// Before its first message the fork has no session to ask beside.
+	_, err = f.threads.SideQuestion(ctx, fork.ID, "what was the word?")
+	assert.ErrorIs(t, err, ErrBtwNoSession)
+
+	// The first message forks the source's session into the fork's worktree.
+	spec := sendAndLaunch(t, f, fork, "what was the word?")
 	assert.Equal(t, fork.SessionID, spec.SessionID)
-	assert.True(t, spec.Resume)
+	assert.Equal(t, src.SessionID, spec.ForkFrom)
+	assert.Equal(t, "a-"+src.SessionID, spec.ForkAt)
+	assert.False(t, spec.Resume)
 	assert.Equal(t, fork.Cwd, spec.ProjectPath)
+	fork = settledAt(t, f, fork, db.ThreadReady)
+	assert.Empty(t, fork.ForkFrom, "the fork's session exists now")
+	assert.Empty(t, fork.ForkAt)
+	assert.Equal(t, 1, fork.Turns)
+
+	// Later messages resume the fork's own session.
+	spec = sendAndLaunch(t, f, fork, "and now?")
+	assert.Empty(t, spec.ForkFrom)
+	assert.True(t, spec.Resume)
+	assert.Equal(t, fork.SessionID, spec.SessionID)
 	settledAt(t, f, fork, db.ThreadReady)
 
 	// A fork of the fork keeps one suffix.
@@ -126,15 +152,44 @@ func TestForkWorktreeThreadCopiesTheSessionOntoANewBranch(t *testing.T) {
 	assert.Equal(t, "Draft (fork)", again.Title)
 }
 
-func TestForkFolderThreadStaysInTheFolder(t *testing.T) {
-	f := newFixture(t, func(turn *enginetest.Turn) error { return nil })
-	config := realTempDir(t)
-	f.threads.env = configEnv{dir: config}
+// TestForkFollowsTheDirectorysConfiguredMode: a directory set to shared
+// gives the fork the same directory, even when the source got a worktree
+// before the setting changed; set back to worktree, the next fork gets one.
+func TestForkFollowsTheDirectorysConfiguredMode(t *testing.T) {
+	f, config := forkThreadFixture(t)
+	ctx := context.Background()
+	src, err := f.threads.Start(ctx, f.project, StartSpec{Title: "Draft", Task: "write a draft", Origin: "user"})
+	require.NoError(t, err)
+	src = settledAt(t, f, src, db.ThreadIdle)
+	require.NotEmpty(t, src.Branch, "started under worktree mode")
+	writeSession(t, config, src)
+
+	p, err := f.store.GetProject(f.project.ID)
+	require.NoError(t, err)
+	p.Repos[0].WorkspaceMode = db.WorkspaceShared
+	require.NoError(t, f.store.SaveProject(p))
+	shared, err := f.threads.ForkThread(ctx, src.ID)
+	require.NoError(t, err)
+	assert.Equal(t, db.CanonicalPath(f.repo), shared.Cwd, "the configured shared directory, not the source's worktree")
+	assert.Empty(t, shared.Branch)
+	assert.Equal(t, src.SessionID, shared.ForkFrom)
+
+	p.Repos[0].WorkspaceMode = db.WorkspaceWorktree
+	require.NoError(t, f.store.SaveProject(p))
+	own, err := f.threads.ForkThread(ctx, src.ID)
+	require.NoError(t, err)
+	assert.NotEmpty(t, own.Branch)
+	assert.NotEqual(t, src.Cwd, own.Cwd)
+	assert.NotEqual(t, f.repo, own.Cwd)
+}
+
+func TestForkFolderThreadSharesTheFolder(t *testing.T) {
+	f, config := forkThreadFixture(t)
 	folder := realTempDir(t)
 	s, err := f.startFolder(folder, FolderThreadSpec{Task: "look around", Effort: "high"})
 	require.NoError(t, err)
 	s = settledAt(t, f, s, db.ThreadIdle)
-	srcFile := writeSession(t, config, s)
+	writeSession(t, config, s)
 	// A resolved thread forks too, and stays resolved.
 	s.Status = db.ThreadResolved
 	require.NoError(t, f.store.SaveThread(s))
@@ -146,16 +201,18 @@ func TestForkFolderThreadStaysInTheFolder(t *testing.T) {
 	assert.Empty(t, fork.Branch)
 	assert.Equal(t, "high", fork.EffortOverride)
 	assert.Equal(t, db.ThreadIdle, fork.Status)
-	assert.FileExists(t, filepath.Join(filepath.Dir(srcFile), fork.SessionID+".jsonl"))
+	assert.Equal(t, s.SessionID, fork.ForkFrom)
 	again, err := f.store.GetThread(s.ID)
 	require.NoError(t, err)
 	assert.Equal(t, db.ThreadResolved, again.Status)
+
+	// A terminal can't take a fork whose session isn't made yet.
+	_, err = f.threads.Handoff(fork.ID)
+	assert.ErrorIs(t, err, ErrForkPending)
 }
 
 func TestForkRefusesWhatCannotBeForked(t *testing.T) {
-	f := newFixture(t, func(turn *enginetest.Turn) error { return nil })
-	config := realTempDir(t)
-	f.threads.env = configEnv{dir: config}
+	f, _ := forkThreadFixture(t)
 	ctx := context.Background()
 
 	// No turn yet: nothing to copy.

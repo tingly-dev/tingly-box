@@ -423,7 +423,7 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithRequestModel(TitleRequest{}),
 		swagger.WithResponseModel(db.Thread{}))
 	api.POST("/threads/:id/fork", h.fork, tag,
-		swagger.WithDescription("Fork the thread into a new one in the same project whose Claude Code session is a copy of this one's (a new session id; this session is only read). A worktree thread's fork gets a new branch from this thread's branch; a folder or shared-directory thread's works in the same directory. Refused while a turn or background task runs"),
+		swagger.WithDescription("Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs"),
 		swagger.WithResponseModel(db.Thread{}))
 	api.POST("/threads/:id/handoff", h.handoff, tag,
 		swagger.WithDescription("Release the thread to a terminal: closes its process and returns the command that resumes it"),
@@ -539,7 +539,7 @@ func fail(c *gin.Context, err error) {
 	case errors.Is(err, rt.ErrPaused), errors.Is(err, rt.ErrArchived), errors.Is(err, rt.ErrThreadArchived), errors.Is(err, rt.ErrResolved), errors.Is(err, rt.ErrNoPrompt), errors.Is(err, rt.ErrRestarting),
 		errors.Is(err, rt.ErrTaskNotRunning), errors.Is(err, rt.ErrBusy), errors.Is(err, rt.ErrNoFailedTurn),
 		errors.Is(err, rt.ErrNotQueued), errors.Is(err, rt.ErrNotInsertable),
-		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported), errors.Is(err, rt.ErrNothingToFork):
+		errors.Is(err, rt.ErrBtwNoSession), errors.Is(err, rt.ErrBtwUnsupported), errors.Is(err, rt.ErrNothingToFork), errors.Is(err, rt.ErrForkPending):
 		apierr.Message(c, http.StatusConflict, err.Error())
 	case errors.Is(err, rt.ErrTaskOutputUnset), errors.Is(err, os.ErrNotExist):
 		// The output file may be gone; never echo its path.

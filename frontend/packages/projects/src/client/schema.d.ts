@@ -1530,8 +1530,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Fork the thread into a new one in the same project whose Claude Code session is a copy of this one's (a new session id; this session is only read). A worktree thread's fork gets a new branch from this thread's branch; a folder or shared-directory thread's works in the same directory. Refused while a turn or background task runs
-         * @description Fork the thread into a new one in the same project whose Claude Code session is a copy of this one's (a new session id; this session is only read). A worktree thread's fork gets a new branch from this thread's branch; a folder or shared-directory thread's works in the same directory. Refused while a turn or background task runs
+         * Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs
+         * @description Fork the thread into a new one in the same project whose Claude Code session is a fork of this one's, made by its first message (a new session id, cut at this session's last message; this session is only read). The fork's workspace follows the directory's configured mode: worktree gives it a new branch from this thread's branch, shared (and a folder) the same directory. Refused while a turn or background task runs
          */
         post: operations["apiV1ThreadsIdForkPost"];
         delete?: never;
