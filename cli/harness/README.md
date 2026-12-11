@@ -425,9 +425,20 @@ quote expansion; paths supplied via `--real` / `HARNESS_BIN` preserve spaces.
 
 ### Agent config
 
-Per-agent env/config is **not** hand-built here — it's delegated to the
-canonical `internal/agent` package (`BuildClaudeCodeEnv`, `BuildOpenCodeConfig`,
-…) so the harness and production share one source of truth.
+Per-agent configuration is built by the production helpers:
+`internal/agent` for Claude Code / OpenCode and
+`internal/config.RenderCodexConfigTOML` for Codex. Codex's self-hosted provider sets
+`requires_openai_auth = true`, so its isolated `auth.json` token is sent in
+`Authorization: Bearer ...`. This uses the gateway token and requires no
+OpenAI/ChatGPT account. The child also receives that token as `OPENAI_API_KEY`
+to override any key inherited from the calling shell.
+
+With Codex installed, run the authenticated mock regression (including an
+incorrect inherited API key) without any real provider credentials:
+
+```bash
+HARNESS_CODEX_E2E=1 go test ./cli/harness -run '^TestCodexAgentMockAuthorization$' -v
+```
 
 **Use it for:** final compatibility validation against real CLIs and real
 providers.

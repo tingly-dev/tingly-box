@@ -243,6 +243,7 @@ func executeCodexWithEnv(env *protocoltest.AgentTestEnv, model string, prompt st
 	}
 
 	gatewayURL := env.BaseURL() + "/tingly/codex"
+	apiKey := env.ModelToken()
 
 	codexHome, err := os.MkdirTemp("", "harness-codex-*")
 	if err != nil {
@@ -250,13 +251,13 @@ func executeCodexWithEnv(env *protocoltest.AgentTestEnv, model string, prompt st
 	}
 	defer os.RemoveAll(codexHome)
 
-	configTOML, authJSON, err := codexHomeFiles(gatewayURL, model, env.ModelToken())
+	configTOML, authJSON, err := codexHomeFiles(gatewayURL, model, apiKey)
 	if err != nil {
 		return nil, err
 	}
 	configPath := filepath.Join(codexHome, "config.toml")
 	result.SettingsPath = configPath
-	if err := os.WriteFile(configPath, configTOML, 0644); err != nil {
+	if err := os.WriteFile(configPath, configTOML, 0600); err != nil {
 		return nil, fmt.Errorf("write codex config: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(codexHome, "auth.json"), authJSON, 0600); err != nil {
@@ -276,7 +277,8 @@ func executeCodexWithEnv(env *protocoltest.AgentTestEnv, model string, prompt st
 	fmt.Printf("🚀 Command: CODEX_HOME=%s codex exec --dangerously-bypass-approvals-and-sandbox %q\n\n", codexHome, prompt)
 
 	cmd := exec.Command(binPath, "exec", "--dangerously-bypass-approvals-and-sandbox", prompt)
-	cmd.Env = append(os.Environ(), fmt.Sprintf("CODEX_HOME=%s", codexHome))
+	// Do not inherit a developer key in place of the isolated gateway token.
+	cmd.Env = append(os.Environ(), "CODEX_HOME="+codexHome, "OPENAI_API_KEY="+apiKey)
 	output, timedOut, err := runAgentCmdWithTimeout(cmd, timeout)
 	finishAgentResult(result, start, output, timedOut, timeout, err)
 	return result, nil
