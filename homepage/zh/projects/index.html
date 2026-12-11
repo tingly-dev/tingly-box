@@ -50,48 +50,18 @@
             <span id="hero-level">目标交给协调者</span>
           </p>
           <ol id="pj-captions" hidden>
-            <li data-at="0">目标交给协调者</li>
-            <li data-at="3">线程并行推进，各占一个分支</li>
-            <li data-at="4">只有需要你拍板的事才来找你</li>
-            <li data-at="6">成果以 PR 交付，手机上同步可见</li>
+            <li data-beat="0">目标交给协调者</li>
+            <li data-beat="1">协调者把工作拆给并行的线程</li>
+            <li data-beat="2">线程共用知识库，互相传递文件</li>
+            <li data-beat="3">只有需要你拍板的事，经 IM 找到你</li>
+            <li data-beat="4">成果以 PR 交付</li>
+            <li data-beat="5">协调者回报进展，并把经验记下</li>
           </ol>
         </div>
 
-        <!-- 场景先以完整状态写好；src/hero/projects.ts 按 data-from / data-until / data-states 逐幕播放。 -->
-        <div class="pj-stage" id="pj-stage" role="img" aria-label="一个项目：你把目标交给协调者，它启动三个并行的 Claude Code 线程；其中一个请求批准，第一个 PR 合并后，手机上收到通知。">
-          <div class="pj-window" aria-hidden="true">
-            <div class="pj-head"><span class="dots"><i></i><i></i><i></i></span><b>支付接口延迟</b><span>3 个线程</span></div>
-            <div class="pj-body">
-              <div class="pj-msg pj-you" data-from="1"><span class="pj-type" data-type>把 /charge 的 p99 压到 300 毫秒以内，重试一个都不能丢。</span></div>
-              <div class="pj-msg pj-coord" data-from="2"><b>协调者</b>找到两个热点，还缺一道保护。每处各开一个线程。</div>
-              <ol class="pj-threads">
-                <li class="pj-thread" data-from="3" data-states="3:working 6:ready" data-state="ready" style="--d: 5.5s">
-                  <span class="pj-mark"></span><span class="pj-name">用 Redis 缓存幂等键</span>
-                  <span class="pj-meta"><span class="pj-run">进行中</span><span class="pj-pr">PR #214 · 已合并</span></span>
-                  <span class="pj-progress"></span>
-                </li>
-                <li class="pj-thread" data-from="3" data-states="3:working 4:waiting 5:working 7:ready" data-state="waiting" style="--d: 7s">
-                  <span class="pj-mark"></span><span class="pj-name">调优数据库连接池</span>
-                  <span class="pj-meta"><span class="pj-run">进行中</span><span class="pj-ask">等你处理</span><span class="pj-pr">PR #215 · 检查通过</span></span>
-                  <span class="pj-progress"></span>
-                </li>
-                <li class="pj-thread" data-from="3" data-states="3:working 7:ready" data-state="working" style="--d: 9s">
-                  <span class="pj-mark"></span><span class="pj-name">SDK 增加重试预算</span>
-                  <span class="pj-meta"><span class="pj-run">进行中</span><span class="pj-pr">PR #37 · 待审阅</span></span>
-                  <span class="pj-progress"></span>
-                </li>
-              </ol>
-              <div class="pj-decision" data-from="4" data-until="5">
-                <p><b>调优数据库连接池</b> 请求：能否对 staging 环境运行 <code>go test -run Bench</code>？</p>
-                <div class="pj-actions"><span class="pj-btn pj-btn-yes">允许</span><span class="pj-btn">拒绝</span></div>
-              </div>
-            </div>
-          </div>
-          <div class="pj-phone" aria-hidden="true">
-            <p class="pj-phone-title">Telegram</p>
-            <div class="pj-notif" data-from="6"><small><i>T</i>Tingly Box · 刚刚</small>PR #214 已合并：用 Redis 缓存幂等键</div>
-            <div class="pj-notif" data-from="4" data-until="6"><small><i>T</i>Tingly Box · 刚刚</small>「调优数据库连接池」在等你，在这里就能允许或拒绝。</div>
-          </div>
+        <!-- 各部分如何协同：由 src/hero/graph.ts 绘制并播放。 -->
+        <div class="pg-wrap">
+          <svg id="pj-graph" class="pg" viewBox="-10 20 680 520" role="img" aria-label="Tingly Projects 的工作方式：你把目标交给协调者；它把工作分给多个线程，线程共用知识库和文件；需要拍板的事经 IM 找到你，你的回复再传回去；成果以 PR 交付。"></svg>
         </div>
       </div>
     </section>

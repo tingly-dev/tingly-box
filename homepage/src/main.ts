@@ -2,7 +2,7 @@ import './styles.css';
 import { AGENT_GROUPS, CHANNELS, PROVIDER_GROUPS } from './data/brands';
 import { mountFlow } from './flow/stage';
 import { startHero } from './hero/hero';
-import { startProjectsStage } from './hero/projects';
+import { startProjectsGraph } from './hero/graph';
 import { mountCopyButtons } from './ui/copy';
 import { mountIcons } from './ui/icons';
 import { renderLogoGroups, renderLogos } from './ui/logos';
@@ -34,5 +34,5 @@ const flowSvg = document.querySelector<SVGSVGElement>('#flow-svg');
 const flowScroll = document.querySelector<HTMLElement>('.flow-scroll');
 if (flowSvg && flowScroll) mountFlow(flowSvg, flowScroll);
 
-const stage = document.querySelector<HTMLElement>('#pj-stage');
-if (stage) startProjectsStage(stage, document.getElementById('hero-level'), document.getElementById('pj-captions'));
+const graph = document.querySelector<SVGSVGElement>('#pj-graph');
+if (graph) startProjectsGraph(graph, document.getElementById('hero-level'), document.getElementById('pj-captions'));

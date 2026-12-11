@@ -56,24 +56,33 @@ it had no page. The user asked for three things:
   - It stays on the root for a link to a section (`/#start`, as the README's links are), for unknown ids, and when
     storage throws.
   - `/projects/`, `/zh/` and the other pages are explicit deep links and never redirect.
-- **Projects first screen: a scripted scene** (`src/hero/projects.ts`; markup in each language's page). It mirrors the
-  Tingly Box hero: copy on the left, and on the right a project window plus a phone, playing the story in eight scenes
-  (~17 s):
-  1. You type the goal.
-  2. The coordinator answers and three threads start, running in parallel with their own progress.
-  3. One thread turns "waiting on you", a decision card appears, and the phone gets the same question over IM.
-  4. The answer goes back.
-  5. The first PR is merged, and the phone gets that too.
-  6. Every thread ends with its PR.
+- **Projects first screen: an abstract graph of how the parts work together** (`src/hero/graph.ts` draws and plays it,
+  `src/hero/beats.ts` holds the story). It mirrors the Tingly Box hero: copy on the left, and on the right icon tiles
+  in the same style as the Box hero's tiles, linked by faint dashed edges. The nodes are:
+  - you;
+  - the coordinator (the dark T);
+  - three threads (Claude Code);
+  - knowledge;
+  - files;
+  - IM bots (Telegram, Feishu, WeChat);
+  - pull requests.
 
-  The caption line under the copy follows the scene, as the Box hero's does. It is plain DOM and CSS, with no new
-  dependency and ink tones only: a turning ring for working, a pulsing filled dot for waiting, a check for done.
-  - **Declarative timeline:** elements carry `data-from` / `data-until` (shown from scene n until m) and `data-states`
-    ("3:working 4:waiting 5:working 7:ready"). The script only sets the scene.
-  - **Without JS or under reduced motion**, the markup's own state shows: every element visible in a composed
-    summary (one PR merged, one thread waiting with its card, one working, both notifications).
-  - **Pacing:** it plays three rounds, then rests on the last scene; a click replays it. It pauses off screen and in a
-    background tab.
+  A dot travels along an edge, the edge goes solid, and the node it reaches gives a small pulse. The story plays in six
+  beats, and the caption line under the copy follows the beat, as the Box hero's does:
+  1. A goal goes to the coordinator.
+  2. It fans out to the threads.
+  3. Threads draw on knowledge and pass files along.
+  4. A decision travels thread → coordinator → IM → you, and back.
+  5. Results land as pull requests.
+  6. The coordinator hears back, reports over IM and stores what it learned.
+
+  - **Abstract on purpose:** the user rejected a literal UI mock (a chat window and a phone) as too concrete. The
+    point is how the parts work together, not what a screen looks like.
+  - **Data, not code:** the story is a list of beats, each beat a list of steps, each step the messages that travel
+    at once. The drawn edges are derived from it.
+  - **Looks:** SVG, no new dependency. Ink tones only; the brand logos keep their colours, as on the Box hero.
+  - **Pacing:** it plays three rounds, then rests (a click replays it), and it pauses off screen and in a background
+    tab. Under reduced motion the graph stands still.
 - **Projects below the first screen** follows the Box page's order. The install commands moved out of the hero to
   Quick start and the closing CTA:
   1. stats strip;
@@ -94,7 +103,7 @@ it had no page. The user asked for three things:
   - root math under `/tingly-box/` and `/zh/`;
   - browser-language matching;
   - that the inlined redirect script gives the same answer as `redirectFor` for every stored and browser combination;
-  - the hero's scene and state logic.
+  - the hero's beats and clock.
 
   `script/ci/checks/homepage-build.sh` runs the tests before the build.
 
@@ -104,8 +113,10 @@ it had no page. The user asked for three things:
   would see one language, and the content would flash.
 - A product menu (dropdown): it hides the other product behind a click. Two or three products fit in one control.
 - Redirecting every page by the stored choice: a shared `/projects/` or `/zh/` link has to open what it names.
-- A canvas or video hero for Projects: the story is UI (chat, threads, a card, a phone). DOM reads sharper, can be
-  translated per language and costs no new dependency.
+- A literal scene (a project window typing a goal, a decision card, a phone getting notifications): too concrete.
+  The user wants the higher-level picture of nodes working together.
+- A canvas or video hero for Projects: an SVG graph reads sharp at any size, takes translated labels and costs no new
+  dependency.
 
 ## Open questions
 

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { stateAt, shownAt } from './hero/projects.ts';
+import { BEATS, REST_MS, STEP_MS, at, edges, roundMs, timeline } from './hero/beats.ts';
 import {
   CHOICE_KEY, DEFAULT_LANG, DEFAULT_PRODUCT, LANGS, LANG_KEY, PRODUCTS,
   browserLang, langOf, neighbour, pagePath, redirectFor, redirectScript, siteRoot, type Lang, type Product,
@@ -108,15 +108,29 @@ test('the inlined script keeps the query, and stays for a section link or unread
   }));
 });
 
-test('the Projects hero: states and timed elements per scene', () => {
-  const spec = '3:working 4:waiting 5:working 7:ready';
-  assert.equal(stateAt(spec, 2), undefined);
-  assert.equal(stateAt(spec, 3), 'working');
-  assert.equal(stateAt(spec, 4), 'waiting');
-  assert.equal(stateAt(spec, 6), 'working');
-  assert.equal(stateAt(spec, 7), 'ready');
-  assert.equal(shownAt(4, 5, 3), false);
-  assert.equal(shownAt(4, 5, 4), true);
-  assert.equal(shownAt(4, 5, 5), false);
-  assert.equal(shownAt(6, undefined, 7), true);
+test('the Projects hero: every beat has steps, every step a message', () => {
+  assert.ok(BEATS.length >= 5);
+  for (const beat of BEATS) {
+    assert.ok(beat.length > 0);
+    for (const step of beat) for (const [a, b] of step) assert.notEqual(a, b);
+  }
+});
+
+test('the Projects hero: the clock maps to steps, beats and packet progress', () => {
+  const steps = timeline();
+  assert.equal(roundMs(), steps.length * STEP_MS + REST_MS);
+  assert.deepEqual(at(0), { index: 0, beat: 0, progress: 0 });
+  assert.equal(at(STEP_MS).index, 1);
+  assert.equal(at(STEP_MS).beat, 1);
+  assert.equal(at(STEP_MS * 2 - 1).progress, 1);
+  // resting at the end of a round, then round two starts over
+  assert.equal(at(steps.length * STEP_MS + 10).index, -1);
+  assert.equal(at(roundMs() + 5).index, 0);
+});
+
+test('the Projects hero: each pair of nodes is drawn once, whichever way messages go', () => {
+  const keys = edges().map(([a, b]) => [a, b].sort().join('|'));
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(keys.includes('coord|you'));
+  assert.ok(keys.includes('im|you'));
 });
