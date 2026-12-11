@@ -111,8 +111,8 @@ export const project: Dict<typeof projectEn> = {
     },
     needsYou: {
         title: '等你处理', titleCount: '等你处理 · {{count}}', tabCount_one: '等你处理 · {{count}} 件', tabCount_other: '等你处理 · {{count}} 件',
-        count_one: '{{count}} 件等你处理', count_other: '{{count}} 件等你处理',
-        decisions: '协调者的决定', threads: '线程',
+        count_one: '{{count}} 张卡片等你决定', count_other: '{{count}} 张卡片等你决定',
+        decisions: '协调者的决定', requests: '授权与提问', proposals: '待启动的线程',
         empty: '现在没有等你的事。',
     },
     overview: {

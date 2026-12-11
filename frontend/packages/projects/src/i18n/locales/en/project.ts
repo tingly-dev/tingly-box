@@ -108,8 +108,8 @@ export const project = {
     },
     needsYou: {
         title: 'Needs you', titleCount: 'Needs you · {{count}}', tabCount_one: 'Needs you · {{count}} waiting', tabCount_other: 'Needs you · {{count}} waiting',
-        count_one: '{{count}} waiting on you', count_other: '{{count}} waiting on you',
-        decisions: 'Coordinator decisions', threads: 'Threads',
+        count_one: '{{count}} card to decide', count_other: '{{count}} cards to decide',
+        decisions: 'Coordinator decisions', requests: 'Approvals and questions', proposals: 'Threads to start',
         empty: 'Nothing waits on you right now.',
     },
     overview: {

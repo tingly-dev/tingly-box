@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Project, Thread, ThreadEvent } from '../../client';
+import { pendingRequestOf, ThreadRequestsProvider, type PendingRequest, type ThreadRequests } from '../../hooks/threadRequests';
 import { NeedsYouView, needsYouCount } from './NeedsYouView';
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }));
@@ -11,8 +13,8 @@ afterEach(() => {
 });
 
 const project = { id: 'p', name: 'Pay', coordinator_model: 'sonnet' } as Project;
-const th = (id: string, title: string, status: string, updated_at: string, o: Partial<Thread> = {}): Thread =>
-    ({ id, title, status, updated_at, created_at: updated_at, seq: 0, running_tasks: 0, ...o } as Thread);
+const th = (id: string, title: string, status: string, o: Partial<Thread> = {}): Thread =>
+    ({ id, title, status, updated_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z', seq: 0, running_tasks: 0, ...o } as Thread);
 /** A decision event as ProjectPage derives it from the transcript. */
 const decision = (over: { id?: string } & Record<string, unknown> = {}): ThreadEvent => {
     const { id = 'd1', ...payload } = over;
@@ -21,39 +23,58 @@ const decision = (over: { id?: string } & Record<string, unknown> = {}): ThreadE
         payload: JSON.stringify({ question: 'Merge?', options: [{ label: 'Merge main and push' }, { label: "I'll handle it" }], recommended: 0, ...payload }),
     } as ThreadEvent;
 };
+const approval = (id: string, threadId: string, command: string): PendingRequest => pendingRequestOf({
+    id: `e-${id}`, thread_id: threadId, kind: 'approval', content: command,
+    payload: JSON.stringify({ request_id: id, tool: 'Bash', input: { command }, state: 'pending' }), created_at: '2026-11-13T10:00:00Z',
+} as ThreadEvent)!;
+const proposal = (id: string, suggestions: Record<string, unknown>[]): ThreadEvent =>
+    ({ id, kind: 'suggestions', content: '', created_at: '', updated_at: '', payload: JSON.stringify({ suggestions }) } as ThreadEvent);
+
 const base = {
-    project, decisions: [] as ThreadEvent[], threads: [] as Thread[], threadMap: new Map<string, Thread>(),
-    onOpen: vi.fn(), onChooseDecision: vi.fn(async () => {}), onShowDecision: vi.fn(),
+    project, decisions: [] as ThreadEvent[], proposals: [] as ThreadEvent[], threads: [] as Thread[], threadMap: new Map<string, Thread>(),
+    onOpen: vi.fn(), onChooseDecision: vi.fn(async () => {}), onShowDecision: vi.fn(), onCardAction: vi.fn(async () => {}),
 };
+const withRequests = (byThread: Record<string, PendingRequest[]>, ui: ReactNode) =>
+    render(<ThreadRequestsProvider value={{ byThread, respond: vi.fn(async () => 'sent') } as unknown as ThreadRequests}>{ui}</ThreadRequestsProvider>);
 
 describe('NeedsYouView', () => {
-    it('counts the open decisions and the threads that wait or failed, not archived ones', () => {
-        const threads = [
-            th('a', 'A', 'waiting', '2026-01-01T00:02:00Z'), th('b', 'B', 'failed', '2026-01-01T00:01:00Z'),
-            th('c', 'C', 'working', '2026-01-01T00:00:00Z'), th('d', 'D', 'waiting', '2026-01-01T00:00:00Z', { archived_at: '2026-01-02T00:00:00Z' }),
-        ];
-        expect(needsYouCount([decision()], threads)).toBe(3);
+    it('counts the cards to decide, not the threads that wait or failed', () => {
+        const threads = [th('a', 'A', 'waiting'), th('b', 'B', 'failed'), th('c', 'C', 'waiting', { archived_at: '2026-01-02T00:00:00Z' })];
+        const byThread = { a: [approval('r1', 'a', 'ls'), approval('r2', 'a', 'pwd')], c: [approval('r3', 'c', 'rm')] };
+        const proposals = [proposal('s1', [{ title: 'Open', task: 'x' }, { title: 'Started', task: 'y', thread_id: 't9' }, { title: 'Old', task: 'z', superseded: true }, { title: 'No', task: 'w', dismissed: true }])];
+        // One decision, two pending requests (the archived thread's aside), one proposal still to start; B failed but asks nothing.
+        expect(needsYouCount([decision()], proposals, threads, byThread)).toBe(4);
+        expect(needsYouCount([], [], threads, {})).toBe(0);
     });
 
-    it('lists the decision cards first, then the waiting threads, the one waiting longest first', () => {
+    it('lists decisions, the threads\' requests under the thread they come from, and proposals to start; never a thread on its own', () => {
         const onOpen = vi.fn();
-        render(<NeedsYouView {...base} onOpen={onOpen} decisions={[decision({ question: 'Tag 2.4?' })]}
-            threads={[th('late', 'Late', 'waiting', '2026-01-01T00:05:00Z'), th('early', 'Early', 'failed', '2026-01-01T00:01:00Z'), th('busy', 'Busy', 'working', '2026-01-01T00:00:00Z')]} />);
-        expect(screen.getByText('needsYou.count')).toBeInTheDocument();
-        const decisions = screen.getByRole('region', { name: 'needsYou.decisions' });
-        expect(within(decisions).getByText('Tag 2.4?')).toBeInTheDocument();
-        const threads = within(screen.getByRole('region', { name: 'needsYou.threads' }));
-        const titles = threads.getAllByText(/^(Early|Late|Busy)$/).map((e) => e.textContent);
-        expect(titles).toEqual(['Early', 'Late']);
-        fireEvent.click(threads.getByText('Late'));
-        expect(onOpen).toHaveBeenCalledWith('late');
+        const threads = [th('a', 'Tune the pool', 'waiting'), th('b', 'Flaky test', 'failed')];
+        withRequests({ a: [approval('r1', 'a', 'go test ./...')] },
+            <NeedsYouView {...base} onOpen={onOpen} threads={threads} decisions={[decision({ question: 'Tag 2.4?' })]}
+                proposals={[proposal('s1', [{ title: 'Backfill the cache', task: 'warm it' }])]} />);
+        expect(within(screen.getByRole('region', { name: 'needsYou.decisions' })).getByText('Tag 2.4?')).toBeInTheDocument();
+        const requests = screen.getByRole('region', { name: 'needsYou.requests' });
+        expect(within(requests).getByText('go test ./...')).toBeInTheDocument();
+        fireEvent.click(within(requests).getByRole('button', { name: /Tune the pool/ }));
+        expect(onOpen).toHaveBeenCalledWith('a');
+        expect(within(screen.getByRole('region', { name: 'needsYou.proposals' })).getByText('Backfill the cache')).toBeInTheDocument();
+        // The failed thread asks nothing: it stays in the Threads tab only.
+        expect(screen.queryByText('Flaky test')).not.toBeInTheDocument();
+    });
+
+    it('starts a proposal through the same action as the conversation', () => {
+        const onCardAction = vi.fn(async () => {});
+        withRequests({}, <NeedsYouView {...base} onCardAction={onCardAction} proposals={[proposal('s1', [{ title: 'Backfill the cache', task: 'warm it' }])]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'conversation.start: Backfill the cache' }));
+        expect(onCardAction).toHaveBeenCalledWith('s1', 'start', [0]);
     });
 
     it('answers a card through the same handler as the conversation, and links back to it', () => {
         const onChooseDecision = vi.fn(async () => {});
         const onShowDecision = vi.fn();
         const onOpen = vi.fn();
-        render(<NeedsYouView {...base} onChooseDecision={onChooseDecision} onShowDecision={onShowDecision} onOpen={onOpen}
+        withRequests({}, <NeedsYouView {...base} onChooseDecision={onChooseDecision} onShowDecision={onShowDecision} onOpen={onOpen}
             decisions={[decision({ id: 'd1', question: 'Merge the PR?', thread_id: 't1', thread_seq: 12, thread_title: 'Fix login', number: 2728, link_kind: 'pr' })]} />);
         const card = within(screen.getByTestId('decision-card'));
         fireEvent.click(card.getAllByRole('button', { name: 'conversation.choose' })[0]);
@@ -66,10 +87,10 @@ describe('NeedsYouView', () => {
 
     it('closes every card but the newest after a confirmation, and offers it only with more than one', async () => {
         const onDismissDecisions = vi.fn(async () => {});
-        const { unmount } = render(<NeedsYouView {...base} onDismissDecisions={onDismissDecisions} decisions={[decision({ id: 'only' })]} />);
+        const { unmount } = withRequests({}, <NeedsYouView {...base} onDismissDecisions={onDismissDecisions} decisions={[decision({ id: 'only' })]} />);
         expect(screen.queryByRole('button', { name: 'conversation.decisionDismissOlder' })).not.toBeInTheDocument();
         unmount();
-        render(<NeedsYouView {...base} onDismissDecisions={onDismissDecisions}
+        withRequests({}, <NeedsYouView {...base} onDismissDecisions={onDismissDecisions}
             decisions={[decision({ id: 'new' }), decision({ id: 'mid' }), decision({ id: 'old' })]} />);
         fireEvent.click(screen.getByRole('button', { name: 'conversation.decisionDismissOlder' }));
         const dialog = await screen.findByRole('dialog');
@@ -78,13 +99,13 @@ describe('NeedsYouView', () => {
     });
 
     it('disables choosing while the coordinator cannot take an answer', () => {
-        render(<NeedsYouView {...base} disabled decisions={[decision()]} />);
+        withRequests({}, <NeedsYouView {...base} disabled decisions={[decision()]} />);
         for (const b of within(screen.getByTestId('decision-card')).getAllByRole('button', { name: 'conversation.choose' })) expect(b).toBeDisabled();
     });
 
-    it('says so when nothing waits', () => {
-        render(<NeedsYouView {...base} threads={[th('w', 'W', 'working', '2026-01-01T00:00:00Z')]} />);
+    it('says so when no card waits, even with threads waiting', () => {
+        withRequests({}, <NeedsYouView {...base} threads={[th('w', 'W', 'waiting'), th('f', 'F', 'failed')]} />);
         expect(screen.getByText('needsYou.empty')).toBeInTheDocument();
-        expect(screen.queryByRole('region', { name: 'needsYou.threads' })).not.toBeInTheDocument();
+        expect(screen.queryByText('W')).not.toBeInTheDocument();
     });
 });

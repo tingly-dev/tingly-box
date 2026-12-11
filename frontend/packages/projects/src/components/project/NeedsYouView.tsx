@@ -1,57 +1,73 @@
-import { useState } from 'react';
-import { Box, Button, Typography } from '@mui/material';
+import { useState, type ComponentProps } from 'react';
+import { Box, Button, Link, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { Project, Thread, ThreadEvent } from '../../client';
-import { timeAgo } from '../../utils/format';
-import { ListRow } from '../ListRow';
+import { useThreadRequestsContext, type PendingRequest } from '../../hooks/threadRequests';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { openProposals, SuggestionsCard } from './ConversationPane';
 import { DecisionCard } from './DecisionCard';
 import type { DismissReason } from './decision';
-import { needsUser, NumberedTitle, ThreadStateMark } from './threadStatus';
-import { ThreadRequestSubtitle, ThreadRequestsStrip } from './ThreadRequests';
+import { NumberedTitle } from './threadStatus';
+import { RequestCards } from './ThreadRequests';
 
 interface Props {
     project: Project;
     /** The coordinator's decision cards still waiting for an answer, newest first. */
     decisions: ThreadEvent[];
+    /** The project's threads: whose pending requests to list. */
     threads: Thread[];
     /** The project's threads by id, so a card can name and link what it is about. */
     threadMap: Map<string, Thread>;
-    selectedId?: string;
     onOpen: (id: string) => void;
     onChooseDecision: (messageId: string, index: number, custom?: string) => Promise<void>;
     /** Closes cards without answering them: one from its menu, or every card but the newest. */
     onDismissDecisions?: (ids: string[], reason: DismissReason) => Promise<void>;
     /** Brings a card into view in the conversation. */
     onShowDecision: (id: string) => void;
+    /** The coordinator's proposal cards with a thread still to start. */
+    proposals: ThreadEvent[];
+    /** Starts or dismisses proposals, as the conversation's card does. */
+    onCardAction: ComponentProps<typeof SuggestionsCard>['onAction'];
     /** True while the coordinator cannot take an answer (blocked, saving, recovering). */
     disabled?: boolean;
 }
 
-/** The threads that wait on the user (a request, a question, a failed turn), archived ones aside. */
-const waitingThreads = (threads: Thread[]) => threads.filter((th) => needsUser(th.status) && !th.archived_at);
-
-/** How many things wait on the user in a project: its open decision cards and its threads that need them. */
-export function needsYouCount(decisions: ThreadEvent[], threads: Thread[]) {
-    return decisions.length + waitingThreads(threads).length;
+/** The threads with requests waiting (approvals, questions), archived ones aside, and those requests. */
+function requestGroups(threads: Thread[], byThread: Record<string, PendingRequest[]> | undefined) {
+    return threads
+        .filter((th) => !th.archived_at && (byThread?.[th.id]?.length ?? 0) > 0)
+        .sort((a, b) => a.updated_at.localeCompare(b.updated_at))
+        .map((th) => ({ thread: th, requests: byThread![th.id] }));
 }
 
 /**
- * Everything in a project that waits on the user, in one place
- * (`.design/projects-main-layout.md`): the coordinator's decision cards, as
- * the conversation renders them and answered through the same handler, then
- * the threads that wait (a request, a question, a failed turn), the one
- * waiting longest first, their requests answered in place.
+ * How many cards wait on the user's decision: the coordinator's open decision
+ * cards, the threads' pending approvals and questions, and the proposed threads
+ * not started yet. A thread that waits or failed is not a card: the Threads tab has it.
  */
-export function NeedsYouView({ project, decisions, threads, threadMap, selectedId, onOpen, onChooseDecision, onDismissDecisions, onShowDecision, disabled = false }: Props) {
-    const { t, i18n } = useTranslation('projects');
+export function needsYouCount(decisions: ThreadEvent[], proposals: ThreadEvent[], threads: Thread[], byThread: Record<string, PendingRequest[]> | undefined) {
+    return decisions.length
+        + requestGroups(threads, byThread).reduce((n, g) => n + g.requests.length, 0)
+        + proposals.reduce((n, e) => n + openProposals(e.payload), 0);
+}
+
+/**
+ * The cards in a project that wait on the user's decision, in one place
+ * (`.design/projects-main-layout.md`): the coordinator's decision cards, the
+ * threads' approvals and questions, and the threads proposed to start. Each is
+ * the card the conversation or the thread shows, answered through the same
+ * handler. Threads themselves are not listed again; the Threads tab has them.
+ */
+export function NeedsYouView({ project, decisions, proposals, threads, threadMap, onOpen, onChooseDecision, onDismissDecisions, onShowDecision, onCardAction, disabled = false }: Props) {
+    const { t } = useTranslation('projects');
+    const ctx = useThreadRequestsContext();
     const [confirmOlder, setConfirmOlder] = useState(false);
-    const waiting = waitingThreads(threads).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+    const groups = requestGroups(threads, ctx?.byThread);
     // Newest first: everything after the first card is older.
     const older = decisions.slice(1).map((e) => e.id!).filter(Boolean);
     const dismissOne = onDismissDecisions && ((id: string, reason: DismissReason) => onDismissDecisions([id], reason));
-    const total = decisions.length + waiting.length;
+    const total = needsYouCount(decisions, proposals, threads, ctx?.byThread);
     const heading = (label: string, count: number) => (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, pt: 1.25, pb: 0.5 }}>
             <Typography component="h3" sx={{ fontSize: fontSizes.sm, fontWeight: 600 }}>{label}</Typography>
@@ -81,14 +97,29 @@ export function NeedsYouView({ project, decisions, threads, threadMap, selectedI
                         </Box>
                     </Box>
                 )}
-                {waiting.length > 0 && (
-                    <Box component="section" aria-label={t('needsYou.threads')}>
-                        {heading(t('needsYou.threads'), waiting.length)}
-                        <Box sx={{ px: 0.5 }}>
-                            {waiting.map((th) => (
-                                <ListRow key={th.id} title={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}><ThreadStateMark status={th.status} /><NumberedTitle thread={th} /></Box>}
-                                    subtitle={<ThreadRequestSubtitle thread={th} />} footer={<ThreadRequestsStrip thread={th} onOpen={onOpen} />}
-                                    meta={timeAgo(th.updated_at, i18n.language)} selected={th.id === selectedId} onClick={() => onOpen(th.id)} />
+                {groups.length > 0 && (
+                    <Box component="section" aria-label={t('needsYou.requests')}>
+                        {heading(t('needsYou.requests'), groups.reduce((n, g) => n + g.requests.length, 0))}
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, px: 1.5 }}>
+                            {groups.map(({ thread, requests }) => (
+                                <Box key={thread.id} data-testid="needs-you-requests">
+                                    {/* Whose request it is, a way into that thread for the full context. */}
+                                    <Link component="button" type="button" underline="hover" color="text.secondary" onClick={() => onOpen(thread.id)}
+                                        sx={{ display: 'block', mb: 0.5, fontSize: fontSizes.sm, textAlign: 'left' }}>
+                                        <NumberedTitle thread={thread} />
+                                    </Link>
+                                    <RequestCards thread={thread} requests={requests} />
+                                </Box>
+                            ))}
+                        </Box>
+                    </Box>
+                )}
+                {proposals.length > 0 && (
+                    <Box component="section" aria-label={t('needsYou.proposals')}>
+                        {heading(t('needsYou.proposals'), proposals.reduce((n, e) => n + openProposals(e.payload), 0))}
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, px: 1.5 }}>
+                            {proposals.map((e) => (
+                                <SuggestionsCard key={e.id} message={e} threads={threadMap} onAction={onCardAction} onOpen={onOpen} disabled={disabled} />
                             ))}
                         </Box>
                     </Box>

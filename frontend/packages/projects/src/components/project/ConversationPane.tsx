@@ -206,8 +206,14 @@ function originLines(pl: SuggestionsPayload | null | undefined, t: TFunction): s
     ];
 }
 
-function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled }: {
-    message: TranscriptEntry;
+/** How many threads a proposal card can still start: not started, not dismissed, not expired. */
+export function openProposals(payload: unknown): number {
+    return (parse<SuggestionsPayload>(payload)?.suggestions ?? []).filter((s) => !s.dismissed && !s.thread_id && !s.superseded).length;
+}
+
+/** A proposal card: the conversation renders it, and the Overview's Needs you tab while a thread is still to start. */
+export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled }: {
+    message: Pick<TranscriptEntry, 'id' | 'payload'>;
     threads: Map<string, Thread>;
     onAction: (messageId: string, action: string, indexes: number[]) => Promise<void>;
     onOpen: (id: string) => void;
