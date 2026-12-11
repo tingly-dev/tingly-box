@@ -87,3 +87,30 @@ dismisses the card; an opened row has nothing to preview.
   not a keyboard focus, so it never re-opens the card under the pointer.
 - Not previewed: the pending approval's "Details" (the card is live and already
   shows its subject) and the pinned checklist (outside the transcript).
+
+## Transcript text size
+
+`TranscriptFontControl` (**A− · 100% · A+**) sits on the same row, just left of
+the detail toggle; when the row also holds the coordinator's thread-defaults
+button, the order is thread defaults, text size, detail. It changes how large a
+session's transcript reads, not the app.
+
+- **Steps:** 85%, 90%, 100%, 110%, 125%. A− / A+ are disabled at their end; the
+  middle button shows the size and resets to 100% (disabled at 100%). Neutral
+  outlined buttons like the toggle, no colour; a labelled group, each button
+  has an aria label and a tooltip.
+- **How it scales:** CSS `zoom` on the transcript column, with its max width
+  divided by the same factor so the column stays as wide as the composer.
+  Theme sizes are `rem`, so a font-size variable on the container would miss
+  most text; `zoom` scales text, code, tool rows, cards, icons and spacing
+  together and the layout reflows. Rejected: rewriting transcript sizes in
+  `em` (large, and every new component would have to remember it); scaling the
+  root font size (changes the whole app).
+- **Not scaled:** the composer and the controls above it (they are app chrome
+  and keep their size so the row lines up), and portaled overlays (hover
+  previews, menus, dialogs). On a phone the control is hidden and the thread
+  keeps 100%; the phone's browser zoom covers it.
+- **Persistence:** one browser-wide value for the coordinator chat and every
+  thread in every project, `tingly-project.transcript.fontScale`; it is a
+  reading preference of the person at this screen, not of a project. Invalid
+  or missing values mean 100%. Open panes and tabs follow a change.
