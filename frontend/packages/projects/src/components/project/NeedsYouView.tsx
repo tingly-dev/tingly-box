@@ -29,9 +29,12 @@ interface Props {
     disabled?: boolean;
 }
 
+/** The threads that wait on the user (a request, a question, a failed turn), archived ones aside. */
+const waitingThreads = (threads: Thread[]) => threads.filter((th) => needsUser(th.status) && !th.archived_at);
+
 /** How many things wait on the user in a project: its open decision cards and its threads that need them. */
 export function needsYouCount(decisions: ThreadEvent[], threads: Thread[]) {
-    return decisions.length + threads.filter((th) => needsUser(th.status) && !th.archived_at).length;
+    return decisions.length + waitingThreads(threads).length;
 }
 
 /**
@@ -44,9 +47,7 @@ export function needsYouCount(decisions: ThreadEvent[], threads: Thread[]) {
 export function NeedsYouView({ project, decisions, threads, threadMap, selectedId, onOpen, onChooseDecision, onDismissDecisions, onShowDecision, disabled = false }: Props) {
     const { t, i18n } = useTranslation('projects');
     const [confirmOlder, setConfirmOlder] = useState(false);
-    const waiting = threads
-        .filter((th) => needsUser(th.status) && !th.archived_at)
-        .sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+    const waiting = waitingThreads(threads).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
     // Newest first: everything after the first card is older.
     const older = decisions.slice(1).map((e) => e.id!).filter(Boolean);
     const dismissOne = onDismissDecisions && ((id: string, reason: DismissReason) => onDismissDecisions([id], reason));

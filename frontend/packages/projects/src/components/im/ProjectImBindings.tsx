@@ -154,7 +154,7 @@ function MoreTags({ bindings, onUnbind }: { bindings: ChannelBinding[]; onUnbind
     return (
         <>
             <Button size="small" color="inherit" onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="menu" aria-label={t('im.tags.label')}
-                sx={{ ...pillSx, minWidth: 30, fontSize: fontSizes.sm }}>
+                sx={{ ...pillSx, fontSize: fontSizes.sm }}>
                 {t('im.tags.more', { count: bindings.length })}
             </Button>
             <BindingsMenu bindings={bindings} anchor={anchor} onClose={() => setAnchor(null)} onUnbind={onUnbind} />
