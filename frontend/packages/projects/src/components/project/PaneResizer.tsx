@@ -7,6 +7,20 @@ export const PANE_MIN = 360;
 /** The conversation keeps at least this much room beside the pane. */
 const CONVERSATION_MIN = 480;
 
+/** The widest the pane grows by itself, on a wide screen. */
+export const PANE_WIDE = 640;
+/** The conversation's own width cap (800) and its padding: room beyond it is the pane's first. */
+const CONVERSATION_FULL = 832;
+
+/**
+ * The pane's width before the user drags it: PANE_DEFAULT, and on a wide
+ * screen what the conversation (capped at 800) cannot use, up to PANE_WIDE,
+ * instead of empty margins either side of it (`.design/projects-main-layout.md` 2.3).
+ */
+export function paneDefault(room = window.innerWidth): number {
+    return Math.round(Math.min(PANE_WIDE, Math.max(PANE_DEFAULT, room - CONVERSATION_FULL)));
+}
+
 /** `room` is the width the conversation and the pane share. */
 export function clampPane(width: number, room = window.innerWidth): number {
     const max = Math.max(PANE_MIN, room - CONVERSATION_MIN);

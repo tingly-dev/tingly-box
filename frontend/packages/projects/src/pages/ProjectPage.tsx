@@ -7,6 +7,7 @@ import { api, isFolder, type BackgroundTask, type components, unwrap, type Proje
 import { ConversationPane } from '../components/project/ConversationPane';
 import { OverviewPane, type OverviewTab } from '../components/project/OverviewPane';
 import { needsYouCount } from '../components/project/NeedsYouView';
+import { ProjectMoreMenu } from '../components/project/ProjectMoreMenu';
 import { ThreadActivityPopover } from '../components/project/ThreadActivityPopover';
 import { StatusThreadsPopover } from '../components/project/StatusThreadsPopover';
 import { ModelPicker } from '../components/ModelPicker';
@@ -27,7 +28,7 @@ import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { ExpandMore, FloatWindow, Folder, Pause, Refresh, SentFiles, Settings, Star, StarBorder } from '../components/icons';
+import { ExpandMore, FloatWindow, Folder, Pause, Settings } from '../components/icons';
 import { ProjectFilesDialog } from '../components/project/PublishedFiles';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
@@ -630,9 +631,13 @@ export default function ProjectPage() {
             needs={project ? { project, decisions, threadMap, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
     const threadInSide = !!threadEl && threadAt === 'side';
+    // A project nothing has happened in yet (no thread, no decision): no
+    // Overview and no thread defaults, only the conversation and its welcome.
+    // The pane comes with the first thread (`.design/projects-main-layout.md` 2.4).
+    const firstRun = !!project && threads.length === 0 && decisions.length === 0;
     // The side pane holds the Overview, or the open thread in its place; with the
     // Overview elsewhere it holds only the thread.
-    const side = overviewAt === 'side' ? (threadInSide ? threadEl : overviewEl()) : threadInSide ? threadEl : null;
+    const side = firstRun ? null : overviewAt === 'side' ? (threadInSide ? threadEl : overviewEl()) : threadInSide ? threadEl : null;
     const paneToggle = overviewAt === 'window'
         ? { onClick: () => setWindow(!windowOpen), expanded: windowOpen }
         : overviewAt === 'top'
@@ -669,19 +674,11 @@ export default function ProjectPage() {
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
                         {canPlace && <PlacementMenu overview={placement.overview} thread={placement.thread} onOverview={placement.setOverview} onThread={placement.setThread} overviewFloat={placement.overviewFloat} onOverviewFloat={placement.setOverviewFloat} />}
-                        <Tooltip title={t('sentFiles.open')}>
-                            <IconButton size="small" onClick={() => setFilesOpen(true)} aria-label={t('sentFiles.open')}><SentFiles fontSize="small" /></IconButton>
-                        </Tooltip>
                         <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
-                        <Tooltip title={project.starred ? t('common.unstar') : t('common.star')}>
-                            <IconButton size="small" onClick={() => void patch({ starred: !project.starred })}>{project.starred ? <Star fontSize="small" color="primary" /> : <StarBorder fontSize="small" />}</IconButton>
-                        </Tooltip>
-                        <Tooltip title={t('conversation.restart')}>
-                            <span><IconButton size="small" onClick={askRestart} disabled={restarting} aria-label={t('conversation.restart')}><Refresh fontSize="small" /></IconButton></span>
-                        </Tooltip>
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
+                        <ProjectMoreMenu starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
                     </>
                 )}
                 notice={phone && threadId ? undefined : im && (
@@ -690,9 +687,10 @@ export default function ProjectPage() {
                     </Box>
                 )}
                 side={side}
+                hidePaneToggle={firstRun}
                 sideAlwaysOpen={overviewAt !== 'side'}
                 paneToggle={paneToggle}
-                top={overviewAt === 'top' ? (
+                top={overviewAt === 'top' && !firstRun ? (
                     <OverviewBand threads={threads} selectedId={threadId} open={bandOpen} onToggle={() => setBand(!bandOpen)} onOpen={openThread} onTasks={openTasksList} onStatusList={openStatusThreads} needsYou={waiting} onNeedsYou={() => setBandWindow('needs')} onLibrary={() => setBandWindow('library')} onLinks={() => setBandWindow('links')} />
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -760,7 +758,7 @@ export default function ProjectPage() {
                                 onChange={(m) => void patch({ coordinator_auto_answer: m })}
                             />
                         )}
-                        composerContext={project && (
+                        composerContext={project && !firstRun && (
                             // Defaults stay project-scoped; the selected worker's overrides are in its own panel.
                             <>
                                 {primary?.kind === 'git' && <ControlTooltip title={t('repo.primaryModeHelp', { path: primary.root })} suppressed={worktreeMenuOpen}>
@@ -858,7 +856,7 @@ export default function ProjectPage() {
             />
 
             <FloatingWindow
-                open={overviewAt === 'window' && windowOpen}
+                open={overviewAt === 'window' && windowOpen && !firstRun}
                 title={t('project.overview')}
                 storageKey="overview"
                 defaultSize={{ w: 460, h: 520 }}

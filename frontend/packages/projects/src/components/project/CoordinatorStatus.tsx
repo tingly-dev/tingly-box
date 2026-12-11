@@ -42,19 +42,23 @@ export function CoordinatorStatus({ project, coordinator, queued }: Props) {
     const total = coordinator.input_tokens + coordinator.output_tokens;
     const model = project.coordinator_model || coordinator.reported_model;
     const fact = (label: string, value: string, title?: string) => (
-        <Typography component="span" noWrap title={title} sx={{ fontSize: fontSizes.sm, color: 'text.secondary', minWidth: 0, flexShrink: 1 }}>
+        <Typography component="span" noWrap title={title} sx={{ fontSize: fontSizes.sm, lineHeight: '22px', color: 'text.secondary', flexShrink: 0 }}>
             {label} <Box component="span" sx={{ color: 'text.primary' }}>{value}</Box>
         </Typography>
     );
     return (
         <Box component="section" aria-label={t('rail.coordinatorStatus')} sx={{ mx: 2, mt: 1.25, flexShrink: 0, border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper', overflow: 'hidden', containerType: 'inline-size' }}>
             <DisclosureRow open={open} onToggle={toggle} aria-label={t(open ? 'rail.coordinatorStatusHide' : 'rail.coordinatorStatusShow')} sx={{ gap: 1.5 }}>
-                <Box sx={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'baseline', gap: 1.5, overflow: 'hidden' }}>
+                {/* Most telling first. A fact that does not fit wraps onto a
+                    second line the row clips, so the line drops whole facts
+                    from its end instead of cutting each one to a few letters
+                    (`.design/projects-main-layout.md` 2.3). */}
+                <Box data-testid="coordinator-facts" sx={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, maxHeight: 22, overflow: 'hidden' }}>
                     {fill?.pct != null && fact(t('rail.context'), `${fill.pct}%`)}
-                    {coordinator.turns > 0 && fact(t('rail.turns'), String(coordinator.turns))}
                     {model && fact(t('rail.model'), model)}
-                    {coordinator.session_id && fact(t('rail.session'), shortSession(coordinator.session_id), coordinator.session_id)}
                     {total > 0 && fact(t('rail.usage'), formatTokens(total))}
+                    {coordinator.turns > 0 && fact(t('rail.turns'), String(coordinator.turns))}
+                    {coordinator.session_id && fact(t('rail.session'), shortSession(coordinator.session_id), coordinator.session_id)}
                 </Box>
             </DisclosureRow>
             <Collapse in={open} unmountOnExit>

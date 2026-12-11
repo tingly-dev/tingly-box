@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Button, Chip, Collapse, Paper, Typography } from '@mui/material';
+import { Box, Button, Chip, Collapse, Paper, Popover, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ConfirmDialog } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
@@ -35,7 +35,6 @@ import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
-import { readLocal, writeLocal } from '../../utils/storage';
 
 /** The cards' payloads arrive parsed (the transcript adapter reads them); accept both shapes. */
 function parse<T>(payload: unknown): T | null {
@@ -224,6 +223,11 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
     const remaining = visible.filter(({ s }) => !s.thread_id).length;
     const itemActions = actions.filter((a) => (a.scope ?? 'item') !== 'card');
     const cardActions = actions.filter((a) => a.scope === 'card').filter((a) => (a.id === 'start_all' || a.id === 'dismiss_all' ? remaining > 1 : true));
+    // Every proposal left has expired (the plan moved on): the card folds to
+    // one line, opened on demand (`.design/projects-main-layout.md` 2.3).
+    const allExpired = visible.length > 0 && visible.every(({ s }) => s.superseded && !s.thread_id);
+    const [expiredOpen, setExpiredOpen] = useState(false);
+    const folded = allExpired && !expiredOpen;
     if (visible.length === 0) return null;
     const run = async (a: ProposalAction, indexes: number[], title?: string) => {
         if (a.id === 'dismiss' || a.id === 'dismiss_all') {
@@ -265,7 +269,14 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
     };
     return (
         <Paper variant="outlined" sx={{ borderRadius: radius.card, p: 1.5 }} data-testid="suggestions-card">
-            <Typography variant="overline" color="text.secondary">{pl?.title || t('conversation.suggested')}</Typography>
+            {allExpired ? (
+                <DisclosureRow open={expiredOpen} onToggle={() => setExpiredOpen(!expiredOpen)} sx={{ minHeight: 28, px: 0, py: 0, gap: 1 }}>
+                    <Box component="span" sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
+                        {pl?.title || t('conversation.suggested')} · {t('conversation.expiredCount', { count: visible.length })}
+                    </Box>
+                </DisclosureRow>
+            ) : <Typography variant="overline" color="text.secondary">{pl?.title || t('conversation.suggested')}</Typography>}
+            {!folded && <>
             {pl?.intent && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{pl.intent}</Typography>}
             {originLines(pl, t).map((line) => (
                 <Typography key={line} variant="body2" color="text.secondary" data-testid="proposal-origin" sx={{ mt: 0.25 }}>{line}</Typography>
@@ -302,6 +313,7 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
                     </Box>
                 )}
             </Box>
+            </>}
             <ConfirmDialog
                 open={confirm !== null}
                 title={t('conversation.dismissConfirmTitle')}
@@ -425,15 +437,15 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     // again), and new entries followed only while the view is at the bottom.
     const inputHistory = useMemo(() => userInputHistory(messages), [messages]);
     const { scroller: scrollRef, contentRef, onScroll, awayFromBottom, toLatest, pause } = useConversationScroll({ conversationId: threadId, messages, busy, detail });
-    const [settingsOpen, setSettingsOpen] = useState(() => readLocal('conversation.threadDefaultsOpen') === '1');
-    const toggleSettings = () => {
-        writeLocal('conversation.threadDefaultsOpen', settingsOpen ? '0' : '1');
-        setSettingsOpen(!settingsOpen);
-    };
+    // The project's thread defaults: one quiet button on the row of the
+    // Detailed | Concise switch, its pickers in a popover (they configure new
+    // threads, not this conversation, so they stay out of the composer's own row).
+    const [settingsAnchor, setSettingsAnchor] = useState<HTMLElement | null>(null);
+    const settingsRef = useRef<HTMLDivElement>(null);
 
     // The coordinator's own model and effort in the same one-row toolbar a
-    // thread uses; the project's thread defaults stay in the labelled fold
-    // above the box (they configure new threads, not this conversation).
+    // thread uses; the project's thread defaults stay behind their button
+    // on the Detailed | Concise row (they configure new threads, not this conversation).
     const composerBox = useElementWidth<HTMLDivElement>();
     const composerInner = composerBox.width > 0 ? composerBox.width - 28 : 800;
     const bucket = composerInner >= 560 ? 'wide' : composerInner >= 440 ? 'mid' : 'narrow';
@@ -610,17 +622,21 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                 )}
                 <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
                 {disabledReason}
-                <MessageDetailControl detail={detail} onChange={setDetail} surface="conversation" />
-                {composerContext && (
-                    <Box sx={{ mb: 0.75, borderRadius: radius.card, bgcolor: 'action.hover', fontSize: fontSizes.sm, color: 'text.secondary', overflow: 'hidden' }}>
-                        <DisclosureRow open={settingsOpen} onToggle={toggleSettings} sx={{ minHeight: 30, px: 1.25, py: 0, gap: 1 }}>
+                <MessageDetailControl detail={detail} onChange={setDetail} surface="conversation" start={composerContext && (
+                    <Box ref={settingsRef} sx={{ display: 'inline-flex', minWidth: 0 }}>
+                        <DisclosureRow open={!!settingsAnchor} onToggle={() => setSettingsAnchor(settingsAnchor ? null : settingsRef.current)}
+                            aria-haspopup="dialog" sx={{ minHeight: 28, px: 1, py: 0, gap: 0.75, borderRadius: radius.chip, fontSize: fontSizes.sm }}>
                             <Settings sx={{ fontSize: 15 }} />
-                            <Box component="span" title={t('projectSettings.threadDefaultsHelp')} sx={{ flex: 1 }}>{t('projectSettings.threadDefaults')}</Box>
+                            <Box component="span" title={t('projectSettings.threadDefaultsHelp')} sx={{ whiteSpace: 'nowrap' }}>{t('projectSettings.threadDefaults')}</Box>
                         </DisclosureRow>
-                        <Collapse in={settingsOpen} unmountOnExit>
-                            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 1.25, pb: 1 }}>{composerContext}</Box>
-                        </Collapse>
                     </Box>
+                )} />
+                {composerContext && (
+                    <Popover open={!!settingsAnchor} anchorEl={settingsAnchor} onClose={() => setSettingsAnchor(null)}
+                        anchorOrigin={{ vertical: 'top', horizontal: 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                        slotProps={{ paper: { sx: { p: 1.25, maxWidth: 560 } } }}>
+                        <Box role="group" aria-label={t('projectSettings.threadDefaults')} sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>{composerContext}</Box>
+                    </Popover>
                 )}
                 <HeldMessages held={queued ?? []} canInsert={canInsertQueued} canInterrupt={canInterruptQueued} onInsert={onInsertQueued} onInterrupt={onInterruptQueued} onClear={clearQueued} />
                 <ThreadComposer
