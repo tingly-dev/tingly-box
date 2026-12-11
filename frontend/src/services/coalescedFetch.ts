@@ -13,6 +13,8 @@
 // began before the write landed. Each caller gets its own Response clone, so
 // bodies are read (and mutated, e.g. sorted in place) independently.
 
+import { reportResponse } from './authState';
+
 const inflight = new Map<string, Promise<Response>>();
 
 // Bumped whenever a mutation starts or settles. A cached read taken under an
@@ -35,12 +37,21 @@ const withCallerSignal = (shared: Promise<Response>, signal: AbortSignal | null 
     });
 };
 
+// Lets authState notice a stale user token (see reportResponse).
+const observe = (url: string, headers: Headers) => (res: Response): Response => {
+    reportResponse(url, headers.get('Authorization'), res.status);
+    return res;
+};
+
 export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     if (method !== 'GET') {
         inflight.clear();
         epoch += 1;
-        return fetch(input, init).finally(() => {
+        // Not new Request(input, init): that would consume a stream body.
+        const url = input instanceof Request ? input.url : String(input);
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        return fetch(input, init).then(observe(url, headers)).finally(() => {
             inflight.clear();
             epoch += 1;
         });
@@ -58,7 +69,7 @@ export const coalescedFetch = (input: RequestInfo | URL, init?: RequestInit): Pr
             headers: request.headers,
             credentials: request.credentials,
             cache: request.cache,
-        });
+        }).then(observe(request.url, request.headers));
         shared = started;
         inflight.set(key, started);
         const forget = () => {

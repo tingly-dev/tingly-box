@@ -157,13 +157,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                             },
                         });
 
-                        if (result.response.ok) {
-                            // Token is valid
+                        if (result.response.status === 401) {
+                            // The server rejected this token: it is stale.
+                            localStorage.removeItem('user_auth_token');
+                        } else {
+                            // Valid, or the server could not answer: a 502/503
+                            // from a reverse proxy while tingly-box restarts says
+                            // nothing about the token, and dropping it here would
+                            // log the user out of every tab. API calls report a
+                            // real 401 later (services/authState.ts).
+                            if (!result.response.ok) {
+                                console.warn('Token validation got HTTP', result.response.status, '- keeping the stored token');
+                            }
                             setToken(finalToken);
                             await api.initialize();
-                        } else {
-                            // Token is invalid
-                            localStorage.removeItem('user_auth_token');
                         }
                     } catch (validateError) {
                         // Validation request failed (network error, server error, etc.)
@@ -193,7 +200,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             // Only show prompt if:
             // 1. Initialization is complete (don't show for initial invalid token)
             // 2. Not already on login page
-            if (!isInitializingRef.current && window.location.pathname !== '/login') {
+            if (!isInitializingRef.current && !window.location.pathname.startsWith('/login')) {
                 setToken(null);
                 setAuthPromptOpen(true);
             }
@@ -205,7 +212,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                 if (e.newValue === null) {
                     setToken(null);
                 } else if (e.newValue && e.newValue.trim() !== '') {
+                    // Logged in (or the token was reset) in another tab: this
+                    // tab is authenticated again, so drop its login prompt.
                     setToken(e.newValue);
+                    setAuthPromptOpen(false);
                 }
             }
         };

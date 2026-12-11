@@ -10,6 +10,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/internal/config"
 	"github.com/tingly-dev/tingly-box/internal/constant"
+	"github.com/tingly-dev/tingly-box/internal/middleware"
 	"github.com/tingly-dev/tingly-box/internal/server/module"
 	"github.com/tingly-dev/tingly-box/internal/server/module/apierr"
 	"github.com/tingly-dev/tingly-box/internal/server/module/imagegen"
@@ -351,8 +352,7 @@ func (s *Server) ValidateAuthToken(c *gin.Context) {
 	if cfg != nil && cfg.HasUserToken() {
 		configToken := cfg.GetUserToken()
 
-		// Direct token comparison
-		if token == configToken || strings.TrimPrefix(token, "Bearer ") == configToken {
+		if middleware.TokenEqual(strings.TrimPrefix(token, "Bearer "), configToken) {
 			c.JSON(http.StatusOK, gin.H{
 				"success": true,
 				"valid":   true,

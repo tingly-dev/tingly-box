@@ -22,7 +22,6 @@ import (
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/pkg/auth"
 )
 
 // Config represents the global configuration
@@ -313,7 +312,10 @@ func NewConfig(opts ...ConfigOption) (*Config, error) {
 
 	// Ensure tokens exist even for existing configs
 	updated := false
-	if cfg.JWTSecret == "" {
+	if isWeakSecret(cfg.JWTSecret) {
+		// Empty, or the clock-derived value older versions wrote. Only token
+		// generation signs with it (tokens are compared as strings, never
+		// verified against it), so replacing it invalidates nothing.
 		cfg.JWTSecret = generateSecret()
 		updated = true
 	}
@@ -342,13 +344,28 @@ func NewConfig(opts ...ConfigOption) (*Config, error) {
 		logrus.Warn("  2. CLI: tingly-box auth token --reset (coming soon)")
 		logrus.Warn("=============================================")
 	}
+	if isWeakSecret(cfg.MultiTenantConfig.APITokenSecret) && cfg.MultiTenantConfig.APITokenSecret != "" {
+		// Same clock-derived form as JWTSecret; nothing verifies signatures
+		// made with it (sharing keys are looked up in the database).
+		cfg.MultiTenantConfig.APITokenSecret = generateSecret()
+		updated = true
+	}
 	if cfg.ModelToken == "" {
-		modelToken, err := auth.NewJWTManager(cfg.JWTSecret).GenerateToken("tingly-box")
+		modelToken, err := GenerateModelToken()
 		if err != nil {
 			return nil, fmt.Errorf("failed to generate secure model token: %w", err)
 		}
 		cfg.ModelToken = modelToken
 		updated = true
+	}
+	if IsPredictableModelToken(cfg.ModelToken) {
+		// Not rotated automatically: every client configured with it (Claude
+		// Code settings, scripts) would start getting 401s. Say so loudly.
+		logrus.Warn("=============================================")
+		logrus.Warn("SECURITY WARNING: the model token was created by an older version and can be guessed from the install time.")
+		logrus.Warn("Anyone who can reach this server could use your providers. Reset it in the web UI (System > Access Control),")
+		logrus.Warn("then re-apply client configs that use it.")
+		logrus.Warn("=============================================")
 	}
 	if cfg.MCPToken == "" {
 		mcpToken, err := GenerateMCPToken()
@@ -573,7 +590,13 @@ func (c *Config) saveLocked() error {
 	}
 
 	c.backupFileRulesOnce(existingRaw, next)
-	return os.WriteFile(c.ConfigFile, out, 0644)
+	// config.json holds the user, model and MCP tokens and signing secrets:
+	// owner-only. WriteFile keeps an existing file's mode, so tighten it too
+	// (installs before this wrote 0644).
+	if err := os.WriteFile(c.ConfigFile, out, 0600); err != nil {
+		return err
+	}
+	return os.Chmod(c.ConfigFile, 0600)
 }
 
 // retiredConfigKeys are config.json keys no code reads or writes anymore;
@@ -667,11 +690,14 @@ func (c *Config) CreateDefaultConfig() error {
 		c.UserToken = userToken
 	}
 	if c.ModelToken == "" {
-		modelToken, err := auth.NewJWTManager(c.JWTSecret).GenerateToken("tingly-box")
+		// Random, not a JWT: a JWT here was signed before JWTSecret was set
+		// (an empty key) and carried only the install time, so anyone could
+		// rebuild it.
+		modelToken, err := GenerateModelToken()
 		if err != nil {
 			return fmt.Errorf("failed to generate secure model token: %w", err)
 		}
-		c.ModelToken = "tingly-box-" + modelToken
+		c.ModelToken = modelToken
 	}
 	if c.MCPToken == "" {
 		mcpToken, err := GenerateMCPToken()
