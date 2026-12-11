@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { Box, Button, ButtonBase, Divider, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -111,11 +111,10 @@ const pillSx = {
 
 /**
  * One bound chat as a pill with only its platform mark: every binding reads
- * the same, however long its name. The name is the tooltip; a click opens it
- * with Unbind (`.design/projects-main-layout.md` 2.3).
+ * the same, however long its name. The name is the tooltip; a click opens
+ * the same dropdown "+N" opens, with its × to unbind.
  */
-function Tag({ binding, onUnbind }: { binding: ChannelBinding; onUnbind: () => void }) {
-    const { t } = useTranslation('projects');
+function Tag({ binding, onUnbind }: { binding: ChannelBinding; onUnbind: (b: ChannelBinding) => void }) {
     const chatText = useImChatText();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const title = chatText({ platform: binding.platform, chatId: binding.chat_id, alias: binding.chat_title, botUuid: binding.bot_uuid });
@@ -126,39 +125,39 @@ function Tag({ binding, onUnbind }: { binding: ChannelBinding; onUnbind: () => v
                     <PlatformMark platform={binding.platform} size={14} colored />
                 </ButtonBase>
             </Tooltip>
-            <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-                <Box sx={{ px: 2, py: 0.75, maxWidth: 320, fontSize: fontSizes.sm, display: 'flex' }}>
-                    <ImChatLabel platform={binding.platform} chatId={binding.chat_id} alias={binding.chat_title} botUuid={binding.bot_uuid} />
-                </Box>
-                <Divider />
-                <MenuItem onClick={() => { setAnchor(null); onUnbind(); }} aria-label={t('im.tags.unbind', { chat: title })}>
-                    <Close sx={{ fontSize: 14, mr: 1, color: 'text.secondary' }} />{t('im.tags.unbindShort')}
-                </MenuItem>
-            </Menu>
+            <BindingsMenu bindings={[binding]} anchor={anchor} onClose={() => setAnchor(null)} onUnbind={onUnbind} />
         </>
     );
 }
 
-/** "+N" for the tags that did not fit: opens them as a list with the same ×. */
+/** The bound chats as a list, each with × to unbind: "+N" and every pill open it. */
+function BindingsMenu({ bindings, anchor, onClose, onUnbind }: { bindings: ChannelBinding[]; anchor: HTMLElement | null; onClose: () => void; onUnbind: (b: ChannelBinding) => void }) {
+    const { t } = useTranslation('projects');
+    const chatText = useImChatText();
+    const bindingText = (b: ChannelBinding) => chatText({ platform: b.platform, chatId: b.chat_id, alias: b.chat_title, botUuid: b.bot_uuid });
+    return (
+        <Menu anchorEl={anchor} open={!!anchor} onClose={onClose}>
+            {bindings.map((b) => (
+                <MenuItem key={b.id} onClick={() => { onClose(); onUnbind(b); }} aria-label={t('im.tags.unbind', { chat: bindingText(b) })}>
+                    <ListItemText primary={<ImChatLabel platform={b.platform} chatId={b.chat_id} alias={b.chat_title} botUuid={b.bot_uuid} />} slotProps={{ primary: { noWrap: true, sx: { maxWidth: 260 } } }} />
+                    <Close sx={{ fontSize: 14, ml: 1.5, color: 'text.secondary' }} />
+                </MenuItem>
+            ))}
+        </Menu>
+    );
+}
+
+/** "+N" for the tags that did not fit: opens them in the same list. */
 function MoreTags({ bindings, onUnbind }: { bindings: ChannelBinding[]; onUnbind: (b: ChannelBinding) => void }) {
     const { t } = useTranslation('projects');
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-    const chatText = useImChatText();
-    const bindingText = (b: ChannelBinding) => chatText({ platform: b.platform, chatId: b.chat_id, alias: b.chat_title, botUuid: b.bot_uuid });
     return (
         <>
             <Button size="small" color="inherit" onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="menu" aria-label={t('im.tags.label')}
                 sx={{ ...pillSx, minWidth: 30, fontSize: fontSizes.sm }}>
                 {t('im.tags.more', { count: bindings.length })}
             </Button>
-            <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-                {bindings.map((b) => (
-                    <MenuItem key={b.id} onClick={() => { setAnchor(null); onUnbind(b); }} aria-label={t('im.tags.unbind', { chat: bindingText(b) })}>
-                        <ListItemText primary={<ImChatLabel platform={b.platform} chatId={b.chat_id} alias={b.chat_title} botUuid={b.bot_uuid} />} slotProps={{ primary: { noWrap: true, sx: { maxWidth: 260 } } }} />
-                        <Close sx={{ fontSize: 14, ml: 1.5, color: 'text.secondary' }} />
-                    </MenuItem>
-                ))}
-            </Menu>
+            <BindingsMenu bindings={bindings} anchor={anchor} onClose={() => setAnchor(null)} onUnbind={onUnbind} />
         </>
     );
 }
@@ -175,7 +174,7 @@ export function ProjectImTags({ im, maxVisible = 5, showLabel = false }: { im: P
     return (
         <Box role="group" aria-label={t('im.tags.label')} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minWidth: 0 }}>
             {showLabel && <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', mr: 0.25 }}>{t('im.tags.label')}</Typography>}
-            {shown.map((b) => <Tag key={b.id} binding={b} onUnbind={() => void im.unbind(b)} />)}
+            {shown.map((b) => <Tag key={b.id} binding={b} onUnbind={(x) => void im.unbind(x)} />)}
             {rest.length > 0 && <MoreTags bindings={rest} onUnbind={(b) => void im.unbind(b)} />}
             {/* Binding adds one more pill: the button is a pill too, a dashed "+" with its words in the tooltip. */}
             <Tooltip title={t('im.tags.bind')}>

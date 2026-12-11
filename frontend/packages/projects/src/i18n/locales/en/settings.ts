@@ -5,7 +5,7 @@ export const settings = {
     im: {
         title: 'Bind',
         bots_one: '{{count}} bot', bots_other: '{{count}} bots',
-        tags: { label: 'Bound IM chats', bind: 'Bind chat', unbind: 'Unbind {{chat}}', unbindShort: 'Unbind', more: '+{{count}}', manage: 'IM chats' },
+        tags: { label: 'Bound IM chats', bind: 'Bind chat', unbind: 'Unbind {{chat}}', more: '+{{count}}', manage: 'IM chats' },
         place: { none: 'Not bound right now', at: 'Bound to {{place}}', atFolder: 'Bound to folder {{place}}', elsewhere: 'another project' },
         focus: { project: 'Project', folder: 'Folder', coordinator: 'Talking to coordinator', nextSession: 'Waiting for a new session', thread: 'Talking to #{{number}} · {{title}}', boundSession: 'Bound to session #{{number}} · {{title}}' },
         bind: {
