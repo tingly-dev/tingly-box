@@ -5,11 +5,17 @@
 // The triggers ride the one all-projects event stream every mounted
 // workspace surface already keeps alive (projectListStore): a thread whose
 // status moved to `waiting` (a question, an approval, a report that needs
-// input) or `failed`, a turn that finished, and the coordinator's decision
-// cards (the one transcript entry the stream forwards — see the Projects
-// hub). Nothing fires while the tab is visible: the page itself is the
-// notification then.
-import { isFolder, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
+// input) or `failed`, a turn that ended with a new report, a coordinator turn
+// that ended with a reply, and the coordinator's decision cards (the one
+// transcript entry the stream forwards — see the Projects hub). A turn that
+// ended with nothing new to read stays silent: "the turn finished" alone is
+// not worth a ping. Nothing fires while the tab is watched: the page itself
+// is the notification then.
+//
+// Every notification names its place (project · #N thread) in the title and
+// says what is there in the body: the question, the failure, the first lines
+// of the report or reply.
+import { api, isFolder, unwrap, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { getProjectList as listRows, subscribeProjectList } from '../hooks/projectListStore';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
 import { readLocal, writeLocal } from '../utils/storage';
@@ -28,22 +34,21 @@ export interface NotificationUi {
     paths: { project: (id: string) => string; folder: (path?: string) => string };
 }
 
-/** Finished-turn pings repeat while a project works; one per thread per window. */
-export const FINISHED_COOLDOWN_MS = 30_000;
-
 interface Engine {
     ui: NotificationUi | null;
     /** Leaves the project stream; null while the engine is not watching. */
     stop: (() => void) | null;
     /** The last status seen per thread; the first sight of a thread baselines it. */
     status: Map<string, string>;
-    /** The last `finished` ping per thread, for the cooldown. */
-    finishedAt: Map<string, number>;
+    /** The last report seen per thread: a turn notifies only when it changed. */
+    reports: Map<string, string>;
+    /** The last coordinator reply notified per main thread, so one is never told twice. */
+    replies: Map<string, string>;
     /** Open decision notifications, so an answered card closes its ping. */
     decisions: Map<string, BrowserNotification>;
 }
 
-const engine: Engine = { ui: null, stop: null, status: new Map(), finishedAt: new Map(), decisions: new Map() };
+const engine: Engine = { ui: null, stop: null, status: new Map(), reports: new Map(), replies: new Map(), decisions: new Map() };
 
 /** The user's choice. On unless they turned it off: the browser's permission
  * is what still has to be asked for (a click does that, never the page load). */
@@ -81,7 +86,8 @@ export function setNotificationUi(ui: NotificationUi): void {
 function startEngine(): void {
     if (engine.stop) return;
     engine.status = new Map();
-    engine.finishedAt = new Map();
+    engine.reports = new Map();
+    engine.replies = new Map();
     engine.stop = subscribeProjectList(() => undefined, onProjectEvent);
 }
 
@@ -95,7 +101,8 @@ function stopEngine(): void {
 
 function resetBaseline(): void {
     engine.status = new Map();
-    engine.finishedAt = new Map();
+    engine.reports = new Map();
+    engine.replies = new Map();
 }
 
 /**
@@ -111,14 +118,97 @@ export function classifyTransition(prev: string | undefined, next: string): Thre
     return null;
 }
 
-/** The pending decision in a decision card's payload, if it still is one. */
-export function parseDecision(ev: ThreadEvent): { question: string } | null {
+/** A pending decision card: its question and the thread it is about. */
+export interface PendingDecision {
+    question: string;
+    threadSeq?: number;
+    threadTitle?: string;
+}
+
+/** The pending decision in a decision card's payload, if it still is one: not
+ * picked, not answered in the user's own words, not closed. */
+export function parseDecision(ev: ThreadEvent): PendingDecision | null {
     try {
-        const d = JSON.parse(ev.payload ?? '') as { question?: string; chosen?: number | null };
-        return d.chosen == null ? { question: d.question ?? '' } : null;
+        const d = JSON.parse(ev.payload ?? '') as {
+            question?: string;
+            chosen?: number | null;
+            custom?: string;
+            closed?: string;
+            thread_seq?: number;
+            thread_title?: string;
+        };
+        if (d.chosen != null || d.custom || d.closed) return null;
+        return { question: d.question ?? '', threadSeq: d.thread_seq, threadTitle: d.thread_title };
     } catch {
         return null;
     }
+}
+
+/** A notification's title: the project, then the thread as the rail shows it
+ * (`#N title`). The main thread is the project's conversation, so the project
+ * alone names it. */
+export function noticeTitle(projectName: string | undefined, thread?: { seq?: number; title?: string }): string {
+    const ref = thread?.title ? (thread.seq && thread.seq > 0 ? `#${thread.seq} ${thread.title}` : thread.title) : '';
+    return [projectName, ref].filter(Boolean).join(' · ');
+}
+
+/** A notification's body from a report or reply in Markdown: its first lines
+ * as plain text (no heading marks, bullets, emphasis, code fences or table
+ * rules), clipped with an ellipsis. Empty when the text says nothing. */
+export function summarize(text: string | undefined, max = 180): string {
+    const lines: string[] = [];
+    for (const raw of (text ?? '').split('\n')) {
+        const line = raw
+            .trim()
+            .replace(/^```.*$/, '')
+            .replace(/^\|?[\s:|-]+\|?$/, '')
+            .replace(/^(#{1,6}|>|[-*+]|\d+[.)])\s+/, '')
+            .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/(\*\*|__|`)/g, '')
+            .trim();
+        if (line) lines.push(line);
+        if (lines.length === 3) break;
+    }
+    const out = lines.join('\n');
+    return out.length > max ? `${out.slice(0, max - 1).trimEnd()}…` : out;
+}
+
+/** What one thread change asks the user, or null for nothing worth a ping. */
+export interface ThreadNotice {
+    kind: 'waiting' | 'failed' | 'report';
+    body: string;
+}
+
+/**
+ * The notice a thread's change carries. Waiting and failed always speak (the
+ * thread's own reason, else the generic line). A finished turn speaks only
+ * when it left a new report, and with that report; a turn that ended with
+ * the same report as before (or none) is silent.
+ */
+export function threadNotice(attention: ThreadAttention, thread: Pick<Thread, 'wait_reason' | 'last_report'>, prevReport: string | undefined, t: NotificationUi['t']): ThreadNotice | null {
+    if (attention === 'waiting' || attention === 'failed') {
+        return { kind: attention, body: thread.wait_reason?.trim() || t(`notifications.${attention}`) };
+    }
+    const report = thread.last_report ?? '';
+    if (!report.trim() || report === prevReport) return null;
+    const body = summarize(report);
+    return body ? { kind: 'report', body } : null;
+}
+
+/** Transcript entries that are not part of the conversation's last word:
+ * bookkeeping, tool traffic and cards (a decision speaks for itself). */
+const QUIET_KINDS = new Set(['usage', 'tool_use', 'tool_result', 'task', 'system', 'thread_started', 'suggestions', 'decision', 'file', 'command']);
+
+/** The coordinator's reply that ended its turn: the newest conversation entry,
+ * when it is the coordinator's text. Null when the turn ended on an input (a
+ * user message, a thread's report) without a word back. Events are oldest first. */
+export function latestReply(events: ThreadEvent[]): ThreadEvent | null {
+    for (let i = events.length - 1; i >= 0; i--) {
+        const e = events[i];
+        if (QUIET_KINDS.has(e.kind)) continue;
+        return e.kind === 'assistant' && e.content?.trim() ? e : null;
+    }
+    return null;
 }
 
 const onProjectEvent = (ev: ProjectEvent): void => {
@@ -130,22 +220,42 @@ const onProjectEvent = (ev: ProjectEvent): void => {
 function onThread(thread: Thread): void {
     if (thread.archived_at) return;
     const prev = engine.status.get(thread.id);
+    const prevReport = engine.reports.get(thread.id);
     engine.status.set(thread.id, thread.status);
+    engine.reports.set(thread.id, thread.last_report ?? '');
     const attention = classifyTransition(prev, thread.status);
     if (!attention) return;
     // The gate the feature lives by: a page the user is looking at already shows this.
     if (pageIsWatched()) return;
-    if (attention === 'finished' && Date.now() - (engine.finishedAt.get(thread.id) ?? 0) < FINISHED_COOLDOWN_MS) return;
     const t = engine.ui?.t ?? ((key: string) => key);
-    // The concrete word where there is one: why it waits, how it failed,
-    // what it reported. The generic line only when the thread has neither.
-    const body = attention !== 'finished' && thread.wait_reason
-        ? thread.wait_reason
-        : attention === 'finished' && firstLine(thread.last_report)
-            ? firstLine(thread.last_report)
-            : t(`notifications.${attention}`);
-    engine.finishedAt.set(thread.id, Date.now());
-    notify(thread.title, body, `tb-thread-${thread.id}`, () => threadUrl(thread));
+    const project = listRows()?.find((p) => p.id === thread.project_id);
+    const main = project?.main_thread_id === thread.id;
+    const title = noticeTitle(project?.name, main ? undefined : thread) || thread.title;
+    if (attention === 'finished' && main) {
+        // The coordinator's turn ended: its reply is the news, read from the conversation.
+        void notifyReply(thread, title);
+        return;
+    }
+    const notice = threadNotice(attention, thread, prevReport, t);
+    if (notice) notify(title, notice.body, `tb-thread-${thread.id}`, () => threadUrl(thread));
+}
+
+/** Notifies the coordinator's reply that ended its turn, once; silent when the
+ * turn ended without one or the conversation cannot be read. */
+async function notifyReply(thread: Thread, title: string): Promise<void> {
+    let events: ThreadEvent[];
+    try {
+        events = (await unwrap(api.GET('/api/v1/threads/{id}/events', { params: { path: { id: thread.id }, query: { limit: 20, clip: true } } }))).events ?? [];
+    } catch {
+        return;
+    }
+    const reply = latestReply(events);
+    if (!reply || engine.replies.get(thread.id) === reply.id) return;
+    engine.replies.set(thread.id, reply.id);
+    // The user may have come back while the read was out.
+    if (!engine.stop || pageIsWatched()) return;
+    const body = summarize(reply.content);
+    if (body) notify(title, body, `tb-thread-${thread.id}`, () => threadUrl(thread));
 }
 
 function onThreadEvent(event: ThreadEvent, projectId: string): void {
@@ -160,7 +270,10 @@ function onThreadEvent(event: ThreadEvent, projectId: string): void {
     if (pageIsWatched()) return;
     const t = engine.ui?.t ?? ((key: string) => key);
     const project = listRows()?.find((p) => p.id === projectId);
-    const n = notify(project?.name || t('nav.projects'), decision.question || event.content, `tb-decision-${event.id}`, () => projectUrl(projectId));
+    const about = decision.threadTitle ? { seq: decision.threadSeq, title: decision.threadTitle } : undefined;
+    const title = noticeTitle(project?.name || t('nav.projects'), about);
+    const body = decision.question || summarize(event.content) || t('notifications.decision');
+    const n = notify(title, body, `tb-decision-${event.id}`, () => projectUrl(projectId));
     if (n) engine.decisions.set(event.id, n);
 }
 
@@ -215,8 +328,10 @@ function projectUrl(projectId: string): string | undefined {
 const withParams = (base: string, params: Record<string, string>) =>
     `${base}${base.includes('?') ? '&' : '?'}${Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`;
 
-const clip = (s: string | undefined): string => (s ?? '').trim().slice(0, 120);
-const firstLine = (s: string | undefined): string => (s ?? '').split('\n').find((l) => l.trim() !== '') ?? '';
+const clip = (s: string | undefined, max = 200): string => {
+    const v = (s ?? '').trim();
+    return v.length > max ? `${v.slice(0, max - 1).trimEnd()}…` : v;
+};
 
 // Arming at import: unless the user turned the feature off, any mounted
 // workspace surface starts watching once the browser has granted the

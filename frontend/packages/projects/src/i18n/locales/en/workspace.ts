@@ -13,7 +13,6 @@ export const workspace = {
     notifications: {
         waiting: 'Waits on your input',
         failed: 'The turn failed',
-        finished: 'Turn finished',
         decision: 'Wants your decision',
     },
     // The Workspace home: the start box, then the Recent and Learn tabs (pages/WorkspaceHomePage.tsx).
@@ -40,7 +39,7 @@ export const workspace = {
         purpose: 'Get told when a thread needs you',
         tip_on: 'Notifications on', tip_off: 'Notifications off', tip_ask: 'Notifications: not enabled yet', tip_blocked: 'Notifications blocked by the browser', tip_insecure: 'Notifications need HTTPS', tip_unsupported: 'Notifications are not supported here',
         label: 'Notifications',
-        scope: 'A system notification when a thread needs you and this tab is in the background: a question, an approval, a failed or finished turn, a decision. Clicking it opens the place that waits.',
+        scope: 'A system notification when a thread needs you and this tab is in the background: a question, an approval, a failed turn, a new report or coordinator reply, a decision. It names the project and thread and says what is there; a turn that ends with nothing new stays silent. Clicking it opens the place that waits.',
         enable: 'Enable',
         blocked: 'Blocked by browser',
         howTo: 'How to fix',
