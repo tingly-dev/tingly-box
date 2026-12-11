@@ -505,6 +505,24 @@ describe('conversation scroll position', () => {
         expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
     });
 
+    it('swaps the jump pill for the loading pill while a read is slow', async () => {
+        const p = props([event('assistant', 'one'), event('user', 'two')]);
+        const first = show(p);
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        first.unmount();
+        const view = show({ ...p, loading: true });
+        // Not at once: a fast read never flashes it.
+        expect(screen.queryByTestId('loading-pill')).toBeNull();
+        expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByTestId('loading-pill')).toHaveTextContent('conversation.loading'));
+        expect(screen.queryByRole('button', { name: /conversation.latest/ })).toBeNull();
+        view.rerender(wrap({ ...p, loading: false }));
+        expect(screen.queryByTestId('loading-pill')).toBeNull();
+        expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
+    });
+
     it('follows a new entry when the view is at the bottom', () => {
         const first = event('assistant', 'one', { id: 'a1' });
         const view = show(props([first]));

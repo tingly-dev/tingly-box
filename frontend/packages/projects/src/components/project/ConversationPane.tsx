@@ -35,6 +35,7 @@ import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
+import { LoadingPill, useShowAfter } from '../common/LoadingPill';
 import { readLocal, writeLocal } from '../../utils/storage';
 
 /** The cards' payloads arrive parsed (the transcript adapter reads them); accept both shapes. */
@@ -337,6 +338,8 @@ interface Props {
     messages: ThreadEvent[];
     /** Older messages exist than the loaded ones. */
     more?: boolean;
+    /** The conversation is reading from the server: a loading pill floats above the composer. */
+    loading?: boolean;
     onLoadEarlier?: () => Promise<void>;
     /** Reads a call that was read clipped in full, when it is opened. */
     onReadWhole?: (call: string) => Promise<void>;
@@ -401,7 +404,7 @@ interface Props {
     onFileRevealed?: () => void;
 }
 
-export function ConversationPane({ projectId, messages, more = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
+export function ConversationPane({ projectId, messages, more = false, loading = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
     const [manageCommands, setManageCommands] = useState(false);
@@ -425,6 +428,8 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     // again), and new entries followed only while the view is at the bottom.
     const inputHistory = useMemo(() => userInputHistory(messages), [messages]);
     const { scroller: scrollRef, contentRef, onScroll, awayFromBottom, toLatest, pause } = useConversationScroll({ conversationId: threadId, messages, busy, detail });
+    // Loading replaces the jump pill while it shows: they float in the same spot.
+    const showLoading = useShowAfter(loading);
     const [settingsOpen, setSettingsOpen] = useState(() => readLocal('conversation.threadDefaultsOpen') === '1');
     const toggleSettings = () => {
         writeLocal('conversation.threadDefaultsOpen', settingsOpen ? '0' : '1');
@@ -605,7 +610,8 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                 </Box>
             </Box>
             <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
-                {awayFromBottom && (
+                <LoadingPill show={showLoading} />
+                {awayFromBottom && !showLoading && (
                     <Button size="small" variant="contained" onClick={() => toLatest('smooth')} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
                 <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
