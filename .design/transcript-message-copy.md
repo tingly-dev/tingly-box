@@ -41,7 +41,13 @@ or a file sent without a caption, yields `undefined` and gets no button.
 **Decision: a message's metadata goes below it, in one footer line.** Session
 chats (the coordinator conversation and thread sessions) put a message's time,
 copy button and source ("From Telegram · …", the host's `messageSource`) under
-the message, on its side: right for a user message, left for a reply. This is
+the message, on its side: right for a user message, left for a reply, as
+ChatGPT and Claude.ai do. The two sides mirror each other: the copy button is
+at the outer edge and the time (and source) read inward from it, so a reply's
+footer is `copy · time` and a user message's is `source · time · copy`. One
+side for every message (Slack, Discord) was considered and rejected: there no
+message sits on the right, while here a short reply's footer would sit alone
+on the far right, under nothing. This is
 `MessageFooter` in `transcript/Transcript.tsx`; any message type that gets
 metadata uses it rather than a row of its own. The row first sat in the gap
 *above* the message's corner, which read as belonging to the previous message
@@ -64,7 +70,7 @@ On pointer devices the actions are quiet until the pointer is on the message
 **or the copy button has focus** (`:focus-within`), which is what makes it
 reachable by Tab. Touch screens have no hover, so there the copy button stays
 visible while the exact time remains pointer-only. The phone shell shows the
-same footer always, 44px tall: source, time, copy. The button keeps a 24px hit
+same footer always, 44px tall, in the same mirrored order. The button keeps a 24px hit
 area. The time uses `fontSizes.sm` and `text.secondary`, like the source line;
 no accent colours.
 

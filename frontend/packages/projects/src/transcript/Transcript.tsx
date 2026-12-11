@@ -830,45 +830,51 @@ const metaTime = (at: string | undefined, language: string): string | undefined 
 };
 
 // MessageFooter is the metadata line under a message: its source (a host's
-// "From …" line), its time and its copy button, on the user's side for a
-// user message and on the left for a reply. Any message type that shows
-// metadata uses it, so it stays below the message everywhere.
+// "From …" line), its time and its copy button, on the message's own side:
+// right for a user message, left for a reply. The two sides mirror each
+// other, with the copy button at the outer edge and the time and source
+// reading inward from it: a reply's footer is copy · time, a user message's
+// is source · time · copy. Any message type that shows metadata uses it, so
+// it stays below the message everywhere.
 //
 // On a pointer screen, a message without a source keeps the line out of the
 // flow, in the gap under the message: flush with its bottom edge, so the
 // pointer crossing to the button keeps the message's :hover. With a source,
 // the line is already there and the actions join it.
 //
-// On a phone it is always shown, 44px tall: the time, then the copy icon at
-// the far right.
+// On a phone it is always shown, 44px tall, in the same order.
 type MessageFooterProps = {at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
 
 const MessageFooter = ({at, text, source, user, phone = false}: MessageFooterProps) => {
     const {i18n} = useTranslation();
     const hasSource = source != null && source !== false && source !== '';
     const sourceBox = hasSource && <Box sx={{minWidth: 0, display: 'flex'}}>{source}</Box>;
+    const copy = text !== undefined && <MessageCopyButton text={text}/>;
+    // The copy icon's own padding would inset it from the reply's text edge.
+    const edge = user ? {} : {ml: -0.625};
     if (phone) {
-        const time = metaTime(at, i18n.language);
+        const shown = metaTime(at, i18n.language);
+        const time = shown && <Typography component="time" dateTime={at} variant="caption" sx={{color: 'text.secondary', whiteSpace: 'nowrap'}}>{shown}</Typography>;
         return (
-            <Box className="message-footer" sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: 44, minWidth: 0, justifyContent: user ? 'flex-end' : 'flex-start'}}>
-                {sourceBox}
-                {time && <Typography component="time" dateTime={at} variant="caption" sx={{color: 'text.secondary', whiteSpace: 'nowrap'}}>{time}</Typography>}
-                {!user && <Box sx={{flex: 1}}/>}
-                {text !== undefined && <MessageCopyButton text={text}/>}
+            <Box className="message-footer" sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: 44, minWidth: 0, justifyContent: user ? 'flex-end' : 'flex-start', ...edge}}>
+                {user ? <>{sourceBox}{time}{copy}</> : <>{copy}{time}{sourceBox}</>}
             </Box>
         );
     }
+    const stamp = <MessageStamp at={at}/>;
+    const actions = (
+        <Box className="message-actions" sx={{display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0}}>
+            {user ? <>{stamp}{copy}</> : <>{copy}{stamp}</>}
+        </Box>
+    );
     return (
-        <Box className="message-footer" sx={{
+        <Box className="message-footer" data-align={user ? 'end' : 'start'} sx={{
             display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0,
             justifyContent: user ? 'flex-end' : 'flex-start',
+            ...edge,
             ...(hasSource ? {mt: 0.25} : {position: 'absolute', top: '100%', left: 0, right: 0, pointerEvents: 'none'}),
         }}>
-            {sourceBox}
-            <Box className="message-actions" sx={{display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0}}>
-                <MessageStamp at={at}/>
-                {text !== undefined && <MessageCopyButton text={text}/>}
-            </Box>
+            {user ? <>{sourceBox}{actions}</> : <>{actions}{sourceBox}</>}
         </Box>
     );
 };

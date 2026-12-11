@@ -410,6 +410,17 @@ describe('host extensions', () => {
             expect(footer.querySelector('time.message-stamp')).not.toBeNull();
             expect(footer.querySelector('button[data-copy-state]')).not.toBeNull();
         }
+        // Mirrored: copy at the outer edge, the time reading inward from it.
+        const order = (block: Element) => {
+            const footer = block.querySelector('.message-footer')!;
+            const copy = footer.querySelector('button[data-copy-state]')!;
+            const time = footer.querySelector('time.message-stamp')!;
+            return copy.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING ? 'copy-time' : 'time-copy';
+        };
+        expect(blocks[0].querySelector('.message-footer')).toHaveAttribute('data-align', 'end');
+        expect(order(blocks[0])).toBe('time-copy');
+        expect(blocks[1].querySelector('.message-footer')).toHaveAttribute('data-align', 'start');
+        expect(order(blocks[1])).toBe('copy-time');
     });
 });
 
