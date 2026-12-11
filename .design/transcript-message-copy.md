@@ -38,20 +38,41 @@ or a file sent without a caption, yields `undefined` and gets no button.
 
 ## Where the button lives
 
-The hover stamp and the copy button share one action row in the gap above the
-message's corner (`MessageActions` in `transcript/Transcript.tsx`). It is
-absolute-positioned, so it never moves the reading surface, and its bottom edge
-is **flush** with the message's top edge: a margin there drops the parent's
-`:hover` while the pointer travels from the text to the button, hiding the row
-before it can be clicked (measured with a browser probe: the 2px gap gave
-`opacity: 0; pointer-events: none` mid-travel and the click did nothing). On
-pointer devices the row is quiet until the pointer is on the message **or the
-copy button has focus** (`:focus-within`), which is what makes it reachable by
-Tab. Touch screens have no hover, so there the copy button stays visible while
-the exact time remains pointer-only (as before). The button keeps a 24px hit
-area. The row uses the theme's tokens and the same `IconButton`/`Tooltip`
-chrome as other icon actions; there are no literal colours or sizes outside
-`fontSizes`.
+**Decision: a message's metadata goes below it, in one footer line.** Session
+chats (the coordinator conversation and thread sessions) put a message's time,
+copy button and source ("From Telegram · …", the host's `messageSource`) under
+the message, on its side: right for a user message, left for a reply, as
+ChatGPT and Claude.ai do. The two sides mirror each other: the copy button is
+at the outer edge and the time (and source) read inward from it, so a reply's
+footer is `copy · time` and a user message's is `source · time · copy`. One
+side for every message (Slack, Discord) was considered and rejected: there no
+message sits on the right, while here a short reply's footer would sit alone
+on the far right, under nothing. This is
+`MessageFooter` in `transcript/Transcript.tsx`; any message type that gets
+metadata uses it rather than a row of its own. The row first sat in the gap
+*above* the message's corner, which read as belonging to the previous message
+(a reply's time hung under the user bubble before it), and the source line was
+already below.
+
+- With a source, the footer is that line, in the flow, and the time and copy
+  button join it at its end rather than stacking a second row.
+- Without one, the footer is absolute-positioned in the gap under the message
+  (the 24px `messageSpacing`, which the 24px button fits), so it never moves
+  the reading surface. Its top edge is **flush** with the message's bottom
+  edge: a margin there drops the parent's `:hover` while the pointer travels
+  from the text to the button, hiding the row before it can be clicked
+  (measured with a browser probe: the 2px gap gave `opacity: 0;
+  pointer-events: none` mid-travel and the click did nothing).
+- The time and copy button (`.message-actions`) are hidden with `opacity`, not
+  `display`, so revealing them never shifts the source or the message.
+
+On pointer devices the actions are quiet until the pointer is on the message
+**or the copy button has focus** (`:focus-within`), which is what makes it
+reachable by Tab. Touch screens have no hover, so there the copy button stays
+visible while the exact time remains pointer-only. The phone shell shows the
+same footer always, 44px tall, in the same mirrored order. The button keeps a 24px hit
+area. The time uses `fontSizes.sm` and `text.secondary`, like the source line;
+no accent colours.
 
 ## Feedback and i18n
 
@@ -66,7 +87,7 @@ state. Strings are `projects.transcript.copyMessage` / `copyMessageDone` /
 
 The button is a native `<button>` (MUI `IconButton`): Enter/Space activate it,
 the MUI focus ring is visible, and `aria-label` names it. It does not intercept
-text selection in the message body; the action row sits above the content.
+text selection in the message body; the footer sits below the content.
 
 ## Streaming
 

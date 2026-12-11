@@ -19,6 +19,7 @@ import Markdown from './Markdown';
 import QuestionCard from './QuestionCard';
 import {serverNow} from '../utils/serverClock';
 import {DisclosureChevron, DisclosureRow} from '../components/common/Disclosure';
+import {HoverPreview, PreviewHint, PreviewSection, clip} from './HoverPreview';
 import { radius } from '@tingly/ui/theme/radius';
 import { conversationText, messageSpacing, userBubble, userMessageWidth } from './conversationStyles';
 import {conciseBlock, type MessageDetail} from './messageDetail';
@@ -78,7 +79,7 @@ const preBox = {
 
 const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?: boolean}) => {
     const {t} = useTranslation();
-    const {attachments: Attachments, messageSource, stopPending} = useTranscriptHost();
+    const {attachments: Attachments, stopPending} = useTranscriptHost();
     const files = message.attachments ?? [];
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
@@ -94,7 +95,6 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
                         : <Typography variant="body1" sx={conversationText}>{message.content}</Typography>}
                 </Box>
             )}
-            {messageSource?.(message)}
             {message.pending && (
                 <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25}}>
                     <Typography sx={{color: 'text.secondary', fontSize: fontSizes.sm}}>
@@ -274,24 +274,39 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
         if (open && step.clipped && !expandAll) readWhole();
     }, [open, step.clipped, expandAll, readWhole]);
 
+    const preview = () => {
+        if (!input && !step.result) return null;
+        const shownInput = clip(input);
+        const shownOutput = clip(step.result ?? '');
+        return (
+            <>
+                {input && <PreviewSection label={t('projects.transcript.input', {defaultValue: 'Input'})} text={shownInput.text}/>}
+                {step.result && <PreviewSection label={t('projects.transcript.output', {defaultValue: 'Output'})} text={shownOutput.text}/>}
+                {(shownInput.clipped || shownOutput.clipped || step.clipped) && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
+            </>
+        );
+    };
+
     return (
         <Box data-call-ids={step.id || undefined} data-request-id={outcome ? requestId : undefined}>
-            <RowLine open={open} onToggle={toggle} error={failed}>
-                {live
-                    ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/>
-                    : failed ? <ErrorOutline sx={{fontSize: 14, flexShrink: 0}}/> : <Build sx={{fontSize: 14, flexShrink: 0}}/>}
-                <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'inherit'}}>
-                    {step.name || t('projects.transcript.result', {defaultValue: 'Result'})}
-                </Typography>
-                <Typography variant="body2" noWrap sx={{...mono, flex: 1, minWidth: 0, color: 'inherit'}}>{summary}</Typography>
-                {step.task?.background && <TaskTag task={step.task}/>}
-                {outcome && <OutcomeTag outcome={outcome}/>}
-                {failed && (
-                    <Typography variant="body2" sx={{flexShrink: 0, color: 'inherit'}}>
-                        {outcome ? '· ' : ''}{t('projects.transcript.callFailed', {defaultValue: 'failed'})}
+            <HoverPreview disabled={open} render={preview}>
+                <RowLine open={open} onToggle={toggle} error={failed}>
+                    {live
+                        ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/>
+                        : failed ? <ErrorOutline sx={{fontSize: 14, flexShrink: 0}}/> : <Build sx={{fontSize: 14, flexShrink: 0}}/>}
+                    <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'inherit'}}>
+                        {step.name || t('projects.transcript.result', {defaultValue: 'Result'})}
                     </Typography>
-                )}
-            </RowLine>
+                    <Typography variant="body2" noWrap sx={{...mono, flex: 1, minWidth: 0, color: 'inherit'}}>{summary}</Typography>
+                    {step.task?.background && <TaskTag task={step.task}/>}
+                    {outcome && <OutcomeTag outcome={outcome}/>}
+                    {failed && (
+                        <Typography variant="body2" sx={{flexShrink: 0, color: 'inherit'}}>
+                            {outcome ? '· ' : ''}{t('projects.transcript.callFailed', {defaultValue: 'failed'})}
+                        </Typography>
+                    )}
+                </RowLine>
+            </HoverPreview>
             <Collapse in={open} unmountOnExit>
                 <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     {input && <Section label={t('projects.transcript.input', {defaultValue: 'Input'})}>{input}</Section>}
@@ -309,12 +324,25 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
 const ThoughtRow = ({steps, live, expandAll}: {steps: ThinkingStep[]; live: boolean; expandAll: boolean}) => {
     const {t} = useTranslation();
     const [open, toggle] = useExpanded(expandAll);
+    const preview = () => {
+        const text = steps.map((s) => s.text.trim()).filter(Boolean).join('\n\n');
+        if (!text) return null;
+        const shown = clip(text);
+        return (
+            <>
+                <PreviewSection text={shown.text} mono={false}/>
+                {shown.clipped && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
+            </>
+        );
+    };
     return (
         <Box>
-            <RowLine open={open} onToggle={toggle}>
-                {live ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/> : <Psychology sx={{fontSize: 14, flexShrink: 0}}/>}
-                <Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography>
-            </RowLine>
+            <HoverPreview disabled={open} render={preview}>
+                <RowLine open={open} onToggle={toggle}>
+                    {live ? <CircularProgress size={12} sx={{flexShrink: 0, mx: 0.125}}/> : <Psychology sx={{fontSize: 14, flexShrink: 0}}/>}
+                    <Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography>
+                </RowLine>
+            </HoverPreview>
             <Collapse in={open} unmountOnExit>
                 <Stack spacing={1} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     {steps.map((s, i) => (
@@ -372,7 +400,7 @@ const ActivityRun = ({steps, live, hold = false, expandAll, pendingRequestId}: {
     const ids = steps.flatMap((s) => (s.type === 'tool' && s.id ? [s.id] : []));
     return (
         <Box>
-            <Box data-call-ids={open ? undefined : ids.join(' ') || undefined}>
+            <HoverPreview data-call-ids={open ? undefined : ids.join(' ') || undefined} disabled={open} render={() => <RunPreview steps={steps}/>}>
                 <RowLine open={open} onToggle={toggle} error={!open && sum.failed > 0 && !live}>
                     {/* The spinner belongs to the call that is running, in the rows below. */}
                     <Info sx={{fontSize: 14, flexShrink: 0}}/>
@@ -386,13 +414,46 @@ const ActivityRun = ({steps, live, hold = false, expandAll, pendingRequestId}: {
                         </Typography>
                     )}
                 </RowLine>
-            </Box>
+            </HoverPreview>
             <Collapse in={open} unmountOnExit>
                 <Box sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     <RunRows steps={steps} live={live} expandAll={expandAll} pendingRequestId={pendingRequestId}/>
                 </Box>
             </Collapse>
         </Box>
+    );
+};
+
+// RunPreview is a folded run at a glance: one line per call (the tool and
+// what it acted on) and per run of thinking, the first RUN_PREVIEW_ROWS of
+// them; each call's input and output are in the opened run.
+const RUN_PREVIEW_ROWS = 20;
+const RunPreview = ({steps}: {steps: ActivityStep[]}) => {
+    const {t} = useTranslation();
+    const rows: (ToolStep | 'thought')[] = [];
+    for (const s of steps) {
+        if (s.type === 'tool') {
+            if (s.name !== CHECKLIST_TOOL) rows.push(s);
+        } else if (rows[rows.length - 1] !== 'thought') rows.push('thought');
+    }
+    const more = rows.length - RUN_PREVIEW_ROWS;
+    return (
+        <>
+            <Stack component="ul" spacing={0.25} sx={{m: 0, p: 0, listStyle: 'none'}}>
+                {rows.slice(0, RUN_PREVIEW_ROWS).map((r, i) => (
+                    <Stack component="li" key={i} direction="row" spacing={0.75} sx={{alignItems: 'center', minWidth: 0, color: r !== 'thought' && r.isError ? (theme) => getReadableAccent(theme, 'error') : 'text.secondary'}}>
+                        {r === 'thought'
+                            ? <><Psychology sx={{fontSize: 14, flexShrink: 0}}/><Typography variant="body2" sx={{color: 'inherit'}}>{t('projects.transcript.thought', {defaultValue: 'Thought'})}</Typography></>
+                            : <>
+                                {r.isError ? <ErrorOutline sx={{fontSize: 14, flexShrink: 0}}/> : <Build sx={{fontSize: 14, flexShrink: 0}}/>}
+                                <Typography variant="body2" sx={{fontWeight: 600, flexShrink: 0, color: 'text.primary'}}>{r.name || t('projects.transcript.result', {defaultValue: 'Result'})}</Typography>
+                                <Typography variant="body2" noWrap sx={{...mono, minWidth: 0, color: 'inherit'}}>{toolSummary(r.input)}</Typography>
+                            </>}
+                    </Stack>
+                ))}
+            </Stack>
+            {more > 0 && <PreviewHint>{t('projects.transcript.previewMore', {defaultValue: '{{count}} more — click to see them all', count: more})}</PreviewHint>}
+        </>
     );
 };
 
@@ -635,7 +696,7 @@ const holdsPending = (block: TranscriptBlock | undefined, pendingRequestId?: str
 // BlockList renders a run of blocks: the conversation, or a subagent's own
 // work inside its card.
 const BlockList = ({blocks, pendingRequestId, working, expandAll, onRespond, anchored = false, newFrom = -1, timeMarked = false}: BlockListProps) => {
-    const {detail, renderCustom: renderHostCustom} = useTranscriptHost();
+    const {detail, renderCustom: renderHostCustom, messageSource} = useTranscriptHost();
     const phone = usePhoneShell();
     useDayRollover(timeMarked);
     const items = shownBlocks(blocks, pendingRequestId, detail, phone);
@@ -648,26 +709,23 @@ const BlockList = ({blocks, pendingRequestId, working, expandAll, onRespond, anc
                 case 'user':
                     return (
                         <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                            {!phone && <MessageActions at={b.message.timestamp} text={messageCopyText(b)}/>}
                             <UserBubble message={b.message} phone={phone}/>
-                            {phone && <MessageMeta at={b.message.timestamp} text={messageCopyText(b)} user/>}
+                            <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
                         </Box>
                     );
                 case 'assistant':
                     if (files) {
                         return (
                             <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                                {!phone && <MessageActions at={b.message.timestamp}/>}
                                 <FilesGroup messages={files}/>
-                                {phone && <MessageMeta at={b.message.timestamp} user={false}/>}
+                                <MessageFooter at={b.message.timestamp} user={false} phone={phone}/>
                             </Box>
                         );
                     }
                     return (
                         <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                            {!phone && <MessageActions at={b.message.timestamp} text={messageCopyText(b)}/>}
                             <AssistantText message={b.message} phone={phone}/>
-                            {phone && <MessageMeta at={b.message.timestamp} text={messageCopyText(b)} user={false}/>}
+                            <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} user={false} phone={phone}/>
                         </Box>
                     );
                 case 'activity':
@@ -765,16 +823,19 @@ const TimeDivider = ({mark}: {mark: TimeMark}) => {
     );
 };
 
-// stampHost / MessageActions: a message's quiet action row, in the gap above
-// its corner: its exact time and its copy button. Pointer devices reveal it
-// while the pointer is on the message, or when its copy button has focus (so
-// the keyboard can reach it); a touch screen has no hover, so the copy button
-// stays visible there while the time remains a pointer-only affordance.
+// stampHost / MessageFooter: a message's metadata sits under it, the one
+// place session chats put it. Where it came from ("From Telegram · …") always
+// shows; its exact time and copy button are quiet actions on the same line.
+// Pointer devices reveal them while the pointer is on the message, or when the
+// copy button has focus (so the keyboard can reach it); a touch screen has no
+// hover, so the copy button stays visible there while the time remains a
+// pointer-only affordance. Hidden actions keep their space (opacity, not
+// display), so revealing them never moves the message.
 const stampHost = {
     position: 'relative',
-    '& > .message-actions': {opacity: 0, pointerEvents: 'none', transition: 'opacity 120ms'},
-    '@media (hover: hover)': {'&:hover > .message-actions, &:focus-within > .message-actions': {opacity: 1, pointerEvents: 'auto'}},
-    '@media (hover: none)': {'& > .message-actions': {opacity: 1, pointerEvents: 'auto'}},
+    '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: 'opacity 120ms'},
+    '@media (hover: hover)': {'&:hover .message-actions, &:focus-within .message-actions': {opacity: 1, pointerEvents: 'auto'}},
+    '@media (hover: none)': {'& .message-actions': {opacity: 1, pointerEvents: 'auto'}},
 } as const;
 
 // Offscreen blocks skip layout/paint on the phone; the estimate matches a
@@ -788,7 +849,7 @@ const MessageStamp = ({at}: {at?: string}) => {
     if (!exact) return null;
     return (
         <Typography className="message-stamp" component="time" dateTime={at} aria-hidden variant="caption"
-            sx={{color: 'text.secondary', fontSize: fontSizes.micro, whiteSpace: 'nowrap', display: 'none', '@media (hover: hover)': {display: 'block'}}}>
+            sx={{color: 'text.secondary', fontSize: fontSizes.sm, lineHeight: 1.4, whiteSpace: 'nowrap', display: 'none', '@media (hover: hover)': {display: 'block'}}}>
             {exact}
         </Typography>
     );
@@ -818,19 +879,8 @@ const MessageCopyButton = ({text}: {text: string}) => {
     );
 };
 
-const MessageActions = ({at, text}: {at?: string; text?: string}) => (
-    // Flush with the message's top edge: a gap here would drop the parent's
-    // :hover while the pointer crosses from the text to the button, hiding
-    // the row before it can be clicked.
-    <Box className="message-actions" sx={{position: 'absolute', right: 0, bottom: '100%', display: 'flex', alignItems: 'center', gap: 0.5}}>
-        <MessageStamp at={at}/>
-        {text !== undefined && <MessageCopyButton text={text}/>}
-    </Box>
-);
-
-// MessageMeta is the phone's message footer: the exact time (no hover on a
-// touch screen) and a right-aligned copy icon, 44px. It sits inside the
-// message block, below the bubble/content.
+// metaTime is the phone footer's time: no hover on a touch screen, so it is
+// always shown, short (the day only when it is not today).
 const metaTime = (at: string | undefined, language: string): string | undefined => {
     if (!at) return undefined;
     const date = new Date(at);
@@ -841,14 +891,52 @@ const metaTime = (at: string | undefined, language: string): string | undefined 
         : {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}).format(date);
 };
 
-const MessageMeta = ({at, text, user}: {at?: string; text?: string; user: boolean}) => {
+// MessageFooter is the metadata line under a message: its source (a host's
+// "From …" line), its time and its copy button, on the message's own side:
+// right for a user message, left for a reply. The two sides mirror each
+// other, with the copy button at the outer edge and the time and source
+// reading inward from it: a reply's footer is copy · time, a user message's
+// is source · time · copy. Any message type that shows metadata uses it, so
+// it stays below the message everywhere.
+//
+// On a pointer screen, a message without a source keeps the line out of the
+// flow, in the gap under the message: flush with its bottom edge, so the
+// pointer crossing to the button keeps the message's :hover. With a source,
+// the line is already there and the actions join it.
+//
+// On a phone it is always shown, 44px tall, in the same order.
+type MessageFooterProps = {at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
+
+const MessageFooter = ({at, text, source, user, phone = false}: MessageFooterProps) => {
     const {i18n} = useTranslation();
-    const time = metaTime(at, i18n.language);
+    const hasSource = source != null && source !== false && source !== '';
+    const sourceBox = hasSource && <Box sx={{minWidth: 0, display: 'flex'}}>{source}</Box>;
+    const copy = text !== undefined && <MessageCopyButton text={text}/>;
+    // The copy icon's own padding would inset it from the reply's text edge.
+    const edge = user ? {} : {ml: -0.625};
+    if (phone) {
+        const shown = metaTime(at, i18n.language);
+        const time = shown && <Typography component="time" dateTime={at} variant="caption" sx={{color: 'text.secondary', whiteSpace: 'nowrap'}}>{shown}</Typography>;
+        return (
+            <Box className="message-footer" sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: 44, minWidth: 0, justifyContent: user ? 'flex-end' : 'flex-start', ...edge}}>
+                {user ? <>{sourceBox}{time}{copy}</> : <>{copy}{time}{sourceBox}</>}
+            </Box>
+        );
+    }
+    const stamp = <MessageStamp at={at}/>;
+    const actions = (
+        <Box className="message-actions" sx={{display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0}}>
+            {user ? <>{stamp}{copy}</> : <>{copy}{stamp}</>}
+        </Box>
+    );
     return (
-        <Box sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: 44, justifyContent: user ? 'flex-end' : 'flex-start'}}>
-            {time && <Typography component="time" dateTime={at} variant="caption" sx={{color: 'text.secondary'}}>{time}</Typography>}
-            {!user && <Box sx={{flex: 1}}/>}
-            {text !== undefined && <MessageCopyButton text={text}/>}
+        <Box className="message-footer" data-align={user ? 'end' : 'start'} sx={{
+            display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0,
+            justifyContent: user ? 'flex-end' : 'flex-start',
+            ...edge,
+            ...(hasSource ? {mt: 0.25} : {position: 'absolute', top: '100%', left: 0, right: 0, pointerEvents: 'none'}),
+        }}>
+            {user ? <>{sourceBox}{actions}</> : <>{actions}{sourceBox}</>}
         </Box>
     );
 };
@@ -956,9 +1044,19 @@ export const CommandCard = ({message}: {message: TranscriptEntry}) => {
                 <Typography variant="body2" sx={{color: 'inherit', fontWeight: 500}}>{title}</Typography>
                 {parts.length > 0 && <Typography variant="caption" sx={{color: 'text.secondary'}}>{parts.join(' · ')}</Typography>}
                 {!isNew && pl.summary && (
-                    <Button size="small" onClick={() => setOpen(!open)} endIcon={<DisclosureChevron open={open}/>} sx={{ml: 'auto !important', minWidth: 0, textTransform: 'none'}} aria-expanded={open}>
-                        {t('projects.transcript.compactSummary', {defaultValue: 'Summary'})}
-                    </Button>
+                    <HoverPreview sx={{ml: 'auto !important'}} disabled={open} render={() => {
+                        const shown = clip(pl.summary ?? '');
+                        return (
+                            <>
+                                <PreviewSection text={shown.text} mono={false}/>
+                                {shown.clipped && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
+                            </>
+                        );
+                    }}>
+                        <Button size="small" onClick={() => setOpen(!open)} endIcon={<DisclosureChevron open={open}/>} sx={{minWidth: 0, textTransform: 'none'}} aria-expanded={open}>
+                            {t('projects.transcript.compactSummary', {defaultValue: 'Summary'})}
+                        </Button>
+                    </HoverPreview>
                 )}
             </Stack>
             {!isNew && pl.summary && <Collapse in={open} unmountOnExit><Box component="pre" sx={{...preBox, mt: 1}}>{pl.summary}</Box></Collapse>}
@@ -1021,46 +1119,48 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
     return (
         <>
         <Paper variant="outlined" data-call-ids={block.call.id} sx={{borderRadius: radius.card, overflow: 'hidden'}}>
-            <DisclosureRow open={expanded} onToggle={phone ? () => setPhoneOpen(true) : toggle} chevron={false} sx={{py: 1, '& > .MuiBox-root, & > .MuiStack-root': {flex: 1, minWidth: 0}}}>
-                <Box>
-                <Stack direction="row" spacing={1} sx={{alignItems: 'center', minWidth: 0}}>
-                    <Robot sx={{fontSize: 18, color: 'text.secondary', flexShrink: 0}}/>
-                    <Typography variant="body2" noWrap sx={{fontWeight: 600, color: 'text.primary', minWidth: 0}}>
-                        {input.description || t('projects.transcript.subagent', {defaultValue: 'Subagent'})}
-                    </Typography>
-                    {(task?.subagentType || input.subagent_type) && (
-                        <Typography variant="caption" sx={{color: 'text.secondary', flexShrink: 0}}>
-                            {task?.subagentType || input.subagent_type}
+            <HoverPreview disabled={phone || open} render={() => <AgentPreview prompt={input.prompt} report={report}/>}>
+                <DisclosureRow open={expanded} onToggle={phone ? () => setPhoneOpen(true) : toggle} chevron={false} sx={{py: 1, '& > .MuiBox-root, & > .MuiStack-root': {flex: 1, minWidth: 0}}}>
+                    <Box>
+                    <Stack direction="row" spacing={1} sx={{alignItems: 'center', minWidth: 0}}>
+                        <Robot sx={{fontSize: 18, color: 'text.secondary', flexShrink: 0}}/>
+                        <Typography variant="body2" noWrap sx={{fontWeight: 600, color: 'text.primary', minWidth: 0}}>
+                            {input.description || t('projects.transcript.subagent', {defaultValue: 'Subagent'})}
                         </Typography>
-                    )}
-                    {task?.background && (
-                        <Chip size="small" variant="outlined" label={t('projects.transcript.background', {defaultValue: 'background'})} sx={{height: 18, '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}/>
-                    )}
-                    <Box sx={{flex: 1}}/>
-                    <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={statusLabel(t, status)}>
-                        {statusIcon}
+                        {(task?.subagentType || input.subagent_type) && (
+                            <Typography variant="caption" sx={{color: 'text.secondary', flexShrink: 0}}>
+                                {task?.subagentType || input.subagent_type}
+                            </Typography>
+                        )}
+                        {task?.background && (
+                            <Chip size="small" variant="outlined" label={t('projects.transcript.background', {defaultValue: 'background'})} sx={{height: 18, '& .MuiChip-label': {px: 0.75, fontSize: fontSizes.micro}}}/>
+                        )}
+                        <Box sx={{flex: 1}}/>
+                        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', flexShrink: 0}} title={statusLabel(t, status)}>
+                            {statusIcon}
+                        </Stack>
+                        {subagents?.focus && (
+                            <Tooltip title={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}>
+                                <IconButton
+                                    size="small"
+                                    aria-label={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}
+                                    onClick={(e) => { e.stopPropagation(); subagents.focus?.(block.call.id); }}
+                                    sx={{p: 0.25, color: 'text.secondary'}}
+                                >
+                                    <OpenInFull sx={{fontSize: 14}}/>
+                                </IconButton>
+                            </Tooltip>
+                        )}
+                        <DisclosureChevron open={expanded}/>
                     </Stack>
-                    {subagents?.focus && (
-                        <Tooltip title={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}>
-                            <IconButton
-                                size="small"
-                                aria-label={t('projects.transcript.focusAgent', {defaultValue: 'Open on its own'})}
-                                onClick={(e) => { e.stopPropagation(); subagents.focus?.(block.call.id); }}
-                                sx={{p: 0.25, color: 'text.secondary'}}
-                            >
-                                <OpenInFull sx={{fontSize: 14}}/>
-                            </IconButton>
-                        </Tooltip>
-                    )}
-                    <DisclosureChevron open={expanded}/>
-                </Stack>
-                {(running && task?.activity) || meta ? (
-                    <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3.25, mt: 0.25}}>
-                        {[running ? task?.activity : statusLabel(t, status), meta].filter(Boolean).join(' · ')}
-                    </Typography>
-                ) : null}
-                </Box>
-            </DisclosureRow>
+                    {(running && task?.activity) || meta ? (
+                        <Typography variant="caption" noWrap component="div" sx={{color: 'text.secondary', pl: 3.25, mt: 0.25}}>
+                            {[running ? task?.activity : statusLabel(t, status), meta].filter(Boolean).join(' · ')}
+                        </Typography>
+                    ) : null}
+                    </Box>
+                </DisclosureRow>
+            </HoverPreview>
             {!phone && (
                 <Collapse in={open} unmountOnExit>
                     <Stack spacing={1.5} sx={{px: 1.5, pb: 1.5, pt: 0.5, borderTop: 1, borderColor: 'divider'}}>
@@ -1079,6 +1179,22 @@ const AgentCard = ({block, turnLive, expandAll, pendingRequestId, onRespond}: {
                 </DialogContent>
             </Dialog>
         )}
+        </>
+    );
+};
+
+// AgentPreview is a folded subagent at a glance: what it was asked and the
+// report it handed back; its steps are read when the card opens.
+const AgentPreview = ({prompt, report}: {prompt?: string; report?: string}) => {
+    const {t} = useTranslation();
+    if (!prompt && !report) return null;
+    const asked = clip(prompt ?? '', 1500, 30);
+    const said = clip(report ?? '');
+    return (
+        <>
+            {prompt && <PreviewSection label={t('projects.transcript.agentPrompt', {defaultValue: 'Asked to'})} text={asked.text} mono={false}/>}
+            {report && <PreviewSection label={t('projects.transcript.agentReport', {defaultValue: 'Report'})} text={said.text} mono={false}/>}
+            {(asked.clipped || said.clipped) && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
         </>
     );
 };
