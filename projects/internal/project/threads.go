@@ -789,30 +789,11 @@ func (m *Threads) Start(ctx context.Context, p *db.Project, spec StartSpec) (*db
 			t.Cwd = workspace
 		} else {
 			t.Branch = branch
-			if t.Branch == "" {
-				t.Branch = fmt.Sprintf("tp/%s-%s", slugify(title), t.ID[:6])
-			}
-			// In the repository's own .claude/worktrees; if that cannot be used
-			// (read-only repository, ...) fall back to the data directory, where
-			// threads used to live, and say so.
-			inRepo := RepoWorktreeDir(repo.Path, slugify(title), t.ID)
-			err := excludeWorktrees(ctx, repo.Path)
-			if err == nil {
-				err = AddWorktree(ctx, repo.Path, inRepo, t.Branch, t.BaseBranch)
-			}
-			if err == nil {
-				t.Cwd = inRepo
-			} else {
-				note = fmt.Sprintf("Could not create the worktree in %s (%v); using %s instead.", filepath.Join(repo.Path, ".claude", "worktrees"), err, t.Cwd)
-				// A failed git worktree add can leave its branch behind. Use a
-				// fresh name rather than deleting a branch we may not own.
-				t.Branch += "-fallback-" + t.ID[6:12]
-				if err := AddWorktree(ctx, repo.Path, t.Cwd, t.Branch, t.BaseBranch); err != nil {
-					t.Status, t.WaitReason = db.ThreadWaiting, "Could not create the worktree: "+err.Error()
-					_ = m.store.SaveThread(t)
-					m.publish(t)
-					return t, nil
-				}
+			if note, err = addThreadWorktree(ctx, repo.Path, title, t.BaseBranch, t); err != nil {
+				t.Status, t.WaitReason = db.ThreadWaiting, "Could not create the worktree: "+err.Error()
+				_ = m.store.SaveThread(t)
+				m.publish(t)
+				return t, nil
 			}
 		}
 	} else if err := os.MkdirAll(t.Cwd, 0o755); err != nil {
@@ -834,6 +815,35 @@ func (m *Threads) Start(ctx context.Context, p *db.Project, spec StartSpec) (*db
 	}
 	m.enqueue(t.ID, queued{text: t.Task, src: src})
 	return t, nil
+}
+
+// addThreadWorktree gives t its own worktree of repo on a new branch started
+// from from: t.Branch, or tp/<title>-<id> when empty. It goes in the
+// repository's own .claude/worktrees; if that cannot be used (read-only
+// repository, ...) it falls back to t.Cwd, the data directory where threads
+// used to live, and returns a note saying so. t.Cwd and t.Branch are set to
+// what was made; on an error no worktree was made.
+func addThreadWorktree(ctx context.Context, repo, title, from string, t *db.Thread) (note string, err error) {
+	if t.Branch == "" {
+		t.Branch = fmt.Sprintf("tp/%s-%s", slugify(title), t.ID[:6])
+	}
+	inRepo := RepoWorktreeDir(repo, slugify(title), t.ID)
+	err = excludeWorktrees(ctx, repo)
+	if err == nil {
+		err = AddWorktree(ctx, repo, inRepo, t.Branch, from)
+	}
+	if err == nil {
+		t.Cwd = inRepo
+		return "", nil
+	}
+	note = fmt.Sprintf("Could not create the worktree in %s (%v); using %s instead.", filepath.Join(repo, ".claude", "worktrees"), err, t.Cwd)
+	// A failed git worktree add can leave its branch behind. Use a fresh
+	// name rather than deleting a branch we may not own.
+	t.Branch += "-fallback-" + t.ID[6:12]
+	if err := AddWorktree(ctx, repo, t.Cwd, t.Branch, from); err != nil {
+		return "", err
+	}
+	return note, nil
 }
 
 // chooseBranch checks the base and branch name a caller asked for, before
@@ -1012,7 +1022,8 @@ func (m *Threads) SideQuestion(ctx context.Context, threadID, question string) (
 		return SideAnswer{}, err
 	}
 	sid := m.sessionOf(threadID)
-	if sid == "" {
+	if sid == "" || t.ForkFrom != "" {
+		// A fork before its first message has no session of its own yet.
 		return SideAnswer{}, ErrBtwNoSession
 	}
 	p, err := m.store.GetProject(t.ProjectID)
@@ -1170,6 +1181,8 @@ func (m *Threads) turnLaunch(ctx context.Context, threadID string, t *db.Thread,
 	effort := t.EffortOverride
 	env = m.withTmpEnv(env, p, t)
 	opts = agentboot.ExecutionOptions{Model: model, Effort: effort, PermissionMode: threadPermissionMode(p, t), Env: env, SettingsPath: settings, Entrypoint: sessionEntrypoint, PromptSuggestions: p.PromptSuggestions}
+	// A fork's first launch makes its session (.design/thread-fork.md).
+	opts.ForkFrom, opts.ForkAt = t.ForkFrom, t.ForkAt
 	if m.SessionToolsConfig != nil {
 		if config, err := m.SessionToolsConfig(threadID); err == nil {
 			opts.MCPConfigPath = config
@@ -1646,6 +1659,13 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 		}
 	}
 	held := false
+	// A fork whose first turn never started may still have made its session
+	// (the process started, then failed): launching the fork again would
+	// clash with it.
+	forkMade := false
+	if cur, err := m.store.GetThread(threadID); err == nil && cur.ForkFrom != "" && end.NotStarted {
+		forkMade = m.sessionMade(cur)
+	}
 	t, _ = m.update(threadID, func(t *db.Thread) {
 		// A compaction is not a conversation turn and makes no model call: it
 		// leaves the turn count, the model that answered and the last turn's
@@ -1653,6 +1673,14 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 		if !tally.compact && !end.NotStarted {
 			t.Turns++
 			tally.record(t, time.Now().UTC())
+		}
+		// A fork's session exists once its first turn ran: from now on it
+		// resumes as its own.
+		if t.ForkFrom != "" && (t.Turns > 0 || forkMade) {
+			t.ForkFrom, t.ForkAt = "", ""
+			if t.Turns == 0 {
+				t.Turns = 1
+			}
 		}
 		// A session's Model is the owner's pick; a project thread shows the
 		// model that answered.

@@ -208,6 +208,9 @@ func (m *Threads) Handoff(id string) (string, error) {
 	if m.Running(id) {
 		return "", ErrBusy
 	}
+	if t.ForkFrom != "" {
+		return "", ErrForkPending
+	}
 	if err := m.engine.Release(m.sessionOf(id)); errors.Is(err, engine.ErrBusy) {
 		return "", ErrBusy
 	} else if err != nil {

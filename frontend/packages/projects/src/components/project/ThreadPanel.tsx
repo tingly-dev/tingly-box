@@ -130,6 +130,8 @@ interface Props {
     onDismissDecision?: (messageId: string, reason: DismissReason) => Promise<void>;
     /** The project's coordinator auto-answer: whether and when those cards answer themselves. */
     decisionAuto?: DecisionAuto;
+    /** Opens a fork of this thread the menu just made. Without it the menu has no Fork. */
+    onForked?: (fork: Thread) => void;
 }
 
 type View = 'chat' | 'trajectory';
@@ -146,7 +148,7 @@ const noChoose = async () => undefined;
 // The checklist tools whose calls the progress panel reads across the whole transcript.
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto }: Props) {
+export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto, onForked }: Props) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -519,6 +521,20 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
             onRefresh?.();
         }
     };
+    // A fork is a new thread with a copy of this one's session; the page opens it.
+    const forkNow = async () => {
+        setMenu(null);
+        setActing(true);
+        try {
+            const fork = await ops.fork();
+            notify(t('thread.forked', { title: fork.title }), 'success');
+            onForked?.(fork);
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        } finally {
+            setActing(false);
+        }
+    };
     // Resolving or handing off ends the process and every background task it
     // runs: ask first while any is running.
     const offerRestart = () => {
@@ -575,6 +591,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const taskTotal = currentGroup?.todos.length ?? 0;
     const taskCurrent = currentGroup?.todos.find((x) => x.status === 'in_progress');
     const canRestart = thread.status !== 'resolved' && !thread.archived_at;
+    // A fork copies the session file, which a running turn or task is still writing.
+    const busyForFork = running || liveTasks.length > 0 || thread.running_tasks > 0;
     // A resolved or archived thread takes no messages (the server refuses
     // them): the box gives way to the one action that opens it again.
     const closed = thread.archived_at ? 'archived' : thread.status === 'resolved' ? 'resolved' : null;
@@ -710,6 +728,9 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         {subagents && <MenuItem onClick={() => { setAgentsAnchor(menu); setMenu(null); }}>{t('subagents.title')}</MenuItem>}
                         <Divider />
                         {canRestart && <MenuItem disabled={acting} onClick={offerRestart}>{t('session.restart')}</MenuItem>}
+                        {onForked && !thread.archived_at && thread.turns > 0 && (
+                            <MenuItem disabled={busyForFork || acting} onClick={() => void forkNow()}>{busyForFork ? t('thread.forkBusy') : t('thread.fork')}</MenuItem>
+                        )}
                         {session && !thread.archived_at && thread.status !== 'resolved' && (
                             <MenuItem disabled={running || acting} onClick={() => guarded('handoff')}>{running ? t('session.handoffBusy') : t('session.handoff')}</MenuItem>
                         )}

@@ -91,6 +91,7 @@
 - 开会话时带配置：工作目录、沙箱、模型、权限模式，以及给它哪些**工具**。
 - 会话说明这个 agent 支持哪些**可选的控制和事件种类**（§4）。
 - 操作：新建、续接、续接中断的那一轮、fork、导入、关闭、释放（交给终端）。
+- fork 是会话操作，不是控制：中立启动选项 `ExecutionOptions.ForkFrom`（源会话）/ `ForkAt`（截到源会话的哪条消息），只在新会话第一次启动时带上，源会话只读（PR #3126，`projects/.design/thread-fork.md`）。
 - agent 自己的对话 id（例如 Claude 的 `--resume` id）是会话的一个属性，不是会话
   本身：`/clear` 和导入会换掉它，我们的会话 id 不变。
 - 子 agent 用原语表达：可以是一个带父会话的会话（由父会话的某次工具调用开启），
@@ -256,7 +257,7 @@ web 和 IM 共用的命令表在 `remote/agent`。
 
 | 原语 | 今天的 Claude 实现 |
 |---|---|
-| 会话 | `--session-id` / `--resume`；`NoInitialTurn`；续接中断的那一轮（中立选项 `ResumeInterruptedTurn`，adapter 写成 `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`）；会话配置 `SessionConfig` 由 adapter 写成 settings 文件；`claude/session` 读写和复制会话文件 |
+| 会话 | `--session-id` / `--resume`；`NoInitialTurn`；续接中断的那一轮（中立选项 `ResumeInterruptedTurn`，adapter 写成 `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`）；fork（中立选项 `ForkFrom` / `ForkAt`，adapter 写成 `--resume <ForkFrom> --resume-session-at <ForkAt> --fork-session --session-id <新 id>`）；会话配置 `SessionConfig` 由 adapter 写成 settings 文件；`claude/session` 读写和复制会话文件 |
 | 消息 | stream-json user 消息；轮中写入即插入（`MidTurnInputEncoder`） |
 | 控制 | `interrupt`、`stop_task`、`set_model`、`set_permission_mode`、`apply_flag_settings`、`get_context_usage`、`side_question`、`control_cancel_request`；`/compact` 作为一轮 |
 | 事件 | 累加器 ＋ 转换器（Claude 消息 → transcript 条目） |

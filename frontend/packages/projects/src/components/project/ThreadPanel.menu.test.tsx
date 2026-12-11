@@ -147,3 +147,31 @@ describe('the resolve button in the header', () => {
         expect(resolveButton()).not.toBeInTheDocument();
     });
 });
+
+describe('forking from the thread menu', () => {
+    it('offers Fork with the session actions once the thread has a turn, and opens the fork', async () => {
+        const fork = th({ id: 'f', title: 'Work (fork)', turns: 2 });
+        m.ops!.fork = vi.fn().mockResolvedValue(fork);
+        const onForked = vi.fn();
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 2 }), { onForked })} />);
+        const rows = await menuRows();
+        expect(rows.slice(rows.indexOf('session.restart'))).toEqual(['session.restart', 'thread.fork', 'thread.archive']);
+        fireEvent.click(screen.getByRole('menuitem', { name: 'thread.fork' }));
+        await vi.waitFor(() => expect(onForked).toHaveBeenCalledWith(fork));
+        expect(m.ops!.fork).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the running turn, and has nothing to fork before the first turn', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 2, status: 'working' }), { onForked: vi.fn(), running: true })} />);
+        expect(await menuRows()).toContain('thread.forkBusy');
+        expect(screen.getByRole('menuitem', { name: 'thread.forkBusy' })).toHaveAttribute('aria-disabled', 'true');
+        cleanup();
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 0 }), { onForked: vi.fn() })} />);
+        expect(await menuRows()).not.toContain('thread.fork');
+    });
+
+    it('forks a resolved thread too', async () => {
+        render(<ThreadPanel {...props(th({ seq: 3, turns: 1, status: 'resolved' }), { onForked: vi.fn() })} />);
+        expect(await menuRows()).toContain('thread.fork');
+    });
+});

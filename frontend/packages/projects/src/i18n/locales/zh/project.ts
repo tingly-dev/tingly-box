@@ -135,6 +135,7 @@ export const project: Dict<typeof projectEn> = {
         copyCd: '复制进入 worktree 的 cd 命令', back: '返回 Overview', backTo: '返回{{place}}', backCoordinator: '协调者',
         copyRef: '复制引用',
         copyRefOf: '复制“{{ref}}”',
+        fork: '分叉', forkBusy: '分叉（当前轮次结束后）', forked: '已分叉为“{{title}}”',
         refCopied: '已复制“{{ref}}”',
         editTitle: '重命名线程',
         githubEvent: { told: '已通知协调者', reply: '查看回复' },

@@ -104,7 +104,7 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 	fmt.Fprintf(out, "journey %s: model %s, projects %s, work dir %s\n", j.Name, modelURL, projectsURL, dir)
 
 	m := &model{api: newAPI(modelURL), id: j.ModelID()}
-	p := &projects{api: newAPI(projectsURL)}
+	p := &projects{api: newAPI(projectsURL), claudeDir: filepath.Join(w.home, ".claude")}
 	if err := p.setup(ctx, j, w.repo, modelURL); err != nil {
 		return nil, err
 	}
@@ -136,6 +136,9 @@ func Run(ctx context.Context, j *Journey, o Options) (res *Result, err error) {
 		}
 		cancel()
 		for _, f := range expectations(ctx, p, j.Expect) {
+			res.fail("expect: %s", f)
+		}
+		for _, f := range p.forkedSessionsUnchanged() {
 			res.fail("expect: %s", f)
 		}
 	}
@@ -203,6 +206,8 @@ func act(ctx context.Context, p *projects, m *model, a Action, timeout time.Dura
 		return "", p.threadAction(ctx, a.Stop, "stop")
 	case a.Retry != "":
 		return "", p.threadAction(ctx, a.Retry, "retry")
+	case a.Fork != "":
+		return p.fork(ctx, a.Fork)
 	}
 	return "", m.signal(ctx, a.Signal)
 }
