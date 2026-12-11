@@ -426,6 +426,7 @@ export default function WorkdirPage() {
                         liveTasks={liveTasks}
                         railExtra={selected && slots?.railCards?.({ thread: selected, launch: { profile: selected.profile ?? '', model: selected.model ?? '' } })}
                         more={transcript.more}
+                        loading={transcript.loading}
                         onLoadEarlier={transcript.loadEarlier}
                         subagents={transcript.subagents}
                         onRefresh={() => {
