@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
@@ -55,6 +55,9 @@ func runAgentCmdWithTimeout(cmd *exec.Cmd, timeout time.Duration) ([]byte, bool,
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 
+	if cmd.WaitDelay == 0 {
+		cmd.WaitDelay = agentKillGrace
+	}
 	if timeout <= 0 {
 		err := cmd.Run()
 		return buf.Bytes(), false, err
@@ -67,8 +70,10 @@ func runAgentCmdWithTimeout(cmd *exec.Cmd, timeout time.Duration) ([]byte, bool,
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
-	case <-time.After(timeout):
+	case <-timer.C:
 		_ = cmd.Process.Kill()
 		select {
 		case <-done: // reaped
@@ -90,17 +95,6 @@ func applyAgentResult(r *RealAgentTestResult, inner *AgentTestResult) {
 	r.Output = inner.Output
 	r.Error = inner.Error
 	r.ExitCode = inner.ExitCode
-}
-
-// appendSummary persists one row, warning (never failing the run) when the
-// summary file cannot be written. A nil writer is a no-op.
-func appendSummary(writer *summaryWriter, r *RealAgentTestResult) {
-	if writer == nil {
-		return
-	}
-	if err := writer.Append(r); err != nil {
-		fmt.Printf("⚠️  summary append failed: %v\n", err)
-	}
 }
 
 // finishAgentResult records the shared outcome fields of one agent CLI run —
@@ -351,10 +345,9 @@ func executeOpenCodeWithEnv(env *protocoltest.AgentTestEnv, model string, prompt
 
 // exitCode extracts the exit code from an error
 func exitCode(err error) int {
-	if exitErr, ok := err.(*exec.ExitError); ok {
-		if status, ok := exitErr.Sys().(syscall.WaitStatus); ok {
-			return status.ExitStatus()
-		}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return exitErr.ExitCode()
 	}
 	return 1
 }

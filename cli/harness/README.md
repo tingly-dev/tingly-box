@@ -240,24 +240,20 @@ twin of this path is `TestSetupRealOAuthAgent_ClaudeCode`
 
 ## Tier A — `matrix`
 
-Validates **protocol transformation** as an exhaustive cross-product. Each
-cell boots (or reuses) an in-process gateway + VirtualServer mock, sends a
-minimal synthetic request as the source protocol over real HTTP, and asserts
+Validates **protocol transformation** over the 12 supported source → target
+pairs in `protocoltest.DefaultPairs()`, each crossed with scenarios and both
+streaming modes. Google targets and Anthropic V1 targets are not currently
+part of this matrix. Each cell boots (or reuses) an in-process gateway +
+VirtualServer mock, sends a minimal synthetic request as the source protocol over real HTTP, and asserts
 on the round-trip result — so the full pipeline (routing, transform,
 dispatch, response conversion) is on the tested path, not just the transform
 functions.
 
 ```
-   sources          targets             scenarios            streaming
-   ───────          ───────             ─────────            ─────────
-   anthropic_v1  ┐   anthropic_v1  ┐     text         ┐       false ┐
-   anthropic_beta│   anthropic_beta│     tool_use      │      true  ┘
-   openai_chat   ├─x─ openai_chat  ├──x──tool_result   ├──x──
-   openai_resp.  ┘   openai_resp.  │     thinking      │
-                     google        ┘     multi_turn    │
-                                         streaming_*   ┘
-
-            every cell = one TestResult (pass / fail / skip)
+  12 supported conversion pairs × scenarios × streaming/non-streaming
+                            │
+                            ▼
+              one TestResult per case (pass / fail / skip)
 ```
 
 - Defined by `protocoltest.DefaultMatrix()`; filter with
@@ -265,7 +261,8 @@ functions.
 - Known-broken cells are centralized in
   `protocoltest.skipSourceScenarios` (currently empty).
 - `--json` for CI; `-v` / `-vv` to raise log verbosity; `--record-dir` to dump
-  request/response pairs; `--batch N` for stability runs.
+  request/response pairs; `--batch N` (N ≥ 1) for stability runs. A selection
+  with no matching cases exits non-zero.
 
 **Use it for:** catching transform regressions exhaustively and instantly.
 
@@ -402,15 +399,29 @@ continues past failures, exits non-zero if any failed.
 
 ### Persistence & resume
 
+`--resume` is a boolean flag; no value is needed. Existing `--resume ""`
+invocations still work, but the empty positional argument is unnecessary.
+
 - Per-row results append to `harness-summary.csv` (flushed immediately, so
   partial progress survives Ctrl-C / crashes).
-- Full prompt + output go to markdown files under `harness-output/`.
-- `--resume ""` skips every `(agent, entry)` already recorded in the summary.
+- Full prompt + output go to markdown files under `harness-output/`, named
+  `<output_id>-<entry>.md` with the full UUID from the CSV. Filenames are
+  sanitized and bounded without splitting Unicode characters.
+- Summary/output write errors fail the command. Existing CSVs must have the
+  current header and a complete final line before appending; older column
+  layouts remain readable by
+  resume helpers, but use a new `--summary` path for new runs.
+- `--resume` skips every `(agent, entry)` already recorded in the summary.
 - `--only-failing` re-runs only `(agent, entry)` pairs whose latest recorded
   row is `FAIL`/`TIMEOUT` — real-provider mode only, mutually exclusive with
   `--resume` (summary is append-only either way; read the latest row per key).
 - `--timeout` caps each agent invocation (default `2m`; `0` disables). On
   timeout the child is killed and the row is recorded as `TIMEOUT`.
+
+The local `tests/harness-baseline.sh` wrapper reuses `.tmp/harness/latest`
+for `--resume` / `--only-failing`. Fresh runs get a unique directory. Its
+`--extra` accepts whitespace-separated arguments, without shell evaluation or
+quote expansion; paths supplied via `--real` / `HARNESS_BIN` preserve spaces.
 
 ### Agent config
 
