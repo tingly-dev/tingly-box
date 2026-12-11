@@ -127,6 +127,19 @@ export function useTranscript(threadId: string) {
         early.current = [];
     }, [threadId]);
 
+    // Reads in flight, by thread: the view shows a loading pill while any runs.
+    const [reading, setReading] = useState<Record<string, number>>({});
+    const track = useCallback(<T,>(id: string, read: () => Promise<T>): Promise<T> => {
+        const bump = (d: number) => setReading((r) => {
+            const n = (r[id] ?? 0) + d;
+            const next = { ...r };
+            if (n > 0) next[id] = n; else delete next[id];
+            return next;
+        });
+        bump(1);
+        return read().finally(() => bump(-1));
+    }, []);
+
     const update = useCallback((id: string, fn: (t: Transcript | null) => Transcript | null) => {
         if (id !== current.current) return;
         setState((s) => {
@@ -141,36 +154,38 @@ export function useTranscript(threadId: string) {
     const catchUp = useCallback(async () => {
         const id = current.current;
         if (!id) return;
-        const have = cache.get(id);
-        const since = have && cursor(have.events);
-        if (since) {
-            const r = await fetchEvents(id, { since });
-            update(id, (t) => t && { ...t, events: mergeEvents(t.events, r.events) });
-        } else {
-            const r = await fetchEvents(id, { limit: TAIL });
-            if (id !== current.current) return;
-            const pending = early.current.filter((e) => e.thread_id === id);
-            early.current = [];
-            update(id, (t) => ({ events: mergeEvents(mergeEvents(r.events, t?.events ?? []), pending), more: r.more, agents: t?.agents ?? {} }));
-        }
-    }, [update]);
+        return track(id, async () => {
+            const have = cache.get(id);
+            const since = have && cursor(have.events);
+            if (since) {
+                const r = await fetchEvents(id, { since });
+                update(id, (t) => t && { ...t, events: mergeEvents(t.events, r.events) });
+            } else {
+                const r = await fetchEvents(id, { limit: TAIL });
+                if (id !== current.current) return;
+                const pending = early.current.filter((e) => e.thread_id === id);
+                early.current = [];
+                update(id, (t) => ({ events: mergeEvents(mergeEvents(r.events, t?.events ?? []), pending), more: r.more, agents: t?.agents ?? {} }));
+            }
+        });
+    }, [update, track]);
 
     /** Loads the page before the first loaded event. */
     const loadEarlier = useCallback(async () => {
         const id = current.current;
         const first = windowFirst(cache.get(id)?.events ?? []);
         if (!first) return;
-        const r = await fetchEvents(id, { limit: PAGE, before: first.id });
+        const r = await track(id, () => fetchEvents(id, { limit: PAGE, before: first.id }));
         update(id, (t) => t && { ...t, events: prepend(t.events, r.events), more: r.more });
-    }, [update]);
+    }, [update, track]);
 
     /** Reads a subagent's latest steps, or (earlier) the page before its first loaded one. */
     const loadAgent = useCallback(async (call: string, earlier = false) => {
         const id = current.current;
         const firstStep = cache.get(id)?.events.find((e) => e.parent === call);
-        const r = await fetchEvents(id, { parent: call, limit: earlier ? PAGE : TAIL, ...(earlier && firstStep && { before: firstStep.id }) });
+        const r = await track(id, () => fetchEvents(id, { parent: call, limit: earlier ? PAGE : TAIL, ...(earlier && firstStep && { before: firstStep.id }) }));
         update(id, (t) => t && { ...t, events: prepend(t.events, r.events), agents: { ...t.agents, [call]: { more: r.more } } });
-    }, [update]);
+    }, [update, track]);
 
     const listAgents = useCallback(async () => (await unwrap(api.GET('/api/v1/threads/{id}/subagents', { params: { path: { id: current.current } } }))).subagents, []);
     const ownEvents = useCallback(async (call: string) => (await fetchEvents(current.current, { call })).events, []);
@@ -178,21 +193,23 @@ export function useTranscript(threadId: string) {
     /** Reads a clipped call (its input and output) whole, in place. */
     const whole = useCallback(async (call: string) => {
         const id = current.current;
-        const r = await fetchEvents(id, { call });
+        const r = await track(id, () => fetchEvents(id, { call }));
         update(id, (t) => t && { ...t, events: mergeEvents(t.events, r.events) });
-    }, [update]);
+    }, [update, track]);
 
     /** Extends the loaded window back to a call (one read: the window stays contiguous). */
     const locate = useCallback(async (call: string, eventId?: string) => {
         const id = current.current;
         const isCall = (e: ThreadEvent) => !e.parent && e.kind === 'tool_use' && e.request_id === call;
         if ((cache.get(id)?.events ?? []).some(isCall)) return;
-        const from = eventId ?? (await fetchEvents(id, { call })).events.find(isCall)?.id;
-        if (!from) return;
-        const first = windowFirst(cache.get(id)?.events ?? []);
-        const r = await fetchEvents(id, { from, ...(first && { before: first.id }) });
-        update(id, (t) => t && { ...t, events: prepend(t.events, r.events), more: r.more });
-    }, [update]);
+        return track(id, async () => {
+            const from = eventId ?? (await fetchEvents(id, { call })).events.find(isCall)?.id;
+            if (!from) return;
+            const first = windowFirst(cache.get(id)?.events ?? []);
+            const r = await fetchEvents(id, { from, ...(first && { before: first.id }) });
+            update(id, (t) => t && { ...t, events: prepend(t.events, r.events), more: r.more });
+        });
+    }, [update, track]);
 
     /** A live entry from the event stream. */
     const apply = useCallback((e: ThreadEvent) => {
@@ -223,5 +240,9 @@ export function useTranscript(threadId: string) {
         locate,
         whole,
     }), [agents, loadAgent, listAgents, ownEvents, locate, whole]);
-    return { events: t?.events ?? null, more: t?.more ?? false, catchUp, loadEarlier, apply, edit, subagents };
+    // Reading from the server: the first read, a catch-up on return or
+    // reconnect, an earlier page, a subagent's steps, a call read whole, a
+    // jump back to a call.
+    const loading = (reading[threadId] ?? 0) > 0;
+    return { events: t?.events ?? null, more: t?.more ?? false, loading, catchUp, loadEarlier, apply, edit, subagents };
 }

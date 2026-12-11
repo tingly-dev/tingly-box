@@ -43,6 +43,7 @@ export const project: Dict<typeof projectEn> = {
         baseHint: '线程从这个分支切出', baseOnRemote: '线程从这个分支切出。在 {{host}} 上打开', openRemote: '打开仓库页面 {{url}}', dirtyHint: '该工作区有未提交的改动；不影响线程，但合并需要干净的工作区。',
         noCommits: '尚无提交', emptyHint: '该仓库还没有任何提交，线程会直接使用此目录（共享模式）。Worktree 模式需要先有一次初始提交；提交后可以切换模式。',
     },
+    transcriptFont: { label: '会话字号', smaller: '缩小字号', larger: '放大字号', reset: '恢复默认字号' },
     messageDetail: {
         label: '消息详细度', detailed: '详细', concise: '简洁',
         managerHint: '简洁保留用户消息、管理者主动回复及所有卡片和控件（包括已结束线程），仅隐藏跨线程对话文本和线程完成通知。仅影响展示，不影响任务执行。',
@@ -50,6 +51,7 @@ export const project: Dict<typeof projectEn> = {
     },
     conversation: {
         latest: '回到最新消息',
+        loading: '加载中…',
         placeholder: '描述工作、粘贴 bug 报告或报错栈，或者提个问题…',
         coordinatorModel: '协调者模型',
         coordinatorEffort: '协调者推理力度',
