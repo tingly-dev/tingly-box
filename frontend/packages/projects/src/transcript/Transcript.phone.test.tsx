@@ -47,5 +47,10 @@ describe('the transcript on a phone', () => {
         expect(screen.getAllByRole('button', {name: 'Copy message'})).toHaveLength(2);
         // The exact time is visible without hover on a phone.
         expect(screen.getAllByText(/08:00/).length).toBeGreaterThan(0);
+        // Under the message, like on a pointer screen.
+        for (const button of screen.getAllByRole('button', {name: 'Copy message'})) {
+            const block = button.closest('[data-block]')!;
+            expect(block.lastElementChild).toBe(button.closest('.message-footer'));
+        }
     });
 });
