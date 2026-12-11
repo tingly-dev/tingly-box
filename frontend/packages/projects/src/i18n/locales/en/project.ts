@@ -49,7 +49,6 @@ export const project = {
     conversation: {
         latest: 'Latest messages',
         loading: 'Loading…',
-        latestLive: 'Latest messages · working',
         placeholder: 'Describe work, paste a bug report or stack trace, or ask a question…',
         coordinatorModel: 'Coordinator model',
         coordinatorEffort: 'Coordinator effort',

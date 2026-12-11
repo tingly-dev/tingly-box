@@ -36,7 +36,7 @@ import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
-import { JumpToLatestPill, LoadingPill, useShowAfter } from '../common/LoadingPill';
+import { LoadingPill, useShowAfter } from '../common/LoadingPill';
 import { readLocal, writeLocal } from '../../utils/storage';
 
 /** The cards' payloads arrive parsed (the transcript adapter reads them); accept both shapes. */
@@ -614,7 +614,7 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
             <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
                 <LoadingPill show={showLoading} />
                 {awayFromBottom && !showLoading && (
-                    <JumpToLatestPill live={busy} onClick={() => toLatest('smooth')} />
+                    <Button size="small" variant="contained" onClick={() => toLatest('smooth')} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
                 )}
                 <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
                 {disabledReason}
