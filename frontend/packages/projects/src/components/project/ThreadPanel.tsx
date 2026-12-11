@@ -38,6 +38,7 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
+import { transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { MessageDetailControl } from '../MessageDetailControl';
@@ -177,6 +178,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         writeLocal('thread.view', next);
     };
     const [detail, setDetail] = useMessageDetail('thread');
+    // The phone has no size control (its browser zooms), so it keeps the normal size.
+    const [fontScale] = useTranscriptScale();
     // A GitHub event the coordinator was told of says so under its note; the
     // transcript draws every other entry as it would without a host renderer.
     // The thread itself, for the cards about it: they name it without a link.
@@ -831,7 +834,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     setAwayFromBottom(!stick.current);
                 }
             }} sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: 2, py: 2, overscrollBehavior: 'contain' }}>
-                <Box sx={{ maxWidth: 800, mx: 'auto', width: '100%' }}>
+                <Box sx={{ ...transcriptScaleSx(phone ? 1 : fontScale, 800), mx: 'auto', width: '100%' }}>
                 {!focused && events !== null && more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                 {focused && focusSteps?.loaded && focusSteps.more && host && <LoadEarlier scrollRef={scrollRef} label={t('subagents.earlier')} onLoad={() => host.load(focused, true)} />}
                 <AttachmentGallery owner={owner} files={galleryFiles}>
