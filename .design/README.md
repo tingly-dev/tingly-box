@@ -190,7 +190,7 @@
 | [agent-page-redesign.md](./agent-page-redesign.md) | Agent 页重设计 — 模板、配置状态与实施边界 | A–D 落地；E 部分撤回；Profile 暂缓 |
 | [ux-review.md](./ux-review.md) | UX 梳理 — 前端"杂乱"的审计、讨论与决定 | 讨论中；Star 入口、Dashboard 头部、Agent 页 v4 已确定并有 PR |
 | [workspace-layout.md](./workspace-layout.md) | Workspace 布局 — 保留全部摆放、统一内容与交互的一致性契约（方案 C）；备选 A / B；首页部分已批准；与 [projects-placement.md](./projects-placement.md) 相关 | 提案，等待决定；未实施 |
-| [projects-main-layout.md](./projects-main-layout.md) | 项目页布局：面板第一个 Tab“等你处理”（协调者决定和线程请求放在一起）；页头的低频操作收进 `⋯`；其余整理提案被否决 | 已定并实现（#3125） |
+| [projects-main-layout.md](./projects-main-layout.md) | 项目页布局：面板第一个 Tab“等你处理”（协调者决定和线程请求放在一起）；页头的低频操作收进 `⋯`，绑定的聊天改成只有图标的胶囊；其余整理提案被否决 | 已定并实现（#3125） |
 | [mobile-ui.md](./mobile-ui.md) | Mobile UI — a phone-native shell for Agent and the Projects workspace (TEP-2558); clickable prototype in `mobile-prototype/` | 提案；未实施 |
 | [ui-flow-analysis.md](./ui-flow-analysis.md) | UI 动线分析 — 发现、人工打标反馈与实现结论 | 第 1 轮已落地；其余项见正文 |
 | [refactor-frontend-2026-09.md](./refactor-frontend-2026-09.md) | Frontend Refactor 2026-09 — Plan & Survey Reports (merged) | 已完成的历史审计与交付记录 |

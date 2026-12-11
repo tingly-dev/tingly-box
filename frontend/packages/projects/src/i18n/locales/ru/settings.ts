@@ -7,7 +7,7 @@ export const settings: PluralDict<typeof en> = {
     im: {
         title: 'Привязка',
         bots_one: '{{count}} бот', bots_few: '{{count}} бота', bots_many: '{{count}} ботов', bots_other: '{{count}} ботов',
-        tags: { label: 'Привязанные IM-чаты', bind: 'Привязать чат', unbind: 'Отвязать {{chat}}', more: '+{{count}}', manage: 'IM-чаты' },
+        tags: { label: 'Привязанные IM-чаты', bind: 'Привязать чат', unbind: 'Отвязать {{chat}}', unbindShort: 'Отвязать', more: '+{{count}}', manage: 'IM-чаты' },
         place: { none: 'Сейчас не привязан', at: 'Привязан к: {{place}}', atFolder: 'Привязан к папке {{place}}', elsewhere: 'другому проекту' },
         focus: { project: 'Проект', folder: 'Папка', coordinator: 'Разговор с координатором', nextSession: 'Ждёт нового сеанса', thread: 'Разговор с потоком №{{number}} · {{title}}', boundSession: 'Привязан к сеансу №{{number}} · {{title}}' },
         bind: {

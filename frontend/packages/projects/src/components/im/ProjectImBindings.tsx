@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react';
-import { Box, Button, IconButton, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, Divider, ListItemText, Menu, MenuItem, Tooltip, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { useProjectsHost, type ImChat } from '../../host/ProjectsHost';
 import { Add, Close } from '../icons';
 import { BindChatDialog } from './BindChatDialog';
 import { ImChatLabel, useImChatText } from './ImChatLabel';
+import { PlatformMark } from './PlatformMark';
 import { useChannelBindings, useImChats, useProjectDirectory } from './useImBindings';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -102,22 +103,39 @@ export function useProjectIm(target: ImTarget | null): ProjectIm | null {
     };
 }
 
-/** One bound chat: platform mark, name, and × to unbind. */
+const pillSx = {
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', height: 26, minWidth: 30, px: 0.875, borderRadius: radius.pill,
+    border: 1, borderColor: 'divider', bgcolor: 'action.hover', color: 'text.secondary', cursor: 'pointer',
+    '&:hover': { borderColor: 'text.disabled', color: 'text.primary' },
+} as const;
+
+/**
+ * One bound chat as a pill with only its platform mark: every binding reads
+ * the same, however long its name. The name is the tooltip; a click opens it
+ * with Unbind (`.design/projects-main-layout.md` 2.3).
+ */
 function Tag({ binding, onUnbind }: { binding: ChannelBinding; onUnbind: () => void }) {
     const { t } = useTranslation('projects');
     const chatText = useImChatText();
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const title = chatText({ platform: binding.platform, chatId: binding.chat_id, alias: binding.chat_title, botUuid: binding.bot_uuid });
     return (
-        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, height: 26, pl: 1, pr: 0.25, borderRadius: radius.pill, border: 1, borderColor: 'divider', bgcolor: 'action.hover', minWidth: 0, maxWidth: 260 }}>
-            <Box title={title} sx={{ minWidth: 0, fontSize: fontSizes.sm, fontWeight: 500, display: 'flex' }}>
-                <ImChatLabel platform={binding.platform} chatId={binding.chat_id} alias={binding.chat_title} botUuid={binding.bot_uuid} compact />
-            </Box>
-            <Tooltip title={t('im.tags.unbind', { chat: title })}>
-                <IconButton size="small" onClick={onUnbind} aria-label={t('im.tags.unbind', { chat: title })} sx={{ p: 0.25, color: 'text.secondary', '&:hover': { color: 'error.main' } }}>
-                    <Close sx={{ fontSize: 14 }} />
-                </IconButton>
+        <>
+            <Tooltip title={title}>
+                <ButtonBase onClick={(e) => setAnchor(e.currentTarget)} aria-label={title} aria-haspopup="menu" aria-expanded={!!anchor} sx={pillSx}>
+                    <PlatformMark platform={binding.platform} size={14} colored />
+                </ButtonBase>
             </Tooltip>
-        </Box>
+            <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+                <Box sx={{ px: 2, py: 0.75, maxWidth: 320, fontSize: fontSizes.sm, display: 'flex' }}>
+                    <ImChatLabel platform={binding.platform} chatId={binding.chat_id} alias={binding.chat_title} botUuid={binding.bot_uuid} />
+                </Box>
+                <Divider />
+                <MenuItem onClick={() => { setAnchor(null); onUnbind(); }} aria-label={t('im.tags.unbind', { chat: title })}>
+                    <Close sx={{ fontSize: 14, mr: 1, color: 'text.secondary' }} />{t('im.tags.unbindShort')}
+                </MenuItem>
+            </Menu>
+        </>
     );
 }
 
@@ -130,7 +148,7 @@ function MoreTags({ bindings, onUnbind }: { bindings: ChannelBinding[]; onUnbind
     return (
         <>
             <Button size="small" color="inherit" onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="menu" aria-label={t('im.tags.label')}
-                sx={{ minWidth: 0, height: 26, px: 1, borderRadius: radius.pill, border: 1, borderColor: 'divider', color: 'text.secondary', fontSize: fontSizes.sm }}>
+                sx={{ ...pillSx, minWidth: 30, fontSize: fontSizes.sm }}>
                 {t('im.tags.more', { count: bindings.length })}
             </Button>
             <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
@@ -146,10 +164,10 @@ function MoreTags({ bindings, onUnbind }: { bindings: ChannelBinding[]; onUnbind
 }
 
 /**
- * "Bound IM chats" pill tags plus a dashed "Bind chat" button. `maxVisible`
- * keeps a tight header on one line; the rest fold into "+N".
+ * "Bound IM chats" as icon pills plus a dashed "+" pill to bind one.
+ * `maxVisible` keeps a tight header on one line; the rest fold into "+N".
  */
-export function ProjectImTags({ im, maxVisible = 2, showLabel = false }: { im: ProjectIm; maxVisible?: number; showLabel?: boolean }) {
+export function ProjectImTags({ im, maxVisible = 5, showLabel = false }: { im: ProjectIm; maxVisible?: number; showLabel?: boolean }) {
     const { t } = useTranslation('projects');
     const mine = im.mine ?? [];
     const shown = mine.slice(0, maxVisible);
@@ -159,10 +177,12 @@ export function ProjectImTags({ im, maxVisible = 2, showLabel = false }: { im: P
             {showLabel && <Typography sx={{ fontSize: fontSizes.sm, color: 'text.secondary', mr: 0.25 }}>{t('im.tags.label')}</Typography>}
             {shown.map((b) => <Tag key={b.id} binding={b} onUnbind={() => void im.unbind(b)} />)}
             {rest.length > 0 && <MoreTags bindings={rest} onUnbind={(b) => void im.unbind(b)} />}
-            <Button size="small" color="inherit" startIcon={<Add sx={{ fontSize: 14 }} />} onClick={im.open}
-                sx={{ height: 26, px: 1.25, borderRadius: radius.pill, border: 1, borderStyle: 'dashed', borderColor: 'text.disabled', color: 'text.secondary', fontSize: fontSizes.sm, whiteSpace: 'nowrap', '&:hover': { borderColor: 'text.secondary', color: 'text.primary', bgcolor: 'action.hover' }, '& .MuiButton-startIcon': { mr: 0.5, ml: 0 } }}>
-                {t('im.tags.bind')}
-            </Button>
+            {/* Binding adds one more pill: the button is a pill too, a dashed "+" with its words in the tooltip. */}
+            <Tooltip title={t('im.tags.bind')}>
+                <ButtonBase onClick={im.open} aria-label={t('im.tags.bind')} sx={{ ...pillSx, bgcolor: 'transparent', borderStyle: 'dashed', borderColor: 'text.disabled' }}>
+                    <Add sx={{ fontSize: 14 }} />
+                </ButtonBase>
+            </Tooltip>
         </Box>
     );
 }
