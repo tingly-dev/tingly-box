@@ -1,0 +1,82 @@
+name: thread-fork
+description: >
+  A thread commits its work and the user forks it (the thread menu's Fork):
+  the fork resumes a copy of the thread's Claude Code session under a new id,
+  in its own worktree on a branch from the source's. Its first message reaches
+  the model with the source's whole conversation, it commits on top of the
+  source's commit, and the source's session file stays byte for byte as it was.
+project:
+  name: Demo
+  goal: Ship the demo app
+  files:
+    README.md: "demo\n"
+model:
+  id: thread-fork
+  kind: script
+  protocols: [anthropic]
+  script:
+    tracks:
+      coordinator:
+        bind: {tools_include: ["__start_thread"], system_contains: "You are the project coordinator"}
+        steps:
+          - id: plan
+            reply:
+              tool_calls:
+                - id: start
+                  name: mcp__tingly-projects__start_thread
+                  arguments: {title: Add CHANGELOG, task: "Create CHANGELOG.md and commit it."}
+                  spawns: thread
+                  expect_result: {contains: "\"state\":\"started\""}
+          - id: started
+            reply: {content: "Started Add CHANGELOG."}
+          - id: report
+            expect: {last_text_contains: 'kind="check-in"'}
+            reply: {content: "Add CHANGELOG is ready for review."}
+          - id: report-fork
+            # The fork reports when its turn ends, as any thread does.
+            optional: true
+            when: {last_text_contains: 'kind="check-in"'}
+            reply: {content: "The fork is ready too."}
+      thread:
+        bind: {system_contains: "Your task: Add CHANGELOG"}
+        capture:
+          cwd: {from: system, regex: "in your own worktree \\(([^)]+)\\)"}
+        steps:
+          - id: write
+            reply:
+              tool_calls:
+                - {id: write, name: Write, arguments: {file_path: "{{cwd}}/CHANGELOG.md", content: "# Changelog\n"}, expect_result: {is_error: false}}
+          - id: commit
+            reply:
+              tool_calls:
+                - {id: commit, name: Bash, arguments: {command: "git add CHANGELOG.md && git commit -qm 'Add CHANGELOG'", description: Commit}, expect_result: {is_error: false}}
+          - id: done
+            reply: {content: "Added CHANGELOG.md and committed it."}
+          - id: fork-turn
+            # The fork's first request carries the source's conversation: the
+            # task it started with, and the reply above, before the new message.
+            expect:
+              all:
+                - {first_user_contains: "Create CHANGELOG.md and commit it."}
+                - {last_user_contains: "Also note the 0.1 release"}
+            reply:
+              tool_calls:
+                - id: append
+                  name: Bash
+                  arguments: {command: "printf '\\n## 0.1\\n- First release.\\n' >> CHANGELOG.md && git commit -qam 'Note the 0.1 release'", description: Commit the 0.1 note}
+                  expect_result: {is_error: false}
+          - id: fork-done
+            reply: {content: "Added the 0.1 release to CHANGELOG.md and committed it."}
+steps:
+  - say: Add a CHANGELOG please.
+  - served: coordinator.report
+  - settle: true
+  - fork: Add CHANGELOG
+  - message: {thread: Add CHANGELOG (fork), content: Also note the 0.1 release in CHANGELOG.md and commit it.}
+  - served: thread.fork-done
+  - settle: true
+expect:
+  threads: 2
+  thread:
+    Add CHANGELOG: {status: ready, commits_ahead: 1}
+    Add CHANGELOG (fork): {status: ready, commits_ahead: 2}

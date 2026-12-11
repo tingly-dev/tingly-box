@@ -9,8 +9,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
+
+	"github.com/tingly-dev/tingly-box/agentboot/claude/session"
 )
 
 // api talks JSON to a server.
@@ -63,6 +66,8 @@ type project struct {
 type thread struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
+	SessionID    string `json:"session_id"`
+	Cwd          string `json:"cwd"`
 	Status       string `json:"status"`
 	Branch       string `json:"branch"`
 	CommitsAhead int    `json:"commits_ahead"`
@@ -85,6 +90,11 @@ type projectDetail struct {
 type projects struct {
 	*api
 	project project
+	// claudeDir is the Claude Code config directory the threads run with.
+	claudeDir string
+	// forked holds each forked thread's session file as it was when forked:
+	// a fork must leave its source session byte for byte.
+	forked map[string][]byte
 }
 
 func (p *projects) detail(ctx context.Context) (projectDetail, error) {
@@ -417,6 +427,45 @@ func (p *projects) filesShown(ctx context.Context, path, where string, want []st
 	for _, name := range want {
 		if !have[name] {
 			fails = append(fails, fmt.Sprintf("%s lists no sent file %s (has %d)", where, name, len(out.Files)))
+		}
+	}
+	return fails
+}
+
+// fork forks the thread titled title (the thread menu's Fork), after
+// keeping its session file to check later that the fork left it alone.
+func (p *projects) fork(ctx context.Context, title string) (string, error) {
+	t, err := p.thread(ctx, title)
+	if err != nil {
+		return "", err
+	}
+	path := session.FindFile(p.claudeDir, t.Cwd, t.SessionID)
+	if path == "" {
+		return "", fmt.Errorf("no session file for %s under %s", t.SessionID, p.claudeDir)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	var fork thread
+	if _, err := p.do(ctx, http.MethodPost, "/api/v1/threads/"+t.ID+"/fork", nil, &fork); err != nil {
+		return "", err
+	}
+	if p.forked == nil {
+		p.forked = map[string][]byte{}
+	}
+	p.forked[path] = before
+	return "forked as " + quote(fork.Title), nil
+}
+
+// forkedSessionsUnchanged says which forked sources' session files changed
+// since they were forked.
+func (p *projects) forkedSessionsUnchanged() []string {
+	var fails []string
+	for path, before := range p.forked {
+		now, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(now, before) {
+			fails = append(fails, fmt.Sprintf("the forked session %s changed (%v)", path, err))
 		}
 	}
 	return fails

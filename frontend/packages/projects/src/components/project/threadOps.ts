@@ -2,7 +2,7 @@
 // way, by id under /threads (.design/projects-sessions.md): a project's worker
 // thread, a project's main thread and a folder thread differ only in what the
 // page offers, never in the route.
-import { api, unwrap, type Attachment, type CleanupReport } from '../../client';
+import { api, unwrap, type Attachment, type CleanupReport, type Thread } from '../../client';
 import type { SendMode } from '../Composer';
 
 export interface ThreadOps {
@@ -32,6 +32,8 @@ export interface ThreadOps {
     deleteThread: (force?: boolean, confirmBranch?: string) => Promise<unknown>;
     /** Release a folder thread to a terminal: the command that resumes it. */
     handoff: () => Promise<string>;
+    /** Fork the thread: a new thread whose session is a copy of this one's; the fork comes back. */
+    fork: () => Promise<Thread>;
     /** Rename the thread; the renamed thread comes back. */
     setTitle: (title: string) => Promise<unknown>;
     /** When a question with a suggested answer is answered without the user. */
@@ -59,6 +61,7 @@ export function threadOps(id: string): ThreadOps {
         cleanup: async () => (await unwrap(api.GET('/api/v1/threads/{id}/cleanup', path))).report,
         deleteThread: (force, confirm_branch) => unwrap(api.DELETE('/api/v1/threads/{id}', { ...path, body: { force, confirm_branch } })),
         handoff: async () => (await unwrap(api.POST('/api/v1/threads/{id}/handoff', path))).command,
+        fork: () => unwrap(api.POST('/api/v1/threads/{id}/fork', path)),
         setTitle: (title) => unwrap(api.PUT('/api/v1/threads/{id}/title', { ...path, body: { title } })),
         setAutoAnswer: (auto_answer) => unwrap(api.PUT('/api/v1/threads/{id}/auto-answer', { ...path, body: { auto_answer } })),
     };

@@ -3561,6 +3561,39 @@
         }
       }
     },
+    "/api/v1/threads/{id}/fork": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Fork the thread into a new one in the same project whose Claude Code session is a copy of this one's (a new session id; this session is only read). A worktree thread's fork gets a new branch from this thread's branch; a folder or shared-directory thread's works in the same directory. Refused while a turn or background task runs",
+        "description": "Fork the thread into a new one in the same project whose Claude Code session is a copy of this one's (a new session id; this session is only read). A worktree thread's fork gets a new branch from this thread's branch; a folder or shared-directory thread's works in the same directory. Refused while a turn or background task runs",
+        "operationId": "apiV1ThreadsIdForkPost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Resource ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Thread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/threads/{id}/handoff": {
       "post": {
         "tags": [

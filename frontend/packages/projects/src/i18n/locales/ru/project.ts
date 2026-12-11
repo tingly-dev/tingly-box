@@ -135,6 +135,7 @@ export const project: PluralDict<typeof en> = {
         copyCd: 'Скопировать команду cd в worktree', back: 'Назад к Обзору', backTo: 'Назад: {{place}}', backCoordinator: 'Координатор',
         copyRef: 'Копировать ссылку',
         copyRefOf: 'Копировать «{{ref}}»',
+        fork: 'Ответвить', forkBusy: 'Ответвить (после текущего хода)', forked: 'Создано ответвление «{{title}}»',
         refCopied: 'Скопировано «{{ref}}»',
         editTitle: 'Переименовать поток',
         githubEvent: { told: 'Координатор уведомлён', reply: 'Посмотреть ответ' },

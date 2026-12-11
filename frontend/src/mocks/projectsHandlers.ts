@@ -848,6 +848,24 @@ export const projectsHandlers = [
         if (method !== 'squash' && method !== 'merge_request') return HttpResponse.json({ error: 'method must be "squash" or "merge_request"' }, { status: 400 })
         return HttpResponse.json(th)
     }),
+    // A fork: a copy of the thread, with its own session, branch and number.
+    http.post('/api/v1/threads/:tid/fork', ({ params }) => {
+        const th = findThread(params.tid as string) as Record<string, unknown> | undefined
+        if (!th) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })
+        const worker = String(th.id).startsWith('t-')
+        const list = (worker ? threads : sessions) as unknown as Record<string, unknown>[]
+        const id = `${String(th.id)}-fork-${list.length}`
+        const now = new Date().toISOString()
+        const title = String(th.title).endsWith(' (fork)') ? String(th.title) : `${String(th.title)} (fork)`
+        const fork: Record<string, unknown> = {
+            ...th, id, title, status: th.commits_ahead ? 'ready' : 'idle', session_id: crypto.randomUUID(),
+            seq: Math.max(0, ...list.map((x) => Number(x.seq) || 0)) + 1, input_tokens: 0, output_tokens: 0,
+            links: [], created_at: now, updated_at: now, resolved_at: undefined, merged_at: undefined,
+            ...(worker && th.branch ? { branch: `tp/${String(th.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32)}-${id.slice(-6)}` } : {}),
+        }
+        list.unshift(fork)
+        return HttpResponse.json(fork)
+    }),
     http.post('/api/v1/threads/:tid/handoff', ({ params }) => {
         const s = sessions.find((x) => x.id === params.tid)
         if (!s) return HttpResponse.json({ error: 'thread not found' }, { status: 404 })

@@ -132,6 +132,7 @@ export const project = {
         copyCd: 'Copy cd command to the worktree', back: 'Back to Overview', backTo: 'Back to {{place}}', backCoordinator: 'Coordinator',
         copyRef: 'Copy reference',
         copyRefOf: 'Copy “{{ref}}”',
+        fork: 'Fork', forkBusy: 'Fork (after the current turn)', forked: 'Forked as “{{title}}”',
         refCopied: 'Copied “{{ref}}”',
         editTitle: 'Rename thread',
         githubEvent: { told: 'Coordinator notified', reply: 'View reply' },

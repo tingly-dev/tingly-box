@@ -789,30 +789,11 @@ func (m *Threads) Start(ctx context.Context, p *db.Project, spec StartSpec) (*db
 			t.Cwd = workspace
 		} else {
 			t.Branch = branch
-			if t.Branch == "" {
-				t.Branch = fmt.Sprintf("tp/%s-%s", slugify(title), t.ID[:6])
-			}
-			// In the repository's own .claude/worktrees; if that cannot be used
-			// (read-only repository, ...) fall back to the data directory, where
-			// threads used to live, and say so.
-			inRepo := RepoWorktreeDir(repo.Path, slugify(title), t.ID)
-			err := excludeWorktrees(ctx, repo.Path)
-			if err == nil {
-				err = AddWorktree(ctx, repo.Path, inRepo, t.Branch, t.BaseBranch)
-			}
-			if err == nil {
-				t.Cwd = inRepo
-			} else {
-				note = fmt.Sprintf("Could not create the worktree in %s (%v); using %s instead.", filepath.Join(repo.Path, ".claude", "worktrees"), err, t.Cwd)
-				// A failed git worktree add can leave its branch behind. Use a
-				// fresh name rather than deleting a branch we may not own.
-				t.Branch += "-fallback-" + t.ID[6:12]
-				if err := AddWorktree(ctx, repo.Path, t.Cwd, t.Branch, t.BaseBranch); err != nil {
-					t.Status, t.WaitReason = db.ThreadWaiting, "Could not create the worktree: "+err.Error()
-					_ = m.store.SaveThread(t)
-					m.publish(t)
-					return t, nil
-				}
+			if note, err = addThreadWorktree(ctx, repo.Path, title, t.BaseBranch, t); err != nil {
+				t.Status, t.WaitReason = db.ThreadWaiting, "Could not create the worktree: "+err.Error()
+				_ = m.store.SaveThread(t)
+				m.publish(t)
+				return t, nil
 			}
 		}
 	} else if err := os.MkdirAll(t.Cwd, 0o755); err != nil {
@@ -834,6 +815,35 @@ func (m *Threads) Start(ctx context.Context, p *db.Project, spec StartSpec) (*db
 	}
 	m.enqueue(t.ID, queued{text: t.Task, src: src})
 	return t, nil
+}
+
+// addThreadWorktree gives t its own worktree of repo on a new branch started
+// from from: t.Branch, or tp/<title>-<id> when empty. It goes in the
+// repository's own .claude/worktrees; if that cannot be used (read-only
+// repository, ...) it falls back to t.Cwd, the data directory where threads
+// used to live, and returns a note saying so. t.Cwd and t.Branch are set to
+// what was made; on an error no worktree was made.
+func addThreadWorktree(ctx context.Context, repo, title, from string, t *db.Thread) (note string, err error) {
+	if t.Branch == "" {
+		t.Branch = fmt.Sprintf("tp/%s-%s", slugify(title), t.ID[:6])
+	}
+	inRepo := RepoWorktreeDir(repo, slugify(title), t.ID)
+	err = excludeWorktrees(ctx, repo)
+	if err == nil {
+		err = AddWorktree(ctx, repo, inRepo, t.Branch, from)
+	}
+	if err == nil {
+		t.Cwd = inRepo
+		return "", nil
+	}
+	note = fmt.Sprintf("Could not create the worktree in %s (%v); using %s instead.", filepath.Join(repo, ".claude", "worktrees"), err, t.Cwd)
+	// A failed git worktree add can leave its branch behind. Use a fresh
+	// name rather than deleting a branch we may not own.
+	t.Branch += "-fallback-" + t.ID[6:12]
+	if err := AddWorktree(ctx, repo, t.Cwd, t.Branch, from); err != nil {
+		return "", err
+	}
+	return note, nil
 }
 
 // chooseBranch checks the base and branch name a caller asked for, before
