@@ -999,3 +999,42 @@ func TestGetOpenAIEndpointOverrideForModel_RejectsUnknownValue(t *testing.T) {
 		t.Errorf("got %q for an unrecognized openai_endpoints value, want no override", got)
 	}
 }
+
+func TestDecember2026ProviderModels(t *testing.T) {
+	tm := NewProviderCatalogManager(EmbeddedOnly())
+	if err := tm.Initialize(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for providerID, ids := range map[string][]string{
+		"minimax-io":         {"MiniMax-M4"},
+		"minimaxi-com":       {"MiniMax-M4"},
+		"stepfun-com-coding": {"step-5"},
+		"stepfun-ai-coding":  {"step-5"},
+		"dashscope-cn":       {"qwen4-max", "qwen4-35b-a3b", "MiniMax/MiniMax-M4"},
+		"dashscope-intl":     {"qwen4-max", "qwen4-35b-a3b"},
+		"dashscope-cn-token": {"qwen4-max", "glm-5.4"},
+		"tencent-com-token":  {"hy4-flash", "minimax-m4", "step-5"},
+		"mistral-ai":         {"zai-glm-5-4"},
+		"together-xyz":       {"stepfun-ai/Step-5"},
+		"opencode-go":        {"step-5", "minimax-m4"},
+	} {
+		t.Run(providerID, func(t *testing.T) {
+			provider, err := tm.GetTemplate(providerID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range ids {
+				found := false
+				for _, model := range provider.Models {
+					if model.ID == id {
+						found = true
+						break
+					}
+				}
+				if !found {
+					t.Errorf("provider %q is missing model %q", providerID, id)
+				}
+			}
+		})
+	}
+}
