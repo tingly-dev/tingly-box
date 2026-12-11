@@ -24,6 +24,7 @@ import { useConversationScroll } from '../../hooks/useConversationScroll';
 import { MoreControls } from './MoreControls';
 import { CodeBlock, Markdown } from '../Markdown';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
+import { transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { MessageDetailControl } from '../MessageDetailControl';
 import { useTranscriptHost } from '../../transcript/context';
 import { Settings } from '../icons';
@@ -425,6 +426,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
     });
     const [seed, setSeed] = useState('');
     const [detail, setDetail] = useMessageDetail('conversation');
+    const [fontScale] = useTranscriptScale();
     // The conversation reads no subagent steps (they come with it); it only
     // reads a clipped call whole when it is opened.
     const wholeCalls = useMemo<SubagentSteps | undefined>(() => onReadWhole && ({
@@ -579,7 +581,7 @@ export function ConversationPane({ projectId, messages, more = false, onLoadEarl
                 onScroll={onScroll}
                 sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: 2, py: 2, overscrollBehavior: 'contain' }}
             >
-                <Box ref={contentRef} sx={{ maxWidth: 800, mx: 'auto', width: '100%' }}>
+                <Box ref={contentRef} sx={{ ...transcriptScaleSx(fontScale, 800), mx: 'auto', width: '100%' }}>
                     {more && onLoadEarlier && <LoadEarlier scrollRef={scrollRef} onLoad={onLoadEarlier} />}
                     {messages.length === 0 && (
                         <Box sx={{ py: { xs: 3, md: 6 }, maxWidth: 650 }}>

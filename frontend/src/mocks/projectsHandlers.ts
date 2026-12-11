@@ -143,6 +143,10 @@ const cacheFiles: [string, string, number, number][] = [
 const traceSamples = ['postgres', 'redis', 'fraud-check', 'ledger', 'notify', 'webhook', 'kafka', 'auth', 'rate-limit', 'idempotency', 'currency', 'risk']
     .flatMap((call) => [`span-${call}.json`, `span-${call}-slow.json`])
 
+// A file long enough that its hover preview is shortened.
+const poolSource = ['package db', '', 'import (', '\t"database/sql"', '\t"time"', ')', '', '// Open sizes the pool for /charge.', 'func Open(dsn string) (*sql.DB, error) {', '\tdb, err := sql.Open("pgx", dsn)', '\tif err != nil {', '\t\treturn nil, err', '\t}', '\tdb.SetMaxOpenConns(10)', '\tdb.SetMaxIdleConns(2)', '\tdb.SetConnMaxLifetime(30 * time.Minute)', '\treturn db, nil', '}', '']
+    .concat(Array.from({ length: 60 }, (_, i) => `// pool stat ${i + 1}: wait_count, wait_duration, idle_closed`)).join('\n')
+
 const threadEvents = (th: (typeof threads)[number]) => {
     let n = 0
     const ev = (kind: string, content: string, min: number, extra: Record<string, unknown> = {}) =>
@@ -155,8 +159,9 @@ const threadEvents = (th: (typeof threads)[number]) => {
     if (th.id === 't-pool') {
         return [
             brief,
+            ev('thinking', 'The p99 spike lines up with the pool waits in the trace, not with the queries themselves. If MaxOpenConns is still the default, every /charge burst queues behind ten connections. Check the pool settings before touching any query.', 12.5),
             ev('assistant', 'Profiling /charge first, then I will size the pool from the numbers.', 12),
-            ...call('Read', { file_path: 'internal/db/pool.go' }, 'MaxOpenConns: 10, MaxIdleConns: 2', 11),
+            ...call('Read', { file_path: 'internal/db/pool.go' }, poolSource, 11),
             ...call('Grep', { pattern: 'SetMaxOpenConns' }, 'internal/db/pool.go:42', 11),
             ...call('Edit', { file_path: 'internal/db/pool.go' }, 'Updated pool sizing', 8),
             ev('assistant', 'Raised the pool to 40 open / 10 idle. To confirm under load I need to run the benchmark against staging.', 5),

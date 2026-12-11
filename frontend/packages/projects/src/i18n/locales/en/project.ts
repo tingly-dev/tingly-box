@@ -41,6 +41,7 @@ export const project = {
         baseHint: 'Threads branch from this branch', baseOnRemote: 'Threads branch from this branch. Open it on {{host}}', openRemote: 'Open the repository page {{url}}', dirtyHint: 'This checkout has uncommitted changes; threads are unaffected, but merging needs a clean checkout.',
         noCommits: 'No commits yet', emptyHint: 'This repository has no commits yet, so threads share this checkout. Worktree mode needs an initial commit; make one, then switch the mode.',
     },
+    transcriptFont: { label: 'Transcript text size', smaller: 'Smaller text', larger: 'Larger text', reset: 'Reset text size' },
     messageDetail: {
         label: 'Message detail', detailed: 'Detailed', concise: 'Concise',
         managerHint: 'Concise keeps user messages, the coordinator’s own replies and every card/control, including finished threads. Only cross-thread conversational text and thread-finished notifications are hidden. Display only — work keeps running.',
