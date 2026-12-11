@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Divider, ListSubheader, Menu, Typography } from '@mui/material';
+import { Divider, IconButton, ListSubheader, Menu, Tooltip, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { MenuChoiceItem } from '@tingly/ui';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -29,9 +29,9 @@ export function PlacementMenu({ overview, thread, onOverview, onThread, overview
     const locked = overview === 'top';
     return (
         <>
-            {/* A word beside the icon: the grid alone did not say what it opens (workspace-layout R5). */}
-            <Button size="small" color="inherit" onClick={(e) => setAnchor(e.currentTarget)} aria-haspopup="menu" startIcon={<LayoutIcon fontSize="small" />}
-                sx={{ flexShrink: 0, color: 'text.secondary', textTransform: 'none', whiteSpace: 'nowrap' }}>{t('placement.title')}</Button>
+            <Tooltip title={t('placement.title')}>
+                <IconButton size="small" onClick={(e) => setAnchor(e.currentTarget)} aria-label={t('placement.title')} aria-haspopup="menu"><LayoutIcon fontSize="small" /></IconButton>
+            </Tooltip>
             <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
                 <ListSubheader sx={{ lineHeight: '32px', bgcolor: 'transparent', fontWeight: 600, color: 'text.primary', fontSize: fontSizes.sm }}>{t('placement.overview')}</ListSubheader>
                 {item(overview === 'side', t('placement.side'), () => onOverview('side'))}
