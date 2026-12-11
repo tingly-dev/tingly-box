@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { BEATS, REST_MS, STEP_MS, at, edges, roundMs, timeline } from './hero/beats.ts';
+import { PLACES, VIEW, along, route } from './hero/layout.ts';
+import { BEATS, BOTS, REST_MS, STEP_MS, THREADS, at, edges, lives, roundMs, timeline } from './hero/beats.ts';
 import {
   CHOICE_KEY, DEFAULT_LANG, DEFAULT_PRODUCT, LANGS, LANG_KEY, PRODUCTS,
   browserLang, langOf, neighbour, pagePath, redirectFor, redirectScript, siteRoot, type Lang, type Product,
@@ -121,16 +122,89 @@ test('the Projects hero: the clock maps to steps, beats and packet progress', ()
   assert.equal(roundMs(), steps.length * STEP_MS + REST_MS);
   assert.deepEqual(at(0), { index: 0, beat: 0, progress: 0 });
   assert.equal(at(STEP_MS).index, 1);
-  assert.equal(at(STEP_MS).beat, 1);
+  assert.equal(at(STEP_MS).beat, steps[1].beat);
   assert.equal(at(STEP_MS * 2 - 1).progress, 1);
   // resting at the end of a round, then round two starts over
   assert.equal(at(steps.length * STEP_MS + 10).index, -1);
   assert.equal(at(roundMs() + 5).index, 0);
 });
 
-test('the Projects hero: each pair of nodes is drawn once, whichever way messages go', () => {
+test('the Projects hero: you reach the coordinator only through the bots; every thread that works lands on GitHub', () => {
   const keys = edges().map(([a, b]) => [a, b].sort().join('|'));
   assert.equal(new Set(keys).size, keys.length);
-  assert.ok(keys.includes('coord|you'));
-  assert.ok(keys.includes('im|you'));
+  assert.ok(!keys.includes('coord|you'));
+  for (const bot of BOTS) {
+    assert.ok(keys.includes(`${bot}|you`), bot);
+    assert.ok(keys.includes(`${bot}|coord`.split('|').sort().join('|')), bot);
+  }
+  const started = THREADS.filter((t) => lives(timeline().length - 1)[t] !== 'absent');
+  assert.ok(started.length >= 7, 'the matrix fills up');
+  for (const t of started) assert.ok(keys.includes(`gh|${t}`), t);
+});
+
+test('the Projects hero: threads come and go in the matrix', () => {
+  const steps = timeline();
+  const count = (i: number, life: string) => Object.values(lives(i)).filter((l) => l === life).length;
+  assert.equal(count(-1, 'running'), 0);
+  // the number at work rises, then falls as work lands
+  const running = steps.map((_, i) => count(i, 'running'));
+  const peak = Math.max(...running);
+  assert.ok(peak >= 5, `peak ${peak}`);
+  assert.ok(running.indexOf(peak) > 1 && running.indexOf(peak) < steps.length - 1);
+  // some leave while others start
+  assert.ok(steps.some((_, i) => count(i, 'gone') > 0 && count(i + 1, 'running') > count(i, 'running')));
+  // the round ends with every thread gone
+  assert.equal(count(steps.length, 'running') + count(steps.length, 'done'), 0);
+});
+
+test('the Projects hero: a thread only talks while it is there', () => {
+  const steps = timeline();
+  steps.forEach(({ step }, i) => {
+    const before = lives(i - 1);
+    for (const [a] of step) if (a in before) assert.ok(before[a as keyof typeof before] === 'running', `step ${i}: ${a} sends while ${before[a as keyof typeof before]}`);
+  });
+});
+
+test('the Projects hero: top to bottom, you · bots · Tingly Box · threads · resources', () => {
+  const y = (id: string) => PLACES[id as keyof typeof PLACES].y;
+  const maxY = (ids: readonly string[]) => Math.max(...ids.map(y));
+  const minY = (ids: readonly string[]) => Math.min(...ids.map(y));
+  assert.ok(y('you') < minY(BOTS));
+  assert.ok(maxY(BOTS) < y('coord'));
+  assert.ok(y('coord') < minY(THREADS));
+  assert.ok(maxY(THREADS) < minY(['gh', 'know', 'sandbox', 'fs']));
+  for (const p of Object.values(PLACES)) {
+    assert.ok(p.x - p.size / 2 >= VIEW.x && p.x + p.size / 2 <= VIEW.x + VIEW.w);
+    assert.ok(p.y - p.size / 2 >= VIEW.y && p.y + p.size / 2 <= VIEW.y + VIEW.h);
+  }
+});
+
+test('the Projects hero: no edge runs across a tile it does not connect', () => {
+  // the story's edges, and every thread → resource flash the threads send at random
+  const flashes = THREADS.flatMap((t) => (['gh', 'know', 'sandbox', 'fs'] as const).map((r) => [t, r] as [typeof t, typeof r]));
+  for (const [a, b] of [...edges(), ...flashes]) {
+    const pts = route(a, b);
+    for (let i = 0; i <= 400; i++) {
+      const [x, y] = along(pts, i / 400);
+      for (const [id, p] of Object.entries(PLACES)) {
+        if (id === a || id === b) continue;
+        const half = p.size / 2 + 4;
+        assert.ok(Math.abs(x - p.x) > half || Math.abs(y - p.y) > half, `${a}→${b} crosses ${id} at ${x.toFixed(0)},${y.toFixed(0)}`);
+      }
+    }
+  }
+});
+
+test('the Projects hero: every line runs straight down or across, top half included', () => {
+  for (const [a, b] of edges()) {
+    const pts = route(a, b);
+    for (let i = 1; i < pts.length; i++) {
+      assert.ok(pts[i][0] === pts[i - 1][0] || pts[i][1] === pts[i - 1][1], `${a}→${b} segment ${i} is diagonal`);
+    }
+  }
+});
+
+test('the Projects hero: a route back is the route there, reversed', () => {
+  assert.deepEqual(route('s5', 'coord'), [...route('coord', 's5')].reverse());
+  assert.deepEqual(along([[0, 0], [10, 0], [10, 10]], 0.75), [10, 5]);
 });

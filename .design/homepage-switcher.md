@@ -56,33 +56,53 @@ it had no page. The user asked for three things:
   - It stays on the root for a link to a section (`/#start`, as the README's links are), for unknown ids, and when
     storage throws.
   - `/projects/`, `/zh/` and the other pages are explicit deep links and never redirect.
-- **Projects first screen: an abstract graph of how the parts work together** (`src/hero/graph.ts` draws and plays it,
-  `src/hero/beats.ts` holds the story). It mirrors the Tingly Box hero: copy on the left, and on the right icon tiles
-  in the same style as the Box hero's tiles, linked by faint dashed edges. The nodes are:
-  - you;
-  - the coordinator (the dark T);
-  - three threads (Claude Code);
-  - knowledge;
-  - files;
-  - IM bots (Telegram, Feishu, WeChat);
-  - pull requests.
+- **Projects headline and copy.** The headline names the two things Projects does, then the payoff:
+  - en: "One coordinator. / Parallel threads. / *Endless possibilities.*"
+  - zh: 「智能协调，/ 多线并行，/ *无限可能。*」
 
-  A dot travels along an edge, the edge goes solid, and the node it reaches gives a small pulse. The story plays in six
-  beats, and the caption line under the copy follows the beat, as the Box hero's does:
-  1. A goal goes to the coordinator.
-  2. It fans out to the threads.
-  3. Threads draw on knowledge and pass files along.
-  4. A decision travels thread → coordinator → IM → you, and back.
-  5. Results land as pull requests.
-  6. The coordinator hears back, reports over IM and stores what it learned.
+  The eyebrow names the product: "Tingly Projects · Coordination & parallelism" (「协调与并行」). One subtitle says
+  how it works: a coordinator holds the whole picture, threads run in parallel with knowledge, sandboxes and GitHub on
+  hand, and decisions find you in your chat app. The page's title and share text use the same words. There is no
+  caption line under the copy: the subtitle says it, and the diagram carries itself.
+- **Projects first screen: an abstract diagram, top to bottom** (`src/hero/layout.ts` places and routes it,
+  `src/hero/beats.ts` holds the story, `src/hero/graph.ts` draws and plays it). The layers, in order:
+  1. you;
+  2. four IM bots (Telegram, Lark, WeChat, DingTalk), each its own tile;
+  3. Tingly Box, the coordinator (the dark T, centred);
+  4. a matrix of eight thread slots, in two rows of four, the second row staggered under the gaps of the first;
+  5. the resources: GitHub, knowledge, sandbox, file system.
 
-  - **Abstract on purpose:** the user rejected a literal UI mock (a chat window and a phone) as too concrete. The
-    point is how the parts work together, not what a screen looks like.
-  - **Data, not code:** the story is a list of beats, each beat a list of steps, each step the messages that travel
-    at once. The drawn edges are derived from it.
-  - **Looks:** SVG, no new dependency. Ink tones only; the brand logos keep their colours, as on the Box hero.
+  Tiles are in the Box hero's style.
+  - **No words:** the diagram is icons only, with each tile's name as its tooltip. The copy beside it says what it
+    shows.
+  - **One line language:** every line runs straight down or across on shared buses, like an org chart. There is a
+    bus under you, one under the bots, one under Tingly Box and one under the matrix; drops into the second row fall
+    through the first row's gaps (and the other way round on the way down to resources); Tingly Box reaches a resource
+    round the side. No line crosses a tile it does not connect (a test checks every route, every random flash
+    included).
+  - **The story plays in eight beats** as messages along the lines: a dot travels, the line goes solid, and the tile
+    reached gives a small pulse.
+    1. A goal comes in through a bot.
+    2. Tingly Box starts threads.
+    3. More threads start as the work grows; they use knowledge and the sandbox.
+    4. Threads test and share files, and the first lands on GitHub.
+    5. A decision goes thread → Tingly Box → a bot → you, and back.
+    6. Finished threads leave and new ones fill the matrix.
+    7. The work keeps flowing.
+    8. Everything lands, and Tingly Box reports through a bot and writes to knowledge.
+  - **Threads come and go:** a slot fills when Tingly Box's message reaches it, a dashed ring turns while the thread
+    works, and when its work lands on GitHub it is ticked and leaves. The number at work rises and falls through a
+    round.
+  - **Information flows down and builds up:** between the story's messages, working threads flash small packets down
+    to a random resource every few hundred ms. A thin bar under each resource fills as they arrive, and empties when a
+    new round starts.
+  - **Abstract on purpose:** the user rejected a literal UI mock (a chat window and a phone). The diagram shows how
+    the parts work together, not what a screen looks like.
+  - **Data, not code:** the story is beats → steps → messages. The lines drawn and the threads' lives (`lives()`) are
+    derived from it.
+  - **Looks:** SVG, no new dependency. Ink tones only; brand logos keep their colours.
   - **Pacing:** it plays three rounds, then rests (a click replays it), and it pauses off screen and in a background
-    tab. Under reduced motion the graph stands still.
+    tab. Under reduced motion it is a still picture: the matrix at work, the bars part filled.
 - **Projects below the first screen** follows the Box page's order. The install commands moved out of the hero to
   Quick start and the closing CTA:
   1. stats strip;
@@ -103,7 +123,8 @@ it had no page. The user asked for three things:
   - root math under `/tingly-box/` and `/zh/`;
   - browser-language matching;
   - that the inlined redirect script gives the same answer as `redirectFor` for every stored and browser combination;
-  - the hero's beats and clock.
+  - the hero: layer order, the threads' lives (rising, falling, leaving and refilling), and that every line runs
+    down or across and crosses no tile it does not connect.
 
   `script/ci/checks/homepage-build.sh` runs the tests before the build.
 
@@ -115,10 +136,17 @@ it had no page. The user asked for three things:
 - Redirecting every page by the stored choice: a shared `/projects/` or `/zh/` link has to open what it names.
 - A literal scene (a project window typing a goal, a decision card, a phone getting notifications): too concrete.
   The user wants the higher-level picture of nodes working together.
-- A canvas or video hero for Projects: an SVG graph reads sharp at any size, takes translated labels and costs no new
-  dependency.
+- Left to right, or straight diagonal lines in the top half: the user asked for top to bottom. Straight lines from you
+  through the bots crossed into a mesh; buses read as one picture with the bottom half.
+- Labels in the diagram and a caption line under the copy: words compete with the motion, and the subtitle already
+  says it.
+- Headlines that list features ("One goal. Many threads. You only make the calls."): they missed the point.
+  Coordination and parallelism are the point.
+- A canvas or video hero for Projects: an SVG diagram reads sharp at any size and costs no new dependency.
 
 ## Open questions
 
 - More Projects screenshots (workspace home, a thread) in `docs/images/`. The page uses the two that exist.
+- The Tingly Box page's headline (zh 「任意智能体，任意模型，全队一个 Box。」) could follow the Projects
+  pattern: capability, capability, payoff. Left as it is in this PR.
 - Whether to add `hreflang` alternates. They need absolute URLs, and the site's public URL is not fixed in the repo.

@@ -15,6 +15,8 @@ import worldWww from '@tabler/icons/outline/world-www.svg?raw';
 import chartBar from '@tabler/icons/outline/chart-bar.svg?raw';
 import click from '@tabler/icons/outline/click.svg?raw';
 import mobileMessage from '@tabler/icons/outline/device-mobile-message.svg?raw';
+import container from '@tabler/icons/outline/container.svg?raw';
+import folders from '@tabler/icons/outline/folders.svg?raw';
 import books from '@tabler/icons/outline/books.svg?raw';
 import files from '@tabler/icons/outline/files.svg?raw';
 import user from '@tabler/icons/outline/user.svg?raw';
@@ -40,6 +42,8 @@ const ICONS: Record<string, string> = {
   click,
   'device-mobile-message': mobileMessage,
   books,
+  container,
+  folders,
   files,
   user,
   'git-branch': gitBranch,

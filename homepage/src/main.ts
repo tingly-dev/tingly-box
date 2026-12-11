@@ -35,4 +35,4 @@ const flowScroll = document.querySelector<HTMLElement>('.flow-scroll');
 if (flowSvg && flowScroll) mountFlow(flowSvg, flowScroll);
 
 const graph = document.querySelector<SVGSVGElement>('#pj-graph');
-if (graph) startProjectsGraph(graph, document.getElementById('hero-level'), document.getElementById('pj-captions'));
+if (graph) startProjectsGraph(graph);

@@ -6,7 +6,7 @@ deploys `dist/` to GitHub Pages on pushes to `main` (PRs only build).
 ```bash
 task homepage          # dev server with hot reload   (or: cd homepage && pnpm dev)
 task homepage:build    # production build → homepage/dist
-pnpm test              # node --test: registry, root redirect, Projects hero beats
+pnpm test              # node --test: registry, root redirect, Projects hero story and routing
 ```
 
 The nav's two switchers move between products and languages (`/`, `/projects/`,
@@ -22,7 +22,7 @@ in this browser (else the browser's language), unless the URL names a section
 | `projects/index.html` | Tingly Projects page (`/projects/`), same sections and styles |
 | `zh/index.html`, `zh/projects/index.html` | The same two pages in Chinese, written by hand — **change both languages together** |
 | `src/products.ts` | **The products and languages the nav switchers list** — add an entry and its pages; `vite.config.ts` builds every product × language |
-| `src/hero/graph.ts`, `src/hero/beats.ts` | Projects hero: an icon graph (you, coordinator, threads, knowledge, files, IM bots, PRs) and the story of messages between them — **edit `beats.ts` to change the story** |
+| `src/hero/beats.ts`, `layout.ts`, `graph.ts` | Projects hero: a top-to-bottom icon diagram (you · bots · Tingly Box · thread matrix · GitHub/knowledge/sandbox/file system) on orthogonal buses. **Edit `beats.ts` to change the story** and `layout.ts` to move nodes or routes; tests check that no line crosses a tile. |
 | `src/ui/i18n.ts` | `tr({ en, zh })` for the few strings scripts put on the page |
 | `src/styles.css` | Styles and colour tokens (light + dark); `--hero-*` tokens also drive the canvas |
 | `src/data/brands.ts` | Agents, providers and IM channels shown on the page — **edit this to add or hide a brand** |
