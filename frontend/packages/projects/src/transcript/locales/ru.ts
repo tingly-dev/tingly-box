@@ -62,6 +62,7 @@ export default {
       "outcomeDenied": "Запрещено",
       "outcomeNotAnswered": "Без ответа",
       "output": "Вывод",
+      "threadMessageTo": "Для {{thread}}",
       "previewClipped": "Показано начало — нажмите, чтобы увидеть всё",
       "previewMore_one": "Ещё {{count}} — нажмите, чтобы увидеть всё",
       "previewMore_few": "Ещё {{count}} — нажмите, чтобы увидеть всё",

@@ -74,6 +74,16 @@ dismisses the card; an opened row has nothing to preview.
   outputs, at most 20 lines; a subagent card what it was asked and its report,
   not its steps (those are read lazily when the card opens); a compaction its
   summary.
+- Thread info folded the same way previews the same way: in the coordinator's
+  conversation a thread's report row its report, and a `start_thread` /
+  `propose_threads` / `message_thread` call the thread's title over its task
+  (or who the message goes to over the message) as text, not escaped JSON,
+  followed by the call's output; a proposal on a proposal card the whole task
+  when the card's three-line clamp cut it (it has nothing to open, so the card
+  holds all of it, unshortened). In a thread, the task heading over its
+  progress list previews the whole task when its one line hides some of it.
+  Other coordinator tools (`get_thread`, `list_threads`, …) keep the tool
+  preview: their output is already text.
 - Shortened, not refused: a text past 60 lines or 3000 characters shows its
   start and a hint pinned to the card's bottom ("Shortened — click to see it
   all"). A call whose output the server clipped says the same. Large outputs
@@ -86,7 +96,10 @@ dismisses the card; an opened row has nothing to preview.
   phone's run/error rows open sheets and have no preview. A click's focus is
   not a keyboard focus, so it never re-opens the card under the pointer.
 - Not previewed: the pending approval's "Details" (the card is live and already
-  shows its subject) and the pinned checklist (outside the transcript).
+  shows its subject), the pinned checklist's progress list (outside the
+  transcript; only its task heading previews), a thread's live line (a click
+  opens the thread, it hides nothing folded) and the thread rail's folded cards
+  (outside the conversation; their header already carries the gist).
 
 ## Transcript text size
 
