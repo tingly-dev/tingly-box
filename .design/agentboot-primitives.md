@@ -89,6 +89,7 @@
 - 开会话时带配置：工作目录、沙箱、模型、权限模式，以及给它哪些**工具**。
 - 会话说明这个 agent 支持哪些**可选的控制和事件种类**（§4）。
 - 操作：新建、续接、续接中断的那一轮、fork、导入、关闭、释放（交给终端）。
+- fork 是会话操作，不是控制：中立启动选项 `ExecutionOptions.ForkFrom`（源会话）/ `ForkAt`（截到源会话的哪条消息），只在新会话第一次启动时带上，源会话只读。我们定新会话的 id，所以 fork 出来的会话 id 事先就知道。
 - agent 自己的对话 id（例如 Claude 的 `--resume` id）是会话的一个属性，不是会话
   本身：`/clear` 和导入会换掉它，我们的会话 id 不变。
 - 子 agent 用原语表达：可以是一个带父会话的会话（由父会话的某次工具调用开启），
@@ -278,7 +279,7 @@ web 和 IM 共用的命令表在 `remote/agent`。
 
 | 原语 | Claude 实现 |
 |---|---|
-| 会话 | `claude -p` 流式 JSON 进程，stdin 一直开着；`--session-id` / `--resume`；续接中断的那一轮（中立选项 `ResumeInterruptedTurn`）；会话配置 `SessionConfig` 写成 settings 文件；`claude/session` 读终端里的会话文件 |
+| 会话 | `claude -p` 流式 JSON 进程，stdin 一直开着；`--session-id` / `--resume`；fork（中立选项 `ForkFrom` / `ForkAt`，写成 `--resume <ForkFrom> --resume-session-at <ForkAt> --fork-session --session-id <新 id>`）；续接中断的那一轮（中立选项 `ResumeInterruptedTurn`）；会话配置 `SessionConfig` 写成 settings 文件；`claude/session` 读终端里的会话文件 |
 | 消息 | stdin 写 user 消息；轮中写入即插入（`MidTurnInputEncoder`） |
 | 控制 | `interrupt`、`stop_task`、`set_model`、`set_permission_mode`、`apply_flag_settings`、`get_context_usage`、`side_question`、`control_cancel_request`；压缩作为一轮发出 |
 | 事件 | 累加器 ＋ 转换器（Claude 消息 → transcript 条目） |
@@ -372,7 +373,6 @@ web 和 IM 共用的命令表在 `remote/agent`。
   期间 CLI 一直是运行中，以 `idle` 为准会让线程在整段时间里显示忙。先看 R4b 在真实使用中的计数。
 - P4–P6 的先后：第二个 agent 先接 Codex 还是先做通用 ACP 适配；适配层的 Driver/Transport 是否
   适合 JSON-RPC 型 agent。
-- 会话 fork（从某一点复制出一个新会话）：原语里有这个操作，Claude 有 `--fork-session`，尚未实现。
 - 宿主何时用上 `Engine.Open`（预热）和状态里的进程、模式、模型：接口已有，Projects 和 IM 暂不接。
 - 仍留在 Projects 里的 Claude 知识：沙箱里挂载的 Claude 配置目录、按事件名字符串读后台任务、按
   Bash 命令和 AskUserQuestion 结构做的审批策略、导入终端会话时读 Claude 的会话文件。
