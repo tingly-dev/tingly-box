@@ -15,7 +15,18 @@ vi.mock('../client', async (actual) => ({ ...await actual<typeof import('../clie
 vi.mock('../hooks/useProjectEvents', () => ({ useProjectEvents: vi.fn() }));
 vi.mock('../hooks/useTranscript', () => ({ useTranscript: transcript }));
 vi.mock('../components/project/ConversationPane', () => ({ ConversationPane: ({ composerContext, disabledReason, autoAnswerControl, onSend, busy, disabled, nextPrompt }: { composerContext: React.ReactNode; disabledReason: React.ReactNode; autoAnswerControl?: React.ReactNode; onSend: (text: string, attachments: never[]) => Promise<boolean>; busy: boolean; disabled: boolean; nextPrompt?: string }) => <div data-testid="defaults" data-busy={busy} data-disabled={disabled} data-next-prompt={nextPrompt ?? ''}>{disabledReason}{composerContext}{autoAnswerControl}<button onClick={() => void onSend("hello", [])}>send message</button><button onClick={() => void onSend("/clear", [])}>new session</button></div> }));
-vi.mock('../components/project/OverviewPane', () => ({ OverviewPane: ({ onOpen }: { onOpen: (id: string) => void }) => <button onClick={() => onOpen('a')}>open thread</button> }));
+// The Overview stands in as one button, plus the real Needs you view it is handed (the page's decision cards live there).
+vi.mock('../components/project/OverviewPane', async () => {
+    const { NeedsYouView } = await vi.importActual<typeof import('../components/project/NeedsYouView')>('../components/project/NeedsYouView');
+    return {
+        OverviewPane: ({ onOpen, needs, threads }: { onOpen: (id: string) => void; needs?: Omit<Parameters<typeof NeedsYouView>[0], 'threads' | 'onOpen'>; threads: Parameters<typeof NeedsYouView>[0]['threads'] }) => (
+            <>
+                <button onClick={() => onOpen('a')}>open thread</button>
+                {needs && <NeedsYouView {...needs} threads={threads} onOpen={onOpen} />}
+            </>
+        ),
+    };
+});
 vi.mock('../components/workspace/WorkspaceLayout', () => ({ useWorkspacePane: () => ({ narrow: false, reveal: vi.fn() }), WorkspaceLayout: ({ main, side }: { main: React.ReactNode; side: React.ReactNode }) => <>{main}{side}</> }));
 vi.mock('../hooks/usePlacement', () => ({ usePlacement: () => m.placement }));
 vi.mock('../components/project/ThreadPanel', () => ({ ThreadPanel: ({ composerContext, modelControl, effortControl, belowComposer, quotaRing, settingsSaving, canSend, onBack, liveTasks, nextPrompt }: { nextPrompt?: string; liveTasks?: unknown[]; quotaRing?: React.ReactNode; composerContext: React.ReactNode; modelControl: React.ReactNode; effortControl: React.ReactNode; belowComposer: React.ReactNode; settingsSaving: boolean; canSend: () => boolean; onBack: () => void }) => <div data-testid="thread" data-next-prompt={nextPrompt ?? ''} data-live-tasks={liveTasks?.length ?? 0} data-saving={settingsSaving} data-can-send={canSend()}><button onClick={onBack}>back</button>{quotaRing}{modelControl}{effortControl}{composerContext}{belowComposer}</div> }));
@@ -102,10 +113,9 @@ it('lists a waiting decision the loaded transcript no longer holds', async () =>
         : url === '/api/v1/threads/{id}/decisions' ? { decisions: [card] }
             : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
-    const strip = await screen.findByRole('region', { name: 'rail.coordinatorStatus' });
-    await waitFor(() => expect(within(strip).getByTestId('decision-count')).toHaveTextContent('1'));
-    fireEvent.click(within(strip).getByRole('button', { name: 'rail.coordinatorStatusShow' }));
-    expect(await screen.findByTestId('decision-card')).toHaveTextContent('Merge the old PR?');
+    // In the Overview's Needs you tab, which it opens on while something waits.
+    const inbox = await screen.findByRole('region', { name: 'needsYou.decisions' });
+    expect(within(inbox).getByTestId('decision-card')).toHaveTextContent('Merge the old PR?');
 });
 
 it('shows the coordinator status atop its conversation, not in the Overview', async () => {
@@ -314,7 +324,7 @@ it('shows the coordinator auto-answer off by default and persists a choice', asy
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', { params: { path: { id: 'p' } }, body: { coordinator_auto_answer: 'now' } }));
 });
 
-it('answers a waiting decision from the coordinator status bar with the same choose endpoint', async () => {
+it('answers a waiting decision from the Needs you tab with the same choose endpoint', async () => {
     const decision = {
         id: 'dec1', kind: 'decision', content: 'Merge?', created_at: '', updated_at: '',
         payload: JSON.stringify({ question: 'Merge the PR?', options: [{ label: 'Merge main and push' }, { label: "I'll handle it" }], recommended: 0 }),
@@ -326,9 +336,8 @@ it('answers a waiting decision from the coordinator status bar with the same cho
         : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
     m.post.mockResolvedValue({ data: decision, response: new Response() });
     render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'rail.coordinatorStatusShow' }));
-    const cards = await screen.findAllByTestId('decision-card');
-    fireEvent.click(within(cards[0]).getAllByRole('button', { name: 'conversation.choose' })[0]);
+    const inbox = await screen.findByRole('region', { name: 'needsYou.decisions' });
+    fireEvent.click(within(inbox).getAllByRole('button', { name: 'conversation.choose' })[0]);
     await waitFor(() => expect(m.post).toHaveBeenCalledWith('/api/v1/threads/{id}/events/{eid}/choose', { params: { path: { id: 'main', eid: 'dec1' } }, body: { index: 0 } }));
 });
 

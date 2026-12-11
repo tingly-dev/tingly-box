@@ -213,3 +213,39 @@ describe('OverviewPane bulk actions', () => {
         expect(m.finish).not.toHaveBeenCalled();
     });
 });
+
+describe('OverviewPane Needs you tab', () => {
+    const needs = { project: { id: 'p' } as never, decisions: [], threadMap: new Map(), onChooseDecision: vi.fn(async () => {}), onShowDecision: vi.fn() };
+    const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
+
+    it('leads with Needs you, carries the waiting count there, and opens on it while something waits', () => {
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        const names = screen.getAllByRole('tab').map((t) => t.textContent);
+        expect(names[0]).toBe('needsYou.title3');
+        expect(names[1]).toBe('overview.threads');
+        expect(tab('needsYou')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('region', { name: 'needsYou.threads' })).toBeInTheDocument();
+    });
+
+    it('opens on Threads when nothing waits', () => {
+        render(<OverviewPane projectId="p" threads={[th('k1', 'SDK retries', 'working')]} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        expect(tab('overview.threads')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('remembers the tab the user picked, per browser', () => {
+        const { unmount } = render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        fireEvent.click(tab('overview.library'));
+        unmount();
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        expect(tab('overview.library')).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('opens a band window on its own tab without remembering it', () => {
+        const { unmount } = render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} initialTab="links" />);
+        expect(tab('links.title')).toHaveAttribute('aria-selected', 'true');
+        fireEvent.click(tab('overview.library'));
+        unmount();
+        render(<OverviewPane projectId="p" threads={threads} onOpen={vi.fn()} libraryKey={0} needs={needs} />);
+        expect(tab('needsYou')).toHaveAttribute('aria-selected', 'true');
+    });
+});

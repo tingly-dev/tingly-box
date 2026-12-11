@@ -53,8 +53,8 @@ interface WorkspaceLayoutProps {
     actions?: ReactNode;
     /** The pane toggle's label. */
     paneLabel: string;
-    /** Something in the pane waits on the user: a dot on the toggle. */
-    paneAttention?: boolean;
+    /** Something in the pane waits on the user: a dot on the toggle, or how many things when given a number. */
+    paneAttention?: boolean | number;
     /** Above the main area (a banner). */
     notice?: ReactNode;
     main: ReactNode;
@@ -102,7 +102,9 @@ export function WorkspaceLayout({ pane, title, actions, paneLabel, paneAttention
                     {!hidePaneToggle && (
                         <Tooltip title={paneLabel}>
                             <IconButton size="small" onClick={paneToggle?.onClick ?? pane.toggle} aria-label={paneLabel} aria-expanded={paneToggle ? paneToggle.expanded : pane.narrow ? pane.drawerOpen : pane.open}>
-                                <Badge color="warning" variant="dot" invisible={!paneAttention}><PaneIcon fontSize="small" /></Badge>
+                                {typeof paneAttention === 'number'
+                                    ? <Badge color="warning" badgeContent={paneAttention} max={99} invisible={paneAttention <= 0}><PaneIcon fontSize="small" /></Badge>
+                                    : <Badge color="warning" variant="dot" invisible={!paneAttention}><PaneIcon fontSize="small" /></Badge>}
                             </IconButton>
                         </Tooltip>
                     )}

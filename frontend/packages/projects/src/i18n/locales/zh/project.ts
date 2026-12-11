@@ -94,9 +94,8 @@ export const project: Dict<typeof projectEn> = {
         decisionWho: '协调者', decisionKind: '请你决定', decisionHere: '本线程', decisionAutoAt: '{{time}} 自动选推荐项', decisionAutoNever: '不会自动回答', decisionAutoBy: '按协调者的自动回答设置', recommended: '推荐', choose: '选这个', chosen: '已选', autoAnswered: '已由协调者自动回答', autoAnsweredBy: '协调者已自动回答这张卡。',
         customOption: '其他回答…', customPlaceholder: '用你自己的话回答', customSend: '发送', customCancel: '取消', customAnswer: '你的回答',
         decisionAbout: '关于', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: '回复：{{question}}',
-        decisionPending_one: '{{count}} 个决定等你回答', decisionPending_other: '{{count}} 个决定等你回答',
         showInConversation: '在对话中查看',
-        decisionInbox: '等你回答的决定', decisionWholeProject: '整个项目',
+        decisionWholeProject: '整个项目',
         decisionCloseMenu: '关闭这张卡', decisionMarkHandled: '标记为已处理（已在聊天里回答或已办完）', decisionDismiss: '忽略（不再需要）',
         decisionClosedLabel: '已关闭',
         decisionClosed: {
@@ -106,6 +105,12 @@ export const project: Dict<typeof projectEn> = {
         },
         decisionDismissOlder: '忽略较早的（{{count}}）', decisionDismissOlderTitle: '忽略较早的决定？',
         decisionDismissOlderConfirm: '保留最新的一张，较早的 {{count}} 张标记为已忽略；它们仍保留在对话里。',
+    },
+    needsYou: {
+        title: '等你处理', titleCount: '等你处理 · {{count}}', tabCount_one: '等你处理 · {{count}} 件', tabCount_other: '等你处理 · {{count}} 件',
+        count_one: '{{count}} 件等你处理', count_other: '{{count}} 件等你处理',
+        decisions: '协调者的决定', threads: '线程',
+        empty: '现在没有等你的事。',
     },
     overview: {
         view: { label: '视图', list: '列表', board: '看板' },
