@@ -70,6 +70,15 @@ type ExecutionOptions struct {
 	SessionID string
 	// Resume indicates whether to resume an existing session (true) or create a new one (false)
 	Resume bool
+	// ForkFrom starts SessionID as a fork of another session: a new session
+	// whose conversation is a copy of ForkFrom's, which is only read (Claude
+	// Code: --resume <ForkFrom> --fork-session --session-id <SessionID>).
+	// Resume is ignored. ForkAt, when set, is the message the copy ends with
+	// (a message id of ForkFrom's), so turns ForkFrom took after it stay out
+	// (Claude Code: --resume-session-at). Set them on the fork's first launch
+	// only: afterwards SessionID exists and resumes as any session.
+	ForkFrom string
+	ForkAt   string
 	// ResumeInterruptedTurn asks the agent, on a resumed session, to continue
 	// the turn its previous process left unfinished instead of waiting for a
 	// new message: the prompt is empty and the agent replays the interrupted

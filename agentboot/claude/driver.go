@@ -279,8 +279,12 @@ func (d *Driver) buildArgs(
 		}
 	}
 
-	// Session/resume handling.
-	if opts.SessionID != "" {
+	// Session/resume handling. A fork resumes its source and saves the copy
+	// under its own id.
+	fork := opts.ForkFrom != "" && opts.SessionID != ""
+	if fork {
+		commonOpts.Resume = opts.ForkFrom
+	} else if opts.SessionID != "" {
 		if opts.Resume || config.ContinueConversation {
 			commonOpts.Resume = opts.SessionID
 		}
@@ -290,8 +294,13 @@ func (d *Driver) buildArgs(
 
 	args := BuildCommonArgs(config, commonOpts)
 
-	// Non-resume session ID.
-	if opts.SessionID != "" && !opts.Resume && !config.ContinueConversation {
+	if fork {
+		if opts.ForkAt != "" {
+			args = append(args, "--resume-session-at", opts.ForkAt)
+		}
+		args = append(args, "--fork-session", "--session-id", opts.SessionID)
+	} else if opts.SessionID != "" && !opts.Resume && !config.ContinueConversation {
+		// Non-resume session ID.
 		args = append(args, "--session-id", opts.SessionID)
 	}
 
