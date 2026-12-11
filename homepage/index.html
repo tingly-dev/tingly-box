@@ -8,20 +8,24 @@
   <meta property="og:title" content="Tingly Box — Any agent, any provider, one team">
   <meta property="og:description" content="Open-source AI gateway for agents and teams. Any agent → any provider, with sharing keys, routing, usage, guardrails and MCP tools.">
   <meta property="og:image" content="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/hero.png">
+  <!-- The site root opens the product and language picked last in the nav's
+       switchers, else the browser's language (src/products.ts, redirectScript);
+       vite.config.ts fills it in. A link to a section (#…) stays here. -->
+  <script>/* product-redirect */</script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 </head>
-<body>
+<body data-product="box">
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="nav">
     <div class="container nav-inner">
-      <a class="brand" href="#top" aria-label="Tingly Box home">
+      <a class="brand" href="#top" aria-label="Tingly Box, top of the page">
         <span class="brand-mark" aria-hidden="true">T</span>
-        <span>Tingly Box</span>
       </a>
+      <div data-product-switch></div>
       <nav class="nav-links" aria-label="Primary">
         <a href="#how">How it works</a>
         <a href="#agents">Agents &amp; providers</a>
@@ -29,9 +33,10 @@
         <a href="#start">Quick start</a>
         <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md">Docs</a>
       </nav>
+      <div data-lang-switch></div>
       <a class="btn btn-ghost btn-sm" href="https://github.com/tingly-dev/tingly-box">
         <i data-icon="brand-github" aria-hidden="true"></i>
-        GitHub
+        <span class="btn-label">GitHub</span>
       </a>
     </div>
   </header>

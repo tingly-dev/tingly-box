@@ -1,3 +1,5 @@
+import { pageLang, type Text } from '../ui/i18n';
+
 // Agents, providers and IM channels shown on the homepage. Keep this list to
 // what the product actually supports (see frontend/src/components/BrandIcons.tsx).
 import anthropic from '@lobehub/icons-static-svg/icons/anthropic.svg?url';
@@ -57,15 +59,15 @@ export interface Brand {
  * column count (2 for agents, 4 for providers) — the page warns in dev if not.
  */
 export interface BrandGroup {
-  label: string;
+  label: Text;
   brands: Brand[];
   /** text of the closing "more" tile */
-  more: string;
+  more: Text;
 }
 
 export const AGENT_GROUPS: BrandGroup[] = [
   {
-    label: 'Coding agents',
+    label: { en: 'Coding agents', zh: '编程智能体' },
     brands: [
       { name: 'Claude Code', icon: claudeCode },
       { name: 'Codex', icon: codex },
@@ -75,31 +77,31 @@ export const AGENT_GROUPS: BrandGroup[] = [
       { name: 'DeepSeek Harness', icon: deepseek },
       { name: 'OpenClaw', icon: openclaw },
     ],
-    more: 'More agents',
+    more: { en: 'More agents', zh: '更多智能体' },
   },
   {
-    label: 'Apps & IDEs',
+    label: { en: 'Apps & IDEs', zh: '应用与 IDE' },
     brands: [
       { name: 'Claude Desktop', icon: claude },
       { name: 'Xcode', icon: xcode },
       { name: 'VS Code', icon: vscode },
     ],
-    more: 'More apps',
+    more: { en: 'More apps', zh: '更多应用' },
   },
   {
-    label: 'Clients & SDKs',
+    label: { en: 'Clients & SDKs', zh: '客户端与 SDK' },
     brands: [
       { name: 'Cherry Studio', icon: cherryStudio },
       { name: 'OpenAI SDK', icon: openai },
       { name: 'Anthropic SDK', icon: anthropic },
     ],
-    more: 'Any client',
+    more: { en: 'Any client', zh: '任意客户端' },
   },
 ];
 
 export const PROVIDER_GROUPS: BrandGroup[] = [
   {
-    label: 'Model makers',
+    label: { en: 'Model makers', zh: '模型厂商' },
     brands: [
       { name: 'Anthropic', icon: anthropic },
       { name: 'OpenAI', icon: openai },
@@ -117,10 +119,10 @@ export const PROVIDER_GROUPS: BrandGroup[] = [
       { name: 'Xiaomi MiMo', icon: mimo },
       { name: 'Baidu Qianfan', icon: baidu },
     ],
-    more: 'More models',
+    more: { en: 'More models', zh: '更多模型' },
   },
   {
-    label: 'Cloud & inference',
+    label: { en: 'Cloud & inference', zh: '云与推理平台' },
     brands: [
       { name: 'Bedrock', icon: bedrock },
       { name: 'Azure', icon: azure },
@@ -134,16 +136,16 @@ export const PROVIDER_GROUPS: BrandGroup[] = [
       { name: 'Together', icon: together },
       { name: 'Cerebras', icon: cerebras },
     ],
-    more: 'Any compatible API',
+    more: { en: 'Any compatible API', zh: '任意兼容 API' },
   },
   {
-    label: 'Self-hosted',
+    label: { en: 'Self-hosted', zh: '自部署' },
     brands: [
       { name: 'Ollama', icon: ollama },
       { name: 'vLLM', icon: vllm },
       { name: 'LM Studio', icon: lmstudio },
     ],
-    more: 'SGLang, LocalAI, Jan…',
+    more: { en: 'SGLang, LocalAI, Jan…', zh: 'SGLang、LocalAI、Jan…' },
   },
 ];
 
@@ -159,6 +161,16 @@ export const CHANNELS: Brand[] = [
   { name: 'Feishu / Lark', icon: feishu },
   { name: 'DingTalk', icon: dingtalk },
 ];
+
+// Names readers in China know a brand by; the rest keep their own name.
+const ZH_NAMES: Record<string, string> = {
+  Weixin: '微信', WeCom: '企业微信', 'Feishu / Lark': '飞书 / Lark', DingTalk: '钉钉',
+  Qwen: '通义千问', Zhipu: '智谱', Doubao: '豆包', Hunyuan: '腾讯混元', StepFun: '阶跃星辰',
+  'Xiaomi MiMo': '小米 MiMo', 'Baidu Qianfan': '百度千帆', SiliconFlow: '硅基流动', ModelScope: '魔搭',
+};
+
+/** A brand's name as the page's readers know it. */
+export const localName = (name: string): string => (pageLang() === 'zh' ? ZH_NAMES[name] ?? name : name);
 
 export const byName = (list: Brand[], name: string): Brand => {
   const found = list.find((b) => b.name === name);
