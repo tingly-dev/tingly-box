@@ -16,7 +16,6 @@ export const workspace: Dict<typeof workspaceEn> = {
     notifications: {
         waiting: '等待你的输入',
         failed: '本轮运行失败',
-        finished: '本轮已完成',
         decision: '等待你拍板',
     },
     // 工作区首页：输入框，下面是“最近”和“教学”两个标签页（pages/WorkspaceHomePage.tsx）。
@@ -43,7 +42,7 @@ export const workspace: Dict<typeof workspaceEn> = {
         purpose: '线程需要你时提醒你',
         tip_on: '通知已开启', tip_off: '通知已关闭', tip_ask: '通知：尚未开启', tip_blocked: '通知被浏览器拦截', tip_insecure: '通知需要 HTTPS', tip_unsupported: '此浏览器不支持通知',
         label: '通知',
-        scope: '标签页在后台时，线程需要你处理（提问、审批、失败、完成、决策）就弹出系统通知；点击后直达对应位置。',
+        scope: '标签页在后台时，线程需要你处理（提问、审批、失败、新的报告或协调者回复、决策）就弹出系统通知，标题写明项目和线程，正文给出具体内容；没有新内容的轮次结束不通知。点击后直达对应位置。',
         enable: '开启',
         blocked: '被浏览器拦截',
         howTo: '怎么解除',
