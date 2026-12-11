@@ -10,6 +10,7 @@ export const project = {
         noGoal: 'No goal set', updated: 'Active {{time}}',
     },
     project: {
+        more: 'More',
         resizePane: 'Drag to resize. Double-click to reset.',
         resizeBand: 'Drag to resize the thread list. Double-click to reset.',
         name: 'Name', namePlaceholder: 'e.g. Payments API latency', nameHelp: 'Scope it to one stream of work you will keep adding to.',
@@ -93,9 +94,8 @@ export const project = {
         decisionWho: 'Coordinator', decisionKind: 'Decision', decisionHere: 'this thread', decisionAutoAt: 'Picks the recommended option at {{time}}', decisionAutoNever: 'Won’t auto-answer', decisionAutoBy: 'By the coordinator’s auto-answer setting', recommended: 'Recommended', choose: 'Choose', chosen: 'Chosen', autoAnswered: 'Auto-answered by the coordinator', autoAnsweredBy: 'The coordinator answered this automatically.',
         customOption: 'Something else…', customPlaceholder: 'Or answer in your own words', customSend: 'Send', customCancel: 'Cancel', customAnswer: 'Your answer',
         decisionAbout: 'About', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Re: {{question}}',
-        decisionPending_one: '{{count}} decision waits on you', decisionPending_other: '{{count}} decisions wait on you',
         showInConversation: 'Show in conversation',
-        decisionInbox: 'Decisions waiting on you', decisionWholeProject: 'the whole project',
+        decisionWholeProject: 'the whole project',
         decisionCloseMenu: 'Close this card', decisionMarkHandled: 'Mark handled (answered in chat or done)', decisionDismiss: 'Dismiss (no longer needed)',
         decisionClosedLabel: 'Closed',
         decisionClosed: {
@@ -105,6 +105,12 @@ export const project = {
         },
         decisionDismissOlder: 'Dismiss older ({{count}})', decisionDismissOlderTitle: 'Dismiss the older decisions?',
         decisionDismissOlderConfirm: 'The newest card stays; the {{count}} older ones are closed as dismissed. They stay in the conversation.',
+    },
+    needsYou: {
+        title: 'Needs you', titleCount: 'Needs you · {{count}}', tabCount_one: 'Needs you · {{count}} waiting', tabCount_other: 'Needs you · {{count}} waiting',
+        count_one: '{{count}} waiting on you', count_other: '{{count}} waiting on you',
+        decisions: 'Coordinator decisions', threads: 'Threads',
+        empty: 'Nothing waits on you right now.',
     },
     overview: {
         view: { label: 'View', list: 'List', board: 'Board' },

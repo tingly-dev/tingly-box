@@ -13,6 +13,7 @@ export const project: PluralDict<typeof en> = {
         noGoal: 'Цель не задана', updated: 'Активность: {{time}}',
     },
     project: {
+        more: 'Ещё',
         resizePane: 'Перетащите, чтобы изменить размер. Двойной щелчок — сбросить.',
         resizeBand: 'Перетащите, чтобы изменить размер списка потоков. Двойной щелчок — сбросить.',
         name: 'Название', namePlaceholder: 'например, задержка Payments API', nameHelp: 'Ограничьте проект одним направлением работы, в которое вы будете добавлять задачи.',
@@ -96,9 +97,8 @@ export const project: PluralDict<typeof en> = {
         decisionWho: 'Координатор', decisionKind: 'Решение', decisionHere: 'этот поток', decisionAutoAt: 'В {{time}} будет выбран рекомендованный вариант', decisionAutoNever: 'Автоответа не будет', decisionAutoBy: 'По настройке автоответа координатора', recommended: 'Рекомендуется', choose: 'Выбрать', chosen: 'Выбрано', autoAnswered: 'Координатор ответил автоматически', autoAnsweredBy: 'Координатор ответил на эту карточку автоматически.',
         customOption: 'Другое…', customPlaceholder: 'Или ответьте своими словами', customSend: 'Отправить', customCancel: 'Отмена', customAnswer: 'Ваш ответ',
         decisionAbout: 'Касается', decisionPR: 'PR #{{number}}', decisionIssue: 'Issue #{{number}}', decisionNumber: '#{{number}}', answerTo: 'Ответ на: {{question}}',
-        decisionPending_one: '{{count}} решение ждёт вас', decisionPending_few: '{{count}} решения ждут вас', decisionPending_many: '{{count}} решений ждут вас', decisionPending_other: '{{count}} решения ждут вас',
         showInConversation: 'Показать в диалоге',
-        decisionInbox: 'Решения, ждущие вас', decisionWholeProject: 'весь проект',
+        decisionWholeProject: 'весь проект',
         decisionCloseMenu: 'Закрыть карточку', decisionMarkHandled: 'Отметить как решённое (ответ в чате или уже сделано)', decisionDismiss: 'Отклонить (больше не нужно)',
         decisionClosedLabel: 'Закрыто',
         decisionClosed: {
@@ -108,6 +108,12 @@ export const project: PluralDict<typeof en> = {
         },
         decisionDismissOlder: 'Отклонить старые ({{count}})', decisionDismissOlderTitle: 'Отклонить старые решения?',
         decisionDismissOlderConfirm: 'Самая новая карточка останется; более старые ({{count}}) будут закрыты как отклонённые и останутся в диалоге.',
+    },
+    needsYou: {
+        title: 'Ждёт вас', titleCount: 'Ждёт вас · {{count}}', tabCount_one: 'Ждёт вас · {{count}}', tabCount_few: 'Ждёт вас · {{count}}', tabCount_many: 'Ждёт вас · {{count}}', tabCount_other: 'Ждёт вас · {{count}}',
+        count_one: '{{count}} ждёт вас', count_few: '{{count}} ждут вас', count_many: '{{count}} ждут вас', count_other: '{{count}} ждут вас',
+        decisions: 'Решения координатора', threads: 'Потоки',
+        empty: 'Сейчас вас ничего не ждёт.',
     },
     overview: {
         view: { label: 'Вид', list: 'Список', board: 'Доска' },

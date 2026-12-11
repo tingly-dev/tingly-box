@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
 import { ConversationPane } from '../components/project/ConversationPane';
 import { OverviewPane, type OverviewTab } from '../components/project/OverviewPane';
+import { needsYouCount } from '../components/project/NeedsYouView';
+import { ProjectMoreMenu } from '../components/project/ProjectMoreMenu';
 import { ThreadActivityPopover } from '../components/project/ThreadActivityPopover';
 import { StatusThreadsPopover } from '../components/project/StatusThreadsPopover';
 import { ModelPicker } from '../components/ModelPicker';
@@ -26,7 +28,7 @@ import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
 import { PlacementMenu } from '../components/workspace/PlacementMenu';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
-import { ExpandMore, FloatWindow, Folder, Pause, Refresh, SentFiles, Settings, Star, StarBorder } from '../components/icons';
+import { ExpandMore, FloatWindow, Folder, Pause, Settings } from '../components/icons';
 import { ProjectFilesDialog } from '../components/project/PublishedFiles';
 import { useNotify } from '../hooks/useNotify';
 import { useProjectEvents, type ProjectEvent } from '../hooks/useProjectEvents';
@@ -110,7 +112,7 @@ export default function ProjectPage() {
     const [windowOpen, setWindowOpen] = useState(() => readLocal('overviewWindowOpen') !== '0');
     const [bandOpen, setBandOpen] = useState(() => readLocal('overviewBandOpen') !== '0');
     // With the Overview as a band, the Library and the issues and PRs open in a window of their own.
-    const [bandWindow, setBandWindow] = useState<'library' | 'links' | null>(null);
+    const [bandWindow, setBandWindow] = useState<'needs' | 'library' | 'links' | null>(null);
     // A narrow screen has one surface: the drawer. With the Overview on top the thread sits below it.
     const overviewAt = pane.narrow ? 'side' : placement.overview;
     // The thread picked in the side-pane Overview while "float from the Overview" is on. It floats over the
@@ -401,7 +403,8 @@ export default function ProjectPage() {
     // can offer them without scrolling the conversation back: the server's
     // whole pending list, plus the transcript's copy of each.
     const decisions = useMemo(() => mergeDecisions(serverDecisions, decisionMessages(messages)), [serverDecisions, messages]);
-    const waiting = threads.filter((th) => needsUser(th.status)).length;
+    // What waits on the user: the open decision cards and the threads that need them (the Needs you tab's count).
+    const waiting = needsYouCount(decisions, threads);
     // The one setting that answers decision cards by itself, wherever they show.
     const decisionAuto = useMemo(() => project ? { setting: project.coordinator_auto_answer, since: project.coordinator_auto_answer_since } : undefined,
         [project]);
@@ -629,7 +632,8 @@ export default function ProjectPage() {
         </ReferenceProvider>
     ) : null;
     const overviewEl = (initialTab?: OverviewTab) => (
-        <OverviewPane key={initialTab} projectId={id} threads={threads} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab} />
+        <OverviewPane key={initialTab} projectId={id} threads={threads} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab}
+            needs={project ? { project, decisions, threadMap, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
     const threadInSide = !!threadEl && threadAt === 'side';
     // The side pane holds the Overview, or the open thread in its place; with the
@@ -648,7 +652,7 @@ export default function ProjectPage() {
                 hideHeader={phone && !!threadId}
                 headerInsetXs={embedded ? 2 : 6}
                 paneLabel={t('project.overview')}
-                paneAttention={waiting > 0}
+                paneAttention={waiting}
                 title={project ? (
                     // One line: the name, then the goal as long as it fits.
                     <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, minWidth: 0 }}>
@@ -671,19 +675,11 @@ export default function ProjectPage() {
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
                         {canPlace && <PlacementMenu overview={placement.overview} thread={placement.thread} onOverview={placement.setOverview} onThread={placement.setThread} overviewFloat={placement.overviewFloat} onOverviewFloat={placement.setOverviewFloat} />}
-                        <Tooltip title={t('sentFiles.open')}>
-                            <IconButton size="small" onClick={() => setFilesOpen(true)} aria-label={t('sentFiles.open')}><SentFiles fontSize="small" /></IconButton>
-                        </Tooltip>
                         <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
-                        <Tooltip title={project.starred ? t('common.unstar') : t('common.star')}>
-                            <IconButton size="small" onClick={() => void patch({ starred: !project.starred })}>{project.starred ? <Star fontSize="small" color="primary" /> : <StarBorder fontSize="small" />}</IconButton>
-                        </Tooltip>
-                        <Tooltip title={t('conversation.restart')}>
-                            <span><IconButton size="small" onClick={askRestart} disabled={restarting} aria-label={t('conversation.restart')}><Refresh fontSize="small" /></IconButton></span>
-                        </Tooltip>
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
+                        <ProjectMoreMenu starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
                     </>
                 )}
                 notice={phone && threadId ? undefined : im && (
@@ -695,11 +691,11 @@ export default function ProjectPage() {
                 sideAlwaysOpen={overviewAt !== 'side'}
                 paneToggle={paneToggle}
                 top={overviewAt === 'top' ? (
-                    <OverviewBand threads={threads} selectedId={threadId} open={bandOpen} onToggle={() => setBand(!bandOpen)} onOpen={openThread} onTasks={openTasksList} onStatusList={openStatusThreads} onLibrary={() => setBandWindow('library')} onLinks={() => setBandWindow('links')} />
+                    <OverviewBand threads={threads} selectedId={threadId} open={bandOpen} onToggle={() => setBand(!bandOpen)} onOpen={openThread} onTasks={openTasksList} onStatusList={openStatusThreads} needsYou={waiting} onNeedsYou={() => setBandWindow('needs')} onLibrary={() => setBandWindow('library')} onLinks={() => setBandWindow('links')} />
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
-                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onDismissDecisions={dismissDecisions} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults} />}
+                    {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} />}
                     {messages === null ? (
                     <Box sx={{ flex: 1, p: 3, display: 'flex', flexDirection: 'column' }}>
                         <Skeleton variant="rounded" height={80} />
@@ -876,8 +872,8 @@ export default function ProjectPage() {
             </FloatingWindow>
             <FloatingWindow
                 open={overviewAt !== 'side' && bandWindow !== null}
-                title={bandWindow === 'links' ? t('links.title') : t('overview.library')}
-                storageKey={bandWindow === 'links' ? 'links' : 'library'}
+                title={bandWindow === 'links' ? t('links.title') : bandWindow === 'needs' ? t('needsYou.title') : t('overview.library')}
+                storageKey={bandWindow ?? 'library'}
                 defaultSize={{ w: 460, h: 480 }}
                 onClose={() => setBandWindow(null)}
             >
