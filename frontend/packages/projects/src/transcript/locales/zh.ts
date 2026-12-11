@@ -62,6 +62,8 @@ export default {
       "outcomeDenied": "已拒绝",
       "outcomeNotAnswered": "未回答",
       "output": "输出",
+      "previewClipped": "仅显示开头，点击查看全部",
+      "previewMore_other": "还有 {{count}} 项，点击查看全部",
       "loadingWhole": "正在加载其余内容…",
       "showWhole": "显示全部",
       "pickSeveral": "可多选",

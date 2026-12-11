@@ -61,3 +61,29 @@ covers more than the turn: while a request waits, concise keeps a one-line
 "Waiting for your reply" under the card (detailed has the card and call rows),
 and background subagents/tasks keep a "N background tasks running" line after
 the turn ends, in both levels. The line goes away when none of these remain.
+
+## Hover preview of folded rows
+
+In Detailed, a folded row can be read without opening it: resting the pointer
+on it (400 ms) or giving it keyboard focus shows its content in a card below
+the row (`transcript/HoverPreview.tsx`). Click still opens the row in place and
+dismisses the card; an opened row has nothing to preview.
+
+- What each preview shows: a tool call its input and output; a Thought its
+  text; a folded run one line per call (tool + what it acted on), not their
+  outputs, at most 20 lines; a subagent card what it was asked and its report,
+  not its steps (those are read lazily when the card opens); a compaction its
+  summary.
+- Shortened, not refused: a text past 60 lines or 3000 characters shows its
+  start and a hint pinned to the card's bottom ("Shortened — click to see it
+  all"). A call whose output the server clipped says the same. Large outputs
+  are the common case for tools, so the preview never decides to show nothing.
+- The card is portaled (no layout shift), capped at min(640 px, viewport) by
+  min(360 px, 50vh), scrolls inside, and stays while the pointer is on it
+  (150 ms grace to cross the gap), so its text can be scrolled and selected.
+  Escape or blur closes it. Neutral paper and text colours only.
+- Touch screens (`(hover: none)` or a touch pointer) keep tap-to-open; the
+  phone's run/error rows open sheets and have no preview. A click's focus is
+  not a keyboard focus, so it never re-opens the card under the pointer.
+- Not previewed: the pending approval's "Details" (the card is live and already
+  shows its subject) and the pinned checklist (outside the transcript).
