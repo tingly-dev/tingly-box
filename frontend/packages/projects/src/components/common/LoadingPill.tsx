@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Box, CircularProgress } from '@mui/material';
+import { Box, Button, CircularProgress } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
@@ -44,5 +44,22 @@ export function LoadingPill({ show }: { show: boolean }) {
                 </Box>
             )}
         </Box>
+    );
+}
+
+/**
+ * "Latest messages", floating above the composer while the view is scrolled
+ * away from the bottom. While a turn is still streaming in (live), the
+ * transcript's own working line is out of view, so the pill carries it: a
+ * spinner instead of the arrow, and "still working" in its text.
+ */
+export function JumpToLatestPill({ live = false, onClick }: { live?: boolean; onClick: () => void }) {
+    const { t } = useTranslation('projects');
+    return (
+        <Button size="small" variant="contained" onClick={onClick} data-live={live || undefined}
+            startIcon={live ? <CircularProgress size={12} thickness={5} color="inherit" /> : undefined}
+            sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>
+            {live ? t('conversation.latestLive', { defaultValue: 'Latest messages · working' }) : `↓ ${t('conversation.latest', { defaultValue: 'Latest messages' })}`}
+        </Button>
     );
 }

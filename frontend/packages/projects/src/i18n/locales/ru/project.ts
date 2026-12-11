@@ -52,6 +52,7 @@ export const project: PluralDict<typeof en> = {
     conversation: {
         latest: 'Последние сообщения',
         loading: 'Загрузка…',
+        latestLive: 'Последние сообщения · в работе',
         placeholder: 'Опишите работу, вставьте отчёт об ошибке или трассировку стека, или задайте вопрос…',
         coordinatorModel: 'Модель координатора',
         coordinatorEffort: 'Усилие координатора',

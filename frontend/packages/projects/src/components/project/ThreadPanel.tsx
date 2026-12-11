@@ -38,7 +38,7 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
-import { LoadingPill, useShowAfter } from '../common/LoadingPill';
+import { JumpToLatestPill, LoadingPill, useShowAfter } from '../common/LoadingPill';
 import { transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
@@ -857,11 +857,12 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
             <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
                 <LoadingPill show={showLoading} />
                 {awayFromBottom && !showLoading && (
-                    <Button size="small" variant="contained" onClick={() => {
+                    // Live while the turn streams in; not while it waits on the user.
+                    <JumpToLatestPill live={running && !pendingRequestId} onClick={() => {
                         stick.current = true;
                         scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
                         setAwayFromBottom(false);
-                    }} sx={{ position: 'absolute', bottom: '100%', left: '50%', transform: 'translateX(-50%)', mb: 1, borderRadius: radius.pill, boxShadow: 3, whiteSpace: 'nowrap', zIndex: 1 }}>↓ {t('conversation.latest', { defaultValue: 'Latest messages' })}</Button>
+                    }} />
                 )}
                 <Box ref={composerBox.ref} sx={{ maxWidth: 800, mx: 'auto' }}>
                 {handoff && (

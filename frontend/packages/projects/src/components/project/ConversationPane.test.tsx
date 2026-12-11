@@ -523,6 +523,21 @@ describe('conversation scroll position', () => {
         expect(screen.getByRole('button', { name: /conversation.latest/ })).toBeInTheDocument();
     });
 
+    it('carries the working state in the jump pill while a turn streams in out of view', () => {
+        const p = props([event('assistant', 'one'), event('user', 'two')]);
+        const first = show(p);
+        const scroller = screen.getByTestId('conversation-scroll');
+        scroller.scrollTop = 400;
+        fireEvent.scroll(scroller);
+        first.unmount();
+        const view = show({ ...p, busy: true });
+        expect(screen.getByRole('button', { name: /conversation.latestLive/ })).toHaveAttribute('data-live', 'true');
+        view.rerender(wrap({ ...p, busy: false }));
+        const jump = screen.getByRole('button', { name: /conversation.latest/ });
+        expect(jump).not.toHaveAttribute('data-live');
+        expect(jump).not.toHaveTextContent('conversation.latestLive');
+    });
+
     it('follows a new entry when the view is at the bottom', () => {
         const first = event('assistant', 'one', { id: 'a1' });
         const view = show(props([first]));

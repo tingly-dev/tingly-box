@@ -193,9 +193,9 @@ export function useTranscript(threadId: string) {
     /** Reads a clipped call (its input and output) whole, in place. */
     const whole = useCallback(async (call: string) => {
         const id = current.current;
-        const r = await fetchEvents(id, { call });
+        const r = await track(id, () => fetchEvents(id, { call }));
         update(id, (t) => t && { ...t, events: mergeEvents(t.events, r.events) });
-    }, [update]);
+    }, [update, track]);
 
     /** Extends the loaded window back to a call (one read: the window stays contiguous). */
     const locate = useCallback(async (call: string, eventId?: string) => {
@@ -241,7 +241,8 @@ export function useTranscript(threadId: string) {
         whole,
     }), [agents, loadAgent, listAgents, ownEvents, locate, whole]);
     // Reading from the server: the first read, a catch-up on return or
-    // reconnect, an earlier page, a subagent's steps, a jump back to a call.
+    // reconnect, an earlier page, a subagent's steps, a call read whole, a
+    // jump back to a call.
     const loading = (reading[threadId] ?? 0) > 0;
     return { events: t?.events ?? null, more: t?.more ?? false, loading, catchUp, loadEarlier, apply, edit, subagents };
 }
