@@ -48,14 +48,31 @@ refusing to boot.
 
 | Path                                            | UserToken                                 | ModelToken                                  | On generator error |
 |-------------------------------------------------|-------------------------------------------|---------------------------------------------|--------------------|
-| `NewConfig` — no token on an existing config    | `GenerateUserToken()` → `tb-user-<64 hex>` | JWT signed with `JWTSecret`                 | Return error       |
-| `CreateDefaultConfig` — true first run          | `GenerateUserToken()` → `tb-user-<64 hex>` | `"tingly-box-" + JWT` (legacy prefix kept)  | Return error       |
+| `NewConfig` — no token on an existing config    | `GenerateUserToken()` → `tb-user-<64 hex>` | `GenerateModelToken()` → `tb-model-<64 hex>` | Return error       |
+| `CreateDefaultConfig` — true first run          | `GenerateUserToken()` → `tb-user-<64 hex>` | `GenerateModelToken()` → `tb-model-<64 hex>` | Return error       |
+
+The model token used to be `"tingly-box-" + JWT`. On a first run that JWT
+was signed before `JWTSecret` was set (an empty HMAC key) and its only
+variable claims were the issue time, so anyone who could guess the install
+second could rebuild it. A token must be random, not derived; signing it
+adds nothing because tokens are compared as strings, never verified.
+
+`JWTSecret` and `multi_tenant.api_token_secret` are 32 bytes from
+`crypto/rand` (hex). Older versions wrote `time.Now().UnixNano()`; startup
+replaces such a value (empty, or ≤ 20 decimal digits) silently, because
+nothing verifies a signature made with it.
+
+`config.json` holds every token and secret, so `Save` writes it `0600` and
+tightens an existing `0644` file. Token checks use a constant-time compare
+(`middleware.TokenEqual`).
 
 ### Legacy installs
 
 The two `Default*Token` constants are retained in
 `internal/constant/constant.go`, but their **only** remaining purpose is
-detection. On startup, if `cfg.UserToken == constant.DefaultUserToken`
+detection. On startup, if `cfg.UserToken == constant.DefaultUserToken`,
+or the model token is the guessable legacy form
+(`config.IsPredictableModelToken`: the JWT verifies with an empty key),
 we emit a multi-line `SECURITY WARNING` pointing the operator at the
 rotation flows:
 
@@ -89,11 +106,22 @@ The right read of these constants today is *"the string we look for in
 older configs"*, not *"the value we hand out to new configs"*. Renaming
 to make that clearer is a follow-up.
 
+### Web UI token lifecycle
+
+The browser keeps the user token in `localStorage` (`user_auth_token`, per
+origin) and sends it as `Authorization: Bearer` on every control-API call,
+streams included (fetch, not `EventSource`). Two rules keep a valid session
+from looking expired:
+
+- At startup only a **401** from `/api/v1/auth/validate` drops the stored
+  token. A 5xx or proxy 502/503 (tingly-box restarting behind a reverse
+  proxy) keeps it.
+- A 401 on any control-API response (`coalescedFetch`, `projectsFetch`)
+  re-validates the token stored *now* (another tab may have reset it) and
+  only then opens the "log in again" prompt (`services/authState.ts`).
+
 ### Out of scope (follow-ups)
 
-- `JWTSecret` is currently `fmt.Sprintf("%d", time.Now().UnixNano())` —
-  64 bits of guessable timing data, not a secret. Should be upgraded
-  to 32 bytes from `crypto/rand`.
 - No rate-limiting on the Web UI login endpoint. Brute-force protection
   rests entirely on token entropy. Acceptable at 256 bits; if we ever
   shorten the token, rate-limiting must come in first.
