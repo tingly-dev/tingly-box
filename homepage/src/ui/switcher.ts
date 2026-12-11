@@ -1,17 +1,21 @@
-// The product switcher in the nav: one segmented control, "Tingly Box |
-// Tingly Projects | …", listing every product in src/products.ts. Each option
-// is a link to that product's page, so it works without JS-only routing and
-// every page has its own URL. A click remembers the pick (the root page then
-// opens it next time), slides the thumb across, then follows the link.
-// Keyboard: Tab reaches the switcher, ←/→ (and Home/End) move between the
+// The two switchers in the nav, one segmented control each: the product
+// ("Tingly Box | Tingly Projects | …", replacing the brand name) and the
+// language ("EN | 中文", before the GitHub button). Both list the entries of
+// src/products.ts. Every option is a plain link to the page of that product in
+// that language, so switching product keeps the language and switching
+// language keeps the product. A click remembers both (the site root opens
+// them next time), slides the thumb across, then follows the link.
+// Keyboard: Tab reaches a switcher, ←/→ (and Home/End) move between its
 // options, Enter opens one.
-import { CHOICE_KEY, PRODUCTS, neighbour, productPath, siteRoot, type Product } from '../products';
+import { CHOICE_KEY, LANGS, LANG_KEY, PRODUCTS, langOf, neighbour, pagePath, siteRoot, type Lang, type Product } from '../products';
+import { tr } from './i18n';
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function remember(id: string): void {
+function remember(product: Product, lang: Lang): void {
   try {
-    localStorage.setItem(CHOICE_KEY, id);
+    localStorage.setItem(CHOICE_KEY, product.id);
+    localStorage.setItem(LANG_KEY, lang.id);
   } catch {
     // Storage off: the pick lasts for this page only.
   }
@@ -23,33 +27,54 @@ function place(thumb: HTMLElement, link: HTMLElement): void {
   thumb.style.setProperty('--w', `${link.offsetWidth}px`);
 }
 
-export function mountSwitcher(products: readonly Product[] = PRODUCTS): void {
-  const host = document.querySelector<HTMLElement>('[data-product-switch]');
-  if (!host || products.length < 2) return;
-  const current = products.find((p) => p.id === document.body.dataset.product) ?? products[0];
-  const root = siteRoot(location.pathname, current);
+interface Option {
+  id: string;
+  href: string;
+  label: string;
+  /** Shown instead of `label` on narrow screens. */
+  short?: string;
+  /** Accessible name when the label is an abbreviation. */
+  name?: string;
+  title: string;
+  hreflang?: string;
+  /** What the pick means: the product and language of the page it opens. */
+  target: [Product, Lang];
+}
 
+function segmented(host: Element, cls: string, label: string, options: Option[], current: string): void {
   const nav = document.createElement('nav');
-  nav.className = 'switch';
-  nav.setAttribute('aria-label', 'Products');
+  nav.className = `switch ${cls}`;
+  nav.setAttribute('aria-label', label);
   const thumb = document.createElement('span');
   thumb.className = 'switch-thumb';
   thumb.setAttribute('aria-hidden', 'true');
   nav.append(thumb);
 
-  const links = products.map((p) => {
+  const links = options.map((o) => {
     const a = document.createElement('a');
-    a.href = root + productPath(p);
-    a.dataset.id = p.id;
-    a.title = p.tagline;
-    // The short name ("Box") stands in on narrow screens; the full one is the accessible name.
-    a.innerHTML = `<span class="switch-long"></span><span class="switch-short" aria-hidden="true"></span>`;
-    a.querySelector('.switch-long')!.textContent = p.name;
-    a.querySelector('.switch-short')!.textContent = p.name.replace(/^Tingly /, '');
-    if (p.id === current.id) a.setAttribute('aria-current', 'page');
+    a.href = o.href;
+    a.dataset.id = o.id;
+    a.title = o.title;
+    if (o.hreflang) {
+      a.hreflang = o.hreflang;
+      a.lang = o.hreflang;
+    }
+    if (o.name) a.setAttribute('aria-label', o.name);
+    const long = document.createElement('span');
+    long.className = o.short ? 'switch-long' : '';
+    long.textContent = o.label;
+    a.append(long);
+    if (o.short) {
+      const short = document.createElement('span');
+      short.className = 'switch-short';
+      short.setAttribute('aria-hidden', 'true');
+      short.textContent = o.short;
+      a.append(short);
+    }
+    if (o.id === current) a.setAttribute('aria-current', 'page');
     a.addEventListener('click', (e) => {
-      remember(p.id);
-      if (p.id === current.id) {
+      remember(...o.target);
+      if (o.id === current) {
         e.preventDefault();
         window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
         return;
@@ -65,7 +90,7 @@ export function mountSwitcher(products: readonly Product[] = PRODUCTS): void {
     });
     a.addEventListener('keydown', (e) => {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-      const to = step ? neighbour(p.id, step, products) : e.key === 'Home' ? products[0] : e.key === 'End' ? products[products.length - 1] : null;
+      const to = step ? neighbour(options, o.id, step) : e.key === 'Home' ? options[0] : e.key === 'End' ? options[options.length - 1] : null;
       if (!to) return;
       e.preventDefault();
       links.find((l) => l.dataset.id === to.id)?.focus();
@@ -75,16 +100,46 @@ export function mountSwitcher(products: readonly Product[] = PRODUCTS): void {
   nav.append(...links);
   host.replaceWith(nav);
 
-  const own = links.find((l) => l.dataset.id === current.id)!;
+  const own = links.find((l) => l.dataset.id === current)!;
   const settle = () => place(thumb, own);
   settle();
   // Web fonts change the labels' widths once they load.
   void document.fonts?.ready.then(settle);
   window.addEventListener('resize', settle);
-  // Back from the next product's page (bfcache): the thumb returns home.
+  // Back from the next page (bfcache): the thumb returns home.
   window.addEventListener('pageshow', () => {
     delete nav.dataset.moving;
     for (const l of links) l.classList.remove('is-target');
     settle();
   });
+}
+
+export function mountSwitchers(products: readonly Product[] = PRODUCTS, langs: readonly Lang[] = LANGS): void {
+  const product = products.find((p) => p.id === document.body.dataset.product) ?? products[0];
+  const lang = langOf(document.documentElement.lang, langs);
+  const root = siteRoot(location.pathname, product, lang);
+
+  const productHost = document.querySelector('[data-product-switch]');
+  if (productHost && products.length > 1) {
+    segmented(productHost, 'switch-product', tr({ en: 'Products', zh: '产品' }), products.map((p) => ({
+      id: p.id,
+      href: root + pagePath(p, lang),
+      label: p.name,
+      short: p.name.replace(/^Tingly /, ''),
+      title: p.tagline[lang.id] ?? p.tagline.en,
+      target: [p, lang],
+    })), product.id);
+  }
+  const langHost = document.querySelector('[data-lang-switch]');
+  if (langHost && langs.length > 1) {
+    segmented(langHost, 'switch-lang', tr({ en: 'Language', zh: '语言' }), langs.map((l) => ({
+      id: l.id,
+      href: root + pagePath(product, l),
+      label: l.label,
+      name: l.name,
+      title: l.name,
+      hreflang: l.htmlLang,
+      target: [product, l],
+    })), lang.id);
+  }
 }

@@ -1,10 +1,10 @@
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
-import { PRODUCTS, productPath, redirectScript } from './src/products';
+import { LANGS, PRODUCTS, pagePath, redirectScript } from './src/products';
 
 const page = (path: string) => fileURLToPath(new URL(`${path}index.html`, import.meta.url));
 
-// The root page's first script opens the product picked last (src/products.ts).
+// The site root's first script opens the product and language picked last (src/products.ts).
 const productRedirect = (): Plugin => ({
   name: 'product-redirect',
   transformIndexHtml: {
@@ -19,9 +19,9 @@ export default defineConfig({
   base: './',
   plugins: [productRedirect()],
   build: {
-    // One page per product: the default at the root, the others at <id>/.
+    // One page per product and language: /, /projects/, /zh/, /zh/projects/.
     rolldownOptions: {
-      input: Object.fromEntries(PRODUCTS.map((p) => [p.id, page(productPath(p))])),
+      input: Object.fromEntries(LANGS.flatMap((l) => PRODUCTS.map((p) => [`${l.id}-${p.id}`, page(pagePath(p, l))]))),
     },
   },
   resolve: {

@@ -2,7 +2,8 @@
 // pieces (cards pop in, edges draw along their length) while the camera — the
 // SVG viewBox — pans from the agents out to the whole team picture.
 // Narrow screens and reduced motion get the complete picture, statically.
-import { byName, AGENTS, CHANNELS, PROVIDERS } from '../data/brands';
+import { byName, localName, AGENTS, CHANNELS, PROVIDERS } from '../data/brands';
+import { tr } from '../ui/i18n';
 import { iconSvg } from '../ui/icons';
 
 type Item =
@@ -113,7 +114,7 @@ export function mountFlow(svg: SVGSVGElement, scroller: HTMLElement): void {
   providers.forEach((p, i) => {
     const g = pop(2, i + 1, [800, provY(i)]);
     iconCard(g, 800, provY(i), p.icon, 36);
-    text(g, 828, provY(i) + 5, 'fl-label', p.name);
+    text(g, 828, provY(i) + 5, 'fl-label', localName(p.name));
   });
   {
     // a routing rule, drawn as a route: model name → primary provider ┄→ fallback
@@ -144,8 +145,8 @@ export function mountFlow(svg: SVGSVGElement, scroller: HTMLElement): void {
   });
   {
     const g = pop(3, 5, [220, 88]);
-    text(g, 300, 80, 'fl-title', 'Your team', { 'text-anchor': 'end' });
-    text(g, 300, 98, 'fl-mono', 'one key each', { 'text-anchor': 'end' });
+    text(g, 300, 80, 'fl-title', tr({ en: 'Your team', zh: '你的团队' }), { 'text-anchor': 'end' });
+    text(g, 300, 98, 'fl-mono', tr({ en: 'one key each', zh: '每人一个 key' }), { 'text-anchor': 'end' });
   }
 
   // 05 — govern, extend & observe: every card is a row of icons
@@ -153,11 +154,11 @@ export function mountFlow(svg: SVGSVGElement, scroller: HTMLElement): void {
     const g = card(step, order, bottom[order], title);
     iconRow(bottom[order], (x, i) => tablerCard(g, x, 588, names[i]));
   };
-  tablerRow(4, 0, 'Guardrails', ['shield-check', 'eye-off', 'lock', 'users']);
-  tablerRow(4, 1, 'MCP tools', ['world-search', 'world-www', 'folder', 'plus']);
-  tablerRow(4, 2, 'Usage', ['chart-bar', 'coin', 'clock', 'users']);
+  tablerRow(4, 0, tr({ en: 'Guardrails', zh: '防护栏' }), ['shield-check', 'eye-off', 'lock', 'users']);
+  tablerRow(4, 1, tr({ en: 'MCP tools', zh: 'MCP 工具' }), ['world-search', 'world-www', 'folder', 'plus']);
+  tablerRow(4, 2, tr({ en: 'Usage', zh: '用量' }), ['chart-bar', 'coin', 'clock', 'users']);
   {
-    const g = card(4, 3, bottom[3], 'Remote');
+    const g = card(4, 3, bottom[3], tr({ en: 'Remote', zh: '远程控制' }));
     const channels = ['Telegram', 'Weixin', 'Feishu / Lark', 'DingTalk'].map((n) => byName(CHANNELS, n).icon);
     iconRow(bottom[3], (x, i) => iconCard(g, x, 588, channels[i], 24));
   }

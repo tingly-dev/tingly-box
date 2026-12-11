@@ -520,22 +520,117 @@ h3 { font-size: 1.02rem; font-weight: 600; }
 .switch[data-moving] a.is-target { color: var(--bg); }
 .switch-short { display: none; }
 @media (max-width: 560px) { .switch-long { display: none; } .switch-short { display: inline; } }
+/* the language switcher sits before the GitHub button, quieter and smaller */
+.switch-lang { margin-left: 0; }
+.switch-lang a { padding: 5px 10px; font-size: 0.8rem; }
+.nav-links + .switch-lang { margin-left: 8px; }
+@media (max-width: 860px) { .switch-lang { margin-left: auto; } .nav .btn { margin-left: 0; } }
+@media (max-width: 560px) { .nav-inner { gap: 10px; } .nav .btn-label { display: none; } .nav .btn-sm { padding: 0 10px; } }
 @media (prefers-reduced-motion: reduce) { .switch-thumb { transition: none; } }
 /* Browsers with cross-document view transitions keep the thumb moving into the next page. */
 @view-transition { navigation: auto; }
 @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
 
 /* ================= projects page ================= */
-.hero-split { min-height: 0; padding: 72px 0 88px; }
-.hero-split-inner { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr); gap: 56px; align-items: center; }
+.hero-split { min-height: min(820px, calc(100svh - 60px)); display: flex; align-items: center; padding: 56px 0 64px; }
+.hero-split-inner { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 56px; align-items: center; }
 .hero-split .hero-copy { padding: 0; }
 .hero-split .hero-copy > * { max-width: 540px; }
-.hero-shot { transform: perspective(1600px) rotateY(-4deg); transform-origin: left center; }
 @media (max-width: 959px) {
-  .hero-split { padding: 40px 0 56px; }
-  .hero-split-inner { grid-template-columns: 1fr; gap: 40px; }
-  .hero-shot { transform: none; }
+  .hero-split { min-height: 0; padding: 32px 0 56px; }
+  .hero-split-inner { grid-template-columns: 1fr; gap: 36px; }
 }
+
+/* the hero's scene (src/hero/projects.ts): a project window and a phone.
+   Shown composed without JS; played as a story with it. Ink tones only. */
+.pj-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 156px; gap: 20px; align-items: end; font-size: 14px; }
+.pj-stage.is-idle { cursor: pointer; }
+.pj-window {
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow); overflow: hidden; min-height: 452px;
+}
+.pj-head { display: flex; align-items: center; gap: 14px; height: 40px; padding: 0 14px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.pj-head b { font-size: 0.82rem; font-weight: 600; }
+.pj-head span:last-child { margin-left: auto; font: 500 0.7rem/1 var(--mono); color: var(--ink-3); }
+.pj-body { padding: 18px; display: grid; gap: 12px; }
+.pj-msg { max-width: 88%; padding: 10px 13px; border-radius: 12px; line-height: 1.45; font-size: 0.86rem; }
+.pj-you { justify-self: end; background: var(--bg-alt); min-height: 2.9em; }
+.pj-coord { color: var(--ink-2); padding-left: 0; }
+.pj-coord b { display: block; color: var(--ink); font-size: 0.74rem; font-weight: 600; margin-bottom: 2px; }
+.pj-threads { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pj-thread {
+  position: relative; overflow: hidden;
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+}
+.pj-name { font-weight: 500; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pj-meta { font: 500 0.7rem/1 var(--mono); color: var(--ink-3); white-space: nowrap; }
+.pj-meta > span { display: none; }
+.pj-thread[data-state="working"] .pj-run,
+.pj-thread[data-state="waiting"] .pj-ask,
+.pj-thread[data-state="ready"] .pj-pr { display: inline; }
+.pj-thread[data-state="waiting"] { border-color: var(--line-strong); }
+.pj-thread[data-state="waiting"] .pj-meta { color: var(--ink); }
+/* state marks: a turning ring, a filled dot that pulses, a check */
+.pj-mark { width: 12px; height: 12px; border-radius: 50%; position: relative; }
+.pj-thread[data-state="working"] .pj-mark { border: 2px solid var(--line-strong); border-top-color: var(--ink-2); animation: pj-spin 0.9s linear infinite; }
+.pj-thread[data-state="waiting"] .pj-mark { background: var(--ink); }
+.pj-thread[data-state="waiting"] .pj-mark::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--ink-3); opacity: 0; animation: pulse 2s ease-out infinite; }
+.pj-thread[data-state="ready"] .pj-mark { border: 1.5px solid var(--ink-2); }
+.pj-thread[data-state="ready"] .pj-mark::after { content: ''; position: absolute; left: 3.5px; top: 1px; width: 3px; height: 6px; border: solid var(--ink-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+@keyframes pj-spin { to { transform: rotate(360deg); } }
+/* progress while working: each thread at its own pace (--d) */
+.pj-progress { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--ink-3); opacity: 0.35; transform-origin: left; transform: scaleX(1); }
+.pj-thread[data-state="working"] .pj-progress { animation: pj-grow var(--d, 6s) ease-out forwards; }
+.pj-thread:not([data-state="working"]) .pj-progress { opacity: 0; }
+@keyframes pj-grow { from { transform: scaleX(0.04); } to { transform: scaleX(0.92); } }
+/* the decision card */
+.pj-decision {
+  border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px 14px; background: var(--surface-2);
+  display: grid; gap: 10px;
+}
+.pj-decision p { margin: 0; font-size: 0.84rem; line-height: 1.45; color: var(--ink-2); }
+.pj-decision p b { color: var(--ink); font-weight: 600; }
+.pj-decision code { font-size: 0.78rem; background: var(--bg-alt); padding: 1px 5px; border-radius: 5px; }
+.pj-actions { display: flex; gap: 8px; }
+.pj-btn { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-strong); font: 600 0.76rem/1 var(--sans); color: var(--ink-2); }
+.pj-btn-yes { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.pj-stage.is-playing .pj-decision.on .pj-btn-yes { animation: pj-press 3s steps(1, end) forwards; }
+@keyframes pj-press { 0% { background: transparent; color: var(--ink-2); border-color: var(--line-strong); } 70% { background: var(--ink); color: var(--bg); border-color: var(--ink); } }
+/* the phone and its notifications */
+.pj-phone {
+  position: relative; height: 300px; margin-bottom: -28px;
+  padding: 30px 9px 10px; border-radius: 28px;
+  background: var(--hero-brand-bg); box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.pj-phone::before { content: ''; position: absolute; top: 10px; left: 50%; width: 48px; height: 6px; margin-left: -24px; border-radius: 3px; background: color-mix(in srgb, var(--hero-brand-fg) 25%, transparent); }
+.pj-phone-title { margin: 0 0 2px; text-align: center; font: 500 0.66rem/1 var(--mono); letter-spacing: 0.04em; color: color-mix(in srgb, var(--hero-brand-fg) 55%, transparent); }
+.pj-notif {
+  border-radius: 12px; padding: 8px 10px; background: var(--surface); color: var(--ink);
+  font-size: 0.72rem; line-height: 1.35;
+}
+.pj-notif small { white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 6px; font: 500 0.62rem/1 var(--mono); color: var(--ink-3); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+.pj-notif small i { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; background: var(--hero-brand-bg); color: var(--hero-brand-fg); font: 700 9px/1 var(--sans); font-style: normal; }
+/* playing: timed elements come and go */
+.pj-stage.is-playing [data-from] { transition: opacity 0.35s ease, transform 0.35s ease; }
+.pj-stage.is-playing [data-from]:not(.on) { opacity: 0; transform: translateY(6px); }
+.pj-stage.is-playing .pj-decision:not(.on), .pj-stage.is-playing .pj-notif:not(.on) { display: none; }
+.pj-stage.is-playing .pj-thread.on:nth-child(2) { transition-delay: 0.25s; }
+.pj-stage.is-playing .pj-thread.on:nth-child(3) { transition-delay: 0.5s; }
+.pj-type:empty::after { content: '\200b'; }
+.pj-stage.is-playing[data-scene="1"] .pj-type::after { content: ''; display: inline-block; width: 1px; height: 1em; margin-left: 1px; vertical-align: -2px; background: var(--ink); animation: pj-caret 0.8s steps(1) infinite; }
+@keyframes pj-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .pj-thread .pj-mark, .pj-thread .pj-mark::after { animation: none !important; }
+}
+@media (max-width: 560px) {
+  .pj-stage { grid-template-columns: 1fr; font-size: 13px; }
+  .pj-window { min-height: 0; }
+  .pj-phone { height: auto; min-height: 120px; margin: 0; border-radius: 20px; padding-top: 24px; }
+  .pj-meta { display: none; }
+}
+
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
 .steps .num { margin-bottom: 16px; }
 @media (max-width: 1000px) { .steps { grid-template-columns: 1fr 1fr; } }
@@ -543,4 +638,16 @@ h3 { font-size: 1.02rem; font-weight: 600; }
 .features-flush { margin: 0; }
 #remote .section-head { margin-bottom: 24px; }
 #remote .team-grid { align-items: center; }
+.frame-wide { margin-top: 56px; }
 .start-grid-top { align-items: start; }
+
+/* ================= Chinese pages ================= */
+/* Instrument Serif has no CJK: Noto Serif SC (loaded by the zh pages) takes the
+   Chinese, and the headings get the line height and spacing CJK needs. Italic
+   CJK is a faux slant, so the emphasised line stays upright there. */
+html:lang(zh) { --serif: 'Instrument Serif', 'Noto Serif SC', 'Songti SC', 'STSong', serif; }
+html:lang(zh) .hero h1 { line-height: 1.14; letter-spacing: 0.01em; font-size: clamp(2.5rem, 5vw, 4.2rem); }
+html:lang(zh) .hero h1 em, html:lang(zh) .tagline { font-style: normal; }
+html:lang(zh) h2 { line-height: 1.25; letter-spacing: 0.01em; }
+html:lang(zh) .eyebrow, html:lang(zh) .step-kicker { letter-spacing: 0.1em; }
+html:lang(zh) .strip strong { font-size: 2rem; }

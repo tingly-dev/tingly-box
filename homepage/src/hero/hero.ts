@@ -17,13 +17,21 @@ import { ALL_TILES, layouts } from './layouts';
 import { clamp01, easeInOut, rng } from './math';
 import { type Round, newRound, step } from './round';
 import { CENTER, N, START, cells as shapeCells, col, row } from './shape';
+import { localName } from '../data/brands';
+import { tr, type Text } from '../ui/i18n';
 import { ctx2d, iconTile, loadSvg, makeCanvas, tTile, type Palette } from './tiles';
 
-const CAPTIONS = [
-  'Any agent ⇄ any provider',
-  'Shared keys, rules and usage for your team',
-  'Guardrails, MCP tools and remote control',
+const CAPTIONS: Text[] = [
+  { en: 'Any agent ⇄ any provider', zh: '任意智能体 ⇄ 任意模型服务商' },
+  { en: 'Shared keys, rules and usage for your team', zh: '团队共用的密钥、规则与用量' },
+  { en: 'Guardrails, MCP tools and remote control', zh: '防护栏、MCP 工具与远程控制' },
 ];
+const KINDS: Record<string, Text> = {
+  gateway: { en: 'gateway', zh: '网关' },
+  agent: { en: 'agent', zh: '智能体' },
+  provider: { en: 'provider', zh: '模型服务商' },
+  channel: { en: 'remote channel', zh: '远程渠道' },
+};
 
 // farthest cell from the start, in grid steps; orders the fold
 const MAX_DIST = Math.max(...shapeCells.map((i) => Math.abs(col(i) - col(START)) + Math.abs(row(i) - row(START))));
@@ -58,7 +66,7 @@ export function startHero(canvas: HTMLCanvasElement, { caption, textColumn, tool
   function setCaption(i: number): void {
     if (caption && caption.dataset.round !== String(i)) {
       caption.dataset.round = String(i);
-      caption.textContent = CAPTIONS[i % CAPTIONS.length];
+      caption.textContent = tr(CAPTIONS[i % CAPTIONS.length]);
     }
   }
 
@@ -173,9 +181,9 @@ export function startHero(canvas: HTMLCanvasElement, { caption, textColumn, tool
 
   // ---------- hover labels ----------
   function brandAt(i: number): { name: string; kind: string } | null {
-    if (i === START) return { name: 'Tingly Box', kind: 'gateway' };
+    if (i === START) return { name: 'Tingly Box', kind: tr(KINDS.gateway) };
     const t = layouts[round.variant][i];
-    return t ? { name: t.name, kind: t.kind === 'channel' ? 'remote channel' : t.kind } : null;
+    return t ? { name: localName(t.name), kind: tr(KINDS[t.kind]) } : null;
   }
 
   function mountTooltip(tip: HTMLElement): void {
