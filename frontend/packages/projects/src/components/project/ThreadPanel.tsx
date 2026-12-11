@@ -38,6 +38,7 @@ import { readLocal, writeLocal } from '../../utils/storage';
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 import { useMessageDetail } from '../../hooks/useMessageDetail';
+import { LoadingPill, useShowAfter } from '../common/LoadingPill';
 import { transcriptScaleSx, useTranscriptScale } from '../../hooks/useTranscriptScale';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
@@ -78,6 +79,8 @@ interface Props {
     /** Older entries exist than the loaded ones. */
     more?: boolean;
     onLoadEarlier?: () => Promise<void>;
+    /** The transcript is reading from the server: a loading pill floats above the composer. */
+    loading?: boolean;
     /** Reads a subagent's steps when its card opens (they are not in a page of the transcript), and finds subagents. */
     subagents?: TranscriptSubagents;
     running: boolean;
@@ -147,7 +150,7 @@ const noChoose = async () => undefined;
 // The checklist tools whose calls the progress panel reads across the whole transcript.
 const PROGRESS_TOOLS = ['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'];
 
-export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto }: Props) {
+export function ThreadPanel({ projectId, folder = false, threadId, thread, events, more = false, onLoadEarlier, loading = false, subagents, running, disabled, onBack, backLabel, hideTitle, actions, composerContext, modelControl, effortControl, settingsSaving = false, canSend, configuredModel, permissionLabel, belowComposer, quotaRing, liveTasks = EMPTY_TASKS, onRefresh, railExtra, initialFocus, initialTask, onDrillConsumed, onShowCoordinatorReply, nextPrompt, revealFile, onFileRevealed, decisions = NO_DECISIONS, onChooseDecision = noChoose, onDismissDecision, decisionAuto }: Props) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const phone = usePhoneShell();
@@ -382,6 +385,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     // The files the thread sent (send_file): read again when a file event arrives.
     const fileEvents = useMemo(() => (events ?? []).filter((e) => e.kind === 'file' && !e.parent).map((e) => e.id).join(','), [events]);
     const { files: sentFiles } = usePublishedFiles(thread ? { threadId } : null, fileEvents);
+    // Loading replaces the jump pill while it shows: they float in the same spot.
+    const showLoading = useShowAfter(loading);
     // "Show in conversation" for a sent file: the chat comes back to the
     // message that carried it, reading earlier pages until it is loaded.
     const [reveal, setReveal] = useState<string | null>(null);
@@ -850,7 +855,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
             </Box>
 
             <Box sx={{ px: 2, pb: 2, position: 'relative' }}>
-                {awayFromBottom && (
+                <LoadingPill show={showLoading} />
+                {awayFromBottom && !showLoading && (
                     <Button size="small" variant="contained" onClick={() => {
                         stick.current = true;
                         scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
