@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { ImChatLabel } from './ImChatLabel';
 import { PlatformMark, usePlatformLabel } from './PlatformMark';
 
-/** "From Telegram · 群 · Release Crew · 1002…": the small line under a project message that an IM chat wrote. */
+/** "From Telegram · 群 · Release Crew · 1002…": where a message an IM chat wrote came from, shown in the transcript's footer line under it. */
 export function ImSourceBadge({ platform, chatId }: { platform: string; chatId: string }) {
     const { t } = useTranslation('projects');
     const label = usePlatformLabel()(platform);
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5, color: 'text.secondary', minWidth: 0, maxWidth: '100%' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary', minWidth: 0, maxWidth: '100%' }}>
             {platform && chatId ? (
                 <>
                     <Typography noWrap sx={{ fontSize: fontSizes.sm, lineHeight: 1.4, flexShrink: 0 }}>{t('im.sourceFrom')}</Typography>

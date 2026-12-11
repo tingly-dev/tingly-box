@@ -35,8 +35,9 @@ describe('thread message detail integration', () => {
     it.each([false, true])('shows the IM source for a message (folder=%s)', (folder) => {
         const fromIM = event('im', 'user', 'Hello from IM', { source: 'im', source_platform: 'telegram', source_chat_id: '42' });
         render(<ThreadPanel {...props} events={[fromIM, event('web', 'user', 'Hello from web')]} folder={folder} />);
-        expect(screen.getByText('Hello from IM').parentElement?.parentElement).toHaveTextContent('im.source');
-        expect(screen.getByText('Hello from web').parentElement?.parentElement).not.toHaveTextContent('im.source');
+        // The source sits in the message's footer line, under it.
+        expect(screen.getByText('Hello from IM').closest('[data-block]')?.querySelector('.message-footer')).toHaveTextContent('im.source');
+        expect(screen.getByText('Hello from web').closest('[data-block]')).not.toHaveTextContent('im.source');
     });
     it.each([false, true])('filters paired calls but retains the actual response path (folder=%s)', async (folder) => {
         const requestId = `permission-${folder}`;

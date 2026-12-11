@@ -79,7 +79,7 @@ const preBox = {
 
 const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?: boolean}) => {
     const {t} = useTranslation();
-    const {attachments: Attachments, messageSource, stopPending} = useTranscriptHost();
+    const {attachments: Attachments, stopPending} = useTranscriptHost();
     const files = message.attachments ?? [];
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
@@ -95,7 +95,6 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
                         : <Typography variant="body1" sx={conversationText}>{message.content}</Typography>}
                 </Box>
             )}
-            {messageSource?.(message)}
             {message.pending && (
                 <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.25}}>
                     <Typography sx={{color: 'text.secondary', fontSize: fontSizes.sm}}>
@@ -697,7 +696,7 @@ const holdsPending = (block: TranscriptBlock | undefined, pendingRequestId?: str
 // BlockList renders a run of blocks: the conversation, or a subagent's own
 // work inside its card.
 const BlockList = ({blocks, pendingRequestId, working, expandAll, onRespond, anchored = false, newFrom = -1, timeMarked = false}: BlockListProps) => {
-    const {detail, renderCustom: renderHostCustom} = useTranscriptHost();
+    const {detail, renderCustom: renderHostCustom, messageSource} = useTranscriptHost();
     const phone = usePhoneShell();
     useDayRollover(timeMarked);
     const items = shownBlocks(blocks, pendingRequestId, detail, phone);
@@ -710,26 +709,23 @@ const BlockList = ({blocks, pendingRequestId, working, expandAll, onRespond, anc
                 case 'user':
                     return (
                         <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                            {!phone && <MessageActions at={b.message.timestamp} text={messageCopyText(b)}/>}
                             <UserBubble message={b.message} phone={phone}/>
-                            {phone && <MessageMeta at={b.message.timestamp} text={messageCopyText(b)} user/>}
+                            <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} source={messageSource?.(b.message)} user phone={phone}/>
                         </Box>
                     );
                 case 'assistant':
                     if (files) {
                         return (
                             <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                                {!phone && <MessageActions at={b.message.timestamp}/>}
                                 <FilesGroup messages={files}/>
-                                {phone && <MessageMeta at={b.message.timestamp} user={false}/>}
+                                <MessageFooter at={b.message.timestamp} user={false} phone={phone}/>
                             </Box>
                         );
                     }
                     return (
                         <Box key={i} {...anchor} sx={phone ? undefined : stampHost}>
-                            {!phone && <MessageActions at={b.message.timestamp} text={messageCopyText(b)}/>}
                             <AssistantText message={b.message} phone={phone}/>
-                            {phone && <MessageMeta at={b.message.timestamp} text={messageCopyText(b)} user={false}/>}
+                            <MessageFooter at={b.message.timestamp} text={messageCopyText(b)} user={false} phone={phone}/>
                         </Box>
                     );
                 case 'activity':
@@ -827,16 +823,19 @@ const TimeDivider = ({mark}: {mark: TimeMark}) => {
     );
 };
 
-// stampHost / MessageActions: a message's quiet action row, in the gap above
-// its corner: its exact time and its copy button. Pointer devices reveal it
-// while the pointer is on the message, or when its copy button has focus (so
-// the keyboard can reach it); a touch screen has no hover, so the copy button
-// stays visible there while the time remains a pointer-only affordance.
+// stampHost / MessageFooter: a message's metadata sits under it, the one
+// place session chats put it. Where it came from ("From Telegram · …") always
+// shows; its exact time and copy button are quiet actions on the same line.
+// Pointer devices reveal them while the pointer is on the message, or when the
+// copy button has focus (so the keyboard can reach it); a touch screen has no
+// hover, so the copy button stays visible there while the time remains a
+// pointer-only affordance. Hidden actions keep their space (opacity, not
+// display), so revealing them never moves the message.
 const stampHost = {
     position: 'relative',
-    '& > .message-actions': {opacity: 0, pointerEvents: 'none', transition: 'opacity 120ms'},
-    '@media (hover: hover)': {'&:hover > .message-actions, &:focus-within > .message-actions': {opacity: 1, pointerEvents: 'auto'}},
-    '@media (hover: none)': {'& > .message-actions': {opacity: 1, pointerEvents: 'auto'}},
+    '& .message-actions': {opacity: 0, pointerEvents: 'none', transition: 'opacity 120ms'},
+    '@media (hover: hover)': {'&:hover .message-actions, &:focus-within .message-actions': {opacity: 1, pointerEvents: 'auto'}},
+    '@media (hover: none)': {'& .message-actions': {opacity: 1, pointerEvents: 'auto'}},
 } as const;
 
 // Offscreen blocks skip layout/paint on the phone; the estimate matches a
@@ -850,7 +849,7 @@ const MessageStamp = ({at}: {at?: string}) => {
     if (!exact) return null;
     return (
         <Typography className="message-stamp" component="time" dateTime={at} aria-hidden variant="caption"
-            sx={{color: 'text.secondary', fontSize: fontSizes.micro, whiteSpace: 'nowrap', display: 'none', '@media (hover: hover)': {display: 'block'}}}>
+            sx={{color: 'text.secondary', fontSize: fontSizes.sm, lineHeight: 1.4, whiteSpace: 'nowrap', display: 'none', '@media (hover: hover)': {display: 'block'}}}>
             {exact}
         </Typography>
     );
@@ -880,19 +879,8 @@ const MessageCopyButton = ({text}: {text: string}) => {
     );
 };
 
-const MessageActions = ({at, text}: {at?: string; text?: string}) => (
-    // Flush with the message's top edge: a gap here would drop the parent's
-    // :hover while the pointer crosses from the text to the button, hiding
-    // the row before it can be clicked.
-    <Box className="message-actions" sx={{position: 'absolute', right: 0, bottom: '100%', display: 'flex', alignItems: 'center', gap: 0.5}}>
-        <MessageStamp at={at}/>
-        {text !== undefined && <MessageCopyButton text={text}/>}
-    </Box>
-);
-
-// MessageMeta is the phone's message footer: the exact time (no hover on a
-// touch screen) and a right-aligned copy icon, 44px. It sits inside the
-// message block, below the bubble/content.
+// metaTime is the phone footer's time: no hover on a touch screen, so it is
+// always shown, short (the day only when it is not today).
 const metaTime = (at: string | undefined, language: string): string | undefined => {
     if (!at) return undefined;
     const date = new Date(at);
@@ -903,14 +891,52 @@ const metaTime = (at: string | undefined, language: string): string | undefined 
         : {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}).format(date);
 };
 
-const MessageMeta = ({at, text, user}: {at?: string; text?: string; user: boolean}) => {
+// MessageFooter is the metadata line under a message: its source (a host's
+// "From …" line), its time and its copy button, on the message's own side:
+// right for a user message, left for a reply. The two sides mirror each
+// other, with the copy button at the outer edge and the time and source
+// reading inward from it: a reply's footer is copy · time, a user message's
+// is source · time · copy. Any message type that shows metadata uses it, so
+// it stays below the message everywhere.
+//
+// On a pointer screen, a message without a source keeps the line out of the
+// flow, in the gap under the message: flush with its bottom edge, so the
+// pointer crossing to the button keeps the message's :hover. With a source,
+// the line is already there and the actions join it.
+//
+// On a phone it is always shown, 44px tall, in the same order.
+type MessageFooterProps = {at?: string; text?: string; source?: ReactNode; user: boolean; phone?: boolean};
+
+const MessageFooter = ({at, text, source, user, phone = false}: MessageFooterProps) => {
     const {i18n} = useTranslation();
-    const time = metaTime(at, i18n.language);
+    const hasSource = source != null && source !== false && source !== '';
+    const sourceBox = hasSource && <Box sx={{minWidth: 0, display: 'flex'}}>{source}</Box>;
+    const copy = text !== undefined && <MessageCopyButton text={text}/>;
+    // The copy icon's own padding would inset it from the reply's text edge.
+    const edge = user ? {} : {ml: -0.625};
+    if (phone) {
+        const shown = metaTime(at, i18n.language);
+        const time = shown && <Typography component="time" dateTime={at} variant="caption" sx={{color: 'text.secondary', whiteSpace: 'nowrap'}}>{shown}</Typography>;
+        return (
+            <Box className="message-footer" sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: 44, minWidth: 0, justifyContent: user ? 'flex-end' : 'flex-start', ...edge}}>
+                {user ? <>{sourceBox}{time}{copy}</> : <>{copy}{time}{sourceBox}</>}
+            </Box>
+        );
+    }
+    const stamp = <MessageStamp at={at}/>;
+    const actions = (
+        <Box className="message-actions" sx={{display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0}}>
+            {user ? <>{stamp}{copy}</> : <>{copy}{stamp}</>}
+        </Box>
+    );
     return (
-        <Box sx={{display: 'flex', alignItems: 'center', gap: 1, minHeight: 44, justifyContent: user ? 'flex-end' : 'flex-start'}}>
-            {time && <Typography component="time" dateTime={at} variant="caption" sx={{color: 'text.secondary'}}>{time}</Typography>}
-            {!user && <Box sx={{flex: 1}}/>}
-            {text !== undefined && <MessageCopyButton text={text}/>}
+        <Box className="message-footer" data-align={user ? 'end' : 'start'} sx={{
+            display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0,
+            justifyContent: user ? 'flex-end' : 'flex-start',
+            ...edge,
+            ...(hasSource ? {mt: 0.25} : {position: 'absolute', top: '100%', left: 0, right: 0, pointerEvents: 'none'}),
+        }}>
+            {user ? <>{sourceBox}{actions}</> : <>{actions}{sourceBox}</>}
         </Box>
     );
 };
