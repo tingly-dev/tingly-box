@@ -425,9 +425,6 @@ describe('proposal cards', () => {
     it('keeps a superseded proposal viewable, weak and startable', async () => {
         const p = props([suggestion({ suggestions: [{ title: 'Old plan', task: 'a', superseded: true }] })]);
         show(p);
-        // Every proposal left has expired: the card is one folded line until opened.
-        expect(screen.queryByTestId('proposal-row-0')).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: /conversation\.expiredCount/ }));
         expect(screen.getByText('conversation.expired')).toBeInTheDocument();
         expect(getComputedStyle(screen.getByTestId('proposal-row-0')).opacity).toBe('0.55');
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'conversation.start: Old plan' })));

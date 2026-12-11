@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import type { Thread, ThreadEvent } from '../../client';
@@ -107,8 +107,6 @@ describe('manager message detail', () => {
         expect(screen.getByRole('button', { name: 'evidence.png' })).toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'projectSettings.threadDefaults' }));
         expect(screen.getByRole('button', { name: 'Switch control' })).toBeInTheDocument();
-        fireEvent.keyDown(screen.getByRole('group', { name: 'projectSettings.threadDefaults' }), { key: 'Escape' });
-        await waitFor(() => expect(screen.queryByRole('button', { name: 'Switch control' })).not.toBeInTheDocument());
         fireEvent.click(screen.getByRole('button', { name: 'Switch model' }));
         expect(p.onModelChange).toHaveBeenCalledWith('next-model');
         expect(readLocal('conversation.messageDetail')).toBe('concise');

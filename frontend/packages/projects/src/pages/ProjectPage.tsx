@@ -631,13 +631,9 @@ export default function ProjectPage() {
             needs={project ? { project, decisions, threadMap, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
     const threadInSide = !!threadEl && threadAt === 'side';
-    // A project nothing has happened in yet (no thread, no decision): no
-    // Overview and no thread defaults, only the conversation and its welcome.
-    // The pane comes with the first thread (`.design/projects-main-layout.md` 2.4).
-    const firstRun = !!project && threads.length === 0 && decisions.length === 0;
     // The side pane holds the Overview, or the open thread in its place; with the
     // Overview elsewhere it holds only the thread.
-    const side = firstRun ? null : overviewAt === 'side' ? (threadInSide ? threadEl : overviewEl()) : threadInSide ? threadEl : null;
+    const side = overviewAt === 'side' ? (threadInSide ? threadEl : overviewEl()) : threadInSide ? threadEl : null;
     const paneToggle = overviewAt === 'window'
         ? { onClick: () => setWindow(!windowOpen), expanded: windowOpen }
         : overviewAt === 'top'
@@ -687,10 +683,9 @@ export default function ProjectPage() {
                     </Box>
                 )}
                 side={side}
-                hidePaneToggle={firstRun}
                 sideAlwaysOpen={overviewAt !== 'side'}
                 paneToggle={paneToggle}
-                top={overviewAt === 'top' && !firstRun ? (
+                top={overviewAt === 'top' ? (
                     <OverviewBand threads={threads} selectedId={threadId} open={bandOpen} onToggle={() => setBand(!bandOpen)} onOpen={openThread} onTasks={openTasksList} onStatusList={openStatusThreads} needsYou={waiting} onNeedsYou={() => setBandWindow('needs')} onLibrary={() => setBandWindow('library')} onLinks={() => setBandWindow('links')} />
                 ) : undefined}
                 main={<Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -758,7 +753,7 @@ export default function ProjectPage() {
                                 onChange={(m) => void patch({ coordinator_auto_answer: m })}
                             />
                         )}
-                        composerContext={project && !firstRun && (
+                        composerContext={project && (
                             // Defaults stay project-scoped; the selected worker's overrides are in its own panel.
                             <>
                                 {primary?.kind === 'git' && <ControlTooltip title={t('repo.primaryModeHelp', { path: primary.root })} suppressed={worktreeMenuOpen}>
@@ -856,7 +851,7 @@ export default function ProjectPage() {
             />
 
             <FloatingWindow
-                open={overviewAt === 'window' && windowOpen && !firstRun}
+                open={overviewAt === 'window' && windowOpen}
                 title={t('project.overview')}
                 storageKey="overview"
                 defaultSize={{ w: 460, h: 520 }}

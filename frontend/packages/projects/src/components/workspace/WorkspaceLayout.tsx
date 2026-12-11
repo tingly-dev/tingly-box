@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Badge, Box, Drawer, IconButton, Tooltip, useMediaQuery, useTheme } from '@mui/material';
 import { OverviewPane as PaneIcon } from '../icons';
-import { PANE_DEFAULT, PaneResizer, clampPane, paneDefault } from '../project/PaneResizer';
+import { PANE_DEFAULT, PaneResizer, clampPane } from '../project/PaneResizer';
 import { readLocal, writeLocal } from '../../utils/storage';
 
 /**
@@ -25,7 +25,7 @@ export function useWorkspacePane(storageKey = ''): WorkspacePane {
     const theme = useTheme();
     const narrow = useMediaQuery(theme.breakpoints.down('lg'));
     const [open, setOpen] = useState(() => readLocal(`${storageKey}overviewOpen`) !== '0');
-    const [width, setWidth] = useState(() => clampPane(Number(readLocal(`${storageKey}paneWidth`)) || paneDefault()));
+    const [width, setWidth] = useState(() => clampPane(Number(readLocal(`${storageKey}paneWidth`)) || PANE_DEFAULT));
     // On narrow screens the pane is a drawer, closed until asked for.
     const [drawerOpen, setDrawerOpen] = useState(false);
     const toggle = () => {
@@ -87,7 +87,7 @@ export function WorkspaceLayout({ pane, title, actions, paneLabel, paneAttention
     // Keep the main area usable when the window shrinks; the saved width
     // comes back once there is room again.
     useEffect(() => {
-        const fit = () => setWidth(clampPane(Number(readLocal(`${storageKey}paneWidth`)) || paneDefault(row.current?.clientWidth), row.current?.clientWidth));
+        const fit = () => setWidth(clampPane(Number(readLocal(`${storageKey}paneWidth`)) || PANE_DEFAULT, row.current?.clientWidth));
         fit();
         window.addEventListener('resize', fit);
         return () => window.removeEventListener('resize', fit);

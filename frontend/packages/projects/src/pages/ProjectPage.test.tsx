@@ -200,8 +200,7 @@ it('lets standalone users recover an imported project and worker profile', async
 it('changes the project workspace default from the composer settings', async () => {
     let project = { ...p, disable_worktree: false };
     m.get.mockImplementation(async (url: string) => ({ data:
-        // A thread exists: a project nothing happened in yet shows no thread defaults.
-        url === '/api/v1/projects/{id}' ? { project, threads: [a], coordinator_busy: false }
+        url === '/api/v1/projects/{id}' ? { project, threads: [], coordinator_busy: false }
             : url.endsWith('permission-modes') ? { modes: ['auto'] } : {}, response: new Response() }));
     m.patch.mockImplementation(async (_url: string, options: { body: { primary_directory_mode: { path: string; workspace_mode: string } } }) => {
         project = { ...project, repos: project.repos.map((r) => r.path === options.body.primary_directory_mode.path ? { ...r, workspace_mode: options.body.primary_directory_mode.workspace_mode } : r) };
@@ -377,15 +376,4 @@ it('hands each conversation the next prompt the stream suggests, and takes it ba
     fire({ thread_id: 'main', text: '' });
     expect(screen.getByTestId('defaults')).toHaveAttribute('data-next-prompt', '');
     expect(screen.getByTestId('thread')).toHaveAttribute('data-next-prompt', 'run the tests');
-});
-
-it('shows a project nothing happened in yet without the Overview or the thread defaults', async () => {
-    m.get.mockImplementation(async (url: string) => ({ data:
-        url === '/api/v1/projects/{id}' ? { project: { ...p, disable_worktree: false }, threads: [], coordinator_busy: false }
-            : url.endsWith('permission-modes') ? { modes: ['auto'] } : {}, response: new Response() }));
-    render(<MemoryRouter initialEntries={['/projects/p']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
-    await screen.findByTestId('defaults');
-    await waitFor(() => expect(m.get).toHaveBeenCalledWith('/api/v1/projects/{id}', expect.anything()));
-    expect(screen.queryByRole('button', { name: 'open thread' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'threadSettings.worktreeMode' })).not.toBeInTheDocument();
 });

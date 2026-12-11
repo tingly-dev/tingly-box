@@ -11,6 +11,7 @@ import { timeAgo } from '../../utils/format';
 import { Checklist, CollapseAll, ExpandAll } from '../icons';
 import { needsUser, NumberedTitle, STATUS_ORDER, ThreadBadges } from '../project/threadStatus';
 import { ThreadRequestSubtitle, ThreadRequestsStrip } from '../project/ThreadRequests';
+import { ThreadLinkRows } from '../project/ThreadLinks';
 import { PinStar, threadRunning } from './PinStar';
 import { StatusBoard } from './StatusBoard';
 import { StatusGroups, type GroupFold, type StatusGroup } from './StatusGroups';
@@ -152,8 +153,8 @@ export function ThreadsView({ scope, threads, selectedId, onOpen, onTasks, group
     const rows = [...pinnedList, ...threads.filter((th) => !isPinned(th))].map((th) => ({
         id: th.id, group: isPinned(th) ? 'pinned' : groupOf(th), title: <NumberedTitle thread={th} />, selected: th.id === selectedId, needsYou: needsUser(th.status) && !th.archived_at,
         subtitle: subtitle ? subtitle(th) : <ThreadRequestSubtitle thread={th} />,
-        // Issues and PRs as the board's pills: their full rows are in the Issues & PRs tab and the thread's own strip (`.design/projects-main-layout.md` 2.3).
-        footer: <ThreadRequestsStrip thread={th} onOpen={onOpen} />, badges: <ThreadBadges thread={th} links onTasks={onTasks} />, meta: timeAgo(th.updated_at, i18n.language),
+        // The list shows the thread's issues and PRs in full, under the row.
+        footer: <ThreadRequestsStrip thread={th} onOpen={onOpen} />, trail: <ThreadLinkRows links={th.links} />, badges: <ThreadBadges thread={th} onTasks={onTasks} />, meta: timeAgo(th.updated_at, i18n.language),
         onClick: selecting && pickable.has(th.id) ? (e?: MouseEvent) => togglePick(th.id, !!e?.shiftKey) : undefined,
         // The select mode's checkbox stands where the star is, as on the board's cards.
         end: selecting

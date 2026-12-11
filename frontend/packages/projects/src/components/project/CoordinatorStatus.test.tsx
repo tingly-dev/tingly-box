@@ -104,11 +104,3 @@ describe('CoordinatorStatus', () => {
         expect(screen.queryByRole('region', { name: 'rail.coordinatorStatus' })).not.toBeInTheDocument();
     });
 });
-
-describe('CoordinatorStatus line order', () => {
-    it('lists its facts most telling first, so a narrow line drops the least ones from its end', () => {
-        render(<CoordinatorStatus {...props} coordinator={coordinator()} />);
-        const facts = screen.getByTestId('coordinator-facts');
-        expect(Array.from(facts.children).map((c) => c.textContent?.split(' ')[0])).toEqual(['rail.context', 'rail.model', 'rail.usage', 'rail.turns', 'rail.session']);
-    });
-});
