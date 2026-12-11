@@ -1,5 +1,7 @@
 package config
 
+import "time"
+
 // MultiTenantConfig holds settings for multi-tenant API token authentication
 type MultiTenantConfig struct {
 	// Enabled enables multi-tenant mode with JWT API token authentication
@@ -30,6 +32,7 @@ func (c *Config) SetUserToken(token string) error {
 	defer c.mu.Unlock()
 
 	c.UserToken = token
+	c.stampTokenLocked(TokenKindUser, time.Now())
 	return c.saveLocked()
 }
 
@@ -55,6 +58,7 @@ func (c *Config) SetModelToken(token string) error {
 	defer c.mu.Unlock()
 
 	c.ModelToken = token
+	c.stampTokenLocked(TokenKindModel, time.Now())
 	return c.saveLocked()
 }
 
@@ -80,6 +84,7 @@ func (c *Config) SetMCPToken(token string) error {
 	defer c.mu.Unlock()
 
 	c.MCPToken = token
+	c.stampTokenLocked(TokenKindMCP, time.Now())
 	return c.saveLocked()
 }
 
