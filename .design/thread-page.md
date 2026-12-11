@@ -20,7 +20,7 @@
 
 ## 2. 三个方向
 
-截图前缀 `https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/`。原型是在 mock 页面上直接改 DOM 拍的，只看布局。
+截图前缀 `https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3137/`。原型是在 mock 页面上直接改 DOM 拍的，只看布局。
 
 | | 做法 | 对话高度（进行中，1440 / 1280） | 代价 |
 |---|---|---|---|

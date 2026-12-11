@@ -5,7 +5,7 @@
 **怎么拍的**：`vite build --mode mock` + `vite preview`，chrome-headless-shell，@2x（1920 为 @1.5）。项目线程是 `/projects/p-latency?thread=<id>`（General user 档），空闲态是工作目录会话 `/projects/folder?path=/Users/me/code/website&session=s-readme`。New user 档（`?mockData=newcomer`）没有项目，先在页面里 `POST /api/v1/projects`（folder）再 `POST …/threads` 开第一个会话。默认摆法：线程在主区，Overview 在右侧面板，打开的 Tab 是“等你处理”。
 mock 的线程内容只有英文，zh 截图只有界面文字是中文。
 
-截图在 `pr-assets` 分支的 `prPRN/` 下，链接前缀 `https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/prPRN/`。
+截图在 `pr-assets` 分支的 `pr3137/` 下，链接前缀 `https://raw.githubusercontent.com/tingly-dev/tingly-box/pr-assets/pr3137/`。
 
 | 状态 | 线程 | 截图（`<状态>-<语言>-<宽>.png`） |
 |---|---|---|
