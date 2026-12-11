@@ -43,6 +43,7 @@ import { composerPickerLabelSx, composerPickerMenuProps, composerPickerSx } from
 import { preloadMarkdown } from '../components/Markdown';
 import { useProjectReferences } from '../components/project/useProjectReferences';
 import { ReferenceProvider } from '../transcript/ReferenceLink';
+import { LoadingPill, useShowAfter } from '../components/common/LoadingPill';
 
 // A transcript is markdown and code: fetch the engine and the highlighter with
 // the page, next to its data, rather than when the first reply renders.
@@ -146,6 +147,9 @@ export default function ProjectPage() {
     const conversation = useTranscript(mainThreadId);
     const { apply: applyMain, edit: editMain } = conversation;
     const messages = conversation.events;
+    // Before the conversation's first page lands (the project read included),
+    // its placeholder carries the same loading pill a transcript shows.
+    const showFirstLoad = useShowAfter(messages === null && (conversation.loading || !project));
     // The messages waiting behind the running coordinator turn, as the
     // conversation already has them (each offered a force-insert).
     const queuedEvents = useMemo(() => {
@@ -558,6 +562,7 @@ export default function ProjectPage() {
                 thread={selected}
                 events={threadEvents}
                 more={opened.more}
+                loading={opened.loading}
                 onLoadEarlier={opened.loadEarlier}
                 subagents={opened.subagents}
                 running={threadRunning}
@@ -696,13 +701,17 @@ export default function ProjectPage() {
                     <Box sx={{ flex: 1, minHeight: 0, display: threadId && threadAt === 'main' ? 'none' : 'flex', flexDirection: 'column' }}>
                     {project && <CoordinatorStatus project={project} coordinator={coordinator} queued={queued} decisions={decisions} threads={threadMap} onChooseDecision={chooseDecision} onDismissDecisions={dismissDecisions} onOpenThread={openThread} onShowDecision={showCoordinatorReply} disabled={blocked || savingDefaults} />}
                     {messages === null ? (
-                    <Box sx={{ flex: 1, p: 3 }}><Skeleton variant="rounded" height={80} /></Box>
+                    <Box sx={{ flex: 1, p: 3, display: 'flex', flexDirection: 'column' }}>
+                        <Skeleton variant="rounded" height={80} />
+                        <Box sx={{ mt: 'auto', position: 'relative' }}><LoadingPill show={showFirstLoad} /></Box>
+                    </Box>
                 ) : (
                     <ConversationPane
                         projectId={id}
                         nextPrompt={nextPrompts[mainThreadId]}
                         messages={messages}
                         more={conversation.more}
+                        loading={conversation.loading}
                         onLoadEarlier={conversation.loadEarlier}
                         onReadWhole={conversation.subagents.whole}
                         threads={threadMap}

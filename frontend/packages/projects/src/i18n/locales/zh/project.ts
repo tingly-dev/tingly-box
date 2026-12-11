@@ -51,6 +51,7 @@ export const project: Dict<typeof projectEn> = {
     },
     conversation: {
         latest: '回到最新消息',
+        loading: '加载中…',
         placeholder: '描述工作、粘贴 bug 报告或报错栈，或者提个问题…',
         coordinatorModel: '协调者模型',
         coordinatorEffort: '协调者推理力度',
