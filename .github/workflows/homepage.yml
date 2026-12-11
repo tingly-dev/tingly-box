@@ -47,8 +47,8 @@ jobs:
       - name: Install pnpm
         run: corepack enable
 
-      # pnpm install --frozen-lockfile && pnpm build, as run locally.
-      - name: Install dependencies and build
+      # pnpm install --frozen-lockfile, pnpm test, pnpm build, as run locally.
+      - name: Install dependencies, test and build
         working-directory: .
         run: script/ci/checks/homepage-build.sh
 

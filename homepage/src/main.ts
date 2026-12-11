@@ -7,8 +7,10 @@ import { mountIcons } from './ui/icons';
 import { renderLogoGroups, renderLogos } from './ui/logos';
 import { mountNavHighlight } from './ui/nav';
 import { mountReveal } from './ui/reveal';
+import { mountSwitcher } from './ui/switcher';
 import { mountTabs } from './ui/tabs';
 
+mountSwitcher();
 mountIcons();
 renderLogoGroups('logos-agents', AGENT_GROUPS, 2);
 renderLogoGroups('logos-providers', PROVIDER_GROUPS, 4);

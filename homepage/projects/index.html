@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tingly Projects — One goal, many Claude Code threads</title>
+  <meta name="description" content="Tingly Projects gives a goal to a coordinator that splits it into Claude Code threads, each on its own branch, and brings you only the questions, approvals and pull requests that need you. Part of Tingly Box, open source.">
+  <meta property="og:title" content="Tingly Projects — One goal, many Claude Code threads">
+  <meta property="og:description" content="A coordinator runs your work as parallel Claude Code threads, each on its own branch, and brings you only the decisions. Part of Tingly Box.">
+  <meta property="og:image" content="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/7-1-projects.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body data-product="projects">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="Tingly Projects, top of the page">
+        <span class="brand-mark" aria-hidden="true">T</span>
+      </a>
+      <div data-product-switch></div>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#how">How it works</a>
+        <a href="#features">Features</a>
+        <a href="#remote">From your phone</a>
+        <a href="#start">Quick start</a>
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md">Docs</a>
+      </nav>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/tingly-dev/tingly-box">
+        <i data-icon="brand-github" aria-hidden="true"></i>
+        GitHub
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ================= HERO ================= -->
+    <section class="hero hero-split" id="top" aria-labelledby="hero-title">
+      <div class="container hero-split-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">Part of Tingly Box · the Workspace power-up</p>
+          <h1 id="hero-title">One goal.<br>Many threads.<br><em>You only make the calls.</em></h1>
+          <p class="lede">Tingly Projects hands your goal to a coordinator. It splits the work into Claude Code threads that run side by side, each on its own branch, and brings you only what needs you: a question, an approval, a pull request to merge.</p>
+          <div class="cta">
+            <div class="cmd-stack" role="group" aria-label="Install, then run">
+              <div class="cmd-row" data-copy="npm install -g tingly-box">
+                <span class="cmd-step" aria-hidden="true">1</span>
+                <code>npm i -g tingly-box</code>
+                <span class="cmd-hint">install</span>
+                <button class="copy" type="button" aria-label="Copy install command">Copy</button>
+              </div>
+              <div class="cmd-row" data-copy="tb start">
+                <span class="cmd-step" aria-hidden="true">2</span>
+                <code>tb start</code>
+                <span class="cmd-hint">run</span>
+                <button class="copy" type="button" aria-label="Copy start command">Copy</button>
+              </div>
+            </div>
+          </div>
+          <p class="hero-level">
+            <span class="pulse" aria-hidden="true"></span>
+            <span>Then turn on Workspace under Power-ups</span>
+          </p>
+        </div>
+        <figure class="frame hero-shot">
+          <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/projects</span></div>
+          <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/7-1-projects.png" alt="A project in Tingly Projects: the coordinator's conversation on the left, its threads grouped by waiting on you, ready for review, working and resolved on the right" width="1440" height="900">
+        </figure>
+      </div>
+    </section>
+
+    <!-- ================= STATS ================= -->
+    <section class="strip" aria-label="At a glance">
+      <div class="container strip-inner">
+        <div><strong>1</strong><span>coordinator per project that plans, delegates and asks</span></div>
+        <div><strong>Parallel</strong><span>threads, each in its own worktree and branch</span></div>
+        <div><strong>6</strong><span>chat apps to follow along from your phone</span></div>
+        <div><strong>Any model</strong><span>through your Tingly Box routing rules</span></div>
+      </div>
+    </section>
+
+    <!-- ================= HOW IT WORKS ================= -->
+    <section id="how" class="section" aria-labelledby="how-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">How it works</p>
+          <h2 id="how-title">Say what you want done. Step in only where it matters.</h2>
+          <p class="section-lede">A project is a goal, the repositories it touches, and a coordinator: a Claude Code session that stays with the project and runs every task as a thread of its own.</p>
+        </div>
+        <ol class="steps">
+          <li class="feature">
+            <span class="num">1</span>
+            <h3>Write the goal</h3>
+            <p>“Get p99 of /charge under 300 ms without dropping retries.” Add the repositories it may touch.</p>
+          </li>
+          <li class="feature">
+            <span class="num">2</span>
+            <h3>The coordinator plans</h3>
+            <p>It reads the code, splits the work into tasks and starts a thread for each, with its reasons in the conversation.</p>
+          </li>
+          <li class="feature">
+            <span class="num">3</span>
+            <h3>Threads work in parallel</h3>
+            <p>Each thread is Claude Code in its own worktree and branch. It commits, opens a pull request and reports back.</p>
+          </li>
+          <li class="feature">
+            <span class="num">4</span>
+            <h3>You make the calls</h3>
+            <p>Questions, approvals and failed turns wait for you in one list. Review what is ready, merge, and move on.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ================= FEATURES ================= -->
+    <section id="features" class="section section-alt" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">What you get</p>
+          <h2 id="features-title">Many hands on one goal, without losing track.</h2>
+        </div>
+        <div class="features features-flush">
+          <article class="feature">
+            <i class="feature-icon" data-icon="messages" aria-hidden="true"></i>
+            <h3>A coordinator that stays</h3>
+            <p>One long-lived Claude Code session per project. It remembers the goal, starts and steers threads, and answers routine questions for them.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="git-branch" aria-hidden="true"></i>
+            <h3>Threads on their own branches</h3>
+            <p>Every task runs in its own git worktree, so threads never step on each other. Fork one or stop one at any time.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="hand-stop" aria-hidden="true"></i>
+            <h3>Only the decisions reach you</h3>
+            <p>Decision cards, permission requests and failed turns are collected as “waiting on you”, with a browser notification when the tab is in the background.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="git-pull-request" aria-hidden="true"></i>
+            <h3>Pull requests in view</h3>
+            <p>Threads open PRs on GitHub. Each one shows its checks, conflicts and merge state, and its changes open right in the thread.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="folder" aria-hidden="true"></i>
+            <h3>Workdirs for quick tasks</h3>
+            <p>No project needed for a one-off: start a Claude Code session in any folder on the machine and pick it up later.</p>
+          </article>
+          <article class="feature">
+            <i class="feature-icon" data-icon="route" aria-hidden="true"></i>
+            <h3>Runs on Tingly Box</h3>
+            <p>Coordinator and threads go through the gateway’s Claude Code route: the model rules, providers, usage and quotas you already set.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= REMOTE ================= -->
+    <section id="remote" class="section" aria-labelledby="remote-title">
+      <div class="container team-grid">
+        <div>
+          <div class="section-head">
+            <p class="eyebrow">Away from the desk</p>
+            <h2 id="remote-title">Follow along from your phone.</h2>
+            <p class="section-lede">Bind a chat to a project or a folder. Updates and questions arrive in the chat, and your reply goes straight back to the thread.</p>
+          </div>
+          <ul class="mini-logos" id="logos-im"></ul>
+        </div>
+        <figure class="frame">
+          <div class="frame-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="frame-url">localhost:12580/bots</span></div>
+          <img src="https://raw.githubusercontent.com/tingly-dev/tingly-box/main/docs/images/5-1-remote.png" alt="IM bots page with chats bound to projects" loading="lazy" width="1440" height="900">
+        </figure>
+      </div>
+    </section>
+
+    <!-- ================= QUICK START ================= -->
+    <section id="start" class="section section-alt" aria-labelledby="start-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Quick start</p>
+          <h2 id="start-title">Your first project in five minutes.</h2>
+          <p class="section-lede">Tingly Projects ships inside Tingly Box. You need <a href="https://code.claude.com/docs/en/overview">Claude Code</a> installed and a model connected in Tingly Box.</p>
+        </div>
+        <div class="start-grid start-grid-top">
+          <div class="term">
+            <div class="term-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <div class="term-tabs" aria-hidden="true"><button type="button" aria-selected="true" tabindex="-1">shell</button></div>
+              <button class="copy" type="button" aria-label="Copy commands">Copy</button>
+            </div>
+<pre><code><span class="c"># install Tingly Box and Claude Code</span>
+npm install -g tingly-box@latest @anthropic-ai/claude-code
+
+tb start   <span class="c"># runs in the background</span>
+tb open    <span class="c"># opens the web UI</span></code></pre>
+          </div>
+          <ol class="next-steps">
+            <li><span class="num">1</span><div><b>Turn on Workspace</b><p>Gear menu at the foot of the rail → Power-ups → Workspace.</p></div></li>
+            <li><span class="num">2</span><div><b>Create a project</b><p>Give it a goal and, optionally, the repositories it touches.</p></div></li>
+            <li><span class="num">3</span><div><b>Describe the work</b><p>The coordinator starts the threads. Answer what waits on you.</p></div></li>
+            <li><span class="num">4</span><div><b>Bind a chat</b><p>Optional: follow the project from Telegram, Feishu, WeChat and more.</p></div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= DOCS ================= -->
+    <section class="section" aria-labelledby="docs-title">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow">Learn more</p>
+          <h2 id="docs-title">Docs and community</h2>
+        </div>
+        <div class="doc-links">
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/user-manual.md"><i data-icon="book" aria-hidden="true"></i><b>User manual</b><span>Installation, configuration and operations</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/remote-coder-setup.md"><i data-icon="device-mobile-message" aria-hidden="true"></i><b>Chat setup</b><span>Connect a bot and bind a chat</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/issues"><i data-icon="bug" aria-hidden="true"></i><b>Issues</b><span>Report a bug or ask for a feature</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/discussions"><i data-icon="messages" aria-hidden="true"></i><b>Discussions</b><span>Questions, ideas and setup help</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box/blob/main/CONTRIBUTING.md"><i data-icon="git-pull-request" aria-hidden="true"></i><b>Contributing</b><span>Build from source and send a PR</span></a>
+          <a href="https://github.com/tingly-dev/tingly-box"><i data-icon="brand-github" aria-hidden="true"></i><b>Source</b><span>Projects lives in the Tingly Box repository</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CLOSING CTA ================= -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="container closing-inner">
+        <div>
+          <h2 id="closing-title">Hand over your next goal.</h2>
+          <p>Open source, runs on your machine, on the models you choose.</p>
+        </div>
+        <div class="closing-actions">
+          <div class="cmd-stack cmd-dark" role="group" aria-label="Install, then run">
+            <div class="cmd-row" data-copy="npm install -g tingly-box">
+              <span class="cmd-step" aria-hidden="true">1</span>
+              <code>npm i -g tingly-box</code>
+              <span class="cmd-hint">install</span>
+              <button class="copy" type="button" aria-label="Copy install command">Copy</button>
+            </div>
+            <div class="cmd-row" data-copy="tb start">
+              <span class="cmd-step" aria-hidden="true">2</span>
+              <code>tb start</code>
+              <span class="cmd-hint">run</span>
+              <button class="copy" type="button" aria-label="Copy start command">Copy</button>
+            </div>
+          </div>
+          <a class="btn btn-light" href="https://github.com/tingly-dev/tingly-box"><i data-icon="brand-github" aria-hidden="true"></i>Star on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <span>Tingly Projects</span>
+      </div>
+      <p class="tagline">Your Intelligence, Orchestrated.</p>
+      <p class="fine">
+        Open source under <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE.txt">MPL-2.0</a> ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/LICENSE-COMMERCIAL.txt">Commercial license</a> ·
+        <a href="https://github.com/tingly-dev/tingly-box/blob/main/docs/privacy_policy/PRIVACY_POLICY.EN.md">Privacy</a> ·
+        Logos are trademarks of their respective owners.
+      </p>
+    </div>
+  </footer>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

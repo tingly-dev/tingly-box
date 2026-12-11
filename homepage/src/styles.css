@@ -492,3 +492,55 @@ h3 { font-size: 1.02rem; font-weight: 600; }
 .reveal { opacity: 0; transform: translateY(14px); transition: opacity 0.6s ease, transform 0.6s ease; }
 .reveal.in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } }
+
+/* ================= product switcher (nav) ================= */
+/* One segmented control listing every product (src/products.ts); the thumb
+   slides to the option picked before its page opens. Same ink-on-surface
+   selection as the tab lists: no accent colour of its own. */
+.switch {
+  position: relative; display: inline-flex; gap: 2px; padding: 3px; margin-left: -12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+}
+.switch a {
+  position: relative; z-index: 1;
+  padding: 6px 12px; border-radius: 999px;
+  color: var(--ink-2); text-decoration: none; font: 600 0.86rem/1 var(--sans); white-space: nowrap;
+  transition: color 0.2s;
+}
+.switch a:hover { color: var(--ink); }
+.switch a[aria-current="page"] { color: var(--bg); }
+.switch[data-moving] a[aria-current="page"] { color: var(--ink-2); }
+.switch-thumb {
+  position: absolute; top: 3px; bottom: 3px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0));
+  border-radius: 999px; background: var(--ink);
+  transition: transform 0.22s cubic-bezier(0.3, 0.7, 0.2, 1), width 0.22s cubic-bezier(0.3, 0.7, 0.2, 1);
+  view-transition-name: product-thumb;
+}
+/* while sliding, the option the thumb moves to takes the inverted colour */
+.switch[data-moving] a.is-target { color: var(--bg); }
+.switch-short { display: none; }
+@media (max-width: 560px) { .switch-long { display: none; } .switch-short { display: inline; } }
+@media (prefers-reduced-motion: reduce) { .switch-thumb { transition: none; } }
+/* Browsers with cross-document view transitions keep the thumb moving into the next page. */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+
+/* ================= projects page ================= */
+.hero-split { min-height: 0; padding: 72px 0 88px; }
+.hero-split-inner { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr); gap: 56px; align-items: center; }
+.hero-split .hero-copy { padding: 0; }
+.hero-split .hero-copy > * { max-width: 540px; }
+.hero-shot { transform: perspective(1600px) rotateY(-4deg); transform-origin: left center; }
+@media (max-width: 959px) {
+  .hero-split { padding: 40px 0 56px; }
+  .hero-split-inner { grid-template-columns: 1fr; gap: 40px; }
+  .hero-shot { transform: none; }
+}
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.steps .num { margin-bottom: 16px; }
+@media (max-width: 1000px) { .steps { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 600px) { .steps { grid-template-columns: 1fr; } }
+.features-flush { margin: 0; }
+#remote .section-head { margin-bottom: 24px; }
+#remote .team-grid { align-items: center; }
+.start-grid-top { align-items: start; }
