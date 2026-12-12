@@ -11,11 +11,13 @@ import (
 )
 
 type chatRequest struct {
-	Model    string `json:"model"`
-	Messages []struct {
-		Role    string `json:"role"`
-		Content string `json:"content"`
-	} `json:"messages"`
+	Model         string    `json:"model"`
+	Messages      []Message `json:"messages"`
+	TopP          float64   `json:"top_p"`
+	Seed          int64     `json:"seed"`
+	StreamOptions *struct {
+		IncludeUsage bool `json:"include_usage"`
+	} `json:"stream_options"`
 	MaxTokens           *int    `json:"max_tokens"`
 	MaxCompletionTokens *int    `json:"max_completion_tokens"`
 	Stream              bool    `json:"stream"`
@@ -36,6 +38,17 @@ func (m *Model) Handler() http.Handler {
 var errBackend = errors.New("inference backend failed")
 
 func handler(modelID string, concurrency int, generate func(context.Context, string, int) (Result, error)) http.Handler {
+	return chatHandler(modelID, concurrency, func(ctx context.Context, msgs []Message, opt ChatOptions, emit func(string) error) (Result, error) {
+		if emit != nil || opt.Temperature != 0 || opt.TopP != 0 || opt.Seed != 0 || len(msgs) != 1 || msgs[0].Role != "user" {
+			return Result{}, errors.New("this backend supports a single user message with greedy decoding and stream=false")
+		}
+		return generate(ctx, msgs[0].Content, opt.MaxTokens)
+	})
+}
+
+type chatFunc func(context.Context, []Message, ChatOptions, func(string) error) (Result, error)
+
+func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handler {
 	mux := http.NewServeMux()
 	slots := make(chan struct{}, concurrency)
 	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
@@ -67,8 +80,8 @@ func handler(modelID string, concurrency int, generate func(context.Context, str
 			fail(404, "available model: "+modelID)
 			return
 		}
-		if req.Stream || req.Temperature != 0 || len(req.Messages) != 1 || req.Messages[0].Role != "user" {
-			fail(400, "expected one user message, stream=false and temperature=0")
+		if !req.Stream && req.StreamOptions != nil {
+			fail(400, "stream_options requires stream=true")
 			return
 		}
 		limit := 64
@@ -89,22 +102,38 @@ func handler(modelID string, concurrency int, generate func(context.Context, str
 			fail(429, "inference busy")
 			return
 		}
-		result, err := generate(r.Context(), req.Messages[0].Content, limit)
+		opt := ChatOptions{MaxTokens: limit, Temperature: req.Temperature, TopP: req.TopP, Seed: req.Seed}
+		var stream *eventStream
+		var emit func(string) error
+		if req.Stream {
+			stream = newEventStream(w, modelID)
+			emit = stream.content
+		}
+		result, err := generate(r.Context(), req.Messages, opt, emit)
 		if err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
+			if stream != nil && stream.started {
+				stream.failure()
+				return
+			}
 			if errors.Is(err, errBackend) {
 				fail(500, errBackend.Error())
 				return
 			}
-			if r.Context().Err() == nil {
-				fail(400, err.Error())
-			}
+			fail(400, err.Error())
+			return
+		}
+		if stream != nil {
+			stream.finish(result, req.StreamOptions != nil && req.StreamOptions.IncludeUsage)
 			return
 		}
 		now := time.Now()
 		respond(w, 200, map[string]any{
 			"id": fmt.Sprintf("chatcmpl-%d", now.UnixNano()), "created": now.Unix(), "object": "chat.completion", "model": modelID,
 			"choices": []any{map[string]any{"index": 0, "finish_reason": result.FinishReason, "message": map[string]string{"role": "assistant", "content": result.Text}}},
-			"usage":   map[string]int{"prompt_tokens": result.PromptTokens, "completion_tokens": result.CompletionTokens, "total_tokens": result.PromptTokens + result.CompletionTokens},
+			"usage":   usage(result),
 		})
 	})
 	return mux

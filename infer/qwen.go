@@ -4,20 +4,17 @@ package infer
 
 import (
 	"context"
-	"crypto/sha256"
+
 	"errors"
 	"fmt"
-	"io"
+
 	"net/http"
-	"os"
+
 	"runtime"
 	"strings"
 
 	"github.com/hybridgroup/yzma/pkg/llama"
 )
-
-const QwenID = "qwen2.5-0.5b-instruct"
-const qwenContext = 2048
 
 // Qwen owns one process-wide llama.cpp runtime. Close after draining requests.
 type Qwen struct {
@@ -29,17 +26,8 @@ func LoadQwen(lib, path string) (*Qwen, error) {
 	if lib == "" {
 		return nil, errors.New("provide a trusted llama.cpp directory with -lib")
 	}
-	f, err := os.Open(path)
-	if err != nil {
+	if err := verifyQwen(path); err != nil {
 		return nil, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err = io.Copy(h, f); err != nil {
-		return nil, err
-	}
-	if fmt.Sprintf("%x", h.Sum(nil)) != "ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e" {
-		return nil, errors.New("expected official Qwen2.5-0.5B-Instruct Q8_0 GGUF")
 	}
 	if err := llama.Load(lib); err != nil {
 		return nil, err

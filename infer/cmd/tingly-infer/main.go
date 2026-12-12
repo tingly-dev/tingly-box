@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/infer"
@@ -20,7 +22,7 @@ func main() {
 func run() error {
 	weights := flag.String("model", "stories260K.bin", "path to checkpoint")
 	tokenizer := flag.String("tokenizer", "tok512.bin", "path to stories260K tokenizer")
-	lib := flag.String("lib", "", "enable Qwen using this trusted llama.cpp directory (build with -tags gguf)")
+	lib := flag.String("lib", "", "use the comparison backend with this trusted llama.cpp directory (build with -tags gguf)")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	flag.Parse()
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
@@ -37,6 +39,14 @@ func run() error {
 		defer backend.Close()
 		id = backend.ID()
 		server.Handler = backend.Handler()
+	} else if strings.EqualFold(filepath.Ext(*weights), ".gguf") {
+		m, err := infer.OpenCPU(*weights)
+		if err != nil {
+			return err
+		}
+		defer m.Close()
+		id = infer.QwenID
+		server.Handler = m.Handler()
 	} else {
 		m, err := infer.Load(*weights, *tokenizer)
 		if err != nil {

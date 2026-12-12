@@ -4,20 +4,25 @@
 
 ## 决策
 
-采用局部复用。Go 实现服务、模型生命周期、调度、采样策略、取消和观测。
-通过可替换的低层绑定复用 GGUF、分词、量化算子、设备执行和 KV 存储。
-默认构建保留可独立运行的纯 Go 参考模型。两个后端共用请求协议和计量。
-Qwen 路径含 C/C++ 动态库，部署时需明确标注。若目标平台禁止原生依赖，
-目前只能运行 TinyStories，需单独推进 Go 量化内核。
+Qwen 默认使用纯 Go CPU 后端。Tingly Infer 负责请求校验、上下文预算、流式协议、
+取消、限流和计量。通过 GoInfer 的公开 chat、tokenizer 和 decoder 包复用模板、
+分词、量化算子、逐 token 生成和 KV 存储。包内可调用 OpenCPU 和 CPU.Chat。
+独立进程通过现有 OpenAI Provider 接入 Box。TinyStories 保留为可逐层调试的数值基准。
+
+GoInfer v0.27.0 要求 Go 1.27。infer 自带 go.work，与根模块的 Go 1.26 隔离。
+CPU 使用 int8int8，直接加载校验过的 GGUF，避免在模型目录生成约 610 MiB 的
+.giw 文件。代价是每次启动都需重新加载和转换。默认构建无需原生动态库。
+只有显式使用 gguf 构建标签和 -lib 才进入 llama.cpp 对照路径。
 
 | 路线 | 收益 | 代价和决定 |
 | --- | --- | --- |
+| [GoInfer v0.27.0](https://github.com/townsendmerino/goinfer/tree/v0.27.0) | 静态 CPU 构建，已有 Qwen 和 Inkling 算子 | 默认方案。锁版本并做真实模型回归，暂不 Fork |
 | 纯 Go 从零实现各模型 | 可调试每个算子，跨平台构建简单 | 工作量集中在分词一致性、量化、SIMD、GPU 和模型变体。先作小模型数值基准 |
 | 整体集成 [Ollama](https://github.com/ollama/ollama) | 已有模型分发和设备管理 | 与 Box 的服务管理职责重合。适合作对照提供商 |
 | [GoMLX](https://github.com/gomlx/gomlx) | Go 图计算及不同执行后端 | 仍需逐架构适配权重、KV、量化。后续用于新算子原型 |
-| [yzma v1.35.0](https://github.com/hybridgroup/yzma/tree/v1.35.0) + [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171) | Go 直接控制每批输入、每步解码和停止，使用已有 GGUF 算子 | 选用。FFI 有 ABI 和崩溃风险，采用独立工作进程、固定版本组合和模型哈希 |
+| [yzma v1.35.0](https://github.com/hybridgroup/yzma/tree/v1.35.0) + [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171) | Go 直接控制每批输入、每步解码和停止，使用已有 GGUF 算子 | 可选对照。FFI 有 ABI 和崩溃风险，采用独立工作进程、固定版本组合和模型哈希 |
 
-当前只导入 yzma 的 pkg/llama。为隔离其传递依赖，模块使用独立 go.work。
+分发时需保留 GoInfer 和 aikit 的 MIT 声明，并核查其 NOTICE 与第三方许可。
 上游升级先跑固定样本和性能基线。只有性能剖析确认热点、上游接口无法解决时
 才维护小型补丁，记录基线提交、上游讨论、移除条件。打包前核查 yzma
 Apache-2.0、llama.cpp MIT、各平台运行库与模型的许可和声明。当前不随仓库分发二进制或权重。
@@ -38,7 +43,20 @@ Apache-2.0、llama.cpp MIT、各平台运行库与模型的许可和声明。当
 核查所选版本的循环层、模板和停止符，随后验证图像投影和多模态对齐。
 当前机器 16 GiB，未验证 Inkling，也未假定某种量化能达到目标质量。
 
-## 资源预算与本轮实测
+## M1 实测
+
+Linux amd64，Xeon Platinum 8573C，4 核配额，Go 1.27，CGO_ENABLED=0。
+官方 Qwen2.5-0.5B-Instruct Q8_0 在纯 Go 后端通过中文多轮、取消、采样、长度和回调中断测试。
+Box internal/client 的 TestTinglyInferChat 验证普通与 SSE 两种请求返回同一文本和总用量。
+客户端传入完整历史，每次生成独立创建 KV。SSE 按可解码的 UTF-8 片段输出，
+completion_tokens 统计解码器发出的 token，不计未发出的 EOS。对照后端会计入 EOS。
+
+BenchmarkCPUChat 使用 37 token 的英文提示，生成 48 tokens，连续三次。
+排除加载后平均首段可读文本 187.9 ms，单次总耗时 1.97 s，含预填充平均每秒输出 24.34 tokens。
+本机直接运行 Go API 的小样本，不包含 HTTP 和排队。未测试 GPU 或多租户吞吐。
+Inkling 只在上游小型测试权重上验证了 Transformers 参考数值，未加载完整模型。
+
+## 资源预算与早期 llama.cpp 对照实测
 
 全注意力 KV 字节数约为 2 × 层数 × KV 头数 × 头维 × 元素字节数 × 上下文 × 并发序列数。
 Qwen2.5 FP16 每 token 12 KiB，2048 对应 24 MiB，32768 对应 384 MiB。
@@ -60,10 +78,10 @@ max_tokens 为 48。三次均返回“中国的首都是北京。”，总用量
 1. **可重复基线**。固定模型哈希、模板、系统提示、硬件和线程。建立中英文、代码、特殊符号、
    截断、取消样本。与同版本 llama.cpp 对比输入 token、首步 logits 和贪心输出。
    每组预热后测 30 次，分开记录加载、排队、首 token、预填充吞吐、解码吞吐、
-   P50/P95、峰值 RSS。当前只完成小模型五个 logits 对照及 Qwen 冒烟测试。
+   P50/P95、峰值 RSS。已完成小模型五个 logits 对照、Qwen 客户端回归和三次 CPU 基准。
 2. **Go 调度和内存**。将当前单请求限流扩展为有界队列，按 token 预算准入。
    比较新建上下文和复用后清空 KV 的成本。交错运行两个租户样本，要求结果与独立请求一致，
-   取消后容量可回收。先做分块预填充和 SSE 背压，再按不同序列 ID 做连续批处理。
+   取消后容量可回收。保留已实现的同步 SSE 写入与取消，验证慢客户端背压，再做分块预填充，再按不同序列 ID 做连续批处理。
    前缀缓存键包含租户、模型摘要、模板、适配器和 token 前缀。禁止跨租户复用。
 3. **量化与设备**。对比 Q8_0、Q4_K_M 和平台原生后端。固定输入 128/1024、输出 128、
    并发 1/2/4。先比较正确率与内存，再选择 CPU 线程和 GPU 卸载层数。

@@ -1,31 +1,87 @@
 # tingly-infer
 
-Tingly Box 的实验性本地推理引擎。独立 Go 模块，进入 infer 目录后使用自己的 go.work。设计、实测与路线见 [DESIGN.md](DESIGN.md)。
+Tingly Box 的实验性本地推理引擎。独立的 Go 1.27 模块，进入 infer 目录后使用自己的 go.work。
+根项目保留原有工具链。架构和验收计划见 [DESIGN.md](DESIGN.md)。
 
-## 本地中文对话 · Qwen2.5
+## 纯 Go 运行 Qwen2.5
 
-Go 负责请求、ChatML、分批预填充、逐 token 调度和停止条件。可选的 gguf 构建通过 yzma 加载 llama.cpp 原生库。当前只验收下列 Linux x86-64 CPU 组合。动态库具有本机代码执行权限，仅从可信来源获取，在私有目录解压并核对哈希。
+从仓库根目录执行。使用官方 Qwen2.5-0.5B-Instruct Q8_0 GGUF（约 645 MiB）。
+启动时校验文件哈希。GoInfer 直接加载权重，不写入 .giw 缓存。CPU 路径使用 Go 和汇编，
+无需 llama.cpp、CGO 或外部推理服务。Linux amd64 已验证。
 
 ```sh
 cd infer
 mkdir -p .local
 cd .local
+curl -fL https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q8_0.gguf -o qwen.gguf
+cd ..
+export TINGLY_QWEN="$PWD/.local/qwen.gguf"
+CGO_ENABLED=0 go test -count=1 ./...
+CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer
+./tingly-infer -model "$TINGLY_QWEN"
+```
+
+另开终端验证多轮对话与流式用量。去掉 stream_options 并设置 stream=false 可获得普通 JSON。
+
+```sh
+curl -fsS http://127.0.0.1:18191/v1/models
+curl -fsSN http://127.0.0.1:18191/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model":"qwen2.5-0.5b-instruct",
+    "messages":[
+      {"role":"system","content":"你是助手。"},
+      {"role":"user","content":"我的名字是小明。"},
+      {"role":"assistant","content":"你好，小明。"},
+      {"role":"user","content":"我的名字是什么？只回答名字。"}
+    ],
+    "max_tokens":12,"stream":true,"stream_options":{"include_usage":true}
+  }'
+```
+
+每次传入完整对话，可选一条开头的 system，之后 user 和 assistant 交替，末条为 user。
+仅支持文本。默认贪心解码，可设置 temperature（0–2）、top_p（0–1，0 关闭）和 seed。
+max_tokens 与 max_completion_tokens 二选一，默认 64。模板、历史和输出预算合计最多
+2048 tokens，HTTP 请求体上限 32 KiB。单个服务同一时刻执行一个 Qwen 请求，繁忙返回 429。
+不支持工具调用、图像或跨请求 KV 复用。未知字段返回 400。
+
+Go 调用方可直接使用 OpenCPU 和 CPU.Chat。回调收到完整 UTF-8 文本片段，返回错误可中止生成。
+传 nil 回调只读取最终 Result。请求结束后再关闭模型。基准测试在 infer 目录执行，
+需设置 TINGLY_QWEN，排除权重加载，吞吐包含预填充。
+
+```sh
+CGO_ENABLED=0 go test -run '^$' -bench CPUChat -benchtime=3x .
+```
+
+## 接入 Tingly Box
+
+服务仅监听回环地址，无鉴权，适用于可信本机环境。网关不会自动启动该进程。
+在同一网络命名空间内添加 OpenAI 兼容提供商，API Base 填
+`http://127.0.0.1:18191/v1`，模型填 `qwen2.5-0.5b-instruct`，若客户端要求密钥可填
+占位符 `local`。在仓库根目录运行以下测试验证 Box 客户端对普通与流式响应的解析。
+需要已在默认端口运行上述纯 Go Qwen 服务。
+
+```sh
+TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestTinglyInferChat$' ./internal/client
+```
+
+## 可选的 llama.cpp 对照后端
+
+保留 yzma + llama.cpp b13171 进行 CPU 对照。关闭默认服务后，在 infer 目录执行。
+动态库具有本机代码执行权限，仅从可信来源获取，核对哈希后在私有目录解压。
+
+```sh
+cd .local
 curl -fL https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-ubuntu-x64.tar.gz -o llama.tar.gz
 echo "9dfd06783e12d2d03db426fa77497f380acea847b8b3ce1c24b9d6b11b401e9b  llama.tar.gz" | sha256sum -c - && tar xzf llama.tar.gz
-curl -fL https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q8_0.gguf -o qwen.gguf
 cd ..
 export YZMA_LIB="$PWD/.local/llama-b13171" TINGLY_QWEN="$PWD/.local/qwen.gguf"
 go test -count=1 -tags gguf ./...
 go run -tags gguf ./cmd/tingly-infer -lib "$YZMA_LIB" -model "$TINGLY_QWEN"
 ```
 
-另开终端运行以下命令。
-
-```sh
-curl -fsS http://127.0.0.1:18191/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -d '{"model":"qwen2.5-0.5b-instruct","messages":[{"role":"user","content":"中国的首都是哪里？请简短回答。"}],"max_tokens":48}'
-```
+对照后端和 TinyStories 仅支持单条 user 消息、贪心解码、非流式请求。
+TinyStories 使用模型名 stories260K，最大总预算为 512 tokens，支持两个并发请求。
 
 ## 纯 Go 验证模型 · TinyStories
 
@@ -35,7 +91,7 @@ curl -fsS http://127.0.0.1:18191/v1/chat/completions \
 
 从仓库根目录启动，两个示例使用同一端口，请分别运行。
 
-需要 Go 1.26 和 curl。两份文件合计约 1 MiB，首次下载后可离线运行。
+需要 Go 1.27 和 curl。两份文件合计约 1 MiB，首次下载后可离线运行。
 加载时校验 SHA-256，仅接受下列配套文件。使用或分发模型前请查阅上游许可。
 
 ```sh
@@ -59,26 +115,3 @@ curl -fsS http://127.0.0.1:18191/v1/chat/completions \
 
 续写应以 `, there was a little girl named Lily.` 开始，输入 5 个 token，输出 48 个。
 不设置 TINGLY_INFER_ASSETS 时，测试会跳过需要真实权重的用例。
-
-## 接入 Tingly Box
-
-在同一网络命名空间内运行两个进程。添加 OpenAI 兼容提供商，API Base 填
-`http://127.0.0.1:18191/v1`，模型填 `stories260K`。若客户端要求密钥，
-可填占位符 `local`。创建单独的实验路由指向此模型，使用上面的请求体测试。
-服务仅监听回环地址，无鉴权，适用于可信本机环境。启动参数支持
-`-port`、`-model` 和 `-tokenizer`。网关不会自动启动该进程。
-
-当前只接受一条 user 文本消息。Qwen 自动添加固定 ChatML 模板，TinyStories 直接续写。使用贪心解码，
-stream 为 false，temperature 为 0。max_tokens 与 max_completion_tokens
-二选一，默认 64。Qwen 含模板的总预算为 2048 个 token，TinyStories 含 BOS 的预算为 512 个 token。
-未知字段会被拒绝。Qwen 同时处理一个生成请求，TinyStories 最多两个，繁忙时返回 HTTP 429。
-
-## 实现和后续实验
-
-- model.go 加载 llama2.c v0 格式的固定权重，执行 BPE 分词、预填充和逐 token 解码。
-- transformer.go 实现 RMSNorm、RoPE、分组查询注意力和 SwiGLU。权重只读，每次请求单独分配 KV 缓存。
-- http.go 提供协议适配。也可直接在 Go 中使用 Load 和 Model.Generate。
-
-测试已对照独立的 NumPy 全序列计算检查五个 logits。下一步记录首 token 延迟、吞吐和内存基线，
-再扩展可配置模型结构、量化和流式输出。网关侧后续可接入模型生命周期管理、
-健康检查和端到端路由测试。
