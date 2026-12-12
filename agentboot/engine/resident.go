@@ -26,6 +26,11 @@ type resident struct {
 	// closedByEngine: the engine closed it (Evict, Release, Restart,
 	// Shutdown), so its end needs no note. Guarded by e.mu.
 	closedByEngine bool
+	// conversation: the process continues a conversation (opened with
+	// resume) or has run a turn. A warmed process (Open) for a session that
+	// has never run has none, so its end has nothing to resume and gets no
+	// note. Guarded by e.mu.
+	conversation bool
 }
 
 // startResident launches session id's process and makes it the session's
@@ -34,16 +39,6 @@ type resident struct {
 // (empty with opts.NoInitialTurn). On an error no process is left running
 // and nothing is registered; a pool.Open error is returned as it came.
 func (e *Engine) startResident(ctx context.Context, id, dir, prompt string, opts agentboot.ExecutionOptions, want launchState) (*resident, error) {
-	e.mu.Lock()
-	e.starting[id]++
-	e.mu.Unlock()
-	defer func() {
-		e.mu.Lock()
-		if e.starting[id]--; e.starting[id] <= 0 {
-			delete(e.starting, id)
-		}
-		e.mu.Unlock()
-	}()
 	opened, err := e.agent.Open(ctx, "", dir, prompt, opts)
 	if err != nil {
 		e.pool.Unreserve(id)
@@ -55,7 +50,29 @@ func (e *Engine) startResident(ctx context.Context, id, dir, prompt string, opts
 		cancel()
 		return nil, err
 	}
-	return e.newResident(id, opened, want), nil
+	r := e.newResident(id, opened, want)
+	if opts.Resume || prompt != "" {
+		e.mu.Lock()
+		r.conversation = true
+		e.mu.Unlock()
+	}
+	return r, nil
+}
+
+// beginStarting marks a process launch for id under way, from the pool's
+// room being claimed to the process being registered (State's
+// ProcessStarting); the returned func ends it.
+func (e *Engine) beginStarting(id string) func() {
+	e.mu.Lock()
+	e.starting[id]++
+	e.mu.Unlock()
+	return func() {
+		e.mu.Lock()
+		if e.starting[id]--; e.starting[id] <= 0 {
+			delete(e.starting, id)
+		}
+		e.mu.Unlock()
+	}
 }
 
 // newResident starts conducting a freshly opened process, started with
@@ -88,7 +105,7 @@ func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession, w
 			if gone {
 				delete(e.residents, sessionID)
 			}
-			quiet := r.closedByEngine || e.shuttingDown
+			quiet := r.closedByEngine || e.shuttingDown || !r.conversation
 			e.mu.Unlock()
 			if !gone {
 				return
@@ -157,11 +174,17 @@ func (e *Engine) record(sessionID string, conv agentboot.Transcript, raw any) {
 // The transcript notes of a process that ended between turns without the
 // engine closing it: the pool closed it after it sat idle (or to make room
 // for another session), or it exited by itself.
-const ProcessClosedIdleNote = "Claude's process was closed while idle; the next message resumes the conversation"
+// A host can recognize them by these texts (the exit note by its prefix).
+const (
+	ProcessClosedIdleNote = "Claude's process was closed while idle; the next message resumes the conversation"
+	ProcessExitedNote     = "Claude's process exited between turns"
+)
 
+// processExitedNote is ProcessExitedNote with why: the process's own failure,
+// or nothing for a clean exit (whose reason is the session's "closed").
 func processExitedNote(reason string) string {
-	note := "Claude's process exited between turns"
-	if reason != "" {
+	note := ProcessExitedNote
+	if reason != "" && reason != "closed" {
 		note += " (" + reason + ")"
 	}
 	return note + "; the next message resumes the conversation"

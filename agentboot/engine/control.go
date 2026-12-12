@@ -170,6 +170,7 @@ func (e *Engine) openResident(ctx context.Context, id, dir string, resume bool, 
 	opts.NoInitialTurn = true
 	opts.PermissionPromptTool = "stdio"
 	// Claim the pool's room before launching, as openPersistentTurn does.
+	defer e.beginStarting(id)()
 	if rerr := e.pool.Reserve(ctx, id); rerr != nil {
 		if errors.Is(rerr, pool.ErrKeyAlreadyOpen) {
 			// Another opener got there first; use its process.

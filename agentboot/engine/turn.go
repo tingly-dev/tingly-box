@@ -332,6 +332,9 @@ func (e *Engine) runPersistentTurn(ctx context.Context, sessionID, projectPath, 
 			return nil, false
 		}
 	} else {
+		e.mu.Lock()
+		res.conversation = true
+		e.mu.Unlock()
 		_, werr = res.c.RunTurn(ctx, prompt, prompter)
 		switch {
 		case errors.Is(werr, agentboot.ErrTurnInFlight):
@@ -450,11 +453,14 @@ func (e *Engine) openPersistentTurn(ctx context.Context, sessionID, projectPath,
 	// closed again after it had taken the prompt, and with it the session
 	// id: the one-shot fallback launching that id next is refused by the
 	// CLI ("Session ID … is already in use", exit 1).
+	started := e.beginStarting(sessionID)
 	if rerr := e.pool.Reserve(ctx, sessionID); rerr != nil {
+		started()
 		logrus.WithError(rerr).Warnf("engine: no room in the process pool for session %s; running its turn one-shot", sessionID)
 		return nil, rerr
 	}
 	res, err := e.startResident(ctx, sessionID, projectPath, prompt, opts, want)
+	started()
 	if err != nil {
 		return nil, err
 	}
