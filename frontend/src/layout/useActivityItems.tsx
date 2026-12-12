@@ -290,10 +290,9 @@ export function useActivityItems(): ActivityItem[] {
                 railLabel: t('layout.imageRail', { defaultValue: 'Image' }),
                 defaultPath: '/image/playground',
                 children: [
-                    { path: '/image/playground', label: t('imageProfile.new'), icon: <IconPlus /> },
-                    ...[...imageProfiles].sort((a, b) => b.updatedAt - a.updatedAt).map((profile, index): NavItem => ({
+                    { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
+                    ...[...imageProfiles].sort((a, b) => b.updatedAt - a.updatedAt).map((profile): NavItem => ({
                         path: `/image/profile/${profile.id}`,
-                        section: index === 0 ? t('imageProfile.recent') : undefined,
                         compact: true,
                         label: profile.name,
                         hint: profile.name,

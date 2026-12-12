@@ -37,5 +37,6 @@ it('lists drawings newest first and keeps both assistant routes under one entry'
         '/image/playground', '/image/profile/newer', '/image/profile/old',
         '/image/idea-to-prompt', '/image/library', '/image/api',
     ]);
+    expect(rows[0].sectionActionFor).toBe('imageProfile.recent');
     expect(rows[3].match?.('/image/to-prompt')).toBe(true);
 });
