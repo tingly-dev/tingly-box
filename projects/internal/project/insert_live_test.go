@@ -92,7 +92,11 @@ func liveThreads(t *testing.T, fc *fakeClaude) *testFixture {
 
 func threadInsertable(f *testFixture, id string) bool {
 	th, err := f.store.GetThread(id)
-	return err == nil && f.threads.insertable(th)
+	if err != nil {
+		return false
+	}
+	ins, _ := f.threads.live(th)
+	return ins
 }
 
 func injectedUserEvents(t *testing.T, f *testFixture, id string) []db.ThreadEvent {

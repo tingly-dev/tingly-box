@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/tingly-dev/tingly-box/agentboot/engine"
 	"github.com/tingly-dev/tingly-box/projects/internal/db"
 )
 
@@ -41,9 +42,36 @@ func (m *Threads) republish(threadID string) {
 
 // AnnotateOne is Annotate for a single thread.
 func (m *Threads) AnnotateOne(t *db.Thread) {
-	t.RunningTasks = m.RunningTasks(t.ID)
-	t.Insertable = m.insertable(t)
+	t.Insertable, t.RunningTasks = m.live(t)
 	t.Queue = m.queueOf(t)
+}
+
+// live reads t's two live facts, whether a message sent now would join its
+// running turn and how many background tasks its process runs, from one read
+// of its session's state. It reads the live session only: no store lookup.
+func (m *Threads) live(t *db.Thread) (insertable bool, tasks int) {
+	if t.Agent == db.AgentLLM {
+		insertable = m.coordinatorInsertable != nil && m.coordinatorInsertable(t)
+		if m.backgroundCount != nil {
+			return insertable, m.backgroundCount(t.ID)
+		}
+		return insertable, len(m.engine.BackgroundTasks(t.SessionID))
+	}
+	m.mu.Lock()
+	sid, ok := m.sessionOfThread[t.ID]
+	m.mu.Unlock()
+	if !ok {
+		sid = t.SessionID
+	}
+	var st engine.State
+	if m.engine != nil && sid != "" {
+		st = m.engine.State(sid)
+	}
+	tasks = len(st.Tasks)
+	if m.backgroundCount != nil {
+		tasks = m.backgroundCount(t.ID)
+	}
+	return st.Injectable, tasks
 }
 
 // queueOf is where t's turn waits for a slot, or nil. A folder thread waits in
@@ -67,34 +95,14 @@ func (m *Threads) queueOf(t *db.Thread) *db.ThreadQueue {
 	return nil
 }
 
-// insertable reports whether a message sent to t now would join its running
-// turn. It reads the live session only: no store lookup per thread.
-func (m *Threads) insertable(t *db.Thread) bool {
-	if t.Agent == db.AgentLLM {
-		return m.coordinatorInsertable != nil && m.coordinatorInsertable(t)
-	}
-	m.mu.Lock()
-	sid, ok := m.sessionOfThread[t.ID]
-	m.mu.Unlock()
-	if !ok {
-		sid = t.SessionID
-	}
-	return m.engine != nil && sid != "" && m.engine.Injectable(sid)
-}
-
 // Annotate fills in each thread's RunningTasks and Insertable from the live
 // processes.
 // Everything that sends threads out (the API, events, the coordinator's
 // view) goes through it, so a count means the same everywhere.
 func (m *Threads) Annotate(ts []db.Thread) {
 	for i := range ts {
-		ts[i].Insertable = m.insertable(&ts[i])
+		ts[i].Insertable, ts[i].RunningTasks = m.live(&ts[i])
 		ts[i].Queue = m.queueOf(&ts[i])
-		if m.backgroundCount != nil {
-			ts[i].RunningTasks = m.backgroundCount(ts[i].ID)
-		} else {
-			ts[i].RunningTasks = len(m.engine.BackgroundTasks(ts[i].SessionID))
-		}
 	}
 }
 
@@ -138,7 +146,7 @@ func (m *Threads) hold(r Report) {
 // quietFor is how long the thread's process has shown no sign of life.
 func (m *Threads) quietFor(threadID string, now time.Time) time.Duration {
 	// No recorded activity (the engine restarted) is no sign of life.
-	return now.Sub(m.engineOf(threadID).LastActivity(m.sessionOf(threadID)))
+	return now.Sub(m.stateOf(threadID).LastActivity)
 }
 
 // releaseWhenQuiet releases a held report once its process has been silent for
@@ -303,7 +311,7 @@ func (m *Threads) takeBackgroundSlot(threadID string, want *limiter) bool {
 // freeBackgroundSlot gives back a thread's background slot, unless a turn of
 // its process is in flight (that turn's end decides again).
 func (m *Threads) freeBackgroundSlot(threadID string) {
-	if m.engineOf(threadID).Busy(m.sessionOf(threadID)) {
+	if m.stateOf(threadID).Busy {
 		return
 	}
 	m.mu.Lock()
