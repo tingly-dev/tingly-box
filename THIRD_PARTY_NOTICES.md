@@ -74,7 +74,7 @@ NOTICE.
 | github.com/go-playground/locales | v0.14.1 | MIT | [LICENSE](https://github.com/go-playground/locales/blob/v0.14.1/LICENSE) | - |
 | github.com/go-playground/universal-translator | v0.18.1 | MIT | [LICENSE](https://github.com/go-playground/universal-translator/blob/v0.18.1/LICENSE) | - |
 | github.com/go-playground/validator/v10 | v10.30.1 | MIT | [LICENSE](https://github.com/go-playground/validator/blob/v10.30.1/LICENSE) | - |
-| github.com/go-telegram/bot | v1.23.0 | MIT | [LICENSE](https://github.com/go-telegram/bot/blob/v1.23.0/LICENSE) | - |
+| github.com/go-telegram/bot | v1.31.1 | MIT | [LICENSE](https://github.com/go-telegram/bot/blob/v1.31.1/LICENSE) | - |
 | github.com/gobwas/glob | v0.2.3 | MIT | [LICENSE](https://github.com/gobwas/glob/blob/v0.2.3/LICENSE) | - |
 | github.com/goccy/go-yaml | v1.19.2 | MIT | [LICENSE](https://github.com/goccy/go-yaml/blob/v1.19.2/LICENSE) | - |
 | github.com/godbus/dbus/v5 | v5.2.2 | BSD-2-Clause | [LICENSE](https://github.com/godbus/dbus/blob/v5.2.2/LICENSE) | - |
@@ -94,7 +94,7 @@ NOTICE.
 | github.com/jackmordaunt/icns/v3 | v3.0.1 | MIT | [LICENSE](https://github.com/jackmordaunt/icns/blob/v3.0.1/LICENSE) | - |
 | github.com/jinzhu/inflection | v1.0.0 | MIT | [LICENSE](https://github.com/jinzhu/inflection/blob/v1.0.0/LICENSE) | - |
 | github.com/jinzhu/now | v1.1.5 | MIT | [License](https://github.com/jinzhu/now/blob/v1.1.5/License) | - |
-| github.com/larksuite/oapi-sdk-go/v3 | v3.9.10 | MIT | [LICENSE](https://github.com/larksuite/oapi-sdk-go/blob/v3.9.10/LICENSE) | - |
+| github.com/larksuite/oapi-sdk-go/v3 | v3.14.0 | MIT | [LICENSE](https://github.com/larksuite/oapi-sdk-go/blob/v3.14.0/LICENSE) | - |
 | github.com/leodido/go-urn | v1.4.0 | MIT | [LICENSE](https://github.com/leodido/go-urn/blob/v1.4.0/LICENSE) | - |
 | github.com/lucasb-eyer/go-colorful | v1.3.0 | MIT | [LICENSE](https://github.com/lucasb-eyer/go-colorful/blob/v1.3.0/LICENSE) | - |
 | github.com/mark3labs/mcp-go | v1.9.0 | MIT | [LICENSE](https://github.com/mark3labs/mcp-go/blob/v1.9.0/LICENSE) | - |
@@ -122,8 +122,8 @@ NOTICE.
 | github.com/segmentio/encoding | v0.5.4 | MIT | [LICENSE](https://github.com/segmentio/encoding/blob/v0.5.4/LICENSE) | - |
 | github.com/sergeymakinen/go-bmp | v1.0.0 | BSD-3-Clause | [LICENSE](https://github.com/sergeymakinen/go-bmp/blob/v1.0.0/LICENSE) | - |
 | github.com/sergeymakinen/go-ico | v1.0.0 | BSD-3-Clause | [LICENSE](https://github.com/sergeymakinen/go-ico/blob/v1.0.0/LICENSE) | - |
-| github.com/sirupsen/logrus | v1.9.4 | MIT | [LICENSE](https://github.com/sirupsen/logrus/blob/v1.9.4/LICENSE) | - |
-| github.com/slack-go/slack | v0.27.0 | BSD-2-Clause | [LICENSE](https://github.com/slack-go/slack/blob/v0.27.0/LICENSE) | - |
+| github.com/sirupsen/logrus | v1.10.2 | MIT | [LICENSE](https://github.com/sirupsen/logrus/blob/v1.10.2/LICENSE) | - |
+| github.com/slack-go/slack | v0.36.0 | BSD-2-Clause | [LICENSE](https://github.com/slack-go/slack/blob/v0.36.0/LICENSE) | - |
 | github.com/spf13/cast | v1.10.0 | MIT | [LICENSE](https://github.com/spf13/cast/blob/v1.10.0/LICENSE) | - |
 | github.com/spf13/cobra | v1.10.2 | Apache-2.0 | [LICENSE.txt](https://github.com/spf13/cobra/blob/v1.10.2/LICENSE.txt) | - |
 | github.com/spf13/pflag | v1.0.10 | BSD-3-Clause | [LICENSE](https://github.com/spf13/pflag/blob/v1.0.10/LICENSE) | - |
@@ -142,7 +142,7 @@ NOTICE.
 | github.com/ugorji/go/codec | v1.3.1 | MIT | [LICENSE](https://github.com/ugorji/go/blob/codec/v1.3.1/codec/LICENSE) | - |
 | github.com/xo/terminfo | v0.0.0-20220910002029-abceb7e1c41e | MIT | [LICENSE](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) | - |
 | github.com/yosida95/uritemplate/v3 | v3.0.2 | BSD-3-Clause | [LICENSE](https://github.com/yosida95/uritemplate/blob/v3.0.2/LICENSE) | - |
-| github.com/yuin/goldmark | v1.8.5 | MIT | [LICENSE](https://github.com/yuin/goldmark/blob/v1.8.5/LICENSE) | - |
+| github.com/yuin/goldmark | v1.8.7 | MIT | [LICENSE](https://github.com/yuin/goldmark/blob/v1.8.7/LICENSE) | - |
 | go.mongodb.org/mongo-driver/v2 | v2.5.0 | Apache-2.0 | [LICENSE](https://github.com/mongodb/mongo-go-driver/blob/v2.5.0/LICENSE) | - |
 | go.opentelemetry.io/auto/sdk | v1.2.1 | Apache-2.0 | [LICENSE](https://github.com/open-telemetry/opentelemetry-go-instrumentation/blob/sdk/v1.2.1/sdk/LICENSE) | - |
 | go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc | v0.61.0 | Apache-2.0 | [LICENSE](https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/google.golang.org/grpc/otelgrpc/v0.61.0/instrumentation/google.golang.org/grpc/otelgrpc/LICENSE) | - |
@@ -160,14 +160,14 @@ NOTICE.
 | go.opentelemetry.io/proto/otlp | v1.10.0 | Apache-2.0 | [LICENSE](https://github.com/open-telemetry/opentelemetry-proto-go/blob/otlp/v1.10.0/otlp/LICENSE) | - |
 | go.yaml.in/yaml/v3 | v3.0.6 | MIT | [LICENSE](https://github.com/yaml/go-yaml/blob/v3.0.6/LICENSE) | [NOTICE](https://github.com/yaml/go-yaml/blob/v3.0.6/NOTICE) |
 | go.yaml.in/yaml/v4 | v4.0.0-rc.2 | MIT | [LICENSE](https://github.com/yaml/go-yaml/blob/v4.0.0-rc.2/LICENSE) | [NOTICE](https://github.com/yaml/go-yaml/blob/v4.0.0-rc.2/NOTICE) |
-| golang.org/x/crypto | v0.58.0 | BSD-3-Clause | [v0.58.0:LICENSE](https://cs.opensource.google/go/x/crypto/+/v0.58.0:LICENSE) | - |
+| golang.org/x/crypto | v0.61.0 | BSD-3-Clause | [v0.61.0:LICENSE](https://cs.opensource.google/go/x/crypto/+/v0.61.0:LICENSE) | - |
 | golang.org/x/exp/constraints | v0.0.0-20260410095643-746e56fc9e2f | BSD-3-Clause | [746e56fc:LICENSE](https://cs.opensource.google/go/x/exp/+/746e56fc:LICENSE) | - |
-| golang.org/x/net | v0.62.0 | BSD-3-Clause | [v0.62.0:LICENSE](https://cs.opensource.google/go/x/net/+/v0.62.0:LICENSE) | - |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause | [v0.65.0:LICENSE](https://cs.opensource.google/go/x/net/+/v0.65.0:LICENSE) | - |
 | golang.org/x/oauth2 | v0.36.0 | BSD-3-Clause | [v0.36.0:LICENSE](https://cs.opensource.google/go/x/oauth2/+/v0.36.0:LICENSE) | - |
-| golang.org/x/sync | v0.24.0 | BSD-3-Clause | [v0.24.0:LICENSE](https://cs.opensource.google/go/x/sync/+/v0.24.0:LICENSE) | - |
-| golang.org/x/sys | v0.49.0 | BSD-3-Clause | [v0.49.0:LICENSE](https://cs.opensource.google/go/x/sys/+/v0.49.0:LICENSE) | - |
-| golang.org/x/term | v0.47.0 | BSD-3-Clause | [v0.47.0:LICENSE](https://cs.opensource.google/go/x/term/+/v0.47.0:LICENSE) | - |
-| golang.org/x/text | v0.43.0 | BSD-3-Clause | [v0.43.0:LICENSE](https://cs.opensource.google/go/x/text/+/v0.43.0:LICENSE) | - |
+| golang.org/x/sync | v0.25.0 | BSD-3-Clause | [v0.25.0:LICENSE](https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE) | - |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause | [v0.51.0:LICENSE](https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE) | - |
+| golang.org/x/term | v0.49.0 | BSD-3-Clause | [v0.49.0:LICENSE](https://cs.opensource.google/go/x/term/+/v0.49.0:LICENSE) | - |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause | [v0.45.0:LICENSE](https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE) | - |
 | golang.org/x/time/rate | v0.15.0 | BSD-3-Clause | [v0.15.0:LICENSE](https://cs.opensource.google/go/x/time/+/v0.15.0:LICENSE) | - |
 | google.golang.org/api | v0.267.0 | BSD-3-Clause | [LICENSE](https://github.com/googleapis/google-api-go-client/blob/v0.267.0/LICENSE) | - |
 | google.golang.org/genai | v1.63.0 | Apache-2.0, BSD-3-Clause | [libs/go-genai/LICENSE](libs/go-genai/LICENSE) | - |

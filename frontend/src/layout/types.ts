@@ -10,6 +10,9 @@ export interface NavItemBase {
     label: string;
     icon?: ReactNode;
     subtitle?: string;
+    /** Render this link as the action beside a section title in the desktop sidebar. */
+    sectionActionFor?: string;
+    compact?: boolean;
     /**
      * Optional short status count rendered right-aligned on the label's own
      * line (e.g. "2/3"), with `tooltip`-style hover text spelling it out.

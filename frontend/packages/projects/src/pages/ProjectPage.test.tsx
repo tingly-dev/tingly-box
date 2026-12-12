@@ -377,3 +377,11 @@ it('hands each conversation the next prompt the stream suggests, and takes it ba
     expect(screen.getByTestId('defaults')).toHaveAttribute('data-next-prompt', '');
     expect(screen.getByTestId('thread')).toHaveAttribute('data-next-prompt', 'run the tests');
 });
+
+it('opens the project settings when a project card gear lands with ?settings=basic', async () => {
+    m.get.mockImplementation(async (url: string) => ({ data: url === '/api/v1/projects/{id}'
+        ? { project: p, threads: [], coordinator_busy: false }
+        : url.endsWith('permission-modes') ? { modes: [] } : {}, response: new Response() }));
+    render(<MemoryRouter initialEntries={['/projects/p?settings=basic']}><ProjectsHostProvider host={host}><Routes><Route path="/projects/:id" element={<ProjectPage />} /></Routes></ProjectsHostProvider></MemoryRouter>);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+});

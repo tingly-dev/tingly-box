@@ -16,7 +16,7 @@ const scenario = 'imagegen';
 // content area's height, and the panels inside divide it. Below the minimum
 // height it stops shrinking and the content area scrolls instead of squashing
 // the prompt. Smaller breakpoints keep the stacked, scrolling layout.
-// See .design/image-layout.md §6.
+// See .design/image-workspace.md.
 const WORKBENCH_MIN_HEIGHT = 600;
 const ImagePlaygroundPage: React.FC = () => {
     const { rules, loadingRule, loadRules } = useRuleManagement();

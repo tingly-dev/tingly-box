@@ -1,5 +1,5 @@
 // The instructions the vision model gets on the Image to Prompt page
-// (.design/image-to-prompt.md). They are model-facing, so English, and they
+// (.design/image-prompt-assistant.md). They are model-facing, so English, and they
 // are the user's to edit: the page starts from DEFAULT_INSTRUCTIONS and the
 // starters below only fill the field, they are not a mode.
 //

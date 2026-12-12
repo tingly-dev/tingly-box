@@ -25,7 +25,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import type { Rule } from '@/components/RoutingGraphTypes';
 import UnifiedCard from '@/components/UnifiedCard';
 import ConfirmDialog from '@tingly/ui/components/ConfirmDialog';
-import { AutoAwesome, Cable, Close, DeleteOutline, Description, Edit, OpenInFull, Palette, tablerMui } from '@/components/icons';
+import { AutoAwesome, Close, DeleteOutline, Description, Edit, OpenInFull, Palette, tablerMui } from '@/components/icons';
 import { IconTextPlus, IconWriting } from '@tabler/icons-react';
 import { fetchBlob } from '@tingly/vision';
 import { useCopyFeedback } from '@tingly/ui/hooks/useCopyFeedback';
@@ -57,7 +57,8 @@ import { readClipboardImages } from './clipboardImages';
 import { useSnippets } from '../library/assetStore';
 import type { ImageAsset } from '../library/assetTypes';
 import type { ReferenceImage } from './ImageGenReferenceImages';
-import type { IdeaHandoff } from '../prompt/ideaPromptTemplates';
+import { PromptAssistant } from '../prompt/PromptAssistant';
+import BatchDialog from './BatchDialog';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 
 const TextPlus = tablerMui(IconTextPlus);
@@ -146,10 +147,9 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
 
     const [selectedModel, setSelectedModel] = useState(profile?.model ?? '');
     const model = models.includes(selectedModel) ? selectedModel : (models[0] ?? '');
-    // A profile's saved prompts; the field below edits the active one in
-    // place. Outside a profile both stay empty and the field is free text.
-    const [profilePrompts, setProfilePrompts] = useState<ProfilePrompt[]>(profile?.prompts ?? []);
-    const [activePromptId, setActivePromptId] = useState(profile?.activePromptId ?? '');
+    // The blank workbench also supports groups before its first submission.
+    const [profilePrompts, setProfilePrompts] = useState<ProfilePrompt[]>(profile?.prompts ?? [{ id: 'p1', name: '', text: '' }]);
+    const [activePromptId, setActivePromptId] = useState(profile?.activePromptId ?? 'p1');
     // The prompt text lives in its own store (usePromptStore.ts): keeping it in
     // this card's state would re-render the whole card on every keystroke.
     const location = useLocation();
@@ -167,6 +167,8 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     const hasPrompt = usePromptFilled(promptStore);
     // The prompt in a dialog-sized editor: the panel's field is one column of a
     // fixed-height panel, which is the wrong place to read or rework a long one.
+    const [assistant, setAssistant] = useState<{ picture?: { src: string; name: string } } | null>(null);
+    const [batch, setBatch] = useState<ProfilePrompt[] | null>(null);
     const [promptEditorOpen, setPromptEditorOpen] = useState(false);
     const [size, setSize] = useState(profile?.size ?? 'auto');
     const [customSizeOpen, setCustomSizeOpen] = useState(false);
@@ -381,20 +383,137 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         }
     }, [showNotification, t]);
 
-    const canSubmit = hasPrompt && Boolean(model);
-
-    const handleSubmit = useCallback(async () => {
-        if (!canSubmit) return;
-        await runGeneration({
-            prompt: getPrompt().trim(),
-            model,
+    const profileId = profile?.id;
+    // The field edits the active saved prompt in place. Typing must stay cheap:
+    // keystrokes only touch the prompt store; the text is copied into the saved
+    // list (which re-renders the tabs and rewrites the profile store) after a
+    // pause, and right away when switching tabs or leaving the page.
+    const latest = useRef({ prompts: profilePrompts, activePromptId });
+    latest.current = { prompts: profilePrompts, activePromptId };
+    // The saved list with the field's current text folded into the active prompt.
+    const syncedPrompts = useCallback(
+        () => withText(latest.current.prompts, latest.current.activePromptId, promptStore.get()),
+        [promptStore],
+    );
+    // Tab actions load another prompt's text into the field. That is not an
+    // edit: it must not schedule a save under the id that is still active (the
+    // state update has not rendered yet), which would write the new tab's text
+    // over the old tab's.
+    const saveTimer = useRef<number | undefined>(undefined);
+    const loadingPrompt = useRef(false);
+    const loadPrompt = useCallback((text: string) => {
+        window.clearTimeout(saveTimer.current);
+        loadingPrompt.current = true;
+        try { promptStore.set(text); } finally { loadingPrompt.current = false; }
+    }, [promptStore]);
+    useEffect(() => {
+        if (!profileId) return;
+        const unsubscribe = promptStore.subscribe(() => {
+            if (loadingPrompt.current) return;
+            // The id the text was typed under, not whichever is active when the timer fires.
+            const id = latest.current.activePromptId;
+            window.clearTimeout(saveTimer.current);
+            saveTimer.current = window.setTimeout(() => {
+                setProfilePrompts((current) => withText(current, id, promptStore.get()));
+            }, PROMPT_SAVE_DELAY_MS);
+        });
+        return () => {
+            unsubscribe();
+            window.clearTimeout(saveTimer.current);
+        };
+    }, [profileId, promptStore]);
+    // Leaving inside the delay — a route change or a reload — must not lose the last words.
+    useEffect(() => {
+        if (!profileId) return;
+        const flush = () => {
+            const next = syncedPrompts();
+            if (next !== latest.current.prompts) updateImageProfile(profileId, { prompts: next });
+        };
+        window.addEventListener('pagehide', flush);
+        return () => {
+            window.removeEventListener('pagehide', flush);
+            flush();
+        };
+    }, [profileId, syncedPrompts]);
+    useEffect(() => {
+        if (!profileId) return;
+        updateImageProfile(profileId, {
+            refs: referenceImages,
+            prompts: profilePrompts,
+            activePromptId,
+            model: selectedModel,
             size,
             quality,
             reasoningEffort,
             count,
-            sources: referenceImages,
         });
-    }, [canSubmit, count, getPrompt, model, quality, reasoningEffort, referenceImages, runGeneration, size]);
+    }, [activePromptId, count, profileId, profilePrompts, quality, reasoningEffort, referenceImages, selectedModel, size]);
+
+    // Stable identities (they read through `latest`), so the memoised tab row
+    // is not re-rendered by every keystroke in the prompt field.
+    const tabActions = useMemo(() => ({
+        select: (id: string) => {
+            const { activePromptId: current } = latest.current;
+            if (id === current) return;
+            const synced = syncedPrompts();
+            setProfilePrompts(synced);
+            setActivePromptId(id);
+            loadPrompt(synced.find((item) => item.id === id)?.text ?? '');
+        },
+        add: (text = '') => {
+            const id = newPromptId();
+            // Read before the field is cleared below.
+            const synced = syncedPrompts();
+            setProfilePrompts([...synced, { id, name: '', text }]);
+            setActivePromptId(id);
+            loadPrompt(text);
+        },
+        remove: (id: string) => {
+            const { prompts, activePromptId: current } = latest.current;
+            const index = prompts.findIndex((item) => item.id === id);
+            if (index === -1 || prompts.length < 2) return;
+            const remaining = syncedPrompts().filter((item) => item.id !== id);
+            setProfilePrompts(remaining);
+            if (id === current) {
+                // The neighbour takes its place, as closing a tab would.
+                const next = remaining[Math.min(index, remaining.length - 1)];
+                setActivePromptId(next.id);
+                loadPrompt(next.text);
+            }
+        },
+        rename: (id: string, name: string) => setProfilePrompts((current) => current.map((item) => (item.id === id ? { ...item, name } : item))),
+    }), [loadPrompt, syncedPrompts]);
+
+    const canSubmit = hasPrompt && Boolean(model);
+
+    const saveDrawing = useCallback(() => {
+        const prompts = syncedPrompts();
+        const firstText = getPrompt().trim() || prompts.find(item => item.text.trim())?.text || '';
+        const created = createImageProfile({
+            name: deriveLabel(firstText, 12) || t('imageProfile.untitled'),
+            refs: referenceImages, prompts, activePromptId, model, size, quality, reasoningEffort, count,
+        });
+        navigate(`/image/profile/${created.id}`);
+        return created.id;
+    }, [activePromptId, count, getPrompt, model, navigate, quality, reasoningEffort, referenceImages, size, syncedPrompts, t]);
+
+    const generate = useCallback((groups: ProfilePrompt[]) => {
+        if (!model || !groups.length) return;
+        const drawingId = profileId ?? saveDrawing();
+        const prompts = syncedPrompts();
+        for (const group of groups) {
+            const n = prompts.findIndex(item => item.id === group.id) + 1;
+            void runGeneration({
+                prompt: group.text.trim(), promptId: group.id,
+                promptName: group.name || t('imageProfile.promptN', { n }),
+                model, size, quality, reasoningEffort, count, sources: referenceImages,
+            }, drawingId);
+        }
+    }, [count, model, profileId, quality, reasoningEffort, referenceImages, runGeneration, saveDrawing, size, syncedPrompts, t]);
+
+    const handleSubmit = useCallback(() => {
+        if (canSubmit) generate(syncedPrompts().filter(item => item.id === activePromptId));
+    }, [activePromptId, canSubmit, generate, syncedPrompts]);
 
     // ⌘/Ctrl+Enter from the prompt — in the panel or in the larger editor —
     // is the keyboard's Generate button.
@@ -496,111 +615,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     );
     const olderTimelineCount = timeline.length - visibleTimeline.length;
 
-    // On a profile's page the panel IS the profile: references, description
-    // and settings save as they change (like the Claude Code profile pages),
-    // so there is no "unsaved" state to manage. The prompt is per-run and
-    // never saved.
-    const profileId = profile?.id;
-    // The field edits the active saved prompt in place. Typing must stay cheap:
-    // keystrokes only touch the prompt store; the text is copied into the saved
-    // list (which re-renders the tabs and rewrites the profile store) after a
-    // pause, and right away when switching tabs or leaving the page.
-    const latest = useRef({ prompts: profilePrompts, activePromptId });
-    latest.current = { prompts: profilePrompts, activePromptId };
-    // The saved list with the field's current text folded into the active prompt.
-    const syncedPrompts = useCallback(
-        () => withText(latest.current.prompts, latest.current.activePromptId, promptStore.get()),
-        [promptStore],
-    );
-    // Tab actions load another prompt's text into the field. That is not an
-    // edit: it must not schedule a save under the id that is still active (the
-    // state update has not rendered yet), which would write the new tab's text
-    // over the old tab's.
-    const saveTimer = useRef<number | undefined>(undefined);
-    const loadingPrompt = useRef(false);
-    const loadPrompt = useCallback((text: string) => {
-        window.clearTimeout(saveTimer.current);
-        loadingPrompt.current = true;
-        try { promptStore.set(text); } finally { loadingPrompt.current = false; }
-    }, [promptStore]);
-    useEffect(() => {
-        if (!profileId) return;
-        const unsubscribe = promptStore.subscribe(() => {
-            if (loadingPrompt.current) return;
-            // The id the text was typed under, not whichever is active when the timer fires.
-            const id = latest.current.activePromptId;
-            window.clearTimeout(saveTimer.current);
-            saveTimer.current = window.setTimeout(() => {
-                setProfilePrompts((current) => withText(current, id, promptStore.get()));
-            }, PROMPT_SAVE_DELAY_MS);
-        });
-        return () => {
-            unsubscribe();
-            window.clearTimeout(saveTimer.current);
-        };
-    }, [profileId, promptStore]);
-    // Leaving inside the delay — a route change or a reload — must not lose the last words.
-    useEffect(() => {
-        if (!profileId) return;
-        const flush = () => {
-            const next = syncedPrompts();
-            if (next !== latest.current.prompts) updateImageProfile(profileId, { prompts: next });
-        };
-        window.addEventListener('pagehide', flush);
-        return () => {
-            window.removeEventListener('pagehide', flush);
-            flush();
-        };
-    }, [profileId, syncedPrompts]);
-    useEffect(() => {
-        if (!profileId) return;
-        updateImageProfile(profileId, {
-            refs: referenceImages,
-            prompts: profilePrompts,
-            activePromptId,
-            model: selectedModel,
-            size,
-            quality,
-            reasoningEffort,
-            count,
-        });
-    }, [activePromptId, count, profileId, profilePrompts, quality, reasoningEffort, referenceImages, selectedModel, size]);
-
-    // Stable identities (they read through `latest`), so the memoised tab row
-    // is not re-rendered by every keystroke in the prompt field.
-    const tabActions = useMemo(() => ({
-        select: (id: string) => {
-            const { activePromptId: current } = latest.current;
-            if (id === current) return;
-            const synced = syncedPrompts();
-            setProfilePrompts(synced);
-            setActivePromptId(id);
-            loadPrompt(synced.find((item) => item.id === id)?.text ?? '');
-        },
-        add: () => {
-            const id = newPromptId();
-            // Read before the field is cleared below.
-            const synced = syncedPrompts();
-            setProfilePrompts([...synced, { id, name: '', text: '' }]);
-            setActivePromptId(id);
-            loadPrompt('');
-        },
-        remove: (id: string) => {
-            const { prompts, activePromptId: current } = latest.current;
-            const index = prompts.findIndex((item) => item.id === id);
-            if (index === -1 || prompts.length < 2) return;
-            const remaining = syncedPrompts().filter((item) => item.id !== id);
-            setProfilePrompts(remaining);
-            if (id === current) {
-                // The neighbour takes its place, as closing a tab would.
-                const next = remaining[Math.min(index, remaining.length - 1)];
-                setActivePromptId(next.id);
-                loadPrompt(next.text);
-            }
-        },
-        rename: (id: string, name: string) => setProfilePrompts((current) => current.map((item) => (item.id === id ? { ...item, name } : item))),
-    }), [loadPrompt, syncedPrompts]);
-
     // A profile says once what it is, the first time someone lands on one.
     const [profileIntroSeen, setProfileIntroSeen] = useState(() => {
         try { return localStorage.getItem(IMAGE_PROFILE_INTRO_SEEN_KEY) === '1'; } catch { return false; }
@@ -620,26 +634,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         else setNameDraft(profile?.name ?? '');
     };
 
-    // The common way a profile is born: set up a run that works here, then
-    // keep it. What was typed becomes the profile's fixed description.
-    const canSaveAsProfile = referenceImages.length > 0 || hasPrompt;
-    const handleSaveAsProfile = () => {
-        const created = createImageProfile({
-            // Named after what it makes; renaming is one click on the next page.
-            name: deriveLabel(getPrompt(), 12) || t('imageProfile.untitled', { defaultValue: 'Untitled profile' }),
-            refs: referenceImages,
-            prompts: [{ id: 'p1', name: '', text: getPrompt().trim() }],
-            activePromptId: 'p1',
-            // What the panel is actually using: with nothing picked by hand
-            // `selectedModel` is empty and the profile would start without one.
-            model,
-            size,
-            quality,
-            reasoningEffort,
-            count,
-        });
-        navigate(`/image/profile/${created.id}`, { state: { rename: true } });
-    };
+    const canSaveAsProfile = referenceImages.length > 0 || hasPrompt || profilePrompts.some(item => item.id !== activePromptId && item.text.trim());
 
     // The other way: keep a run that worked. Its request becomes the profile
     // (references, prompt, model, settings — what "Edit this request" puts
@@ -745,19 +740,11 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             </Tooltip>
                         </Stack>
                     )
-                ) : t('playground.imageTitle', { defaultValue: 'Image Playground' })}
+                ) : t('imageProfile.new')}
                 rightAction={(
                     // Same shape as the Agent pages' header: small outlined
                     // buttons with an icon and a word, never a bare icon.
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                        {/* The way to the same models from code; the Image API
-                            page sits last in the sidebar since only someone
-                            wiring up a client needs it. */}
-                        <Tooltip title={t('playground.useFromAppHint', { defaultValue: 'Call these models from your own app through the Image API' })}>
-                            <Button variant="outlined" size="small" startIcon={<Cable />} onClick={() => navigate('/image/api')}>
-                                {t('playground.useFromApp', { defaultValue: 'Use from your app' })}
-                            </Button>
-                        </Tooltip>
                         {profile ? (
                             <Button
                                 variant="outlined"
@@ -772,8 +759,8 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             // Only once there is something to keep: a grey
                             // button that can't say why it is grey is noise.
                             <Tooltip title={t('imageProfile.saveAsHint', { defaultValue: 'Keep these references, prompt and settings as a profile with its own page' })}>
-                                <Button variant="outlined" size="small" startIcon={<Palette />} onClick={handleSaveAsProfile}>
-                                    {t('imageProfile.saveAs', { defaultValue: 'Save as profile' })}
+                                <Button variant="outlined" size="small" startIcon={<Palette />} onClick={saveDrawing}>
+                                    {t('imageProfile.draft')}
                                 </Button>
                             </Tooltip>
                         )}
@@ -790,7 +777,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             {t('imageProfile.introDismiss', { defaultValue: 'Got it' })}
                         </Button>
                     </Stack>
-                ) : undefined}
+                ) : !profile ? t('imageProfile.newHint') : undefined}
             >
                 <Box
                     onPaste={handlePaste}
@@ -859,22 +846,27 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             scrolls inside its own outline — a fixed row count in a
                             height-constrained column is how text ends up painted
                             past the border. */}
-                        {profile && (
+                        <Stack spacing={0.75}>
+                            <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                                <Button size="small" startIcon={<Writing />} onClick={() => setAssistant({})}>{t('imageProfile.assistant')}</Button>
+                                <Button size="small" disabled={!hasPrompt} onClick={() => tabActions.add(getPrompt())}>{t('imageProfile.duplicate')}</Button>
+                                {profilePrompts.length > 1 && (
+                                    <Button size="small" disabled={!model} onClick={() => setBatch(syncedPrompts())}>{t('imageProfile.batch')}</Button>
+                                )}
+                            </Stack>
                             <ProfilePromptTabs
                                 prompts={profilePrompts}
                                 activeId={activePromptId}
                                 onSelect={tabActions.select}
-                                onAdd={tabActions.add}
+                                onAdd={() => tabActions.add()}
                                 onRename={tabActions.rename}
                                 onRemove={tabActions.remove}
                             />
-                        )}
+                        </Stack>
 
                         <PromptPanelField
                             store={promptStore}
                             inputRef={promptInputRef}
-                            // On a profile the tabs above already name the field.
-                            label={profile ? undefined : t('playground.prompt', { defaultValue: 'Prompt' })}
                             placeholder={hasMaskedReference
                                 ? t('playground.mask.promptPlaceholder', { defaultValue: 'Describe what should appear in the painted area…' })
                                 : hasSketchReference
@@ -896,23 +888,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             sx={PROMPT_FIELD_SX}
                             actions={(
                                 <>
-                                    {/* Idea to Prompt hands its result back to the
-                                        Playground, not to a profile tab, so the
-                                        way there is offered outside profiles only. */}
-                                    {!profile && (
-                                        <Tooltip title={t('ideaPrompt.fromPlayground', { defaultValue: 'Write a full prompt from this' })}>
-                                            <span>
-                                                <IconButton
-                                                    size="small"
-                                                    disabled={!hasPrompt}
-                                                    onClick={() => navigate('/image/idea-to-prompt', { state: { description: getPrompt() } satisfies IdeaHandoff })}
-                                                    aria-label={t('ideaPrompt.fromPlayground', { defaultValue: 'Write a full prompt from this' })}
-                                                >
-                                                    <Writing sx={{ fontSize: 16 }} />
-                                                </IconButton>
-                                            </span>
-                                        </Tooltip>
-                                    )}
                                     <Tooltip title={t('imageLibrary.insertSnippet', { defaultValue: 'Insert a snippet' })}>
                                         <IconButton
                                             size="small"
@@ -1116,7 +1091,23 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         : t('imageLibrary.noSnippets', { defaultValue: 'No snippets yet — add some in the library' })}
                 </MenuItem>
             </Menu>
+            {assistant && (
+                <PromptAssistant
+                    description={getPrompt()}
+                    picture={assistant.picture}
+                    close={() => setAssistant(null)}
+                    replace={text => { setPrompt(text); setAssistant(null); }}
+                    append={text => { tabActions.add(text); setAssistant(null); }}
+                />
+            )}
+            {batch && (
+                <BatchDialog groups={batch} count={count} onClose={() => setBatch(null)} onSubmit={groups => {
+                    setBatch(null);
+                    generate(groups);
+                }} />
+            )}
             <ImageGenLightbox
+                onGetPrompt={(src, name) => { setSelectedImage(null); setAssistant({ picture: { src, name } }); }}
                 selectedImage={selectedImage}
                 onClose={() => setSelectedImage(null)}
                 onKeyDown={handleLightboxKeyDown}

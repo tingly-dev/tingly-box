@@ -10,6 +10,7 @@ import {
     Tooltip,
     Typography,
 } from '@mui/material';
+import { AssistantTabs, usePromptEditor } from './prompt/PromptAssistant';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { IconLibraryPhoto, IconPhotoScan } from '@tabler/icons-react';
@@ -38,7 +39,6 @@ import InstructionsField from './prompt/InstructionsField';
 import PromptRunCard from './prompt/PromptRunCard';
 import { useInstructions, useRememberedModel } from './prompt/instructionStarters';
 import { PROMPT_TOOLS_SCENARIO as SCENARIO } from './prompt/promptRunStore';
-import { takeHandedPicture } from './prompt/pictureHandoff';
 import { preparePicture, type Picture } from './prompt/preparePicture';
 import { radius } from '@tingly/ui/theme/radius';
 
@@ -56,10 +56,11 @@ const overlayButtonSx = { bgcolor: 'background.paper', '&:hover': { bgcolor: 'ba
 // of its own: the vision model is a provider · model behind an imageprompt
 // rule, and every run goes through /tingly/imageprompt. The instructions the
 // model gets are the user's to edit; the page starts them from a default.
-// See .design/image-to-prompt.md.
+// See .design/image-prompt-assistant.md.
 const ImageToPromptPage: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const editor = usePromptEditor();
     const { notify } = useNotify();
     const showNotification = useCallback(
         (message: string, severity: 'success' | 'info' | 'warning' | 'error') => { notify(severity, message); },
@@ -103,9 +104,9 @@ const ImageToPromptPage: React.FC = () => {
 
     // Arriving from "Get a prompt from this image" elsewhere: that picture is loaded.
     useEffect(() => {
-        const handed = takeHandedPicture();
+        const handed = editor?.picture;
         if (handed) void loadPicture(handed.src, handed.name);
-    }, [loadPicture]);
+    }, [editor?.picture, loadPicture]);
 
     const handleFiles = useCallback((files: FileList | File[] | null | undefined) => {
         const image = Array.from(files ?? []).find((file) => file.type.startsWith('image/'));
@@ -158,9 +159,9 @@ const ImageToPromptPage: React.FC = () => {
                 size="full"
                 titleHeadingLevel={1}
                 sx={{ height: { lg: '100%' } }}
-                title={t('imagePrompt.title', { defaultValue: 'Image to Prompt' })}
+                title={<AssistantTabs mode="picture" />}
                 subtitle={t('imagePrompt.subtitle', { defaultValue: 'Drop in a picture and get a prompt that would make one like it.' })}
-                rightAction={(
+                rightAction={!editor && (
                     <Button variant="outlined" size="small" startIcon={<Palette />} onClick={() => navigate('/image/playground')}>
                         {t('imageProfile.backToPlayground', { defaultValue: 'Open Playground' })}
                     </Button>

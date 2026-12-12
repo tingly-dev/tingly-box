@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, ButtonBase, Skeleton, Stack, TextField, Tooltip, Typography } from '@mui/material';
+import { AssistantTabs, usePromptEditor } from './prompt/PromptAssistant';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { IconWriting } from '@tabler/icons-react';
 import UnifiedCard from '@/components/UnifiedCard';
 import { Palette, tablerMui } from '@/components/icons';
@@ -13,7 +14,7 @@ import { saveSnippet } from './library/assetStore';
 import { deriveLabel } from './profiles/promptLabel';
 import InstructionsField from './prompt/InstructionsField';
 import PromptRunCard from './prompt/PromptRunCard';
-import { DEFAULT_IDEA_INSTRUCTIONS, IDEA_STARTERS, type IdeaHandoff } from './prompt/ideaPromptTemplates';
+import { DEFAULT_IDEA_INSTRUCTIONS, IDEA_STARTERS } from './prompt/ideaPromptTemplates';
 import {
     clearIdeaPromptRuns,
     removeIdeaPromptRun,
@@ -37,11 +38,11 @@ const WORKBENCH_MIN_HEIGHT = 600;
 // Idea to Prompt (扩写提示词): a short description in, a full, editable
 // prompt out, handed on to the Playground or the Library. Image to Prompt's
 // sibling: the same workbench, instructions field, run cards and imageprompt
-// scenario; only the input is text. See .design/idea-to-prompt.md.
+// scenario; only the input is text. See .design/image-prompt-assistant.md.
 const IdeaToPromptPage: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const location = useLocation();
+    const editor = usePromptEditor();
     const { notify } = useNotify();
     const showNotification = useCallback(
         (message: string, severity: 'success' | 'info' | 'warning' | 'error') => { notify(severity, message); },
@@ -55,9 +56,7 @@ const IdeaToPromptPage: React.FC = () => {
     const [model, chooseModel] = useRememberedModel(MODEL_KEY, models);
     const [instructions, changeInstructions] = useInstructions(INSTRUCTIONS_KEY, DEFAULT_IDEA_INSTRUCTIONS);
 
-    // Arriving from the Playground's prompt box: its text is the description.
-    const [handed] = useState(() => (location.state as IdeaHandoff | null)?.description?.trim() || '');
-    const [description, setDescription] = useState(handed);
+    const [description, setDescription] = useState(editor?.description ?? '');
 
     const runs = useIdeaPromptRuns();
     const canRun = Boolean(description.trim()) && Boolean(model);
@@ -65,17 +64,6 @@ const IdeaToPromptPage: React.FC = () => {
         if (!canRun) return;
         void startIdeaPromptRun({ description: description.trim(), model, instructions });
     };
-
-    // The person already asked for it in the Playground, so the handed text
-    // runs once the rules are in, if there is a model to run it on. The
-    // history entry is cleared so a reload does not run it again.
-    const handedRun = useRef(Boolean(handed));
-    useEffect(() => {
-        if (!handedRun.current || loadingRule) return;
-        handedRun.current = false;
-        navigate(location.pathname, { replace: true, state: null });
-        if (model) void startIdeaPromptRun({ description: handed, model, instructions });
-    }, [handed, instructions, loadingRule, location.pathname, model, navigate]);
 
     // Stable, so typing does not re-render every card.
     const latest = useRef({ models, changeInstructions, chooseModel });
@@ -104,9 +92,9 @@ const IdeaToPromptPage: React.FC = () => {
                 size="full"
                 titleHeadingLevel={1}
                 sx={{ height: { lg: '100%' } }}
-                title={t('ideaPrompt.title', { defaultValue: 'Idea to Prompt' })}
+                title={<AssistantTabs mode="idea" />}
                 subtitle={t('ideaPrompt.subtitle', { defaultValue: 'Write a few words and get a full prompt for an image model.' })}
-                rightAction={(
+                rightAction={!editor && (
                     <Button variant="outlined" size="small" startIcon={<Palette />} onClick={() => navigate('/image/playground')}>
                         {t('imageProfile.backToPlayground', { defaultValue: 'Open Playground' })}
                     </Button>
@@ -132,7 +120,7 @@ const IdeaToPromptPage: React.FC = () => {
                             <TextField
                                 multiline
                                 fullWidth
-                                autoFocus={!handed}
+                                autoFocus={!editor?.description}
                                 value={description}
                                 onChange={(event) => setDescription(event.target.value)}
                                 onKeyDown={submitOnShortcut}

@@ -12,6 +12,9 @@ const IMAGE_SCENARIO = 'imagegen';
 
 // Keep playground output while navigating between pages in the current app session.
 // This deliberately stays in memory: base64 images can quickly exceed sessionStorage quotas.
+// A first submission switches routes immediately. Its controller, like the
+// run, belongs to the session rather than to the panel that started it.
+const inFlight = new Map<string, AbortController>();
 let imageGenSessionRuns: GenerationRun[] = [];
 let imageGenSessionImports: ImportedImage[] = [];
 // Every mounted panel listens: a request outlives the page that sent it, so
@@ -34,6 +37,8 @@ const commitSession = () => {
 
 export interface GenerationRequest {
     prompt: string;
+    promptId?: string;
+    promptName?: string;
     model: string;
     size: string;
     quality: Quality;
@@ -50,6 +55,9 @@ type UseImageGenRunsNotification = (message: string, severity: 'success' | 'info
 // Forgets one image profile's history — its runs and imports — when the
 // profile itself is deleted, so nothing is left behind that no page shows.
 export const dropProfileSession = (profileId: string) => {
+    for (const run of imageGenSessionRuns) {
+        if (run.profileId === profileId) inFlight.get(run.id)?.abort();
+    }
     imageGenSessionRuns = imageGenSessionRuns.filter((run) => run.profileId !== profileId);
     imageGenSessionImports = imageGenSessionImports.filter((item) => item.profileId !== profileId);
     commitSession();
@@ -73,7 +81,6 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
     // The in-flight request behind each pending card, so its Cancel button
     // can abort the fetch instead of leaving the user to wait out the
     // gateway's timeout on a provider that has stopped answering.
-    const inFlightRef = useRef(new Map<string, AbortController>());
     const pendingCount = runs.filter((run) => run.status === 'pending').length;
 
     // The session's two halves have one writer each: the module-level copy (what
@@ -128,7 +135,7 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
 
     // One path for a fresh request and a retry, so a retry is the same call
     // the original was and not a re-implementation that drifts.
-    const runGeneration = useCallback(async (request: GenerationRequest) => {
+    const runGeneration = useCallback(async (request: GenerationRequest, drawingId = profileId) => {
         const runId = request.runId ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         // The endpoint is a consequence of the inputs, not a mode the user
         // picks: references present → edits, none → generations. Which
@@ -137,7 +144,9 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
         const endpoint: Endpoint = request.sources.length > 0 ? 'edits' : 'generations';
         const pendingRun: GenerationRun = {
             id: runId,
-            ...(profileId ? { profileId } : {}),
+            profileId: drawingId,
+            promptId: request.promptId,
+            promptName: request.promptName,
             createdAt: Date.now(),
             endpoint,
             prompt: request.prompt,
@@ -156,7 +165,7 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
             ? currentRuns.map((run) => (run.id === runId ? { ...pendingRun, createdAt: run.createdAt } : run))
             : [...currentRuns, pendingRun]));
         const controller = new AbortController();
-        inFlightRef.current.set(runId, controller);
+        inFlight.set(runId, controller);
         try {
             const client = await getOpenAIClient(IMAGE_SCENARIO);
             const editFiles = request.sources.map((ref) => ref.file);
@@ -207,12 +216,12 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
             )));
             showNotification(`${status}${message}`, 'error');
         } finally {
-            inFlightRef.current.delete(runId);
+            inFlight.delete(runId);
         }
     }, [profileId, showNotification, t, updateRuns]);
 
     const handleCancelRun = useCallback((id: string) => {
-        inFlightRef.current.get(id)?.abort();
+        inFlight.get(id)?.abort();
     }, []);
 
     // A run's references survive as blob URLs (or, in old sessions, data URLs), so
@@ -243,6 +252,8 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
             const sources = await runSourcesToReferences(run);
             await runGeneration({
                 prompt: run.prompt,
+                promptId: run.promptId,
+                promptName: run.promptName,
                 model: run.model,
                 size: run.size,
                 quality: run.quality,
@@ -297,7 +308,7 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
     // Empties this surface's history only — clearing a profile's page must
     // not take the default Playground's (or another profile's) work with it.
     const clearSession = useCallback(() => {
-        runs.forEach((run) => inFlightRef.current.get(run.id)?.abort());
+        runs.forEach((run) => inFlight.get(run.id)?.abort());
         updateRuns((current) => current.filter((run) => run.profileId !== profileId));
         updateImports((current) => current.filter((item) => item.profileId !== profileId));
     }, [profileId, runs, updateImports, updateRuns]);
@@ -307,7 +318,6 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
         imported,
         pendingCount,
         historyTrackRef,
-        inFlightRef,
         clearSession,
         copyRunToProfile,
         runGeneration,

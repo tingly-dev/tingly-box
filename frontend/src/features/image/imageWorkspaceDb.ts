@@ -15,7 +15,7 @@ import { useSyncExternalStore } from 'react';
 //
 // A page-free module: the sidebar reaches it through the profile store.
 //
-// Browser-local until the backend store lands (.design/image-profile.md §4).
+// Browser-local until the backend store lands (.design/image-workspace.md).
 
 const DB_NAME = 'tingly-image-workspace';
 // 2 added imagePrompts, 3 ideaPrompts; onupgradeneeded only creates the stores that are missing.

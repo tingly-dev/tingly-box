@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Gate the Go dependency licences: every module the workspace's packages pull in (linux, windows, darwin) must be MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unlicense or MPL-2.0; unknown or missing fails. --update rewrites the notices table.
+# --update emits rows in module/package-path order inside the generator,
+# using the C locale; no sorting of the generated file is needed.
 # CI: verify-ci.yml (go-license).
 # paths: *go.mod *go.sum go.work go.work.sum THIRD_PARTY_NOTICES.md !*.md !*/.design/* !*/.research/*
 . "$(dirname "$0")/../lib.sh" "$@"
@@ -144,8 +146,9 @@ TMPL
   url_of[github.com/anthropics/anthropic-sdk-go]="libs/anthropic-sdk-go/LICENSE"
   url_of[google.golang.org/genai]="libs/go-genai/LICENSE"
 
-  # LC_ALL=C: the order must not depend on the machine's locale, or CI (C locale)
-  # and a developer machine would disagree about "stale".
+  # Order the module/package keys before emitting rows below, so both --update
+  # and CI's freshness check produce the same ordered document directly.
+  # LC_ALL=C avoids different collation rules on developer machines and CI.
   {
     cut -f1 "$tmp/report.tsv"
     for mod in $EXCEPTION_MODULES; do printf '%s\n' "$mod"; done
