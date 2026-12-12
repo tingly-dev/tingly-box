@@ -1,7 +1,7 @@
 # Image MCP: Tingly Box's image generation and editing as MCP tools
 
-> Status: **proposed** (2026-12-12, TEP #3142). Nothing is built or approved
-> yet: D1–D8 are proposed decisions, §10 lists the open questions.
+> Status: **proposed** (2026-12-12, TEP #3142). Nothing is built yet. D5a is
+> decided; D1–D8 are proposed; §10 lists the open questions.
 > Builds on `mcp.md` (sources, profiles, the MCP endpoint and token),
 > `claude-profile-mcp.md` (how a Claude Code launch gets an MCP profile),
 > `image-edit.md` / `image-edit-adapters.md` / `image-mask.md` (the image
@@ -40,7 +40,7 @@ gateway injection (`claude-profile-mcp.md` §3).
 Two tools, not one with a `mode` argument (`mcp-tool-granularity`): their
 inputs differ and a user may allow one and not the other. The source ID is the
 namespace, so the tool names stay short (`image_generate` would read
-`images__image_generate`). No list tool in v1 (§5).
+`images__image_generate`). No model-list tool (§5, D5a).
 
 **D2. In process, not the `mcp-builtin` stdio binary.** The tools call the
 image core directly. A stdio subprocess would have to call back into Tingly Box
@@ -126,12 +126,31 @@ exactly as `/tingly/imagegen/v1/images/*` does: rule → load balancer → servi
 → vendor adapter → usage tracking. Users manage which providers back image
 tools with the rules they already have.
 
-- `model` omitted: if exactly one active `imagegen` rule exists, use it;
-  otherwise return an error that lists the available models.
-- The `generate` / `edit` descriptions list the available models when the tool
-  list is built, so the agent usually needs no extra call. That list can go
-  stale until the agent reconnects; the error on an unknown model always lists
-  the current ones. This is why there is no list tool in v1.
+**D5a. The model list comes from the error, not from a tool or the
+description (decided).** At first the agent doesn't know which model to pass.
+
+- `model` omitted, one active `imagegen` rule: use it, with no error. This is
+  the common setup.
+- `model` omitted with several rules, or `model` unknown: an `isError` result
+  that lists the current models, one per line with the provider behind each
+  (also in `structuredContent`). The list is read at call time, so it is never
+  stale. The check runs before any upstream call, so the retry costs a few
+  hundred tokens and no money.
+- `edit`'s list leaves out models whose vendor is known to have no edit surface
+  (the adapters already refuse Kimi and MiniMax), so it can differ from
+  `generate`'s.
+- The descriptions are **fixed text** that state the rule: "`model` is
+  optional. Omit it to use the default image model. If it is missing or not
+  valid, the error lists the models you can use; call again with one of them."
+
+Rejected: a list tool (one more tool, and a call the agent has to know to
+make); model names in the description (the endpoint builds its tool list once,
+and Claude Code freezes the list after the first request, so names go stale
+when rules change; they also cost tokens every turn in sessions that never
+make an image, and the description would vary with each user's config); an
+`enum` in the schema (the same staleness). No stored default model in v1:
+with several rules the error asks the agent to choose; add a default on the
+source when users find that round trip annoying.
 
 Implementation: the two HTTP handlers already do rule → service → forward →
 track → persist inline against `*gin.Context`. Extract that into an image core
@@ -192,7 +211,7 @@ message, never a protocol error,** so the agent can read it and adapt.
 |---|---|
 | Missing or invalid argument (`prompt`, `n`, size, form of an image) | which argument and the allowed values |
 | Path not found, not a file, not an image, too large | the path and the reason |
-| No image rule / unknown model / ambiguous default | the available models |
+| No image rule / unknown model / several rules and no `model` | the current models with their providers (D5a) |
 | Vendor can't do it (Kimi edit, xAI mask, MiniMax edit…) | the adapter's existing message |
 | Upstream error (content policy, quota, auth) | provider name + upstream message (as `postJSON` already keeps) |
 | Timeout | elapsed time; nothing is saved |
@@ -204,9 +223,7 @@ message, never a protocol error,** so the agent can read it and adapt.
    `image_edit`?
 2. Should `edit` paths be limited to certain roots (the agent's workspace, the
    image folder), beyond "must be an image"?
-3. A stored default image model for the source, instead of "the only rule, or
-   error"?
-4. Should the preview be optional (`preview: false`) for agents that only need
+3. Should the preview be optional (`preview: false`) for agents that only need
    the files?
 
 ## 11. Staged plan
