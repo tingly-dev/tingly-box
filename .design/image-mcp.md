@@ -237,6 +237,15 @@ already explains).
   edit cap).
 - Per-call timeout: 300 s for this source, not the runtime's shared MCP request
   timeout (30 s by default), because image calls routinely take 30–120 s.
+- **The client's own limit is kept open with progress notifications.** Claude
+  Code (probed on 2.1.337) gives an MCP tool call 60 s and restarts that clock
+  on each `notifications/progress` for the call; before this, every image
+  call over a minute failed with "The operation timed out." while tb was still
+  waiting on the upstream. The MCP endpoint (`internal/mcp/local`) now sends a
+  progress notification every 20 s while any tool call runs, when the request
+  carries a `progressToken` (Claude Code always sends one). Rejected: setting
+  `MCP_TOOL_TIMEOUT` through Apply Config. It changes the limit for every MCP
+  server the user has, and only helps launches that went through Apply.
 - Files: `<config>/image/YYYY-MM/`, the same folder as the Playground and
   the HTTP routes, so they show up wherever tb lists outputs. No cleanup policy
   is added here.
