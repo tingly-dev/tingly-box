@@ -113,7 +113,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
     return (
         <Paper variant="outlined" data-testid="decision-card" data-event-id={message.id}
             sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
-            <CardHeader who={t('conversation.decisionWho')} kind={t('conversation.decisionKind')}
+            <CardHeader who={t('conversation.decisionWho')} kind={t('conversation.decisionKind')} at={message.created_at ?? message.timestamp}
                 auto={auto && !answered ? (autoAt ? t('conversation.decisionAutoAt', { time: autoAt.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) }) : t('conversation.decisionAutoNever')) : undefined}
                 autoTitle={t('conversation.decisionAutoBy')}>
                 {onDismiss && !answered && message.id && (
