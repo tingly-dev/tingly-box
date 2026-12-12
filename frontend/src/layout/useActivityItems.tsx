@@ -113,6 +113,12 @@ export function useActivityItems(): ActivityItem[] {
         }));
         const orderedTeams = orderTeams(teams);
         const teamNavItems: NavItemBase[] = [
+            {
+                path: '/agent/team/keys',
+                label: t('layout.teamKeys', {defaultValue: 'Team Keys'}),
+                icon: <IconKey sx={{fontSize: 20}} />,
+                tooltip: t('layout.teamKeysTooltip'),
+            },
             // Before the Team list loads, keep a placeholder row for the default Team.
             ...(orderedTeams[0]?.is_default ? [] : [{
                 path: '/agent/team',
@@ -127,14 +133,6 @@ export function useActivityItems(): ActivityItem[] {
                 icon: <IconUsers sx={{fontSize: 20}} />,
             })),
             {path: '#add-team', label: t('layout.addTeam'), icon: <IconPlus sx={{fontSize: 20}} />},
-            // Overview of every Team's keys, grouped by Team — last, after the
-            // Team list, since it spans all of them.
-            {
-                path: '/agent/team/keys',
-                label: t('layout.teamKeys', {defaultValue: 'Team Keys'}),
-                icon: <IconKey sx={{fontSize: 20}} />,
-                tooltip: t('layout.teamKeysTooltip'),
-            },
         ];
 
         // Hidden agents stay in the list, flagged: the sidebar's edit mode
@@ -142,7 +140,7 @@ export function useActivityItems(): ActivityItem[] {
         // withoutHidden in Layout).
         type HideableScenario = { id: string; nav: NavItemBase };
         const hintOf = (id: string) => {
-            const s = SCENARIOS.find(x => x.id === id);
+            const s = SCENARIOS.find(x => x.id === (id === 'image-api' ? 'imagegen' : id));
             return s ? t(s.descKey) : undefined;
         };
         const flagged = (group: HideableScenario[]): NavItemBase[] =>
@@ -168,6 +166,8 @@ export function useActivityItems(): ActivityItem[] {
             { id: 'vmodel', nav: { path: '/agent/vmodel', label: t('layout.virtualModelsNavLabel', { defaultValue: 'VModel' }), icon: <IconFlask sx={{ fontSize: 20 }} /> } },
             { id: 'openai', nav: { path: '/agent/openai', label: t('layout.nav.useOpenAI', { defaultValue: 'OpenAI' }), icon: <OpenAI size={20} /> } },
             { id: 'anthropic', nav: { path: '/agent/anthropic', label: t('layout.nav.useAnthropic', { defaultValue: 'Anthropic' }), icon: <Anthropic size={20} /> } },
+            // Image API is a gateway configuration, independent of the drawing workspace switch.
+            { id: 'image-api', nav: { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> } },
             { id: 'embed', nav: { path: '/agent/embed', label: t('layout.nav.useEmbed', { defaultValue: 'Embedding' }), icon: <IconEmbedding sx={{ fontSize: 20 }} /> } },
             { id: 'decisions', nav: { path: '/agent/decisions', label: t('layout.nav.useDecisions', { defaultValue: 'Decisions' }), icon: <IconDecisions sx={{ fontSize: 20 }} /> } },
         ]);
@@ -201,7 +201,8 @@ export function useActivityItems(): ActivityItem[] {
         }
         pushGroup('Claude Code', claudeRows);
         pushGroup('Agents', codingTools);
-        if (!hiddenScenarios.has('team')) pushGroup('Team', teamNavItems);
+        // Keep the heading (and its switch) available even when Team is off.
+        pushGroup('Team', teamNavItems);
         pushGroup('API', sdkTools);
         // Tools are always available; their existing routes and profiles live together.
         pushGroup('MCP', [
@@ -273,8 +274,6 @@ export function useActivityItems(): ActivityItem[] {
                 railLabel: t('layout.imageRail', { defaultValue: 'Image' }),
                 defaultPath: '/image/playground',
                 children: [
-                    { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> },
-                    { type: 'divider' },
                     { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
                     ...[...imageProfiles].sort((a, b) => b.updatedAt - a.updatedAt).map((profile): NavItem => ({
                         path: `/image/profile/${profile.id}`,

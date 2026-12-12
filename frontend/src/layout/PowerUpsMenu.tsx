@@ -13,6 +13,7 @@ import {
 } from '@mui/material';
 import {
     Bolt as IconBolt,
+    Photo as IconPhoto,
     Folder as IconFolder,
     Shield as IconShield,
     TestPipe as IconTestPipe,
@@ -25,7 +26,7 @@ import type { ExperimentalFeature } from '@/components/ExperimentalFeatureGate';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { api } from '@/services/api';
 import { useBotPlatformSummary } from './useBotPlatformSummary';
-import { SCENARIOS, useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
+import { useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
 import { Z_INDEX } from '@tingly/ui/theme/zIndex';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { announceFeatureDisabled } from './featureNotice';
@@ -63,7 +64,7 @@ interface PowerUpsMenuProps {
     onMouseLeave?: () => void;
 }
 
-// Power-ups — optional features (Team, Image, Remote, Bench, …), switched
+// Power-ups — optional features (Image, Remote, Bench, …), switched
 // on and off from a submenu of the user menu (PreferencesMenu), next to the
 // other set-once choices about how the app looks. Flag-backed ones use
 // the same `_global` flags as System → Experimental (which stays as the full
@@ -84,21 +85,15 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
 
     const iconSx = { fontSize: 20, color: 'text.secondary' };
     const powerUps: PowerUp[] = [
-        // Team and Image are switched through the hidden-scenario
-        // set (the same one the Agent sidebar's edit mode uses); they used to
-        // be cards on the /agent page.
-        ...(['team', 'imagegen'] as const).flatMap((id) => {
-            const s = SCENARIOS.find((x) => x.id === id);
-            return s ? [{
-                key: id,
-                icon: s.icon(20),
-                name: t(id === 'team' ? 'layout.team' : 'layout.image'),
-                description: t(s.descKey),
-                path: id === 'team' ? '/agent/team' : '/image/playground',
-                enabled: !isHidden(id),
-                onToggle: () => toggleHidden(id),
-            }] : [];
-        }),
+        {
+            key: 'imagegen',
+            icon: <IconPhoto sx={iconSx} />,
+            name: t('layout.image'),
+            description: t('image.workspaceHint'),
+            path: '/image/playground',
+            enabled: !isHidden('imagegen'),
+            onToggle: () => toggleHidden('imagegen'),
+        },
         // VModel — the built-in synthetic providers (onboarding, demos,
         // dry-runs). The same switch shows the VModel scenario and Credentials
         // sidebar row; existing providers and running services keep working.
@@ -161,7 +156,7 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
     const toggle = async (p: PowerUp) => {
         if (p.onToggle) {
             p.onToggle();
-            if (p.enabled && (p.key === 'team' || p.key === 'imagegen')) {
+            if (p.enabled && p.key === 'imagegen') {
                 onClose();
                 onNavigate?.();
                 announceFeatureDisabled(p.name);

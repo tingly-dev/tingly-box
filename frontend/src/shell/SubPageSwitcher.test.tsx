@@ -101,17 +101,50 @@ describe('Gateway navigation', () => {
         const items = activities();
         expect(items.some(item => item.key === 'team')).toBe(false);
         const paths = pathsOf(items.find(item => item.key === 'scenario')!);
-        expect(paths.filter(path => path.startsWith('/agent/team'))).toEqual(['/agent/team', '/agent/team/b', '/agent/team/keys']);
+        expect(paths.filter(path => path.startsWith('/agent/team'))).toEqual(['/agent/team/keys', '/agent/team', '/agent/team/b']);
         const sheet = openSheet('/agent/team/b');
         expect(sheet.getByRole('button', { name: 'Team', expanded: true })).toBeInTheDocument();
         expect(sheet.getByRole('link', { name: /Beta/ })).toHaveAttribute('aria-current', 'page');
-        cleanup();
-        // Pre-v4 installations had Team hidden by default; this is a current user choice.
+        expect(sheet.getAllByRole('link')[0]).toHaveAttribute('href', '/agent/team/keys');
+    });
+
+    it('can restore Team from its own heading without changing the saved folds', () => {
         localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
         localStorage.setItem('scenario.hiddenScenarios', '["team"]');
-        const hidden = activities();
-        expect(pathsOf(hidden.find(item => item.key === 'scenario')!).some(path => path.startsWith('/agent/team'))).toBe(false);
-        expect(resolveActiveActivity(hidden, '/agent/team/b', 'powerups')).toBe('scenario');
+        localStorage.setItem('scenario.gatewayGroups', '["Team","API"]');
+        const sheet = openSheet('/agent/team/b');
+        const toggle = () => sheet.getByRole('switch', { name: 'Team' });
+        expect(toggle()).not.toBeChecked();
+        expect(sheet.queryByRole('link', { name: /Beta/ })).toBeNull();
+        fireEvent.click(toggle());
+        expect(toggle()).toBeChecked();
+        expect(sheet.getByRole('link', { name: /Beta/ })).toHaveAttribute('aria-current', 'page');
+        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('["Team","API"]');
+        fireEvent.click(sheet.getByRole('button', { name: 'Team' }));
+        fireEvent.click(toggle());
+        fireEvent.click(toggle());
+        expect(sheet.getByRole('button', { name: 'Team', expanded: false })).toBeInTheDocument();
+        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('["API"]');
+    });
+
+    it('places Image API only in Gateway and keeps drawings under Image', () => {
+        const items = activities();
+        const gateway = items.find(item => item.key === 'scenario')!;
+        const image = items.find(item => item.key === 'image')!;
+        expect(pathsOf(image)).not.toContain('/image/api');
+        expect(pathsOf(gateway)).toContain('/image/api');
+        expect(resolveActiveActivity(items, '/image/api', 'image')).toBe('scenario');
+        expect(resolveActiveActivity(items, '/image/playground', 'scenario')).toBe('image');
+        const sheet = openSheet('/image/api');
+        expect(sheet.getByRole('button', { name: 'API', expanded: true })).toBeInTheDocument();
+        expect(sheet.getByRole('link', { name: 'Image API' })).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('keeps Image API available when the drawing workspace is off', () => {
+        localStorage.setItem('scenario.hiddenScenarios', '["imagegen"]');
+        const items = activities();
+        expect(items.some(item => item.key === 'image')).toBe(false);
+        expect(pathsOf(items.find(item => item.key === 'scenario')!)).toContain('/image/api');
     });
 
     it('owns MCP links even before the profile list loads; Power-ups no longer lists them', () => {

@@ -182,7 +182,7 @@ export default {
       "doneEditing": "Готово",
       "expand": "Развернуть боковую панель"
     },
-    "featureSwitch": { "disable": "Отключить {{name}}", "disabledTitle": "{{name}} отключено", "disabledText": "Включить снова можно в Настройки → Расширения.", "teamTitle": "Команда включена", "teamText": "Команда включена по умолчанию. Эта кнопка её отключает." },
+    "featureSwitch": { "disable": "Отключить {{name}}", "disabledTitle": "{{name}} отключено", "disabledText": "Включить снова можно в Настройки → Расширения." },
     "coachMarks": {
       "gotIt": "Понятно",
       "agentVisibility": {

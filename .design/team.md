@@ -141,8 +141,8 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 ## 9. Product and UX contract
 
 - Team 是智能网关中位于 Agents 与 API 之间的独立分组，不再有单独一级入口或手机「更多」入口。
-  默认 Team 在前，其他 Team 显示名称和 slug，之后为 `Add Team` 和 `Team Keys`。即使只有默认 Team，仍有独立的密钥入口。
-- `scenario.hiddenScenarios` 中的 `team` 仍控制整组可见性，默认可见。偏好设置 → 扩展可开关，Team 页标题栏电源按钮也可关闭本组，不影响其他组或授权。`/agent/team`、`/agent/team/:teamSlug` 及密钥链接仍归属网关。
+  `Team Keys` 紧接组头，其后是默认 Team、其他 Team（名称和 slug）、`Add Team`。手机保持相同顺序，不展示新建操作。
+- `scenario.hiddenScenarios` 中的 `team` 控制组内链接，默认开启。唯一开关在 Team 组头：桌面悬停或键盘焦点时显示，触屏和关闭状态常显。开关和折叠按钮独立；关闭保留组头、当前页面和原折叠偏好，不修改团队授权。`/agent/team`、`/agent/team/:teamSlug` 及密钥链接仍归属网关。
 - `Add Team` 位于 layout，用户只输入 name，slug 由系统生成。
 - Team 页面、Sharing Key 列表和 Key 创建弹窗必须持续说明权限边界。
 - 提示必须展示真实允许端点 `/tingly/team`、`/tingly/team/v1`，并明确排除其他 Team、
@@ -151,7 +151,7 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 - Sharing Key 只在 Team 下管理，不在 Credentials 下另设独立入口：没有 Team 语义的全局列表
   会重新制造“通用分发令牌”的权限错觉，创建时也会把 Key 悄悄归入 `default` Team。
   - 单个 Team：Team 页的 Team Keys 弹窗。
-  - 全部 Team：Team 侧栏末尾（所有 Team 与 `Add Team` 之后）的 `Team Keys`
+  - 全部 Team：智能网关 Team 分组首项的 `Team Keys`
     （`/agent/team/keys`）。按 Team 分组，每组的创建按钮只会创建到该 Team，跨 Team 只能
     通过移动。旧的 `/tingly-box-token` 路由重定向到这里。
   - 两处共用 `useSharingKeyActions`（创建/移动/启停/删除弹窗与提示）、`SharingKeysTable`

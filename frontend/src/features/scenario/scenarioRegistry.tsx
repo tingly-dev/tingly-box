@@ -169,7 +169,7 @@ export const SCENARIOS: ScenarioDescriptor[] = [
         id: 'imagegen',
         labelKey: 'layout.nav.useImageGen',
         descKey: 'scenarioOverview.descriptions.imagegen',
-        // Lives under the Image rail item; hiding it here hides that rail item.
+        // The imagegen switch controls the drawing workspace, not Gateway’s image-api row.
         path: '/image/api',
         icon: (size) => <IconPhoto sx={{ fontSize: size }} />,
         hideable: true,
@@ -178,7 +178,7 @@ export const SCENARIOS: ScenarioDescriptor[] = [
         id: 'team',
         labelKey: 'layout.nav.useTeam',
         descKey: 'scenarioOverview.descriptions.team',
-        // The Team power-up controls the entire Team group in Gateway.
+        // Team’s group switch hides its links, never the switch itself.
         path: '/agent/team',
         icon: (size) => <IconUsers sx={{ fontSize: size }} />,
         hideable: true,

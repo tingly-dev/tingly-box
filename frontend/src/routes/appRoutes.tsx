@@ -147,8 +147,7 @@ export const appRoutes = (
             <Route path="/agent/cursor" element={<UseCursorPage />} />
             <Route path="/agent/embed" element={<UseEmbedPage />} />
             <Route path="/agent/decisions" element={<UseDecisionsPage />} />
-            {/* Image is its own rail item: Playground (work surface) + Image API
-                (the imagegen scenario). Old /agent/* paths keep working. */}
+            {/* Image owns the drawing workspace; Gateway owns /image/api. Keep old /agent/* links. */}
             <Route path="/image" element={<Navigate to="/image/playground" replace />} />
             <Route path="/image/playground" element={<ImagePlaygroundPage />} />
             <Route path="/image/profile/:profileId" element={<ImageProfilePage />} />

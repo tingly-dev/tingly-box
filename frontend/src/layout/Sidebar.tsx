@@ -179,10 +179,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                     }
 
                     // Editing temporarily reveals every row without changing saved folds.
+                    if (editing && item.group === 'Team' && !groups.teamEnabled) return null;
                     const group = !editing && item.group;
                     const heading = group && (index === 0 || sidebarItems[index - 1].type === 'divider')
                         ? <GatewayHeading key={group} group={group} state={groups} /> : null;
-                    if (group && !groups.expanded.includes(group)) {
+                    if (group && !groups.isOpen(group)) {
                         return heading && <React.Fragment key={item.path}>{heading}</React.Fragment>;
                     }
 

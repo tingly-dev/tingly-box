@@ -48,7 +48,7 @@ export function SubPageSwitcher({ title, groups }: { title: string; groups: SubP
                         <Fragment key={group[0].group ?? i}>
                             {group[0].group ? <GatewayHeading group={group[0].group} state={folds} phone />
                                 : i > 0 && <Divider component="li" sx={{ mx: 2, my: 0.5 }} />}
-                            {(!group[0].group || folds.expanded.includes(group[0].group)) && <Box component="li" sx={{ listStyle: 'none' }}>
+                            {(!group[0].group || folds.isOpen(group[0].group)) && <Box component="li" sx={{ listStyle: 'none' }}>
                                 {group.map((page) => (
                                     <ListItemButton
                                         key={page.path}

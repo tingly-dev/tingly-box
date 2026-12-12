@@ -11,11 +11,10 @@ export const ROUTING_GUIDE_SEEN_KEY = 'tb.routingGuideAutoShown';
 
 // One-time callouts (useOneTimeTip). ActivityBar: Workspace, and Power-ups
 // (they moved off the /agent page into the user menu's submenu). Layout: the
-// eye in the Agent sidebar header, and the Team power-up.
+// eye in the Agent sidebar header.
 export const WORKSPACE_TIP_KEY = 'layout.workspaceTip.dismissed';
 export const POWER_UPS_TIP_KEY = 'layout.powerUpsTip.dismissed';
 export const AGENT_VISIBILITY_TIP_KEY = 'layout.agentVisibilityTip.dismissed';
-export const TEAM_POWER_TIP_KEY = 'layout.teamPowerTip.dismissed';
 
 // ImageGenPlaygroundCard.tsx: the profile intro above the playground.
 export const IMAGE_PROFILE_INTRO_SEEN_KEY = 'tingly.imageProfile.introSeen';
@@ -31,7 +30,6 @@ export const FIRST_RUN_SEEN_KEYS = [
     WORKSPACE_TIP_KEY,
     POWER_UPS_TIP_KEY,
     AGENT_VISIBILITY_TIP_KEY,
-    TEAM_POWER_TIP_KEY,
     IMAGE_PROFILE_INTRO_SEEN_KEY,
     WORKSPACE_IM_HINT_DONE_KEY,
 ];
