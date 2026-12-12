@@ -44,9 +44,7 @@ func (e *Engine) Release(id string) error {
 			return ctx.Err()
 		}
 	}
-	e.mu.Lock()
-	delete(e.launch, id)
-	e.mu.Unlock()
+	e.forgetLaunch(id)
 	return nil
 }
 
@@ -108,9 +106,7 @@ func (e *Engine) Restart(id string) error {
 	if e.pool != nil {
 		e.pool.Remove(id)
 	}
-	e.mu.Lock()
-	delete(e.launch, id)
-	e.mu.Unlock()
+	e.forgetLaunch(id)
 	return nil
 }
 
@@ -123,9 +119,7 @@ func (e *Engine) Evict(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
 	defer cancel()
 	_ = e.pool.CloseAndRemove(ctx, id)
-	e.mu.Lock()
-	delete(e.launch, id)
-	e.mu.Unlock()
+	e.forgetLaunch(id)
 }
 
 // Shutdown stops every in-flight turn and closes every resident process,

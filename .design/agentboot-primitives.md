@@ -1,6 +1,6 @@
 # AgentBoot 原语：agent 运行时的七个原语与服务化
 
-> 状态：**原语已定**（2026-12-09）；P1–P3b 已实现（PR #3090），按原语整理代码的 R1–R2 已实现（#3104、#3105），P4–P6 未开始（§7）。本文是 agentboot 原语的唯一设计文档。
+> 状态：**原语已定**（2026-12-09）；P1–P3b、按原语整理代码的 R1–R2 已实现，P4–P6 未开始（§7）；会话常驻化（§9）已定方向，R3 已实现，其余待批。本文是 agentboot 原语的唯一设计文档。
 >
 > 目标：把 agentboot 的原语理清，做成类似 server 的运行时；支持 Claude Code，以后能接入别的
 > agent。原语从我们自己的实际使用中总结，不照搬外部协议，并能覆盖 `/btw`、`/next`、skill
@@ -11,9 +11,9 @@
 > [slash-commands.md](./slash-commands.md)（`/compact`、上下文用量、`/btw`）、
 > [claude-code-session.md](./claude-code-session.md)、
 > [composer-skills.md](./composer-skills.md)、
-> `projects/.design/worker-loop.md`、`projects/.design/thread-liveness.md`（#3062）、
-> `projects/.design/next-prompt-suggestions.md`（#3076）、
-> `projects/.design/automation-settings.md`（#3060）。
+> `projects/.design/worker-loop.md`、`projects/.design/thread-liveness.md`、
+> `projects/.design/next-prompt-suggestions.md`、
+> `projects/.design/automation-settings.md`。
 
 ## 0 结论
 
@@ -314,12 +314,13 @@ web 和 IM 共用的命令表在 `remote/agent`。
 
 | 阶段 | 做什么 | 状态 |
 |---|---|---|
-| **P1** | engine 不再依赖 Claude：中立的事件类型（`agentboot/transcript`）；Claude 转换器移到 `agentboot/claude`（`Transcriber`）；续接中断的那一轮改为中立选项 `ResumeInterruptedTurn`。先用 golden 文件锁住现有输出 | 已实现（PR #3090） |
-| **P2** | 控制和事件的种类（`ControlKind`、可选事件），agent 报告自己支持哪些（`Support`）；engine 在侧问前先看支持情况，不为不支持的 agent 打开进程；web 和 IM 共用 `remote/agent` 的命令表 | 已实现（PR #3090） |
-| **P3** | 提问下沉到 engine：每个会话一本提问簿（打开、回答、到点自动回答、重新计时、重启时暂停、随回合过期），宿主通过 `AskHost` 显示和保存卡片；Projects 的 `threadPrompter` 只留策略；engine 自己的默认提问也跑在上面，取代 `webPrompter` | 已实现（PR #3090） |
-| **P3b** | 中立的会话配置 `SessionConfig`，由 Claude 适配层写成 settings 文件；协调者的工具限制改为 `ToolsOff`、`HostToolsAllowed`、`EagerHostTools`。settings 文件和协调者命令行的 golden 文件逐字节不变 | 已实现（PR #3090） |
-| **R1** | 代码按原语分文件：根包和 engine 各一个 `session.go`、`control.go`、`ask.go`、`event.go`（根包另有 `tool.go`，engine 另有 `message.go`、`state.go`），不改名、不改行为 | 已实现（PR #3104，叠在 #3090 上） |
-| **R2** | 状态原语一次读出：`Engine.State(id)` 返回 `Busy`、`CanRetry`、`AwaitingInput`、`Injectable`、`LastActivity`、`Tasks`；原有六个单项读取保留，作为它的视图。同一 PR 修了活性时钟的一个竞态：审批一回答，"等人"计数先撤、活动后记，空档里看门狗会取消刚被回答的那一轮；现在两步在同一把锁里完成 | 已实现（PR #3105，叠在 #3104 上） |
+| **P1** | engine 不再依赖 Claude：中立的事件类型（`agentboot/transcript`）；Claude 转换器移到 `agentboot/claude`（`Transcriber`）；续接中断的那一轮改为中立选项 `ResumeInterruptedTurn`。先用 golden 文件锁住现有输出 | 已实现 |
+| **P2** | 控制和事件的种类（`ControlKind`、可选事件），agent 报告自己支持哪些（`Support`）；engine 在侧问前先看支持情况，不为不支持的 agent 打开进程；web 和 IM 共用 `remote/agent` 的命令表 | 已实现 |
+| **P3** | 提问下沉到 engine：每个会话一本提问簿（打开、回答、到点自动回答、重新计时、重启时暂停、随回合过期），宿主通过 `AskHost` 显示和保存卡片；Projects 的 `threadPrompter` 只留策略；engine 自己的默认提问也跑在上面，取代 `webPrompter` | 已实现 |
+| **P3b** | 中立的会话配置 `SessionConfig`，由 Claude 适配层写成 settings 文件；协调者的工具限制改为 `ToolsOff`、`HostToolsAllowed`、`EagerHostTools`。settings 文件和协调者命令行的 golden 文件逐字节不变 | 已实现 |
+| **R1** | 代码按原语分文件：根包和 engine 各一个 `session.go`、`control.go`、`ask.go`、`event.go`（根包另有 `tool.go`，engine 另有 `message.go`、`state.go`），不改名、不改行为 | 已实现 |
+| **R2** | 状态原语一次读出：`Engine.State(id)` 返回 `Busy`、`CanRetry`、`AwaitingInput`、`Injectable`、`LastActivity`、`Tasks`；原有六个单项读取保留，作为它的视图。同时修了活性时钟的一个竞态：审批一回答，"等人"计数先撤、活动后记，空档里看门狗会取消刚被回答的那一轮；现在两步在同一把锁里完成 | 已实现 |
+| **R3** | 一个进程一条记录：进程启动时的设置（模型、模式、已推送的权限规则）并入常驻进程的记录，随进程生灭；"为一轮打开"和"不开轮打开"共用一个启动函数。不改公开 API、不改行为（§9） | 已实现 |
 | P4 | HTTP ＋ SSE 绑定（等到有进程外的使用者） | 未开始 |
 | P5 | 第二个 agent：Codex app-server 适配（先探测） | 未开始 |
 | P6 | 可选：通用 ACP 适配 | 未开始 |
@@ -357,11 +358,118 @@ web 和 IM 共用的命令表在 `remote/agent`。
 5. 命名：agent 的输出统一叫 Event，代码里的 `MessageEvent` 以后改名；`ApprovalRequestEvent`、
    `AskRequestEvent` 以后归到 Ask 之下（R1 已把它们移到 `agentboot/ask.go`，名字未改；
    改名会动公开 API，先问）。
-6. 先做进程内的 P1–P3b，在一个 PR（#3090）里完整实现，不拆分。
-7. 代码按原语整理，分步叠在 #3090 上（R1、R2…）；每一步若改公开 API，先问。
+6. 先做进程内的 P1–P3b，一次完整实现，不拆分。
+7. 代码按原语整理，分步做（R1、R2…）；每一步若改公开 API，先问。
 8. 状态原语：加 `Engine.State` 作为一次读出的快照，保留六个单项读取（2026-12-10）。Projects
    目前没有对同一 engine、同一会话读多项的地方（协调者线程的 `Running` 用另一个 engine），
    所以暂不改调用方。
+9. 会话常驻化：一个会话就是一个可寻址的常驻进程，按 §9 的生命周期管理；进程的记录随进程
+   生灭（R3）。之后每一步若改公开 API 或用户可见行为，先问（2026-12-11）。
 
 待定：
 - P4–P6 的先后：第二个 agent 先接 Codex 还是先做通用 ACP 适配。
+- §9.5 里标为"公开 API"或"用户可见"的各步（R5–R8）。
+
+## 9 会话常驻化：把 Claude 当成服务
+
+### 9.1 现状和缺口
+
+有进程池时，每个会话已经有一个常驻的 Claude 进程：一个读者从进程启动读到进程退出，轮与轮
+之间的后台任务进展、agent 自己开的一轮、轮中插入、在线控制（interrupt、stop_task、
+set_model、set_permission_mode、apply_flag_settings、side_question）都走这个进程；空闲
+65 分钟或池满时回收，下一条消息用 `--resume` 续接。所以不是"每轮起一个 CLI"，而是半个
+服务。缺的是这几样：
+
+1. **只能被一条消息唤起**：除了侧问，没有"打开会话但不开轮"的入口，第一轮总要付启动的时间。
+2. **进程的状态看不见**：状态原语只有"本轮忙不忙"，没有"进程在不在、在启动、空闲、等人、
+   关闭中"；空闲回收和轮间崩溃都只在内部清理，宿主和用户不知道。
+3. **轮次边界靠我们推断**：从 `result`、`system/init` 和 Conductor 的规则推出"agent 自己开了
+   一轮""这一轮结束了"，这正是 §7 风险 1 里出过事故的代码。
+4. **两条执行路径**：池满或打开失败时退回一次性进程，后台任务随轮结束、不能插入，表现不同
+   却没有标出来。
+5. **进程的记录分散**：读者、启动时的设置、池里的条目各存一处，靠会话 id 对齐（R3 已合并前两处）。
+
+### 9.2 Claude Code 自己能做到什么
+
+CLI 2.1.337 实测（流式 JSON 输入输出、stdin 一直开着；记录在
+`agentboot/claude/ref/live-control.md`）：
+
+- 不发消息时进程不输出、不退出；`system/init` 要到第一条消息才出现。
+- `initialize` 控制请求在任何一轮之前就能回答，可重复调用：pid、`session_state`
+  （`idle`/`running`）、当前权限模式、版本、模型和命令清单。
+- 设置环境变量 `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` 后，CLI 自己发
+  `system/session_state_changed`：收到消息 `running`，等审批 `requires_action`，答完回到
+  `running`，一轮结束（含被 interrupt）`idle`。CLI 说明 `idle` 在压住的结果放出、后台 agent
+  结束之后才发，是权威的"一轮结束"。
+- 空闲时 interrupt 无副作用；`end_session` 会中止在跑的一轮然后退出（退出码 1）。
+
+### 9.3 决定
+
+1. **会话 = 一个常驻进程，生命周期是状态原语的一部分**：
+
+   ```
+   无进程 ──打开──▶ 启动中 ──▶ 空闲 ⇄ 运行 ⇄ 等人
+      ▲                          │
+      └──── 关闭 / 回收 / 崩溃 ◀──┘   （下一次使用时用 --resume 续接）
+   ```
+
+   每次转移在事件里留一条记录，宿主读状态就知道"现在怎样"。理由：重连和多端只需要读状态；
+   回收和崩溃对用户应该是可解释的，而不是一次莫名的变慢。
+
+2. **各操作落在已有原语上，不加原语**：
+
+   | 操作 | 原语 | 说明 |
+   |---|---|---|
+   | 打开 / 预热 / 接上 | 会话 | 不开轮打开（今天侧问用的路径）；接上 = 读状态 ＋ 订阅事件 |
+   | 发消息 | 消息 | 回执五种不变；进程常驻时轮中消息总能插入 |
+   | 控制 | 控制 | 不变；空闲时也能发 |
+   | 提问 | 提问 | 不变，engine 的提问簿 |
+   | 事件 | 事件 | 读者贯穿进程寿命，已是如此 |
+   | 状态 | 状态 | 加进程生命周期、当前模式和模型 |
+   | 空闲回收 / 关闭 | 会话（关闭） | 宿主的池策略；关闭仍是关 stdin 加宽限，不用 `end_session` |
+   | 崩溃 / 重启 | 事件（出错）＋ 会话（续接） | 轮中崩溃已能续接中断的那一轮；轮间崩溃补一条事件 |
+
+3. **进程状态以 CLI 自报为准，推断作后备**：适配层打开 `session_state_changed`，把它和
+   `initialize` 转成中立的进程状态；旧版本 CLI 没有这个事件时退回今天的推断。先只观测、
+   和推断对照，确认一致后再让 engine 以它判轮次结束。理由：把最容易出错的竞态交给 CLI
+   自己的状态机；分两步是因为它在 CLI 里标为 internal，可能变。
+
+4. **一个进程一条记录**：读者、启动设置、之后在线改过的模型和模式，都挂在常驻进程的记录上，
+   随进程生灭；打开进程只有一个函数。理由：进程是服务的单位，状态和清理都该跟着它走（R3）。
+
+5. **常驻为主，一次性只作降级**：保留一次性路径（没有池的宿主、池满、打开失败），但在状态里
+   标出"这一轮是一次性跑的"。不删它，因为命令行这类一次性调用仍要用。
+
+6. **池的策略不变**：LRU 加空闲回收，默认 65 分钟（略长于一小时的缓存 TTL），协调者由
+   `Hold` 保住。变的只是回收和崩溃会被看见。
+
+不采用：
+- Claude Code 的 remote-control / bridge / 云端会话：绑定 Anthropic 账号和云端，不中立。
+- `--replay-user-messages`：插入的消息由宿主自己记，回放只会重复。
+- `end_session`：关 stdin 在各版本都可用，效果相同。
+- 每个会话一个系统级守护进程：进程本来就由宿主持有，宿主重启后靠续接恢复已经够用。
+
+### 9.4 Projects 和 IM 得到什么
+
+- **Projects**：线程页能显示进程是空闲、运行、等人还是已休眠；打开一个休眠线程时可以预热，
+  第一条消息不再等启动；空闲回收和轮间崩溃在时间线上有一句说明；轮次边界以 CLI 为准后，
+  "agent 自己开一轮"和"没送出"的判断更稳。
+- **IM（remote）**：IM 聊天本来就是 Projects 线程，同样常驻；用户在 IM 里追加的话在进程常驻时
+  直接插入当前轮；`/status` 可以直接回进程状态；审批按钮仍对应提问簿。
+- **以后的 P4（HTTP ＋ SSE）**：只是把这套状态和事件暴露出去，进程外的客户端就能接上、断开、
+  再接上，进程不受影响。
+
+### 9.5 分步
+
+每步一个小 PR，按顺序叠放。
+
+| 步 | 做什么 | 性质 |
+|---|---|---|
+| **R3** | 一个进程一条记录：启动设置并入常驻进程的记录；两条打开路径合成一个启动函数 | 内部，已实现 |
+| R4 | Claude 适配层打开 `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`，解析 `session_state_changed`，并在进程打开后发一次 `initialize`；engine 只记录、与推断对照，不改行为 | 内部（CLI 的启动环境变了，golden 跟着更新） |
+| R5 | 空闲回收和轮间崩溃在时间线上各留一条系统事件 | 内部 API 不变，**用户可见** |
+| R6 | `engine.State` 加进程生命周期、当前模式和模型、是否一次性 | **公开 API** |
+| R7 | `Engine.Open`：不开轮打开或预热一个会话（把侧问的打开路径公开）；Projects 打开休眠线程时预热 | **公开 API**，用户可见 |
+| R8 | 以 CLI 的 `idle` 判轮次结束，替换 Conductor 的推断；旧版本 CLI 退回推断 | 内部 API 不变，**行为变化**（过 worker 一致性测试和 `-cpu 1,2`） |
+
+S3（消息回执）、S4（提问类型移到根包）、S5（工具）和 P4–P6 不受影响，仍按 §7 和 §8 先问。

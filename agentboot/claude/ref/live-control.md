@@ -76,3 +76,32 @@ the process started with, with no restart:
   with no prompt, a different command still prompts, and clearing the layer
   makes it prompt again.
 - An older CLI answers with `error: Unsupported control request subtype`.
+
+## A held process as a server (CLI 2.1.337, 2026-12-11)
+
+Isolated HOME, `DISABLE_AUTOUPDATER=1`, a scripted mock Messages API; flags as
+above without `--replay-user-messages`.
+
+- With stdin open and nothing written, the process prints nothing and stays
+  up; `system/init` appears only with the first user message.
+- `initialize` (control request) answers before any turn and can be sent again
+  at any time: `pid`, `session_state` (`idle` / `running`),
+  `current_permission_mode`, `claude_code_version`, `models`, `commands`,
+  `agents`, `capabilities`, `output_style`. A call also makes the CLI emit a
+  `background_tasks_changed` snapshot.
+- `get_status` (`sections`), `get_settings`, `get_usage`, `get_context_usage`,
+  `set_model`, `set_permission_mode` all answer before the first turn; the
+  first turn's `system/init` reports the model and mode set that way.
+  `keep_alive` as a control request: `Unsupported control request subtype`.
+- `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` makes the CLI emit
+  `{"type":"system","subtype":"session_state_changed","state":…}`: `running`
+  on a user message (before `init`), `requires_action` while a `can_use_tool`
+  waits, `running` once answered, `idle` after the `result` (also after an
+  interrupted turn). The CLI's schema calls `idle` the authoritative turn-over
+  signal: it fires after a held-back result flushes and background agents end.
+  Without the variable nothing is emitted.
+- `interrupt` while idle: success, `{"still_queued":[]}`, no other output.
+  During a turn: success, then `result` `error_during_execution`.
+- `end_session`: success, the turn in flight ends `error_during_execution`, the
+  process exits (code 1). Closing stdin after an interrupted last turn also
+  exits 1; after a clean one, 0.
