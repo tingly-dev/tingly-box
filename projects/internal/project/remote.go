@@ -263,19 +263,44 @@ var carriedConfig = []string{"http.proxy", "http.sslCAInfo", "http.sslCAPath"}
 // system config off: what a push needs is passed in the environment. The
 // scratch repository is removed afterwards; git's output comes back scrubbed.
 func (g githubRemote) run(ctx context.Context, dir string, timeout time.Duration, args ...string) (string, error) {
+	var out string
+	err := g.scratch(ctx, dir, timeout, false, func(git scratchGit) error {
+		var err error
+		out, err = git(args...)
+		return err
+	})
+	return out, err
+}
+
+// scratchGit runs one git command in a scratch session (see scratch).
+type scratchGit func(args ...string) (string, error)
+
+// scratch makes a scratch bare repository for dir's checkout and hands fn a
+// git that runs in it, then removes it. With inPlace the scratch repository's
+// object directory is the checkout's own (GIT_OBJECT_DIRECTORY), so what a
+// fetch brings stays in the checkout; automatic gc and maintenance are off
+// then, since they would see none of the checkout's refs and prune its
+// objects. Otherwise it only borrows them (alternates), as a push needs.
+func (g githubRemote) scratch(ctx context.Context, dir string, timeout time.Duration, inPlace bool, fn func(scratchGit) error) error {
 	common, err := git(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return "", err
+		return err
 	}
+	objects := filepath.Join(common, "objects")
 	carried := carriedSettings(ctx)
 	scratch, err := os.MkdirTemp("", "tingly-git-*")
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.RemoveAll(scratch)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	env := g.env(carried)
+	pre := []string{}
+	if inPlace {
+		env = append(env, "GIT_OBJECT_DIRECTORY="+objects)
+		pre = []string{"-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "fetch.writeCommitGraph=false"}
+	}
 	runIn := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", args...)
 		cmd.Dir, cmd.Env = scratch, env
@@ -285,21 +310,33 @@ func (g githubRemote) run(ctx context.Context, dir string, timeout time.Duration
 		return g.scrub(strings.TrimSpace(out.String())), err
 	}
 	if out, err := runIn("init", "--quiet", "--bare", "--template=", scratch); err != nil {
-		return out, fmt.Errorf("a scratch repository for git could not be made: %s", out)
+		return fmt.Errorf("a scratch repository for git could not be made: %s", out)
 	}
-	if err := os.MkdirAll(filepath.Join(scratch, "objects", "info"), 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(filepath.Join(scratch, "objects", "info", "alternates"), []byte(filepath.Join(common, "objects")+"\n"), 0o644); err != nil {
-		return "", err
-	}
-	// A shallow clone's boundary goes with its objects.
-	if b, err := os.ReadFile(filepath.Join(common, "shallow")); err == nil {
-		if err := os.WriteFile(filepath.Join(scratch, "shallow"), b, 0o644); err != nil {
-			return "", err
+	if !inPlace {
+		if err := os.MkdirAll(filepath.Join(scratch, "objects", "info"), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(scratch, "objects", "info", "alternates"), []byte(objects+"\n"), 0o644); err != nil {
+			return err
 		}
 	}
-	return runIn(append([]string{"--git-dir=" + scratch}, args...)...)
+	// A shallow clone's boundary goes with its objects, and comes back when a
+	// fetch into the checkout's objects moved it.
+	shallow, _ := os.ReadFile(filepath.Join(common, "shallow"))
+	if shallow != nil {
+		if err := os.WriteFile(filepath.Join(scratch, "shallow"), shallow, 0o644); err != nil {
+			return err
+		}
+	}
+	err = fn(func(args ...string) (string, error) {
+		return runIn(append(append([]string{"--git-dir=" + scratch}, pre...), args...)...)
+	})
+	if inPlace && shallow != nil {
+		if b, rerr := os.ReadFile(filepath.Join(scratch, "shallow")); rerr == nil && !bytes.Equal(b, shallow) {
+			_ = os.WriteFile(filepath.Join(common, "shallow"), b, 0o644)
+		}
+	}
+	return err
 }
 
 // carriedSettings reads carriedConfig for github.com from the user's global

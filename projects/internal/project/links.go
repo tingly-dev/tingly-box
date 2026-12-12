@@ -847,9 +847,9 @@ func onOrigin(ctx context.Context, dir string, gr githubRemote, branch string) b
 // description and base of a PR. One the thread opened is edited as asked; any
 // other is put to the user first, who sees the change on the card. It cannot
 // close or merge anything.
-func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, body, base *string) (string, error) {
-	if title == nil && body == nil && base == nil {
-		return "", errors.New("nothing to change: pass title, body or base")
+func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, body, base *string, draft *bool) (string, error) {
+	if title == nil && body == nil && base == nil && draft == nil {
+		return "", errors.New("nothing to change: pass title, body, base or draft")
 	}
 	if title != nil {
 		if err := checkText("title", *title, titleMax); err != nil {
@@ -884,18 +884,29 @@ func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, bod
 	if base != nil {
 		what = append(what, "base")
 	}
+	if draft != nil {
+		what = append(what, "draft state (now "+draftWord(*draft)+")")
+	}
 	shown := map[string]any{"number": number}
 	for k, v := range map[string]*string{"title": title, "body": body, "base": base} {
 		if v != nil {
 			shown[k] = clip(*v, 500)
 		}
 	}
+	if draft != nil {
+		shown["draft"] = *draft
+	}
 	link, role, err := l.editTarget(ctx, t, lc, number, what, shown)
 	if err != nil {
 		return "", err
 	}
-	if base != nil && link.Kind != db.LinkPR {
-		return "", fmt.Errorf("#%d is an issue: base only applies to a PR", link.Number)
+	if link.Kind != db.LinkPR {
+		if base != nil {
+			return "", fmt.Errorf("#%d is an issue: base only applies to a PR", link.Number)
+		}
+		if draft != nil {
+			return "", fmt.Errorf("#%d is an issue: draft only applies to a PR", link.Number)
+		}
 	}
 	if link.State != db.LinkStateOpen {
 		if link.Kind == db.LinkPR {
@@ -912,20 +923,68 @@ func (l *Links) Update(ctx context.Context, t *db.Thread, number int, title, bod
 				return "", bad
 			}
 		}
-		it, err = l.gh.UpdatePR(ctx, lc.repo, link.Number, title, body, base)
-		// The edit's answer has no CI, and GitHub has not worked out the
-		// mergeability yet: keep the last reading of both.
-		it.CI, it.Checks = link.CI, link.Checks
-		if it.MergeState == "unknown" || it.MergeState == "" {
-			it.MergeState = link.MergeState
-		}
+		it, err = l.updatePR(ctx, lc.repo, link, title, body, base, draft)
 	}
 	if err != nil {
 		return "", err
 	}
+	if it.Number == 0 {
+		// Nothing was sent: the PR already is what draft asks for.
+		return fmt.Sprintf("PR #%d is already %s; nothing changed: %s", link.Number, draftWord(*draft), link.URL), nil
+	}
 	l.forgetView(t, link.Number)
 	_, rerr := l.recordAndTell(ctx, t, lc.repo, link.Kind, role, it)
 	return fmt.Sprintf("updated %s #%d %s (%s)%s", link.Kind, it.Number, it.URL, strings.Join(what, ", "), saved(rerr)), nil
+}
+
+// updatePR sends a PR's edit: the REST edit of its fields when any is given,
+// then the draft change unless GitHub says the PR already is in that state (the
+// record may be behind: the user can flip it on GitHub). A zero item means
+// nothing was sent.
+func (l *Links) updatePR(ctx context.Context, repo GitHubRepo, link *db.ThreadLink, title, body, base *string, draft *bool) (GitHubItem, error) {
+	var it GitHubItem
+	if title != nil || body != nil || base != nil {
+		var err error
+		if it, err = l.gh.UpdatePR(ctx, repo, link.Number, title, body, base); err != nil {
+			return GitHubItem{}, err
+		}
+	}
+	if draft != nil {
+		cur, err := l.gh.Read(ctx, repo, link.Number)
+		if err != nil {
+			return GitHubItem{}, err
+		}
+		if cur.State != db.LinkStateOpen {
+			return GitHubItem{}, fmt.Errorf("PR #%d is %s on GitHub: only an open PR can be marked ready or turned into a draft", link.Number, cur.State)
+		}
+		if cur.Draft != *draft {
+			if it, err = l.gh.SetDraft(ctx, repo, link.Number, *draft); err != nil {
+				if title != nil || body != nil || base != nil {
+					return GitHubItem{}, fmt.Errorf("PR #%d was edited but not made %s: %w", link.Number, draftWord(*draft), err)
+				}
+				return GitHubItem{}, err
+			}
+		} else if it.Number == 0 {
+			return GitHubItem{}, nil
+		} else {
+			it.Draft = cur.Draft
+		}
+	}
+	// The edit's answer has no CI, and GitHub has not worked out the
+	// mergeability yet: keep the last reading of both.
+	it.CI, it.Checks = link.CI, link.Checks
+	if it.MergeState == "unknown" || it.MergeState == "" {
+		it.MergeState = link.MergeState
+	}
+	return it, nil
+}
+
+// draftWord is what a draft value makes a PR, in the words GitHub uses.
+func draftWord(draft bool) string {
+	if draft {
+		return "a draft"
+	}
+	return "ready for review"
 }
 
 // Close closes an issue or PR of the thread's repository, after the user
@@ -1613,16 +1672,16 @@ func pushBranch(ctx context.Context, dir string, gr githubRemote, branch string,
 			if now == "" && *lease != "" {
 				// The branch is gone from GitHub (deleted after a merge, say) but this
 				// checkout still has its tracking ref.
-				return fmt.Errorf("force-pushing %s was refused: GitHub no longer has branch %s, but this checkout still remembers it at %s. Nothing was pushed. Run `git fetch --prune origin` and call create_pr again (without force, a new branch needs none). git said: %s", branch, branch, (*lease)[:min(len(*lease), 10)], clip(msg, 400))
+				return fmt.Errorf("force-pushing %s was refused: GitHub no longer has branch %s, but this checkout still remembers it at %s. Nothing was pushed. Call fetch (it drops that stale copy) and call create_pr again (without force, a new branch needs none). git said: %s", branch, branch, (*lease)[:min(len(*lease), 10)], clip(msg, 400))
 			}
 			if now == "" {
 				now = "unknown"
 			}
-			return fmt.Errorf("force-pushing %s was refused to protect commits on GitHub: origin/%s is at %s, this checkout %s, so a force would overwrite commits you have not seen. Nothing was pushed. Run `git fetch origin`, look at `git log %s..origin/%s`, rebase onto origin/%s and call create_pr with force=true again. git said: %s", branch, branch, now, seen, branch, branch, branch, clip(msg, 400))
+			return fmt.Errorf("force-pushing %s was refused to protect commits on GitHub: origin/%s is at %s, this checkout %s, so a force would overwrite commits you have not seen. Nothing was pushed. Call fetch, look at `git log %s..origin/%s`, rebase onto origin/%s and call create_pr with force=true again. git said: %s", branch, branch, now, seen, branch, branch, branch, clip(msg, 400))
 		// Only a push that lost to newer commits earns the rebase advice; a
 		// hook or a protected branch rejects for other reasons.
 		case strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first"):
-			return fmt.Errorf("pushing %s was rejected because GitHub has commits it does not: rebase onto origin/%s and try again (after a rebase, create_pr with force=true): %s", branch, branch, clip(msg, 400))
+			return fmt.Errorf("pushing %s was rejected because GitHub has commits it does not: call fetch, rebase onto origin/%s and try again (after a rebase, create_pr with force=true): %s", branch, branch, clip(msg, 400))
 		case strings.Contains(msg, "Authentication failed") || strings.Contains(msg, "could not read Username") || strings.Contains(msg, "returned error: 403"):
 			return fmt.Errorf("pushing %s failed: GitHub did not accept the %s sign-in for it (the user can run `gh auth login`, or `gh auth refresh -s repo`): %s", branch, orGH(gr.cred.Source), clip(msg, 400))
 		}

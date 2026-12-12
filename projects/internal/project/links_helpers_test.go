@@ -353,3 +353,15 @@ func (f *linksFixture) setAuto(t *testing.T, groups ...string) {
 
 // allowAll makes the user allow everything the tools ask.
 func (f *linksFixture) allowAll() { f.answer = func(Approval) (bool, string) { return true, "" } }
+
+func (g *fakeGitHub) SetDraft(_ context.Context, r GitHubRepo, n int, draft bool) (GitHubItem, error) {
+	if err := g.log("set-draft %s #%d %t", r.Slug(), n, draft); err != nil {
+		return GitHubItem{}, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	it := g.items[n]
+	it.Draft = draft
+	g.items[n] = it
+	return it, nil
+}
