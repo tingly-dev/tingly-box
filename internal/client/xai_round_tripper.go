@@ -8,7 +8,7 @@ import (
 
 // The compatibility identity belongs to the inference client, independently
 // of OAuth token acquisition and any locally installed grok binary.
-const xaiClientVersion = "1.0.98" // cli-chat-proxy requires >=1.0.13
+const xaiClientVersion = "1.0.106" // https://x.ai/cli/stable; cli-chat-proxy requires >=1.0.13
 
 // xaiRoundTripper layers Grok CLI impersonation headers on an inner
 // transport for cli-chat-proxy.grok.com. The SDK sets Authorization Bearer.

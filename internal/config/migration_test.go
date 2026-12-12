@@ -173,8 +173,8 @@ func TestNormalizeCodexEndpointMode_BackfillsResponsesMode(t *testing.T) {
 		t.Fatalf("AddProvider error: %v", err)
 	}
 
-	if normalizeCodexEndpointMode(cfg) {
-		t.Error("normalizeCodexEndpointMode should never report dirty (DB-only backfill, no Config JSON state)")
+	if normalizeOAuthEndpointModes(cfg) {
+		t.Error("normalizeOAuthEndpointModes should never report dirty (DB-only backfill, no Config JSON state)")
 	}
 
 	got, err := cfg.GetProviderByUUID(p.UUID)
