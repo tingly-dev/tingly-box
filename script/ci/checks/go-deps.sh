@@ -22,15 +22,35 @@ command -v python3 >/dev/null || die "python3 is not on PATH"
 
 # Discover first-party modules, including newly added, untracked modules.
 # Git does not descend into SDK submodules or ignored caches/vendor trees.
-module_files="$(git ls-files --cached --others --exclude-standard -- go.mod '**/go.mod' | sort -u)"
-[ -n "$module_files" ] || die "no internal go.mod files found"
-modules=()
-while IFS= read -r file; do
-  [ -f "$ROOT/$file" ] || continue
-  module="${file%/go.mod}"
-  [ "$file" != go.mod ] || module=.
-  modules+=("$module")
-done <<<"$module_files"
+# Sort by declared module path, not directory name or the caller's locale.
+module_paths="$(python3 - "$ROOT" <<'PY'
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+root = pathlib.Path(sys.argv[1])
+files = subprocess.check_output([
+    "git", "ls-files", "--cached", "--others", "--exclude-standard", "-z",
+    "--", "go.mod", "**/go.mod",
+]).split(b"\0")
+env = dict(os.environ, GOWORK="off")
+entries = []
+for raw in set(files) - {b""}:
+    file = pathlib.Path(os.fsdecode(raw))
+    if not (root / file).is_file():
+        continue
+    module = json.loads(subprocess.check_output(
+        ["go", "mod", "edit", "-json"], cwd=root / file.parent, env=env,
+    ))
+    entries.append((module["Module"]["Path"], str(file.parent)))
+for _, directory in sorted(entries):
+    print(directory)
+PY
+)"
+[ -n "$module_paths" ] || die "no internal go.mod files found"
+mapfile -t modules <<<"$module_paths"
 
 # Always use this repository's workspace, even when CI or the caller exports
 # GOWORK=off or points it at a generated workspace elsewhere.

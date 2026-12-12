@@ -27,6 +27,8 @@ script/ci/run go-deps              # check standalone tidy and workspace coverag
 
 The script discovers tracked and new untracked `go.mod` files, excluding SDK
 submodules and ignored directories, and checks that `go.work` lists them all.
+Modules are processed in declared module-path order, independent of directory
+names and the caller's locale, so command output is stable across machines.
 `--fix` first repairs workspace membership, runs `GOWORK=off go mod tidy` in
 every module, runs `go work sync`, then tidies each module again to complete
 standalone checksums. It uses the repository's `go.work` even if `GOWORK` was
