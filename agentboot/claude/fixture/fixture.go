@@ -94,6 +94,12 @@ func run(ctx context.Context, script Script, cfg config, h *process.FakeHandle) 
 			if cfg.observe != nil {
 				cfg.observe(raw)
 			}
+			if reqID, ok := handshake(raw); ok {
+				// Answered like Claude Code answers initialize, and not
+				// part of the script's exchange.
+				answerHandshake(h, reqID)
+				continue
+			}
 			select {
 			case stdinMsgs <- raw:
 			case <-ctx.Done():
@@ -152,4 +158,32 @@ func run(ctx context.Context, script Script, cfg config, h *process.FakeHandle) 
 			}
 		}
 	}
+}
+
+// handshake reports whether raw is the initialize control request a
+// persistent session writes first at Open, and its request id.
+func handshake(raw json.RawMessage) (string, bool) {
+	var m struct {
+		Type      string `json:"type"`
+		RequestID string `json:"request_id"`
+		Request   struct {
+			Subtype string `json:"subtype"`
+		} `json:"request"`
+	}
+	if json.Unmarshal(raw, &m) != nil || m.Type != "control_request" || m.Request.Subtype != "initialize" {
+		return "", false
+	}
+	return m.RequestID, true
+}
+
+func answerHandshake(h *process.FakeHandle, reqID string) {
+	b, _ := json.Marshal(map[string]any{
+		"type": "control_response",
+		"response": map[string]any{
+			"subtype":    "success",
+			"request_id": reqID,
+			"response":   map[string]any{"session_state": "idle", "pid": 1, "claude_code_version": "fixture"},
+		},
+	})
+	_, _ = h.WriteOutput(append(b, '\n'))
 }

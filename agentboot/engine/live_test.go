@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -27,9 +28,33 @@ type liveProc struct {
 func newLiveProc(t *testing.T, script func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any)) *liveProc {
 	p := &liveProc{factory: process.NewFakeFactory(), in: make(chan map[string]any, 16)}
 	p.factory.OnStart = func(_ context.Context, _ process.LaunchSpec, h *process.FakeHandle) {
-		go script(h, json.NewDecoder(h.StdinR), p.in)
+		go script(h, json.NewDecoder(withoutHandshake(h.StdinR)), p.in)
 	}
 	return p
+}
+
+// withoutHandshake is r without the handshake a session writes first at
+// Open (an initialize control request, observed only), which these scripted
+// processes leave unanswered.
+func withoutHandshake(r io.Reader) io.Reader {
+	pr, pw := io.Pipe()
+	go func() {
+		dec, enc := json.NewDecoder(r), json.NewEncoder(pw)
+		for {
+			var v map[string]any
+			if err := dec.Decode(&v); err != nil {
+				_ = pw.CloseWithError(err)
+				return
+			}
+			if req, _ := v["request"].(map[string]any); v["type"] == "control_request" && req["subtype"] == "initialize" {
+				continue
+			}
+			if err := enc.Encode(v); err != nil {
+				return
+			}
+		}
+	}()
+	return pr
 }
 
 func send(t *testing.T, h *process.FakeHandle, v map[string]any) {

@@ -194,7 +194,16 @@ func (r *Runner) Execute(ctx context.Context, prompt string, opts ExecutionOptio
 		defer pumpWG.Done()
 		defer handle.closeStream()
 
+		states, _ := transport.(agentStateReader)
 		for ev := range decoderEvents {
+			if states != nil {
+				// The agent's own state report belongs to no turn; a
+				// persistent session compares it with its own, a one-shot
+				// run has no use for it.
+				if _, _, ok := states.AgentState(ev); ok {
+					continue
+				}
+			}
 			// Always append the raw event to result.Events for back-compat
 			// helpers (TextOutput, GetSessionID, …).
 			state.mu.Lock()
