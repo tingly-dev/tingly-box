@@ -657,14 +657,17 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         <Box ref={panelRef} sx={{ display: 'flex', height: '100%', minHeight: 0 }}>
         <Box ref={columnRef} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0, bgcolor: 'background.default' }}>
             <Box sx={{ px: 1.5, pt: 1, pb: 1, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-                {/* One row to name the thread and act on it, one quiet row of facts. */}
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                {/* One row to name the thread and act on it, one quiet row of facts.
+                    Back has the left column to itself: the title and the facts
+                    start at the same edge, so the way back reads apart from them. */}
+                <Box sx={{ display: 'grid', gridTemplateColumns: hideTitle ? 'minmax(0, 1fr)' : 'auto minmax(0, 1fr)', columnGap: 0.75, alignItems: 'center' }}>
                     {!hideTitle && (backLabel && !phone
                         ? <Button size="small" color="inherit" startIcon={<ArrowBack sx={{ fontSize: '16px !important' }} />} onClick={onBack} aria-label={t('thread.backTo', { place: backLabel })}
                             sx={{ color: 'text.secondary', flexShrink: 0, minWidth: 0, maxWidth: 140, px: 0.75, '& .MuiButton-icon': { mr: 0.5 } }}>
                             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{backLabel}</Box>
                         </Button>
                         : <IconButton size="small" onClick={onBack} aria-label={t('thread.back')}><ArrowBack fontSize="small" /></IconButton>)}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                     {hideTitle
                         ? <Box sx={{ flex: 1 }} />
                         : <>{!phone && <ThreadRefButton thread={thread} />}<ThreadTitle title={thread.title} onSave={saveTitle} /></>}
@@ -733,8 +736,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         )}
                         {phone && <Box sx={{ px: 2, py: 1, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('phone.desktopNote')}</Box>}
                     </Menu>
-                </Box>
-                <Box sx={{ pl: hideTitle ? 0.5 : 4.5 }}>
+                    </Box>
+                <Box sx={{ gridColumn: hideTitle ? 1 : 2, pl: 0.5 }}>
                     {phone ? (
                         <MetaLine items={[
                             <ThreadState status={thread.status} queued={thread.queued} />,
@@ -748,9 +751,9 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             // the next turn's is under the message box.
                             // The folder and branch are the details rail's.
                             !thread.branch && !session && t('thread.noRepo'),
-                            // The work, as badges whose details hover out (the
-                            // rail's Changes card carries them in full).
-                            <ThreadBadges thread={thread} tasks={false} work />,
+                            // Merged and conflicts; the commit count is the rail's
+                            // (Pull requests card), it says nothing about what to do next.
+                            <ThreadBadges thread={thread} tasks={false} />,
                             thread.uncommitted && (
                                 <Tooltip title={t('thread.uncommitted')}>
                                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
@@ -760,6 +763,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             ),
                         ]} />
                     )}
+                </Box>
                 </Box>
                 {/* A pending request card is already the call to action. */}
                 {needsUser(thread.status) && thread.wait_reason && !pendingRequestId && (
