@@ -100,7 +100,9 @@ func (s *MCPServer) Start() error {
 				arguments, _ = req.Params.Arguments.(map[string]any)
 			}
 
+			stopProgress := keepAlive(ctx, req)
 			result, err := s.handler.CallTool(ctx, toolName, arguments)
+			stopProgress()
 			if err != nil {
 				return &mcp.CallToolResult{
 					Content: []mcp.Content{
