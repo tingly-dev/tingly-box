@@ -28,7 +28,12 @@ const sessionStateStream = "testdata/claude-2.1.337-session-state.jsonl"
 
 func readStream(t *testing.T) []map[string]any {
 	t.Helper()
-	f, err := os.Open(sessionStateStream)
+	return readStreamFile(t, sessionStateStream)
+}
+
+func readStreamFile(t *testing.T, path string) []map[string]any {
+	t.Helper()
+	f, err := os.Open(path)
 	require.NoError(t, err)
 	defer f.Close()
 	var out []map[string]any
@@ -145,4 +150,96 @@ func count(hook *logtest.Hook, msg string) int {
 		}
 	}
 	return n
+}
+
+// replay runs a recorded stream through a persistent session, answering its
+// approvals, until turns turns have completed and the process has ended.
+func replay(t *testing.T, path string, turns int) *logtest.Hook {
+	t.Helper()
+	hook := logtest.NewGlobal()
+	level := logrus.GetLevel()
+	logrus.SetLevel(logrus.DebugLevel)
+	t.Cleanup(func() { logrus.SetLevel(level); hook.Reset() })
+
+	var script fixture.Script
+	for _, m := range readStreamFile(t, path) {
+		switch m["type"] {
+		case "control_response":
+		case "control_request":
+			req := m["request"].(map[string]any)
+			input, _ := req["input"].(map[string]any)
+			script = append(script, fixture.PermissionRequest(m["request_id"].(string), req["tool_name"].(string), input))
+		default:
+			script = append(script, fixture.Raw(m))
+		}
+	}
+	agent := claude.NewAgentWithFactory(claude.Config{}, fixture.Factory(script))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s, err := agent.Open(ctx, "hello", agentboot.ExecutionOptions{SessionID: "s1"})
+	require.NoError(t, err)
+	for done := 0; ; {
+		select {
+		case ev, ok := <-s.Events():
+			if !ok {
+				require.Equal(t, turns, done, "turns completed")
+				return hook
+			}
+			switch e := ev.(type) {
+			case agentboot.ApprovalRequestEvent:
+				require.NoError(t, s.Respond(e.ID, agentboot.ApprovalResponse{Approved: true}))
+			case agentboot.TurnCompleteEvent:
+				done++
+			}
+		case <-ctx.Done():
+			t.Fatal("the replay never ended")
+		}
+	}
+}
+
+func entry(hook *logtest.Hook, msg string) *logrus.Entry {
+	for _, e := range hook.AllEntries() {
+		if e.Message == msg {
+			return e
+		}
+	}
+	return nil
+}
+
+const (
+	heldMsg  = "agentboot: agent stayed running past the turn's result"
+	tallyMsg = "agentboot: agent state reports compared with the session's"
+)
+
+// Real streams: the session ends a turn at its result, Claude Code reports
+// idle only once a background agent and a queued message are done.
+func TestIdleWatch_RealStreams(t *testing.T) {
+	t.Run("background agent", func(t *testing.T) {
+		hook := replay(t, "testdata/claude-2.1.337-session-state-background.jsonl", 2)
+		held := entry(hook, heldMsg)
+		require.NotNil(t, held)
+		assert.Equal(t, "background", held.Data["reason"])
+		assert.Equal(t, 2, held.Data["turns"])
+		tally := entry(hook, tallyMsg)
+		require.NotNil(t, tally)
+		assert.Equal(t, 1, tally.Data["held_background"])
+		assert.Equal(t, 0, tally.Data["differ"])
+	})
+	t.Run("message queued after the reply", func(t *testing.T) {
+		hook := replay(t, "testdata/claude-2.1.337-session-state-queued.jsonl", 2)
+		held := entry(hook, heldMsg)
+		require.NotNil(t, held)
+		assert.Equal(t, "queued", held.Data["reason"])
+		tally := entry(hook, tallyMsg)
+		require.NotNil(t, tally)
+		assert.Equal(t, 1, tally.Data["held_queued"])
+	})
+	t.Run("plain turns", func(t *testing.T) {
+		hook := replay(t, sessionStateStream, 2)
+		assert.Nil(t, entry(hook, heldMsg))
+		tally := entry(hook, tallyMsg)
+		require.NotNil(t, tally)
+		assert.Equal(t, 2, tally.Data["idle_after_result"])
+		assert.Equal(t, 0, tally.Data["no_idle_at_exit"])
+	})
 }

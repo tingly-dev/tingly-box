@@ -172,6 +172,9 @@ type persistentSession struct {
 	agentCheck                *agentStateCheck
 	agentSawTurn              bool
 	agentAgree, agentDisagree int
+	// idle measures the agent's idle report against the turn's result
+	// (idle_watch.go). Guarded by mu.
+	idle idleWatch
 }
 
 // controlAnswer is the agent's answer to a control request: the body of a
@@ -211,6 +214,7 @@ func (s *persistentSession) Send(_ context.Context, prompt string) error {
 		s.turnStart = time.Now()
 		s.turnEvents = nil
 		s.agentSawTurn = false
+		s.idle.turnStart()
 	case SessionStateRunning:
 		s.mu.Unlock()
 		return ErrTurnInFlight
@@ -540,6 +544,7 @@ func (s *persistentSession) completeTurn(turnErr *ResultError) {
 	if s.state == SessionStateRunning {
 		s.state = SessionStateIdle
 	}
+	s.idle.result(time.Now())
 	s.mu.Unlock()
 
 	result := &Result{
@@ -558,10 +563,12 @@ func (s *persistentSession) completeTurn(turnErr *ResultError) {
 // TurnCompleteEvent: it is the turn's result, which carries the usage the
 // per-call events do not (output tokens, cache counts) and which a consumer
 // reading messages would otherwise never see.
-func (s *persistentSession) emitMessages(ev protocol.Event) {
-	for _, m := range s.transport.AccumulateMessage(ev) {
+func (s *persistentSession) emitMessages(ev protocol.Event) int {
+	msgs := s.transport.AccumulateMessage(ev)
+	for _, m := range msgs {
 		s.emit(MessageEvent{Raw: m})
 	}
+	return len(msgs)
 }
 
 // emit pushes a stream event, registering/cleaning up control-request
@@ -623,7 +630,11 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 		// A turn opening while Idle wasn't started by Send: the agent began
 		// it itself. Track it like any turn, so Send refuses to interleave
 		// with it and its TurnCompleteEvent has a turn to close.
-		unsolicited := detector != nil && s.state == SessionStateIdle && detector.IsTurnStart(ev)
+		wasIdle := s.state == SessionStateIdle
+		unsolicited := detector != nil && wasIdle && detector.IsTurnStart(ev)
+		if states != nil {
+			s.idle.event(wasIdle && unsolicited)
+		}
 		if unsolicited {
 			s.state = SessionStateRunning
 			s.turnStart = time.Now()
@@ -642,7 +653,14 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 			// Drop.
 
 		case EventKindMessage:
-			s.emitMessages(ev)
+			if n := s.emitMessages(ev); n > 0 && wasIdle && !unsolicited && states != nil {
+				// Output while the session read as idle: background work.
+				// An event the agent sends that the session emits nothing
+				// for (bookkeeping such as command_lifecycle) is not.
+				s.mu.Lock()
+				s.idle.output()
+				s.mu.Unlock()
+			}
 
 		case EventKindControl:
 			if parsed != nil {
@@ -710,6 +728,7 @@ func (s *persistentSession) terminate(streamErr error) {
 		s.mu.Lock()
 		closed := s.closeRequested
 		duringTurn := s.state == SessionStateRunning || (closed && s.closedInTurn)
+		s.idle.exit()
 		s.state = SessionStateTerminated
 		s.mu.Unlock()
 		s.logAgentStateTally()
