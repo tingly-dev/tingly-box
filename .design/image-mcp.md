@@ -1,7 +1,7 @@
 # Image MCP: Tingly Box's image generation and editing as MCP tools
 
-> Status: **proposed** (2026-12-12, TEP #3142). Nothing is built yet. D5a is
-> decided; D1–D8 are proposed; §10 lists the open questions.
+> Status: **proposed, not built** (2026-12-12, TEP #3142). Points marked
+> "decided" were chosen by the user; the rest is still the proposal.
 > Builds on `mcp.md` (sources, profiles, the MCP endpoint and token),
 > `claude-profile-mcp.md` (how a Claude Code launch gets an MCP profile),
 > `image-edit.md` / `image-edit-adapters.md` / `image-mask.md` (the image
@@ -34,13 +34,15 @@ gateway injection (`claude-profile-mcp.md` §3).
 
 | Tool | Client name (Claude Code) | Does |
 |---|---|---|
-| `generate` | `mcp__tb__images__generate` | text → image(s) |
-| `edit` | `mcp__tb__images__edit` | image(s) [+ mask] + text → image(s) |
+| `image_generate` | `mcp__tb__images__image_generate` | text → image(s) |
+| `image_edit` | `mcp__tb__images__image_edit` | image(s) [+ mask] + text → image(s) |
 
 Two tools, not one with a `mode` argument (`mcp-tool-granularity`): their
-inputs differ and a user may allow one and not the other. The source ID is the
-namespace, so the tool names stay short (`image_generate` would read
-`images__image_generate`). No model-list tool (§5, D5a).
+inputs differ and a user may allow one and not the other. The names carry the
+`image_` prefix (decided) so they read on their own wherever the source
+namespace is cut off (permission cards, the catalog, other clients); the
+doubled `images__image_…` in Claude Code is the accepted cost. No model-list
+tool (§5, D5a).
 
 **D2. In process, not the `mcp-builtin` stdio binary.** The tools call the
 image core directly. A stdio subprocess would have to call back into Tingly Box
@@ -57,7 +59,7 @@ only lists real sources (`ListClientSourceToolsForMCP`).
 **D3. The schemas mirror the OpenAI Images parameters the gateway already
 accepts, trimmed to what an agent needs.**
 
-`generate`:
+`image_generate`:
 
 | Arg | Type | Default | Notes |
 |---|---|---|---|
@@ -67,18 +69,25 @@ accepts, trimmed to what an agent needs.**
 | `quality` | `low` / `medium` / `high` / `auto` | `auto` | |
 | `n` | integer 1–4 | 1 | Codex fans out to n calls (`image-edit.md`) |
 
-`edit`: the same, plus
+`image_edit`: the same, plus
 
 | Arg | Type | Notes |
 |---|---|---|
-| `images` | array of string, 1–5, required | Each an **absolute local path** or a **data URL / bare base64**. No http(s) URLs (SSRF; same rule as the JSON edit route) |
+| `images` | array of string, 1–5, required | Each an **absolute local path** or a **data URL / bare base64**. No relative paths, no http(s) URLs (SSRF; same rule as the JSON edit route) |
 | `mask` | string | Same forms. OpenAI semantics: transparent = edit; the vendor adapters already flip it where needed (`image-edit-adapters.md` §3.1) |
 
-- Paths make chaining cheap: the agent passes back the path `generate`
+- Paths make chaining cheap: the agent passes back the path `image_generate`
   returned, or a file in its workspace, without base64 in the transcript.
+- **Paths are explicit (decided):** absolute only, used as given. tb runs in
+  its own directory, not the agent's, so a relative path would resolve against
+  the wrong folder; it is refused, and so is a path that doesn't exist, each
+  with an error naming the path. No folder allow list: the agent already reads
+  these files itself.
 - A path must be a regular file whose sniffed type is PNG, JPEG or WebP, at
   most 20 MiB. Non-images are refused, so a token holder can't use the tool to
   read arbitrary files out.
+- `preview` (boolean, default `true`, both tools; decided): `false` returns
+  only the paths, for agents that just need the files (§4).
 - Left out of v1: `background`, `style`, `output_format`, `reasoning_effort`,
   `response_format`. Add one when an agent needs it; the core already takes
   them.
@@ -90,9 +99,9 @@ accepts, trimmed to what an agent needs.**
 **D4. Files are the result; the model gets a small preview.** Each call
 returns:
 
-1. One MCP `image` block per result, a **preview** downscaled to at most 1024
-   px on the long edge (JPEG, or PNG when it has alpha), so the model can look
-   at what it made (about 1.4k tokens each).
+1. Unless `preview: false`, one MCP `image` block per result, a **preview**
+   downscaled to at most 1024 px on the long edge (JPEG, or PNG when it has
+   alpha), so the model can look at what it made (about 1.4k tokens each).
 2. One `text` block: for each image, the absolute path of the full-size file,
    its pixel size and the model that made it, plus any `revised_prompt`.
 3. `structuredContent`: `{images: [{path, width, height, mime_type}], model}`.
@@ -136,9 +145,9 @@ description (decided).** At first the agent doesn't know which model to pass.
   (also in `structuredContent`). The list is read at call time, so it is never
   stale. The check runs before any upstream call, so the retry costs a few
   hundred tokens and no money.
-- `edit`'s list leaves out models whose vendor is known to have no edit surface
+- `image_edit`'s list leaves out models whose vendor is known to have no edit surface
   (the adapters already refuse Kimi and MiniMax), so it can differ from
-  `generate`'s.
+  `image_generate`'s.
 - The descriptions are **fixed text** that state the rule: "`model` is
   optional. Omit it to use the default image model. If it is missing or not
   valid, the error lists the models you can use; call again with one of them."
@@ -210,7 +219,7 @@ message, never a protocol error,** so the agent can read it and adapt.
 | Case | Message carries |
 |---|---|
 | Missing or invalid argument (`prompt`, `n`, size, form of an image) | which argument and the allowed values |
-| Path not found, not a file, not an image, too large | the path and the reason |
+| Path relative, not found, not a file, not an image, too large | the path and the reason |
 | No image rule / unknown model / several rules and no `model` | the current models with their providers (D5a) |
 | Vendor can't do it (Kimi edit, xAI mask, MiniMax edit…) | the adapter's existing message |
 | Upstream error (content policy, quota, auth) | provider name + upstream message (as `postJSON` already keeps) |
@@ -219,19 +228,15 @@ message, never a protocol error,** so the agent can read it and adapt.
 
 ## 10. Open questions
 
-1. Tool names `generate` / `edit` under source `images`, or `image_generate` /
-   `image_edit`?
-2. Should `edit` paths be limited to certain roots (the agent's workspace, the
-   image folder), beyond "must be an image"?
-3. Should the preview be optional (`preview: false`) for agents that only need
-   the files?
+None at the moment; D5a, the tool names, explicit paths and the optional
+preview are decided.
 
 ## 11. Staged plan
 
 | Stage | Change |
 |---|---|
 | 1 | Extract the image core from the two HTTP handlers; `persistImages` returns paths. Pure refactor; the HTTP routes behave the same (existing tests). |
-| 2 | In-process source kind in `internal/mcp/runtime`; `images` source with `generate` / `edit`; registration in `RegisterBuiltinTools`; own timeout; previews; errors. Tests: schema, path checks, model resolution, error table, and an end-to-end call through `/api/v1/mcp/default` against a fixture image upstream. |
+| 2 | In-process source kind in `internal/mcp/runtime`; `images` source with `image_generate` / `image_edit`; registration in `RegisterBuiltinTools`; own timeout; previews; errors. Tests: schema, path checks, model resolution, error table, and an end-to-end call through `/api/v1/mcp/default` against a fixture image upstream. |
 | 3 | Frontend: the built-in card on MCP Tools and the "no image rule" hint. |
 | 4 | Probe with a real Claude Code (`projects-live-harness`): permission prompt, preview visible, path usable, long call not timed out. |
 
