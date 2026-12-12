@@ -83,32 +83,20 @@ func (c *Coordinator) proposeReopenCard(p *db.Project, offer ReopenOffer, altern
 	if err := checkProposals(context.Background(), p, []Suggestion{alternative}); err != nil {
 		return nil, err
 	}
+	// Labels are the frontend's words (it localizes them), as the built-in
+	// start and dismiss actions already are.
 	card := ProposalCard{
 		Suggestions: []Suggestion{alternative},
 		Reopen:      &offer,
 		Actions: []CardAction{
-			{ID: ActionReopen, Label: "Reopen " + threadNameOf(offer.Seq, offer.ThreadID, offer.Title), Style: "primary", Scope: "card"},
-			{ID: ActionStart, Label: "Use new", Style: "primary", Scope: "item"},
+			{ID: ActionReopen, Style: "primary", Scope: "card"},
+			{ID: ActionStart, Style: "primary", Scope: "item"},
 			{ID: ActionDismiss, Style: "default", Scope: "card"},
 		},
 	}
 	m := c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvSuggestions, Payload: jsonString(card)})
 	c.final(m)
 	return m, nil
-}
-
-// threadNameOf names a thread as a card's button does: its number and title
-// when it has them.
-func threadNameOf(seq int, id, title string) string {
-	switch {
-	case seq > 0 && title != "":
-		return fmt.Sprintf("#%d %q", seq, title)
-	case seq > 0:
-		return fmt.Sprintf("#%d", seq)
-	case title != "":
-		return fmt.Sprintf("%q", title)
-	}
-	return short(id)
 }
 
 // ReopenFromCard runs a proposal card's reopen action: the resolved thread
@@ -128,6 +116,9 @@ func (c *Coordinator) ReopenFromCard(ctx context.Context, mainThreadID, eventID 
 	if err != nil {
 		return nil, err
 	}
+	// A thread already open (a reopen that landed but whose message did not,
+	// or a second card) still gets the message: the card is not done until
+	// the follow-up reached the thread.
 	if t.Status == db.ThreadResolved {
 		if _, err := c.threads.Reopen(t.ID, src); err != nil {
 			return nil, err
@@ -138,10 +129,11 @@ func (c *Coordinator) ReopenFromCard(ctx context.Context, mainThreadID, eventID 
 				pl.Suggestions[i].Dismissed = true
 			}
 		}
-		if msg := strings.TrimSpace(pl.Reopen.Message); msg != "" {
-			if _, _, err := c.threads.sendWith(ctx, t.ID, msg, nil, src, SendInsert); err != nil {
-				return nil, err
-			}
+	}
+	if msg := strings.TrimSpace(pl.Reopen.Message); msg != "" {
+		// The words are the coordinator's, relayed: the thread is told so.
+		if _, _, err := c.threads.sendWith(ctx, t.ID, msg, nil, fromThread(m.ID), SendInsert); err != nil {
+			return nil, err
 		}
 	}
 	pl.Reopen.Done = true

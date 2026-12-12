@@ -2,6 +2,8 @@ package project
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -192,7 +194,7 @@ func TestReopenCardOffersANewThreadInstead(t *testing.T) {
 	card := f.reopenCard(t)
 	assert.Contains(t, card.Payload, "Drop the title dot")
 	assert.Contains(t, card.Payload, `"id":"reopen"`)
-	assert.Contains(t, card.Payload, `"label":"Use new"`)
+	assert.Contains(t, card.Payload, `"id":"start"`)
 	assert.Contains(t, card.Payload, `"id":"dismiss"`)
 
 	_, err = f.svc.Coordinator.PerformCardAction(context.Background(), f.project.MainThreadID, card.ID, ActionStart, []int{0}, Source{})
@@ -362,8 +364,9 @@ func TestResolveThreadNeedsTheUsersWordsOrAFinishedHandoff(t *testing.T) {
 			run(t, th.Cwd, "git", "commit", "-q", "--allow-empty", "-m", "later")
 		}, "1 commit after the merge"},
 		"uncommitted changes": {func(f *reopenFixture, th *db.Thread) {
-			th.Uncommitted = true
-			require.NoError(t, f.store.SaveThread(th))
+			// The worktree is read live: the stored flag alone would not do.
+			run(t, th.Cwd, "git", "commit", "-q", "--allow-empty", "-m", "prep")
+			require.NoError(t, os.WriteFile(filepath.Join(th.Cwd, "dirty.txt"), []byte("x\n"), 0o644))
 		}, "uncommitted changes"},
 	}
 	for name, c := range refused {

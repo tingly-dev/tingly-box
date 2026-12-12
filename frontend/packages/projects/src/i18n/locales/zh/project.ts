@@ -101,6 +101,7 @@ export const project: Dict<typeof projectEn> = {
         dismissConfirmTitle: '忽略这个提案？',
         dismissConfirm: '“{{title}}”不会启动；对话里仍保留这条记录。',
         dismissAllConfirm: '忽略全部 {{count}} 个提案？它们都不会启动。',
+        reopenAction: '重开 {{name}}', useNew: '用新线程',
         reopenRow: '继续这个已解决的线程', reopened: '已重开', dismissed: '已忽略',
         dismissReopenConfirm: '忽略这个提议？线程保持已解决，也不会新开线程。',
         decisionWho: '协调者', decisionKind: '请你决定', decisionHere: '本线程', decisionAutoAt: '{{time}} 自动选推荐项', decisionAutoNever: '不会自动回答', decisionAutoBy: '按协调者的自动回答设置', recommended: '推荐', choose: '选这个', chosen: '已选', autoAnswered: '已由协调者自动回答', autoAnsweredBy: '协调者已自动回答这张卡。',

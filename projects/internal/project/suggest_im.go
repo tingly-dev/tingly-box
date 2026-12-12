@@ -22,6 +22,8 @@ const (
 	choiceDismissAll = "dall"
 	// maxSuggestionButtons is how many proposals get a button of their own.
 	maxSuggestionButtons = 6
+	// choiceReopen is the value of the button that reopens a card's source thread.
+	choiceReopen = "ropen"
 )
 
 // choiceStart is the value of the button that starts proposal i.
@@ -103,19 +105,33 @@ func (c *Coordinator) pendingSuggestions(threadID, eventID string) (db.ThreadEve
 	return db.ThreadEvent{}, nil, false
 }
 
+// reopenOfChoice reports the value of the button that reopens the card's
+// source thread; reopenOfReply reads a reply "reopen" as that choice.
+func reopenOfChoice(value string) bool { return value == choiceReopen }
+
+func reopenOfReply(text string) bool {
+	return strings.EqualFold(strings.TrimSpace(strings.Trim(text, " \t:,.!")), "reopen")
+}
+
 // suggestions offers the proposed threads of a suggestions card to the chats
-// of the project.
+// of the project, and a card's offer to reopen its source thread.
 func (r *Relay) suggestions(e db.ThreadEvent) {
 	var pl suggestionsPayload
 	if json.Unmarshal([]byte(e.Payload), &pl) != nil || len(pl.Suggestions) == 0 {
 		return
 	}
+	reopen := pl.Reopen != nil && !pl.Reopen.Done && !pl.Reopen.Dismissed
 	t, err := r.store.GetThread(e.ThreadID)
 	if err != nil {
 		return
 	}
 	var lines []string
-	choices := []agent.Choice{{Value: choiceStartAll, Label: msgcat.Text(msgcat.KeyRelayStartAll)}}
+	var choices []agent.Choice
+	if reopen {
+		choices = append(choices, agent.Choice{Value: choiceReopen, Label: msgcat.Text(msgcat.KeyRelayReopenOption, threadTag(pl.Reopen.Seq, pl.Reopen.Title))})
+	} else {
+		choices = append(choices, agent.Choice{Value: choiceStartAll, Label: msgcat.Text(msgcat.KeyRelayStartAll)})
+	}
 	for i, s := range pl.Suggestions {
 		if s.ThreadID != "" || s.Dismissed || s.Superseded {
 			continue
@@ -132,8 +148,13 @@ func (r *Relay) suggestions(e db.ThreadEvent) {
 	if len(lines) == 0 {
 		return
 	}
-	choices = append(choices, agent.Choice{Value: choiceDismissAll, Label: msgcat.Text(msgcat.KeyRelayDismissAll)})
+	if !reopen {
+		choices = append(choices, agent.Choice{Value: choiceDismissAll, Label: msgcat.Text(msgcat.KeyRelayDismissAll)})
+	}
 	body := msgcat.Text(msgcat.KeyRelaySuggestionsBody, strings.Join(lines, "\n"))
+	if reopen {
+		body = msgcat.Text(msgcat.KeyRelayReopenBody, threadTag(pl.Reopen.Seq, pl.Reopen.Title)) + "\n" + strings.Join(lines, "\n")
+	}
 	r.enqueueJob(relayJob{
 		threadIDs:        []string{e.ThreadID},
 		requestProjectID: t.ProjectID,
@@ -157,6 +178,10 @@ func (r *Relay) CardSettled(e db.ThreadEvent, src Source) {
 		return
 	}
 	var started, dismissed, expired, left []string
+	reopened := ""
+	if pl.Reopen != nil && pl.Reopen.Done {
+		reopened = threadTag(pl.Reopen.Seq, pl.Reopen.Title)
+	}
 	for _, s := range pl.Suggestions {
 		switch {
 		case s.ThreadID != "":
@@ -181,6 +206,9 @@ func (r *Relay) CardSettled(e db.ThreadEvent, src Source) {
 		where = msgcat.Text(msgcat.KeyRelayWhereAuto)
 	}
 	var lines []string
+	if reopened != "" {
+		lines = append(lines, msgcat.Text(msgcat.KeyRelayCardReopened, where, reopened))
+	}
 	if len(started) > 0 {
 		lines = append(lines, msgcat.Text(msgcat.KeyRelayCardStarted, where, strings.Join(started, ", ")))
 	}

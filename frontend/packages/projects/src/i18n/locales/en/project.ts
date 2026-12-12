@@ -98,6 +98,7 @@ export const project = {
         dismissConfirmTitle: 'Dismiss this proposal?',
         dismissConfirm: '"{{title}}" will not start. The record stays in the conversation.',
         dismissAllConfirm: 'Dismiss all {{count}} proposals? None of them will start.',
+        reopenAction: 'Reopen {{name}}', useNew: 'Use new',
         reopenRow: 'Continue the resolved thread', reopened: 'Reopened', dismissed: 'Dismissed',
         dismissReopenConfirm: 'Dismiss this offer? The thread stays resolved and no new thread starts.',
         decisionWho: 'Coordinator', decisionKind: 'Decision', decisionHere: 'this thread', decisionAutoAt: 'Picks the recommended option at {{time}}', decisionAutoNever: 'Won’t auto-answer', decisionAutoBy: 'By the coordinator’s auto-answer setting', recommended: 'Recommended', choose: 'Choose', chosen: 'Chosen', autoAnswered: 'Auto-answered by the coordinator', autoAnsweredBy: 'The coordinator answered this automatically.',

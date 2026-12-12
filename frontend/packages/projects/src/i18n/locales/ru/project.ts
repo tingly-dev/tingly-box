@@ -101,6 +101,7 @@ export const project: PluralDict<typeof en> = {
         dismissConfirmTitle: 'Отклонить это предложение?',
         dismissConfirm: '«{{title}}» не будет запущено; запись останется в разговоре.',
         dismissAllConfirm: 'Отклонить все предложения ({{count}})? Ни одно не будет запущено.',
+        reopenAction: 'Переоткрыть {{name}}', useNew: 'Новая ветка',
         reopenRow: 'Продолжить завершённый поток', reopened: 'Переоткрыт', dismissed: 'Отклонено',
         dismissReopenConfirm: 'Отклонить это предложение? Поток останется завершённым, новый поток не запустится.',
         decisionWho: 'Координатор', decisionKind: 'Решение', decisionHere: 'этот поток', decisionAutoAt: 'В {{time}} будет выбран рекомендованный вариант', decisionAutoNever: 'Автоответа не будет', decisionAutoBy: 'По настройке автоответа координатора', recommended: 'Рекомендуется', choose: 'Выбрать', chosen: 'Выбрано', autoAnswered: 'Координатор ответил автоматически', autoAnsweredBy: 'Координатор ответил на эту карточку автоматически.',

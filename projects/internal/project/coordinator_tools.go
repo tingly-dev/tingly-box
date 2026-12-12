@@ -471,7 +471,13 @@ func (c *Coordinator) handoffGaps(t *db.Thread) []string {
 	} else if f.Commits > 0 {
 		gaps = append(gaps, fmt.Sprintf("%d %s after the merge", f.Commits, plural(f.Commits, "commit")))
 	}
-	if t.Uncommitted {
+	dirty := t.Uncommitted
+	if t.Cwd != "" {
+		// The stored flag is from the last turn; an edit made since is only
+		// in the worktree.
+		dirty = Stats(context.Background(), t.Cwd, t.BaseBranch).Uncommitted
+	}
+	if dirty {
 		gaps = append(gaps, "uncommitted changes")
 	}
 	return gaps

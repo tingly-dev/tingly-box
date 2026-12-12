@@ -306,6 +306,10 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
     // Once the reopen offer is settled (reopened, or the user took the new
     // thread), the card has nothing left to choose.
     const actions = reopen && !reopenOpen ? [] : (pl?.actions ?? DEFAULT_ACTIONS);
+    // The reopen card's words are the frontend's, like the built-in actions'.
+    const reopenName = reopen ? [reopen.seq ? `#${reopen.seq}` : '', reopen.title ?? ''].filter(Boolean).join(' ') : '';
+    const labelOf = (a: ProposalAction) => a.label
+        ?? (reopen ? (a.id === 'reopen' ? t('conversation.reopenAction', { name: reopenName }) : a.id === 'start' ? t('conversation.useNew') : undefined) : undefined);
     // Proposals still offerable: started and dismissed ones are not.
     const remaining = visible.filter(({ s }) => !s.thread_id).length;
     const itemActions = actions.filter((a) => (a.scope ?? 'item') !== 'card');
@@ -395,14 +399,14 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
                                 {started
                                     ? <Button size="small" variant="text" onClick={() => onOpen(s.thread_id!)}>{t('conversation.openThread')}</Button>
-                                    : itemActions.map((a) => button(a, [i], s.title))}
+                                    : itemActions.map((a) => button(a, [i], s.title, labelOf(a)))}
                             </Box>
                         </Box>
                     );
                 })}
                 {cardActions.length > 0 && (
                     <Box data-testid="proposal-card-actions" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.25 }}>
-                        {cardActions.map((a) => button(a, []))}
+                        {cardActions.map((a) => button(a, [], undefined, labelOf(a)))}
                     </Box>
                 )}
             </Box>
@@ -410,7 +414,7 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
                 open={confirm !== null}
                 title={t('conversation.dismissConfirmTitle')}
                 description={confirm?.indexes.length === 0
-                    ? reopen && remaining === 0
+                    ? reopenOpen
                         ? t('conversation.dismissReopenConfirm')
                         : t('conversation.dismissAllConfirm', { count: remaining })
                     : t('conversation.dismissConfirm', { title: confirm?.title ?? '' })}

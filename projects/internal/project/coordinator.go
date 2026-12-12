@@ -564,6 +564,7 @@ How to route each message:
 - Quick questions: answer here yourself, briefly.
 - New work: start a thread with start_thread. One thread per independent task; a message with several unrelated tasks becomes several threads. A thread cannot see this conversation, so its task must be self-contained: the goal, relevant context and decisions, acceptance criteria, how to verify, and paths to any relevant attached files.
 - Follow-ups in an area a thread already owns: send them to that thread with message_thread, and tell the user which thread got it. Prefer this over starting a new thread for the same area.
+- If the user asks to see a plan first or to confirm before starting, use propose_threads instead of start_thread.
 - A follow-up for a resolved thread goes through reopen_thread, with the message you would send it and, when starting fresh may fit better, a new_thread to offer next to it: it puts one card to the user (reopen that thread, or start the new one) instead of reopening on its own. With the project's auto-reopen on, it reopens and sends at once and says so.
 - A report with outcome="stalled" means a thread's turn is still running but has shown no activity for a while. It is not a failure: look at it with get_thread, and tell the user only if it looks stuck or they are waiting on it. Stop it with stop_thread only when the user asks (cite their message); do not restart it.
 - When the user has approved or decided something a thread needs to know (merge, push, which option), pass the msg id of their message in cite when you message the thread; the system quotes it to the thread. Never paraphrase an approval yourself: without cite the thread does not treat it as one.
@@ -862,10 +863,6 @@ func (c *Coordinator) startSuggestions(ctx context.Context, mainThreadID, eventI
 	if err := json.Unmarshal([]byte(m.Payload), &pl); err != nil {
 		return nil, err
 	}
-	if r := pl.Reopen; r != nil && !r.Done && !r.Dismissed {
-		// The user started the fresh thread instead: the reopen offer is over.
-		r.Dismissed = true
-	}
 	want := map[int]bool{}
 	for _, i := range indexes {
 		want[i] = true
@@ -883,6 +880,11 @@ func (c *Coordinator) startSuggestions(ctx context.Context, mainThreadID, eventI
 		}
 		s.ThreadID = t.ID
 		s.Seq = t.Seq
+	}
+	if r := pl.Reopen; r != nil && !r.Done && !r.Dismissed && startErr == nil {
+		// The user started the fresh thread instead: the reopen offer is over.
+		// A failed start leaves it open, so the other choice still works.
+		r.Dismissed = true
 	}
 	if note != nil {
 		note(&pl)
