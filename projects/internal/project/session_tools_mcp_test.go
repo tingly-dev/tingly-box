@@ -113,3 +113,46 @@ func TestMainThreadMCPRequiresActiveCoordinatorTurn(t *testing.T) {
 	turn.begin(p, true, ToolOrigin{})
 	require.False(t, turn.quiet.Load())
 }
+
+// The thread's tool server is stateless, so Claude Code (MCP 2026-07-28) and
+// older clients all connect. A stateful handler would answer a 2026-07-28 client
+// with 2025-11-25 (see session_tools_mcp.go).
+func TestSessionToolsMCPNegotiatesProtocolVersions(t *testing.T) {
+	ctx := context.Background()
+	store, err := db.Open(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	root := t.TempDir()
+	p, err := store.OpenFolder(root, "")
+	require.NoError(t, err)
+	thread := &db.Thread{ProjectID: p.ID, Cwd: root, Title: "Test"}
+	require.NoError(t, store.CreateThread(thread))
+	svc := &Service{Store: store, Layout: Layout{Root: t.TempDir()}, Hub: NewHub()}
+	svc.Coordinator = &Coordinator{store: store, layout: svc.Layout, hub: svc.Hub}
+	server := &sessionToolsMCP{service: svc}
+	t.Cleanup(func() { _ = server.close(ctx) })
+	_, err = server.config(thread.ID)
+	require.NoError(t, err)
+	url := server.urls[thread.ID]
+
+	for _, tc := range []struct{ ask, want string }{
+		{"", "2026-07-28"},
+		{"2025-11-25", "2025-11-25"},
+		{"2025-06-18", "2025-06-18"},
+	} {
+		t.Run("asks "+tc.ask, func(t *testing.T) {
+			var opts *mcp.ClientSessionOptions
+			if tc.ask != "" {
+				opts = &mcp.ClientSessionOptions{ProtocolVersion: tc.ask}
+			}
+			client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+			session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: url}, opts)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = session.Close() })
+			require.Equal(t, tc.want, session.InitializeResult().ProtocolVersion)
+			tools, err := session.ListTools(ctx, nil)
+			require.NoError(t, err)
+			require.NotEmpty(t, tools.Tools)
+		})
+	}
+}
