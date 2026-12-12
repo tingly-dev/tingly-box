@@ -208,5 +208,6 @@
 | [cli-entry-semantics.md](./cli-entry-semantics.md) | CLI entry semantics: npx vs installed CLI, daemon default | 设计说明；局部实施状态见正文 |
 | [npm.md](./npm.md) | npm distribution | 设计说明；局部实施状态见正文 |
 | [ci.md](./ci.md) | CI：哪些 workflow 何时跑、为什么、改的规则；附新增 npm 包的发布流程 | 现行；唯一的 CI 文档 |
+| [licenses.md](./licenses.md) | Go 依赖许可证门禁、allowlist 与第三方 notices 的生成和分发 | 现行；门禁在 `verify-ci.yml` |
 | [shortcut.md](./shortcut.md) | Desktop Shortcut: Design and Decisions | 设计说明；局部实施状态见正文 |
 | [tui.md](./tui.md) | Federated TUI: Design and Decisions | 设计说明；局部实施状态见正文 |
