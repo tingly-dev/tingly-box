@@ -105,6 +105,17 @@ func (c *LbCmd) runOne() error {
 		return err
 	}
 
+	for i, step := range scn.Program {
+		if (step.Request != nil) == (step.Advance != "") {
+			return fmt.Errorf("program step %d: specify exactly one of request or advance", i+1)
+		}
+		if step.Advance != "" {
+			d, err := time.ParseDuration(step.Advance)
+			if err != nil || d < 0 {
+				return fmt.Errorf("program step %d: invalid advance duration %q", i+1, step.Advance)
+			}
+		}
+	}
 	rule, err := buildLBRule(scn)
 	if err != nil {
 		return err

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -190,6 +191,8 @@ func runRealAgentTests(agentName string, modelsFile string, opts agentRunOpts) (
 		return nil, fmt.Errorf("unknown agent: %q (available: claude, codex, opencode)", agentName)
 	}
 
+	agentName = string(profileType)
+
 	// Prompt priority: a non-empty CLI/positional `prompt` overrides everything
 	// (applies to all entries). Otherwise each entry's yaml `prompt` field is
 	// used, falling back to the agent default. The CLI override is captured here;
@@ -244,7 +247,9 @@ func runRealAgentTests(agentName string, modelsFile string, opts agentRunOpts) (
 		r := runOneRealAgentTest(profileType, entry, entryPrompt, opts.timeout)
 		results = append(results, r)
 		printRealAgentTestResult(r)
-		appendSummary(writer, r)
+		if err := writer.Append(r); err != nil {
+			return results, fmt.Errorf("persist %s: %w", entry.Name, err)
+		}
 		fmt.Println()
 	}
 
@@ -430,4 +435,14 @@ func printAgentSummary(results []*RealAgentTestResult) {
 	}
 	w.Flush()
 	fmt.Println()
+}
+
+// recordAgentResult preserves the result even when persistence fails, and makes
+// the command's exit status reflect both execution and reporting failures.
+func recordAgentResult(writer *summaryWriter, r *RealAgentTestResult) error {
+	var runErr error
+	if !r.Success {
+		runErr = fmt.Errorf("%s / %s: %s", r.Agent, r.EntryName, getStatus(r))
+	}
+	return errors.Join(runErr, writer.Append(r))
 }

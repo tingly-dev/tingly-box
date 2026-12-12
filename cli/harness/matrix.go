@@ -159,6 +159,10 @@ func (m *MatrixCmd) Run() error {
 		logrus.SetLevel(logrus.DebugLevel)
 	}
 
+	if m.BatchCount < 1 {
+		return fmt.Errorf("--batch must be at least 1")
+	}
+
 	// Resolve flag conflicts early.
 	if m.Streaming && m.NonStream {
 		return fmt.Errorf("cannot specify both --streaming and --non-streaming")
@@ -236,6 +240,10 @@ func (m *MatrixCmd) Run() error {
 	results := filterResults(combined, m)
 	if len(m.Definitions) > 0 && len(results) == 0 {
 		return fmt.Errorf("no definition test cases matched the selected filters")
+	}
+
+	if len(results) == 0 {
+		return fmt.Errorf("no matrix tests matched the selected mode and filters")
 	}
 
 	// Output results
@@ -332,7 +340,10 @@ func driverDir() (string, error) {
 // are not pair-derived (idempotent, flags, content_shapes) only honor these
 // flags through this post-filter.
 func filterResults(results []protocoltest.TestResult, m *MatrixCmd) []protocoltest.TestResult {
-	var filtered []protocoltest.TestResult
+	if len(m.Sources) == 0 && len(m.Targets) == 0 && !m.Streaming && !m.NonStream {
+		return results
+	}
+	filtered := make([]protocoltest.TestResult, 0, len(results))
 
 	for _, r := range results {
 		if len(m.Sources) > 0 && !slices.Contains(m.Sources, string(r.Source)) {

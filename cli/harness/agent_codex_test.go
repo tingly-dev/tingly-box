@@ -2,8 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tomlpkg "github.com/pelletier/go-toml/v2"
 )
@@ -48,5 +52,32 @@ func TestCodexHomeFilesMatchProductConfig(t *testing.T) {
 	}
 	if auth["OPENAI_API_KEY"] != "tok-123" {
 		t.Errorf("auth.json = %s", authJSON)
+	}
+}
+
+// This opt-in test runs the installed Codex CLI over real HTTP against the
+// authenticated mock gateway. It needs no external provider or account.
+func TestCodexAgentMockAuthorization(t *testing.T) {
+	if os.Getenv("HARNESS_CODEX_E2E") != "1" {
+		t.Skip("set HARNESS_CODEX_E2E=1 to run the real Codex CLI")
+	}
+	if _, err := exec.LookPath("codex"); err != nil {
+		t.Fatal("HARNESS_CODEX_E2E=1 requires codex on PATH")
+	}
+	// A developer's own home/key must not leak into the isolated test provider.
+	t.Setenv("CODEX_HOME", filepath.Join(t.TempDir(), "unused-parent-home"))
+	t.Setenv("OPENAI_API_KEY", "wrong-inherited-key")
+	results, err := runVirtualAgentTest("codex", agentRunOpts{timeout: 45 * time.Second})
+	if err != nil {
+		if len(results) > 0 {
+			t.Logf("Codex output:\n%s\nError: %s", results[0].Output, results[0].Error)
+		}
+		t.Fatalf("authenticated mock round trip failed: %v", err)
+	}
+	if len(results) != 1 || !results[0].Success {
+		t.Fatalf("expected one successful mock round trip, got %+v", results)
+	}
+	if _, err := os.Stat(os.Getenv("CODEX_HOME")); !os.IsNotExist(err) {
+		t.Fatalf("parent CODEX_HOME was touched: %v", err)
 	}
 }
