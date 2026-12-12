@@ -62,6 +62,7 @@ export default {
       "outcomeDenied": "Denied",
       "outcomeNotAnswered": "Not answered",
       "output": "Output",
+      "threadMessageTo": "To {{thread}}",
       "previewClipped": "Shortened — click to see it all",
       "previewMore_one": "1 more — click to see it",
       "previewMore_other": "{{count}} more — click to see them all",

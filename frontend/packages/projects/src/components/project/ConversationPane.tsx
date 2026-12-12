@@ -29,6 +29,7 @@ import { MessageDetailControl } from '../MessageDetailControl';
 import { useTranscriptHost } from '../../transcript/context';
 import { Settings } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
+import { HoverPreview, PreviewHint, PreviewSection, clip } from '../../transcript/HoverPreview';
 import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
@@ -106,8 +107,19 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
     if (detail === 'concise' && pl.kind === 'finished') return null;
     const hasText = message.content.trim() !== '';
     const toggle = () => hasText && setOpen((v) => !v);
+    // Folded, the report reads on hover or focus like any folded transcript row.
+    const preview = () => {
+        const shown = clip(message.content.trim());
+        return (
+            <>
+                <PreviewSection text={shown.text} mono={false} />
+                {shown.clipped && <PreviewHint>{t('conversation.previewClipped')}</PreviewHint>}
+            </>
+        );
+    };
     return (
         <Box>
+            <HoverPreview disabled={open || !hasText} render={preview}>
             <DisclosureRow variant="inline" open={open} onToggle={hasText ? toggle : undefined} sx={{ fontSize: fontSizes.sm }}>
                 <Box component="span" title={t(`thread.status.${pl.status}`)} sx={{ display: 'inline-flex', flexShrink: 0 }}>
                     <ThreadStateMark status={pl.status} />
@@ -120,6 +132,7 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
                     {t('conversation.openThread')}
                 </Box>
             </DisclosureRow>
+            </HoverPreview>
             <Collapse in={open} unmountOnExit>
                 <Box sx={{ mt: 0.5, ml: 0.5, pl: 1.5, borderLeft: 2, borderColor: 'divider', color: 'text.secondary', fontSize: fontSizes.sm }}>
                     <Markdown text={message.content} />
