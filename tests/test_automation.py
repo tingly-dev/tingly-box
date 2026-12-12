@@ -414,7 +414,10 @@ class TestAutomation:
                 ],
                 stdout=log_file,
                 stderr=subprocess.STDOUT,
-                cwd=str(self.temp_dir)
+                cwd=str(self.temp_dir),
+                # The fixture may pin the legacy default user token; keep it
+                # instead of having startup replace it (see .design/security.md).
+                env={**os.environ, "TINGLY_BOX_KEEP_LEGACY_TOKENS": "1"},
             )
 
         logger.info("Server started")

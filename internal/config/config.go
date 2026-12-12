@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
@@ -22,7 +23,6 @@ import (
 	guardrailsutils "github.com/tingly-dev/tingly-box/internal/guardrails/utils"
 	"github.com/tingly-dev/tingly-box/internal/loadbalance"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/pkg/auth"
 )
 
 // Config represents the global configuration
@@ -39,10 +39,13 @@ type Config struct {
 	// file rules are ignored on reload. The "rules" key is no longer mirrored
 	// by Save() (dual-write removed): it is read only for the legacy import and
 	// written back as null.
-	LegacyRules        []typ.Rule           `yaml:"-" json:"rules"`
-	UserToken          string               `yaml:"user_token" json:"user_token"`               // User token for UI and control API authentication
-	ModelToken         string               `yaml:"model_token" json:"model_token"`             // Model token for OpenAI and Anthropic API authentication
-	MCPToken           string               `yaml:"mcp_token" json:"mcp_token"`                 // MCP token for the MCP profile endpoints only
+	LegacyRules []typ.Rule `yaml:"-" json:"rules"`
+	UserToken   string     `yaml:"user_token" json:"user_token"`   // User token for UI and control API authentication
+	ModelToken  string     `yaml:"model_token" json:"model_token"` // Model token for OpenAI and Anthropic API authentication
+	MCPToken    string     `yaml:"mcp_token" json:"mcp_token"`     // MCP token for the MCP profile endpoints only
+	// TokenRotatedAt records when each token ("user", "model", "mcp") was
+	// last set, so startup can warn about tokens older than 30 days.
+	TokenRotatedAt     map[string]time.Time `yaml:"token_rotated_at,omitempty" json:"token_rotated_at,omitempty"`
 	InternalAPIToken   string               `json:"-"`                                          // Internal API token for probe testing (generated at startup, not persisted)
 	EncryptProviders   bool                 `yaml:"encrypt_providers" json:"encrypt_providers"` // Whether to encrypt provider info (default false)
 	Scenarios          []typ.ScenarioConfig `yaml:"scenarios" json:"scenarios"`                 // Scenario-specific configurations
@@ -313,49 +316,24 @@ func NewConfig(opts ...ConfigOption) (*Config, error) {
 
 	// Ensure tokens exist even for existing configs
 	updated := false
-	if cfg.JWTSecret == "" {
+	if isWeakSecret(cfg.JWTSecret) {
+		// Empty, or the clock-derived value older versions wrote. Only token
+		// generation signs with it (tokens are compared as strings, never
+		// verified against it), so replacing it invalidates nothing.
 		cfg.JWTSecret = generateSecret()
 		updated = true
 	}
-	if cfg.UserToken == "" {
-		// Always generate a cryptographically secure random token for new installs.
-		// Falling back to a well-known default would defeat the purpose, so fail loudly instead.
-		userToken, err := GenerateUserToken()
-		if err != nil {
-			return nil, fmt.Errorf("failed to generate secure user token: %w", err)
-		}
-		cfg.UserToken = userToken
-		logrus.Info("=============================================")
-		logrus.Info("Generated new UserToken for control panel:")
-		logrus.Infof("  %s", cfg.UserToken)
-		logrus.Info("Use this token to log in to the web UI at:")
-		logrus.Infof("  http://localhost:%d/login/%s", cfg.ServerPort, cfg.UserToken)
-		logrus.Info("=============================================")
-		updated = true
-	} else if IsDefaultToken(cfg.UserToken) {
-		// Legacy config detected: pre-existing install with the well-known default token.
-		// Warn but do not silently rotate, so the operator can re-distribute the new token.
-		logrus.Warn("=============================================")
-		logrus.Warn("SECURITY WARNING: Using default UserToken!")
-		logrus.Warn("Please reset to a secure token via:")
-		logrus.Warn("  1. Web UI: System page > Access Control")
-		logrus.Warn("  2. CLI: tingly-box auth token --reset (coming soon)")
-		logrus.Warn("=============================================")
-	}
-	if cfg.ModelToken == "" {
-		modelToken, err := auth.NewJWTManager(cfg.JWTSecret).GenerateToken("tingly-box")
-		if err != nil {
-			return nil, fmt.Errorf("failed to generate secure model token: %w", err)
-		}
-		cfg.ModelToken = modelToken
+	if isWeakSecret(cfg.MultiTenantConfig.APITokenSecret) && cfg.MultiTenantConfig.APITokenSecret != "" {
+		// Same clock-derived form as JWTSecret; nothing verifies signatures
+		// made with it (sharing keys are looked up in the database).
+		cfg.MultiTenantConfig.APITokenSecret = generateSecret()
 		updated = true
 	}
-	if cfg.MCPToken == "" {
-		mcpToken, err := GenerateMCPToken()
-		if err != nil {
-			return nil, fmt.Errorf("failed to generate secure MCP token: %w", err)
-		}
-		cfg.MCPToken = mcpToken
+	tokensChanged, err := cfg.ensureTokens(time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if tokensChanged {
 		updated = true
 	}
 
@@ -573,7 +551,13 @@ func (c *Config) saveLocked() error {
 	}
 
 	c.backupFileRulesOnce(existingRaw, next)
-	return os.WriteFile(c.ConfigFile, out, 0644)
+	// config.json holds the user, model and MCP tokens and signing secrets:
+	// owner-only. WriteFile keeps an existing file's mode, so tighten it too
+	// (installs before this wrote 0644).
+	if err := os.WriteFile(c.ConfigFile, out, 0600); err != nil {
+		return err
+	}
+	return os.Chmod(c.ConfigFile, 0600)
 }
 
 // retiredConfigKeys are config.json keys no code reads or writes anymore;
@@ -667,11 +651,14 @@ func (c *Config) CreateDefaultConfig() error {
 		c.UserToken = userToken
 	}
 	if c.ModelToken == "" {
-		modelToken, err := auth.NewJWTManager(c.JWTSecret).GenerateToken("tingly-box")
+		// Random, not a JWT: a JWT here was signed before JWTSecret was set
+		// (an empty key) and carried only the install time, so anyone could
+		// rebuild it.
+		modelToken, err := GenerateModelToken()
 		if err != nil {
 			return fmt.Errorf("failed to generate secure model token: %w", err)
 		}
-		c.ModelToken = "tingly-box-" + modelToken
+		c.ModelToken = modelToken
 	}
 	if c.MCPToken == "" {
 		mcpToken, err := GenerateMCPToken()

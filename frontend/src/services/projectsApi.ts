@@ -4,6 +4,7 @@
 // (services/openapi.ts), so the typed calls, the event stream and Library
 // downloads are all authenticated. Kept small and page-free: the nav (the
 // rail's waiting dot) uses it too, eagerly.
+import { reportResponse } from './authState';
 import { getControlApiHeaders } from './openapi';
 import { getApiBaseUrl } from '@/utils/protocol';
 
@@ -40,17 +41,23 @@ export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit
     for (const [name, value] of Object.entries(auth)) {
         if (!headers.has(name)) headers.set(name, value);
     }
+    // A 401 here may mean the stored user token went stale; authState checks.
+    const send = (target: RequestInfo | URL, sendInit?: RequestInit): Promise<Response> =>
+        fetch(target, sendInit).then((res) => {
+            reportResponse(req.url, headers.get('Authorization'), res.status);
+            return res;
+        });
 
     // Projects builds same-origin URLs. In a browser tab that origin is the
     // gateway; the desktop window is served from elsewhere and reaches the
     // gateway on its own port, so the request moves there.
     const url = new URL(req.url);
     if (url.origin !== window.location.origin || base === window.location.origin) {
-        return fetch(new Request(req, { headers }));
+        return send(new Request(req, { headers }));
     }
     const target = `${base}${url.pathname}${url.search}`;
     if (req.method === 'GET' || req.method === 'HEAD') {
-        return fetch(target, { method: req.method, headers, signal: req.signal });
+        return send(target, { method: req.method, headers, signal: req.signal });
     }
 
     // Replay the body rather than reading it into memory. Uploads reach here
@@ -67,13 +74,13 @@ export async function projectsFetch(input: RequestInfo | URL, init?: RequestInit
         if (typeof FormData !== 'undefined' && body instanceof FormData && !explicitContentType(init?.headers)) {
             headers.delete('Content-Type');
         }
-        return fetch(target, { method: req.method, headers, body, signal: req.signal });
+        return send(target, { method: req.method, headers, body, signal: req.signal });
     }
 
     // A Request input (the typed openapi-fetch client) has no raw body to
     // replay; its bodies are JSON, so buffering them keeps the old behavior
     // without a large-file cost.
-    return fetch(target, { method: req.method, headers, body: await req.arrayBuffer(), signal: req.signal });
+    return send(target, { method: req.method, headers, body: await req.arrayBuffer(), signal: req.signal });
 }
 
 /** The fields of GET /api/v1/projects the nav reads (projects and folders share the list). */
