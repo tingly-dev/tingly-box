@@ -1,7 +1,8 @@
 # Image MCP: Tingly Box's image generation and editing as MCP tools
 
-> Status: **proposed, not built** (2026-12-12, TEP #3142). Points marked
-> "decided" were chosen by the user; the rest is still the proposal.
+> Status: **backend built** (2026-12-12, TEP #3142): stages 1–2 of §11. The
+> MCP Tools hint (stage 3) and the live Claude Code probe (stage 4) are not
+> done. Points marked "decided" were chosen by the user.
 > Builds on `mcp.md` (sources, profiles, the MCP endpoint and token),
 > `claude-profile-mcp.md` (how a Claude Code launch gets an MCP profile),
 > `image-edit.md` / `image-edit-adapters.md` / `image-mask.md` (the image
@@ -44,15 +45,18 @@ namespace is cut off (permission cards, the catalog, other clients); the
 doubled `images__image_…` in Claude Code is the accepted cost. No model-list
 tool (§5, D5a).
 
-**D2. In process, not the `mcp-builtin` stdio binary.** The tools call the
-image core directly. A stdio subprocess would have to call back into Tingly Box
-over HTTP with a model token in its environment and push base64 through two
-JSON pipes. Rejected for that reason.
+**D2. In process, not the `mcp-builtin` stdio binary.** A stdio subprocess
+would have to call back into Tingly Box over HTTP with a model token in its
+environment and push base64 through two JSON pipes. Rejected for that reason.
 
-The runtime gets a new in-process source kind (transport `inprocess`,
-`Origin: builtin`) that implements `ToolSource` with Go handlers. It is not a
-`coretool.VirtualTool`: those are Server-visibility and the profile endpoint
-only lists real sources (`ListClientSourceToolsForMCP`).
+The runtime has an in-process source kind (transport `inprocess`,
+`Origin: builtin`, `internal/mcp/runtime/source_inprocess.go`): Go handlers
+registered with `RegisterInProcessSource`, behind the ordinary `ToolSource`
+interface, so the catalog, per-tool switches, profiles and the endpoint treat
+it like any source. It is not a `coretool.VirtualTool`: those are
+Server-visibility, and the profile endpoint only lists real sources
+(`ListClientSourceToolsForMCP`). `PUT /mcp/config` accepts `inprocess` only for
+the `images` source. The tools are `internal/mcp/imagetools`.
 
 ## 3. Tool schemas
 
@@ -68,6 +72,8 @@ accepts, trimmed to what an agent needs.**
 | `size` | string | `auto` | `WxH` or `auto`; passed through, the upstream validates |
 | `quality` | `low` / `medium` / `high` / `auto` | `auto` | |
 | `n` | integer 1–4 | 1 | Codex fans out to n calls (`image-edit.md`) |
+| `output` | string | | Absolute file path to also write the result to (decided). Its folder must exist; an existing file is replaced. With n > 1: `-1`, `-2`… before the extension; an extension that doesn't match the real format is corrected and the actual path returned |
+| `preview` | boolean | `true` | `false` returns only the paths (decided) |
 
 `image_edit`: the same, plus
 
@@ -86,8 +92,10 @@ accepts, trimmed to what an agent needs.**
 - A path must be a regular file whose sniffed type is PNG, JPEG or WebP, at
   most 20 MiB. Non-images are refused, so a token holder can't use the tool to
   read arbitrary files out.
-- `preview` (boolean, default `true`, both tools; decided): `false` returns
-  only the paths, for agents that just need the files (§4).
+- `output` is checked before the upstream call (absolute, folder exists, not a
+  folder), so a bad path costs nothing. Replacing an existing file is allowed:
+  editing `icon.png` in place is the common case, the agent's permission prompt
+  covers the write, and Tingly Box's own copy stays in its image folder.
 - Left out of v1: `background`, `style`, `output_format`, `reasoning_effort`,
   `response_format`. Add one when an agent needs it; the core already takes
   them.
@@ -102,12 +110,20 @@ returns:
 1. Unless `preview: false`, one MCP `image` block per result, a **preview**
    downscaled to at most 1024 px on the long edge (JPEG, or PNG when it has
    alpha), so the model can look at what it made (about 1.4k tokens each).
-2. One `text` block: for each image, the absolute path of the full-size file,
-   its pixel size and the model that made it, plus any `revised_prompt`.
-3. `structuredContent`: `{images: [{path, width, height, mime_type}], model}`.
+2. One `text` block: for each image, the absolute path of the full-size file
+   (the `output` file when given, otherwise Tingly Box's saved copy), its
+   pixel size and type, the copy's path when it differs, any problem, and any
+   `revised_prompt`.
+3. `structuredContent`: `{model, images: [{path, saved_copy, width, height,
+   mime_type, url, revised_prompt, problem}]}`.
 
-Full-size images are saved by the existing `persistImages` (same folder, same
-sidecar, plus `Source: mcp`), which must now return the paths it wrote.
+Full-size images are saved by the route's existing `persistImages` (same
+folder, same sidecar, plus `Source: mcp`). The paths come back through an
+`imagestore.SavedSink` on the request context: only an in-process caller can
+attach one, so HTTP clients never see local paths. A provider that returns only
+a URL gets the URL reported (it may expire) and no file. The preview is a
+box-filter downscale with the standard library (no new dependency); WebP
+results, which the standard library can't decode, get no preview.
 
 Options weighed:
 
@@ -161,20 +177,28 @@ make an image, and the description would vary with each user's config); an
 with several rules the error asks the agent to choose; add a default on the
 source when users find that round trip annoying.
 
-Implementation: the two HTTP handlers already do rule → service → forward →
-track → persist inline against `*gin.Context`. Extract that into an image core
-(`Generate(ctx, params)` / `Edit(ctx, params)` returning the response and the
-saved paths), which both the HTTP handlers and the MCP source call. The runtime
-receives it as an interface at server wiring (like `SetClientPool`), so
-`internal/mcp/runtime` does not import `protocolserver`.
+Implementation: the tools build the OpenAI Images JSON body and the server
+(`internal/server/image_mcp.go`) dispatches it to
+`/tingly/imagegen/v1/images/{generations,edits}` in process
+(`engine.ServeHTTP` into a recorder, with the model token; nothing leaves the
+process). The call runs exactly the route an HTTP client gets — rule, load
+balancer, adapters, tracking, saving — by construction. Rejected: extracting an
+image core from the two handlers, because rule resolution, service selection
+and usage tracking are bound to `*gin.Context` and the refactor would touch
+every gateway route for no behaviour gain. `imagetools` sees the server only
+through a `Backend` interface, so `internal/mcp/runtime` imports neither.
+The model list for D5a is read from the active `imagegen` rules and their
+providers' names; `image_edit` drops rules whose every provider is Kimi Code
+(OAuth) or MiniMax.
 
 ## 6. Auth
 
 **D6. The MCP token, no new token.** The tools sit behind the existing MCP
 endpoint and `MCPAuthMiddleware` (MCP token, or the user token as today). The
-call runs as the owner against the owner's providers, in process, so no model
-token is involved. Team keys can't reach it, because the MCP endpoint doesn't
-accept them; per-team image access is out of scope.
+call runs as the owner against the owner's providers: the in-process dispatch
+carries the model token, which never leaves the process and is never shown to
+the agent. Team keys can't reach it, because the MCP endpoint doesn't accept
+them; per-team image access is out of scope.
 
 ## 7. Enablement and wiring
 
@@ -193,9 +217,10 @@ keeping the user's switches and policies on restart. Apply Config needs no
 change. The Claude Code main (no-profile) scenario still has no
 `mcp_profile`; that is the existing open item in `claude-profile-mcp.md` §5.
 
-A hint on the MCP Tools card when no `imagegen` rule exists ("Add an image
-rule first", linking to the Image page), so a switched-on source never fails
-silently.
+The card already reads "Runs inside Tingly Box" (`Origin: builtin`). Proposed,
+not built: a hint on it when no `imagegen` rule exists ("Add an image rule
+first", linking to the Image page). Until then the first call says so: "no
+image model is set up in Tingly Box: add a rule in the imagegen scenario".
 
 ## 8. Limits, cost and storage
 
@@ -218,12 +243,13 @@ message, never a protocol error,** so the agent can read it and adapt.
 
 | Case | Message carries |
 |---|---|
-| Missing or invalid argument (`prompt`, `n`, size, form of an image) | which argument and the allowed values |
+| Missing or invalid argument (`prompt`, `n`, size, quality, form of an image) | which argument and the allowed values |
+| `output` relative, its folder missing, or a folder | the path and the reason |
 | Path relative, not found, not a file, not an image, too large | the path and the reason |
 | No image rule / unknown model / several rules and no `model` | the current models with their providers (D5a) |
 | Vendor can't do it (Kimi edit, xAI mask, MiniMax edit…) | the adapter's existing message |
-| Upstream error (content policy, quota, auth) | provider name + upstream message (as `postJSON` already keeps) |
-| Timeout | elapsed time; nothing is saved |
+| Upstream error (content policy, quota, auth) | model, HTTP status and the route's error message |
+| Timeout (300 s) | the limit; nothing is saved |
 | Generated but not saved | the previews are still returned, and the text says the files weren't saved and why |
 
 ## 10. Open questions
@@ -233,16 +259,17 @@ preview are decided.
 
 ## 11. Staged plan
 
-| Stage | Change |
-|---|---|
-| 1 | Extract the image core from the two HTTP handlers; `persistImages` returns paths. Pure refactor; the HTTP routes behave the same (existing tests). |
-| 2 | In-process source kind in `internal/mcp/runtime`; `images` source with `image_generate` / `image_edit`; registration in `RegisterBuiltinTools`; own timeout; previews; errors. Tests: schema, path checks, model resolution, error table, and an end-to-end call through `/api/v1/mcp/default` against a fixture image upstream. |
-| 3 | Frontend: the built-in card on MCP Tools and the "no image rule" hint. |
-| 4 | Probe with a real Claude Code (`projects-live-harness`): permission prompt, preview visible, path usable, long call not timed out. |
+| Stage | Change | State |
+|---|---|---|
+| 1 | `persistImages` reports saved paths through a context sink; `Source: mcp` in the sidecar. HTTP routes unchanged. | built |
+| 2 | In-process source kind; `images` source with `image_generate` / `image_edit`; seeded off by `RegisterBuiltinTools`; own 300 s timeout; previews; `output`; errors. Tests: `internal/mcp/imagetools` (schemas, model resolution, argument table, output, preview), `source_inprocess_test.go`, and `TestImageMCPEndToEnd` (MCP client on `/api/v1/mcp/default` → gateway route → fake OpenAI-compatible upstream). | built |
+| 3 | MCP Tools hint when no image rule exists. | not built |
+| 4 | Probe with a real Claude Code (`projects-live-harness`): permission prompt, preview visible, path usable, long call not timed out. | not done |
 
 Public API additions: none over HTTP (no new routes, no swagger change). The
-persisted MCP config gains one built-in source entry, `images`, which shows up
-in `GET /api/v1/mcp/config` and `/mcp/catalog` like `webtools`.
+persisted MCP config gains one built-in source entry, `images` (transport
+`inprocess`), which shows up in `GET /api/v1/mcp/config`, `/mcp/catalog` and
+`/mcp/routing` like `webtools`.
 
 Out of scope for v1: a URL for remote clients (tb and the agent on different
 machines get a path on tb's machine), streaming partial images or MCP progress

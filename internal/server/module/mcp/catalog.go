@@ -81,6 +81,10 @@ func validateConfigChange(prev, cfg *typ.MCPRuntimeConfig) error {
 			if s.ID != "advisor" {
 				return invalid("advisor transport is reserved for the advisor source")
 			}
+		case mcptools.TransportInProcess:
+			if s.ID != mcptools.BuiltinImagesSourceID {
+				return invalid("inprocess transport is reserved for built-in sources")
+			}
 		default:
 			return invalid("unsupported transport: %s", s.Transport)
 		}
