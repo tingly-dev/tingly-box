@@ -98,7 +98,7 @@ export const project = {
         showInConversation: 'Show in conversation',
         decisionWholeProject: 'the whole project',
         decisionCloseMenu: 'Close this card', decisionMarkHandled: 'Mark handled (answered in chat or done)', decisionDismiss: 'Dismiss (no longer needed)',
-        decisionClosedLabel: 'Closed',
+        decisionClosedLabel: 'Closed', decisionOptions_one: '{{count}} option', decisionOptions_other: '{{count}} options',
         decisionClosed: {
             merged: 'Resolved: PR #{{number}} was merged', prClosed: 'Resolved: PR #{{number}} was closed', conflictsGone: 'Resolved: conflicts on PR #{{number}} are gone',
             resolved: 'Resolved', superseded: 'Superseded by a newer card', expired: 'Expired unanswered',
