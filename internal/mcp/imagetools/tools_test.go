@@ -40,7 +40,7 @@ func testPNG(t *testing.T, w, h int, alpha bool) []byte {
 }
 
 type fakeBackend struct {
-	models   map[Operation][]Model
+	models   []Model
 	calls    []map[string]any
 	ops      []Operation
 	status   int
@@ -49,7 +49,7 @@ type fakeBackend struct {
 	saveFail string
 }
 
-func (f *fakeBackend) Models(op Operation) []Model { return f.models[op] }
+func (f *fakeBackend) Models() []Model { return f.models }
 
 func (f *fakeBackend) Do(ctx context.Context, op Operation, body []byte) (int, []byte, *imagestore.SavedSink, error) {
 	var req map[string]any
@@ -111,10 +111,7 @@ func images(r coretool.ToolResult) []coretool.ToolContent {
 	return out
 }
 
-func oneModel() map[Operation][]Model {
-	m := []Model{{Name: "image-1", Providers: []string{"openai"}}}
-	return map[Operation][]Model{OpGenerate: m, OpEdit: m}
-}
+func oneModel() []Model { return []Model{{Name: "image-1", Providers: []string{"openai"}}} }
 
 func TestListToolsSchemas(t *testing.T) {
 	defs, err := New(&fakeBackend{}).ListTools(context.Background())
@@ -160,7 +157,7 @@ func TestModelResolution(t *testing.T) {
 		require.Len(t, b.calls, 1)
 		assert.Equal(t, "image-1", b.calls[0]["model"])
 	})
-	several := map[Operation][]Model{OpGenerate: {{Name: "a", Providers: []string{"p1"}}, {Name: "b", Providers: []string{"p2", "p3"}}, {Name: "gpt-image-*"}}}
+	several := []Model{{Name: "a", Providers: []string{"p1"}}, {Name: "b", Providers: []string{"p2", "p3"}}, {Name: "gpt-image-*"}}
 	t.Run("several and none given lists them", func(t *testing.T) {
 		b := &fakeBackend{models: several, status: 200, body: okBody(t, png1)}
 		r := call(t, New(b), mcptools.ImageGenerateToolName, map[string]any{"prompt": "a fox"})
@@ -189,7 +186,7 @@ func TestModelResolution(t *testing.T) {
 		assert.Equal(t, "gpt-image-2", b.calls[1]["model"])
 	})
 	t.Run("a lone pattern rule is not auto-picked", func(t *testing.T) {
-		b := &fakeBackend{models: map[Operation][]Model{OpGenerate: {{Name: "img-*"}}}, status: 200, body: okBody(t, png1)}
+		b := &fakeBackend{models: []Model{{Name: "img-*"}}, status: 200, body: okBody(t, png1)}
 		r := call(t, New(b), mcptools.ImageGenerateToolName, map[string]any{"prompt": "a fox"})
 		assert.True(t, r.IsError)
 		assert.Contains(t, text(r), `"img-*" is a pattern`)
@@ -198,11 +195,20 @@ func TestModelResolution(t *testing.T) {
 		require.False(t, r.IsError, text(r))
 		assert.Equal(t, "img-2", b.calls[0]["model"])
 	})
-	t.Run("edit lists only edit-capable models", func(t *testing.T) {
-		b := &fakeBackend{models: map[Operation][]Model{OpGenerate: {{Name: "minimax"}}}, status: 200}
+	t.Run("edit with no rule says it cannot work", func(t *testing.T) {
+		b := &fakeBackend{status: 200}
 		r := call(t, New(b), mcptools.ImageEditToolName, map[string]any{"prompt": "x", "images": []string{base64.StdEncoding.EncodeToString(png1)}})
 		assert.True(t, r.IsError)
-		assert.Contains(t, text(r), "image_edit cannot work: no image-editing model")
+		assert.Contains(t, text(r), "image_edit cannot work: no image model is set up")
+	})
+	t.Run("a vendor that can't edit fails with the route's own error", func(t *testing.T) {
+		// Edit capability is not recorded here (SSOT: the adapters); the
+		// call goes through and the adapter's refusal comes back as is.
+		b := &fakeBackend{models: oneModel(), status: http.StatusBadRequest, body: []byte(`{"error":{"message":"MiniMax does not support image edits"}}`)}
+		r := call(t, New(b), mcptools.ImageEditToolName, map[string]any{"prompt": "x", "images": []string{base64.StdEncoding.EncodeToString(png1)}})
+		assert.True(t, r.IsError)
+		assert.Contains(t, text(r), "MiniMax does not support image edits")
+		assert.Len(t, b.calls, 1)
 	})
 }
 

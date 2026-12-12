@@ -36,8 +36,9 @@ type Model struct {
 // Backend is the gateway side the tools call. The server implements it by
 // dispatching to /tingly/imagegen/v1/images/{generations,edits} in process.
 type Backend interface {
-	// Models lists the active image rules usable for op.
-	Models(op Operation) []Model
+	// Models lists the active image rules. Whether a vendor can edit is not
+	// known here: the route's adapter refuses it with its own error.
+	Models() []Model
 	// Do sends one OpenAI Images JSON body and returns the HTTP status, the
 	// response body and where each image was saved.
 	Do(ctx context.Context, op Operation, body []byte) (int, []byte, *imagestore.SavedSink, error)

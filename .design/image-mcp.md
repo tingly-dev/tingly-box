@@ -165,9 +165,10 @@ description (decided).** At first the agent doesn't know which model to pass.
   (also in `structuredContent`). The list is read at call time, so it is never
   stale. The check runs before any upstream call, so the retry costs a few
   hundred tokens and no money.
-- `image_edit`'s list leaves out models whose vendor is known to have no edit surface
-  (the adapters already refuse Kimi and MiniMax), so it can differ from
-  `image_generate`'s.
+- Both tools list the same models. **Which vendor can edit is not recorded
+  here (decided, SSOT):** the call goes through as usual, and a vendor with no
+  edit surface (Kimi Code, MiniMax) fails with the adapter's own error, passed
+  back unchanged.
 - The descriptions are **fixed text** that state the rule: "`model` is
   optional. Omit it to use the default image model. If it is missing or not
   valid, the error lists the models you can use; call again with one of them."
@@ -192,8 +193,7 @@ and usage tracking are bound to `*gin.Context` and the refactor would touch
 every gateway route for no behaviour gain. `imagetools` sees the server only
 through a `Backend` interface, so `internal/mcp/runtime` imports neither.
 The model list for D5a is read from the active `imagegen` rules and their
-providers' names; `image_edit` drops rules whose every provider is Kimi Code
-(OAuth) or MiniMax.
+providers' names.
 
 ## 6. Auth
 

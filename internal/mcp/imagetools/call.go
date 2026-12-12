@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 
+	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	coretool "github.com/tingly-dev/tingly-box/internal/tool"
 )
 
@@ -120,15 +121,15 @@ func (t *Tools) call(ctx context.Context, op Operation, args callArgs) coretool.
 // resolveModel applies D5a: the only image rule when model is omitted, the
 // named one when it exists, otherwise an error listing what can be used.
 func (t *Tools) resolveModel(op Operation, name string) (string, *coretool.ToolResult) {
-	models := t.backend.Models(op)
+	models := t.backend.Models()
 	if len(models) == 0 {
 		// Nothing the agent can change fixes this, so say so plainly: the
 		// user has to add a rule before the tool can work at all.
-		tool, what := "image_generate", "image"
+		tool := mcptools.ImageGenerateToolName
 		if op == OpEdit {
-			tool, what = "image_edit", "image-editing"
+			tool = mcptools.ImageEditToolName
 		}
-		r := errorResult("%s cannot work: no %s model is set up in Tingly Box. Retrying or changing the arguments will not help. Tell the user to add an image rule in Tingly Box (Image page, imagegen scenario) first.", tool, what)
+		r := errorResult("%s cannot work: no image model is set up in Tingly Box. Retrying or changing the arguments will not help. Tell the user to add an image rule in Tingly Box (Image page, imagegen scenario) first.", tool)
 		return "", &r
 	}
 	name = strings.TrimSpace(name)

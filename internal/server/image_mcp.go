@@ -8,12 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/imagestore"
 	"github.com/tingly-dev/tingly-box/internal/mcp/imagetools"
 	mcptools "github.com/tingly-dev/tingly-box/internal/mcp/tools"
 	"github.com/tingly-dev/tingly-box/internal/typ"
-	"github.com/tingly-dev/tingly-box/internal/vision/imagegen"
 )
 
 // imageMCPBackend serves the Images MCP source (.design/image-mcp.md) by
@@ -35,7 +33,7 @@ func (s *Server) registerImageMCP() {
 	s.mcpRuntime.RegisterInProcessSource(mcptools.BuiltinImagesSourceID, imagetools.New(imageMCPBackend{s: s}))
 }
 
-func (b imageMCPBackend) Models(op imagetools.Operation) []imagetools.Model {
+func (b imageMCPBackend) Models() []imagetools.Model {
 	cfg := b.s.config
 	if cfg == nil {
 		return nil
@@ -46,7 +44,6 @@ func (b imageMCPBackend) Models(op imagetools.Operation) []imagetools.Model {
 			continue
 		}
 		var providers []string
-		canEdit := false
 		seen := map[string]bool{}
 		for _, svc := range rule.GetServices() {
 			if svc == nil || !svc.Active {
@@ -56,33 +53,18 @@ func (b imageMCPBackend) Models(op imagetools.Operation) []imagetools.Model {
 			if err != nil || provider == nil {
 				continue
 			}
-			if !providerRefusesEdit(provider) {
-				canEdit = true
-			}
 			if !seen[provider.Name] {
 				seen[provider.Name] = true
 				providers = append(providers, provider.Name)
 			}
 		}
-		if len(providers) == 0 || op == imagetools.OpEdit && !canEdit {
+		if len(providers) == 0 {
 			continue
 		}
 		out = append(out, imagetools.Model{Name: rule.RequestModel, Providers: providers})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
-}
-
-// providerRefusesEdit reports the vendors whose client has no image-edit
-// surface and always refuses one (image-edit.md §2).
-func providerRefusesEdit(p *typ.Provider) bool {
-	if p.IsOAuth() && p.OAuthDetail != nil {
-		switch p.OAuthDetail.GetIssuer() {
-		case ai.IssuerKimiCode, ai.IssuerKimiCodeIntl:
-			return true
-		}
-	}
-	return imagegen.DetectVendor(p) == imagegen.VendorMinimax
 }
 
 func (b imageMCPBackend) Do(ctx context.Context, op imagetools.Operation, body []byte) (int, []byte, *imagestore.SavedSink, error) {
