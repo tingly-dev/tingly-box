@@ -2,9 +2,30 @@ package engine
 
 import (
 	"context"
+	"errors"
 
 	"github.com/tingly-dev/tingly-box/agentboot"
 )
+
+// ErrNoPool: the engine has no process pool, so it holds no process between
+// turns and has none to open (every turn runs on a process of its own).
+var ErrNoPool = errors.New("the engine holds no processes: it has no pool")
+
+// Open starts session id's process without a turn and holds it, so the next
+// message or side question finds it running instead of waiting for a launch:
+// a host warms a session the user is about to use. A no-op when the process
+// is already up. resume continues the session's conversation (set it for a
+// session that has run before; unset, the first message starts it); dir and
+// launch build the process exactly as a turn would. It stays held like any
+// idle process, until the pool closes it after its idle time or to make room.
+// ErrBusy: a turn is starting its own process. ErrNoPool without a pool.
+func (e *Engine) Open(ctx context.Context, id, dir string, resume bool, launch Launch) error {
+	if e.pool == nil {
+		return ErrNoPool
+	}
+	_, err := e.openIdle(ctx, id, dir, resume, launch)
+	return err
+}
 
 // Release closes id's resident process so something else (a terminal) can
 // take the Claude session over: two processes writing one session file
@@ -31,6 +52,7 @@ func (e *Engine) Release(id string) error {
 	}
 	e.mu.Lock()
 	resident := e.residents[id]
+	e.markClosedByEngine(id)
 	e.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
 	defer cancel()
@@ -58,6 +80,7 @@ func (e *Engine) Restart(id string) error {
 	}
 	e.restarting[id] = true
 	r, res := e.runs[id], e.residents[id]
+	e.markClosedByEngine(id)
 	if r != nil {
 		r.stopped.Store(true)
 		r.cancel()
@@ -116,6 +139,9 @@ func (e *Engine) Evict(id string) {
 	if e.pool == nil {
 		return
 	}
+	e.mu.Lock()
+	e.markClosedByEngine(id)
+	e.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), agentboot.SessionCloseTimeout)
 	defer cancel()
 	_ = e.pool.CloseAndRemove(ctx, id)
@@ -127,6 +153,7 @@ func (e *Engine) Evict(id string) {
 func (e *Engine) Shutdown(ctx context.Context) {
 	e.shutdownOnce.Do(func() { close(e.stopKeepAlive) })
 	e.mu.Lock()
+	e.shuttingDown = true
 	for _, r := range e.runs {
 		r.cancel()
 	}

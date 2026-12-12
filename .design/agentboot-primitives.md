@@ -1,6 +1,6 @@
 # AgentBoot 原语：agent 运行时的七个原语与服务化
 
-> 状态：**原语已定**（2026-12-09）；P1–P3b、按原语整理代码的 R1–R2 已实现，P4–P6 未开始（§7）；会话常驻化（§9）已定方向，R3–R4 已实现，其余待批。本文是 agentboot 原语的唯一设计文档。
+> 状态：**原语已定**（2026-12-09）；P1–P3b、按原语整理代码的 R1–R2 已实现，P4–P6 未开始（§7）；会话常驻化（§9）已定方向，R3–R7 已实现，R8 待做。本文是 agentboot 原语的唯一设计文档。
 >
 > 目标：把 agentboot 的原语理清，做成类似 server 的运行时；支持 Claude Code，以后能接入别的
 > agent。原语从我们自己的实际使用中总结，不照搬外部协议，并能覆盖 `/btw`、`/next`、skill
@@ -330,8 +330,8 @@ web 和 IM 共用的命令表在 `remote/agent`。
   也没有做：目前唯一的宿主 Projects 用自己的 `thread_events` 排序和推送，等 P4 有进程外的
   订阅者时再加。消息的回执仍由现有接口表达：`Start` 是否开轮、`Inject` 的错误（能否插入、
   为什么）、`TurnEnd.NotSent`。
-- §2.1 的状态还包括"当前模式和模型"，`Engine.State` 暂未给出：engine 只在启动参数里知道
-  它们，宿主自己持有设置。等 P4 需要推送完整状态时再加。
+- §2.1 的状态还包括"当前模式和模型"：`Engine.State` 的 `Mode`、`Model` 给出进程正在用的
+  （启动时的，加上之后在线改过的），没有进程时为空；宿主仍自己持有设置（§9.5 R5–R7）。
 - 仍留在 Projects 里的 Claude 知识，不在 P1–P3b 范围：沙箱里挂载的 Claude 配置目录
   （`sandbox.go`）、按事件名字符串读后台任务（`transcript.go`、`db/subagents.go`）、按 Bash
   命令和 AskUserQuestion 结构做的审批策略、导入终端会话时自己解析 Claude 的会话文件。
@@ -368,7 +368,7 @@ web 和 IM 共用的命令表在 `remote/agent`。
 
 待定：
 - P4–P6 的先后：第二个 agent 先接 Codex 还是先做通用 ACP 适配。
-- §9.5 里的 R5–R8（用户可见、公开 API 或行为变化）。
+- Projects 和 IM 何时用上 `Engine.Open`（打开休眠线程时预热）和 `State.Process`（显示进程状态）。
 
 ## 9 会话常驻化：把 Claude 当成服务
 
@@ -468,15 +468,13 @@ CLI 2.1.337 实测（流式 JSON 输入输出、stdin 一直开着；记录在
 
 ### 9.5 分步
 
-每步一个小 PR，按顺序叠放。
+每步一个小 PR，按顺序叠放。只改 agentboot；宿主（Projects、IM）怎么用这些新接口，不在这里做，另行决定。
 
 | 步 | 做什么 | 性质 |
 |---|---|---|
 | **R3** | 一个进程一条记录：启动设置并入常驻进程的记录；两条打开路径合成一个启动函数 | 内部，已实现 |
 | **R4** | Claude 适配层打开 `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`，解析 `session_state_changed`；进程打开时先于第一条消息发一次 `initialize`。常驻会话把 CLI 报的状态和自己推断的对照，一致记 debug、不一致记 info，进程结束时记一条汇总（一致几次、不一致几次）；状态事件不算本轮输出、不往下传，一次性进程直接丢掉 | 内部，已实现 |
-| R5 | 空闲回收和轮间崩溃在时间线上各留一条系统事件 | 内部 API 不变，**用户可见** |
-| R6 | `engine.State` 加进程生命周期、当前模式和模型、是否一次性 | **公开 API** |
-| R7 | `Engine.Open`：不开轮打开或预热一个会话（把侧问的打开路径公开）；Projects 打开休眠线程时预热 | **公开 API**，用户可见 |
+| **R5–R7** | 合为一步，只改 agentboot：进程在两轮之间被池回收或自己退出时，engine 在时间线上留一条系统说明（engine 自己关的、本轮里出的不记；预热后从没用过、也不是续接的进程没有对话可续，也不记）；`engine.State` 加 `Process`（none / starting / idle / running / closing）、`Mode`、`Model`、`OneShot`；`Engine.Open` 不开轮打开（预热）一个会话的进程，和侧问共用一条打开路径；`SessionStateEvent` 加 `Closed`、`DuringTurn`，`ConductorHooks` 加 `OnExit`，让 engine 分得清"谁关的、轮中还是轮间" | **公开 API**，用户可见，已实现 |
 | R8 | 以 CLI 的 `idle` 判轮次结束，替换 Conductor 的推断；旧版本 CLI 退回推断 | 内部 API 不变，**行为变化**（过 worker 一致性测试和 `-cpu 1,2`） |
 
 S3（消息回执）、S4（提问类型移到根包）、S5（工具）和 P4–P6 不受影响，仍按 §7 和 §8 先问。
