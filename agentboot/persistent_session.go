@@ -563,10 +563,12 @@ func (s *persistentSession) completeTurn(turnErr *ResultError) {
 // TurnCompleteEvent: it is the turn's result, which carries the usage the
 // per-call events do not (output tokens, cache counts) and which a consumer
 // reading messages would otherwise never see.
-func (s *persistentSession) emitMessages(ev protocol.Event) {
-	for _, m := range s.transport.AccumulateMessage(ev) {
+func (s *persistentSession) emitMessages(ev protocol.Event) int {
+	msgs := s.transport.AccumulateMessage(ev)
+	for _, m := range msgs {
 		s.emit(MessageEvent{Raw: m})
 	}
+	return len(msgs)
 }
 
 // emit pushes a stream event, registering/cleaning up control-request
@@ -631,7 +633,7 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 		wasIdle := s.state == SessionStateIdle
 		unsolicited := detector != nil && wasIdle && detector.IsTurnStart(ev)
 		if states != nil {
-			s.idle.event(wasIdle, unsolicited)
+			s.idle.event(wasIdle && unsolicited)
 		}
 		if unsolicited {
 			s.state = SessionStateRunning
@@ -651,7 +653,14 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 			// Drop.
 
 		case EventKindMessage:
-			s.emitMessages(ev)
+			if n := s.emitMessages(ev); n > 0 && wasIdle && !unsolicited && states != nil {
+				// Output while the session read as idle: background work.
+				// An event the agent sends that the session emits nothing
+				// for (bookkeeping such as command_lifecycle) is not.
+				s.mu.Lock()
+				s.idle.output()
+				s.mu.Unlock()
+			}
 
 		case EventKindControl:
 			if parsed != nil {

@@ -26,8 +26,16 @@ func (stateTransport) Classify(ev protocol.Event) (EventKind, StreamEvent) {
 	}
 	return EventKindMessage, nil
 }
-func (stateTransport) AccumulateMessage(protocol.Event) []any { return nil }
-func (stateTransport) EncodeUserMessage(p string) any         { return p }
+
+// AccumulateMessage emits one message per event, except "lifecycle": agent
+// bookkeeping the session emits nothing for.
+func (stateTransport) AccumulateMessage(ev protocol.Event) []any {
+	if ev.Type == "lifecycle" {
+		return nil
+	}
+	return []any{ev.Type}
+}
+func (stateTransport) EncodeUserMessage(p string) any { return p }
 
 // IsControlProgress makes "sync" an event the pump passes over untouched,
 // which feed uses to know the events before it were handled.
@@ -259,4 +267,14 @@ func TestIdleWatch_NoIdleAtExitAndSilentAgents(t *testing.T) {
 	q.feed(ev("init"), ev("result"), ev("init"), ev("result"))
 	q.close()
 	assert.Equal(t, idleWatch{}, q.idle(t))
+}
+
+// An event the session emits nothing for (Claude Code's command_lifecycle
+// after a resumed turn's result) is not background work.
+func TestIdleWatch_BookkeepingAfterTheResultIsNotBackgroundWork(t *testing.T) {
+	p := newPumped(t, SessionStateRunning)
+	p.feed(ev("state", "running"), ev("init"), ev("result"), ev("lifecycle"), ev("state", "idle"))
+	w := p.idle(t)
+	assert.Equal(t, 1, w.prompt)
+	assert.Zero(t, w.heldBackground+w.heldQueued)
 }

@@ -18,8 +18,8 @@ import (
 // starts at a result the agent has not yet followed with idle, and ends at the
 // idle:
 //   - prompt: the idle came before anything else; lag is result to idle.
-//   - held: something came first. "background" if events arrived while the
-//     session read as idle (a background task's progress), "queued" if the
+//   - held: something came first. "background" if the session emitted
+//     messages while it read as idle (a background task's progress), "queued" if the
 //     only thing between was a further turn starting. gap is result to idle,
 //     turns the results the span covered.
 //
@@ -48,16 +48,18 @@ func (w *idleWatch) result(now time.Time) {
 	w.results++
 }
 
-// event notes an event of the agent's, other than a state report: wasIdle is
-// whether the session read as idle when it came, turnStart whether it opened
-// a turn.
-func (w *idleWatch) event(wasIdle, turnStart bool) {
-	if w.since.IsZero() || !wasIdle {
-		return
-	}
-	if turnStart {
+// event notes an event of the agent's, other than a state report: turnStart
+// is whether it opened a turn while the session read as idle.
+func (w *idleWatch) event(turnStart bool) {
+	if turnStart && !w.since.IsZero() {
 		w.turned = true
-	} else {
+	}
+}
+
+// output notes a message the session emitted while it read as idle (a
+// background task's progress). Events it emits nothing for do not count.
+func (w *idleWatch) output() {
+	if !w.since.IsZero() {
 		w.activity = true
 	}
 }
