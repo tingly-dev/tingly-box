@@ -208,7 +208,7 @@ export default {
     }
   },
   "scenarioOverview": {
-    "title": "Agent",
+    "title": "AI Gateway",
     "subtitle": "Pick a scenario to configure. Hide the ones you don't use to keep the sidebar tidy.",
     "showInSidebar": "Show in sidebar",
     "hideFromSidebar": "Hide from sidebar",
@@ -972,6 +972,7 @@ export default {
       "renameProfile": "Rename MCP profile",
       "defaultNavCaption": "Default MCP profile",
       "defaultChipLabel": "Default",
+      "defaultNavName": "Default server",
       "defaultProfileName": "Default MCP Server",
       "defaultCaption": "Default MCP profile · every tool, including future ones",
       "profileOnStatus": "On",

@@ -76,7 +76,7 @@ export default {
     },
     "agentNav": {
       "title": "快速开始",
-      "description": "开启智能应用"
+      "description": "开启智能网关"
     },
     "overview": {
       "title": "用量仪表盘",

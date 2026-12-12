@@ -4,7 +4,10 @@ export interface LayoutProps {
     children?: ReactNode;
 }
 
+export type GatewayGroup = 'Claude Code' | 'Agents' | 'Team' | 'API' | 'MCP';
+
 export interface NavItemBase {
+    group?: GatewayGroup;
     type?: undefined;
     path: string;
     label: string;

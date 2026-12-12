@@ -30,6 +30,7 @@ describe('ui prefs sync', () => {
     });
 
     it('mirrors only the listed keys', () => {
+        expect(isSyncedKey('scenario.gatewayGroups')).toBe(true);
         expect(isSyncedKey('scenario.hiddenScenarios')).toBe(true);
         expect(isSyncedKey('scenario.hiddenDefaultsVersion')).toBe(true);
         expect(isSyncedKey('setup-card-step2-done-codex')).toBe(false);

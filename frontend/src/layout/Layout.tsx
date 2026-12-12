@@ -20,7 +20,7 @@ import { useHiddenScenarios, usePinnedScenarios } from '@/features/scenario/scen
 import { rememberAgentPath } from '@/features/scenario/lastAgent';
 import { CoachMark } from '@tingly/ui';
 import { useOneTimeTip } from '@/hooks/useOneTimeTip';
-import { AGENT_VISIBILITY_TIP_KEY, TEAM_POWER_TIP_KEY } from '@/utils/onboardingFlags';
+import { AGENT_VISIBILITY_TIP_KEY } from '@/utils/onboardingFlags';
 import type { NavItem } from './types';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
 import { prefetchLikelyRoutes } from '@/routes/routeChunks';
@@ -110,11 +110,6 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const { toggleHidden } = useHiddenScenarios();
     const { togglePinned } = usePinnedScenarios();
     const { dismissed: tipDismissed, dismiss: dismissTip } = useOneTimeTip(AGENT_VISIBILITY_TIP_KEY);
-    const { dismissed: teamTipDismissed, dismiss: dismissTeamTip } = useOneTimeTip(TEAM_POWER_TIP_KEY);
-    const [featureButton, setFeatureButton] = useState<HTMLElement | null>(null);
-    const featureButtonRef = useCallback((el: HTMLElement | null) => {
-        if (el && el.offsetParent !== null) setFeatureButton(el);
-    }, []);
     const [disabledNotice, setDisabledNotice] = useState<{ name: string; anchor: HTMLElement } | null>(null);
     const [featureBusy, setFeatureBusy] = useState(false);
     useEffect(() => {
@@ -197,7 +192,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Tooltip>
     );
 
-    const featureId = activeActivity === 'image' ? 'imagegen' : activeActivity === 'team' ? 'team' : activeActivity === 'projects' && flags.enableProjects ? 'projects' : undefined;
+    const featureId = activeActivity === 'image' ? 'imagegen' : activeActivity === 'projects' && flags.enableProjects ? 'projects' : undefined;
     const disableFeature = async () => {
         if (!featureId || featureBusy) return;
         if (featureId === 'projects') {
@@ -213,16 +208,15 @@ const LayoutInner = ({ children }: LayoutProps) => {
         } else {
             toggleHidden(featureId);
         }
-        if (featureId === 'team') dismissTeamTip();
         navigate('/agent');
         announceFeatureDisabled(activeActivityLabel);
     };
 
     const sidebarHeaderAction = (
-        <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
             {featureId && (
                 <Tooltip title={t('layout.featureSwitch.disable', { name: activeActivityLabel })} arrow placement="bottom">
-                    <IconButton ref={featureButtonRef} size="small" disabled={featureBusy || flags.loading}
+                    <IconButton size="small" disabled={featureBusy || flags.loading}
                         aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableFeature()} sx={{ color: 'text.secondary' }}>
                         <IconPower size={18} />
                     </IconButton>
@@ -325,9 +319,6 @@ const LayoutInner = ({ children }: LayoutProps) => {
             <CoachMark open={!!disabledNotice} anchorEl={disabledNotice?.anchor ?? null} align="bottom"
                 title={t('layout.featureSwitch.disabledTitle', { name: disabledNotice?.name })}
                 text={t('layout.featureSwitch.disabledText')} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={() => setDisabledNotice(null)} />
-            <CoachMark open={!teamTipDismissed && activeActivity === 'team' && !sidebarCollapsed && !!featureButton?.isConnected && !disabledNotice}
-                anchorEl={featureButton} title={t('layout.featureSwitch.teamTitle')}
-                text={t('layout.featureSwitch.teamText')} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissTeamTip} />
             {!isHubPage && <FloatingStatusIndicators />}
 
             {!isHubPage && (

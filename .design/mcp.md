@@ -136,9 +136,8 @@ shared rate limit).
 
 ## 5. Pages
 
-Sidebar (Power-ups rail, `useActivityItems.tsx`): **MCP Tools**, then one row
-per MCP profile (Default shows as "Default MCP Server", caption "Default
-profile"; custom ones show their name, caption "MCP profile"), then "New
+Sidebar (AI Gateway → MCP, `useActivityItems.tsx`): **MCP Tools**, then one row
+per MCP profile (Default shows as "Default server" in this group, caption "Default MCP profile"; custom ones show their name, caption "MCP profile"), then "New
 profile". **Server Tools is not in the sidebar**; its route
 `/mcp/server-tools` still exists (`MCPServerToolsPage`) until the parked
 frontend lands, but the Advisor source is retired, so it has nothing to list.
@@ -266,7 +265,7 @@ Kept short so the reasoning is not lost; the current behaviour is above.
   Server Tools page now shows only Advisor and was removed from the sidebar
   (#2894). Its source and settings were later removed; only the internal rule
   flag remains (`tools.md` §4).
-- **"MCP Integration" as the Default profile name**: the sidebar now shows
+- **"MCP Integration" as the Default profile name**: the full name became
   "Default MCP Server" with a "Default profile" caption.
 - **Tool lists: three shapes, bulk control as an All ▾ menu (2026-11-22)**:
   a flat `source / tool` profile list, spaced cards in the drawer and a card list

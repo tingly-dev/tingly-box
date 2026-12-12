@@ -79,6 +79,14 @@ describe('route contract', () => {
         expect(home).not.toBe(list);
     });
 
+    it('keeps legacy Image and Team links pointed at the right gateway pages', () => {
+        const target = (path: string) => navigateTargets(matchRoutes(routes, path)!.at(-1)!.route.element);
+        expect(target('/agent/image')).toEqual(['/image/api']);
+        expect(target('/agent/imagegen')).toEqual(['/image/api']);
+        expect(target('/agent/playground')).toEqual(['/image/playground']);
+        expect(target('/tingly-box-token')).toEqual(['/agent/team/keys']);
+    });
+
     it('sends legacy MCP links to the tools or profiles page', () => {
         expect(
             ['/mcp', '/mcp/routes', '/mcp/tools', '/mcp/profiles', '/mcp/profile/default', '/mcp/profile/new', '/mcp/server-tools', '/mcp/sources', '/mcp/clients'].filter(

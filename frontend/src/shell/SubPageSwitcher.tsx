@@ -1,10 +1,11 @@
 import { Box, ButtonBase, Divider, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 import { Check, ExpandMore } from '@/components/icons';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
+import { GatewayHeading, useGatewayGroups } from '@/layout/GatewayGroups';
 import type { SubPage } from './mobileSubPages';
 
 /**
@@ -16,6 +17,8 @@ export function SubPageSwitcher({ title, groups }: { title: string; groups: SubP
     const [open, setOpen] = useState(false);
 
     const current = groups.flat().find((page) => page.active);
+
+    const folds = useGatewayGroups(current?.group);
 
     return (
         <>
@@ -42,9 +45,10 @@ export function SubPageSwitcher({ title, groups }: { title: string; groups: SubP
                 <Typography variant="subtitle1" component="h2" sx={{ px: 2.5, pt: 2, pb: 1 }}>{title}</Typography>
                 <List disablePadding sx={{ overflowY: 'auto', pb: 1 }}>
                     {groups.map((group, i) => (
-                        <Box key={i} component="li" sx={{ listStyle: 'none' }}>
-                            {i > 0 && <Divider sx={{ mx: 2, my: 0.5 }} />}
-                            <List disablePadding>
+                        <Fragment key={group[0].group ?? i}>
+                            {group[0].group ? <GatewayHeading group={group[0].group} state={folds} phone />
+                                : i > 0 && <Divider component="li" sx={{ mx: 2, my: 0.5 }} />}
+                            {(!group[0].group || folds.isOpen(group[0].group)) && <Box component="li" sx={{ listStyle: 'none' }}>
                                 {group.map((page) => (
                                     <ListItemButton
                                         key={page.path}
@@ -64,8 +68,8 @@ export function SubPageSwitcher({ title, groups }: { title: string; groups: SubP
                                         {page.active && <Check sx={{ color: 'primary.main' }} />}
                                     </ListItemButton>
                                 ))}
-                            </List>
-                        </Box>
+                            </Box>}
+                        </Fragment>
                     ))}
                 </List>
             </Drawer>

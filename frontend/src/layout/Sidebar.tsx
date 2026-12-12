@@ -34,6 +34,7 @@ import {
     sidebarHeaderSx,
     sidebarListScrollSx,
 } from './styles';
+import { GatewayHeading, useGatewayGroups } from './GatewayGroups';
 import type { NavItem } from './types';
 import { VersionDisplay } from '@/components/VersionDisplay';
 // Opened from the version line only: its own chunk, fetched on first open.
@@ -82,7 +83,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
     const [newTeamName, setNewTeamName] = useState('');
     const addTeamInputRef = useRef<HTMLInputElement>(null);
 
-    const isActive = (path: string) => location.pathname === path;
+    const current = sidebarItems.find(item => item.type !== 'divider' && (item.match ? item.match(location.pathname) : location.pathname === item.path));
+    const groups = useGatewayGroups(current?.type !== 'divider' ? current?.group : undefined);
 
     const handleAddProfileClick = useCallback((e: React.MouseEvent<HTMLElement>) => {
         setAddProfileAnchorEl(e.currentTarget);
@@ -155,6 +157,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
             <List sx={sidebarListScrollSx}>
                 {sidebarItems.map((item, index) => {
                     if (item.type === 'divider') {
+                        const next = sidebarItems[index + 1];
+                        if (!editing && next?.type !== 'divider' && next?.group) return null;
                         return <Divider key={`divider-${index}`} sx={{ mx: 2, my: 1 }} />;
                     }
 
@@ -174,10 +178,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                         );
                     }
 
+                    // Editing temporarily reveals every row without changing saved folds.
+                    if (editing && item.group === 'Team' && !groups.teamEnabled) return null;
+                    const group = !editing && item.group;
+                    const heading = group && (index === 0 || sidebarItems[index - 1].type === 'divider')
+                        ? <GatewayHeading key={group} group={group} state={groups} /> : null;
+                    if (group && !groups.isOpen(group)) {
+                        return heading && <React.Fragment key={item.path}>{heading}</React.Fragment>;
+                    }
+
                     const isAddProfile = item.path === '#add-profile';
                     const isAddTeam = item.path === '#add-team';
                     const isAddAction = isAddProfile || isAddTeam;
-                    const active = !isAddAction && (item.match ? item.match(location.pathname) : isActive(item.path));
+                    const active = !isAddAction && current === item;
 
                     const toggleable = editing && item.hideId && onToggleHidden;
                     const pinnable = !editing && !!item.pinId && !!onTogglePinned;
@@ -280,6 +293,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
 
                     return (
                         <React.Fragment key={item.path}>
+                            {heading}
                             {isAddProfile ? (
                                 <Tooltip title={t('layout.sidebar.createProfileTooltip')} arrow placement="right">
                                     {button}

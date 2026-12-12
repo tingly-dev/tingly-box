@@ -212,7 +212,7 @@ export default {
     }
   },
   "scenarioOverview": {
-    "title": "Агент",
+    "title": "ИИ-шлюз",
     "subtitle": "Выберите сценарий для настройки. Скройте те, которыми не пользуетесь, чтобы боковая панель осталась опрятной.",
     "showInSidebar": "Показывать в боковой панели",
     "hideFromSidebar": "Скрыть из боковой панели",
@@ -978,6 +978,7 @@ export default {
       "renameProfile": "Переименовать профиль",
       "defaultNavCaption": "Профиль по умолчанию",
       "defaultChipLabel": "По умолчанию",
+      "defaultNavName": "Сервер",
       "defaultProfileName": "Default MCP Server",
       "defaultCaption": "Профиль по умолчанию · все инструменты, включая будущие",
       "profileOnStatus": "Включён",

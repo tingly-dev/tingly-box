@@ -206,7 +206,7 @@ export default {
     },
   },
   "scenarioOverview": {
-    "title": "智能应用",
+    "title": "智能网关",
     "subtitle": "选择要配置的场景，未使用的可以隐藏以保持侧边栏整洁。",
     "showInSidebar": "在侧边栏显示",
     "hideFromSidebar": "从侧边栏隐藏",
@@ -945,6 +945,7 @@ export default {
       "renameProfile": "重命名 MCP Profile",
       "defaultNavCaption": "默认 MCP Profile",
       "defaultChipLabel": "默认",
+      "defaultNavName": "默认服务器",
       "defaultProfileName": "Default MCP Server",
       "defaultCaption": "默认 MCP Profile · 包含所有工具,新接入的也自动加入",
       "profileOnStatus": "已开启",

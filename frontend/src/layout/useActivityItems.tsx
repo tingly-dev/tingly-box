@@ -37,7 +37,7 @@ import { MCP_DEFAULT_PROFILE_ID } from '@/features/mcp/types';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { orderTeams, teamPath } from '@/utils/team';
-import type { ActivityItem, NavItem, NavItemBase } from './types';
+import type { ActivityItem, GatewayGroup, NavItem, NavItemBase } from './types';
 import { useProjectsWaiting } from './useProjectsWaiting';
 import ThumbImage from '@/features/image/ThumbImage';
 import { THUMB_EDGE_BADGE } from '@/features/image/imageThumbnails';
@@ -102,7 +102,7 @@ export function useActivityItems(): ActivityItem[] {
 
     return useMemo(() => {
         const claudeCodeProfiles = profiles['claude_code'] || [];
-        const profileNavItems: NavItem[] = claudeCodeProfiles.map(p => ({
+        const profileNavItems: NavItemBase[] = claudeCodeProfiles.map(p => ({
             path: `/agent/claude_code/profile/${p.id}`,
             // The profile is the subject of its row (ux-principles #9): its
             // own name leads; "Claude Code" + id is the caption. Rows used to
@@ -112,7 +112,13 @@ export function useActivityItems(): ActivityItem[] {
             icon: <Claude size={20} />,
         }));
         const orderedTeams = orderTeams(teams);
-        const teamNavItems: NavItem[] = [
+        const teamNavItems: NavItemBase[] = [
+            {
+                path: '/agent/team/keys',
+                label: t('layout.teamKeys', {defaultValue: 'Team Keys'}),
+                icon: <IconKey sx={{fontSize: 20}} />,
+                tooltip: t('layout.teamKeysTooltip'),
+            },
             // Before the Team list loads, keep a placeholder row for the default Team.
             ...(orderedTeams[0]?.is_default ? [] : [{
                 path: '/agent/team',
@@ -127,15 +133,6 @@ export function useActivityItems(): ActivityItem[] {
                 icon: <IconUsers sx={{fontSize: 20}} />,
             })),
             {path: '#add-team', label: t('layout.addTeam'), icon: <IconPlus sx={{fontSize: 20}} />},
-            // Overview of every Team's keys, grouped by Team — last, after the
-            // Team list, since it spans all of them.
-            {type: 'divider'},
-            {
-                path: '/agent/team/keys',
-                label: t('layout.teamKeys', {defaultValue: 'Team Keys'}),
-                icon: <IconKey sx={{fontSize: 20}} />,
-                tooltip: t('layout.teamKeysTooltip'),
-            },
         ];
 
         // Hidden agents stay in the list, flagged: the sidebar's edit mode
@@ -143,19 +140,11 @@ export function useActivityItems(): ActivityItem[] {
         // withoutHidden in Layout).
         type HideableScenario = { id: string; nav: NavItemBase };
         const hintOf = (id: string) => {
-            const s = SCENARIOS.find(x => x.id === id);
+            const s = SCENARIOS.find(x => x.id === (id === 'image-api' ? 'imagegen' : id));
             return s ? t(s.descKey) : undefined;
         };
-        const flagged = (group: HideableScenario[]): NavItem[] =>
+        const flagged = (group: HideableScenario[]): NavItemBase[] =>
             group.map(s => ({ ...s.nav, hideId: s.id, hidden: hiddenScenarios.has(s.id), hint: hintOf(s.id), pinId: s.id, pinned: pinnedScenarios.includes(s.id) }));
-
-        const teamActivityItem: ActivityItem = {
-            key: 'team',
-            icon: <IconUsers sx={{ fontSize: 22 }} />,
-            label: t('layout.team', { defaultValue: 'Team' }),
-            defaultPath: '/agent/team',
-            children: teamNavItems,
-        };
 
         const codingTools = flagged([
             // Claude Desktop leads so all Claude-branded scenarios stay grouped
@@ -177,25 +166,24 @@ export function useActivityItems(): ActivityItem[] {
             { id: 'vmodel', nav: { path: '/agent/vmodel', label: t('layout.virtualModelsNavLabel', { defaultValue: 'VModel' }), icon: <IconFlask sx={{ fontSize: 20 }} /> } },
             { id: 'openai', nav: { path: '/agent/openai', label: t('layout.nav.useOpenAI', { defaultValue: 'OpenAI' }), icon: <OpenAI size={20} /> } },
             { id: 'anthropic', nav: { path: '/agent/anthropic', label: t('layout.nav.useAnthropic', { defaultValue: 'Anthropic' }), icon: <Anthropic size={20} /> } },
+            // Image API is a gateway configuration, independent of the drawing workspace switch.
+            { id: 'image-api', nav: { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> } },
             { id: 'embed', nav: { path: '/agent/embed', label: t('layout.nav.useEmbed', { defaultValue: 'Embedding' }), icon: <IconEmbedding sx={{ fontSize: 20 }} /> } },
             { id: 'decisions', nav: { path: '/agent/decisions', label: t('layout.nav.useDecisions', { defaultValue: 'Decisions' }), icon: <IconDecisions sx={{ fontSize: 20 }} /> } },
         ]);
 
+        // Pins stay outside the collapsible groups, in pin order, without duplicate links.
         const scenarioChildren: NavItem[] = [];
-        // Pinned agents lead the list (in pin order), above Claude Code; the
-        // rest keep their groups. Claude Code itself is already first, with its
-        // profiles, so it has no pin.
-        const pinnedRows = pinnedScenarios
-            .map(id => [...codingTools, ...sdkTools].find(n => n.type !== 'divider' && n.pinId === id))
-            .filter((n): n is NavItemBase => !!n);
-        const isPinnedRow = (n: NavItem) => n.type !== 'divider' && !!n.pinned;
-        codingTools.splice(0, codingTools.length, ...codingTools.filter(n => !isPinnedRow(n)));
-        sdkTools.splice(0, sdkTools.length, ...sdkTools.filter(n => !isPinnedRow(n)));
-        if (pinnedRows.length > 0) {
-            scenarioChildren.push(...pinnedRows, { type: 'divider' });
+        for (const id of pinnedScenarios) {
+            const row = [...codingTools, ...sdkTools].find(item => item.pinId === id);
+            if (row) scenarioChildren.push(row);
         }
+        const pushGroup = (group: GatewayGroup, rows: NavItemBase[]) => {
+            if (scenarioChildren.length) scenarioChildren.push({ type: 'divider' });
+            scenarioChildren.push(...rows.filter(row => !row.pinned).map(row => ({ ...row, group })));
+        };
         const claudeCodeHidden = hiddenScenarios.has('claude_code');
-        scenarioChildren.push({
+        const claudeRows: NavItemBase[] = [{
             path: '/agent/claude_code',
             subtitle: t('layout.default'),
             label: t('layout.nav.useClaudeCode', { defaultValue: 'Claude Code' }),
@@ -203,21 +191,31 @@ export function useActivityItems(): ActivityItem[] {
             hideId: 'claude_code',
             hidden: claudeCodeHidden,
             hint: hintOf('claude_code'),
-        });
+        }];
         // Profiles and "Add Profile" belong to Claude Code: hidden with it.
         if (!claudeCodeHidden) {
-            scenarioChildren.push(
+            claudeRows.push(
                 ...profileNavItems,
                 { path: '#add-profile', label: t('layout.addProfile'), icon: <IconPlus sx={{ fontSize: 20 }} /> },
             );
         }
-        const pushGroup = (group: NavItem[]) => {
-            if (group.length === 0) return;
-            if (scenarioChildren.length > 0) scenarioChildren.push({ type: 'divider' });
-            scenarioChildren.push(...group);
-        };
-        pushGroup(codingTools);
-        pushGroup(sdkTools);
+        pushGroup('Claude Code', claudeRows);
+        pushGroup('Agents', codingTools);
+        // Keep the heading (and its switch) available even when Team is off.
+        pushGroup('Team', teamNavItems);
+        pushGroup('API', sdkTools);
+        // Tools are always available; their existing routes and profiles live together.
+        pushGroup('MCP', [
+            { path: '/mcp/tools', label: t('mcp.workspace.toolsNav', { defaultValue: 'MCP Tools' }), icon: <IconTerminal sx={{ fontSize: 20 }} />, match: (path: string) => ['/mcp/tools', '/mcp/sources'].includes(path) },
+            ...mcpProfiles.map((p): NavItemBase => ({
+                path: `/mcp/profile/${p.id}`,
+                // The profile is the subject of its row (ux-principles #9).
+                label: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultNavName', { defaultValue: 'Default server' }) : p.name || p.id,
+                subtitle: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultNavCaption', { defaultValue: 'Default profile' }) : t('mcp.workspace.profileCaption', { defaultValue: 'MCP profile' }),
+                icon: <SettingsApplications sx={{ fontSize: 20 }} />,
+            })),
+            { path: '/mcp/profile/new', label: t('mcp.workspace.newProfileAction', { defaultValue: 'New profile' }), icon: <IconPlus sx={{ fontSize: 20 }} /> },
+        ]);
 
         // Children of the Power-ups rail item, one group per enabled feature.
         const powerUpGroups: NavItem[][] = [];
@@ -227,18 +225,6 @@ export function useActivityItems(): ActivityItem[] {
                 { path: '/bench', label: t('layout.bench', { defaultValue: 'Bench' }), icon: <IconTestPipe sx={{ fontSize: 20 }} /> },
             ]);
         }
-        // Tools are always available; their existing routes and profiles live together.
-        powerUpGroups.push([
-            { path: '/mcp/tools', label: t('mcp.workspace.toolsNav', { defaultValue: 'MCP Tools' }), icon: <IconTerminal sx={{ fontSize: 20 }} />, match: (path: string) => ['/mcp/tools', '/mcp/sources'].includes(path) },
-            ...mcpProfiles.map((p): NavItem => ({
-                path: `/mcp/profile/${p.id}`,
-                // The profile is the subject of its row (ux-principles #9).
-                label: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultProfileName', { defaultValue: 'Default MCP Server' }) : p.name || p.id,
-                subtitle: p.id === MCP_DEFAULT_PROFILE_ID ? t('mcp.workspace.defaultNavCaption', { defaultValue: 'Default profile' }) : t('mcp.workspace.profileCaption', { defaultValue: 'MCP profile' }),
-                icon: <SettingsApplications sx={{ fontSize: 20 }} />,
-            })),
-            { path: '/mcp/profile/new', label: t('mcp.workspace.newProfileAction', { defaultValue: 'New profile' }), icon: <IconPlus sx={{ fontSize: 20 }} /> },
-        ]);
         if (enableGuardrails) {
             powerUpGroups.push([
                 { path: '/guardrails', label: t('layout.guardrails'), icon: <IconShield sx={{ fontSize: 20 }} /> },
@@ -274,12 +260,10 @@ export function useActivityItems(): ActivityItem[] {
                 key: 'scenario',
                 icon: <IconAiAgents sx={{ fontSize: 22 }} />,
                 label: t('layout.nav.home'),
+                railLabel: t('layout.nav.gatewayRail'),
                 defaultPath: '/agent',
                 children: scenarioChildren,
             },
-            // Shown/hidden by its switch in the rail's Power-ups menu (the
-            // 'team' entry of the hidden-scenario set), like Image below.
-            ...(!hiddenScenarios.has('team') ? [teamActivityItem] : []),
             // Image — the playground outgrew a card on the scenario page
             // (.design/image-workspace.md). Shown/hidden together with the
             // imagegen scenario, so there is one switch for "I use images".
@@ -290,8 +274,6 @@ export function useActivityItems(): ActivityItem[] {
                 railLabel: t('layout.imageRail', { defaultValue: 'Image' }),
                 defaultPath: '/image/playground',
                 children: [
-                    { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> },
-                    { type: 'divider' },
                     { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
                     ...[...imageProfiles].sort((a, b) => b.updatedAt - a.updatedAt).map((profile): NavItem => ({
                         path: `/image/profile/${profile.id}`,
@@ -334,8 +316,7 @@ export function useActivityItems(): ActivityItem[] {
             // ── Power-ups: what extends an agent beyond plain model routing ──
             // Power-ups — one rail item for the opt-in features that act on
             // requests rather than being somewhere you work: Guardrails, the
-            // Prompt pages, Bench, and Tools. Optional features remain controlled by
-            // the Power-ups menu; Tools remain available regardless of those switches.
+            // Prompt pages and Bench. The rail item disappears when all are off.
             ...(powerUpChildren.length > 0 ? [{
                 key: 'powerups' as const,
                 icon: <IconBolt sx={{ fontSize: 22 }} />,

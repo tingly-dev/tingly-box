@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import type { ActivityItem } from '@/layout/types';
+import type { ActivityItem, GatewayGroup } from '@/layout/types';
 
 export interface SubPage {
+    group?: GatewayGroup;
     path: string;
     label: string;
     subtitle?: string;
@@ -25,6 +26,7 @@ export function subPageGroups(item: ActivityItem | undefined, pathname: string):
         }
         if (child.hidden || child.path.startsWith('#')) continue;
         groups[groups.length - 1].push({
+            group: child.group,
             path: child.path,
             label: child.label,
             subtitle: child.subtitle,

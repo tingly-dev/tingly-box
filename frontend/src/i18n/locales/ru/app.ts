@@ -144,7 +144,8 @@ export default {
     "version": "версия<br/>{{version}}",
     "settings": "Настройки",
     "nav": {
-      "home": "Агент",
+      "home": "ИИ-шлюз",
+      "gatewayRail": "ИИ-шлюз",
       "settings": "Настройки",
       "useOpenAI": "OpenAI SDK",
       "useAnthropic": "Anthropic SDK",
@@ -181,7 +182,7 @@ export default {
       "doneEditing": "Готово",
       "expand": "Развернуть боковую панель"
     },
-    "featureSwitch": { "disable": "Отключить {{name}}", "disabledTitle": "{{name}} отключено", "disabledText": "Включить снова можно в Настройки → Расширения.", "teamTitle": "Команда включена", "teamText": "Команда включена по умолчанию. Эта кнопка её отключает." },
+    "featureSwitch": { "disable": "Отключить {{name}}", "disabledTitle": "{{name}} отключено", "disabledText": "Включить снова можно в Настройки → Расширения." },
     "coachMarks": {
       "gotIt": "Понятно",
       "agentVisibility": {
@@ -581,8 +582,8 @@ export default {
     "success": "Провайдер добавлен! Теперь можно создавать сценарии.",
     "dialog": {
       "title": "Провайдер добавлен",
-      "message": "Ваш провайдер ИИ успешно добавлен. Перейти на страницу агентов, чтобы начать им пользоваться?",
-      "goToAgents": "Перейти к агентам",
+      "message": "Ваш провайдер ИИ успешно добавлен. Перейти на страницу ИИ-шлюза, чтобы начать им пользоваться?",
+      "goToAgents": "Перейти к ИИ-шлюзу",
       "stay": "Остаться здесь"
     }
   },

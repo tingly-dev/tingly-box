@@ -1,6 +1,7 @@
 // Image generation, library and image profiles
 export default {
   "image": {
+    "workspaceHint": "Создавайте рисунки, улучшайте промпты и просматривайте библиотеку изображений.",
     "openPlayground": "Попробовать в песочнице"
   },
   "imageGenQuickStart": {

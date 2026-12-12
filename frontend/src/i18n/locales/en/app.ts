@@ -136,7 +136,8 @@ export default {
     "version": "version<br/>{{version}}",
     "settings": "Settings",
     "nav": {
-      "home": "Agent",
+      "home": "AI Gateway",
+      "gatewayRail": "Gateway",
       "settings": "Settings",
       "useOpenAI": "OpenAI SDK",
       "useAnthropic": "Anthropic SDK",
@@ -174,7 +175,7 @@ export default {
       "expand": "Expand sidebar"
     },
     // One-time callouts pointing at a control (components/CoachMark).
-    "featureSwitch": { "disable": "Turn off {{name}}", "disabledTitle": "{{name}} is off", "disabledText": "You can turn it back on in Preferences → Power-ups.", "teamTitle": "Team is on", "teamText": "Team is enabled by default. Use this button to turn it off." },
+    "featureSwitch": { "disable": "Turn off {{name}}", "disabledTitle": "{{name}} is off", "disabledText": "You can turn it back on in Preferences → Power-ups." },
     "coachMarks": {
       "gotIt": "Got it",
       "agentVisibility": {
@@ -574,8 +575,8 @@ export default {
     "goToDashboard": "Dashboard",
     "goToHelp": "Help & Docs",
     "dialog": {
-      "goToAgents": "Go to Agents",
-      "message": "Your AI provider has been added successfully. Would you like to go to the agents page to start using it?",
+      "goToAgents": "Go to AI Gateway",
+      "message": "Your AI provider has been added successfully. Would you like to go to AI Gateway to start using it?",
       "stay": "Stay Here",
       "title": "Provider Added"
     },
