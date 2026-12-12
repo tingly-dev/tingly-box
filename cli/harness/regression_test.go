@@ -202,7 +202,7 @@ func TestLBRejectsAmbiguousProgram(t *testing.T) {
 
 func TestDuoRejectsInvalidParametersBeforeBoot(t *testing.T) {
 	for _, cmd := range []DuoCmd{
-		{SkipFunc: true, SkipMemory: true}, {BodyMB: math.NaN()}, {BodyMB: math.Inf(1)}, {BodyMB: 1, MaxSlopeKB: math.NaN()},
+		{SkipFunc: true, SkipMemory: true, SkipUsage: true}, {BodyMB: math.NaN()}, {BodyMB: math.Inf(1)}, {BodyMB: 1, MaxSlopeKB: math.NaN()},
 		{BodyMB: 1, Batch: -1}, {BodyMB: 1, SkipMemory: true, StreamMS: -1},
 	} {
 		if err := cmd.Run(); err == nil {
