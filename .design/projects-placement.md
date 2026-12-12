@@ -28,6 +28,10 @@ Two choices, kept apart, in the header's Layout menu and remembered per browser:
   it is one line of counts. The conversation and the open thread split below it, so the
   thread always sits in the lower split and its placement choice is greyed out with the
   reason. The Library moves to its own window from the bar.
+- **Docked Overview on desktop**: the resize edge spans the full height. The project header stays
+  in the main column, with its toggle beside that edge even when a thread replaces the Overview.
+  The Overview tabs line up with the header; view-specific tools stay below the tabs. A window
+  or top bar keeps the page-wide header. See [project layout](./projects-main-layout.md#22-页头).
 - The header's Overview button opens and closes whichever surface the Overview is on.
 - Narrow screens keep the single drawer; the choices are hidden there.
 
