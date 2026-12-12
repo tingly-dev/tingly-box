@@ -23,6 +23,9 @@ type resident struct {
 	// launch is what the process runs with: what it was started with, then
 	// what live control requests changed (turn.go). Guarded by e.mu.
 	launch launchState
+	// closedByEngine: the engine closed it (Evict, Release, Restart,
+	// Shutdown), so its end needs no note. Guarded by e.mu.
+	closedByEngine bool
 }
 
 // startResident launches session id's process and makes it the session's
@@ -31,6 +34,16 @@ type resident struct {
 // (empty with opts.NoInitialTurn). On an error no process is left running
 // and nothing is registered; a pool.Open error is returned as it came.
 func (e *Engine) startResident(ctx context.Context, id, dir, prompt string, opts agentboot.ExecutionOptions, want launchState) (*resident, error) {
+	e.mu.Lock()
+	e.starting[id]++
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		if e.starting[id]--; e.starting[id] <= 0 {
+			delete(e.starting, id)
+		}
+		e.mu.Unlock()
+	}()
 	opened, err := e.agent.Open(ctx, "", dir, prompt, opts)
 	if err != nil {
 		e.pool.Unreserve(id)
@@ -68,20 +81,34 @@ func (e *Engine) newResident(sessionID string, ps agentboot.PersistentSession, w
 		OnUnsolicitedTurnComplete: func(res *agentboot.Result, err error) {
 			e.endUnsolicitedTurn(sessionID, res, err)
 		},
-		OnTerminated: func(string) {
+		OnExit: func(exit agentboot.SessionStateEvent) {
 			cancel()
 			e.mu.Lock()
 			gone := e.residents[sessionID] == r
 			if gone {
 				delete(e.residents, sessionID)
 			}
+			quiet := r.closedByEngine || e.shuttingDown
 			e.mu.Unlock()
-			if gone {
-				// Its background tasks ended with it.
-				e.clearTasks(sessionID)
-				e.actMu.Lock()
-				delete(e.activity, sessionID)
-				e.actMu.Unlock()
+			if !gone {
+				return
+			}
+			// Its background tasks ended with it.
+			e.clearTasks(sessionID)
+			e.actMu.Lock()
+			delete(e.activity, sessionID)
+			e.actMu.Unlock()
+			// A turn in flight reports its own end, and the engine's own
+			// closes are the host's doing. What is left ended between
+			// turns with nobody asking: say so, or the next message's
+			// slower start is a mystery.
+			if quiet || exit.DuringTurn {
+				return
+			}
+			if exit.Closed {
+				e.appendSystem(sessionID, ProcessClosedIdleNote)
+			} else {
+				e.appendSystem(sessionID, processExitedNote(exit.Reason))
 			}
 		},
 	})
@@ -124,6 +151,27 @@ func (e *Engine) record(sessionID string, conv agentboot.Transcript, raw any) {
 		e.trackTasks(sessionID, m)
 		e.store.Append(sessionID, m)
 		e.noteTask(sessionID, m)
+	}
+}
+
+// The transcript notes of a process that ended between turns without the
+// engine closing it: the pool closed it after it sat idle (or to make room
+// for another session), or it exited by itself.
+const ProcessClosedIdleNote = "Claude's process was closed while idle; the next message resumes the conversation"
+
+func processExitedNote(reason string) string {
+	note := "Claude's process exited between turns"
+	if reason != "" {
+		note += " (" + reason + ")"
+	}
+	return note + "; the next message resumes the conversation"
+}
+
+// markClosedByEngine records that the engine itself is closing id's resident
+// process, so its end adds no note. The caller holds e.mu.
+func (e *Engine) markClosedByEngine(id string) {
+	if r := e.residents[id]; r != nil {
+		r.closedByEngine = true
 	}
 }
 

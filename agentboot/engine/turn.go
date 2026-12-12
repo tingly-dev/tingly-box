@@ -147,6 +147,11 @@ func (e *Engine) runTurn(ctx context.Context, sessionID, projectPath, prompt str
 		return
 	}
 
+	e.mu.Lock()
+	if r := e.runs[sessionID]; r != nil && r.done == done {
+		r.oneShot.Store(true)
+	}
+	e.mu.Unlock()
 	settled := &settleStore{LifecycleStore: e.store}
 	opts.Store = settled
 	conv := e.newTranscript()

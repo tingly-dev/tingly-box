@@ -1,6 +1,10 @@
 package engine
 
-import "time"
+import (
+	"time"
+
+	"github.com/tingly-dev/tingly-box/agentboot"
+)
 
 // State is what a session is doing now: the State primitive
 // (.design/agentboot-primitives.md). Every field is also one of the
@@ -23,7 +27,36 @@ type State struct {
 	LastActivity time.Time
 	// Tasks: the background tasks of the session's live process, a copy.
 	Tasks []TaskBrief
+	// Process is the session's agent process: none, starting, idle,
+	// running or closing. Waiting on an answer is AwaitingInput.
+	Process ProcessState
+	// Mode and Model are what the live process runs with: what it was
+	// started with, then what live changes set. Empty without a process,
+	// and for a launch default nobody named.
+	Mode, Model string
+	// OneShot: the turn in flight runs on a process of its own, not the
+	// session's held one (no pool, the pool was full, or the launch
+	// failed): it cannot take a message mid-turn, and its background
+	// tasks end with it.
+	OneShot bool
 }
+
+// ProcessState is where a session's agent process is in its life.
+type ProcessState string
+
+const (
+	// ProcessNone: no process is held for the session. The next message
+	// (or Open) starts one, resuming the conversation.
+	ProcessNone ProcessState = "none"
+	// ProcessStarting: a process is being launched.
+	ProcessStarting ProcessState = "starting"
+	// ProcessIdle: the held process is up, with no turn in flight.
+	ProcessIdle ProcessState = "idle"
+	// ProcessRunning: the held process has a turn in flight.
+	ProcessRunning ProcessState = "running"
+	// ProcessClosing: the held process is being closed.
+	ProcessClosing ProcessState = "closing"
+)
 
 // State returns what session id is doing now. The fields are read together
 // under the engine's lock where they share it, the rest right after, so they
@@ -39,7 +72,27 @@ func (e *Engine) State(id string) State {
 	}
 	s.Tasks = append([]TaskBrief(nil), e.live[id]...)
 	res, resident := e.residents[id]
+	starting := e.starting[id] > 0
+	if resident {
+		s.Mode, s.Model = res.launch.mode, res.launch.model
+	}
+	s.OneShot = running && r != nil && r.oneShot.Load()
 	e.mu.Unlock()
+
+	s.Process = ProcessNone
+	switch {
+	case resident:
+		switch st := res.c.Session().Status(); {
+		case st == agentboot.SessionStateClosing || st == agentboot.SessionStateTerminated:
+			s.Process = ProcessClosing
+		case res.c.InTurn() || st == agentboot.SessionStateRunning:
+			s.Process = ProcessRunning
+		default:
+			s.Process = ProcessIdle
+		}
+	case starting:
+		s.Process = ProcessStarting
+	}
 
 	s.AwaitingInput = running && r != nil && e.awaitingEngineAsk(id)
 	s.Injectable = running && !restarting && resident && res.c.CanInject()

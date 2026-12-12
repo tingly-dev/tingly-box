@@ -155,3 +155,55 @@ func TestAgentState_ReportsAreNotTurnOutput(t *testing.T) {
 	assert.Equal(t, SessionStateIdle, p.s.Status())
 	assert.Empty(t, p.s.events, "a state report must not be emitted")
 }
+
+func terminalEvent(t *testing.T, s *persistentSession) SessionStateEvent {
+	t.Helper()
+	for ev := range s.events {
+		if e, ok := ev.(SessionStateEvent); ok {
+			return e
+		}
+	}
+	t.Fatal("no terminal event")
+	return SessionStateEvent{}
+}
+
+// The terminal event says whether the host closed the process and whether
+// a turn was in flight, so a host can tell a crash between turns apart.
+func TestSessionStateEvent_ClosedAndDuringTurn(t *testing.T) {
+	t.Run("exit by itself while idle", func(t *testing.T) {
+		p := newPumped(t, SessionStateIdle)
+		p.close()
+		e := terminalEvent(t, p.s)
+		assert.False(t, e.Closed)
+		assert.False(t, e.DuringTurn)
+	})
+	t.Run("crash during a turn", func(t *testing.T) {
+		p := newPumped(t, SessionStateRunning)
+		p.close()
+		e := terminalEvent(t, p.s)
+		assert.False(t, e.Closed)
+		assert.True(t, e.DuringTurn)
+	})
+	t.Run("closed during a turn", func(t *testing.T) {
+		p := newPumped(t, SessionStateRunning)
+		done := make(chan struct{})
+		go func() { _ = p.s.Close(context.Background()); close(done) }()
+		require.Eventually(t, func() bool { return p.s.Status() == SessionStateClosing }, time.Second, time.Millisecond)
+		p.close()
+		<-done
+		e := terminalEvent(t, p.s)
+		assert.True(t, e.Closed)
+		assert.True(t, e.DuringTurn)
+	})
+	t.Run("closed while idle", func(t *testing.T) {
+		p := newPumped(t, SessionStateIdle)
+		done := make(chan struct{})
+		go func() { _ = p.s.Close(context.Background()); close(done) }()
+		require.Eventually(t, func() bool { return p.s.Status() == SessionStateClosing }, time.Second, time.Millisecond)
+		p.close()
+		<-done
+		e := terminalEvent(t, p.s)
+		assert.True(t, e.Closed)
+		assert.False(t, e.DuringTurn)
+	})
+}

@@ -163,6 +163,9 @@ type persistentSession struct {
 
 	// sessionID names the session in logs.
 	sessionID string
+	// closeRequested: Close was called; closedInTurn: a turn was in flight
+	// then. Guarded by mu; reported by the terminal SessionStateEvent.
+	closeRequested, closedInTurn bool
 	// The agent's own state reports, compared with state (agent_state.go).
 	// Guarded by mu. agentSawTurn: the agent has reported running since the
 	// last Send, so it has read that turn's message.
@@ -484,6 +487,10 @@ func (s *persistentSession) answerControl(reqID string, body map[string]any, err
 func (s *persistentSession) Close(ctx context.Context) error {
 	s.mu.Lock()
 	if s.state != SessionStateTerminated {
+		if !s.closeRequested {
+			s.closedInTurn = s.state == SessionStateRunning
+		}
+		s.closeRequested = true
 		s.state = SessionStateClosing
 	}
 	s.mu.Unlock()
@@ -701,6 +708,8 @@ func (s *persistentSession) terminate(streamErr error) {
 		}
 
 		s.mu.Lock()
+		closed := s.closeRequested
+		duringTurn := s.state == SessionStateRunning || (closed && s.closedInTurn)
 		s.state = SessionStateTerminated
 		s.mu.Unlock()
 		s.logAgentStateTally()
@@ -711,7 +720,7 @@ func (s *persistentSession) terminate(streamErr error) {
 		// releases decode/kill-watcher goroutines that are already inert by
 		// this point (the process has exited), so deferring it here costs
 		// nothing.
-		s.emit(SessionStateEvent{State: SessionStateTerminated, Reason: reason})
+		s.emit(SessionStateEvent{State: SessionStateTerminated, Reason: reason, Closed: closed, DuringTurn: duringTurn})
 		close(s.events)
 		close(s.done)
 		s.cancel()
