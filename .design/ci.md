@@ -30,7 +30,7 @@
 | `release.yml` | tag `v*` + 手动 | 在用，不要改名 |
 | `release-cli.yml`、`release-gui.yml`、`build-frontend.yml`、`harness-template.yml` | `workflow_call`（`release-*` 也可手动） | 在用 |
 | `verify-release-cli.yml`、`verify-release-gui.yml` | release 之后 / 手动 | 在用 |
-| `npm.yml` | 仅手动 | 在用；**文件名和 `production` 环境绑定了 npm Trusted Publishing，不能改名** |
+| `npm.yml` | 仅手动 | 在用；**文件名绑定了 npm Trusted Publishing，不能改名**。稳定版走 `production` 环境审批；`vX.Y.Z-rcN` 发到 dist-tag `rc` 时走无审批的 `npm-rc` 环境 |
 | `harness-npm.yml`、`docker-source.yml` | 仅手动 | 在用 |
 | `verify-repo.yml` | 每个 PR（无 paths 过滤）+ 手动 | 在用：`case-collisions`，仓库级的廉价检查放这里 |
 | `verify-config-apply.yml` | PR：config apply 相关路径（`configapply`、`scenario` 模块、`internal/agent`、`internal/config/apply_config*`、`ai/agent`、Agent 页前端与 `frontend/e2e` 等） | 在用：`harness-config-apply`，经真实路由把 Claude Code / Codex / OpenCode 的 apply 写进隔离 HOME 再校验；`e2e-config-apply`，真实二进制（内嵌 Web UI）+ 隔离 HOME + 转发端口后的 headless Chromium 点 Apply、改名、1M 开关，再与 CLI `agent apply` 比对文件 |
@@ -345,15 +345,15 @@ for cpu in x64 arm64; do
   npm trust github "@tingly-dev/tingly-box-gui-linux-$cpu" \
     --file npm.yml \
     --repository tingly-dev/tingly-box \
-    --environment production \
     --allow-publish \
     --yes
   sleep 2
 done
 ```
 
-- 四个字段都是**精确匹配**：workflow 文件名 `npm.yml`、环境 `production`、仓库
-  `tingly-dev/tingly-box`。改文件名或环境名会让发布失败，直到这里同步更新。
+- 字段都是**精确匹配**：workflow 文件名 `npm.yml`、仓库 `tingly-dev/tingly-box`。
+  不填环境：`production`（稳定版，需审批）和 `npm-rc`（RC，免审批）都要能发布，
+  而一个包只能有一条配置。改文件名会让发布失败，直到这里同步更新。
 - 必须带 `--allow-publish`。只给 `--allow-stage-publish` 时 `npm publish` 会报笼统的
   “package not found”。
 - 第一次请求要做一次 2FA；网页上有“接下来 5 分钟免 2FA”的选项，勾上后循环里后面的

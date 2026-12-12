@@ -12,7 +12,9 @@ run-name: >-
 # release-cli.yml and release-gui.yml leave a note in their job summary with
 # suggested inputs, and the releaser runs this workflow, picking tag, npm
 # dist-tag and which packages to publish. The run then parks at the
-# `production` environment approval before anything is published.
+# `production` environment approval before anything is published, except a
+# release candidate (tag vX.Y.Z-rcN published to dist-tag `rc`), which runs in
+# the reviewer-less `npm-rc` environment and publishes straight away.
 on:
   workflow_dispatch:
     inputs:
@@ -47,8 +49,9 @@ on:
 # npm auth: Trusted Publishing (OIDC). No npm token is stored anywhere; the
 # publish jobs mint a short-lived GitHub Actions id-token and npm (>= 11.5.1)
 # exchanges it for publish rights. Each package on npmjs.com is configured
-# with this repo, workflow file "npm.yml" and environment "production"; those
-# names must stay exactly in sync. Provenance is generated automatically.
+# with this repo and workflow file "npm.yml" (no environment, so both
+# `production` and `npm-rc` can publish); the file name must stay in sync.
+# Provenance is generated automatically.
 # Read-only by default; each job that writes (release notes, id-token for npm,
 # packages for GHCR) grants exactly that on itself.
 permissions:
@@ -65,6 +68,7 @@ jobs:
       publish_gui: ${{ steps.set_vars.outputs.publish_gui }}
       build_docker: ${{ steps.set_vars.outputs.build_docker }}
       npm_tag: ${{ steps.set_vars.outputs.npm_tag }}
+      publish_env: ${{ steps.version.outputs.publish_env }}
       npx_version: ${{ steps.version.outputs.npx_version }}
       release_tag: ${{ steps.version.outputs.release_tag }}
     steps:
@@ -94,12 +98,25 @@ jobs:
 
           NPX_VERSION="${RELEASE_TAG#v}"
 
+          # Only a release candidate (vX.Y.Z-rcN, as release tags are cut)
+          # going to the `rc` dist-tag skips approval. Anything else, including
+          # an RC sent to `latest` or another pre-release suffix, waits for
+          # the `production` reviewers.
+          NPM_TAG="${{ github.event.inputs.npm_tag }}"
+          if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ && "$NPM_TAG" == "rc" ]]; then
+            PUBLISH_ENV=npm-rc
+          else
+            PUBLISH_ENV=production
+          fi
+
           echo "release_tag=$RELEASE_TAG" >> $GITHUB_OUTPUT
+          echo "publish_env=$PUBLISH_ENV" >> $GITHUB_OUTPUT
           echo "npx_version=$NPX_VERSION" >> $GITHUB_OUTPUT
           echo ""
           echo "Summary:"
           echo "  - Release tag (assets source): $RELEASE_TAG"
           echo "  - NPX version to publish: $NPX_VERSION"
+          echo "  - Environment: $PUBLISH_ENV"
 
       - name: Check if GitHub Release exists
         run: |
@@ -122,9 +139,15 @@ jobs:
       - name: Write publish summary (reference for approval reviewers)
         run: |
           {
-            echo "## 📦 NPX Publish Request — pending approval"
-            echo ""
-            echo "Review the details below before approving the \`production\` deployment."
+            if [ "${{ steps.version.outputs.publish_env }}" = production ]; then
+              echo "## 📦 NPX Publish Request — pending approval"
+              echo ""
+              echo "Review the details below before approving the \`production\` deployment."
+            else
+              echo "## 📦 NPX Publish Request — release candidate, no approval"
+              echo ""
+              echo "Publishing to the \`rc\` dist-tag in the \`npm-rc\` environment."
+            fi
             echo ""
             echo "| Item | Value |"
             echo "| --- | --- |"
@@ -152,7 +175,7 @@ jobs:
       # unset and the job green, handing the decision to publish-cli-review.
       published: ${{ steps.published.outputs.published }}
     runs-on: ubuntu-latest
-    environment: production
+    environment: ${{ needs.setup.outputs.publish_env }}
     permissions:
       contents: write
       id-token: write
@@ -391,9 +414,8 @@ jobs:
   # Only runs when publish-cli above did not publish the shim (most commonly
   # one of its two smoke-test steps failed — see .design/npm.md). Sits behind the
   # `production` environment, whose required reviewers are what actually pause
-  # the run for a human. It must be `production`, not a separate environment:
-  # npm's trusted publisher for `tingly-box` is bound to that exact environment
-  # name, and any other one is rejected with a 404 on PUT. Approve to publish the shim anyway (e.g. the
+  # the run for a human, also for a release candidate: a failed smoke test
+  # always gets a human decision. Approve to publish the shim anyway (e.g. the
   # smoke test's registry-visibility timeout was just replica lag); reject
   # (or leave it unanswered) and this job fails, so the pipeline ends in
   # error without publishing.
@@ -540,14 +562,15 @@ jobs:
           expected_version: ${{ needs.setup.outputs.npx_version }}
 
   # Publish GUI NPX package
-  # Runs in parallel with publish-cli (each has its own production approval).
+  # Runs in parallel with publish-cli (each has its own production approval;
+  # neither waits for one on a release candidate).
   # Release-note edits are done afterwards by annotate-gui, never here, so the
   # two publishes never race on the shared release body.
   publish-gui:
     needs: setup
     name: Publish GUI Package
     runs-on: ubuntu-latest
-    environment: production
+    environment: ${{ needs.setup.outputs.publish_env }}
     permissions:
       contents: write
       id-token: write
