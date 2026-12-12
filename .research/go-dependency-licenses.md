@@ -97,7 +97,7 @@ file. Everything else is MIT/Apache-2.0/BSD/ISC (summarized in §6).
 | Module | Version | License (from the file read) | Evidence | Verdict |
 |---|---|---|---|---|
 | `github.com/tingly-dev/weixin/v2` | v2.4.12 | MIT — **stated only in README** | `…/weixin/v2@v2.4.12/README.md` §License ("MIT"); **no LICENSE/COPYING/NOTICE in the module zip**; `https://raw.githubusercontent.com/tingly-dev/weixin/main/{,v2/}LICENSE` both 404 | ⚠️ Add a `LICENSE` file to the repo and retag |
-| `github.com/mattn/go-localereader` | v0.0.1 | MIT — **stated only in README** | module zip `…/go-localereader/@v/v0.0.1.zip` has no license file; `README.md` §License ("MIT"); upstream `master` now has an MIT `LICENSE` (2022, Yasuhiro Matsumoto) | ⚠️ v0.0.1 predates the LICENSE; record the MIT grant or vendor/patch |
+| `github.com/mattn/go-localereader` | v0.0.1 | MIT — **stated only in README** | module zip `$GOMODCACHE/cache/download/github.com/mattn/go-localereader/@v/v0.0.1.zip` contains only `README.md`, `localereader*.go`, `cmd/acptee/main.go` — **no LICENSE/COPYING/NOTICE**; `README.md` §License says "MIT"; upstream `master` later added `LICENSE` ("The MIT License (MIT)", Copyright (c) 2022 Yasuhiro Matsumoto, verified at `https://raw.githubusercontent.com/mattn/go-localereader/master/LICENSE`); `proxy.golang.org/…/@v/list` has **only v0.0.1**, so no tagged version carries the file | ⚠️ no license file in the shipped tag — retain the MIT grant in the third-party notices; pin a tag that carries `LICENSE` if one is ever published (none today), otherwise vendor/patch |
 | `git.sr.ht/~jackmordaunt/go-toast` | v1.1.2 | Unlicense **OR** MIT (dual) | `…/go-toast@v1.1.2/LICENSE` (SPDX: `Unlicense OR MIT`) | ✅ Either is fine; pick MIT for consistency |
 | `github.com/modelcontextprotocol/go-sdk` | v1.9.0 | Apache-2.0 (new code) + MIT (pre-transition code); CC-BY-4.0 for docs | `…/go-sdk@v1.9.0/LICENSE` — "licensing transition from the MIT License to the Apache License, Version 2.0"; docs excluding specs are CC-BY-4.0 | ✅ Permissive; CC-BY-4.0 only matters if docs are shipped |
 | `gopkg.in/yaml.v2` | v2.4.0 | Apache-2.0 + MIT (split by file) | `LICENSE`, `LICENSE.libyaml`, `NOTICE` | ✅ Retain both texts + NOTICE |
@@ -121,6 +121,29 @@ Both "README-only" modules are compiled in / reachable:
 - `github.com/mattn/go-localereader` is required by `charmbracelet/bubbletea@v1.3.10`
   (`key_windows.go`), so it ships in the **Windows** desktop build; on Linux/macOS it may
   not be compiled.
+
+### go-localereader: evidence and recommended handling
+
+- **Shipped code:** the licensed module is `github.com/mattn/go-localereader@v0.0.1`
+  (resolved from `go.sum`; required by `charmbracelet/bubbletea@v1.3.10`, imported from
+  `key_windows.go`). It is linked into the Windows desktop build through Bubble Tea.
+- **No license file in the module:** the module zip
+  `$GOMODCACHE/cache/download/github.com/mattn/go-localereader/@v/v0.0.1.zip` lists six
+  files (`README.md`, `cmd/acptee/main.go`, `localereader.go`, `localereader_test.go`,
+  `localereader_unix.go`, `localereader_windows.go`) and no `LICENSE`/`COPYING`/`NOTICE`.
+  The extracted module directory contains the same set, so this is not a cache artifact.
+- **License grant exists in text:** `README.md` has a `## License` section that says
+  `MIT`, and the upstream repository's current `master` carries an MIT `LICENSE`
+  (`The MIT License (MIT)`, Copyright (c) 2022 Yasuhiro Matsumoto). Verified with
+  `curl https://raw.githubusercontent.com/mattn/go-localereader/master/LICENSE` (HTTP 200);
+  there is no `main` branch file (HTTP 404). The proxied version list contains only
+  `v0.0.1`, so the tag cannot be bumped to one that ships the file today.
+- **Recommended handling:** (a) keep the upstream MIT copyright/license text in the
+  third-party notices that ship with Windows builds (this satisfies the MIT notice
+  requirement even though the file is absent from the module), and (b) when upstream
+  publishes a tag that includes `LICENSE`, bump to it; until then, vendor/patch the MIT
+  text if a standalone license file is required by release tooling. This is a low-risk
+  finding: both the README shipped in the module and the upstream repository grant MIT.
 
 ## 6. Summary by license over the full 226-module set
 
@@ -177,10 +200,14 @@ Direct dependencies: 65; indirect named in a `go.mod`: 122; go.sum/go.work.sum-o
    publish a new tag. Until then the shipped v2.4.12 module contains no license file, so
    automated scanners will report it as unknown. This is the user's own GitHub org, so it
    is a quick fix.
-2. **Handle `github.com/mattn/go-localereader@v0.0.1`**: the tagged module has no license
-   file (upstream `master` has since added MIT; there is no newer tag). Options: vendor the
-   MIT text alongside the module, record it in the third-party notices, or replace the
-   dependency. Low risk because README and upstream master both state MIT.
+2. **Handle `github.com/mattn/go-localereader@v0.0.1`** (Windows desktop build, via
+   Bubble Tea's `key_windows.go`): the tagged module ships no license file — MIT is stated
+   only in its `README.md`, and upstream `master` later added an MIT `LICENSE`
+   (Copyright (c) 2022 Yasuhiro Matsumoto). Recommended handling: keep that MIT
+   copyright/license text in the third-party notices shipped with Windows builds; pin a
+   tag that carries `LICENSE` when one exists (none today — the proxy lists only v0.0.1);
+   otherwise vendor/patch the text if release tooling requires a standalone file. Low risk
+   because both the shipped README and the upstream repo grant MIT.
 3. **Ship third-party notices.** Apache-2.0 requires preserving license/`NOTICE` text for
    binary distributions; MIT/BSD/ISC require the copyright + permission notice. The
    repository `NOTICE` currently covers only the Inter font. Generate a combined
