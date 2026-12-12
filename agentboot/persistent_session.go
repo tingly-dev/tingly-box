@@ -703,6 +703,7 @@ func (s *persistentSession) terminate(streamErr error) {
 		s.mu.Lock()
 		s.state = SessionStateTerminated
 		s.mu.Unlock()
+		s.logAgentStateTally()
 
 		// Emit the terminal event, then close, while runCtx is still live —
 		// emit's cancellation-safety select would otherwise race the send

@@ -114,6 +114,18 @@ func (s *persistentSession) agentStateTally() (agree, disagree int) {
 	return s.agentAgree, s.agentDisagree
 }
 
+// logAgentStateTally sums up the comparison when the process ends, so a log
+// read shows whether the agent's reports and the session's state agreed
+// without debug logging.
+func (s *persistentSession) logAgentStateTally() {
+	agree, disagree := s.agentStateTally()
+	if agree+disagree == 0 {
+		return
+	}
+	logrus.WithFields(logrus.Fields{"session": s.sessionID, "agree": agree, "differ": disagree}).
+		Info("agentboot: agent state reports compared with the session's")
+}
+
 func agentStateName(state SessionState, awaiting bool) string {
 	if state == SessionStateRunning && awaiting {
 		return "awaiting"
