@@ -85,7 +85,9 @@ dismisses the card; an opened row has nothing to preview.
 - A call that cites the user's messages (`cite`) shows them under the text it
   goes with, as quotes with their time and source, in the preview and in the
   opened row (`transcript/CitedQuotes.tsx`; `projects/.design/report-citations.md`
-  § Showing what was cited).
+  § Showing what was cited). A thread's report row shows the user's words its
+  report carries (quoted to the thread that turn, and told to it directly) the
+  same way, in its preview and opened.
 - Shortened, not refused: a text past 60 lines or 3000 characters shows its
   start and a hint pinned to the card's bottom ("Shortened — click to see it
   all"). A call whose output the server clipped says the same. Large outputs

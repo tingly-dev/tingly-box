@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -304,4 +305,41 @@ func TestGetThreadReadsTheReportOnce(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(out, "PR #1 merged."))
 	assert.Equal(t, 1, strings.Count(out, "Fixed."))
 	assert.Equal(t, 2, strings.Count(out, " report]"), out)
+}
+
+// A stopped turn sends no report. What the user told the thread directly in it
+// reaches the coordinator with the next report (nothing marks it heard); the
+// quote the coordinator relayed into it does not: that work was stopped, and
+// the next report says what the next turn was given.
+func TestStoppedTurnsWordsReachTheNextReport(t *testing.T) {
+	started, stopping := make(chan struct{}), make(chan struct{})
+	var turns atomic.Int32
+	f := newFixture(t, func(turn *enginetest.Turn) error {
+		if turns.Add(1) == 1 {
+			close(started)
+			<-turn.Ctx.Done()
+			close(stopping)
+			return turn.Ctx.Err()
+		}
+		turn.Say("did "+turn.Prompt, 1, 1)
+		return nil
+	})
+	asked := db.ThreadEvent{ThreadID: f.project.MainThreadID, Kind: db.EvUser, Content: "merge it"}
+	require.NoError(t, f.store.AddThreadEvent(&asked))
+	th, err := f.threads.Start(context.Background(), f.project, StartSpec{Task: "merge" + userQuoteNote + "\n> [m:" + short(asked.ID) + "] merge it", Origin: "coordinator"})
+	require.NoError(t, err)
+	<-started
+	// What the user typed into the running turn (inserted, read at its next step).
+	require.NoError(t, f.store.AddThreadEvent(&db.ThreadEvent{ThreadID: th.ID, Kind: db.EvUser, Content: "wait, rebase first"}))
+	f.threads.Stop(th.ID, Source{})
+	<-stopping
+	f.noReport(t, 100*time.Millisecond)
+
+	_, _, err = f.threads.sendWith(context.Background(), th.ID, "carry on", nil, fromThread(f.project.MainThreadID), SendInsert)
+	require.NoError(t, err)
+	rep := f.report(t)
+	assert.Contains(t, rep.Text, "carry on")
+	assert.Empty(t, rep.Cites, "the stopped turn's quote is not the next turn's")
+	require.Len(t, rep.UserWords, 1)
+	assert.Equal(t, "wait, rebase first", rep.UserWords[0].Text)
 }

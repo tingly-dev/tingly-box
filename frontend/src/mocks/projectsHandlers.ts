@@ -318,7 +318,12 @@ const messages = [
     msg('m5', 'user', 'Also make sure SDK retries cannot pile onto an outage.', 30, undefined, { source: 'im', source_platform: 'telegram', source_chat_id: 'telegram:123456789' }),
     msg('m5a', 'assistant', 'I will add a retry budget in the SDK so an outage cannot amplify traffic. The pool benchmark still needs your approval; that thread remains available below.', 29.5),
     msg('m6', 'thread_started', '', 29, { thread_ids: ['t-sdk'] }),
-    msg('m7', 'thread_update', 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`.\n\n- p99 for /charge drops from 410 ms to 260 ms in the load test.\n- Postgres stays the fallback when Redis is down.\n- Tests pass; PR #212 (interface) and PR #214 (cache) are open.', 18, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'finished' }),
+    msg('m7', 'thread_update', 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`.\n\n- p99 for /charge drops from 410 ms to 260 ms in the load test.\n- Postgres stays the fallback when Redis is down.\n- Tests pass; PR #212 (interface) and PR #214 (cache) are open.', 18, {
+        thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'finished',
+        // The user's words the report carries: quoted to the thread that turn, and told to it directly.
+        cites: [{ id: 'm1', at: ago(95), text: '/charge p99 is at 410 ms in prod. Find out where the time goes and fix what you can — the pool, the idempotency lookup, anything obvious.', verified: true }],
+        user_words: [{ id: '7c2e91ab', at: ago(25), via: 'web', text: 'Also keep the Postgres path as a fallback.' }],
+    }),
     msg('m7a', 'user', 'Cross-thread message: Redis validation finished; load-test details are in the thread report.', 17, undefined, { source: 'thread', source_ref: 't-cache' }),
     // Files the threads sent into the conversation (send_file): in a row they read as one.
     msg('m7b', 'file', 'p99 before and after the pool change', 16.5, { attachments: [{ name: 'p99.png', path: 'outputs/load-test-2026-10-14/charts/p99.png', type: 'image/png', size: 54_300 }] }, { source: 'thread', source_ref: 't-cache' }),
