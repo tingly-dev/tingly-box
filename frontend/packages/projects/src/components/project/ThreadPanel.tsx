@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { api, unwrap, type Attachment, type BackgroundTask, type CleanupReport, type Subagent, type Thread, type ThreadEvent } from '../../client';
-import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, type Respond, type TrajectoryAnchor } from '../../transcript';
+import { blockAttachments, buildTranscript, todoGroups, ChecklistCard, PendingRequestCard, SubagentFocus, Trajectory, Transcript, TranscriptHostProvider, splitQuote, type Respond, type TrajectoryAnchor } from '../../transcript';
 import type { TranscriptSubagents } from '../../hooks/useTranscript';
 import { useCustomCommands } from '../../hooks/useCustomCommands';
 import { CustomCommandsDialog } from './CustomCommandsDialog';
@@ -576,7 +576,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         return <Box sx={{ p: 2 }}><Skeleton height={40} /><Skeleton variant="rounded" height={200} /></Box>;
     }
     // The task/goal the thread was started with, shown as its checklist card's first line.
-    const taskText = thread.task?.trim() ?? '';
+    // The user's words quoted under the task show in the transcript's first message, as quotes.
+    const taskText = splitQuote(thread.task ?? '').text.trim();
     // The phone's one-line checklist bar reads the same progress as the card.
     const taskDone = currentGroup ? currentGroup.todos.filter((x) => x.status === 'completed').length : 0;
     const taskTotal = currentGroup?.todos.length ?? 0;

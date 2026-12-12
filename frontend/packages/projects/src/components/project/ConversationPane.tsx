@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Button, Chip, Collapse, Paper, Typography } from '@mui/material';
+import { Box, Button, Chip, Collapse, Paper, Stack, Typography } from '@mui/material';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { ConfirmDialog } from '@tingly/ui';
 import { useTranslation } from 'react-i18next';
@@ -32,7 +32,7 @@ import { DisclosureRow } from '../common/Disclosure';
 import { HoverPreview, PreviewHint, PreviewSection, clip } from '../../transcript/HoverPreview';
 import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
-import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
+import { MessageQuote, QuoteList, Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard, ShowLink } from './DecisionCard';
@@ -89,6 +89,43 @@ interface UpdatePayload {
     title: string;
     kind: string;
     status: string;
+    /** The user's messages the system quoted to the thread in the turn the report ends. */
+    cites?: { id: string; at?: string; text?: string; verified?: boolean; superseded_by?: string }[];
+    /** What the user told the thread directly since it last reported. */
+    user_words?: { id: string; at?: string; via?: string; text: string; answering?: string }[];
+}
+
+/**
+ * The user's words a report carries, as the coordinator reads them: what the
+ * system quoted to the thread that turn (<cited>) and what the user told the
+ * thread directly (<user_said>), each as a quote, not as ids or tags.
+ */
+function ReportQuotes({ pl }: { pl: UpdatePayload }) {
+    const { t } = useTranslation('projects');
+    const cites = (pl.cites ?? []).filter((c) => c.verified !== false);
+    const said = pl.user_words ?? [];
+    if (cites.length === 0 && said.length === 0) return null;
+    return (
+        <Stack spacing={1} sx={{ mt: 1 }}>
+            {cites.length > 0 && (
+                <QuoteList label={t('conversation.reportCited')}>
+                    {cites.map((c) => (
+                        <MessageQuote key={c.id} id={c.id} text={c.text ?? ''} at={c.at}
+                            note={c.superseded_by ? t('conversation.supersededBy', { id: c.superseded_by }) : undefined} />
+                    ))}
+                </QuoteList>
+            )}
+            {said.length > 0 && (
+                <QuoteList label={t('conversation.reportUserSaid')}>
+                    {said.map((w) => (
+                        <MessageQuote key={w.id} id={w.id} text={w.text} at={w.at}
+                            source={w.via === 'im' ? t('conversation.viaChat') : t('conversation.citedWeb')}
+                            note={w.answering ? t('conversation.answering', { card: w.answering }) : undefined} />
+                    ))}
+                </QuoteList>
+            )}
+        </Stack>
+    );
 }
 
 /**
@@ -105,14 +142,16 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
     const pl = parse<UpdatePayload>(message.payload);
     if (!pl) return null;
     if (detail === 'concise' && pl.kind === 'finished') return null;
-    const hasText = message.content.trim() !== '';
+    const quotes = (pl.cites?.length ?? 0) + (pl.user_words?.length ?? 0) > 0;
+    const hasText = message.content.trim() !== '' || quotes;
     const toggle = () => hasText && setOpen((v) => !v);
     // Folded, the report reads on hover or focus like any folded transcript row.
     const preview = () => {
         const shown = clip(message.content.trim());
         return (
             <>
-                <PreviewSection text={shown.text} mono={false} />
+                {shown.text && <PreviewSection text={shown.text} mono={false} />}
+                <ReportQuotes pl={pl} />
                 {shown.clipped && <PreviewHint>{t('conversation.previewClipped')}</PreviewHint>}
             </>
         );
@@ -136,6 +175,7 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
             <Collapse in={open} unmountOnExit>
                 <Box sx={{ mt: 0.5, ml: 0.5, pl: 1.5, borderLeft: 2, borderColor: 'divider', color: 'text.secondary', fontSize: fontSizes.sm }}>
                     <Markdown text={message.content} />
+                    <ReportQuotes pl={pl} />
                 </Box>
             </Collapse>
         </Box>

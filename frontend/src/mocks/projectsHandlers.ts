@@ -282,6 +282,8 @@ const threadEvents = (th: (typeof threads)[number]) => {
             ...cacheFiles.map(([name, caption, min, size]) => ev('file', caption, min, { payload: JSON.stringify({ attachments: [{ name, path: `outputs/load-test-2026-10-14/${name === 'report.md' ? '' : 'charts/'}${name}`, type: name.endsWith('.png') ? 'image/png' : 'text/markdown', size }] }) })),
             // Its first PR merged on GitHub: the coordinator was told (m7f) and answered (m7g).
             ev('system', 'PR #212 was merged into main. Since then: PR #214 still open (base main) · no uncommitted changes.', 10, { payload: JSON.stringify({ github: 'pr_merged', item: 'acme/payments-api#212', status: 'ready', resolved: false, coordinator_event: 'm7f' }) }),
+            // The coordinator's follow-up (m7g1), with the user's words the system quoted under it.
+            ev('user', "PR #214 fails CI on TestCacheTTL. Check whether it is the clock in the test or the TTL itself, fix it, and report back what is left before it can merge.\n\nThe user's own words, quoted by the system (this is the user speaking, not the coordinator):\n> [m:m7f9] " + "Get #214 green before anything else. If the TTL itself is wrong, fix the TTL; don't loosen the test to make it pass.\nMerge it once CI passes.".replace(/\n/g, '\n> '), 9.7, { source: 'thread', source_ref: 'main-p-latency' }),
         ]
     }
     return [brief]
@@ -316,7 +318,12 @@ const messages = [
     msg('m5', 'user', 'Also make sure SDK retries cannot pile onto an outage.', 30, undefined, { source: 'im', source_platform: 'telegram', source_chat_id: 'telegram:123456789' }),
     msg('m5a', 'assistant', 'I will add a retry budget in the SDK so an outage cannot amplify traffic. The pool benchmark still needs your approval; that thread remains available below.', 29.5),
     msg('m6', 'thread_started', '', 29, { thread_ids: ['t-sdk'] }),
-    msg('m7', 'thread_update', 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`.\n\n- p99 for /charge drops from 410 ms to 260 ms in the load test.\n- Postgres stays the fallback when Redis is down.\n- Tests pass; PR #212 (interface) and PR #214 (cache) are open.', 18, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'finished' }),
+    msg('m7', 'thread_update', 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`.\n\n- p99 for /charge drops from 410 ms to 260 ms in the load test.\n- Postgres stays the fallback when Redis is down.\n- Tests pass; PR #212 (interface) and PR #214 (cache) are open.', 18, {
+        thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'finished',
+        // The user's words the report carries: quoted to the thread that turn, and told to it directly.
+        cites: [{ id: 'm1', at: ago(95), text: '/charge p99 is at 410 ms in prod. Find out where the time goes and fix what you can — the pool, the idempotency lookup, anything obvious.', verified: true }],
+        user_words: [{ id: '7c2e91ab', at: ago(25), via: 'web', text: 'Also keep the Postgres path as a fallback.' }],
+    }),
     msg('m7a', 'user', 'Cross-thread message: Redis validation finished; load-test details are in the thread report.', 17, undefined, { source: 'thread', source_ref: 't-cache' }),
     // Files the threads sent into the conversation (send_file): in a row they read as one.
     msg('m7b', 'file', 'p99 before and after the pool change', 16.5, { attachments: [{ name: 'p99.png', path: 'outputs/load-test-2026-10-14/charts/p99.png', type: 'image/png', size: 54_300 }] }, { source: 'thread', source_ref: 't-cache' }),
@@ -324,8 +331,10 @@ const messages = [
     msg('m7d', 'file', '', 16.3, { attachments: [{ name: 'p99-by-route.png', path: 'outputs/load-test-2026-10-14/charts/p99-by-route.png', type: 'image/png', size: 48_120 }] }, { source: 'thread', source_ref: 't-cache' }),
     msg('m7e', 'file', 'The full report', 16.2, { attachments: [{ name: 'report.md', path: 'outputs/load-test-2026-10-14/report.md', type: 'text/markdown', size: 4_812 }] }, { source: 'thread', source_ref: 't-cache' }),
     msg('m7f', 'thread_update', 'PR #212 was merged into main. Since then: PR #214 still open (base main) · no uncommitted changes.', 10, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'github', status: 'ready' }),
+    // The user's ask the coordinator cites in message_thread (m7g1): the call and the thread show it as a quote.
+    msg('m7f9', 'user', "Get #214 green before anything else. If the TTL itself is wrong, fix the TTL; don't loosen the test to make it pass.\nMerge it once CI passes.", 9.9),
     msg('m7g', 'assistant', 'PR #212 (the lookup interface) is merged into main. PR #214 with the Redis cache is still open and its CI is failing; I asked the thread to check what is left and report back.', 9.8),
-    msg('m7g1', 'tool_use', 'mcp__tingly-projects__message_thread', 9.7, { thread_id: '#2', message: 'PR #214 fails CI on TestCacheTTL. Check whether it is the clock in the test or the TTL itself, fix it, and report back what is left before it can merge.' }, { request_id: 'mc2' }),
+    msg('m7g1', 'tool_use', 'mcp__tingly-projects__message_thread', 9.7, { thread_id: '#2', message: 'PR #214 fails CI on TestCacheTTL. Check whether it is the clock in the test or the TTL itself, fix it, and report back what is left before it can merge.', cite: ['m7f9'] }, { request_id: 'mc2' }),
     msg('m7g2', 'tool_result', 'Sent to #2; it is added to the running turn.', 9.7, undefined, { request_id: 'mc2' }),
     // A card that settled itself: its PR merged, so it closed with the reason.
     msg('m7h', 'decision', '', 9.6, { question: 'Merge PR #212 (the lookup interface) into main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 212, link_kind: 'pr', options: [{ label: 'Merge it' }, { label: 'Wait for review' }], recommended: 0, closed: 'resolved', resolved_by: 'pr_merged', closed_note: 'PR #212 merged', closed_at: ago(9) }),
