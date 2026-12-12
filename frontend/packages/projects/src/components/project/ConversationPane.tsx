@@ -219,23 +219,6 @@ function originLines(pl: SuggestionsPayload | null | undefined, t: TFunction): s
     ];
 }
 
-/**
- * A proposal's task shows three lines on its card; when it runs longer, resting
- * the pointer on the proposal (or focusing its buttons) shows the whole task in
- * the folded rows' preview card. A proposal has nothing to open, so the card
- * holds all of it and scrolls.
- */
-export function ProposalPreview({ task, children }: { task: string; children: React.ReactNode }) {
-    const row = useRef<HTMLDivElement>(null);
-    const render = () => {
-        const el = row.current?.querySelector<HTMLElement>('[data-proposal-task]');
-        // Only a task cut by the clamp has more to show.
-        if (!el || el.scrollHeight <= el.clientHeight + 1) return null;
-        return <PreviewSection text={task.trim()} mono={false} />;
-    };
-    return <Box ref={row}><HoverPreview render={render}>{children}</HoverPreview></Box>;
-}
-
 function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled }: {
     message: TranscriptEntry;
     threads: Map<string, Thread>;
@@ -311,15 +294,14 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
                     // number the server returned instead of waiting for a reload.
                     const started = !!s.thread_id;
                     return (
-                        <ProposalPreview key={i} task={s.task}>
-                        <Box data-testid={`proposal-row-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: expired ? 0.55 : 1 }}>
+                        <Box key={i} data-testid={`proposal-row-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: expired ? 0.55 : 1 }}>
                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                 <Typography sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
                                     <ThreadNumber seq={s.seq ?? 0} />
                                     {s.title}
                                     {expired && <Chip size="small" label={t('conversation.expired')} sx={{ height: 18 }} />}
                                 </Typography>
-                                <Typography variant="body2" color="text.secondary" data-proposal-task sx={{ whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{s.task}</Typography>
+                                <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{s.task}</Typography>
                             </Box>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
                                 {started
@@ -327,7 +309,6 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
                                     : itemActions.map((a) => button(a, [i], s.title))}
                             </Box>
                         </Box>
-                        </ProposalPreview>
                     );
                 })}
                 {cardActions.length > 0 && (

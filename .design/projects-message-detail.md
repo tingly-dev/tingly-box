@@ -78,9 +78,7 @@ dismisses the card; an opened row has nothing to preview.
   conversation a thread's report row its report, and a `start_thread` /
   `propose_threads` / `message_thread` call the thread's title over its task
   (or who the message goes to over the message) as text, not escaped JSON,
-  followed by the call's output; a proposal on a proposal card the whole task
-  when the card's three-line clamp cut it (it has nothing to open, so the card
-  holds all of it, unshortened). In a thread, the task heading over its
+  followed by the call's output. In a thread, the task heading over its
   progress list previews the whole task when its one line hides some of it.
   Other coordinator tools (`get_thread`, `list_threads`, …) keep the tool
   preview: their output is already text.
@@ -96,7 +94,8 @@ dismisses the card; an opened row has nothing to preview.
   phone's run/error rows open sheets and have no preview. A click's focus is
   not a keyboard focus, so it never re-opens the card under the pointer.
 - Not previewed: the pending approval's "Details" (the card is live and already
-  shows its subject), the pinned checklist's progress list (outside the
+  shows its subject), a proposal card (live too, its rows are buttons; a task
+  its three-line clamp cut reads whole in the `propose_threads` call's preview), the pinned checklist's progress list (outside the
   transcript; only its task heading previews), a thread's live line (a click
   opens the thread, it hides nothing folded) and the thread rail's folded cards
   (outside the conversation; their header already carries the gist).

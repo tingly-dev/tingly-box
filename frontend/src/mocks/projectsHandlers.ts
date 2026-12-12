@@ -349,7 +349,7 @@ const messages = [
     // A proposal card with one thread: the plain default actions.
     // A thread asked for it (requested_by); auto-start is on, but no running
     // slot was free yet, so it waits for one and starts on its own.
-    msg('m12', 'suggestions', '', 1.8, { title: 'Next step', intent: 'One thread to finish the pool work while the Redis PR lands.', requested_by: 't-pool', requested_by_seq: 1, auto_start: { started: 0, held: 'busy' }, suggestions: [{ title: 'Add the pool saturation alert', task: 'Alert when the pool waits longer than 50 ms at peak, with a runbook link.\n\nPage the on-call only after five minutes over the threshold.\nLink the runbook section on resizing the pool.\nAdd the alert to the payments dashboard next to the p99 row.\nVerify by replaying the last saturation trace in staging.' }] }),
+    msg('m12', 'suggestions', '', 1.8, { title: 'Next step', intent: 'One thread to finish the pool work while the Redis PR lands.', requested_by: 't-pool', requested_by_seq: 1, auto_start: { started: 0, held: 'busy' }, suggestions: [{ title: 'Add the pool saturation alert', task: 'Alert when the pool waits longer than 50 ms at peak, with a runbook link.' }] }),
     // Two proposals: start/dismiss one, or the whole card.
     msg('m13', 'suggestions', '', 1.6, { suggestions: [{ title: 'Backfill the Redis cache', task: 'Warm idempotency keys from the last 24h so the first request after deploy is not a miss.' }, { title: 'Document the retry budget', task: 'Add a short section to the SDK README with the token-bucket defaults.' }] }),
     // A card a service drove itself: its own words, and its own extra action.
