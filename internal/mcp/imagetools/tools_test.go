@@ -149,7 +149,8 @@ func TestModelResolution(t *testing.T) {
 		b := &fakeBackend{status: 200, body: okBody(t, png1)}
 		r := call(t, New(b), mcptools.ImageGenerateToolName, map[string]any{"prompt": "a fox"})
 		assert.True(t, r.IsError)
-		assert.Contains(t, text(r), "no image model is set up")
+		assert.Contains(t, text(r), "image_generate cannot work: no image model is set up")
+		assert.Contains(t, text(r), "Tell the user to add an image rule")
 		assert.Empty(t, b.calls, "nothing is sent upstream")
 	})
 	t.Run("the only rule is the default", func(t *testing.T) {
@@ -201,7 +202,7 @@ func TestModelResolution(t *testing.T) {
 		b := &fakeBackend{models: map[Operation][]Model{OpGenerate: {{Name: "minimax"}}}, status: 200}
 		r := call(t, New(b), mcptools.ImageEditToolName, map[string]any{"prompt": "x", "images": []string{base64.StdEncoding.EncodeToString(png1)}})
 		assert.True(t, r.IsError)
-		assert.Contains(t, text(r), "no image-editing model")
+		assert.Contains(t, text(r), "image_edit cannot work: no image-editing model")
 	})
 }
 

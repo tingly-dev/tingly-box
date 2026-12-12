@@ -1,8 +1,7 @@
 # Image MCP: Tingly Box's image generation and editing as MCP tools
 
-> Status: **backend built** (2026-12-12, TEP #3142): stages 1–2 of §11. The
-> MCP Tools hint (stage 3) and the live Claude Code probe (stage 4) are not
-> done. Points marked "decided" were chosen by the user.
+> Status: **built** (2026-12-12, TEP #3142). The live Claude Code probe (§11
+> stage 4) is not done. Points marked "decided" were chosen by the user.
 > Builds on `mcp.md` (sources, profiles, the MCP endpoint and token),
 > `claude-profile-mcp.md` (how a Claude Code launch gets an MCP profile),
 > `image-edit.md` / `image-edit-adapters.md` / `image-mask.md` (the image
@@ -222,10 +221,13 @@ keeping the user's switches and policies on restart. Apply Config needs no
 change. The Claude Code main (no-profile) scenario still has no
 `mcp_profile`; that is the existing open item in `claude-profile-mcp.md` §5.
 
-The card already reads "Runs inside Tingly Box" (`Origin: builtin`). Proposed,
-not built: a hint on it when no `imagegen` rule exists ("Add an image rule
-first", linking to the Image page). Until then the first call says so: "no
-image model is set up in Tingly Box: add a rule in the imagegen scenario".
+The card reads "Runs inside Tingly Box" (`Origin: builtin`). **No image rule
+is reported by the tool, not by the page (decided):** the call fails with an
+error saying the tool cannot work, that retrying or other arguments won't help,
+and that the user has to add an image rule (Image page, `imagegen` scenario).
+The agent is the one that hits it, and it relays the fix to the user. Rejected:
+a hint on the MCP Tools card (one more UI state for something the first call
+already explains).
 
 ## 8. Limits, cost and storage
 
@@ -251,7 +253,8 @@ message, never a protocol error,** so the agent can read it and adapt.
 | Missing or invalid argument (`prompt`, `n`, size, quality, form of an image) | which argument and the allowed values |
 | `output` relative, its folder missing, or a folder | the path and the reason |
 | Path relative, not found, not a file, not an image, too large | the path and the reason |
-| No image rule / unknown model / several rules and no `model` | the current models with their providers (D5a) |
+| No image rule at all | that the tool cannot work, retrying won't help, and the user must add an image rule |
+| Unknown model / several rules and no `model` | the current models with their providers (D5a) |
 | Vendor can't do it (Kimi edit, xAI mask, MiniMax edit…) | the adapter's existing message |
 | Upstream error (content policy, quota, auth) | model, HTTP status and the route's error message |
 | Timeout (300 s) | the limit; nothing is saved |
@@ -268,7 +271,7 @@ preview are decided.
 |---|---|---|
 | 1 | `persistImages` reports saved paths through a context sink; `Source: mcp` in the sidecar. HTTP routes unchanged. | built |
 | 2 | In-process source kind; `images` source with `image_generate` / `image_edit`; seeded off by `RegisterBuiltinTools`; own 300 s timeout; previews; `output`; errors. Tests: `internal/mcp/imagetools` (schemas, model resolution, argument table, output, preview), `source_inprocess_test.go`, and `TestImageMCPEndToEnd` (MCP client on `/api/v1/mcp/default` → gateway route → fake OpenAI-compatible upstream). | built |
-| 3 | MCP Tools hint when no image rule exists. | not built |
+| 3 | No image rule: an explicit "cannot work, ask the user" tool error instead of an MCP Tools hint. | built |
 | 4 | Probe with a real Claude Code (`projects-live-harness`): permission prompt, preview visible, path usable, long call not timed out. | not done |
 
 Public API additions: none over HTTP (no new routes, no swagger change). The

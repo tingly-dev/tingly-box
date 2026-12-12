@@ -122,11 +122,13 @@ func (t *Tools) call(ctx context.Context, op Operation, args callArgs) coretool.
 func (t *Tools) resolveModel(op Operation, name string) (string, *coretool.ToolResult) {
 	models := t.backend.Models(op)
 	if len(models) == 0 {
-		what := "image"
+		// Nothing the agent can change fixes this, so say so plainly: the
+		// user has to add a rule before the tool can work at all.
+		tool, what := "image_generate", "image"
 		if op == OpEdit {
-			what = "image-editing"
+			tool, what = "image_edit", "image-editing"
 		}
-		r := errorResult("no %s model is set up in Tingly Box: add a rule in the imagegen scenario (Image page) first", what)
+		r := errorResult("%s cannot work: no %s model is set up in Tingly Box. Retrying or changing the arguments will not help. Tell the user to add an image rule in Tingly Box (Image page, imagegen scenario) first.", tool, what)
 		return "", &r
 	}
 	name = strings.TrimSpace(name)
