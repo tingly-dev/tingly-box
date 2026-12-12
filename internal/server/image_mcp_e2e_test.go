@@ -104,39 +104,68 @@ func TestImageMCPEndToEnd(t *testing.T) {
 		Services: []*loadbalance.Service{{Provider: providerUUID, Model: "gpt-image-1", Active: true, Weight: 1}},
 	}))
 
-	// The source is seeded off; switch it on the way the MCP Tools page does.
-	mcpCfg := cfg.GetMCPRuntimeConfig()
+	host := httptest.NewServer(gateway.GetRouter())
+	defer host.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	connect := func() *sdkmcp.ClientSession {
+		t.Helper()
+		client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "image-mcp-e2e", Version: "1"}, nil)
+		session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{
+			Endpoint:   host.URL + "/api/v1/mcp/default",
+			HTTPClient: &http.Client{Transport: bearer{token: cfg.GetMCPToken()}},
+		}, nil)
+		require.NoError(t, err)
+		return session
+	}
+	toolNames := func(session *sdkmcp.ClientSession) []string {
+		t.Helper()
+		listed, err := session.ListTools(ctx, nil)
+		require.NoError(t, err)
+		var names []string
+		for _, tool := range listed.Tools {
+			names = append(names, tool.Name)
+		}
+		return names
+	}
+
+	// Until the user switches the source on, no agent sees the tools, even
+	// with an image rule set up.
+	before := connect()
+	assert.NotContains(t, toolNames(before), "images__image_generate")
+	assert.NotContains(t, toolNames(before), "images__image_edit")
+	res, err := before.CallTool(ctx, &sdkmcp.CallToolParams{Name: "images__image_generate", Arguments: map[string]any{"prompt": "a fox"}})
+	require.True(t, err != nil || res.IsError, "an off source can't be called by name either")
+	before.Close()
+
+	// The source is seeded off.
 	found := false
-	for i := range mcpCfg.Sources {
-		if mcpCfg.Sources[i].ID == mcptools.BuiltinImagesSourceID {
+	for _, src := range cfg.GetMCPRuntimeConfig().Sources {
+		if src.ID == mcptools.BuiltinImagesSourceID {
 			found = true
-			assert.False(t, typ.IsMCPSourceEnabled(mcpCfg.Sources[i]), "off by default")
-			assert.Equal(t, "builtin", mcpCfg.Sources[i].Origin)
-			mcpCfg.Sources[i].Enabled = typ.BoolPtr(true)
+			assert.False(t, typ.IsMCPSourceEnabled(src), "off by default")
+			assert.Equal(t, "builtin", src.Origin)
 		}
 	}
 	require.True(t, found, "RegisterBuiltinTools seeds the images source")
-	require.NoError(t, cfg.SetToolConfig("mcp_runtime", mcpCfg))
 
-	host := httptest.NewServer(gateway.GetRouter())
-	defer host.Close()
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "image-mcp-e2e", Version: "1"}, nil)
-	session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{
-		Endpoint:   host.URL + "/api/v1/mcp/default",
-		HTTPClient: &http.Client{Transport: bearer{token: cfg.GetMCPToken()}},
-	}, nil)
+	// Switch it on the way the MCP Tools page does (PATCH the source with the
+	// user token), which also makes the endpoint rebuild its tool list.
+	patch, err := http.NewRequestWithContext(ctx, http.MethodPatch, host.URL+"/api/v1/mcp/sources/"+mcptools.BuiltinImagesSourceID,
+		strings.NewReader(`{"id":"images","enabled":true}`))
 	require.NoError(t, err)
+	patch.Header.Set("Content-Type", "application/json")
+	patch.Header.Set("Authorization", "Bearer "+cfg.GetUserToken())
+	patchRes, err := http.DefaultClient.Do(patch)
+	require.NoError(t, err)
+	patchBody, _ := io.ReadAll(patchRes.Body)
+	patchRes.Body.Close()
+	require.Equal(t, http.StatusOK, patchRes.StatusCode, string(patchBody))
+
+	// Switched on: a new connection sees both tools.
+	session := connect()
 	defer session.Close()
-
-	listed, err := session.ListTools(ctx, nil)
-	require.NoError(t, err)
-	var names []string
-	for _, tool := range listed.Tools {
-		names = append(names, tool.Name)
-	}
+	names := toolNames(session)
 	assert.Contains(t, names, "images__image_generate")
 	assert.Contains(t, names, "images__image_edit")
 
@@ -157,7 +186,7 @@ func TestImageMCPEndToEnd(t *testing.T) {
 	}
 
 	// A wrong model costs nothing and names the right one.
-	res := callTool("images__image_generate", map[string]any{"prompt": "a fox", "model": "nope"})
+	res = callTool("images__image_generate", map[string]any{"prompt": "a fox", "model": "nope"})
 	require.True(t, res.IsError)
 	assert.Contains(t, textOf(res), "- test-image (fake-images)")
 	assert.Empty(t, seen)
