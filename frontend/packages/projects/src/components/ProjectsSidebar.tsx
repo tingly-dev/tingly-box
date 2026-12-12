@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useProjectList } from '../hooks/useProjectList';
 import { setProjectStarred } from '../hooks/projectListStore';
 import { useNotify } from '../hooks/useNotify';
-import { Add, ChatBubble, Folder, Pause, Stack, Star, StarBorder } from './icons';
+import { Add, ChatBubble, Folder, Pause, Settings, Stack, Star, StarBorder } from './icons';
 import { useProjectsHost } from '../host/ProjectsHost';
 import { NavTree } from './NavTree';
 
@@ -53,6 +53,8 @@ export interface ProjectsSidebarSection {
     to?: string;
     /** A "+" next to the title. */
     action?: { label: string; onClick: () => void };
+    /** A gear before the "+": the section's default settings. */
+    settings?: { label: string; onClick: () => void };
     rows: ProjectsSidebarRow[];
     /** Shown when there are no rows. */
     empty?: ReactNode;
@@ -96,6 +98,9 @@ function useImBotCount(enabled: boolean): number | null {
     return count;
 }
 
+/** The header's buttons (gear, "+"): quiet until hovered. */
+const HEADER_BUTTON_SX = { color: 'text.secondary', '&:hover': { color: 'primary.main' } } as const;
+
 function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection; onNavigate?: () => void }) {
     const { t } = useTranslation('projects');
     const title = (
@@ -111,9 +116,16 @@ function SectionView({ section, onNavigate }: { section: ProjectsSidebarSection;
                         {title}
                     </Box>
                 ) : title}
+                {section.settings && (
+                    <Tooltip title={section.settings.label}>
+                        <IconButton size="small" aria-label={section.settings.label} onClick={section.settings.onClick} sx={HEADER_BUTTON_SX}>
+                            <Settings sx={{ fontSize: 18 }} />
+                        </IconButton>
+                    </Tooltip>
+                )}
                 {section.action && (
                     <Tooltip title={section.action.label}>
-                        <IconButton size="small" aria-label={section.action.label} onClick={section.action.onClick} sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}>
+                        <IconButton size="small" aria-label={section.action.label} onClick={section.action.onClick} sx={HEADER_BUTTON_SX}>
                             <Add sx={{ fontSize: 18 }} />
                         </IconButton>
                     </Tooltip>
@@ -271,6 +283,13 @@ export function ProjectsSidebar({ showProjects = true, showWorkdirs = false, sho
             label: t('projects.new'),
             onClick: () => {
                 navigate(`${paths.list}?new=1`);
+                onNavigate?.();
+            },
+        },
+        settings: {
+            label: t('projectDefaults.open'),
+            onClick: () => {
+                navigate(`${paths.list}?defaults=1`);
                 onNavigate?.();
             },
         },

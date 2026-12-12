@@ -39,4 +39,10 @@ describe('ProjectsPage', () => {
         act(() => { window.dispatchEvent(new Event(PROJECTS_CHANGED)); });
         await waitFor(() => expect(cardNames()).toEqual(['Beta', 'Gamma', 'Alpha']));
     });
+
+    it('opens the project defaults when the sidebar gear lands with ?defaults=1', async () => {
+        answer([project('a', 'Alpha')]);
+        render(<MemoryRouter initialEntries={['/projects?defaults=1']}><ProjectsHostProvider host={host}><ProjectsPage /></ProjectsHostProvider></MemoryRouter>);
+        await waitFor(() => expect(list).toHaveBeenCalledWith('/api/v1/projects/defaults'));
+    });
 });
