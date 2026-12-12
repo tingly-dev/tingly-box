@@ -31,17 +31,21 @@ func (c *Coordinator) quoteUser(p *db.Project, ids []string) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString(userQuoteNote)
-	for _, raw := range ids {
-		id := citeID(raw)
-		found, err := matchCite(events, id)
-		if err != nil {
-			return "", err
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		var found *db.ThreadEvent
+		for i := range events {
+			e := &events[i]
+			if id == "" || !strings.HasPrefix(e.ID, id) {
+				continue
+			}
+			if found != nil {
+				return "", fmt.Errorf("cite %q matches more than one message", id)
+			}
+			found = e
 		}
-		if found == nil {
-			return "", c.citeMiss(p, raw, id)
-		}
-		if !usersOwn(found) {
-			return "", fmt.Errorf("cite %q is %s, not the user's own message: cite the msg id of the user's event (trust=\"principal\")", raw, describeEvent(found))
+		if found == nil || found.Kind != db.EvUser || found.Source == db.SourceThread || found.Source == db.SourceSystem {
+			return "", fmt.Errorf("cite %q is not one of the user's own recent messages", id)
 		}
 		fmt.Fprintf(&b, "\n> [m:%s] %s", short(found.ID), strings.ReplaceAll(strings.TrimSpace(found.Content), "\n", "\n> "))
 		if a := answerOf(found.Payload); a != nil {
@@ -55,92 +59,6 @@ func (c *Coordinator) quoteUser(p *db.Project, ids []string) (string, error) {
 		}
 	}
 	return b.String(), nil
-}
-
-// citeID is a cited id as the coordinator may write it: bare, or as a quote
-// shows it ("m:1a2b3c4d", "[m:1a2b3c4d]").
-func citeID(s string) string {
-	s = strings.TrimSpace(s)
-	s = strings.TrimSuffix(strings.TrimPrefix(s, "["), "]")
-	return strings.TrimSpace(strings.TrimPrefix(s, "m:"))
-}
-
-// matchCite finds the one event among events whose id starts with id; nil
-// when none does, an error when more than one does.
-func matchCite(events []db.ThreadEvent, id string) (*db.ThreadEvent, error) {
-	if id == "" {
-		return nil, nil
-	}
-	var found *db.ThreadEvent
-	for i := range events {
-		if e := &events[i]; strings.HasPrefix(e.ID, id) {
-			if found != nil {
-				return nil, fmt.Errorf("cite %q matches more than one message: pass more of its id", id)
-			}
-			found = e
-		}
-	}
-	return found, nil
-}
-
-// usersOwn reports whether an event of the project conversation is a message
-// of the user's own: not a thread's report, the system's or the coordinator's.
-func usersOwn(e *db.ThreadEvent) bool {
-	return e.Kind == db.EvUser && e.Source != db.SourceThread && e.Source != db.SourceSystem
-}
-
-// describeEvent names what an event of the project conversation is, for an
-// error that refuses to cite it.
-func describeEvent(e *db.ThreadEvent) string {
-	switch {
-	case e.Kind == db.EvUser && e.Source == db.SourceThread, e.Kind == db.EvThreadUpdate, e.Kind == db.EvReport:
-		return "a thread's report"
-	case e.Kind == db.EvUser && e.Source == db.SourceSystem:
-		return "a message from the system"
-	case e.Kind == db.EvAssistant:
-		return "the coordinator's reply"
-	case e.Kind == db.EvToolUse || e.Kind == db.EvToolResult:
-		return "a tool call"
-	}
-	return "a " + strings.ReplaceAll(e.Kind, "_", " ") + " event"
-}
-
-// citeMiss is the error for a cite that matches none of the recent events:
-// it says whether the id names an older message or nothing at all, so the
-// coordinator does not take a typo for an expired message or the reverse.
-func (c *Coordinator) citeMiss(p *db.Project, raw, id string) error {
-	if id != "" {
-		if e, err := c.store.FindThreadEvent(p.MainThreadID, id); err == nil {
-			if !usersOwn(e) {
-				return fmt.Errorf("cite %q is %s, not the user's own message", raw, describeEvent(e))
-			}
-			return fmt.Errorf("cite %q is older than the latest %d events of the conversation and can no longer be quoted: ask the user to confirm again, then cite that message", raw, citeLimit)
-		}
-	}
-	return fmt.Errorf("cite %q matches no message in this conversation: cite the msg attribute of the user's event", raw)
-}
-
-// CitedMessages resolves the ids a coordinator cited (as it wrote them) to
-// the user's own messages in a project conversation, in order, for the
-// people reading the call; an id that is not one of them is left out. It
-// reads by id, so a message older than citeLimit still shows: it was in reach
-// when it was quoted.
-func CitedMessages(store *db.Store, mainThreadID string, ids []string) []db.ThreadEvent {
-	out := make([]db.ThreadEvent, 0, len(ids))
-	seen := map[string]bool{}
-	for _, raw := range ids {
-		id := citeID(raw)
-		if id == "" {
-			continue
-		}
-		e, err := store.FindThreadEvent(mainThreadID, id)
-		if err != nil || !usersOwn(e) || seen[e.ID] {
-			continue
-		}
-		seen[e.ID] = true
-		out = append(out, *e)
-	}
-	return out
 }
 
 // citeQuote is the quote of the user's cited messages that follows what the
@@ -240,8 +158,16 @@ func (m *Threads) turnCites(t *db.Thread, quoted [][]string) []Cite {
 		main, _, _ = m.store.PageThreadEvents(p.MainThreadID, db.EventPage{Limit: citeLimit})
 	}
 	find := func(id string) *db.ThreadEvent {
-		found, err := matchCite(main, id)
-		if err != nil || found == nil || !usersOwn(found) {
+		var found *db.ThreadEvent
+		for i := range main {
+			if e := &main[i]; id != "" && strings.HasPrefix(e.ID, id) {
+				if found != nil {
+					return nil
+				}
+				found = e
+			}
+		}
+		if found == nil || found.Kind != db.EvUser || found.Source == db.SourceThread || found.Source == db.SourceSystem {
 			return nil
 		}
 		return found

@@ -1,6 +1,6 @@
 import {Box, Typography} from '@mui/material';
 import {fontMono, fontSizes} from '@tingly/ui/theme/fonts';
-import {useEffect, useState} from 'react';
+import {createContext, useContext, useState} from 'react';
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useTranscriptHost} from './context';
@@ -12,29 +12,17 @@ import {exactLabel, metaTime} from './timeMarks';
 const FOLD_CHARS = 240;
 const FOLD_LINES = 3;
 
-// useCited reads the cited messages through the host, once per set of ids;
-// undefined until they arrive, or when the host cannot read them.
-const useCited = (ids: string[]): TranscriptEntry[] | undefined => {
-    const {cited} = useTranscriptHost();
-    const key = ids.join(',');
-    const [found, setFound] = useState<{key: string; entries: TranscriptEntry[]}>();
-    useEffect(() => {
-        if (!cited || !key) return;
-        let live = true;
-        cited(key.split(',')).then((entries) => live && setFound({key, entries})).catch(() => undefined);
-        return () => {
-            live = false;
-        };
-    }, [cited, key]);
-    return found?.key === key ? found.entries : undefined;
-};
+// The user's messages a transcript has loaded, for a quote to find what an id
+// names (a cited message is almost always recent, so on the loaded page).
+const LoadedMessages = createContext<TranscriptEntry[]>([]);
+export const LoadedMessagesProvider = LoadedMessages.Provider;
 
 // MessageQuote is one of the user's messages shown as a compact quote: its
 // id, time and where it came from over its text, folded to its first lines
 // when long (the whole on hover; a click opens it), and the system's note
 // under it. The blockquote's rule and secondary text; no colour of its own.
-export const MessageQuote = ({id, text: raw, at, source, note, missing = false}: {id: string; text: string; at?: string; source?: ReactNode; note?: ReactNode; missing?: boolean}) => {
-    const {t, i18n} = useTranslation();
+export const MessageQuote = ({id, text: raw, at, source, note}: {id: string; text: string; at?: string; source?: ReactNode; note?: ReactNode}) => {
+    const {i18n} = useTranslation();
     const [open, setOpen] = useState(false);
     const text = raw.trim();
     const long = text.length > FOLD_CHARS || text.split('\n').length > FOLD_LINES;
@@ -66,11 +54,6 @@ export const MessageQuote = ({id, text: raw, at, source, note, missing = false}:
                     {text}
                 </Typography>
             )}
-            {!text && missing && (
-                <Typography variant="body2" sx={{color: 'text.secondary', fontSize: fontSizes.md}}>
-                    {t('projects.transcript.citedMissing', {defaultValue: 'Not found among the user’s messages'})}
-                </Typography>
-            )}
             {note && <Typography variant="caption" component="div" sx={{color: 'text.secondary'}}>{note}</Typography>}
         </Box>
     );
@@ -85,27 +68,23 @@ export const QuoteList = ({label, children}: {label?: ReactNode; children: React
 );
 
 // CitedQuotes shows the user's messages a coordinator's call cites, or a
-// message to a thread quotes: each as a compact quote (its text, folded when
-// long, with its time and where it was sent from), read through the host by
-// id. quoted is what the message itself quotes, shown when the host cannot
-// read the message (or until it has).
-export const CitedQuotes = ({ids, quoted = [], label}: {ids: string[]; quoted?: QuotedMessage[]; label?: boolean}) => {
+// message to a thread quotes, each as a quote. The text, time and source come
+// from the loaded conversation when the id is there; quoted is what the
+// message itself quotes, used otherwise (a thread does not load the
+// coordinator's conversation).
+export const CitedQuotes = ({ids, quoted = []}: {ids: string[]; quoted?: QuotedMessage[]}) => {
     const {t} = useTranslation();
-    const {cited, messageSource} = useTranscriptHost();
-    const entries = useCited(ids);
+    const {messageSource} = useTranscriptHost();
+    const loaded = useContext(LoadedMessages);
     if (ids.length === 0) return null;
     return (
-        <QuoteList label={label !== false && t('projects.transcript.cited', {defaultValue: 'The user’s own words, quoted to the thread'})}>
+        <QuoteList label={t('projects.transcript.cited', {defaultValue: 'The user’s own words, quoted to the thread'})}>
             {ids.map((id) => {
                 const key = citeKey(id);
-                const entry = entries?.find((e) => !!key && !!e.id?.startsWith(key));
+                const entry = key ? loaded.find((e) => e.id?.startsWith(key)) : undefined;
                 const fallback = quoted.find((q) => q.id.startsWith(key) || key.startsWith(q.id));
-                const source = entry ? (entry.imSource ? messageSource?.(entry) : entry.author) : undefined;
-                // Missing only once the host has read the ids and found none.
-                return (
-                    <MessageQuote key={id} id={entry?.id ?? id} text={entry?.content ?? fallback?.text ?? ''} at={entry?.timestamp} source={source}
-                        note={entry?.context ?? fallback?.note} missing={!!cited && entries !== undefined && !entry && !fallback}/>
-                );
+                const source = entry && (entry.imSource ? messageSource?.(entry) : t('projects.transcript.citedWeb', {defaultValue: 'Web'}));
+                return <MessageQuote key={id} id={entry?.id ?? id} text={entry?.content ?? fallback?.text ?? ''} at={entry?.timestamp} source={source} note={entry?.context ?? fallback?.note}/>;
             })}
         </QuoteList>
     );

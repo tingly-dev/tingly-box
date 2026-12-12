@@ -74,7 +74,6 @@ export const project = {
         openThread: 'Open thread',
         previewClipped: 'Shortened — click to see it all',
         citedWeb: 'Web',
-        citedSchedule: 'Schedule',
         reportCited: 'The user’s words quoted to the thread this turn',
         reportUserSaid: 'What the user told the thread directly',
         supersededBy: 'Superseded by m:{{id}}',

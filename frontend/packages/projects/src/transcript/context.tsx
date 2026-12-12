@@ -85,17 +85,11 @@ interface TranscriptHost {
     // Who asks a request card, as the card's header names it ("#66") where
     // the card shows away from its thread; unset in the thread's own view.
     asker?: string;
-    // Reads the user's messages a coordinator cited, by the ids it wrote,
-    // as entries (content, timestamp, imSource; author names any other
-    // source). Without it a quote shows what the message itself quotes.
-    cited?: CitedReader;
 }
-
-export type CitedReader = (ids: string[]) => Promise<TranscriptEntry[]>;
 
 const HostContext = createContext<TranscriptHost>({drafts: memoryDrafts, detail: 'detailed'});
 
-export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker, cited, children}: {
+export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker, children}: {
     detail?: MessageDetail;
     drafts?: DraftStorage;
     subagents?: SubagentSteps;
@@ -107,10 +101,9 @@ export const TranscriptHostProvider = ({detail = 'detailed', drafts, subagents, 
     responseRecovery?: ReactNode;
     stopPending?: (message: TranscriptEntry) => void;
     asker?: string;
-    cited?: CitedReader;
     children: ReactNode;
 }) => {
-    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker, cited}), [detail, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker, cited]);
+    const value = useMemo(() => ({detail, drafts: drafts ?? memoryDrafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker}), [detail, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, messageSource, renderCustom, stopPending, asker]);
     return <HostContext.Provider value={value}>{children}</HostContext.Provider>;
 };
 

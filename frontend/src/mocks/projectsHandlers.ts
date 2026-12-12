@@ -751,12 +751,6 @@ export const projectsHandlers = [
         return HttpResponse.json({ answer: `Asked beside the conversation, with its context: “${question}” — this answer is not part of the thread.` })
     }),
     http.post('/api/v1/threads/:tid/events/:eid/start', () => HttpResponse.json(messages[2])),
-    // The user's own messages a coordinator's call cited, by id prefix.
-    http.get('/api/v1/threads/:tid/cited', ({ request }) => {
-        const ids = (new URL(request.url).searchParams.get('ids') ?? '').split(',').map((x) => x.trim().replace(/^\[|\]$/g, '').replace(/^m:/, '')).filter(Boolean)
-        const own = messages.filter((m) => m.kind === 'user' && !['thread', 'system'].includes((m as { source?: string }).source ?? ''))
-        return HttpResponse.json({ messages: ids.map((id) => own.find((m) => m.id.startsWith(id))).filter(Boolean) })
-    }),
     // Decision cards, newest first; pending ones are neither answered nor closed.
     http.get('/api/v1/threads/:tid/decisions', ({ params, request }) => {
         const pending = new URL(request.url).searchParams.get('pending') === 'true'

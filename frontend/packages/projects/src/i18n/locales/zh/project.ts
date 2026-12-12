@@ -77,7 +77,6 @@ export const project: Dict<typeof projectEn> = {
         openThread: '打开线程',
         previewClipped: '仅显示开头，点击查看全部',
         citedWeb: '网页',
-        citedSchedule: '定时任务',
         reportCited: '本轮转给线程的用户原话',
         reportUserSaid: '用户直接对线程说的话',
         supersededBy: '已被 m:{{id}} 取代',

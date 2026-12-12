@@ -44,7 +44,6 @@ import { useElementWidth } from '../../hooks/useElementWidth';
 import { usePhoneShell } from '@tingly/ui/hooks/usePhoneShell';
 import { MessageDetailControl } from '../MessageDetailControl';
 import { ImSourceBadge } from '../im/ImSourceBadge';
-import { useCitedReader } from './cited';
 import { GitHubEventNote, coordinatorEventOf } from './GitHubEventNote';
 import type { TranscriptEntry } from '../../transcript';
 import { ENABLE_INTERRUPT_SEND } from '../../features';
@@ -164,7 +163,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [menu, setMenu] = useState<HTMLElement | null>(null);
     // The thread's task heads its checklist card; whether it is unfolded is remembered per thread.
-    const cited = useCitedReader(folder ? undefined : threadId);
     const taskKey = `task.open.${threadId}`;
     const [taskExpanded, setTaskExpanded] = useState(() => ({ threadId, open: readLocal(taskKey) === '1' }));
     if (taskExpanded.threadId !== threadId) setTaskExpanded({ threadId, open: readLocal(taskKey) === '1' });
@@ -853,7 +851,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     : focused && focusBlock
                         ? <SubagentFocus detail={phone ? 'detailed' : detail} block={focusBlock} subagents={host} working={running} pendingRequestId={pendingRequestId} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} />
                     : (phone || view === 'chat')
-                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={ENABLE_INTERRUPT_SEND ? stopPendingMessage : undefined} messageSource={(message) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />} renderCustom={renderCustom} cited={cited} />
+                        ? <Transcript hideChecklist backgroundTasks={liveTasks.length} detail={phone ? 'detailed' : detail} blocks={blocks} subagents={host} pendingRequestId={pendingRequestId} working={running} newSince={newSince.at} expandAll={expandAll} onRespond={respond} codeBlock={CodeBlock} attachments={Attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} onStopPending={ENABLE_INTERRUPT_SEND ? stopPendingMessage : undefined} messageSource={(message) => message.imSource && <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} />} renderCustom={renderCustom} />
                         : <Trajectory blocks={blocks} working={running} pendingRequestId={pendingRequestId} project={thread.cwd} onOpen={(anchor) => void openInChat(anchor)} />}
                 </AttachmentGallery>
                 </Box>

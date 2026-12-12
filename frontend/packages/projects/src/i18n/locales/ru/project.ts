@@ -77,7 +77,6 @@ export const project: PluralDict<typeof en> = {
         openThread: 'Открыть поток',
         previewClipped: 'Показано начало — нажмите, чтобы увидеть всё',
         citedWeb: 'Веб',
-        citedSchedule: 'Расписание',
         reportCited: 'Слова пользователя, переданные потоку в этом ходе',
         reportUserSaid: 'Что пользователь сказал потоку напрямую',
         supersededBy: 'Заменено m:{{id}}',

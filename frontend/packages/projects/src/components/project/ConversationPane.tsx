@@ -7,7 +7,6 @@ import type { TFunction } from 'i18next';
 import type { Attachment, Thread, ThreadEvent } from '../../client';
 import type { SubagentSteps } from '../../transcript/context';
 import { ImSourceBadge } from '../im/ImSourceBadge';
-import { useCitedReader } from './cited';
 import { AttachmentChips, AttachmentGallery, uploadAttachments } from '../attachments';
 import { ThreadComposer, type ThreadComposerHandle } from '../ThreadComposer';
 import { REVEAL_RETRY_MS, REVEAL_TRIES, revealAttachment } from './PublishedFiles';
@@ -474,7 +473,6 @@ interface Props {
 export function ConversationPane({ projectId, messages, more = false, loading = false, onLoadEarlier, onReadWhole, threads, busy, insertable = true, queued, canInsertQueued = false, onInsertQueued, canInterruptQueued = false, onInterruptQueued, onClearQueued, disabled, disabledReason, onSend, onBtw, threadId, model, onModelChange, modelControl, quotaRing, effort, onEffortChange, autoAnswerControl, composerContext, onOpenThread, onOpenTasks, onCardAction, onChooseDecision, onDismissDecision, decisionAuto, onStop, focusEventId, onFocused, nextPrompt, revealFile, onFileRevealed }: Props) {
     const { t } = useTranslation('projects');
     const customCommands = useCustomCommands(threadId);
-    const cited = useCitedReader(threadId);
     const [manageCommands, setManageCommands] = useState(false);
     const composer = useRef<ThreadComposerHandle>(null);
     // Clear takes the queued messages back: their text goes into the box.
@@ -673,7 +671,6 @@ export function ConversationPane({ projectId, messages, more = false, loading = 
                             attachments={attachments}
                             messageSource={(message) => message.imSource ? <ImSourceBadge platform={message.imSource.platform} chatId={message.imSource.chatId} /> : null}
                             renderCustom={renderCustom}
-                            cited={cited}
                         />
                         </AttachmentGallery>
                     )}

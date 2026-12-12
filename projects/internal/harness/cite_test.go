@@ -84,7 +84,7 @@ func TestCitationOfAnythingButTheUserIsRefused(t *testing.T) {
 	w.Quiet()
 
 	require.Len(t, results, 1)
-	assert.Contains(t, results[0], "matches no message in this conversation")
+	assert.Contains(t, results[0], "not one of the user's own recent messages")
 	assert.Len(t, w.Prompts(), 1, "the thread heard nothing")
 }
 

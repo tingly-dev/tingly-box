@@ -3026,48 +3026,6 @@
         }
       }
     },
-    "/api/v1/threads/{id}/cited": {
-      "get": {
-        "tags": [
-          "threads"
-        ],
-        "summary": "The user's own messages of the project conversation that a coordinator's tool call cited (message_thread, start_thread, propose_threads, stop_thread), to show what the thread was quoted. Any thread of the project resolves against its conversation",
-        "description": "The user's own messages of the project conversation that a coordinator's tool call cited (message_thread, start_thread, propose_threads, stop_thread), to show what the thread was quoted. Any thread of the project resolves against its conversation",
-        "operationId": "apiV1ThreadsIdCitedGet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Resource ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "ids",
-            "in": "query",
-            "description": "Comma-separated message ids as the call cites them: a prefix of the id, the whole id, or m:\u003cid\u003e",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CitedResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/threads/{id}/cleanup": {
       "get": {
         "tags": [
@@ -5055,21 +5013,6 @@
         },
         "required": [
           "index"
-        ]
-      },
-      "CitedResponse": {
-        "type": "object",
-        "properties": {
-          "messages": {
-            "type": "array",
-            "description": "Field messages",
-            "items": {
-              "$ref": "#/components/schemas/ThreadEvent"
-            }
-          }
-        },
-        "required": [
-          "messages"
         ]
       },
       "CleanupReport": {

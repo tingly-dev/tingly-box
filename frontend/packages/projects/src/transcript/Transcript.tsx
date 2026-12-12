@@ -10,8 +10,8 @@ import type {ReactNode} from 'react';
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {AttachmentsComponent, CodeBlockComponent, DraftStorage, SubagentSteps} from './context';
-import {TranscriptHostProvider, useDraft, useTranscriptHost, type CitedReader} from './context';
-import {CitedQuotes} from './CitedQuotes';
+import {TranscriptHostProvider, useDraft, useTranscriptHost} from './context';
+import {CitedQuotes, LoadedMessagesProvider} from './CitedQuotes';
 import {splitQuote} from './citedQuote';
 import {CardHeader} from './CardHeader';
 import type {ActivityStep, CommandPayload, RequestBlock, RequestOutcome, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptBlock, TranscriptEntry, WorkingVerb} from './model';
@@ -64,8 +64,6 @@ interface TranscriptProps {
     newSince?: string;
     hideChecklist?: boolean;
     messageSource?: (message: TranscriptEntry) => ReactNode;
-    // Reads the user's messages a coordinator cited, to show them as quotes.
-    cited?: CitedReader;
     // Renders the host's own entries the transcript doesn't model (its
     // conversation cards); without one they show as quiet text.
     renderCustom?: (message: TranscriptEntry) => ReactNode;
@@ -294,14 +292,9 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
         return (
             <>
                 {thread
-                    ? thread.map((s, i) => (
-                        <Fragment key={i}>
-                            <PreviewSection label={s.label} text={s.text} mono={false}/>
-                            {s.cite && <Box sx={{my: 1}}><CitedQuotes ids={s.cite}/></Box>}
-                        </Fragment>
-                    ))
+                    ? thread.map((s, i) => <PreviewSection key={i} label={s.label} text={s.text} mono={false}/>)
                     : input && <PreviewSection label={t('projects.transcript.input', {defaultValue: 'Input'})} text={shownInput.text}/>}
-                {!thread && cites.length > 0 && <Box sx={{my: 1}}><CitedQuotes ids={cites}/></Box>}
+                {cites.length > 0 && <Box sx={{my: 1}}><CitedQuotes ids={cites}/></Box>}
                 {step.result && <PreviewSection label={t('projects.transcript.output', {defaultValue: 'Output'})} text={shownOutput.text}/>}
                 {((thread ? thread.some((s) => s.clipped) : shownInput.clipped) || shownOutput.clipped || step.clipped) && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
             </>
@@ -1463,7 +1456,7 @@ const backgroundCount = (blocks: TranscriptBlock[], turnLive: boolean, hostCount
     return Math.max(own, hostCount);
 };
 
-const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending, cited}: TranscriptProps) => {
+const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
     // While a request waits, its card is the live part; otherwise the turn
     // gets a line saying what it does and for how long. Background work
     // outlives the turn: with the turn over, a line still says it runs. The
@@ -1475,12 +1468,16 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
     const showWaiting = detail === 'concise' && working && !!pendingRequestId;
     const groups = useMemo(() => todoGroups(blocks), [blocks]);
     const currentGroup = groups.at(-1);
+    // The user's messages on the page, for a call's cited ids to read.
+    const users = useMemo(() => blocks.flatMap((b) => (b.type === 'user' ? [b.message] : [])), [blocks]);
 
     return (
-        <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending} cited={cited}>
+        <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending}>
             <Stack spacing={messageSpacing}>
                 {!hideChecklist && currentGroup && <Box sx={{position: 'sticky', top: 0, zIndex: 1}}><ChecklistCard key={currentGroup.id} todos={currentGroup.todos} history={groups.slice(0, -1)} working={working}/></Box>}
-                <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
+                <LoadedMessagesProvider value={users}>
+                    <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
+                </LoadedMessagesProvider>
                 {showWorking && <WorkingLine blocks={blocks}/>}
                 {showWaiting && <WorkingLine blocks={blocks} state="waiting"/>}
                 {showBackground && <WorkingLine blocks={blocks} state="background" count={running}/>}

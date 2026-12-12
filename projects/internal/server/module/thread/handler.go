@@ -84,12 +84,6 @@ type DecisionsResponse struct {
 	Decisions []db.ThreadEvent `json:"decisions"`
 }
 
-// CitedResponse is the user's own messages a coordinator cited, in the order
-// of the ids asked for; an id that is not one of them is left out.
-type CitedResponse struct {
-	Messages []db.ThreadEvent `json:"messages"`
-}
-
 // SubagentsResponse lists a thread's subagents.
 type SubagentsResponse struct {
 	Subagents []db.Subagent `json:"subagents"`
@@ -327,10 +321,6 @@ func (h *Handler) RegisterRoutes(r *module.Routes) {
 		swagger.WithDescription("A thread's decision cards, newest first: on a main thread the cards its coordinator asked; on a worker thread the cards its coordinator asked about it (answer and dismiss them on the main thread). With pending=true only those still waiting for an answer, without reading the transcript"),
 		swagger.WithQuery("pending", "boolean", "Only cards still waiting for an answer (neither answered nor closed)"),
 		swagger.WithResponseModel(DecisionsResponse{}))
-	api.GET("/threads/:id/cited", h.cited, tag,
-		swagger.WithDescription("The user's own messages of the project conversation that a coordinator's tool call cited (message_thread, start_thread, propose_threads, stop_thread), to show what the thread was quoted. Any thread of the project resolves against its conversation"),
-		swagger.WithQuery("ids", "string", "Comma-separated message ids as the call cites them: a prefix of the id, the whole id, or m:<id>"),
-		swagger.WithResponseModel(CitedResponse{}))
 	api.POST("/threads/:id/decisions/dismiss", h.dismissDecisions, tag,
 		swagger.WithDescription("Close decision cards of a main thread without answering them: marked handled (the user answered in the chat or did it elsewhere) or dismissed. The cards stay in the conversation with that state; the coordinator is not woken, and reads the state in its history. Returns the cards it closed"),
 		swagger.WithRequestModel(DismissDecisionsRequest{}),
@@ -739,30 +729,6 @@ func (h *Handler) requests(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, RequestsResponse{Requests: h.svc.Threads.PendingRequests(t.ID)})
-}
-
-func (h *Handler) cited(c *gin.Context) {
-	t, ok := h.thread(c)
-	if !ok {
-		return
-	}
-	out := CitedResponse{Messages: []db.ThreadEvent{}}
-	p, err := h.svc.Store.GetProject(t.ProjectID)
-	if err != nil || p.MainThreadID == "" {
-		c.JSON(http.StatusOK, out)
-		return
-	}
-	var ids []string
-	for _, id := range strings.Split(c.Query("ids"), ",") {
-		if id = strings.TrimSpace(id); id != "" {
-			ids = append(ids, id)
-		}
-	}
-	if len(ids) > 20 {
-		ids = ids[:20]
-	}
-	out.Messages = rt.CitedMessages(h.svc.Store, p.MainThreadID, ids)
-	c.JSON(http.StatusOK, out)
 }
 
 func (h *Handler) decisions(c *gin.Context) {

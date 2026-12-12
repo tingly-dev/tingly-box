@@ -65,7 +65,7 @@ export default {
       "threadMessageTo": "To {{thread}}",
       "previewClipped": "Shortened — click to see it all",
       "cited": "The user’s own words, quoted to the thread",
-      "citedMissing": "Not found among the user’s messages",
+      "citedWeb": "Web",
       "previewMore_one": "1 more — click to see it",
       "previewMore_other": "{{count}} more — click to see them all",
       "loadingWhole": "Loading the rest…",

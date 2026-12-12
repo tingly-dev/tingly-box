@@ -1,7 +1,7 @@
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import Transcript from './Transcript';
-import type {ActivityStep, TranscriptBlock, TranscriptEntry} from './model';
+import type {ActivityStep, TranscriptEntry} from './model';
 import {PREVIEW_OPEN_DELAY} from './HoverPreview';
 import {QUOTE_NOTE, citeKey, splitQuote} from './citedQuote';
 import {citedIds} from './threadToolPreview';
@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const ID = 'cd94625e-1111-2222-3333-444455556666';
-const asked: TranscriptEntry = {id: ID, role: 'user', content: 'Yes, merge it once CI passes.', timestamp: '2026-12-12T08:30:00Z', author: 'Web'};
+const asked: TranscriptEntry = {id: ID, role: 'user', content: 'Yes, merge it once CI passes.', timestamp: '2026-12-12T08:30:00Z'};
 
 describe('splitQuote', () => {
     it('takes the system’s quote off a message: the text, and each quoted message with its lines and note', () => {
@@ -48,65 +48,49 @@ describe('citedIds', () => {
 });
 
 const call = (name: string, input: unknown): ActivityStep => ({type: 'tool', id: name, name, input, result: 'sent; the thread is working on it', isError: false});
-const show = (blocks: TranscriptBlock[], cited?: (ids: string[]) => Promise<TranscriptEntry[]>) =>
-    render(<Transcript blocks={blocks} working={false} onRespond={vi.fn()} cited={cited}/>);
-const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+// The conversation as the coordinator's page loads it: the user's message, then the call citing it.
+const show = (steps: ActivityStep[]) => render(<Transcript blocks={[{type: 'user', message: asked}, {type: 'activity', steps}]} working={false} onRespond={vi.fn()}/>);
 
 describe('a coordinator call that cites the user', () => {
-    it('shows the cited message’s text, time and source in the hover preview, not just its id', async () => {
+    it('shows the cited message’s text, time and source in the hover preview, not just its id', () => {
         vi.useFakeTimers();
-        const cited = vi.fn(async () => [asked]);
-        show([{type: 'activity', steps: [call('mcp__tingly-projects__message_thread', {thread_id: '#3', message: 'Merge when green.', cite: ['cd94625e']})]}], cited);
+        show([call('mcp__tingly-projects__message_thread', {thread_id: '#3', message: 'Merge when green.', cite: ['cd94625e']})]);
         fireEvent.pointerEnter(screen.getByRole('button', {name: /message_thread/}), {pointerType: 'mouse'});
         act(() => { vi.advanceTimersByTime(PREVIEW_OPEN_DELAY + 10); });
-        await flush();
         const tip = screen.getByRole('tooltip');
-        expect(cited).toHaveBeenCalledWith(['cd94625e']);
         expect(tip).toHaveTextContent('Merge when green.');
         expect(tip).toHaveTextContent('Yes, merge it once CI passes.');
         expect(tip).toHaveTextContent('m:cd94625e');
         expect(tip).toHaveTextContent('Web');
     });
 
-    it('shows the quotes in the opened row, and says when an id is not the user’s', async () => {
-        show([{type: 'activity', steps: [call('mcp__tingly-projects__start_thread', {title: 'Merge', task: 'Merge it.', cite: ['cd94625e', 'deadbeef']})]}], async () => [asked]);
+    it('shows the quotes in the opened row; an id not on the page shows as the id alone', () => {
+        show([call('mcp__tingly-projects__start_thread', {title: 'Merge', task: 'Merge it.', cite: ['cd94625e', 'deadbeef']})]);
         fireEvent.click(screen.getByRole('button', {name: /start_thread/}));
-        await flush();
         const quotes = document.querySelectorAll('[data-cited]');
         expect(quotes).toHaveLength(2);
         expect(quotes[0]).toHaveTextContent('Yes, merge it once CI passes.');
         expect(quotes[1]).toHaveTextContent('m:deadbeef');
-        expect(quotes[1]).toHaveTextContent('Not found among the user’s messages');
     });
 
-    it('folds a long quote to its first lines; a click opens it, and hovering shows it whole', async () => {
-        const long = {...asked, content: Array.from({length: 8}, (_, i) => `line ${i}`).join('\n')};
-        show([{type: 'activity', steps: [call('mcp__tingly-projects__message_thread', {thread_id: '#3', message: 'go', cite: ['cd94625e']})]}], async () => [long]);
+    it('folds a long quote to its first lines; a click opens it, and hovering shows it whole', () => {
+        const long = Array.from({length: 8}, (_, i) => `line ${i}`).join('\n');
+        render(<Transcript blocks={[{type: 'user', message: {...asked, content: long}}, {type: 'activity', steps: [call('mcp__tingly-projects__message_thread', {thread_id: '#3', message: 'go', cite: ['cd94625e']})]}]} working={false} onRespond={vi.fn()}/>);
         fireEvent.click(screen.getByRole('button', {name: /message_thread/}));
-        await flush();
-        const body = screen.getByRole('button', {name: /line 0/});
+        const body = screen.getAllByRole('button', {name: /line 0/}).at(-1)!;
         expect(body).toHaveAttribute('aria-expanded', 'false');
-        expect(body).toHaveAttribute('title', long.content);
+        expect(body).toHaveAttribute('title', long);
         fireEvent.click(body);
         expect(body).toHaveAttribute('aria-expanded', 'true');
     });
 });
 
 describe('a message to a thread that quotes the user', () => {
-    const msg: TranscriptEntry = {role: 'user', author: 'Coordinator', timestamp: '2026-12-12T08:31:00Z', content: 'Merge when green.' + QUOTE_NOTE + '\n> [m:cd94625e] Yes, merge it once CI passes.'};
-
-    it('shows the coordinator’s text with the user’s words as a quote, with their time and source', async () => {
-        show([{type: 'user', message: msg}], async () => [asked]);
-        await flush();
+    it('shows the coordinator’s text with the user’s words as a quote, not the raw quote lines', () => {
+        const msg: TranscriptEntry = {role: 'user', author: 'Coordinator', timestamp: '2026-12-12T08:31:00Z', content: 'Merge when green.' + QUOTE_NOTE + '\n> [m:cd94625e] Yes, merge it once CI passes.'};
+        render(<Transcript blocks={[{type: 'user', message: msg}]} working={false} onRespond={vi.fn()}/>);
         expect(screen.queryByText(/quoted by the system/)).toBeNull();
         expect(screen.getByText('Merge when green.')).toBeInTheDocument();
-        const quote = document.querySelector('[data-cited="cd94625e"]');
-        expect(quote).toHaveTextContent('Yes, merge it once CI passes.');
-        expect(quote).toHaveTextContent('Web');
-    });
-
-    it('falls back to the words the message itself quotes when the host cannot read them', () => {
-        show([{type: 'user', message: msg}]);
         expect(document.querySelector('[data-cited="cd94625e"]')).toHaveTextContent('Yes, merge it once CI passes.');
     });
 });
