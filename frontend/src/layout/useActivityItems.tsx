@@ -29,7 +29,7 @@ import {
     Folder as IconFolder,
     tablerMui,
 } from '@/components/icons';
-import { IconLibraryPhoto as TablerLibraryPhoto, IconPhotoScan as TablerPhotoScan, IconWriting as TablerWriting } from '@tabler/icons-react';
+import { IconLibraryPhoto as TablerLibraryPhoto, IconWriting as TablerWriting } from '@tabler/icons-react';
 import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
@@ -50,7 +50,6 @@ import { radius } from '@tingly/ui/theme/radius';
 const ProjectsNav = lazy(() => import('@/pages/projects/ProjectsNav'));
 
 const IconLibraryPhoto = tablerMui(TablerLibraryPhoto);
-const IconPhotoScan = tablerMui(TablerPhotoScan);
 const IconWriting = tablerMui(TablerWriting);
 
 const VMODEL_PATH = '/credentials/virtual-models';
@@ -290,30 +289,26 @@ export function useActivityItems(): ActivityItem[] {
                 label: t('layout.image', { defaultValue: 'Image' }),
                 railLabel: t('layout.imageRail', { defaultValue: 'Image' }),
                 defaultPath: '/image/playground',
-                // The Image API entry leads, set off by a divider; Playground
-                // stays the default landing (defaultPath). Then the work
-                // surface (the same shape as Claude Code's profiles: the
-                // default Playground, one row per profile, "New profile"),
-                // the occasional tools (Idea to Prompt, the more common of
-                // the two, and Image to Prompt) and the shared Library.
                 children: [
-                    { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug sx={{ fontSize: 20 }} /> },
-                    { type: 'divider' },
-                    { path: '/image/playground', label: t('layout.imagePlayground', { defaultValue: 'Playground' }), subtitle: t('layout.default'), icon: <IconPalette sx={{ fontSize: 20 }} /> },
-                    ...imageProfiles.map((profile): NavItem => ({
+                    { path: '/image/playground', label: t('imageProfile.new'), icon: <IconPlus /> },
+                    ...[...imageProfiles].sort((a, b) => b.updatedAt - a.updatedAt).map((profile, index): NavItem => ({
                         path: `/image/profile/${profile.id}`,
-                        // The cover thumbnail already marks it as a profile;
-                        // a repeated "Profile" caption on every row is noise.
+                        section: index === 0 ? t('imageProfile.recent') : undefined,
+                        compact: true,
                         label: profile.name,
+                        hint: profile.name,
                         icon: profile.refs[0]
-                            ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 20, height: 20, borderRadius: radius.chip }} />
-                            : <IconPalette sx={{ fontSize: 20 }} />,
+                            ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 18, height: 18, borderRadius: radius.chip }} />
+                            : <IconPalette sx={{ fontSize: 18 }} />,
                     })),
-                    { path: '/image/profile/new', label: t('imageProfile.new', { defaultValue: 'New profile' }), icon: <IconPlus sx={{ fontSize: 20 }} /> },
                     { type: 'divider' },
-                    { path: '/image/idea-to-prompt', label: t('ideaPrompt.title', { defaultValue: 'Idea to Prompt' }), icon: <IconWriting sx={{ fontSize: 20 }} /> },
-                    { path: '/image/to-prompt', label: t('imagePrompt.title', { defaultValue: 'Image to Prompt' }), icon: <IconPhotoScan sx={{ fontSize: 20 }} /> },
-                    { path: '/image/library', label: t('imageLibrary.title', { defaultValue: 'Library' }), icon: <IconLibraryPhoto sx={{ fontSize: 20 }} /> },
+                    {
+                        path: '/image/idea-to-prompt', label: t('imageProfile.assistant'), icon: <IconWriting />,
+                        match: path => path === '/image/idea-to-prompt' || path === '/image/to-prompt',
+                    },
+                    { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
+                    { type: 'divider' },
+                    { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> },
                 ],
             }] as ActivityItem[] : []),
             // Projects — every place Claude Code works from the browser:

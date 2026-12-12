@@ -38,6 +38,7 @@ import type { NavItem } from './types';
 import { VersionDisplay } from '@/components/VersionDisplay';
 // Opened from the version line only: its own chunk, fetched on first open.
 const UpdatePanelDialog = lazy(() => import('@/components/UpdatePanelDialog'));
+import { NAV_ROW_COMPACT_SX } from '@tingly/ui/theme/nav';
 import { overlay } from '@tingly/ui/theme/overlay';
 
 
@@ -212,7 +213,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                     : { component: RouterLink, to: item.path, onClick: onClose }
                                 )}
                                 sx={{
-                                    ...NAV_ROW_SX,
+                                    ...(item.compact ? NAV_ROW_COMPACT_SX : NAV_ROW_SX),
                                     color: 'text.secondary',
                                     position: 'relative',
                                     '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
@@ -220,7 +221,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                 }}
                             >
                                 {item.icon && (
-                                    <ListItemIcon sx={{ minWidth: 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
+                                    <ListItemIcon sx={{ minWidth: item.compact ? 26 : 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
                                         {item.icon}
                                     </ListItemIcon>
                                 )}
@@ -262,6 +263,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
 
                     return (
                         <React.Fragment key={item.path}>
+                            {item.section && (
+                                <Typography component="li" variant="caption" color="text.secondary" sx={{ px: 3, pt: 1, pb: 0.5, fontWeight: 600 }}>
+                                    {item.section}
+                                </Typography>
+                            )}
                             {isAddProfile ? (
                                 <Tooltip title={t('layout.sidebar.createProfileTooltip')} arrow placement="right">
                                     {button}

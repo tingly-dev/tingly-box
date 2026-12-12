@@ -39,7 +39,3 @@ export const DEFAULT_IDEA_INSTRUCTIONS = IDEA_STARTERS.rich;
 // The user turn: the description, labelled so a description that reads like
 // an instruction ("make it darker") is still taken as the idea to expand.
 export const ideaUserMessage = (description: string) => `Description: ${description.trim()}`;
-
-// What the Playground's "Write a full prompt from this" hands over, as router
-// state on /image/idea-to-prompt (a few words, unlike a picture).
-export interface IdeaHandoff { description: string }

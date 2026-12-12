@@ -21,8 +21,7 @@
 
 ## 3. 位置
 
-Image 侧栏分隔线之后的第一项:Playground 与方案 → 分隔线 → **Image to Prompt** → Library → Image API。
-它是工作面，但不是天天用的那个，所以不插在 Playground 和它的方案中间(方案在视觉上属于 Playground)。
+从「提示词助手」切换到反推，保留 `/image/to-prompt` 深链接。
 随 Image 入口一起显隐，"我不用生图"仍然只有一个开关。
 
 ## 4. 页面
@@ -63,8 +62,7 @@ Florence-2 的 detailed caption。共同点：主体和媒介在前，然后按�
 - **在 Playground 使用**:`navigate('/image/playground', { state: { prompt } })`。Playground 卡片在非方案页
   用它作为初始提示词，用完即从 history state 去掉，刷新不会覆盖之后的输入。
 - **留作描述片段**:`saveSnippet`,名字取提示词开头几个字。
-- **入口**:Playground 灯箱里任意一张图(结果、导入、参考图)都有"从这张图反推提示词",带着图打开本页。
-  图经 `prompt/pictureHandoff.ts` 的一个模块级槽位交过去，不走 router state:那会把几 MB 的 data URL 克隆进会话历史。
+- 绘画灯箱的反推动作直接把图片传给就地助手，不写入导航历史。也可以从提示词区打开助手后切到反推。可编辑结果并替换当前组或追加新组。
 
 运行状态归 store(`prompt/imagePromptStore.ts`),不归页面：请求、AbortController 都在那里，离开页面再回来，
 进行中的请求照常完成;删除或清空会中止请求。刷新时仍是 pending 的记录，在读回时由
@@ -72,7 +70,6 @@ Florence-2 的 detailed caption。共同点：主体和媒介在前，然后按�
 
 ## 7. 这一版刻意不做的
 
-- 方案页里的入口("填进当前提示词标签")、提示词框旁的"从图片…"弹层。
 - "试一下":用反推的提示词生成一张，和原图并排对照。
 - 一次多张图(提炼共同风格)、负向提示词、按目标生图模型自动选模板。
 - 默认视觉模型取自 Vision Proxy 已配置的那个。
