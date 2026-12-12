@@ -354,20 +354,30 @@
       "description": "Official OpenAI API service",
       "type": "official",
       "api_doc": "https://platform.openai.com/docs/quickstart",
-      "model_doc": "https://platform.openai.com/docs/models",
+      "model_doc": "https://developers.openai.com/api/docs/models",
       "pricing_doc": "https://platform.openai.com/docs/pricing",
       "base_url_openai": "https://api.openai.com/v1",
       "base_url_anthropic": null,
       "models": [
-        {"id": "gpt-6.2-astra", "context": 1050000, "max_output": 128000, "openai_endpoints": ["responses"], "note": "Tools require Responses; Chat Completions supports text-only requests without tools.", "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-astra", "https://developers.openai.com/api/docs/guides/latest-model"]},
-        {"id": "gpt-6.2-sol", "context": 1050000, "max_output": 128000, "openai_endpoints": ["responses"], "note": "Tools require Responses; Chat Completions supports text-only requests without tools.", "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-sol", "https://developers.openai.com/api/docs/guides/latest-model"]},
-        {"id": "gpt-6.1-terra", "context": 1050000, "max_output": 128000, "sources": ["https://developers.openai.com/api/docs/models/gpt-6.1-terra"]},
+        {
+          "id": "gpt-6.3-astra",
+          "context": 1050000,
+          "max_output": 128000,
+          "created": "2026-12-11",
+          "recommended": true,
+          "sources": [
+            "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+            "https://developers.openai.com/api/docs/changelog"
+          ]
+        },
+        {"id": "gpt-6.2-sol", "context": 1050000, "max_output": 128000, "openai_endpoints": ["responses"], "note": "Tools require Responses; Chat Completions supports text-only requests without tools.", "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-sol", "https://developers.openai.com/api/docs/guides/latest-model", "https://developers.openai.com/api/docs/changelog"], "created": "2026-11-17", "recommended": true},
+        {"id": "gpt-6.2-astra", "context": 1050000, "max_output": 128000, "openai_endpoints": ["responses"], "note": "Tools require Responses; Chat Completions supports text-only requests without tools.", "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-astra", "https://developers.openai.com/api/docs/guides/latest-model", "https://developers.openai.com/api/docs/changelog"], "created": "2026-11-17"},
+        {"id": "gpt-6.1-terra", "context": 1050000, "max_output": 128000, "sources": ["https://developers.openai.com/api/docs/models/gpt-6.1-terra", "https://developers.openai.com/api/docs/changelog"], "created": "2026-10-26"},
         {
           "id": "gpt-6-astra",
           "context": 1050000,
           "max_output": 128000,
-          "created": "2026-09-03",
-          "recommended": true
+          "created": "2026-09-03"
         },
         {
           "id": "gpt-6.1-sol",
@@ -392,8 +402,7 @@
           "id": "gpt-5.6-sol",
           "context": 1050000,
           "max_output": 128000,
-          "created": "2026-07",
-          "recommended": true
+          "created": "2026-07"
         },
         {
           "id": "gpt-5.6-terra",
@@ -450,21 +459,27 @@
           "context": 1000000,
           "max_output": 32000,
           "created": "2025-04",
-          "legacy": true
+          "legacy": true,
+          "deprecated": "snapshot shutdown scheduled 2027-01-14",
+          "note": "replaced by gpt-6-luna",
+          "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "gpt-4.1-mini",
           "context": 1000000,
           "max_output": 32000,
           "created": "2025-04",
-          "legacy": true
+          "legacy": true,
+          "deprecated": "snapshot shutdown scheduled 2027-01-14",
+          "note": "replaced by gpt-6-luna",
+          "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "gpt-4.1-nano",
           "context": 1000000,
           "max_output": 32000,
           "created": "2025-04",
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-luna",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -473,21 +488,27 @@
           "context": 128000,
           "max_output": 16000,
           "created": "2024-05",
-          "legacy": true
+          "legacy": true,
+          "deprecated": "snapshot shutdown scheduled 2027-01-14",
+          "note": "replaced by gpt-6-luna",
+          "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "gpt-4o-mini",
           "context": 128000,
           "max_output": 16000,
           "created": "2024-07",
-          "legacy": true
+          "legacy": true,
+          "deprecated": "snapshot shutdown scheduled 2027-01-14",
+          "note": "replaced by gpt-6-luna",
+          "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "gpt-4",
           "context": 8000,
           "max_output": 8000,
           "created": "2023-03",
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -496,7 +517,7 @@
           "context": 128000,
           "max_output": 4000,
           "created": "2024-04",
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -505,7 +526,7 @@
           "context": 16385,
           "max_output": 4000,
           "created": "2023-11",
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-terra",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -513,15 +534,15 @@
           "id": "o3",
           "context": 200000,
           "max_output": 100000,
-          "deprecated": "o3-2025-04-16 snapshot shutdown scheduled 2026-12-11",
-          "note": "replaced by gpt-5.6-sol",
+          "deprecated": "shutdown scheduled 2026-12-11",
+          "note": "replaced by gpt-6.2-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
         {
           "id": "o3-mini",
           "context": 200000,
           "max_output": 100000,
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -529,7 +550,7 @@
           "id": "o1",
           "context": 200000,
           "max_output": 100000,
-          "deprecated": "shutdown scheduled 2026-10-23",
+          "deprecated": "shut down 2026-10-23",
           "note": "replaced by gpt-5.6-sol",
           "sources": ["https://developers.openai.com/api/docs/deprecations"]
         },
@@ -545,7 +566,7 @@
       "supports_models_endpoint": true,
       "icon": "openai",
       "openai_endpoint_mode": "both",
-      "last_updated": "2026-11-18",
+      "last_updated": "2026-12-12",
       "sources": [
         "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
         "https://developers.openai.com/api/docs/models/gpt-6-astra",
@@ -891,28 +912,66 @@
       "description": "ChatGPT Code API via OAuth authorization",
       "auth_type": "oauth",
       "api_doc": "https://platform.openai.com/docs/guides/function-calling",
-      "model_doc": "https://platform.openai.com/docs/models",
+      "model_doc": "https://learn.chatgpt.com/docs/models",
       "pricing_doc": "https://platform.openai.com/pricing",
       "base_url_openai": "https://chatgpt.com/backend-api",
       "base_url_anthropic": null,
       "models": [
-        {"id": "gpt-6.2-astra", "context": 272000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]},
-        {"id": "gpt-6.2-astra:fast", "context": 272000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client. Tingly Box virtual :fast suffix selects the priority service tier, not a separate upstream model ID.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]},
-        {"id": "gpt-6.2-sol", "context": 500000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]},
-        {"id": "gpt-6.2-sol:fast", "context": 500000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client. Tingly Box virtual :fast suffix selects the priority service tier, not a separate upstream model ID.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]},
+        {
+          "id": "gpt-6.3-astra",
+          "context": 272000,
+          "max_output": 128000,
+          "created": "2026-12-11",
+          "note": "Codex 默认上下文 272000，最大上下文 872000",
+          "openai_endpoints": ["responses"],
+          "sources": [
+            "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+            "https://developers.openai.com/api/docs/changelog",
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
+          ]
+        },
+        {
+          "id": "gpt-6.3-astra:fast",
+          "context": 272000,
+          "max_output": 128000,
+          "created": "2026-12-11",
+          "note": "Fast 模式，使用 priority 服务层级（2x speed，消耗更高）；Codex 默认上下文 272000，最大上下文 872000",
+          "openai_endpoints": ["responses"],
+          "sources": [
+            "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+            "https://developers.openai.com/api/docs/changelog",
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
+          ]
+        },
+        {"id": "gpt-6.2-sol", "context": 500000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json", "https://developers.openai.com/api/docs/models/gpt-6.2-sol", "https://developers.openai.com/api/docs/changelog"], "max_output": 128000, "created": "2026-11-17"},
+        {"id": "gpt-6.2-sol:fast", "context": 500000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client. Tingly Box virtual :fast suffix selects the priority service tier, not a separate upstream model ID.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json", "https://developers.openai.com/api/docs/models/gpt-6.2-sol", "https://developers.openai.com/api/docs/changelog"], "max_output": 128000, "created": "2026-11-17"},
+        {"id": "gpt-6.2-astra", "context": 272000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json", "https://developers.openai.com/api/docs/models/gpt-6.2-astra", "https://developers.openai.com/api/docs/changelog"], "max_output": 128000, "created": "2026-11-17"},
+        {"id": "gpt-6.2-astra:fast", "context": 272000, "openai_endpoints": ["responses"], "note": "Codex default context; model catalog max_context_window is 872000. Availability depends on plan and client. Tingly Box virtual :fast suffix selects the priority service tier, not a separate upstream model ID.", "sources": ["https://learn.chatgpt.com/docs/models?surface=cli", "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json", "https://developers.openai.com/api/docs/models/gpt-6.2-astra", "https://developers.openai.com/api/docs/changelog"], "max_output": 128000, "created": "2026-11-17"},
         {
           "id": "gpt-6.1-terra",
           "context": 500000,
           "note": "Codex 模型；默认上下文 500000，最大上下文 872000（依据 Codex 模型目录）",
           "openai_endpoints": ["responses"],
-          "sources": ["https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]
+          "sources": [
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json",
+            "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+            "https://developers.openai.com/api/docs/changelog"
+          ],
+          "max_output": 128000,
+          "created": "2026-10-26"
         },
         {
           "id": "gpt-6.1-terra:fast",
           "context": 500000,
           "note": "Codex 模型 · Fast 模式，请求 OpenAI 优先算力通道（Codex 模型目录标注 1.5x speed）；默认上下文 500000，最大上下文 872000",
           "openai_endpoints": ["responses"],
-          "sources": ["https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"]
+          "sources": [
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json",
+            "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+            "https://developers.openai.com/api/docs/changelog"
+          ],
+          "max_output": 128000,
+          "created": "2026-10-26"
         },
         {
           "id": "gpt-6.1-sol",
@@ -948,7 +1007,7 @@
           "context": 272000,
           "max_output": 128000,
           "created": "2026-09-22",
-          "note": "上一代主力模型（Codex 模型目录描述为 Previous generation workhorse model，最新主力为 gpt-6.2-sol），适合复杂编码和长程 Agent 工作流；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "note": "上一代主力模型（Codex 模型目录描述为 Previous generation workhorse model），适合复杂编码和长程 Agent 工作流；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
           "openai_endpoints": ["responses"],
           "sources": [
             "https://learn.chatgpt.com/docs/models",
@@ -1015,40 +1074,52 @@
           "context": 272000,
           "max_output": 128000,
           "created": "2026-07-09",
-          "note": "上一代旗舰模型，适合复杂编码、长程 Agent 和高难度推理；Codex 模型目录已将其标为旧模型并指向 gpt-6-sol；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "note": "2026-12-23 起受影响的会话将自动切换至 gpt-6.2-sol",
           "openai_endpoints": ["responses"],
           "sources": [
             "https://learn.chatgpt.com/docs/models",
             "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
-          ]
+          ],
+          "deprecated": "removed from most Codex model pickers 2026-12-02"
         },
         {
           "id": "gpt-5.6-sol:fast",
           "context": 272000,
           "max_output": 128000,
           "created": "2026-07-09",
-          "note": "旗舰模型 · Fast 模式，请求 OpenAI 优先算力通道，速度更快但消耗更高，仅 Codex 订阅支持；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
-          "openai_endpoints": ["responses"]
-        },
-        {
-          "id": "gpt-5.6-terra",
-          "context": 272000,
-          "max_output": 128000,
-          "created": "2026-07-09",
-          "note": "上一代平衡模型，适合常规开发任务；已取代于 2026-08-31 退役的 gpt-5.4，Codex 模型目录已指向 gpt-6-sol；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
+          "note": "2026-12-23 起受影响的会话将自动切换至 gpt-6.2-sol",
           "openai_endpoints": ["responses"],
+          "deprecated": "removed from most Codex model pickers 2026-12-02",
           "sources": [
             "https://learn.chatgpt.com/docs/models",
             "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
           ]
         },
         {
+          "id": "gpt-5.6-terra",
+          "context": 272000,
+          "max_output": 128000,
+          "created": "2026-07-09",
+          "note": "2026-12-23 起受影响的会话将自动切换至 gpt-6.1-terra",
+          "openai_endpoints": ["responses"],
+          "sources": [
+            "https://learn.chatgpt.com/docs/models",
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
+          ],
+          "deprecated": "removed from most Codex model pickers 2026-12-02"
+        },
+        {
           "id": "gpt-5.6-terra:fast",
           "context": 272000,
           "max_output": 128000,
           "created": "2026-07-09",
-          "note": "平衡模型 · Fast 模式，请求 OpenAI 优先算力通道，速度更快但消耗更高，仅 Codex 订阅支持；Codex 默认上下文 272000；开启 1M 开关可扩至 872000（依据 openai/codex models.json 的 context_window / max_context_window）",
-          "openai_endpoints": ["responses"]
+          "note": "2026-12-23 起受影响的会话将自动切换至 gpt-6.1-terra",
+          "openai_endpoints": ["responses"],
+          "deprecated": "removed from most Codex model pickers 2026-12-02",
+          "sources": [
+            "https://learn.chatgpt.com/docs/models",
+            "https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json"
+          ]
         },
         {
           "id": "gpt-5.6-luna",
@@ -1075,7 +1146,7 @@
       "oauth_provider": "codex",
       "icon": "codex",
       "openai_endpoint_mode": "responses",
-      "last_updated": "2026-11-18",
+      "last_updated": "2026-12-12",
       "sources": [
         "https://learn.chatgpt.com/docs/models",
         "https://learn.chatgpt.com/docs/changelog?type=codex-cli",
