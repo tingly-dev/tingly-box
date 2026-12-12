@@ -165,7 +165,7 @@ jobs:
         run: |
           task windows:build PRODUCTION=true ARCH=${{ matrix.arch }} VERSION="${{ steps.ver.outputs.version }}"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path bin/tingly-box-gui.exe -DestinationPath dist/tingly-box-gui-windows-${{ matrix.arch }}.zip
+          Compress-Archive -Path bin/tingly-box-gui.exe, THIRD_PARTY_NOTICES.md -DestinationPath dist/tingly-box-gui-windows-${{ matrix.arch }}.zip
           Get-ChildItem dist
 
       - name: Package (Linux)
@@ -211,8 +211,9 @@ jobs:
           echo "newest glibc symbol: $NEWEST"
           [ "$(printf '%s\n' "$NEWEST" GLIBC_2.35 | sort -V | tail -1)" = "GLIBC_2.35" ]
           mkdir -p dist
-          # The binary at the zip's top level, which is what the npm shim extracts.
-          (cd bin/gtk3 && zip -j "$OLDPWD/dist/tingly-box-gui-linux-${{ matrix.arch }}.zip" tingly-box-gui)
+          # The binary at the zip's top level, which is what the npm shim
+          # extracts, plus the third-party notices (shipped with the binary).
+          (cd bin/gtk3 && zip -j "$OLDPWD/dist/tingly-box-gui-linux-${{ matrix.arch }}.zip" tingly-box-gui "$OLDPWD/THIRD_PARTY_NOTICES.md")
           ls -la dist/
 
       - name: Upload package

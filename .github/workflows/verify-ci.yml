@@ -6,6 +6,12 @@ name: Verify CI
 # script/ci/. Same check AGENTS.md asks for before committing
 # (script/ci/checks/ci-lint.sh); warnings and errors fail, shellcheck's
 # info/style notes do not.
+#
+# It also owns the Go license gate: any change to a go.mod/go.sum, the notices
+# or the license check itself runs go-license here, so a dependency bump that
+# would add a copyleft/unknown module fails on its PR. Everything is Go-side
+# otherwise daily, but this is the one Go-adjacent check with a narrow trigger
+# and a PR-sized runtime (see .design/ci.md).
 on:
   pull_request:
     paths:
@@ -13,6 +19,11 @@ on:
       - '.github/actions/**'
       - '.github/scripts/**'
       - 'script/ci/**'
+      - '**/go.mod'
+      - '**/go.sum'
+      - 'go.work'
+      - 'go.work.sum'
+      - 'THIRD_PARTY_NOTICES.md'
   workflow_dispatch:
 
 permissions:
@@ -33,3 +44,23 @@ jobs:
       # Downloads the pinned actionlint and shellcheck.
       - name: actionlint + shellcheck
         run: script/ci/checks/ci-lint.sh
+
+  go-license:
+    name: Go dependency licenses
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          # The SDKs under libs/ are replaced into the modules; the scanner
+          # reads their LICENSE files.
+          submodules: true
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache-dependency-path: '**/go.sum'
+
+      - name: Check the Go dependencies' licenses
+        run: script/ci/checks/go-license.sh
