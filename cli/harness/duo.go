@@ -80,8 +80,10 @@ func duoRouteNames() string {
 }
 
 func (cmd *DuoCmd) Run() error {
-	if cmd.SkipFunc && cmd.SkipMemory {
-		return fmt.Errorf("cannot skip both functional and memory phases")
+	// --skip-func --skip-memory is the usage-only mode (script/ci's
+	// harness-duo-usage check); only skipping every phase is an error.
+	if cmd.SkipFunc && cmd.SkipMemory && cmd.SkipUsage {
+		return fmt.Errorf("cannot skip the functional, memory and usage phases all at once")
 	}
 	if math.IsNaN(cmd.BodyMB) || math.IsInf(cmd.BodyMB, 0) || cmd.BodyMB <= 0 || cmd.BodyMB*1024*1024 >= float64(int(^uint(0)>>1)) {
 		return fmt.Errorf("--body-mb must be finite, positive and fit in memory size")
