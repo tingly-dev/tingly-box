@@ -41,6 +41,7 @@ sdk/python/
     server.py                # Server — the one provider contract
     default.py               # tingly.openai_chat / ... / serve — the same methods on a default Server
     client.py                # Client — call tb; quota methods
+    modes.py                 # optional fuse/advisor provider helpers (see vmodel-sdk-modes.md)
     _generated_quota.py      # from `task gen:py:quota`; not committed
   examples/  relay.py  fanout.py  image.py
   tests/     test_framework.py  test_default.py  test_e2e_tb.py  helpers.py
@@ -85,6 +86,10 @@ field(s) exactly as sent, plus the rest of the body as keyword arguments.
 - **Only declared keywords are passed.** `def f(prompt)` gets just `prompt`;
   `size=None` also gets `size`; `model` is there if declared; `**kw` gets
   the whole rest. That's what keeps a one-liner one line.
+- **Request headers are opt-in.** A function that declares `headers`
+  additionally receives the request headers as a dict with lower-cased names;
+  body-only and `**kw` functions never see them. `tingly.modes` uses this for
+  its mode-recursion guard (`.design/vmodel-sdk-modes.md`).
 - **Replies:** a `dict` passes through as-is (e.g. `srv.tb.chat(...)`'s
   ChatCompletion); a `str` is wrapped in a minimal envelope of the
   endpoint's own protocol (the Responses one checked against
@@ -180,7 +185,8 @@ the plain OpenAI call. tb persists only `b64_json` entries.
 
 ## `Client` — call tb
 
-`Client(base_url, token).chat(model=..., messages=..., scenario=...)` POSTs
+`Client(base_url, token).chat(model=..., messages=..., scenario=...,
+timeout=..., headers=...)` POSTs
 to `{base_url}/tingly/{scenario}/v1/chat/completions` with the gateway
 token (`ModelToken` or a scoped API token) and returns the OpenAI JSON.
 OpenAI wire only, no streaming — tb accepts it on any scenario. Routing is

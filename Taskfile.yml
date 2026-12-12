@@ -128,17 +128,21 @@ tasks:
         echo "Generated sdk/python/tingly/_generated_quota.py"
 
   test:py:e2e:
-    desc: Run the Python SDK's end-to-end test against a freshly built tb
+    desc: Run the Python SDK's end-to-end tests against a freshly built tb
     cmds:
       - |
         # Builds tb (plain `go build`, no web UI needed) into a temp dir and
-        # runs sdk/python/tests/test_e2e_tb.py against it: a real tb between
-        # a client and in-process plugins (see .design/python-sdk.md).
+        # runs sdk/python/tests/test_e2e*.py against it:
+        #   - test_e2e_tb.py:    a real tb between a client and in-process plugins
+        #                        (see .design/python-sdk.md)
+        #   - test_e2e_fuse.py / test_e2e_advisor.py: the two providers against
+        #     a real tb + the config-driven Python mock provider
+        #     (examples/test_vmodel.py; see .design/vmodel-sdk-modes.md)
         # Stdlib only — no pip install needed.
         BIN_DIR="$(mktemp -d)"
         trap 'rm -rf "$BIN_DIR"' EXIT
         go build -o "$BIN_DIR/tb" ./cli/tingly-box
-        cd sdk/python && TINGLY_TB_BIN="$BIN_DIR/tb" python3 -m unittest discover tests -p test_e2e_tb.py -v
+        cd sdk/python && TINGLY_TB_BIN="$BIN_DIR/tb" python3 -m unittest discover tests -p 'test_e2e*.py' -v
 
   go:build:
     env:

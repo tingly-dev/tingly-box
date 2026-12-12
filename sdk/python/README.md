@@ -68,7 +68,49 @@ cd sdk/python
 TINGLY_BASE_URL=http://localhost:12580 TINGLY_TOKEN=<gateway token> python examples/relay.py   # all three text protocols
 TINGLY_BASE_URL=http://localhost:12580 TINGLY_TOKEN=<gateway token> python examples/fanout.py  # ask several models, merge
 python examples/image.py
+python examples/test_vmodel.py --config examples/test_vmodel.json  # scripted mock: message / ls tool call / thinking+ls
 ```
+
+### Provider modes: fuse / advisor
+
+Two provider-level compositions live in the optional `tingly.modes` module
+(importing `tingly` does not import it). They are **separate providers** — one
+process and one tb provider row each — and both call other tb models back
+through `Server.tb`:
+
+- **fuse** — `examples/fuse_mode.py` (default port 8770): send one request to
+  several models in parallel and return one action. Presets: `fuse` (first,
+  the default), `fuse-vote` (majority), `fuse-judge` (a judge picks; only when
+  `TINGLY_FUSE_JUDGE` is set). Tool calls are returned whole, never spliced.
+- **advisor** — `examples/advisor_mode.py` (default port 8771): a weak worker
+  answers, then (by trigger `before_final` / `on_tools` / `always`) asks a
+  stronger model for advice and produces the final action. Presets: `advisor`,
+  `advisor-tools`, `advisor-always`, `advisor-strict`, `advisor-direct`, and
+  the direct variants `advisor-tools-direct` / `advisor-always-direct`.
+  `max_escalations=1`; graceful degradation by default, `strict` raises.
+
+Defaults are fixed in each sample; override with `TINGLY_FUSE_MODELS`,
+`TINGLY_FUSE_JUDGE`, `TINGLY_FUSE_TIMEOUT`, `TINGLY_ADVISOR_WORKER`,
+`TINGLY_ADVISOR_MODEL`, `TINGLY_ADVISOR_MAX_ESCALATIONS`,
+`TINGLY_ADVISOR_TIMEOUT`. `TINGLY_BASE_URL` / `TINGLY_TOKEN` are the gateway
+each plugin calls back into.
+
+Run the two providers, then register each (create provider → discover models →
+create rule) with its own script:
+
+```bash
+TINGLY_BASE_URL=http://localhost:12580 TINGLY_TOKEN=<gateway token> \
+  TINGLY_FUSE_MODELS=model-a,model-b python examples/fuse_mode.py
+TINGLY_BASE_URL=http://localhost:12580 TINGLY_TOKEN=<gateway token> \
+  TINGLY_ADVISOR_WORKER=model-fast TINGLY_ADVISOR_MODEL=model-strong \
+  python examples/advisor_mode.py
+
+python scripts/register_fuse.py    --tb http://127.0.0.1:12580 --token "<UserToken>"
+python scripts/register_advisor.py --tb http://127.0.0.1:12580 --token "<UserToken>"
+```
+
+`--token` here is tb's UserToken (admin plane); each plugin's `TINGLY_TOKEN`
+is the gateway token. Design and limits: [`.design/vmodel-sdk-modes.md`](../../.design/vmodel-sdk-modes.md).
 
 ## Call tb
 
@@ -100,5 +142,14 @@ tb.get_quota(provider_uuid)
 ```bash
 task gen:py:quota                      # from repo root, once: the quota tests need it
 cd sdk/python && python -m unittest discover tests
-task test:py:e2e                       # from repo root: builds tb, runs the end-to-end test against it
+task test:py:e2e                       # from repo root: builds tb, runs both test_e2e*.py
+```
+
+`test_e2e_fuse.py` and `test_e2e_advisor.py` run the two providers against a
+real tb and a scripted `tingly-box vmodel` downstream, fully on loopback in a
+throwaway HOME/data dir. With a prebuilt binary, skip the build:
+
+```bash
+cd sdk/python && TINGLY_TB_BIN=/path/to/tb \
+  python -m unittest discover tests -p 'test_e2e*.py' -v
 ```
