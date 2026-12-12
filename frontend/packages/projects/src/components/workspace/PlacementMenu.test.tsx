@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlacementMenu } from './PlacementMenu';
 
@@ -6,8 +6,8 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 afterEach(cleanup);
 
 const show = (overview: 'side' | 'window' | 'top') => {
-    render(<PlacementMenu overview={overview} thread="main" onOverview={vi.fn()} onThread={vi.fn()} overviewFloat={false} onOverviewFloat={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'placement.title' }));
+    const placement = { overview, thread: 'main' as const, setOverview: vi.fn(), setThread: vi.fn(), overviewFloat: false, setOverviewFloat: vi.fn() };
+    render(<PlacementMenu anchor={document.body} onClose={vi.fn()} placement={placement} />);
 };
 
 describe('PlacementMenu', () => {

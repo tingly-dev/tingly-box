@@ -30,7 +30,7 @@ function storedTab(): OverviewTab | null {
     return v && TABS.includes(v) ? v : null;
 }
 
-export function OverviewPane({ projectId, threads, onOpen, onTasks, libraryKey, selectedId, initialTab, needs }: { projectId: string; threads: Thread[]; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; selectedId?: string; /** Opens on this tab (a band window), without remembering it. */ initialTab?: OverviewTab; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
+export function OverviewPane({ docked, projectId, threads, onOpen, onTasks, libraryKey, selectedId, initialTab, needs }: { docked?: boolean; projectId: string; threads: Thread[]; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; selectedId?: string; /** Opens on this tab (a band window), without remembering it. */ initialTab?: OverviewTab; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const requests = useThreadRequestsContext();
@@ -73,11 +73,13 @@ export function OverviewPane({ projectId, threads, onOpen, onTasks, libraryKey, 
         const failedPart = failed > 0 ? t('overview.bulkFailedSuffix', { count: failed }) : '';
         notify(t(key, { ok, failed: failedPart }), failed > 0 ? 'warning' : 'success');
     };
+    // In a full-height pane the tab strip (including its divider) is the header.
+    const tabHeight = docked ? 51 : 44;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
             {/* Tabs only: a control of one view does not live in this row, where a narrow pane would squeeze it or a tab out. */}
-            <Box sx={{ borderBottom: tab === 'library' ? 1 : 0, borderColor: 'divider' }}>
-                <Tabs value={tab} onChange={(_, v) => pick(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 1, minHeight: 44, '& .MuiTab-root': { minHeight: 44, minWidth: 0 } }}>
+            <Box sx={{ borderBottom: docked || tab === 'library' ? 1 : 0, borderColor: 'divider' }}>
+                <Tabs value={tab} onChange={(_, v) => pick(v)} variant="scrollable" scrollButtons="auto" sx={{ px: 1, minHeight: tabHeight, '& .MuiTab-root': { minHeight: tabHeight, minWidth: 0 } }}>
                     {needs && (
                         <Tab value="needs" aria-label={waiting > 0 ? t('needsYou.tabCount', { count: waiting }) : undefined}
                             label={<Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{t('needsYou.title')}{countBadge}</Box>} />

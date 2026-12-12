@@ -17,7 +17,8 @@ import { ThreadSettingsPickers } from '../components/ThreadSettingsPickers';
 import { mergeThreadSettings, useThreadSettings } from '../hooks/useThreadSettings';
 import { ProjectSettingsDialog, type SettingsTab } from '../components/project/ProjectSettingsDialog';
 import { primaryPath, projectDirectories } from '../components/project/RepoField';
-import { ProjectImTags, useProjectIm } from '../components/im/ProjectImBindings';
+import { useElementWidth } from '../hooks/useElementWidth';
+import { ProjectImTags, useProjectIm, type ProjectIm } from '../components/im/ProjectImBindings';
 import { IM_BINDINGS_CHANGED } from '../components/im/useImBindings';
 import { ThreadPanel } from '../components/project/ThreadPanel';
 import { CoordinatorStatus } from '../components/project/CoordinatorStatus';
@@ -26,7 +27,6 @@ import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
 import { decisionMessages, mergeDecisions, upsertDecisionAbout, type DismissReason } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
-import { PlacementMenu } from '../components/workspace/PlacementMenu';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
 import { ExpandMore, FloatWindow, Folder, Pause, Settings } from '../components/icons';
 import { ProjectFilesDialog } from '../components/project/PublishedFiles';
@@ -63,6 +63,36 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
     const next = list.slice();
     next[i] = item;
     return next;
+}
+
+// Measure the title slot, not the viewport: both the navigation and the
+// resizable Overview take space away from it. Reserve room for the name
+// and the +N / bind buttons before showing individual chats.
+function ProjectTitle({ project, docked, im }: { project: Project; docked: boolean; im: ProjectIm | null }) {
+    const { paths: routes, embedded } = useProjectsHost();
+    const { t } = useTranslation('projects');
+    const { ref, width } = useElementWidth();
+    const compact = docked && width < 400;
+    const visible = Math.max(0, Math.min(5, Math.floor((width - 300) / 36)));
+    return (
+        <Box ref={docked ? ref : undefined} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, minWidth: 0, flex: 1 }}>
+                <Typography variant="h5" noWrap title={project.name} sx={{ flexShrink: { xs: 1, md: 0 }, minWidth: 0, maxWidth: { md: compact ? '100%' : '80%' } }}>
+                    {/* No Projects sidebar in a host: the way back to the list is here. */}
+                    {embedded && (
+                        <>
+                            <Link component={RouterLink} to={routes.list} color="text.secondary" underline="hover">{t('projects.title')}</Link>
+                            <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>/</Box>
+                        </>
+                    )}
+                    {/* The name goes back to the project itself: the bare page, without the open thread. */}
+                    <Link component={RouterLink} to={routes.project(project.id)} color="inherit" underline="hover">{project.name}</Link>
+                </Typography>
+                {!compact && project.goal && <Typography variant="body2" color="text.secondary" noWrap title={project.goal} sx={{ minWidth: 0, display: { xs: 'none', md: 'block' } }}>{project.goal}</Typography>}
+            </Box>
+            {docked && im && <ProjectImTags im={im} maxVisible={visible} />}
+        </Box>
+    );
 }
 
 export default function ProjectPage() {
@@ -652,8 +682,9 @@ export default function ProjectPage() {
             notify((e as Error).message, 'error');
         }
     };
+    const docked = !pane.narrow && overviewAt === 'side';
     const overviewEl = (initialTab?: OverviewTab) => (
-        <OverviewPane key={initialTab} projectId={id} threads={threads} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab}
+        <OverviewPane docked={docked} key={initialTab} projectId={id} threads={threads} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab}
             needs={project ? { project, decisions, proposals, threadMap, onCardAction: cardAction, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
     const threadInSide = !!threadEl && threadAt === 'side';
@@ -670,37 +701,23 @@ export default function ProjectPage() {
         <ThreadRequestsProvider value={requests}><ReferenceProvider value={references}>
             <WorkspaceLayout
                 pane={pane}
+                mainHeader={docked}
                 hideHeader={phone && !!threadId}
                 headerInsetXs={embedded ? 2 : 6}
                 paneLabel={t('project.overview')}
                 paneAttention={waiting}
                 title={project ? (
-                    // One line: the name, then the goal as long as it fits.
-                    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, minWidth: 0 }}>
-                        <Typography variant="h5" noWrap title={project.name} sx={{ flexShrink: { xs: 1, md: 0 }, minWidth: 0, maxWidth: { md: '80%' } }}>
-                            {/* No Projects sidebar in a host: the way back to the list is here. */}
-                            {embedded && (
-                                <>
-                                    <Link component={RouterLink} to={routes.list} color="text.secondary" underline="hover">{t('projects.title')}</Link>
-                                    <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>/</Box>
-                                </>
-                            )}
-                            {/* The name goes back to the project itself: the bare page, without the open thread. */}
-                            <Link component={RouterLink} to={routes.project(project.id)} color="inherit" underline="hover">{project.name}</Link>
-                        </Typography>
-                        {project.goal && <Typography variant="body2" color="text.secondary" noWrap title={project.goal} sx={{ minWidth: 0, display: { xs: 'none', md: 'block' } }}>{project.goal}</Typography>}
-                    </Box>
+                    <ProjectTitle project={project} docked={docked} im={im} />
                 ) : <Skeleton width={200} />}
                 actions={project && (
                     <>
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
-                        {im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
-                        {canPlace && <PlacementMenu overview={placement.overview} thread={placement.thread} onOverview={placement.setOverview} onThread={placement.setThread} overviewFloat={placement.overviewFloat} onOverviewFloat={placement.setOverviewFloat} />}
+                        {!docked && im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
                         <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
-                        <ProjectMoreMenu starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
+                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
                     </>
                 )}
                 notice={phone && threadId ? undefined : im && (
