@@ -130,13 +130,20 @@ func (r *Runner) Open(ctx context.Context, prompt string, opts ExecutionOptions)
 		shutdownGracePeriod: shutdownGracePeriod,
 		stderr:              stderr,
 		done:                make(chan struct{}),
+		sessionID:           opts.SessionID,
 	}
 
 	// Input feeder: delivers the first turn's message (built by the driver
 	// into spec.InitialInput) via encoder. Every turn after that bypasses
 	// this entirely — Send encodes directly onto the same encoder.
+	// The agent's handshake goes first, so it is read before the first
+	// turn's message (observed only; agent_state.go).
+	hello := s.handshake()
 	if spec.InitialInput != nil {
 		go func() {
+			if hello != nil {
+				hello()
+			}
 			for {
 				select {
 				case m, ok := <-spec.InitialInput:
@@ -152,6 +159,8 @@ func (r *Runner) Open(ctx context.Context, prompt string, opts ExecutionOptions)
 				}
 			}
 		}()
+	} else if hello != nil {
+		go hello()
 	}
 
 	go s.pump(decoderEvents, decoderErr)

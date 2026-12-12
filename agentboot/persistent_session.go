@@ -160,6 +160,15 @@ type persistentSession struct {
 	// controlWaiters holds the callers of Control waiting for their answer,
 	// by request id; the pump delivers each answer.
 	controlWaiters map[string]chan controlAnswer
+
+	// sessionID names the session in logs.
+	sessionID string
+	// The agent's own state reports, compared with state (agent_state.go).
+	// Guarded by mu. agentSawTurn: the agent has reported running since the
+	// last Send, so it has read that turn's message.
+	agentCheck                *agentStateCheck
+	agentSawTurn              bool
+	agentAgree, agentDisagree int
 }
 
 // controlAnswer is the agent's answer to a control request: the body of a
@@ -198,6 +207,7 @@ func (s *persistentSession) Send(_ context.Context, prompt string) error {
 		s.state = SessionStateRunning
 		s.turnStart = time.Now()
 		s.turnEvents = nil
+		s.agentSawTurn = false
 	case SessionStateRunning:
 		s.mu.Unlock()
 		return ErrTurnInFlight
@@ -355,6 +365,15 @@ func (s *persistentSession) controlBodyTimeout(ctx context.Context, req ControlR
 	if wire == nil {
 		return nil, ErrControlUnsupported
 	}
+	answer, err := s.startControl(reqID, wire)
+	if err != nil {
+		return nil, err
+	}
+	return s.awaitControl(ctx, reqID, answer, timeout)
+}
+
+// startControl registers a waiter for reqID's answer and writes the request.
+func (s *persistentSession) startControl(reqID string, wire any) (chan controlAnswer, error) {
 	answer := make(chan controlAnswer, 1)
 	s.mu.Lock()
 	if s.controlWaiters == nil {
@@ -362,30 +381,37 @@ func (s *persistentSession) controlBodyTimeout(ctx context.Context, req ControlR
 	}
 	s.controlWaiters[reqID] = answer
 	s.mu.Unlock()
-	forget := func() {
-		s.mu.Lock()
-		delete(s.controlWaiters, reqID)
-		s.mu.Unlock()
-	}
 	if err := s.encoder.Encode(wire); err != nil {
-		forget()
+		s.forgetControl(reqID)
 		return nil, fmt.Errorf("agentboot: send control request: %w", err)
 	}
+	return answer, nil
+}
+
+func (s *persistentSession) forgetControl(reqID string) {
+	s.mu.Lock()
+	delete(s.controlWaiters, reqID)
+	s.mu.Unlock()
+}
+
+// awaitControl waits for the answer startControl registered. When the caller
+// gives up, the agent is told to drop the request too.
+func (s *persistentSession) awaitControl(ctx context.Context, reqID string, answer chan controlAnswer, timeout time.Duration) (map[string]any, error) {
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
 	case a := <-answer:
 		return a.body, a.err
 	case <-ctx.Done():
-		forget()
+		s.forgetControl(reqID)
 		s.cancelControl(reqID)
 		return nil, ctx.Err()
 	case <-timer.C:
-		forget()
+		s.forgetControl(reqID)
 		s.cancelControl(reqID)
 		return nil, fmt.Errorf("agentboot: no answer to control request within %s", timeout)
 	case <-s.done:
-		forget()
+		s.forgetControl(reqID)
 		return nil, ErrSessionClosed
 	}
 }
@@ -562,7 +588,15 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 	responses, _ := s.transport.(ControlResponseDecoder)
 	bodies, _ := s.transport.(ControlResponseBodyDecoder)
 	progress, _ := s.transport.(ControlProgressDetector)
+	states, _ := s.transport.(agentStateReader)
 	for ev := range decoderEvents {
+		if states != nil {
+			if state, awaiting, ok := states.AgentState(ev); ok {
+				// Observed only: it belongs to no turn and is not emitted.
+				s.noteAgentState(state, awaiting)
+				continue
+			}
+		}
 		if responses != nil {
 			if reqID, err, ok := responses.DecodeControlResponse(ev); ok {
 				var body map[string]any
@@ -629,6 +663,9 @@ func (s *persistentSession) pump(decoderEvents <-chan protocol.Event, decoderErr
 			s.emitMessages(ev)
 			s.completeTurn(resultErrorFromEvent(s.agentType, ev))
 		}
+		if states != nil {
+			s.resolveAgentState()
+		}
 	}
 
 	s.terminate(decoderErr())
@@ -666,6 +703,7 @@ func (s *persistentSession) terminate(streamErr error) {
 		s.mu.Lock()
 		s.state = SessionStateTerminated
 		s.mu.Unlock()
+		s.logAgentStateTally()
 
 		// Emit the terminal event, then close, while runCtx is still live —
 		// emit's cancellation-safety select would otherwise race the send

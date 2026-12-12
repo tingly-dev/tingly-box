@@ -35,10 +35,24 @@ func writeResult(t *testing.T, h *process.FakeHandle, isError bool) {
 
 // decodeOne reads exactly one JSON value from the handle's stdin pipe,
 // mirroring how the real claude CLI reads one stream-json message at a time.
+// decodeOne reads the next stdin message the test scripts, passing over the
+// handshake an agent's session writes first at Open (an initialize control
+// request, observed only, which these scripted agents leave unanswered).
 func decodeOne(dec *json.Decoder) (map[string]any, error) {
-	var v map[string]any
-	err := dec.Decode(&v)
-	return v, err
+	for {
+		var v map[string]any
+		if err := dec.Decode(&v); err != nil {
+			return v, err
+		}
+		if !isHandshake(v) {
+			return v, nil
+		}
+	}
+}
+
+func isHandshake(v map[string]any) bool {
+	req, _ := v["request"].(map[string]any)
+	return v["type"] == "control_request" && req["subtype"] == "initialize"
 }
 
 func TestRunner_Open_TwoTurnsOverOneProcess(t *testing.T) {

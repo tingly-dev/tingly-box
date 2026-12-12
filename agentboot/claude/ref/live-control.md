@@ -87,8 +87,11 @@ above without `--replay-user-messages`.
 - `initialize` (control request) answers before any turn and can be sent again
   at any time: `pid`, `session_state` (`idle` / `running`),
   `current_permission_mode`, `claude_code_version`, `models`, `commands`,
-  `agents`, `capabilities`, `output_style`. A call also makes the CLI emit a
-  `background_tasks_changed` snapshot.
+  `agents`, `capabilities`, `output_style`. Written before the first message
+  (as agentboot does), it answers `idle` and nothing else follows it; on a
+  `--resume` launch with `CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1` the replay
+  starts first and it can answer `running`. Written again, or during or after a
+  turn, it is followed by a `background_tasks_changed` snapshot.
 - `get_status` (`sections`), `get_settings`, `get_usage`, `get_context_usage`,
   `set_model`, `set_permission_mode` all answer before the first turn; the
   first turn's `system/init` reports the model and mode set that way.
@@ -105,3 +108,6 @@ above without `--replay-user-messages`.
 - `end_session`: success, the turn in flight ends `error_during_execution`, the
   process exits (code 1). Closing stdin after an interrupted last turn also
   exits 1; after a clean one, 0.
+- With `--prompt-suggestions`, a turn's `prompt_suggestion` comes after its
+  `idle` (turns 2 and 3 of a probe), so it never sits between a result and the
+  idle.
