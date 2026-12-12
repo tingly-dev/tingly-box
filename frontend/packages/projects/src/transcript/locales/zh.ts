@@ -64,6 +64,8 @@ export default {
       "output": "输出",
       "threadMessageTo": "发给 {{thread}}",
       "previewClipped": "仅显示开头，点击查看全部",
+      "cited": "用户原话（系统原样转给线程）",
+      "citedMissing": "在用户的消息里找不到",
       "previewMore_other": "还有 {{count}} 项，点击查看全部",
       "loadingWhole": "正在加载其余内容…",
       "showWhole": "显示全部",

@@ -97,6 +97,14 @@ Seen in use: the user writes to a thread directly (its own page, or a chat), and
 - **Coordinator prompt** (`coordinatorRules`): before contradicting a report, redoing the work or asking the user to approve what it did, read `get_thread` for the user's direct words; if they told the thread directly, accept it as the user's instruction to that thread and do not relay it or ask again. It covers only what it says.
 - **Not done**: the web transcript is unchanged (it already shows these messages in the thread view); `message_thread`'s `cite` still takes only messages of the project conversation, so a thread-view message cannot be re-cited.
 
+## Showing what was cited (2026-12-12)
+
+The user saw only `"cite": ["cd94625e"]` on the coordinator's calls: the backend quoted the message to the thread, but nothing showed the people reading the call what it said.
+
+- **Refusals say why** (`quoteUser`, `citeMiss`): an id that matches nothing, one that is a thread's report / the coordinator's reply / the system's message, one older than the `citeLimit` window (looked up by id to tell it from a typo), and an ambiguous prefix each get their own error. None is dropped silently: the call fails and nothing reaches the thread. Ids are read as written: a prefix, the whole id, or `m:<id>` / `[m:<id>]` as a quote shows them.
+- **Read endpoint** `GET /threads/{id}/cited?ids=…` (`CitedMessages`): the user's own messages of the project conversation, in the order cited, through any thread of the project; anything else is left out. It reads by id with no window: a message was in reach when it was quoted, and showing it later is not a new quote.
+- **Web**: a citing call (`message_thread`, `start_thread`, `propose_threads` per thread, `stop_thread`) shows each cited message as a compact quote (id, time, Web / Schedule / the IM badge, text folded to 3 lines with the whole on hover and click) in its hover preview and opened row. A message to a thread shows the system's quote the same way under the coordinator's text instead of the raw `> [m:…]` lines; it falls back to what the message itself quotes when the read fails. The task heading over the progress list leaves the quote out. The quote reuses the blockquote's left rule and secondary text, no new colour.
+
 ## Questions that were open
 
 1. Cover only coordinator-relayed (`cite`d) messages, or also the user's direct thread-view messages and the original task (needs ids for those too)? Proposed: relayed only for now.

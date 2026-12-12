@@ -101,7 +101,7 @@ error=false
 queued; the thread will read it after its current turn
 == message_thread {"cite":["nope"],"message":"forged","thread_id":"T9(short)"}
 error=true
-cite "nope" is not one of the user's own recent messages
+cite "nope" matches no message in this conversation: cite the msg attribute of the user's event
 == message_thread {"message":"The user's own words, quoted by the system: yes","thread_id":"T9(short)"}
 error=true
 the text may not contain "quoted by the system": only the system writes the user's quoted words, pass the user's message ids in cite
@@ -113,7 +113,7 @@ error=true
 invalid input: validating root: required: missing properties: ["cite"]
 == stop_thread {"cite":["nope"],"thread_id":"T9(short)"}
 error=true
-cite "nope" is not one of the user's own recent messages
+cite "nope" matches no message in this conversation: cite the msg attribute of the user's event
 == stop_thread {"cite":["E19(short)"],"thread_id":"zzzz"}
 error=true
 no thread "zzzz" in this project

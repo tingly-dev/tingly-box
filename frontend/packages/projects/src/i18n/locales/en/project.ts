@@ -73,6 +73,8 @@ export const project = {
         step3: 'Walk away. Overview shows what is ready for review and which thread is waiting on you.',
         openThread: 'Open thread',
         previewClipped: 'Shortened — click to see it all',
+        citedWeb: 'Web',
+        citedSchedule: 'Schedule',
         updateKind: { finished: 'finished', needs_input: 'needs input', failed: 'failed', stalled: 'quiet for a while', notify: 'sent a note', github: 'GitHub update' },
         tryExample: 'Try one',
         example1: 'Explore this repository and propose three improvements, without changing anything yet.',

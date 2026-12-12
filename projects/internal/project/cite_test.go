@@ -71,7 +71,37 @@ func TestQuoteUserDoesNotReachBeyondTheWindow(t *testing.T) {
 		addMain(t, c, p, db.ThreadEvent{Kind: db.EvAssistant, Content: fmt.Sprint("a", i)})
 	}
 	_, err := c.quoteUser(p, []string{old.ID})
-	assert.ErrorContains(t, err, "not one of the user's own recent messages")
+	assert.ErrorContains(t, err, "older than the latest")
+}
+
+// A citation that resolves to nothing is refused with an error that says
+// why, so the coordinator can fix the id instead of guessing; none of these
+// is quoted silently or dropped.
+func TestQuoteUserSaysWhyACiteIsRefused(t *testing.T) {
+	c, p := citeFixture(t)
+	old := addMain(t, c, p, db.ThreadEvent{Kind: db.EvUser, Content: "long ago"})
+	for i := 0; i < citeLimit+5; i++ {
+		addMain(t, c, p, db.ThreadEvent{Kind: db.EvAssistant, Content: fmt.Sprint("a", i)})
+	}
+	mine := addMain(t, c, p, db.ThreadEvent{Kind: db.EvUser, Content: "ship it"})
+	report := addMain(t, c, p, db.ThreadEvent{Kind: db.EvUser, Content: "done", Source: db.SourceThread})
+	reply := addMain(t, c, p, db.ThreadEvent{Kind: db.EvAssistant, Content: "on it"})
+
+	for name, tc := range map[string]struct{ id, want string }{
+		"unknown":   {"0123abcd", "matches no message in this conversation"},
+		"too old":   {old.ID[:8], "older than the latest 200 events"},
+		"report":    {report.ID[:8], "a thread's report, not the user's own message"},
+		"assistant": {reply.ID[:8], "the coordinator's reply, not the user's own message"},
+	} {
+		_, err := c.quoteUser(p, []string{tc.id})
+		assert.ErrorContains(t, err, tc.want, name)
+	}
+
+	for name, id := range map[string]string{"prefix": mine.ID[:8], "full id": mine.ID, "as quoted": "m:" + mine.ID[:8], "bracketed": "[m:" + mine.ID[:8] + "]"} {
+		got, err := c.quoteUser(p, []string{id})
+		require.NoError(t, err, name)
+		assert.Contains(t, got, "> [m:"+mine.ID[:8]+"] ship it", name)
+	}
 }
 
 // A decision card of another conversation or a plain message cannot be

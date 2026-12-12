@@ -10,7 +10,9 @@ import type {ReactNode} from 'react';
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {AttachmentsComponent, CodeBlockComponent, DraftStorage, SubagentSteps} from './context';
-import {TranscriptHostProvider, useDraft, useTranscriptHost} from './context';
+import {TranscriptHostProvider, useDraft, useTranscriptHost, type CitedReader} from './context';
+import {CitedQuotes} from './CitedQuotes';
+import {splitQuote} from './citedQuote';
 import {CardHeader} from './CardHeader';
 import type {ActivityStep, CommandPayload, RequestBlock, RequestOutcome, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptBlock, TranscriptEntry, WorkingVerb} from './model';
 import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolSummary, workingState} from './model';
@@ -20,12 +22,12 @@ import QuestionCard from './QuestionCard';
 import {serverNow} from '../utils/serverClock';
 import {DisclosureChevron, DisclosureRow} from '../components/common/Disclosure';
 import {HoverPreview, PreviewHint, PreviewSection, clip} from './HoverPreview';
-import {threadToolSections} from './threadToolPreview';
+import {citedIds, threadToolSections} from './threadToolPreview';
 import { radius } from '@tingly/ui/theme/radius';
 import { conversationText, messageSpacing, userBubble, userMessageWidth } from './conversationStyles';
 import {conciseBlock, type MessageDetail} from './messageDetail';
 import {messageCopyText} from './copyText';
-import {exactLabel, fullLabel, markLabel, nextMidnight, timeMarks, type TimeMark} from './timeMarks';
+import {exactLabel, fullLabel, markLabel, metaTime, nextMidnight, timeMarks, type TimeMark} from './timeMarks';
 
 // Respond answers a request. remember asks to allow the tool from now on
 // without asking (offered only when the host passes rememberLabel); answers
@@ -62,6 +64,8 @@ interface TranscriptProps {
     newSince?: string;
     hideChecklist?: boolean;
     messageSource?: (message: TranscriptEntry) => ReactNode;
+    // Reads the user's messages a coordinator cited, to show them as quotes.
+    cited?: CitedReader;
     // Renders the host's own entries the transcript doesn't model (its
     // conversation cards); without one they show as quiet text.
     renderCustom?: (message: TranscriptEntry) => ReactNode;
@@ -82,6 +86,9 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
     const {t} = useTranslation();
     const {attachments: Attachments, stopPending} = useTranscriptHost();
     const files = message.attachments ?? [];
+    // The user's words the system quoted under a message to a thread show
+    // as quotes below its text.
+    const {text, quotes} = useMemo(() => splitQuote(message.content), [message.content]);
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
             {message.author && <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.25}}>{message.author}</Typography>}
@@ -92,8 +99,9 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
                 <Box sx={{...userBubble, overflow: 'hidden'}}>
                     {message.context && <Typography variant="caption" sx={{display: 'block', color: 'text.secondary', mb: 0.25}}>{message.context}</Typography>}
                     {phone
-                        ? <ClampedText lines={10} bubble><Typography variant="body1" sx={conversationText}>{message.content}</Typography></ClampedText>
-                        : <Typography variant="body1" sx={conversationText}>{message.content}</Typography>}
+                        ? <ClampedText lines={10} bubble><Typography variant="body1" sx={conversationText}>{text}</Typography></ClampedText>
+                        : <Typography variant="body1" sx={conversationText}>{text}</Typography>}
+                    {quotes.length > 0 && <Box sx={{mt: 1}}><CitedQuotes ids={quotes.map((q) => q.id)} quoted={quotes}/></Box>}
                 </Box>
             )}
             {message.pending && (
@@ -262,6 +270,8 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
     // A denied call fails by definition; the tag already says why.
     const failed = step.isError && outcome !== 'denied';
     const input = prettyInput(step.input);
+    // The user's messages a coordinator's call cites: shown as quotes, not ids.
+    const cites = useMemo(() => citedIds(step.name, step.input), [step.name, step.input]);
     // A clipped call reads itself whole when the user opens it (not when
     // "expand all" opens every row at once: then it waits for "Show all").
     const {subagents: host} = useTranscriptHost();
@@ -284,8 +294,14 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
         return (
             <>
                 {thread
-                    ? thread.map((s, i) => <PreviewSection key={i} label={s.label} text={s.text} mono={false}/>)
+                    ? thread.map((s, i) => (
+                        <Fragment key={i}>
+                            <PreviewSection label={s.label} text={s.text} mono={false}/>
+                            {s.cite && <Box sx={{my: 1}}><CitedQuotes ids={s.cite}/></Box>}
+                        </Fragment>
+                    ))
                     : input && <PreviewSection label={t('projects.transcript.input', {defaultValue: 'Input'})} text={shownInput.text}/>}
+                {!thread && cites.length > 0 && <Box sx={{my: 1}}><CitedQuotes ids={cites}/></Box>}
                 {step.result && <PreviewSection label={t('projects.transcript.output', {defaultValue: 'Output'})} text={shownOutput.text}/>}
                 {((thread ? thread.some((s) => s.clipped) : shownInput.clipped) || shownOutput.clipped || step.clipped) && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
             </>
@@ -315,6 +331,7 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
             <Collapse in={open} unmountOnExit>
                 <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     {input && <Section label={t('projects.transcript.input', {defaultValue: 'Input'})}>{input}</Section>}
+                    {cites.length > 0 && <CitedQuotes ids={cites}/>}
                     {step.result && <Section label={t('projects.transcript.output', {defaultValue: 'Output'})}>{step.result}</Section>}
                     {step.clipped && host?.whole && (readingWhole
                         ? <Typography variant="caption" sx={{color: 'text.secondary'}}>{t('projects.transcript.loadingWhole', {defaultValue: 'Loading the rest…'})}</Typography>
@@ -884,18 +901,6 @@ const MessageCopyButton = ({text}: {text: string}) => {
     );
 };
 
-// metaTime is the phone footer's time: no hover on a touch screen, so it is
-// always shown, short (the day only when it is not today).
-const metaTime = (at: string | undefined, language: string): string | undefined => {
-    if (!at) return undefined;
-    const date = new Date(at);
-    if (Number.isNaN(date.getTime())) return undefined;
-    const today = new Date(serverNow()).toDateString() === date.toDateString();
-    return new Intl.DateTimeFormat(language, today
-        ? {hour: '2-digit', minute: '2-digit'}
-        : {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}).format(date);
-};
-
 // MessageFooter is the metadata line under a message: its source (a host's
 // "From …" line), its time and its copy button, on the message's own side:
 // right for a user message, left for a reply. The two sides mirror each
@@ -1458,7 +1463,7 @@ const backgroundCount = (blocks: TranscriptBlock[], turnLive: boolean, hostCount
     return Math.max(own, hostCount);
 };
 
-const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending}: TranscriptProps) => {
+const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, detail = 'detailed', expandAll = false, onRespond, drafts, subagents, codeBlock, attachments, rememberLabel, responseRecovery, newSince, hideChecklist = false, messageSource, renderCustom, onStopPending, cited}: TranscriptProps) => {
     // While a request waits, its card is the live part; otherwise the turn
     // gets a line saying what it does and for how long. Background work
     // outlives the turn: with the turn over, a line still says it runs. The
@@ -1472,7 +1477,7 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
     const currentGroup = groups.at(-1);
 
     return (
-        <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending}>
+        <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending} cited={cited}>
             <Stack spacing={messageSpacing}>
                 {!hideChecklist && currentGroup && <Box sx={{position: 'sticky', top: 0, zIndex: 1}}><ChecklistCard key={currentGroup.id} todos={currentGroup.todos} history={groups.slice(0, -1)} working={working}/></Box>}
                 <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>

@@ -79,7 +79,7 @@ func TestResponsesOfAnEmptyWorkspaceCarryNoNull(t *testing.T) {
 		"/threads/" + th.ID, "/threads/" + fth.ID, "/threads/" + p.MainThreadID,
 		"/threads/" + th.ID + "/events", "/threads/" + th.ID + "/requests", "/threads/" + th.ID + "/subagents", "/threads/" + th.ID + "/cleanup",
 		"/threads/" + th.ID + "/commands", "/threads?status=waiting,failed",
-		"/threads/" + th.ID + "/decisions?pending=true",
+		"/threads/" + th.ID + "/decisions?pending=true", "/threads/" + th.ID + "/cited?ids=nope",
 		"/threads/" + th.ID + "/events?clip=true", "/threads/" + th.ID + "/events?tools=TodoWrite",
 	} {
 		read("GET", path)

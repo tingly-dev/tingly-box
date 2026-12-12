@@ -76,6 +76,8 @@ export const project: Dict<typeof projectEn> = {
         step3: '你可以走开。Overview 会告诉你哪些可以 review、哪个线程在等你。',
         openThread: '打开线程',
         previewClipped: '仅显示开头，点击查看全部',
+        citedWeb: '网页',
+        citedSchedule: '定时任务',
         updateKind: { finished: '已完成', needs_input: '需要你回复', failed: '失败', stalled: '久无动静', notify: '发来说明', github: 'GitHub 动态' },
         tryExample: '试试这些',
         example1: '先探索这个仓库并提出三个改进建议，暂时不要改任何东西。',

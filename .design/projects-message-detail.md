@@ -82,6 +82,10 @@ dismisses the card; an opened row has nothing to preview.
   progress list previews the whole task when its one line hides some of it.
   Other coordinator tools (`get_thread`, `list_threads`, …) keep the tool
   preview: their output is already text.
+- A call that cites the user's messages (`cite`) shows them under the text it
+  goes with, as quotes with their time and source, in the preview and in the
+  opened row (`transcript/CitedQuotes.tsx`; `projects/.design/report-citations.md`
+  § Showing what was cited).
 - Shortened, not refused: a text past 60 lines or 3000 characters shows its
   start and a hint pinned to the card's bottom ("Shortened — click to see it
   all"). A call whose output the server clipped says the same. Large outputs

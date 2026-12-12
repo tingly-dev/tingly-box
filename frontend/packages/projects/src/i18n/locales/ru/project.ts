@@ -76,6 +76,8 @@ export const project: PluralDict<typeof en> = {
         step3: 'Можно отойти. Обзор покажет, что готово к проверке и какой поток ждёт вас.',
         openThread: 'Открыть поток',
         previewClipped: 'Показано начало — нажмите, чтобы увидеть всё',
+        citedWeb: 'Веб',
+        citedSchedule: 'Расписание',
         updateKind: { finished: 'завершён', needs_input: 'нужен ваш ввод', failed: 'сбой', stalled: 'давно молчит', notify: 'прислал заметку', github: 'новость с GitHub' },
         tryExample: 'Попробуйте',
         example1: 'Изучи этот репозиторий и предложи три улучшения, пока ничего не меняя.',

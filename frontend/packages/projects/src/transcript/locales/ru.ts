@@ -64,6 +64,8 @@ export default {
       "output": "Вывод",
       "threadMessageTo": "Для {{thread}}",
       "previewClipped": "Показано начало — нажмите, чтобы увидеть всё",
+      "cited": "Слова пользователя, переданные потоку дословно",
+      "citedMissing": "Не найдено среди сообщений пользователя",
       "previewMore_one": "Ещё {{count}} — нажмите, чтобы увидеть всё",
       "previewMore_few": "Ещё {{count}} — нажмите, чтобы увидеть всё",
       "previewMore_many": "Ещё {{count}} — нажмите, чтобы увидеть всё",

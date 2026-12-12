@@ -1316,6 +1316,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/threads/{id}/cited": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The user's own messages of the project conversation that a coordinator's tool call cited (message_thread, start_thread, propose_threads, stop_thread), to show what the thread was quoted. Any thread of the project resolves against its conversation
+         * @description The user's own messages of the project conversation that a coordinator's tool call cited (message_thread, start_thread, propose_threads, stop_thread), to show what the thread was quoted. Any thread of the project resolves against its conversation
+         */
+        get: operations["apiV1ThreadsIdCitedGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/threads/{id}/cleanup": {
         parameters: {
             query?: never;
@@ -2197,6 +2217,10 @@ export interface components {
              * @description Field index
              */
             index: number;
+        };
+        CitedResponse: {
+            /** @description Field messages */
+            messages: components["schemas"]["ThreadEvent"][];
         };
         CleanupReport: {
             /** @description Field blockers */
@@ -6196,6 +6220,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BtwResponse"];
+                };
+            };
+        };
+    };
+    apiV1ThreadsIdCitedGet: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated message ids as the call cites them: a prefix of the id, the whole id, or m:<id> */
+                ids?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Resource ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CitedResponse"];
                 };
             };
         };
