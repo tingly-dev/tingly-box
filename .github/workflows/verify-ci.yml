@@ -7,8 +7,9 @@ name: Verify CI
 # (script/ci/checks/ci-lint.sh); warnings and errors fail, shellcheck's
 # info/style notes do not.
 #
-# It also owns the Go license gate: any change to a go.mod/go.sum, the notices
-# or the license check itself runs go-license here, so a dependency bump that
+# It also checks standalone Go module tidy state and workspace coverage before
+# the license gate: any change to a go.mod/go.sum, the notices
+# or the checks themselves runs them here, so a dependency bump that
 # would add a copyleft/unknown module fails on its PR. Everything is Go-side
 # otherwise daily, but this is the one Go-adjacent check with a narrow trigger
 # and a PR-sized runtime (see .design/ci.md).
@@ -23,6 +24,8 @@ on:
       - '**/go.sum'
       - 'go.work'
       - 'go.work.sum'
+      - '.gitmodules'
+      - 'libs/**'
       - 'THIRD_PARTY_NOTICES.md'
   workflow_dispatch:
 
@@ -46,7 +49,7 @@ jobs:
         run: script/ci/checks/ci-lint.sh
 
   go-license:
-    name: Go dependency licenses
+    name: Go module consistency and licenses
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -61,6 +64,9 @@ jobs:
         with:
           go-version: '1.26'
           cache-dependency-path: '**/go.sum'
+
+      - name: Check every Go module and workspace coverage
+        run: script/ci/checks/go-deps.sh
 
       - name: Check the Go dependencies' licenses
         run: script/ci/checks/go-license.sh

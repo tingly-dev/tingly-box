@@ -17,6 +17,25 @@ script/ci/checks/go-sandbox.sh -h  # one check's help (its header comment)
 the checks still running. Each check can also be run directly:
 `script/ci/checks/<name>.sh` (quick locally too; `CI_MODE=full` for full).
 
+### After changing Go dependencies
+
+```bash
+script/ci/checks/go-deps.sh --fix   # update every internal module and sync go.work
+script/ci/checks/go-license.sh --update # refresh notices when dependency versions change
+script/ci/run go-deps              # check standalone tidy and workspace coverage
+```
+
+The script discovers tracked and new untracked `go.mod` files, excluding SDK
+submodules and ignored directories, and checks that `go.work` lists them all.
+`--fix` first repairs workspace membership, runs `GOWORK=off go mod tidy` in
+every module, runs `go work sync`, then tidies each module again to complete
+standalone checksums. It uses the repository's `go.work` even if `GOWORK` was
+exported by another check. It does not upgrade dependencies to newer releases.
+Review and commit the resulting manifests and checksums. Initialize the pinned
+`libs/*` submodules before running it; `--dry-run` previews the update commands.
+The default check is read-only, so it can run alongside other checks.
+`verify-ci.yml` runs it before the license gate on dependency changes.
+
 ### Quick and full
 
 Locally `run` is quick unless `--full` is given; CI is always full (the
