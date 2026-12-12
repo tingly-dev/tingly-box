@@ -41,9 +41,8 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
             <CardActionArea onClick={() => navigate(routes.project(p.id))} sx={{ p: 2.25, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Typography variant="h5" noWrap sx={{ flex: 1 }}>{p.name}</Typography>
-                    {p.paused && <Pause sx={{ fontSize: 16 }} color="warning" />}
-                    {/* Room for the corner buttons, which sit outside the link (a button cannot sit inside one). */}
-                    <Box aria-hidden sx={{ width: 56, flexShrink: 0 }} />
+                    {/* Room for the corner, whose buttons sit outside the link (a button cannot sit inside one). */}
+                    <Box aria-hidden sx={{ width: p.paused ? 76 : 56, flexShrink: 0 }} />
                 </Box>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, minHeight: 40, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                     {p.goal || t('projects.noGoal')}
@@ -64,7 +63,8 @@ export function ProjectCard({ p }: { p: ProjectSummary }) {
                 )}
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>{t('projects.updated', { time: timeAgo(p.updated_at, i18n.language) })}</Typography>
             </CardActionArea>
-            <Box sx={{ position: 'absolute', top: 14, right: 12, display: 'flex', gap: 0.25 }}>
+            <Box sx={{ position: 'absolute', top: 14, right: 12, display: 'flex', alignItems: 'center', gap: 0.25 }}>
+                {p.paused && <Pause sx={{ fontSize: 16, mr: 0.5 }} color="warning" />}
                 <Tooltip title={p.starred ? t('common.unstar') : t('common.star')}>
                     <IconButton
                         className="card-corner-btn"
