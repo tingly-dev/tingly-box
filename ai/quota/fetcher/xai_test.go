@@ -35,13 +35,17 @@ func TestXAIFetcher(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/settings" {
+					http.NotFound(w, r)
+					return
+				}
 				if r.Method != "GET" || r.URL.RequestURI() != "/billing?format=credits" {
 					t.Errorf("unexpected billing request: %s %s", r.Method, r.URL)
 				}
 				for key, want := range map[string]string{
 					"Authorization": "Bearer test-token", "X-XAI-Token-Auth": "xai-grok-cli",
-					"x-grok-client-version": "1.0.98", "x-grok-client-identifier": "grok-shell",
-					"User-Agent": "grok-shell/1.0.98",
+					"x-grok-client-version": "1.0.106", "x-grok-client-identifier": "grok-shell",
+					"User-Agent": "grok-shell/1.0.106",
 				} {
 					if got := r.Header.Get(key); got != want {
 						t.Errorf("%s = %q, want %q", key, got, want)
