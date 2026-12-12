@@ -289,6 +289,8 @@ left out, Q6 one set of defaults now, templates later.
 - **Entry points**: the "Project defaults" button on the Projects page, the
   link in New project, and a gear before the "+" in the sidebar's Projects
   header (2026-12-12), which opens the Projects page with `?defaults=1`. The
-  Workdirs header has no gear: folders do not read the defaults (Q5).
+  Workdirs header has no gear, on purpose (the user's choice, 2026-12-12):
+  folders have no defaults of their own and do not read the project defaults
+  (Q5). A gear there waits for folder defaults to exist.
 - **System tab and output style**: not yet in the defaults dialog. Each joins it
   when it merges, by its field's classification and a `DEFAULTS_TABS` entry.
