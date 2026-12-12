@@ -472,7 +472,7 @@ CLI 2.1.337 实测（流式 JSON 输入输出、stdin 一直开着；记录在
 | 步 | 做什么 | 性质 |
 |---|---|---|
 | **R3** | 一个进程一条记录：启动设置并入常驻进程的记录；两条打开路径合成一个启动函数 | 内部，已实现 |
-| **R4** | Claude 适配层打开 `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`，解析 `session_state_changed`；进程打开时先于第一条消息发一次 `initialize`。常驻会话把 CLI 报的状态和自己推断的对照，一致记 debug、不一致记 info 并计数；状态事件不算本轮输出、不往下传，一次性进程直接丢掉 | 内部，已实现 |
+| **R4** | Claude 适配层打开 `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`，解析 `session_state_changed`；进程打开时先于第一条消息发一次 `initialize`。常驻会话把 CLI 报的状态和自己推断的对照，一致记 debug、不一致记 info，进程结束时记一条汇总（一致几次、不一致几次）；状态事件不算本轮输出、不往下传，一次性进程直接丢掉 | 内部，已实现 |
 | R5 | 空闲回收和轮间崩溃在时间线上各留一条系统事件 | 内部 API 不变，**用户可见** |
 | R6 | `engine.State` 加进程生命周期、当前模式和模型、是否一次性 | **公开 API** |
 | R7 | `Engine.Open`：不开轮打开或预热一个会话（把侧问的打开路径公开）；Projects 打开休眠线程时预热 | **公开 API**，用户可见 |
