@@ -11,7 +11,7 @@ everything else, and nothing could sit next to a thread.
 
 ## Decision
 
-Two choices, kept apart, in the header's Layout menu and remembered per browser:
+Two choices, kept apart, in the header’s **More → Layout** menu and remembered per browser:
 
 | Surface | Choices |
 |---|---|

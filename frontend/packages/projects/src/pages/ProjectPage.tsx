@@ -27,7 +27,6 @@ import { AutoAnswerSelect } from '../components/project/AutoAnswerSelect';
 import { decisionMessages, mergeDecisions, upsertDecisionAbout, type DismissReason } from '../components/project/decision';
 import { FloatingWindow } from '../components/workspace/FloatingWindow';
 import { OverviewBand } from '../components/workspace/OverviewBand';
-import { PlacementMenu } from '../components/workspace/PlacementMenu';
 import { WorkspaceLayout, useWorkspacePane } from '../components/workspace/WorkspaceLayout';
 import { ExpandMore, FloatWindow, Folder, Pause, Settings } from '../components/icons';
 import { ProjectFilesDialog } from '../components/project/PublishedFiles';
@@ -714,12 +713,11 @@ export default function ProjectPage() {
                     <>
                         {/* Wide screens keep the bound chats in the header; narrow ones get their own row below it. */}
                         {!docked && im && <Box sx={{ display: { xs: 'none', md: 'flex' }, minWidth: 0, flexShrink: 1 }}><ProjectImTags im={im} /></Box>}
-                        {canPlace && <PlacementMenu overview={placement.overview} thread={placement.thread} onOverview={placement.setOverview} onThread={placement.setThread} overviewFloat={placement.overviewFloat} onOverviewFloat={placement.setOverviewFloat} />}
                         <ProjectFilesDialog projectId={project.id} open={filesOpen} onClose={() => setFilesOpen(false)} onJump={showSentFile} />
                         <Tooltip title={t('projectSettings.title')}>
                             <IconButton size="small" onClick={() => setSettingsTab('basic')} aria-label={t('projectSettings.title')}><Settings fontSize="small" /></IconButton>
                         </Tooltip>
-                        <ProjectMoreMenu starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
+                        <ProjectMoreMenu placement={canPlace ? placement : undefined} starred={!!project.starred} onFiles={() => setFilesOpen(true)} onStar={() => void patch({ starred: !project.starred })} onRestart={askRestart} restarting={restarting} />
                     </>
                 )}
                 notice={phone && threadId ? undefined : im && (
