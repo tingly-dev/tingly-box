@@ -63,7 +63,11 @@ func (f *sessionToolsMCP) config(threadID string) (string, error) {
 	if turn != nil {
 		f.coordinators[threadID] = turn
 	}
-	f.handlers[path] = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, nil)
+	// Stateless: a thread is identified by its capability URL and the tools keep
+	// their state outside the MCP session, so the server needs no session. A
+	// stateful handler refuses the 2026-07-28 protocol and Claude Code falls
+	// back to 2025-11-25; stateless serves 2026-07-28 and the earlier ones.
+	f.handlers[path] = mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true})
 	f.urls[threadID] = f.base + path
 	file, err := os.CreateTemp("", "tingly-projects-mcp-*.json")
 	if err != nil {

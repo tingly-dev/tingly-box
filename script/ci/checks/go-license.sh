@@ -144,10 +144,12 @@ TMPL
   url_of[github.com/anthropics/anthropic-sdk-go]="libs/anthropic-sdk-go/LICENSE"
   url_of[google.golang.org/genai]="libs/go-genai/LICENSE"
 
+  # LC_ALL=C: the order must not depend on the machine's locale, or CI (C locale)
+  # and a developer machine would disagree about "stale".
   {
     cut -f1 "$tmp/report.tsv"
     for mod in $EXCEPTION_MODULES; do printf '%s\n' "$mod"; done
-  } | sort -u >"$tmp/modules"
+  } | LC_ALL=C sort -u >"$tmp/modules"
 
   # module_for LIBRARY: the longest module path that prefixes it.
   module_for() {
