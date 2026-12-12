@@ -1,6 +1,7 @@
 package protocolserver
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -154,7 +155,7 @@ func (ph *ProtocolHandler) HandleOpenAIImageGeneration(c *gin.Context) {
 	ph.trackUsageWithTokenUsage(c, usage, nil)
 
 	// Persist generated images under the config image directory (best-effort).
-	ph.persistImageGeneration(&req, resp)
+	ph.persistImageGeneration(c.Request.Context(), &req, resp)
 
 	c.JSON(http.StatusOK, resp)
 }
@@ -182,7 +183,7 @@ func parseImageGenerationRequest(body []byte, req *openai.ImageGenerateParams) e
 // This used to live inside the Codex client and wrote to .tingly-image/ in the
 // process working directory. It now belongs to the server layer so persistence
 // is uniform across providers and rooted at the application config directory.
-func (ph *ProtocolHandler) persistImageGeneration(req *openai.ImageGenerateParams, resp *openai.ImagesResponse) {
+func (ph *ProtocolHandler) persistImageGeneration(ctx context.Context, req *openai.ImageGenerateParams, resp *openai.ImagesResponse) {
 	var meta string
 	if req != nil {
 		meta = buildImagePersistMeta(imageMetaInfo{
@@ -194,12 +195,12 @@ func (ph *ProtocolHandler) persistImageGeneration(req *openai.ImageGenerateParam
 			Style:   string(req.Style),
 		})
 	}
-	ph.persistImages(resp, meta)
+	ph.persistImages(ctx, resp, meta)
 }
 
 // persistImageEdit is the edit-surface counterpart of persistImageGeneration:
 // same directory layout and best-effort semantics, with edit-shaped metadata.
-func (ph *ProtocolHandler) persistImageEdit(req *openai.ImageEditParams, resp *openai.ImagesResponse) {
+func (ph *ProtocolHandler) persistImageEdit(ctx context.Context, req *openai.ImageEditParams, resp *openai.ImagesResponse) {
 	var meta string
 	if req != nil {
 		meta = buildImagePersistMeta(imageMetaInfo{
@@ -210,7 +211,7 @@ func (ph *ProtocolHandler) persistImageEdit(req *openai.ImageEditParams, resp *o
 			Quality:   string(req.Quality),
 		})
 	}
-	ph.persistImages(resp, meta)
+	ph.persistImages(ctx, resp, meta)
 }
 
 // imageMetaInfo carries the fields persisted alongside a generated or edited
@@ -248,10 +249,16 @@ func buildImagePersistMeta(info imageMetaInfo) string {
 
 // persistImages writes each base64 image in resp (plus an optional metadata
 // sidecar) under configDir/image/YYYY-MM/ (see internal/imagestore for the
-// layout). Shared by the generation and edit surfaces.
-func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta string) {
+// layout). Shared by the generation and edit surfaces. When ctx carries an
+// imagestore.SavedSink (an in-process caller such as the Images MCP source),
+// each image's saved path, or the reason it wasn't saved, is recorded there.
+func (ph *ProtocolHandler) persistImages(ctx context.Context, resp *openai.ImagesResponse, promptMeta string) {
 	if resp == nil || len(resp.Data) == 0 {
 		return
+	}
+	sink := imagestore.SinkFrom(ctx)
+	if sink != nil && sink.Source != "" && promptMeta != "" {
+		promptMeta += "Source: " + sink.Source + "\n"
 	}
 
 	baseDir := ""
@@ -278,19 +285,24 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 		return true
 	}
 
-	for _, img := range resp.Data {
+	for i, img := range resp.Data {
 		// Only base64-encoded images can be persisted locally; URL-based
 		// responses (e.g. some DashScope/MiniMax modes) are skipped.
 		if img.B64JSON == "" {
+			sink.Failed(i, "the provider returned a URL, not image data")
 			continue
 		}
 		if !ensureDir() {
+			for j := i; j < len(resp.Data); j++ {
+				sink.Failed(j, "could not create "+monthDir)
+			}
 			return
 		}
 
 		imageData, err := base64.StdEncoding.DecodeString(img.B64JSON)
 		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to decode base64 image data: %v", err)
+			sink.Failed(i, "invalid base64 image data")
 			continue
 		}
 
@@ -300,6 +312,7 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 		f, stem, err := imagestore.CreateNew(monthDir, now, ".png")
 		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to create image file: %v", err)
+			sink.Failed(i, err.Error())
 			continue
 		}
 		imagePath := f.Name()
@@ -309,10 +322,12 @@ func (ph *ProtocolHandler) persistImages(resp *openai.ImagesResponse, promptMeta
 		}
 		if err != nil {
 			logrus.Errorf("[ImageGen] Failed to write image file: %v", err)
+			sink.Failed(i, err.Error())
 			continue
 		}
 
 		logrus.Infof("[ImageGen] Saved image to: %s", imagePath)
+		sink.Saved(i, imagePath)
 
 		if promptMeta == "" {
 			continue

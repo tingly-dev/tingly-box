@@ -10,6 +10,7 @@ import (
 type ToolSourceFactory struct {
 	sessionCache *sessionCache
 	clientPool   *client.ClientPool
+	inProcess    *inProcessRegistry
 }
 
 // NewToolSourceFactory creates a new tool source factory.
@@ -17,6 +18,7 @@ func NewToolSourceFactory(sc *sessionCache, cp *client.ClientPool) *ToolSourceFa
 	return &ToolSourceFactory{
 		sessionCache: sc,
 		clientPool:   cp,
+		inProcess:    &inProcessRegistry{},
 	}
 }
 
@@ -41,6 +43,8 @@ func (f *ToolSourceFactory) CreateToolSource(sourceConfig typ.MCPSourceConfig) (
 		return NewHTTPToolSource(sourceConfig, f.sessionCache)
 	case "sse":
 		return NewSSEToolSource(sourceConfig, f.sessionCache)
+	case string(TransportInProcess):
+		return newInProcessToolSource(sourceConfig, f.inProcess), nil
 	case "advisor":
 		// Virtual in-process tool — should never reach the factory.
 		// getOrCreateSource guards against this, but handle defensively here too.

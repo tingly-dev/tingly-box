@@ -14,13 +14,14 @@ Sub-documents own the details:
 | Web backends layout (DeepSeek / Serper / Jina, `internal/webtools`) | `arch/web-server-tools-arch.md`, `deepseek.md` |
 | Claude Code profile → MCP profile (`--mcp-config`), MCP token, Projects launches | `claude-profile-mcp.md` |
 | GitHub preset (fixed tool subset, repo scope) | `github-mcp.md` |
+| Built-in Images source (`image_generate` / `image_edit`, in process, over the image routes) | `image-mcp.md` |
 | Paste a command or config into the connection form | `mcp-paste-import.md` |
 
 ## 1. Concepts
 
 | Concept | What it is | Reaches an agent / model through |
 |---|---|---|
-| **MCP source** (connection) | An MCP the user connected (stdio / HTTP / SSE, or the GitHub preset). Its tools are **ordinary MCP tools**. The built-in `webtools` source (Search/Fetch over the `mcp-builtin` binary) is one of these, off by default. | A **profile endpoint** only. Never injected into model requests. |
+| **MCP source** (connection) | An MCP the user connected (stdio / HTTP / SSE, or the GitHub preset). Its tools are **ordinary MCP tools**. The built-in `webtools` source (Search/Fetch over the `mcp-builtin` binary) is one of these, off by default. So is the built-in `images` source (image generation/editing, in process, `image-mcp.md`), also off by default. | A **profile endpoint** only. Never injected into model requests. |
 | **MCP profile** (`typ.MCPProfile`) | One entry point: `/api/v1/mcp/<id>`, with its own tool list and per-tool switches. | The agent is configured with that endpoint and calls the tools itself; the agent's own permissions decide. |
 | **Built-in tool** (Server Tool, `server-tool.md`) | A capability injected into model requests instead of being exposed on an endpoint: **Web Tool** and **Advisor**. Not connectable, not in profiles, not on any endpoint. | **Gateway injection** into Chat / Anthropic requests; the gateway executes the calls and strips them from the stream. |
 | **Advisor** | The built-in that consults another model. It reads the whole conversation, which only the gateway sees, so it exists only as injection. An **ordinary server tool**: the rule's internal `advisor` flag names the consultation model. It has no source or settings; no UI writes the flag yet (`tools.md` §4). | Injected when the resolved flags name a provider+model. |

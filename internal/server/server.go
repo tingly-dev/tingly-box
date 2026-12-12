@@ -422,6 +422,7 @@ func NewServer(cfg *config.Config, opts ...ServerOption) *Server {
 	}
 	server.mcpRuntime = mcpruntime.NewRuntime(cfg.GetMCPRuntimeConfig)
 	server.mcpRuntime.SetClientPool(server.clientPool)
+	server.registerImageMCP()
 
 	// Register adviser as virtual tool if configured
 	server.registerAdviserFromConfig()

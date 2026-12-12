@@ -332,13 +332,20 @@ func (r *Runtime) CallTool(ctx context.Context, normalizedName string, arguments
 	if r == nil {
 		return coretool.ToolResult{}, fmt.Errorf("MCP runtime not initialized")
 	}
-	ctx, cancel := r.requestContext(ctx)
-	defer cancel()
 	// 1. Check virtual registry first (kernel mode)
 	sourceID, toolName, ok := ParseNormalizedToolName(normalizedName)
 	if !ok {
 		return coretool.ToolResult{}, &sessionError{sourceID: sourceID, msg: "invalid normalized MCP tool name: " + normalizedName}
 	}
+	// In-process sources such as Images can take minutes per call (an image
+	// upstream routinely needs 30-120 s); they set their own bound.
+	var cancel context.CancelFunc
+	if timeout := r.inProcessCallTimeout(sourceID); timeout > 0 {
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+	} else {
+		ctx, cancel = r.requestContext(ctx)
+	}
+	defer cancel()
 
 	if sourceID == mcptools.ServerWebtoolsSourceID {
 		// The governing rule's web_tool selection, gated by backend readiness.
