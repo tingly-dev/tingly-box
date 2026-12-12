@@ -85,14 +85,15 @@ func newInProcessToolSource(cfg typ.MCPSourceConfig, registry *inProcessRegistry
 	return &inProcessToolSource{BaseToolSource: NewBaseToolSource(cfg.ID, TransportInProcess), config: cfg, registry: registry}
 }
 
-func (s *inProcessToolSource) lookup() InProcessTools {
-	t, _ := s.registry.get(s.config.ID)
-	return t
+func (s *inProcessToolSource) lookup() (InProcessTools, error) {
+	if t, ok := s.registry.get(s.config.ID); ok && t != nil {
+		return t, nil
+	}
+	return nil, fmt.Errorf("in-process source %s has no tools registered", s.config.ID)
 }
 
 func (s *inProcessToolSource) Connect(context.Context) error {
-	if s.lookup() == nil {
-		err := fmt.Errorf("in-process source %s has no tools registered", s.config.ID)
+	if _, err := s.lookup(); err != nil {
 		s.setState(StateError, err)
 		return err
 	}
@@ -106,20 +107,20 @@ func (s *inProcessToolSource) Disconnect(context.Context) error {
 }
 
 func (s *inProcessToolSource) IsConnected() bool  { return s.GetConnectionState() == StateConnected }
-func (s *inProcessToolSource) IsConfigured() bool { return s.lookup() != nil }
+func (s *inProcessToolSource) IsConfigured() bool { _, err := s.lookup(); return err == nil }
 
 func (s *inProcessToolSource) ListTools(ctx context.Context) ([]ToolDefinition, error) {
-	tools := s.lookup()
-	if tools == nil {
-		return nil, fmt.Errorf("in-process source %s has no tools registered", s.config.ID)
+	tools, err := s.lookup()
+	if err != nil {
+		return nil, err
 	}
 	return tools.ListTools(ctx)
 }
 
 func (s *inProcessToolSource) CallTool(ctx context.Context, toolName string, arguments string) (out coretool.ToolResult, err error) {
-	tools := s.lookup()
-	if tools == nil {
-		return coretool.ToolResult{}, fmt.Errorf("in-process source %s has no tools registered", s.config.ID)
+	tools, err := s.lookup()
+	if err != nil {
+		return coretool.ToolResult{}, err
 	}
 	defer func() {
 		if rec := recover(); rec != nil {

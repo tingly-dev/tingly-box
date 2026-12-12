@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
-	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"net/http"
@@ -75,18 +75,14 @@ func buildResult(model string, body []byte, saved *imagestore.SavedSink, args ca
 				r.Width, r.Height = cfg.Width, cfg.Height
 			}
 		}
-		switch {
-		case args.Output != "" && data != nil:
+		r.Path = savedPath
+		if args.Output != "" && data != nil {
 			out := outputPath(args.Output, i, len(resp.Data), r.MIMEType)
 			if err := writeOutput(out, data, r.MIMEType); err != nil {
 				r.Problem = err.Error()
-				r.Path = savedPath
 			} else {
-				r.Path = out
-				r.SavedCopy = savedPath
+				r.Path, r.SavedCopy = out, savedPath
 			}
-		default:
-			r.Path = savedPath
 		}
 		if r.Path == "" && r.Problem == "" {
 			r.Problem = "not saved"
@@ -211,45 +207,40 @@ func makePreview(data []byte) (coretool.ToolContent, bool) {
 
 // scaleDown averages each target pixel over the source pixels it covers (a
 // box filter), which is good enough for a preview and needs no dependency.
+// The source is copied into NRGBA once so the loop reads bytes directly
+// instead of converting a colour per pixel.
 func scaleDown(src image.Image, maxEdge int) image.Image {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	if w <= maxEdge && h <= maxEdge {
 		return src
 	}
-	tw, th := maxEdge, h*maxEdge/w
+	tw, th := maxEdge, max(1, h*maxEdge/w)
 	if h > w {
-		tw, th = w*maxEdge/h, maxEdge
+		tw, th = max(1, w*maxEdge/h), maxEdge
 	}
-	if tw < 1 {
-		tw = 1
-	}
-	if th < 1 {
-		th = 1
-	}
+	in := image.NewNRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(in, in.Rect, src, b.Min, draw.Src)
 	dst := image.NewNRGBA(image.Rect(0, 0, tw, th))
 	for y := 0; y < th; y++ {
-		y0, y1 := b.Min.Y+y*h/th, b.Min.Y+(y+1)*h/th
-		if y1 <= y0 {
-			y1 = y0 + 1
-		}
+		y0, y1 := y*h/th, max((y+1)*h/th, y*h/th+1)
 		for x := 0; x < tw; x++ {
-			x0, x1 := b.Min.X+x*w/tw, b.Min.X+(x+1)*w/tw
-			if x1 <= x0 {
-				x1 = x0 + 1
-			}
-			var r, g, bl, a, n uint64
+			x0, x1 := x*w/tw, max((x+1)*w/tw, x*w/tw+1)
+			var sum [4]int
 			for sy := y0; sy < y1; sy++ {
-				for sx := x0; sx < x1; sx++ {
-					c := color.NRGBAModel.Convert(src.At(sx, sy)).(color.NRGBA)
-					r += uint64(c.R)
-					g += uint64(c.G)
-					bl += uint64(c.B)
-					a += uint64(c.A)
-					n++
+				row := in.Pix[sy*in.Stride+x0*4 : sy*in.Stride+x1*4]
+				for k := 0; k < len(row); k += 4 {
+					sum[0] += int(row[k])
+					sum[1] += int(row[k+1])
+					sum[2] += int(row[k+2])
+					sum[3] += int(row[k+3])
 				}
 			}
-			dst.SetNRGBA(x, y, color.NRGBA{R: uint8(r / n), G: uint8(g / n), B: uint8(bl / n), A: uint8(a / n)})
+			n := (y1 - y0) * (x1 - x0)
+			o := dst.PixOffset(x, y)
+			for c := 0; c < 4; c++ {
+				dst.Pix[o+c] = uint8(sum[c] / n)
+			}
 		}
 	}
 	return dst

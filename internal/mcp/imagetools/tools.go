@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/internal/imagestore"
@@ -83,8 +84,13 @@ func commonProperties() map[string]any {
 	}
 }
 
-// ListTools implements mcpruntime.InProcessTools.
+// ListTools implements mcpruntime.InProcessTools. The definitions are fixed
+// (D5a: no model names), so they are built once.
 func (t *Tools) ListTools(context.Context) ([]mcpruntime.ToolDefinition, error) {
+	return definitions(), nil
+}
+
+var definitions = sync.OnceValue(func() []mcpruntime.ToolDefinition {
 	annotations, _ := json.Marshal(map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true})
 
 	genProps := commonProperties()
@@ -112,8 +118,8 @@ func (t *Tools) ListTools(context.Context) ([]mcpruntime.ToolDefinition, error) 
 			InputSchema: editSchema,
 			Annotations: annotations,
 		},
-	}, nil
-}
+	}
+})
 
 type callArgs struct {
 	Prompt  string   `json:"prompt"`

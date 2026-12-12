@@ -14,16 +14,17 @@ type SavedSink struct {
 	// Source is written into the sidecar as "Source: <value>" when set.
 	Source string
 
-	mu    sync.Mutex
-	paths map[int]string
-	errs  map[int]string
+	mu      sync.Mutex
+	results map[int]savedResult
 }
+
+type savedResult struct{ path, reason string }
 
 type sinkKey struct{}
 
 // WithSavedSink returns ctx carrying a new sink.
 func WithSavedSink(ctx context.Context, source string) (context.Context, *SavedSink) {
-	s := &SavedSink{Source: source, paths: map[int]string{}, errs: map[int]string{}}
+	s := &SavedSink{Source: source, results: map[int]savedResult{}}
 	return context.WithValue(ctx, sinkKey{}, s), s
 }
 
@@ -43,7 +44,7 @@ func (s *SavedSink) Saved(index int, path string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.paths[index] = path
+	s.results[index] = savedResult{path: path}
 }
 
 // Failed records why the response's image at index was not written.
@@ -53,7 +54,7 @@ func (s *SavedSink) Failed(index int, reason string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.errs[index] = reason
+	s.results[index] = savedResult{reason: reason}
 }
 
 // Path returns the saved path of the image at index, or "" with the reason it
@@ -64,5 +65,6 @@ func (s *SavedSink) Path(index int) (string, string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.paths[index], s.errs[index]
+	r := s.results[index]
+	return r.path, r.reason
 }

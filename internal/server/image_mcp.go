@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/imagestore"
@@ -87,7 +88,7 @@ func providerRefusesEdit(p *typ.Provider) bool {
 func (b imageMCPBackend) Do(ctx context.Context, op imagetools.Operation, body []byte) (int, []byte, *imagestore.SavedSink, error) {
 	route := "/tingly/" + string(typ.ScenarioImageGen) + "/v1/images/generations"
 	if op == imagetools.OpEdit {
-		route = "/tingly/" + string(typ.ScenarioImageGen) + "/v1/images/edits"
+		route = strings.TrimSuffix(route, "generations") + "edits"
 	}
 	ctx, sink := imagestore.WithSavedSink(ctx, "mcp")
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, route, bytes.NewReader(body))

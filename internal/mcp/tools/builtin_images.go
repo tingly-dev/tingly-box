@@ -15,8 +15,3 @@ const (
 	// with the runtime, not a subprocess or a remote server.
 	TransportInProcess = "inprocess"
 )
-
-// DefaultBuiltinImageToolNames returns the Images source's tool names.
-func DefaultBuiltinImageToolNames() []string {
-	return []string{ImageGenerateToolName, ImageEditToolName}
-}

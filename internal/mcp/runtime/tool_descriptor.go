@@ -35,7 +35,7 @@ func SourceProvider(source typ.MCPSourceConfig) typ.ToolProvider {
 		}
 		return typ.ToolProviderCustom
 	}
-	if source.ID == mcptools.ServerWebtoolsSourceID || source.ID == mcptools.BuiltinWebtoolsSourceID || source.ID == mcptools.BuiltinAdvisorSourceID || source.ID == mcptools.BuiltinImagesSourceID {
+	if source.ID == mcptools.ServerWebtoolsSourceID || source.ID == mcptools.BuiltinWebtoolsSourceID || source.ID == mcptools.BuiltinAdvisorSourceID {
 		return typ.ToolProviderBuiltin
 	}
 	return typ.ToolProviderCustom
@@ -93,5 +93,5 @@ func IsServerToolSource(source typ.MCPSourceConfig) bool {
 
 func IsBuiltinSourceID(sourceID string) bool {
 	sourceID = strings.TrimSpace(sourceID)
-	return sourceID == mcptools.ServerWebtoolsSourceID || sourceID == mcptools.BuiltinWebtoolsSourceID || sourceID == mcptools.BuiltinAdvisorSourceID || sourceID == mcptools.BuiltinImagesSourceID || sourceID == "builtin"
+	return sourceID == mcptools.ServerWebtoolsSourceID || sourceID == mcptools.BuiltinWebtoolsSourceID || sourceID == mcptools.BuiltinAdvisorSourceID || sourceID == "builtin"
 }
