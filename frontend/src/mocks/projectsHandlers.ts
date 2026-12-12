@@ -102,7 +102,7 @@ const link = (o: Partial<Record<string, unknown>> & { number: number; title: str
 type MockLink = ReturnType<typeof link>
 
 const threads = [
-    threadWithUsage({ id: 't-pool', seq: 1, title: 'Tune the DB connection pool', status: 'waiting', task: 'Profile /charge and size the connection pool for peak load.', wait_reason: 'Allow `go test ./... -run Bench` to run against staging?', turns: 9, input_tokens: 182_000, output_tokens: 9_400, commits_ahead: 1, files_changed: 2, updated_at: ago(4) }),
+    threadWithUsage({ id: 't-pool', seq: 1, title: 'Tune the DB connection pool', status: 'waiting', task: 'Profile /charge and size the connection pool for peak load.\n\nMeasure pool waits at peak with the staging benchmark, size max_open from the result, and keep the idle timeout under the proxy timeout. Report the before and after p99.', wait_reason: 'Allow `go test ./... -run Bench` to run against staging?', turns: 9, input_tokens: 182_000, output_tokens: 9_400, commits_ahead: 1, files_changed: 2, updated_at: ago(4) }),
     threadWithUsage({ id: 't-cache', seq: 2, title: 'Cache idempotency keys in Redis', status: 'ready', task: 'Move idempotency-key lookups from Postgres to Redis with a 24h TTL.', last_report: 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`. p99 for /charge drops from 410 ms to 260 ms in the load test. Tests pass.', turns: 14, input_tokens: 240_000, output_tokens: 15_100, commits_ahead: 3, files_changed: 6, updated_at: ago(18),
         links: [link({ number: 212, title: 'Read idempotency keys through an interface', head: 'projects/t-cache-iface', base: 'main', state: 'merged', refreshed_at: ago(10), created_at: ago(60) }), link({ number: 214, title: 'Cache idempotency keys in Redis', head: 'projects/t-cache', base: 'main', ci: 'failing', merge_state: 'blocked',
             checks: { passing: 11, failing: 2, pending: 1, failed: [{ name: 'go test ./... (race)', url: 'https://github.com/acme/payments-api/actions/runs/1' }, { name: 'lint / golangci', url: 'https://github.com/acme/payments-api/actions/runs/2' }] } }), link({ number: 209, kind: 'issue', title: 'Idempotency lookups dominate /charge p99', url: 'https://github.com/acme/payments-api/issues/209', created_at: ago(70) })] }),
@@ -305,6 +305,9 @@ const msg = (id: string, kind: string, content: string, min: number, payload?: u
 const messages = [
     msg('m1', 'user', '/charge p99 is at 410 ms in prod. Find out where the time goes and fix what you can — the pool, the idempotency lookup, anything obvious.', 95),
     msg('m2', 'assistant', 'Traces point at two hot spots: idempotency-key lookups hit Postgres on every request, and the connection pool saturates at peak. I started a thread for each, plus one to add the tracing spans we need to confirm the fix.', 94),
+    // The coordinator's thread tools, previewed on hover in Detailed (their task or message as text).
+    msg('m2a', 'tool_use', 'mcp__tingly-projects__start_thread', 94, { title: 'Cache idempotency keys in Redis', task: 'Goal: /charge stops reading idempotency keys from Postgres on every request.\n\nContext: traces show the lookup at ~120 ms of the 410 ms p99.\n\nDo:\n- Move the lookups to Redis with a 24h TTL, behind IDEMPOTENCY_REDIS.\n- Keep Postgres as the fallback when Redis is down.\n\nVerify: the load test shows p99 under 300 ms; go test ./... passes.' }, { request_id: 'mc1' }),
+    msg('m2b', 'tool_result', 'Started thread #2 (t-cache) on branch tp/cache-idempotency-keys.', 94, undefined, { request_id: 'mc1' }),
     msg('m3', 'thread_started', '', 94, { thread_ids: ['t-cache', 't-pool', 't-trace'] }),
     // The coordinator's own sent files: the first trace dump was cleaned out of the library since (missing in Files).
     msg('m3a', 'file', 'First trace dump of /charge', 93, { attachments: [{ name: 'charge-trace-2026-10-13.json', path: 'uploads/9c1e-charge-trace-2026-10-13.json', type: 'application/json', size: 182_330 }] }),
@@ -313,7 +316,7 @@ const messages = [
     msg('m5', 'user', 'Also make sure SDK retries cannot pile onto an outage.', 30, undefined, { source: 'im', source_platform: 'telegram', source_chat_id: 'telegram:123456789' }),
     msg('m5a', 'assistant', 'I will add a retry budget in the SDK so an outage cannot amplify traffic. The pool benchmark still needs your approval; that thread remains available below.', 29.5),
     msg('m6', 'thread_started', '', 29, { thread_ids: ['t-sdk'] }),
-    msg('m7', 'thread_update', '', 18, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'finished' }),
+    msg('m7', 'thread_update', 'Lookups moved to Redis behind `IDEMPOTENCY_REDIS`.\n\n- p99 for /charge drops from 410 ms to 260 ms in the load test.\n- Postgres stays the fallback when Redis is down.\n- Tests pass; PR #212 (interface) and PR #214 (cache) are open.', 18, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'finished' }),
     msg('m7a', 'user', 'Cross-thread message: Redis validation finished; load-test details are in the thread report.', 17, undefined, { source: 'thread', source_ref: 't-cache' }),
     // Files the threads sent into the conversation (send_file): in a row they read as one.
     msg('m7b', 'file', 'p99 before and after the pool change', 16.5, { attachments: [{ name: 'p99.png', path: 'outputs/load-test-2026-10-14/charts/p99.png', type: 'image/png', size: 54_300 }] }, { source: 'thread', source_ref: 't-cache' }),
@@ -322,6 +325,8 @@ const messages = [
     msg('m7e', 'file', 'The full report', 16.2, { attachments: [{ name: 'report.md', path: 'outputs/load-test-2026-10-14/report.md', type: 'text/markdown', size: 4_812 }] }, { source: 'thread', source_ref: 't-cache' }),
     msg('m7f', 'thread_update', 'PR #212 was merged into main. Since then: PR #214 still open (base main) · no uncommitted changes.', 10, { thread_id: 't-cache', title: 'Cache idempotency keys in Redis', kind: 'github', status: 'ready' }),
     msg('m7g', 'assistant', 'PR #212 (the lookup interface) is merged into main. PR #214 with the Redis cache is still open and its CI is failing; I asked the thread to check what is left and report back.', 9.8),
+    msg('m7g1', 'tool_use', 'mcp__tingly-projects__message_thread', 9.7, { thread_id: '#2', message: 'PR #214 fails CI on TestCacheTTL. Check whether it is the clock in the test or the TTL itself, fix it, and report back what is left before it can merge.' }, { request_id: 'mc2' }),
+    msg('m7g2', 'tool_result', 'Sent to #2; it is added to the running turn.', 9.7, undefined, { request_id: 'mc2' }),
     // A card that settled itself: its PR merged, so it closed with the reason.
     msg('m7h', 'decision', '', 9.6, { question: 'Merge PR #212 (the lookup interface) into main?', thread_id: 't-cache', thread_seq: 2, thread_title: 'Cache idempotency keys in Redis', number: 212, link_kind: 'pr', options: [{ label: 'Merge it' }, { label: 'Wait for review' }], recommended: 0, closed: 'resolved', resolved_by: 'pr_merged', closed_note: 'PR #212 merged', closed_at: ago(9) }),
     msg('m8', 'thread_update', '', 4, { thread_id: 't-pool', title: 'Tune the DB connection pool', kind: 'needs_input' }),

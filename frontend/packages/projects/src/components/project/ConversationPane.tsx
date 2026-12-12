@@ -29,12 +29,13 @@ import { MessageDetailControl } from '../MessageDetailControl';
 import { useTranscriptHost } from '../../transcript/context';
 import { Settings } from '../icons';
 import { DisclosureRow } from '../common/Disclosure';
+import { HoverPreview, PreviewHint, PreviewSection, clip } from '../../transcript/HoverPreview';
 import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
-import { DecisionCard } from './DecisionCard';
+import { DecisionCard, ShowLink } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { LoadingPill, useShowAfter } from '../common/LoadingPill';
 import { readLocal, writeLocal } from '../../utils/storage';
@@ -106,8 +107,19 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
     if (detail === 'concise' && pl.kind === 'finished') return null;
     const hasText = message.content.trim() !== '';
     const toggle = () => hasText && setOpen((v) => !v);
+    // Folded, the report reads on hover or focus like any folded transcript row.
+    const preview = () => {
+        const shown = clip(message.content.trim());
+        return (
+            <>
+                <PreviewSection text={shown.text} mono={false} />
+                {shown.clipped && <PreviewHint>{t('conversation.previewClipped')}</PreviewHint>}
+            </>
+        );
+    };
     return (
         <Box>
+            <HoverPreview disabled={open || !hasText} render={preview}>
             <DisclosureRow variant="inline" open={open} onToggle={hasText ? toggle : undefined} sx={{ fontSize: fontSizes.sm }}>
                 <Box component="span" title={t(`thread.status.${pl.status}`)} sx={{ display: 'inline-flex', flexShrink: 0 }}>
                     <ThreadStateMark status={pl.status} />
@@ -120,6 +132,7 @@ export function ThreadUpdateRow({ message, onOpen }: { message: TranscriptEntry;
                     {t('conversation.openThread')}
                 </Box>
             </DisclosureRow>
+            </HoverPreview>
             <Collapse in={open} unmountOnExit>
                 <Box sx={{ mt: 0.5, ml: 0.5, pl: 1.5, borderLeft: 2, borderColor: 'divider', color: 'text.secondary', fontSize: fontSizes.sm }}>
                     <Markdown text={message.content} />
@@ -206,8 +219,16 @@ function originLines(pl: SuggestionsPayload | null | undefined, t: TFunction): s
     ];
 }
 
-function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled }: {
-    message: TranscriptEntry;
+/** How many threads a proposal card can still start: not started, not dismissed, not expired. */
+export function openProposals(payload: unknown): number {
+    return (parse<SuggestionsPayload>(payload)?.suggestions ?? []).filter((s) => !s.dismissed && !s.thread_id && !s.superseded).length;
+}
+
+/** A proposal card: the conversation renders it, and the Overview's Needs you tab while a thread is still to start. */
+export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, onShow, disabled }: {
+    message: Pick<TranscriptEntry, 'id' | 'payload'>;
+    /** Outside the conversation (the Needs you tab): a link back to this card in it, as a decision card has. */
+    onShow?: (id: string) => void;
     threads: Map<string, Thread>;
     onAction: (messageId: string, action: string, indexes: number[]) => Promise<void>;
     onOpen: (id: string) => void;
@@ -266,8 +287,12 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
         );
     };
     return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: 1.5 }} data-testid="suggestions-card">
-            <Typography variant="overline" color="text.secondary">{pl?.title || t('conversation.suggested')}</Typography>
+        <Paper variant="outlined" data-testid="suggestions-card" data-event-id={message.id}
+            sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="overline" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{pl?.title || t('conversation.suggested')}</Typography>
+                {onShow && message.id && <ShowLink onClick={() => onShow(message.id!)}>{t('conversation.showInConversation')}</ShowLink>}
+            </Box>
             {pl?.intent && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{pl.intent}</Typography>}
             {originLines(pl, t).map((line) => (
                 <Typography key={line} variant="body2" color="text.secondary" data-testid="proposal-origin" sx={{ mt: 0.25 }}>{line}</Typography>
