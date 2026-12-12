@@ -187,6 +187,16 @@ func TestModelResolution(t *testing.T) {
 		require.Len(t, b.calls, 2)
 		assert.Equal(t, "gpt-image-2", b.calls[1]["model"])
 	})
+	t.Run("a lone pattern rule is not auto-picked", func(t *testing.T) {
+		b := &fakeBackend{models: map[Operation][]Model{OpGenerate: {{Name: "img-*"}}}, status: 200, body: okBody(t, png1)}
+		r := call(t, New(b), mcptools.ImageGenerateToolName, map[string]any{"prompt": "a fox"})
+		assert.True(t, r.IsError)
+		assert.Contains(t, text(r), `"img-*" is a pattern`)
+		assert.Empty(t, b.calls)
+		r = call(t, New(b), mcptools.ImageGenerateToolName, map[string]any{"prompt": "a fox", "model": "img-2", "preview": false})
+		require.False(t, r.IsError, text(r))
+		assert.Equal(t, "img-2", b.calls[0]["model"])
+	})
 	t.Run("edit lists only edit-capable models", func(t *testing.T) {
 		b := &fakeBackend{models: map[Operation][]Model{OpGenerate: {{Name: "minimax"}}}, status: 200}
 		r := call(t, New(b), mcptools.ImageEditToolName, map[string]any{"prompt": "x", "images": []string{base64.StdEncoding.EncodeToString(png1)}})
@@ -217,6 +227,7 @@ func TestArgumentChecks(t *testing.T) {
 		{"output relative", mcptools.ImageGenerateToolName, map[string]any{"prompt": "x", "output": "out.png"}, "output must be an absolute path"},
 		{"output folder missing", mcptools.ImageGenerateToolName, map[string]any{"prompt": "x", "output": filepath.Join(dir, "nope", "a.png")}, "not found"},
 		{"output is a folder", mcptools.ImageGenerateToolName, map[string]any{"prompt": "x", "output": dir}, "is a folder"},
+		{"output over a non-image", mcptools.ImageGenerateToolName, map[string]any{"prompt": "x", "output": txtPath}, "is not an image; it is not replaced"},
 		{"edit no images", mcptools.ImageEditToolName, map[string]any{"prompt": "x"}, "images is required"},
 		{"edit too many", mcptools.ImageEditToolName, map[string]any{"prompt": "x", "images": []string{pngPath, pngPath, pngPath, pngPath, pngPath, pngPath}}, "at most 5"},
 		{"edit relative path", mcptools.ImageEditToolName, map[string]any{"prompt": "x", "images": []string{"assets/in.png"}}, "not an absolute path"},
@@ -313,17 +324,42 @@ func TestResultPathsPreviewAndOutput(t *testing.T) {
 	t.Run("output replaces an existing file", func(t *testing.T) {
 		small := testPNG(t, 3, 3, false)
 		out := filepath.Join(dir, "same.png")
-		require.NoError(t, os.WriteFile(out, []byte("old"), 0o600))
+		old := testPNG(t, 2, 2, false)
+		require.NoError(t, os.WriteFile(out, old, 0o600))
 		b := &fakeBackend{models: oneModel(), status: 200, body: okBody(t, small), saveDir: dir}
 		r := call(t, New(b), mcptools.ImageEditToolName, map[string]any{"prompt": "x", "images": []string{out + ".missing"}, "output": out})
 		assert.True(t, r.IsError, "a missing input fails before the output is touched")
 		got, _ := os.ReadFile(out)
-		assert.Equal(t, "old", string(got))
+		assert.Equal(t, old, got)
 		b2 := &fakeBackend{models: oneModel(), status: 200, body: okBody(t, small), saveDir: dir}
 		r = call(t, New(b2), mcptools.ImageGenerateToolName, map[string]any{"prompt": "x", "output": out, "preview": false})
 		require.False(t, r.IsError, text(r))
 		got, _ = os.ReadFile(out)
 		assert.Equal(t, small, got)
+	})
+	t.Run("output never replaces a non-image after the call", func(t *testing.T) {
+		// logo.png is checked before the call; logo-1.png only exists after it.
+		small := testPNG(t, 3, 3, false)
+		sub := t.TempDir()
+		victim := filepath.Join(sub, "logo-1.png")
+		require.NoError(t, os.WriteFile(victim, []byte("ssh-ed25519 AAAA"), 0o600))
+		b := &fakeBackend{models: oneModel(), status: 200, body: okBody(t, small, small), saveDir: dir}
+		r := call(t, New(b), mcptools.ImageGenerateToolName, map[string]any{"prompt": "x", "n": 2, "output": filepath.Join(sub, "logo.png"), "preview": false})
+		assert.Contains(t, text(r), "is not an image; it is not replaced")
+		got, _ := os.ReadFile(victim)
+		assert.Equal(t, "ssh-ed25519 AAAA", string(got))
+		got, err := os.ReadFile(filepath.Join(sub, "logo-2.png"))
+		require.NoError(t, err)
+		assert.Equal(t, small, got)
+	})
+	t.Run("unrecognised result format is not written to output", func(t *testing.T) {
+		gif := []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;")
+		out := filepath.Join(t.TempDir(), "anim")
+		b := &fakeBackend{models: oneModel(), status: 200, body: okBody(t, gif), saveDir: dir}
+		r := call(t, New(b), mcptools.ImageGenerateToolName, map[string]any{"prompt": "x", "output": out})
+		assert.Contains(t, text(r), "not PNG, JPEG or WebP; not written")
+		_, err := os.Stat(out)
+		assert.True(t, os.IsNotExist(err))
 	})
 	t.Run("generated but not saved", func(t *testing.T) {
 		b := &fakeBackend{models: oneModel(), status: 200, body: okBody(t, testPNG(t, 4, 4, false)), saveFail: "disk full"}

@@ -131,17 +131,22 @@ func (t *Tools) resolveModel(op Operation, name string) (string, *coretool.ToolR
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		if len(models) == 1 {
+		if len(models) == 1 && !isPattern(models[0].Name) {
 			return models[0].Name, nil
 		}
-		r := modelListError("model is required because several image models are set up.", models)
+		lead := "model is required because several image models are set up."
+		if len(models) == 1 {
+			// A pattern rule is not a model name; sending it would fail upstream.
+			lead = fmt.Sprintf("model is required: the image rule %q is a pattern, so name a model that matches it.", models[0].Name)
+		}
+		r := modelListError(lead, models)
 		return "", &r
 	}
 	for _, m := range models {
 		if m.Name == name {
 			return name, nil
 		}
-		if strings.ContainsAny(m.Name, "*?[") {
+		if isPattern(m.Name) {
 			if ok, _ := path.Match(m.Name, name); ok {
 				return name, nil
 			}
@@ -150,6 +155,8 @@ func (t *Tools) resolveModel(op Operation, name string) (string, *coretool.ToolR
 	r := modelListError(fmt.Sprintf("unknown model %q.", name), models)
 	return "", &r
 }
+
+func isPattern(name string) bool { return strings.ContainsAny(name, "*?[") }
 
 func modelListError(lead string, models []Model) coretool.ToolResult {
 	var b strings.Builder
@@ -197,6 +204,9 @@ func checkOutput(p string) error {
 	if info, err := os.Stat(p); err == nil && info.IsDir() {
 		return fmt.Errorf("output %q is a folder; give a file path such as %s", p, filepath.Join(p, "image.png"))
 	}
+	if err := replaceable(p); err != nil {
+		return err
+	}
 	dir := filepath.Dir(p)
 	info, err := os.Stat(dir)
 	if err != nil {
@@ -204,6 +214,26 @@ func checkOutput(p string) error {
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("output folder %q is not a folder", dir)
+	}
+	return nil
+}
+
+// replaceable allows writing to p only when nothing is there or it is already
+// a PNG, JPEG or WebP image: editing an image in place is the common case, and
+// it keeps a call from replacing a config file or a key with image bytes.
+func replaceable(p string) error {
+	f, err := os.Open(p)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("output %q: %v", p, err)
+	}
+	defer f.Close()
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(f, head)
+	if extensionFor(http.DetectContentType(head[:n])) == "" {
+		return fmt.Errorf("output %q exists and is not an image; it is not replaced", p)
 	}
 	return nil
 }

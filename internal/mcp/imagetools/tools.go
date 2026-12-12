@@ -69,7 +69,7 @@ func (t *Tools) CallTimeout() time.Duration { return CallTimeout }
 
 const modelHelp = "`model` is optional. Omit it to use the default image model. If it is missing or not valid, the error lists the models you can use; call again with one of them."
 
-const outputHelp = "Absolute file path to also write the result to (parent folder must exist; an existing file is replaced). With n > 1 the files get -1, -2… before the extension. If the extension doesn't match the image format, it is corrected and the actual path is returned."
+const outputHelp = "Absolute file path to also write the result to (parent folder must exist; an existing image there is replaced; any other file is not). With n > 1 the files get -1, -2… before the extension. If the extension doesn't match the image format, it is corrected and the actual path is returned."
 
 func commonProperties() map[string]any {
 	return map[string]any{

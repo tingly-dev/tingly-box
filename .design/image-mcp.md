@@ -72,7 +72,7 @@ accepts, trimmed to what an agent needs.**
 | `size` | string | `auto` | `WxH` or `auto`; passed through, the upstream validates |
 | `quality` | `low` / `medium` / `high` / `auto` | `auto` | |
 | `n` | integer 1–4 | 1 | Codex fans out to n calls (`image-edit.md`) |
-| `output` | string | | Absolute file path to also write the result to (decided). Its folder must exist; an existing file is replaced. With n > 1: `-1`, `-2`… before the extension; an extension that doesn't match the real format is corrected and the actual path returned |
+| `output` | string | | Absolute file path to also write the result to (decided). Its folder must exist; an existing file is replaced only if it is an image. With n > 1: `-1`, `-2`… before the extension; an extension that doesn't match the real format is corrected and the actual path returned |
 | `preview` | boolean | `true` | `false` returns only the paths (decided) |
 
 `image_edit`: the same, plus
@@ -93,9 +93,13 @@ accepts, trimmed to what an agent needs.**
   most 20 MiB. Non-images are refused, so a token holder can't use the tool to
   read arbitrary files out.
 - `output` is checked before the upstream call (absolute, folder exists, not a
-  folder), so a bad path costs nothing. Replacing an existing file is allowed:
-  editing `icon.png` in place is the common case, the agent's permission prompt
-  covers the write, and Tingly Box's own copy stays in its image folder.
+  folder, not an existing non-image), so a bad path costs nothing. Replacing
+  an existing **image** is allowed: editing `icon.png` in place is the common
+  case, and Tingly Box's own copy stays in its image folder. Anything else is
+  never replaced, and a result in an unrecognised format is not written: the
+  written path always ends in `.png` / `.jpg` / `.webp`, so the tool can't put
+  image bytes over a config file or a key, even in a permission mode that
+  doesn't ask.
 - Left out of v1: `background`, `style`, `output_format`, `reasoning_effort`,
   `response_format`. Add one when an agent needs it; the core already takes
   them.
@@ -155,7 +159,8 @@ tools with the rules they already have.
 description (decided).** At first the agent doesn't know which model to pass.
 
 - `model` omitted, one active `imagegen` rule: use it, with no error. This is
-  the common setup.
+  the common setup. A rule whose request model is a pattern (`img-*`) is never
+  picked this way; the error asks for a name that matches it.
 - `model` omitted with several rules, or `model` unknown: an `isError` result
   that lists the current models, one per line with the provider behind each
   (also in `structuredContent`). The list is read at call time, so it is never

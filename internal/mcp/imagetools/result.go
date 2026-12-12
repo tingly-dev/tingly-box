@@ -78,8 +78,8 @@ func buildResult(model string, body []byte, saved *imagestore.SavedSink, args ca
 		switch {
 		case args.Output != "" && data != nil:
 			out := outputPath(args.Output, i, len(resp.Data), r.MIMEType)
-			if err := os.WriteFile(out, data, 0o644); err != nil {
-				r.Problem = fmt.Sprintf("could not write %s: %v", out, err)
+			if err := writeOutput(out, data, r.MIMEType); err != nil {
+				r.Problem = err.Error()
 				r.Path = savedPath
 			} else {
 				r.Path = out
@@ -137,6 +137,22 @@ func describe(model string, results []ResultImage) string {
 		}
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// writeOutput writes only recognised image data, and only over nothing or
+// another image (the numbered or re-extensioned path was not checked before
+// the call).
+func writeOutput(out string, data []byte, mime string) error {
+	if extensionFor(mime) == "" {
+		return fmt.Errorf("the result is %s, not PNG, JPEG or WebP; not written to %s", mime, out)
+	}
+	if err := replaceable(out); err != nil {
+		return err
+	}
+	if err := os.WriteFile(out, data, 0o644); err != nil {
+		return fmt.Errorf("could not write %s: %v", out, err)
+	}
+	return nil
 }
 
 // outputPath numbers the files of a multi-image result and makes the
