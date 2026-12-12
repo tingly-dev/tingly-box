@@ -136,6 +136,16 @@ export default function ProjectPage() {
         reply?.(choice);
     };
     const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+    // A project card's gear lands here with ?settings=<tab>: open the settings on it.
+    useEffect(() => {
+        const tab = params.get('settings');
+        if (!tab) return;
+        setSettingsTab(tab as SettingsTab);
+        setParams((p) => {
+            p.delete('settings');
+            return p;
+        }, { replace: true });
+    }, [params, setParams]);
     const [memoryKey, setMemoryKey] = useState(0);
     const [libraryKey, setLibraryKey] = useState(0);
     const [modes, setModes] = useState<string[]>([]);

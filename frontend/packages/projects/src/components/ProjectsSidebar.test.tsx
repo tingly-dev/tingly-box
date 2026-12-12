@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProjectsHostProvider, type ProjectsHost } from '../host/ProjectsHost';
 import { ProjectsSidebar, type ProjectsSidebarSection } from './ProjectsSidebar';
@@ -34,9 +34,16 @@ const host = (projects: unknown[]): ProjectsHost => {
     return { paths: { list: '/p', project: (id) => `/p/${id}`, folder: (path) => (path ? `/f?path=${encodeURIComponent(path)}` : '/f') } };
 };
 
+/** Where the router is: the sidebar's buttons navigate. */
+function Where() {
+    const l = useLocation();
+    return <output data-testid="where">{l.pathname + l.search}</output>;
+}
+
 const show = (h: ProjectsHost, path: string, props: Parameters<typeof ProjectsSidebar>[0] = {}) => render(
     <MemoryRouter initialEntries={[path]}>
         <ProjectsHostProvider host={h}><ProjectsSidebar {...props} /></ProjectsHostProvider>
+        <Where />
     </MemoryRouter>,
 );
 
@@ -280,5 +287,16 @@ describe('ProjectsSidebar', () => {
         expect(await within(region).findByRole('link', { name: /One/ })).toBeInTheDocument();
         expect(within(region).queryByRole('group')).not.toBeInTheDocument();
         expect(within(region).queryByRole('button', { name: /kanban|view/i })).not.toBeInTheDocument();
+    });
+
+    it('puts a project defaults gear before the "+" in the Projects header, and none in Workdirs', async () => {
+        show(host([summary('a', 'Alpha', 0), ...folders]), '/p/a', { showWorkdirs: true });
+        const projects = await screen.findByRole('region', { name: 'nav.projects' });
+        const buttons = within(projects).getAllByRole('button').filter((b) => !b.classList.contains('row-pin'));
+        expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['projectDefaults.open', 'projects.new']);
+        fireEvent.click(buttons[0]);
+        expect(screen.getByTestId('where')).toHaveTextContent('/p?defaults=1');
+        const workdirs = screen.getByRole('region', { name: 'workdir.title' });
+        expect(within(workdirs).queryByRole('button', { name: 'projectDefaults.open' })).toBeNull();
     });
 });
