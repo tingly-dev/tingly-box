@@ -52,17 +52,19 @@ import { withDecisions, type DecisionAuto, type DismissReason } from './decision
 
 const mono = { fontFamily: fontMono } as const;
 
-/** Facts about a thread on one line, separated by dots; empty ones drop out. */
+/** Facts about a thread on one line, separated by dots; empty ones drop out,
+ * including a component that renders nothing (its slot is empty, so no dot). */
 function MetaLine({ items }: { items: React.ReactNode[] }) {
     const shown = items.filter(Boolean);
     if (shown.length === 0) return null;
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, rowGap: 0.25, color: 'text.secondary', fontSize: fontSizes.sm }}>
+        <Box sx={{
+            display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, rowGap: 0.25, color: 'text.secondary', fontSize: fontSizes.sm,
+            '& > .meta-item:empty': { display: 'none' },
+            '& > .meta-item:not(:empty) ~ .meta-item:not(:empty)::before': { content: '"·"', color: 'text.disabled' },
+        }}>
             {shown.map((x, i) => (
-                <Box key={i} component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                    {i > 0 && <Box component="span" sx={{ color: 'text.disabled' }}>·</Box>}
-                    {x}
-                </Box>
+                <Box key={i} component="span" className="meta-item" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{x}</Box>
             ))}
         </Box>
     );
@@ -573,9 +575,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     if (!thread) {
         return <Box sx={{ p: 2 }}><Skeleton height={40} /><Skeleton variant="rounded" height={200} /></Box>;
     }
-    // Only show the model reported by the last turn. The legacy model field
-    // can hold a configured launch value when no model was reported.
-    const observedModel = thread.reported_model;
     // The task/goal the thread was started with, shown as its checklist card's first line.
     const taskText = thread.task?.trim() ?? '';
     // The phone's one-line checklist bar reads the same progress as the card.
@@ -745,9 +744,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     ) : (
                         <MetaLine items={[
                             <ThreadState status={thread.status} queued={thread.queued} />,
-                            <Box component="span" title={t('threadSettings.lastModel')} sx={{ ...mono, overflowWrap: 'anywhere' }}>
-                                {t('threadSettings.lastModel')}: {observedModel || t('threadSettings.modelUnknown')}
-                            </Box>,
+                            // The model of the last turn is the details rail's (Environment);
+                            // the next turn's is under the message box.
                             // The folder and branch are the details rail's.
                             !thread.branch && !session && t('thread.noRepo'),
                             // The work, as badges whose details hover out (the
