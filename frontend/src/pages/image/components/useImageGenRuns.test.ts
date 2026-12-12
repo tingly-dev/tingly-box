@@ -31,6 +31,18 @@ describe('image thinking effort transport', () => {
     });
     afterEach(() => cleanup());
 
+    it('routes a first run into the new drawing and preserves prompt identity on retry', async () => {
+        mocks.generate.mockRejectedValueOnce(new Error('offline'));
+        const blank = renderHook(() => useImageGenRuns(vi.fn()));
+        await act(async () => { await blank.result.current.runGeneration({ ...request, promptId: 'p2', promptName: 'Night' }, 'new-drawing'); });
+        expect(blank.result.current.runs).toHaveLength(0);
+        const drawing = renderHook(() => useImageGenRuns(vi.fn(), 'new-drawing'));
+        const failed = drawing.result.current.runs[0];
+        expect(failed.status).toBe('failed');
+        await act(async () => { await drawing.result.current.handleRetry(failed); });
+        expect(drawing.result.current.runs).toMatchObject([{ status: 'completed', promptId: 'p2', promptName: 'Night' }]);
+    });
+
     it('sends auto unchanged and keeps it in the durable run', async () => {
         const { result } = renderHook(() => useImageGenRuns(vi.fn(), 'effort-auto'));
         await act(async () => { await result.current.runGeneration(request); });

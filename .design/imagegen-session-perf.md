@@ -28,19 +28,25 @@ session in the mock app; the profile put ~3.6s in the IndexedDB read alone.
   next save rewrite every record.
 - Old records with `b64_json` still render (`resultSrc` falls back to it) and
   are not migrated.
-- Run-card tiles render through `ThumbImage` at `THUMB_EDGE_RUN`; the original
+- Run-card tiles render through `ThumbImage` at `THUMB_EDGE_CARD`; the original
   is only decoded by the lightbox, downloads and "use as reference".
 - Blob URLs are not revoked when a run is removed: copies of a run (profile
   save) share them. The bytes sit in the blob store, not the JS heap.
 
-Not covered: reference images (`sourceImages`) are still data URLs.
+`playgroundSession.ts` persists ordered ID lists and individual run/import
+records. Writes compare object identity and update only changed entries.
+Legacy arrays are read and removed on the first successful incremental save.
+For drawing ownership, clearing history and library semantics, see the
+[workspace guide](./image-workspace.md).
 
 ## Thumbnails everywhere an image is shown small
 
 Library grid, library picker, imported-image cards, the reference row, the
 lightbox filmstrip and the sidebar's profile icon all drew the original (a
 20px sidebar icon decoded a full reference image on every page). They render
-through `ThumbImage` now.
+through `ThumbImage` now. The edge limits are 96px for badges, 512px for
+tiles and 1024px for cards. `imageThumbnails.ts` limits thumbnail work to two
+concurrent jobs and keeps up to 600 cached entries.
 
 ## References are files, previews are blob URLs
 

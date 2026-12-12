@@ -11,7 +11,6 @@ import {
 } from '@mui/material';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 import { Brush, Check, Close, ContentCopy, Create, Download, Edit, GridView, RestartAlt, tablerMui } from '@/components/icons';
 import { IconBookmarkPlus, IconPhotoScan } from '@tabler/icons-react';
 import { fullBleedDialogPaperSx, overlayPlateSx } from './ImageGenPlayground.chrome';
@@ -20,7 +19,6 @@ import type { LightboxFrame } from './useImageGenLightbox';
 import type { ReferenceImage } from './ImageGenReferenceImages';
 import { keepImage, useAssets } from '../library/assetStore';
 import { deriveLabel } from '../profiles/promptLabel';
-import { handOffPicture } from '../prompt/pictureHandoff';
 import ThumbImage from '../../../features/image/ThumbImage';
 import { THUMB_EDGE_BADGE } from '../../../features/image/imageThumbnails';
 import { radius } from '@tingly/ui/theme/radius';
@@ -49,6 +47,7 @@ interface ImageGenLightboxProps {
     onShowFrame: (frame: LightboxFrame) => void;
     promptCopied: boolean;
     onCopyPrompt: (text: string) => void;
+    onGetPrompt: (src: string, name: string) => void;
     reuseLabel: string;
     onReuseRun: (run: GenerationRun) => void;
     onSlice: (image: SelectedImage) => void;
@@ -72,6 +71,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
     onShowFrame,
     promptCopied,
     onCopyPrompt,
+    onGetPrompt,
     reuseLabel,
     onReuseRun,
     onSlice,
@@ -81,7 +81,6 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
     onUseAsReference,
 }) => {
     const { t } = useTranslation();
-    const navigate = useNavigate();
     // "Keep" puts any image on the panel — a result, an import, a reference —
     // into the library. The only way in: nothing is added behind the user's back.
     const assets = useAssets();
@@ -328,8 +327,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                         <Tooltip title={t('imagePrompt.getPrompt', { defaultValue: 'Get a prompt from this image' })}>
                             <IconButton
                                 onClick={() => {
-                                    handOffPicture(selectedImage.src, selectedImage.label ?? `image-${selectedImage.index + 1}.png`);
-                                    navigate('/image/to-prompt');
+                                    onGetPrompt(selectedImage.src, selectedImage.label ?? `image-${selectedImage.index + 1}.png`);
                                 }}
                                 aria-label={t('imagePrompt.getPrompt', { defaultValue: 'Get a prompt from this image' })}
                                 sx={overlayIconSx}

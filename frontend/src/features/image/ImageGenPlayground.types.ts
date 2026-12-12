@@ -58,6 +58,9 @@ export interface GenerationRun {
     id: string;
     // The image profile whose page made it; unset = the default Playground.
     profileId?: string;
+    // Snapshot the group label too: renaming or removing a group must not rewrite history.
+    promptId?: string;
+    promptName?: string;
     endpoint: Endpoint;
     createdAt: number;
     prompt: string;

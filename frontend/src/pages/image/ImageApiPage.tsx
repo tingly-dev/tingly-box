@@ -23,7 +23,7 @@ const scenario = "imagegen";
 // Image API: how a client reaches /tingly/imagegen (base URL, quick start)
 // and which models it routes to. The Playground — the day-to-day work
 // surface — lives on its own page under the same Image rail item and runs
-// through exactly these rules. See .design/image-layout.md.
+// through exactly these rules. See .design/image-workspace.md.
 const ImageApiPageContent: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();

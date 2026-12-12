@@ -38,6 +38,8 @@ import type { NavItem } from './types';
 import { VersionDisplay } from '@/components/VersionDisplay';
 // Opened from the version line only: its own chunk, fetched on first open.
 const UpdatePanelDialog = lazy(() => import('@/components/UpdatePanelDialog'));
+import { fontSizes } from '@tingly/ui/theme/fonts';
+import { NAV_ROW_COMPACT_SX } from '@tingly/ui/theme/nav';
 import { overlay } from '@tingly/ui/theme/overlay';
 
 
@@ -156,6 +158,22 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                         return <Divider key={`divider-${index}`} sx={{ mx: 2, my: 1 }} />;
                     }
 
+                    if (item.sectionActionFor) {
+                        return (
+                            <Box component="li" key={item.path} sx={{ display: 'flex', alignItems: 'center', pl: 3, pr: 1.5, minHeight: 32 }}>
+                                <Typography noWrap sx={{ flex: 1, fontSize: fontSizes.sm, fontWeight: 600, color: 'text.secondary' }}>
+                                    {item.sectionActionFor}
+                                </Typography>
+                                <Tooltip title={item.label}>
+                                    <IconButton component={RouterLink} to={item.path} onClick={onClose} size="small" aria-label={item.label}
+                                        sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}>
+                                        {item.icon}
+                                    </IconButton>
+                                </Tooltip>
+                            </Box>
+                        );
+                    }
+
                     const isAddProfile = item.path === '#add-profile';
                     const isAddTeam = item.path === '#add-team';
                     const isAddAction = isAddProfile || isAddTeam;
@@ -212,7 +230,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                     : { component: RouterLink, to: item.path, onClick: onClose }
                                 )}
                                 sx={{
-                                    ...NAV_ROW_SX,
+                                    ...(item.compact ? NAV_ROW_COMPACT_SX : NAV_ROW_SX),
                                     color: 'text.secondary',
                                     position: 'relative',
                                     '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
@@ -220,7 +238,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                 }}
                             >
                                 {item.icon && (
-                                    <ListItemIcon sx={{ minWidth: 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
+                                    <ListItemIcon sx={{ minWidth: item.compact ? 26 : 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
                                         {item.icon}
                                     </ListItemIcon>
                                 )}

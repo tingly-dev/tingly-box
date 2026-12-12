@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect } from 'react';
 import { Alert, Box, Button } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useRuleManagement } from '@/pages/scenario/hooks/useRuleManagement';
 import { useNotify } from '@/hooks/useNotify';
 import ImageGenPlaygroundCard from './components/ImageGenPlaygroundCard';
-import { createImageProfile, useImageProfiles, useImageProfilesReady } from '../../features/image/imageProfileStore';
+import { useImageProfiles, useImageProfilesReady } from '../../features/image/imageProfileStore';
 
 const scenario = 'imagegen';
 const WORKBENCH_MIN_HEIGHT = 600;
@@ -28,36 +28,14 @@ const ImageProfilePage: React.FC = () => {
     }, [loadRules]);
     const reloadRules = useCallback(() => loadRules(scenario), [loadRules]);
 
-    // The sidebar's "New profile" lands here: create an empty one and move to
-    // its page, title open for naming. No dialog in between.
-    // Guarded: StrictMode runs effects twice in development, and this one
-    // creates something.
-    const creatingRef = useRef(false);
-    useEffect(() => {
-        // Re-armed once we have left "new", so a later click creates again.
-        if (profileId !== 'new') { creatingRef.current = false; return; }
-        if (creatingRef.current) return;
-        creatingRef.current = true;
-        const created = createImageProfile({
-            name: t('imageProfile.untitled', { defaultValue: 'Untitled profile' }),
-            refs: [],
-            prompts: [{ id: 'p1', name: '', text: '' }],
-            activePromptId: 'p1',
-            model: '',
-            size: 'auto',
-            quality: 'auto',
-            count: 1,
-        });
-        navigate(`/image/profile/${created.id}`, { replace: true, state: { rename: true } });
-    }, [navigate, profileId, t]);
-
     const showNotification = useCallback(
         (message: string, severity: 'success' | 'info' | 'warning' | 'error') => { notify(severity, message); },
         [notify],
     );
 
     // Still reading stored profiles (a reload lands here): not "gone" yet.
-    if (profileId === 'new' || (!profile && !ready)) return null;
+    if (profileId === 'new') return <Navigate to="/image/playground" replace />;
+    if (!profile && !ready) return null;
 
     if (!profile) {
         return (
