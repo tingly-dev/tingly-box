@@ -1135,6 +1135,21 @@ var catalog = map[Key]translation{
 		zh: "全部拒绝",
 		ru: "Отклонить все",
 	},
+	KeyRelayReopenBody: {
+		en: "Reopen %s, or start a new thread:",
+		zh: "重开 %s，或启动新线程：",
+		ru: "Переоткрыть %s или запустить новую ветку:",
+	},
+	KeyRelayReopenOption: {
+		en: "Reopen %s",
+		zh: "重开 %s",
+		ru: "Переоткрыть %s",
+	},
+	KeyRelayCardReopened: {
+		en: "Reopened%s: %s",
+		zh: "已重开%s：%s",
+		ru: "Переоткрыто%s: %s",
+	},
 	KeyRelayCardStarted: {
 		en: "Started%s: %s",
 		zh: "已启动%s：%s",
