@@ -207,3 +207,56 @@ func TestSessionStateEvent_ClosedAndDuringTurn(t *testing.T) {
 		assert.False(t, e.DuringTurn)
 	})
 }
+
+func (p *pumped) idle(t *testing.T) idleWatch {
+	t.Helper()
+	p.s.mu.Lock()
+	defer p.s.mu.Unlock()
+	return p.s.idle
+}
+
+// The agent's idle right after the result: the two agree on the turn end.
+func TestIdleWatch_IdleRightAfterTheResult(t *testing.T) {
+	p := newPumped(t, SessionStateRunning)
+	p.feed(ev("state", "running"), ev("init"), ev("result"), ev("state", "idle"))
+	w := p.idle(t)
+	assert.Equal(t, 1, w.prompt)
+	assert.Zero(t, w.heldBackground+w.heldQueued)
+}
+
+// A background agent: its progress arrives after the result, then its
+// follow-up turn, and only then the agent's idle.
+func TestIdleWatch_BackgroundWorkHoldsTheAgentRunning(t *testing.T) {
+	p := newPumped(t, SessionStateRunning)
+	p.feed(ev("state", "running"), ev("init"), ev("result"))
+	time.Sleep(5 * time.Millisecond)
+	p.feed(ev("task"), ev("init"), ev("result"), ev("state", "idle"))
+	w := p.idle(t)
+	assert.Equal(t, 1, w.heldBackground)
+	assert.Zero(t, w.prompt+w.heldQueued)
+	assert.GreaterOrEqual(t, w.heldMax, 5*time.Millisecond)
+	assert.Equal(t, w.heldMax, w.heldTotal)
+}
+
+// A message read after the final reply: a further turn, no idle between.
+func TestIdleWatch_QueuedTurnHoldsTheAgentRunning(t *testing.T) {
+	p := newPumped(t, SessionStateRunning)
+	p.feed(ev("state", "running"), ev("init"), ev("result"), ev("init"), ev("result"), ev("state", "idle"))
+	w := p.idle(t)
+	assert.Equal(t, 1, w.heldQueued)
+	assert.Zero(t, w.prompt+w.heldBackground)
+}
+
+// A turn's result with no idle before the process ends; and an agent that
+// never reports its state counts nothing.
+func TestIdleWatch_NoIdleAtExitAndSilentAgents(t *testing.T) {
+	p := newPumped(t, SessionStateRunning)
+	p.feed(ev("state", "running"), ev("init"), ev("result"))
+	p.close()
+	assert.Equal(t, 1, p.idle(t).noIdleAtExit)
+
+	q := newPumped(t, SessionStateRunning)
+	q.feed(ev("init"), ev("result"), ev("init"), ev("result"))
+	q.close()
+	assert.Equal(t, idleWatch{}, q.idle(t))
+}

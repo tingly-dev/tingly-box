@@ -105,3 +105,11 @@ above without `--replay-user-messages`.
 - `end_session`: success, the turn in flight ends `error_during_execution`, the
   process exits (code 1). Closing stdin after an interrupted last turn also
   exits 1; after a clean one, 0.
+- Where idle and the turn's `result` part ways (same CLI and setup): with a
+  background subagent (`Agent` with `run_in_background`), the CLI sends the
+  turn's `result` and stays `running`: the subagent's messages, its
+  `task_updated` / `task_notification`, then a follow-up turn (`init` …
+  `result`), and only then `idle` (about 10 s later in the probe). A message
+  written after the final reply has started runs as a further turn: `result`,
+  `init`, `result`, then a single `idle`, with no `running` for the second
+  turn. Recorded as `testdata/claude-2.1.337-session-state-{background,queued}.jsonl`.

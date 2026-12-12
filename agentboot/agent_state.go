@@ -3,6 +3,7 @@ package agentboot
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/tingly-dev/tingly-box/agentboot/protocol"
@@ -55,6 +56,7 @@ type agentStateCheck struct {
 func (s *persistentSession) noteAgentState(state SessionState, awaiting bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.idle.reporting = true
 	// A report still waiting for its event is compared now: nothing came
 	// between it and this one.
 	s.resolveAgentStateLocked()
@@ -68,6 +70,11 @@ func (s *persistentSession) noteAgentState(state SessionState, awaiting bool) {
 	// has not reported running for it) is no disagreement.
 	agree := s.state == state || (s.state == SessionStateRunning && !s.agentSawTurn)
 	s.tallyAgentStateLocked(agree, state, awaiting)
+	if state == SessionStateIdle {
+		if span, held := s.idle.idle(time.Now()); held {
+			logHeldSpan(s.sessionID, span)
+		}
+	}
 }
 
 // resolveAgentState compares a pending report once the event after it has
@@ -118,11 +125,14 @@ func (s *persistentSession) agentStateTally() (agree, disagree int) {
 // read shows whether the agent's reports and the session's state agreed
 // without debug logging.
 func (s *persistentSession) logAgentStateTally() {
-	agree, disagree := s.agentStateTally()
+	s.mu.Lock()
+	agree, disagree := s.agentAgree, s.agentDisagree
+	idle := s.idle.fields()
+	s.mu.Unlock()
 	if agree+disagree == 0 {
 		return
 	}
-	logrus.WithFields(logrus.Fields{"session": s.sessionID, "agree": agree, "differ": disagree}).
+	logrus.WithFields(idle).WithFields(logrus.Fields{"session": s.sessionID, "agree": agree, "differ": disagree}).
 		Info("agentboot: agent state reports compared with the session's")
 }
 

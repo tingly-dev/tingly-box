@@ -440,6 +440,13 @@ CLI 2.1.337 实测（流式 JSON 输入输出、stdin 一直开着；记录在
    按顺序读输入，答的总是"空闲"；它只记日志，不参与对照。适配层的接口暂不公开（根包里是
    未导出的接口），等 R8 决定采用后再定。
 
+   CLI 的 idle 和我们按结果判的轮次结束并不总在一起（CLI 2.1.337）：后台 agent 还在跑时，
+   CLI 发了结果却一直是 running，直到那个 agent 结束、它的跟进轮也结束才报 idle；最后一句
+   回复之后才读到的消息，会紧接着再跑一轮，两次结果之后只有一个 idle。这两种情况里没有状态
+   报告夹在中间，上面的逐条对照看不到，所以另外计数（R4b）：每个"结果之后 CLI 还没 idle"的
+   区间，到 idle 时按"中间有后台动静"（background）、"只是又开了一轮"（queued）或"马上就
+   idle"分别计数，记下区间长短；R8 用这些数字决定轮次结束以谁为准。
+
 4. **一个进程一条记录**：读者、启动设置、之后在线改过的模型和模式，都挂在常驻进程的记录上，
    随进程生灭；打开进程只有一个函数。理由：进程是服务的单位，状态和清理都该跟着它走（R3）。
 
@@ -474,6 +481,7 @@ CLI 2.1.337 实测（流式 JSON 输入输出、stdin 一直开着；记录在
 | **R3** | 一个进程一条记录：启动设置并入常驻进程的记录；两条打开路径合成一个启动函数 | 内部，已实现 |
 | **R4** | Claude 适配层打开 `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS`，解析 `session_state_changed`；进程打开时先于第一条消息发一次 `initialize`。常驻会话把 CLI 报的状态和自己推断的对照，一致记 debug、不一致记 info，进程结束时记一条汇总（一致几次、不一致几次）；状态事件不算本轮输出、不往下传，一次性进程直接丢掉 | 内部，已实现 |
 | **R5–R7** | 合为一步，只改 agentboot：进程在两轮之间被池回收或自己退出时，engine 在时间线上留一条系统说明（engine 自己关的、本轮里出的不记）；`engine.State` 加 `Process`（none / starting / idle / running / closing）、`Mode`、`Model`、`OneShot`；`Engine.Open` 不开轮打开（预热）一个会话的进程，和侧问共用一条打开路径；`SessionStateEvent` 加 `Closed`、`DuringTurn`，`ConductorHooks` 加 `OnExit`，让 engine 分得清"谁关的、轮中还是轮间" | **公开 API**，用户可见，已实现 |
+| **R4b** | 计数结果和 CLI 的 idle 分开的地方：每段区间结束时记一条 `agent stayed running past the turn's result`（`gap_ms`、`turns`、`reason`），进程结束时的汇总行加上 `idle_after_result`、`held_background`、`held_queued`、`held_max_ms`、`held_total_ms`、`idle_lag_max_ms`、`no_idle_at_exit` | 内部，只观测，已实现 |
 | R8 | 以 CLI 的 `idle` 判轮次结束，替换 Conductor 的推断；旧版本 CLI 退回推断 | 内部 API 不变，**行为变化**（过 worker 一致性测试和 `-cpu 1,2`） |
 
 S3（消息回执）、S4（提问类型移到根包）、S5（工具）和 P4–P6 不受影响，仍按 §7 和 §8 先问。
