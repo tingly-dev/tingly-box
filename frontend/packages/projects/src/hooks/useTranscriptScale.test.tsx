@@ -14,7 +14,7 @@ describe('transcript text size', () => {
         expect(readTranscriptScale()).toBe(1);
         writeLocal('transcript.fontScale', '1.1');
         expect(readTranscriptScale()).toBe(1.1);
-        for (const bad of ['3', '0.95', 'big', '']) {
+        for (const bad of ['3', '2.5', '0.4', '0.95', 'big', '']) {
             writeLocal('transcript.fontScale', bad);
             expect(readTranscriptScale()).toBe(1);
         }
@@ -23,13 +23,14 @@ describe('transcript text size', () => {
     it('steps within the range and stops at both ends', () => {
         expect(stepTranscriptScale(1, 1)).toBe(1.1);
         expect(stepTranscriptScale(1, -1)).toBe(0.9);
-        expect(stepTranscriptScale(1.25, 1)).toBeNull();
-        expect(stepTranscriptScale(0.85, -1)).toBeNull();
+        expect(stepTranscriptScale(2, 1)).toBeNull();
+        expect(stepTranscriptScale(0.5, -1)).toBeNull();
     });
 
     it('keeps the column at the composer width when zoomed', () => {
         expect(transcriptScaleSx(1, 800)).toEqual({ maxWidth: 800 });
-        expect(transcriptScaleSx(1.25, 800)).toEqual({ zoom: 1.25, maxWidth: 640 });
+        expect(transcriptScaleSx(2, 800)).toEqual({ zoom: 2, maxWidth: 400 });
+        expect(transcriptScaleSx(0.5, 800)).toEqual({ zoom: 0.5, maxWidth: 1600 });
     });
 
     it('is one browser-wide setting that open panes and other tabs follow', () => {
@@ -66,17 +67,15 @@ describe('TranscriptFontControl', () => {
         expect(reset().textContent).toBe('100%');
         expect(reset()).toHaveProperty('disabled', true);
 
-        fireEvent.click(larger());
-        fireEvent.click(larger());
-        expect(reset().textContent).toBe('125%');
+        for (let i = 0; i < 5; i++) fireEvent.click(larger());
+        expect(reset().textContent).toBe('200%');
         expect(larger()).toHaveProperty('disabled', true);
 
         fireEvent.click(reset());
         expect(reset().textContent).toBe('100%');
-        fireEvent.click(smaller());
-        fireEvent.click(smaller());
-        expect(reset().textContent).toBe('85%');
+        for (let i = 0; i < 5; i++) fireEvent.click(smaller());
+        expect(reset().textContent).toBe('50%');
         expect(smaller()).toHaveProperty('disabled', true);
-        expect(readLocal('transcript.fontScale')).toBe('0.85');
+        expect(readLocal('transcript.fontScale')).toBe('0.5');
     });
 });

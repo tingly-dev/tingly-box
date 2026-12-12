@@ -101,7 +101,7 @@ export const project: Dict<typeof projectEn> = {
         showInConversation: '在对话中查看',
         decisionWholeProject: '整个项目',
         decisionCloseMenu: '关闭这张卡', decisionMarkHandled: '标记为已处理（已在聊天里回答或已办完）', decisionDismiss: '忽略（不再需要）',
-        decisionClosedLabel: '已关闭',
+        decisionClosedLabel: '已关闭', decisionOptions_one: '{{count}} 个选项', decisionOptions_other: '{{count}} 个选项',
         decisionClosed: {
             merged: '已解决：PR #{{number}} 已合并', prClosed: '已解决：PR #{{number}} 已关闭', conflictsGone: '已解决：PR #{{number}} 的冲突已消除',
             resolved: '已解决', superseded: '已被更新的卡片取代', expired: '未回答，已过期',

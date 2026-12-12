@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { readLocal, writeLocal } from '../utils/storage';
 
-/** The text-size steps of a session transcript, as a zoom of its normal size. */
-export const TRANSCRIPT_SCALES = [0.85, 0.9, 1, 1.1, 1.25] as const;
+/** The text-size steps of a session transcript, as a zoom of its normal size (the browser's zoom steps). */
+export const TRANSCRIPT_SCALES = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 export type TranscriptScale = typeof TRANSCRIPT_SCALES[number];
 
 const KEY = 'transcript.fontScale';
