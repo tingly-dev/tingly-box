@@ -61,6 +61,10 @@ const (
 // State returns what session id is doing now. The fields are read together
 // under the engine's lock where they share it, the rest right after, so they
 // are as consistent as the single-field readers called one after another.
+//
+// It takes the session's ask book lock (AwaitingInput), which the engine
+// holds while it calls AskHost.AskOpened: an AskOpened that reads State for
+// the same session would deadlock. The other AskHost callbacks run without it.
 func (e *Engine) State(id string) State {
 	var s State
 	e.mu.Lock()

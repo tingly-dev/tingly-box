@@ -1101,7 +1101,7 @@ func (m *Threads) enqueue(threadID string, q queued) error {
 			q.eventID = ev.ID
 		}
 	}
-	followingUp := m.engineOf(threadID).Busy(m.sessionOf(threadID))
+	followingUp := m.stateOf(threadID).Busy
 	m.mu.Lock()
 	if a, busy := m.active[threadID]; busy || followingUp {
 		if !busy {
@@ -1578,7 +1578,7 @@ func (m *Threads) next(threadID string) {
 			m.changed(threadID)
 			return
 		}
-		if m.engineOf(threadID).Busy(m.sessionOf(threadID)) {
+		if m.stateOf(threadID).Busy {
 			return
 		}
 		m.mu.Lock()
@@ -1932,11 +1932,27 @@ func (m *Threads) stopEnding(threadID string) <-chan struct{} {
 
 // Running reports whether a thread has a turn in flight or waiting.
 func (m *Threads) Running(threadID string) bool {
+	return m.runningWith(threadID, m.stateOf(threadID))
+}
+
+// runningWith is Running given the thread's session state, already read.
+func (m *Threads) runningWith(threadID string, st engine.State) bool {
 	m.mu.Lock()
 	_, ok := m.active[threadID]
 	restarting := m.restarting[threadID]
 	m.mu.Unlock()
-	return ok || restarting || m.engineOf(threadID).Busy(m.sessionOf(threadID))
+	return ok || restarting || st.Busy
+}
+
+// stateOf reads what the thread's session is doing now, in one read of the
+// engine that runs it (a coordinator's thread runs on the coordinator's).
+// Read it once where several of its fields go together.
+func (m *Threads) stateOf(threadID string) engine.State {
+	e := m.engineOf(threadID)
+	if e == nil {
+		return engine.State{Process: engine.ProcessNone}
+	}
+	return e.State(m.sessionOf(threadID))
 }
 
 // StopProject interrupts every running thread of a project (pause, archive,
