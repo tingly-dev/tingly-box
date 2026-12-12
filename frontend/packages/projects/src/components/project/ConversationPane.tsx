@@ -205,9 +205,26 @@ interface Suggestion {
     superseded?: boolean;
 }
 
+/** reopen_thread's offer to continue a resolved thread instead of starting new ones. */
+interface ReopenOffer {
+    thread_id: string;
+    seq?: number;
+    title?: string;
+    /** What the thread is sent once it is open (the user's cited words already appended). */
+    message?: string;
+    /** The coordinator's one line on why continuing fits. */
+    reason?: string;
+    /** Reopened already (the user's click, or the project's auto-reopen). */
+    done?: boolean;
+    /** The user declined the offer. */
+    dismissed?: boolean;
+}
+
 /** A proposal card as the service sends it: its words and its action set. */
 interface SuggestionsPayload {
     suggestions: Suggestion[];
+    /** A reopen offer beside the proposals: continue one resolved thread. */
+    reopen?: ReopenOffer;
     title?: string;
     intent?: string;
     /** Omitted keeps the built-in actions; an explicit empty list offers none. */
@@ -259,9 +276,11 @@ function originLines(pl: SuggestionsPayload | null | undefined, t: TFunction): s
     ];
 }
 
-/** How many threads a proposal card can still start: not started, not dismissed, not expired. */
+/** How many threads a proposal card can still start: not started, not dismissed, not expired. A waiting reopen offer counts as one. */
 export function openProposals(payload: unknown): number {
-    return (parse<SuggestionsPayload>(payload)?.suggestions ?? []).filter((s) => !s.dismissed && !s.thread_id && !s.superseded).length;
+    const pl = parse<SuggestionsPayload>(payload);
+    const reopen = pl?.reopen && !pl.reopen.done && !pl.reopen.dismissed ? 1 : 0;
+    return reopen + (pl?.suggestions ?? []).filter((s) => !s.dismissed && !s.thread_id && !s.superseded).length;
 }
 
 /** A proposal card: the conversation renders it, and the Overview's Needs you tab while a thread is still to start. */
@@ -281,13 +300,22 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
     const [confirm, setConfirm] = useState<{ indexes: number[]; title?: string } | null>(null);
     const pl = parse<SuggestionsPayload>(message.payload);
     const suggestions = pl?.suggestions ?? [];
-    const actions = pl?.actions ?? DEFAULT_ACTIONS;
+    const reopen = pl?.reopen;
+    const reopenOpen = !!reopen && !reopen.done && !reopen.dismissed;
     const visible = suggestions.map((s, i) => ({ s, i })).filter(({ s }) => !s.dismissed);
+    // A settled reopen offer offers nothing more: nothing to reopen, and
+    // nothing else to dismiss on a card that was only about it.
+    const settledOnly = !!reopen && !reopenOpen && visible.length === 0;
+    const actions = (pl?.actions ?? DEFAULT_ACTIONS).filter((a) => {
+        if (a.id === "reopen" && !reopenOpen) return false;
+        if (settledOnly && (a.id === "dismiss" || a.id === "dismiss_all")) return false;
+        return true;
+    });
     // Proposals still offerable: started and dismissed ones are not.
     const remaining = visible.filter(({ s }) => !s.thread_id).length;
     const itemActions = actions.filter((a) => (a.scope ?? 'item') !== 'card');
     const cardActions = actions.filter((a) => a.scope === 'card').filter((a) => (a.id === 'start_all' || a.id === 'dismiss_all' ? remaining > 1 : true));
-    if (visible.length === 0) return null;
+    if (visible.length === 0 && !reopen) return null;
     const run = async (a: ProposalAction, indexes: number[], title?: string) => {
         if (a.id === 'dismiss' || a.id === 'dismiss_all') {
             setConfirm({ indexes, title });
@@ -338,6 +366,20 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
                 <Typography key={line} variant="body2" color="text.secondary" data-testid="proposal-origin" sx={{ mt: 0.25 }}>{line}</Typography>
             ))}
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, mt: 1 }}>
+                {reopen && (
+                    <Box data-testid="reopen-row" sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: radius.row, bgcolor: 'action.hover', opacity: reopen.dismissed ? 0.55 : 1 }}>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                            <Typography sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>
+                                <ThreadNumber seq={reopen.seq ?? 0} />
+                                {reopen.title || t('conversation.reopenRow')}
+                                {reopen.done && <Chip size="small" color="success" label={t('conversation.reopened')} sx={{ height: 18 }} />}
+                                {reopen.dismissed && <Chip size="small" label={t('conversation.dismissed')} sx={{ height: 18 }} />}
+                            </Typography>
+                            {reopen.reason && <Typography variant="body2" color="text.secondary">{reopen.reason}</Typography>}
+                            {reopen.message && <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{reopen.message}</Typography>}
+                        </Box>
+                    </Box>
+                )}
                 {visible.map(({ s, i }) => {
                     const th = s.thread_id ? threads.get(s.thread_id) : undefined;
                     if (th) return <ThreadCard key={i} thread={th} onOpen={onOpen} onTasks={onTasks} />;
@@ -373,7 +415,9 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
                 open={confirm !== null}
                 title={t('conversation.dismissConfirmTitle')}
                 description={confirm?.indexes.length === 0
-                    ? t('conversation.dismissAllConfirm', { count: remaining })
+                    ? reopen && remaining === 0
+                        ? t('conversation.dismissReopenConfirm')
+                        : t('conversation.dismissAllConfirm', { count: remaining })
                     : t('conversation.dismissConfirm', { title: confirm?.title ?? '' })}
                 confirmLabel={t('conversation.dismiss')}
                 cancelLabel={t('conversation.customCancel')}

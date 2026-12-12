@@ -149,6 +149,10 @@ type Project struct {
 	// Off, the default, leaves the proposal card for the user. See
 	// .design/automation-settings.md.
 	AutoStartRequests bool `json:"auto_start_requests"`
+	// AutoReopen lets reopen_thread reopen a resolved thread and send its
+	// message at once, instead of asking on a card. Off, the default: the
+	// user sees every reopen. See .design/thread-lifecycle-tools.md.
+	AutoReopen bool `json:"auto_reopen"`
 	// SkillsRepoOff and SkillsHomeOff stop the composer from offering the
 	// skills found in a thread's working directory and in the user's home
 	// directory (.design/composer-skills.md). Both read false, the default,

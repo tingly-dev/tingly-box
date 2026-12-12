@@ -6569,6 +6569,10 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "auto_reopen": {
+            "type": "boolean",
+            "description": "Field auto_reopen"
+          },
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
@@ -6764,6 +6768,7 @@
           "decision_expiry_hours",
           "thread_auto_answer",
           "auto_start_requests",
+          "auto_reopen",
           "skills_repo_off",
           "skills_home_off",
           "prompt_suggestions",
@@ -7014,6 +7019,10 @@
             "format": "date-time",
             "description": "Field archived_at"
           },
+          "auto_reopen": {
+            "type": "boolean",
+            "description": "Field auto_reopen"
+          },
           "auto_start_requests": {
             "type": "boolean",
             "description": "Field auto_start_requests"
@@ -7215,6 +7224,7 @@
           "decision_expiry_hours",
           "thread_auto_answer",
           "auto_start_requests",
+          "auto_reopen",
           "skills_repo_off",
           "skills_home_off",
           "prompt_suggestions",
@@ -8778,6 +8788,10 @@
           "archived": {
             "type": "boolean",
             "description": "Field archived"
+          },
+          "auto_reopen": {
+            "type": "boolean",
+            "description": "Field auto_reopen"
           },
           "auto_start_requests": {
             "type": "boolean",

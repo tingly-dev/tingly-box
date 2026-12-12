@@ -171,6 +171,32 @@ describe('conversation presentation', () => {
         expect(screen.getByText('Task report')).toBeInTheDocument();
     });
 
+    it('offers to reopen a resolved thread on a card, and shows it settled once picked', async () => {
+        const card = (reopen: Record<string, unknown>) => event('suggestions', '', {
+            id: 'reopen', payload: JSON.stringify({
+                suggestions: [],
+                reopen: { thread_id: 't', seq: 3, title: 'Fix the title dot', message: 'Add the dot back.', reason: 'Its PR is still open.', ...reopen },
+                actions: [
+                    { id: 'reopen', label: 'Reopen #3', style: 'primary', scope: 'card' },
+                    { id: 'dismiss', style: 'default', scope: 'card' },
+                ],
+            }),
+        });
+        const p = props([card({})]);
+        show(p);
+        expect(screen.getByTestId('reopen-row')).toHaveTextContent('Fix the title dot');
+        expect(screen.getByText('Add the dot back.')).toBeInTheDocument();
+        expect(screen.getByText('Its PR is still open.')).toBeInTheDocument();
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reopen #3' })));
+        expect(p.onCardAction).toHaveBeenCalledWith('reopen', 'reopen', []);
+
+        cleanup();
+        show(props([card({ done: true })]));
+        expect(screen.getByText('conversation.reopened')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Reopen #3' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'conversation.dismiss' })).toBeNull();
+    });
+
     it('lets a decision card be answered in the user\'s own words, and keeps those words after', async () => {
         const options = [{ label: 'Merge now' }, { label: 'Wait for review' }];
         const open = props([event('decision', 'Merge?', { id: 'dec', payload: JSON.stringify({ question: 'Merge?', options, recommended: 1 }) })]);

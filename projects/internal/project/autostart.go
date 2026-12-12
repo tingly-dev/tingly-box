@@ -312,8 +312,12 @@ func heldReason(held string) string {
 // autoStartSettings is the line of the coordinator's settings block about
 // auto-start; empty when it is off, so the block reads as before.
 func autoStartSettings(p *db.Project) string {
-	if !p.AutoStartRequests {
-		return ""
+	var b strings.Builder
+	if p.AutoStartRequests {
+		b.WriteString("\nAuto-start of thread requests: on. When a thread's notify asks for another thread, propose it with propose_threads and requested_by set to that thread; the system starts it when a running slot is free (later, on its own, if none is) and tells you. It is not the user's approval for anything the new thread's task needs.")
 	}
-	return "\nAuto-start of thread requests: on. When a thread's notify asks for another thread, propose it with propose_threads and requested_by set to that thread; the system starts it when a running slot is free (later, on its own, if none is) and tells you. It is not the user's approval for anything the new thread's task needs."
+	if p.AutoReopen {
+		b.WriteString("\nAuto-reopen of resolved threads: on. reopen_thread reopens the thread and sends its message at once, without the user seeing a card; the thread records that the coordinator reopened it.")
+	}
+	return b.String()
 }

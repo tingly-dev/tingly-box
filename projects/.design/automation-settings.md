@@ -32,6 +32,7 @@ from before the setting.
 | Thread auto-answer (new threads) | `thread_auto_answer` (new) | default (= after 5 min, what a project thread did before), off, after 5 min, now, custom | empty = before |
 | Close unanswered decision cards | `decision_expiry_hours` (existing, moved here from Thread defaults) | 0 = never, 1–720 h | 0 |
 | Auto-start suggested threads (自动启动建议的线程) | `auto_start_requests` (new) | a switch, nothing else to set | off |
+| Auto-reopen resolved threads (自动重开已解决的线程) | `auto_reopen` (new) | a switch, nothing else to set; off, every reopen is a card ([thread-lifecycle-tools.md](./thread-lifecycle-tools.md)) | off |
 
 The coordinator auto-answer is the same field the composer strip's picker
 writes; both stay, the strip for a quick change while watching, the tab for

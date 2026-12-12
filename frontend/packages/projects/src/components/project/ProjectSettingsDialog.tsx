@@ -631,6 +631,7 @@ function AutomationTab({ project, patch, onDirtyChange }: {
         thread: src.thread_auto_answer || '',
         expiry: String(src.decision_expiry_hours ?? 0),
         autoStart: !!src.auto_start_requests,
+        autoReopen: !!src.auto_reopen,
         suggest: !!src.prompt_suggestions,
     });
     const saved = formOf(project);
@@ -638,29 +639,31 @@ function AutomationTab({ project, patch, onDirtyChange }: {
     const [thread, setThread] = useState(saved.thread);
     const [expiry, setExpiry] = useState(saved.expiry);
     const [autoOn, setAutoOn] = useState(saved.autoStart);
+    const [autoReopenOn, setAutoReopenOn] = useState(saved.autoReopen);
     const [suggestOn, setSuggestOn] = useState(saved.suggest);
     const fill = (src: Project) => {
         const f = formOf(src);
         setCoordinator(f.coordinator); setThread(f.thread); setExpiry(f.expiry);
-        setAutoOn(f.autoStart); setSuggestOn(f.suggest);
+        setAutoOn(f.autoStart); setAutoReopenOn(f.autoReopen); setSuggestOn(f.suggest);
     };
     const reset = () => fill(project);
     const tabDefaults = useTabDefaults(project, (src) => ({
         coordinator_auto_answer: src.coordinator_auto_answer || '', thread_auto_answer: src.thread_auto_answer || '',
-        decision_expiry_hours: src.decision_expiry_hours ?? 0, auto_start_requests: !!src.auto_start_requests, prompt_suggestions: !!src.prompt_suggestions,
+        decision_expiry_hours: src.decision_expiry_hours ?? 0, auto_start_requests: !!src.auto_start_requests,
+        auto_reopen: !!src.auto_reopen, prompt_suggestions: !!src.prompt_suggestions,
     }), fill);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(reset, [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.prompt_suggestions]);
+    useEffect(reset, [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.auto_reopen, project.prompt_suggestions]);
 
     // Empty reads as 0: off.
     const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
     const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
-    const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || autoOn !== saved.autoStart || suggestOn !== saved.suggest;
+    const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || autoOn !== saved.autoStart || autoReopenOn !== saved.autoReopen || suggestOn !== saved.suggest;
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
     const save = () => void patch({
         coordinator_auto_answer: coordinator === 'off' ? '' : coordinator, thread_auto_answer: thread,
-        decision_expiry_hours: expiryValue, auto_start_requests: autoOn, prompt_suggestions: suggestOn,
+        decision_expiry_hours: expiryValue, auto_start_requests: autoOn, auto_reopen: autoReopenOn, prompt_suggestions: suggestOn,
     });
 
     return (
@@ -679,6 +682,9 @@ function AutomationTab({ project, patch, onDirtyChange }: {
                 <Divider />
                 <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
                     checked={autoOn} onChange={setAutoOn} />
+                <Divider />
+                <SwitchRow label={t('projectSettings.automation.autoReopen')} hint={t('projectSettings.automation.autoReopenHelp')}
+                    checked={autoReopenOn} onChange={setAutoReopenOn} />
                 <Divider />
                 <SwitchRow label={t('projectSettings.automation.suggestNext')} hint={t('projectSettings.automation.suggestNextHelp')}
                     checked={suggestOn} onChange={setSuggestOn} />

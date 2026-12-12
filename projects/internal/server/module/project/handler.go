@@ -129,6 +129,9 @@ type UpdateProjectRequest struct {
 	// AutoStartRequests lets proposals a thread asked for start without the
 	// user, as running slots free. Off by default.
 	AutoStartRequests *bool `json:"auto_start_requests,omitempty"`
+	// AutoReopen lets reopen_thread reopen and message a resolved thread
+	// without first asking on a card. Off by default.
+	AutoReopen *bool `json:"auto_reopen,omitempty"`
 	// SkillsRepoOff and SkillsHomeOff stop the composer from offering the
 	// skills in a thread's working directory and in the user's home directory.
 	SkillsRepoOff *bool `json:"skills_repo_off,omitempty"`
@@ -1170,6 +1173,9 @@ func (h *Handler) applySettings(ctx context.Context, p *db.Project, req UpdatePr
 	}
 	if req.AutoStartRequests != nil {
 		p.AutoStartRequests = *req.AutoStartRequests
+	}
+	if req.AutoReopen != nil {
+		p.AutoReopen = *req.AutoReopen
 	}
 	if req.SkillsRepoOff != nil {
 		p.SkillsRepoOff = *req.SkillsRepoOff
