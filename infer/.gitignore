@@ -1,0 +1,5 @@
+*.bin
+/tingly-infer
+*.gguf
+!go.work
+/.local/
