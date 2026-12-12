@@ -146,7 +146,7 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
   的三个不变量），提升为一级入口让这个边界在导航层面也保持独立，而不是被归到 Agent 的众多
   profile 分组之一。
 - Team 仍是 `/agent` scenario 总览网格里的一张卡（`scenarioRegistry.tsx` 的 `team`
-  条目），与 Image 同一个模式（`.design/image-layout.md` §3）：卡片与 Agent 侧栏里的
+  条目），与 Image 同一个模式（`.design/image-workspace.md`）：卡片与 Agent 侧栏里的
   Team 行都指向 `/agent/team`，是通往 Team 一级入口的快捷方式（侧栏行带
   `match: () => false`，落到 Team 页时选中的是 Team rail 而不是 Agent）；卡片上的
   隐藏开关同时隐藏 Team 一级入口——"我不用 Team"只有一个开关，仍是全局的

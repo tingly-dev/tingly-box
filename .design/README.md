@@ -135,17 +135,19 @@
 
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
+| [image-workspace.md](./image-workspace.md) | 先读：绘画列表、提示词组、批量生成、结果复用、素材库与本地存储 | 已实施；不含服务端作品同步 |
+| [image-prompt-assistant.md](./image-prompt-assistant.md) | 提示词助手：扩写与反推、独立使用和绘画内回填（TEP-2226、TEP-2206） | 已实施 |
+| [imagegen-session-perf.md](./imagegen-session-perf.md) | 图片字节、缩略图、跨刷新恢复与旧数据兼容 | 性能约束与历史测量 |
 | [image-edit.md](./image-edit.md) | Image Edit(/images/edits) | 设计说明；局部实施状态见正文 |
 | [image-edit-adapters.md](./image-edit-adapters.md) | Image Edit 适配器(xAI / 千帆 / DashScope) | 设计说明；局部实施状态见正文 |
-| [image-layout.md](./image-layout.md) | Image 顶级入口(Playground + Image API) | 设计说明；局部实施状态见正文 |
-| [image-mask.md](./image-mask.md) | Image Mask(生图 Playground 的局部重绘) | 设计说明；局部实施状态见正文 |
-| [image-slice.md](./image-slice.md) | Image Slice(生图 Playground 的切分下载) | 设计说明；局部实施状态见正文 |
-| [playground-run-reentry.md](./playground-run-reentry.md) | Playground 运行卡片的重入(Re-entry) | 设计说明；局部实施状态见正文 |
-| [sketch-canvas.md](./sketch-canvas.md) | Sketch Canvas(生图 Playground 的草图与人偶输入) | 设计说明；局部实施状态见正文 |
+| [image-mask.md](./image-mask.md) | Image Mask(绘画工作区的局部重绘) | 设计说明；局部实施状态见正文 |
+| [image-slice.md](./image-slice.md) | Image Slice(绘画工作区的切分下载) | 设计说明；局部实施状态见正文 |
+| [sketch-canvas.md](./sketch-canvas.md) | Sketch Canvas(绘画工作区的草图与人偶输入) | 设计说明；局部实施状态见正文 |
 | [mannequin-standard.md](./mannequin-standard.md) | 人偶标准(Mannequin Standard) | 设计说明；局部实施状态见正文 |
-| [image-to-prompt.md](./image-to-prompt.md) | Image to Prompt(反推提示词):图片 → 可编辑的提示词，指令可改（TEP-2206） | 已实施(v1) |
-| [idea-to-prompt.md](./idea-to-prompt.md) | Idea to Prompt(扩写提示词):几个词 → 完整的生图提示词，与反推共用场景和部件（TEP-2226） | 已实施(v1) |
 | [pose-from-image.md](./pose-from-image.md) | 从一张图片得到姿势 | 关键点换算已实现；模型接入/交付待决定 |
+
+另见「产品、前端与宿主」中的 [Image MCP](./image-mcp.md)（工具调用，不负责作品存储）。
+
 ## 观测与测试
 
 | 文档 | 内容 | 状态 / 阅读边界 |

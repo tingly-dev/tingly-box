@@ -38,7 +38,7 @@ const WORKBENCH_MIN_HEIGHT = 600;
 // Idea to Prompt (扩写提示词): a short description in, a full, editable
 // prompt out, handed on to the Playground or the Library. Image to Prompt's
 // sibling: the same workbench, instructions field, run cards and imageprompt
-// scenario; only the input is text. See .design/idea-to-prompt.md.
+// scenario; only the input is text. See .design/image-prompt-assistant.md.
 const IdeaToPromptPage: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();

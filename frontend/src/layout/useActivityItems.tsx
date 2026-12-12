@@ -281,7 +281,7 @@ export function useActivityItems(): ActivityItem[] {
             // 'team' entry of the hidden-scenario set), like Image below.
             ...(!hiddenScenarios.has('team') ? [teamActivityItem] : []),
             // Image — the playground outgrew a card on the scenario page
-            // (.design/image-layout.md). Shown/hidden together with the
+            // (.design/image-workspace.md). Shown/hidden together with the
             // imagegen scenario, so there is one switch for "I use images".
             ...(!hiddenScenarios.has('imagegen') ? [{
                 key: 'image',

@@ -56,7 +56,7 @@ const overlayButtonSx = { bgcolor: 'background.paper', '&:hover': { bgcolor: 'ba
 // of its own: the vision model is a provider · model behind an imageprompt
 // rule, and every run goes through /tingly/imageprompt. The instructions the
 // model gets are the user's to edit; the page starts them from a default.
-// See .design/image-to-prompt.md.
+// See .design/image-prompt-assistant.md.
 const ImageToPromptPage: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();

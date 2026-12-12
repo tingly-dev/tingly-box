@@ -1,5 +1,5 @@
 // The instructions the chat model gets on the Idea to Prompt page
-// (.design/idea-to-prompt.md). Model-facing, so English, and the user's to
+// (.design/image-prompt-assistant.md). Model-facing, so English, and the user's to
 // edit: the page starts from DEFAULT_IDEA_INSTRUCTIONS and the starters only
 // fill the field, they are not a mode.
 //

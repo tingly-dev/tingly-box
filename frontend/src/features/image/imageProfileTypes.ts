@@ -17,7 +17,7 @@ export interface ProfilePrompt {
 // (picked by the user, within the run's limit), the prompts used with them,
 // and the request settings. Its page is the playground with all of that
 // already in place.
-// See .design/image-profile.md.
+// See .design/image-workspace.md.
 //
 // Kept in the browser for now (imageProfileStore.ts → imageWorkspaceDb.ts);
 // no backend yet.
