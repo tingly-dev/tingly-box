@@ -86,12 +86,12 @@ behind a popover.
   with where it stands, each a link. Hover title and `aria-label` carry
   `repo#N title · state · checks`; clicks never open the thread. Same data,
   no request.
-- **No commits pill in lists and on cards** (user's call, 2026-11-22): list
-  rows, board and band cards, the status popovers and the conversation's
-  thread lines show the links, Merged, the running-tasks count and the time,
-  not how many commits a branch has: a count of commits says nothing about
-  what to do next. The open thread's header keeps it (`ThreadBadges work`),
-  and the rail's Pull requests card keeps "No PR yet · ahead of main · N
+- **No commits pill anywhere outside the rail**: list rows, board and band
+  cards, the status popovers, the conversation's thread lines and the open
+  thread's header show the links, Merged, the running-tasks count and the
+  time, not how many commits a branch has: a count of commits says nothing
+  about what to do next ([thread-page.md](./thread-page.md) §2.1 for the
+  header). Only the rail's Pull requests card keeps "No PR yet · ahead of main · N
   commits · M files". Merged stays everywhere (a merge done from the Merge
   dialog has no PR to say so), except on a card whose leading pill is the
   merged PR of the thread's own branch, which already says it.
@@ -103,9 +103,8 @@ behind a popover.
   turn" hint of the model pickers: a waiting question is re-timed at once.
   Hidden once the thread is resolved. The setting itself:
   `projects/.design/projects.md` ("自动回答问题").
-- With the rail on, the header's "N running" chip, the menu's Background tasks
-  entry and the commits/uncommitted facts of the meta line drop out so nothing
-  is shown twice.
+- With the rail on, the header's "N running" chip and the menu's Background
+  tasks entry drop out so nothing is shown twice.
 - Clicking a task row scrolls the conversation to the call that started it.
   Output and subagent detail still live in `BackgroundTasksPanel`.
 

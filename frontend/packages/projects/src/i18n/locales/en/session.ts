@@ -13,8 +13,7 @@ export const session = {
         defaults: 'Project thread defaults', defaultsHelp: 'Copied to each new thread when it starts. Threads already started keep their own settings, and a thread\'s own choices do not change these defaults.',
         nextTurn: 'Launch settings apply on the next started turn. Insert joins the current turn; to use new settings, choose Send after this turn or stop the turn first.',
         modelNextTurn: 'Changes apply next turn',
-        modelUnknown: 'Not yet recorded',
-        lastModel: 'Last reported model', configuredModel: 'Configured model',
+        configuredModel: 'Configured model',
     },
     session: {
         localHint: 'Use one place at a time: close the session in Claude Code before continuing it here.', loadLocal: 'Load local session', noLocal: 'No Claude Code sessions found for this folder.',

@@ -59,16 +59,15 @@ describe('thread message detail integration', () => {
     });
 });
 
-it('distinguishes a reported model from a folder session’s configured model', () => {
-    const view = render(<ThreadPanel {...props} thread={{ ...thread, model: 'chosen-alias', reported_model: 'reported-worker-model' }} />);
-    expect(screen.getByText('threadSettings.lastModel: reported-worker-model')).toBeVisible();
-    view.rerender(<ThreadPanel {...props} thread={{ ...thread, model: 'chosen-alias' }} />);
-    expect(screen.getByText('threadSettings.lastModel: threadSettings.modelUnknown')).toBeVisible();
-    view.unmount();
-    const usage = event('usage', 'usage', '', { payload: JSON.stringify({ model: 'provider-model' }) });
-    render(<ThreadPanel {...props} folder thread={{ ...thread, model: 'configured-alias', reported_model: 'provider-model' }} events={[usage]} />);
-    expect(screen.getByText('threadSettings.lastModel: provider-model')).toBeVisible();
-    expect(screen.queryByText('threadSettings.lastModel: configured-alias')).not.toBeInTheDocument();
+it('keeps the last turn’s model out of the header; the details have it', () => {
+    render(<ThreadPanel {...props} thread={{ ...thread, cwd: '/repo', model: 'chosen-alias', reported_model: 'reported-worker-model' }} />);
+    // The header's facts no longer name a model: the next turn's is under the message box.
+    expect(screen.queryByText(/reported-worker-model/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/threadSettings\.lastModel/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'rail.title' }));
+    fireEvent.click(screen.getByRole('button', { name: /rail\.environment/ }));
+    expect(screen.getByText('rail.lastModel')).toBeVisible();
+    expect(screen.getByText('reported-worker-model')).toBeVisible();
 });
 
 

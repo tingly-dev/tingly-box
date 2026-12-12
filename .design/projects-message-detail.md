@@ -107,7 +107,8 @@ the detail toggle; when the row also holds the coordinator's thread-defaults
 button, the order is thread defaults, text size, detail. It changes how large a
 session's transcript reads, not the app.
 
-- **Steps:** 85%, 90%, 100%, 110%, 125%. A− / A+ are disabled at their end; the
+- **Steps:** the browser's zoom steps from 50% to 200% (50, 67, 75, 80, 90,
+  100, 110, 125, 150, 175, 200). A− / A+ are disabled at their end; the
   middle button shows the size and resets to 100% (disabled at 100%). Neutral
   outlined buttons like the toggle, no colour; a labelled group, each button
   has an aria label and a tooltip.
