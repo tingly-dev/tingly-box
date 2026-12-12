@@ -290,6 +290,8 @@ export function useActivityItems(): ActivityItem[] {
                 railLabel: t('layout.imageRail', { defaultValue: 'Image' }),
                 defaultPath: '/image/playground',
                 children: [
+                    { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> },
+                    { type: 'divider' },
                     { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
                     ...[...imageProfiles].sort((a, b) => b.updatedAt - a.updatedAt).map((profile): NavItem => ({
                         path: `/image/profile/${profile.id}`,
@@ -306,8 +308,6 @@ export function useActivityItems(): ActivityItem[] {
                         match: path => path === '/image/idea-to-prompt' || path === '/image/to-prompt',
                     },
                     { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
-                    { type: 'divider' },
-                    { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> },
                 ],
             }] as ActivityItem[] : []),
             // Projects — every place Claude Code works from the browser:

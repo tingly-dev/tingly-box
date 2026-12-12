@@ -34,9 +34,11 @@ it('lists drawings newest first and keeps both assistant routes under one entry'
     const image = renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'image')!;
     const rows = image.children!.filter(item => item.type !== 'divider');
     expect(rows.map(row => row.path)).toEqual([
-        '/image/playground', '/image/profile/newer', '/image/profile/old',
-        '/image/idea-to-prompt', '/image/library', '/image/api',
+        '/image/api', '/image/playground', '/image/profile/newer', '/image/profile/old',
+        '/image/idea-to-prompt', '/image/library',
     ]);
-    expect(rows[0].sectionActionFor).toBe('imageProfile.recent');
-    expect(rows[3].match?.('/image/to-prompt')).toBe(true);
+    expect(image.defaultPath).toBe('/image/playground');
+    expect(image.children![1].type).toBe('divider');
+    expect(rows[1].sectionActionFor).toBe('imageProfile.recent');
+    expect(rows[4].match?.('/image/to-prompt')).toBe(true);
 });
