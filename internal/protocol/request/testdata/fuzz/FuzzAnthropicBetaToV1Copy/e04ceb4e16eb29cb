@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"messages\":[{\"content\":[{\"type\":\"text\",\"cache_control\":{\"type\":\"\x80\"}}]}]}")
