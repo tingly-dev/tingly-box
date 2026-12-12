@@ -96,13 +96,13 @@ NOTICE.
 | github.com/larksuite/oapi-sdk-go/v3 | v3.9.10 | MIT | [LICENSE](https://github.com/larksuite/oapi-sdk-go/blob/v3.9.10/LICENSE) | - |
 | github.com/leodido/go-urn | v1.4.0 | MIT | [LICENSE](https://github.com/leodido/go-urn/blob/v1.4.0/LICENSE) | - |
 | github.com/lucasb-eyer/go-colorful | v1.3.0 | MIT | [LICENSE](https://github.com/lucasb-eyer/go-colorful/blob/v1.3.0/LICENSE) | - |
-| github.com/mark3labs/mcp-go | v1.7.0 | MIT | [LICENSE](https://github.com/mark3labs/mcp-go/blob/v1.7.0/LICENSE) | - |
+| github.com/mark3labs/mcp-go | v1.9.0 | MIT | [LICENSE](https://github.com/mark3labs/mcp-go/blob/v1.9.0/LICENSE) | - |
 | github.com/mattn/go-isatty | v0.0.20 | MIT | [LICENSE](https://github.com/mattn/go-isatty/blob/v0.0.20/LICENSE) | - |
 | github.com/mattn/go-localereader | v0.0.1 | MIT | [LICENSE](https://github.com/mattn/go-localereader/blob/master/LICENSE) | - |
 | github.com/mattn/go-runewidth | v0.0.21 | MIT | [LICENSE](https://github.com/mattn/go-runewidth/blob/v0.0.21/LICENSE) | - |
 | github.com/mattn/go-sqlite3 | v1.14.47 | MIT | [LICENSE](https://github.com/mattn/go-sqlite3/blob/v1.14.47/LICENSE) | - |
 | github.com/mdp/qrterminal/v3 | v3.2.1 | MIT | [LICENSE](https://github.com/mdp/qrterminal/blob/v3.2.1/LICENSE) | - |
-| github.com/modelcontextprotocol/go-sdk | v1.9.0 | Apache-2.0, MIT | [LICENSE](https://github.com/modelcontextprotocol/go-sdk/blob/v1.9.0/LICENSE) | - |
+| github.com/modelcontextprotocol/go-sdk | v1.9.1 | Apache-2.0, MIT | [LICENSE](https://github.com/modelcontextprotocol/go-sdk/blob/v1.9.1/LICENSE) | - |
 | github.com/muesli/ansi | v0.0.0-20230316100256-276c6243b2f6 | MIT | [LICENSE](https://github.com/muesli/ansi/blob/276c6243b2f6/LICENSE) | - |
 | github.com/muesli/cancelreader | v0.2.2 | MIT | [LICENSE](https://github.com/muesli/cancelreader/blob/v0.2.2/LICENSE) | - |
 | github.com/muesli/termenv | v0.16.0 | MIT | [LICENSE](https://github.com/muesli/termenv/blob/v0.16.0/LICENSE) | - |
@@ -137,7 +137,7 @@ NOTICE.
 | github.com/tidwall/pretty | v1.3.0 | MIT | [LICENSE](https://github.com/tidwall/pretty/blob/v1.3.0/LICENSE) | - |
 | github.com/tidwall/sjson | v1.2.5 | MIT | [LICENSE](https://github.com/tidwall/sjson/blob/v1.2.5/LICENSE) | - |
 | github.com/tiktoken-go/tokenizer | v0.8.0 | MIT | [LICENSE](https://github.com/tiktoken-go/tokenizer/blob/v0.8.0/LICENSE) | - |
-| github.com/tingly-dev/weixin/v2 | v2.4.12 | MIT | [LICENSE](https://github.com/tingly-dev/weixin/blob/main/LICENSE) | - |
+| github.com/tingly-dev/weixin/v2 | v2.4.13 | MIT | [LICENSE](https://github.com/tingly-dev/weixin/blob/v2.4.13/LICENSE) | - |
 | github.com/ugorji/go/codec | v1.3.1 | MIT | [LICENSE](https://github.com/ugorji/go/blob/codec/v1.3.1/codec/LICENSE) | - |
 | github.com/xo/terminfo | v0.0.0-20220910002029-abceb7e1c41e | MIT | [LICENSE](https://github.com/xo/terminfo/blob/abceb7e1c41e/LICENSE) | - |
 | github.com/yosida95/uritemplate/v3 | v3.0.2 | BSD-3-Clause | [LICENSE](https://github.com/yosida95/uritemplate/blob/v3.0.2/LICENSE) | - |
