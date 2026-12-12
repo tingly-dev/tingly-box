@@ -1,6 +1,6 @@
 # MCP 2026-07-28 and Skills over MCP: impact on Tingly Box
 
-This is the second half of [mcp-2026-12.md](./mcp-2026-12.md), which covers the spec, libraries and ecosystem. It covers origin/main at `068113c50` on 2026-12-06. It is analysis and a plan only; no code was changed.
+This is the second half of [mcp-2026-12.md](./mcp-2026-12.md), which covers the spec, libraries and ecosystem. It was written against origin/main at `068113c50` on 2026-12-06 and re-checked on 2026-12-12 against `088bb1267` (see [Refresh](#refresh-2026-12-12)). It is analysis and a plan only; no code was changed.
 
 ## Summary
 
@@ -185,3 +185,18 @@ So **serving project skills from our MCP server would not reach our own threads 
 - **Web sources.**
   - The Claude Code limits come from [code.claude.com/docs/en/mcp](https://code.claude.com/docs/en/mcp), fetched 2026-12-06.
   - go-sdk skills timing comes from the GitHub commits API for `extensions/skills` (#1238, 2026-11-27) and the v1.9.0 module contents.
+
+## Refresh (2026-12-12)
+
+Re-checked against origin/main `088bb1267` (109 commits ahead of this branch) and the official sources.
+
+| Item | Result |
+|---|---|
+| Projects tool server | **Unchanged and still stateful.** `session_tools_mcp.go` on origin/main still calls `NewStreamableHTTPHandler(..., nil)`, so the one-line `Stateless: true` PR is still the first step |
+| Pins on origin/main | Still mcp-go v1.7.0 and go-sdk v1.9.0 in the root and `projects` modules. The only `go.mod` change on main is an unrelated `weixin` bump |
+| New MCP code on main | PR #3143 added an **in-process MCP source** (`internal/mcp/runtime/source_inprocess.go`, transport `inprocess`) with a built-in Images source (`image_generate`, `image_edit`). It is a Go-handler tool source behind the same runtime and gateway profiles, so it needs no protocol work and adds no new library use |
+| Library releases since 2026-12-06 | go-sdk **v1.9.1** (2026-12-07) and mcp-go **v1.8.0 / v1.9.0**. See the refresh log in the first doc |
+| Does go-sdk v1.9.1 matter to us? | It fixes typed `mcp.AddTool` handlers that got `3.0` or `1e2` for an integer argument. Projects registers tools with the low-level `Server.AddTool` and a raw handler (no generic `AddTool` anywhere in non-test code), so I believe we were not affected. Bumping to v1.9.1 is still cheap and can ride with the stateless PR. This is a reading of the code, not a test |
+| mcp-go v1.7.0 to v1.9.0 | Server and transport fixes, so worth taking for the gateway and the stdio server, with the cross-SDK tests. I did not build against it |
+| Skills over MCP | **The blocker stands.** Claude Code's docs still list `claude -p`, the Agent SDK, a custom `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN` as unsupported. go-sdk has no v1.10 tag yet, so skills are still only on `main` |
+| Plan | Unchanged. First PR: stateless handler plus a negotiation test, optionally with the go-sdk v1.9.1 bump |
