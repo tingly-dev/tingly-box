@@ -35,7 +35,7 @@ import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubti
 import { Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
-import { DecisionCard } from './DecisionCard';
+import { DecisionCard, ShowLink } from './DecisionCard';
 import { radius } from '@tingly/ui/theme/radius';
 import { LoadingPill, useShowAfter } from '../common/LoadingPill';
 import { readLocal, writeLocal } from '../../utils/storage';
@@ -219,8 +219,16 @@ function originLines(pl: SuggestionsPayload | null | undefined, t: TFunction): s
     ];
 }
 
-function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled }: {
-    message: TranscriptEntry;
+/** How many threads a proposal card can still start: not started, not dismissed, not expired. */
+export function openProposals(payload: unknown): number {
+    return (parse<SuggestionsPayload>(payload)?.suggestions ?? []).filter((s) => !s.dismissed && !s.thread_id && !s.superseded).length;
+}
+
+/** A proposal card: the conversation renders it, and the Overview's Needs you tab while a thread is still to start. */
+export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, onShow, disabled }: {
+    message: Pick<TranscriptEntry, 'id' | 'payload'>;
+    /** Outside the conversation (the Needs you tab): a link back to this card in it, as a decision card has. */
+    onShow?: (id: string) => void;
     threads: Map<string, Thread>;
     onAction: (messageId: string, action: string, indexes: number[]) => Promise<void>;
     onOpen: (id: string) => void;
@@ -279,8 +287,12 @@ function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, disabled
         );
     };
     return (
-        <Paper variant="outlined" sx={{ borderRadius: radius.card, p: 1.5 }} data-testid="suggestions-card">
-            <Typography variant="overline" color="text.secondary">{pl?.title || t('conversation.suggested')}</Typography>
+        <Paper variant="outlined" data-testid="suggestions-card" data-event-id={message.id}
+            sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="overline" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{pl?.title || t('conversation.suggested')}</Typography>
+                {onShow && message.id && <ShowLink onClick={() => onShow(message.id!)}>{t('conversation.showInConversation')}</ShowLink>}
+            </Box>
             {pl?.intent && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{pl.intent}</Typography>}
             {originLines(pl, t).map((line) => (
                 <Typography key={line} variant="body2" color="text.secondary" data-testid="proposal-origin" sx={{ mt: 0.25 }}>{line}</Typography>

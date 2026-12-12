@@ -112,8 +112,8 @@ export const project: PluralDict<typeof en> = {
     },
     needsYou: {
         title: 'Ждёт вас', titleCount: 'Ждёт вас · {{count}}', tabCount_one: 'Ждёт вас · {{count}}', tabCount_few: 'Ждёт вас · {{count}}', tabCount_many: 'Ждёт вас · {{count}}', tabCount_other: 'Ждёт вас · {{count}}',
-        count_one: '{{count}} ждёт вас', count_few: '{{count}} ждут вас', count_many: '{{count}} ждут вас', count_other: '{{count}} ждут вас',
-        decisions: 'Решения координатора', threads: 'Потоки',
+        count_one: '{{count}} карточка ждёт решения', count_few: '{{count}} карточки ждут решения', count_many: '{{count}} карточек ждут решения', count_other: '{{count}} карточки ждут решения',
+        decisions: 'Решения координатора', requests: 'Разрешения и вопросы', proposals: 'Потоки к запуску',
         empty: 'Сейчас вас ничего не ждёт.',
     },
     overview: {
