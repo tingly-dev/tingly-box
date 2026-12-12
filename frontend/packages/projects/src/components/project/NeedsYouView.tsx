@@ -1,12 +1,12 @@
 import { useState, type ComponentProps } from 'react';
-import { Box, Button, Link, Typography } from '@mui/material';
+import { Box, Button, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import type { Project, Thread, ThreadEvent } from '../../client';
 import { useThreadRequestsContext, type PendingRequest } from '../../hooks/threadRequests';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { openProposals, SuggestionsCard } from './ConversationPane';
-import { DecisionCard } from './DecisionCard';
+import { DecisionCard, ShowLink } from './DecisionCard';
 import type { DismissReason } from './decision';
 import { NumberedTitle } from './threadStatus';
 import { RequestCards } from './ThreadRequests';
@@ -23,7 +23,7 @@ interface Props {
     onChooseDecision: (messageId: string, index: number, custom?: string) => Promise<void>;
     /** Closes cards without answering them: one from its menu, or every card but the newest. */
     onDismissDecisions?: (ids: string[], reason: DismissReason) => Promise<void>;
-    /** Brings a card into view in the conversation. */
+    /** Brings a card (a decision, a proposal) into view in the conversation. */
     onShowDecision: (id: string) => void;
     /** The coordinator's proposal cards with a thread still to start. */
     proposals: ThreadEvent[];
@@ -103,11 +103,11 @@ export function NeedsYouView({ project, decisions, proposals, threads, threadMap
                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, px: 1.5 }}>
                             {groups.map(({ thread, requests }) => (
                                 <Box key={thread.id} data-testid="needs-you-requests">
-                                    {/* Whose request it is, a way into that thread for the full context. */}
-                                    <Link component="button" type="button" underline="hover" color="text.secondary" onClick={() => onOpen(thread.id)}
-                                        sx={{ display: 'block', mb: 0.5, fontSize: fontSizes.sm, textAlign: 'left' }}>
-                                        <NumberedTitle thread={thread} />
-                                    </Link>
+                                    {/* Whose request it is, and the same link back a decision card has: into that thread. */}
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                                        <Typography component="span" noWrap sx={{ flex: 1, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}><NumberedTitle thread={thread} /></Typography>
+                                        <ShowLink onClick={() => onOpen(thread.id)}>{t('thread.requests.openThread')}</ShowLink>
+                                    </Box>
                                     <RequestCards thread={thread} requests={requests} />
                                 </Box>
                             ))}
@@ -119,7 +119,7 @@ export function NeedsYouView({ project, decisions, proposals, threads, threadMap
                         {heading(t('needsYou.proposals'), proposals.reduce((n, e) => n + openProposals(e.payload), 0))}
                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, px: 1.5 }}>
                             {proposals.map((e) => (
-                                <SuggestionsCard key={e.id} message={e} threads={threadMap} onAction={onCardAction} onOpen={onOpen} disabled={disabled} />
+                                <SuggestionsCard key={e.id} message={e} threads={threadMap} onAction={onCardAction} onOpen={onOpen} onShow={onShowDecision} disabled={disabled} />
                             ))}
                         </Box>
                     </Box>

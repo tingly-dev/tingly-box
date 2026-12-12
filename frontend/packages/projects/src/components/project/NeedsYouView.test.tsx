@@ -56,18 +56,23 @@ describe('NeedsYouView', () => {
         expect(within(screen.getByRole('region', { name: 'needsYou.decisions' })).getByText('Tag 2.4?')).toBeInTheDocument();
         const requests = screen.getByRole('region', { name: 'needsYou.requests' });
         expect(within(requests).getByText('go test ./...')).toBeInTheDocument();
-        fireEvent.click(within(requests).getByRole('button', { name: /Tune the pool/ }));
+        expect(within(requests).getAllByText('Tune the pool').length).toBeGreaterThan(0);
+        // The same link back a decision card has, into the thread the request comes from.
+        fireEvent.click(within(requests).getByRole('button', { name: 'thread.requests.openThread' }));
         expect(onOpen).toHaveBeenCalledWith('a');
         expect(within(screen.getByRole('region', { name: 'needsYou.proposals' })).getByText('Backfill the cache')).toBeInTheDocument();
         // The failed thread asks nothing: it stays in the Threads tab only.
         expect(screen.queryByText('Flaky test')).not.toBeInTheDocument();
     });
 
-    it('starts a proposal through the same action as the conversation', () => {
+    it('starts a proposal through the same action as the conversation, and links back to it there', () => {
         const onCardAction = vi.fn(async () => {});
-        withRequests({}, <NeedsYouView {...base} onCardAction={onCardAction} proposals={[proposal('s1', [{ title: 'Backfill the cache', task: 'warm it' }])]} />);
+        const onShowDecision = vi.fn();
+        withRequests({}, <NeedsYouView {...base} onCardAction={onCardAction} onShowDecision={onShowDecision} proposals={[proposal('s1', [{ title: 'Backfill the cache', task: 'warm it' }])]} />);
         fireEvent.click(screen.getByRole('button', { name: 'conversation.start: Backfill the cache' }));
         expect(onCardAction).toHaveBeenCalledWith('s1', 'start', [0]);
+        fireEvent.click(within(screen.getByTestId('suggestions-card')).getByRole('button', { name: 'conversation.showInConversation' }));
+        expect(onShowDecision).toHaveBeenCalledWith('s1');
     });
 
     it('answers a card through the same handler as the conversation, and links back to it', () => {

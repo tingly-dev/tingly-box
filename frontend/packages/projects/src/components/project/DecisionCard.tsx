@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Box, Button, Chip, IconButton, Menu, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { fontSizes } from '@tingly/ui/theme/fonts';
@@ -31,6 +31,16 @@ function DecisionSource({ d, threads, here, onOpen }: { d: DecisionPayload; thre
             {item && <Box component="span" sx={{ flexShrink: 0 }}>{item}</Box>}
             {!title && !item && !(d.thread_id && d.thread_id === here) && <span>{t('conversation.decisionWholeProject')}</span>}
         </Typography>
+    );
+}
+
+/** A card's quiet link back to where it lives (the conversation, a thread): a link, not the card, so acting on the card never jumps. */
+export function ShowLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+    return (
+        <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />} onClick={onClick}
+            sx={{ flexShrink: 0, p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
+            {children}
+        </Button>
     );
 }
 
@@ -115,14 +125,7 @@ export function DecisionCard({ message, threads, here, auto, onChoose, onDismiss
                         </Menu>
                     </>
                 )}
-                {onShow && message.id && (
-                    // A link, not the card: choosing an option here never jumps.
-                    <Button size="small" color="inherit" endIcon={<ArrowForward sx={{ fontSize: 14 }} />}
-                        onClick={() => onShow(message.id!)}
-                        sx={{ flexShrink: 0, p: 0.25, minWidth: 0, fontSize: fontSizes.sm, color: 'text.secondary' }}>
-                        {t('conversation.showInConversation')}
-                    </Button>
-                )}
+                {onShow && message.id && <ShowLink onClick={() => onShow(message.id!)}>{t('conversation.showInConversation')}</ShowLink>}
             </CardHeader>
             <DecisionSource d={d} threads={threads} here={here} onOpen={onOpen} />
             <Typography sx={{ fontWeight: 600, fontSize: fontSizes.base, color: 'text.primary' }}>{d.question}</Typography>
