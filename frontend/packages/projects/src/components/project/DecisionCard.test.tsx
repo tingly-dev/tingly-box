@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../../client';
 import { DecisionCard } from './DecisionCard';
@@ -41,11 +41,20 @@ describe('DecisionCard', () => {
         expect(within(card).queryByRole('button', { name: 'conversation.customOption' })).not.toBeInTheDocument();
         expect(within(card).queryByRole('button', { name: 'conversation.decisionCloseMenu' })).not.toBeInTheDocument();
         expect(within(card).queryByText('conversation.recommended')).not.toBeInTheDocument();
-        expect(within(card).getByText('Merge base and push')).toBeInTheDocument(); // the options stay, for the record
+        // The options, never picked, fold behind a toggle and stay for the record.
+        expect(within(card).queryByText('Merge base and push')).not.toBeInTheDocument();
+        const toggle = within(card).getByRole('button', { name: 'conversation.decisionOptions {"count":2}' });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(within(card).getByText('Merge base and push')).toBeInTheDocument();
+        expect(within(card).queryByRole('button', { name: 'conversation.choose' })).not.toBeInTheDocument();
     });
 
-    it('keeps an answered card without a close menu', () => {
+    it('keeps an answered card without a close menu, its options in view', () => {
         render(<DecisionCard {...base} message={message({ chosen: 1 })} />);
+        expect(screen.getByText("I'll handle it")).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /conversation.decisionOptions/ })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'conversation.decisionCloseMenu' })).not.toBeInTheDocument();
         expect(screen.queryByTestId('decision-closed')).not.toBeInTheDocument();
     });

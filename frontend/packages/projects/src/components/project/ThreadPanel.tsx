@@ -52,17 +52,19 @@ import { withDecisions, type DecisionAuto, type DismissReason } from './decision
 
 const mono = { fontFamily: fontMono } as const;
 
-/** Facts about a thread on one line, separated by dots; empty ones drop out. */
+/** Facts about a thread on one line, separated by dots; empty ones drop out,
+ * including a component that renders nothing (its slot is empty, so no dot). */
 function MetaLine({ items }: { items: React.ReactNode[] }) {
     const shown = items.filter(Boolean);
     if (shown.length === 0) return null;
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, rowGap: 0.25, color: 'text.secondary', fontSize: fontSizes.sm }}>
+        <Box sx={{
+            display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75, rowGap: 0.25, color: 'text.secondary', fontSize: fontSizes.sm,
+            '& > .meta-item:empty': { display: 'none' },
+            '& > .meta-item:not(:empty) ~ .meta-item:not(:empty)::before': { content: '"·"', color: 'text.disabled' },
+        }}>
             {shown.map((x, i) => (
-                <Box key={i} component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
-                    {i > 0 && <Box component="span" sx={{ color: 'text.disabled' }}>·</Box>}
-                    {x}
-                </Box>
+                <Box key={i} component="span" className="meta-item" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>{x}</Box>
             ))}
         </Box>
     );
@@ -573,9 +575,6 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
     if (!thread) {
         return <Box sx={{ p: 2 }}><Skeleton height={40} /><Skeleton variant="rounded" height={200} /></Box>;
     }
-    // Only show the model reported by the last turn. The legacy model field
-    // can hold a configured launch value when no model was reported.
-    const observedModel = thread.reported_model;
     // The task/goal the thread was started with, shown as its checklist card's first line.
     const taskText = thread.task?.trim() ?? '';
     // The phone's one-line checklist bar reads the same progress as the card.
@@ -658,14 +657,17 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
         <Box ref={panelRef} sx={{ display: 'flex', height: '100%', minHeight: 0 }}>
         <Box ref={columnRef} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, height: '100%', minHeight: 0, bgcolor: 'background.default' }}>
             <Box sx={{ px: 1.5, pt: 1, pb: 1, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-                {/* One row to name the thread and act on it, one quiet row of facts. */}
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                {/* One row to name the thread and act on it, one quiet row of facts.
+                    Back has the left column to itself: the title and the facts
+                    start at the same edge, so the way back reads apart from them. */}
+                <Box sx={{ display: 'grid', gridTemplateColumns: hideTitle ? 'minmax(0, 1fr)' : 'auto minmax(0, 1fr)', columnGap: 0.75, alignItems: 'center' }}>
                     {!hideTitle && (backLabel && !phone
                         ? <Button size="small" color="inherit" startIcon={<ArrowBack sx={{ fontSize: '16px !important' }} />} onClick={onBack} aria-label={t('thread.backTo', { place: backLabel })}
                             sx={{ color: 'text.secondary', flexShrink: 0, minWidth: 0, maxWidth: 140, px: 0.75, '& .MuiButton-icon': { mr: 0.5 } }}>
                             <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{backLabel}</Box>
                         </Button>
                         : <IconButton size="small" onClick={onBack} aria-label={t('thread.back')}><ArrowBack fontSize="small" /></IconButton>)}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                     {hideTitle
                         ? <Box sx={{ flex: 1 }} />
                         : <>{!phone && <ThreadRefButton thread={thread} />}<ThreadTitle title={thread.title} onSave={saveTitle} /></>}
@@ -734,8 +736,8 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                         )}
                         {phone && <Box sx={{ px: 2, py: 1, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('phone.desktopNote')}</Box>}
                     </Menu>
-                </Box>
-                <Box sx={{ pl: hideTitle ? 0.5 : 4.5 }}>
+                    </Box>
+                <Box sx={{ gridColumn: hideTitle ? 1 : 2, pl: 0.5 }}>
                     {phone ? (
                         <MetaLine items={[
                             <ThreadState status={thread.status} queued={thread.queued} />,
@@ -745,14 +747,13 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                     ) : (
                         <MetaLine items={[
                             <ThreadState status={thread.status} queued={thread.queued} />,
-                            <Box component="span" title={t('threadSettings.lastModel')} sx={{ ...mono, overflowWrap: 'anywhere' }}>
-                                {t('threadSettings.lastModel')}: {observedModel || t('threadSettings.modelUnknown')}
-                            </Box>,
+                            // The model of the last turn is the details rail's (Environment);
+                            // the next turn's is under the message box.
                             // The folder and branch are the details rail's.
                             !thread.branch && !session && t('thread.noRepo'),
-                            // The work, as badges whose details hover out (the
-                            // rail's Changes card carries them in full).
-                            <ThreadBadges thread={thread} tasks={false} work />,
+                            // Merged and conflicts; the commit count is the rail's
+                            // (Pull requests card), it says nothing about what to do next.
+                            <ThreadBadges thread={thread} tasks={false} />,
                             thread.uncommitted && (
                                 <Tooltip title={t('thread.uncommitted')}>
                                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
@@ -762,6 +763,7 @@ export function ThreadPanel({ projectId, folder = false, threadId, thread, event
                             ),
                         ]} />
                     )}
+                </Box>
                 </Box>
                 {/* A pending request card is already the call to action. */}
                 {needsUser(thread.status) && thread.wait_reason && !pendingRequestId && (

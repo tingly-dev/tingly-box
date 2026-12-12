@@ -101,7 +101,7 @@ export const project: PluralDict<typeof en> = {
         showInConversation: 'Показать в диалоге',
         decisionWholeProject: 'весь проект',
         decisionCloseMenu: 'Закрыть карточку', decisionMarkHandled: 'Отметить как решённое (ответ в чате или уже сделано)', decisionDismiss: 'Отклонить (больше не нужно)',
-        decisionClosedLabel: 'Закрыто',
+        decisionClosedLabel: 'Закрыто', decisionOptions_one: '{{count}} вариант', decisionOptions_few: '{{count}} варианта', decisionOptions_many: '{{count}} вариантов', decisionOptions_other: '{{count}} варианта',
         decisionClosed: {
             merged: 'Решено: PR #{{number}} слит', prClosed: 'Решено: PR #{{number}} закрыт', conflictsGone: 'Решено: конфликты в PR #{{number}} устранены',
             resolved: 'Решено', superseded: 'Заменено более новой карточкой', expired: 'Истекло без ответа',
