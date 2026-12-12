@@ -132,7 +132,8 @@ export default {
     "version": "版本<br/>{{version}}",
     "settings": "设置",
     "nav": {
-      "home": "智能应用",
+      "home": "智能网关",
+      "gatewayRail": "智能网关",
       "settings": "设置",
       // Scenario names intentionally kept in English — do not translate.
       "useOpenAI": "OpenAI SDK",
@@ -572,8 +573,8 @@ export default {
     "success": "服务商添加成功！现在可以创建场景了。",
     "dialog": {
       "title": "服务商已添加",
-      "message": "你的 AI 服务商已成功添加。要前往智能应用页面开始使用吗？",
-      "goToAgents": "前往智能应用",
+      "message": "你的 AI 服务商已成功添加。要前往智能网关页面开始使用吗？",
+      "goToAgents": "前往智能网关",
       "stay": "留在本页"
     }
   },

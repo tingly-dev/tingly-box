@@ -1,4 +1,4 @@
-// The Agent rail item and the app's landing both open the agent page the
+// The Gateway rail item and the app's landing both open the agent page the
 // user was last on, instead of a directory of agents that repeated the
 // sidebar. Kept per browser: it is a convenience, not state that must
 // follow the user around.
@@ -7,8 +7,8 @@ import { SCENARIOS, getHiddenScenarios } from './scenarioRegistry';
 const STORAGE_KEY = 'agent.lastPath';
 const PROFILE_PATH = /^\/agent\/claude_code\/profile\/[^/]+$/;
 
-// Team pages live under /agent/team but belong to the Team rail item; Image
-// API is under /image. Only the Agent sidebar's own pages count.
+// Only client and API configurations are landing pages. Visiting Team or
+// MCP in Gateway does not replace the last agent configuration.
 const agentScenarioOf = (path: string) =>
     PROFILE_PATH.test(path)
         ? SCENARIOS.find((s) => s.id === 'claude_code')

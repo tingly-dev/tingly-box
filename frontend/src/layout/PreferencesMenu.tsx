@@ -129,7 +129,7 @@ export const PreferencesMenu: React.FC<PreferencesMenuProps> = ({ anchorEl, onCl
             </Stack>
             <Divider />
             <MenuList dense sx={{ py: 0.5 }}>
-                {/* Power-ups: which optional items the rail shows (Team,
+                {/* Power-ups: which optional items navigation shows (Team,
                     Image, Remote, Bench, …). A submenu, since it is a list
                     of switches rather than one choice. */}
                 <MenuItem

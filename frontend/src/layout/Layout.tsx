@@ -107,7 +107,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     // Edit mode of the Agent sidebar: every agent, hidden ones included,
     // each with its visibility toggle. It replaced the /agent card page.
     const [editingAgents, setEditingAgents] = useState(false);
-    const { toggleHidden } = useHiddenScenarios();
+    const { toggleHidden, isHidden } = useHiddenScenarios();
     const { togglePinned } = usePinnedScenarios();
     const { dismissed: tipDismissed, dismiss: dismissTip } = useOneTimeTip(AGENT_VISIBILITY_TIP_KEY);
     const { dismissed: teamTipDismissed, dismiss: dismissTeamTip } = useOneTimeTip(TEAM_POWER_TIP_KEY);
@@ -197,7 +197,9 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Tooltip>
     );
 
-    const featureId = activeActivity === 'image' ? 'imagegen' : activeActivity === 'team' ? 'team' : activeActivity === 'projects' && flags.enableProjects ? 'projects' : undefined;
+    const teamPage = /^\/agent\/team(?:\/|$)/.test(location.pathname) && !isHidden('team');
+    const featureLabel = teamPage ? t('layout.team') : activeActivityLabel;
+    const featureId = activeActivity === 'image' ? 'imagegen' : teamPage ? 'team' : activeActivity === 'projects' && flags.enableProjects ? 'projects' : undefined;
     const disableFeature = async () => {
         if (!featureId || featureBusy) return;
         if (featureId === 'projects') {
@@ -215,15 +217,15 @@ const LayoutInner = ({ children }: LayoutProps) => {
         }
         if (featureId === 'team') dismissTeamTip();
         navigate('/agent');
-        announceFeatureDisabled(activeActivityLabel);
+        announceFeatureDisabled(featureLabel);
     };
 
     const sidebarHeaderAction = (
-        <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+        <Stack direction="row" spacing={teamPage ? 0 : 0.5} sx={{ alignItems: 'center', mr: teamPage ? -1 : 0 }}>
             {featureId && (
-                <Tooltip title={t('layout.featureSwitch.disable', { name: activeActivityLabel })} arrow placement="bottom">
+                <Tooltip title={t('layout.featureSwitch.disable', { name: featureLabel })} arrow placement="bottom">
                     <IconButton ref={featureButtonRef} size="small" disabled={featureBusy || flags.loading}
-                        aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableFeature()} sx={{ color: 'text.secondary' }}>
+                        aria-label={t('layout.featureSwitch.disable', { name: featureLabel })} onClick={() => void disableFeature()} sx={{ color: 'text.secondary' }}>
                         <IconPower size={18} />
                     </IconButton>
                 </Tooltip>
@@ -256,7 +258,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Stack>
     );
 
-    const showTip = !disabledNotice && !tipDismissed && activeActivity === 'scenario' && hasSidebar && !sidebarCollapsed && !!eyeEl && eyeEl.isConnected;
+    const showTip = !teamPage && !disabledNotice && !tipDismissed && activeActivity === 'scenario' && hasSidebar && !sidebarCollapsed && !!eyeEl && eyeEl.isConnected;
     const visibilityTip = (
         <CoachMark
             open={showTip}
@@ -325,7 +327,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
             <CoachMark open={!!disabledNotice} anchorEl={disabledNotice?.anchor ?? null} align="bottom"
                 title={t('layout.featureSwitch.disabledTitle', { name: disabledNotice?.name })}
                 text={t('layout.featureSwitch.disabledText')} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={() => setDisabledNotice(null)} />
-            <CoachMark open={!teamTipDismissed && activeActivity === 'team' && !sidebarCollapsed && !!featureButton?.isConnected && !disabledNotice}
+            <CoachMark open={!teamTipDismissed && teamPage && !sidebarCollapsed && !!featureButton?.isConnected && !disabledNotice}
                 anchorEl={featureButton} title={t('layout.featureSwitch.teamTitle')}
                 text={t('layout.featureSwitch.teamText')} gotItLabel={t('layout.coachMarks.gotIt')} onDismiss={dismissTeamTip} />
             {!isHubPage && <FloatingStatusIndicators />}

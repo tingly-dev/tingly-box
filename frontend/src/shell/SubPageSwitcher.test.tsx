@@ -14,9 +14,10 @@ vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profil
 vi.mock('@/features/mcp/profileStore', () => ({ useMCPProfiles: () => [{ id: 'default', name: 'Default' }, { id: 'm2', name: 'Extra' }] }));
 vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => [{ id: 'i1', name: 'Poster', refs: [] }] }));
 vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [{ slug: 'a', name: 'Alpha', is_default: true }, { slug: 'b', name: 'Beta' }] }) }));
-vi.mock('@/services/uiPrefs', () => ({ syncUiPrefs: vi.fn() }));
+vi.mock('@/services/uiPrefs', () => ({ syncUiPrefs: vi.fn(), setSyncedItem: (k: string, v: string) => localStorage.setItem(k, v) }));
 
 import { useActivityItems } from '@/layout/useActivityItems';
+import { resolveActiveActivity } from '@/layout/activeActivity';
 import MobileShell from './MobileShell';
 import { hasSubPages, subPageGroups } from './mobileSubPages';
 
@@ -25,13 +26,16 @@ const pathsOf = (item: ActivityItem) =>
 
 const activities = () => renderHook(() => useActivityItems()).result.current.filter((i) => !i.sidebar && pathsOf(i).length > 1);
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    localStorage.clear();
+});
 
 describe('phone sub-pages', () => {
     it('cover every page the desktop sidebar lists, for every activity', () => {
         const list = activities();
-        // Agent, Team, Image, Dashboard, Power-ups and System all have several pages.
-        expect(list.map((i) => i.key)).toEqual(expect.arrayContaining(['scenario', 'team', 'image', 'dashboard', 'powerups', 'system']));
+        // Gateway, Image, Dashboard, Power-ups and System all have several pages.
+        expect(list.map((i) => i.key)).toEqual(expect.arrayContaining(['scenario', 'image', 'dashboard', 'powerups', 'system']));
         for (const item of list) {
             for (const path of pathsOf(item)) {
                 const pages = subPageGroups(item, path).flat();
@@ -61,6 +65,7 @@ describe('phone sub-pages', () => {
             );
             fireEvent.click(screen.getByRole('button', { name: 'mobile.subPages.switch' }));
             const sheet = screen.getByRole('dialog');
+            for (const button of within(sheet).queryAllByRole('button', { expanded: false })) fireEvent.click(button);
             const hrefs = within(sheet).getAllByRole('link').map((a) => a.getAttribute('href'));
             expect(hrefs, item.key).toEqual(paths);
             cleanup();
@@ -77,5 +82,71 @@ describe('phone sub-pages', () => {
             expect(screen.queryByRole('button', { name: 'mobile.subPages.switch' }), path).not.toBeInTheDocument();
             cleanup();
         }
+    });
+});
+
+
+describe('Gateway navigation', () => {
+    const openSheet = (path: string) => {
+        render(
+            <MemoryRouter initialEntries={[path]}>
+                <Routes><Route element={<MobileShell />}><Route path="*" element={<p>page</p>} /></Route></Routes>
+            </MemoryRouter>,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'mobile.subPages.switch' }));
+        return within(screen.getByRole('dialog'));
+    };
+
+    it('moves Team into Gateway once, preserves its switch and lights the gateway for deep links', () => {
+        const items = activities();
+        expect(items.some(item => item.key === 'team')).toBe(false);
+        const paths = pathsOf(items.find(item => item.key === 'scenario')!);
+        expect(paths.filter(path => path.startsWith('/agent/team'))).toEqual(['/agent/team', '/agent/team/b', '/agent/team/keys']);
+        const sheet = openSheet('/agent/team/b');
+        expect(sheet.getByRole('button', { name: 'Team', expanded: true })).toBeInTheDocument();
+        expect(sheet.getByRole('link', { name: /Beta/ })).toHaveAttribute('aria-current', 'page');
+        cleanup();
+        // Pre-v4 installations had Team hidden by default; this is a current user choice.
+        localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
+        localStorage.setItem('scenario.hiddenScenarios', '["team"]');
+        const hidden = activities();
+        expect(pathsOf(hidden.find(item => item.key === 'scenario')!).some(path => path.startsWith('/agent/team'))).toBe(false);
+        expect(resolveActiveActivity(hidden, '/agent/team/b', 'powerups')).toBe('scenario');
+    });
+
+    it('owns MCP links even before the profile list loads; Power-ups no longer lists them', () => {
+        const items = activities();
+        for (const path of ['/mcp/tools', '/mcp/sources', '/mcp/profile/new', '/mcp/profile/unknown', '/mcp/server-tools']) {
+            expect(resolveActiveActivity(items, path, 'powerups'), path).toBe('scenario');
+        }
+        expect(pathsOf(items.find(i => i.key === 'powerups')!).some(p => p.startsWith('/mcp/'))).toBe(false);
+    });
+
+    it('defaults to the current group, restores multiple groups and remembers all closed across remounts', () => {
+        let sheet = openSheet('/mcp/tools');
+        const toggle = (name: string) => fireEvent.click(sheet.getByRole('button', { name }));
+        const expanded = () => sheet.queryAllByRole('button', { expanded: true }).map(b => b.textContent);
+        expect(sheet.getAllByRole('button').map(b => b.textContent)).toEqual(['Claude Code', 'Agents', 'Team', 'API', 'MCP']);
+        expect(expanded()).toEqual(['MCP']);
+        toggle('API');
+        cleanup();
+        sheet = openSheet('/agent/codex');
+        expect(expanded()).toEqual(['API', 'MCP']);
+        toggle('MCP');
+        toggle('API');
+        cleanup();
+        sheet = openSheet('/agent/claude_code');
+        expect(expanded()).toEqual([]);
+    });
+
+    it('keeps pinned items above closed groups without duplicates and respects hidden pins', () => {
+        localStorage.setItem('scenario.pinnedScenarios', '["codex","pi"]');
+        localStorage.setItem('scenario.hiddenScenarios', '["pi"]');
+        const sheet = openSheet('/mcp/tools');
+        expect(sheet.getAllByRole('link')[0]).toHaveAttribute('href', '/agent/codex');
+        fireEvent.click(sheet.getByRole('button', { name: 'Agents' }));
+        const links = sheet.getAllByRole('link').map(a => a.getAttribute('href'));
+        expect(links.filter(path => path === '/agent/codex')).toHaveLength(1);
+        expect(links).not.toContain('/agent/pi');
     });
 });

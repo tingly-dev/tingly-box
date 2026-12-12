@@ -178,7 +178,7 @@ export const SCENARIOS: ScenarioDescriptor[] = [
         id: 'team',
         labelKey: 'layout.nav.useTeam',
         descKey: 'scenarioOverview.descriptions.team',
-        // Lives under the Team rail item; hiding it here hides that rail item.
+        // The Team power-up controls the entire Team group in Gateway.
         path: '/agent/team',
         icon: (size) => <IconUsers sx={{ fontSize: size }} />,
         hideable: true,

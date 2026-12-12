@@ -63,7 +63,7 @@ interface PowerUpsMenuProps {
     onMouseLeave?: () => void;
 }
 
-// Power-ups — optional rail items (Team, Image, Remote, Bench, …), switched
+// Power-ups — optional features (Team, Image, Remote, Bench, …), switched
 // on and off from a submenu of the user menu (PreferencesMenu), next to the
 // other set-once choices about how the app looks. Flag-backed ones use
 // the same `_global` flags as System → Experimental (which stays as the full
@@ -84,7 +84,7 @@ export const PowerUpsMenu: React.FC<PowerUpsMenuProps> = ({ anchorEl, onClose, o
 
     const iconSx = { fontSize: 20, color: 'text.secondary' };
     const powerUps: PowerUp[] = [
-        // Team and Image are rail items switched through the hidden-scenario
+        // Team and Image are switched through the hidden-scenario
         // set (the same one the Agent sidebar's edit mode uses); they used to
         // be cards on the /agent page.
         ...(['team', 'imagegen'] as const).flatMap((id) => {
