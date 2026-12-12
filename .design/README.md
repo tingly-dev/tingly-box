@@ -182,6 +182,7 @@
 | [mcp.md](./mcp.md) | **MCP / Server Tool / Web Tool 总览（SSOT）**：来源、MCP profile、Server Tool、Advisor、Web Tool 的关系；各自在哪里启用；网关请求路径与 profile 端点路径；列表/分组 UI；被推翻的决定（历史） | 已实现（#2874 #2885 #2894）；合并了原 mcp-profiles / mcp-settings-ia / mcp-tool-groups |
 | [tools.md](./tools.md) | Tools 区目标信息架构：Connections + Access profile；Advisor 清理配置、保留为普通 server tool，由后端内部 rule flag 选择（暂无 UI）；Server Tools 页面/来源退役；Default profile 退役为隐式 All tools（含折叠 caveat 与迁移） | 后端已实现；前端暂存（独立分支） |
 | [github-mcp.md](./github-mcp.md) | GitHub MCP 预设：固定工具子集 + 每个 MCP profile 的仓库范围（TEP #2308） | 已实现 |
+| [image-mcp.md](./image-mcp.md) | 内置 Images MCP 来源：`generate` / `edit` 两个工具，复用 imagegen rule 路由，返回文件路径 + 预览图（TEP #3142） | 提议 |
 | [mcp-paste-import.md](./mcp-paste-import.md) | 连接表单里粘贴命令/配置自动填字段（纯前端） | 已实现 |
 | [webtool.md](./webtool.md) | Web Tool 只在 rule flag 上（TEP #2889，无全局开关）：每个工具一行就地选来源、填 key；key 全局一份、只写，MCP 配置响应脱敏 | 已实现（#2885） |
 | [agent-quickstart.md](./agent-quickstart.md) | Agent 页 Quick Start 与安装入口 | 已实施（TEP-2336） |

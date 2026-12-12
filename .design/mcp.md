@@ -14,6 +14,7 @@ Sub-documents own the details:
 | Web backends layout (DeepSeek / Serper / Jina, `internal/webtools`) | `arch/web-server-tools-arch.md`, `deepseek.md` |
 | Claude Code profile → MCP profile (`--mcp-config`), MCP token, Projects launches | `claude-profile-mcp.md` |
 | GitHub preset (fixed tool subset, repo scope) | `github-mcp.md` |
+| Built-in Images source (`generate` / `edit` over the image routes; proposed) | `image-mcp.md` |
 | Paste a command or config into the connection form | `mcp-paste-import.md` |
 
 ## 1. Concepts
