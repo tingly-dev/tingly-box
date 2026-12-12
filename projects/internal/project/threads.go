@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -90,6 +91,10 @@ type Report struct {
 	// UserWords are what the user told the thread directly since its last
 	// report, as the system copied it.
 	UserWords []UserWord
+	// quoted is the quotes the turn was given, one list per message (Cites
+	// is read from them); a follow-up turn that replaces a held report
+	// reads the held turn's with its own.
+	quoted [][]string
 	// Events are the PR changes of a github report (Thread is the first one's).
 	Events []prEvent
 }
@@ -1633,8 +1638,15 @@ func (m *Threads) settle(threadID string, end engine.TurnEnd, out outcome, tally
 	report := Report{Kind: ReportFinished, Text: strings.TrimSpace(tally.text)}
 	if !session {
 		report.Text = stripCites(report.Text)
-		report.Cites = m.turnCites(t, tally.quoted)
+		report.quoted = tally.quoted
 		report.UserWords = m.userWordsSinceReport(threadID)
+		if prevHeld != nil {
+			// This turn's report replaces the held one: what that turn was
+			// given is part of it, or the coordinator never hears it.
+			report.quoted = append(slices.Clone(prevHeld.quoted), report.quoted...)
+			report.UserWords = mergeUserWords(prevHeld.UserWords, report.UserWords)
+		}
+		report.Cites = m.turnCites(t, report.quoted)
 		if r := tally.reply; r != nil && report.Text != strings.TrimSpace(r.Content) && strings.TrimSpace(r.Content) == strings.TrimSpace(tally.text) {
 			// The CITES line is for the system: the reply in the transcript
 			// reads as the report does, so the two show as one.

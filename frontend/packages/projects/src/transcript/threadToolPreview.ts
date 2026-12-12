@@ -13,6 +13,24 @@ export interface PreviewText {
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
+
+// The coordinator's tools that cite the user's messages (cite: ids).
+const CITING_TOOL = /(?:^|__)(start_thread|propose_threads|message_thread|stop_thread)$/;
+
+// citedIds is every id a coordinator's call cites, in order and once each:
+// start_thread, message_thread and stop_thread cite at the top, each of
+// propose_threads' threads cites its own. Empty for any other tool.
+export const citedIds = (name: string, input: unknown): string[] => {
+    const tool = CITING_TOOL.exec(name)?.[1];
+    if (!tool || input == null || typeof input !== 'object') return [];
+    const record = input as Record<string, unknown>;
+    const all = tool === 'propose_threads'
+        ? (Array.isArray(record.threads) ? record.threads : []).flatMap((s) => (s && typeof s === 'object' ? ids((s as Record<string, unknown>).cite) : []))
+        : ids(record.cite);
+    return [...new Set(all)];
+};
+
 // threadToolSections reads a start_thread, propose_threads or message_thread
 // call as the thread it starts (its title over its task) or the message it
 // sends (to whom over what), each text shortened like any preview. Undefined

@@ -144,3 +144,15 @@ export const nextMidnight = (now: number): number => {
     const d = new Date(now);
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
 };
+
+// metaTime is the phone footer's time: no hover on a touch screen, so it is
+// always shown, short (the day only when it is not today).
+export const metaTime = (at: string | undefined, language: string): string | undefined => {
+    if (!at) return undefined;
+    const date = new Date(at);
+    if (Number.isNaN(date.getTime())) return undefined;
+    const today = new Date(serverNow()).toDateString() === date.toDateString();
+    return new Intl.DateTimeFormat(language, today
+        ? {hour: '2-digit', minute: '2-digit'}
+        : {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}).format(date);
+};

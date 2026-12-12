@@ -11,6 +11,8 @@ import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react
 import {useTranslation} from 'react-i18next';
 import type {AttachmentsComponent, CodeBlockComponent, DraftStorage, SubagentSteps} from './context';
 import {TranscriptHostProvider, useDraft, useTranscriptHost} from './context';
+import {CitedQuotes, LoadedMessagesProvider} from './CitedQuotes';
+import {splitQuote} from './citedQuote';
 import {CardHeader} from './CardHeader';
 import type {ActivityStep, CommandPayload, RequestBlock, RequestOutcome, TaskState, ThinkingStep, Todo, TodoGroup, ToolStep, TranscriptBlock, TranscriptEntry, WorkingVerb} from './model';
 import {CHECKLIST_TOOL, FOLD_MIN_CALLS, agentReport, agentStatus, approvalSubject, askQuestions, blockTime, firstNewBlock, formatTokens, hasFiles, uniqueFiles, todoGroups, requestOutcome, summarizeRun, toolSummary, workingState} from './model';
@@ -20,12 +22,12 @@ import QuestionCard from './QuestionCard';
 import {serverNow} from '../utils/serverClock';
 import {DisclosureChevron, DisclosureRow} from '../components/common/Disclosure';
 import {HoverPreview, PreviewHint, PreviewSection, clip} from './HoverPreview';
-import {threadToolSections} from './threadToolPreview';
+import {citedIds, threadToolSections} from './threadToolPreview';
 import { radius } from '@tingly/ui/theme/radius';
 import { conversationText, messageSpacing, userBubble, userMessageWidth } from './conversationStyles';
 import {conciseBlock, type MessageDetail} from './messageDetail';
 import {messageCopyText} from './copyText';
-import {exactLabel, fullLabel, markLabel, nextMidnight, timeMarks, type TimeMark} from './timeMarks';
+import {exactLabel, fullLabel, markLabel, metaTime, nextMidnight, timeMarks, type TimeMark} from './timeMarks';
 
 // Respond answers a request. remember asks to allow the tool from now on
 // without asking (offered only when the host passes rememberLabel); answers
@@ -82,6 +84,9 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
     const {t} = useTranslation();
     const {attachments: Attachments, stopPending} = useTranscriptHost();
     const files = message.attachments ?? [];
+    // The user's words the system quoted under a message to a thread show
+    // as quotes below its text.
+    const {text, quotes} = useMemo(() => splitQuote(message.content), [message.content]);
     return (
         <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end'}}>
             {message.author && <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.25}}>{message.author}</Typography>}
@@ -92,8 +97,9 @@ const UserBubble = ({message, phone = false}: {message: TranscriptEntry; phone?:
                 <Box sx={{...userBubble, overflow: 'hidden'}}>
                     {message.context && <Typography variant="caption" sx={{display: 'block', color: 'text.secondary', mb: 0.25}}>{message.context}</Typography>}
                     {phone
-                        ? <ClampedText lines={10} bubble><Typography variant="body1" sx={conversationText}>{message.content}</Typography></ClampedText>
-                        : <Typography variant="body1" sx={conversationText}>{message.content}</Typography>}
+                        ? <ClampedText lines={10} bubble><Typography variant="body1" sx={conversationText}>{text}</Typography></ClampedText>
+                        : <Typography variant="body1" sx={conversationText}>{text}</Typography>}
+                    {quotes.length > 0 && <Box sx={{mt: 1}}><CitedQuotes ids={quotes.map((q) => q.id)} quoted={quotes}/></Box>}
                 </Box>
             )}
             {message.pending && (
@@ -262,6 +268,8 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
     // A denied call fails by definition; the tag already says why.
     const failed = step.isError && outcome !== 'denied';
     const input = prettyInput(step.input);
+    // The user's messages a coordinator's call cites: shown as quotes, not ids.
+    const cites = useMemo(() => citedIds(step.name, step.input), [step.name, step.input]);
     // A clipped call reads itself whole when the user opens it (not when
     // "expand all" opens every row at once: then it waits for "Show all").
     const {subagents: host} = useTranscriptHost();
@@ -286,6 +294,7 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
                 {thread
                     ? thread.map((s, i) => <PreviewSection key={i} label={s.label} text={s.text} mono={false}/>)
                     : input && <PreviewSection label={t('projects.transcript.input', {defaultValue: 'Input'})} text={shownInput.text}/>}
+                {cites.length > 0 && <Box sx={{my: 1}}><CitedQuotes ids={cites}/></Box>}
                 {step.result && <PreviewSection label={t('projects.transcript.output', {defaultValue: 'Output'})} text={shownOutput.text}/>}
                 {((thread ? thread.some((s) => s.clipped) : shownInput.clipped) || shownOutput.clipped || step.clipped) && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
             </>
@@ -315,6 +324,7 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
             <Collapse in={open} unmountOnExit>
                 <Stack spacing={0.75} sx={{mt: 0.5, mb: 1, pl: 1.5, borderLeft: 2, borderColor: 'divider'}}>
                     {input && <Section label={t('projects.transcript.input', {defaultValue: 'Input'})}>{input}</Section>}
+                    {cites.length > 0 && <CitedQuotes ids={cites}/>}
                     {step.result && <Section label={t('projects.transcript.output', {defaultValue: 'Output'})}>{step.result}</Section>}
                     {step.clipped && host?.whole && (readingWhole
                         ? <Typography variant="caption" sx={{color: 'text.secondary'}}>{t('projects.transcript.loadingWhole', {defaultValue: 'Loading the rest…'})}</Typography>
@@ -882,18 +892,6 @@ const MessageCopyButton = ({text}: {text: string}) => {
             </IconButton>
         </Tooltip>
     );
-};
-
-// metaTime is the phone footer's time: no hover on a touch screen, so it is
-// always shown, short (the day only when it is not today).
-const metaTime = (at: string | undefined, language: string): string | undefined => {
-    if (!at) return undefined;
-    const date = new Date(at);
-    if (Number.isNaN(date.getTime())) return undefined;
-    const today = new Date(serverNow()).toDateString() === date.toDateString();
-    return new Intl.DateTimeFormat(language, today
-        ? {hour: '2-digit', minute: '2-digit'}
-        : {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'}).format(date);
 };
 
 // MessageFooter is the metadata line under a message: its source (a host's
@@ -1470,12 +1468,16 @@ const Transcript = ({blocks, pendingRequestId, working, backgroundTasks = 0, det
     const showWaiting = detail === 'concise' && working && !!pendingRequestId;
     const groups = useMemo(() => todoGroups(blocks), [blocks]);
     const currentGroup = groups.at(-1);
+    // The user's messages on the page, for a call's cited ids to read.
+    const users = useMemo(() => blocks.flatMap((b) => (b.type === 'user' ? [b.message] : [])), [blocks]);
 
     return (
         <TranscriptHostProvider detail={detail} drafts={drafts} subagents={subagents} codeBlock={codeBlock} attachments={attachments} rememberLabel={rememberLabel} responseRecovery={responseRecovery} messageSource={messageSource} renderCustom={renderCustom} stopPending={onStopPending}>
             <Stack spacing={messageSpacing}>
                 {!hideChecklist && currentGroup && <Box sx={{position: 'sticky', top: 0, zIndex: 1}}><ChecklistCard key={currentGroup.id} todos={currentGroup.todos} history={groups.slice(0, -1)} working={working}/></Box>}
-                <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
+                <LoadedMessagesProvider value={users}>
+                    <BlockList anchored timeMarked blocks={blocks} pendingRequestId={pendingRequestId} working={working} expandAll={expandAll} onRespond={onRespond} newFrom={firstNewBlock(blocks, newSince)}/>
+                </LoadedMessagesProvider>
                 {showWorking && <WorkingLine blocks={blocks}/>}
                 {showWaiting && <WorkingLine blocks={blocks} state="waiting"/>}
                 {showBackground && <WorkingLine blocks={blocks} state="background" count={running}/>}
