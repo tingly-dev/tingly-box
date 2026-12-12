@@ -4,7 +4,7 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContent
 import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, isFolder, type BackgroundTask, type components, unwrap, type Project, type PublishedFile, type Thread, type ThreadEvent } from '../client';
-import { ConversationPane } from '../components/project/ConversationPane';
+import { ConversationPane, openProposals } from '../components/project/ConversationPane';
 import { OverviewPane, type OverviewTab } from '../components/project/OverviewPane';
 import { needsYouCount } from '../components/project/NeedsYouView';
 import { ProjectMoreMenu } from '../components/project/ProjectMoreMenu';
@@ -403,8 +403,10 @@ export default function ProjectPage() {
     // can offer them without scrolling the conversation back: the server's
     // whole pending list, plus the transcript's copy of each.
     const decisions = useMemo(() => mergeDecisions(serverDecisions, decisionMessages(messages)), [serverDecisions, messages]);
-    // What waits on the user: the open decision cards and the threads that need them (the Needs you tab's count).
-    const waiting = needsYouCount(decisions, threads);
+    // The coordinator's proposal cards with a thread still to start (the Needs you tab lists them).
+    const proposals = useMemo(() => (messages ?? []).filter((e) => e.kind === 'suggestions' && openProposals(e.payload) > 0), [messages]);
+    // What waits on the user's decision: those cards, the open decisions and the threads' pending requests (the Needs you tab's count).
+    const waiting = needsYouCount(decisions, proposals, threads, requests.byThread);
     // The one setting that answers decision cards by itself, wherever they show.
     const decisionAuto = useMemo(() => project ? { setting: project.coordinator_auto_answer, since: project.coordinator_auto_answer_since } : undefined,
         [project]);
@@ -631,9 +633,18 @@ export default function ProjectPage() {
             />
         </ReferenceProvider>
     ) : null;
+    // A proposal card's Start / Dismiss, from the conversation or the Needs you tab.
+    const cardAction = async (mid: string, action: string, indexes: number[]) => {
+        try {
+            const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));
+            conversation.apply(m);
+        } catch (e) {
+            notify((e as Error).message, 'error');
+        }
+    };
     const overviewEl = (initialTab?: OverviewTab) => (
         <OverviewPane key={initialTab} projectId={id} threads={threads} onOpen={openFromOverview} onTasks={openTasksList} libraryKey={libraryKey} selectedId={threadId} initialTab={initialTab}
-            needs={project ? { project, decisions, threadMap, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
+            needs={project ? { project, decisions, proposals, threadMap, onCardAction: cardAction, onChooseDecision: chooseDecision, onDismissDecisions: dismissDecisions, onShowDecision: showCoordinatorReply, disabled: blocked || savingDefaults } : undefined} />
     );
     const threadInSide = !!threadEl && threadAt === 'side';
     // The side pane holds the Overview, or the open thread in its place; with the
@@ -843,14 +854,7 @@ export default function ProjectPage() {
                         onChooseDecision={chooseDecision}
                         onDismissDecision={dismissDecision}
                         decisionAuto={decisionAuto}
-                        onCardAction={async (mid, action, indexes) => {
-                            try {
-                                const m = await unwrap(api.POST('/api/v1/threads/{id}/events/{eid}/action', { params: { path: { id: mainThreadId, eid: mid } }, body: { action, indexes } }));
-                                conversation.apply(m);
-                            } catch (e) {
-                                notify((e as Error).message, 'error');
-                            }
-                        }}
+                        onCardAction={cardAction}
                         onStop={stopCoordinator}
                     />
                     )}

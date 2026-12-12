@@ -20,6 +20,7 @@ import QuestionCard from './QuestionCard';
 import {serverNow} from '../utils/serverClock';
 import {DisclosureChevron, DisclosureRow} from '../components/common/Disclosure';
 import {HoverPreview, PreviewHint, PreviewSection, clip} from './HoverPreview';
+import {threadToolSections} from './threadToolPreview';
 import { radius } from '@tingly/ui/theme/radius';
 import { conversationText, messageSpacing, userBubble, userMessageWidth } from './conversationStyles';
 import {conciseBlock, type MessageDetail} from './messageDetail';
@@ -276,13 +277,17 @@ const ToolRow = ({step, live, expandAll, pendingRequestId}: {step: ToolStep; liv
 
     const preview = () => {
         if (!input && !step.result) return null;
+        // A thread tool's input is a thread's task or a message to one: shown as text.
+        const thread = threadToolSections(step.name, step.input, t);
         const shownInput = clip(input);
         const shownOutput = clip(step.result ?? '');
         return (
             <>
-                {input && <PreviewSection label={t('projects.transcript.input', {defaultValue: 'Input'})} text={shownInput.text}/>}
+                {thread
+                    ? thread.map((s, i) => <PreviewSection key={i} label={s.label} text={s.text} mono={false}/>)
+                    : input && <PreviewSection label={t('projects.transcript.input', {defaultValue: 'Input'})} text={shownInput.text}/>}
                 {step.result && <PreviewSection label={t('projects.transcript.output', {defaultValue: 'Output'})} text={shownOutput.text}/>}
-                {(shownInput.clipped || shownOutput.clipped || step.clipped) && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
+                {((thread ? thread.some((s) => s.clipped) : shownInput.clipped) || shownOutput.clipped || step.clipped) && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
             </>
         );
     };
@@ -1318,13 +1323,27 @@ export const ChecklistCard = ({todos, working, history = [], task, taskOpen = fa
     const open = choice ?? !finished;
     const current = todos.find((x) => x.status === 'in_progress');
     const title = task?.trim() ?? '';
+    const taskLine = useRef<HTMLSpanElement>(null);
     return (
         <Paper variant="outlined" data-checklist sx={{borderRadius: radius.card, overflow: 'hidden', bgcolor: 'background.paper'}}>
             {title && (
                 <>
-                    <DisclosureRow open={taskOpen} onToggle={onToggleTask} sx={{gap: 1}}>
-                        <Typography variant="body2" noWrap sx={{fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0}}>{title}</Typography>
-                    </DisclosureRow>
+                    <HoverPreview disabled={taskOpen} render={() => {
+                        // The heading is the task on one line: preview it only when that hides some of it.
+                        const el = taskLine.current;
+                        if (!title.includes('\n') && (!el || el.scrollWidth <= el.clientWidth)) return null;
+                        const shown = clip(title);
+                        return (
+                            <>
+                                <PreviewSection text={shown.text} mono={false}/>
+                                {shown.clipped && <PreviewHint>{t('projects.transcript.previewClipped', {defaultValue: 'Shortened — click to see it all'})}</PreviewHint>}
+                            </>
+                        );
+                    }}>
+                        <DisclosureRow open={taskOpen} onToggle={onToggleTask} sx={{gap: 1}}>
+                            <Typography ref={taskLine} variant="body2" noWrap sx={{fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0}}>{title}</Typography>
+                        </DisclosureRow>
+                    </HoverPreview>
                     <Collapse in={taskOpen} unmountOnExit>
                         <Box sx={{px: 1.5, pb: 1.25, pt: 0.25, borderTop: 1, borderColor: 'divider', maxHeight: 260, overflowY: 'auto'}}>
                             <Markdown content={title}/>

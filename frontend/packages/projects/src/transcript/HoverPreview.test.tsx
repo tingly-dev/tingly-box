@@ -1,10 +1,10 @@
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import Transcript from './Transcript';
+import Transcript, {ChecklistCard} from './Transcript';
 import type {ActivityStep, TranscriptBlock} from './model';
 import {PREVIEW_CLOSE_DELAY, PREVIEW_OPEN_DELAY, clip} from './HoverPreview';
 
-vi.mock('react-i18next', () => ({useTranslation: () => ({i18n: {language: 'en'}, t: (_key: string, opts: {defaultValue: string; count?: number}) => opts.defaultValue.replace('{{count}}', String(opts.count))})}));
+vi.mock('react-i18next', () => ({useTranslation: () => ({i18n: {language: 'en'}, t: (_key: string, opts: {defaultValue: string} & Record<string, unknown>) => opts.defaultValue.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => String(opts[k]))})}));
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -146,6 +146,70 @@ describe('hover preview of a folded subagent', () => {
         expect(preview).toHaveTextContent('Look for where the theme is applied');
         expect(preview).toHaveTextContent('In src/theme/index.ts');
         expect(preview).not.toHaveTextContent('hidden-step-output');
+    });
+});
+
+describe('hover preview of a thread tool call', () => {
+    const call = (name: string, input: unknown, result = 'started #4'): ActivityStep => ({type: 'tool', id: name, name, input, result, isError: false});
+    const preview = (name: RegExp) => {
+        fireEvent.pointerEnter(screen.getByRole('button', {name}), mouse);
+        wait(PREVIEW_OPEN_DELAY + 10);
+        return screen.getByRole('tooltip');
+    };
+
+    it('shows the thread start_thread starts: its title over its task, as text', () => {
+        show([{type: 'activity', steps: [call('mcp__tingly-projects__start_thread', {title: 'Fix Safari export', task: 'Goal: the export button works.\nVerify in Safari 17.'})]}]);
+        const shown = preview(/start_thread/);
+        expect(shown).toHaveTextContent('Fix Safari export');
+        // The task reads as written, its line break kept, not as escaped JSON.
+        expect(shown.textContent).toContain('Goal: the export button works.\nVerify in Safari 17.');
+        expect(shown).not.toHaveTextContent('"task"');
+        expect(shown).toHaveTextContent('started #4');
+    });
+
+    it('shows each proposed thread and the message sent to a thread', () => {
+        show([{type: 'activity', steps: [call('mcp__tingly-projects__propose_threads', {threads: [{title: 'Add spans', task: 'Trace /charge'}, {title: 'Tune pool', task: 'Size the pool'}]}, 'proposed 2')]}]);
+        const proposed = preview(/propose_threads/);
+        expect(proposed).toHaveTextContent('Add spans');
+        expect(proposed).toHaveTextContent('Trace /charge');
+        expect(proposed).toHaveTextContent('Size the pool');
+        cleanup();
+
+        show([{type: 'activity', steps: [call('mcp__tingly-projects__message_thread', {thread_id: '#3', message: 'Rebase on main, then rerun CI.'}, 'sent')]}]);
+        const sent = preview(/message_thread/);
+        expect(sent).toHaveTextContent('To #3');
+        expect(sent).toHaveTextContent('Rebase on main, then rerun CI.');
+        expect(sent).not.toHaveTextContent('"message"');
+    });
+
+    it('shortens a long task with the click hint', () => {
+        const task = Array.from({length: 200}, (_, i) => `step ${i}`).join('\n');
+        show([{type: 'activity', steps: [call('mcp__tingly-projects__start_thread', {title: 'Long one', task})]}]);
+        const shown = preview(/start_thread/);
+        expect(shown).toHaveTextContent('step 0');
+        expect(shown).not.toHaveTextContent('step 199');
+        expect(shown.querySelector('[data-preview-hint]')).toHaveTextContent('click to see it all');
+    });
+});
+
+describe('hover preview of a thread’s task heading', () => {
+    it('shows the whole task under its one-line heading, and nothing once it is open', () => {
+        const {rerender} = render(<ChecklistCard todos={[]} working={false} onToggleTask={vi.fn()} task={'Fix the export\nIt fails in Safari only.'}/>);
+        const heading = screen.getByRole('button', {name: /Fix the export/});
+        fireEvent.pointerEnter(heading, mouse);
+        wait(PREVIEW_OPEN_DELAY + 10);
+        expect(screen.getByRole('tooltip')).toHaveTextContent('It fails in Safari only.');
+
+        rerender(<ChecklistCard todos={[]} working={false} onToggleTask={vi.fn()} task={'Fix the export\nIt fails in Safari only.'} taskOpen/>);
+        fadeOut();
+        expect(card()).toBeNull();
+    });
+
+    it('has nothing to preview when the heading already shows the whole task', () => {
+        render(<ChecklistCard todos={[]} working={false} onToggleTask={vi.fn()} task="Fix the export"/>);
+        fireEvent.pointerEnter(screen.getByRole('button', {name: /Fix the export/}), mouse);
+        wait(PREVIEW_OPEN_DELAY + 10);
+        expect(card()).toBeNull();
     });
 });
 

@@ -72,6 +72,7 @@ export const project = {
         step2: 'The coordinator starts a thread for each task. Each thread is a Claude Code session working on its own branch.',
         step3: 'Walk away. Overview shows what is ready for review and which thread is waiting on you.',
         openThread: 'Open thread',
+        previewClipped: 'Shortened — click to see it all',
         updateKind: { finished: 'finished', needs_input: 'needs input', failed: 'failed', stalled: 'quiet for a while', notify: 'sent a note', github: 'GitHub update' },
         tryExample: 'Try one',
         example1: 'Explore this repository and propose three improvements, without changing anything yet.',
@@ -108,8 +109,8 @@ export const project = {
     },
     needsYou: {
         title: 'Needs you', titleCount: 'Needs you · {{count}}', tabCount_one: 'Needs you · {{count}} waiting', tabCount_other: 'Needs you · {{count}} waiting',
-        count_one: '{{count}} waiting on you', count_other: '{{count}} waiting on you',
-        decisions: 'Coordinator decisions', threads: 'Threads',
+        count_one: '{{count}} card to decide', count_other: '{{count}} cards to decide',
+        decisions: 'Coordinator decisions', requests: 'Approvals and questions', proposals: 'Threads to start',
         empty: 'Nothing waits on you right now.',
     },
     overview: {

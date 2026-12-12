@@ -454,6 +454,11 @@ describe('proposal cards', () => {
         for (const key of ['padding', 'borderRadius', 'backgroundColor'] as const) expect(row[key]).toBe(option[key]);
     });
 
+    it('has no hover preview, like the approval card: it is live and its rows are buttons', () => {
+        show(props([suggestion({ suggestions: [{ title: 'A', task: 'line 1\nline 2\nline 3\nline 4' }] })]));
+        expect(screen.getByTestId('suggestions-card').querySelector('[data-hover-preview]')).toBeNull();
+    });
+
     it('wraps the card actions on a narrow card', () => {
         show(props([suggestion({ suggestions: [{ title: 'A', task: 'a' }, { title: 'B', task: 'b' }] })]));
         expect(getComputedStyle(screen.getByTestId('proposal-card-actions')).flexWrap).toBe('wrap');

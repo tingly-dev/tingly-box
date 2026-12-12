@@ -75,6 +75,7 @@ export const project: Dict<typeof projectEn> = {
         step2: '协调者会为每个任务开一个线程。每个线程都是一个在独立分支上工作的 Claude Code 会话。',
         step3: '你可以走开。Overview 会告诉你哪些可以 review、哪个线程在等你。',
         openThread: '打开线程',
+        previewClipped: '仅显示开头，点击查看全部',
         updateKind: { finished: '已完成', needs_input: '需要你回复', failed: '失败', stalled: '久无动静', notify: '发来说明', github: 'GitHub 动态' },
         tryExample: '试试这些',
         example1: '先探索这个仓库并提出三个改进建议，暂时不要改任何东西。',
@@ -111,8 +112,8 @@ export const project: Dict<typeof projectEn> = {
     },
     needsYou: {
         title: '等你处理', titleCount: '等你处理 · {{count}}', tabCount_one: '等你处理 · {{count}} 件', tabCount_other: '等你处理 · {{count}} 件',
-        count_one: '{{count}} 件等你处理', count_other: '{{count}} 件等你处理',
-        decisions: '协调者的决定', threads: '线程',
+        count_one: '{{count}} 张卡片等你决定', count_other: '{{count}} 张卡片等你决定',
+        decisions: '协调者的决定', requests: '授权与提问', proposals: '待启动的线程',
         empty: '现在没有等你的事。',
     },
     overview: {

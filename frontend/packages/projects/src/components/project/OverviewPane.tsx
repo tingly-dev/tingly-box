@@ -12,13 +12,14 @@ import { isOpenLink, ProjectLinks } from './ProjectLinks';
 import { useNotify } from '../../hooks/useNotify';
 import { readLocal, writeLocal } from '../../utils/storage';
 import { NeedsYouView, needsYouCount } from './NeedsYouView';
+import { useThreadRequestsContext } from '../../hooks/threadRequests';
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
 export type OverviewTab = 'needs' | 'threads' | 'library' | 'links';
 
 /** What the Needs you tab shows and answers with, besides the threads the pane already has. */
-export type NeedsYouProps = Omit<ComponentProps<typeof NeedsYouView>, 'threads' | 'selectedId' | 'onOpen'>;
+export type NeedsYouProps = Omit<ComponentProps<typeof NeedsYouView>, 'threads' | 'onOpen'>;
 
 const TAB_KEY = 'overview.tab';
 const TABS: OverviewTab[] = ['needs', 'threads', 'library', 'links'];
@@ -32,7 +33,8 @@ function storedTab(): OverviewTab | null {
 export function OverviewPane({ projectId, threads, onOpen, onTasks, libraryKey, selectedId, initialTab, needs }: { projectId: string; threads: Thread[]; onOpen: (id: string) => void; /** Opens a thread's running tasks from its card's count pill, or all of them from the toolbar's chip. */ onTasks?: (threads: Thread[], anchor: HTMLElement) => void; libraryKey: number; selectedId?: string; /** Opens on this tab (a band window), without remembering it. */ initialTab?: OverviewTab; /** Given, the pane leads with the Needs you tab. */ needs?: NeedsYouProps }) {
     const { t } = useTranslation('projects');
     const notify = useNotify();
-    const waiting = needs ? needsYouCount(needs.decisions, threads) : threads.filter((th) => needsUser(th.status)).length;
+    const requests = useThreadRequestsContext();
+    const waiting = needs ? needsYouCount(needs.decisions, needs.proposals, threads, requests?.byThread) : threads.filter((th) => needsUser(th.status)).length;
     const [picked, setPicked] = useState<OverviewTab | null>(() => initialTab ?? storedTab());
     // Before the user has ever picked one: Needs you while something waits
     // (the count can arrive after the first render), else Threads. Without
@@ -93,7 +95,7 @@ export function OverviewPane({ projectId, threads, onOpen, onTasks, libraryKey, 
             </Box>
             <Box sx={{ flex: 1, minHeight: 0, ...(tab === 'library' && { overflowY: 'auto', overflowX: 'hidden' }) }}>
                 {tab === 'needs' && needs ? (
-                    <NeedsYouView {...needs} threads={threads} selectedId={selectedId} onOpen={onOpen} />
+                    <NeedsYouView {...needs} threads={threads} onOpen={onOpen} />
                 ) : tab === 'threads' ? (
                     <ThreadsView scope={projectId} threads={threads} selectedId={selectedId} onOpen={onOpen} onTasks={onTasks}
                         countLabel={(count) => t('overview.threadCount', { count })} empty={t('overview.noThreads')}
