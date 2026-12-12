@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -35,7 +37,7 @@ func openOutputWriter(dir string) (*outputWriter, error) {
 }
 
 // Write creates a markdown file for the given test result and returns the
-// assigned UUID. The file is named "{uuid[:8]}-{entry}.md" for easy identification.
+// assigned UUID. The file is named "{uuid}-{entry}.md" for easy identification.
 func (o *outputWriter) Write(r *RealAgentTestResult) (id string, err error) {
 	if o == nil {
 		return "", nil
@@ -44,10 +46,10 @@ func (o *outputWriter) Write(r *RealAgentTestResult) (id string, err error) {
 	// Generate UUID for this output
 	id = uuid.New().String()
 
-	// Use short UUID (first 8 chars) for filename to keep it manageable
-	shortID := id[:8]
+	// Keep the full UUID so files retain the same uniqueness as CSV references.
+	fileID := id
 	safeEntry := sanitizeFilename(r.EntryName)
-	filename := fmt.Sprintf("%s-%s.md", shortID, safeEntry)
+	filename := fmt.Sprintf("%s-%s.md", fileID, safeEntry)
 	path := filepath.Join(o.dir, filename)
 
 	// Build markdown content
@@ -110,15 +112,19 @@ func (o *outputWriter) Close() error {
 // sanitizeFilename converts an entry name to a safe filename by replacing
 // slashes and other problematic characters with underscores.
 func sanitizeFilename(name string) string {
-	// Replace problematic characters with underscore
-	unsafe := []string{"/", "\\", ":", "*", "?", "\"", "<", ">", "|"}
-	result := name
-	for _, ch := range unsafe {
-		result = strings.ReplaceAll(result, ch, "_")
-	}
-	// Limit length to avoid filesystem issues
+	result := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '_'
+		}
+		return r
+	}, name)
+	// Bound bytes without splitting a UTF-8 encoding.
 	if len(result) > 50 {
-		result = result[:50]
+		end := 50
+		for !utf8.RuneStart(result[end]) {
+			end--
+		}
+		result = result[:end]
 	}
 	return strings.TrimSpace(result)
 }

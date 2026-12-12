@@ -18,7 +18,7 @@ type AgentCmd struct {
 	Prompt      string        `kong:"name='prompt',help='Prompt to send (overrides positional arg and default)'"`
 	Summary     string        `kong:"name='summary',default='harness-summary.csv',help='Path to CSV summary file (per-row results, written durably)'"`
 	OutputDir   string        `kong:"name='output-dir',help='Directory for full output files (default: harness-output/)'"`
-	Resume      string        `kong:"name='resume',help='Resume — skip every (agent,entry) already recorded in the summary file'"`
+	Resume      bool          `kong:"name='resume',help='Resume — skip every (agent,entry) already recorded in the summary file'"`
 	OnlyFailing bool          `kong:"name='only-failing',help='Only re-run (agent,entry) pairs whose latest summary row is FAIL/TIMEOUT. Real-provider mode only; mutually exclusive with --resume.'"`
 	Filter      []string      `kong:"name='filter',sep=',',help='Only run providers whose name matches (case-insensitive, comma-separated). Real-provider mode only.'"`
 	Timeout     time.Duration `kong:"name='timeout',short='t',default='2m',help='Per-entry timeout for the agent CLI invocation (e.g. 30s, 2m). 0 disables.'"`
@@ -76,7 +76,7 @@ Examples:
   harness agent batch  --providers providers.yaml
 
   # Resume an interrupted run (skips every (agent,entry) already in the CSV)
-  harness agent batch --providers providers.yaml --resume ""
+  harness agent batch --providers providers.yaml --resume
 
   # Run only specific entries by name (real-provider mode)
   harness agent claude --providers providers.yaml --filter acme,beta
@@ -99,10 +99,19 @@ Generate a config template with: harness init-config`
 }
 
 // Run executes the agent subcommand.
-func (a *AgentCmd) Run() error {
+func (a *AgentCmd) Run() (runErr error) {
 	agentName := a.AgentType
 	if agentName == "" {
 		return fmt.Errorf("agent type is required (claude | codex | opencode | batch)")
+	}
+	if !strings.EqualFold(agentName, "batch") {
+		agentName = string(parseAgentType(agentName))
+		if agentName == "" {
+			return fmt.Errorf("unknown agent: %q", a.AgentType)
+		}
+	}
+	if a.Timeout < 0 {
+		return fmt.Errorf("--timeout must be non-negative")
 	}
 	prompt := a.Prompt
 	if prompt == "" && len(a.Args) > 0 {
@@ -116,7 +125,7 @@ func (a *AgentCmd) Run() error {
 		return fmt.Errorf("must specify a mode: --mock (virtual upstream) or --providers <file> (real providers)")
 	}
 
-	if a.OnlyFailing && a.Resume != "" {
+	if a.OnlyFailing && a.Resume {
 		return fmt.Errorf("--only-failing and --resume are mutually exclusive")
 	}
 	if a.OnlyFailing && a.Mock {
@@ -127,21 +136,9 @@ func (a *AgentCmd) Run() error {
 		fmt.Printf("⏱  Per-entry timeout: %s\n", a.Timeout)
 	}
 
-	// Open durable summary writer and load resume keys before any work runs.
-	writer, err := openSummaryWriter(a.Summary, a.OutputDir)
-	if err != nil {
-		return err
-	}
-	defer writer.Close()
-	fmt.Printf("📒 Summary: %s (per-row, append-on-write)\n", a.Summary)
-	if a.OutputDir != "" {
-		fmt.Printf("📁 Output: %s\n", a.OutputDir)
-	} else {
-		fmt.Printf("📁 Output: %s\n", DefaultOutputDir)
-	}
-
+	var err error
 	var skip map[resumeKey]struct{}
-	if a.Resume != "" {
+	if a.Resume {
 		skip, err = loadResumeKeys(a.Summary)
 		if err != nil {
 			return err
@@ -163,10 +160,24 @@ func (a *AgentCmd) Run() error {
 		}
 		if len(only) == 0 {
 			fmt.Printf("✅ No FAIL/TIMEOUT rows in %s — nothing to re-run\n", a.Summary)
+			return nil
 		} else {
 			fmt.Printf("🔁 Only-failing: re-running %d red (agent,entry) rows\n", len(only))
 		}
 	}
+	// Open the writer only after validating resume/only-failing input.
+	writer, err := openSummaryWriter(a.Summary, a.OutputDir)
+	if err != nil {
+		return err
+	}
+	defer func() { runErr = errors.Join(runErr, writer.Close()) }()
+	fmt.Printf("📒 Summary: %s (per-row, append-on-write)\n", a.Summary)
+	if a.OutputDir != "" {
+		fmt.Printf("📁 Output: %s\n", a.OutputDir)
+	} else {
+		fmt.Printf("📁 Output: %s\n", DefaultOutputDir)
+	}
+
 	fmt.Println()
 
 	opts := agentRunOpts{
@@ -183,7 +194,6 @@ func (a *AgentCmd) Run() error {
 	}
 
 	var results []*RealAgentTestResult
-	var runErr error
 	if a.Providers != "" {
 		results, runErr = runRealAgentTests(agentName, a.Providers, opts)
 	} else {

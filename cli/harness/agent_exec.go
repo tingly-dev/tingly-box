@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/tingly-dev/tingly-box/agentboot/claude"
@@ -55,6 +55,9 @@ func runAgentCmdWithTimeout(cmd *exec.Cmd, timeout time.Duration) ([]byte, bool,
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 
+	if cmd.WaitDelay == 0 {
+		cmd.WaitDelay = agentKillGrace
+	}
 	if timeout <= 0 {
 		err := cmd.Run()
 		return buf.Bytes(), false, err
@@ -67,8 +70,10 @@ func runAgentCmdWithTimeout(cmd *exec.Cmd, timeout time.Duration) ([]byte, bool,
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
-	case <-time.After(timeout):
+	case <-timer.C:
 		_ = cmd.Process.Kill()
 		select {
 		case <-done: // reaped
@@ -90,17 +95,6 @@ func applyAgentResult(r *RealAgentTestResult, inner *AgentTestResult) {
 	r.Output = inner.Output
 	r.Error = inner.Error
 	r.ExitCode = inner.ExitCode
-}
-
-// appendSummary persists one row, warning (never failing the run) when the
-// summary file cannot be written. A nil writer is a no-op.
-func appendSummary(writer *summaryWriter, r *RealAgentTestResult) {
-	if writer == nil {
-		return
-	}
-	if err := writer.Append(r); err != nil {
-		fmt.Printf("⚠️  summary append failed: %v\n", err)
-	}
 }
 
 // finishAgentResult records the shared outcome fields of one agent CLI run —
@@ -249,6 +243,7 @@ func executeCodexWithEnv(env *protocoltest.AgentTestEnv, model string, prompt st
 	}
 
 	gatewayURL := env.BaseURL() + "/tingly/codex"
+	apiKey := env.ModelToken()
 
 	codexHome, err := os.MkdirTemp("", "harness-codex-*")
 	if err != nil {
@@ -256,13 +251,13 @@ func executeCodexWithEnv(env *protocoltest.AgentTestEnv, model string, prompt st
 	}
 	defer os.RemoveAll(codexHome)
 
-	configTOML, authJSON, err := codexHomeFiles(gatewayURL, model, env.ModelToken())
+	configTOML, authJSON, err := codexHomeFiles(gatewayURL, model, apiKey)
 	if err != nil {
 		return nil, err
 	}
 	configPath := filepath.Join(codexHome, "config.toml")
 	result.SettingsPath = configPath
-	if err := os.WriteFile(configPath, configTOML, 0644); err != nil {
+	if err := os.WriteFile(configPath, configTOML, 0600); err != nil {
 		return nil, fmt.Errorf("write codex config: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(codexHome, "auth.json"), authJSON, 0600); err != nil {
@@ -282,7 +277,8 @@ func executeCodexWithEnv(env *protocoltest.AgentTestEnv, model string, prompt st
 	fmt.Printf("🚀 Command: CODEX_HOME=%s codex exec --dangerously-bypass-approvals-and-sandbox %q\n\n", codexHome, prompt)
 
 	cmd := exec.Command(binPath, "exec", "--dangerously-bypass-approvals-and-sandbox", prompt)
-	cmd.Env = append(os.Environ(), fmt.Sprintf("CODEX_HOME=%s", codexHome))
+	// Do not inherit a developer key in place of the isolated gateway token.
+	cmd.Env = append(os.Environ(), "CODEX_HOME="+codexHome, "OPENAI_API_KEY="+apiKey)
 	output, timedOut, err := runAgentCmdWithTimeout(cmd, timeout)
 	finishAgentResult(result, start, output, timedOut, timeout, err)
 	return result, nil
@@ -351,10 +347,9 @@ func executeOpenCodeWithEnv(env *protocoltest.AgentTestEnv, model string, prompt
 
 // exitCode extracts the exit code from an error
 func exitCode(err error) int {
-	if exitErr, ok := err.(*exec.ExitError); ok {
-		if status, ok := exitErr.Sys().(syscall.WaitStatus); ok {
-			return status.ExitStatus()
-		}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return exitErr.ExitCode()
 	}
 	return 1
 }

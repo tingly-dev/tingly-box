@@ -98,7 +98,7 @@ func TestSummaryWriterGoldenOutput(t *testing.T) {
 				t.Fatalf("row = %q\nwant  %q", gotRow, tc.row)
 			}
 
-			files, err := filepath.Glob(filepath.Join(outDir, outputID[:8]+"-*.md"))
+			files, err := filepath.Glob(filepath.Join(outDir, outputID+"-*.md"))
 			if err != nil || len(files) != 1 {
 				t.Fatalf("output file for %s: %v %v", outputID, files, err)
 			}

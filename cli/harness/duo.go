@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,6 +80,22 @@ func duoRouteNames() string {
 }
 
 func (cmd *DuoCmd) Run() error {
+	if cmd.SkipFunc && cmd.SkipMemory {
+		return fmt.Errorf("cannot skip both functional and memory phases")
+	}
+	if math.IsNaN(cmd.BodyMB) || math.IsInf(cmd.BodyMB, 0) || cmd.BodyMB <= 0 || cmd.BodyMB*1024*1024 >= float64(int(^uint(0)>>1)) {
+		return fmt.Errorf("--body-mb must be finite, positive and fit in memory size")
+	}
+	if math.IsNaN(cmd.MaxSlopeKB) || math.IsInf(cmd.MaxSlopeKB, 0) || cmd.MaxSlopeKB < 0 {
+		return fmt.Errorf("--max-slope-kb must be finite and non-negative")
+	}
+	if !cmd.SkipMemory && (cmd.Batch < 1 || cmd.Workers < 1 || cmd.PerWorker < 1) {
+		return fmt.Errorf("--batch, --workers and --per-worker must be positive")
+	}
+	if cmd.StreamKB < 0 || cmd.StreamMS < 0 || cmd.ReadDelayMS < 0 {
+		return fmt.Errorf("stream size and delays must be non-negative")
+	}
+
 	if cmd.MaxSlopeKB <= 0 {
 		// Same threshold the Go regression test enforces, defined in one place.
 		cmd.MaxSlopeKB = protocoltest.DuoDefaultMaxSlopeKB
