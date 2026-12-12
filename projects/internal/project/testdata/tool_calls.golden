@@ -148,12 +148,12 @@ already resolved
 error=true
 no thread "zzzz" in this project
 == reopen_thread {"message":"one more thing","thread_id":"T15(short)"}
-error=false
-asked the user on a card: reopen #2 T15(short) or start the new thread; neither happened yet
+error=true
+invalid input: validating root: required: missing properties: ["new_thread"]
 == reopen_thread {"message":"one more thing","new_thread":{"task":"Do it again.","title":"Start over"},"thread_id":"T15(short)"}
 error=false
 asked the user on a card: reopen #2 T15(short) or start the new thread; neither happened yet
-== reopen_thread {"message":"x","thread_id":"zzzz"}
+== reopen_thread {"message":"x","new_thread":{"task":"Do it again.","title":"Start over"},"thread_id":"zzzz"}
 error=true
 no thread "zzzz" in this project
 == message_thread {"message":"one more thing","thread_id":"T15(short)"}
@@ -214,7 +214,7 @@ error=true
 topic is required: it names the memory file
 == send_file {"caption":"Here","path":"<data>/<uuid>/library/report.txt"}
 error=false
-{"message_id":"E31"}
+{"message_id":"E29"}
 == send_file {"path":"<data>/<uuid>/library/missing.txt"}
 error=true
 lstat <data>/<uuid>/library/missing.txt: no such file or directory

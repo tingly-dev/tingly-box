@@ -174,10 +174,11 @@ describe('conversation presentation', () => {
     it('offers to reopen a resolved thread on a card, and shows it settled once picked', async () => {
         const card = (reopen: Record<string, unknown>) => event('suggestions', '', {
             id: 'reopen', payload: JSON.stringify({
-                suggestions: [],
+                suggestions: [{ title: 'Drop the dot fresh', task: 'Remove the dot in a new thread.' }],
                 reopen: { thread_id: 't', seq: 3, title: 'Fix the title dot', message: 'Add the dot back.', reason: 'Its PR is still open.', ...reopen },
                 actions: [
                     { id: 'reopen', label: 'Reopen #3', style: 'primary', scope: 'card' },
+                    { id: 'start', label: 'Use new', style: 'primary', scope: 'item' },
                     { id: 'dismiss', style: 'default', scope: 'card' },
                 ],
             }),
@@ -187,8 +188,11 @@ describe('conversation presentation', () => {
         expect(screen.getByTestId('reopen-row')).toHaveTextContent('Fix the title dot');
         expect(screen.getByText('Add the dot back.')).toBeInTheDocument();
         expect(screen.getByText('Its PR is still open.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Use new: Drop the dot fresh' })).toBeInTheDocument();
         await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Reopen #3' })));
         expect(p.onCardAction).toHaveBeenCalledWith('reopen', 'reopen', []);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Use new: Drop the dot fresh' })));
+        expect(p.onCardAction).toHaveBeenCalledWith('reopen', 'start', [0]);
 
         cleanup();
         show(props([card({ done: true })]));

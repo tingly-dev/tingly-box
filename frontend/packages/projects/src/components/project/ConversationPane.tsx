@@ -303,14 +303,9 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
     const reopen = pl?.reopen;
     const reopenOpen = !!reopen && !reopen.done && !reopen.dismissed;
     const visible = suggestions.map((s, i) => ({ s, i })).filter(({ s }) => !s.dismissed);
-    // A settled reopen offer offers nothing more: nothing to reopen, and
-    // nothing else to dismiss on a card that was only about it.
-    const settledOnly = !!reopen && !reopenOpen && visible.length === 0;
-    const actions = (pl?.actions ?? DEFAULT_ACTIONS).filter((a) => {
-        if (a.id === "reopen" && !reopenOpen) return false;
-        if (settledOnly && (a.id === "dismiss" || a.id === "dismiss_all")) return false;
-        return true;
-    });
+    // Once the reopen offer is settled (reopened, or the user took the new
+    // thread), the card has nothing left to choose.
+    const actions = reopen && !reopenOpen ? [] : (pl?.actions ?? DEFAULT_ACTIONS);
     // Proposals still offerable: started and dismissed ones are not.
     const remaining = visible.filter(({ s }) => !s.thread_id).length;
     const itemActions = actions.filter((a) => (a.scope ?? 'item') !== 'card');

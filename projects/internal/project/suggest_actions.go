@@ -79,17 +79,19 @@ func (c *Coordinator) cardActionHandler(id string) CardActionHandler {
 // proposeReopenCard posts reopen_thread's card: an offer to reopen a resolved
 // thread, with the new thread the coordinator would start instead when it
 // gave one. It is not superseded by other plans: it answers one follow-up.
-func (c *Coordinator) proposeReopenCard(p *db.Project, offer ReopenOffer, alternative *Suggestion) (*db.ThreadEvent, error) {
-	card := ProposalCard{Reopen: &offer, Actions: []CardAction{}}
-	card.Actions = append(card.Actions, CardAction{ID: ActionReopen, Label: "Reopen " + threadNameOf(offer.Seq, offer.ThreadID, offer.Title), Style: "primary", Scope: "card"})
-	if alternative != nil {
-		if err := checkProposals(context.Background(), p, []Suggestion{*alternative}); err != nil {
-			return nil, err
-		}
-		card.Suggestions = []Suggestion{*alternative}
-		card.Actions = append(card.Actions, CardAction{ID: ActionStart, Style: "primary", Scope: "item"})
+func (c *Coordinator) proposeReopenCard(p *db.Project, offer ReopenOffer, alternative Suggestion) (*db.ThreadEvent, error) {
+	if err := checkProposals(context.Background(), p, []Suggestion{alternative}); err != nil {
+		return nil, err
 	}
-	card.Actions = append(card.Actions, CardAction{ID: ActionDismiss, Style: "default", Scope: "card"})
+	card := ProposalCard{
+		Suggestions: []Suggestion{alternative},
+		Reopen:      &offer,
+		Actions: []CardAction{
+			{ID: ActionReopen, Label: "Reopen " + threadNameOf(offer.Seq, offer.ThreadID, offer.Title), Style: "primary", Scope: "card"},
+			{ID: ActionStart, Label: "Use new", Style: "primary", Scope: "item"},
+			{ID: ActionDismiss, Style: "default", Scope: "card"},
+		},
+	}
 	m := c.addEvent(p.ID, &db.ThreadEvent{Kind: db.EvSuggestions, Payload: jsonString(card)})
 	c.final(m)
 	return m, nil
@@ -129,6 +131,12 @@ func (c *Coordinator) ReopenFromCard(ctx context.Context, mainThreadID, eventID 
 	if t.Status == db.ThreadResolved {
 		if _, err := c.threads.Reopen(t.ID, src); err != nil {
 			return nil, err
+		}
+		// The user chose to continue this thread: the fresh proposal is over.
+		for i := range pl.Suggestions {
+			if pl.Suggestions[i].ThreadID == "" {
+				pl.Suggestions[i].Dismissed = true
+			}
 		}
 		if msg := strings.TrimSpace(pl.Reopen.Message); msg != "" {
 			if _, _, err := c.threads.sendWith(ctx, t.ID, msg, nil, src, SendInsert); err != nil {

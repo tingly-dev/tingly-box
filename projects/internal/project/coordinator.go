@@ -862,6 +862,10 @@ func (c *Coordinator) startSuggestions(ctx context.Context, mainThreadID, eventI
 	if err := json.Unmarshal([]byte(m.Payload), &pl); err != nil {
 		return nil, err
 	}
+	if r := pl.Reopen; r != nil && !r.Done && !r.Dismissed {
+		// The user started the fresh thread instead: the reopen offer is over.
+		r.Dismissed = true
+	}
 	want := map[int]bool{}
 	for _, i := range indexes {
 		want[i] = true

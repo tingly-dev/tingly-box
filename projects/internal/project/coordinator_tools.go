@@ -92,16 +92,16 @@ func (c *Coordinator) coordinatorTools() []Tool {
 			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or prefix."),
 				"cite": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ids (msg attribute) of the user's messages that ask for it."}},
 			Required: []string{"thread_id"}, Handle: textTool(c.resolveThread)},
-		{Name: "reopen_thread", CoordinatorOnly: true, Strict: true, Description: "Continue a resolved thread: it asks the user first, on a card (reopen it, or start the new_thread offered), and reopening sends the message. With auto-reopen on, it reopens at once.",
+		{Name: "reopen_thread", CoordinatorOnly: true, Strict: true, Description: "Continue a resolved thread: the user chooses on a card between reopening it (then it gets message) and using new_thread instead. With auto-reopen on, it reopens at once.",
 			Properties: map[string]any{"thread_id": strProp("The thread: #3, or its id or prefix."),
 				"message": strProp("What to send it once open: the follow-up, self-contained."),
-				"cite":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional. Ids of the user's messages asking for this; quoted to the thread."},
 				"new_thread": map[string]any{"type": "object", "properties": map[string]any{
 					"title": strProp("Its title, as start_thread takes it."),
 					"task":  strProp("Its instructions, as start_thread takes them."),
-				}, "required": []string{"title", "task"}, "description": "Optional. A fresh-start thread to offer beside reopening."},
+				}, "required": []string{"title", "task"}, "description": "The fresh-start thread the card offers as \"use new\" instead of reopening."},
+				"cite":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional. Ids of the user's messages asking for this; quoted to the thread."},
 				"reason": strProp("Optional. Why continuing fits, one line on the card.")},
-			Required: []string{"thread_id"}, Handle: textTool(c.reopenThread)},
+			Required: []string{"thread_id", "new_thread"}, Handle: textTool(c.reopenThread)},
 		{Name: "rename_thread", CoordinatorOnly: true, Description: "Change a thread's card title when its goal has changed. Does not touch its branch or history. Same title rules as start_thread.",
 			Properties: map[string]any{"thread_id": strProp("The thread: its number (#3), or its id or 8-character prefix."), "title": strProp("New title: starts with a verb that names the goal, three to six words, no ids or paths.")}, Required: []string{"thread_id", "title"}, Handle: textTool(c.renameThread)},
 		{Name: "no_update", CoordinatorOnly: true, Description: "End this turn without posting anything to the user. Use it when a thread update or settings change needs no message. Call it instead of replying with text.",
@@ -502,13 +502,10 @@ func (c *Coordinator) reopenThread(ctx context.Context, p *db.Project, in reopen
 		return "", err
 	}
 	msg := strings.TrimSpace(in.Message + quote)
-	var newThread *Suggestion
-	if in.NewThread != nil {
-		if strings.TrimSpace(in.NewThread.Title) == "" || strings.TrimSpace(in.NewThread.Task) == "" {
-			return "", errors.New("new_thread needs a title and a task")
-		}
-		newThread = &Suggestion{Title: strings.TrimSpace(in.NewThread.Title), Task: strings.TrimSpace(in.NewThread.Task)}
+	if in.NewThread == nil || strings.TrimSpace(in.NewThread.Title) == "" || strings.TrimSpace(in.NewThread.Task) == "" {
+		return "", errors.New("new_thread is required: the card offers it as \"use new\" beside reopening, so say what fresh work it would be")
 	}
+	newThread := &Suggestion{Title: strings.TrimSpace(in.NewThread.Title), Task: strings.TrimSpace(in.NewThread.Task)}
 	if p.AutoReopen {
 		now, err := c.threads.Reopen(t.ID, fromThread(p.MainThreadID))
 		if err != nil {
@@ -521,7 +518,7 @@ func (c *Coordinator) reopenThread(ctx context.Context, p *db.Project, in reopen
 		}
 		return "reopened; the thread is now " + string(now.Status) + " (auto-reopen is on)", nil
 	}
-	if _, err := c.proposeReopenCard(p, ReopenOffer{ThreadID: t.ID, Seq: t.Seq, Title: t.Title, Message: msg, Reason: strings.TrimSpace(in.Reason)}, newThread); err != nil {
+	if _, err := c.proposeReopenCard(p, ReopenOffer{ThreadID: t.ID, Seq: t.Seq, Title: t.Title, Message: msg, Reason: strings.TrimSpace(in.Reason)}, *newThread); err != nil {
 		return "", err
 	}
 	return "asked the user on a card: reopen " + threadName(t) + " or start the new thread; neither happened yet", nil

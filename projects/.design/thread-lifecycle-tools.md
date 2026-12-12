@@ -19,16 +19,16 @@
 ### 2.1 reopen_thread 存在，但被拦截
 
 工具不直接重开。它发一张 **proposal 卡片**（与线程通过 `notify_coordinator` 请求新线程是同一套卡片和动作），
-卡片上同时给出两种做法：
+卡片上固定三个选择：
 
 | 卡片上的动作 | 做什么 |
 |---|---|
 | **Reopen #N "标题"**（primary，card 作用域） | 重开该线程，并把卡片里的 message 发给它（含系统引用的用户原话） |
-| **Start**（item 作用域，仅当协调者给了 `new_thread`） | 启动卡片上提出的新线程 |
+| **Use new**（item 作用域） | 启动卡片上提出的新线程（`new_thread` 必填，所以“从头开”永远可选）；选它等于放弃重开 |
 | **Dismiss**（card 作用域） | 两个都不做：线程保持 resolved，新线程不启动 |
 
-工具参数：`thread_id`、`message`（重开后发给线程的跟进）、`cite`（可选，用户原话）、
-`new_thread`（可选，`{title, task}`，卡片上的"从头开"选项）、`reason`（可选，一行说明为什么适合继续）。
+工具参数：`thread_id`、`new_thread`（**必填**，`{title, task}`，卡片上的“从头开”选项）、`message`（重开后发给线程的跟进）、`cite`（可选，用户原话）、
+`reason`（可选，一行说明为什么适合继续）。
 
 卡片载荷是 `ProposalCard` 新增的 `reopen` 字段：
 
@@ -43,7 +43,8 @@ type ReopenOffer struct {
 ```
 
 动作 `reopen` 走 `PerformCardAction` → `ReopenFromCard`：校验载荷、在卡片锁内重开、发送 message、
-标记 `done`、发布事件并触发 `OnCardSettled`。重复点击是 no-op。
+标记 `done`、把卡片上的新线程提议标为 declined、发布事件并触发 `OnCardSettled`。
+`start`（Use new）则把 reopen 提议标为 declined。无论选哪个，卡片都只剩结果不再有按钮；重复点击是 no-op。
 
 ### 2.2 自动化：auto_reopen
 
@@ -94,7 +95,7 @@ or start a new thread for new work`。
 |---|---|
 | `stop_thread(thread_id, cite)` | `cite` 必填 |
 | `resolve_thread(thread_id, cite?)` | 见 §2.3 |
-| `reopen_thread(thread_id, message, cite?, new_thread?, reason?)` | 卡片授权；`auto_reopen` 开时直接执行 |
+| `reopen_thread(thread_id, new_thread, message?, cite?, reason?)` | 卡片授权（reopen / use new / dismiss）；`auto_reopen` 开时直接重开并发送 |
 | `message_thread` | resolved 时提示 `reopen_thread` |
 | `get_thread` / `list_threads` / `rename_thread` | 归档线程不可见；指名时回答"已归档" |
 | 没有 archive / restore / delete | 归档和删除是用户在网页上管理磁盘的动作 |
@@ -104,7 +105,7 @@ or start a new thread for new work`。
 - 重开保留分支、PR（Links）、转录、worktree；关闭时清空的工具授权与交还的 IM 绑定**不恢复**，
   线程需要时会重新请求。
 - 卡片上的 message 会出现在卡片载荷里，用户点击前能看到将发给线程的内容。
-- `new_thread` 走与 `propose_threads` 相同的校验（仓库、分支名、重复），启动后与普通提议卡一致。
+- `new_thread` 必填，走与 `propose_threads` 相同的校验（仓库、分支名、重复），启动后与普通提议卡一致。
 - 预算：协调者工具列表现在 16830 字节，`TestCoordinatorToolListStaysSmall` 的上限从 15500
   调到 17500（main 因 schedule 工具已升到 15500）。
 

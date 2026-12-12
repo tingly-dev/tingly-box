@@ -114,7 +114,8 @@ func TestReopenThreadAsksOnACardAndTheCardContinuesTheThread(t *testing.T) {
 	require.NoError(t, err)
 
 	out, isErr := f.call(t, "reopen_thread", map[string]any{
-		"thread_id": th.ID[:8], "message": "Add the dot back.", "cite": []string{f.user.ID[:8]}})
+		"thread_id": th.ID[:8], "message": "Add the dot back.", "cite": []string{f.user.ID[:8]},
+		"new_thread": map[string]any{"title": "Drop the title dot", "task": "Remove the dot from the title.", "repo": "none"}})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "asked the user")
 	assert.Equal(t, db.ThreadResolved, f.status(t, th.ID), "nothing is reopened before the user picks")
@@ -148,7 +149,8 @@ func TestReopenCardCanBeDismissed(t *testing.T) {
 	_, err := f.svc.Threads.Resolve(th.ID)
 	require.NoError(t, err)
 
-	_, isErr := f.call(t, "reopen_thread", map[string]any{"thread_id": th.ID[:8], "message": "More."})
+	_, isErr := f.call(t, "reopen_thread", map[string]any{"thread_id": th.ID[:8], "message": "More.",
+		"new_thread": map[string]any{"title": "Start over", "task": "Do it again.", "repo": "none"}})
 	require.False(t, isErr)
 
 	card := f.reopenCard(t)
@@ -158,6 +160,20 @@ func TestReopenCardCanBeDismissed(t *testing.T) {
 	assert.Contains(t, after.Payload, `"dismissed":true`)
 	assert.Equal(t, db.ThreadResolved, f.status(t, th.ID))
 	assert.Len(t, f.prompts(), 1, "the follow-up never ran")
+}
+
+// The card offers all three choices, and the fresh thread is required so
+// "use new" is always there.
+func TestReopenThreadNeedsANewThreadToOffer(t *testing.T) {
+	f := newReopenFixture(t, false)
+	th := f.start(t, "done")
+	waitStatus(t, f.store, th.ID, db.ThreadIdle)
+	_, err := f.svc.Threads.Resolve(th.ID)
+	require.NoError(t, err)
+	out, isErr := f.call(t, "reopen_thread", map[string]any{"thread_id": th.ID[:8], "message": "More."})
+	assert.True(t, isErr)
+	assert.Contains(t, out, "new_thread")
+	assert.Equal(t, db.ThreadResolved, f.status(t, th.ID))
 }
 
 // The new-thread alternative rides on the same card, and starting it leaves
@@ -175,6 +191,9 @@ func TestReopenCardOffersANewThreadInstead(t *testing.T) {
 	require.False(t, isErr, out)
 	card := f.reopenCard(t)
 	assert.Contains(t, card.Payload, "Drop the title dot")
+	assert.Contains(t, card.Payload, `"id":"reopen"`)
+	assert.Contains(t, card.Payload, `"label":"Use new"`)
+	assert.Contains(t, card.Payload, `"id":"dismiss"`)
 
 	_, err = f.svc.Coordinator.PerformCardAction(context.Background(), f.project.MainThreadID, card.ID, ActionStart, []int{0}, Source{})
 	require.NoError(t, err)
@@ -197,7 +216,8 @@ func TestReopenThreadWithAutoReopenSkipsTheCard(t *testing.T) {
 	_, err := f.svc.Threads.Resolve(th.ID)
 	require.NoError(t, err)
 
-	out, isErr := f.call(t, "reopen_thread", map[string]any{"thread_id": th.ID[:8], "message": "Add the dot back."})
+	out, isErr := f.call(t, "reopen_thread", map[string]any{"thread_id": th.ID[:8], "message": "Add the dot back.",
+		"new_thread": map[string]any{"title": "Start over", "task": "Do it again.", "repo": "none"}})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "reopened")
 	waitStatus(t, f.store, th.ID, db.ThreadIdle)
@@ -220,7 +240,8 @@ func TestReopenThreadLeavesAnOpenThreadAlone(t *testing.T) {
 	f := newReopenFixture(t, false)
 	th := f.start(t, "done")
 	waitStatus(t, f.store, th.ID, db.ThreadIdle)
-	out, isErr := f.call(t, "reopen_thread", map[string]any{"thread_id": th.ID[:8], "message": "More."})
+	out, isErr := f.call(t, "reopen_thread", map[string]any{"thread_id": th.ID[:8], "message": "More.",
+		"new_thread": map[string]any{"title": "Start over", "task": "Do it again.", "repo": "none"}})
 	require.False(t, isErr, out)
 	assert.Contains(t, out, "already open")
 	assert.Len(t, f.prompts(), 1, "nothing new ran")
@@ -232,7 +253,8 @@ func TestReopenThreadRefusesAForgedCite(t *testing.T) {
 	waitStatus(t, f.store, th.ID, db.ThreadIdle)
 	_, err := f.svc.Threads.Resolve(th.ID)
 	require.NoError(t, err)
-	out, isErr := f.call(t, "reopen_thread", map[string]any{"thread_id": th.ID[:8], "message": "More.", "cite": []string{"nope"}})
+	out, isErr := f.call(t, "reopen_thread", map[string]any{"thread_id": th.ID[:8], "message": "More.", "cite": []string{"nope"},
+		"new_thread": map[string]any{"title": "Start over", "task": "Do it again.", "repo": "none"}})
 	assert.True(t, isErr)
 	assert.Contains(t, out, "not one of the user's own recent messages")
 	assert.Equal(t, db.ThreadResolved, f.status(t, th.ID))
@@ -267,7 +289,7 @@ func TestTheCoordinatorCannotTouchAnArchivedThread(t *testing.T) {
 		"message_thread": {"thread_id": id, "message": "hi"},
 		"stop_thread":    {"thread_id": id, "cite": cite},
 		"resolve_thread": {"thread_id": id, "cite": cite},
-		"reopen_thread":  {"thread_id": id, "message": "hi"},
+		"reopen_thread":  {"thread_id": id, "message": "hi", "new_thread": map[string]any{"title": "New", "task": "Do it.", "repo": "none"}},
 		"rename_thread":  {"thread_id": id, "title": "New title"},
 	}
 	for name, args := range calls {

@@ -239,7 +239,8 @@ func TestCoordinatorToolOutputsGolden(t *testing.T) {
 	call("reopen_thread", map[string]any{"thread_id": second[:8], "message": "one more thing"})
 	call("reopen_thread", map[string]any{"thread_id": second[:8], "message": "one more thing",
 		"new_thread": map[string]any{"title": "Start over", "task": "Do it again."}})
-	call("reopen_thread", map[string]any{"thread_id": "zzzz", "message": "x"})
+	call("reopen_thread", map[string]any{"thread_id": "zzzz", "message": "x",
+		"new_thread": map[string]any{"title": "Start over", "task": "Do it again."}})
 	call("message_thread", map[string]any{"thread_id": second[:8], "message": "one more thing"})
 	call("get_thread", map[string]any{"thread_id": second[:8]})
 	call("list_threads", map[string]any{"status": "resolved"})
