@@ -38,6 +38,10 @@ Review and commit the resulting manifests and checksums. Initialize the pinned
 The default check is read-only, so it can run alongside other checks.
 `verify-ci.yml` runs it before the license gate on dependency changes.
 
+`go-license.sh --update` sorts notices by module/package path inside its
+generator with C-locale ordering before writing the rows. CI uses that same
+generator for its freshness check; do not sort `THIRD_PARTY_NOTICES.md` manually.
+
 ### Quick and full
 
 Locally `run` is quick unless `--full` is given; CI is always full (the
