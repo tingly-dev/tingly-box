@@ -175,3 +175,44 @@ func slicesContain(list []string, s string) bool {
 	}
 	return false
 }
+
+// A process that exits cleanly by itself between turns gets the note
+// without a reason: "closed" is no reason to show.
+func TestProcessCleanExitBetweenTurnsNoteHasNoReason(t *testing.T) {
+	p := newLiveProc(t, func(h *process.FakeHandle, dec *json.Decoder, in chan map[string]any) {
+		read(dec, in)
+		send(t, h, map[string]any{"type": "system", "subtype": "init", "session_id": "s1"})
+		result(t, h)
+		time.Sleep(20 * time.Millisecond)
+		h.FinishOutput()
+		h.SignalExit(nil)
+	})
+	e, rec := p.engine(t)
+	require.True(t, e.Start("id", t.TempDir(), "hello", false, nil))
+	rec.wait(t)
+	want := ProcessExitedNote + "; the next message resumes the conversation"
+	eventually(t, "no note for the clean exit", func() bool {
+		return slicesContain(p.store.systemNotes("id"), want)
+	})
+}
+
+// A process warmed for a session that never ran has no conversation to
+// resume: when the pool closes it idle, nothing is noted.
+func TestWarmedUnusedProcessClosedIdleLeavesNoNote(t *testing.T) {
+	p := newLiveProc(t, serveTurns(t))
+	e, _ := p.engineWith(t, pool.New(pool.Config{IdleTimeout: 50 * time.Millisecond, SweepInterval: 10 * time.Millisecond}))
+	require.NoError(t, e.Open(context.Background(), "id", t.TempDir(), false, nil))
+	eventually(t, "the idle process was never closed", func() bool { return e.State("id").Process == ProcessNone })
+	time.Sleep(20 * time.Millisecond)
+	assert.Empty(t, p.store.systemNotes("id"))
+}
+
+// A warmed process that resumes an earlier conversation is noted as usual.
+func TestWarmedResumedProcessClosedIdleLeavesANote(t *testing.T) {
+	p := newLiveProc(t, serveTurns(t))
+	e, _ := p.engineWith(t, pool.New(pool.Config{IdleTimeout: 50 * time.Millisecond, SweepInterval: 10 * time.Millisecond}))
+	require.NoError(t, e.Open(context.Background(), "id", t.TempDir(), true, nil))
+	eventually(t, "no note for the idle close", func() bool {
+		return slicesContain(p.store.systemNotes("id"), ProcessClosedIdleNote)
+	})
+}
