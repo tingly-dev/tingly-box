@@ -572,6 +572,7 @@ const RequestCard = ({block, onRespond}: {
         <Paper data-request-id={message.request_id} variant="outlined" sx={{p: 1.5, borderRadius: radius.card, borderColor: 'primary.main'}}>
             <CardHeader who={asker || t('projects.transcript.askerThread', {defaultValue: 'This thread'})}
                 kind={t('projects.transcript.kindApproval', {defaultValue: 'Approval'})}
+                at={message.timestamp}
                 auto={t('projects.transcript.autoNeverApproval', {defaultValue: 'Won’t auto-approve'})}
                 autoTitle={t('projects.transcript.autoNeverApprovalWhy', {defaultValue: 'A thread’s auto-answer answers questions, never approvals'})}/>
             <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1, mt: 0.5}}>
@@ -625,6 +626,7 @@ export const PendingRequestCard = ({block, onRespond}: {block: RequestBlock; onR
                 title={message.content}
                 questions={askQuestions(message.payload)}
                 autoAt={message.autoAt}
+                at={message.timestamp}
                 onRespond={(...args) => onRespond(requestId, ...args)}
             />
         )

@@ -32,7 +32,7 @@ import { DisclosureRow } from '../common/Disclosure';
 import { HoverPreview, PreviewHint, PreviewSection, clip } from '../../transcript/HoverPreview';
 import { LoadEarlier } from './LoadEarlier';
 import { NumberedTitle, ThreadNumber, ThreadStateMark, ThreadBadges, ThreadSubtitle } from './threadStatus';
-import { MessageQuote, QuoteList, Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
+import { CardTime, MessageQuote, QuoteList, Transcript, blockAttachments, buildTranscript, type AttachmentsComponent, type TranscriptEntry } from '../../transcript';
 import { threadTranscript } from './threadTranscript';
 import { decisionSource, type DecisionAuto, type DecisionSourceFields, type DismissReason } from './decision';
 import { DecisionCard, ShowLink } from './DecisionCard';
@@ -266,7 +266,8 @@ export function openProposals(payload: unknown): number {
 
 /** A proposal card: the conversation renders it, and the Overview's Needs you tab while a thread is still to start. */
 export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, onShow, disabled }: {
-    message: Pick<TranscriptEntry, 'id' | 'payload'>;
+    /** A conversation entry (timestamp) or the event itself (created_at): when the card was asked. */
+    message: Pick<TranscriptEntry, 'id' | 'payload'> & { timestamp?: string; created_at?: string };
     /** Outside the conversation (the Needs you tab): a link back to this card in it, as a decision card has. */
     onShow?: (id: string) => void;
     threads: Map<string, Thread>;
@@ -331,6 +332,7 @@ export function SuggestionsCard({ message, threads, onAction, onOpen, onTasks, o
             sx={{ borderRadius: radius.card, p: 1.5, transition: 'border-color 0.6s, box-shadow 0.6s', '&[data-focused]': { borderColor: 'primary.main', boxShadow: (th) => `0 0 0 2px ${th.palette.primary.main}` } }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                 <Typography variant="overline" color="text.secondary" sx={{ flex: 1, minWidth: 0 }}>{pl?.title || t('conversation.suggested')}</Typography>
+                <CardTime at={message.created_at ?? message.timestamp} />
                 {onShow && message.id && <ShowLink onClick={() => onShow(message.id!)}>{t('conversation.showInConversation')}</ShowLink>}
             </Box>
             {pl?.intent && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, whiteSpace: 'pre-wrap' }}>{pl.intent}</Typography>}
