@@ -114,6 +114,71 @@ CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer
 首次加载可能需要几分钟，-timeout 仅约束请求。短算术样本验证加载、文本回调和停止，
 请勿据此推断低比特模型的任务质量。
 
+## 量化和设备选择
+
+在 infer 目录运行。默认构建仅链接 CPU。显式选择设备，未编入后端、加载后未驻留或
+设备窗口不足时拒绝启动。`-list-backends` 列出已编译的实现，设备可用性要通过实际加载确认。
+`/healthz` 的每个模型都包含 backend、resident 和 quant。resident 表示 GPU 解码器已驻留，
+CPU 返回 false。以下选项适用于 GoInfer 的单文件和目录模式。
+
+| -quant | 用途 |
+| --- | --- |
+| auto | CPU 上的 Qwen 用 w8a8，GPU 上的 Qwen 用 w4a8，Inkling 保留原始专家布局 |
+| w8a8 | INT8 权重和激活，CPU 默认精度。Metal 不接受该选项 |
+| w4a8 | 4 位投影权重，CPU 使用 W4A8 算子，保留 8 位嵌入与输出表 |
+| w4a8-head4 | 嵌入与输出表也用 4 位，可能降低罕见词准确率 |
+
+这些选项控制加载时的布局。磁盘上的 GGUF 摘要和模型 ID 不变。
+GPU 使用各自的设备内核，quant 表示加载配置，不保证每个算子均使用同种精度。
+Inkling 仅接受 auto 或 w4a8，状态中显示 w4a8-native-experts，目前仅支持 CPU。
+
+```sh
+# Linux NVIDIA 主机，需要可用的驱动与 libcuda.so.1
+CGO_ENABLED=0 go build -tags cuda -o tingly-infer ./cmd/tingly-infer
+./tingly-infer -list-backends
+# 在 Apple Silicon Mac 上改用下列构建
+CGO_ENABLED=0 go build -tags metal -o tingly-infer ./cmd/tingly-infer
+```
+
+GPU 限制为单模型单执行槽，不开启 CPU 批处理和跨请求会话，可设置等待队列。
+设置好上文的 TINGLY_QWEN 后，在目标设备选择 cuda 或 metal 进行验收。
+测试会检查实际后端、驻留与中文回答。对比时使用相同的 w4a8，保持模型和输入相同。
+
+```sh
+export TINGLY_GPU=cuda
+CGO_ENABLED=0 go test -count=1 -tags "$TINGLY_GPU" -run '^TestDeviceCheckpoint$' -v .
+CGO_ENABLED=0 go test -tags "$TINGLY_GPU" -run '^$' -bench '^BenchmarkGPU$' -benchtime=10x .
+CGO_ENABLED=0 go test -run '^TestQuantProfiles$' -bench '^BenchmarkQuant$' -benchtime=10x .
+```
+
+## 使用 Box CLI 接入
+
+在仓库根目录构建本分支的 Box，并在 infer 目录按上节构建对应设备的工作进程。
+下面以 CPU 为例，CUDA 或 Metal 时将两处 cpu 同时改成对应后端。
+只向受信任的本机进程提供密钥。示例使用临时配置，密钥会作为提供商凭证保存在该配置中。
+
+```sh
+cfg=$(mktemp -d)
+go build -o "$cfg/tingly-box" ./cli/tingly-box
+(cd infer && CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer)
+export TINGLY_INFER_API_KEY="$(openssl rand -hex 32)"
+./infer/tingly-infer -model "$TINGLY_QWEN" -backend cpu -quant w4a8 -queue 2 &
+worker=$!
+# 等待 serving 启动日志后执行
+"$cfg/tingly-box" --config-dir "$cfg" infer connect --model qwen2.5-0.5b-instruct --alias local-chat --backend cpu --quant w4a8
+unset TINGLY_INFER_API_KEY
+"$cfg/tingly-box" --config-dir "$cfg" start --no-daemon --browser=false --host 127.0.0.1
+# 结束 Box 后关闭工作进程
+kill -TERM "$worker"
+```
+
+`infer connect` 只连接 127.0.0.1，默认端口 18191，可用 --port 指定。
+它要求未鉴权访问返回 401，再核对模型、可选后端和量化约束，并执行一次单 token 生成。
+成功后创建或复用 tingly-infer-端口号 提供商，添加 OpenAI 规则。相同配置可重复执行，
+冲突时不会覆盖原绑定。后端和量化约束只在注册时检查，更换工作进程后应再次验证。
+持久使用时指定自己的配置目录，在启动 Box 前注册。工作进程需要单独管理。
+客户端用 Box 模型令牌调用 `/tingly/openai/v1/chat/completions`，模型填写 `local-chat`。
+
 ## 同时提供多个模型
 
 将需要的权重放入 infer/.local 目录。从 infer 目录启动独立二进制，便于向服务进程发送信号。
@@ -232,7 +297,8 @@ curl -fsS http://127.0.0.1:18191/healthz
 
 /healthz 返回每个模型当前执行数、等待数、并发及队列上限、上下文和批处理状态，
 不执行生成。执行端到端测试需在仓库根目录设置 TINGLY_INFER_LIVE=1，
-并启动默认端口的 Qwen2.5 服务。
+并在隔离环境以 TINGLY_INFER_API_KEY=local 启动默认端口的 Qwen2.5 服务。
+可选 TINGLY_TEST_BACKEND 和 TINGLY_TEST_QUANT 检查实际加载配置。
 
 ```sh
 TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestLocalInferenceGateway$' ./internal/servertest
@@ -242,7 +308,7 @@ TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestLocalInferenceGateway$' ./intern
 
 对接网关前，建议在工作进程的环境中配置 `TINGLY_INFER_API_KEY`，并在 Box 的提供商密钥中使用同一值。
 设置后所有路由要求匹配的 Bearer 凭证。空值拒绝启动。公开的本机示例默认未设置该变量。
-网关联调测试使用临时配置和占位符 local，可在隔离测试进程使用相同值。
+网关联调测试使用临时配置和占位符 local，隔离测试进程必须使用相同值。
 
 ```sh
 ./tingly-infer -model .local/qwen.gguf -sessions 2 -parallel 2 -queue 4
@@ -258,7 +324,7 @@ TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestLocalInferenceGateway$' ./intern
 空闲五分钟、模型卸载或生成失败后缓存失效。收到 409 时使用 new 重试。
 模型限制为 `(parallel + sessions) × context ≤ 8192`。仅在可信本机按需开启。
 
-### Box 网关的实验路由
+### 手动配置 Box 路由
 
 以下示例会在当前 Box 配置中增加提供商和规则。只在独立测试配置中使用示例占位密钥，
 生产凭证请通过受保护的配置界面填写。使用已存在的提供商时，跳过第一条命令。

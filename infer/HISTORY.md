@@ -109,3 +109,48 @@ Box 的 OpenAI Chat 透传路径，未改变跨协议转换逻辑。
 infer 默认及 gguf 构建均通过测试和 vet。三款 Qwen 使用真实权重，Inkling 单独执行。
 新增的 Qwen3.5 会话测试单独复跑通过。竞态检测仅覆盖上列调度、鉴权和生命周期用例。
 根模块运行 internal/protocol/stream 包与 README 的真实网关用例，未跑根仓库全量测试。
+
+## M4 · 2026-12-13
+
+| 提交 | 改动 |
+| --- | --- |
+| `4a2cb3ab7` | W8A8、W4A8 与 4 位输出表的算子选择和真实模型基准 |
+| `aa03cde1f` | 可选 CUDA / Metal 后端、驻留检查与设备测试 |
+| `347ce7bfd` | 禁用 GPU 跨请求隐式 KV 续用 |
+| `e162d0c72` | Box infer connect、预检、幂等注册与真实网关联调 |
+| `931e1a11e` | 验证加载后投影权重的实际精度 |
+
+### CPU 量化对比
+
+Linux amd64，Xeon Platinum 8573C，GOMAXPROCS=4，Go 1.27，CGO_ENABLED=0。
+Qwen2.5-0.5B 官方 Q8_0。BenchmarkCPUChat 的 CPU 采样包含加载过程，
+dotI8AVX512VNNI 占 62.93%，quantizeF32AVX2 占 12.58%。
+下表的推理计时排除加载，37 个输入 token，48 个输出 token，计入预填充。
+正序为同进程按表格顺序执行，反序为倒序逐个启动测试进程，各测 4 次。
+单独启动三次 HTTP 工作进程，用相同输入和输出预算，完成一次生成后读取
+/proc/PID/status 的 VmHWM。每个配置的内存数据只有一次观测。
+
+| 配置 | 正序 tokens/s | 反序 tokens/s | 首段文本 ms 正序 / 反序 | 峰值 RSS KiB |
+| --- | ---: | ---: | ---: | ---: |
+| w8a8 | 20.59 | 30.04 | 213.8 / 151.2 | 683152 |
+| w4a8 | 27.66 | 21.90 | 215.6 / 214.8 | 529444 |
+| w4a8-head4 | 26.98 | 26.94 | 171.8 / 214.4 | 406528 |
+
+短请求下峰值下降约 22.5% 和 40.5%。吞吐排名不稳定。三种配置的北京、巴黎问答
+均通过，未验证困惑度或通用任务准确率。复测见 README，历史轮次使用 -benchtime=4x。
+
+### GPU 和 Box 复查
+
+Linux amd64 CUDA 与 Darwin arm64 Metal 均以 CGO_ENABLED=0 构建。
+当前环境无 GPU，CUDA 二进制列出 cpu, cuda，但由于找不到 libcuda.so.1，
+驻留失败，工作进程返回退出码 1。Metal 仅交叉编译。没有 GPU 吞吐或精度数据。
+
+启用鉴权的 W4A8 工作进程和临时 Box 配置完成两次相同 CLI 注册。
+另用新配置运行 infer connect 后启动独立 Box 前台进程，客户端用 Box 模型令牌
+访问 local-chat，普通与 SSE 均返回“中国的首都是北京。”，总用量均为 44 tokens。
+真实路由测试另覆盖无效模型令牌 401。模拟后端测试覆盖未启用鉴权、密钥错误、
+重定向、设备不匹配、生成失败、别名冲突和重复注册。未修改用户的既有配置。
+
+infer 默认和 gguf 套件、选定竞态检查、默认及 cuda 和 gguf 的 vet、
+Box 的 internal/usecase、internal/command、cli/tingly-box 包测试通过。
+本轮未复跑 Inkling 大权重或整个根仓库。硬件验收与 Box 真实路由复测命令见 README。
