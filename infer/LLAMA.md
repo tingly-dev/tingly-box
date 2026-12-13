@@ -69,3 +69,31 @@ ms/first-text 记录首段可见文本延迟，output-tok/s 以整次请求耗�
 ```sh
 CGO_ENABLED=0 go test -run '^$' -bench '^BenchmarkLlamaChat$' -benchtime=5x .
 ```
+
+## Apple Silicon 上的 Metal
+
+llama.cpp 通过 yzma 加载支持 Metal 的 macOS arm64 库。将 YZMA_LIB 指向可信的 b13171 发行包内包含 libllama.dylib 的目录，保留配套 GGML 动态库与 Metal 资源。
+GoInfer 的 -tags metal 和 -backend metal 仅用于 GoInfer。下面的 llama.cpp 路径不需要它们。
+
+在 Mac 上设置好 YZMA_LIB 和 TINGLY_QWEN，进入 infer 目录执行以下命令。
+
+```sh
+CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer
+./tingly-infer -lib "$YZMA_LIB" -list-gpus
+```
+
+找到后端为 Metal 的行，复制第一列设备名。下例假设为 Metal0，以实际枚举为准。
+
+```sh
+export TINGLY_INFER_GPU_DEVICE=Metal0
+export TINGLY_INFER_GPU_LAYERS=-1
+export TINGLY_INFER_MODEL="$TINGLY_QWEN"
+export TINGLY_INFER_LIB="$YZMA_LIB"
+CGO_ENABLED=0 go test -count=1 -v -run '^TestLlamaGPUCheckpoint$' .
+./tingly-infer -backend llama -lib "$YZMA_LIB" -model "$TINGLY_QWEN" \
+  -gpu-device "$TINGLY_INFER_GPU_DEVICE" -gpu-layers "$TINGLY_INFER_GPU_LAYERS"
+```
+
+TB 原生模式可直接沿用上述四个 TINGLY_INFER 环境变量，按 [原生接入](NATIVE.md) 注册并启动，无需启动独立进程。
+Apple Silicon 使用统一内存，设备枚举显示的内存值不能视为独占显存。验证时检查 llama.cpp 的 Metal 初始化、实际卸载层数和活动监视器的 GPU 历史记录。
+当前已用 CGO_ENABLED=0 交叉编译 darwin/arm64 的 Infer 命令与测试程序，Metal 真机推理待验证。
