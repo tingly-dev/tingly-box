@@ -9,8 +9,9 @@ export const workspace = {
     },
     // A Markdown table's card: its label and copy action (components/MarkdownTable.tsx).
     markdown: { table: 'Table', copyTable: 'Copy table' },
-    // Desktop notifications while the tab is in the background (notifications/engine.ts).
+    // Workspace notifications (notifications/engine.ts).
     notifications: {
+        report: 'New report', reply: 'Coordinator replied', open: 'Open notification target',
         waiting: 'Waits on your input',
         failed: 'The turn failed',
         decision: 'Wants your decision',
@@ -40,7 +41,7 @@ export const workspace = {
         purpose: 'Get told when a thread needs you',
         tip_on: 'Notifications on', tip_off: 'Notifications off', tip_ask: 'Notifications: not enabled yet', tip_blocked: 'Notifications blocked by the browser', tip_insecure: 'Notifications need HTTPS', tip_unsupported: 'Notifications are not supported here',
         label: 'Notifications',
-        scope: 'A system notification when a thread needs you and this tab is in the background: a question, an approval, a failed turn, a new report or coordinator reply, a decision. It names the project and thread and says what is there; a turn that ends with nothing new stays silent. Clicking it opens the place that waits.',
+        scope: 'When enabled, reminders appear here for questions, approvals, failures, new reports, coordinator replies and decisions. Click to open the conversation. Only background notifications need browser permission.',
         enable: 'Enable',
         blocked: 'Blocked by browser',
         howTo: 'How to fix',

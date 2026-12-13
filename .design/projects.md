@@ -45,7 +45,7 @@
 状态：已完成。页面在 `/projects`、`/projects/:id`，由 `src/pages/projects/ProjectsRoute.tsx`
 懒加载（包和它的文案都不进首屏，`dist/index.html` 的 modulepreload 里没有）；鉴权的
 `fetch` 在 `src/services/projectsApi.ts`，复用控制面 API 的 base URL 和 `Authorization`；
-toast 走 Tingly Box 的 `notify`。mock 数据在 `src/mocks/projectsHandlers.ts`。
+独立版和嵌入版的 toast 共用 `@tingly/ui` 的 `NotificationProvider` 和 `notify`，保留 Projects 以消息为首参的 `useNotify()` 接口。mock 数据在 `src/mocks/projectsHandlers.ts`。
 
 - 视觉统一靠 `@tingly/ui`（`frontend/packages/ui`）：Projects 页面用的就是这里的
   主题、图标和页面原语，改视觉一律改这里。
@@ -69,6 +69,19 @@ toast 走 Tingly Box 的 `notify`。mock 数据在 `src/mocks/projectsHandlers.t
   模块 `addResourceBundle` 加 en / zh；ru 回落到 en（语言对齐测试只管 Tingly Box 自己的
   bundle）。对话记录（`src/transcript/`）仍用默认命名空间里的 `projects.transcript.*`。
   `tKeyCoverage` 另检查包里每个 `t()` key 在 `projects` 的 en / zh 里都有。
+
+### Projects 通知
+
+启用 Projects 后，桌面和手机布局共用一个懒加载的 `NotificationsBridge`，独立版在自己的
+Layout 挂载。等宿主注入鉴权和 `allEvents` 后才订阅 `projectListStore`，不因预加载包而
+开连接。切换页面不重置基线。沿用通知偏好，显式关闭会同时停用两个渠道；浏览器拒绝授权
+只影响后台。页面可见且有焦点时用 `@tingly/ui` 的全局 `notify` 栈，否则仅在已授权时发
+系统通知。切换前后台不补发，离开前台撤下页内提示。
+
+首次线程状态只记基线。进入等待、失败、结束时产生新报告或协调者新回复、未答决策才提醒。
+已在目标处不弹；同线程或同卡片按键去重，卡片答复、目标失效或已打开即撤下。页内最多三条
+可跳转提示，自动消失，焦点或悬停时暂停；关闭按钮与跳转按钮并列。两渠道共享
+[目标解析](tab-title.md#notification-clicks)，不新增通知中心或历史记录。
 
 ## 4. 命名
 

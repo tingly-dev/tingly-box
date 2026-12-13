@@ -23,7 +23,7 @@ import { useOneTimeTip } from '@/hooks/useOneTimeTip';
 import { AGENT_VISIBILITY_TIP_KEY } from '@/utils/onboardingFlags';
 import type { NavItem } from './types';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
-import { prefetchLikelyRoutes } from '@/routes/routeChunks';
+import { prefetchLikelyRoutes, projectsShell } from '@/routes/routeChunks';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { announceFeatureDisabled, FEATURE_DISABLED_EVENT } from './featureNotice';
@@ -359,6 +359,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     );
 };
 
+const ProjectsNotifications = lazy(async () => ({ default: (await projectsShell()).ProjectsNotifications }));
 // The phone shell is its own chunk: desktop never loads it.
 const MobileShell = lazy(() => import('@/shell/MobileShell'));
 
@@ -366,7 +367,7 @@ const MobileShell = lazy(() => import('@/shell/MobileShell'));
 // slot here, so the provider is mounted at the Layout boundary — both children
 // consume the same context. The tray hub is a desktop window and keeps the
 // desktop layout whatever the shell preference.
-const Layout = ({ children }: LayoutProps) => {
+const Shell = ({ children }: LayoutProps) => {
     const { shell } = useUiShell();
     const { pathname } = useLocation();
     if (shell === 'mobile' && pathname !== '/hub') {
@@ -380,6 +381,19 @@ const Layout = ({ children }: LayoutProps) => {
         <SidebarCollapsedProvider>
             <LayoutInner>{children}</LayoutInner>
         </SidebarCollapsedProvider>
+    );
+};
+
+const Layout = ({ children }: LayoutProps) => {
+    const { enableProjects } = useFeatureFlags();
+    const { pathname } = useLocation();
+    return (
+        <>
+            <Shell>{children}</Shell>
+            {enableProjects && pathname !== '/hub' && (
+                <Suspense fallback={null}><ProjectsNotifications /></Suspense>
+            )}
+        </>
     );
 };
 

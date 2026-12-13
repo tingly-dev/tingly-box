@@ -126,8 +126,11 @@ export function NotificationControl() {
                     <Typography sx={{ mt: 1, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('notifyControl.unsupported')}</Typography>
                 )}
 
-                {(status === 'on' || status === 'off' || status === 'ask') && (
-                    <Typography sx={{ mt: 1, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('notifyControl.scope')}</Typography>
+                <Typography sx={{ mt: 1, fontSize: fontSizes.sm, color: 'text.secondary' }}>{t('notifyControl.scope')}</Typography>
+                {status !== 'on' && status !== 'off' && (
+                    <Button size="small" color="inherit" disabled={asking} onClick={turnOff}>
+                        {t('common.turnOff')}
+                    </Button>
                 )}
                 {(status === 'on' || status === 'off' || status === 'ask') && (
                     <Button
