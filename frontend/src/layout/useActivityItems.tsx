@@ -60,7 +60,7 @@ const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 
 export function useActivityItems(): ActivityItem[] {
     const { t } = useTranslation();
-    const { skillIde, enableGuardrails, enableBench, enableProjects } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableProjects } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
     const imageProfiles = useImageProfiles();
@@ -148,7 +148,7 @@ export function useActivityItems(): ActivityItem[] {
             { id: 'vmodel', nav: { path: '/agent/vmodel', label: t('layout.virtualModelsNavLabel', { defaultValue: 'VModel' }), icon: <IconFlask sx={{ fontSize: 20 }} /> } },
             { id: 'openai', nav: { path: '/agent/openai', label: t('layout.nav.useOpenAI', { defaultValue: 'OpenAI' }), icon: <OpenAI size={20} /> } },
             { id: 'anthropic', nav: { path: '/agent/anthropic', label: t('layout.nav.useAnthropic', { defaultValue: 'Anthropic' }), icon: <Anthropic size={20} /> } },
-            // Image API is a gateway configuration, independent of the drawing workspace switch.
+            // Image API has its own visibility preference, separate from the drawing workspace.
             { id: 'image-api', nav: { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> } },
             { id: 'embed', nav: { path: '/agent/embed', label: t('layout.nav.useEmbed', { defaultValue: 'Embedding' }), icon: <IconEmbedding sx={{ fontSize: 20 }} /> } },
             { id: 'decisions', nav: { path: '/agent/decisions', label: t('layout.nav.useDecisions', { defaultValue: 'Decisions' }), icon: <IconDecisions sx={{ fontSize: 20 }} /> } },
@@ -198,11 +198,10 @@ export function useActivityItems(): ActivityItem[] {
             { path: '/mcp/profile/new', label: t('mcp.workspace.newProfileAction', { defaultValue: 'New profile' }), icon: <IconPlus sx={{ fontSize: 20 }} /> },
         ]);
 
-        // Only enabled destinations belong here. The switches stay in Preferences.
-        const powerUps: NavItemBase[] = [];
-        if (enableBench) {
-            powerUps.push({ path: '/bench', label: t('layout.bench', { defaultValue: 'Bench' }), icon: <IconTestPipe sx={{ fontSize: 20 }} /> });
-        }
+        // Bench is always available; the other tools retain their own settings.
+        const powerUps: NavItemBase[] = [
+            { path: '/bench', label: t('layout.bench', { defaultValue: 'Bench' }), experimental: true, icon: <IconTestPipe sx={{ fontSize: 20 }} /> },
+        ];
         if (enableGuardrails) {
             powerUps.push(
                 { path: '/guardrails', label: t('layout.guardrails'), icon: <IconShield sx={{ fontSize: 20 }} /> },
@@ -215,7 +214,7 @@ export function useActivityItems(): ActivityItem[] {
         if (skillIde) {
             powerUps.push({ path: '/prompt/skill', label: t('layout.skills'), icon: <IconBolt sx={{ fontSize: 20 }} /> });
         }
-        if (powerUps.length) pushGroup('Power-ups', powerUps);
+        pushGroup('Power-ups', powerUps);
 
         // Dashboard leads, but it is not the landing page — OnboardingGate still
         // opens /agent, and Layout falls back to the 'scenario' activity,
@@ -243,10 +242,7 @@ export function useActivityItems(): ActivityItem[] {
                 defaultPath: '/agent',
                 children: scenarioChildren,
             },
-            // Image — the playground outgrew a card on the scenario page
-            // (.design/image-workspace.md). Shown/hidden together with the
-            // imagegen scenario, so there is one switch for "I use images".
-            ...(!hiddenScenarios.has('imagegen') ? [{
+            {
                 key: 'image',
                 icon: <IconPhoto sx={{ fontSize: 22 }} />,
                 label: t('layout.image', { defaultValue: 'Image' }),
@@ -270,7 +266,7 @@ export function useActivityItems(): ActivityItem[] {
                     },
                     { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                 ],
-            }] as ActivityItem[] : []),
+            },
             // Projects — every place Claude Code works from the browser:
             // projects, where a coordinator runs each task as a thread, and
             // plain working folders (.design/projects.md). Its sidebar lists
@@ -343,5 +339,5 @@ export function useActivityItems(): ActivityItem[] {
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableBench, enableProjects, projectsWaiting, profiles, imageProfiles, mcpProfiles, teams, hiddenScenarios, pinnedScenarios, vmodelOff]);
+    }, [t, skillIde, enableGuardrails, enableProjects, projectsWaiting, profiles, imageProfiles, mcpProfiles, teams, hiddenScenarios, pinnedScenarios, vmodelOff]);
 }

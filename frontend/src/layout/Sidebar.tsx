@@ -34,6 +34,7 @@ import {
     sidebarHeaderSx,
     sidebarListScrollSx,
 } from './styles';
+import { ExperimentalLabel } from './ExperimentalLabel';
 import { GatewayHeading, useGatewayGroups } from './GatewayGroups';
 import type { NavItem } from './types';
 import { VersionDisplay } from '@/components/VersionDisplay';
@@ -265,7 +266,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                     </ListItemIcon>
                                 )}
                                 <ListItemText
-                                    primary={item.label}
+                                    primary={item.experimental ? <ExperimentalLabel label={item.label} selected={active} /> : item.label}
                                     secondary={item.subtitle}
                                     slotProps={navRowTextSlotProps(active)}
                                     sx={{ minWidth: 0, ...(gatewayRow && { my: 0.25 }) }}

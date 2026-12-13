@@ -19,6 +19,13 @@ describe('hidden scenarios', () => {
         expect(localStorage.getItem('scenario.hiddenScenarios')).toBe('["team","pi"]');
     });
 
+    it('ignores legacy imagegen visibility while leaving image-api hideable', () => {
+        localStorage.setItem('scenario.hiddenScenarios', '["imagegen","image-api"]');
+        localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
+        expect([...getHiddenScenarios()]).toEqual(['image-api']);
+        expect(localStorage.getItem('scenario.hiddenScenarios')).toBe('["imagegen","image-api"]');
+    });
+
     it('hides cursor and vmodel by default when nothing is stored', () => {
         expect([...getHiddenScenarios()]).toEqual(['cursor', 'vmodel']);
         const { result } = renderHook(() => useHiddenScenarios());

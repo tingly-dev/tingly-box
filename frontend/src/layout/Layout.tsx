@@ -184,32 +184,28 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Tooltip>
     );
 
-    const featureId = activeActivity === 'image' ? 'imagegen' : activeActivity === 'projects' && flags.enableProjects ? 'projects' : undefined;
-    const disableFeature = async () => {
-        if (!featureId || featureBusy) return;
-        if (featureId === 'projects') {
-            setFeatureBusy(true);
-            try {
-                const result = await api.setScenarioFlag('_global', 'projects', false);
-                if (!result.success) throw new Error('Feature update rejected');
-                await flags.refresh();
-            } catch {
-                notify.error(t('system.experimentalFeatures.enableFailed'));
-                return;
-            } finally { setFeatureBusy(false); }
-        } else {
-            toggleHidden(featureId);
-        }
+    const canDisableProjects = activeActivity === 'projects' && flags.enableProjects;
+    const disableProjects = async () => {
+        if (!canDisableProjects || featureBusy) return;
+        setFeatureBusy(true);
+        try {
+            const result = await api.setScenarioFlag('_global', 'projects', false);
+            if (!result.success) throw new Error('Feature update rejected');
+            await flags.refresh();
+        } catch {
+            notify.error(t('system.experimentalFeatures.enableFailed'));
+            return;
+        } finally { setFeatureBusy(false); }
         navigate('/agent');
         announceFeatureDisabled(activeActivityLabel);
     };
 
     const sidebarHeaderAction = (
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-            {featureId && (
+            {canDisableProjects && (
                 <Tooltip title={t('layout.featureSwitch.disable', { name: activeActivityLabel })} arrow placement="bottom">
                     <IconButton size="small" disabled={featureBusy || flags.loading}
-                        aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableFeature()} sx={{ color: 'text.secondary' }}>
+                        aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableProjects()} sx={{ color: 'text.secondary' }}>
                         <IconPower size={18} />
                     </IconButton>
                 </Tooltip>

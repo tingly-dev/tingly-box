@@ -20,7 +20,7 @@
 
 ## 模型与接入
 
-偏好菜单「扩展」中的 `imagegen` 只控制绘画入口。两端都在[智能网关 → API](./ui-redesign.md#智能网关导航)配置 Image API，不在绘画列表重复展示；它以 `image-api` 单独记录置顶与隐藏偏好。`/image/api` 管理规则并提供试用入口；旧 `/agent/image`、`/agent/imagegen` 跳转到这里，`/agent/playground` 跳转到新建页。路由在 `frontend/src/routes/appRoutes.tsx`，侧栏在 `frontend/src/layout/useActivityItems.tsx`。
+Image 绘画工作区为内置常驻入口，桌面和手机均无需开启。原「扩展」开关已退役，旧隐藏偏好 `imagegen` 不再生效。两端都在[智能网关 → API](./ui-redesign.md#智能网关导航)配置 Image API，不在绘画列表重复展示；它以 `image-api` 单独记录置顶与隐藏偏好。`/image/api` 管理规则并提供试用入口；旧 `/agent/image`、`/agent/imagegen` 跳转到这里，`/agent/playground` 跳转到新建页。路由在 `frontend/src/routes/appRoutes.tsx`，侧栏在 `frontend/src/layout/useActivityItems.tsx`。
 
 `ImageModelPicker` 展示服务商和模型。选择时先复用只路由到该组合的启用规则，否则按模型名创建规则并处理重名。多服务或启用有效智能路由的规则没有唯一组合，按规则名展示。请求中的 `model` 是规则名，不是绕过网关直调上游。
 

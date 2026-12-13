@@ -135,7 +135,7 @@
 
 | 文档 | 内容 | 状态 / 阅读边界 |
 |---|---|---|
-| [image-workspace.md](./image-workspace.md) | 先读：Image 工作区与网关 Image API 的分工、绘画列表、提示词组、批量生成、结果复用、素材库与本地存储 | 已实施；不含服务端作品同步 |
+| [image-workspace.md](./image-workspace.md) | 先读：常驻 Image 工作区与网关 Image API 的分工、绘画列表、提示词组、批量生成、结果复用、素材库与本地存储 | 已实施；不含服务端作品同步 |
 | [image-prompt-assistant.md](./image-prompt-assistant.md) | 提示词助手：扩写与反推、独立使用和绘画内回填（TEP-2226、TEP-2206） | 已实施 |
 | [imagegen-session-perf.md](./imagegen-session-perf.md) | 图片字节、缩略图、跨刷新恢复与旧数据兼容 | 性能约束与历史测量 |
 | [image-edit.md](./image-edit.md) | Image Edit(/images/edits) | 设计说明；局部实施状态见正文 |
@@ -159,7 +159,7 @@
 | [recording.md](./recording.md) | Recording 梳理:意图、现状与整合方向 | Phase 1/1.5/2 完成；wire/EventTap 待做 |
 | [otel.md](./otel.md) | OTel 可观测性设计 — internal/otel | 设计说明；局部实施状态见正文 |
 | [probe.md](./probe.md) | Probe Subsystem | 设计说明；局部实施状态见正文 |
-| [bench.md](./bench.md) | Bench — 智能网关 → Power-ups 下的端到端测试台 | 设计说明；局部实施状态见正文 |
+| [bench.md](./bench.md) | Bench — 智能网关 → Power-ups 常驻测试台 | 实验性，无需开启 |
 | [test-infrastructure.md](./test-infrastructure.md) | Test Infrastructure | 设计说明；局部实施状态见正文 |
 | [harness-matrix.md](./harness-matrix.md) | Harness Matrix | 设计说明；局部实施状态见正文 |
 | [harness-duo.md](./harness-duo.md) | Harness Duo — two-process memory & protocol verification | 设计说明；局部实施状态见正文 |

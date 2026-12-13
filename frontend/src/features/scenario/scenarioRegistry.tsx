@@ -169,10 +169,9 @@ export const SCENARIOS: ScenarioDescriptor[] = [
         id: 'imagegen',
         labelKey: 'layout.nav.useImageGen',
         descKey: 'scenarioOverview.descriptions.imagegen',
-        // The imagegen switch controls the drawing workspace, not Gateway’s image-api row.
         path: '/image/api',
         icon: (size) => <IconPhoto sx={{ fontSize: size }} />,
-        hideable: true,
+        hideable: false,
     },
     {
         id: 'team',
@@ -241,7 +240,7 @@ const readHidden = (): string[] => {
         if (raw === null) return DEFAULT_HIDDEN;
         const parsed = JSON.parse(raw);
         let stored: string[] = Array.isArray(parsed)
-            ? parsed.filter((x): x is string => typeof x === 'string' && x !== 'team')
+            ? parsed.filter((x): x is string => typeof x === 'string' && x !== 'team' && x !== 'imagegen')
             : [];
 
         // Skip the rename pass entirely once nothing in storage is on an old
@@ -299,7 +298,7 @@ export const useHiddenScenarios = () => {
     const isHidden = useCallback((id: string) => hidden.has(id), [hidden]);
 
     const toggleHidden = useCallback((id: string) => {
-        if (id === 'team') return;
+        if (id === 'team' || id === 'imagegen') return;
         const next = new Set(readHidden());
         if (next.has(id)) next.delete(id);
         else next.add(id);

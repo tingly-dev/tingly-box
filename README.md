@@ -35,7 +35,7 @@ Tingly Box **connects any agent to any model** — for you and your whole team, 
   * Care about the cache, efficient and cost-effective
   * Edge-cloud relay for sustained performance.
 * **[Gateway and workspace features](./docs/user-manual.md#gateway-navigation)**
-  * MCP tools and profiles, optional Power-ups (Bench, Guardrails, Skills), and Dashboard usage analytics
+  * MCP tools and profiles, built-in Bench (Experimental), optional Guardrails and Skills, and Dashboard usage analytics
   * Image API — image generation and editing through the same gateway, with a built-in playground
   * Remote Control — drive agents via Telegram, Weixin, WeCom, Feishu, Lark, and DingTalk
 * **Production-Ready**
@@ -178,7 +178,7 @@ Give your whole team one endpoint backed by centrally managed model rules. Each 
 <details>
 <summary><strong>Image API</strong></summary>
 
-Route image generation and editing through the same gateway. Point any OpenAI-compatible image client at `http://localhost:12580/tingly/imagegen` and configure routing rules in **Gateway → API → Image API**. To try prompts, open **Image** on desktop or **More → Image** on a phone.
+Route image generation and editing through the same gateway. Point any OpenAI-compatible image client at `http://localhost:12580/tingly/imagegen` and configure routing rules in **Gateway → API → Image API**. The drawing workspace is always available under **Image** on desktop or **More → Image** on a phone.
 
 ![Image Playground Demo](./docs/images/3-1-image-playground.png)
 

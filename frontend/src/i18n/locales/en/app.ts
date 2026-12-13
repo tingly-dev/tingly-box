@@ -184,7 +184,7 @@ export default {
       },
       "powerUps": {
         "title": "Power-ups moved here",
-        "text": "Image, Projects, Bench and the other optional items are now switched on and off from this menu, under Power-ups."
+        "text": "VModel, Workspace, Guardrails and the other optional items are now switched on and off from this menu, under Power-ups."
       }
     },
     "activityBar": {
@@ -221,6 +221,7 @@ export default {
     // title keep using nav.useTeam ("Team", untranslated everywhere).
     "team": "Team",
     "usage": "Usage",
+    "experimentalBadge": "Experimental",
     "bench": "Bench",
     "userUsage": "Team usage",
     "quotaHistory": "Quota history",
@@ -379,10 +380,8 @@ export default {
       "description": "These experimental features apply globally to all scenarios. Individual scenarios can override these settings.",
       "skills": "Skills",
       "guardrails": "Guardrails",
-      "bench": "Bench",
       "enableIdeSkills": "Manage code snippets and skills from your IDE",
       "enableGuardrails": "Block risky tool calls and filter sensitive outputs",
-      "enableBench": "The probe test workbench — raw client requests, flag overlays and payload editing",
       "on": "On",
       "off": "Off",
       "enabled": "enabled",

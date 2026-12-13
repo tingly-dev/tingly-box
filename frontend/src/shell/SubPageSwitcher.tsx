@@ -6,6 +6,7 @@ import { Check, ExpandMore, Visibility, VisibilityOff } from '@/components/icons
 import { fontSizes } from '@tingly/ui/theme/fonts';
 import { mobile, safeAreaBottom } from '@tingly/ui/theme/mobile';
 import { useHiddenScenarios } from '@/features/scenario/scenarioRegistry';
+import { ExperimentalLabel } from '@/layout/ExperimentalLabel';
 import { GatewayHeading, useGatewayGroups } from '@/layout/GatewayGroups';
 import type { SubPage } from './mobileSubPages';
 
@@ -78,7 +79,7 @@ export function SubPageSwitcher({ title, groups, editGroups }: { title: string; 
                                         >
                                             {page.icon && <ListItemIcon aria-hidden sx={{ minWidth: 0, color: 'text.secondary', '& svg': { fontSize: 22 } }}>{page.icon}</ListItemIcon>}
                                             <ListItemText
-                                                primary={page.label}
+                                                primary={page.experimental ? <ExperimentalLabel label={page.label} /> : page.label}
                                                 secondary={page.subtitle}
                                                 slotProps={{ primary: { noWrap: true, sx: { fontWeight: 600 } }, secondary: { noWrap: true, sx: { fontSize: fontSizes.base } } }}
                                             />

@@ -6,7 +6,7 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? _key }),
 }));
 vi.mock('../contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableBench: false, enableProjects: true }),
+    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true }),
 }));
 vi.mock('./useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: {} }) }));
@@ -44,11 +44,13 @@ it('lists drawings in reverse insertion order regardless of edits and keeps both
 });
 
 
-it('omits the Power-ups group when its features are all disabled', () => {
+it('always lists experimental Bench even with every optional feature off', () => {
     const items = renderHook(() => useActivityItems()).result.current;
     const children = items.find(item => item.key === 'scenario')!.children!;
-    expect(children.some(row => row.type !== 'divider' && row.group === 'Power-ups')).toBe(false);
-    expect(children.at(-1)?.type).not.toBe('divider');
+    const rows = children.filter(row => row.type !== 'divider').filter(row => row.group === 'Power-ups');
+    expect(rows.map(row => row.path)).toEqual(['/bench']);
+    expect(rows[0].experimental).toBe(true);
+    expect(rows[0].hideId).toBeUndefined();
 });
 
 it('keeps desktop Team Keys and Add Team without inventing a default team when empty', () => {

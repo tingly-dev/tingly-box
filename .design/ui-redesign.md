@@ -17,9 +17,9 @@
 | 置顶 | 桌面普通模式可置顶 Agents、API 中的行。按置顶顺序移到组外，取消后归位，不复制链接。 |
 | Claude Code、Agents | Claude Code 与其配置一起显隐；其他客户端放在 Agents。隐藏不是禁用路由。 |
 | [Team](./team.md) | 正式内置功能，始终可用，无需开启全局开关。Team Keys 在前，随后是各团队；停用或删除针对具体团队（§9）。 |
-| API | 包含 [Image API](./image-workspace.md)（`/image/api`）。按配置任务归类，不因路径前缀把它放回绘画工作区。 |
+| API | 包含 [Image API](./image-workspace.md)（`/image/api`）。Image 绘画工作区另有常驻一级入口，Image API 仍独立显隐、置顶。 |
 | [MCP](./mcp.md) | MCP Tools、各 MCP profile、新建 profile。移出扩展，不重复列出；保留的 Server Tools 路由不等于菜单项。 |
-| Power-ups | 只列已启用的[测试台](./bench.md)、护栏及策略组、策略、密钥保护、历史，以及技能；全部关闭则省略。偏好菜单「扩展 / Power-ups」仍管开关，还包括 Image、VModel、Workspace；这些入口不因此移入本组。 |
+| Power-ups | [测试台](./bench.md)常驻首项，标注「实验性 / Experimental」，无需开启。护栏及其子页、技能按原有开关显示。偏好菜单仍管理护栏、技能、VModel 和 Workspace。 |
 
 **折叠与编辑。** 未记录偏好时展开当前页所在组；首次手动折叠或展开后，保存完整展开集合（`scenario.gatewayGroups`，由 `uiPrefs` 本地缓存并同步到服务端，允许全收起）。刷新或换页不再强制展开，当前页所在组收起时以强调色标记组名。桌面侧栏、浮层和手机面板共用偏好。眼睛进入原位编辑，隐藏行变灰；Team 只能折叠，不能隐藏。显隐立即生效，只有编辑时的折叠是临时的。
 

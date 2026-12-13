@@ -8,6 +8,7 @@ export type GatewayGroup = 'Claude Code' | 'Agents' | 'Team' | 'API' | 'MCP' | '
 
 export interface NavItemBase {
     group?: GatewayGroup;
+    experimental?: boolean;
     type?: undefined;
     path: string;
     label: string;

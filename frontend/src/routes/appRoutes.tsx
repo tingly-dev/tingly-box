@@ -116,7 +116,7 @@ export const appRoutes = (
             <Route path="/help" element={<HelpPage />} />
             {/* The phone shell's management entry; the desktop shell sends it to /agent. */}
             <Route path="/more" element={<MorePage />} />
-            <Route path="/bench" element={<ExperimentalFeatureGate feature="bench"><BenchPage /></ExperimentalFeatureGate>} />
+            <Route path="/bench" element={<BenchPage />} />
             {/* Back-compat: the old standalone Onboarding page was folded into
                 Help — keep old bookmarks/links working. */}
             <Route path="/onboarding" element={<Navigate to="/help" replace />} />

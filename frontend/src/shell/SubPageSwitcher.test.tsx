@@ -7,7 +7,7 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? key }),
 }));
 vi.mock('@/contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: true, enableGuardrails: true, enableBench: true, enableProjects: true }),
+    useFeatureFlags: () => ({ skillIde: true, enableGuardrails: true, enableProjects: true }),
 }));
 vi.mock('@/layout/useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: { claude_code: [{ id: 'p1', name: 'ds' }, { id: 'p2', name: 'sonnet' }] } }) }));
@@ -152,11 +152,21 @@ describe('Gateway navigation', () => {
         expect(sheet.getByRole('link', { name: 'Image API' })).toHaveAttribute('aria-current', 'page');
     });
 
-    it('keeps Image API available when the drawing workspace is off', () => {
-        localStorage.setItem('scenario.hiddenScenarios', '["imagegen"]');
+    it('ignores an old hidden drawing workspace without resetting Image API preferences', () => {
+        localStorage.setItem('scenario.hiddenScenarios', '["imagegen","image-api"]');
         const items = activities();
-        expect(items.some(item => item.key === 'image')).toBe(false);
-        expect(pathsOf(items.find(item => item.key === 'scenario')!)).toContain('/image/api');
+        expect(items.find(item => item.key === 'image')?.defaultPath).toBe('/image/playground');
+        expect(pathsOf(items.find(item => item.key === 'scenario')!)).not.toContain('/image/api');
+        expect(openSheet('/image/library').getByRole('link', { current: 'page' })).toHaveAttribute('href', '/image/library');
+    });
+
+    it('shows the full Bench stage label in the phone sheet and in-place editor', () => {
+        const sheet = openSheet('/bench');
+        const bench = () => sheet.getByRole('link', { current: 'page' });
+        expect(bench()).toHaveTextContent('Experimental');
+        fireEvent.click(sheet.getByRole('button', { name: 'scenarioOverview.editTooltip' }));
+        expect(bench()).toHaveTextContent('Experimental');
+        expect(bench()).toHaveAttribute('href', '/bench');
     });
 
     it('owns MCP links even before the profile list loads', () => {

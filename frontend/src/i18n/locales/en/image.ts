@@ -1,7 +1,6 @@
 // Image generation, library and image profiles
 export default {
   "image": {
-    "workspaceHint": "Create drawings, refine prompts and browse your image library.",
     "openPlayground": "Try in Playground"
   },
   "imageGenQuickStart": {
