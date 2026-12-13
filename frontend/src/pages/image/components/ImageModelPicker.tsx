@@ -27,6 +27,7 @@ interface ImageModelPickerProps {
     // The request_model a run sends.
     value: string;
     onChange: (requestModel: string) => void;
+    onProviders?: (providers: Provider[]) => void;
     // Reloads the imagegen rules after the picker adds one.
     onRulesReload: () => Promise<void>;
     showNotification: (message: string, severity: 'success' | 'info' | 'warning' | 'error') => void;
@@ -46,6 +47,7 @@ const ImageModelPicker: React.FC<ImageModelPickerProps> = ({
     rules,
     value,
     onChange,
+    onProviders,
     onRulesReload,
     showNotification,
     scenario = 'imagegen',
@@ -57,14 +59,17 @@ const ImageModelPicker: React.FC<ImageModelPickerProps> = ({
     const [chooserOpen, setChooserOpen] = useState(false);
     const [saving, setSaving] = useState(false);
 
-    // Only for labels and the chooser; the picker renders before they arrive.
+    // Share the picker snapshot so eligibility uses the same provider as the label.
     useEffect(() => {
         let cancelled = false;
         void api.getProviders().then((result: any) => {
-            if (!cancelled && result?.success && Array.isArray(result.data)) setProviders(result.data);
+            if (!cancelled && result?.success && Array.isArray(result.data)) {
+                setProviders(result.data);
+                onProviders?.(result.data);
+            }
         });
         return () => { cancelled = true; };
-    }, []);
+    }, [onProviders]);
 
     const providerNames = useMemo(
         () => new Map(providers.map((provider) => [provider.uuid, provider.name])),

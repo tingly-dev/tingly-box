@@ -19,7 +19,7 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_key: string, options: { defaultValue: string }) => options.defaultValue }),
 }));
 vi.mock('./useImageGenRefs', () => ({ readImageSize: async () => null }));
-vi.mock('@tingly/vision', () => ({ fetchBlob: async () => new Blob(['image'], { type: 'image/png' }) }));
+vi.mock('@tingly/vision', () => ({ extensionForMime: () => 'png', fetchBlob: async () => new Blob(['image'], { type: 'image/png' }) }));
 
 const request = { prompt: 'a fox', model: 'image-rule', size: '1024x1024', quality: 'auto' as const, count: 1, sources: [] };
 
@@ -30,6 +30,45 @@ describe('image thinking effort transport', () => {
         mocks.save.mockClear();
     });
     afterEach(() => cleanup());
+
+    it('sends GIF controls on retry and keeps animated bytes', async () => {
+        const b64_json = 'R0lGODlhBAAEAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAABAAEAAAICQABCBxIsCCAgAAh+QQBCgABACwAAAAABAAEAIEAAP8AAAAAAAAAAAAICQABCBxIsCCAgAA7';
+        mocks.generate.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ data: [{ b64_json }] });
+        const output = { format: 'gif' as const, frames: 2, durationMs: 100 };
+        const { result } = renderHook(() => useImageGenRuns(vi.fn(), 'gif'));
+        await act(async () => { await result.current.runGeneration({ ...request, output }); });
+        await act(async () => { await result.current.handleRetry(result.current.runs[0]); });
+        expect(mocks.generate).toHaveBeenLastCalledWith(expect.objectContaining({
+            output_format: 'gif', frame_count: 2, frame_duration_ms: 100,
+        }), expect.anything());
+        expect(mocks.generate.mock.calls[1][0]).not.toHaveProperty('reasoning_effort');
+        expect(result.current.runs[0].output).toEqual(output);
+        const blob = result.current.runs[0].images[0].blob!;
+        expect(blob.type).toBe('image/gif');
+        expect(blob.size).toBe(atob(b64_json).length);
+    });
+
+    it('requests one SVG edit without frame or author overrides and keeps the original XML', async () => {
+        const svg = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>';
+        mocks.edit.mockResolvedValue({ output_format: 'svg', data: [{ b64_json: btoa(svg) }] });
+        const { result } = renderHook(() => useImageGenRuns(vi.fn(), 'svg'));
+        const file = new File(['image'], 'reference.png', { type: 'image/png' });
+        await act(async () => { await result.current.runGeneration({ ...request, output: { format: 'svg' }, count: 4, sources: [{ file, previewUrl: 'blob:x' }] }); });
+        const body = mocks.edit.mock.calls[0][0];
+        expect(body).toMatchObject({ n: 1, output_format: 'svg', image: file });
+        expect(body).not.toHaveProperty('frame_count');
+        expect(body).not.toHaveProperty('frame_duration_ms');
+        expect(body).not.toHaveProperty('svg');
+        expect(body).not.toHaveProperty('reasoning_effort');
+        expect(result.current.runs[0].images[0].blob).toMatchObject({ type: 'image/svg+xml', size: svg.length });
+    });
+
+    it('rejects a PNG fallback even when the provider reports GIF', async () => {
+        mocks.generate.mockResolvedValue({ output_format: 'gif', data: [{ b64_json: 'iVBORw0KGgo=' }] });
+        const { result } = renderHook(() => useImageGenRuns(vi.fn(), 'fallback'));
+        await act(async () => { await result.current.runGeneration({ ...request, output: { format: 'gif', frames: 9, durationMs: 200 } }); });
+        expect(result.current.runs[0].status).toBe('failed');
+    });
 
     it('routes a first run into the new drawing and preserves prompt identity on retry', async () => {
         mocks.generate.mockRejectedValueOnce(new Error('offline'));

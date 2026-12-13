@@ -18,6 +18,7 @@ import type { GenerationRun, SelectedImage } from '../../../features/image/Image
 import type { LightboxFrame } from './useImageGenLightbox';
 import type { ReferenceImage } from './ImageGenReferenceImages';
 import { keepImage, useAssets } from '../library/assetStore';
+import { extensionForMime } from '@tingly/vision';
 import { deriveLabel } from '../profiles/promptLabel';
 import ThumbImage from '../../../features/image/ThumbImage';
 import { THUMB_EDGE_BADGE } from '../../../features/image/imageThumbnails';
@@ -309,7 +310,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                                 <IconButton
                                     onClick={() => { void keepImage({
                                         src: selectedImage.src,
-                                        name: selectedImage.label ?? `${deriveLabel(selectedImage.prompt, 12) || 'image'}-${selectedImage.index + 1}.png`,
+                                        name: selectedImage.label ?? `${deriveLabel(selectedImage.prompt, 12) || 'image'}-${selectedImage.index + 1}.${extensionForMime(selectedImage.mimeType ?? '')}`,
                                     }); }}
                                     disabled={kept}
                                     aria-label={keepLabel}
@@ -327,7 +328,7 @@ const ImageGenLightbox: React.FC<ImageGenLightboxProps> = ({
                         <Tooltip title={t('imagePrompt.getPrompt', { defaultValue: 'Get a prompt from this image' })}>
                             <IconButton
                                 onClick={() => {
-                                    onGetPrompt(selectedImage.src, selectedImage.label ?? `image-${selectedImage.index + 1}.png`);
+                                    onGetPrompt(selectedImage.src, selectedImage.label ?? `image-${selectedImage.index + 1}.${extensionForMime(selectedImage.mimeType ?? '')}`);
                                 }}
                                 aria-label={t('imagePrompt.getPrompt', { defaultValue: 'Get a prompt from this image' })}
                                 sx={overlayIconSx}

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fetchBlob, parseImageSize } from '@tingly/vision';
+import { extensionForMime, fetchBlob, parseImageSize } from '@tingly/vision';
 import { addReferences, reorderReferences } from './imageGenSession';
 import type { ReferenceMask } from '../../../features/image/ImageGenPlayground.types';
 import type { SketchLayers, SketchResult } from './SketchCanvasDialog';
@@ -116,7 +116,7 @@ export const useImageGenRefs = ({ showNotification, size, initialReferences }: U
     const handleUseAsReference = useCallback(async (src: string) => {
         try {
             const blob = await fetchBlob(src);
-            const file = new File([blob], `reference-${Date.now()}.png`, { type: blob.type || 'image/png' });
+            const file = new File([blob], `reference-${Date.now()}.${extensionForMime(blob.type)}`, { type: blob.type || 'image/png' });
             const previewUrl = URL.createObjectURL(file);
             const next: ReferenceImage = {
                 file,

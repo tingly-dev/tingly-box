@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fetchBlob } from '@tingly/vision';
+import { extensionForMime, fetchBlob } from '@tingly/vision';
 import { getOpenAIClient } from '@/services/modelApi';
 import { loadPlaygroundSession, savePlaygroundSession } from '@/pages/image/utils/playgroundSession';
 import { reviveSessionBlobs, toSessionImage } from './imageGenSession';
 import { readImageSize } from './useImageGenRefs';
 import type { ReferenceImage } from './ImageGenReferenceImages';
-import type { Endpoint, GenerationRun, ImageReasoningEffort, ImportedImage, Quality, ReferenceMask } from '../../../features/image/ImageGenPlayground.types';
+import type { Endpoint, GenerationRun, ImageReasoningEffort, ImportedImage, NativeImageOutput, Quality, ReferenceMask } from '../../../features/image/ImageGenPlayground.types';
 
 const IMAGE_SCENARIO = 'imagegen';
 
@@ -44,6 +44,7 @@ export interface GenerationRequest {
     quality: Quality;
     reasoningEffort?: ImageReasoningEffort;
     count: number;
+    output?: NativeImageOutput;
     sources: { file: File; previewUrl: string; mask?: ReferenceMask }[];
     // Set when re-running a failed run: its card flips back to pending
     // instead of a second card appearing.
@@ -142,6 +143,8 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
         // providers can serve either is the gateway's concern, not this
         // panel's (see .design/image-edit.md).
         const endpoint: Endpoint = request.sources.length > 0 ? 'edits' : 'generations';
+        const { output } = request;
+        const count = output?.format === 'svg' ? 1 : request.count;
         const pendingRun: GenerationRun = {
             id: runId,
             profileId: drawingId,
@@ -153,8 +156,9 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
             model: request.model,
             size: request.size,
             quality: request.quality,
-            reasoningEffort: request.reasoningEffort ?? 'auto',
-            count: request.count,
+            reasoningEffort: output ? undefined : request.reasoningEffort ?? 'auto',
+            count,
+            output,
             images: [],
             sourceImages: endpoint === 'edits' ? request.sources.map((ref) => ref.previewUrl) : undefined,
             sourceBlobs: endpoint === 'edits' ? request.sources.map((ref) => ref.file) : undefined,
@@ -169,32 +173,54 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
         try {
             const client = await getOpenAIClient(IMAGE_SCENARIO);
             const editFiles = request.sources.map((ref) => ref.file);
+            if (output && editFiles.some(file => !['image/png', 'image/webp', 'image/jpeg'].includes(file.type))) {
+                throw new Error(t('playground.referenceFormat', { defaultValue: 'Use PNG, JPEG or WebP as a reference.' }));
+            }
             // The mask belongs to the first reference because that is the one
             // the API applies it to; nothing here chooses which image it is.
             const mask = request.sources[0]?.mask?.file;
-            // Images SDK types do not declare this gateway extension. Spread
-            // it into either encoding; the serving backend owns its meaning.
-            const effortParams = { reasoning_effort: request.reasoningEffort ?? 'auto' };
+            // The pinned JS SDK predates GIF/SVG. Both JSON and multipart pass
+            // these options through; omit them entirely for other providers.
+            const options: Record<string, unknown> = output
+                ? { output_format: output.format }
+                : { reasoning_effort: request.reasoningEffort ?? 'auto' };
+            if (output?.format === 'gif') {
+                if (mask) throw new Error(t('playground.gifMask', { defaultValue: 'Remove the mask to generate a GIF.' }));
+                options.frame_count = output.frames;
+                options.frame_duration_ms = output.durationMs;
+            }
             const response = endpoint === 'edits'
                 ? await client.images.edit({
-                    ...effortParams,
+                    ...options,
                     image: editFiles.length === 1 ? editFiles[0] : editFiles,
                     ...(mask ? { mask } : {}),
                     model: request.model,
                     prompt: request.prompt,
-                    n: request.count,
+                    n: count,
                     size: request.size as any,
                     quality: request.quality as any,
                 }, { signal: controller.signal })
                 : await client.images.generate({
-                    ...effortParams,
+                    ...options,
                     model: request.model,
                     prompt: request.prompt,
-                    n: request.count,
+                    n: count,
                     size: request.size as any,
                     quality: request.quality,
                 }, { signal: controller.signal });
             const images = (response.data ?? []).map(toSessionImage);
+            if (output) {
+                const mime = output.format === 'gif' ? 'image/gif' : 'image/svg+xml';
+                if (!images.length || images.some(image => image.blob?.type !== mime)) {
+                    for (const image of images) {
+                        if (image.blob && image.url) URL.revokeObjectURL(image.url);
+                    }
+                    throw new Error(t('playground.outputMismatch', {
+                        defaultValue: 'No valid {{format}} returned. Check model support and account access.',
+                        format: output.format.toUpperCase(),
+                    }));
+                }
+            }
             updateRuns((currentRuns) => currentRuns.map((run) => (
                 run.id === runId ? { ...run, images, status: 'completed', error: undefined } : run
             )));
@@ -232,7 +258,7 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
     const runSourcesToReferences = useCallback((run: GenerationRun): Promise<ReferenceImage[]> => Promise.all(
         (run.sourceImages ?? []).map(async (src, index): Promise<ReferenceImage> => {
             const [blob, size] = await Promise.all([fetchBlob(src), readImageSize(src)]);
-            const file = new File([blob], `reference-${index + 1}.png`, { type: blob.type || 'image/png' });
+            const file = new File([blob], `reference-${index + 1}.${extensionForMime(blob.type)}`, { type: blob.type || 'image/png' });
             return {
                 file,
                 previewUrl: URL.createObjectURL(file),
@@ -259,6 +285,7 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
                 quality: run.quality,
                 reasoningEffort: run.reasoningEffort ?? 'auto',
                 count: run.count ?? 1,
+                output: run.output,
                 sources,
                 runId: run.id,
             });
