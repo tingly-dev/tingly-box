@@ -820,3 +820,31 @@ func TestHandleOpenAIChatStream_Passthrough_NoTTFTOnRoleOnly(t *testing.T) {
 	_, ok := c.Get(constant.CtxKeyFirstTokenTime)
 	assert.False(t, ok, "role-only delta must not mark TTFT")
 }
+
+func TestChatUsageOnlyFrame(t *testing.T) {
+	for _, disabled := range []bool{false, true} {
+		w := &closeNotifyRecorder{ResponseRecorder: httptest.NewRecorder()}
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		hc := newTestHandleContext(c)
+		hc.DisableStreamUsage = disabled
+		hc.ResponseModel = "local-chat"
+		dec := &fakeChatDecoder{events: []string{
+			buildChatFinishChunkJSON(t),
+			`{"id":"tail","model":"private-model","object":"chat.completion.chunk","choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15}}`,
+		}, current: -1}
+		usage, err := HandleOpenAIChatStream(hc, openaistream.NewStream[openai.ChatCompletionChunk](dec, nil))
+		require.NoError(t, err)
+		require.Equal(t, 12, usage.InputTokens)
+		require.Equal(t, 3, usage.OutputTokens)
+		body := w.Body.String()
+		require.NotContains(t, body, "private-model")
+		if disabled {
+			require.NotContains(t, body, `"usage"`)
+		} else {
+			require.Contains(t, body, `"choices":[]`)
+			require.Contains(t, body, `"total_tokens":15`)
+			require.Contains(t, body, `"model":"local-chat"`)
+		}
+	}
+}

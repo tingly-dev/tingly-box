@@ -39,6 +39,9 @@ func TestLocalInferenceGateway(t *testing.T) {
 	call := func(key string, stream bool) reply {
 		body := CreateTestChatRequest(alias, []map[string]string{{"role": "user", "content": "中国的首都是哪里？请简短回答。"}})
 		body["stream"] = stream
+		if stream {
+			body["stream_options"] = map[string]bool{"include_usage": true}
+		}
 		body["max_tokens"] = 32
 		req, err := http.NewRequestWithContext(t.Context(), "POST", gateway.URL+"/tingly/openai/v1/chat/completions", CreateJSONBody(body))
 		require.NoError(t, err)
@@ -68,6 +71,8 @@ func TestLocalInferenceGateway(t *testing.T) {
 	require.Equal(t, 200, stream.code, stream.body)
 	require.Contains(t, stream.header.Get("Content-Type"), "text/event-stream")
 	var text strings.Builder
+	var totals []int
+	var done bool
 	for line := range strings.SplitSeq(stream.body, "\n") {
 		data, ok := strings.CutPrefix(line, "data:")
 		if !ok {
@@ -75,16 +80,24 @@ func TestLocalInferenceGateway(t *testing.T) {
 		}
 		data = strings.TrimSpace(data)
 		if data == "[DONE]" {
+			done = true
 			break
 		}
 		var chunk struct {
+			Usage *struct {
+				Total int `json:"total_tokens"`
+			}
 			Choices []struct{ Delta struct{ Content string } }
 		}
 		require.NoError(t, json.Unmarshal([]byte(data), &chunk))
+		if chunk.Usage != nil {
+			totals = append(totals, chunk.Usage.Total)
+		}
 		for _, choice := range chunk.Choices {
 			text.WriteString(choice.Delta.Content)
 		}
 	}
-	require.Contains(t, stream.body, "[DONE]")
+	require.True(t, done)
+	require.Equal(t, []int{response.Usage.Total}, totals)
 	require.Equal(t, response.Choices[0].Message.Content, text.String())
 }
