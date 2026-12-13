@@ -52,7 +52,11 @@ func handler(modelID string, concurrency int, generate func(context.Context, str
 type chatFunc func(context.Context, []Message, ChatOptions, func(string) error) (Result, error)
 
 func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handler {
-	return modelHandler(map[string]*endpoint{modelID: {generate: generate, slots: make(chan struct{}, concurrency), window: map[string]int{ModelID: window, QwenID: qwenContext}[modelID]}})
+	capacity := window
+	if modelID == QwenID {
+		capacity = qwenContext
+	}
+	return modelHandler(map[string]*endpoint{modelID: {generate: generate, slots: make(chan struct{}, concurrency), window: capacity}})
 }
 
 type endpoint struct {
@@ -86,7 +90,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
 		fail := func(status int, msg string) {
 			kind := "invalid_request_error"
-			if status == 500 {
+			if status >= 500 {
 				kind = "server_error"
 			}
 			if status == 429 {
@@ -127,6 +131,10 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			limit = *req.MaxCompletionTokens
 		}
 		if err := target.acquire(r.Context()); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				fail(http.StatusGatewayTimeout, "request deadline exceeded")
+				return
+			}
 			if errors.Is(err, errBusy) {
 				w.Header().Set("Retry-After", "1")
 				fail(429, err.Error())
@@ -164,6 +172,14 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 		result, err := target.generate(r.Context(), req.Messages, opt, emit)
 		if err != nil {
 			w.Header().Del(sessionHeader)
+			if errors.Is(r.Context().Err(), context.DeadlineExceeded) {
+				if stream != nil && stream.started {
+					stream.failure()
+				} else {
+					fail(http.StatusGatewayTimeout, "request deadline exceeded")
+				}
+				return
+			}
 			if r.Context().Err() != nil {
 				return
 			}

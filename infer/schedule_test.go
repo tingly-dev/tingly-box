@@ -3,7 +3,9 @@ package infer
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -86,4 +88,21 @@ func TestParallelCheckpoint(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestHTTPDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := chatHandler("x", 1, func(ctx context.Context, _ []Message, _ ChatOptions, _ func(string) error) (Result, error) {
+			<-ctx.Done()
+			return Result{}, ctx.Err()
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		w := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, "POST", "/v1/chat/completions", strings.NewReader(`{"model":"x","stream":true}`))
+		h.ServeHTTP(w, req)
+		if w.Code != 504 || w.Flushed {
+			t.Fatalf("expected HTTP deadline before stream, got %d", w.Code)
+		}
+	})
 }

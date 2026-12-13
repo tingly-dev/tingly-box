@@ -28,6 +28,7 @@ func run() error {
 	dir := flag.String("model-dir", "", "trusted directory of verified GGUF models")
 	tokenizer := flag.String("tokenizer", "tok512.bin", "path to stories260K tokenizer")
 	lib := flag.String("lib", "", "use the comparison backend with this trusted llama.cpp directory (build with -tags gguf)")
+	timeout := flag.Duration("timeout", 3*time.Minute, "request deadline including queue and inference")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	var opts infer.CPUOptions
 	flag.IntVar(&opts.Sessions, "sessions", 0, "max idle and active KV sessions per model (0 disables)")
@@ -37,8 +38,14 @@ func run() error {
 	flag.IntVar(&opts.Context, "context", 2048, "prompt and generation budget per CPU request")
 	flag.BoolVar(&opts.Batch, "batch", false, "coalesce concurrent CPU decode steps on supported models")
 	flag.Parse()
+	if *timeout < time.Second || *timeout > time.Hour {
+		return errors.New("-timeout must be between 1s and 1h")
+	}
+	if opts.Parallel < 1 || opts.Context < 1 || opts.QueueTimeout <= 0 {
+		return errors.New("-parallel, -context and -queue-timeout must be positive")
+	}
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
-	server := http.Server{Addr: addr, ReadTimeout: 10 * time.Second, WriteTimeout: 3 * time.Minute, IdleTimeout: 60 * time.Second}
+	server := http.Server{Addr: addr, ReadTimeout: 10 * time.Second, WriteTimeout: *timeout + 10*time.Second, IdleTimeout: 60 * time.Second}
 	id := infer.ModelID
 	if *dir != "" && (*weights != "" || *lib != "") {
 		return errors.New("-model-dir cannot be combined with -model or -lib")
@@ -83,6 +90,12 @@ func run() error {
 		}
 		server.Handler = m.Handler()
 	}
+	next := server.Handler
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), *timeout)
+		defer cancel()
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 	if key, ok := os.LookupEnv("TINGLY_INFER_API_KEY"); ok {
 		if strings.TrimSpace(key) == "" {
 			return errors.New("TINGLY_INFER_API_KEY is empty")
