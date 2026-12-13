@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     Alert,
@@ -45,11 +45,12 @@ import {
     fetchAccountsForModel,
     fetchAccountsForProvider,
 } from './userUsageModel';
-import type { TimeRange, ViewMode, UserUsageRow, PrimaryColumn } from './userUsageModel';
+import type { TimeRange, ViewMode, UserUsageRow, TeamUsageRow, PrimaryColumn } from './userUsageModel';
 import { radius } from '@tingly/ui/theme/radius';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import TimeRangeControl, { TOOLBAR_CONTROL_HEIGHT } from '@/components/TimeRangeControl';
 import { USAGE_MORE_RANGES, USAGE_PRESET_RANGES, usageRangeOption } from '@/components/dashboard/usageRanges';
+import { TIME_RANGE_CONFIG } from '@/hooks/useDashboardData';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { teamScopeValue } from '@/features/dashboard/identityScope';
 
@@ -71,9 +72,37 @@ const UserUsageSkeleton = () => (
 );
 
 export default function UserUsagePage() {
+    const { teamId } = useParams();
+    const { teams, loading, error, refresh } = useTeamContext();
     const { t } = useTranslation();
-    const [range, setRange] = useState<TimeRange>('today');
-    const [viewMode, setViewMode] = useState<ViewMode>('account');
+    const [params] = useSearchParams();
+    if (loading && !teams.length) return <UserUsageSkeleton />;
+    if (error) return <Alert severity="error" action={
+        <Button disabled={loading} onClick={() => void refresh()}>{t('health.retry', { defaultValue: 'Retry' })}</Button>
+    }>{error}</Alert>;
+    if (teamId && !teams.some(team => team.id === teamId)) {
+        if (loading) return <UserUsageSkeleton />;
+        return <Navigate replace to={{ pathname: '/dashboard/users', search: params.toString() }} />;
+    }
+    // Drop the previous roster, selection and in-flight detail on scope changes.
+    return <UsageScope key={teamId ?? ''} teamId={teamId} />;
+}
+
+function UsageScope({ teamId }: { teamId?: string }) {
+    const { t } = useTranslation();
+    const navigate = useNavigate();
+    const [params, setParams] = useSearchParams();
+    const requested = params.get('range') as TimeRange;
+    const range = Object.hasOwn(TIME_RANGE_CONFIG, requested) ? requested : 'today';
+    const view = params.get('view');
+    const viewMode: ViewMode = view === 'model' || view === 'provider' || (view === 'team' && !teamId) ? view : 'account';
+    const setViewMode = (mode: ViewMode) => {
+        const next = new URLSearchParams(params);
+        if (mode === 'account') next.delete('view');
+        else next.set('view', mode);
+        setParams(next);
+    };
+    const setRange = (value: TimeRange) => setParams({ ...Object.fromEntries(params), range: value });
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const detailPanelRef = useRef<HTMLDivElement>(null);
     const { teams } = useTeamContext();
@@ -81,18 +110,25 @@ export default function UserUsagePage() {
     const {
         loadRosters,
         rows,
+        teamRoster,
         modelRoster,
         providerRoster,
         loading,
         refreshing,
         error,
         accountDisplayName,
-    } = useUserUsageData(range);
+    } = useUserUsageData(range, teamId);
 
     // Each axis owns its own search/sort/pagination/selection/detail-load
     // lifecycle via the shared hook — see components/dashboard/RosterAxis.tsx.
-    // All three run unconditionally (fixed hook-call count), but only the axis
-    // on screen loads its detail; the others load it when first shown.
+    // Team rows drill into a scoped page instead of loading another detail table.
+    const teamAxis = useRosterAxis<TeamUsageRow, AggregatedStat, TimeRange>({
+        roster: teamRoster,
+        getKey: row => row.key,
+        nameOf: row => row.name,
+        searchText: row => [row.name, row.key],
+        rowsPerPage, range, enabled: false, loadDetail: async () => [],
+    });
     const accountAxis = useRosterAxis<UserUsageRow, AggregatedStat, TimeRange>({
         roster: rows,
         getKey: accountKey,
@@ -100,7 +136,8 @@ export default function UserUsagePage() {
         searchText: accountSearchText,
         rowsPerPage,
         range,
-        loadDetail: fetchModelsForAccount,
+        loadDetail: useCallback((row: UserUsageRow | undefined, value: TimeRange) =>
+            fetchModelsForAccount(row, value, teamId), [teamId]),
         enabled: viewMode === 'account',
     });
     const modelAxis = useRosterAxis<AggregatedStat, AggregatedStat, TimeRange>({
@@ -110,7 +147,8 @@ export default function UserUsagePage() {
         searchText: modelSearchText,
         rowsPerPage,
         range,
-        loadDetail: fetchAccountsForModel,
+        loadDetail: useCallback((row: AggregatedStat | undefined, value: TimeRange) =>
+            fetchAccountsForModel(row, value, teamId), [teamId]),
         enabled: viewMode === 'model',
     });
     const providerAxis = useRosterAxis<AggregatedStat, AggregatedStat, TimeRange>({
@@ -120,14 +158,15 @@ export default function UserUsagePage() {
         searchText: providerSearchText,
         rowsPerPage,
         range,
-        loadDetail: fetchAccountsForProvider,
+        loadDetail: useCallback((row: AggregatedStat | undefined, value: TimeRange) =>
+            fetchAccountsForProvider(row, value, teamId), [teamId]),
         enabled: viewMode === 'provider',
     });
     // Fields common to every axis (search/sort/page/handleSort/detailLoading)
     // are safe to read off this union without a three-way ternary at every
     // use site; axis-specific fields (selected/pagedRows/detail) are read
     // off the specific axis in the branch that renders them.
-    const activeAxis = viewMode === 'account' ? accountAxis : viewMode === 'model' ? modelAxis : providerAxis;
+    const activeAxis = viewMode === 'team' ? teamAxis : viewMode === 'account' ? accountAxis : viewMode === 'model' ? modelAxis : providerAxis;
 
     const selectedUser = accountAxis.selected;
     const selectedModel = modelAxis.selected;
@@ -140,9 +179,9 @@ export default function UserUsagePage() {
 
     // Single pass over the active axis' rows for every summary aggregate.
     const summary = useMemo(() => {
-        const source = viewMode === 'account' ? rows : viewMode === 'model' ? modelRoster : providerRoster;
+        const source = viewMode === 'team' ? teamRoster : viewMode === 'account' ? rows : viewMode === 'model' ? modelRoster : providerRoster;
         return computeUsageSummary(source);
-    }, [rows, modelRoster, providerRoster, viewMode]);
+    }, [rows, teamRoster, modelRoster, providerRoster, viewMode]);
     const {
         tokens: totalTokens,
         inputTokens: totalInputTokens,
@@ -163,7 +202,14 @@ export default function UserUsagePage() {
     const showModelRosterCacheWrite = hasCacheWrites(modelRoster);
     const showProviderRosterCacheWrite = hasCacheWrites(providerRoster);
 
-    const primarySummaryItem = viewMode === 'account'
+    const primarySummaryItem = viewMode === 'team'
+        ? {
+            label: t('dashboard.userUsage.activeTeams'),
+            value: String(teamRoster.filter(row => row.key && row.request_count > 0).length),
+            hint: t('dashboard.userUsage.teamCount', { count: teams.length }),
+            color: 'secondary' as const,
+        }
+        : viewMode === 'account'
         ? {
             label: t('dashboard.userUsage.registeredUsers', { defaultValue: 'Registered users' }),
             value: String(rows.length),
@@ -266,7 +312,11 @@ export default function UserUsagePage() {
         { kind: 'sort', field: 'name', label: t('dashboard.userUsage.provider', { defaultValue: 'Provider' }), defaultDir: 'asc' },
         ...metricColumns(showProviderRosterCacheWrite),
     ];
-    const primaryColumns = viewMode === 'account' ? accountColumns : viewMode === 'model' ? modelColumns : providerColumns;
+    const teamColumns: PrimaryColumn[] = [
+        { kind: 'sort', field: 'name', label: t('dashboard.userUsage.team'), defaultDir: 'asc' },
+        ...metricColumns(showAccountCacheWrite),
+    ];
+    const primaryColumns = viewMode === 'team' ? teamColumns : viewMode === 'account' ? accountColumns : viewMode === 'model' ? modelColumns : providerColumns;
 
     const scrollDetailIntoView = () => {
         requestAnimationFrame(() => {
@@ -288,7 +338,7 @@ export default function UserUsagePage() {
                     {t('dashboard.overview.scopeTeam', { team: selectedTeam.name })}
                 </Button>
             )}
-            <Button size="small" variant="outlined" endIcon={<ArrowForward />} component={RouterLink} to={requestsLink(selectedUser.user_id)}>
+            <Button size="small" variant="outlined" endIcon={<ArrowForward />} component={RouterLink} to={requestsLink(teamId ? teamScopeValue(teamId, selectedUser.user_id) : selectedUser.user_id)}>
                 {t('dashboard.overview.viewRequests', { defaultValue: 'View requests' })}
             </Button>
         </>
@@ -311,9 +361,12 @@ export default function UserUsagePage() {
                             onChange={(_, value: ViewMode | null) => value && setViewMode(value)}
                             aria-label={t('dashboard.userUsage.viewMode', { defaultValue: 'View' })}
                             sx={{
-                                height: TOOLBAR_CONTROL_HEIGHT,
+                                minHeight: TOOLBAR_CONTROL_HEIGHT,
+                                maxWidth: '100%',
+                                overflowX: 'auto',
                                 '& .MuiToggleButton-root': {
-                                    px: 1.5,
+                                    whiteSpace: 'nowrap',
+                                    px: { xs: 1, sm: 1.5 },
                                     py: 0.25,
                                     fontSize: fontSizes.md,
                                     textTransform: 'none',
@@ -323,6 +376,7 @@ export default function UserUsagePage() {
                             <ToggleButton value="account">
                                 {t('dashboard.userUsage.byAccount', { defaultValue: 'By account' })}
                             </ToggleButton>
+                            {!teamId && <ToggleButton value="team">{t('dashboard.userUsage.byTeam')}</ToggleButton>}
                             <ToggleButton value="model">
                                 {t('dashboard.userUsage.byModel', { defaultValue: 'By model' })}
                             </ToggleButton>
@@ -380,7 +434,7 @@ export default function UserUsagePage() {
                         onViewModeChange={setViewMode}
                         activeAxis={activeAxis}
                         primaryColumns={primaryColumns}
-                        showCacheWrite={viewMode === 'account'
+                        showCacheWrite={viewMode === 'account' || viewMode === 'team'
                             ? showAccountCacheWrite
                             : viewMode === 'model'
                             ? showModelRosterCacheWrite
@@ -388,16 +442,24 @@ export default function UserUsagePage() {
                         rowsPerPage={rowsPerPage}
                         onRowsPerPageChange={(newRowsPerPage) => {
                             setRowsPerPage(newRowsPerPage);
+                            teamAxis.setPage(0);
                             accountAxis.setPage(0);
                             modelAxis.setPage(0);
                             providerAxis.setPage(0);
                         }}
-                        onSelectRow={(key) => { activeAxis.setSelectedKey(key); scrollDetailIntoView(); }}
+                        onSelectRow={(key) => {
+                            if (viewMode === 'team') {
+                                navigate(`/dashboard/users/${encodeURIComponent(key)}?range=${range}`);
+                                return;
+                            }
+                            activeAxis.setSelectedKey(key);
+                            scrollDetailIntoView();
+                        }}
                     />
                 </Grid>
             </Grid>
 
-            <RosterDetailSection
+            {viewMode !== 'team' && <RosterDetailSection
                 panelRef={detailPanelRef}
                 viewMode={viewMode}
                 detailSubject={detailSubject}
@@ -408,7 +470,7 @@ export default function UserUsagePage() {
                 usageMetricLabels={usageMetricLabels}
                 accountDisplayName={accountDisplayName}
                 headerActions={detailActions}
-            />
+            />}
         </Box>
     );
 }

@@ -228,6 +228,8 @@ export default {
     "usage": "Использование",
     "experimentalBadge": "Экспериментально",
     "bench": "Тестовый стенд",
+    "dashboardOverview": "Обзор",
+    "allTeams": "Все команды",
     "userUsage": "Использование командой",
     "quotaHistory": "История квот",
     "heatmap": "Тепловая карта",

@@ -22,7 +22,7 @@ import SearchField from '@/components/SearchField';
 import { UsageMetricValueCells, getTotalTokens } from '@/components/dashboard';
 import type { AggregatedStat, MetricRow, RosterAxisState } from '@/components/dashboard';
 import { formatDateTime, getModelKey, getProviderKey, accountKey } from './userUsageModel';
-import type { UserUsageRow, ViewMode, PrimaryColumn } from './userUsageModel';
+import type { UserUsageRow, TeamUsageRow, ViewMode, PrimaryColumn } from './userUsageModel';
 import { radius } from '@tingly/ui/theme/radius';
 
 // Shared card anatomy for the roster table and the detail card below it.
@@ -96,10 +96,10 @@ export default function RosterTable({
     const renderRow = (key: string, selected: boolean, usage: MetricRow, identityCells: React.ReactNode) => (
         <TableRow
             key={key}
-            hover
+            hover={!!key}
             selected={selected}
-            onClick={() => onSelectRow(key)}
-            sx={rosterRowSx(selected)}
+            onClick={key ? () => onSelectRow(key) : undefined}
+            sx={{ ...rosterRowSx(selected), ...(!key && { cursor: 'default' }) }}
         >
             {identityCells}
             <UsageMetricValueCells usage={usage} showTotal showCacheWrite={showCacheWrite} />
@@ -107,7 +107,7 @@ export default function RosterTable({
                 {shareTotal > 0 ? `${((getTotalTokens(usage) / shareTotal) * 100).toFixed(1)}%` : '—'}
             </TableCell>
             <TableCell padding="checkbox">
-                <ArrowForward sx={selectionArrowSx(selected)} color={selected ? 'primary' : 'inherit'} />
+                {key && <ArrowForward sx={selectionArrowSx(selected)} color={selected ? 'primary' : 'inherit'} />}
             </TableCell>
         </TableRow>
     );
@@ -135,7 +135,7 @@ export default function RosterTable({
                 <SearchField
                     value={activeAxis.search}
                     onChange={(event) => activeAxis.setSearch(event.target.value)}
-                    placeholder={viewMode === 'account'
+                    placeholder={viewMode === 'team' ? t('dashboard.userUsage.searchTeams') : viewMode === 'account'
                         ? t('dashboard.userUsage.search', { defaultValue: 'Search users' })
                         : viewMode === 'model'
                         ? t('dashboard.userUsage.searchModels', { defaultValue: 'Search models' })
@@ -176,6 +176,12 @@ export default function RosterTable({
                         </TableRow>
                     </TableHead>
                     <TableBody>
+                        {viewMode === 'team' && (activeAxis.pagedRows as TeamUsageRow[]).map(row => renderRow(
+                            row.key, false, row,
+                            <TableCell sx={{ maxWidth: 260 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={row.name}>{row.name}</Typography>
+                            </TableCell>,
+                        ))}
                         {viewMode === 'account' && (activeAxis.pagedRows as UserUsageRow[]).map((row) => {
                             // The axis (and the Top list beside it) keys accounts by
                             // user_id — selecting with token_id here would put the
@@ -272,7 +278,7 @@ export default function RosterTable({
                                     sx={{ py: 8 }}
                                 >
                                     <Typography variant="body1" sx={{ color: 'text.secondary' }}>
-                                        {viewMode === 'account'
+                                        {viewMode === 'team' ? t('dashboard.userUsage.noTeams') : viewMode === 'account'
                                             ? t('dashboard.userUsage.noUsers', { defaultValue: 'No users match your search.' })
                                             : viewMode === 'model'
                                             ? t('dashboard.userUsage.noModels', { defaultValue: 'No models match your search.' })

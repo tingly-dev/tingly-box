@@ -13,7 +13,7 @@ vi.mock('@/layout/useProjectsWaiting', () => ({ useProjectsWaiting: () => false 
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: { claude_code: [{ id: 'p1', name: 'ds' }, { id: 'p2', name: 'sonnet' }] } }) }));
 vi.mock('@/features/mcp/profileStore', () => ({ useMCPProfiles: () => [{ id: 'default', name: 'Default' }, { id: 'm2', name: 'Extra' }] }));
 vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => [{ id: 'i1', name: 'Poster', refs: [] }] }));
-vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [{ slug: 'a', name: 'Alpha', is_default: true }, { slug: 'b', name: 'Beta', enabled: false }] }) }));
+vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [{ id: 'ta', slug: 'a', name: 'Alpha', is_default: true }, { id: 'tb', slug: 'b', name: 'Beta', enabled: false }] }) }));
 vi.mock('@/services/uiPrefs', () => ({ syncUiPrefs: vi.fn(), setSyncedItem: (k: string, v: string) => localStorage.setItem(k, v) }));
 
 import { useActivityItems } from '@/layout/useActivityItems';
@@ -96,6 +96,44 @@ describe('Gateway navigation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'mobile.subPages.switch' }));
         return within(screen.getByRole('dialog'));
     };
+
+    it('groups usage and quota above teams and remembers each fold separately', () => {
+        const sheet = openSheet('/dashboard/quota-history');
+        const heading = sheet.getByRole('button', { name: 'Overview', expanded: true });
+        expect(sheet.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+            '/dashboard/today', '/dashboard/quota-history', '/dashboard/logs', '/dashboard/users', '/dashboard/users/ta', '/dashboard/users/tb',
+        ]);
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveTextContent('Quota history');
+        fireEvent.click(heading);
+        expect(sheet.queryByRole('link', { name: 'Usage' })).toBeNull();
+        expect(sheet.queryByText('Quota history')).toBeNull();
+        cleanup();
+        const reopened = openSheet('/dashboard/users');
+        expect(reopened.getByRole('button', { name: 'Overview', expanded: false })).toBeInTheDocument();
+        expect(reopened.getByRole('link', { current: 'page' })).toHaveTextContent('All teams');
+    });
+
+    it('opens the same logs from Dashboard without taking over the System link', () => {
+        const items = activities();
+        expect(resolveActiveActivity(items, '/dashboard/logs', null)).toBe('dashboard');
+        expect(resolveActiveActivity(items, '/system/logs', null)).toBe('system');
+        const sheet = openSheet('/dashboard/logs');
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/dashboard/logs');
+    });
+
+    it('keeps the team range, order and fold independent of Gateway', () => {
+        localStorage.setItem('scenario.gatewayGroups', '[]');
+        const sheet = openSheet('/dashboard/users/tb?range=7d');
+        const heading = sheet.getByRole('button', { name: 'Team usage', expanded: true });
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveTextContent('Beta');
+        expect(sheet.getByRole('link', { name: 'All teams' })).toHaveAttribute('href', '/dashboard/users?range=7d');
+        expect(sheet.getByRole('link', { name: 'Alpha' })).toHaveAttribute('href', '/dashboard/users/ta?range=7d');
+        fireEvent.click(heading);
+        expect(sheet.queryByText('Beta')).toBeNull();
+        cleanup();
+        expect(openSheet('/dashboard/users').getByRole('button', { name: 'Team usage', expanded: false })).toBeInTheDocument();
+        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('[]');
+    });
 
     it('keeps disabled teams reachable in Gateway with Team Keys first', () => {
         const items = activities();

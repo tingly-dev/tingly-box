@@ -219,6 +219,8 @@ export default {
     "usage": "用量",
     "experimentalBadge": "实验性",
     "bench": "测试台",
+    "dashboardOverview": "总览",
+    "allTeams": "所有团队",
     "userUsage": "团队用量",
     "quotaHistory": "Quota 历史",
     "heatmap": "热力图",

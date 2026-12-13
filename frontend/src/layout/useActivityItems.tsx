@@ -58,7 +58,7 @@ const VMODEL_PATH = '/credentials/virtual-models';
 // The usage charts' URLs, one per time range (/dashboard/today, /dashboard/7d, …).
 const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 
-export function useActivityItems(): ActivityItem[] {
+export function useActivityItems(usageSearch = ''): ActivityItem[] {
     const { t } = useTranslation();
     const { skillIde, enableGuardrails, enableProjects } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
@@ -101,6 +101,12 @@ export function useActivityItems(): ActivityItem[] {
             icon: <Claude size={20} />,
         }));
         const orderedTeams = orderTeams(teams);
+        const range = new URLSearchParams(usageSearch).get('range');
+        const usageLink = (path: string, label: string): NavItemBase => ({
+            group: 'teamUsage', label, hint: label, icon: <IconUsers sx={{ fontSize: 20 }} />,
+            path: range ? `${path}?range=${encodeURIComponent(range)}` : path,
+            match: (pathname) => pathname === path,
+        });
         const teamNavItems: NavItemBase[] = [
             {
                 path: '/agent/team/keys',
@@ -228,9 +234,12 @@ export function useActivityItems(): ActivityItem[] {
                 children: [
                     // One row for the usage charts; the time range is a filter
                     // on that page (every /dashboard/<range> URL still works).
-                    { path: '/dashboard/today', label: t('layout.usage', { defaultValue: 'Usage' }), icon: <IconChartBar sx={{ fontSize: 20 }} />, match: (p) => DASHBOARD_RANGE_PATH.test(p) },
-                    { path: '/dashboard/users', label: t('layout.userUsage', { defaultValue: 'Team usage' }), icon: <IconUsers sx={{ fontSize: 20 }} /> },
-                    { path: '/dashboard/quota-history', label: t('layout.quotaHistory', { defaultValue: 'Quota history' }), icon: <IconQuota sx={{ fontSize: 20 }} /> },
+                    { group: 'dashboardOverview', path: '/dashboard/today', label: t('layout.usage', { defaultValue: 'Usage' }), icon: <IconChartBar sx={{ fontSize: 20 }} />, match: (p) => DASHBOARD_RANGE_PATH.test(p) },
+                    { group: 'dashboardOverview', path: '/dashboard/quota-history', label: t('layout.quotaHistory', { defaultValue: 'Quota history' }), icon: <IconQuota sx={{ fontSize: 20 }} /> },
+                    { group: 'dashboardOverview', path: '/dashboard/logs', label: t('layout.logs'), icon: <IconFileText sx={{ fontSize: 20 }} /> },
+                    { type: 'divider' },
+                    usageLink('/dashboard/users', t('layout.allTeams', { defaultValue: 'All teams' })),
+                    ...orderedTeams.map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
                 ],
             },
             // ── Use: agent ⇄ model, team, image ──
@@ -339,5 +348,5 @@ export function useActivityItems(): ActivityItem[] {
         ];
 
         return items;
-    }, [t, skillIde, enableGuardrails, enableProjects, projectsWaiting, profiles, imageProfiles, mcpProfiles, teams, hiddenScenarios, pinnedScenarios, vmodelOff]);
+    }, [t, skillIde, enableGuardrails, enableProjects, projectsWaiting, profiles, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff]);
 }

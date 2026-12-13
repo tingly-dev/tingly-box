@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import type { ActivityItem, GatewayGroup } from '@/layout/types';
+import type { ActivityItem, NavGroup } from '@/layout/types';
 
 export interface SubPage {
-    group?: GatewayGroup;
+    group?: NavGroup;
     experimental?: boolean;
     hideId?: string;
     hidden?: boolean;

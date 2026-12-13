@@ -6,7 +6,7 @@ package usage
 
 // UsageStatsQuery represents query parameters for usage statistics
 type UsageStatsQuery struct {
-	GroupBy   string `json:"group_by" form:"group_by" description:"Aggregation level: model, provider, scenario, rule, user, daily, hourly" example:"model"`
+	GroupBy   string `json:"group_by" form:"group_by" description:"Aggregation level: model, provider, scenario, rule, user, team_user (key = recorded team ID, user_id = account), daily, hourly" example:"model"`
 	StartTime string `json:"start_time" form:"start_time" description:"ISO 8601 start time" example:"2025-01-10T00:00:00Z"`
 	EndTime   string `json:"end_time" form:"end_time" description:"ISO 8601 end time" example:"2025-01-11T00:00:00Z"`
 	Provider  string `json:"provider" form:"provider" description:"Filter by provider UUID"`
@@ -15,6 +15,7 @@ type UsageStatsQuery struct {
 	RuleUUID  string `json:"rule_uuid" form:"rule_uuid" description:"Filter by rule UUID"`
 	UserID    string `json:"user_id" form:"user_id" description:"Filter by enterprise user ID"`
 	Status    string `json:"status" form:"status" description:"Filter by status: success, error, partial" example:"success"`
+	Offset    int    `json:"offset" form:"offset" description:"Pagination offset for team_user"`
 	Limit     int    `json:"limit" form:"limit" description:"Max results to return" example:"100"`
 	SortBy    string `json:"sort_by" form:"sort_by" description:"Sort field: total_tokens, request_count, avg_latency" example:"total_tokens"`
 	SortOrder string `json:"sort_order" form:"sort_order" description:"asc or desc" example:"desc"`
