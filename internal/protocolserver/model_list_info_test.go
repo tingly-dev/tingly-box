@@ -80,6 +80,8 @@ func TestModelListMeta(t *testing.T) {
 		{RequestModel: "gpt-6.2-sol", Active: true, Services: []*loadbalance.Service{
 			{Provider: p.UUID, Model: "uncatalogued", Active: true},
 		}},
+		{RequestModel: "forced", Active: true, Flags: typ.RuleFlags{OpenAIEndpointOverride: "chat", MaxOutputTokens: 8192},
+			Services: []*loadbalance.Service{{Provider: p.UUID, Model: "gpt-6.2-astra", Active: true}}},
 	}))
 	ph := &ProtocolHandler{deps: ProtocolHandlerDeps{Config: cfg}}
 	for name, handler := range map[string]gin.HandlerFunc{"openai": ph.HandleOpenAIListModels, "anthropic": ph.HandleAnthropicListModels} {
@@ -94,7 +96,20 @@ func TestModelListMeta(t *testing.T) {
 				Data []map[string]any `json:"data"`
 			}
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-			require.Len(t, body.Data, 2)
+			require.Len(t, body.Data, 3)
+			forced := body.Data[2]
+			require.Equal(t, "forced", forced["id"])
+			assert.Equal(t, map[string]any{
+				"supported_endpoints": []any{"responses"},
+				"prefer_endpoint":     "chat/completions",
+				"context_window":      float64(1050000),
+				"max_output_tokens":   float64(8192),
+			}, forced["meta"])
+			if name == "openai" {
+				assert.Equal(t, float64(8192), forced["max_output"])
+			} else {
+				assert.Equal(t, float64(8192), forced["max_tokens"])
+			}
 			first := body.Data[0]
 			require.Equal(t, "alias", first["id"])
 			assert.Equal(t, map[string]any{
@@ -133,7 +148,10 @@ func TestPreferredEndpoint(t *testing.T) {
 	dual := []string{"chat/completions", "responses", "messages"}
 	chat := typ.RuleFlags{OpenAIEndpointOverride: "chat"}
 	assert.Equal(t, "chat/completions", preferredEndpoint(dual, ai.APIStyleOpenAI, chat))
-	assert.Equal(t, "responses", preferredEndpoint([]string{"responses"}, ai.APIStyleOpenAI, chat))
+	assert.Equal(t, "chat/completions", preferredEndpoint([]string{"responses"}, ai.APIStyleOpenAI, chat))
+	assert.Equal(t, "responses", preferredEndpoint([]string{"chat/completions"}, ai.APIStyleOpenAI, typ.RuleFlags{OpenAIEndpointOverride: "responses"}))
+	assert.Equal(t, "messages", preferredEndpoint([]string{"messages"}, ai.APIStyleAnthropic, chat))
+	assert.Equal(t, "generateContent", preferredEndpoint([]string{"generateContent"}, ai.APIStyleGoogle, chat))
 	assert.Equal(t, "messages", preferredEndpoint(dual, ai.APIStyleAnthropic, typ.RuleFlags{}))
 	chat.AnthropicEndpointOverride = "anthropic"
 	assert.Equal(t, "messages", preferredEndpoint(dual, ai.APIStyleOpenAI, chat))

@@ -92,8 +92,9 @@ func upstreamEndpoints(p *typ.Provider, mode ai.OpenAIEndpointMode) []string {
 	return endpoints
 }
 
-// preferredEndpoint is a client hint. A forced route outside the advertised
-// set cannot be recommended, even when the router would attempt it.
+// preferredEndpoint mirrors forced routing before applying adaptive defaults.
+// An OpenAI override can select an endpoint outside the catalog declaration.
+// It cannot turn an Anthropic-only or Google provider into an OpenAI provider.
 func preferredEndpoint(endpoints []string, style ai.APIStyle, flags typ.RuleFlags) string {
 	if len(endpoints) == 0 {
 		return ""
@@ -102,13 +103,11 @@ func preferredEndpoint(endpoints []string, style ai.APIStyle, flags typ.RuleFlag
 	if messages && ParseAnthropicOverride(flags.AnthropicEndpointOverride) == AnthropicOverrideAnthropic {
 		return "messages"
 	}
-	switch ParseEndpointOverride(flags.OpenAIEndpointOverride) {
-	case OverrideChat:
-		if slices.Contains(endpoints, "chat/completions") {
+	if slices.Contains(endpoints, "chat/completions") || slices.Contains(endpoints, "responses") {
+		switch ParseEndpointOverride(flags.OpenAIEndpointOverride) {
+		case OverrideChat:
 			return "chat/completions"
-		}
-	case OverrideResponses:
-		if slices.Contains(endpoints, "responses") {
+		case OverrideResponses:
 			return "responses"
 		}
 	}
@@ -138,6 +137,11 @@ func ruleModelInfo(cfg *config.Config, rule typ.Rule) (catalog.ModelInfo, *Model
 			model = rule.RequestModel
 		}
 		info, _ := tm.GetModelInfoForProvider(provider, model)
+		// Match resolveMaxAllowed for explicit route budgets. Update the copy
+		// so both native response fields and meta expose the same limit.
+		if rule.Flags.MaxOutputTokens > 0 {
+			info.MaxOutput = rule.Flags.MaxOutputTokens
+		}
 		endpoints := upstreamEndpoints(provider, info.OpenAIEndpointMode())
 		return info, &ModelMeta{
 			SupportedEndpoints: endpoints,
