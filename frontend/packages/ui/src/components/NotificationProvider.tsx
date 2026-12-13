@@ -5,7 +5,7 @@
  * `useNotify` hook or the `notify` singleton (see utils/notify.ts) — callers
  * never need to wire notification state into their own components.
  */
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Alert, AlertTitle, Box, ButtonBase, Collapse, IconButton, Link, Slide } from '@mui/material';
 import { ArrowForward, Close } from '../icons';
 import { CopyIconButton } from './CopyIconButton';
@@ -17,8 +17,6 @@ import {
 } from '../utils/notify';
 import { radius } from '../theme/radius';
 import { fontSizes } from '../theme/fonts';
-
-const EXIT_TRANSITION_MS = 200;
 
 // Above this, a toast collapses behind a "Show more" toggle instead of
 // dumping its full text in the user's face.
@@ -34,44 +32,26 @@ function useNotifyItems(): NotifyItem[] {
 }
 
 function NotificationToast({ item }: { item: NotifyItem }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [paused, setPaused] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const removeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Trigger the enter transition once mounted.
-  useEffect(() => {
-    setOpen(true);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
-    };
-  }, []);
-
-  const handleClose = () => {
-    setOpen(false);
-    if (removeTimerRef.current) clearTimeout(removeTimerRef.current);
-    removeTimerRef.current = setTimeout(() => dismissNotify(item.id), EXIT_TRANSITION_MS);
-  };
+  const handleClose = () => setOpen(false);
 
   // Auto-dismiss after the item's duration (0 keeps it until closed manually).
   useEffect(() => {
-    if (paused || item.duration <= 0) return;
-    const timer = setTimeout(handleClose, item.duration);
+    if (!open || paused || item.duration <= 0) return;
+    const timer = setTimeout(() => setOpen(false), item.duration);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item.duration, paused]);
+  }, [open, item.duration, paused]);
 
   const isError = item.severity === 'error';
   // What lands on the clipboard when the user copies an error for a report.
   const reportText = item.title ? `${item.title}\n${item.message}` : item.message;
   const long = isLongMessage(item.message);
 
-  const action = item.action;
+  const action = item.navigation;
   return (
-    <Collapse in={open} appear>
+    <Collapse in={open} appear onExited={() => dismissNotify(item.id)}>
       <Box sx={{ mb: 1.5 }}
         onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
         onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}

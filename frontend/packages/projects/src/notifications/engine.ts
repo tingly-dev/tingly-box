@@ -16,6 +16,7 @@ import type { notify } from '@tingly/ui/utils/notify';
 import { api, isFolder, unwrap, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { getProjectList as listRows, subscribeProjectList } from '../hooks/projectListStore';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
+import { isOpenDecision, parsePayload, type DecisionPayload } from '../components/project/decision';
 import { readLocal, writeLocal } from '../utils/storage';
 import { notificationPermission, showBrowserNotification, type BrowserNotification } from './browser';
 
@@ -79,7 +80,7 @@ export function setNotificationsEnabled(on: boolean): void {
  * bridge every mounted surface renders provides them. */
 export function setNotificationUi(ui: NotificationUi): void {
     engine.ui = ui;
-    syncNotifications();
+    if (!engine.stop) syncNotifications();
     prune();
 }
 
@@ -133,21 +134,9 @@ export interface PendingDecision {
 /** The pending decision in a decision card's payload, if it still is one: not
  * picked, not answered in the user's own words, not closed. */
 export function parseDecision(ev: ThreadEvent): PendingDecision | null {
-    try {
-        const d = JSON.parse(ev.payload ?? '') as {
-            question?: string;
-            chosen?: number | null;
-            custom?: string;
-            closed?: string;
-            thread_id?: string;
-            thread_seq?: number;
-            thread_title?: string;
-        };
-        if (d.chosen != null || d.custom || d.closed) return null;
-        return { question: d.question ?? '', threadId: d.thread_id, threadSeq: d.thread_seq, threadTitle: d.thread_title };
-    } catch {
-        return null;
-    }
+    const d = parsePayload<DecisionPayload>(ev.payload);
+    if (!d || !isOpenDecision(d)) return null;
+    return { question: d.question ?? '', threadId: d.thread_id, threadSeq: d.thread_seq, threadTitle: d.thread_title };
 }
 
 /** A notification's title: the project, then the thread as the rail shows it
@@ -239,7 +228,7 @@ function onThread(thread: Thread): void {
     if (prev !== thread.status) withdraw(tag);
     const attention = classifyTransition(prev, thread.status);
     if (!attention) return;
-    const target: Target = { projectId: thread.project_id, thread };
+    const target = { projectId: thread.project_id, threadId: thread.id };
     if (!eligible(target)) return;
     const t = engine.ui?.t ?? ((key: string) => key);
     const project = listRows()?.find((p) => p.id === thread.project_id);
@@ -247,7 +236,7 @@ function onThread(thread: Thread): void {
     const title = noticeTitle(project?.name, main ? undefined : thread) || thread.title;
     if (attention === 'finished' && main) {
         // The coordinator's turn ended: its reply is the news, read from the conversation.
-        void notifyReply(thread, title, target);
+        void notifyReply(target, title, thread.status);
         return;
     }
     const notice = threadNotice(attention, thread, prevReport, t);
@@ -256,23 +245,24 @@ function onThread(thread: Thread): void {
 
 /** Notifies the coordinator's reply that ended its turn, once; silent when the
  * turn ended without one or the conversation cannot be read. */
-async function notifyReply(thread: Thread, title: string, target: Target): Promise<void> {
+async function notifyReply(target: Target & { threadId: string }, title: string, status: string): Promise<void> {
+    const { threadId } = target;
     const watched = pageIsWatched();
     const replies = engine.replies;
     let events: ThreadEvent[];
     try {
-        events = (await unwrap(api.GET('/api/v1/threads/{id}/events', { params: { path: { id: thread.id }, query: { limit: 20, clip: true } } }))).events ?? [];
+        events = (await unwrap(api.GET('/api/v1/threads/{id}/events', { params: { path: { id: threadId }, query: { limit: 20, clip: true } } }))).events ?? [];
     } catch {
         return;
     }
-    if (!engine.stop || engine.replies !== replies || engine.status.get(thread.id) !== thread.status) return;
+    if (!engine.stop || engine.replies !== replies || engine.status.get(threadId) !== status) return;
     const reply = latestReply(events);
-    if (!reply || engine.replies.get(thread.id) === reply.id) return;
-    engine.replies.set(thread.id, reply.id);
+    if (!reply || engine.replies.get(threadId) === reply.id) return;
+    engine.replies.set(threadId, reply.id);
     // The user may have come back while the read was out.
     if (watched !== pageIsWatched() || !eligible(target)) return;
     const body = summarize(reply.content);
-    if (body) deliver(target, `tb-thread-${thread.id}`, title, body, 'reply');
+    if (body) deliver(target, `tb-thread-${threadId}`, title, body, 'reply');
 }
 
 function onThreadEvent(event: ThreadEvent, projectId: string): void {
@@ -308,21 +298,21 @@ export function pageIsWatched(): boolean {
 
 interface Target {
     projectId: string;
-    thread?: Thread;
+    threadId?: string;
     /** A decision also appears inside the thread it concerns. */
     about?: string;
 }
 
-function destination({ projectId, thread }: Target): string | undefined {
+function destination({ projectId, threadId }: Target): string | undefined {
     const paths = engine.ui?.paths;
     if (!paths) return;
     const rows = listRows();
     const project = rows?.find(p => p.id === projectId);
     if (!project && rows) return; // Removed since the notification arrived.
-    if (!thread) return paths.project(projectId);
-    if (!engine.status.has(thread.id)) return; // Archived.
-    return project ? threadLocation(paths, project, thread)
-        : withParams(paths.project(projectId), { thread: thread.id });
+    if (!threadId) return paths.project(projectId);
+    if (!engine.status.has(threadId)) return; // Archived.
+    return project ? threadLocation(paths, project, { id: threadId })
+        : withParams(paths.project(projectId), { thread: threadId });
 }
 
 function viewing(target: Target, to: string): boolean {
@@ -339,7 +329,11 @@ function viewing(target: Target, to: string): boolean {
 
 function eligible(target: Target): boolean {
     if (!notificationsPreferred()) return false;
-    if (!pageIsWatched()) return notificationsEnabled();
+    if (!pageIsWatched()) return notificationPermission() === 'granted';
+    return shouldShowToast(target);
+}
+
+function shouldShowToast(target: Target): boolean {
     const to = destination(target);
     return !!engine.ui?.toast && !!to && !viewing(target, to);
 }
@@ -353,8 +347,10 @@ function clearActive(): void {
 }
 
 function prune(): void {
+    if (!engine.active.size) return;
+    if (!pageIsWatched() || !notificationsPreferred()) return clearActive();
     for (const [tag, target] of engine.active) {
-        if (!pageIsWatched() || !eligible(target)) withdraw(tag);
+        if (!shouldShowToast(target)) withdraw(tag);
     }
 }
 
@@ -367,10 +363,12 @@ function deliver(target: Target, tag: string, title: string, body: string, kind:
     if (pageIsWatched() && ui?.toast) {
         const reason = ui.t(`notifications.${kind}`);
         engine.active.set(tag, target);
+        // Keep room for the conversation on small screens.
+        if (engine.active.size > 3) withdraw(engine.active.keys().next().value!);
         ui.toast.show(kind === 'failed' || kind === 'waiting' || kind === 'decision' ? 'warning' : 'info',
             reason === body ? reason : `${reason} · ${clip(body)}`, {
                 title: clip(title) || ui.t('nav.projects'), key: tag, duration: 9000,
-                action: {
+                navigation: {
                     label: ui.t('notifications.open'), closeLabel: ui.t('common.close'),
                     onClick: open,
                     onDismiss: () => { if (engine.active.get(tag) === target) engine.active.delete(tag); },
@@ -389,7 +387,7 @@ function deliver(target: Target, tag: string, title: string, body: string, kind:
 }
 
 /** The place of a thread in the host's router; the home's recent rows open threads the same way. */
-export function threadLocation(paths: NotificationUi['paths'], project: ProjectSummary, thread: Thread): string {
+export function threadLocation(paths: NotificationUi['paths'], project: ProjectSummary, thread: Pick<Thread, 'id'>): string {
     if (isFolder(project)) return withParams(paths.folder(project.path), { session: thread.id });
     if (thread.id === project.main_thread_id) return paths.project(project.id);
     return withParams(paths.project(project.id), { thread: thread.id });

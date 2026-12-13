@@ -8,7 +8,7 @@
 
 export type NotifySeverity = 'success' | 'error' | 'warning' | 'info';
 
-export interface NotifyAction {
+export interface NotifyNavigation {
   label: string;
   closeLabel: string;
   onClick: () => void;
@@ -16,7 +16,7 @@ export interface NotifyAction {
 }
 
 export interface NotifyOptions {
-  action?: NotifyAction;
+  navigation?: NotifyNavigation;
   /** Optional bold heading shown above the message. */
   title?: string;
   /** Auto-dismiss delay in ms. 0 (or negative) keeps the toast until dismissed. */
@@ -26,7 +26,7 @@ export interface NotifyOptions {
 }
 
 export interface NotifyItem {
-  action?: NotifyAction;
+  navigation?: NotifyNavigation;
   revision: number;
   id: string;
   severity: NotifySeverity;
@@ -37,7 +37,6 @@ export interface NotifyItem {
 }
 
 const MAX_VISIBLE = 5;
-const MAX_ACTIONS = 3;
 
 const DEFAULT_DURATION: Record<NotifySeverity, number> = {
   success: 3500,
@@ -77,7 +76,7 @@ export function pushNotify(
   const item: NotifyItem = {
     id,
     revision,
-    action: options?.action,
+    navigation: options?.navigation,
     severity,
     message,
     title: options?.title,
@@ -88,23 +87,19 @@ export function pushNotify(
   };
   const existingIndex = items.findIndex((i) => i.id === id);
   if (existingIndex >= 0) {
-    items[existingIndex].action?.onDismiss?.();
+    items[existingIndex].navigation?.onDismiss?.();
     items = items.map((i, idx) => (idx === existingIndex ? item : i));
   } else {
-    // Event bursts must not displace persistent errors or cover a phone.
-    const actions = items.filter(i => i.action);
-    const full = items.length >= MAX_VISIBLE;
-    if (item.action && (actions.length >= MAX_ACTIONS || full)) {
-      const oldest = actions[0] ?? items.find(i => i.duration > 0);
-      if (!oldest) {
-        item.action.onDismiss?.();
+    // Prefer evicting a transient toast over a persistent error.
+    if (items.length >= MAX_VISIBLE) {
+      const oldest = items.find(i => i.duration > 0);
+      if (!oldest && item.duration > 0) {
+        item.navigation?.onDismiss?.();
         return id;
       }
-      oldest.action?.onDismiss?.();
-      items = items.filter(i => i !== oldest);
-    } else if (full) {
-      items[0].action?.onDismiss?.();
-      items = items.slice(1);
+      const removed = oldest ?? items[0];
+      removed.navigation?.onDismiss?.();
+      items = items.filter(i => i !== removed);
     }
     items = [...items, item];
   }
@@ -115,7 +110,7 @@ export function pushNotify(
 export function dismissNotify(id: string): void {
   const next = items.filter((i) => i.id !== id);
   if (next.length !== items.length) {
-    items.find(i => i.id === id)?.action?.onDismiss?.();
+    items.find(i => i.id === id)?.navigation?.onDismiss?.();
     items = next;
     emit();
   }
@@ -123,7 +118,7 @@ export function dismissNotify(id: string): void {
 
 export function clearNotify(): void {
   if (items.length > 0) {
-    items.forEach(i => i.action?.onDismiss?.());
+    items.forEach(i => i.navigation?.onDismiss?.());
     items = [];
     emit();
   }

@@ -416,7 +416,7 @@ describe('in-page delivery', () => {
         const [, body, options] = show.mock.calls[0];
         expect(body).toContain('Which port?');
         expect(options?.title).toContain('Proj p1 · #3 A thread');
-        options?.action?.onClick();
+        options?.navigation?.onClick();
         expect(navigate).toHaveBeenCalledWith('/p/p1?thread=t1');
         expect(FakeNotification.instances).toHaveLength(0);
     });
@@ -440,7 +440,7 @@ describe('in-page delivery', () => {
         const payload = '{"question":"Merge?"}';
         decision(payload); decision(payload);
         expect(show).toHaveBeenCalledTimes(1);
-        show.mock.calls[0][2]?.action?.onClick();
+        show.mock.calls[0][2]?.navigation?.onClick();
         expect(navigate).toHaveBeenCalledWith('/p/p1');
         FakeNotification.permission = 'granted';
         visible('hidden'); decision(payload);
@@ -458,13 +458,20 @@ describe('in-page delivery', () => {
         expect(dismiss).toHaveBeenCalledWith('tb-thread-t2');
     });
 
+    it('keeps the three newest workspace notifications across different threads', () => {
+        for (const id of ['a', 'b', 'c', 'd']) {
+            send('working', { id }); send('waiting', { id });
+        }
+        expect(dismiss.mock.calls).toEqual([['tb-thread-a']]);
+    });
+
     it('does not navigate after archive or project removal', () => {
         send('working'); send('waiting');
         send('waiting', { archived_at: '2026-01-01' });
-        show.mock.calls[0][2]?.action?.onClick();
+        show.mock.calls[0][2]?.navigation?.onClick();
         decision('{"question":"Merge?"}');
         rows = [];
-        show.mock.calls[1][2]?.action?.onClick();
+        show.mock.calls[1][2]?.navigation?.onClick();
         expect(navigate).not.toHaveBeenCalled();
     });
 

@@ -45,7 +45,7 @@
 状态：已完成。页面在 `/projects`、`/projects/:id`，由 `src/pages/projects/ProjectsRoute.tsx`
 懒加载（包和它的文案都不进首屏，`dist/index.html` 的 modulepreload 里没有）；鉴权的
 `fetch` 在 `src/services/projectsApi.ts`，复用控制面 API 的 base URL 和 `Authorization`；
-toast 走 Tingly Box 的 `notify`。mock 数据在 `src/mocks/projectsHandlers.ts`。
+独立版和嵌入版的 toast 共用 `@tingly/ui` 的 `NotificationProvider` 和 `notify`，保留 Projects 以消息为首参的 `useNotify()` 接口。mock 数据在 `src/mocks/projectsHandlers.ts`。
 
 - 视觉统一靠 `@tingly/ui`（`frontend/packages/ui`）：Projects 页面用的就是这里的
   主题、图标和页面原语，改视觉一律改这里。
