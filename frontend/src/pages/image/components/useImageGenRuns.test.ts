@@ -48,19 +48,34 @@ describe('image thinking effort transport', () => {
         expect(blob.size).toBe(atob(b64_json).length);
     });
 
-    it('requests one SVG edit without frame or author overrides and keeps the original XML', async () => {
+    it('preserves requested count for SVG edits without frame or author overrides and keeps the original XML', async () => {
         const svg = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>';
         mocks.edit.mockResolvedValue({ output_format: 'svg', data: [{ b64_json: btoa(svg) }] });
         const { result } = renderHook(() => useImageGenRuns(vi.fn(), 'svg'));
         const file = new File(['image'], 'reference.png', { type: 'image/png' });
         await act(async () => { await result.current.runGeneration({ ...request, output: { format: 'svg' }, count: 4, sources: [{ file, previewUrl: 'blob:x' }] }); });
         const body = mocks.edit.mock.calls[0][0];
-        expect(body).toMatchObject({ n: 1, output_format: 'svg', image: file });
+        expect(body).toMatchObject({ n: 4, output_format: 'svg', image: file });
         expect(body).not.toHaveProperty('frame_count');
         expect(body).not.toHaveProperty('frame_duration_ms');
         expect(body).not.toHaveProperty('svg');
         expect(body).not.toHaveProperty('reasoning_effort');
         expect(result.current.runs[0].images[0].blob).toMatchObject({ type: 'image/svg+xml', size: svg.length });
+    });
+
+    it('sends unfiltered GIF options and surfaces the server error', async () => {
+        mocks.edit.mockRejectedValue({ status: 400, error: { message: 'GIF output does not support a mask' } });
+        const { result } = renderHook(() => useImageGenRuns(vi.fn(), 'gif-mask'));
+        const file = new File(['image'], 'ref.gif', { type: 'image/gif' });
+        const mask = new File(['mask'], 'mask.png', { type: 'image/png' });
+        await act(async () => { await result.current.runGeneration({ ...request,
+            output: { format: 'gif', frames: 17, durationMs: 3000 },
+            sources: [{ file, previewUrl: 'blob:x', mask: { file: mask, previewUrl: 'blob:mask', layers: { size: { width: 1, height: 1 }, strokes: [], inverted: false } } }],
+        }); });
+        expect(mocks.edit).toHaveBeenCalledWith(expect.objectContaining({
+            output_format: 'gif', frame_count: 17, frame_duration_ms: 3000, mask, image: file,
+        }), expect.anything());
+        expect(result.current.runs[0].error).toBe('400: GIF output does not support a mask');
     });
 
     it('rejects a PNG fallback even when the provider reports GIF', async () => {

@@ -143,8 +143,7 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
         // providers can serve either is the gateway's concern, not this
         // panel's (see .design/image-edit.md).
         const endpoint: Endpoint = request.sources.length > 0 ? 'edits' : 'generations';
-        const { output } = request;
-        const count = output?.format === 'svg' ? 1 : request.count;
+        const { output, count } = request;
         const pendingRun: GenerationRun = {
             id: runId,
             profileId: drawingId,
@@ -173,9 +172,6 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
         try {
             const client = await getOpenAIClient(IMAGE_SCENARIO);
             const editFiles = request.sources.map((ref) => ref.file);
-            if (output && editFiles.some(file => !['image/png', 'image/webp', 'image/jpeg'].includes(file.type))) {
-                throw new Error(t('playground.referenceFormat', { defaultValue: 'Use PNG, JPEG or WebP as a reference.' }));
-            }
             // The mask belongs to the first reference because that is the one
             // the API applies it to; nothing here chooses which image it is.
             const mask = request.sources[0]?.mask?.file;
@@ -185,7 +181,6 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
                 ? { output_format: output.format }
                 : { reasoning_effort: request.reasoningEffort ?? 'auto' };
             if (output?.format === 'gif') {
-                if (mask) throw new Error(t('playground.gifMask', { defaultValue: 'Remove the mask to generate a GIF.' }));
                 options.frame_count = output.frames;
                 options.frame_duration_ms = output.durationMs;
             }

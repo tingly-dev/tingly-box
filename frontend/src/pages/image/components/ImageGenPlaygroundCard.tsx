@@ -42,8 +42,7 @@ import { useImageGenRuns } from './useImageGenRuns';
 import { useImageGenLightbox } from './useImageGenLightbox';
 import { downloadStem, formatBytes, runImage } from './imageGenSession';
 import ImageModelPicker from './ImageModelPicker';
-import type { Provider } from '@/types/provider';
-import { ImageOutputControls, outputIssue, nativeFormats } from './ImageOutputControls';
+import { ImageOutputControls } from './ImageOutputControls';
 import { imageModelOptions } from './imageModelRules';
 import MaskEditorDialog from './MaskEditorDialog';
 import SketchCanvasDialog from './SketchCanvasDialog';
@@ -146,9 +145,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     const phone = usePhoneShell();
     const navigate = useNavigate();
     // The picker's order, so the default is the first pair it shows.
-    const options = useMemo(() => imageModelOptions(rules), [rules]);
-    const models = useMemo(() => options.map(option => option.requestModel), [options]);
-    const [providers, setProviders] = useState<Provider[]>([]);
+    const models = useMemo(() => imageModelOptions(rules).map((option) => option.requestModel), [rules]);
 
     const [selectedModel, setSelectedModel] = useState(profile?.model ?? '');
     const model = models.includes(selectedModel) ? selectedModel : (models[0] ?? '');
@@ -183,9 +180,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     const [quality, setQuality] = useState<Quality>(profile?.quality ?? 'auto');
     const [reasoningEffort, setReasoningEffort] = useState<ImageReasoningEffort>(profile?.reasoningEffort ?? 'auto');
     const [output, setOutput] = useState<NativeImageOutput | undefined>(profile?.output);
-    const [imageCount, setCount] = useState(profile?.count ?? 1);
-    const count = output?.format === 'svg' ? 1 : imageCount;
-    const formats = nativeFormats(options.find(option => option.requestModel === model)?.direct, providers);
+    const [count, setCount] = useState(profile?.count ?? 1);
     // Where generated images land on disk — read-only, shown so the user can
     // navigate there themselves; this page never opens it for them.
     const [outputDir, setOutputDir] = useState('');
@@ -493,8 +488,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         rename: (id: string, name: string) => setProfilePrompts((current) => current.map((item) => (item.id === id ? { ...item, name } : item))),
     }), [loadPrompt, syncedPrompts]);
 
-    const issue = outputIssue(output, formats, hasMaskedReference);
-    const canSubmit = hasPrompt && Boolean(model) && !issue;
+    const canSubmit = hasPrompt && Boolean(model);
 
     const saveDrawing = useCallback(() => {
         const prompts = syncedPrompts();
@@ -508,7 +502,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, [activePromptId, count, output, getPrompt, model, navigate, quality, reasoningEffort, referenceImages, size, syncedPrompts, t]);
 
     const generate = useCallback((groups: ProfilePrompt[]) => {
-        if (!model || !groups.length || issue) return;
+        if (!model || !groups.length) return;
         const drawingId = profileId ?? saveDrawing();
         const prompts = syncedPrompts();
         for (const group of groups) {
@@ -519,7 +513,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 model, size, quality, reasoningEffort, count, output, sources: referenceImages,
             }, drawingId);
         }
-    }, [count, issue, model, output, profileId, quality, reasoningEffort, referenceImages, runGeneration, saveDrawing, size, syncedPrompts, t]);
+    }, [count, model, output, profileId, quality, reasoningEffort, referenceImages, runGeneration, saveDrawing, size, syncedPrompts, t]);
 
     const handleSubmit = useCallback(() => {
         if (canSubmit) generate(syncedPrompts().filter(item => item.id === activePromptId));
@@ -848,7 +842,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             <ImageModelPicker
                                 rules={rules}
                                 value={model}
-                                onProviders={setProviders}
                                 onChange={setSelectedModel}
                                 onRulesReload={onRulesReload}
                                 showNotification={showNotification}
@@ -864,7 +857,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                                 <Button size="small" startIcon={<Writing />} onClick={() => setAssistant({})}>{t('imageProfile.assistant')}</Button>
                                 <Button size="small" disabled={!hasPrompt} onClick={() => tabActions.add(getPrompt())}>{t('imageProfile.duplicate')}</Button>
                                 {profilePrompts.length > 1 && (
-                                    <Button size="small" disabled={!model || Boolean(issue)} onClick={() => setBatch(syncedPrompts())}>{t('imageProfile.batch')}</Button>
+                                    <Button size="small" disabled={!model} onClick={() => setBatch(syncedPrompts())}>{t('imageProfile.batch')}</Button>
                                 )}
                             </Stack>
                             <ProfilePromptTabs
@@ -1014,7 +1007,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                                 type="number"
                                 label={t('playground.count', { defaultValue: 'N' })}
                                 value={count}
-                                disabled={output?.format === 'svg'}
                                 onChange={(event) => {
                                     const nextCount = Number(event.target.value);
                                     setCount(Number.isFinite(nextCount) && nextCount > 0 ? Math.min(nextCount, 10) : 1);
@@ -1023,7 +1015,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                             />
                         </Box>
 
-                        <ImageOutputControls output={output} formats={formats} issue={issue} onChange={setOutput} />
+                        <ImageOutputControls output={output} onChange={setOutput} />
 
                         <Tooltip title={t('playground.submitShortcut', { defaultValue: '⌘/Ctrl + Enter to generate' })} placement="top">
                         {/* Phone shell: Generate stays in reach while the form above it scrolls. */}
