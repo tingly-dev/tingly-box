@@ -143,6 +143,7 @@ OpenAI 和 Anthropic 格式的 `GET /v1/models`（含场景路由）按规则返
   "id": "assistant",
   "meta": {
     "supported_endpoints": ["responses"],
+    "prefer_endpoint": "responses",
     "max_output_tokens": 128000,
     "context_window": 1050000
   }
@@ -151,4 +152,5 @@ OpenAI 和 Anthropic 格式的 `GET /v1/models`（含场景路由）按规则返
 
 - 取规则中首个能解析到提供商的活跃服务。多服务负载均衡时，其余服务的能力可能不同。找不到服务时省略 `meta`。
 - `supported_endpoints` 表示配置和目录声明的上游接口，不含网关转换出的入口。OpenAI 优先采用模型声明，再看提供商设置，未声明时沿用路由默认值 `chat/completions`。也可返回 `responses` 或两者。Anthropic 使用 `messages`，双协议配置可同时列出。Google 使用 `generateContent` 和 `streamGenerateContent`。规则强制选路不改变能力列表。
+- `prefer_endpoint` 是网关推荐的单个端点，取自 `supported_endpoints`，列表为空时省略。优先采用受支持的规则指定值（Anthropic 优先于 OpenAI）。未指定时，Anthropic 主协议优先 `messages`，OpenAI 优先 `responses`，Google 优先 `generateContent`，否则取列表首项。推荐值不改变请求选路。
 - `max_output_tokens` 为单次最大输出，`context_window` 为上下文窗口，单位均为 token。按提供商和实际目标模型查询目录，仅当目标为空时使用公开模型名。未知字段省略。列表请求不探测上游，也不返回提供商名称、地址或凭据。

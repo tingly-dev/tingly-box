@@ -99,6 +99,7 @@ func TestModelListMeta(t *testing.T) {
 			require.Equal(t, "alias", first["id"])
 			assert.Equal(t, map[string]any{
 				"supported_endpoints": []any{"responses"},
+				"prefer_endpoint":     "responses",
 				"context_window":      float64(1050000), "max_output_tokens": float64(128000),
 			}, first["meta"])
 			if name == "openai" {
@@ -108,7 +109,7 @@ func TestModelListMeta(t *testing.T) {
 				assert.Equal(t, float64(128000), first["max_tokens"])
 				assert.Equal(t, float64(1050000), first["max_input_tokens"])
 			}
-			assert.Equal(t, map[string]any{"supported_endpoints": []any{"chat/completions", "responses"}}, body.Data[1]["meta"])
+			assert.Equal(t, map[string]any{"supported_endpoints": []any{"chat/completions", "responses"}, "prefer_endpoint": "responses"}, body.Data[1]["meta"])
 		})
 	}
 }
@@ -126,4 +127,16 @@ func TestUpstreamEndpoints(t *testing.T) {
 	} {
 		assert.Equal(t, tt.want, upstreamEndpoints(&tt.provider, ai.EndpointModeUnknown))
 	}
+}
+
+func TestPreferredEndpoint(t *testing.T) {
+	dual := []string{"chat/completions", "responses", "messages"}
+	chat := typ.RuleFlags{OpenAIEndpointOverride: "chat"}
+	assert.Equal(t, "chat/completions", preferredEndpoint(dual, ai.APIStyleOpenAI, chat))
+	assert.Equal(t, "responses", preferredEndpoint([]string{"responses"}, ai.APIStyleOpenAI, chat))
+	assert.Equal(t, "messages", preferredEndpoint(dual, ai.APIStyleAnthropic, typ.RuleFlags{}))
+	chat.AnthropicEndpointOverride = "anthropic"
+	assert.Equal(t, "messages", preferredEndpoint(dual, ai.APIStyleOpenAI, chat))
+	assert.Equal(t, "generateContent", preferredEndpoint([]string{"generateContent", "streamGenerateContent"}, ai.APIStyleGoogle, typ.RuleFlags{}))
+	assert.Empty(t, preferredEndpoint(nil, ai.APIStyleOpenAI, chat))
 }

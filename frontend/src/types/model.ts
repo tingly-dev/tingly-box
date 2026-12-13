@@ -5,6 +5,7 @@
 // Primary upstream capabilities shared by both model list formats.
 export interface ModelMeta {
   supported_endpoints?: string[];
+  prefer_endpoint?: string;
   max_output_tokens?: number;
   context_window?: number;
 }

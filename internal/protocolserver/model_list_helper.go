@@ -1,6 +1,8 @@
 package protocolserver
 
 import (
+	"slices"
+
 	"github.com/tingly-dev/tingly-box/ai"
 	"github.com/tingly-dev/tingly-box/internal/catalog"
 	"github.com/tingly-dev/tingly-box/internal/config"
@@ -62,6 +64,7 @@ func AuthTypeSortWeight(a typ.AuthType) int {
 // selects one endpoint but does not change the upstream's capabilities.
 type ModelMeta struct {
 	SupportedEndpoints []string `json:"supported_endpoints,omitempty"`
+	PreferEndpoint     string   `json:"prefer_endpoint,omitempty"`
 	MaxOutputTokens    int      `json:"max_output_tokens,omitempty"`
 	ContextWindow      int      `json:"context_window,omitempty"`
 }
@@ -89,6 +92,35 @@ func upstreamEndpoints(p *typ.Provider, mode ai.OpenAIEndpointMode) []string {
 	return endpoints
 }
 
+// preferredEndpoint is a client hint. A forced route outside the advertised
+// set cannot be recommended, even when the router would attempt it.
+func preferredEndpoint(endpoints []string, style ai.APIStyle, flags typ.RuleFlags) string {
+	if len(endpoints) == 0 {
+		return ""
+	}
+	messages := slices.Contains(endpoints, "messages")
+	if messages && ParseAnthropicOverride(flags.AnthropicEndpointOverride) == AnthropicOverrideAnthropic {
+		return "messages"
+	}
+	switch ParseEndpointOverride(flags.OpenAIEndpointOverride) {
+	case OverrideChat:
+		if slices.Contains(endpoints, "chat/completions") {
+			return "chat/completions"
+		}
+	case OverrideResponses:
+		if slices.Contains(endpoints, "responses") {
+			return "responses"
+		}
+	}
+	if messages && style == ai.APIStyleAnthropic {
+		return "messages"
+	}
+	if slices.Contains(endpoints, "responses") {
+		return "responses"
+	}
+	return endpoints[0]
+}
+
 // Resolve the limits and endpoints together so they always describe the same
 // service. Only use the public alias for catalog lookup if no target is set.
 func ruleModelInfo(cfg *config.Config, rule typ.Rule) (catalog.ModelInfo, *ModelMeta) {
@@ -106,8 +138,10 @@ func ruleModelInfo(cfg *config.Config, rule typ.Rule) (catalog.ModelInfo, *Model
 			model = rule.RequestModel
 		}
 		info, _ := tm.GetModelInfoForProvider(provider, model)
+		endpoints := upstreamEndpoints(provider, info.OpenAIEndpointMode())
 		return info, &ModelMeta{
-			SupportedEndpoints: upstreamEndpoints(provider, info.OpenAIEndpointMode()),
+			SupportedEndpoints: endpoints,
+			PreferEndpoint:     preferredEndpoint(endpoints, provider.APIStyle, rule.Flags),
 			MaxOutputTokens:    info.MaxOutput,
 			ContextWindow:      info.Context,
 		}
