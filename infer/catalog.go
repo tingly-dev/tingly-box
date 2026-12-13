@@ -1,0 +1,46 @@
+package infer
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"os"
+)
+
+const (
+	QwenID      = "qwen2.5-0.5b-instruct"
+	Qwen3ID     = "qwen3-0.6b"
+	qwenContext = 2048
+)
+
+// The file name never determines which template or API identifier to use.
+// Keep this allowlist small until each new checkpoint passes the live tests.
+var checkpoints = map[string]string{
+	"ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e": QwenID,
+	"9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031": Qwen3ID,
+}
+
+func checkpointID(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("expected a regular GGUF file: %s", path)
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	sum := fmt.Sprintf("%x", h.Sum(nil))
+	id, ok := checkpoints[sum]
+	if !ok {
+		return "", fmt.Errorf("unrecognized GGUF SHA-256 %s for %s", sum, path)
+	}
+	return id, nil
+}

@@ -2,13 +2,10 @@ package infer
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/townsendmerino/goinfer/chat"
@@ -16,35 +13,18 @@ import (
 	"github.com/townsendmerino/goinfer/tokenizer"
 )
 
-const QwenID = "qwen2.5-0.5b-instruct"
-const qwenContext = 2048
-
-func verifyQwen(path string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err = io.Copy(h, f); err != nil {
-		return err
-	}
-	if fmt.Sprintf("%x", h.Sum(nil)) != "ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e" {
-		return errors.New("expected official Qwen2.5-0.5B-Instruct Q8_0 GGUF")
-	}
-	return nil
-}
-
 // CPU runs the pinned Qwen checkpoint without a native runtime.
 // Close it after all requests have drained.
 type CPU struct {
+	id       string
 	model    *decoder.Model
 	tok      *tokenizer.Tokenizer
 	template *chat.Template
 }
 
 func OpenCPU(path string) (*CPU, error) {
-	if err := verifyQwen(path); err != nil {
+	id, err := checkpointID(path)
+	if err != nil {
 		return nil, err
 	}
 	tok, err := tokenizer.LoadGGUF(path)
@@ -58,15 +38,19 @@ func OpenCPU(path string) (*CPU, error) {
 	if err != nil {
 		return nil, err
 	}
-	model, err := decoder.Load(path, decoder.Options{Quant: "int8int8", DirectLoad: true})
+	if id == Qwen3ID && template.Reasoning() == nil {
+		return nil, errors.New("Qwen3 template lacks thinking support")
+	}
+	model, err := decoder.Load(path, decoder.Options{Quant: "int8int8", DirectLoad: true, ResidentContext: qwenContext})
 	if err != nil {
 		return nil, err
 	}
-	return &CPU{model, tok, template}, nil
+	return &CPU{id: id, model: model, tok: tok, template: template}, nil
 }
 
+func (m *CPU) ID() string            { return m.id }
 func (m *CPU) Close() error          { return m.model.Close() }
-func (m *CPU) Handler() http.Handler { return chatHandler(QwenID, 1, m.Chat) }
+func (m *CPU) Handler() http.Handler { return chatHandler(m.ID(), 1, m.Chat) }
 
 type Message struct {
 	Role    string `json:"role"`
@@ -74,6 +58,7 @@ type Message struct {
 }
 
 type ChatOptions struct {
+	EnableThinking    bool
 	MaxTokens         int
 	Temperature, TopP float64
 	Seed              int64
@@ -121,14 +106,25 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	if err != nil {
 		return Result{}, err
 	}
-	ids, err := m.tok.EncodeSegments(m.template.RenderSegments(system, turns), false)
+	template := m.template
+	if opt.EnableThinking && m.id != Qwen3ID {
+		return Result{}, errors.New("thinking requires Qwen3")
+	}
+	if m.id == Qwen3ID {
+		mode := chat.ThinkOff
+		if opt.EnableThinking {
+			mode = chat.ThinkOn
+		}
+		template = template.WithThinking(mode)
+	}
+	ids, err := m.tok.EncodeSegments(template.RenderSegments(system, turns), false)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %v", errBackend, err)
 	}
 	if len(ids)+opt.MaxTokens > qwenContext {
 		return Result{}, errors.New("conversation and generation exceed 2048 tokens")
 	}
-	params := decoder.SamplingParams{Temperature: opt.Temperature, TopP: opt.TopP, Seed: opt.Seed, StopIDs: m.template.StopIDs(m.tok)}
+	params := decoder.SamplingParams{Temperature: opt.Temperature, TopP: opt.TopP, Seed: opt.Seed, StopIDs: template.StopIDs(m.tok)}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	tokens, gen := m.model.Generate(ctx, ids, opt.MaxTokens, params)
@@ -146,6 +142,15 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		}
 		return nil
 	}
+	// Only visible answer text reaches the client. The generation budget
+	// includes all generated tokens, even when a reasoning block is truncated.
+	splitter := template.NewReasoningSplitter(turns)
+	push := func(piece string) error {
+		if splitter != nil {
+			_, piece = splitter.Push(piece)
+		}
+		return write(piece)
+	}
 	for id := range tokens {
 		// Drain the producer after a callback failure or client cancellation.
 		if err == nil {
@@ -160,7 +165,7 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		if err != nil {
 			err = fmt.Errorf("%w: %v", errBackend, err)
 		} else {
-			err = write(piece)
+			err = push(piece)
 		}
 		if err != nil {
 			cancel()
@@ -175,8 +180,14 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	if err := gen.Err(); err != nil {
 		return Result{}, fmt.Errorf("%w: %v", errBackend, err)
 	}
-	if err := write(stream.Flush()); err != nil {
+	if err := push(stream.Flush()); err != nil {
 		return Result{}, err
+	}
+	if splitter != nil {
+		_, tail := splitter.Flush()
+		if err := write(tail); err != nil {
+			return Result{}, err
+		}
 	}
 	if result.CompletionTokens == opt.MaxTokens {
 		result.FinishReason = "length"

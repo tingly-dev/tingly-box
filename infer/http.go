@@ -11,11 +11,12 @@ import (
 )
 
 type chatRequest struct {
-	Model         string    `json:"model"`
-	Messages      []Message `json:"messages"`
-	TopP          float64   `json:"top_p"`
-	Seed          int64     `json:"seed"`
-	StreamOptions *struct {
+	EnableThinking bool      `json:"enable_thinking"`
+	Model          string    `json:"model"`
+	Messages       []Message `json:"messages"`
+	TopP           float64   `json:"top_p"`
+	Seed           int64     `json:"seed"`
+	StreamOptions  *struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options"`
 	MaxTokens           *int    `json:"max_tokens"`
@@ -39,7 +40,7 @@ var errBackend = errors.New("inference backend failed")
 
 func handler(modelID string, concurrency int, generate func(context.Context, string, int) (Result, error)) http.Handler {
 	return chatHandler(modelID, concurrency, func(ctx context.Context, msgs []Message, opt ChatOptions, emit func(string) error) (Result, error) {
-		if emit != nil || opt.Temperature != 0 || opt.TopP != 0 || opt.Seed != 0 || len(msgs) != 1 || msgs[0].Role != "user" {
+		if opt.EnableThinking || emit != nil || opt.Temperature != 0 || opt.TopP != 0 || opt.Seed != 0 || len(msgs) != 1 || msgs[0].Role != "user" {
 			return Result{}, errors.New("this backend supports a single user message with greedy decoding and stream=false")
 		}
 		return generate(ctx, msgs[0].Content, opt.MaxTokens)
@@ -102,7 +103,7 @@ func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handle
 			fail(429, "inference busy")
 			return
 		}
-		opt := ChatOptions{MaxTokens: limit, Temperature: req.Temperature, TopP: req.TopP, Seed: req.Seed}
+		opt := ChatOptions{EnableThinking: req.EnableThinking, MaxTokens: limit, Temperature: req.Temperature, TopP: req.TopP, Seed: req.Seed}
 		var stream *eventStream
 		var emit func(string) error
 		if req.Stream {

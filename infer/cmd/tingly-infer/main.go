@@ -45,7 +45,7 @@ func run() error {
 			return err
 		}
 		defer m.Close()
-		id = infer.QwenID
+		id = m.ID()
 		server.Handler = m.Handler()
 	} else {
 		m, err := infer.Load(*weights, *tokenizer)

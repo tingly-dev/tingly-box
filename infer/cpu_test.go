@@ -13,7 +13,7 @@ import (
 )
 
 func TestInvalidChat(t *testing.T) {
-	h := new(CPU).Handler()
+	h := (&CPU{id: QwenID}).Handler()
 	for _, fields := range []string{
 		`"messages":[]`,
 		`"messages":[{"role":"assistant","content":"hi"}]`,

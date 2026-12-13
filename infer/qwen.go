@@ -4,12 +4,9 @@ package infer
 
 import (
 	"context"
-
 	"errors"
 	"fmt"
-
 	"net/http"
-
 	"runtime"
 	"strings"
 
@@ -26,8 +23,12 @@ func LoadQwen(lib, path string) (*Qwen, error) {
 	if lib == "" {
 		return nil, errors.New("provide a trusted llama.cpp directory with -lib")
 	}
-	if err := verifyQwen(path); err != nil {
+	id, err := checkpointID(path)
+	if err != nil {
 		return nil, err
+	}
+	if id != QwenID {
+		return nil, errors.New("llama.cpp comparison supports Qwen2.5 only")
 	}
 	if err := llama.Load(lib); err != nil {
 		return nil, err

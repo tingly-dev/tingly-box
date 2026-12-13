@@ -32,7 +32,7 @@ Apache-2.0、llama.cpp MIT、各平台运行库与模型的许可和声明。当
 | 模型及依据 | 架构差异 | 验收状态 |
 | --- | --- | --- |
 | [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/main/config.json) | 24 层，14 个查询头，2 个 KV 头，头维 64，模型上下文 32768 | 官方 [Q8_0](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) 中文单轮通过，服务限制 2048 |
-| [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/config.json) | 28 层，16 个查询头，8 个 KV 头，头维 128；需处理思考模板 | 待独立验证分词、停止和思考输出 |
+| [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/config.json) | 28 层，16 个查询头，8 个 KV 头，头维 128；需处理思考模板 | 官方 Q8_0 已通过直接回答、开启思考和截断测试，服务限制 2048 |
 | [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/config.json) | 线性注意力与全注意力混合，涉及循环状态 | 待验证状态恢复，不能套用全注意力内存公式 |
 | [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) | 26.4B 总参数，24 层中间 12 层执行三次，每 token 共 48 次层计算，128 选 8 专家 | 已调研，尚未加载 |
 
@@ -89,5 +89,5 @@ max_tokens 为 48。三次均返回“中国的首都是北京。”，总用量
 4. **网关和管理服务**。沿用 provider API Base。由管理服务按需拉起独立进程，
    启动校验后注册，健康检查走真实生成，停机先摘除路由再排空。加入本机鉴权、
    动态端口、失败退避和禁用开关。端到端测试覆盖客户端断连、429、崩溃重启和用量去重。
-5. **大模型验收**。依次扩展 Qwen3、Qwen3.5、Inkling 文本和视觉。每个模型单独记录
+5. **大模型验收**。继续扩展 Qwen3.5、Inkling 文本和视觉。每个模型单独记录
    格式、模板、停止规则、设备、资源预算和回归样本。未验收的能力不在模型列表宣告。

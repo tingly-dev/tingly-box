@@ -53,6 +53,32 @@ Go 调用方可直接使用 OpenCPU 和 CPU.Chat。回调收到完整 UTF-8 文�
 CGO_ENABLED=0 go test -run '^$' -bench CPUChat -benchtime=3x .
 ```
 
+## 纯 Go 运行 Qwen3
+
+从仓库根目录执行。使用 [Qwen3-0.6B 官方 GGUF](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF)。
+文件名可更改，SHA-256 和模型 ID 在 catalog.go 中绑定。仅从可信来源加载，运行期间请勿替换文件。
+
+```sh
+cd infer
+mkdir -p .local
+export TINGLY_QWEN3="$PWD/.local/qwen3.gguf"
+curl -fL https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf -o "$TINGLY_QWEN3"
+CGO_ENABLED=0 go test -count=1 -run TestQwen3Checkpoint -v .
+CGO_ENABLED=0 go run ./cmd/tingly-infer -model "$TINGLY_QWEN3"
+```
+
+请求使用模型 ID `qwen3-0.6b`。默认关闭思考，可按请求启用。只返回最终答案。
+生成预算与用量包括模型的思考 token。若预算在思考时耗尽，响应可能为空并标记
+`finish_reason=length`，此时可增大 max_tokens 或关闭思考。Qwen2.5 不接受开启思考。
+
+```sh
+curl -fsSN http://127.0.0.1:18191/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen3-0.6b","enable_thinking":true,"max_tokens":256,
+       "messages":[{"role":"user","content":"只回答数字：1+1等于几？"}],
+       "stream":true,"stream_options":{"include_usage":true}}'
+```
+
 ## 接入 Tingly Box
 
 服务仅监听回环地址，无鉴权，适用于可信本机环境。网关不会自动启动该进程。
