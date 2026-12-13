@@ -348,7 +348,7 @@ it('deletes a schedule after asking', async () => {
 it('creates a schedule from the editor, previewing the cron expression', async () => {
     openSchedule([]);
     expect(await screen.findByText('projectSettings.scheduleEmptyTitle')).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'projectSettings.scheduleAdd' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'projectSettings.scheduleAdd' }));
     expect(await screen.findByText('projectSettings.scheduleNewTitle')).toBeTruthy();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'projectSettings.schedulePrompt' }), { target: { value: 'Morning brief' } });

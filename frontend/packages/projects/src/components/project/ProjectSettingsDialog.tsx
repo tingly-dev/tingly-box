@@ -123,32 +123,27 @@ const controlSx = {
     '& > .MuiButton-root': { width: '100%', height: '100%', px: 0, justifyContent: 'space-between', color: 'text.primary', fontSize: fontSizes.base },
 } as const;
 
-// The dialog's one form grid: two equal columns from `sm` up, one below it.
-function FormGrid({ children }: { children: ReactNode }) {
+// Give numeric fields the whole column, including on phones.
+function FormGrid({ children, columns = 2 }: { children: ReactNode; columns?: 2 | 3 }) {
     return (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, columnGap: 2, rowGap: 2, alignItems: 'start' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: `repeat(${columns}, minmax(0, 1fr))` }, gap: 2, alignItems: 'start' }}>
             {children}
         </Box>
     );
-}
-
-/** A field spanning both grid columns. */
-function Span({ children }: { children: ReactNode }) {
-    return <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>{children}</Box>;
 }
 
 function Control({ children }: { children: ReactNode }) {
     return <Box sx={controlSx}>{children}</Box>;
 }
 
-// The one numeric control: fixed 200x40 box, label above, optional trailing
+// The one numeric control: sized by its grid column, label above, optional trailing
 // unit slot, error/help underneath. Concurrency and every quota use it.
 function NumericField({ label, hint, value, onChange, inputMode, disabled, error, helperText, unit }: {
     label: string; hint?: string; value: string; onChange: (v: string) => void;
     inputMode: 'numeric' | 'decimal'; disabled?: boolean; error?: boolean; helperText?: string; unit?: ReactNode;
 }) {
     return (
-        <Box sx={{ width: NUMERIC_WIDTH, maxWidth: '100%' }}>
+        <Box sx={{ minWidth: 0 }}>
             <Field label={label} hint={hint}>
                 <TextField value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} error={error} helperText={helperText}
                     size="small" fullWidth
@@ -255,7 +250,7 @@ function Card({ title, hint, action, children }: { title: string; hint?: string;
         <Box component="section" aria-label={title}
             sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 48, px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
-                <Typography sx={{ fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0 }}>{title}</Typography>
+                <Typography sx={{ fontWeight: 600, color: 'text.primary', flex: '1 1 auto', minWidth: 0 }}>{title}</Typography>
                 {hint && <Hint text={hint} />}
                 {action}
             </Box>
@@ -304,7 +299,7 @@ function QuotaFields({ value, onChange, enabled, onEnableSandbox }: { value: Quo
     const set = (patch: Partial<Quota>) => onChange({ ...value, ...patch });
     return (
         <Box role="group" aria-label={t('projectSettings.quotaTitle')}>
-            <FormGrid>
+            <FormGrid columns={3}>
                 <NumericField label={t('projectSettings.quota.memory')} value={value.memory} onChange={(v) => set({ memory: v })}
                     inputMode="decimal" disabled={!enabled} error={err.memory} helperText={err.memory ? t('projectSettings.quota.memoryMin') : undefined}
                     unit={
@@ -496,20 +491,16 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     return (
         <TabPage footer={<SaveBar dirty={dirty} canSave={canSave} onSave={save} onDiscard={discard} tabDefaults={tabDefaults} />}>
             <Stack spacing={2}>
-                {!defaults && <FormGrid>
-                    <Span>
-                        <Field label={t('project.name')}>
-                            <TextField value={name} onChange={(e) => setName(e.target.value)} size="small" fullWidth
-                                slotProps={{ htmlInput: { 'aria-label': t('project.name') } }} />
-                        </Field>
-                    </Span>
-                    <Span>
-                        <Field label={t('project.goal')} hint={t('project.goalHelp')}>
-                            <TextField value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={t('project.goalPlaceholder')} size="small" fullWidth
-                                slotProps={{ htmlInput: { 'aria-label': t('project.goal') } }} />
-                        </Field>
-                    </Span>
-                </FormGrid>}
+                {!defaults && <Box sx={{ display: 'grid', gridTemplateColumns: { md: 'minmax(0, 1fr) minmax(0, 2fr)' }, gap: 2 }}>
+                    <Field label={t('project.name')}>
+                        <TextField value={name} onChange={(e) => setName(e.target.value)} size="small" fullWidth
+                            slotProps={{ htmlInput: { 'aria-label': t('project.name') } }} />
+                    </Field>
+                    <Field label={t('project.goal')} hint={t('project.goalHelp')}>
+                        <TextField value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={t('project.goalPlaceholder')} size="small" fullWidth
+                            slotProps={{ htmlInput: { 'aria-label': t('project.goal') } }} />
+                    </Field>
+                </Box>}
 
                 <Card title={t('projectSettings.threadDefaults')} hint={t('projectSettings.threadDefaultsHelp')}>
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: `minmax(0, 1fr) ${NUMERIC_WIDTH}px` }, gap: 2 }}>
@@ -755,10 +746,10 @@ function SkillsTab({ project, patch, onDirtyChange }: {
                 {sources === null && <CircularProgress size={18} aria-label={t('common.loading')} />}
                 {sources?.length === 0 && <Typography variant="body2" color="text.secondary">{t('projectSettings.skills.none')}</Typography>}
                 {sources?.map((s) => (
-                    <Box key={`${s.scope}|${s.path}`} data-testid="skill-source" sx={{ display: 'flex', alignItems: 'baseline', gap: 1, opacity: effective(s) ? 1 : 0.55 }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ flex: '0 0 64px' }}>{t(`projectSettings.skills.scope.${s.scope}`)}</Typography>
-                        <Typography title={s.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left' }}>{s.path}</Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ flex: '0 0 auto' }}>
+                    <Box key={`${s.scope}|${s.path}`} data-testid="skill-source" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', sm: '64px minmax(0, 1fr) auto' }, alignItems: 'baseline', columnGap: 1, opacity: effective(s) ? 1 : 0.55 }}>
+                        <Typography variant="caption" color="text.secondary">{t(`projectSettings.skills.scope.${s.scope}`)}</Typography>
+                        <Typography title={s.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' }, overflowWrap: 'anywhere' }}>{s.path}</Typography>
+                        <Typography variant="caption" color="text.secondary">
                             {effective(s) ? t('projectSettings.skills.count', { count: s.count }) : t('projectSettings.skills.off')}
                         </Typography>
                     </Box>
@@ -797,53 +788,43 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
 
     return (
         <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); }} tabDefaults={tabDefaults} />}>
-            <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
-                action={applies ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
-                {!applies ? (
-                    <EmptyState compact title={t('projectSettings.githubNoReposTitle')} description={t('projectSettings.githubNoReposBody')}
-                        primaryAction={{ label: t('projectSettings.githubOpenBasic'), onClick: onOpenBasic }} />
-                ) : (
-                    <>
-                        {defaults ? <Typography variant="body2" color="text.secondary">{t('projectDefaults.githubAppliesTo')}</Typography> : <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                            <Typography variant="body2" color="text.secondary">{t('projectSettings.githubAppliesTo')}</Typography>
-                            <Typography variant="body2" title={roots.join(', ')}
-                                sx={{ ...mono, color: 'text.primary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {roots.join(', ')}
-                            </Typography>
-                            <Button size="small" onClick={onOpenBasic}>{t('projectSettings.githubChangeDir')}</Button>
-                        </Box>}
-                        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
-                            {GITHUB_PRESETS.map((p) => {
-                                const active = sameGroups(github, p.groups);
-                                return <Chip key={p.key} label={t(`projectSettings.githubPresets.${p.key}`)} color={active ? 'primary' : 'default'}
-                                    variant={active ? 'filled' : 'outlined'} onClick={() => setGithub(Array.from(p.groups as readonly string[]))} />;
-                            })}
-                        </Stack>
-                        <Stack spacing={1.5}>
-                            {GITHUB_GROUPS.map((g) => (
-                                <Box key={g} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
-                                        <Typography sx={{ color: 'text.primary' }}>{t(`projectSettings.githubGroups.${g}`)}</Typography>
-                                        <Hint text={t(`projectSettings.githubGroups.${g}Help`)} />
-                                    </Box>
-                                    <Switch checked={github.includes(g)} onChange={(_, on) => setGithub(GITHUB_GROUPS.filter((x) => (x === g ? on : github.includes(x))))}
-                                        slotProps={{ input: { 'aria-label': t(`projectSettings.githubGroups.${g}`) } }} />
-                                </Box>
-                            ))}
-                        </Stack>
-                    </>
-                )}
-            </Card>
-            {applies && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
-                        <Typography sx={{ color: 'text.primary' }}>{t('projectSettings.githubConflictsNotify')}</Typography>
-                        <Hint text={t('projectSettings.githubConflictsHelp')} />
-                    </Box>
-                    <Switch checked={notify} onChange={(_, on) => setNotify(on)}
-                        slotProps={{ input: { 'aria-label': t('projectSettings.githubConflictsNotify') } }} />
-                </Box>
-            </Card>}
+            <Stack spacing={2}>
+                <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
+                    action={applies ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
+                    {!applies ? (
+                        <EmptyState compact title={t('projectSettings.githubNoReposTitle')} description={t('projectSettings.githubNoReposBody')}
+                            primaryAction={{ label: t('projectSettings.githubOpenBasic'), onClick: onOpenBasic }} />
+                    ) : (
+                        <>
+                            {defaults ? <Typography variant="body2" color="text.secondary">{t('projectDefaults.githubAppliesTo')}</Typography> : <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                                <Typography variant="body2" color="text.secondary">{t('projectSettings.githubAppliesTo')}</Typography>
+                                <Typography variant="body2" title={roots.join(', ')}
+                                    sx={{ ...mono, color: 'text.primary', minWidth: 0, overflowWrap: 'anywhere' }}>
+                                    {roots.join(', ')}
+                                </Typography>
+                                <Button size="small" onClick={onOpenBasic}>{t('projectSettings.githubChangeDir')}</Button>
+                            </Box>}
+                            <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }}>
+                                {GITHUB_PRESETS.map((p) => {
+                                    const active = sameGroups(github, p.groups);
+                                    return <Chip key={p.key} label={t(`projectSettings.githubPresets.${p.key}`)} color={active ? 'primary' : 'default'}
+                                        variant={active ? 'filled' : 'outlined'} onClick={() => setGithub(Array.from(p.groups as readonly string[]))} />;
+                                })}
+                            </Stack>
+                            <Stack spacing={1.5}>
+                                {GITHUB_GROUPS.map((g) => (
+                                    <SwitchRow key={g} label={t(`projectSettings.githubGroups.${g}`)} hint={t(`projectSettings.githubGroups.${g}Help`)}
+                                        checked={github.includes(g)} onChange={(on) => setGithub(GITHUB_GROUPS.filter((x) => (x === g ? on : github.includes(x))))} />
+                                ))}
+                            </Stack>
+                        </>
+                    )}
+                </Card>
+                {applies && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
+                    <SwitchRow label={t('projectSettings.githubConflictsNotify')} hint={t('projectSettings.githubConflictsHelp')}
+                        checked={notify} onChange={setNotify} />
+                </Card>}
+            </Stack>
         </TabPage>
     );
 }
@@ -942,7 +923,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                         <TextField multiline minRows={8} maxRows={18} fullWidth value={instructions} onChange={(e) => setInstructions(e.target.value)}
                             placeholder={t('projectSettings.instructionsPlaceholder')} error={over}
                             helperText={`${instructions.length.toLocaleString()} / ${MAX_INSTRUCTIONS.toLocaleString()}`}
-                            slotProps={{ htmlInput: { style: { fontSize: fontSizes.base, lineHeight: 1.6 } } }} />
+                            slotProps={{ htmlInput: { 'aria-label': t('projectSettings.instructions'), style: { fontSize: fontSizes.base, lineHeight: 1.6 } } }} />
                     </Box>
                     <Divider />
                     <Box>
@@ -957,7 +938,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                                 <Box key={f.name} role="button" tabIndex={0} onClick={() => void open(f.name)}
                                     sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, px: 1, borderRadius: radius.card, '&:hover': { bgcolor: 'action.hover' } }}>
                                     <Description sx={{ fontSize: 18, color: 'text.secondary' }} />
-                                    <Typography sx={{ ...mono, fontSize: fontSizes.base, flex: 1, color: 'text.primary' }}>{f.name}</Typography>
+                                    <Typography sx={{ ...mono, fontSize: fontSizes.base, flex: 1, overflowWrap: 'anywhere', color: 'text.primary' }}>{f.name}</Typography>
                                     <Typography variant="caption" color="text.secondary">{formatBytes(f.size)} · {timeAgo(f.updated_at, i18n.language)}</Typography>
                                     {f.name !== 'MEMORY.md' && (
                                         <IconButton size="small" aria-label={t('common.delete')} onClick={(e) => {
@@ -1153,10 +1134,10 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
 
     return (
         <>
-            <TabPage footer={<Box sx={{ pt: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}><Typography variant="caption" color="text.secondary">{t('projectSettings.scheduleFoot')}</Typography></Box>}>
+            <TabPage footer={<Box sx={{ py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}><Typography variant="caption" color="text.secondary">{t('projectSettings.scheduleFoot')}</Typography></Box>}>
                 <Stack spacing={2}>
                     <Card title={t('projectSettings.scheduleTitle')} hint={t('projectSettings.scheduleHelp')}
-                        action={<Button size="small" variant="outlined" startIcon={<Add />} onClick={() => setEditing(null)}>{t('projectSettings.scheduleAdd')}</Button>}>
+                        action={(loadFailed || items.length > 0) && <Button size="small" variant="outlined" startIcon={<Add />} onClick={() => setEditing(null)}>{t('projectSettings.scheduleAdd')}</Button>}>
                         {loadFailed ? (
                             <Alert severity="error">{t('projectSettings.scheduleLoadFailed')}</Alert>
                         ) : items.length === 0 ? (
@@ -1165,7 +1146,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
                         ) : (
                             <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, '& > li + li': { borderTop: 1, borderColor: 'divider' } }}>
                                 {items.map((sc) => (
-                                    <Box component="li" key={sc.id} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, py: 1.5 }}>
+                                    <Box component="li" key={sc.id} sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { sm: 'flex-start' }, gap: 1.5, py: 1.5, overflowWrap: 'anywhere' }}>
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                                 <Box component="code" sx={{ ...mono, fontSize: fontSizes.base, bgcolor: 'action.hover', px: 0.75, py: 0.25, borderRadius: radius.row }}>{sc.cron}</Box>
@@ -1185,7 +1166,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
                                                 {lastLine(sc)}
                                             </Typography>
                                         </Box>
-                                        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                                        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0, alignSelf: { xs: 'flex-end', sm: 'auto' } }}>
                                             <Switch checked={sc.enabled} disabled={busyId === sc.id} onChange={() => void toggle(sc)}
                                                 slotProps={{ input: { 'aria-label': t('projectSettings.scheduleEnabledFor', { cron: sc.cron }) } }} />
                                             <Tooltip title={t('projectSettings.scheduleRunNow')}>
@@ -1234,7 +1215,7 @@ function CardSection({ title, hint, action, children }: { title: string; hint?: 
     return (
         <Stack spacing={2} role="group" aria-label={title}>
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 32 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0 }}>{title}</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary', flex: '1 1 auto', minWidth: 0 }}>{title}</Typography>
                 {hint && <Hint text={hint} />}
                 {action}
             </Box>
@@ -1402,7 +1383,7 @@ function UsageTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChan
     // title attributes for the hover.
     const exact = (n: number) => ({ value: formatTokens(n), title: String(n) });
     return (
-        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 0.5 }}>
+        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 0.5, pt: 1, pb: 2 }}>
             <Stack spacing={2}>
                 <Typography variant="body2" color="text.secondary">{t('projectSettings.usage.help')}</Typography>
                 <UsageStatStrip stats={[
