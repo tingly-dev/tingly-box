@@ -30,7 +30,7 @@ var _ OpenAIClientInterface = (*CodexClient)(nil)
 //   - Does NOT support standard Chat Completions API
 //   - Does NOT support /models endpoint
 //   - Does NOT support the public /images/generations or /images/edits contracts;
-//     generation rides the Responses API (image_generation tool) and editing uses
+//     ordinary generation rides Responses; GIF and unmasked editing use
 //     the Codex-native JSON images endpoint (see codex_images.go)
 //   - Chat surfaces ONLY work through the Responses API with special parameters
 type CodexClient struct {
@@ -119,10 +119,21 @@ func (c *CodexClient) ResponsesNewStreaming(ctx context.Context, req responses.R
 }
 
 // ImagesGenerate creates a new image generation request.
-// For Codex, this transforms the request to use the Responses API with the image_generation tool,
-// as ChatGPT backend API does not support the standard /images/generations endpoint.
+// GIF uses native Images; all other supported formats retain Responses image_generation.
 // Persistence of generated images is handled by the server layer, not the client.
 func (c *CodexClient) ImagesGenerate(ctx context.Context, req openai.ImageGenerateParams) (*openai.ImagesResponse, error) {
+	output := imagegen.GenerationOutput(&req)
+	if err := output.ValidateRoute(imagegen.VendorCodex, string(req.Model)); err != nil {
+		return nil, err
+	}
+	if output.Format == "gif" {
+		return c.nativeImages(ctx, "generations", codexImageCount(req.N), &codexImagesRequest{
+			Prompt: req.Prompt, Model: codexGIFModel(string(req.Model)),
+			Quality:    normalizeCodexImageQuality(string(req.Quality)),
+			Background: defaultCodexImageOption(string(req.Background)), Size: defaultCodexImageOption(string(req.Size)),
+			OutputFormat: "gif", FrameCount: req.FrameCount.Value, FrameDurationMs: req.FrameDurationMs.Value,
+		})
+	}
 	logrus.WithContext(ctx).Debugf("[Codex] Using Responses API for image generation, model: %s", req.Model)
 
 	// Build Responses API request; it carries no image count, so n > 1 is
@@ -431,8 +442,8 @@ func (c *CodexClient) buildImageGenerationResponsesRequest(req openai.ImageGener
 
 	// Determine output format
 	outputFormat := "png"
-	if req.ResponseFormat != "" {
-		outputFormat = string(req.ResponseFormat)
+	if req.OutputFormat != "" {
+		outputFormat = string(req.OutputFormat)
 	}
 
 	// Build image_generation tool
@@ -442,7 +453,7 @@ func (c *CodexClient) buildImageGenerationResponsesRequest(req openai.ImageGener
 		Quality:      quality,
 		OutputFormat: outputFormat,
 		//Action:       "auto",
-		//Background:   "auto",
+		Background: string(req.Background),
 		//Moderation:   "auto",
 	}
 
