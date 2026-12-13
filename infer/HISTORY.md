@@ -218,3 +218,12 @@ BenchmarkLlamaChat/cpu-4 的 Qwen2.5 Q8_0 样本，Xeon Platinum 8573C、GOMAXPR
 首段文本平均 303.7 ms，含初始化和预填充的输出速率 16.02 token/s，权重加载不计入。
 这是本机短样本。机器没有可用 GPU，未验证实际卸载比例、数值一致性、显存峰值或加速比。
 设备与模型复验见 [LLAMA.md](LLAMA.md)。
+
+## M8 · 2026-12-13 · 控制面与能力声明
+
+`a44414824` 统一 Runtime、CPU.Chat 和 HTTP 准入，增加后端能力、策略、状态和带身份的原生会话管理。设计入口见 [模块索引](.design/README.md)。
+
+- Linux amd64，CGO_ENABLED=0，go test ./...、go vet ./... 通过。Qwen2.5 Q8_0 原生与 HTTP 会话第二次请求均复用 38 个 token。llama.cpp 的 Qwen2.5 工具测试、SmolLM2 流式问答通过。
+- 独立 worker 配置 15 秒空闲期、最大输出 16 和禁用工具。/healthz 正确区分工具能力与禁用策略。预算 17 和带工具的流式请求均在首帧前返回 400。
+- 启用竞态检测复测会话过期、策略准入、共享槽位、目录切换及有界排队。TB 沿用 CGO_ENABLED=1 的 native.work 构建，原生客户端专项测试和 Q4_K_M 双协议 TestBoxToolBridge 通过。
+- 本轮没有增加 llama.cpp 跨请求会话、TB 用户身份映射或 GPU 真机结论。

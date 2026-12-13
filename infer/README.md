@@ -1,11 +1,21 @@
 # tingly-infer
 
 Tingly Box 的实验性本地推理引擎。独立的 Go 1.27 模块，进入 infer 目录后使用自己的 go.work。
-根项目保留原有工具链。架构和验收计划见 [DESIGN.md](DESIGN.md)，提交索引和实验结果见 [HISTORY.md](HISTORY.md)。
+根项目保留原有工具链。架构和验收计划见 [模块设计索引](.design/README.md)，提交索引和实验结果见 [HISTORY.md](HISTORY.md)。
 
 [M7 llama.cpp GPU 与模型清单](LLAMA.md) · [M6 原生直连 · 构建、注册、双协议验收](NATIVE.md) · [架构导读 · TB 如何调用本地模型、解析工具和回传结果](OVERVIEW.md)
 
 [M5 独立工作进程架构图](architecture.svg)
+
+## M8 管理策略
+
+[控制面与能力声明](.design/control.md) · [模型、队列与原生会话](.design/lifecycle.md)
+
+独立服务示例参数为 `-sessions 1 -session-ttl 2m -max-output-tokens 256 -disable-tools`。
+在支持会话的 GoInfer CPU 模型上使用。GET /healthz 查看 capabilities、policy、sessions 和 queue。
+Go 调用者可用 Runtime.Status() 和 Directory.Status()。TB 原生端支持环境变量
+TINGLY_INFER_MAX_OUTPUT_TOKENS、TINGLY_INFER_DISABLE_TOOLS、TINGLY_INFER_DISABLE_THINKING。
+TB 不会自动将终端用户映射到 KV 会话。
 
 ## 纯 Go 运行 Qwen2.5
 
@@ -400,7 +410,7 @@ TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestLocalInferenceGateway$' ./intern
 
 每个模型最多保留 -sessions 指定数量的会话，含正在执行的会话。
 容量不足时淘汰最久未使用的空闲项，全部在用或同一会话并发访问返回 429。
-空闲五分钟、模型卸载或生成失败后缓存失效。收到 409 时使用 new 重试。
+空闲达到 -session-ttl（默认五分钟）、模型卸载或生成失败后缓存失效。收到 409 时使用 new 重试。
 模型限制为 `(parallel + sessions) × context ≤ 8192`。仅在可信本机按需开启。
 
 ### 手动配置 Box 路由
