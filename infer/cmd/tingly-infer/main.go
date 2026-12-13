@@ -29,6 +29,12 @@ func run() error {
 	tokenizer := flag.String("tokenizer", "tok512.bin", "path to stories260K tokenizer")
 	lib := flag.String("lib", "", "use the comparison backend with this trusted llama.cpp directory (build with -tags gguf)")
 	port := flag.Int("port", 18191, "loopback HTTP port")
+	var opts infer.CPUOptions
+	flag.IntVar(&opts.Parallel, "parallel", 1, "concurrent CPU requests per model")
+	flag.IntVar(&opts.Queue, "queue", 0, "maximum waiting requests per CPU model")
+	flag.DurationVar(&opts.QueueTimeout, "queue-timeout", 10*time.Second, "maximum queue wait")
+	flag.IntVar(&opts.Context, "context", 2048, "prompt and generation budget per CPU request")
+	flag.BoolVar(&opts.Batch, "batch", false, "coalesce concurrent CPU decode steps on supported models")
 	flag.Parse()
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	server := http.Server{Addr: addr, ReadTimeout: 10 * time.Second, WriteTimeout: 3 * time.Minute, IdleTimeout: 60 * time.Second}
@@ -40,7 +46,7 @@ func run() error {
 		*weights = "stories260K.bin"
 	}
 	if *dir != "" {
-		models, err := infer.OpenDirectory(*dir)
+		models, err := infer.OpenDirectoryWithOptions(*dir, opts)
 		if err != nil {
 			return err
 		}
@@ -62,7 +68,7 @@ func run() error {
 		id = backend.ID()
 		server.Handler = backend.Handler()
 	} else if strings.EqualFold(filepath.Ext(*weights), ".gguf") {
-		m, err := infer.OpenCPU(*weights)
+		m, err := infer.OpenCPUWithOptions(*weights, opts)
 		if err != nil {
 			return err
 		}

@@ -17,20 +17,31 @@ import (
 // Close it after all requests have drained.
 type CPU struct {
 	id       string
+	endpoint *endpoint
+	window   int
 	model    *decoder.Model
 	tok      *tokenizer.Tokenizer
 	template *chat.Template
 }
 
 func OpenCPU(path string) (*CPU, error) {
+	return OpenCPUWithOptions(path, CPUOptions{})
+}
+
+func OpenCPUWithOptions(path string, opts CPUOptions) (*CPU, error) {
 	id, err := checkpointID(path)
 	if err != nil {
 		return nil, err
 	}
-	return loadCPU(path, id)
+	return loadCPU(path, id, opts)
 }
 
-func loadCPU(path, id string) (*CPU, error) {
+func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
+	opts, err := opts.normalized()
+	if err != nil {
+		return nil, err
+	}
+
 	tok, err := tokenizer.LoadGGUF(path)
 	if err != nil {
 		return nil, err
@@ -45,16 +56,26 @@ func loadCPU(path, id string) (*CPU, error) {
 	if (id == Qwen3ID || id == Qwen35ID) && template.Reasoning() == nil {
 		return nil, errors.New("Qwen3 template lacks thinking support")
 	}
-	model, err := decoder.Load(path, decoder.Options{Quant: "int8int8", DirectLoad: true, ResidentContext: qwenContext})
+	options := decoder.Options{Quant: "int8int8", DirectLoad: true, ResidentContext: opts.Context, CPUBatchDecode: decoder.CPUBatchOff}
+	if opts.Batch {
+		options.CPUBatchDecode = decoder.CPUBatchOn
+	}
+	model, err := decoder.Load(path, options)
 	if err != nil {
 		return nil, err
 	}
-	return &CPU{id: id, model: model, tok: tok, template: template}, nil
+	if opts.Batch && !model.EnableCPUBatch(opts.Parallel) {
+		model.Close()
+		return nil, fmt.Errorf("%s does not support batched CPU decode", id)
+	}
+	m := &CPU{id: id, model: model, tok: tok, template: template, window: opts.Context}
+	m.endpoint = &endpoint{generate: m.Chat, close: m.Close, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, batch: opts.Batch, window: opts.Context}
+	return m, nil
 }
 
 func (m *CPU) ID() string            { return m.id }
 func (m *CPU) Close() error          { return m.model.Close() }
-func (m *CPU) Handler() http.Handler { return chatHandler(m.ID(), 1, m.Chat) }
+func (m *CPU) Handler() http.Handler { return modelHandler(map[string]*endpoint{m.id: m.endpoint}) }
 
 type Message struct {
 	Role    string `json:"role"`
@@ -100,8 +121,8 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	if opt.MaxTokens < 1 || opt.MaxTokens >= qwenContext {
-		return Result{}, errors.New("max_tokens must be between 1 and 2047")
+	if opt.MaxTokens < 1 || opt.MaxTokens >= m.window {
+		return Result{}, fmt.Errorf("max_tokens must be between 1 and %d", m.window-1)
 	}
 	if math.IsNaN(opt.Temperature) || opt.Temperature < 0 || opt.Temperature > 2 || math.IsNaN(opt.TopP) || opt.TopP < 0 || opt.TopP > 1 {
 		return Result{}, errors.New("temperature must be in [0,2] and top_p in [0,1]")
@@ -125,8 +146,8 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %v", errBackend, err)
 	}
-	if len(ids)+opt.MaxTokens > qwenContext {
-		return Result{}, errors.New("conversation and generation exceed 2048 tokens")
+	if len(ids)+opt.MaxTokens > m.window {
+		return Result{}, fmt.Errorf("conversation and generation exceed %d tokens", m.window)
 	}
 	params := decoder.SamplingParams{Temperature: opt.Temperature, TopP: opt.TopP, Seed: opt.Seed, StopIDs: template.StopIDs(m.tok)}
 	ctx, cancel := context.WithCancel(ctx)

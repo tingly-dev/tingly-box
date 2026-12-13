@@ -1,0 +1,77 @@
+package infer
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// CPUOptions bounds in-flight work per model, independently of directory size.
+// Zero values preserve single-request, non-queued operation.
+type CPUOptions struct {
+	Parallel     int
+	Queue        int
+	QueueTimeout time.Duration
+	Context      int
+	Batch        bool
+}
+
+func (o CPUOptions) normalized() (CPUOptions, error) {
+	if o.Parallel == 0 {
+		o.Parallel = 1
+	}
+	if o.Context == 0 {
+		o.Context = qwenContext
+	}
+	if o.QueueTimeout == 0 {
+		o.QueueTimeout = 10 * time.Second
+	}
+	switch {
+	case o.Parallel < 1 || o.Parallel > 4:
+		return o, errors.New("parallel must be 1..4")
+	case o.Context < 128 || o.Context > 8192:
+		return o, errors.New("context must be 128..8192")
+	case o.Queue < 0 || o.Queue > 128 || o.QueueTimeout < 0 || o.QueueTimeout > time.Minute:
+		return o, errors.New("queue must be 0..128 and timeout at most 1m")
+	case o.Batch && o.Parallel < 2:
+		return o, errors.New("CPU batching requires parallel >= 2")
+	case o.Parallel*o.Context > 8192:
+		return o, fmt.Errorf("per-model capacity %d exceeds 8192 token positions", o.Parallel*o.Context)
+	}
+	return o, nil
+}
+
+var errBusy = errors.New("inference busy")
+
+// acquire blocks only after reserving a bounded queue position. A canceled
+// waiter never occupies a worker, even when the slot and cancellation race.
+func (e *endpoint) acquire(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case e.slots <- struct{}{}:
+	default:
+		select {
+		case e.pending <- struct{}{}:
+			defer func() { <-e.pending }()
+		default:
+			return errBusy
+		}
+		timer := time.NewTimer(e.wait)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+			return errBusy
+		case e.slots <- struct{}{}:
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		<-e.slots
+		return err
+	}
+	return nil
+}

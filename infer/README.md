@@ -188,3 +188,28 @@ curl -fsS http://127.0.0.1:18191/v1/chat/completions \
 
 续写应以 `, there was a little girl named Lily.` 开始，输入 5 个 token，输出 48 个。
 不设置 TINGLY_INFER_ASSETS 时，测试会跳过需要真实权重的用例。
+
+## 调度与容量
+
+独立 CPU 服务与目录模式都接受下列选项。示例命令在 infer 目录运行。
+
+```sh
+./tingly-infer -model .local/qwen.gguf -parallel 2 -queue 4 -queue-timeout 10s -context 4096
+curl -fsS http://127.0.0.1:18191/healthz
+```
+
+- `-parallel` 每个模型 1–4 个并发请求，默认 1。不同模型各有独立容量。
+- `-queue` 每模型最多等待 0–128 个请求，默认 0。队列满或等待超时返回 429 和 Retry-After。
+  默认等待 10 秒，最长 1 分钟。客户端取消会释放等待位置。
+- `-context` 包含模板的上下文预算，默认 2048。每个模型最多预留 8192 个 token 位置。
+  这是逻辑准入上限，不能替代操作系统内存限制。
+- `-batch` 显式合并同模型并发请求的解码步骤，需要至少两个执行位置。预填充仍独立。
+  遇到不支持的架构会拒绝加载。小模型默认关闭，先实测再启用。
+
+/healthz 返回每个模型当前执行数、等待数、并发及队列上限、上下文和批处理状态，
+不执行生成。执行端到端测试需在仓库根目录设置 TINGLY_INFER_LIVE=1，
+并启动默认端口的 Qwen2.5 服务。
+
+```sh
+TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestLocalInferenceGateway$' ./internal/servertest
+```

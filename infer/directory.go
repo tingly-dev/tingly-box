@@ -17,6 +17,7 @@ import (
 // by the operator, never by a request. Publish files by atomic rename.
 type Directory struct {
 	path    string
+	opts    CPUOptions
 	change  sync.Mutex // serialize loads and shutdown, without blocking inference
 	mu      sync.Mutex
 	current *snapshot
@@ -29,8 +30,11 @@ type snapshot struct {
 }
 
 func OpenDirectory(path string) (*Directory, error) {
-	d := &Directory{path: path}
-	routes, err := scanModels(path, nil)
+	return OpenDirectoryWithOptions(path, CPUOptions{})
+}
+func OpenDirectoryWithOptions(path string, opts CPUOptions) (*Directory, error) {
+	d := &Directory{path: path, opts: opts}
+	routes, err := scanModels(path, nil, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +42,7 @@ func OpenDirectory(path string) (*Directory, error) {
 	return d, nil
 }
 
-func scanModels(path string, old map[string]*endpoint) (map[string]*endpoint, error) {
+func scanModels(path string, old map[string]*endpoint, opts CPUOptions) (map[string]*endpoint, error) {
 	entries, err := os.ReadDir(path)
 	if err != nil {
 		return nil, err
@@ -62,11 +66,11 @@ func scanModels(path string, old map[string]*endpoint) (map[string]*endpoint, er
 		paths[id] = file
 	}
 	return prepareRoutes(paths, old, func(path, id string) (*endpoint, error) {
-		m, err := loadCPU(path, id)
+		m, err := loadCPU(path, id, opts)
 		if err != nil {
 			return nil, err
 		}
-		return &endpoint{generate: m.Chat, slots: make(chan struct{}, 1), close: m.Close}, nil
+		return m.endpoint, nil
 	})
 }
 
@@ -134,7 +138,7 @@ func (d *Directory) Reload() error {
 	if old == nil {
 		return os.ErrClosed
 	}
-	routes, err := scanModels(d.path, old.routes)
+	routes, err := scanModels(d.path, old.routes, d.opts)
 	if err != nil {
 		return err
 	}

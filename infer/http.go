@@ -52,12 +52,16 @@ func handler(modelID string, concurrency int, generate func(context.Context, str
 type chatFunc func(context.Context, []Message, ChatOptions, func(string) error) (Result, error)
 
 func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handler {
-	return modelHandler(map[string]*endpoint{modelID: {generate: generate, slots: make(chan struct{}, concurrency)}})
+	return modelHandler(map[string]*endpoint{modelID: {generate: generate, slots: make(chan struct{}, concurrency), window: map[string]int{ModelID: window, QwenID: qwenContext}[modelID]}})
 }
 
 type endpoint struct {
 	generate chatFunc
 	slots    chan struct{}
+	pending  chan struct{}
+	wait     time.Duration
+	batch    bool
+	window   int
 	close    func() error
 }
 
@@ -70,6 +74,13 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 	}
 	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, 200, map[string]any{"object": "list", "data": models})
+	})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		status := make(map[string]any, len(routes))
+		for id, e := range routes {
+			status[id] = map[string]any{"active": len(e.slots), "parallel": cap(e.slots), "waiting": len(e.pending), "queue": cap(e.pending), "cpu_batch": e.batch, "context": e.window}
+		}
+		respond(w, 200, map[string]any{"status": "ready", "models": status})
 	})
 	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
 		fail := func(status int, msg string) {
@@ -114,13 +125,14 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			}
 			limit = *req.MaxCompletionTokens
 		}
-		select {
-		case target.slots <- struct{}{}:
-			defer func() { <-target.slots }()
-		default:
-			fail(429, "inference busy")
+		if err := target.acquire(r.Context()); err != nil {
+			if errors.Is(err, errBusy) {
+				w.Header().Set("Retry-After", "1")
+				fail(429, err.Error())
+			}
 			return
 		}
+		defer func() { <-target.slots }()
 		opt := ChatOptions{EnableThinking: req.EnableThinking, MaxTokens: limit, Temperature: req.Temperature, TopP: req.TopP, Seed: req.Seed}
 		var stream *eventStream
 		var emit func(string) error
