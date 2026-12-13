@@ -55,7 +55,7 @@ func (o CPUOptions) normalized() (CPUOptions, error) {
 	case o.Queue < 0 || o.Queue > 128 || o.QueueTimeout < 0 || o.QueueTimeout > time.Minute:
 		return o, errors.New("queue must be 0..128 and timeout at most 1m")
 	case o.Batch && o.Parallel < 2:
-		return o, errors.New("CPU batching requires parallel >= 2")
+		return o, errors.New("batching requires parallel >= 2")
 	case o.Sessions < 0 || o.Sessions > 8:
 		return o, errors.New("sessions must be 0..8")
 	case (o.Parallel+o.Sessions)*o.Context > 8192:

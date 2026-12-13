@@ -37,7 +37,14 @@ func openNative() (*infer.Runtime, error) {
 		}
 		opts.Policy.MaxOutputTokens = n
 	}
-	for name, dst := range map[string]*bool{"TINGLY_INFER_DISABLE_TOOLS": &opts.Policy.DisableTools, "TINGLY_INFER_DISABLE_THINKING": &opts.Policy.DisableThinking} {
+	if raw := os.Getenv("TINGLY_INFER_PARALLEL"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 4 {
+			return nil, errors.New("TINGLY_INFER_PARALLEL must be 1..4")
+		}
+		opts.Parallel = n
+	}
+	for name, dst := range map[string]*bool{"TINGLY_INFER_BATCH": &opts.Batch, "TINGLY_INFER_DISABLE_TOOLS": &opts.Policy.DisableTools, "TINGLY_INFER_DISABLE_THINKING": &opts.Policy.DisableThinking} {
 		if raw := os.Getenv(name); raw != "" {
 			v, err := strconv.ParseBool(raw)
 			if err != nil {

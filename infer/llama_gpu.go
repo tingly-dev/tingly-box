@@ -61,8 +61,8 @@ func (o CPUOptions) validateOffload() error {
 	if o.GPULayers < -1 || o.GPULayers > 65535 {
 		return errors.New("gpu-layers must be -1, 0 or 1..65535")
 	}
-	if o.Parallel > 1 {
-		return errors.New("llama GPU requires parallel=1")
+	if o.Parallel > 1 && !o.Batch {
+		return errors.New("llama GPU requires parallel=1 or batching")
 	}
 	return nil
 }

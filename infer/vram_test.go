@@ -54,3 +54,32 @@ func TestVRAMBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionReservationLifetime(t *testing.T) {
+	b, _ := NewVRAMBudget(1024, 128)
+	a := &deviceAccount{b, "gpu", func() uint64 { return 1024 << 20 }}
+	pool := &sessionPool{limit: 1, entries: map[string]*cacheEntry{}, create: func() cacheState {
+		lease, err := a.contexts(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &llamaKV{lease: lease}
+	}}
+	for _, keep := range []bool{true, false, true} {
+		key, _, err := pool.take("new", "alice")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.status().Reserved != 128 {
+			t.Fatal(a.status())
+		}
+		pool.release(key, keep)
+		if (a.status().Reserved == 128) != keep {
+			t.Fatal(a.status())
+		}
+	}
+	pool.close()
+	if a.status().Reserved != 0 {
+		t.Fatal(a.status())
+	}
+}

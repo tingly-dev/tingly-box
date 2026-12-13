@@ -25,7 +25,7 @@ func TestQwen(t *testing.T) {
 }
 
 func TestLlamaOptions(t *testing.T) {
-	for _, o := range []CPUOptions{{Quant: "w8a8"}, {Parallel: 2, Batch: true}} {
+	for _, o := range []CPUOptions{{Quant: "w8a8"}} {
 		if _, err := loadLlama("", QwenID, o); err == nil || !strings.Contains(err.Error(), "GGUF quantization") {
 			t.Fatal(err)
 		}

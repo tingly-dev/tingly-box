@@ -39,6 +39,9 @@ CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer
 | -lib | TINGLY_INFER_LIB | 可信 llama.cpp 动态库目录 |
 | -gpu-layers | TINGLY_INFER_GPU_LAYERS | 0 默认 CPU，-1 请求所有层，1 至 65535 请求指定层数 |
 | -gpu-device | TINGLY_INFER_GPU_DEVICE | 精确匹配设备名，省略时选第一个本机 GPU。指定设备需要非零层数 |
+| -vram-mib | TINGLY_INFER_VRAM_MIB | 单设备预留上限，和下一项同时指定 |
+| -vram-context-mib | TINGLY_INFER_VRAM_CONTEXT_MIB | 每序列 KV 与工作区估值，见[预算及调度](.design/resources.md) |
+| -parallel / -batch | TINGLY_INFER_PARALLEL / TINGLY_INFER_BATCH | 并发槽数和批处理开关，默认 1 和 false |
 
 TB 原生模式在 [注册及启动](NATIVE.md) 两步均提供环境变量。例如在同一个 shell 执行以下设置，再运行 infer connect --native 和 start。
 
@@ -48,7 +51,7 @@ export TINGLY_INFER_GPU_LAYERS=-1
 export TINGLY_INFER_GPU_DEVICE=CUDA0
 ```
 
-选择单个独显或集成 GPU，禁用跨卡拆分，开启 KQV 和算子卸载。每个模型限单并发。
+选择单个独显或集成 GPU，禁用跨卡拆分，开启 KQV 和算子卸载。默认单并发。支持多序列的模型可用 -batch -parallel 2 启用动态批处理。
 找不到设备或模型加载失败时返回错误，不重试 CPU。单个目录内各模型独立分配资源，显存不足时优先减少层数、上下文或加载的模型数量。
 CPU 模式需同时取消设备和层数设置。不会修改 GoInfer 的 cuda、metal 路径。
 

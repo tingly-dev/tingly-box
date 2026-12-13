@@ -22,12 +22,14 @@ type Capabilities struct {
 	Tools        bool `json:"tools"`
 	Thinking     bool `json:"thinking"`
 	SessionCache bool `json:"session_cache"`
+	DynamicBatch bool `json:"dynamic_batch"`
 	CPUBatch     bool `json:"cpu_batch"`
 	LayerOffload bool `json:"layer_offload"`
 }
 
 // Status contains no model paths, credentials, prompts or session IDs.
 type Status struct {
+	BatchStats   *BatchStats  `json:"batch_stats,omitempty"`
 	VRAM         *VRAMStatus  `json:"vram,omitempty"`
 	Backend      string       `json:"backend"`
 	Quant        string       `json:"quant"`
@@ -68,11 +70,11 @@ func (o CPUOptions) resolve(id string) (CPUOptions, error) {
 		return o, errors.New("session TTL must be positive with caching enabled, or zero for default")
 	}
 	if o.Backend == "llama" {
-		if o.Sessions > 0 && !supportsSequences(id) {
-			return o, fmt.Errorf("%w: llama session cache for %s", ErrUnsupported, id)
+		if (o.Sessions > 0 || o.Batch) && !supportsSequences(id) {
+			return o, fmt.Errorf("%w: llama sequence management for %s", ErrUnsupported, id)
 		}
-		if o.Batch || (o.Quant != "" && o.Quant != "auto") {
-			return o, fmt.Errorf("%w: llama uses GGUF quantization, disable CPU batching", ErrUnsupported)
+		if o.Quant != "" && o.Quant != "auto" {
+			return o, fmt.Errorf("%w: llama uses GGUF quantization", ErrUnsupported)
 		}
 	} else {
 		if o.Library != "" {
@@ -89,7 +91,10 @@ func newEndpoint(m *chatModel, o CPUOptions, closeModel func() error) *endpoint 
 	caps := Capabilities{
 		Streaming: true, Tools: m.id != SmolID && m.template.SupportsTools(),
 		Thinking:     (m.id == Qwen3ID || m.id == Qwen35ID) && m.template.Reasoning() != nil,
-		SessionCache: o.Sessions > 0, CPUBatch: o.Batch, LayerOffload: o.GPULayers != 0,
+		SessionCache: o.Sessions > 0,
+		DynamicBatch: o.Batch && o.Backend == "llama",
+		CPUBatch:     o.Batch && o.GPULayers == 0,
+		LayerOffload: o.GPULayers != 0,
 	}
 	return &endpoint{caps: caps, policy: o.Policy, backend: o.Backend, batch: o.Batch, window: o.Context,
 		slots: make(chan struct{}, o.Parallel), pending: make(chan struct{}, o.Queue), wait: o.QueueTimeout,
@@ -99,7 +104,10 @@ func newEndpoint(m *chatModel, o CPUOptions, closeModel func() error) *endpoint 
 func (e *endpoint) status() Status {
 	s := Status{VRAM: e.account.status(), Backend: e.backend, Quant: e.quant, Resident: e.resident, GPUDevice: e.gpuDevice, GPULayers: e.gpuLayers,
 		Context: e.window, Parallel: cap(e.slots), Active: len(e.slots), Queue: cap(e.pending), Waiting: len(e.pending),
-		Batch: e.batch, Capabilities: e.caps, Policy: e.policy}
+		Batch: e.batch && e.gpuLayers == 0, Capabilities: e.caps, Policy: e.policy}
+	if e.batchStats != nil {
+		s.BatchStats = e.batchStats()
+	}
 	if p := e.sessions; p != nil {
 		p.mu.Lock()
 		s.SessionLimit, s.Sessions, s.IdleTTL = p.limit, len(p.entries), p.idleTTL().String()
@@ -183,20 +191,21 @@ func (e *endpoint) run(ctx context.Context, msgs []Message, opt ChatOptions, emi
 type chatFunc func(context.Context, []Message, ChatOptions, func(string) error) (Result, error)
 
 type endpoint struct {
-	account   *deviceAccount
-	caps      Capabilities
-	policy    Policy
-	gpuDevice string
-	gpuLayers int
-	backend   string
-	resident  bool
-	quant     string
-	sessions  *sessionPool
-	generate  chatFunc
-	slots     chan struct{}
-	pending   chan struct{}
-	wait      time.Duration
-	batch     bool
-	window    int
-	close     func() error
+	batchStats func() *BatchStats
+	account    *deviceAccount
+	caps       Capabilities
+	policy     Policy
+	gpuDevice  string
+	gpuLayers  int
+	backend    string
+	resident   bool
+	quant      string
+	sessions   *sessionPool
+	generate   chatFunc
+	slots      chan struct{}
+	pending    chan struct{}
+	wait       time.Duration
+	batch      bool
+	window     int
+	close      func() error
 }

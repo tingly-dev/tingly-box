@@ -44,11 +44,11 @@ func run() error {
 	list := flag.Bool("list-backends", false, "list compiled backends and exit")
 	flag.StringVar(&opts.Quant, "quant", "auto", "GoInfer quantization: auto, w8a8, w4a8, w4a8-head4")
 	flag.IntVar(&opts.Sessions, "sessions", 0, "max idle and active KV sessions per model (0 disables)")
-	flag.IntVar(&opts.Parallel, "parallel", 1, "concurrent requests per model (GPU requires 1)")
+	flag.IntVar(&opts.Parallel, "parallel", 1, "concurrent requests per model (llama GPU concurrency requires -batch)")
 	flag.IntVar(&opts.Queue, "queue", 0, "maximum waiting requests per model")
 	flag.DurationVar(&opts.QueueTimeout, "queue-timeout", 10*time.Second, "maximum queue wait")
 	flag.IntVar(&opts.Context, "context", 2048, "prompt and generation budget per request")
-	flag.BoolVar(&opts.Batch, "batch", false, "coalesce concurrent CPU decode steps on supported models")
+	flag.BoolVar(&opts.Batch, "batch", false, "coalesce concurrent decode steps on supported models")
 	flag.Parse()
 	if *listGPUs {
 		devices, err := infer.LlamaGPUs(*lib)

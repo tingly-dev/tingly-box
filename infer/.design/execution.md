@@ -2,13 +2,13 @@
 
 ## 实现选择
 
-Infer 复用成熟引擎的模型计算图和算子。平台的调度单位是一次生成请求，当前没有接管 GGML 计算图或逐算子分派。新的后端需要向 [chatModel](../cpu.go) 提供输入编码、词表大小和逐 token 解码函数，再通过 [newEndpoint](../control.go) 接入准入、能力和释放逻辑。
+Infer 复用成熟引擎的模型计算图和算子。平台按请求准入，llama.cpp 还可按解码步骤合批，当前没有接管 GGML 计算图或逐算子分派。新的后端需要向 [chatModel](../cpu.go) 提供输入编码、词表大小和逐 token 解码函数，再通过 [newEndpoint](../control.go) 接入准入、能力和释放逻辑。
 
 | 路径 | 执行责任 | 主要限制 |
 |---|---|---|
 | [TinyStories](../transformer.go) | Go 实现矩阵向量乘、RMSNorm、旋转编码、带 KV 的注意力和前向循环 | 独立参考路径，用于逐层数值调试，只有单轮贪心文本 |
 | [GoInfer](../cpu.go) | decoder.Load 解析权重和执行模型。Generate 负责自回归循环，Infer 提供采样参数、停止 ID 和约束处理器 | 取消后要排空 token 通道，避免提前复用槽位。只有支持的 CPU 模型可启用批解码 |
-| [llama.cpp](../llama.go) | yzma 调用 libllama 加载权重、建图并 Decode。Go 逐批预填充，取最后一行 logits、施加语法约束并用 GoInfer 采样器选择下一 token | 默认每次请求创建独立 context，显式会话可复用。借用的 logits 在下一次 Decode 之前消费。取消发生在批次或生成步骤之间 |
+| [llama.cpp](../llama.go) | yzma 调用 libllama 加载权重、建图并 Decode。Go 逐批预填充，取最后一行 logits、施加语法约束并用 GoInfer 采样器选择下一 token | 默认每次请求创建独立 context，显式会话可复用，[动态批处理](resources.md)共享多序列 context。借用的 logits 在下一次 Decode 之前消费。取消发生在批次或生成步骤之间 |
 
 [model.go](../model.go) 保留 TinyStories 的权重和分词文件校验。正式后端均按摘要识别 GGUF。Qwen2.5、Qwen3、Qwen3.5、Inkling 2 Mini 的特定权重由两者共享。SmolLM2 Q8_0 与 Qwen2.5 Q4_K_M 仅对 llama 开放。具体文件及验证范围见 [LLAMA.md](../LLAMA.md)。
 

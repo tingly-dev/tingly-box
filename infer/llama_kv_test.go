@@ -1,6 +1,7 @@
 package infer
 
 import (
+	"context"
 	"errors"
 	"os"
 	"testing"
@@ -42,6 +43,32 @@ func TestLlamaReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := r.ForgetSession("a", key); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLlamaSessionContinuation(t *testing.T) {
+	r := llamaFixture(t, CPUOptions{Sessions: 1})
+	opt := ChatOptions{MaxTokens: 8}
+	messages := []Message{{Role: "user", Content: "Count to ten."}}
+	first, key, err := r.ChatSession(t.Context(), "a", "", messages, opt, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages = append(messages, Message{Role: "assistant", Content: first.Text}, Message{Role: "user", Content: "Continue."})
+	ref, err := r.Chat(t.Context(), messages, opt, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _, err := r.ChatSession(t.Context(), "a", key, messages, opt, nil)
+	if err != nil || res.Text != ref.Text || res.CachedTokens < first.PromptTokens {
+		t.Fatal(first, res, ref, err)
+	}
+	opt.onFirstToken = func() error { return context.Canceled }
+	if _, _, err := r.ChatSession(t.Context(), "a", key, messages, opt, nil); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if err := r.ForgetSession("a", key); !errors.Is(err, ErrStale) {
 		t.Fatal(err)
 	}
 }

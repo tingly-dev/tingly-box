@@ -51,6 +51,7 @@ func initLlama(dir string) error {
 }
 
 type llamaModel struct {
+	steps *batcher[llama.Token]
 	*chatModel
 	account *deviceAccount
 	offload bool
@@ -95,11 +96,21 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 	}
 	m.offload = device != ""
 	m.decode = m.decodeLlama
+	if opts.Batch {
+		if err := m.startBatch(opts.Parallel); err != nil {
+			llama.ModelFree(model)
+			weights.release()
+			return nil, err
+		}
+	}
 	var pool *sessionPool
 	if opts.Sessions > 0 {
 		pool = &sessionPool{limit: opts.Sessions, ttl: opts.SessionTTL, entries: make(map[string]*cacheEntry), create: func() cacheState { return &llamaKV{} }}
 	}
 	ep := newEndpoint(chat, opts, func() error {
+		if m.steps != nil {
+			m.steps.close()
+		}
 		if pool != nil {
 			pool.close()
 		}
@@ -107,6 +118,9 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 		weights.release()
 		return nil
 	})
+	if m.steps != nil {
+		ep.batchStats = m.steps.stats
+	}
 	ep.account = m.account
 	ep.sessions = pool
 	ep.gpuDevice, ep.gpuLayers, ep.quant = device, opts.GPULayers, "gguf"
@@ -124,39 +138,27 @@ func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOpti
 		}
 		ids[i] = llama.Token(id)
 	}
-	p := llama.ContextDefaultParams()
-	p.Offload_kqv = 0
-	p.OpOffload = 0
-	if m.offload {
-		p.Offload_kqv = 1
-		p.OpOffload = 1
-	}
-	p.NCtx = uint32(m.window)
-	p.NBatch = uint32(min(m.window, 256))
-	p.NUbatch = p.NBatch
-	p.NThreads = int32(min(runtime.GOMAXPROCS(0), 8))
-	p.NThreadsBatch = p.NThreads
 	kv, persistent := opt.session.(*llamaKV)
-	if !persistent {
-		kv = &llamaKV{}
-		defer kv.dispose()
-	}
-	if kv.state == 0 {
-		lease, err := m.account.contexts(1)
-		if err != nil {
-			return 0, err
+	var lane *decodeStep[llama.Token]
+	cached := 0
+	if m.steps != nil && !persistent {
+		lane = m.steps.acquire()
+		defer m.steps.release(lane)
+	} else {
+		if !persistent {
+			kv = &llamaKV{}
+			defer kv.dispose()
 		}
-		kv.lease = lease
-		state, err := llama.InitFromModel(m.model, p)
-		if err != nil {
-			return 0, fmt.Errorf("%w: %v", errBackend, err)
+		if kv.state == 0 {
+			if err := m.initContext(kv, 1); err != nil {
+				return 0, err
+			}
 		}
-		kv.state = state
-	}
-	state := kv.state
-	cached, err := kv.rewind(ids)
-	if err != nil {
-		return 0, fmt.Errorf("%w: reset KV: %v", errBackend, err)
+		var err error
+		cached, err = kv.rewind(ids)
+		if err != nil {
+			return 0, fmt.Errorf("%w: reset KV: %v", errBackend, err)
+		}
 	}
 	ids = ids[cached:]
 	sampler := decoder.NewSampler(params)
@@ -165,14 +167,28 @@ func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOpti
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		n := min(len(ids), int(p.NBatch))
-		code, err := llama.Decode(state, llama.BatchGetOne(ids[:n]))
-		runtime.KeepAlive(ids)
-		if err != nil || code != 0 {
-			return 0, fmt.Errorf("%w: decode %d (%v)", errBackend, code, err)
-		}
-		if persistent {
-			kv.tokens = append(kv.tokens, ids[:n]...)
+		n := min(len(ids), 256)
+		var logits []float32
+		var err error
+		if lane != nil {
+			logits, err = m.steps.submit(ctx, lane, ids[:n])
+			if err != nil {
+				return 0, err
+			}
+		} else {
+			state := kv.state
+			var code int32
+			code, err = llama.Decode(state, llama.BatchGetOne(ids[:n]))
+			runtime.KeepAlive(ids)
+			if err != nil || code != 0 {
+				return 0, fmt.Errorf("%w: decode %d (%v)", errBackend, code, err)
+			}
+			if persistent {
+				kv.tokens = append(kv.tokens, ids[:n]...)
+			}
+			if len(ids) == n {
+				logits, err = llama.GetLogitsIth(state, -1, m.vocabSize)
+			}
 		}
 		ids = ids[n:]
 		if len(ids) > 0 {
@@ -181,9 +197,6 @@ func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOpti
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		// Borrow only until the next Decode. Apply the same constraint grammar
-		// and sampler as GoInfer to the final row, including forced tools.
-		logits, err := llama.GetLogitsIth(state, -1, m.vocabSize)
 		if err != nil || len(logits) == 0 {
 			return 0, fmt.Errorf("%w: logits unavailable (%v)", errBackend, err)
 		}
@@ -237,4 +250,37 @@ func (m *llamaModel) encodeSmol(parts []tokenizer.Segment, addBOS bool) ([]int, 
 		}
 	}
 	return ids, nil
+}
+
+func (m *llamaModel) initContext(kv *llamaKV, n int) error {
+	p := llama.ContextDefaultParams()
+	p.Offload_kqv = 0
+	p.OpOffload = 0
+	if m.offload {
+		p.Offload_kqv = 1
+		p.OpOffload = 1
+	}
+	p.NSeqMax = uint32(n)
+	p.NCtx = uint32(m.window * n)
+	p.NBatch = uint32(n * min(m.window, 256))
+	p.NUbatch = p.NBatch
+	p.NThreads = int32(min(runtime.GOMAXPROCS(0), 8))
+	p.NThreadsBatch = p.NThreads
+
+	lease, err := m.account.contexts(n)
+	if err != nil {
+		return err
+	}
+	state, err := llama.InitFromModel(m.model, p)
+	if err != nil {
+		lease.release()
+		return fmt.Errorf("%w: %v", errBackend, err)
+	}
+	if n > 1 && (llama.NSeqMax(state) < uint32(n) || llama.NCtxSeq(state) < uint32(m.window)) {
+		llama.Free(state)
+		lease.release()
+		return fmt.Errorf("%w: insufficient context per sequence", errBackend)
+	}
+	kv.lease, kv.state = lease, state
+	return nil
 }

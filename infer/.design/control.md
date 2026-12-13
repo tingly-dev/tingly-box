@@ -18,7 +18,7 @@ Runtime 额外提供 Status、ChatSession、ForgetSession 和独立服务入口�
 ## 能力与状态
 
 - Capabilities.Streaming、Tools、Thinking 描述模型的可用接口。Tools 表示存在工具处理路径，不能保证任意 schema 或自动选工具的质量。Thinking 表示支持显式开关。
-- SessionCache、CPUBatch 和 LayerOffload 描述该实例已经配置的功能。LayerOffload 表示已选择 llama 设备并提交了非零请求，实际放置需看 GGML 日志。
+- SessionCache、DynamicBatch、CPUBatch 和 LayerOffload 描述该实例已经配置的功能。LayerOffload 表示已选择 llama 设备并提交了非零请求，实际放置需看 GGML 日志。
 - Runtime.Status()、Directory.Status() 和 GET /healthz 的 models 条目共用 Status。读取时复制值，动态计数仅供观察。接口保留原有 backend、quant、resident 等字段。会话仅显示数量、容量和空闲期限。
 - policy 与 capabilities 分开报告。例如 tools=true 且 disable_tools=true 时，请求会收到 ErrPolicy。查看能力不能代替实际准入。
 
@@ -30,6 +30,8 @@ Runtime 额外提供 Status、ChatSession、ForgetSession 和独立服务入口�
 | Policy.DisableTools | -disable-tools | TINGLY_INFER_DISABLE_TOOLS | false |
 | Policy.DisableThinking | -disable-thinking | TINGLY_INFER_DISABLE_THINKING | false |
 | SessionTTL | -session-ttl | 未开放 | 0，启用 sessions 后默认 5m |
+| Parallel / Batch | -parallel / -batch | TINGLY_INFER_PARALLEL / TINGLY_INFER_BATCH | 1 / false |
+| VRAM | -vram-mib / -vram-context-mib | TINGLY_INFER_VRAM_MIB / TINGLY_INFER_VRAM_CONTEXT_MIB | 不启用 |
 
 正的输出上限必须小于有效窗口。Inkling 先将窗口收紧到 512。输入和输出总预算仍在分词后校验。超额请求被拒绝，调用方须显式调低 max_tokens。HTTP 和 TB 缺省请求预算为 64，部署更低上限时也要相应设置请求预算。
 禁用工具同时拒绝工具定义、assistant 的调用历史和 tool 回传。禁用思考拒绝显式打开开关，不能保证模型内部没有推理过程。

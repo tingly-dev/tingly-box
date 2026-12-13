@@ -118,3 +118,15 @@ func TestNativePolicyConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNativeResourceConfiguration(t *testing.T) {
+	t.Setenv("TINGLY_INFER_MODEL", "unused.gguf")
+	for name, value := range map[string]string{"TINGLY_INFER_PARALLEL": "5", "TINGLY_INFER_BATCH": "maybe", "TINGLY_INFER_VRAM_MIB": "-1"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, value)
+			if _, err := openNative(); err == nil || !strings.Contains(err.Error(), name) {
+				t.Fatal(err)
+			}
+		})
+	}
+}

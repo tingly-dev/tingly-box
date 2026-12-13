@@ -29,7 +29,7 @@ flowchart LR
 
 | 设置 | 约束 |
 |---|---|
-| Parallel | 1 至 4，GPU 或 Inkling 限 1 |
+| Parallel | 1 至 4，GoInfer GPU 或 Inkling 限 1，llama GPU 多路需要 -batch |
 | Queue / QueueTimeout | 默认 0 个等待名额，最多 128 个。默认等待 10 秒，上限 1 分钟 |
 | Context | 默认 2048，允许 128 至 8192，Inkling 限 512 |
 | Sessions | 默认关闭，最多 8。加载配置须满足 (Parallel + Sessions) × Context ≤ 8192 |
