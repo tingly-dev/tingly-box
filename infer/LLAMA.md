@@ -108,10 +108,10 @@ CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer
 ./tingly-infer -lib "$YZMA_LIB" -list-gpus
 ```
 
-找到后端为 Metal 的行，复制第一列设备名。下例假设为 Metal0，以实际枚举为准。
+b13171 的 Metal 后端注册名为 MTL。复制第一列实际设备名，例如 MTL0。使用 Task 时运行 `task llama:check TARGET=mac`，默认自动选择，无需手填设备名。
 
 ```sh
-export TINGLY_INFER_GPU_DEVICE=Metal0
+export TINGLY_INFER_GPU_DEVICE=MTL0
 export TINGLY_INFER_GPU_LAYERS=-1
 export TINGLY_INFER_MODEL="$TINGLY_QWEN"
 export TINGLY_INFER_LIB="$YZMA_LIB"

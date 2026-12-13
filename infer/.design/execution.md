@@ -39,3 +39,8 @@ Infer 独立模块使用 Go 1.27，CGO_ENABLED=0 可构建，llama 模式还需�
 [目录校验](../internal/llamapack/pack.go) 在本地写入 .sha256.json。重复 fetch、自动发现和检查均校验文件集合及各文件摘要，避免意外增删或损坏插件。该清单无法防御有权同时修改目录和清单的用户，lib/ 应由部署者独占写权限。显式 LIB 路径保留原有信任边界。只有 CPU 且整套库缺失时允许自动使用 GoInfer，校验失败直接报错。检查任务通过 yzma 加载库并复用设备匹配逻辑，无需加载模型，不代表已实测 GPU 推理。
 
 Linux amd64 已实测本机 CPU 包下载、重复校验、设备检查和 task start 自动加载 Qwen2.5 Q4。另验证 macOS arm64 Metal、Windows x64 CPU 和 Vulkan 包的下载与解压。CUDA 包与非 Linux 设备加载待真机验证。
+
+
+### Metal 设备识别
+
+b13171 的 [ggml-metal.h](https://github.com/ggml-org/llama.cpp/blob/b13171/ggml/include/ggml-metal.h) 将 GGML_METAL_NAME 定义为 MTL，设备名形如 MTL0。CLI 将后端注册名 MTL 和 Metal 都匹配到 metal 配置，设备 ID 保持原样，供精确选择和卸载使用。没有本地 GPU 时单独报错，匹配失败时列出设备和注册名。回归测试覆盖默认、显式、跨后端拒绝及空列表。

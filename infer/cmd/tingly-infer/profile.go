@@ -19,6 +19,10 @@ func profileDevice(profile, name string, devices []infer.LlamaGPU) (string, erro
 			continue
 		}
 		backend := strings.ToLower(d.Backend)
+		// GGML_METAL_NAME in b13171 is "MTL". Keep the exact device ID for offload.
+		if backend == "mtl" {
+			backend = "metal"
+		}
 		desc := strings.ToLower(d.Description)
 		switch profile {
 		case "amd":
@@ -33,7 +37,17 @@ func profileDevice(profile, name string, devices []infer.LlamaGPU) (string, erro
 			}
 		}
 	}
-	return "", fmt.Errorf("no matching %s GPU (device %q), check -lib and -list-gpus", profile, name)
+	if len(devices) == 0 {
+		return "", fmt.Errorf("llama.cpp reported no local GPUs for %s; check the loaded library and GPU access", profile)
+	}
+	available := make([]string, 0, len(devices))
+	for _, d := range devices {
+		available = append(available, fmt.Sprintf("%s [%s]", d.Name, d.Backend))
+	}
+	if name == "" {
+		name = "auto"
+	}
+	return "", fmt.Errorf("no matching %s GPU (device %q), detected %s", profile, name, strings.Join(available, ", "))
 }
 
 // Auto-discovery is opt-in for direct CLI users, and enabled by task start.
