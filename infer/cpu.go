@@ -69,6 +69,12 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 		}
 	}
 	options := decoder.Options{Backend: opts.Backend, KVShareOff: opts.Backend != "cpu", Quant: "int8int8", DirectLoad: true, ResidentContext: opts.Context, CPUBatchDecode: decoder.CPUBatchOff}
+	if opts.Backend != "cpu" {
+		// KVShareOff alone still allows a continuation of an entire slot.
+		// The worker has no GPU session identity, so disable that reuse too.
+		options.Knobs = &decoder.Knobs{"GOINFER_NO_RESIDENT_REUSE": "1"}
+		options.ResidentKVSlots = 1
+	}
 	if quant != "w8a8" {
 		options.Quant = "int4"
 		options.EmbedInt4 = quant == "w4a8-head4"
