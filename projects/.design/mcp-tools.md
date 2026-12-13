@@ -1,6 +1,6 @@
 # Projects MCP tools: grow the surface one action at a time
 
-> Status: **in progress**: steps 1–3 (creation with base and branch, the state API, the tool table and boundaries) are built; step 4 is half built (`stop_thread`; `reopen_thread` is proposed). Narrowed on 2026-11-07. Tracking issue: [TEP-2462](https://github.com/tingly-dev/tingly-box/issues/2462).
+> Status: **in progress**: steps 1–4 are built (`stop_thread`, `reopen_thread`); reopen asks on a proposal card and has an auto-reopen switch ([thread-lifecycle-tools.md](thread-lifecycle-tools.md), [TEP-3151](https://github.com/tingly-dev/tingly-box/issues/3151)). Narrowed on 2026-11-07. Tracking issue: [TEP-2462](https://github.com/tingly-dev/tingly-box/issues/2462).
 > Builds on [coordinator-session.md](./coordinator-session.md) (how the coordinator's MCP server is scoped and serialised) and [message-channel.md](./message-channel.md).
 > Related, not on `main` yet: `.design/slash-commands.md` (session control API; PRs #2454–#2456), `pr-issue-awareness.md`, `branch-tracking.md`.
 > `file:line` references were taken on `main` at `d7b849ccc`, before steps 1–3 moved some code; search by name when a line number is off.
@@ -41,7 +41,7 @@ The displayed `status` (`working / waiting / failed / ready / idle / resolved`) 
 
 - **Create** (`Threads.Start`) makes a thread and runs its first turn. It is already a tool (`start_thread`) and is also what a suggestion card calls (`coordinator.go:764`). There is nothing to add for a user, so it is **not a new tool**. It is only worth touching as the first tool moved onto the new plumbing (below). Worker creation has no HTTP route; folder sessions have a separate `StartFolderThread` (`sessions.go:93`) because they are created in place, not on a branch. The two methods differ for a good reason, so we do not merge them now.
 - **Stop** is not a state. It interrupts the turn (`end.Stopped` → status `idle`, the resident process and its background tasks survive). Since worker-loop.md Q3 the user's Stop keeps the queued messages, which run after the stopped turn (`Threads.Stop`); `stop_thread`, pause, archive and IM `/clear` still drop them (`Threads.StopAndClear`). A Stop that lands before the turn launched (waiting for a project slot) settles the thread the same way (`Threads.stoppedBeforeTurn`), since no turn ends to do it. A durable `stopped` state would be invented: the next message simply starts a new turn. It is an activity command whose result is a derived status.
-- **Resolve / reopen** are the real state change. `resolve_thread` exists, but its undo does not: `Send` refuses a resolved thread with `ErrResolved` ("the thread is resolved; reopen it first", `threads.go:28`, `:668`), and the coordinator has no way to follow that advice. That dead end is the strongest reason for the first step.
+- **Resolve / reopen** are the real state change. `resolve_thread` now checks its authorization (the user's words in `cite`, or a finished handoff); `reopen_thread` finishes the loop, on a card the user acts on (or at once with `auto_reopen`).
 
 Why not one `set_thread_state(stopped | resolved | open)`: it is a mode picker over three operations with different preconditions and side effects (stop drops queued messages and may drop a pending question; resolve also evicts the process, hands IM chats back to the parent and cleans the tmp dir; reopen restores). It would also force renaming the existing `resolve_thread`. Three verbs stay clearer to the model and to the audit trail. What we keep from the "state change" view: the three service methods are shaped alike (thread id, who is acting, the thread back) and each says in its result what the thread's status is now.
 
@@ -104,7 +104,7 @@ Tests: `tools_fixes_test.go` (each fix has a direct test; reversing the sort, ma
 
 Not changed: the tools' names, schemas (apart from `base` / `branch`) and behaviour; the real-CLI probe is not rerun.
 
-## Step 4: stop + reopen tools (`stop_thread` built, `reopen_thread` next)
+## Step 4: stop + reopen tools (both built)
 
 The service side is Step 2, the table is Step 3. Each tool is one entry in `coordinatorTools()` and one method.
 
@@ -113,9 +113,9 @@ The service side is Step 2, the table is Step 3. Each tool is one entry in `coor
 | Tool | Input | Does | Result |
 | --- | --- | --- | --- |
 | `stop_thread` (built) | `thread_id`, `cite` (required, at least one) | interrupt the thread's running turn, drop its queued messages (`StopAndClear`: the user asked to stop the thread, not one turn) | one line: "stopped; the thread is now <status>", or "not running; nothing to stop" (not an error) |
-| `reopen_thread` | `thread_id` | undo `resolve_thread`: the thread accepts messages again | one line: status now, or "already open" (not an error) |
+| `reopen_thread` (built) | `thread_id`, `message`, optional `cite`, `new_thread`, `reason` | asks on a proposal card: reopen the thread and send the message, or start the new thread offered; with `auto_reopen` it reopens at once | one line: asked, or reopened (and the status) |
 
-Both are `CoordinatorOnly`, reversible and recorded in the thread, so they need no approval step. `message_thread` to a resolved thread keeps returning `ErrResolved`, and its text now names `reopen_thread`.
+`stop_thread` needs `cite`; `reopen_thread` is card-gated (the user's click is the approval) and recorded in the thread. `message_thread` to a resolved thread keeps refusing, and its text now names `reopen_thread`. Archived threads are hidden from the coordinator and answered as archived when named.
 
 `stop_thread` takes `cite` like `message_thread` and checks it the same way (`quoteUser`): the coordinator may stop a thread only because the user asked, so a call with no citation, or one that is not the user's own message, is refused and stops nothing. The thread's note reads "Stopped by the coordinator." The main thread and other projects' threads are not found (`findThread`). The tool waits for the stopped turn to settle before it reads the status, so the answer is the new status (idle, or ready when the branch has commits).
 

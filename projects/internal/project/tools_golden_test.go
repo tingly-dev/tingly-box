@@ -228,8 +228,19 @@ func TestCoordinatorToolOutputsGolden(t *testing.T) {
 	call("rename_thread", map[string]any{"thread_id": second[:8], "title": "Renamed second"})
 	call("rename_thread", map[string]any{"thread_id": second[:8], "title": "   "})
 	call("rename_thread", map[string]any{"thread_id": "zzzz", "title": "x"})
+	// Resolving needs the user's words or a finished handoff; the thread is
+	// running here, so only cite works.
 	call("resolve_thread", map[string]any{"thread_id": second[:8]})
+	call("resolve_thread", map[string]any{"thread_id": second[:8], "cite": []string{"nope"}})
+	call("resolve_thread", map[string]any{"thread_id": second[:8], "cite": []string{user.ID[:8]}})
+	call("resolve_thread", map[string]any{"thread_id": second[:8], "cite": []string{user.ID[:8]}})
 	call("resolve_thread", map[string]any{"thread_id": "zzzz"})
+	// Reopening asks first: the card is the answer, the thread stays resolved.
+	call("reopen_thread", map[string]any{"thread_id": second[:8], "message": "one more thing"})
+	call("reopen_thread", map[string]any{"thread_id": second[:8], "message": "one more thing",
+		"new_thread": map[string]any{"title": "Start over", "task": "Do it again."}})
+	call("reopen_thread", map[string]any{"thread_id": "zzzz", "message": "x",
+		"new_thread": map[string]any{"title": "Start over", "task": "Do it again."}})
 	call("message_thread", map[string]any{"thread_id": second[:8], "message": "one more thing"})
 	call("get_thread", map[string]any{"thread_id": second[:8]})
 	call("list_threads", map[string]any{"status": "resolved"})

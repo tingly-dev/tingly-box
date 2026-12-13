@@ -2865,6 +2865,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
+            /** @description Field auto_reopen */
+            auto_reopen: boolean;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
             /** @description Field coordinator_auto_answer */
@@ -3072,6 +3074,8 @@ export interface components {
              * @description Field archived_at
              */
             archived_at?: string;
+            /** @description Field auto_reopen */
+            auto_reopen: boolean;
             /** @description Field auto_start_requests */
             auto_start_requests: boolean;
             /** @description Field coordinator_auto_answer */
@@ -3987,6 +3991,8 @@ export interface components {
         UpdateProjectRequest: {
             /** @description Field archived */
             archived?: boolean;
+            /** @description Field auto_reopen */
+            auto_reopen?: boolean;
             /** @description Field auto_start_requests */
             auto_start_requests?: boolean;
             /** @description Field coordinator_auto_answer */

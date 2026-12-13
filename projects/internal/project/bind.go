@@ -320,6 +320,8 @@ type replyMatch struct {
 	start       []int
 	dismiss     []int
 	dismissing  bool
+	// reopen chooses the card's reopen offer instead of its proposals.
+	reopen bool
 	// text is the answer in the message: the message less the request's code.
 	text string
 	// explicit is set when the message started with the request's code, which
@@ -350,7 +352,9 @@ func (s *Service) matchReplies(b *db.ChannelBinding, text string) []replyMatch {
 			if !explicit {
 				rest = text
 			}
-			if indexes, fits := startOfReply(len(sug), rest); fits {
+			if reopenOfReply(rest) {
+				out = append(out, replyMatch{pendingRequest: q, suggestions: sug, reopen: true, text: rest, explicit: explicit})
+			} else if indexes, fits := startOfReply(len(sug), rest); fits {
 				out = append(out, replyMatch{pendingRequest: q, suggestions: sug, start: indexes, text: rest, explicit: explicit})
 			} else if indexes, fits := dismissOfReply(len(sug), rest); fits {
 				out = append(out, replyMatch{pendingRequest: q, suggestions: sug, dismiss: indexes, dismissing: true, text: rest, explicit: explicit})
@@ -416,6 +420,10 @@ func (s *Service) answerWaiting(b *db.ChannelBinding, text string, src Source, a
 		return true, nil
 	}
 	if chosen.suggestions != nil {
+		if chosen.reopen {
+			_, err := s.Coordinator.PerformCardAction(context.Background(), chosen.threadID, chosen.requestID, ActionReopen, nil, src)
+			return true, err
+		}
 		if chosen.dismissing {
 			_, err := s.Coordinator.DismissSuggestions(chosen.threadID, chosen.requestID, chosen.dismiss, src)
 			return true, err
@@ -658,6 +666,10 @@ func (s *Service) AnswerFromChannel(platform, chatID, threadID, requestID, value
 		return "", nil
 	}
 	if _, _, isSuggestion := s.Coordinator.pendingSuggestions(threadID, requestID); isSuggestion {
+		if reopenOfChoice(value) {
+			_, err := s.Coordinator.PerformCardAction(context.Background(), threadID, requestID, ActionReopen, nil, src)
+			return "", err
+		}
 		if indexes, ok := dismissOfChoice(value); ok {
 			_, err := s.Coordinator.DismissSuggestions(threadID, requestID, indexes, src)
 			return "", err

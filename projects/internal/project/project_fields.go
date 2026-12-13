@@ -57,6 +57,7 @@ var projectFields = map[string]FieldKind{
 	"DecisionExpiryHours":        FieldSetting,
 	"ThreadAutoAnswer":           FieldSetting,
 	"AutoStartRequests":          FieldGrant,
+	"AutoReopen":                 FieldGrant,
 	"SkillsRepoOff":              FieldSetting,
 	"SkillsHomeOff":              FieldSetting,
 	"PromptSuggestions":          FieldSetting,
