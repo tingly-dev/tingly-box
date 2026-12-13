@@ -158,7 +158,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                 {sidebarItems.map((item, index) => {
                     if (item.type === 'divider') {
                         const next = sidebarItems[index + 1];
-                        if (next?.type !== 'divider' && next?.group) return null;
+                        const previous = sidebarItems[index - 1];
+                        if (next?.type !== 'divider' && next?.group) {
+                            // Only the pinned block gets a rule; groups have their own headings.
+                            if (previous?.type === 'divider' || !previous?.pinned) return null;
+                            return <Divider key="pins" sx={{ mx: 2, my: 0.75 }} />;
+                        }
                         return <Divider key={`divider-${index}`} sx={{ mx: 2, my: 1 }} />;
                     }
 
@@ -179,6 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                     }
 
                     const group = item.group;
+                    const gatewayRow = !!group || item.pinned;
                     const heading = group && (index === 0 || sidebarItems[index - 1].type === 'divider')
                         ? <GatewayHeading key={group} group={group} state={groups} /> : null;
                     if (group && !groups.isOpen(group)) {
@@ -197,6 +203,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                             disablePadding
                             sx={{
                                 opacity: editing && item.hidden ? 0.5 : 1,
+                                ...(gatewayRow && {
+                                    '& .MuiListItemSecondaryAction-root': { right: 12 },
+                                    ...(toggleable && { '&& > .MuiListItemButton-root': { pr: 4.25 } }),
+                                }),
                                 // The pin shows only on hover / keyboard focus; pinned rows already sit in their own group up top.
                                 '& .pin-btn': { opacity: 0, transition: 'opacity 0.12s' },
                                 '&:hover .pin-btn, & .pin-btn:focus-visible': { opacity: 1 },
@@ -242,6 +252,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                 )}
                                 sx={{
                                     ...(item.compact ? NAV_ROW_COMPACT_SX : NAV_ROW_SX),
+                                    ...(gatewayRow && { minHeight: item.subtitle ? 50 : 44, pl: 2.5, pr: 1.25, py: 0.5 }),
                                     color: 'text.secondary',
                                     position: 'relative',
                                     '&:hover': { backgroundColor: 'action.hover', color: 'text.primary' },
@@ -249,7 +260,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                 }}
                             >
                                 {item.icon && (
-                                    <ListItemIcon sx={{ minWidth: item.compact ? 26 : 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
+                                    <ListItemIcon sx={{ minWidth: item.compact || gatewayRow ? 26 : 32, color: 'inherit', '& svg': { fontSize: 20 } }}>
                                         {item.icon}
                                     </ListItemIcon>
                                 )}
@@ -257,7 +268,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ sidebarItems, body, activeActi
                                     primary={item.label}
                                     secondary={item.subtitle}
                                     slotProps={navRowTextSlotProps(active)}
-                                    sx={{ minWidth: 0 }}
+                                    sx={{ minWidth: 0, ...(gatewayRow && { my: 0.25 }) }}
                                 />
                                 {item.count && (
                                     <Tooltip title={item.count.title} placement="right">

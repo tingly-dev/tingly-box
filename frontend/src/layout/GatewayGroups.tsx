@@ -1,4 +1,4 @@
-import { Box, ListItem, ListItemButton, ListItemIcon, Switch, Typography } from '@mui/material';
+import { Box, ListItem, ListItemButton, Switch, Typography } from '@mui/material';
 import { useState, useSyncExternalStore } from 'react';
 import { ChevronRight, ExpandMore } from '@/components/icons';
 import { toggleTeam, useTeamEnabled } from '@/features/scenario/teamFeature';
@@ -60,6 +60,8 @@ export function GatewayHeading({ group, state, phone = false }: {
     const Arrow = open ? ExpandMore : ChevronRight;
     return (
         <ListItem disablePadding sx={{
+            // Separate expanded sections, not consecutive collapsed headings.
+            ...(!phone && { 'li:has(> .MuiListItemButton-root:not([aria-expanded])) + &': { mt: 0.75 } }),
             // Pointer clicks must not leave the switch visible when the mouse moves away.
             ...(team && !phone && {
                 '@media (hover: hover) and (pointer: fine)': {
@@ -75,14 +77,26 @@ export function GatewayHeading({ group, state, phone = false }: {
                 aria-expanded={open}
                 disabled={team && !state.teamEnabled}
                 onClick={() => state.toggle(group)}
-                sx={{ ...NAV_ROW_SX, ...(phone && { minHeight: mobile.rowMin }), color: !open && group === state.current ? 'primary.main' : 'text.secondary' }}
+                sx={{
+                    ...NAV_ROW_SX,
+                    minHeight: phone ? mobile.rowMin : 44,
+                    pl: 1.5, pr: 1.25, py: 0.5,
+                    justifyContent: 'space-between',
+                    color: !open && group === state.current ? 'primary.main' : 'text.secondary',
+                }}
             >
-                <ListItemIcon sx={{ minWidth: 24, color: 'inherit' }}><Arrow sx={{ fontSize: 20 }} /></ListItemIcon>
-                <Typography component="span" sx={{ fontSize: fontSizes.base, fontWeight: 600, color: 'inherit' }}>{group}</Typography>
+                <Typography component="span" sx={{ fontSize: fontSizes.sm, fontWeight: 600, color: 'inherit' }}>{group}</Typography>
+                <Arrow sx={{ fontSize: 16 }} />
             </ListItemButton>
             {team && (
-                <Box component="label" sx={{ display: 'flex', alignItems: 'center', minHeight: mobile.tapMin, mr: 1, cursor: 'pointer' }}>
+                // Keep the arrow on the same axis as every other group. The switch
+                // has its own hit area before the arrow, outside the fold button.
+                <Box component="label" sx={{
+                    position: 'absolute', right: 44, display: 'flex', justifyContent: 'center', alignItems: 'center',
+                    minHeight: mobile.tapMin, minWidth: mobile.tapMin, cursor: 'pointer',
+                }}>
                     <Switch
+                        size={phone ? 'medium' : 'small'}
                         checked={state.teamEnabled}
                         onChange={state.toggleTeam}
                         slotProps={{ input: { role: 'switch', 'aria-label': group } }}
