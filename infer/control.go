@@ -18,6 +18,7 @@ type Policy struct {
 // Capabilities describes what a loaded model can provide before operator
 // restrictions. Batch and cache support refer to the configured instance.
 type Capabilities struct {
+	PrefixCache  bool `json:"prefix_cache"`
 	Streaming    bool `json:"streaming"`
 	Tools        bool `json:"tools"`
 	Thinking     bool `json:"thinking"`
@@ -29,6 +30,7 @@ type Capabilities struct {
 
 // Status contains no model paths, credentials, prompts or session IDs.
 type Status struct {
+	PrefixCache  *PrefixStats `json:"prefix_cache,omitempty"`
 	BatchStats   *BatchStats  `json:"batch_stats,omitempty"`
 	VRAM         *VRAMStatus  `json:"vram,omitempty"`
 	Backend      string       `json:"backend"`
@@ -57,6 +59,9 @@ func (o CPUOptions) resolve(id string) (CPUOptions, error) {
 	if err != nil {
 		return o, err
 	}
+	if o.PrefixSlots > 0 && (!supportsSequences(id) || (o.Backend != "cpu" && o.Backend != "llama")) {
+		return o, fmt.Errorf("%w: prefix cache for %s on %s", ErrUnsupported, id, o.Backend)
+	}
 	if id == InklingID {
 		if o.Parallel != 1 || o.Sessions > 0 {
 			return o, errors.New("Inkling requires parallel=1 and sessions=0")
@@ -66,7 +71,7 @@ func (o CPUOptions) resolve(id string) (CPUOptions, error) {
 	if o.Policy.MaxOutputTokens < 0 || o.Policy.MaxOutputTokens >= o.Context {
 		return o, fmt.Errorf("max output tokens must be 0..%d", o.Context-1)
 	}
-	if o.SessionTTL < 0 || o.SessionTTL > 0 && o.Sessions == 0 {
+	if o.SessionTTL < 0 || o.SessionTTL > 0 && o.Sessions == 0 && o.PrefixSlots == 0 {
 		return o, errors.New("session TTL must be positive with caching enabled, or zero for default")
 	}
 	if o.Backend == "llama" {
@@ -92,6 +97,7 @@ func newEndpoint(m *chatModel, o CPUOptions, closeModel func() error) *endpoint 
 		Streaming: true, Tools: m.id != SmolID && m.template.SupportsTools(),
 		Thinking:     (m.id == Qwen3ID || m.id == Qwen35ID) && m.template.Reasoning() != nil,
 		SessionCache: o.Sessions > 0,
+		PrefixCache:  o.PrefixSlots > 0,
 		DynamicBatch: o.Batch && o.Backend == "llama",
 		CPUBatch:     o.Batch && o.GPULayers == 0,
 		LayerOffload: o.GPULayers != 0,
@@ -107,6 +113,11 @@ func (e *endpoint) status() Status {
 		Batch: e.batch && e.gpuLayers == 0, Capabilities: e.caps, Policy: e.policy}
 	if e.batchStats != nil {
 		s.BatchStats = e.batchStats()
+	}
+	if p := e.prefixes; p != nil {
+		p.mu.Lock()
+		s.PrefixCache = &PrefixStats{Slots: p.limit, Entries: len(p.entries), MinTokens: p.minTokens, Hits: p.hits, ReusedTokens: p.reused}
+		p.mu.Unlock()
 	}
 	if p := e.sessions; p != nil {
 		p.mu.Lock()
@@ -171,6 +182,8 @@ func (e *endpoint) run(ctx context.Context, msgs []Message, opt ChatOptions, emi
 	}
 	defer func() { <-e.slots }()
 	keep := false
+	var result Result
+	var err error
 	if s.key != "" {
 		key, entry, err := e.sessions.take(s.key, s.owner)
 		if err != nil {
@@ -179,8 +192,21 @@ func (e *endpoint) run(ctx context.Context, msgs []Message, opt ChatOptions, emi
 		defer func() { e.sessions.release(key, keep) }()
 		opt.session = entry.session
 		s.publish(key)
+	} else if e.prefixes != nil && opt.Prefix.Scope != "" {
+		prefix := opt.Prefix
+		var key string
+		opt.leasePrefix = func(ids []int) cacheState {
+			var state cacheState
+			key, state = e.prefixes.takePrefix(prefix, ids)
+			return state
+		}
+		defer func() {
+			if key != "" {
+				e.prefixes.finish(key, keep, result.CachedTokens)
+			}
+		}()
 	}
-	result, err := e.generate(ctx, msgs, opt, emit)
+	result, err = e.generate(ctx, msgs, opt, emit)
 	if err == nil {
 		err = ctx.Err()
 	}
@@ -191,6 +217,7 @@ func (e *endpoint) run(ctx context.Context, msgs []Message, opt ChatOptions, emi
 type chatFunc func(context.Context, []Message, ChatOptions, func(string) error) (Result, error)
 
 type endpoint struct {
+	prefixes   *sessionPool
 	batchStats func() *BatchStats
 	account    *deviceAccount
 	caps       Capabilities

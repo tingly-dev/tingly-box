@@ -70,7 +70,7 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 			quant = "w4a8"
 		}
 	}
-	options := decoder.Options{Backend: opts.Backend, KVShareOff: opts.Backend != "cpu", Quant: "int8int8", DirectLoad: true, ResidentContext: opts.Context, CPUBatchDecode: decoder.CPUBatchOff}
+	options := decoder.Options{Backend: opts.Backend, KVShareOff: opts.Backend != "cpu" || opts.PrefixSlots > 0, Quant: "int8int8", DirectLoad: true, ResidentContext: opts.Context, CPUBatchDecode: decoder.CPUBatchOff}
 	if opts.Backend != "cpu" {
 		// KVShareOff alone still allows a continuation of an entire slot.
 		// The worker has no GPU session identity, so disable that reuse too.
@@ -113,9 +113,7 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 	m.decode = m.decodeGo
 	m.endpoint = newEndpoint(base, opts, m.Close)
 	m.endpoint.backend, m.endpoint.resident, m.endpoint.quant = model.EffectiveBackend(), model.ResidentActive(), quant
-	if opts.Sessions > 0 {
-		m.endpoint.sessions = &sessionPool{ttl: opts.SessionTTL, limit: opts.Sessions, entries: make(map[string]*cacheEntry), create: func() cacheState { return goCache{model.NewSession(min(opts.Context, 128))} }}
-	}
+	m.endpoint.initCaches(opts, func() cacheState { return goCache{model.NewSession(min(opts.Context, 128))} })
 	return m, nil
 }
 
@@ -125,9 +123,7 @@ func (m *CPU) Chat(ctx context.Context, msgs []Message, opt ChatOptions, emit fu
 }
 func (m *CPU) ID() string { return m.id }
 func (m *CPU) Close() error {
-	if m.endpoint.sessions != nil {
-		m.endpoint.sessions.close()
-	}
+	m.endpoint.closeCaches()
 	return m.model.Close()
 }
 func (m *CPU) Handler() http.Handler { return modelHandler(map[string]*endpoint{m.id: m.endpoint}) }
@@ -141,9 +137,12 @@ type Message struct {
 
 type goCache struct{ *decoder.Session }
 
-func (goCache) dispose() {}
+func (goCache) dispose()              {}
+func (g goCache) match(ids []int) int { return reusablePrefix(g.Tokens(), ids) }
 
 type ChatOptions struct {
+	Prefix            PrefixKey `json:"-"`
+	leasePrefix       func([]int) cacheState
 	Tools             []Tool
 	ToolChoice        json.RawMessage
 	ParallelToolCalls *bool
@@ -242,6 +241,9 @@ func (m *chatModel) Chat(ctx context.Context, messages []Message, opt ChatOption
 	params := decoder.SamplingParams{Temperature: opt.Temperature, TopP: opt.TopP, Seed: opt.Seed, StopIDs: template.StopIDs(m.tok)}
 	if err := plan.constrain(m, template, &params); err != nil {
 		return Result{}, err
+	}
+	if opt.leasePrefix != nil {
+		opt.session = opt.leasePrefix(ids)
 	}
 	stream := m.tok.NewStream()
 	result := Result{PromptTokens: len(ids), FinishReason: "stop"}

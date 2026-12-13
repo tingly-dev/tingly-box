@@ -32,7 +32,7 @@ flowchart LR
 | Parallel | 1 至 4，GoInfer GPU 或 Inkling 限 1，llama GPU 多路需要 -batch |
 | Queue / QueueTimeout | 默认 0 个等待名额，最多 128 个。默认等待 10 秒，上限 1 分钟 |
 | Context | 默认 2048，允许 128 至 8192，Inkling 限 512 |
-| Sessions | 默认关闭，最多 8。加载配置须满足 (Parallel + Sessions) × Context ≤ 8192 |
+| Sessions | 默认关闭，最多 8。加载配置须满足 (Parallel + Sessions + PrefixSlots) × Context ≤ 8192 |
 
 最后一条是单模型 token 位置预算，无法据此推算实际内存字节数。TB 原生模式默认使用 4 个等待名额。
 
@@ -42,7 +42,8 @@ flowchart LR
 
 | 操作 | Go 调用者 | 独立服务 |
 |---|---|---|
-| 无缓存 | Chat | 不带会话头 |
+| 无缓存 | Chat 不传 Prefix | 不带会话头 |
+| [自动前缀](prefix.md) | Chat 传 Prefix 且开启 PrefixSlots | 未开放 |
 | 创建 | ChatSession 的 key 传空字符串 | X-Tingly-Infer-Session 传 new |
 | 续用 | 原 owner 和上次成功返回的 key | 原 Authorization 和响应返回的句柄 |
 | 主动释放 | ForgetSession(owner, key) | 无单独释放端点，依赖过期、淘汰或关闭 |

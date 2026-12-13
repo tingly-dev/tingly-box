@@ -62,3 +62,12 @@ func identifyCheckpoint(path, backend string) (string, error) {
 	}
 	return id, nil
 }
+
+// Partial sequence removal requires a rewindable attention cache.
+func supportsSequences(id string) bool {
+	switch id {
+	case QwenID, Qwen4BitID, Qwen3ID, SmolID:
+		return true
+	}
+	return false
+}

@@ -2,20 +2,13 @@ package infer
 
 import "github.com/hybridgroup/yzma/pkg/llama"
 
-// Partial sequence removal requires a rewindable attention cache.
-func supportsSequences(id string) bool {
-	switch id {
-	case QwenID, Qwen4BitID, Qwen3ID, SmolID:
-		return true
-	}
-	return false
-}
-
 type llamaKV struct {
 	lease  *reservation
 	state  llama.Context
 	tokens []llama.Token // only IDs successfully submitted to Decode
 }
+
+func (k *llamaKV) match(ids []int) int { return reusablePrefix(k.tokens, ids) }
 
 func (k *llamaKV) dispose() {
 	if k.state != 0 {
@@ -31,10 +24,7 @@ func (k *llamaKV) rewind(prompt []llama.Token) (int, error) {
 		return 0, nil
 	}
 	// Always replay the final prompt token to obtain fresh logits.
-	n := 0
-	for n < len(k.tokens) && n < len(prompt)-1 && k.tokens[n] == prompt[n] {
-		n++
-	}
+	n := reusablePrefix(k.tokens, prompt)
 	mem, err := llama.GetMemory(k.state)
 	if err != nil {
 		return 0, err

@@ -49,6 +49,7 @@ task start 自动发现 [lib/ 内的对应动态库](LLAMA.md#动态库安装)�
 Go 调用者可用 Runtime.Status() 和 Directory.Status()。TB 原生端支持环境变量
 TINGLY_INFER_MAX_OUTPUT_TOKENS、TINGLY_INFER_DISABLE_TOOLS、TINGLY_INFER_DISABLE_THINKING。
 TB 不会自动将终端用户映射到 KV 会话。
+Go 调用方可用 [PrefixSlots 和 ChatOptions.Prefix](.design/prefix.md) 在指定范围内自动复用 KV。Scope 由调用方确定，SessionID 可选。默认关闭。
 
 ## 纯 Go 运行 Qwen2.5
 

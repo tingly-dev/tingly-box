@@ -103,26 +103,22 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 			return nil, err
 		}
 	}
-	var pool *sessionPool
-	if opts.Sessions > 0 {
-		pool = &sessionPool{limit: opts.Sessions, ttl: opts.SessionTTL, entries: make(map[string]*cacheEntry), create: func() cacheState { return &llamaKV{} }}
-	}
-	ep := newEndpoint(chat, opts, func() error {
+	ep := newEndpoint(chat, opts, nil)
+	ep.initCaches(opts, func() cacheState { return &llamaKV{} })
+	ep.close = func() error {
 		if m.steps != nil {
 			m.steps.close()
 		}
-		if pool != nil {
-			pool.close()
-		}
+		ep.closeCaches()
 		llama.ModelFree(model)
 		weights.release()
 		return nil
-	})
+	}
 	if m.steps != nil {
 		ep.batchStats = m.steps.stats
 	}
 	ep.account = m.account
-	ep.sessions = pool
+
 	ep.gpuDevice, ep.gpuLayers, ep.quant = device, opts.GPULayers, "gguf"
 	return ep, nil
 }

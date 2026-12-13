@@ -1,6 +1,6 @@
 # Tingly Infer 设计索引
 
-M9 · 2026-12-13 · 实验分支 experiment/tingly-infer
+M10 · 2026-12-13 · 实验分支 experiment/tingly-infer
 
 TB 管理身份、路由和对外协议。Infer 决定模型何时可用、哪些请求能执行、使用哪个设备、缓存保留多久。计算引擎加载权重、执行模型图并管理物理缓冲区。GoInfer 的生成循环与 llama.cpp 的逐步解码分工不同，见[计算后端](execution.md)。
 
@@ -43,6 +43,7 @@ flowchart TB
 [运行说明](../README.md) · [原生构建](../NATIVE.md) · [llama.cpp 设备与模型](../LLAMA.md) · [提交与实测记录](../HISTORY.md)
 
 [M9 资源管理](resources.md) · llama.cpp 会话、显存和调度
+[M10 KV 前缀复用](prefix.md) · 调用方指定范围，Infer 匹配与释放
 
 ## 尚未实施的管理能力
 

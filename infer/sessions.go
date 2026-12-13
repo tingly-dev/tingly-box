@@ -14,18 +14,25 @@ const sessionTTL = 5 * time.Minute
 var ErrStale = errors.New("session unknown or expired, retry with a new session")
 
 // Session IDs are opaque capabilities, scoped to one loaded model and bearer.
-// No cache lookup or retention happens without an explicit client request.
+// Automatic prefix entries use a separate pool and never publish a handle.
 type sessionPool struct {
-	ttl     time.Duration
-	mu      sync.Mutex
-	limit   int
-	entries map[string]*cacheEntry
-	create  func() cacheState
+	minTokens    int
+	hits, reused uint64
+	ttl          time.Duration
+	mu           sync.Mutex
+	limit        int
+	entries      map[string]*cacheEntry
+	create       func() cacheState
 }
 
-type cacheState interface{ dispose() }
+type cacheState interface {
+	dispose()
+	match([]int) int
+}
 
 type cacheEntry struct {
+	hint      [32]byte
+	discard   bool
 	owner     [32]byte
 	session   cacheState
 	busy      bool
@@ -53,6 +60,10 @@ func (p *sessionPool) take(key, auth string) (string, *cacheEntry, error) {
 		e.busy = true
 		return key, e, nil
 	}
+	return p.createLocked(owner)
+}
+
+func (p *sessionPool) createLocked(owner [32]byte) (string, *cacheEntry, error) {
 	if len(p.entries) >= p.limit {
 		var oldest string
 		for k, e := range p.entries {
@@ -65,17 +76,25 @@ func (p *sessionPool) take(key, auth string) (string, *cacheEntry, error) {
 		}
 		p.drop(oldest)
 	}
-	key = rand.Text()
+	key := rand.Text()
 	e := &cacheEntry{owner: owner, session: p.create(), busy: true}
 	p.entries[key] = e
 	return key, e, nil
 }
 
 func (p *sessionPool) release(key string, keep bool) {
+	p.finish(key, keep, 0)
+}
+
+func (p *sessionPool) finish(key string, keep bool, reused int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	e := p.entries[key]
-	if !keep {
+	if keep && reused > 0 {
+		p.hits++
+		p.reused += uint64(reused)
+	}
+	if !keep || e.discard {
 		p.drop(key)
 		return
 	}
