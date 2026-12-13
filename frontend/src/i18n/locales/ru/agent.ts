@@ -60,25 +60,19 @@ export default {
       "close": "Готово"
     },
     "hide": "Скрыть",
-    "restartTooltip": "Запустить быстрый старт заново",
-    "autoSkipped": "Пропущено: модель уже задана",
     "quickStart": "Быстрый старт",
     "done": "Готово",
     "expand": "Развернуть",
     "collapse": "Свернуть",
-    "resetProgress": "Сбросить прогресс",
     "hint": {
-      "connectProvider": "Подключите провайдера ИИ, чтобы начать",
       "selectModel": "Выберите модель, чтобы продолжить",
       "install": "Установите {{agent}} на свой компьютер",
       "apply": "Завершите настройку одним нажатием: {{action}}"
     },
     "provider": {
       "label": "Подключить провайдера ИИ",
-      "countOne": "1 провайдер",
       "count": "Провайдеров: {{count}}",
       "connect": "Подключить ИИ",
-      "addMore": "+ Подключить",
       "tooltip": "Подключите провайдера ИИ (например, OpenAI, Anthropic, DeepSeek), чтобы начать работу с {{agent}}."
     },
     "model": {
@@ -95,10 +89,7 @@ export default {
       "detected": "Последний запрос {{time}}",
       "installed": "Установлено",
       "confirm": "Я установил",
-      "confirmTooltip": "Выполните команду ниже, а затем подтвердите здесь, что {{agent}} установлен.",
       "description": "Установите {{agent}} на свой компьютер — скопируйте и выполните команду ниже.",
-      "npmOfficial": "официальный npm",
-      "npmMirror": "зеркало npm",
       "copy": "Копировать",
       "copied": "Скопировано!"
     },
@@ -107,8 +98,6 @@ export default {
       "applied": "Применено",
       "button": "Применить конфигурацию",
       "success": "Конфигурация применена!",
-      "viewConfig": "Конфиг",
-      "viewConfigAdvanced": "{{label}} (дополнительно)",
       "skip": "Пропустить",
       "tooltip": "Записать настройки прокси в файл конфигурации {{agent}} одним нажатием.",
       "failed": "Не удалось применить",
@@ -159,18 +148,12 @@ export default {
       "installDescription": "Установите расширение Tingly Box из VS Code или Marketplace.",
       "installInVSCode": "Установить в VS Code",
       "viewMarketplace": "Открыть Marketplace",
-      "applyStepLabel": "Следуйте руководству VS Code",
-      "applyStepDescription": "Откройте расширение Tingly Box в VS Code и следуйте встроенному руководству по настройке.",
-      "openGuide": "Открыть руководство",
       "configTitle": "Настройка VS Code",
       "modalDescription": "Установите расширение Tingly Box, затем следуйте руководству по настройке внутри VS Code. Расширение само пропишет нужный эндпоинт и API-ключ.",
     },
     "pi": {
       "installDescription": "Установите pi на свой компьютер — инструкции по настройке смотрите в репозитории.",
       "viewRepo": "Открыть на GitHub",
-      "applyStepLabel": "Настроить Pi",
-      "applyStepDescription": "Укажите в pi base URL провайдера и API-ключ из значений выше — точные названия параметров смотрите в документации pi.",
-      "openGuide": "Посмотреть конфиг",
       "configTitle": "Настройка Pi",
       "modalDescription": "Укажите в pi base URL провайдера и API-ключ, показанные на этой странице, а точные параметры конфигурации смотрите в репозитории ниже."
     },
@@ -203,9 +186,6 @@ export default {
       "openWebUi": "Открыть веб-интерфейс",
       "installDescription": "Запустите DeepSeek Harness локально командой `npx @deepseek-ai/dsh web` (нужен Node.js) — веб-интерфейс поднимется на http://127.0.0.1:3080. Tingly Box не запускает dsh за вас; кнопка ниже открывает уже работающий интерфейс. Обратите внимание: dsh находится в стадии предварительной версии, и его конфигурация может измениться.",
       "viewRepo": "Открыть на GitHub",
-      "applyStepLabel": "Настроить DSH",
-      "applyStepDescription": "Укажите в плагине провайдера моделей dsh base URL и API-ключ из значений выше — точные параметры плагина смотрите в документации dsh.",
-      "openGuide": "Посмотреть конфиг",
       "configTitle": "Настройка DSH",
       "modalDescription": "Укажите в плагине провайдера моделей dsh base URL и API-ключ, показанные на этой странице, а параметры плагина смотрите в репозитории ниже.",
       "applyFailed": "Не удалось применить конфигурацию"
@@ -217,9 +197,6 @@ export default {
     "showInSidebar": "Показывать в боковой панели",
     "hideFromSidebar": "Скрыть из боковой панели",
     "hidden": "Скрыт",
-    "notConfigured": "Не настроен",
-    "ruleCountOne": "1 правило",
-    "ruleCount": "Правил: {{count}}",
     "editTooltip": "Изменить навигацию шлюза",
     "powerUps": {
       "title": "Усиления",
@@ -228,7 +205,6 @@ export default {
       "experimentalTooltip": "Экспериментальная функция",
       "beta": "Бета",
       "betaTooltip": "Бета — работает, но ещё развивается",
-      "remoteDesc": "Управляйте агентами из мессенджеров — подключите ботов для удалённого управления и уведомлений."
     },
     // Полные названия продуктов для карточек обзора, где короткая подпись в навигации неоднозначна.
     "titles": {
@@ -256,7 +232,6 @@ export default {
   },
   "clientConfigStatus": {
     "applied": "Применено",
-    "appliedTooltip": "{{path}} направляет запросы через Tingly Box с моделями, показанными на этой странице.",
     "outdated_one": "Конфигурация устарела ({{count}} отличие)",
     "outdated_few": "Конфигурация устарела ({{count}} отличия)",
     "outdated_many": "Конфигурация устарела ({{count}} отличий)",
@@ -297,7 +272,6 @@ export default {
     "step2": "2. Пропустите онбординг — чтобы Claude Code работал сразу",
     "step3": "3. Строка состояния (необязательно)",
     "quickApply": "Применить конфигурацию",
-    "quickApplyWithStatusLine": "Применить конфигурацию и строка состояния",
     "statusLine": {
       "description": "Установите интеграцию строки состояния, чтобы видеть информацию о запросах в терминале в реальном времени.",
       "jsonDescription": "Настройте интеграцию строки состояния, чтобы показывать информацию о запросах в приглашении терминала в реальном времени.",
@@ -308,7 +282,6 @@ export default {
     "modal": {
       "title": "Руководство по настройке Claude Code",
       "subtitle": "Выполните эти шаги, чтобы Claude Code работал через прокси Tingly Box",
-      "dontRemindAgain": "Больше не напоминать"
     },
     "profile": {
       "renameProfile": "Переименовать профиль",
@@ -322,8 +295,6 @@ export default {
       "settingsGenerated": "Сгенерированы",
       "settingsNotGenerated": "Ещё не сгенерированы",
       "copySettingsFile": "Копировать путь к файлу настроек",
-      "switchToGlobal": "Переключить на глобальную команду",
-      "switchToNpm": "Переключить на команду npm",
       "copyCommand": "Копировать команду",
       "clickToCopy": "Нажмите, чтобы скопировать команду",
       "renameTitle": "Переименовать профиль",

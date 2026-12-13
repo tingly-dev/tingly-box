@@ -19,13 +19,7 @@ export default {
   },
   "provider": {
     "pageTitle": "凭证",
-    "subtitleWithCount": "正在管理 {{count}} 个提供商和 API 密钥",
-    "subtitleEmpty": "尚未配置 API 密钥",
     "addButton": "连接 AI",
-    "emptyCardTitle": "未配置模型 API 密钥",
-    "emptyCardSubtitle": "连接您的第一个 AI 提供商以开始使用",
-    "emptyCardButton": "连接您的第一个提供商",
-    "emptyCardContent": "配置您的 API 令牌和密钥以访问 AI 服务",
     "notifications": {
       "loadFailed": "加载提供商失败：{{error}}",
       "added": "提供商添加成功！",
@@ -35,7 +29,6 @@ export default {
       "updateFailed": "更新提供商失败：{{error}}",
       "deleteFailed": "删除提供商失败：{{error}}",
       "toggleFailed": "切换提供商失败：{{error}}",
-      "loadDetailFailed": "加载提供商详情失败：{{error}}"
     }
   },
   "cloudDialog": {
@@ -109,7 +102,6 @@ export default {
       "oauthHint": "账号信息与系统自动管理的凭证"
     },
     "addTitle": "连接 AI",
-    "addDescription": "选择提供商并输入您的 API 密钥以连接 AI 服务。支持多种协议的提供商可以启用多个协议。",
     "editTitle": "编辑 AI 配置",
     "addButton": "连接",
     "protocol": {
@@ -140,7 +132,6 @@ export default {
       "label": "API 密钥",
       "placeholderAdd": "您的 API 密钥",
       "placeholderEdit": "输入以替换已保存的密钥",
-      "helperEdit": "输入以替换已保存的密钥"
     },
     "enabled": "已启用",
     "export": {
@@ -169,21 +160,15 @@ export default {
       "networkError": "无法连接。请检查您的网络和代理设置。",
       "cancelled": "已取消连接测试",
       "timedOut": "连接测试超时（30 秒），已自动停止",
-      "failureHint": "如果您确定配置正确，仍可以通过'仍要添加'按钮添加此提供商。",
       "responseTime": "响应时间：{{time}}ms",
-      "modelsAvailable": "可用 {{count}} 个模型",
-      "testResult": "测试结果：{{result}}"
     },
     "forceAdd": {
       "title": "仍要添加提供商？",
       "providerInfo": "请确认您的提供商配置：",
       "message": "连接检查失败。这可能是由于网络问题、API 密钥错误或提供商不支持标准验证方法。",
       "explanation": "某些提供商可能无法通过标准检查，但仍能正常工作。",
-      "whyFailed": "连接检查失败：",
       "errorDetails": "错误详情",
       "noKey": "未提供",
-      "confirmNoteTitle": "您确定要继续吗？",
-      "confirmNote": "添加前请验证您的基础 URL 和 API 密钥是否正确。您仍可以添加此提供商，但如果配置不正确，可能无法正常工作。",
       "cancel": "返回",
       "confirm": "确认添加"
     },
@@ -241,21 +226,15 @@ export default {
     "token": {
       "notSet": "未设置",
       "view": "查看令牌",
-      "viewTooltip": "查看令牌"
     },
     "deleteModal": {
       "title": "删除提供商",
       "description": "您确定要删除提供商 \"{{name}}\" 吗？此操作无法撤销。",
-      "cancelButton": "取消",
-      "confirmButton": "删除"
     },
     "tokenModal": {
       "title": "API 密钥 - {{providerName}}",
       "loading": "正在加载 API 密钥...",
-      "failedToLoad": "加载令牌失败",
       "copyButton": "复制令牌",
-      "loadingTooltip": "加载中...",
-      "closeTooltip": "关闭"
     }
   },
   "credentialPage": {
@@ -278,7 +257,6 @@ export default {
     "emptyTitle": "连接你的第一个 AI",
     "emptyDescription": "用你已有的订阅登录（Claude Code、Codex…），或粘贴 API Key（OpenAI、Anthropic、DeepSeek…）。所有凭证都会出现在这里，路由规则从中选择模型。",
     "sectionOAuth": "OAuth",
-    "oauthProtocolLabel": "协议",
     "oauthProtocolDual": "原生同时服务 OpenAI 和 Anthropic 客户端,无需协议转换",
     "oauthProtocolSingle": "原生服务 {{style}} 客户端,其他协议会实时转换",
     "sectionApiKeys": "API Key",
@@ -327,7 +305,6 @@ export default {
       "keyActions": "{{name}} 的操作"
     },
     "title": "Team 密钥",
-    "titleForTeam": "Team 密钥 · {{team}}",
     "createToken": "创建令牌",
     "createDialogTitle": "创建 Team 密钥",
     "displayName": "显示名称",

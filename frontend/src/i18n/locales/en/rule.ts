@@ -9,7 +9,6 @@ export default {
       "description": "Click \"Add Rule\" to create your first rule"
     },
     "card": {
-      "unspecifiedModel": "Please specify model name",
       "useKey": "Use {{count}} {{key}}",
       "key": "Key",
       "keys": "Keys",
@@ -57,7 +56,6 @@ export default {
       "helpZero": "Set to 0 for T0 — the first tier.",
       "tierLabel": "T{{index}}",
       "tierBalanced": "Balanced",
-      "dividerHelp": "Lower-numbered tiers are always tried first. Only when all models in a tier fail (circuit open) does traffic fall through to the next tier. Models within the same tier are load-balanced.",
       "tooltip": "T0 is tried first, T1 is the fallback, and so on. Models within the same tier are load-balanced.",
       "nodeTooltipPrimaryTitle": "T0 — Highest priority",
       "nodeTooltipPrimaryBody": "Tried first on every request. Models here are load-balanced.",
@@ -277,31 +275,16 @@ export default {
     },
     "notifications": {
       "loadFailed": "Failed to load data",
-      "requestModelRequired": "Request model name is required",
-      "modelRequired": "Please select a model for provider {{name}}",
       "saved": "Rule \"{{model}}\" saved successfully",
       "saveFailed": "Failed to save rule: {{error}}",
       "saveError": "Error saving rule: {{error}}",
       "reset": "Rule reset to latest saved state",
-      "modelsRefreshed": "Successfully refreshed models for {{name}}",
-      "modelsRefreshFailed": "Failed to refresh models: {{error}}",
-      "modelsRefreshError": "Failed to refresh models: {{error}}"
     },
     "deleteDialog": {
       "title": "Delete Rule",
       "description": "Are you sure you want to delete this rule? This action cannot be undone.",
-      "cancelButton": "Cancel",
-      "confirmButton": "Delete"
-    },
-    "status": {
-      "clickToActivate": "Click to activate",
-      "clickToDeactivate": "Click to deactivate",
-      "cannotToggle": "Cannot toggle"
     },
     "smart": {
-      "untitledRule": "Untitled Smart Rule",
-      "noOperation": "No Operation",
-      "noValue": "No value",
       "deleteTooltip": "Delete smart rule",
       "unconditional": "Unconditional, ignore"
     }
@@ -367,8 +350,6 @@ export default {
   "templateActions": {
     "troubleshoot": "Troubleshoot",
     "more": "More",
-    "sortMenuToName": "Sort by name (A→Z)",
-    "sortMenuToOriginal": "Sort by original order",
     "collapseAllRules": "Collapse all rules",
     "expandAllRules": "Expand all rules",
     "connectAI": "Connect AI",

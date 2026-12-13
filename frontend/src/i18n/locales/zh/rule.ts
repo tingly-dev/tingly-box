@@ -9,7 +9,6 @@ export default {
       "description": "点击「添加规则」创建您的第一个规则"
     },
     "card": {
-      "unspecifiedModel": "请指定模型名称",
       "useKey": "使用 {{count}} 个 {{key}}",
       "key": "密钥",
       "keys": "密钥",
@@ -57,7 +56,6 @@ export default {
       "helpZero": "设为 0 即 T0——第一层级。",
       "tierLabel": "T{{index}}",
       "tierBalanced": "均衡",
-      "dividerHelp": "编号越小的层级越优先。只有当该层级所有模型均不可用（熔断）时，流量才会降级到下一层级。同一层级内的模型之间负载均衡。",
       "tooltip": "T0 最先尝试，T1 为备用，依此类推。同一层级内的模型负载均衡。",
       "nodeTooltipPrimaryTitle": "T0 — 最高优先级",
       "nodeTooltipPrimaryBody": "每次请求优先尝试，同层级内模型负载均衡。",
@@ -277,31 +275,16 @@ export default {
     },
     "notifications": {
       "loadFailed": "加载数据失败",
-      "requestModelRequired": "请求模型名称是必填项",
-      "modelRequired": "请为提供商 {{name}} 选择模型",
       "saved": "规则 \"{{model}}\" 保存成功",
       "saveFailed": "保存规则失败：{{error}}",
       "saveError": "保存规则时出错：{{error}}",
       "reset": "规则已重置为最新保存状态",
-      "modelsRefreshed": "成功刷新 {{name}} 的模型",
-      "modelsRefreshFailed": "刷新模型失败：{{error}}",
-      "modelsRefreshError": "刷新模型失败：{{error}}"
     },
     "deleteDialog": {
       "title": "删除规则",
       "description": "您确定要删除此规则吗？此操作无法撤销。",
-      "cancelButton": "取消",
-      "confirmButton": "删除"
-    },
-    "status": {
-      "clickToActivate": "点击以激活",
-      "clickToDeactivate": "点击以停用",
-      "cannotToggle": "无法切换"
     },
     "smart": {
-      "untitledRule": "未命名的智能规则",
-      "noOperation": "无操作",
-      "noValue": "无值",
       "deleteTooltip": "删除智能规则",
       "unconditional": "无条件，跳过"
     }
@@ -353,8 +336,6 @@ export default {
   "templateActions": {
     "troubleshoot": "错误检查",
     "more": "更多",
-    "sortMenuToName": "按名称排序（A→Z）",
-    "sortMenuToOriginal": "按原始顺序排序",
     "collapseAllRules": "收起所有规则",
     "expandAllRules": "展开所有规则",
     "connectAI": "连接 AI",
