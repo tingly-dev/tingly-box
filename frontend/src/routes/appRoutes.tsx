@@ -3,11 +3,10 @@
 // path another surface links to (Wails tray, legacy redirects) lands on a
 // real page instead of falling through to the catch-all.
 import { lazy, type ComponentType } from 'react';
-import { Navigate, Outlet, Route, useLocation } from 'react-router-dom';
+import { Navigate, Route, useLocation } from 'react-router-dom';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import ExperimentalFeatureGate from '@/components/ExperimentalFeatureGate';
 import Layout from '@/layout/Layout';
-import { useTeamEnabled } from '@/features/scenario/teamFeature';
 // Login is the only pre-auth screen — it's reachable before ProtectedRoute
 // can even evaluate, so it stays eager. Everything else, HelpPage included,
 // is a normal post-auth route and is lazy-loaded below.
@@ -99,10 +98,6 @@ const LegacyBotsRedirect = () => {
     return <Navigate to={`/bots/overview${location.search}`} replace />;
 };
 
-export function TeamGate() {
-    return useTeamEnabled() ? <Outlet /> : <Navigate to="/agent" replace />;
-}
-
 export const appRoutes = (
     <>
         <Route path="/login" element={<Login />} />
@@ -140,11 +135,9 @@ export const appRoutes = (
             {/* "agent" was renamed to "custom" (formerly OpenClaw); keep the old
                 bookmarked path working. */}
             <Route path="/agent/agent" element={<Navigate to="/agent/custom" replace />} />
-            <Route element={<TeamGate />}>
-                <Route path="/agent/team" element={<UseTeamPage />} />
-                <Route path="/agent/team/keys" element={<TeamKeysPage />} />
-                <Route path="/agent/team/:teamSlug" element={<UseTeamPage />} />
-            </Route>
+            <Route path="/agent/team" element={<UseTeamPage />} />
+            <Route path="/agent/team/keys" element={<TeamKeysPage />} />
+            <Route path="/agent/team/:teamSlug" element={<UseTeamPage />} />
             <Route path="/agent/opencode" element={<UseOpenCodePage />} />
             <Route path="/agent/pi" element={<UsePiPage />} />
             <Route path="/agent/workbuddy" element={<UseWorkBuddyPage />} />

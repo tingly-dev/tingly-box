@@ -13,7 +13,7 @@ vi.mock('@/layout/useProjectsWaiting', () => ({ useProjectsWaiting: () => false 
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: { claude_code: [{ id: 'p1', name: 'ds' }, { id: 'p2', name: 'sonnet' }] } }) }));
 vi.mock('@/features/mcp/profileStore', () => ({ useMCPProfiles: () => [{ id: 'default', name: 'Default' }, { id: 'm2', name: 'Extra' }] }));
 vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => [{ id: 'i1', name: 'Poster', refs: [] }] }));
-vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [{ slug: 'a', name: 'Alpha', is_default: true }, { slug: 'b', name: 'Beta' }] }) }));
+vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [{ slug: 'a', name: 'Alpha', is_default: true }, { slug: 'b', name: 'Beta', enabled: false }] }) }));
 vi.mock('@/services/uiPrefs', () => ({ syncUiPrefs: vi.fn(), setSyncedItem: (k: string, v: string) => localStorage.setItem(k, v) }));
 
 import { useActivityItems } from '@/layout/useActivityItems';
@@ -97,7 +97,7 @@ describe('Gateway navigation', () => {
         return within(screen.getByRole('dialog'));
     };
 
-    it('moves Team into Gateway once, preserves its switch and lights the gateway for deep links', () => {
+    it('keeps disabled teams reachable in Gateway with Team Keys first', () => {
         const items = activities();
         expect(items.some(item => item.key === 'team')).toBe(false);
         const paths = pathsOf(items.find(item => item.key === 'scenario')!);
@@ -108,28 +108,23 @@ describe('Gateway navigation', () => {
         expect(sheet.getAllByRole('link')[0]).toHaveAttribute('href', '/agent/team/keys');
     });
 
-    it('removes disabled Team, restores it in place through editing and keeps its own preference', () => {
+    it('ignores the old global switch and hidden list, including in edit mode', () => {
+        localStorage.setItem('feature.teamEnabled', 'false');
         localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
         localStorage.setItem('scenario.hiddenScenarios', '["team","pi"]');
         localStorage.setItem('scenario.gatewayGroups', '["Team","API"]');
-        const sheet = openSheet('/agent/openai');
-        const toggle = () => sheet.getByRole('switch', { name: 'Team' });
+        const sheet = openSheet('/agent/team/keys');
+        expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/agent/team/keys');
         expect(sheet.queryByRole('switch')).toBeNull();
-        expect(sheet.queryByRole('button', { name: 'Team' })).toBeNull();
         fireEvent.click(sheet.getByRole('button', { name: 'scenarioOverview.editTooltip' }));
-        expect(toggle()).not.toBeChecked();
-        expect(sheet.queryByRole('link', { name: /Beta/ })).toBeNull();
-        fireEvent.click(toggle());
-        expect(toggle()).toBeChecked();
-        expect(localStorage.getItem('feature.teamEnabled')).toBe('true');
-        expect(sheet.getByRole('link', { name: /Beta/ })).toBeInTheDocument();
-        fireEvent.click(sheet.getByRole('button', { name: 'Team' }));
-        fireEvent.click(sheet.getByRole('button', { name: 'layout.sidebar.doneEditing' }));
-        expect(sheet.getByRole('button', { name: 'Team', expanded: true })).toBeInTheDocument();
-        fireEvent.click(toggle());
         expect(sheet.queryByRole('switch')).toBeNull();
+        fireEvent.click(sheet.getByRole('button', { name: 'Team', expanded: true }));
+        fireEvent.click(sheet.getByRole('button', { name: 'layout.sidebar.doneEditing' }));
+        fireEvent.click(sheet.getByRole('button', { name: 'Team', expanded: true }));
+        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('["API"]');
         expect(localStorage.getItem('feature.teamEnabled')).toBe('false');
-        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('["Team","API"]');
+        cleanup();
+        expect(openSheet('/agent/team/b').getByRole('button', { name: 'Team', expanded: false })).toBeInTheDocument();
     });
 
     it('edits hidden entries inside their group without changing normal folds', () => {

@@ -50,3 +50,10 @@ it('omits the Power-ups group when its features are all disabled', () => {
     expect(children.some(row => row.type !== 'divider' && row.group === 'Power-ups')).toBe(false);
     expect(children.at(-1)?.type).not.toBe('divider');
 });
+
+it('keeps desktop Team Keys and Add Team without inventing a default team when empty', () => {
+    const gateway = renderHook(() => useActivityItems()).result.current.find(item => item.key === 'scenario')!;
+    const rows = gateway.children!.filter(row => row.type !== 'divider').filter(row => row.group === 'Team');
+    expect(rows.map(row => row.path)).toEqual(['/agent/team/keys', '#add-team']);
+    expect(rows.every(row => !row.hideId && !row.hidden)).toBe(true);
+});

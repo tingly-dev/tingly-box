@@ -64,7 +64,7 @@ On desktop, choose **Gateway** in the left rail. The **AI Gateway** sidebar open
 **Missing a page?** Expand its group or check the pinned links above the groups. On desktop, hover over an Agents or API row to pin or unpin it. Both interfaces remember which groups you opened, even if you closed them all.
 
 - Use the **eye** in the sidebar or switcher header to restore hidden rows in place. Changes to visibility persist; opening groups while editing does not change your usual layout.
-- The **Team** header switch hides the group and redirects its pages to Gateway. Use the eye to bring the switch back. This does **not** revoke keys. To suspend a team's access, disable that team on its own page.
+- **Team is built into AI Gateway and always available.** No global switch is required. Collapsing the group does not affect access. Disable a specific team on its page to suspend its keys. To delete a non-default team, move or delete its keys first.
 - To enable optional features, use **Preferences → Power-ups** (on a phone, open preferences from **More**). This menu also controls Image, VModel and Workspace. Hiding Image does not hide Image API.
 
 ## 2. Authentication Strategy

@@ -10,18 +10,18 @@
 
 ## 智能网关导航
 
-**现行契约（#3160、#3162、#3163）**。桌面保留 88px rail + 200px sidebar：一级「智能网关 / Gateway」，二级「智能网关 / AI Gateway」。组头采用 12px 轻标题与右对齐箭头，Team 开关在箭头左侧独立操作。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。桌面组头和条目至少 44px 高，双行条目至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵树。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
+**现行契约**。桌面保留 88px rail + 200px sidebar：一级「智能网关 / Gateway」，二级「智能网关 / AI Gateway」。组头采用 12px 轻标题与右对齐箭头。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。桌面组头和条目至少 44px 高，双行条目至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵树。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
 
 | 顺序 | 内容与取舍 |
 | --- | --- |
 | 置顶 | 桌面普通模式可置顶 Agents、API 中的行。按置顶顺序移到组外，取消后归位，不复制链接。 |
 | Claude Code、Agents | Claude Code 与其配置一起显隐；其他客户端放在 Agents。隐藏不是禁用路由。 |
-| [Team](./team.md) | Team Keys 在前，随后是各团队。组头开关控制管理入口和路由，不控制密钥权限（§9）。不再放进偏好菜单的扩展列表。 |
+| [Team](./team.md) | 正式内置功能，始终可用，无需开启全局开关。Team Keys 在前，随后是各团队；停用或删除针对具体团队（§9）。 |
 | API | 包含 [Image API](./image-workspace.md)（`/image/api`）。按配置任务归类，不因路径前缀把它放回绘画工作区。 |
 | [MCP](./mcp.md) | MCP Tools、各 MCP profile、新建 profile。移出扩展，不重复列出；保留的 Server Tools 路由不等于菜单项。 |
 | Power-ups | 只列已启用的[测试台](./bench.md)、护栏及策略组、策略、密钥保护、历史，以及技能；全部关闭则省略。偏好菜单「扩展 / Power-ups」仍管开关，还包括 Image、VModel、Workspace；这些入口不因此移入本组。 |
 
-**折叠与编辑。** 未记录偏好时展开当前页所在组；首次手动折叠或展开后，保存完整展开集合（`scenario.gatewayGroups`，由 `uiPrefs` 本地缓存并同步到服务端，允许全收起）。刷新或换页不再强制展开，当前页所在组收起时以强调色标记组名。桌面侧栏、浮层和手机面板共用偏好。眼睛进入原位编辑，隐藏行变灰，关闭的 Team 恢复组头。显隐和开关立即生效，只有编辑时的折叠是临时的。
+**折叠与编辑。** 未记录偏好时展开当前页所在组；首次手动折叠或展开后，保存完整展开集合（`scenario.gatewayGroups`，由 `uiPrefs` 本地缓存并同步到服务端，允许全收起）。刷新或换页不再强制展开，当前页所在组收起时以强调色标记组名。桌面侧栏、浮层和手机面板共用偏好。眼睛进入原位编辑，隐藏行变灰；Team 只能折叠，不能隐藏。显隐立即生效，只有编辑时的折叠是临时的。
 
 **归属与落点分开。** `scenario` 仍是 activity key。`/agent` 记住本机最近的 `/agent/` 客户端或 API 配置（含 Claude Code profile，不含 Team）；隐藏后退到注册表首个可见配置，再兜底 Claude Code。Team、MCP、Power-ups 和 `/image/api` 都属于网关，但不覆盖这份记忆。核对[导航树](../frontend/src/layout/useActivityItems.tsx)、[分组](../frontend/src/layout/GatewayGroups.tsx)、[归属](../frontend/src/layout/activeActivity.ts)、[落点](../frontend/src/features/scenario/lastAgent.ts)和[路由](../frontend/src/routes/appRoutes.tsx)。
 
@@ -36,7 +36,7 @@
 | P2 Dashboard 概览 | ❌ 已删除（2026-09-30） | 实现过 `/dashboard/overview`（网关状态、需要处理的事项、各 Agent 最近请求），也试过并入 `/agent`；评审认为整页意义不大：网关状态由 rail 表达，Agent 列表与 sidebar 重复。已删除，旧地址重定向到用量页 |
 | P3 导航减负 | ✅ | 底部 4 个按钮合并为偏好菜单；单页 activity 不弹 sidebar；时间范围改为页内筛选；profile / Team 行以名字为主标签；折叠时 rail 浮层；900–1200px 自动折叠；断线指示收进 rail；Dashboard 默认进入用量页。⌘K 未做（增量，后续再议）；GitHub star：两处——Agent 页顶部的可关闭横幅（关闭后 4 天内不再显示，只记在本机浏览器 / 窗口里，不跨端同步；Team 页不显示），以及 sidebar 底部版本号旁常驻的「star」小链接，和版本号同一写法、徽标颜色跟随版本徽标 |
 | P4 Agent 页 | ✅（Profile 合并暂缓） | A–D 已落地：descriptor 模板、配置状态；E 中插件与模式切换的挪位、Quick Start 3 步重排，评审后撤回。见 `agent-page-redesign.md` 顶部进度表 |
-| `/agent` 目录页拆除、Power-ups 迁移 | ✅ 已完成（2026-09-30） | `/agent` 卡片页与 sidebar 重复，删除：`/agent`（rail、落地页、`*`）直接打开上次的 Agent 页（[现落点实现](../frontend/src/features/scenario/lastAgent.ts)，本机记忆，隐藏了则退到第一个可见的）；显示/隐藏改为 sidebar 标题栏的眼睛按钮进入的编辑状态（隐藏的行变灰列出，每行一个眼睛开关）；眼睛第一次出现时弹出指向它的引导气泡，点「知道了」或用过一次眼睛后不再出现（只记在本机）。曾试过铅笔图标（不直观）和悬停眼睛 + 底部「已隐藏 N 个」（不如一个固定入口加一次性教学清楚），均已替换，Agent 的一句话介绍变为 sidebar 行的延迟 tooltip。当时 Power-ups 管的是"rail 上有哪些项"，Team / Image 的开关一并并入。位置几经调整：rail 图标列表（挤掉 Help）、rail 底部单独按钮（看起来奇怪），最终放进左下角用户菜单的二级菜单「Power-ups ›」（悬停展开），与语言、主题这类设定放在一起。挪了位置的入口都配一次性引导气泡（`components/CoachMark` + `hooks/useOneTimeTip`）：眼睛按钮一个、用户按钮一个（"扩展功能的开关移到了这里"）；同一时间只显示一个，用户按钮的排在眼睛之后；点「知道了」或用过一次该入口即永久关闭，只记在本机浏览器 / 窗口里 |
+| `/agent` 目录页拆除、Power-ups 迁移 | ✅ 已完成（2026-09-30） | `/agent` 卡片页与 sidebar 重复，删除：`/agent`（rail、落地页、`*`）直接打开上次的 Agent 页（[现落点实现](../frontend/src/features/scenario/lastAgent.ts)，本机记忆，隐藏了则退到第一个可见的）；显示/隐藏改为 sidebar 标题栏的眼睛按钮进入的编辑状态（隐藏的行变灰列出，每行一个眼睛开关）；眼睛第一次出现时弹出指向它的引导气泡，点「知道了」或用过一次眼睛后不再出现（只记在本机）。曾试过铅笔图标（不直观）和悬停眼睛 + 底部「已隐藏 N 个」（不如一个固定入口加一次性教学清楚），均已替换，Agent 的一句话介绍变为 sidebar 行的延迟 tooltip。历史方案（已被上方现行契约取代）：当时 Power-ups 管的是"rail 上有哪些项"，Team / Image 的开关一并并入。位置几经调整：rail 图标列表（挤掉 Help）、rail 底部单独按钮（看起来奇怪），最终放进左下角用户菜单的二级菜单「Power-ups ›」（悬停展开），与语言、主题这类设定放在一起。挪了位置的入口都配一次性引导气泡（`components/CoachMark` + `hooks/useOneTimeTip`）：眼睛按钮一个、用户按钮一个（"扩展功能的开关移到了这里"）；同一时间只显示一个，用户按钮的排在眼睛之后；点「知道了」或用过一次该入口即永久关闭，只记在本机浏览器 / 窗口里 |
 
 ---
 
