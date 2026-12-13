@@ -33,7 +33,7 @@ func run() error {
 		defaultLib = os.Getenv("YZMA_LIB")
 		defaultLayers = -1
 	}
-	lib := flag.String("lib", defaultLib, "trusted llama.cpp library directory (implies -backend llama)")
+	lib := flag.String("lib", defaultLib, "trusted llama.cpp directory or auto for managed lib/")
 	timeout := flag.Duration("timeout", 3*time.Minute, "request deadline including queue and inference")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	var opts infer.CPUOptions
@@ -41,6 +41,7 @@ func run() error {
 	flag.BoolVar(&opts.Policy.DisableTools, "disable-tools", false, "reject tools and tool history")
 	flag.BoolVar(&opts.Policy.DisableThinking, "disable-thinking", false, "reject explicit thinking requests")
 	flag.DurationVar(&opts.SessionTTL, "session-ttl", 0, "idle KV session lifetime (0 defaults to 5m)")
+	checkLib := flag.Bool("check-lib", false, "check llama.cpp and selected device without loading weights")
 	listGPUs := flag.Bool("list-gpus", false, "list local llama.cpp GPUs from -lib")
 	budget := flag.Uint64("vram-mib", 0, "per-device reservation limit for llama offload (MiB)")
 	contextCost := flag.Uint64("vram-context-mib", 0, "estimated KV and workspace MiB per sequence, required with -vram-mib")
@@ -56,10 +57,25 @@ func run() error {
 	flag.IntVar(&opts.Context, "context", 2048, "prompt and generation budget per request")
 	flag.BoolVar(&opts.Batch, "batch", false, "coalesce concurrent decode steps on supported models")
 	flag.Parse()
-	if *listGPUs {
+	var libErr error
+	*lib, libErr = resolveLibrary(*lib, *checkLib || *listGPUs || opts.GPULayers != 0 || opts.Backend == "llama")
+	if libErr != nil {
+		return libErr
+	}
+	if *listGPUs || *checkLib {
 		devices, err := infer.LlamaGPUs(*lib)
 		if err != nil {
 			return err
+		}
+		if *checkLib {
+			selected := "cpu"
+			if deviceProfile != "cpu" {
+				selected, err = profileDevice(deviceProfile, opts.GPUDevice, devices)
+				if err != nil {
+					return err
+				}
+			}
+			fmt.Printf("Loaded llama.cpp from %s (profile %s, device %s)\n", *lib, deviceProfile, selected)
 		}
 		if len(devices) == 0 {
 			fmt.Println("No local llama.cpp GPUs found")

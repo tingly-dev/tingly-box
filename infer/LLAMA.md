@@ -3,6 +3,29 @@
 TB 保留现有 SQLite 驱动和 CGO 构建。Infer 使用 yzma v1.35.0 动态加载 llama.cpp b13171，支持 CGO_ENABLED=0。
 按 [README](README.md) 准备可信库目录。单文件、目录及 TB 原生模式均以 [catalog.go](catalog.go) 中的 SHA-256 验证模型，文件名不影响选择。
 
+## 动态库安装
+
+在 infer 目录执行。每次选择同一 TARGET，默认跟随本机，macOS 使用 Metal，Windows 和 Linux 使用 CPU。
+
+```sh
+task llama:fetch
+task llama:check
+task start MODEL=.local/qwen.gguf
+```
+
+| TARGET | 发行包 | amd64 或 arm64 |
+|---|---|---|
+| mac、mac:metal、mac:cpu | macOS 通用后端包 | 按架构选择 |
+| win:cpu、linux:cpu | Windows CPU、Ubuntu CPU | 按架构选择 |
+| win:amd、linux:amd | Vulkan，选择 AMD 显卡 | 按架构选择 |
+| win:cuda、linux:cuda | CUDA 和配套 cudart 两个包 | x64 为 Windows 12.4、Linux 12.8，arm64 为 13.5 |
+
+例如在 Windows AMD 主机分别运行 `task llama:fetch TARGET=win:amd`、`task llama:check TARGET=win:amd`、`task start TARGET=win:amd`。fetch 可跨平台下载，CPU_ARCH 可指定 amd64 或 arm64。check 和 start 只运行本机配置。驱动由系统提供。CUDA 首次下载数百 MiB，解压时还需同时容纳压缩包和动态库。
+
+默认路径为 `infer/lib/b13171/<系统>-<架构>-<配置>/`。重复 fetch 校验并复用现有目录。校验失败时先将旧目录移出 lib，再重新 fetch。task start 不会自动联网。LIB 优先于 YZMA_LIB，二者均未指定时采用 auto。手工指定的目录须可信，不使用安装清单校验。CPU 可用 `task start LIB=none` 指定 GoInfer。
+
+直接运行 CLI 时可从 infer 目录传 `-lib auto`。TB 原生模式继续显式传 TINGLY_INFER_LIB，例如 Apple Silicon 指向 `infer/lib/b13171/darwin-arm64-metal` 的绝对路径，并按需设置 GPU 层数。动态库和模型分别安装，Qwen 示例仍走 GoInfer CPU。
+
 ## M7 新增权重
 
 | 模型 ID | 权重来源 | Linux amd64 CPU 验收 |

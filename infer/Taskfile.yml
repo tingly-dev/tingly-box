@@ -3,7 +3,7 @@ version: '3'
 vars:
   TARGET: '{{if eq OS "darwin"}}mac{{else if eq OS "windows"}}win:cpu{{else}}linux:cpu{{end}}'
   MODEL: '{{.TINGLY_QWEN | default ".local/qwen.gguf"}}'
-  LIB: '{{.YZMA_LIB | default ""}}'
+  LIB: '{{.YZMA_LIB | default "auto"}}'
 
 tasks:
   default:
@@ -16,7 +16,7 @@ tasks:
       MACHINE: '{{if .CPU_ARCH}}{{.CPU_ARCH}}{{else if eq .SYSTEM OS}}{{ARCH}}{{else if eq .SYSTEM "darwin"}}arm64{{else}}amd64{{end}}'
       PROFILE: '{{if eq .TARGET "mac"}}metal{{else if contains ":" .TARGET}}{{last (splitList ":" .TARGET)}}{{else}}cpu{{end}}'
       BIN: './.local/bin/{{.SYSTEM}}-{{.MACHINE}}-{{.PROFILE}}/tingly-infer{{if eq .SYSTEM "windows"}}.exe{{end}}'
-    requires:
+    requires: &targets
       vars:
         - name: TARGET
           enum: [win, 'win:cpu', 'win:amd', 'win:cuda', mac, 'mac:metal', 'mac:cpu', linux, 'linux:cpu', 'linux:amd', 'linux:cuda']
@@ -32,7 +32,7 @@ tasks:
     desc: Build and serve MODEL on the host with optional LIB and flags after --
     aliases: [run]
     vars: *platform
-    preconditions:
+    preconditions: &native
       - sh: 'test "{{.SYSTEM}}/{{.MACHINE}}" = "{{OS}}/{{ARCH}}"'
         msg: Cross-target binaries can only be built here. Start on a matching host.
     env:
@@ -41,6 +41,23 @@ tasks:
     cmds:
       - task: build
       - '"{{.BIN}}" -model "$INFER_MODEL" -lib "$INFER_LIB" {{.CLI_ARGS}}'
+
+  llama:fetch:
+    desc: Download and verify the target llama.cpp runtime into lib/
+    vars: *platform
+    requires: *targets
+    cmds:
+      - CGO_ENABLED=0 go run ./script/llama "{{.SYSTEM}}-{{.MACHINE}}-{{.PROFILE}}"
+
+  llama:check:
+    desc: Verify and load local llama.cpp libraries and check device selection
+    vars: *platform
+    preconditions: *native
+    env:
+      INFER_LIB: '{{.LIB}}'
+    cmds:
+      - task: build
+      - '"{{.BIN}}" -lib "$INFER_LIB" -check-lib {{.CLI_ARGS}}'
 
   win:cpu:
     aliases: [win]

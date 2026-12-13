@@ -6,3 +6,6 @@
 
 # The repository ignores script directories globally.
 !/script/
+
+# Versioned native runtime downloads
+/lib/

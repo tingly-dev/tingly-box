@@ -24,3 +24,16 @@ func TestProfileDevice(t *testing.T) {
 		}
 	}
 }
+
+func TestLibraryDiscovery(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if dir, err := resolveLibrary("auto", false); dir != "" || err != nil {
+		t.Fatal(dir, err)
+	}
+	if _, err := resolveLibrary("auto", true); err == nil {
+		t.Fatal("required pack absent")
+	}
+	if dir, err := resolveLibrary("custom", true); err != nil || dir != "custom" {
+		t.Fatal(dir, err)
+	}
+}

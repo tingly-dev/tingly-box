@@ -15,6 +15,8 @@ Tingly Box 的实验性本地推理引擎。独立的 Go 1.27 模块，进入 in
 task --list
 task example:qwen:fetch             # 可选，下载约 645 MiB 的 Q8_0 权重
 task example:qwen                   # CPU 单轮问答，执行后退出
+task llama:fetch                    # 按本机配置安装到 lib/b13171/
+task llama:check                    # 无需模型，检查库和目标设备
 task build                          # 本机默认配置
 task start                          # 构建并启动，默认 127.0.0.1:18191
 ```
@@ -28,13 +30,15 @@ task start                          # 构建并启动，默认 127.0.0.1:18191
 上述平台任务只构建。启动时用 TARGET 选择本机配置。模型路径按 MODEL、TINGLY_QWEN、.local/qwen.gguf 的顺序选择。LIB 可通过 YZMA_LIB 提供。
 
 ```sh
-task start TARGET=win:amd LIB=C:/llama-vulkan MODEL=C:/models/qwen.gguf
-task start TARGET=mac LIB=/path/to/llama-metal
+task llama:fetch TARGET=win:amd
+task llama:check TARGET=win:amd
+task start TARGET=win:amd MODEL=C:/models/qwen.gguf
+# macOS 默认 Metal，在 Mac 上运行 task llama:fetch 后可直接 task start
 task start TARGET=linux:cpu MODEL=/path/to/qwen.gguf -- -port 18192 -sessions 1
 task build TARGET=mac:cpu CPU_ARCH=amd64
 ```
 
-CPU 默认用 GoInfer，传 LIB 切换到 llama.cpp CPU。GPU 构建需要目标机另备[对应动态库](LLAMA.md)，默认请求卸载全部层。AMD 指显卡，支持 HIP/ROCm 或能识别 Radeon/AMD 的 Vulkan 设备。找不到匹配设备时启动报错。更多说明见[平台设计](.design/execution.md#task-平台构建)和[示例](script/example/README.md)。
+task start 自动发现 [lib/ 内的对应动态库](LLAMA.md#动态库安装)。CPU 未安装时使用 GoInfer，已安装时可用 LIB=none 强制使用 GoInfer。GPU 默认请求卸载全部层。AMD 指显卡，支持 HIP/ROCm 或能识别 Radeon/AMD 的 Vulkan 设备。找不到匹配设备时启动报错。更多说明见[平台设计](.design/execution.md#task-平台构建)和[示例](script/example/README.md)。
 
 ## M8 管理策略
 
@@ -349,11 +353,10 @@ TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestTinglyInferChat$' ./internal/cli
 动态库具有本机代码执行权限，仅从可信来源获取，核对哈希后在私有目录解压。
 
 ```sh
-cd .local
-curl -fL https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b13171-bin-ubuntu-x64.tar.gz -o llama.tar.gz
-echo "9dfd06783e12d2d03db426fa77497f380acea847b8b3ce1c24b9d6b11b401e9b  llama.tar.gz" | sha256sum -c - && tar xzf llama.tar.gz
-cd ..
-export YZMA_LIB="$PWD/.local/llama-b13171" TINGLY_QWEN="$PWD/.local/qwen.gguf"
+# Linux x64 示例
+task llama:fetch TARGET=linux:cpu
+task llama:check TARGET=linux:cpu
+export YZMA_LIB="$PWD/lib/b13171/linux-amd64-cpu" TINGLY_QWEN="$PWD/.local/qwen.gguf"
 CGO_ENABLED=0 go test -count=1 -run "TestQwen|TestLlama" .
 CGO_ENABLED=0 go run ./cmd/tingly-infer -backend llama -lib "$YZMA_LIB" -model "$TINGLY_QWEN"
 ```
