@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1290" viewBox="0 0 1520 1290" role="img" aria-labelledby="title desc">
+<title id="title">Tingly Box 与 tingly-infer 的架构及验收状态</title>
+<desc id="desc">客户端通过 Box 调用独立的 Infer 进程。Infer 管理模型与调度，复用 GoInfer 进行本地生成，并将文本与工具调用转为 OpenAI 报文。图下方区分已验证、待验证和待开发功能。</desc>
+<defs>
+<marker id="a0" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8Z" fill="#235ba7"/></marker>
+<marker id="a1" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8Z" fill="#006f62"/></marker>
+<marker id="a2" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8Z" fill="#445e70"/></marker>
+<marker id="a3" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8Z" fill="#6748a1"/></marker>
+</defs><g font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif">
+<rect x="0" y="0" width="1520" height="1290" rx="0" fill="#f5f8fb" stroke="none" stroke-width="2" stroke-dasharray="none"/>
+<rect x="0" y="0" width="1520" height="118" rx="0" fill="#102c42" stroke="none" stroke-width="2" stroke-dasharray="none"/>
+<text x="52" y="57" font-size="40" fill="#ffffff" font-weight="700" text-anchor="start">Tingly Box  ×  tingly-infer</text>
+<text x="54" y="94" font-size="23" fill="#bde5e1" font-weight="400" text-anchor="start">从网关请求到本地模型生成</text>
+<text x="1466" y="51" font-size="23" fill="#92e7d8" font-weight="700" text-anchor="end">M5    /    实验分支</text>
+<text x="1466" y="89" font-size="19" fill="#d6e4ef" font-weight="400" text-anchor="end">2026-12-13     ·     3a8a23b1b</text>
+<text x="52" y="167" font-size="20" fill="#006f62" font-weight="700" text-anchor="start">01</text>
+<text x="99" y="167" font-size="26" fill="#102c42" font-weight="700" text-anchor="start">谁接收请求，谁执行推理</text>
+<text x="1466" y="166" font-size="19" fill="#445e70" font-weight="400" text-anchor="end">蓝色箭头表示请求，绿色箭头表示返回</text>
+<rect x="52" y="193" width="325" height="190" rx="14" fill="#fff" stroke="#d4e0e7" stroke-width="2" stroke-dasharray="none"/>
+<rect x="53" y="194" width="323" height="58" rx="12" fill="#e5edf3" stroke="none" stroke-width="2" stroke-dasharray="none"/>
+<text x="75" y="233" font-size="25" fill="#102c42" font-weight="700" text-anchor="start">客户端 / Agent</text>
+<text x="75" y="286" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">选择模型别名 local-chat</text>
+<text x="75" y="320" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">声明工具，接收文本或调用</text>
+<text x="75" y="354" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">检查权限、执行工具并回传</text>
+<rect x="492" y="193" width="421" height="190" rx="14" fill="#fff" stroke="#d4e0e7" stroke-width="2" stroke-dasharray="none"/>
+<rect x="493" y="194" width="419" height="58" rx="12" fill="#e2efff" stroke="none" stroke-width="2" stroke-dasharray="none"/>
+<text x="515" y="233" font-size="25" fill="#235ba7" font-weight="700" text-anchor="start">Tingly Box  ·  网关</text>
+<text x="515" y="286" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">校验 Box 模型令牌，解析路由</text>
+<text x="515" y="320" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">复用 OpenAI 提供商，管理用量</text>
+<text x="515" y="354" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">转换 Anthropic 请求与响应事件</text>
+<rect x="1030" y="193" width="438" height="190" rx="14" fill="#fff" stroke="#d4e0e7" stroke-width="2" stroke-dasharray="none"/>
+<rect x="1031" y="194" width="436" height="58" rx="12" fill="#d9f3ed" stroke="none" stroke-width="2" stroke-dasharray="none"/>
+<text x="1053" y="233" font-size="25" fill="#006f62" font-weight="700" text-anchor="start">tingly-infer  ·  独立工作进程</text>
+<text x="1053" y="286" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">仅监听本机，默认 127.0.0.1:18191</text>
+<text x="1053" y="320" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">接收 OpenAI Chat，加载本地权重</text>
+<text x="1053" y="354" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">返回文本、工具调用和 token 用量</text>
+<text x="434.5" y="248" font-size="18" fill="#235ba7" font-weight="700" text-anchor="middle">两种协议</text>
+<path d="M381 263H487" fill="none" stroke="#235ba7" stroke-width="2.5" marker-end="url(#a0)"/>
+<text x="434.5" y="316" font-size="18" fill="#006f62" font-weight="700" text-anchor="middle">原协议</text>
+<path d="M488 331H382" fill="none" stroke="#006f62" stroke-width="2.5" marker-end="url(#a1)"/>
+<text x="971.5" y="248" font-size="18" fill="#235ba7" font-weight="700" text-anchor="middle">OpenAI</text>
+<path d="M917 263H1025" fill="none" stroke="#235ba7" stroke-width="2.5" marker-end="url(#a0)"/>
+<text x="971.5" y="316" font-size="18" fill="#006f62" font-weight="700" text-anchor="middle">JSON / SSE</text>
+<path d="M1026 331H918" fill="none" stroke="#006f62" stroke-width="2.5" marker-end="url(#a1)"/>
+<rect x="52" y="406" width="1416" height="72" rx="10" fill="#ffffff" stroke="#d4e0e7" stroke-width="2" stroke-dasharray="none"/>
+<text x="77" y="451" font-size="21" fill="#235ba7" font-weight="700" text-anchor="start">注册</text>
+<text x="165" y="451" font-size="20" fill="#173349" font-weight="700" text-anchor="start">手动启动 Infer</text>
+<text x="379" y="451" font-size="20" fill="#173349" font-weight="700" text-anchor="start">TB 执行 infer connect</text>
+<text x="673" y="451" font-size="20" fill="#173349" font-weight="700" text-anchor="start">鉴权与 /healthz 探测</text>
+<text x="966" y="451" font-size="20" fill="#173349" font-weight="700" text-anchor="start">试生成 1 个 token</text>
+<text x="1229" y="451" font-size="20" fill="#173349" font-weight="700" text-anchor="start">写入提供商和规则</text>
+<path d="M326 443h31" fill="none" stroke="#235ba7" stroke-width="2.5" marker-end="url(#a0)"/>
+<path d="M619 443h31" fill="none" stroke="#235ba7" stroke-width="2.5" marker-end="url(#a0)"/>
+<path d="M909 443h31" fill="none" stroke="#235ba7" stroke-width="2.5" marker-end="url(#a0)"/>
+<path d="M1172 443h31" fill="none" stroke="#235ba7" stroke-width="2.5" marker-end="url(#a0)"/>
+<text x="52" y="535" font-size="20" fill="#006f62" font-weight="700" text-anchor="start">02</text>
+<text x="99" y="535" font-size="26" fill="#102c42" font-weight="700" text-anchor="start">Infer 如何把 token 变成可用的 API 报文</text>
+<text x="1466" y="533" font-size="19" fill="#445e70" font-weight="400" text-anchor="end">绿色为 Infer 的服务逻辑，紫色为复用的推理库</text>
+<rect x="52" y="562" width="321" height="214" rx="14" fill="#fff" stroke="#d4e0e7" stroke-width="2" stroke-dasharray="none"/>
+<text x="72" y="597" font-size="18" fill="#006f62" font-weight="700" text-anchor="start">Infer</text>
+<text x="72" y="638" font-size="25" fill="#102c42" font-weight="700" text-anchor="start">请求准入</text>
+<text x="72" y="680" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">校验模型、历史和参数</text>
+<text x="72" y="713" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">按模型排队，限制并发</text>
+<text x="72" y="746" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">处理超时和取消</text>
+<path d="M377 669h35" fill="none" stroke="#445e70" stroke-width="2.5" marker-end="url(#a2)"/>
+<rect x="417" y="562" width="321" height="214" rx="14" fill="#fff" stroke="#d4e0e7" stroke-width="2" stroke-dasharray="none"/>
+<text x="437" y="597" font-size="18" fill="#6748a1" font-weight="700" text-anchor="start">GoInfer</text>
+<text x="437" y="638" font-size="25" fill="#102c42" font-weight="700" text-anchor="start">模板与分词</text>
+<text x="437" y="680" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">按模型渲染工具和历史</text>
+<text x="437" y="713" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">分词后检查上下文预算</text>
+<text x="437" y="746" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">强制调用时约束采样</text>
+<path d="M742 669h35" fill="none" stroke="#445e70" stroke-width="2.5" marker-end="url(#a2)"/>
+<rect x="782" y="562" width="321" height="214" rx="14" fill="#fff" stroke="#d4e0e7" stroke-width="2" stroke-dasharray="none"/>
+<text x="802" y="597" font-size="18" fill="#6748a1" font-weight="700" text-anchor="start">GoInfer + aikit</text>
+<text x="802" y="638" font-size="25" fill="#102c42" font-weight="700" text-anchor="start">本地生成</text>
+<text x="802" y="680" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">预填充与 KV 缓存</text>
+<text x="802" y="713" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">量化矩阵计算、逐步解码</text>
+<text x="802" y="746" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">CPU 默认，GPU 可选</text>
+<path d="M1107 669h35" fill="none" stroke="#445e70" stroke-width="2.5" marker-end="url(#a2)"/>
+<rect x="1147" y="562" width="321" height="214" rx="14" fill="#fff" stroke="#d4e0e7" stroke-width="2" stroke-dasharray="none"/>
+<text x="1167" y="597" font-size="18" fill="#006f62" font-weight="700" text-anchor="start">Infer + GoInfer</text>
+<text x="1167" y="638" font-size="25" fill="#102c42" font-weight="700" text-anchor="start">回复与流式输出</text>
+<text x="1167" y="680" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">分离推理内容和正文</text>
+<text x="1167" y="713" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">解析工具，检查参数</text>
+<text x="1167" y="746" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">生成 OpenAI JSON 或 SSE</text>
+<rect x="52" y="797" width="1416" height="113" rx="14" fill="#e9eff5" stroke="none" stroke-width="2" stroke-dasharray="none"/>
+<text x="76" y="837" font-size="21" fill="#006f62" font-weight="700" text-anchor="start">模型管理</text>
+<text x="232" y="837" font-size="21" fill="#173349" font-weight="400" text-anchor="start">固定 GGUF 摘要  ·  单文件或目录加载  ·  热重载失败保留旧模型  ·  旧请求排空后卸载</text>
+<text x="76" y="883" font-size="21" fill="#6748a1" font-weight="700" text-anchor="start">运行依赖</text>
+<text x="232" y="883" font-size="21" fill="#173349" font-weight="400" text-anchor="start">Go 1.27  /  GoInfer v0.27.0  /  aikit v2.2.1</text>
+<text x="821" y="883" font-size="19" fill="#445e70" font-weight="700" text-anchor="start">独立对照路径</text>
+<text x="975" y="883" font-size="20" fill="#173349" font-weight="400" text-anchor="start">TinyStories  ·  yzma + llama.cpp</text>
+<text x="52" y="965" font-size="20" fill="#006f62" font-weight="700" text-anchor="start">03</text>
+<text x="99" y="965" font-size="26" fill="#102c42" font-weight="700" text-anchor="start">能力边界与下一步</text>
+<rect x="52" y="992" width="456" height="197" rx="14" fill="#fff" stroke="#bdccd8" stroke-width="2" stroke-dasharray="none"/>
+<rect x="72" y="1011" width="124" height="41" rx="8" fill="#d8f2eb" stroke="none" stroke-width="2" stroke-dasharray="none"/>
+<text x="87" y="1040" font-size="21" fill="#006f62" font-weight="700" text-anchor="start">已验证</text>
+<text x="74" y="1090" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">Qwen 2.5 / 3 / 3.5 本地文本与工具</text>
+<text x="74" y="1125" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">Qwen2.5 通过 TB 双协议联调</text>
+<text x="74" y="1160" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">Inkling 2 Mini 单工具强制调用</text>
+<rect x="532" y="992" width="456" height="197" rx="14" fill="#fff" stroke="#bdccd8" stroke-width="2" stroke-dasharray="none"/>
+<rect x="552" y="1011" width="124" height="41" rx="8" fill="#ffebce" stroke="none" stroke-width="2" stroke-dasharray="none"/>
+<text x="567" y="1040" font-size="21" fill="#945005" font-weight="700" text-anchor="start">待验证</text>
+<text x="554" y="1090" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">CUDA / Metal 仅完成构建</text>
+<text x="554" y="1125" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">Inkling 自动选工具曾触发超时</text>
+<text x="554" y="1160" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">量化吞吐、长上下文和并发收益</text>
+<rect x="1012" y="992" width="456" height="197" rx="14" fill="#fff" stroke="#bdccd8" stroke-width="2" stroke-dasharray="8 6"/>
+<rect x="1032" y="1011" width="210" height="41" rx="8" fill="#e5edf3" stroke="none" stroke-width="2" stroke-dasharray="none"/>
+<text x="1047" y="1040" font-size="21" fill="#445e70" font-weight="700" text-anchor="start">待开发 / 待决策</text>
+<text x="1034" y="1090" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">TB 托管进程、故障恢复和摘除</text>
+<text x="1034" y="1125" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">跨租户 KV 隔离与设备显存调度</text>
+<text x="1034" y="1160" font-size="20" fill="#445e70" font-weight="400" text-anchor="start">多模态输入和通用结构化输出</text>
+<text x="53" y="1240" font-size="21" fill="#006f62" font-weight="700" text-anchor="start">读图提示</text>
+<text x="176" y="1240" font-size="20" fill="#173349" font-weight="400" text-anchor="start">Anthropic 客户端需要单独配置 TB 路由。Infer 不执行工具，也不直接提供 Anthropic Messages 接口。</text>
+</g></svg>
