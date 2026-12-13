@@ -1,16 +1,16 @@
 # tingly-infer 技术决策与验收计划
 
-2026-12-12 · 实验分支 experiment/tingly-infer
+2026-12-13 · 实验分支 experiment/tingly-infer
 
 ## 决策
 
-Qwen 默认使用纯 Go CPU 后端。Tingly Infer 负责请求校验、上下文预算、流式协议、
+Qwen 和 Inkling 默认使用纯 Go CPU 后端。Tingly Infer 负责请求校验、上下文预算、流式协议、
 取消、限流和计量。通过 GoInfer 的公开 chat、tokenizer 和 decoder 包复用模板、
 分词、量化算子、逐 token 生成和 KV 存储。包内可调用 OpenCPU 和 CPU.Chat。
 独立进程通过现有 OpenAI Provider 接入 Box。TinyStories 保留为可逐层调试的数值基准。
 
 GoInfer v0.27.0 要求 Go 1.27。infer 自带 go.work，与根模块的 Go 1.26 隔离。
-CPU 使用 int8int8，直接加载校验过的 GGUF，避免在模型目录生成约 610 MiB 的
+Qwen CPU 使用 int8int8，直接加载校验过的 GGUF，避免在模型目录生成约 610 MiB 的
 .giw 文件。代价是每次启动都需重新加载和转换。默认构建无需原生动态库。
 只有显式使用 gguf 构建标签和 -lib 才进入 llama.cpp 对照路径。
 
@@ -31,22 +31,39 @@ Apache-2.0、llama.cpp MIT、各平台运行库与模型的许可和声明。当
 
 | 模型及依据 | 架构差异 | 验收状态 |
 | --- | --- | --- |
-| [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/main/config.json) | 24 层，14 个查询头，2 个 KV 头，头维 64，模型上下文 32768 | 官方 [Q8_0](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) 中文单轮通过，服务限制 2048 |
-| [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/config.json) | 28 层，16 个查询头，8 个 KV 头，头维 128；需处理思考模板 | 官方 Q8_0 已通过直接回答、开启思考和截断测试，服务限制 2048 |
-| [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/config.json) | 线性注意力与全注意力混合，涉及循环状态 | 待验证状态恢复，不能套用全注意力内存公式 |
-| [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) | 26.4B 总参数，24 层中间 12 层执行三次，每 token 共 48 次层计算，128 选 8 专家 | 已调研，尚未加载 |
+| [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/main/config.json) | 24 层，14 个查询头，2 个 KV 头，头维 64，模型上下文 32768 | 官方 [Q8_0](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) 中文单轮通过，默认窗口 2048 |
+| [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B/blob/main/config.json) | 28 层，16 个查询头，8 个 KV 头，头维 128；需处理思考模板 | 官方 Q8_0 已通过直接回答、开启思考和截断测试，默认窗口 2048 |
+| [Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B/blob/main/config.json) | 线性注意力与全注意力混合，涉及循环状态 | 社区 Q8_0 交错请求、会话续聊和改写末轮均通过 |
+| [Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) | 26.4B 总参数，24 层中间 12 层执行三次，每 token 共 48 次层计算，128 选 8 专家 | 社区 UD-IQ2_XXS 完整权重通过短文本冒烟测试 |
 
 [Inkling 配置](https://huggingface.co/thinkingmachines/Inkling-2-Mini/blob/main/config.json)
 包含局部 1024 窗口、全局注意力和视觉编码器。共享权重的各轮必须区分缓存状态。
 3.4B 激活参数无法代表权重驻留成本。官方混合 NVFP4/MXFP8 权重约 20 GB，
-建议先在 32 GB 以上设备测试 [GGUF](https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF) 文本路径，
-核查所选版本的循环层、模板和停止符，随后验证图像投影和多模态对齐。
-当前机器 16 GiB，未验证 Inkling，也未假定某种量化能达到目标质量。
+本机使用约 7.9 GiB 的 [Unsloth GGUF](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF)。
+GoInfer 打开 DirectLoad 和 NativeExperts，保留支持的原始专家量化布局，
+其余适用权重走 int4 路径。首次实验仅关闭思考时，32 个生成 token 内没有可见回答。
+现在由服务端在模板末尾添加受信任的文本通道头，同时初始化对应的回复解析器。
+限制 512 个位置、单并发、无持久 KV。原版混合精度、视觉、长上下文质量仍需单独验证。
+
+## M3 调度、会话和网关
+
+HTTP 层按模型分配执行槽和等待队列容量。队满、等待超限或同一会话正在执行时返回 429。
+总期限包括排队和生成。取消经 context 传递，无法强制抢占正在执行的底层算子。
+直接调用 CPU.Chat 的嵌入方自行控制并发。按模型限制 (并发数 + 会话数) × 窗口 ≤ 8192，
+独立模型的预算相加，需额外考虑权重和切换期间的峰值。
+
+默认不缓存。显式创建的随机会话句柄绑定当前模型实例与请求凭证摘要，
+由解码器比较实际 token 前缀。空闲项按最近使用顺序淘汰，五分钟过期。
+网关共享的提供商凭证无法区分终端用户，网关多租户接入前需由 Box 绑定调用身份，
+禁止将可猜测的外部会话名直接用作缓存键。当前仅建议可信客户端直连时开启。
+
+现有 Box OpenAI 路由已实测临时别名、模型令牌鉴权、普通请求和流式请求。
+工作进程由使用者显式启动，/healthz 只报告状态。自动托管前仍需启动探测、崩溃恢复和排空策略。
 
 ## M2 模型目录和资源管理
 
 模型 ID 由固定 SHA-256 决定，一个 ID 对应一个摘要。引入新量化版本时需要分配新 ID，
-或改用摘要作为重用键。GoInfer 的内存检查与请求预算统一按 2048 个位置估算，
+或改用摘要作为重用键。GoInfer 的内存检查与请求预算按配置窗口估算，Qwen 默认 2048，
 避免 Qwen3 按完整窗口预估 8.89 GiB KV。这个配置没有限制整个进程的 RSS。
 
 目录扫描先校验全部文件，再加载新增模型，保留已有模型和它们的并发限制。
@@ -66,7 +83,7 @@ completion_tokens 统计解码器发出的 token，不计未发出的 EOS。对�
 BenchmarkCPUChat 使用 37 token 的英文提示，生成 48 tokens，连续三次。
 排除加载后平均首段可读文本 187.9 ms，单次总耗时 1.97 s，含预填充平均每秒输出 24.34 tokens。
 本机直接运行 Go API 的小样本，不包含 HTTP 和排队。未测试 GPU 或多租户吞吐。
-Inkling 只在上游小型测试权重上验证了 Transformers 参考数值，未加载完整模型。
+M1 时 Inkling 只在上游小型测试权重上验证了 Transformers 参考数值，未加载完整模型。
 
 ## 资源预算与早期 llama.cpp 对照实测
 
@@ -91,15 +108,15 @@ max_tokens 为 48。三次均返回“中国的首都是北京。”，总用量
    截断、取消样本。与同版本 llama.cpp 对比输入 token、首步 logits 和贪心输出。
    每组预热后测 30 次，分开记录加载、排队、首 token、预填充吞吐、解码吞吐、
    P50/P95、峰值 RSS。已完成小模型五个 logits 对照、Qwen 客户端回归和三次 CPU 基准。
-2. **Go 调度和内存**。将当前单请求限流扩展为有界队列，按 token 预算准入。
+2. **Go 调度和内存**。已实现有界队列、按配置窗口准入和可选批解码。
    比较新建上下文和复用后清空 KV 的成本。交错运行两个租户样本，要求结果与独立请求一致，
-   取消后容量可回收。保留已实现的同步 SSE 写入与取消，验证慢客户端背压，再做分块预填充，再按不同序列 ID 做连续批处理。
+   取消后容量可回收。保留已实现的同步 SSE 写入与取消，验证慢客户端背压，再做分块预填充，评估跨序列连续批处理。
    前缀缓存键包含租户、模型摘要、模板、适配器和 token 前缀。禁止跨租户复用。
 3. **量化与设备**。对比 Q8_0、Q4_K_M 和平台原生后端。固定输入 128/1024、输出 128、
    并发 1/2/4。先比较正确率与内存，再选择 CPU 线程和 GPU 卸载层数。
    只有同条件吞吐提升且尾延迟、质量与内存符合目标时才默认启用优化。
 4. **网关和管理服务**。沿用 provider API Base。由管理服务按需拉起独立进程，
-   启动校验后注册，健康检查走真实生成，停机先摘除路由再排空。加入本机鉴权、
+   启动校验后注册，健康检查走真实生成，停机先摘除路由再排空。沿用已有工作进程鉴权，加入
    动态端口、失败退避和禁用开关。端到端测试覆盖客户端断连、429、崩溃重启和用量去重。
 5. **大模型验收**。继续扩展 Qwen3.5、Inkling 文本和视觉。每个模型单独记录
    格式、模板、停止规则、设备、资源预算和回归样本。未验收的能力不在模型列表宣告。

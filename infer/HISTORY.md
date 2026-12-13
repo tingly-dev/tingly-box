@@ -43,3 +43,69 @@ CGO_ENABLED=1 go test -race -run 'TestDirectorySwap|TestDirectoryRejects|TestPre
 
 下一步优先记录长上下文内存曲线与 P95 延迟，再决定 KV 复用和有界队列策略。
 Qwen3.5 与完整 Inkling 权重仍待验收。
+
+## M3 · 2026-12-13
+
+| 提交 | 验证范围 |
+| --- | --- |
+| `7b83bef56` | Qwen3.5-0.8B 社区 Q8_0，中文、算术、重复中文独立请求 |
+| `ae02b39f1` | Box 临时配置，真实路由与 OpenAI 工作进程，错误令牌拒绝、普通和流式回答 |
+| `d99864f7c` | 并发、等待容量、取消、按模型监控和可选 CPU 批解码 |
+| `f91ce8a39` | 工作进程鉴权、按模型与凭证隔离的 KV 会话、用量与前缀实验 |
+| `f5f7a050a` | 请求截止时间覆盖排队和生成 |
+| `9fdc9577c` | 单次长输入样本不输出百分位数 |
+| `663541486` | Inkling 2 Mini 社区低比特权重、文本回答通道和真实生成 |
+| `f78bf0046` | Qwen3.5 续聊与改写末轮的状态一致性 |
+| `0d8023797` | 修复网关遗漏的独立流式用量事件，验证别名和用量禁用开关 |
+
+### Qwen2.5 前缀与并发
+
+Linux amd64，Xeon Platinum 8573C，4 核配额，Go 1.27，CGO_ENABLED=0。
+固定 Q8_0，模型已加载，重复相同输入。计时包括模板、编码、预填充和生成一个 token，
+不含 HTTP、排队和加载。每组先执行一次带缓存的基准请求，再交替运行无缓存和复用请求。
+相同输入几乎完全命中前缀，是有利于缓存的特例。
+
+| 输入 / 复用 | 对数 | 无缓存 | 复用 | Go 堆快照 |
+| --- | --- | --- | --- | --- |
+| 128 / 127 | 30 | 中位 572.06 ms，P95 720.64 ms | 中位 67.99 ms，P95 89.16 ms | 1119 MiB |
+| 1056 / 1055 | 1 | 5.303 s | 84.35 ms | 841 MiB |
+| 3032 / 3031 | 1 | 31.20 s | 299.55 ms | 1098 MiB |
+
+最后一组与 Inkling 加载部分重叠。长输入只有单次观测，Go HeapAlloc 是采样时的堆占用，
+不能推导 KV 字节数或进程峰值。另一次真实会话测试复用 38/39 tokens，回答一致。
+
+两路并发各生成 32 tokens，独立执行 2.410 s，批解码 2.445 s。
+合并 31 步共 62 tokens，贪心输出一致。仅一次对照，当前没有收益证据，保留默认关闭。
+
+在 infer 目录按 README 设置 TINGLY_QWEN 后单独执行，避免其他推理作业干扰。
+
+```sh
+TINGLY_PROFILE=1 CGO_ENABLED=0 go test -count=1 -timeout 10m -run '^TestPrefixProfile$' -v .
+CGO_ENABLED=0 go test -count=1 -run '^TestParallelCheckpoint$' -v .
+CGO_ENABLED=1 go test -race -run 'TestWorkerAuth|TestHTTPDeadline|TestBoundedQueue|TestValidateCapacity|TestSessionOwnership|TestDirectorySwap|TestStreamAdmission|TestPrepareRollback' ./...
+```
+
+### 混合注意力与专家模型
+
+Qwen3.5-0.8B 逐次对比使用会话与全新解码的回答、生成长度和结束原因。
+首问 21 tokens，续聊 47 tokens 复用 23，替换最后一个问题后 47 tokens 复用 0。
+三次结果与独立计算相同。改写历史允许退回重新计算，不能假设共享文本必然命中。
+
+Inkling 2 Mini 使用 README 指定的 26.4B 参数社区量化文件，在 16 GiB 级 CPU 环境
+独立运行。输入 28 tokens，生成 2 tokens，结果恰为数字 2，回调拼接相同，结束原因为 stop。
+两次含校验及加载分别耗时 126.47 s、123.81 s。第二次以一秒间隔采样 /proc 中
+VmHWM，最后一次读到 5,923,472 KiB，退出前最后一秒可能漏采。GoInfer 预估
+加载预算 8.87 GiB。文件映射页可回收，短输入观测不能作为最低部署内存。
+没有验证原版混合精度、图像、GPU、长文或任务准确率。
+
+### 网关联调和验证范围
+
+工作进程启用测试密钥 local，用临时 Box 配置将 local-chat 路由至 Qwen2.5。
+错误模型令牌返回 401。修复前网关已计算用量，但提前跳过 choices 为空的尾部事件。
+修复后普通和 SSE 文本一致，include_usage 请求只收到一条用量，合计与普通响应相同，
+随后收到 [DONE]。内部协议测试还覆盖禁用输出时保留内部计量。此修复适用于
+Box 的 OpenAI Chat 透传路径，未改变跨协议转换逻辑。
+
+infer 默认及 gguf 构建均通过测试和 vet。三款 Qwen 使用真实权重，Inkling 单独执行。
+新增的 Qwen3.5 会话测试单独复跑通过。竞态检测仅覆盖上列调度、鉴权和生命周期用例。
+根模块运行 internal/protocol/stream 包与 README 的真实网关用例，未跑根仓库全量测试。
