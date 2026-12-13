@@ -23,6 +23,7 @@ import (
 //
 // Clients are automatically cleaned up via finalizers when garbage collected.
 type ClientPool struct {
+	native nativeSlot
 	// vmodelTransport dials this process's virtualserver; set once by the
 	// server that owns it (SetVModelTransport). Virtual providers cannot be
 	// served until it is set.
@@ -45,6 +46,9 @@ func NewClientPool() *ClientPool {
 // For Kimi Code OAuth providers, returns a KimiClient with special handling.
 // sessionID is resolved from ctx via typ.GetSessionID; pass context.Background() when no session is available.
 func (p *ClientPool) GetOpenAIClient(ctx context.Context, provider *typ.Provider, model string) OpenAIClientInterface {
+	if provider.APIBase == typ.NativeInferBase {
+		return p.native.client(provider)
+	}
 	sessionID := typ.GetSessionID(ctx)
 	logrus.WithContext(ctx).Debugf("Creating OpenAI client for provider: %s, session: %s", provider.Name, sessionID.Value)
 

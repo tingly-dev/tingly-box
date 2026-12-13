@@ -1,0 +1,233 @@
+//go:build infer
+
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"sync/atomic"
+	"time"
+
+	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/packages/ssestream"
+	"github.com/tingly-dev/tingly-box/infer"
+	"github.com/tingly-dev/tingly-box/internal/typ"
+)
+
+// The server owns one runtime. Per-request clients never close shared weights.
+type nativeSlot struct{ active atomic.Pointer[infer.Runtime] }
+
+func openNative() (*infer.Runtime, error) {
+	path := os.Getenv("TINGLY_INFER_MODEL")
+	if path == "" {
+		return nil, errors.New("set TINGLY_INFER_MODEL to a trusted GGUF file")
+	}
+	opts := infer.CPUOptions{Library: os.Getenv("TINGLY_INFER_LIB"), Queue: 4}
+	if opts.Library != "" {
+		opts.Backend = "llama"
+	}
+	return infer.Open(path, opts)
+}
+
+func ProbeNative(model string) error {
+	r, err := openNative()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	if r.ID() != model {
+		return fmt.Errorf("expected model %q, loaded %q", model, r.ID())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	res, err := r.Chat(ctx, []infer.Message{{Role: "user", Content: "Reply with OK."}}, infer.ChatOptions{MaxTokens: 1}, nil)
+	if err != nil {
+		return err
+	}
+	if res.CompletionTokens != 1 {
+		return errors.New("native probe produced no tokens")
+	}
+	return nil
+}
+
+func (p *ClientPool) StartNative() (func(), error) {
+	if os.Getenv("TINGLY_INFER_MODEL") == "" {
+		return func() {}, nil
+	}
+	r, err := openNative()
+	if err != nil {
+		return nil, err
+	}
+	if !p.native.active.CompareAndSwap(nil, r) {
+		r.Close()
+		return nil, errors.New("native model already loaded")
+	}
+	return func() {
+		if p.native.active.CompareAndSwap(r, nil) {
+			r.Close()
+		}
+	}, nil
+}
+
+// Unsupported SDK endpoints must never leave the process.
+type rejectTransport struct{}
+
+func (rejectTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("native inference supports chat only")
+}
+
+func (s *nativeSlot) client(p *typ.Provider) OpenAIClientInterface {
+	r := s.active.Load()
+	if r == nil {
+		return nil
+	}
+	base, err := newOpenAIClientWithTransport(p, typ.NativeInferBase, rejectTransport{})
+	if err != nil {
+		return nil
+	}
+	return &nativeClient{OpenAIClient: base, engine: r}
+}
+
+type nativeClient struct {
+	*OpenAIClient
+	engine infer.Backend
+}
+
+func (c *nativeClient) ListModels(context.Context) (*ModelListResult, error) {
+	return &ModelListResult{Models: []string{c.engine.ID()}}, nil
+}
+
+// Respect SDK union/override semantics once per request. The actual engine
+// receives typed Go values and emits callbacks, without a worker or SSE hop.
+func (c *nativeClient) input(req openai.ChatCompletionNewParams) ([]infer.Message, infer.ChatOptions, error) {
+	var in infer.ChatRequest
+	data, err := json.Marshal(req)
+	if err != nil {
+		return nil, infer.ChatOptions{}, err
+	}
+	if len(data) > 32<<10 {
+		return nil, infer.ChatOptions{}, errors.New("native chat input exceeds 32 KiB")
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&in); err != nil {
+		return nil, infer.ChatOptions{}, err
+	}
+	if in.Model != c.engine.ID() {
+		return nil, infer.ChatOptions{}, errors.New("native model unavailable")
+	}
+	opt, err := in.Options()
+	return in.Messages, opt, err
+}
+
+func nativeUsage(r infer.Result) openai.CompletionUsage {
+	u := openai.CompletionUsage{PromptTokens: int64(r.PromptTokens), CompletionTokens: int64(r.CompletionTokens), TotalTokens: int64(r.PromptTokens + r.CompletionTokens)}
+	u.PromptTokensDetails.CachedTokens = int64(r.CachedTokens)
+	return u
+}
+
+func (c *nativeClient) ChatCompletionsNew(ctx context.Context, req openai.ChatCompletionNewParams) (*openai.ChatCompletion, error) {
+	msgs, opt, err := c.input(req)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	r, err := c.engine.Chat(ctx, msgs, opt, nil)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	message := openai.ChatCompletionMessage{Role: "assistant", Content: r.Text}
+	if len(r.ToolCalls) > 0 {
+		// Populate the SDK union's raw fields used by AsFunction.
+		data, err := json.Marshal(r.ToolCalls)
+		if err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal(data, &message.ToolCalls); err != nil {
+			return nil, err
+		}
+	}
+	return &openai.ChatCompletion{ID: fmt.Sprintf("chatcmpl-%d", now.UnixNano()), Model: c.engine.ID(), Object: "chat.completion", Created: now.Unix(), Usage: nativeUsage(r), Choices: []openai.ChatCompletionChoice{{Message: message, FinishReason: r.FinishReason}}}, nil
+}
+
+type nativeIterator struct {
+	cancel   context.CancelFunc
+	events   chan openai.ChatCompletionChunk
+	current  openai.ChatCompletionChunk
+	terminal error // producer writes before closing events, only read after EOF
+	err      error
+}
+
+func (i *nativeIterator) Next() bool {
+	ev, ok := <-i.events
+	if !ok {
+		i.err = i.terminal
+		return false
+	}
+	i.current = ev
+	return true
+}
+func (i *nativeIterator) Current() openai.ChatCompletionChunk { return i.current }
+func (i *nativeIterator) Err() error                          { return i.err }
+func (i *nativeIterator) Close() error                        { i.cancel(); return nil }
+
+func (c *nativeClient) ChatCompletionsNewStreaming(ctx context.Context, req openai.ChatCompletionNewParams) *ssestream.Stream[openai.ChatCompletionChunk] {
+	msgs, opt, err := c.input(req)
+	if err != nil {
+		return ssestream.NewStream[openai.ChatCompletionChunk](nil, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	it := &nativeIterator{cancel: cancel, events: make(chan openai.ChatCompletionChunk)}
+	go func() {
+		defer close(it.events)
+		defer cancel()
+		now := time.Now()
+		base := openai.ChatCompletionChunk{ID: fmt.Sprintf("chatcmpl-%d", now.UnixNano()), Model: c.engine.ID(), Object: "chat.completion.chunk", Created: now.Unix()}
+		send := func(ev openai.ChatCompletionChunk) error {
+			select {
+			case it.events <- ev:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		started := false
+		delta := func(d openai.ChatCompletionChunkChoiceDelta, reason string) error {
+			if !started {
+				d.Role = "assistant"
+				started = true
+			}
+			chunk := base
+			chunk.Choices = []openai.ChatCompletionChunkChoice{{Delta: d, FinishReason: reason}}
+			return send(chunk)
+		}
+		opt.OnToolCall = func(index int, call infer.ToolCall) error {
+			tc := openai.ChatCompletionChunkChoiceDeltaToolCall{ID: call.ID, Type: "function", Index: int64(index)}
+			tc.Function.Name = call.Function.Name
+			if err := delta(openai.ChatCompletionChunkChoiceDelta{ToolCalls: []openai.ChatCompletionChunkChoiceDeltaToolCall{tc}}, ""); err != nil {
+				return err
+			}
+			args := openai.ChatCompletionChunkChoiceDeltaToolCall{Index: int64(index)}
+			args.Function.Arguments = call.Function.Arguments
+			return delta(openai.ChatCompletionChunkChoiceDelta{ToolCalls: []openai.ChatCompletionChunkChoiceDeltaToolCall{args}}, "")
+		}
+		r, err := c.engine.Chat(ctx, msgs, opt, func(text string) error { return delta(openai.ChatCompletionChunkChoiceDelta{Content: text}, "") })
+		if err != nil {
+			it.terminal = err
+			return
+		}
+		if it.terminal = delta(openai.ChatCompletionChunkChoiceDelta{}, r.FinishReason); it.terminal != nil {
+			return
+		}
+		base.Usage = nativeUsage(r)
+		it.terminal = send(base)
+	}()
+	return ssestream.NewStreamWithBetaIterator[openai.ChatCompletionChunk](it, nil)
+}

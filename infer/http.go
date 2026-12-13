@@ -12,7 +12,8 @@ import (
 	"time"
 )
 
-type chatRequest struct {
+// ChatRequest is the supported subset of Chat Completions inputs.
+type ChatRequest struct {
 	Tools             []Tool          `json:"tools"`
 	ToolChoice        json.RawMessage `json:"tool_choice"`
 	ParallelToolCalls *bool           `json:"parallel_tool_calls"`
@@ -104,7 +105,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			}
 			respond(w, status, map[string]any{"error": map[string]string{"message": msg, "type": kind}})
 		}
-		var req chatRequest
+		var req ChatRequest
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
 		d.DisallowUnknownFields()
 		if err := d.Decode(&req); err != nil {
@@ -125,16 +126,10 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			fail(400, "stream_options requires stream=true")
 			return
 		}
-		limit := 64
-		if req.MaxTokens != nil {
-			limit = *req.MaxTokens
-		}
-		if req.MaxCompletionTokens != nil {
-			if req.MaxTokens != nil {
-				fail(400, "specify only one token limit")
-				return
-			}
-			limit = *req.MaxCompletionTokens
+		opt, err := req.Options()
+		if err != nil {
+			fail(400, err.Error())
+			return
 		}
 		if err := target.acquire(r.Context()); err != nil {
 			if errors.Is(err, context.DeadlineExceeded) {
@@ -148,7 +143,6 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			return
 		}
 		defer func() { <-target.slots }()
-		opt := ChatOptions{Tools: req.Tools, ToolChoice: req.ToolChoice, ParallelToolCalls: req.ParallelToolCalls, EnableThinking: req.EnableThinking, MaxTokens: limit, Temperature: req.Temperature, TopP: req.TopP, Seed: req.Seed}
 		keep := false
 		if key := r.Header.Get(sessionHeader); key != "" {
 			if target.sessions == nil {
@@ -222,4 +216,19 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 		})
 	})
 	return mux
+}
+
+// Options applies the same limits and defaults for HTTP and native clients.
+func (req ChatRequest) Options() (ChatOptions, error) {
+	limit := 64
+	if req.MaxTokens != nil {
+		limit = *req.MaxTokens
+	}
+	if req.MaxCompletionTokens != nil {
+		if req.MaxTokens != nil {
+			return ChatOptions{}, errors.New("specify only one token limit")
+		}
+		limit = *req.MaxCompletionTokens
+	}
+	return ChatOptions{Tools: req.Tools, ToolChoice: req.ToolChoice, ParallelToolCalls: req.ParallelToolCalls, EnableThinking: req.EnableThinking, MaxTokens: limit, Temperature: req.Temperature, TopP: req.TopP, Seed: req.Seed}, nil
 }

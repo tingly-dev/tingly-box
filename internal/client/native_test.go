@@ -1,0 +1,93 @@
+//go:build infer
+
+package client
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/openai/openai-go/v3"
+	"github.com/tingly-dev/tingly-box/infer"
+)
+
+type fakeNative struct {
+	infer.Backend
+	generate func(context.Context, []infer.Message, infer.ChatOptions, func(string) error) (infer.Result, error)
+}
+
+func (fakeNative) ID() string { return "local" }
+func (f fakeNative) Chat(ctx context.Context, msgs []infer.Message, opt infer.ChatOptions, emit func(string) error) (infer.Result, error) {
+	return f.generate(ctx, msgs, opt, emit)
+}
+
+func TestNativeStream(t *testing.T) {
+	req := openai.ChatCompletionNewParams{Model: "local", Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("hello")}, MaxTokens: openai.Int(7)}
+	c := nativeClient{engine: fakeNative{generate: func(ctx context.Context, msgs []infer.Message, opt infer.ChatOptions, emit func(string) error) (infer.Result, error) {
+		if len(msgs) != 1 || msgs[0].Content != "hello" || opt.MaxTokens != 7 {
+			return infer.Result{}, errors.New("bad input")
+		}
+		if emit != nil {
+			if err := emit("hi"); err != nil {
+				return infer.Result{}, err
+			}
+		}
+		return infer.Result{Text: "hi", FinishReason: "stop", PromptTokens: 2, CompletionTokens: 1}, nil
+	}}}
+	resp, err := c.ChatCompletionsNew(t.Context(), req)
+	if err != nil || resp.Choices[0].Message.Content != "hi" {
+		t.Fatal(resp, err)
+	}
+	stream := c.ChatCompletionsNewStreaming(t.Context(), req)
+	defer stream.Close()
+	if !stream.Next() || stream.Current().Choices[0].Delta.Content != "hi" {
+		t.Fatal(stream.Err())
+	}
+	if !stream.Next() || stream.Current().Choices[0].FinishReason != "stop" {
+		t.Fatal(stream.Err())
+	}
+	if !stream.Next() || stream.Current().Usage.TotalTokens != 3 || stream.Next() || stream.Err() != nil {
+		t.Fatal(stream.Err())
+	}
+	req.Model = "remote"
+	if _, err := c.ChatCompletionsNew(t.Context(), req); err == nil {
+		t.Fatal("wrong model accepted")
+	}
+}
+
+func TestNativeStreamCancel(t *testing.T) {
+	done := make(chan struct{})
+	c := nativeClient{engine: fakeNative{generate: func(ctx context.Context, msgs []infer.Message, opt infer.ChatOptions, emit func(string) error) (infer.Result, error) {
+		defer close(done)
+		if err := emit("first"); err != nil {
+			return infer.Result{}, err
+		}
+		return infer.Result{}, emit("blocked")
+	}}}
+	stream := c.ChatCompletionsNewStreaming(t.Context(), openai.ChatCompletionNewParams{Model: "local", Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("hello")}})
+	if !stream.Next() {
+		t.Fatal(stream.Err())
+	}
+	stream.Close()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("producer still blocked")
+	}
+}
+
+func TestNativeStreamError(t *testing.T) {
+	sentinel := errors.New("decode failed")
+	c := nativeClient{engine: fakeNative{generate: func(ctx context.Context, msgs []infer.Message, opt infer.ChatOptions, emit func(string) error) (infer.Result, error) {
+		if err := emit("partial"); err != nil {
+			return infer.Result{}, err
+		}
+		return infer.Result{}, sentinel
+	}}}
+	stream := c.ChatCompletionsNewStreaming(t.Context(), openai.ChatCompletionNewParams{Model: "local", Messages: []openai.ChatCompletionMessageParamUnion{openai.UserMessage("hello")}})
+	defer stream.Close()
+	if !stream.Next() || stream.Next() || !errors.Is(stream.Err(), sentinel) {
+		t.Fatal(stream.Err())
+	}
+}

@@ -78,7 +78,7 @@ func (s LocalInference) probe(ctx context.Context, key string) (InferStatus, err
 		return zero, errors.New("requested inference model is not ready")
 	}
 	switch info.Backend {
-	case "cpu":
+	case "cpu", "llama":
 	case "cuda", "metal":
 		if !info.Resident {
 			return zero, errors.New("GPU model is not resident")
@@ -126,43 +126,69 @@ func (s LocalInference) Connect(ctx context.Context, cfg *config.Config, key str
 	}
 	base := s.origin() + "/v1"
 	name := fmt.Sprintf("tingly-infer-%d", s.Port)
+	return info, s.register(cfg, base, name, key, typ.ScenarioOpenAI)
+}
+
+// RegisterNative publishes both scenarios only after the CLI has probed the
+// local model. No paths or credentials are taken from request metadata.
+func (s LocalInference) RegisterNative(cfg *config.Config) error {
+	if strings.TrimSpace(s.Model) == "" || strings.TrimSpace(s.Alias) == "" || strings.ContainsAny(s.Alias, "*?") {
+		return errors.New("expected a model and literal alias")
+	}
+	return s.register(cfg, typ.NativeInferBase, "tingly-infer-native", "local", typ.ScenarioOpenAI, typ.ScenarioAnthropic)
+}
+
+func (s LocalInference) register(cfg *config.Config, base, name, key string, scenarios ...typ.RuleScenario) error {
 	var id string
 	providers, err := cfg.GetProviderStore().List()
 	if err != nil {
-		return zero, err
+		return err
 	}
 	for _, p := range providers {
 		if !strings.EqualFold(p.Name, name) {
 			continue
 		}
 		if id != "" || p.APIBase != base || p.APIStyle != protocol.APIStyleOpenAI || p.Token != key || !p.Enabled || p.ProxyURL != "" || p.AuthType != typ.AuthTypeAPIKey {
-			return zero, fmt.Errorf("conflicting provider %q", name)
+			return fmt.Errorf("conflicting provider %q", name)
 		}
 		id = p.UUID
 	}
-	if r := cfg.GetRuleByRequestModelAndScenario(s.Alias, typ.ScenarioOpenAI); r != nil {
+	var missing []typ.RuleScenario
+	for _, scenario := range scenarios {
+		r := cfg.GetRuleByRequestModelAndScenario(s.Alias, scenario)
+		if r == nil {
+			missing = append(missing, scenario)
+			continue
+		}
 		if id != "" && r.Active && len(r.Services) == 1 {
 			service := r.Services[0]
 			if service != nil && service.Active && service.Provider == id && service.Model == s.Model {
-				return info, nil
+				continue
 			}
 		}
-		return zero, fmt.Errorf("alias %q already in use", s.Alias)
+		return fmt.Errorf("alias %q already in use for %s", s.Alias, scenario)
 	}
 	created := id == ""
 	if created {
 		p := &typ.Provider{Name: name, APIBase: base, APIStyle: protocol.APIStyleOpenAI, Token: key, AuthType: typ.AuthTypeAPIKey, Enabled: true, Timeout: 180}
 		if err := cfg.AddProvider(p); err != nil {
-			return zero, err
+			return err
 		}
 		id = p.UUID
 	}
-	_, err = NewRuleUseCase(cfg).Create(CreateRuleRequest{Scenario: typ.ScenarioOpenAI, RequestModel: s.Alias, Services: []*loadbalance.Service{{Provider: id, Model: s.Model, Weight: 1, Active: true}}})
-	if err != nil {
-		if created {
-			err = errors.Join(err, cfg.DeleteProvider(id))
+	var added []string
+	for _, scenario := range missing {
+		result, err := NewRuleUseCase(cfg).Create(CreateRuleRequest{Scenario: scenario, RequestModel: s.Alias, Services: []*loadbalance.Service{{Provider: id, Model: s.Model, Weight: 1, Active: true}}})
+		if err != nil {
+			for _, uuid := range added {
+				err = errors.Join(err, cfg.DeleteRule(uuid))
+			}
+			if created {
+				err = errors.Join(err, cfg.DeleteProvider(id))
+			}
+			return err
 		}
-		return zero, err
+		added = append(added, result.Rule.UUID)
 	}
-	return info, nil
+	return nil
 }

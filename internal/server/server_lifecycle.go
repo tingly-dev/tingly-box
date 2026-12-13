@@ -27,6 +27,13 @@ import (
 
 // Start starts the HTTP server
 func (s *Server) Start(port int) error {
+	if s.clientPool != nil {
+		release, err := s.clientPool.StartNative()
+		if err != nil {
+			return fmt.Errorf("native inference: %w", err)
+		}
+		defer release()
+	}
 	// Start token refresher background goroutine
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

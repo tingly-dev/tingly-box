@@ -1,0 +1,13 @@
+go 1.27.0
+
+use (
+	.
+	./afk
+	./agentboot
+	./ai
+	./gui/wails3
+	./imbot
+	./infer
+	./projects
+	./swagger
+)

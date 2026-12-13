@@ -105,3 +105,23 @@ func TestConnectRejectsUnverifiedWorker(t *testing.T) {
 		})
 	}
 }
+
+func TestRegisterNativeInference(t *testing.T) {
+	cfg := newTestProviderConfig(t)
+	before := len(cfg.ListProviders())
+	s := LocalInference{Alias: "local-chat", Model: "qwen"}
+	require.NoError(t, s.RegisterNative(cfg))
+	require.NoError(t, s.RegisterNative(cfg))
+	require.Len(t, cfg.ListProviders(), before+1)
+	for _, scenario := range []typ.RuleScenario{typ.ScenarioOpenAI, typ.ScenarioAnthropic} {
+		rule := cfg.GetRuleByRequestModelAndScenario(s.Alias, scenario)
+		require.NotNil(t, rule)
+		require.Len(t, rule.Services, 1)
+		require.Equal(t, s.Model, rule.Services[0].Model)
+	}
+	// A conflict in the second scenario must not publish the first.
+	require.NoError(t, cfg.DeleteRule(cfg.GetRuleByRequestModelAndScenario(s.Alias, typ.ScenarioOpenAI).UUID))
+	s.Model = "other"
+	require.Error(t, s.RegisterNative(cfg))
+	require.Nil(t, cfg.GetRuleByRequestModelAndScenario(s.Alias, typ.ScenarioOpenAI))
+}
