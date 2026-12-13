@@ -82,3 +82,27 @@ func TestQwen35Checkpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestInklingCheckpoint(t *testing.T) {
+	path := os.Getenv("TINGLY_INKLING")
+	if path == "" {
+		t.Skip("set TINGLY_INKLING to the Unsloth Inkling 2 Mini UD-IQ2_XXS GGUF")
+	}
+	m, err := OpenCPU(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if m.ID() != InklingID || m.window != 512 {
+		t.Fatalf("unexpected Inkling settings %s %d", m.ID(), m.window)
+	}
+	var stream strings.Builder
+	r, err := m.Chat(t.Context(), []Message{{"user", "What is 1+1? Answer with a single digit."}}, ChatOptions{MaxTokens: 12}, func(s string) error { stream.WriteString(s); return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("prompt=%d completion=%d reason=%s visible=%q", r.PromptTokens, r.CompletionTokens, r.FinishReason, r.Text)
+	if strings.TrimSpace(r.Text) != "2" || r.Text != stream.String() || r.FinishReason != "stop" {
+		t.Fatal("invalid Inkling answer")
+	}
+}

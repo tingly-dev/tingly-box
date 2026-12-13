@@ -91,6 +91,29 @@ CGO_ENABLED=0 go test -count=1 -run TestQwen35Checkpoint -v .
 CGO_ENABLED=0 go run ./cmd/tingly-infer -model "$TINGLY_QWEN35"
 ```
 
+## Inkling 2 Mini 文本实验
+
+只接受 [Unsloth 社区量化](https://huggingface.co/unsloth/Inkling-2-Mini-GGUF) 的
+UD-IQ2_XXS 单文件（8,486,237,632 字节）。在 infer 目录执行，先确认磁盘和内存余量。
+SHA-256 与 catalog.go 中的值一致才可加载。运行时不得原地覆盖映射文件。
+
+```sh
+mkdir -p .local/inkling
+export TINGLY_INKLING="$PWD/.local/inkling/ink.gguf"
+curl -fL https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-UD-IQ2_XXS.gguf -o "$TINGLY_INKLING.part" &&
+  echo "2f953a44281cf861b19ccfdb2ce65f7648e1e92bda4af3729893604fd907c544  $TINGLY_INKLING.part" | sha256sum -c - &&
+  mv "$TINGLY_INKLING.part" "$TINGLY_INKLING"
+CGO_ENABLED=0 go test -count=1 -timeout 15m -run '^TestInklingCheckpoint$' -v .
+CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer
+./tingly-infer -timeout 15m -model "$TINGLY_INKLING"
+```
+
+建议单独启动，避免与其他权重争用内存。使用 `inkling-2-mini-iq2-xxs`，
+输入模板和生成合计最多 512 tokens，要求 `-parallel 1 -sessions 0`，不支持批处理、
+开启思考或图像。预填文本回答通道以减少短生成预算下的空响应。
+首次加载可能需要几分钟，-timeout 仅约束请求。短算术样本验证加载、文本回调和停止，
+请勿据此推断低比特模型的任务质量。
+
 ## 同时提供多个模型
 
 将需要的权重放入 infer/.local 目录。从 infer 目录启动独立二进制，便于向服务进程发送信号。
@@ -102,6 +125,7 @@ CGO_ENABLED=0 go run ./cmd/tingly-infer -model "$TINGLY_QWEN35"
 | Qwen2.5-0.5B-Instruct Q8_0 | qwen2.5-0.5b-instruct | 关闭 |
 | Qwen3-0.6B Q8_0 | qwen3-0.6b | 默认关闭，可逐请求开启 |
 | Qwen3.5-0.8B Q8_0 | qwen3.5-0.8b | 默认关闭，可逐请求开启 |
+| Inkling 2 Mini UD-IQ2_XXS | inkling-2-mini-iq2-xxs | 固定文本回答，单并发，禁用会话 |
 
 ```sh
 CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer
@@ -233,3 +257,25 @@ TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestLocalInferenceGateway$' ./intern
 容量不足时淘汰最久未使用的空闲项，全部在用或同一会话并发访问返回 429。
 空闲五分钟、模型卸载或生成失败后缓存失效。收到 409 时使用 new 重试。
 模型限制为 `(parallel + sessions) × context ≤ 8192`。仅在可信本机按需开启。
+
+### Box 网关的实验路由
+
+以下示例会在当前 Box 配置中增加提供商和规则。只在独立测试配置中使用示例占位密钥，
+生产凭证请通过受保护的配置界面填写。使用已存在的提供商时，跳过第一条命令。
+路由示例指向默认端口的 Qwen2.5。模型切换后请相应更新绑定。
+
+```sh
+tingly-box provider add tingly-infer http://127.0.0.1:18191/v1 local openai
+tingly-box rule add --scenario openai --request-model local-chat --provider tingly-infer --model qwen2.5-0.5b-instruct
+```
+
+客户端向 Box 的 `/tingly/openai/v1/chat/completions` 发送请求，选择 `local-chat`，
+使用 Box 模型令牌。网关使用提供商凭证访问推理工作进程，两种令牌用途不同。
+`TestLocalInferenceGateway` 在临时配置里建立同样的规则，并验证错误令牌、普通响应、SSE 和用量。
+未配置模型的 404、过载的 429 和超时均应由调用方处理。
+
+### 请求超时
+
+`-timeout` 控制队列与生成的总时限，默认 3m，可取 1s 到 1h。
+超时发生在流式输出前会返回 HTTP 504，已开始的 SSE 返回错误事件。
+调整耗时较长的模型时，请同步设置网关和应用侧超时。

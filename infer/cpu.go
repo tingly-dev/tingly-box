@@ -13,7 +13,7 @@ import (
 	"github.com/townsendmerino/goinfer/tokenizer"
 )
 
-// CPU runs the pinned Qwen checkpoint without a native runtime.
+// CPU runs a pinned GGUF checkpoint without a native runtime.
 // Close it after all requests have drained.
 type CPU struct {
 	id       string
@@ -57,6 +57,18 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 		return nil, errors.New("Qwen3 template lacks thinking support")
 	}
 	options := decoder.Options{Quant: "int8int8", DirectLoad: true, ResidentContext: opts.Context, CPUBatchDecode: decoder.CPUBatchOff}
+	if id == InklingID {
+		if template.Name() != "inkling2" {
+			return nil, errors.New("expected Inkling 2 template")
+		}
+		if opts.Sessions > 0 || opts.Parallel != 1 {
+			return nil, errors.New("Inkling requires parallel=1 and sessions=0")
+		}
+		opts.Context = min(opts.Context, 512)
+		options.ResidentContext = opts.Context
+		options.Quant = "int4"
+		options.NativeExperts = true
+	}
 	if opts.Batch {
 		options.CPUBatchDecode = decoder.CPUBatchOn
 	}
@@ -151,7 +163,18 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		}
 		template = template.WithThinking(mode)
 	}
-	ids, err := m.tok.EncodeSegments(template.RenderSegments(system, turns), false)
+	var answerStart string
+	if m.id == InklingID {
+		// With effort zero the model can still open a thinking message.
+		// Prefill the text-channel header and initialize the matching parser.
+		template = template.WithThinking(chat.ThinkOff)
+		answerStart = "<|message_model|><|content_text|>"
+	}
+	segments := template.RenderSegments(system, turns)
+	if answerStart != "" {
+		segments = append(segments, tokenizer.Segment{Text: answerStart, Special: true})
+	}
+	ids, err := m.tok.EncodeSegments(segments, false)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %v", errBackend, err)
 	}
@@ -182,7 +205,10 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	}
 	// Only visible answer text reaches the client. The generation budget
 	// includes all generated tokens, even when a reasoning block is truncated.
-	splitter := template.NewReasoningSplitter(turns)
+	splitter := template.NewReplySplitter(turns)
+	if answerStart != "" {
+		splitter.Push(answerStart)
+	}
 	push := func(piece string) error {
 		if splitter != nil {
 			_, piece = splitter.Push(piece)
@@ -222,7 +248,7 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		return Result{}, err
 	}
 	if splitter != nil {
-		_, tail := splitter.Flush()
+		_, tail, _ := splitter.Finish()
 		if err := write(tail); err != nil {
 			return Result{}, err
 		}
