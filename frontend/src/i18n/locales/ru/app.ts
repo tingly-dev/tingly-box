@@ -142,7 +142,6 @@ export default {
     "workspaceGate": { "title": "Включите рабочее пространство", "text": "Включите расширение «Рабочее пространство», чтобы пользоваться проектами, рабочими каталогами и чатами IM.", "enable": "Включить рабочее пространство", "error": "Не удалось включить рабочее пространство. Попробуйте ещё раз." },
     "projects": "Проекты",
     "projectsWaiting": "Claude ждёт вашего ответа",
-    "appTitle": "Tingly Box",
     "slogan": "Ваш интеллект под управлением.",
     "version": "версия<br/>{{version}}",
     "settings": "Настройки",
@@ -199,10 +198,7 @@ export default {
     },
     "activityBar": {
       "disconnected": "Нет связи",
-      "disconnectedDebug": "Нет связи (отладка)",
       "offline": "Нет связи",
-      "devMode": "Dev",
-      "newVersionAvailable": "Обновление",
       "error": "Ошибка",
       "theme": "Тема",
       "light": "Светлая",
@@ -212,7 +208,6 @@ export default {
       "ds": "DeepSeek",
       "click": "Нажмите",
       "feedback": "Обратная связь",
-      "feedbackTooltip": "Отправить отзыв (откроется GitHub Issues)",
       "preferences": "Настройки интерфейса",
       "allSettings": "Все настройки"
     },
@@ -242,7 +237,6 @@ export default {
     "remote": "IM",
     "image": "Изображения",
     "imageRail": "Картинки",
-    "imagePlayground": "Песочница",
     "remoteControl": "Удалённый доступ",
     "notify": "Уведомления IM",
     "imBots": "IM-боты",
@@ -263,7 +257,6 @@ export default {
     "protectedCredentials": "Секреты",
     "mcp": "MCP",
     "sources": "Источники",
-    "localMode": "Локальный режим",
     "credentials": "Ключи",
     "virtualModels": "Виртуальные модели",
     "virtualModelsNavLabel": "VModel",
@@ -284,10 +277,8 @@ export default {
     "help": "Советы и помощь",
     "helpShort": "Помощь",
     "powerUps": "Расширения",
-    "powerUpsRail": "Модули",
     "tools": "Утилиты",
     "servertool": "Серверные",
-    "botsRunning": "Работает ботов: {{active}} из {{total}}"
   },
   "system": {
     "pageTitle": "Состояние сервера",
@@ -301,13 +292,6 @@ export default {
       "lastUpdated": "Обновлено: {{time}}",
       "loading": "Загрузка...",
       "unavailable": "Недоступно"
-    },
-    "prompts": {
-      "enterPort": "Укажите порт сервера:",
-      "enterClientId": "Укажите client ID (web):"
-    },
-    "confirmations": {
-      "stopServer": "Остановить сервер?"
     },
     "notifications": {
       "startSuccess": "{{message}}",
@@ -341,14 +325,10 @@ export default {
     "accessControl": {
       "userToken": "Пользовательский токен (панель управления)",
       "modelToken": "Токен модели (API-прокси)",
-      "userTokenDesc": "Этот токен защищает доступ к веб-панели управления. Пользователям API выдавайте токен модели.",
-      "modelTokenDesc": "Передайте этот токен тем, кому нужен доступ к API.",
       "copy": "Копировать",
       "copied": "Скопировано!",
       "resetToken": "Сбросить токен",
       "resetting": "Сброс...",
-      "viewFullToken": "Показать токен целиком",
-      "fullTokenWarning": "Храните токен в безопасности. Любой, у кого он есть, получит доступ к вашей панели управления.",
       "secure": "Токен надёжен (сгенерирован случайно)",
       "warning": {
         "default": "Вы используете пользовательский токен по умолчанию. Это небезопасно! Сбросьте его на случайный.",
@@ -405,7 +385,6 @@ export default {
       "version": "Версия",
       "license": "Лицензия",
       "github": "GitHub",
-      "devMode": "Режим разработки",
       "available": "доступна",
       "copyVersion": "Копировать версию",
       "versionCopied": "Версия скопирована в буфер обмена",
@@ -459,8 +438,6 @@ export default {
     }
   },
   "update": {
-    "newVersionAvailable": "Доступна новая версия",
-    "versionAvailable": "Новая: {{latest}} (у вас {{current}})",
     "download": "Скачать",
     "close": "Закрыть",
     "checking": "Проверка обновлений...",
@@ -516,15 +493,11 @@ export default {
     "tokenHelper": "Введите пользовательский токен для доступа к интерфейсу и управлению",
     "loginButton": "Войти",
     "validating": "Проверка...",
-    "generateTokenButton": "Сгенерировать новый токен",
     "errors": {
       "invalidToken": "Неверный токен. Проверьте его и попробуйте снова.",
       "validationFailed": "Не удалось проверить токен. Проверьте соединение и попробуйте снова.",
       "enterValidToken": "Введите корректный токен"
     },
-    "success": {
-      "loginSuccess": "Вход выполнен! Перенаправление..."
-    }
   },
   "home": {
     "tabs": {
@@ -540,7 +513,6 @@ export default {
     "token": {
       "generated": "{{label}} скопирован в буфер обмена!",
       "copyFailed": "Не удалось скопировать в буфер обмена",
-      "generationFailed": "Не удалось сгенерировать токен: {{error}}",
       "refresh": {
         "title": "Подтвердите обновление токена",
         "alert": "Важное напоминание",
@@ -548,24 +520,16 @@ export default {
         "button": "Подтвердить обновление"
       }
     },
-    "notifications": {
-      "providerAdded": "Провайдер успешно добавлен!",
-      "providerAddFailed": "Не удалось добавить провайдера: {{error}}"
-    }
   },
   "onboarding": {
     "title": "Добро пожаловать в Tingly Box",
     "subtitle": "Добавьте первого провайдера ИИ, чтобы начать. Выберите из каталога или воспользуйтесь режимом «Вставить и распознать» — мы разберёмся с остальным.",
     "hint": "Распознавание происходит локально; вставленный текст никуда не отправляется.",
     "browse": {
-      "searchPlaceholder": "Поиск провайдеров",
       "empty": "Нет провайдеров, подходящих под запрос.",
       "selectProvider": "Выбрать этого провайдера",
-      "customProvider": "Свой провайдер",
-      "customProviderHint": "Укажите собственный эндпоинт",
       "section": {
         "global": "Мировые",
-        "china": "Китай (материк)",
         "custom": "Свои"
       }
     },
@@ -596,12 +560,10 @@ export default {
     "openAI": {
       "label": "Base URL для OpenAI",
       "copyTooltip": "Копировать Base URL для OpenAI",
-      "copyCurlTooltip": "Копировать пример cURL для OpenAI"
     },
     "anthropic": {
       "label": "Base URL для Anthropic",
       "copyTooltip": "Копировать Base URL для Anthropic",
-      "copyCurlTooltip": "Копировать пример cURL для Anthropic"
     },
     "docker": {
       "tooltip": "Режим Docker. Для доступа из контейнера настройте сеть: --network=host в Linux либо host.docker.internal в Docker Desktop (Mac/Windows)"
@@ -609,15 +571,10 @@ export default {
     "authentication": {
       "title": "Аутентификация",
       "apiKeyLabel": "API-ключ",
-      "showTokenTooltip": "Показать токен",
-      "hideTokenTooltip": "Скрыть токен",
-      "copyTokenTooltip": "Копировать токен",
-      "generateTooltip": "Сгенерировать новый токен"
     },
     "notifications": {
       "copied": "{{label}} скопирован в буфер обмена!",
       "copyFailed": "Не удалось скопировать в буфер обмена",
-      "generateFailed": "Не удалось сгенерировать токен: {{error}}"
     }
   },
   "hub": {

@@ -67,7 +67,6 @@ export default {
     "viewDetails": "View details",
     "dismiss": "Dismiss",
     "testRule": "Test Rule",
-    "testProvider": "Test Service",
     "shape": "Request",
     "shapeHint": "Streaming vs non-streaming — closest to production traffic by default.",
     "nonstream": "Nonstream",
@@ -123,7 +122,6 @@ export default {
     "journey": "Request Journey",
     "response": "Response",
     "rawJson": "Raw JSON",
-    "rawJsonHide": "Hide Raw JSON",
     "noText": "(No text extracted — see raw JSON)",
     "pending": "— pending",
     "flagsNone": "(none)",
@@ -139,7 +137,6 @@ export default {
     }
   },
   "playground": {
-    "imageTitle": "Image Playground",
     "modelPicker": {
       "chooseFirst": "Choose a model to start",
       "chooseAnother": "Choose another model…",
@@ -147,8 +144,6 @@ export default {
       "yourRules": "Your rules",
       "addFailed": "Could not use {{model}}: {{error}}"
     },
-    "useFromApp": "Use from your app",
-    "useFromAppHint": "Call these models from your own app through the Image API",
     "model": "Model",
     "prompt": "Prompt",
     "promptPlaceholder": "Describe the image you want to generate…",
