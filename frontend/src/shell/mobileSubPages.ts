@@ -3,6 +3,8 @@ import type { ActivityItem, GatewayGroup } from '@/layout/types';
 
 export interface SubPage {
     group?: GatewayGroup;
+    hideId?: string;
+    hidden?: boolean;
     path: string;
     label: string;
     subtitle?: string;
@@ -16,7 +18,7 @@ export interface SubPage {
  * mode; "add" actions (`#add-profile`) are not pages. An activity whose
  * sidebar lists things rather than pages (Workspace) has none: it has its own screens.
  */
-export function subPageGroups(item: ActivityItem | undefined, pathname: string): SubPage[][] {
+export function subPageGroups(item: ActivityItem | undefined, pathname: string, editing = false): SubPage[][] {
     if (!item || item.sidebar) return [];
     const groups: SubPage[][] = [[]];
     for (const child of item.children ?? []) {
@@ -24,9 +26,11 @@ export function subPageGroups(item: ActivityItem | undefined, pathname: string):
             groups.push([]);
             continue;
         }
-        if (child.hidden || child.path.startsWith('#')) continue;
+        if ((!editing && child.hidden) || child.path.startsWith('#')) continue;
         groups[groups.length - 1].push({
             group: child.group,
+            hideId: child.hideId,
+            hidden: child.hidden,
             path: child.path,
             label: child.label,
             subtitle: child.subtitle,

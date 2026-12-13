@@ -108,23 +108,40 @@ describe('Gateway navigation', () => {
         expect(sheet.getAllByRole('link')[0]).toHaveAttribute('href', '/agent/team/keys');
     });
 
-    it('can restore Team from its own heading without changing the saved folds', () => {
+    it('removes disabled Team, restores it in place through editing and keeps its own preference', () => {
         localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
-        localStorage.setItem('scenario.hiddenScenarios', '["team"]');
+        localStorage.setItem('scenario.hiddenScenarios', '["team","pi"]');
         localStorage.setItem('scenario.gatewayGroups', '["Team","API"]');
-        const sheet = openSheet('/agent/team/b');
+        const sheet = openSheet('/agent/openai');
         const toggle = () => sheet.getByRole('switch', { name: 'Team' });
+        expect(sheet.queryByRole('switch')).toBeNull();
+        expect(sheet.queryByRole('button', { name: 'Team' })).toBeNull();
+        fireEvent.click(sheet.getByRole('button', { name: 'scenarioOverview.editTooltip' }));
         expect(toggle()).not.toBeChecked();
         expect(sheet.queryByRole('link', { name: /Beta/ })).toBeNull();
         fireEvent.click(toggle());
         expect(toggle()).toBeChecked();
-        expect(sheet.getByRole('link', { name: /Beta/ })).toHaveAttribute('aria-current', 'page');
-        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('["Team","API"]');
+        expect(localStorage.getItem('feature.teamEnabled')).toBe('true');
+        expect(sheet.getByRole('link', { name: /Beta/ })).toBeInTheDocument();
         fireEvent.click(sheet.getByRole('button', { name: 'Team' }));
+        fireEvent.click(sheet.getByRole('button', { name: 'layout.sidebar.doneEditing' }));
+        expect(sheet.getByRole('button', { name: 'Team', expanded: true })).toBeInTheDocument();
         fireEvent.click(toggle());
-        fireEvent.click(toggle());
-        expect(sheet.getByRole('button', { name: 'Team', expanded: false })).toBeInTheDocument();
-        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('["API"]');
+        expect(sheet.queryByRole('switch')).toBeNull();
+        expect(localStorage.getItem('feature.teamEnabled')).toBe('false');
+        expect(localStorage.getItem('scenario.gatewayGroups')).toBe('["Team","API"]');
+    });
+
+    it('edits hidden entries inside their group without changing normal folds', () => {
+        localStorage.setItem('scenario.gatewayGroups', '[]');
+        const sheet = openSheet('/agent/openai');
+        fireEvent.click(sheet.getByRole('button', { name: 'scenarioOverview.editTooltip' }));
+        fireEvent.click(sheet.getByRole('button', { name: 'Agents' }));
+        fireEvent.click(sheet.getByRole('button', { name: /scenarioOverview.showInSidebar.*Cursor/ }));
+        fireEvent.click(sheet.getByRole('button', { name: 'layout.sidebar.doneEditing' }));
+        expect(sheet.getByRole('button', { name: 'Agents', expanded: false })).toBeInTheDocument();
+        fireEvent.click(sheet.getByRole('button', { name: 'Agents' }));
+        expect(sheet.getByRole('link', { name: 'Cursor' })).toBeInTheDocument();
     });
 
     it('places Image API only in Gateway and keeps drawings under Image', () => {
@@ -175,7 +192,7 @@ describe('Gateway navigation', () => {
         let sheet = openSheet('/mcp/tools');
         const toggle = (name: string) => fireEvent.click(sheet.getByRole('button', { name }));
         const expanded = () => sheet.queryAllByRole('button', { expanded: true }).map(b => b.textContent);
-        expect(sheet.getAllByRole('button').map(b => b.textContent)).toEqual(['Claude Code', 'Agents', 'Team', 'API', 'MCP', 'Power-ups']);
+        expect(sheet.getAllByRole('button').filter(b => b.hasAttribute('aria-expanded')).map(b => b.textContent)).toEqual(['Claude Code', 'Agents', 'Team', 'API', 'MCP', 'Power-ups']);
         expect(expanded()).toEqual(['MCP']);
         toggle('API');
         cleanup();

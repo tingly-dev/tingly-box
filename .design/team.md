@@ -142,7 +142,8 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 
 - Team 是智能网关中位于 Agents 与 API 之间的独立分组，不再有单独一级入口或手机「更多」入口。
   `Team Keys` 紧接组头，其后是默认 Team、其他 Team（名称和 slug）、`Add Team`。手机保持相同顺序，不展示新建操作。
-- `scenario.hiddenScenarios` 中的 `team` 控制组内链接，默认开启。唯一开关在 Team 组头：桌面悬停或键盘焦点时显示，触屏和关闭状态常显。开关和折叠按钮独立；关闭保留组头、当前页面和原折叠偏好，不修改团队授权。`/agent/team`、`/agent/team/:teamSlug` 及密钥链接仍归属网关。
+- `feature.teamEnabled` 独立控制 Team 管理界面，默认开启，沿用 UI 偏好同步。未设置时兼容 `scenario.hiddenScenarios` 原有的 `team` 选择。关闭后普通导航不显示整组，访问 `/agent/team`、`/agent/team/:teamSlug` 及密钥页回到 `/agent`。这不是权限控制，不停用已有团队或密钥，也不改变用量统计。
+- 在网关标题的眼睛按钮进入原树编辑，已关闭的 Team 组头回到原位，可重新开启。普通和编辑模式都是桌面悬停、键盘聚焦时显示开关，触屏直接显示；开关不改折叠偏好。
 - `Add Team` 位于 layout，用户只输入 name，slug 由系统生成。
 - Team 页面、Sharing Key 列表和 Key 创建弹窗必须持续说明权限边界。
 - 提示必须展示真实允许端点 `/tingly/team`、`/tingly/team/v1`，并明确排除其他 Team、

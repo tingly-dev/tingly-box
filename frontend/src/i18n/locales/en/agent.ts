@@ -216,7 +216,7 @@ export default {
     "notConfigured": "Not configured",
     "ruleCountOne": "1 rule",
     "ruleCount": "{{count}} rules",
-    "editTooltip": "Show or hide agents",
+    "editTooltip": "Edit gateway navigation",
     "powerUps": {
       "title": "Power-ups",
       "subtitle": "Optional capabilities. Turn one on to add it to the navigation bar on the left; turn it off to hide it.",

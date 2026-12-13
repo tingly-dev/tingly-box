@@ -189,7 +189,7 @@ export function useActivityItems(): ActivityItem[] {
         }
         pushGroup('Claude Code', claudeRows);
         pushGroup('Agents', codingTools);
-        // Keep the heading (and its switch) available even when Team is off.
+        // Keep the Team routes in the tree so editors can restore the feature in place.
         pushGroup('Team', teamNavItems);
         pushGroup('API', sdkTools);
         // Tools are always available; their existing routes and profiles live together.
