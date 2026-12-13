@@ -119,6 +119,10 @@ func (p toolPlan) constrain(m *CPU, t *chat.Template, s *decoder.SamplingParams)
 		return nil
 	}
 	prefix, suffix, key, array, ok := t.ToolCallWrapper()
+	if t.Name() == "inkling2" {
+		// The native invocation channel header has already been prefetched.
+		prefix, suffix, key, array, ok = "", "", "args", false, true
+	}
 	if !ok {
 		return errors.New("template cannot constrain required tools")
 	}
@@ -291,6 +295,9 @@ func (r *toolReply) complete() error {
 
 func (r *toolReply) finish(truncated bool, channel []chat.ToolCall) error {
 	if r.prose == nil {
+		if !truncated && r.plan.required && len(channel) == 0 {
+			return errBackend
+		}
 		if !truncated {
 			for _, call := range channel {
 				if err := r.publish(call); err != nil {

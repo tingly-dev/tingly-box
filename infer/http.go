@@ -175,6 +175,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			stream = newEventStream(w, modelID)
 			emit = stream.content
 			opt.OnToolCall = stream.call
+			opt.onFirstToken = stream.start
 		}
 		result, err := target.generate(r.Context(), req.Messages, opt, emit)
 		if err != nil {

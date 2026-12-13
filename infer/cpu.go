@@ -143,6 +143,7 @@ type ChatOptions struct {
 	ToolChoice        json.RawMessage
 	ParallelToolCalls *bool
 	OnToolCall        func(int, ToolCall) error
+	onFirstToken      func() error
 	session           *decoder.Session
 	EnableThinking    bool
 	MaxTokens         int
@@ -170,11 +171,7 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	if err != nil {
 		return Result{}, err
 	}
-	for _, turn := range turns {
-		if len(turn.ToolCalls) > 0 && len(opt.Tools) == 0 {
-			return Result{}, errors.New("replay tool history with its tools")
-		}
-	}
+
 	template := m.template
 	if opt.EnableThinking && m.id != Qwen3ID && m.id != Qwen35ID {
 		return Result{}, errors.New("thinking requires Qwen3")
@@ -191,21 +188,35 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		// With effort zero the model can still open a thinking message.
 		// Prefill the text-channel header and initialize the matching parser.
 		template = template.WithThinking(chat.ThinkOff)
-		if len(plan.tools) == 0 {
+		if plan.required {
+			// Inkling uses a channel, not ChatML wrappers. Only validated
+			// function identifiers may appear in the trusted channel header.
+			name := ""
+			if len(plan.allowed) == 1 {
+				for n := range plan.allowed {
+					name = n
+				}
+			}
+			answerStart = "<|message_model|>" + name + "<|content_invoke_tool_json|>"
+		} else if len(plan.tools) == 0 {
 			answerStart = "<|message_model|><|content_text|>"
 		}
 	}
 	if plan.required {
+		// Forced calls need the JSON grammar. Auto follows native XML
+		// when the checkpoint declares that template.
 		template = template.WithToolFormat(chat.ToolFormatHermes)
+	} else if len(plan.tools) > 0 && template.DeclaresNativeTools() {
+		template = template.WithToolFormat(chat.ToolFormatTemplate)
 	}
 	if len(opt.Tools) > 0 && !template.SupportsTools() {
 		return Result{}, errors.New("unsupported tool template")
 	}
 	defs := plan.tools
-	if len(defs) == 0 && len(opt.Tools) > 0 {
+	if len(defs) == 0 {
 		for _, turn := range turns {
 			if len(turn.ToolCalls) > 0 {
-				return Result{}, errors.New("tool_choice none cannot render tool history")
+				return Result{}, errors.New("replay tool history with tools and tool_choice auto")
 			}
 		}
 	}
@@ -276,6 +287,12 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		}
 		if err != nil {
 			continue
+		}
+		if result.CompletionTokens == 0 && opt.onFirstToken != nil {
+			if err = opt.onFirstToken(); err != nil {
+				cancel()
+				continue
+			}
 		}
 		result.CompletionTokens++
 		var piece string

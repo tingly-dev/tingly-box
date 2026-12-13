@@ -54,6 +54,13 @@ func TestToolCheckpoint(t *testing.T) {
 				t.Fatal(raw)
 			}
 			t.Log(call.Function)
+			if m.ID() == Qwen35ID {
+				t.Logf("native XML template: %t", m.template.DeclaresNativeTools())
+				auto := post(false, "auto", 96)
+				if !strings.Contains(auto, `"finish_reason":"tool_calls"`) || !strings.Contains(auto, "Paris") || !strings.Contains(auto, "get_weather") {
+					t.Fatal(auto)
+				}
+			}
 			stream := post(true, json.RawMessage(`{"type":"function","function":{"name":"get_weather"}}`), 80)
 			if !strings.Contains(stream, `"finish_reason":"tool_calls"`) || !strings.Contains(stream, `"name":"get_weather"`) || !strings.Contains(stream, "Paris") || !strings.HasSuffix(stream, "data: [DONE]\n\n") {
 				t.Fatal(stream)
@@ -68,5 +75,30 @@ func TestToolCheckpoint(t *testing.T) {
 				t.Fatal(answer)
 			}
 		})
+	}
+}
+
+func TestInklingForcedTool(t *testing.T) {
+	path := os.Getenv("TINGLY_INKLING")
+	if path == "" {
+		t.Skip("set TINGLY_INKLING")
+	}
+	m, err := OpenCPU(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	var defs []Tool
+	if err := json.Unmarshal([]byte(weather), &defs); err != nil {
+		t.Fatal(err)
+	}
+	defs[0].Function.Strict = true
+	r, err := m.Chat(t.Context(), []Message{{Role: "user", Content: "Call get_weather with city Paris. Use the tool."}}, ChatOptions{Tools: defs, ToolChoice: json.RawMessage(`"required"`), MaxTokens: 48}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("completion=%d calls=%+v", r.CompletionTokens, r.ToolCalls)
+	if r.Text != "" || r.FinishReason != "tool_calls" || len(r.ToolCalls) != 1 || r.ToolCalls[0].Function.Name != "get_weather" || !strings.Contains(r.ToolCalls[0].Function.Arguments, "Paris") {
+		t.Fatal(r)
 	}
 }
