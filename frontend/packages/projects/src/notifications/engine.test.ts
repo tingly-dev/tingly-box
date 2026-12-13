@@ -386,3 +386,107 @@ describe('the default', () => {
         expect(threadLocation(paths, folder('f1', '/tmp/w'), thread({ id: 's1' }))).toBe('/f?path=/tmp/w&session=s1');
     });
 });
+
+
+describe('in-page delivery', () => {
+    const show = vi.fn<typeof import('@tingly/ui/utils/notify').notify.show>();
+    const dismiss = vi.fn();
+    const attach = (location = '/p/other') => setNotificationUi({
+        t: (key) => key, navigate, location, toast: { show, dismiss },
+        paths: { project: (id) => `/p/${id}`, folder: (p) => `/f?path=${p}` },
+    });
+    const send = (status: string, over: Partial<Thread> = {}) => {
+        const data = thread({ status, ...over });
+        emit({ type: 'thread', project_id: data.project_id, data });
+    };
+    const decision = (payload: string) => emit({ type: 'thread_event', project_id: 'p1', data: event({ payload }) });
+    beforeEach(() => {
+        show.mockClear();
+        dismiss.mockClear();
+        FakeNotification.permission = 'denied';
+        attach();
+        syncNotifications();
+    });
+
+    it('works without permission, baselines once and opens the other project’s thread', () => {
+        send('working');
+        send('waiting', { wait_reason: 'Which port?' });
+        send('waiting');
+        expect(show).toHaveBeenCalledTimes(1);
+        const [, body, options] = show.mock.calls[0];
+        expect(body).toContain('Which port?');
+        expect(options?.title).toContain('Proj p1 · #3 A thread');
+        options?.action?.onClick();
+        expect(navigate).toHaveBeenCalledWith('/p/p1?thread=t1');
+        expect(FakeNotification.instances).toHaveLength(0);
+    });
+
+    it('matches selected targets, not just the project or the raw URL', () => {
+        attach('/p/p1?focus=files&thread=t1');
+        send('working'); send('failed');
+        expect(show).not.toHaveBeenCalled();
+        send('working', { id: 't2' }); send('ready', { id: 't2', last_report: '## Shipped' });
+        expect(show).toHaveBeenCalledTimes(1);
+        expect(show.mock.calls[0][1]).toContain('Shipped');
+        attach('/p/p1?thread=t2');
+        expect(dismiss).toHaveBeenCalledWith('tb-thread-t2');
+        attach('/f?session=s&path=%2Ftmp%2Fw');
+        const folderThread = { project_id: 'f1', id: 's' };
+        send('working', folderThread); send('failed', folderThread);
+        expect(show).toHaveBeenCalledTimes(1);
+    });
+
+    it('withdraws an answered decision and does not replay across focus changes', () => {
+        const payload = '{"question":"Merge?"}';
+        decision(payload); decision(payload);
+        expect(show).toHaveBeenCalledTimes(1);
+        show.mock.calls[0][2]?.action?.onClick();
+        expect(navigate).toHaveBeenCalledWith('/p/p1');
+        FakeNotification.permission = 'granted';
+        visible('hidden'); decision(payload);
+        expect(FakeNotification.instances).toHaveLength(0);
+        decision('{"chosen":0}');
+        expect(dismiss).toHaveBeenCalledWith('tb-decision-e1');
+    });
+
+    it('keeps a decision silent in its related thread and closes a toast on blur', () => {
+        attach('/p/p1?thread=t1');
+        decision('{"thread_id":"t1","question":"Merge?"}');
+        expect(show).not.toHaveBeenCalled();
+        send('working', { id: 't2' }); send('failed', { id: 't2' });
+        window.dispatchEvent(new Event('blur'));
+        expect(dismiss).toHaveBeenCalledWith('tb-thread-t2');
+    });
+
+    it('does not navigate after archive or project removal', () => {
+        send('working'); send('waiting');
+        send('waiting', { archived_at: '2026-01-01' });
+        show.mock.calls[0][2]?.action?.onClick();
+        decision('{"question":"Merge?"}');
+        rows = [];
+        show.mock.calls[1][2]?.action?.onClick();
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('respects opt-out and never mirrors a background ping', () => {
+        FakeNotification.permission = 'granted';
+        send('working'); visible('hidden'); send('failed');
+        visible('visible'); send('failed');
+        expect(FakeNotification.instances).toHaveLength(1);
+        setNotificationsEnabled(false);
+        send('working'); send('waiting');
+        expect(show).not.toHaveBeenCalled();
+    });
+
+    it('drops stale coordinator reads and delivers a new reply only once', async () => {
+        const finish = () => { send('working', { id: 'm1' }); send('idle', { id: 'm1' }); };
+        mainEvents = [{ id: 'a1', kind: 'assistant', content: 'Done.' }];
+        finish(); visible('hidden'); await flush();
+        expect(show).not.toHaveBeenCalled();
+        visible('visible');
+        mainEvents = [{ id: 'a2', kind: 'assistant', content: 'Next.' }];
+        finish(); await flush(); finish(); await flush();
+        expect(show).toHaveBeenCalledTimes(1);
+        expect(show.mock.calls[0][1]).toContain('Next.');
+    });
+});

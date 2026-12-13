@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { NotificationProvider as ToastStack } from '@tingly/ui/components/NotificationProvider';
 import { Alert, Snackbar } from '@mui/material';
 
 export type Severity = 'success' | 'error' | 'info' | 'warning';
@@ -14,7 +15,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }, []);
     return (
         <Ctx.Provider value={notify}>
-            {children}
+            <ToastStack>{children}</ToastStack>
             <Snackbar
                 key={state?.key}
                 open={!!state}

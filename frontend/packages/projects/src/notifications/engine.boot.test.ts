@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The engine arms itself when its module is first imported, so each test
-// loads a fresh copy: the page after a reload, with the permission already
-// granted and the user's choice stored.
+// Importing a preloaded chunk must not open an unauthenticated connection.
+// Only the application bridge, after host setup, starts watching.
 const subscribers = new Set<(ev: unknown) => void>();
 vi.mock('../hooks/projectListStore', () => ({
     subscribeProjectList: (_onChange: unknown, onEvent: (ev: unknown) => void) => {
@@ -35,25 +34,39 @@ beforeEach(() => {
     document.hasFocus = () => false;
 });
 
+const mount = async () => {
+    const engine = await import('./engine');
+    expect(subscribers.size).toBe(0);
+    engine.setNotificationUi({
+        t: key => key, navigate: vi.fn(), paths: { project: id => `/p/${id}`, folder: () => '/f' },
+        toast: { show: vi.fn(), dismiss: vi.fn() },
+    });
+    return engine;
+};
+
 describe('the engine at page load', () => {
     it('is already watching when the permission is granted and the user has not turned it off', async () => {
-        await import('./engine');
+        const engine = await mount();
         expect(subscribers.size).toBe(1);
         const emit = (ev: unknown) => subscribers.forEach((s) => s(ev));
         emit({ type: 'thread', project_id: 'p1', data: { id: 't1', project_id: 'p1', status: 'working', title: 'T' } });
         emit({ type: 'thread', project_id: 'p1', data: { id: 't1', project_id: 'p1', status: 'waiting', title: 'T', wait_reason: 'Approve?' } });
         expect(FakeNotification.instances).toHaveLength(1);
+        engine.detachNotificationUi();
     });
 
     it('stays off when the user turned it off', async () => {
         window.localStorage.setItem('tingly-project.notifications', '0');
-        await import('./engine');
+        await mount();
         expect(subscribers.size).toBe(0);
     });
 
-    it('stays off until the browser grants', async () => {
+    it('watches once without permission and leaves on unmount', async () => {
         FakeNotification.permission = 'default';
-        await import('./engine');
+        const engine = await mount();
+        engine.syncNotifications();
+        expect(subscribers.size).toBe(1);
+        engine.detachNotificationUi();
         expect(subscribers.size).toBe(0);
     });
 });

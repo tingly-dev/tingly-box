@@ -1,7 +1,5 @@
-// Desktop notifications for the workspace: while the tab is hidden, the
-// moments that need the user surface as system notifications, and clicking
-// one brings them to the right place.
-//
+// One workspace stream and one target per event. A watched page uses the
+// shared toast stack; only background delivery needs browser permission.
 // The triggers ride the one all-projects event stream every mounted
 // workspace surface already keeps alive (projectListStore): a thread whose
 // status moved to `waiting` (a question, an approval, a report that needs
@@ -9,12 +7,12 @@
 // that ended with a reply, and the coordinator's decision cards (the one
 // transcript entry the stream forwards — see the Projects hub). A turn that
 // ended with nothing new to read stays silent: "the turn finished" alone is
-// not worth a ping. Nothing fires while the tab is watched: the page itself
-// is the notification then.
+// not worth a ping.
 //
 // Every notification names its place (project · #N thread) in the title and
 // says what is there in the body: the question, the failure, the first lines
 // of the report or reply.
+import type { notify } from '@tingly/ui/utils/notify';
 import { api, isFolder, unwrap, type ProjectSummary, type Thread, type ThreadEvent } from '../client';
 import { getProjectList as listRows, subscribeProjectList } from '../hooks/projectListStore';
 import type { ProjectEvent } from '../hooks/useProjectEvents';
@@ -30,6 +28,8 @@ export interface NotificationUi {
     /** The workspace's strings, in the host's language. */
     t: (key: string, values?: Record<string, unknown>) => string;
     navigate: (to: string) => void;
+    location?: string;
+    toast?: Pick<typeof notify, 'show' | 'dismiss'>;
     /** Where the workspace pages live in the host's router. */
     paths: { project: (id: string) => string; folder: (path?: string) => string };
 }
@@ -45,19 +45,19 @@ interface Engine {
     /** The last coordinator reply notified per main thread, so one is never told twice. */
     replies: Map<string, string>;
     /** Open decision notifications, so an answered card closes its ping. */
-    decisions: Map<string, BrowserNotification>;
+    decisions: Map<string, BrowserNotification | null>;
+    // Only live in-page targets, for withdrawal when opened or invalidated.
+    active: Map<string, Target>;
 }
 
-const engine: Engine = { ui: null, stop: null, status: new Map(), reports: new Map(), replies: new Map(), decisions: new Map() };
+const engine: Engine = { ui: null, stop: null, status: new Map(), reports: new Map(), replies: new Map(), decisions: new Map(), active: new Map() };
 
-/** The user's choice. On unless they turned it off: the browser's permission
- * is what still has to be asked for (a click does that, never the page load). */
+/** The user's choice for both channels. Browser permission is separate. */
 export function notificationsPreferred(): boolean {
     return readLocal(NOTIFICATIONS_SETTING) !== '0';
 }
 
-/** Preferred and permitted: a browser that revoked the permission silently
- * turns the feature off again. */
+/** Whether the browser channel is available. */
 export function notificationsEnabled(): boolean {
     return notificationsPreferred() && notificationPermission() === 'granted';
 }
@@ -65,15 +65,13 @@ export function notificationsEnabled(): boolean {
 /** Starts or stops the engine to match the preference and the permission now
  * (the permission may have changed in the browser's own settings). */
 export function syncNotifications(): void {
-    if (notificationsEnabled()) startEngine();
+    if (engine.ui && notificationsPreferred() && (engine.ui.toast || notificationsEnabled())) startEngine();
     else stopEngine();
 }
 
 /** Remembers the user's choice and starts or stops the engine to match. */
 export function setNotificationsEnabled(on: boolean): void {
     writeLocal(NOTIFICATIONS_SETTING, on ? '1' : '0');
-    resetBaseline();
-    stopEngine();
     syncNotifications();
 }
 
@@ -81,6 +79,8 @@ export function setNotificationsEnabled(on: boolean): void {
  * bridge every mounted surface renders provides them. */
 export function setNotificationUi(ui: NotificationUi): void {
     engine.ui = ui;
+    syncNotifications();
+    prune();
 }
 
 function startEngine(): void {
@@ -88,21 +88,25 @@ function startEngine(): void {
     engine.status = new Map();
     engine.reports = new Map();
     engine.replies = new Map();
-    engine.stop = subscribeProjectList(() => undefined, onProjectEvent);
+    engine.stop = subscribeProjectList(prune, onProjectEvent);
+    document.addEventListener('visibilitychange', prune);
+    window.addEventListener('blur', clearActive);
 }
 
 function stopEngine(): void {
     if (!engine.stop) return;
     engine.stop();
     engine.stop = null;
-    for (const n of engine.decisions.values()) n.close();
+    document.removeEventListener('visibilitychange', prune);
+    window.removeEventListener('blur', clearActive);
+    clearActive();
+    for (const n of engine.decisions.values()) n?.close();
     engine.decisions.clear();
 }
 
-function resetBaseline(): void {
-    engine.status = new Map();
-    engine.reports = new Map();
-    engine.replies = new Map();
+export function detachNotificationUi(): void {
+    stopEngine();
+    engine.ui = null;
 }
 
 /**
@@ -121,6 +125,7 @@ export function classifyTransition(prev: string | undefined, next: string): Thre
 /** A pending decision card: its question and the thread it is about. */
 export interface PendingDecision {
     question: string;
+    threadId?: string;
     threadSeq?: number;
     threadTitle?: string;
 }
@@ -134,11 +139,12 @@ export function parseDecision(ev: ThreadEvent): PendingDecision | null {
             chosen?: number | null;
             custom?: string;
             closed?: string;
+            thread_id?: string;
             thread_seq?: number;
             thread_title?: string;
         };
         if (d.chosen != null || d.custom || d.closed) return null;
-        return { question: d.question ?? '', threadSeq: d.thread_seq, threadTitle: d.thread_title };
+        return { question: d.question ?? '', threadId: d.thread_id, threadSeq: d.thread_seq, threadTitle: d.thread_title };
     } catch {
         return null;
     }
@@ -212,68 +218,85 @@ export function latestReply(events: ThreadEvent[]): ThreadEvent | null {
 }
 
 const onProjectEvent = (ev: ProjectEvent): void => {
-    if (!notificationsEnabled()) return;
+    if (!notificationsPreferred()) return;
     if (ev.type === 'thread') onThread(ev.data as Thread);
     else if (ev.type === 'thread_event') onThreadEvent(ev.data as ThreadEvent, ev.project_id);
 };
 
 function onThread(thread: Thread): void {
-    if (thread.archived_at) return;
+    if (!thread?.id || !thread.project_id) return;
+    const tag = `tb-thread-${thread.id}`;
+    if (thread.archived_at) {
+        engine.status.delete(thread.id);
+        engine.reports.delete(thread.id);
+        withdraw(tag);
+        return;
+    }
     const prev = engine.status.get(thread.id);
     const prevReport = engine.reports.get(thread.id);
     engine.status.set(thread.id, thread.status);
     engine.reports.set(thread.id, thread.last_report ?? '');
+    if (prev !== thread.status) withdraw(tag);
     const attention = classifyTransition(prev, thread.status);
     if (!attention) return;
-    // The gate the feature lives by: a page the user is looking at already shows this.
-    if (pageIsWatched()) return;
+    const target: Target = { projectId: thread.project_id, thread };
+    if (!eligible(target)) return;
     const t = engine.ui?.t ?? ((key: string) => key);
     const project = listRows()?.find((p) => p.id === thread.project_id);
     const main = project?.main_thread_id === thread.id;
     const title = noticeTitle(project?.name, main ? undefined : thread) || thread.title;
     if (attention === 'finished' && main) {
         // The coordinator's turn ended: its reply is the news, read from the conversation.
-        void notifyReply(thread, title);
+        void notifyReply(thread, title, target);
         return;
     }
     const notice = threadNotice(attention, thread, prevReport, t);
-    if (notice) notify(title, notice.body, `tb-thread-${thread.id}`, () => threadUrl(thread));
+    if (notice) deliver(target, tag, title, notice.body, notice.kind);
 }
 
 /** Notifies the coordinator's reply that ended its turn, once; silent when the
  * turn ended without one or the conversation cannot be read. */
-async function notifyReply(thread: Thread, title: string): Promise<void> {
+async function notifyReply(thread: Thread, title: string, target: Target): Promise<void> {
+    const watched = pageIsWatched();
+    const replies = engine.replies;
     let events: ThreadEvent[];
     try {
         events = (await unwrap(api.GET('/api/v1/threads/{id}/events', { params: { path: { id: thread.id }, query: { limit: 20, clip: true } } }))).events ?? [];
     } catch {
         return;
     }
+    if (!engine.stop || engine.replies !== replies || engine.status.get(thread.id) !== thread.status) return;
     const reply = latestReply(events);
     if (!reply || engine.replies.get(thread.id) === reply.id) return;
     engine.replies.set(thread.id, reply.id);
     // The user may have come back while the read was out.
-    if (!engine.stop || pageIsWatched()) return;
+    if (watched !== pageIsWatched() || !eligible(target)) return;
     const body = summarize(reply.content);
-    if (body) notify(title, body, `tb-thread-${thread.id}`, () => threadUrl(thread));
+    if (body) deliver(target, `tb-thread-${thread.id}`, title, body, 'reply');
 }
 
 function onThreadEvent(event: ThreadEvent, projectId: string): void {
-    if (event.kind !== 'decision') return;
+    if (event?.kind !== 'decision' || !event.id || !projectId) return;
+    const tag = `tb-decision-${event.id}`;
     const decision = parseDecision(event);
     if (!decision) {
         // The user picked (or the card went away): its ping no longer matters.
         engine.decisions.get(event.id)?.close();
         engine.decisions.delete(event.id);
+        withdraw(tag);
         return;
     }
-    if (pageIsWatched()) return;
+    if (engine.decisions.has(event.id)) return;
+    // Record even silent/closed-by-user pings: replay after focus change is not news.
+    engine.decisions.set(event.id, null);
+    const target: Target = { projectId, about: decision.threadId };
+    if (!eligible(target)) return;
     const t = engine.ui?.t ?? ((key: string) => key);
     const project = listRows()?.find((p) => p.id === projectId);
     const about = decision.threadTitle ? { seq: decision.threadSeq, title: decision.threadTitle } : undefined;
     const title = noticeTitle(project?.name || t('nav.projects'), about);
     const body = decision.question || summarize(event.content) || t('notifications.decision');
-    const n = notify(title, body, `tb-decision-${event.id}`, () => projectUrl(projectId));
+    const n = deliver(target, tag, title, body, 'decision');
     if (n) engine.decisions.set(event.id, n);
 }
 
@@ -283,46 +306,93 @@ export function pageIsWatched(): boolean {
     return document.visibilityState === 'visible' && document.hasFocus();
 }
 
-/** One notification: the title names the place, the body says what it wants,
- * and a click lands on the place that answers it. */
-function notify(title: string, body: string, tag: string, url: () => string | undefined): BrowserNotification | null {
-    const n = showBrowserNotification(clip(title) || 'Tingly Box', {
-        body: clip(body),
-        // One ping per thread or card: a newer replaces an older, never piles up.
-        tag,
-        renotify: true,
-    });
+interface Target {
+    projectId: string;
+    thread?: Thread;
+    /** A decision also appears inside the thread it concerns. */
+    about?: string;
+}
+
+function destination({ projectId, thread }: Target): string | undefined {
+    const paths = engine.ui?.paths;
+    if (!paths) return;
+    const rows = listRows();
+    const project = rows?.find(p => p.id === projectId);
+    if (!project && rows) return; // Removed since the notification arrived.
+    if (!thread) return paths.project(projectId);
+    if (!engine.status.has(thread.id)) return; // Archived.
+    return project ? threadLocation(paths, project, thread)
+        : withParams(paths.project(projectId), { thread: thread.id });
+}
+
+function viewing(target: Target, to: string): boolean {
+    const location = engine.ui?.location;
+    if (!location) return false;
+    const here = new URL(location, window.location.origin);
+    const there = new URL(to, window.location.origin);
+    if (here.pathname !== there.pathname) return false;
+    const selected = here.searchParams.get('thread');
+    if (target.about && selected === target.about) return true;
+    // Ignore unrelated parameters (focus, task, etc.), order and encoding.
+    return ['thread', 'session', 'path'].every(key => here.searchParams.get(key) === there.searchParams.get(key));
+}
+
+function eligible(target: Target): boolean {
+    if (!notificationsPreferred()) return false;
+    if (!pageIsWatched()) return notificationsEnabled();
+    const to = destination(target);
+    return !!engine.ui?.toast && !!to && !viewing(target, to);
+}
+
+function withdraw(tag: string): void {
+    if (engine.active.delete(tag)) engine.ui?.toast?.dismiss(tag);
+}
+
+function clearActive(): void {
+    engine.active.forEach((_, tag) => withdraw(tag));
+}
+
+function prune(): void {
+    for (const [tag, target] of engine.active) {
+        if (!pageIsWatched() || !eligible(target)) withdraw(tag);
+    }
+}
+
+function deliver(target: Target, tag: string, title: string, body: string, kind: ThreadNotice['kind'] | 'reply' | 'decision'): BrowserNotification | null {
+    const open = () => {
+        const to = destination(target);
+        if (to && !viewing(target, to)) engine.ui?.navigate(to);
+    };
+    const ui = engine.ui;
+    if (pageIsWatched() && ui?.toast) {
+        const reason = ui.t(`notifications.${kind}`);
+        engine.active.set(tag, target);
+        ui.toast.show(kind === 'failed' || kind === 'waiting' || kind === 'decision' ? 'warning' : 'info',
+            reason === body ? reason : `${reason} · ${clip(body)}`, {
+                title: clip(title) || ui.t('nav.projects'), key: tag, duration: 9000,
+                action: {
+                    label: ui.t('notifications.open'), closeLabel: ui.t('common.close'),
+                    onClick: open,
+                    onDismiss: () => { if (engine.active.get(tag) === target) engine.active.delete(tag); },
+                },
+            });
+        return null;
+    }
+    const n = showBrowserNotification(clip(title) || 'Tingly Box', { body: clip(body), tag, renotify: true });
     if (!n) return null;
     n.onclick = () => {
-        const to = url();
-        if (to) engine.ui?.navigate(to);
+        open();
         window.focus();
         n.close();
     };
     return n;
 }
 
-/** Where a thread's ping leads: the folder session or the project page with
- * the thread open (its approvals and questions are answered there); the
- * conversation itself is the project page. A project the list has not loaded
- * yet is taken for a project, not a folder, so the click still lands somewhere. */
-export function threadUrl(thread: Thread): string | undefined {
-    const ui = engine.ui;
-    if (!ui) return undefined;
-    const project = listRows()?.find((p) => p.id === thread.project_id);
-    if (project) return threadLocation(ui.paths, project, thread);
-    return withParams(ui.paths.project(thread.project_id), { thread: thread.id });
-}
-
-/** The place of a thread in the host's router (see threadUrl); the home's recent rows open threads the same way. */
+/** The place of a thread in the host's router; the home's recent rows open threads the same way. */
 export function threadLocation(paths: NotificationUi['paths'], project: ProjectSummary, thread: Thread): string {
     if (isFolder(project)) return withParams(paths.folder(project.path), { session: thread.id });
     if (thread.id === project.main_thread_id) return paths.project(project.id);
     return withParams(paths.project(project.id), { thread: thread.id });
-}
-
-function projectUrl(projectId: string): string | undefined {
-    return engine.ui && listRows()?.some((p) => p.id === projectId) ? engine.ui.paths.project(projectId) : undefined;
 }
 
 const withParams = (base: string, params: Record<string, string>) =>
@@ -332,10 +402,3 @@ const clip = (s: string | undefined, max = 200): string => {
     const v = (s ?? '').trim();
     return v.length > max ? `${v.slice(0, max - 1).trimEnd()}…` : v;
 };
-
-// Arming at import: unless the user turned the feature off, any mounted
-// workspace surface starts watching once the browser has granted the
-// permission (the store starts its stream for the first subscriber). A
-// browser without the API, or one that has not granted or revoked the
-// permission, simply never starts it.
-if (notificationsEnabled()) startEngine();
