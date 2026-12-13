@@ -17,3 +17,55 @@ TB 保留现有 SQLite 驱动和 CGO 构建。Infer 使用 yzma v1.35.0 动态�
 ```sh
 CGO_ENABLED=0 go test -timeout 15m -count=1 -v -run '^TestLlama(Smol|Tools|InklingTool)$' .
 ```
+
+## GPU 卸载
+
+GPU 能力取决于加载的 GGML 动态库与本机驱动。CPU 发行包不包含 CUDA 等 GPU 后端。
+选择和 b13171 匹配的 GPU 发行包，校验来源和散列，将整套库放到专用目录。
+yzma 会从该目录加载原生插件，禁止使用用户上传路径。进程启动后切换库需要重启。
+无需 GoInfer 的 cuda 或 metal 构建标签。
+
+在 infer 目录执行。示例中的 CUDA0 必须替换成实际枚举到的设备名。
+
+```sh
+CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer
+./tingly-infer -lib "$YZMA_LIB" -list-gpus
+./tingly-infer -backend llama -lib "$YZMA_LIB" -model "$TINGLY_QWEN" \
+  -gpu-device CUDA0 -gpu-layers 12
+```
+
+| Worker 参数 | TB 启动环境 | 语义 |
+|---|---|---|
+| -lib | TINGLY_INFER_LIB | 可信 llama.cpp 动态库目录 |
+| -gpu-layers | TINGLY_INFER_GPU_LAYERS | 0 默认 CPU，-1 请求所有层，1 至 65535 请求指定层数 |
+| -gpu-device | TINGLY_INFER_GPU_DEVICE | 精确匹配设备名，省略时选第一个本机 GPU。指定设备需要非零层数 |
+
+TB 原生模式在 [注册及启动](NATIVE.md) 两步均提供环境变量。例如在同一个 shell 执行以下设置，再运行 infer connect --native 和 start。
+
+```sh
+export TINGLY_INFER_LIB="$YZMA_LIB"
+export TINGLY_INFER_GPU_LAYERS=-1
+export TINGLY_INFER_GPU_DEVICE=CUDA0
+```
+
+选择单个独显或集成 GPU，禁用跨卡拆分，开启 KQV 和算子卸载。每个模型限单并发。
+找不到设备或模型加载失败时返回错误，不重试 CPU。单个目录内各模型独立分配资源，显存不足时优先减少层数、上下文或加载的模型数量。
+CPU 模式需同时取消设备和层数设置。不会修改 GoInfer 的 cuda、metal 路径。
+
+### 复验与边界
+
+- 独立服务的 /healthz 提供 gpu_device、gpu_layers_requested。原生模式使用启动日志和 Runtime.GPUOffload()。resident 仍仅描述 GoInfer 的驻留解码。
+- 这些字段表示选中的设备和请求层数。实际分配取决于 GGML，检查加载日志中的 offloaded 层数、设备缓冲区和硬件监控。部分算子可能仍由 CPU 执行。采样与工具约束仍在 Go 侧。
+- GPU 主机上设置 YZMA_LIB、TINGLY_QWEN 和 TINGLY_INFER_GPU_DEVICE 后运行下列测试。未指定设备时仅验证设备缺失和拒绝路径。硬件测试需确认实际层数后，再以相同模型、提示和上下文对比 CPU 的首 token 延迟、生成速度和显存峰值。
+
+```sh
+CGO_ENABLED=0 go test -count=1 -v -run '^TestLlamaGPUCheckpoint$' .
+```
+
+执行以下基准可比较 CPU 与指定 GPU。未设置设备名时只测 CPU。
+每个样本包含上下文初始化、预填充和最多 48 个输出 token，排除权重加载。
+ms/first-text 记录首段可见文本延迟，output-tok/s 以整次请求耗时计算。
+
+```sh
+CGO_ENABLED=0 go test -run '^$' -bench '^BenchmarkLlamaChat$' -benchtime=5x .
+```

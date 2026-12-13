@@ -201,3 +201,20 @@ Inkling 2 Mini UD-IQ2_XXS 的自动模式在 3 分钟 HTTP 请求期限内未完
 在 mattn/go-sqlite3 v1.14.47 的 static_mock.go 返回固定错误。保留原驱动和发布设置。
 Go 1.26 默认工作区的注册测试、Go 1.27 native.work 的客户端和注册专项测试通过。
 GPU 仅验证 CUDA 构建，未进行设备实测。
+
+## M7 · 2026-12-13 · llama.cpp GPU 配置与权重扩展
+
+| 提交 | 变更与实测 |
+|---|---|
+| `86bf678ac` | Inkling 2 Mini IQ2_XXS 强制工具调用返回 Paris，SmolLM2 135M Q8_0 流式文本返回 Paris，Qwen2.5 0.5B Q4_K_M 通过工具调用及结果回传 |
+| `b2bab19ab` | 单设备选择、层数、KQV 与算子卸载开关，独立 Infer 与 TB 原生模式均拒绝缺失设备。新增 CPU/GPU 对照基准 |
+
+Linux amd64，yzma v1.35.0，llama.cpp b13171 CPU。Infer 使用 CGO_ENABLED=0，单元测试和 go vet 通过。
+设置六份权重后执行 TestQwen 和 TestLlama 系列，四个 Qwen 权重、SmolLM2 和 Inkling 均通过对应测试。
+TB 使用 CGO_ENABLED=1、原 SQLite 驱动与 native.work，原生客户端专项测试通过。
+Q4_K_M 在 TB 上运行 TestBoxToolBridge，OpenAI Chat 与 Anthropic Messages 的普通、流式和结果回传均通过。
+
+BenchmarkLlamaChat/cpu-4 的 Qwen2.5 Q8_0 样本，Xeon Platinum 8573C、GOMAXPROCS=4、两次请求，
+首段文本平均 303.7 ms，含初始化和预填充的输出速率 16.02 token/s，权重加载不计入。
+这是本机短样本。机器没有可用 GPU，未验证实际卸载比例、数值一致性、显存峰值或加速比。
+设备与模型复验见 [LLAMA.md](LLAMA.md)。

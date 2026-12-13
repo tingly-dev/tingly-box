@@ -3,7 +3,7 @@
 Tingly Box 的实验性本地推理引擎。独立的 Go 1.27 模块，进入 infer 目录后使用自己的 go.work。
 根项目保留原有工具链。架构和验收计划见 [DESIGN.md](DESIGN.md)，提交索引和实验结果见 [HISTORY.md](HISTORY.md)。
 
-[M6 原生直连 · 构建、注册、双协议验收](NATIVE.md) · [架构导读 · TB 如何调用本地模型、解析工具和回传结果](OVERVIEW.md)
+[M7 llama.cpp GPU 与模型清单](LLAMA.md) · [M6 原生直连 · 构建、注册、双协议验收](NATIVE.md) · [架构导读 · TB 如何调用本地模型、解析工具和回传结果](OVERVIEW.md)
 
 [M5 独立工作进程架构图](architecture.svg)
 
@@ -304,9 +304,9 @@ CGO_ENABLED=0 go test -count=1 -v -run '^TestDirectoryCheckpoints$' .
 TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestTinglyInferChat$' ./internal/client
 ```
 
-## llama.cpp CPU 后端
+## llama.cpp 后端
 
-通过 yzma 动态加载 llama.cpp b13171，支持白名单内的 Qwen2.5、Qwen3 和 Qwen3.5。关闭默认服务后，在 infer 目录执行。
+通过 yzma 动态加载 llama.cpp b13171，默认 CPU，支持白名单内的 Qwen、SmolLM2 和 Inkling，详见 [模型与 GPU 配置](LLAMA.md)。关闭默认服务后，在 infer 目录执行。
 动态库具有本机代码执行权限，仅从可信来源获取，核对哈希后在私有目录解压。
 
 ```sh
@@ -319,7 +319,7 @@ CGO_ENABLED=0 go test -count=1 -run "TestQwen|TestLlama" .
 CGO_ENABLED=0 go run ./cmd/tingly-infer -backend llama -lib "$YZMA_LIB" -model "$TINGLY_QWEN"
 ```
 
-llama 支持多轮、流式、工具和 -model-dir。使用 GGUF 原始量化，每次创建独立上下文，暂不支持跨请求 KV 复用、CPU batch 和 GPU offload。
+llama 支持多轮、流式、工具和 -model-dir。使用 GGUF 原始量化，每次创建独立上下文，暂不支持跨请求 KV 复用和 CPU batch。GPU 卸载通过 -gpu-layers 显式开启。
 
 TinyStories 仅支持单条 user 消息、贪心解码、非流式请求。
 TinyStories 使用模型名 stories260K，最大总预算为 512 tokens，支持两个并发请求。

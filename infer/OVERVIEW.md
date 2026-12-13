@@ -1,6 +1,6 @@
 # Tingly Box 如何调用本地推理引擎
 
-当前版本支持 [TB 原生直连与 llama.cpp CPU 后端](NATIVE.md)。以下保留独立 worker 的 M5 实现快照 · 2026-12-13 · `experiment/tingly-infer` · `3a8a23b1b`
+当前版本支持 [TB 原生直连](NATIVE.md) 和 [llama.cpp GPU 卸载](LLAMA.md)。以下保留独立 worker 的 M5 实现快照 · 2026-12-13 · `experiment/tingly-infer` · `3a8a23b1b`
 
 **TB 决定请求交给哪个模型，Infer 在本机计算下一批 token，客户端决定是否执行工具。**
 一台机器上可以只运行 Infer，也可以让已有的 TB 网关把它作为 OpenAI 提供商。两者分别构建、分别启动，通过本机 HTTP 通信。工作站或其他应用只要是 TB 的 API 客户端，就能通过模型别名使用这条路径。
