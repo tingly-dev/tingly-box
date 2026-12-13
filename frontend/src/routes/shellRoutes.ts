@@ -5,7 +5,7 @@ export const SHELL_ROUTES = {
     agent: '/agent',
     dashboard: '/dashboard',
     credentials: '/credentials',
-    logs: '/system/logs',
+    logs: '/dashboard/logs',
     system: '/system',
     quotaHistory: '/dashboard/quota-history',
 } as const;

@@ -2,6 +2,7 @@
 // rendering anything: routes.contract.test.ts walks it to check that every
 // path another surface links to (Wails tray, legacy redirects) lands on a
 // real page instead of falling through to the catch-all.
+import { SHELL_ROUTES } from '@/routes/shellRoutes';
 import { lazy, type ComponentType } from 'react';
 import { Navigate, Route, useLocation } from 'react-router-dom';
 import ProtectedRoute from '@/components/ProtectedRoute';
@@ -48,7 +49,7 @@ const IdeaToPromptPage = lazy(() => import('@/pages/image/IdeaToPromptPage'));
 const CredentialPage = lazy(() => import('@/pages/credential/CredentialPage'));
 const System = lazy(() => import('@/pages/system/System'));
 const AccessControl = lazy(() => import('@/pages/system/AccessControl'));
-const LogsPage = lazy(() => import('@/pages/system/LogsPage'));
+const LogsPage = lazy(() => import('@/pages/LogsPage'));
 const ExperimentalPage = lazy(() => import('@/pages/system/ExperimentalPage'));
 const DevelopPage = lazy(() => import('@/pages/system/DevelopPage'));
 const GuardrailsPage = lazy(() => import('@/pages/guardrails/GuardrailsPage'));
@@ -168,13 +169,12 @@ export const appRoutes = (
             {/* The old Credentials > Sharing page; keys now live under Team (.design/team.md §9). */}
             <Route path="/tingly-box-token" element={<Navigate to="/agent/team/keys" replace />} />
             <Route path="/system/develop" element={<DevelopPage />} />
-            <Route path="/system/logs" element={<LogsPage />} />
             <Route path="/system/experimental" element={<ExperimentalPage />} />
             {/* Dashboard routes with time range */}
             <Route path="/dashboard" element={<Navigate to="/dashboard/today" replace />} />
             {/* The Overview page was removed; keep its bookmarks working. */}
             <Route path="/dashboard/overview" element={<Navigate to="/dashboard/today" replace />} />
-            <Route path="/dashboard/logs" element={<LogsPage />} />
+            <Route path={SHELL_ROUTES.logs} element={<LogsPage />} />
             <Route path="/dashboard/users/:teamId?" element={<UserUsagePage />} />
             <Route path="/dashboard/quota-history" element={<QuotaHistoryPage />} />
             <Route path="/dashboard/:timeRange" element={<DashboardPage />} />
