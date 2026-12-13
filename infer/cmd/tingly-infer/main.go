@@ -30,6 +30,7 @@ func run() error {
 	lib := flag.String("lib", "", "use the comparison backend with this trusted llama.cpp directory (build with -tags gguf)")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	var opts infer.CPUOptions
+	flag.IntVar(&opts.Sessions, "sessions", 0, "max idle and active KV sessions per model (0 disables)")
 	flag.IntVar(&opts.Parallel, "parallel", 1, "concurrent CPU requests per model")
 	flag.IntVar(&opts.Queue, "queue", 0, "maximum waiting requests per CPU model")
 	flag.DurationVar(&opts.QueueTimeout, "queue-timeout", 10*time.Second, "maximum queue wait")
@@ -81,6 +82,12 @@ func run() error {
 			return err
 		}
 		server.Handler = m.Handler()
+	}
+	if key, ok := os.LookupEnv("TINGLY_INFER_API_KEY"); ok {
+		if strings.TrimSpace(key) == "" {
+			return errors.New("TINGLY_INFER_API_KEY is empty")
+		}
+		server.Handler = infer.RequireBearer(server.Handler, key)
 	}
 	log.Printf("tingly-infer serving %s at http://%s/v1", id, addr)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

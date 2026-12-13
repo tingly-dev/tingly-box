@@ -42,8 +42,8 @@ curl -fsSN http://127.0.0.1:18191/v1/chat/completions \
 每次传入完整对话，可选一条开头的 system，之后 user 和 assistant 交替，末条为 user。
 仅支持文本。默认贪心解码，可设置 temperature（0–2）、top_p（0–1，0 关闭）和 seed。
 max_tokens 与 max_completion_tokens 二选一，默认 64。模板、历史和输出预算合计最多
-2048 tokens，HTTP 请求体上限 32 KiB。每个模型同一时刻执行一个 Qwen 请求，繁忙返回 429。
-不支持工具调用、图像或跨请求 KV 复用。未知字段返回 400。
+2048 tokens，HTTP 请求体上限 32 KiB。默认每个模型同一时刻执行一个 Qwen 请求，繁忙返回 429。
+不支持工具调用和图像。跨请求 KV 复用默认关闭。未知字段返回 400。
 
 Go 调用方可直接使用 OpenCPU 和 CPU.Chat。回调收到完整 UTF-8 文本片段，返回错误可中止生成。
 传 nil 回调只读取最终 Result。请求结束后再关闭模型。基准测试在 infer 目录执行，
@@ -110,7 +110,7 @@ worker=$!
 ```
 
 等待启动日志出现后执行 `curl -fsS http://127.0.0.1:18191/v1/models`。
-按返回的 ID 发送请求。每个模型可同时处理一个请求，超过该模型的并发限制返回 429。
+按返回的 ID 发送请求。默认每个模型可同时处理一个请求，超过该模型的并发限制返回 429。
 所有已加载的权重都驻留在内存中。
 
 Unix 上可在同一终端执行 `kill -HUP "$worker"` 重新扫描目录。先将下载完成的文件从
@@ -128,7 +128,7 @@ CGO_ENABLED=0 go test -count=1 -v -run '^TestDirectoryCheckpoints$' .
 
 ## 接入 Tingly Box
 
-服务仅监听回环地址，无鉴权，适用于可信本机环境。网关不会自动启动该进程。
+服务仅监听回环地址，默认未启用鉴权，适用于可信本机环境。网关不会自动启动该进程。
 在同一网络命名空间内添加 OpenAI 兼容提供商，API Base 填
 `http://127.0.0.1:18191/v1`，模型填 `qwen2.5-0.5b-instruct`，若客户端要求密钥可填
 占位符 `local`。在仓库根目录运行以下测试验证 Box 客户端对普通与流式响应的解析。
@@ -213,3 +213,23 @@ curl -fsS http://127.0.0.1:18191/healthz
 ```sh
 TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestLocalInferenceGateway$' ./internal/servertest
 ```
+
+## 会话缓存和鉴权
+
+对接网关前，建议在工作进程的环境中配置 `TINGLY_INFER_API_KEY`，并在 Box 的提供商密钥中使用同一值。
+设置后所有路由要求匹配的 Bearer 凭证。空值拒绝启动。公开的本机示例默认未设置该变量。
+网关联调测试使用临时配置和占位符 local，可在隔离测试进程使用相同值。
+
+```sh
+./tingly-infer -model .local/qwen.gguf -sessions 2 -parallel 2 -queue 4
+```
+
+客户端首次请求加 `X-Tingly-Infer-Session: new`，保存响应同名头中的随机句柄。
+后续请求携带该句柄、相同授权凭证和完整历史。仅重用相同 token 前缀。
+缓存命中数见 `usage.prompt_tokens_details.cached_tokens`，流式请求需开启 include_usage。
+无会话头时不使用缓存。句柄属于敏感凭证，不要记录或跨用户共享。网关转发此头并非默认能力。
+
+每个模型最多保留 -sessions 指定数量的会话，含正在执行的会话。
+容量不足时淘汰最久未使用的空闲项，全部在用或同一会话并发访问返回 429。
+空闲五分钟、模型卸载或生成失败后缓存失效。收到 409 时使用 new 重试。
+模型限制为 `(parallel + sessions) × context ≤ 8192`。仅在可信本机按需开启。

@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-func usage(r Result) map[string]int {
-	return map[string]int{"prompt_tokens": r.PromptTokens, "completion_tokens": r.CompletionTokens, "total_tokens": r.PromptTokens + r.CompletionTokens}
+func usage(r Result) map[string]any {
+	return map[string]any{"prompt_tokens_details": map[string]int{"cached_tokens": r.CachedTokens}, "prompt_tokens": r.PromptTokens, "completion_tokens": r.CompletionTokens, "total_tokens": r.PromptTokens + r.CompletionTokens}
 }
 
 // Delay the first event until input validation and prefill have succeeded.
@@ -32,7 +32,7 @@ func (s *eventStream) send(data []byte) error {
 	return http.NewResponseController(s.w).Flush()
 }
 
-func (s *eventStream) chunk(delta map[string]string, reason any, counts map[string]int) error {
+func (s *eventStream) chunk(delta map[string]string, reason any, counts map[string]any) error {
 	choices := []any{}
 	if counts == nil {
 		choices = append(choices, map[string]any{"index": 0, "delta": delta, "finish_reason": reason})
@@ -54,7 +54,7 @@ func (s *eventStream) start() error {
 	}
 	s.started = true
 	s.w.Header().Set("Content-Type", "text/event-stream")
-	s.w.Header().Set("Cache-Control", "no-cache")
+	s.w.Header().Set("Cache-Control", "no-store")
 	s.w.Header().Set("X-Accel-Buffering", "no")
 	return s.chunk(map[string]string{"role": "assistant", "content": ""}, nil, nil)
 }

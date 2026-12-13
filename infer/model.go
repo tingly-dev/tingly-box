@@ -136,6 +136,7 @@ func (m *Model) encode(s string) []int {
 type Result struct {
 	Text                           string
 	PromptTokens, CompletionTokens int
+	CachedTokens                   int
 	FinishReason                   string
 }
 

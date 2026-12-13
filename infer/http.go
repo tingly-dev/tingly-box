@@ -56,6 +56,7 @@ func chatHandler(modelID string, concurrency int, generate chatFunc) http.Handle
 }
 
 type endpoint struct {
+	sessions *sessionPool
 	generate chatFunc
 	slots    chan struct{}
 	pending  chan struct{}
@@ -134,6 +135,26 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 		}
 		defer func() { <-target.slots }()
 		opt := ChatOptions{EnableThinking: req.EnableThinking, MaxTokens: limit, Temperature: req.Temperature, TopP: req.TopP, Seed: req.Seed}
+		keep := false
+		if key := r.Header.Get(sessionHeader); key != "" {
+			if target.sessions == nil {
+				fail(400, "session caching disabled")
+				return
+			}
+			key, entry, err := target.sessions.take(key, r.Header.Get("Authorization"))
+			if errors.Is(err, errStale) {
+				fail(409, err.Error())
+				return
+			}
+			if err != nil {
+				fail(429, err.Error())
+				return
+			}
+			defer func() { target.sessions.release(key, keep) }()
+			opt.session = entry.session
+			w.Header().Set(sessionHeader, key)
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		var stream *eventStream
 		var emit func(string) error
 		if req.Stream {
@@ -142,6 +163,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 		}
 		result, err := target.generate(r.Context(), req.Messages, opt, emit)
 		if err != nil {
+			w.Header().Del(sessionHeader)
 			if r.Context().Err() != nil {
 				return
 			}
@@ -156,6 +178,7 @@ func modelHandler(routes map[string]*endpoint) http.Handler {
 			fail(400, err.Error())
 			return
 		}
+		keep = true
 		if stream != nil {
 			stream.finish(result, req.StreamOptions != nil && req.StreamOptions.IncludeUsage)
 			return

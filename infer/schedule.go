@@ -11,6 +11,7 @@ import (
 // Zero values preserve single-request, non-queued operation.
 type CPUOptions struct {
 	Parallel     int
+	Sessions     int
 	Queue        int
 	QueueTimeout time.Duration
 	Context      int
@@ -36,8 +37,10 @@ func (o CPUOptions) normalized() (CPUOptions, error) {
 		return o, errors.New("queue must be 0..128 and timeout at most 1m")
 	case o.Batch && o.Parallel < 2:
 		return o, errors.New("CPU batching requires parallel >= 2")
-	case o.Parallel*o.Context > 8192:
-		return o, fmt.Errorf("per-model capacity %d exceeds 8192 token positions", o.Parallel*o.Context)
+	case o.Sessions < 0 || o.Sessions > 8:
+		return o, errors.New("sessions must be 0..8")
+	case (o.Parallel+o.Sessions)*o.Context > 8192:
+		return o, fmt.Errorf("per-model capacity %d exceeds 8192 token positions", (o.Parallel+o.Sessions)*o.Context)
 	}
 	return o, nil
 }

@@ -70,11 +70,19 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 	}
 	m := &CPU{id: id, model: model, tok: tok, template: template, window: opts.Context}
 	m.endpoint = &endpoint{generate: m.Chat, close: m.Close, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, batch: opts.Batch, window: opts.Context}
+	if opts.Sessions > 0 {
+		m.endpoint.sessions = &sessionPool{limit: opts.Sessions, entries: make(map[string]*cacheEntry), create: func() *decoder.Session { return model.NewSession(min(opts.Context, 128)) }}
+	}
 	return m, nil
 }
 
-func (m *CPU) ID() string            { return m.id }
-func (m *CPU) Close() error          { return m.model.Close() }
+func (m *CPU) ID() string { return m.id }
+func (m *CPU) Close() error {
+	if m.endpoint.sessions != nil {
+		m.endpoint.sessions.close()
+	}
+	return m.model.Close()
+}
 func (m *CPU) Handler() http.Handler { return modelHandler(map[string]*endpoint{m.id: m.endpoint}) }
 
 type Message struct {
@@ -83,6 +91,7 @@ type Message struct {
 }
 
 type ChatOptions struct {
+	session           *decoder.Session
 	EnableThinking    bool
 	MaxTokens         int
 	Temperature, TopP float64
@@ -152,7 +161,11 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	params := decoder.SamplingParams{Temperature: opt.Temperature, TopP: opt.TopP, Seed: opt.Seed, StopIDs: template.StopIDs(m.tok)}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	tokens, gen := m.model.Generate(ctx, ids, opt.MaxTokens, params)
+	generate := m.model.Generate
+	if opt.session != nil {
+		generate = opt.session.Generate
+	}
+	tokens, gen := generate(ctx, ids, opt.MaxTokens, params)
 	stream := m.tok.NewStream()
 	result := Result{PromptTokens: len(ids), FinishReason: "stop"}
 	var text strings.Builder
@@ -217,6 +230,7 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 	if result.CompletionTokens == opt.MaxTokens {
 		result.FinishReason = "length"
 	}
+	result.CachedTokens = gen.PrefillReused
 	result.Text = text.String()
 	return result, nil
 }
