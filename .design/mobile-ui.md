@@ -32,7 +32,7 @@ Shrinking them is not enough. The audit at 390×844 and 360×800 found no horizo
 8. **Concise by default.** The transcript defaults to the concise view on phones (tool runs folded to one line); details are one tap away. Thread info (branch, changes, context, tokens) is a sheet, not a rail. Changes are a read-only file summary; full diffs stay on the desktop. The per-segment layout, the two options and the recommendation are in `.design/mobile-session.md` (design approved; implementation pending).
 9. **Agent: status first.** A stat strip (requests, error rate, latency) and a log link, then connection values as tap-to-copy rows (the full value, wrapped), then the rules as a list; a rule opens a sheet with its IF-steps stacked vertically and "更换目标模型". Graph editing and reordering stay on desktop (the page says so).
 10. **One surface level.** Grouped lists (a rounded container, hairline-separated rows) replace nested cards on phones, so content keeps ~358 of 390 px instead of ~268. This departs from the desktop "keep card nesting" preference and is called out as an open question in the TEP.
-11. **Sub-pages: a switcher bar, not a sidebar.** With at least two listed pages, tap the 44 px bar above the page to open the sheet. It shows the current page, subtitles and a check mark; choosing a page closes it. Workspace has its own navigation. [Gateway](./ui-redesign.md#智能网关导航) shares desktop order, pins and saved folds. The eye edits visibility in place, including restoring [Team](./team.md); touch switches need no hover. Pinning is desktop-only. [`mobileSubPages.ts`](../frontend/src/shell/mobileSubPages.ts) skips `#add-profile` and `#add-team` actions, not real routes such as `/mcp/profile/new`. A route alone does not add a row.
+11. **Sub-pages: a switcher bar, not a sidebar.** With at least two listed pages, tap the 44 px bar above the page to open the sheet. It shows the current page, subtitles and a check mark; choosing a page closes it. Workspace has its own navigation. [Gateway](./ui-redesign.md#智能网关导航) shares desktop order, pins and saved folds. The eye edits visibility in place. [Team](./team.md) is built in and always available, with Team Keys first. Its heading only folds the group; there is no global switch. Pinning is desktop-only. [`mobileSubPages.ts`](../frontend/src/shell/mobileSubPages.ts) skips `#add-profile` and `#add-team` actions, not real routes such as `/mcp/profile/new`. A route alone does not add a row.
 
 ## Sizes
 
@@ -159,7 +159,7 @@ A sheet, not a page: it is opened from a dozen places, each with its own context
 
 ### Team
 
-- A Team page is the Agent template plus the Team header (enable switch, scope, guide, limits, settings, duplicate as 44 px icon buttons that wrap) and the Team keys section.
+- A Team page is the Agent template plus the Team header (per-team enable switch, scope, guide, limits, settings, duplicate as 44 px icon buttons that wrap) and the Team keys section.
 - **Team Keys**: per Team a grouped list instead of the table: the key's name and user, the masked key with reveal and copy, a "⋯" with limits, move to another Team, delete (confirmed); "创建令牌" stays per Team. Creating, the limits editor, moving and Team settings are sheets.
 
 ### Image

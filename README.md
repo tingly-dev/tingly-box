@@ -161,6 +161,8 @@ Open **Gateway → Claude Code** or **Gateway → Agents** and follow the client
 <details>
 <summary><strong>Team - Shared Model Deployment</strong></summary>
 
+**Team is built into AI Gateway and always available. No global switch is required.** Disable an individual team or delete it when eligible without removing Team from navigation.
+
 Give your whole team one endpoint backed by centrally managed model rules. Each member gets a dedicated Team Key, and usage is tracked per user.
 
 1. Open Web UI like `http://localhost:12580`

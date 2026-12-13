@@ -107,13 +107,6 @@ export function useActivityItems(): ActivityItem[] {
                 icon: <IconKey sx={{fontSize: 20}} />,
                 tooltip: t('layout.teamKeysTooltip'),
             },
-            // Before the Team list loads, keep a placeholder row for the default Team.
-            ...(orderedTeams[0]?.is_default ? [] : [{
-                path: '/agent/team',
-                label: t('layout.nav.useTeam', {defaultValue: 'Team'}),
-                subtitle: t('layout.default'),
-                icon: <IconUsers sx={{fontSize: 20}} />,
-            }]),
             ...orderedTeams.map(team => ({
                 path: teamPath(team),
                 label: team.name || team.slug,
@@ -189,7 +182,6 @@ export function useActivityItems(): ActivityItem[] {
         }
         pushGroup('Claude Code', claudeRows);
         pushGroup('Agents', codingTools);
-        // Keep the Team routes in the tree so editors can restore the feature in place.
         pushGroup('Team', teamNavItems);
         pushGroup('API', sdkTools);
         // Tools are always available; their existing routes and profiles live together.

@@ -140,10 +140,14 @@ NULL 的 Sharing Key 自动回填为 `DefaultTeamID`，raw token 不轮换。
 
 ## 9. Product and UX contract
 
-- Team 是[智能网关](./ui-redesign.md#智能网关导航)中位于 Agents 与 API 之间的独立分组，不再有单独一级入口或手机「更多」入口。
-  `Team Keys` 紧接组头，其后是默认 Team、其他 Team（名称和 slug）、`Add Team`。[手机](./mobile-ui.md)保持相同顺序，不展示 Add Team。
-- `feature.teamEnabled` 独立控制 Team 管理界面，默认开启，沿用 UI 偏好同步。未设置时兼容 `scenario.hiddenScenarios` 原有的 `team` 选择。关闭后普通导航不显示整组，访问 `/agent/team`、`/agent/team/:teamSlug` 及 `/agent/team/keys` 回到 `/agent`。这不是权限控制，不停用已有团队或密钥，也不改变用量统计。
-- 在网关标题的眼睛按钮进入原树编辑，已关闭的 Team 组头回到原位，可重新开启。普通和编辑模式都是桌面悬停、键盘聚焦时显示开关，触屏直接显示；开关不改折叠偏好。
+**Team 已作为智能网关正式内置功能，始终可用，无需开启全局开关。**
+
+- [智能网关](./ui-redesign.md#智能网关导航)在 Agents 与 API 之间常驻 Team 分组。组头仅折叠或展开，支持记忆；原位编辑不能隐藏该组。[手机](./mobile-ui.md)使用同一导航树。
+- `Team Keys` 始终排第一，其后是实际存在的默认团队、其他团队（名称和 slug），桌面末尾是 `Add Team`。列表为空时不虚构或自动创建团队。没有默认团队时，`/agent/team` 回到 `/agent/team/keys`；具体团队仍可通过 `/agent/team/:teamSlug` 打开。
+- 不使用某个团队时，在该团队页停用它，或按 §7 的限制删除。停用后仍能进入其管理页，但对应密钥不可用。功能常驻不改变团队状态、密钥及授权校验。
+
+> **历史（已取代）**：#3163 曾用 `feature.teamEnabled` 和旧版隐藏列表控制管理入口和路由。现已移除该门禁和总开关，不读取或同步旧开关值，隐藏列表中的 `team` 不再生效。
+
 - `Add Team` 位于 layout，用户只输入 name，slug 由系统生成。
 - Team 页面、Sharing Key 列表和 Key 创建弹窗必须持续说明权限边界。
 - 提示必须展示真实允许端点 `/tingly/team`、`/tingly/team/v1`，并明确排除其他 Team、

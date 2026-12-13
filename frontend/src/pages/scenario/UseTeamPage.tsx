@@ -66,8 +66,10 @@ const UseTeamPageContent: React.FC = () => {
     const [toggling, setToggling] = useState(false);
 
     useEffect(() => {
-        if (!teamsLoading && teamSlug && !currentTeam) navigate('/agent/team', {replace: true});
-    }, [teamsLoading, teamSlug, currentTeam, navigate]);
+        if (teamsLoading || currentTeam) return;
+        // A missing default team must not leave a direct link on the loading skeleton.
+        navigate(teamSlug && teams.some(team => team.is_default) ? '/agent/team' : '/agent/team/keys', {replace: true});
+    }, [teamsLoading, teamSlug, teams, currentTeam, navigate]);
 
     const openEditor = () => {
         if (!currentTeam) return;

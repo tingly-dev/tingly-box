@@ -11,6 +11,14 @@ const { SCENARIOS, getHiddenScenarios, useHiddenScenarios } = await import('./sc
 describe('hidden scenarios', () => {
     beforeEach(() => localStorage.clear());
 
+    it('ignores legacy Team visibility without rewriting stored preferences', () => {
+        localStorage.setItem('scenario.hiddenScenarios', '["team","pi"]');
+        localStorage.setItem('scenario.hiddenDefaultsVersion', '5');
+        expect(SCENARIOS.find(s => s.id === 'team')?.hideable).toBe(false);
+        expect([...getHiddenScenarios()]).toEqual(['pi']);
+        expect(localStorage.getItem('scenario.hiddenScenarios')).toBe('["team","pi"]');
+    });
+
     it('hides cursor and vmodel by default when nothing is stored', () => {
         expect([...getHiddenScenarios()]).toEqual(['cursor', 'vmodel']);
         const { result } = renderHook(() => useHiddenScenarios());

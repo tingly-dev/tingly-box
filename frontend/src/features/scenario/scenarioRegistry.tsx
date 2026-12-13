@@ -32,7 +32,7 @@ export interface ScenarioDescriptor {
     descKey: string;
     path: string;
     icon: (size: number) => React.ReactNode;
-    /** Hideable from the sidebar. Claude Code is always shown (anchors profiles). */
+    /** Whether the user can hide this entry from navigation. */
     hideable: boolean;
 }
 
@@ -178,10 +178,9 @@ export const SCENARIOS: ScenarioDescriptor[] = [
         id: 'team',
         labelKey: 'layout.nav.useTeam',
         descKey: 'scenarioOverview.descriptions.team',
-        // Team management is gated separately; the legacy hidden value is a migration fallback.
         path: '/agent/team',
         icon: (size) => <IconUsers sx={{ fontSize: size }} />,
-        hideable: true,
+        hideable: false,
     },
 ];
 
@@ -242,7 +241,7 @@ const readHidden = (): string[] => {
         if (raw === null) return DEFAULT_HIDDEN;
         const parsed = JSON.parse(raw);
         let stored: string[] = Array.isArray(parsed)
-            ? parsed.filter((x): x is string => typeof x === 'string')
+            ? parsed.filter((x): x is string => typeof x === 'string' && x !== 'team')
             : [];
 
         // Skip the rename pass entirely once nothing in storage is on an old
@@ -258,11 +257,6 @@ const readHidden = (): string[] => {
         // carried over above rather than freshly defaulted.
         const storedVersion = Number(localStorage.getItem(DEFAULTS_VERSION_KEY) ?? 0);
         if (storedVersion < DEFAULTS_VERSION) {
-            // Team graduated from an experimental hidden scenario to a
-            // first-class profile group in the Agent layout. Remove the old
-            // default-hidden value once so existing installs see the new
-            // Team / tN / Add Team structure without manual discovery.
-            if (storedVersion < 4) stored = stored.filter((id) => id !== 'team');
             const renamedTargets = new Set(Object.values(RENAMED_SCENARIO_IDS));
             const genuinelyNewDefaults = DEFAULT_HIDDEN.filter((id) => !renamedTargets.has(id));
             const merged = Array.from(new Set([...stored, ...genuinelyNewDefaults]));
@@ -305,6 +299,7 @@ export const useHiddenScenarios = () => {
     const isHidden = useCallback((id: string) => hidden.has(id), [hidden]);
 
     const toggleHidden = useCallback((id: string) => {
+        if (id === 'team') return;
         const next = new Set(readHidden());
         if (next.has(id)) next.delete(id);
         else next.add(id);
