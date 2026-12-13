@@ -6,6 +6,19 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 afterEach(cleanup);
 
 describe('ProjectMoreMenu', () => {
+    it('opens layout from More and closes it after changing placement', () => {
+        const setOverview = vi.fn();
+        const placement = { overview: 'side' as const, thread: 'main' as const, overviewFloat: false, setOverview, setThread: vi.fn(), setOverviewFloat: vi.fn() };
+        render(<ProjectMoreMenu placement={placement} starred={false} onFiles={vi.fn()} onStar={vi.fn()} onRestart={vi.fn()} restarting={false} />);
+        expect(screen.queryByRole('button', { name: 'placement.title' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'project.more' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: 'placement.title' }));
+        expect(screen.queryByRole('menuitem', { name: 'conversation.restart' })).toBeNull();
+        fireEvent.click(screen.getByText('placement.window'));
+        expect(setOverview).toHaveBeenCalledWith('window');
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
     it('holds the sent files, the star and, below a divider, the coordinator restart', () => {
         const onFiles = vi.fn(); const onStar = vi.fn(); const onRestart = vi.fn();
         render(<ProjectMoreMenu starred={false} onFiles={onFiles} onStar={onStar} onRestart={onRestart} restarting={false} />);
