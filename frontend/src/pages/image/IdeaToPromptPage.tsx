@@ -1,3 +1,4 @@
+import { useDrawingHistory } from './components/useImageGenRuns';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, ButtonBase, Skeleton, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import { AssistantTabs, usePromptEditor } from './prompt/PromptAssistant';
@@ -40,6 +41,7 @@ const WORKBENCH_MIN_HEIGHT = 600;
 // sibling: the same workbench, instructions field, run cards and imageprompt
 // scenario; only the input is text. See .design/image-prompt-assistant.md.
 const IdeaToPromptPage: React.FC = () => {
+    useDrawingHistory();
     const { t } = useTranslation();
     const navigate = useNavigate();
     const editor = usePromptEditor();

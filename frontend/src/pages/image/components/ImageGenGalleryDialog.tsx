@@ -109,7 +109,7 @@ interface ImageGenGalleryDialogProps {
     onRemoveImport: (id: string) => void;
     // Empties the session. Only reachable from here: this is the one surface
     // that shows how much there is to empty.
-    onClearAll: () => void;
+    onClearAll?: () => void;
 }
 
 // Every action on a tile is the same button with a different icon: it fades in
@@ -252,7 +252,7 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                         },
                     }}
                 />
-                {tiles.length > 0 && (
+                {onClearAll && tiles.length > 0 && (
                     <Button
                         size="small"
                         color="inherit"
@@ -523,7 +523,7 @@ const ImageGenGalleryDialog: React.FC<ImageGenGalleryDialogProps> = ({
                 cancelLabel={t('common.cancel', { defaultValue: 'Cancel' })}
                 confirmColor="error"
                 onClose={() => setConfirmClear(false)}
-                onConfirm={() => { setConfirmClear(false); onClearAll(); }}
+                onConfirm={() => { setConfirmClear(false); onClearAll?.(); }}
             />
         </Dialog>
     );

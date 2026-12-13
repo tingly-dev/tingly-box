@@ -1,3 +1,4 @@
+import { useDrawingHistory } from './components/useImageGenRuns';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     Box,
@@ -58,6 +59,7 @@ const overlayButtonSx = { bgcolor: 'background.paper', '&:hover': { bgcolor: 'ba
 // model gets are the user's to edit; the page starts them from a default.
 // See .design/image-prompt-assistant.md.
 const ImageToPromptPage: React.FC = () => {
+    useDrawingHistory();
     const { t } = useTranslation();
     const navigate = useNavigate();
     const editor = usePromptEditor();

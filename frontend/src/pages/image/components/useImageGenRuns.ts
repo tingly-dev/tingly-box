@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { extensionForMime, fetchBlob } from '@tingly/vision';
 import { getOpenAIClient } from '@/services/modelApi';
 import { loadPlaygroundSession, savePlaygroundSession } from '@/pages/image/utils/playgroundSession';
-import { reviveSessionBlobs, toSessionImage } from './imageGenSession';
+import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
+import { ensureDefaultDrawing, useImageProfilesReadFailed, useImageProfilesReady } from '@/features/image/imageProfileStore';
+import { defaultDrawing, reviveSessionBlobs, toSessionImage } from './imageGenSession';
 import { readImageSize } from './useImageGenRefs';
 import type { ReferenceImage } from './ImageGenReferenceImages';
 import type { Endpoint, GenerationRun, ImageReasoningEffort, ImportedImage, NativeImageOutput, Quality, ReferenceMask } from '../../../features/image/ImageGenPlayground.types';
@@ -23,7 +25,7 @@ let imageGenSessionImports: ImportedImage[] = [];
 const sessionListeners = new Set<() => void>();
 // False until the stored session is in (or memory already holds the newer
 // one): saving before that would overwrite it with an empty list.
-let sessionHydrated = false;
+let sessionState: 'loading' | 'ready' | 'failed' = 'loading';
 const subscribeSession = (listener: () => void) => {
     sessionListeners.add(listener);
     return () => { sessionListeners.delete(listener); };
@@ -32,7 +34,7 @@ const subscribeSession = (listener: () => void) => {
 // finishes while the person is on another page is kept too.
 const commitSession = () => {
     sessionListeners.forEach((listener) => listener());
-    if (sessionHydrated) void savePlaygroundSession({ runs: imageGenSessionRuns, imports: imageGenSessionImports });
+    if (sessionState === 'ready') void savePlaygroundSession({ runs: imageGenSessionRuns, imports: imageGenSessionImports });
 };
 
 export interface GenerationRequest {
@@ -53,9 +55,13 @@ export interface GenerationRequest {
 
 type UseImageGenRunsNotification = (message: string, severity: 'success' | 'info' | 'warning' | 'error') => void;
 
+const deletedProfiles = new Set<string>();
+
 // Forgets one image profile's history — its runs and imports — when the
 // profile itself is deleted, so nothing is left behind that no page shows.
 export const dropProfileSession = (profileId: string) => {
+    if (!profileId || profileId === DEFAULT_DRAWING_ID) return;
+    deletedProfiles.add(profileId);
     for (const run of imageGenSessionRuns) {
         if (run.profileId === profileId) inFlight.get(run.id)?.abort();
     }
@@ -64,20 +70,57 @@ export const dropProfileSession = (profileId: string) => {
     commitSession();
 };
 
+// A direct Default URL needs history before the editor can mount. Share the
+// read across Image routes, StrictMode remounts and navigations during load.
+let loading: Promise<void> | undefined;
+export const useDrawingHistory = () => {
+    const { t } = useTranslation();
+    const ready = useImageProfilesReady();
+    const profilesFailed = useImageProfilesReadFailed();
+    const state = useSyncExternalStore(subscribeSession, () => sessionState);
+    useEffect(() => {
+        if (!ready || loading) return;
+        loading = loadPlaygroundSession<GenerationRun, ImportedImage>().then(({ runs: savedRuns, imports: savedImports, incomplete }) => {
+            const runs = savedRuns.filter(run => !run.profileId || !deletedProfiles.has(run.profileId));
+            const imports = savedImports.filter(item => !item.profileId || !deletedProfiles.has(item.profileId));
+            reviveSessionBlobs(runs, imports);
+            if (!profilesFailed && !incomplete) ensureDefaultDrawing(() => defaultDrawing(runs, imports));
+            const changed = runs.length !== savedRuns.length || imports.length !== savedImports.length
+                || imageGenSessionRuns.length > 0 || imageGenSessionImports.length > 0;
+            imageGenSessionRuns = [...runs.map((run): GenerationRun => run.status === 'pending'
+                ? { ...run, status: 'failed', error: t('playground.interruptedByReload', { defaultValue: 'Interrupted by a page reload' }) }
+                : run), ...imageGenSessionRuns];
+            imageGenSessionImports = [...imports, ...imageGenSessionImports];
+            sessionState = incomplete ? 'failed' : 'ready';
+            if (changed) commitSession();
+            else sessionListeners.forEach(listener => listener());
+        }).catch(() => {
+            // Keep writes disabled after a failed read; retry on next mount.
+            loading = undefined;
+            sessionState = 'failed';
+            sessionListeners.forEach(listener => listener());
+        });
+    }, [profilesFailed, ready, t]);
+    return profilesFailed ? 'failed' : state;
+};
+
+const owner = (item: GenerationRun | ImportedImage) => item.profileId || DEFAULT_DRAWING_ID;
+
 // The session half of the playground: the run/import history that survives
 // page navigation (module-level copy) and page reloads (IndexedDB), plus the
 // submission side of a run — firing the request, cancelling it, retrying a
 // failed one.
 //
 // One session store holds every surface's history; `profileId` scopes what
-// this panel sees and stamps what it adds (unset = the default Playground),
+// this panel sees and stamps what it adds (unset on disk = Default),
 // so a profile's page shows that profile's work and nothing else.
 export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, profileId?: string) => {
     const { t } = useTranslation();
+    const history = useDrawingHistory();
     const allRuns = useSyncExternalStore(subscribeSession, () => imageGenSessionRuns);
     const allImported = useSyncExternalStore(subscribeSession, () => imageGenSessionImports);
-    const runs = useMemo(() => allRuns.filter((run) => run.profileId === profileId), [allRuns, profileId]);
-    const imported = useMemo(() => allImported.filter((item) => item.profileId === profileId), [allImported, profileId]);
+    const runs = useMemo(() => allRuns.filter((run) => owner(run) === profileId), [allRuns, profileId]);
+    const imported = useMemo(() => allImported.filter((item) => owner(item) === profileId), [allImported, profileId]);
     const historyTrackRef = useRef<HTMLDivElement>(null);
     // The in-flight request behind each pending card, so its Cancel button
     // can abort the fetch instead of leaving the user to wait out the
@@ -96,34 +139,6 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
         imageGenSessionImports = updater(imageGenSessionImports);
         commitSession();
     }, []);
-
-    // The session outlives a reload: whatever the last visit left in
-    // IndexedDB comes back on mount (only when memory is empty — navigating
-    // between pages keeps the in-memory copy, which is newer), and every
-    // change is written back. A run that was still pending when the page went
-    // away can never complete, so it comes back as failed rather than as a
-    // spinner that spins forever.
-    useEffect(() => {
-        let cancelled = false;
-        if (sessionHydrated || imageGenSessionRuns.length > 0 || imageGenSessionImports.length > 0) {
-            sessionHydrated = true;
-            return undefined;
-        }
-        void loadPlaygroundSession<GenerationRun, ImportedImage>().then(({ runs: savedRuns, imports: savedImports }) => {
-            if (cancelled) return;
-            reviveSessionBlobs(savedRuns, savedImports);
-            if (savedRuns.length > 0) {
-                updateRuns((current) => (current.length > 0 ? current : savedRuns.map((run) => (run.status === 'pending'
-                    ? { ...run, status: 'failed', error: t('playground.interruptedByReload', { defaultValue: 'Interrupted by a page reload' }) }
-                    : run))));
-            }
-            if (savedImports.length > 0) {
-                updateImports((current) => (current.length > 0 ? current : savedImports));
-            }
-            sessionHydrated = true;
-        });
-        return () => { cancelled = true; };
-    }, [t, updateImports, updateRuns]);
 
     useEffect(() => {
         const frame = requestAnimationFrame(() => {
@@ -299,7 +314,7 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
     // Brings images into the results panel. Same decoding as a reference (data
     // URL up front, so one representation renders everywhere), different
     // destination: nothing here is sent to a model.
-    const handleImportImages = useCallback(async (files: FileList | File[]) => {
+    const handleImportImages = useCallback(async (files: FileList | File[], drawingId = profileId) => {
         const incoming = Array.from(files).filter((file) => file.type.startsWith('image/'));
         if (incoming.length === 0) return;
         const items = await Promise.all(incoming.map(async (file): Promise<ImportedImage> => {
@@ -311,10 +326,14 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
                 name: file.name,
                 bytes: file.size,
                 createdAt: Date.now(),
-                ...(profileId ? { profileId } : {}),
+                profileId: drawingId,
                 ...(await readImageSize(src) ?? {}),
             };
         }));
+        if (drawingId && deletedProfiles.has(drawingId)) {
+            items.forEach(item => URL.revokeObjectURL(item.src));
+            return;
+        }
         updateImports((current) => [...current, ...items]);
     }, [profileId, updateImports]);
 
@@ -337,12 +356,14 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
     // Empties this surface's history only — clearing a profile's page must
     // not take the default Playground's (or another profile's) work with it.
     const clearSession = useCallback(() => {
+        if (!profileId || profileId === DEFAULT_DRAWING_ID) return;
         runs.forEach((run) => inFlight.get(run.id)?.abort());
         updateRuns((current) => current.filter((run) => run.profileId !== profileId));
         updateImports((current) => current.filter((item) => item.profileId !== profileId));
     }, [profileId, runs, updateImports, updateRuns]);
 
     return {
+        history,
         runs,
         imported,
         pendingCount,

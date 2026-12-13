@@ -1,3 +1,4 @@
+import { useDrawingHistory } from './components/useImageGenRuns';
 import { useEffect, useState } from 'react';
 import {
     Box,
@@ -39,6 +40,7 @@ type Tab = 'images' | 'snippets';
 // A collection only: it does not track which profiles use an image (using one
 // copies it). See .design/image-workspace.md.
 const ImageLibraryPage: React.FC = () => {
+    useDrawingHistory();
     const { t } = useTranslation();
     // Phone shell: two thumbnails a row (not one a screen), and deleting a
     // snippet asks first — a mistap is easy and there is no undo.
