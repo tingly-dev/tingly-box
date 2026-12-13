@@ -1,9 +1,9 @@
+import LogSplitView from './LogSplitView';
 import LogLimitSelect from './LogLimitSelect';
 import {
     Alert,
     Box,
     Chip,
-    Collapse,
     Fade,
     FormControlLabel,
     IconButton,
@@ -94,113 +94,119 @@ const statusColor = (status?: number): 'default' | 'success' | 'warning' | 'erro
 };
 
 
+interface RequestDetailState {
+    id: string;
+    detail?: ModelRequestDetail;
+    error?: string;
+}
+
+const RequestDetail = ({ requestId, current, getTrace }: {
+    requestId: string;
+    current?: RequestDetailState;
+    getTrace: RequestsViewerProps['getTrace'];
+}) => {
+    const { t } = useTranslation();
+    const detail = current?.detail;
+    return (
+        <>
+            {current?.error && <Alert severity="warning">{current?.error}</Alert>}
+            {detail ? (
+                <RequestJourney
+                    events={detail.events}
+                    traceId={detail.trace_id}
+                    getTrace={getTrace}
+                />
+            ) : (
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                    {current?.error
+                        ? t('logViewer.retryHint', { defaultValue: 'Use refresh to retry.' })
+                        : t('logViewer.loadingJourney', { defaultValue: 'Loading journey...' })}
+                </Typography>
+            )}
+            <Stack
+                direction="row"
+                spacing={1.5}
+                sx={{ mt: 1, pt: 0.75, borderTop: 1, borderColor: 'divider', flexWrap: 'wrap' }}
+            >
+                {/* Correlation ids live at the bottom: needed when filing a
+                    bug or grepping server logs, never when reading the journey. */}
+                <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, color: 'text.disabled' }}>
+                    request {requestId}
+                </Typography>
+                {detail?.trace_id && (
+                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, color: 'text.disabled' }}>
+                        trace {detail.trace_id}
+                    </Typography>
+                )}
+            </Stack>
+        </>
+    );
+};
+
 interface RequestRowProps {
     req: ModelRequestSummary;
     expanded: boolean;
-    current?: { id: string; detail?: ModelRequestDetail; error?: string };
     showScenario: boolean;
-    columnCount: number;
-    getTrace: RequestsViewerProps['getTrace'];
     onToggle: (id: string) => void;
 }
 
 // Memoized: a refresh re-renders only the rows whose data (or open state)
 // actually changed, not the whole list.
-const RequestRow = memo(({ req, expanded, current, showScenario, columnCount, getTrace, onToggle }: RequestRowProps) => {
+const RequestRow = memo(({ req, expanded, showScenario, onToggle }: RequestRowProps) => {
     const { t } = useTranslation();
-    const detail = current?.detail;
     return (
-        <>
-            <TableRow
-                hover
-                sx={{ cursor: 'pointer' }}
-                onClick={() => onToggle(req.request_id)}
-            >
-                <TableCell padding="checkbox">
-                    <IconButton size="small">
-                        {expanded ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
-                    </IconButton>
-                </TableCell>
-                <TableCell sx={{ fontSize: fontSizes.sm, color: 'text.secondary', whiteSpace: 'nowrap' }} title={req.time}>
-                    {formatLogTime(req.time)}
-                </TableCell>
-                {showScenario && (
-                    <TableCell sx={{ fontSize: fontSizes.sm }}>
-                        {req.scenario ? (
-                            <Chip size="small" label={req.scenario} sx={{ fontSize: fontSizes.micro, height: 20 }} />
-                        ) : (
-                            '-'
-                        )}
-                    </TableCell>
-                )}
-                <TableCell sx={{ fontSize: fontSizes.sm, fontFamily: fontMono }}>
-                    {req.request_model || '-'}
-                    {req.routed_model && req.routed_model !== req.request_model && (
-                        <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, color: 'text.secondary' }}>
-                            {' → '}{req.routed_model}
-                        </Typography>
-                    )}
-                </TableCell>
+        <TableRow
+            hover
+            selected={expanded}
+            sx={{ cursor: 'pointer' }}
+            onClick={() => onToggle(req.request_id)}
+        >
+            <TableCell padding="checkbox">
+                <IconButton size="small" aria-expanded={expanded} aria-label={req.request_id}>
+                    {expanded ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
+                </IconButton>
+            </TableCell>
+            <TableCell sx={{ fontSize: fontSizes.sm, color: 'text.secondary', whiteSpace: 'nowrap' }} title={req.time}>
+                {formatLogTime(req.time)}
+            </TableCell>
+            {showScenario && (
                 <TableCell sx={{ fontSize: fontSizes.sm }}>
-                    {req.provider || '-'}
-                </TableCell>
-                <TableCell>
-                    {/* Colour only means trouble: a clean 2xx is plain text; a request that
-                        failed after a 2xx (has_error, e.g. a broken stream) still shows red. */}
-                    {req.status == null && !req.has_error ? '-' : req.has_error || (req.status ?? 0) >= 400 ? (
-                        <Chip
-                            size="small"
-                            label={req.status ?? t('logViewer.error', { defaultValue: 'Error' })}
-                            color={req.status != null && req.status >= 400 ? statusColor(req.status) : 'error'}
-                            sx={{ fontSize: fontSizes.micro, height: 20, fontWeight: 600 }}
-                        />
+                    {req.scenario ? (
+                        <Chip size="small" label={req.scenario} sx={{ fontSize: fontSizes.micro, height: 20 }} />
                     ) : (
-                        <Typography component="span" sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{req.status}</Typography>
+                        '-'
                     )}
                 </TableCell>
-                <TableCell align="right" sx={{ fontSize: fontSizes.sm, whiteSpace: 'nowrap' }}>
-                    {req.latency_ms != null ? formatLatency(req.latency_ms) : '-'}
-                </TableCell>
-            </TableRow>
-            <TableRow>
-                <TableCell colSpan={columnCount} sx={{ pb: 0, pt: 0, border: 'none' }}>
-                    <Collapse in={expanded} timeout="auto" unmountOnExit>
-                        <Box sx={{ p: 1.5, backgroundColor: 'action.hover' }}>
-                            {current?.error && <Alert severity="warning">{current?.error}</Alert>}
-                            {detail ? (
-                                <RequestJourney
-                                    events={detail.events}
-                                    traceId={detail.trace_id}
-                                    getTrace={getTrace}
-                                />
-                            ) : (
-                                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                                    {current?.error
-                                        ? t('logViewer.retryHint', { defaultValue: 'Use refresh to retry.' })
-                                        : t('logViewer.loadingJourney', { defaultValue: 'Loading journey...' })}
-                                </Typography>
-                            )}
-                            <Stack
-                                direction="row"
-                                spacing={1.5}
-                                sx={{ mt: 1, pt: 0.75, borderTop: 1, borderColor: 'divider', flexWrap: 'wrap' }}
-                            >
-                                {/* Correlation ids live at the bottom: needed when filing a
-                                    bug or grepping server logs, never when reading the journey. */}
-                                <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, color: 'text.disabled' }}>
-                                    request {req.request_id}
-                                </Typography>
-                                {detail?.trace_id && (
-                                    <Typography sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, color: 'text.disabled' }}>
-                                        trace {detail.trace_id}
-                                    </Typography>
-                                )}
-                            </Stack>
-                        </Box>
-                    </Collapse>
-                </TableCell>
-            </TableRow>
-        </>
+            )}
+            <TableCell sx={{ fontSize: fontSizes.sm, fontFamily: fontMono }}>
+                {req.request_model || '-'}
+                {req.routed_model && req.routed_model !== req.request_model && (
+                    <Typography component="span" sx={{ fontFamily: fontMono, fontSize: fontSizes.micro, color: 'text.secondary' }}>
+                        {' → '}{req.routed_model}
+                    </Typography>
+                )}
+            </TableCell>
+            <TableCell sx={{ fontSize: fontSizes.sm }}>
+                {req.provider || '-'}
+            </TableCell>
+            <TableCell>
+                {/* Colour only means trouble: a clean 2xx is plain text; a request that
+                    failed after a 2xx (has_error, e.g. a broken stream) still shows red. */}
+                {req.status == null && !req.has_error ? '-' : req.has_error || (req.status ?? 0) >= 400 ? (
+                    <Chip
+                        size="small"
+                        label={req.status ?? t('logViewer.error', { defaultValue: 'Error' })}
+                        color={req.status != null && req.status >= 400 ? statusColor(req.status) : 'error'}
+                        sx={{ fontSize: fontSizes.micro, height: 20, fontWeight: 600 }}
+                    />
+                ) : (
+                    <Typography component="span" sx={{ fontSize: fontSizes.sm, color: 'text.secondary' }}>{req.status}</Typography>
+                )}
+            </TableCell>
+            <TableCell align="right" sx={{ fontSize: fontSizes.sm, whiteSpace: 'nowrap' }}>
+                {req.latency_ms != null ? formatLatency(req.latency_ms) : '-'}
+            </TableCell>
+        </TableRow>
     );
 });
 RequestRow.displayName = 'RequestRow';
@@ -216,7 +222,7 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario }: Requ
     const [pending, setPending] = useState(0);
     const [autoRefresh, setAutoRefresh] = useState(true);
     const [expandedId, setExpandedId] = useState<string | null>(null);
-    const [detailState, setDetailState] = useState<{ id: string; detail?: ModelRequestDetail; error?: string }>();
+    const [detailState, setDetailState] = useState<RequestDetailState>();
     const [detailVersion, setDetailVersion] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const tableContainerRef = useRef<HTMLDivElement>(null);
@@ -350,6 +356,8 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario }: Requ
         return () => { cancelled = true; };
     }, [expandedId, detailVersion, getRequestDetail, t]);
 
+    const selected = sortedRequests.find(req => req.request_id === expandedId);
+    const current = detailState?.id === expandedId ? detailState : undefined;
     const filtered = errorsOnly || search.trim() !== '';
     const columns: Array<{ field: SortField; label: string; align?: 'right' }> = [
         { field: 'time', label: t('logViewer.columns.time', { defaultValue: 'Time' }) },
@@ -413,79 +421,82 @@ const AILogViewer = ({ getRequests, getRequestDetail, getTrace, scenario }: Requ
                     {error}
                 </Alert>
             )}
-            <Box sx={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
-            {pending > 0 && (
-                <Fade in appear>
-                    <Chip
-                        clickable
-                        color="primary"
-                        size="small"
-                        icon={<KeyboardArrowUpIcon />}
-                        label={t('logViewer.newRequests', { count: pending, defaultValue: '{{count}} new requests' })}
-                        onClick={() => showHeld(true)}
-                        sx={{ position: 'absolute', top: 4, left: '50%', transform: 'translateX(-50%)', zIndex: 3, boxShadow: 2 }}
-                    />
-                </Fade>
-            )}
-            <Box
-                ref={tableContainerRef}
-                onScroll={handleScroll}
-                sx={{ flex: 1, overflow: 'auto', minHeight: 0, backgroundColor: 'background.paper', borderRadius: radius.row, border: 1, borderColor: 'divider' }}
+            <LogSplitView
+                selection={selected?.request_id}
+                onClose={() => selected && toggleRow(selected.request_id)}
+                detail={selected && <RequestDetail requestId={selected.request_id} current={current} getTrace={getTrace} />}
             >
-                <TableContainer sx={{ maxHeight: 'none' }}>
-                    <Table stickyHeader size="small">
-                        <TableHead>
-                            <TableRow>
-                                <TableCell padding="checkbox" />
-                                {columns.map(({ field, label, align }) => (
-                                    <TableCell key={field} align={align}>
-                                        <TableSortLabel
-                                            active={sortField === field}
-                                            direction={sortField === field ? sortOrder : field === 'time' ? 'desc' : 'asc'}
-                                            onClick={() => handleSort(field)}
-                                        >
-                                            {label}
-                                        </TableSortLabel>
-                                    </TableCell>
-                                ))}
-                            </TableRow>
-                        </TableHead>
-                        <TableBody>
-                            {sortedRequests.length === 0 ? (
-                                <TableRow>
-                                    <TableCell colSpan={columnCount} align="center" sx={{ py: 4 }}>
-                                        <Typography sx={{
-                                            color: "text.secondary"
-                                        }}>
-                                            {loading
-                                                ? t('logViewer.loading', { defaultValue: 'Loading…' })
-                                                : requests.length > 0
-                                                    ? t('logViewer.noMatch', { defaultValue: 'No requests match these filters.' })
-                                                    : scenario
-                                                        ? t('logViewer.emptyAgent', { defaultValue: 'No requests from this agent yet. Once it sends one, it shows up here.' })
-                                                        : t('logViewer.empty', { defaultValue: 'No model requests in recent retained history.' })}
-                                        </Typography>
-                                    </TableCell>
-                                </TableRow>
-                            ) : (
-                                sortedRequests.map((req) => (
-                                    <RequestRow
-                                        key={req.request_id}
-                                        req={req}
-                                        expanded={expandedId === req.request_id}
-                                        current={detailState?.id === req.request_id ? detailState : undefined}
-                                        showScenario={!scenario}
-                                        columnCount={columnCount}
-                                        getTrace={getTrace}
-                                        onToggle={toggleRow}
-                                    />
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
-                </TableContainer>
-            </Box>
-            </Box>
+                <Box sx={{ position: 'relative', minWidth: 0, flex: 1, minHeight: 0, display: 'flex' }}>
+                    {pending > 0 && (
+                        <Fade in appear>
+                            <Chip
+                                clickable
+                                color="primary"
+                                size="small"
+                                icon={<KeyboardArrowUpIcon />}
+                                label={t('logViewer.newRequests', { count: pending, defaultValue: '{{count}} new requests' })}
+                                onClick={() => showHeld(true)}
+                                sx={{ position: 'absolute', top: 4, left: '50%', transform: 'translateX(-50%)', zIndex: 3, boxShadow: 2 }}
+                            />
+                        </Fade>
+                    )}
+                    <Box
+                        ref={tableContainerRef}
+                        onScroll={handleScroll}
+                        sx={{ flex: 1, overflow: 'auto', minHeight: 0, backgroundColor: 'background.paper', borderRadius: radius.row, border: 1, borderColor: 'divider' }}
+                    >
+                        <TableContainer sx={{ maxHeight: 'none' }}>
+                            <Table stickyHeader size="small">
+                                <TableHead>
+                                    <TableRow>
+                                        <TableCell padding="checkbox" />
+                                        {columns.map(({ field, label, align }) => (
+                                            <TableCell key={field} align={align}>
+                                                <TableSortLabel
+                                                    active={sortField === field}
+                                                    direction={sortField === field ? sortOrder : field === 'time' ? 'desc' : 'asc'}
+                                                    onClick={() => handleSort(field)}
+                                                >
+                                                    {label}
+                                                </TableSortLabel>
+                                            </TableCell>
+                                        ))}
+                                    </TableRow>
+                                </TableHead>
+                                <TableBody>
+                                    {sortedRequests.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell colSpan={columnCount} align="center" sx={{ py: 4 }}>
+                                                <Typography sx={{
+                                                    color: "text.secondary"
+                                                }}>
+                                                    {loading
+                                                        ? t('logViewer.loading', { defaultValue: 'Loading…' })
+                                                        : requests.length > 0
+                                                            ? t('logViewer.noMatch', { defaultValue: 'No requests match these filters.' })
+                                                            : scenario
+                                                                ? t('logViewer.emptyAgent', { defaultValue: 'No requests from this agent yet. Once it sends one, it shows up here.' })
+                                                                : t('logViewer.empty', { defaultValue: 'No model requests in recent retained history.' })}
+                                                </Typography>
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : (
+                                        sortedRequests.map((req) => (
+                                            <RequestRow
+                                                key={req.request_id}
+                                                req={req}
+                                                expanded={expandedId === req.request_id}
+                                                showScenario={!scenario}
+                                                onToggle={toggleRow}
+                                            />
+                                        ))
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </TableContainer>
+                    </Box>
+                </Box>
+            </LogSplitView>
         </Stack>
     );
 };

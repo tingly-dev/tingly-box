@@ -100,9 +100,9 @@ const LogExplorer = ({ scenario }: LogExplorerProps) => {
                     },
                 }}
             >
-                <Tab value="requests" label={t('logViewer.tabs.requests', { defaultValue: 'Requests' })} />
+                <Tab value="requests" label={t('logViewer.tabs.requests', { defaultValue: 'Model requests' })} />
                 {scenario && <Tab value="usage" label={t('logViewer.tabs.usage', { defaultValue: 'Usage' })} />}
-                <Tab value="system" label={t('logViewer.tabs.system', { defaultValue: 'System' })} />
+                <Tab value="system" label={t('logViewer.tabs.system', { defaultValue: 'HTTP requests' })} />
             </Tabs>
 
             {/* Panes stay mounted (filters and expanded rows survive a tab switch). */}

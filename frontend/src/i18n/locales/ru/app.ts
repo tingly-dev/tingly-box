@@ -2,10 +2,11 @@
 export default {
   "logViewer": {
     "views": "Разделы журнала",
+    "debugMode": "Режим отладки",
     "tabs": {
-      "requests": "Запросы",
+      "requests": "Запросы к моделям",
       "usage": "Использование",
-      "system": "Система"
+      "system": "HTTP-запросы"
     },
     "search": "Поиск запросов",
     "errorsOnly": "Только ошибки",
@@ -43,6 +44,8 @@ export default {
     "newRequests_many": "{{count}} новых запросов",
     "newRequests_other": "{{count}} нового запроса",
     "columns": {
+      "level": "Уровень",
+      "message": "Сообщение",
       "time": "Время",
       "agent": "Агент",
       "model": "Модель",

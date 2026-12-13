@@ -5,6 +5,23 @@ import SystemLogViewer from './SystemLogViewer';
 vi.mock('@/hooks/useAutoRefresh', () => ({ useAutoRefresh: vi.fn() }));
 
 describe('SystemLogViewer diagnostics', () => {
+    it('shows the complete HTTP event in a single card, switches rows and closes it', async () => {
+        const logs = [
+            { time: '2026-10-21T00:00:01Z', level: 'error', message: 'POST failed', fields: { error: 'timeout', error_type: 'network', path: '/demo', data: { retry: false } } },
+            { time: '2026-10-21T00:00:00Z', level: 'info', message: 'GET succeeded', fields: { status: 200 } },
+        ];
+        render(<SystemLogViewer getLogs={vi.fn().mockResolvedValue({ total: 2, logs })} />);
+        fireEvent.click(await screen.findByText('POST failed'));
+        const card = screen.getByRole('complementary');
+        expect(card).toHaveTextContent(/POST failed.*ERROR: timeout.*Type: network.*path: \/demo.*data:.*"retry": false/);
+        expect(screen.getByRole('table')).not.toContainElement(card);
+        fireEvent.click(screen.getByText('GET succeeded'));
+        expect(screen.getByRole('complementary')).toHaveTextContent(/GET succeeded.*status: 200/);
+        expect(screen.queryByText('ERROR: timeout')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.queryByRole('complementary')).toBeNull();
+    });
+
     it('shows API failures instead of an unexplained empty table', async () => {
         render(<SystemLogViewer getLogs={vi.fn().mockRejectedValue(new Error('HTTP 500'))} />);
         expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 500');

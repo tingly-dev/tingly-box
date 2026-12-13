@@ -2,10 +2,11 @@
 export default {
   "logViewer": {
     "views": "Log views",
+    "debugMode": "Debug mode",
     "tabs": {
-      "requests": "Requests",
+      "requests": "Model requests",
       "usage": "Usage",
-      "system": "System"
+      "system": "HTTP requests"
     },
     "search": "Search requests",
     "errorsOnly": "Errors only",
@@ -35,6 +36,8 @@ export default {
     "newRequests_one": "{{count}} new request",
     "newRequests_other": "{{count}} new requests",
     "columns": {
+      "level": "Level",
+      "message": "Message",
       "time": "Time",
       "agent": "Agent",
       "model": "Model",

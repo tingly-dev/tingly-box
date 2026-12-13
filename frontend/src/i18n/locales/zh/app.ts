@@ -2,10 +2,11 @@
 export default {
   "logViewer": {
     "views": "日志视图",
+    "debugMode": "调试模式",
     "tabs": {
-      "requests": "请求",
+      "requests": "模型请求",
       "usage": "用量",
-      "system": "系统"
+      "system": "HTTP 请求"
     },
     "search": "搜索请求",
     "errorsOnly": "只看错误",
@@ -31,6 +32,8 @@ export default {
     "refreshRequests": "刷新请求",
     "newRequests_other": "{{count}} 个新请求",
     "columns": {
+      "level": "级别",
+      "message": "消息",
       "time": "时间",
       "agent": "Agent",
       "model": "模型",

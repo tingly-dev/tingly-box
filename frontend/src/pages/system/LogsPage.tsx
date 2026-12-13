@@ -1,10 +1,12 @@
 import { Stack, Switch, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import LogExplorer from '@/components/LogExplorer';
 import UnifiedCard from '@/components/UnifiedCard';
 import { controlApi } from '@/services/openapi';
 
 const LogsPage = () => {
+    const { t } = useTranslation();
     const [debugMode, setDebugMode] = useState(false);
     const [loadingDebug, setLoadingDebug] = useState(false);
 
@@ -43,21 +45,21 @@ const LogsPage = () => {
 
     return (
         <UnifiedCard
-            title="Logs"
+            title={t('layout.logs')}
             size="full"
             height="calc(100vh - 48px)"
             titleMarginBottom={0.75}
             rightAction={
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <Typography variant="body2" color="text.secondary">
-                        Debug Mode
+                        {t('logViewer.debugMode')}
                     </Typography>
                     <Switch
                         size="small"
                         checked={debugMode}
                         onChange={handleDebugModeChange}
                         disabled={loadingDebug}
-                        slotProps={{ input: { 'aria-label': 'Debug Mode' } }}
+                        slotProps={{ input: { 'aria-label': t('logViewer.debugMode') } }}
                     />
                 </Stack>
             }
