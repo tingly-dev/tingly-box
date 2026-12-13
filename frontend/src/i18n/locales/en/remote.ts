@@ -29,9 +29,6 @@ export default {
       "edit": "Edit",
       "enableBot": "Enable Bot",
       "enableToRestart": "Enable bot to restart",
-      "noModelConfigured": "No model configured - click to select a model",
-      "remoteAgentOff": "Turn off Remote Control. The bot remains available to other capabilities.",
-      "remoteAgentOn": "Turn on Remote Control. The bot starts automatically if needed.",
       "restartBot": "Restart Bot"
     },
     "dialog": {
@@ -176,12 +173,9 @@ export default {
       "loadFailed": "Failed to load bot settings",
       "missingFields": "Missing required fields: {{fields}}",
       "qrBindRequired": "Please complete WeChat QR binding before saving",
-      "remoteAgentOff": "Remote Control disabled for {{bot}}",
-      "remoteAgentOn": "Remote Control enabled for {{bot}}",
       "restartFailed": "Failed to restart bot: {{error}}",
       "restartFailedGeneric": "Failed to restart bot",
       "saveFailed": "Failed to save bot settings",
-      "toggleFailedGeneric": "Failed to toggle bot",
       "unboundReuse": "Found an unbound bot, reusing it for QR binding",
       "unknownPlatform": "Unknown platform: {{platform}}"
     },
@@ -191,7 +185,6 @@ export default {
       "copyFailed": "Copy failed — check clipboard permissions",
       "expired": "expired",
       "expiresIn": "expires in {{time}}",
-      "fetchFailed": "Failed to fetch pairing code",
       "hide": "Hide",
       "noActiveCode": "No active code — bot may be stopped, or the code was already consumed. Click Rotate to mint a new one.",
       "reveal": "Reveal",
@@ -225,18 +218,11 @@ export default {
   "remoteAgent": {
     "card": {
       "claudeCode": "Claude Code",
-      "manageAccess": "Manage access",
       "messageHint": "Nobody can control this bot yet. Message the bot directly, then grant Remote Control to that chat.",
-      "pairHint": "Nobody can control this bot yet. Send this to the bot in a direct message:",
       "pendingChats_one": "{{count}} direct chat reached this bot but can't control it. Grant it Remote Control if it's yours.",
       "pendingChats_other": "{{count}} direct chats reached this bot but none can control it. Grant Remote Control to the right one.",
       "statusChecking": "Checking access…",
-      "statusControllers_one": "{{count}} chat can control",
-      "statusControllers_other": "{{count}} chats can control",
-      "statusNobody": "Nobody can control yet",
       "statusOff": "Remote Control off",
-      "hideSettings": "Hide settings",
-      "showSettings": "Settings",
       "statusError": "Couldn't check who can control",
     },
     "ccProfile": {
@@ -252,10 +238,6 @@ export default {
       "missingTooltip": "Profile \"{{id}}\" no longer exists, so new sessions use the default claude_code scenario. Click to pick another.",
       "profileTooltip": "Claude Code profile",
       "scenario": "Scenario"
-    },
-    "notify": {
-      "ccProfileUpdateFailed": "Failed to update Claude Code profile",
-      "ccProfileUpdated": "{{bot}}: Claude Code profile updated",
     },
     "pageTitle": "Remote Control",
     "emptyTitle": "No bots yet",
@@ -282,7 +264,6 @@ export default {
         "step2": "Message the bot from the chat you want to use; it shows up under the bot, then click Allow in its row.",
         "step3": "Turn on Remote to drive Claude Code from the chat, or Notify for alerts; to reach a project, bind the chat in its bot's card below."
       },
-      "allConnections": "All connections",
       "allPlatforms": "All",
       "connectBot": "Connect a bot",
       "emptyDescription": "Connect a bot to drive Claude Code from chat (Remote) or deliver notifications (Notify).",
@@ -299,22 +280,12 @@ export default {
       "bot": "Bot",
       "botId": "Bot UUID",
       "capabilities": "Capabilities",
-      "chatIdCopied": "Chat ID copied",
-      "chatIdCopyFailed": "Copy failed — check clipboard permissions",
-      "chatsTitle": "Reachable chats — copy the Chat ID for notify/interact",
       "copyChatId": "Copy Chat ID",
-      "copyUuid": "Copy Bot UUID",
-      "itsPlatform": "its platform",
       "name": "Name",
       "noChats": "No chats yet. Send any message to this bot on {{platform}} and its Chat ID will appear here.",
-      "noChatsPairFirst": "No chats yet. Pair this bot (see Pairing), then send it a message on {{platform}} — its Chat ID appears here.",
-      "notRunning": "This bot isn’t running. Start it, then send it a message on {{platform}} — its Chat ID appears here.",
       "paired": "paired",
       "platform": "Platform",
-      "showChats": "Show reachable chats (copy Chat ID)",
       "status": "Status",
-      "uuidCopied": "Bot UUID copied",
-      "uuidCopyFailed": "Copy failed — check clipboard permissions"
     },
     "toggle": {
       "disabled": "Disabled {{bot}}",
@@ -477,7 +448,6 @@ export default {
     "nobodyInGroup": "nobody here can control this Bot yet.",
     "notify": "Notify",
     "notifyOnly": "Notify only",
-    "pairedPerson": "Paired person",
     "partial": "Partly allowed, so permission prompts can't be answered. Choose Can control to repair.",
     "remoteControl": "Remote Control",
     "titleAll": "{{name}} access",
@@ -597,7 +567,5 @@ export default {
   },
   "nodes": {
     "imBotUUID": "Bot UUID",
-    "platformBotUUID": "Bot UUID",
-    "platformHint": "the IM platform this chain runs on"
   }
 };

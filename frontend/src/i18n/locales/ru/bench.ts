@@ -81,7 +81,6 @@ export default {
     "viewDetails": "Подробнее",
     "dismiss": "Скрыть",
     "testRule": "Проверить правило",
-    "testProvider": "Проверить сервис",
     "shape": "Запрос",
     "shapeHint": "Потоковый или обычный — по умолчанию ближе всего к боевому трафику.",
     "nonstream": "Без стрима",
@@ -137,7 +136,6 @@ export default {
     "journey": "Путь запроса",
     "response": "Ответ",
     "rawJson": "Исходный JSON",
-    "rawJsonHide": "Скрыть исходный JSON",
     "noText": "(Текст не извлечён — смотрите исходный JSON)",
     "pending": "— ожидание",
     "flagsNone": "(нет)",
@@ -153,7 +151,6 @@ export default {
     }
   },
   "playground": {
-    "imageTitle": "Песочница изображений",
     "modelPicker": {
       "chooseFirst": "Выберите модель, чтобы начать",
       "chooseAnother": "Выбрать другую модель…",
@@ -161,8 +158,6 @@ export default {
       "yourRules": "Ваши правила",
       "addFailed": "Не удалось использовать {{model}}: {{error}}"
     },
-    "useFromApp": "Вызвать из своего приложения",
-    "useFromAppHint": "Вызывайте эти модели из своего приложения через Image API",
     "model": "Модель",
     "prompt": "Промпт",
     "promptPlaceholder": "Опишите изображение, которое хотите получить…",

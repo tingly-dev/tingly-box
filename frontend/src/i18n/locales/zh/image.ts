@@ -115,7 +115,6 @@ export default {
   "ideaPrompt": {
     "title": "扩写提示词",
     "subtitle": "写几个词，扩写成一段完整的生图提示词。",
-    "fromPlayground": "把这段描述扩写成完整提示词",
     "description": "描述",
     "descriptionHint": "几个词就行，中英文都可以",
     "descriptionPlaceholder": "例如：一只猫在月球上看地球",

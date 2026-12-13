@@ -9,7 +9,6 @@ export default {
       "description": "Нажмите «Добавить правило», чтобы создать первое правило"
     },
     "card": {
-      "unspecifiedModel": "Укажите название модели",
       "useKey": "Используется {{count}} {{key}}",
       "key": "ключ",
       "keys": "ключей",
@@ -57,7 +56,6 @@ export default {
       "helpZero": "Укажите 0 для T0 — первого уровня.",
       "tierLabel": "T{{index}}",
       "tierBalanced": "Балансировка",
-      "dividerHelp": "Уровни с меньшим номером всегда используются первыми. Только когда все модели уровня недоступны (сработал предохранитель), трафик уходит на следующий уровень. Модели внутри одного уровня балансируются.",
       "tooltip": "T0 используется первым, T1 — резервный уровень и так далее. Модели внутри уровня балансируются.",
       "nodeTooltipPrimaryTitle": "T0 — наивысший приоритет",
       "nodeTooltipPrimaryBody": "Используется первым при каждом запросе. Модели здесь балансируются между собой.",
@@ -277,31 +275,16 @@ export default {
     },
     "notifications": {
       "loadFailed": "Не удалось загрузить данные",
-      "requestModelRequired": "Укажите название модели в запросе",
-      "modelRequired": "Выберите модель для провайдера {{name}}",
       "saved": "Правило «{{model}}» сохранено",
       "saveFailed": "Не удалось сохранить правило: {{error}}",
       "saveError": "Ошибка при сохранении правила: {{error}}",
       "reset": "Правило возвращено к последнему сохранённому состоянию",
-      "modelsRefreshed": "Модели для {{name}} успешно обновлены",
-      "modelsRefreshFailed": "Не удалось обновить модели: {{error}}",
-      "modelsRefreshError": "Не удалось обновить модели: {{error}}"
     },
     "deleteDialog": {
       "title": "Удалить правило",
       "description": "Удалить это правило? Действие нельзя отменить.",
-      "cancelButton": "Отмена",
-      "confirmButton": "Удалить"
-    },
-    "status": {
-      "clickToActivate": "Нажмите, чтобы включить",
-      "clickToDeactivate": "Нажмите, чтобы отключить",
-      "cannotToggle": "Переключение недоступно"
     },
     "smart": {
-      "untitledRule": "Умное правило без названия",
-      "noOperation": "Без действия",
-      "noValue": "Значение не задано",
       "deleteTooltip": "Удалить умное правило",
       "unconditional": "Без условия, игнорировать"
     }
@@ -353,8 +336,6 @@ export default {
   "templateActions": {
     "troubleshoot": "Диагностика",
     "more": "Ещё",
-    "sortMenuToName": "Сортировать по имени (А→Я)",
-    "sortMenuToOriginal": "Исходный порядок правил",
     "collapseAllRules": "Свернуть все правила",
     "expandAllRules": "Развернуть все правила",
     "connectAI": "Подключить ИИ",

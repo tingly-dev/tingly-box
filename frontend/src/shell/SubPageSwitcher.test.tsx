@@ -113,10 +113,12 @@ describe('Gateway navigation', () => {
         expect(reopened.getByRole('link', { current: 'page' })).toHaveTextContent('All teams');
     });
 
-    it('opens the same logs from Dashboard without taking over the System link', () => {
+    it('lists Logs only under Dashboard on desktop and phone', () => {
         const items = activities();
         expect(resolveActiveActivity(items, '/dashboard/logs', null)).toBe('dashboard');
-        expect(resolveActiveActivity(items, '/system/logs', null)).toBe('system');
+        expect(items.flatMap(pathsOf).filter(path => path.endsWith('/logs'))).toEqual(['/dashboard/logs']);
+        const system = items.find(item => item.key === 'system')!;
+        expect(subPageGroups(system, '/system').flat().some(page => page.path.endsWith('/logs'))).toBe(false);
         const sheet = openSheet('/dashboard/logs');
         expect(sheet.getByRole('link', { current: 'page' })).toHaveAttribute('href', '/dashboard/logs');
     });
