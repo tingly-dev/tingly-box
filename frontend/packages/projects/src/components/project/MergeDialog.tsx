@@ -165,8 +165,8 @@ export function StackMergeDialog({ threadId, repo, number, open, onClose, onMerg
     }, [open, threadId, repo, number]);
 
     const base = preview?.base ?? '';
-    const lands = preview?.prs.filter((p) => p.lands) ?? [];
-    const above = preview?.prs.filter((p) => !p.lands && p.state === 'open') ?? [];
+    const lands = (preview?.prs ?? []).filter((p) => p.lands);
+    const above = (preview?.prs ?? []).filter((p) => !p.lands && p.state === 'open');
     const choices: Choice[] = [
         { key: 'squash', lead: <Merge sx={{ fontSize: 22, color: 'text.secondary' }} />, title: t('thread.merge.stack.squash'), subtitle: t('thread.merge.stack.squashHint', { base }) },
         { key: 'merge', lead: <Merge sx={{ fontSize: 22, color: 'text.secondary' }} />, title: t('thread.merge.stack.merge'), subtitle: t('thread.merge.stack.mergeHint', { base }) },
@@ -181,7 +181,7 @@ export function StackMergeDialog({ threadId, repo, number, open, onClose, onMerg
                 setError(t('thread.merge.stack.failed', { reason: res.message || '' }));
                 return;
             }
-            if (res.status === 'merged') notify(t('thread.merge.stack.merged', { count: res.merged.length || lands.length, base }), 'success');
+            if (res.status === 'merged') notify(t('thread.merge.stack.merged', { count: (res.merged ?? []).length || lands.length, base }), 'success');
             else notify(t(res.status === 'enqueued' ? 'thread.merge.stack.enqueued' : 'thread.merge.stack.pending', { base }), 'info');
             onMerged();
         } catch (e) {
