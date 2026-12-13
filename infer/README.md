@@ -60,7 +60,7 @@ CGO_ENABLED=0 go test -run '^$' -bench CPUChat -benchtime=3x .
 ## 工具调用和流式响应
 
 GoInfer 后端使用 `POST /v1/chat/completions`。Infer 只生成结构化调用，
-调用方负责权限检查、执行、超时和结果回传。TinyStories 与 llama.cpp 对照路径不支持工具。
+调用方负责权限检查、执行、超时和结果回传。TinyStories不支持工具。
 下例在已启动、配置了鉴权的 Qwen2.5 工作进程上运行，测试不访问天气服务。
 
 ```sh
@@ -304,9 +304,9 @@ CGO_ENABLED=0 go test -count=1 -v -run '^TestDirectoryCheckpoints$' .
 TINGLY_INFER_LIVE=1 go test -count=1 -run '^TestTinglyInferChat$' ./internal/client
 ```
 
-## 可选的 llama.cpp 对照后端
+## llama.cpp CPU 后端
 
-保留 yzma + llama.cpp b13171 进行 CPU 对照。关闭默认服务后，在 infer 目录执行。
+通过 yzma 动态加载 llama.cpp b13171，支持白名单内的 Qwen2.5、Qwen3 和 Qwen3.5。关闭默认服务后，在 infer 目录执行。
 动态库具有本机代码执行权限，仅从可信来源获取，核对哈希后在私有目录解压。
 
 ```sh
@@ -315,11 +315,13 @@ curl -fL https://github.com/ggml-org/llama.cpp/releases/download/b13171/llama-b1
 echo "9dfd06783e12d2d03db426fa77497f380acea847b8b3ce1c24b9d6b11b401e9b  llama.tar.gz" | sha256sum -c - && tar xzf llama.tar.gz
 cd ..
 export YZMA_LIB="$PWD/.local/llama-b13171" TINGLY_QWEN="$PWD/.local/qwen.gguf"
-go test -count=1 -tags gguf ./...
-go run -tags gguf ./cmd/tingly-infer -lib "$YZMA_LIB" -model "$TINGLY_QWEN"
+CGO_ENABLED=0 go test -count=1 -run "TestQwen|TestLlama" .
+CGO_ENABLED=0 go run ./cmd/tingly-infer -backend llama -lib "$YZMA_LIB" -model "$TINGLY_QWEN"
 ```
 
-对照后端和 TinyStories 仅支持单条 user 消息、贪心解码、非流式请求。
+llama 支持多轮、流式、工具和 -model-dir。使用 GGUF 原始量化，每次创建独立上下文，暂不支持跨请求 KV 复用、CPU batch 和 GPU offload。
+
+TinyStories 仅支持单条 user 消息、贪心解码、非流式请求。
 TinyStories 使用模型名 stories260K，最大总预算为 512 tokens，支持两个并发请求。
 
 ## 纯 Go 验证模型 · TinyStories

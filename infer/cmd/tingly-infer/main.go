@@ -27,11 +27,11 @@ func run() error {
 	weights := flag.String("model", "", "path to checkpoint (default stories260K.bin)")
 	dir := flag.String("model-dir", "", "trusted directory of verified GGUF models")
 	tokenizer := flag.String("tokenizer", "tok512.bin", "path to stories260K tokenizer")
-	lib := flag.String("lib", "", "use the comparison backend with this trusted llama.cpp directory (build with -tags gguf)")
+	lib := flag.String("lib", "", "trusted llama.cpp library directory (implies -backend llama)")
 	timeout := flag.Duration("timeout", 3*time.Minute, "request deadline including queue and inference")
 	port := flag.Int("port", 18191, "loopback HTTP port")
 	var opts infer.CPUOptions
-	flag.StringVar(&opts.Backend, "backend", "cpu", "GoInfer backend: cpu, cuda or metal (strict)")
+	flag.StringVar(&opts.Backend, "backend", "cpu", "cpu, cuda, metal or llama")
 	list := flag.Bool("list-backends", false, "list compiled backends and exit")
 	flag.StringVar(&opts.Quant, "quant", "auto", "GoInfer quantization: auto, w8a8, w4a8, w4a8-head4")
 	flag.IntVar(&opts.Sessions, "sessions", 0, "max idle and active KV sessions per model (0 disables)")
@@ -42,7 +42,7 @@ func run() error {
 	flag.BoolVar(&opts.Batch, "batch", false, "coalesce concurrent CPU decode steps on supported models")
 	flag.Parse()
 	if *list {
-		fmt.Println(strings.Join(infer.CompiledBackends(), ", "))
+		fmt.Println(strings.Join(append(infer.CompiledBackends(), "llama"), ", "))
 		return nil
 	}
 	if *timeout < time.Second || *timeout > time.Hour {
@@ -54,14 +54,21 @@ func run() error {
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	server := http.Server{Addr: addr, ReadTimeout: 10 * time.Second, WriteTimeout: *timeout + 10*time.Second, IdleTimeout: 60 * time.Second}
 	id := infer.ModelID
-	if *dir != "" && (*weights != "" || *lib != "") {
-		return errors.New("-model-dir cannot be combined with -model or -lib")
+	if *dir != "" && *weights != "" {
+		return errors.New("choose -model or -model-dir")
+	}
+	if *lib != "" {
+		if opts.Backend != "cpu" && opts.Backend != "llama" {
+			return errors.New("-lib requires llama backend")
+		}
+		opts.Backend = "llama"
+		opts.Library = *lib
 	}
 	if *weights == "" {
 		*weights = "stories260K.bin"
 	}
-	if (opts.Quant != "auto" || opts.Backend != "cpu") && (*lib != "" || (*dir == "" && !strings.EqualFold(filepath.Ext(*weights), ".gguf"))) {
-		return errors.New("-quant and -backend require GoInfer GGUF")
+	if *dir == "" && !strings.EqualFold(filepath.Ext(*weights), ".gguf") && (opts.Backend != "cpu" || opts.Quant != "auto") {
+		return errors.New("selected backend or quantization requires GGUF")
 	}
 	if *dir != "" {
 		models, err := infer.OpenDirectoryWithOptions(*dir, opts)
@@ -74,19 +81,8 @@ func run() error {
 		}
 		id = strings.Join(models.IDs(), ", ")
 		server.Handler = models
-	} else if *lib != "" {
-		if openGGUF == nil {
-			return errors.New("rebuild tingly-infer with -tags gguf")
-		}
-		backend, err := openGGUF(*lib, *weights)
-		if err != nil {
-			return err
-		}
-		defer backend.Close()
-		id = backend.ID()
-		server.Handler = backend.Handler()
 	} else if strings.EqualFold(filepath.Ext(*weights), ".gguf") {
-		m, err := infer.OpenCPUWithOptions(*weights, opts)
+		m, err := infer.Open(*weights, opts)
 		if err != nil {
 			return err
 		}
@@ -125,13 +121,5 @@ func run() error {
 		return server.Shutdown(context.Background())
 	}
 }
-
-type nativeModel interface {
-	ID() string
-	Handler() http.Handler
-	Close()
-}
-
-var openGGUF func(string, string) (nativeModel, error)
 
 var watchReload func(*infer.Directory) func()

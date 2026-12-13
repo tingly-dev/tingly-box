@@ -10,6 +10,7 @@ import (
 // CPUOptions bounds in-flight work per model, independently of directory size.
 // Zero values preserve single-request, non-queued operation.
 type CPUOptions struct {
+	Library      string // trusted llama.cpp directory for Backend="llama"
 	Backend      string
 	Quant        string // auto, w8a8, w4a8, or w4a8-head4
 	Parallel     int

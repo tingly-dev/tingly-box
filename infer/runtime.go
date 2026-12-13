@@ -65,9 +65,27 @@ func (r *Runtime) Close() error {
 }
 
 func Open(path string, opts CPUOptions) (*Runtime, error) {
-	m, err := OpenCPUWithOptions(path, opts)
+	id, err := checkpointID(path)
 	if err != nil {
 		return nil, err
 	}
-	return &Runtime{id: m.ID(), ep: m.endpoint}, nil
+	ep, err := loadEndpoint(path, id, opts)
+	if err != nil {
+		return nil, err
+	}
+	return &Runtime{id: id, ep: ep}, nil
+}
+
+func loadEndpoint(path, id string, opts CPUOptions) (*endpoint, error) {
+	if opts.Backend == "llama" {
+		return loadLlama(path, id, opts)
+	}
+	if opts.Library != "" {
+		return nil, errors.New("library requires llama backend")
+	}
+	m, err := loadCPU(path, id, opts)
+	if err != nil {
+		return nil, err
+	}
+	return m.endpoint, nil
 }

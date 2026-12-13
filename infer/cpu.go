@@ -58,19 +58,9 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 	if err := opts.validateDevice(id); err != nil {
 		return nil, err
 	}
-	tok, err := tokenizer.LoadGGUF(path)
+	base, err := prepareChat(path, id, opts.Context)
 	if err != nil {
 		return nil, err
-	}
-	if reason := tok.PreTokenizerDecline(); reason != "" {
-		return nil, fmt.Errorf("unsupported tokenizer: %s", reason)
-	}
-	template, err := chat.DetectFor(tok)
-	if err != nil {
-		return nil, err
-	}
-	if (id == Qwen3ID || id == Qwen35ID) && template.Reasoning() == nil {
-		return nil, errors.New("Qwen3 template lacks thinking support")
 	}
 	quant := opts.Quant
 	if quant == "" || quant == "auto" {
@@ -95,7 +85,7 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 			return nil, errors.New("Inkling requires w4a8 with native experts")
 		}
 		quant = "w4a8-native-experts"
-		if template.Name() != "inkling2" {
+		if base.template.Name() != "inkling2" {
 			return nil, errors.New("expected Inkling 2 template")
 		}
 		if opts.Sessions > 0 || opts.Parallel != 1 {
@@ -121,7 +111,9 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 		model.Close()
 		return nil, fmt.Errorf("%s does not support batched CPU decode", id)
 	}
-	m := &CPU{model: model, chatModel: &chatModel{id: id, tok: tok, template: template, window: opts.Context, vocabSize: model.Shape().Vocab}}
+	base.window = opts.Context
+	base.vocabSize = model.Shape().Vocab
+	m := &CPU{model: model, chatModel: base}
 	m.decode = m.decodeGo
 	m.endpoint = &endpoint{backend: model.EffectiveBackend(), resident: model.ResidentActive(), quant: quant, generate: m.Chat, close: m.Close, slots: make(chan struct{}, opts.Parallel), pending: make(chan struct{}, opts.Queue), wait: opts.QueueTimeout, batch: opts.Batch, window: opts.Context}
 	if opts.Sessions > 0 {
@@ -361,4 +353,22 @@ func (m *CPU) decodeGo(ctx context.Context, ids []int, opt ChatOptions, params d
 		return 0, fmt.Errorf("%w: GPU declined generation: %s", errBackend, gen.ResidentDeclined)
 	}
 	return gen.PrefillReused, nil
+}
+
+func prepareChat(path, id string, window int) (*chatModel, error) {
+	tok, err := tokenizer.LoadGGUF(path)
+	if err != nil {
+		return nil, err
+	}
+	if reason := tok.PreTokenizerDecline(); reason != "" {
+		return nil, fmt.Errorf("unsupported tokenizer: %s", reason)
+	}
+	template, err := chat.DetectFor(tok)
+	if err != nil {
+		return nil, err
+	}
+	if (id == Qwen3ID || id == Qwen35ID) && template.Reasoning() == nil {
+		return nil, errors.New("Qwen3 template lacks thinking support")
+	}
+	return &chatModel{id: id, tok: tok, template: template, window: window}, nil
 }

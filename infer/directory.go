@@ -66,11 +66,7 @@ func scanModels(path string, old map[string]*endpoint, opts CPUOptions) (map[str
 		paths[id] = file
 	}
 	return prepareRoutes(paths, old, func(path, id string) (*endpoint, error) {
-		m, err := loadCPU(path, id, opts)
-		if err != nil {
-			return nil, err
-		}
-		return m.endpoint, nil
+		return loadEndpoint(path, id, opts)
 	})
 }
 
