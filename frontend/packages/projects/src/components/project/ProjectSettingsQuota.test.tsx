@@ -69,7 +69,7 @@ it('shows stored limits and clears one by emptying it', async () => {
 it('puts the sandbox and its limits in two cards, details behind info icons', async () => {
     open({ ...project, thread_sandbox: 'bwrap' });
     await screen.findByRole('button', { name: 'projectSettings.quota.help' });
-    // The Runtime tab uses the same cards as Basic, sandbox first.
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('projectSettings.sandbox');
     expect(screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))).toEqual([
         'projectSettings.sandbox', 'projectSettings.quotaTitle',
     ]);
@@ -84,13 +84,13 @@ it('offers a way to switch to a sandbox in place when limits are disabled', asyn
     expect(screen.getByRole('button', { name: 'projectSettings.switchToSandbox' })).toBeTruthy();
 });
 
-it('saves the runtime tab alone, without the Basic tab fields', async () => {
+it('saves the Sandbox tab alone, without the Basic tab fields', async () => {
     open({ ...project, thread_sandbox: 'bwrap' });
     await screen.findByRole('button', { name: 'projectSettings.quota.help' });
     fireEvent.change(input('processes'), { target: { value: '200' } });
     fireEvent.click(save());
     await waitFor(() => expect(m.patch).toHaveBeenCalledWith('/api/v1/projects/{id}', expect.objectContaining({
-        body: expect.objectContaining({ thread_tasks: 200 }),
+        body: expect.objectContaining({ thread_sandbox: 'bwrap', thread_tasks: 200 }),
     })));
     expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('name');
     expect(m.patch.mock.calls[0][1].body).not.toHaveProperty('github_auto');
