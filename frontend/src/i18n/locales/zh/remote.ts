@@ -267,7 +267,6 @@ export default {
     "activeCount": "启用 {{active}} / {{total}}",
     "card": {
       "remoteAgentChip": "控制",
-      "saveScope": "保存仅应用开关变更，其他操作独立生效。",
       "notifyChip": "通知",
     },
     "overview": {
@@ -318,7 +317,8 @@ export default {
     "notBound": "未绑定",
     "paused": "已暂停",
     "move": "改绑",
-    "manageLabel": "管理 {{chat}}",
+    "manageLabel": "控制 · {{chat}}",
+    "notifyLabel": "通知 · {{chat}}",
     "retry": "重试",
     "loadFailed": "读不到谁能用这个机器人：{{error}}",
     "noneAnswered": "下面的聊天都收不到回复。",
@@ -367,7 +367,6 @@ export default {
       "openProject": "打开项目",
     },
     "manage": {
-      "action": "管理",
       "titleDirect": "管理私聊",
       "titleGroup": "管理群聊",
       "saving": "保存中…",

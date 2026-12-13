@@ -270,7 +270,6 @@ export default {
     "activeCount": "активных {{active}} / {{total}}",
     "card": {
       "remoteAgentChip": "Управление",
-      "saveScope": "Сохраняется только положение переключателя. Остальные действия применяются отдельно.",
       "notifyChip": "Уведомления",
     },
     "overview": {
@@ -324,7 +323,8 @@ export default {
     "notBound": "Не привязан",
     "paused": "На паузе",
     "move": "Перенести",
-    "manageLabel": "Управлять: {{chat}}",
+    "manageLabel": "Управление · {{chat}}",
+    "notifyLabel": "Уведомления · {{chat}}",
     "retry": "Повторить",
     "loadFailed": "Не удалось прочитать, кто может пользоваться ботом: {{error}}",
     "noneAnswered": "Ни один чат ниже не получит ответа.",
@@ -373,7 +373,6 @@ export default {
       "openProject": "Открыть проект",
     },
     "manage": {
-      "action": "Управлять",
       "titleDirect": "Управление личным чатом",
       "titleGroup": "Управление группой",
       "saving": "Сохранение…",

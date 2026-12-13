@@ -253,7 +253,6 @@ export default {
     },
     "activeCount": "active {{active}} / {{total}}",
     "card": {
-      "saveScope": "Save applies only to the switch. Other actions take effect separately.",
       "notifyChip": "Notify",
       "remoteAgentChip": "Control"
     },
@@ -307,7 +306,8 @@ export default {
     "notBound": "Not bound",
     "paused": "Paused",
     "move": "Move",
-    "manageLabel": "Manage {{chat}}",
+    "manageLabel": "Control · {{chat}}",
+    "notifyLabel": "Notify · {{chat}}",
     "retry": "Retry",
     "loadFailed": "Couldn’t read who can use this bot: {{error}}",
     "noneAnswered": "None of the chats below gets an answer.",
@@ -356,7 +356,6 @@ export default {
       "openProject": "Open project",
     },
     "manage": {
-      "action": "Manage",
       "titleDirect": "Manage direct chat",
       "titleGroup": "Manage group",
       "saving": "Saving…",

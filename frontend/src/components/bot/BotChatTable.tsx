@@ -1,7 +1,7 @@
 // BotChatTable: one bot's chats on the bot page, flat. Each row says where
 // the chat is bound, what happens to its messages (the first closed gate of
 // its route, in the chat's terms) and who may use it, and offers that gate's
-// fix; Manage opens the chat's own route dialog (ChatManageDialog). A stop
+// fix; Control opens the chat's own route dialog (ChatManageDialog). A stop
 // that is the bot's, not the chat's, is said once above the rows.
 import {
     Alert, Box, Button, Link, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography,
@@ -13,7 +13,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useEntityLabels } from '@/components/entity/useEntityLabels';
-import type { BotSettings } from '@/types/bot';
+import type { BotSettings, NotifyTarget } from '@/types/bot';
 import { isPairingRequired } from '@/types/bot';
 import PairingCodePanel from './PairingCodePanel';
 import ChatManageDialog from './ChatManageDialog';
@@ -39,6 +39,7 @@ export interface BotChatTableProps {
     onEdit: () => void;
     /** Opens the Claude Code profile picker for the bot. */
     onProfile: () => void;
+    onNotify: (target: Pick<NotifyTarget, 'kind' | 'id'>, reload: () => void) => void;
 }
 
 interface Row {
@@ -48,7 +49,7 @@ interface Row {
     route: ChatRoute;
 }
 
-export default function BotChatTable({ bot, access, bindings, profileName, onEnableBot, onEnableRemote, onEdit, onProfile }: BotChatTableProps) {
+export default function BotChatTable({ bot, access, bindings, profileName, onEnableBot, onEnableRemote, onEdit, onProfile, onNotify }: BotChatTableProps) {
     const { t } = useTranslation();
     const text = useChatRouteText();
     const entities = useEntityLabels();
@@ -146,18 +147,18 @@ export default function BotChatTable({ bot, access, bindings, profileName, onEna
             ) : rows.length > 0 && (
                 <TableContainer>
                     <Table size="small" aria-label={t('botChats.tableLabel', { defaultValue: 'Chats of {{bot}}', bot: entities.botText(bot) })}
-                        sx={{ tableLayout: 'fixed', minWidth: 640, '& td, & th': { borderColor: 'divider' }, '& tbody tr:last-of-type td': { borderBottom: 0 } }}>
-                        <TableHead>
+                        sx={{ tableLayout: 'fixed', minWidth: { xs: 0, sm: 740 }, '& td, & th': { borderColor: 'divider' }, '& tbody tr:last-of-type td': { borderBottom: 0 } }}>
+                        <TableHead sx={{ display: { xs: 'none', sm: 'table-header-group' } }}>
                             <TableRow>
-                                <TableCell sx={{ pl: 2, width: withBindings ? '34%' : '46%' }}>
+                                <TableCell sx={{ pl: 2, width: withBindings ? '31%' : '42%' }}>
                                     {t('botChats.chat', { defaultValue: 'Chat' })}
                                     <Typography component="span" sx={{ ml: 1, fontSize: fontSizes.sm, color: 'text.secondary', fontWeight: 400 }}>
                                         {t('botChats.summary', { defaultValue: '{{count}} can control', count: controllers })}
                                     </Typography>
                                 </TableCell>
-                                {withBindings && <TableCell sx={{ width: '22%' }}>{t('botChats.boundTo', { defaultValue: 'Bound to' })}</TableCell>}
-                                <TableCell sx={{ width: withBindings ? '26%' : '34%' }}>{t('botChats.status', { defaultValue: 'Messages' })}</TableCell>
-                                <TableCell align="right" sx={{ pr: 2, width: withBindings ? '18%' : '20%' }}>
+                                {withBindings && <TableCell sx={{ width: '19%' }}>{t('botChats.boundTo', { defaultValue: 'Bound to' })}</TableCell>}
+                                <TableCell sx={{ width: withBindings ? '23%' : '31%' }}>{t('botChats.status', { defaultValue: 'Messages' })}</TableCell>
+                                <TableCell align="right" sx={{ pr: 2, width: '27%' }}>
                                     <Box component="span" sx={visuallyHidden}>{t('botChats.actions', { defaultValue: 'Actions' })}</Box>
                                 </TableCell>
                             </TableRow>
@@ -168,7 +169,14 @@ export default function BotChatTable({ bot, access, bindings, profileName, onEna
                                 const own = row.route.steps.find((s) => !s.ok && s.id !== 'bot' && s.id !== 'remote');
                                 const shown = botWide ?? own;
                                 return (
-                                    <TableRow key={row.key} hover>
+                                    <TableRow key={row.key} hover sx={theme => ({
+                                        [theme.breakpoints.down('sm')]: {
+                                            display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                                            '& > td': { borderBottom: 0, minWidth: 0 },
+                                            '&:not(:last-child)': { borderBottom: 1, borderColor: 'divider' },
+                                            '& > td:first-of-type, & > td:last-of-type': { gridColumn: '1 / -1' },
+                                        },
+                                    })}>
                                         <TableCell sx={{ pl: 2, overflow: 'hidden' }}>
                                             <EntityLabel {...label(row.subject)} platformAs="icon" copy />
                                         </TableCell>
@@ -199,20 +207,28 @@ export default function BotChatTable({ bot, access, bindings, profileName, onEna
                                             </Typography>
                                             <Typography noWrap sx={{ fontSize: fontSizes.sm, color: 'text.secondary', pl: 1.6 }}>{who(row.subject)}</Typography>
                                         </TableCell>
-                                        <TableCell align="right" sx={{ pr: 1.5, whiteSpace: 'nowrap' }}>
-                                            {own?.fix ? (
-                                                <Button size="small" variant="contained" disabled={actions.busy} onClick={() => runFix(row, own.fix!)} sx={{ mr: 0.5 }}>
-                                                    {text.fix(own.fix)}
+                                        <TableCell align="right" sx={{ pr: 1.5 }}>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 0.5, flexWrap: 'wrap', '& button': { minWidth: 0, whiteSpace: 'nowrap' } }}>
+                                                {own?.fix ? (
+                                                    <Button size="small" variant="contained" disabled={actions.busy} onClick={() => runFix(row, own.fix!)} sx={{ mr: 0.5 }}>
+                                                        {text.fix(own.fix)}
+                                                    </Button>
+                                                ) : withBindings && bindings?.loaded && (
+                                                    <Button size="small" variant="outlined" color="inherit" onClick={() => bind(row.subject)} sx={{ mr: 0.5 }}>
+                                                        {row.bound ? t('botChats.move', { defaultValue: 'Move' }) : t('botChats.fix.bind', { defaultValue: 'Bind' })}
+                                                    </Button>
+                                                )}
+                                                <Button size="small" onClick={() => setManaging(row.key)}
+                                                    aria-label={t('botChats.manageLabel', { defaultValue: 'Control {{chat}}', chat: title(row.subject) })}>
+                                                    {t('bots.card.remoteAgentChip', { defaultValue: 'Control' })}
                                                 </Button>
-                                            ) : withBindings && bindings?.loaded && (
-                                                <Button size="small" variant="outlined" color="inherit" onClick={() => bind(row.subject)} sx={{ mr: 0.5 }}>
-                                                    {row.bound ? t('botChats.move', { defaultValue: 'Move' }) : t('botChats.fix.bind', { defaultValue: 'Bind' })}
+                                                <Button size="small" onClick={() => onNotify(row.subject.kind === 'direct'
+                                                    ? {kind: 'direct_chat', id: row.subject.chat.chat.id}
+                                                    : {kind: 'group', id: row.subject.group.group.id}, access.reload)}
+                                                    aria-label={t('botChats.notifyLabel', { defaultValue: 'Notify {{chat}}', chat: title(row.subject) })}>
+                                                    {t('bots.card.notifyChip', { defaultValue: 'Notify' })}
                                                 </Button>
-                                            )}
-                                            <Button size="small" color="inherit" sx={{ color: 'text.secondary' }} onClick={() => setManaging(row.key)}
-                                                aria-label={t('botChats.manageLabel', { defaultValue: 'Manage {{chat}}', chat: title(row.subject) })}>
-                                                {t('botChats.manage.action', { defaultValue: 'Manage' })}
-                                            </Button>
+                                            </Box>
                                         </TableCell>
                                     </TableRow>
                                 );

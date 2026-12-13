@@ -2,13 +2,13 @@ import ConfirmPopover from '@tingly/ui/components/ConfirmPopover';
 import Surface from '@tingly/ui/components/Surface';
 import BotName from './BotName';
 import { quietDangerIconSx } from '@tingly/ui/theme/selection';
-import { Box, Chip, IconButton, Stack, Switch, Tooltip } from '@mui/material';
+import { Box, IconButton, Stack, Switch, Tooltip } from '@mui/material';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Delete as DeleteIcon, Settings as SettingsIcon, RestartAlt as RestartIcon } from '@/components/icons';
 import { useEntityLabels } from '@/components/entity/useEntityLabels';
-import { capabilityEnabled, type BotSettings } from '@/types/bot';
-import { PausedNotice, capabilityChipProps } from './BotTable';
+import type { BotSettings } from '@/types/bot';
+import { PausedNotice } from './BotTable';
 
 // BotCardList: the bot page's list, one card per bot. The card's header is
 // the bot itself (on/off, which bot, what it can do, what can be done to it);
@@ -18,19 +18,18 @@ import { PausedNotice, capabilityChipProps } from './BotTable';
 // one place for a bot and its chats (.design/projects-im.md).
 interface BotCardListProps {
     bots: BotSettings[];
-    onEdit: (uuid: string, platformId: string) => void;
+    onSettings: (uuid: string, anchor: HTMLElement) => void;
     onRename: (uuid: string, name: string) => Promise<void>;
     onDelete: (uuid: string) => void;
     onBotToggle: (uuid: string, enabled: boolean) => void;
     onRestart: (uuid: string) => void;
-    onCapabilityClick: (bot: BotSettings, capability: 'remote_control' | 'notify') => void;
     isToggling?: (uuid: string) => boolean;
     isRestarting?: (uuid: string) => boolean;
     /** The bot's chats; nothing renders under the header without it. */
     renderChats?: (bot: BotSettings) => ReactNode;
 }
 
-const BotCardList = ({ bots, onEdit, onRename, onDelete, onBotToggle, onRestart, onCapabilityClick, isToggling, isRestarting, renderChats }: BotCardListProps) => {
+const BotCardList = ({ bots, onSettings, onRename, onDelete, onBotToggle, onRestart, isToggling, isRestarting, renderChats }: BotCardListProps) => {
     const { t } = useTranslation();
     const entities = useEntityLabels();
     const [deleting, setDeleting] = useState<{ anchorEl: HTMLElement | null; bot: BotSettings | null }>({ anchorEl: null, bot: null });
@@ -63,10 +62,6 @@ const BotCardList = ({ bots, onEdit, onRename, onDelete, onBotToggle, onRestart,
                                 <BotName bot={bot} onRename={onRename} disabled={toggling || restarting} />
                                 <PausedNotice bot={bot} />
                             </Box>
-                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                                <Chip onClick={() => onCapabilityClick(bot, 'remote_control')} label={t('bots.card.remoteAgentChip', { defaultValue: 'Control' })} {...capabilityChipProps(isActive && capabilityEnabled(bot, 'remote_control'))} />
-                                <Chip onClick={() => onCapabilityClick(bot, 'notify')} label={t('bots.card.notifyChip', { defaultValue: 'Notify' })} {...capabilityChipProps(isActive && capabilityEnabled(bot, 'notify'))} />
-                            </Stack>
                             <Stack direction="row" spacing={0.5} sx={{ ml: 'auto', alignItems: 'center' }}>
                                 <Tooltip title={isActive
                                     ? t('remoteControl.card.restartBot', { defaultValue: 'Restart Bot' })
@@ -78,7 +73,7 @@ const BotCardList = ({ bots, onEdit, onRename, onDelete, onBotToggle, onRestart,
                                     </span>
                                 </Tooltip>
                                 <Tooltip title={t('layout.settings', { defaultValue: 'Settings' })}>
-                                    <IconButton size="small" aria-label={t('layout.settings', { defaultValue: 'Settings' })} onClick={() => onEdit(uuid, bot.platform!)} disabled={toggling || restarting}>
+                                    <IconButton size="small" aria-label={t('layout.settings', { defaultValue: 'Settings' })} onClick={e => onSettings(uuid, e.currentTarget)} disabled={toggling || restarting}>
                                         <SettingsIcon fontSize="small" />
                                     </IconButton>
                                 </Tooltip>
