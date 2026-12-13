@@ -15,11 +15,12 @@ type PrefixKey struct {
 }
 
 type PrefixStats struct {
-	Slots        int    `json:"slots"`
-	Entries      int    `json:"entries"`
-	MinTokens    int    `json:"min_tokens"`
-	Hits         uint64 `json:"hits"`
-	ReusedTokens uint64 `json:"reused_tokens"`
+	Slots         int    `json:"slots"`
+	Entries       int    `json:"entries"`
+	MinTokens     int    `json:"min_tokens"`
+	Hits          uint64 `json:"hits"`
+	WrittenTokens uint64 `json:"written_tokens"`
+	ReusedTokens  uint64 `json:"reused_tokens"`
 }
 
 // Reuse the explicit session lifecycle in a separate pool so that automatic

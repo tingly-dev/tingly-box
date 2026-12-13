@@ -8,6 +8,7 @@ type llamaKV struct {
 	tokens []llama.Token // only IDs successfully submitted to Decode
 }
 
+func (k *llamaKV) retained() int       { return len(k.tokens) }
 func (k *llamaKV) match(ids []int) int { return reusablePrefix(k.tokens, ids) }
 
 func (k *llamaKV) dispose() {

@@ -137,7 +137,7 @@ type Result struct {
 	ToolCalls                      []ToolCall
 	Text                           string
 	PromptTokens, CompletionTokens int
-	CachedTokens                   int
+	CachedTokens, CacheWriteTokens int
 	FinishReason                   string
 }
 

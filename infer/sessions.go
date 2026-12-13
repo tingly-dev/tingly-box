@@ -16,18 +16,19 @@ var ErrStale = errors.New("session unknown or expired, retry with a new session"
 // Session IDs are opaque capabilities, scoped to one loaded model and bearer.
 // Automatic prefix entries use a separate pool and never publish a handle.
 type sessionPool struct {
-	minTokens    int
-	hits, reused uint64
-	ttl          time.Duration
-	mu           sync.Mutex
-	limit        int
-	entries      map[string]*cacheEntry
-	create       func() cacheState
+	minTokens             int
+	hits, reused, written uint64
+	ttl                   time.Duration
+	mu                    sync.Mutex
+	limit                 int
+	entries               map[string]*cacheEntry
+	create                func() cacheState
 }
 
 type cacheState interface {
 	dispose()
 	match([]int) int
+	retained() int
 }
 
 type cacheEntry struct {
@@ -83,16 +84,24 @@ func (p *sessionPool) createLocked(owner [32]byte) (string, *cacheEntry, error) 
 }
 
 func (p *sessionPool) release(key string, keep bool) {
-	p.finish(key, keep, 0)
+	p.finish(key, keep, nil)
 }
 
-func (p *sessionPool) finish(key string, keep bool, reused int) {
+func (p *sessionPool) finish(key string, keep bool, result *Result) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	e := p.entries[key]
-	if keep && reused > 0 {
-		p.hits++
-		p.reused += uint64(reused)
+	if keep && result != nil {
+		if result.CachedTokens > 0 {
+			p.hits++
+			p.reused += uint64(result.CachedTokens)
+		}
+		// Count only newly computed prompt positions retained by this lease.
+		// Generated tokens never count as prompt writes, even if retained.
+		if !e.discard && e.session != nil {
+			result.CacheWriteTokens = max(0, min(result.PromptTokens, e.session.retained())-result.CachedTokens)
+			p.written += uint64(result.CacheWriteTokens)
+		}
 	}
 	if !keep || e.discard {
 		p.drop(key)

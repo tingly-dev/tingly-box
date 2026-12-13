@@ -116,7 +116,7 @@ func (e *endpoint) status() Status {
 	}
 	if p := e.prefixes; p != nil {
 		p.mu.Lock()
-		s.PrefixCache = &PrefixStats{Slots: p.limit, Entries: len(p.entries), MinTokens: p.minTokens, Hits: p.hits, ReusedTokens: p.reused}
+		s.PrefixCache = &PrefixStats{Slots: p.limit, Entries: len(p.entries), MinTokens: p.minTokens, Hits: p.hits, ReusedTokens: p.reused, WrittenTokens: p.written}
 		p.mu.Unlock()
 	}
 	if p := e.sessions; p != nil {
@@ -170,7 +170,7 @@ type sessionRequest struct {
 
 // run is the sole admission point. Validate before reserving a slot or
 // evicting another session. A failed or canceled generation invalidates KV.
-func (e *endpoint) run(ctx context.Context, msgs []Message, opt ChatOptions, emit func(string) error, s sessionRequest) (Result, error) {
+func (e *endpoint) run(ctx context.Context, msgs []Message, opt ChatOptions, emit func(string) error, s sessionRequest) (result Result, err error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
@@ -182,14 +182,13 @@ func (e *endpoint) run(ctx context.Context, msgs []Message, opt ChatOptions, emi
 	}
 	defer func() { <-e.slots }()
 	keep := false
-	var result Result
-	var err error
+
 	if s.key != "" {
 		key, entry, err := e.sessions.take(s.key, s.owner)
 		if err != nil {
 			return Result{}, err
 		}
-		defer func() { e.sessions.release(key, keep) }()
+		defer func() { e.sessions.finish(key, keep, &result) }()
 		opt.session = entry.session
 		s.publish(key)
 	} else if e.prefixes != nil && opt.Prefix.Scope != "" {
@@ -202,7 +201,7 @@ func (e *endpoint) run(ctx context.Context, msgs []Message, opt ChatOptions, emi
 		}
 		defer func() {
 			if key != "" {
-				e.prefixes.finish(key, keep, result.CachedTokens)
+				e.prefixes.finish(key, keep, &result)
 			}
 		}()
 	}

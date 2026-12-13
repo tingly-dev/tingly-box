@@ -126,9 +126,17 @@ func TestPrefixCheckpoint(t *testing.T) {
 			if changed.CachedTokens <= 0 || ref.CachedTokens != 0 || changed.Text != ref.Text {
 				t.Fatal(changed, ref)
 			}
+			for _, res := range []Result{cold, warm, other, changed} {
+				if res.CachedTokens+res.CacheWriteTokens != res.PromptTokens {
+					t.Fatal("cache accounting", res)
+				}
+			}
+			if ref.CacheWriteTokens != 0 {
+				t.Fatal("unscoped write", ref)
+			}
 			stats := r.Status().PrefixCache
 			t.Logf("cold=%d warm=%d edited=%d other=%d", cold.CachedTokens, warm.CachedTokens, changed.CachedTokens, other.CachedTokens)
-			if stats.Hits != 2 || stats.ReusedTokens != uint64(warm.CachedTokens+changed.CachedTokens) {
+			if stats.WrittenTokens != uint64(cold.CacheWriteTokens+warm.CacheWriteTokens+other.CacheWriteTokens+changed.CacheWriteTokens) || stats.Hits != 2 || stats.ReusedTokens != uint64(warm.CachedTokens+changed.CachedTokens) {
 				t.Fatal(stats)
 			}
 			opt.Prefix = PrefixKey{"alice", "agent"}
@@ -155,5 +163,26 @@ func TestPrefixCheckpoint(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestPrefixWrites(t *testing.T) {
+	for _, tc := range []struct {
+		keep, discard bool
+		want          int
+	}{{true, false, 2}, {false, false, 0}, {true, true, 0}} {
+		ep := &endpoint{}
+		ep.initCaches(CPUOptions{PrefixSlots: 1}, func() cacheState { return &llamaKV{} })
+		p := ep.prefixes
+		k, s := p.takePrefix(PrefixKey{Scope: "a"}, []int{1, 2, 3})
+		kv := s.(*llamaKV)
+		kv.tokens = append(kv.tokens, 1, 2, 3, 4, 5)
+		p.entries[k].discard = tc.discard
+		result := Result{PromptTokens: 3, CachedTokens: 1, CompletionTokens: 2}
+		p.finish(k, tc.keep, &result)
+		if result.CacheWriteTokens != tc.want || p.written != uint64(tc.want) {
+			t.Fatal(tc, result, p.written)
+		}
+		ep.closeCaches()
 	}
 }

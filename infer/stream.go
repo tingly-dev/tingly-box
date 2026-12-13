@@ -8,7 +8,11 @@ import (
 )
 
 func usage(r Result) map[string]any {
-	return map[string]any{"prompt_tokens_details": map[string]int{"cached_tokens": r.CachedTokens}, "prompt_tokens": r.PromptTokens, "completion_tokens": r.CompletionTokens, "total_tokens": r.PromptTokens + r.CompletionTokens}
+	details := map[string]int{"cached_tokens": r.CachedTokens}
+	if r.CacheWriteTokens > 0 {
+		details["cache_write_tokens"] = r.CacheWriteTokens
+	}
+	return map[string]any{"prompt_tokens_details": details, "prompt_tokens": r.PromptTokens, "completion_tokens": r.CompletionTokens, "total_tokens": r.PromptTokens + r.CompletionTokens}
 }
 
 // Delay the first event until input validation and prefill have succeeded.

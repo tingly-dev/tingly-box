@@ -137,6 +137,7 @@ type Message struct {
 
 type goCache struct{ *decoder.Session }
 
+func (g goCache) retained() int       { return len(g.Tokens()) }
 func (goCache) dispose()              {}
 func (g goCache) match(ids []int) int { return reusablePrefix(g.Tokens(), ids) }
 
