@@ -16,6 +16,10 @@ Use MUI. Shared theme, icons and page primitives live in `@tingly/ui` (`frontend
 
 Design decisions and architecture notes are in `.design/`. Before changing a subsystem, check for a relevant `.design/*.md`, and update it when your change alters what it says.
 
+# Issues
+
+A scheduled sweep (every 5 hours) triages and advances issues in tingly-box and tingly-design with `.claude/skills/issue-resolve/SKILL.md`: team issues go to analysis and a draft PR, external issues get a short evaluation and wait for a maintainer. Its stage lives in a hidden `<!-- issue-resolve stage=… -->` marker on its issue comments. See `.design/issue-resolve.md`.
+
 # CI
 
 The CI checks live in `script/ci/` and can be run locally; when you change code, `script/ci/run changed` runs the ones your branch touches (Go checks don't run on PRs). Usage and adding a check: `script/ci/README.md`; what runs when: `.design/ci.md`; editing workflows: `.github/workflows/AGENTS.md`.
