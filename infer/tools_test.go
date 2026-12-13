@@ -189,3 +189,69 @@ func TestInklingToolChannel(t *testing.T) {
 		t.Fatal(err, r.calls)
 	}
 }
+
+func TestToolChoiceValidation(t *testing.T) {
+	var defs []Tool
+	if err := json.Unmarshal([]byte(weather), &defs); err != nil {
+		t.Fatal(err)
+	}
+	for _, opt := range []ChatOptions{
+		{Tools: append(defs, defs...)},
+		{Tools: defs, ToolChoice: json.RawMessage(`{"type":"function","function":{"name":"other"}}`)},
+		{Tools: defs, ToolChoice: json.RawMessage(`"sometimes"`)},
+		{ToolChoice: json.RawMessage(`"required"`)},
+		{Tools: defs, ToolChoice: json.RawMessage(`"required"`), EnableThinking: true},
+	} {
+		if _, err := planTools(opt); err == nil {
+			t.Fatal("invalid tool configuration accepted")
+		}
+	}
+	p, err := planTools(ChatOptions{Tools: defs, ToolChoice: json.RawMessage(`"none"`)})
+	if err != nil || len(p.tools) > 0 || len(p.allowed) > 0 {
+		t.Fatal(err, p)
+	}
+	defs[0].Function.Strict = true
+	defs[0].Function.Parameters = json.RawMessage(`{"type":"object","additionalProperties":true}`)
+	if _, err := planTools(ChatOptions{Tools: defs}); err == nil {
+		t.Fatal("unsupported strict constraint accepted")
+	}
+}
+
+func TestToolProseOrBareJSON(t *testing.T) {
+	for _, tc := range []struct {
+		raw, text string
+		calls     int
+	}{
+		{"普通回答 <tool_x>", "普通回答 <tool_x>", 0},
+		{`{"city":"Paris"}`, `{"city":"Paris"}`, 0},
+		{`{"name":"get_weather","arguments":{"city":"Paris"}}`, "", 1},
+	} {
+		var out strings.Builder
+		r := testReply(t, &out)
+		for _, ch := range tc.raw {
+			if err := r.push(string(ch)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := r.finish(false, nil); err != nil || out.String() != tc.text || len(r.calls) != tc.calls {
+			t.Fatal(err, out.String(), r.calls)
+		}
+	}
+}
+
+func TestToolSchemaRestoresXMLTypes(t *testing.T) {
+	var out strings.Builder
+	r := testReply(t, &out)
+	r.plan.tools[0].Parameters = json.RawMessage(`{"type":"object","properties":{"days":{"type":"integer"},"city":{"type":"string"}}}`)
+	r.plan.strict = nil
+	if err := r.push("<tool_call><function=get_weather>\n<parameter=days>\n2\n</parameter>\n<parameter=city>\n007\n</parameter>\n</function></tool_call>"); err != nil {
+		t.Fatal(err)
+	}
+	var args struct {
+		City string
+		Days int
+	}
+	if len(r.calls) != 1 || json.Unmarshal([]byte(r.calls[0].Function.Arguments), &args) != nil || args.Days != 2 || args.City != "007" {
+		t.Fatal(r.calls)
+	}
+}
