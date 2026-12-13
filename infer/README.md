@@ -12,7 +12,7 @@ Tingly Box 的实验性本地推理引擎。独立的 Go 1.27 模块，进入 in
 [控制面与能力声明](.design/control.md) · [模型、队列与原生会话](.design/lifecycle.md)
 
 独立服务示例参数为 `-sessions 1 -session-ttl 2m -max-output-tokens 256 -disable-tools`。
-在支持会话的 GoInfer CPU 模型上使用。GET /healthz 查看 capabilities、policy、sessions 和 queue。
+在支持会话的 GoInfer CPU 或 llama.cpp 模型上使用。GET /healthz 查看 capabilities、policy、sessions 和 queue。
 Go 调用者可用 Runtime.Status() 和 Directory.Status()。TB 原生端支持环境变量
 TINGLY_INFER_MAX_OUTPUT_TOKENS、TINGLY_INFER_DISABLE_TOOLS、TINGLY_INFER_DISABLE_THINKING。
 TB 不会自动将终端用户映射到 KV 会话。
@@ -329,7 +329,7 @@ CGO_ENABLED=0 go test -count=1 -run "TestQwen|TestLlama" .
 CGO_ENABLED=0 go run ./cmd/tingly-infer -backend llama -lib "$YZMA_LIB" -model "$TINGLY_QWEN"
 ```
 
-llama 支持多轮、流式、工具和 -model-dir。使用 GGUF 原始量化，每次创建独立上下文，暂不支持跨请求 KV 复用和 CPU batch。GPU 卸载通过 -gpu-layers 显式开启。
+llama 支持多轮、流式、工具和 -model-dir。使用 GGUF 原始量化，默认每次创建独立上下文，显式会话可复用 KV，见 [.design](.design/resources.md)。GPU 卸载通过 -gpu-layers 显式开启。
 
 TinyStories 仅支持单条 user 消息、贪心解码、非流式请求。
 TinyStories 使用模型名 stories260K，最大总预算为 512 tokens，支持两个并发请求。

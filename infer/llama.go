@@ -90,7 +90,18 @@ func loadLlama(path, id string, opts CPUOptions) (*endpoint, error) {
 	}
 	m.offload = device != ""
 	m.decode = m.decodeLlama
-	ep := newEndpoint(chat, opts, func() error { llama.ModelFree(model); return nil })
+	var pool *sessionPool
+	if opts.Sessions > 0 {
+		pool = &sessionPool{limit: opts.Sessions, ttl: opts.SessionTTL, entries: make(map[string]*cacheEntry), create: func() cacheState { return &llamaKV{} }}
+	}
+	ep := newEndpoint(chat, opts, func() error {
+		if pool != nil {
+			pool.close()
+		}
+		llama.ModelFree(model)
+		return nil
+	})
+	ep.sessions = pool
 	ep.gpuDevice, ep.gpuLayers, ep.quant = device, opts.GPULayers, "gguf"
 	return ep, nil
 }
@@ -118,11 +129,24 @@ func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOpti
 	p.NUbatch = p.NBatch
 	p.NThreads = int32(min(runtime.GOMAXPROCS(0), 8))
 	p.NThreadsBatch = p.NThreads
-	state, err := llama.InitFromModel(m.model, p)
-	if err != nil {
-		return 0, fmt.Errorf("%w: %v", errBackend, err)
+	kv, persistent := opt.session.(*llamaKV)
+	if !persistent {
+		kv = &llamaKV{}
+		defer kv.dispose()
 	}
-	defer llama.Free(state)
+	if kv.state == 0 {
+		state, err := llama.InitFromModel(m.model, p)
+		if err != nil {
+			return 0, fmt.Errorf("%w: %v", errBackend, err)
+		}
+		kv.state = state
+	}
+	state := kv.state
+	cached, err := kv.rewind(ids)
+	if err != nil {
+		return 0, fmt.Errorf("%w: reset KV: %v", errBackend, err)
+	}
+	ids = ids[cached:]
 	sampler := decoder.NewSampler(params)
 	generated := make([]int, 0, opt.MaxTokens)
 	for len(generated) < opt.MaxTokens {
@@ -134,6 +158,9 @@ func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOpti
 		runtime.KeepAlive(ids)
 		if err != nil || code != 0 {
 			return 0, fmt.Errorf("%w: decode %d (%v)", errBackend, code, err)
+		}
+		if persistent {
+			kv.tokens = append(kv.tokens, ids[:n]...)
 		}
 		ids = ids[n:]
 		if len(ids) > 0 {
@@ -164,7 +191,7 @@ func (m *llamaModel) decodeLlama(ctx context.Context, prompt []int, opt ChatOpti
 		generated = append(generated, token)
 		ids = []llama.Token{llama.Token(token)}
 	}
-	return 0, nil
+	return cached, nil
 }
 
 // LoadQwen keeps the original single-prompt entry point for existing callers.

@@ -67,8 +67,11 @@ func (o CPUOptions) resolve(id string) (CPUOptions, error) {
 		return o, errors.New("session TTL must be positive with caching enabled, or zero for default")
 	}
 	if o.Backend == "llama" {
-		if o.Sessions != 0 || o.Batch || (o.Quant != "" && o.Quant != "auto") {
-			return o, fmt.Errorf("%w: llama uses GGUF quantization and per-request contexts, disable sessions and CPU batching", ErrUnsupported)
+		if o.Sessions > 0 && !supportsSequences(id) {
+			return o, fmt.Errorf("%w: llama session cache for %s", ErrUnsupported, id)
+		}
+		if o.Batch || (o.Quant != "" && o.Quant != "auto") {
+			return o, fmt.Errorf("%w: llama uses GGUF quantization, disable CPU batching", ErrUnsupported)
 		}
 	} else {
 		if o.Library != "" {

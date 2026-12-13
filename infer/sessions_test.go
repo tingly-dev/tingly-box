@@ -17,7 +17,7 @@ import (
 
 func TestSessionOwnershipAndExpiry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		p := &sessionPool{limit: 1, entries: map[string]*cacheEntry{}, create: func() *decoder.Session { return nil }}
+		p := &sessionPool{limit: 1, entries: map[string]*cacheEntry{}, create: func() cacheState { return nil }}
 		defer p.close()
 		key, _, err := p.take("new", "owner")
 		if err != nil {
@@ -120,7 +120,7 @@ func TestPrefixProfile(t *testing.T) {
 		session := m.model.NewSession(128)
 		measure := func(s *decoder.Session) (Result, time.Duration) {
 			start := time.Now()
-			r, err := m.Chat(t.Context(), msg, ChatOptions{MaxTokens: 1, session: s}, nil)
+			r, err := m.Chat(t.Context(), msg, ChatOptions{MaxTokens: 1, session: goCache{s}}, nil)
 			elapsed := time.Since(start)
 			if err != nil {
 				t.Fatal(err)
@@ -176,7 +176,7 @@ func TestQwen35SessionParity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		opt.session = session
+		opt.session = goCache{session}
 		got, err := m.Chat(t.Context(), history, opt, nil)
 		if err != nil {
 			t.Fatal(err)

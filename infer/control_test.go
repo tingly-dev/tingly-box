@@ -10,8 +10,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/townsendmerino/goinfer/decoder"
 )
 
 func TestResolvePolicy(t *testing.T) {
@@ -25,7 +23,7 @@ func TestResolvePolicy(t *testing.T) {
 			t.Fatal(o)
 		}
 	}
-	if _, err := (CPUOptions{Backend: "llama", Sessions: 1}).resolve(QwenID); !errors.Is(err, ErrUnsupported) {
+	if _, err := (CPUOptions{Backend: "llama", Sessions: 1}).resolve(Qwen35ID); !errors.Is(err, ErrUnsupported) {
 		t.Fatal(err)
 	}
 	o, err := (CPUOptions{Policy: Policy{MaxOutputTokens: 511}}).resolve(InklingID)
@@ -71,7 +69,7 @@ func TestPolicyBeforeAdmission(t *testing.T) {
 
 func TestManagedSessions(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		pool := &sessionPool{limit: 1, ttl: time.Second, entries: map[string]*cacheEntry{}, create: func() *decoder.Session { return nil }}
+		pool := &sessionPool{limit: 1, ttl: time.Second, entries: map[string]*cacheEntry{}, create: func() cacheState { return nil }}
 		defer pool.close()
 		ep := &endpoint{caps: Capabilities{SessionCache: true}, slots: make(chan struct{}, 1), sessions: pool,
 			generate: func(context.Context, []Message, ChatOptions, func(string) error) (Result, error) {

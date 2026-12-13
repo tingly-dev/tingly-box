@@ -114,7 +114,7 @@ func loadCPU(path, id string, opts CPUOptions) (*CPU, error) {
 	m.endpoint = newEndpoint(base, opts, m.Close)
 	m.endpoint.backend, m.endpoint.resident, m.endpoint.quant = model.EffectiveBackend(), model.ResidentActive(), quant
 	if opts.Sessions > 0 {
-		m.endpoint.sessions = &sessionPool{ttl: opts.SessionTTL, limit: opts.Sessions, entries: make(map[string]*cacheEntry), create: func() *decoder.Session { return model.NewSession(min(opts.Context, 128)) }}
+		m.endpoint.sessions = &sessionPool{ttl: opts.SessionTTL, limit: opts.Sessions, entries: make(map[string]*cacheEntry), create: func() cacheState { return goCache{model.NewSession(min(opts.Context, 128))} }}
 	}
 	return m, nil
 }
@@ -139,13 +139,17 @@ type Message struct {
 	Content    string     `json:"content"`
 }
 
+type goCache struct{ *decoder.Session }
+
+func (goCache) dispose() {}
+
 type ChatOptions struct {
 	Tools             []Tool
 	ToolChoice        json.RawMessage
 	ParallelToolCalls *bool
 	OnToolCall        func(int, ToolCall) error
 	onFirstToken      func() error
-	session           *decoder.Session
+	session           cacheState
 	EnableThinking    bool
 	MaxTokens         int
 	Temperature, TopP float64
@@ -326,8 +330,8 @@ func (m *CPU) decodeGo(ctx context.Context, ids []int, opt ChatOptions, params d
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	generate := m.model.Generate
-	if opt.session != nil {
-		generate = opt.session.Generate
+	if kv, ok := opt.session.(goCache); ok && kv.Session != nil {
+		generate = kv.Generate
 	}
 	tokens, gen := generate(ctx, ids, opt.MaxTokens, params)
 

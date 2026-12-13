@@ -38,7 +38,7 @@ flowchart LR
 
 ## KV 所有权
 
-[sessions.go](../sessions.go) 控制 GoInfer CPU 的显式会话。会话池属于模型实例，底层 decoder.Session 存储和复用实际状态。只有支持会话的模型且配置 Sessions > 0 才启用。llama.cpp 每次请求新建上下文，GoInfer GPU 禁用面向其他请求的驻留状态复用。
+[sessions.go](../sessions.go) 控制 GoInfer CPU 和 llama.cpp 的显式会话。会话池属于模型实例，底层 decoder.Session 存储和复用实际状态。只有支持会话的模型且配置 Sessions > 0 才启用。llama.cpp 在显式会话内保留独立上下文，GoInfer GPU 禁用面向其他请求的驻留状态复用。
 
 | 操作 | Go 调用者 | 独立服务 |
 |---|---|---|

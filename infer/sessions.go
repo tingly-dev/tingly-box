@@ -6,8 +6,6 @@ import (
 	"errors"
 	"sync"
 	"time"
-
-	"github.com/townsendmerino/goinfer/decoder"
 )
 
 const sessionHeader = "X-Tingly-Infer-Session"
@@ -22,12 +20,14 @@ type sessionPool struct {
 	mu      sync.Mutex
 	limit   int
 	entries map[string]*cacheEntry
-	create  func() *decoder.Session
+	create  func() cacheState
 }
+
+type cacheState interface{ dispose() }
 
 type cacheEntry struct {
 	owner     [32]byte
-	session   *decoder.Session
+	session   cacheState
 	busy      bool
 	idleSince time.Time
 	timer     *time.Timer
@@ -93,6 +93,9 @@ func (p *sessionPool) release(key string, keep bool) {
 func (p *sessionPool) drop(key string) {
 	if t := p.entries[key].timer; t != nil {
 		t.Stop()
+	}
+	if state := p.entries[key].session; state != nil {
+		state.dispose()
 	}
 	delete(p.entries, key)
 }
