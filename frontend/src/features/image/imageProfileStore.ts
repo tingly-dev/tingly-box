@@ -33,6 +33,7 @@ const store = createWorkspaceCollection<ImageProfile>(
 );
 
 export const useImageProfiles = store.useItems;
+export const useImageProfilesReadFailed = store.useReadFailed;
 export const useImageProfilesReady = store.useReady;
 
 export const createImageProfile = (fields: Omit<ImageProfile, 'id' | 'updatedAt'>): ImageProfile => {

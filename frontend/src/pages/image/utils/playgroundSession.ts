@@ -68,36 +68,31 @@ interface Identified { id: string }
 // the next save rewrites the store from scratch.
 let stored: { runs: Map<string, unknown>; imports: Map<string, unknown> } | null = null;
 
-const readItems = async <T>(db: IDBDatabase, ids: unknown, key: (id: string) => string): Promise<T[]> => {
-    if (!Array.isArray(ids)) return [];
-    const items: Array<T | undefined> = await Promise.all(ids.map((id) => read<T>(db, key(String(id)))));
-    return items.filter((item): item is T => item !== undefined);
+const readItems = async <T extends Identified>(db: IDBDatabase, index: string, legacy: string, key: (id: string) => string) => {
+    const ids = await read<unknown>(db, index);
+    if (ids === undefined) {
+        const items = await read<T[]>(db, legacy);
+        return { items: Array.isArray(items) ? items : [], incomplete: items !== undefined && !Array.isArray(items), known: new Map() };
+    }
+    if (!Array.isArray(ids)) return { items: [], incomplete: true, known: new Map() };
+    const results: Array<T | undefined> = await Promise.all(ids.map(id => read<T>(db, key(String(id))).catch(() => undefined)));
+    const items = results.filter((item, i): item is T => item !== undefined && item.id === ids[i]);
+    const known = new Map(items.map(item => [item.id, item]));
+    return { items, incomplete: known.size !== ids.length, known };
 };
 
-/** What the last session left behind, or empty lists when nothing was kept. */
-export const loadPlaygroundSession = async <Run extends Identified, Import extends Identified>(): Promise<PlaygroundSessionSnapshot<Run, Import>> => {
+/** An incomplete snapshot is usable for display only, never as a replacement index. */
+export const loadPlaygroundSession = async <Run extends Identified, Import extends Identified>() => {
     const db = await openDb();
     if (!db) throw new Error('Image history unavailable');
     try {
-        const [runIds, importIds] = await Promise.all([read<string[]>(db, RUN_IDS), read<string[]>(db, IMPORT_IDS)]);
-        if (Array.isArray(runIds) || Array.isArray(importIds)) {
-            const [runs, imports] = await Promise.all([
-                readItems<Run>(db, runIds, runKey),
-                readItems<Import>(db, importIds, importKey),
-            ]);
-            // Never overwrite a partially read history with a shorter index.
-            const complete = runs.length === (Array.isArray(runIds) ? runIds.length : 0)
-                && imports.length === (Array.isArray(importIds) ? importIds.length : 0);
-            if (!complete) throw new Error('Incomplete Image history');
-            stored = {
-                runs: new Map(runs.map((run) => [run.id, run])),
-                imports: new Map(imports.map((item) => [item.id, item])),
-            };
-            return { runs, imports };
-        }
-        const [runs, imports] = await Promise.all([read<Run[]>(db, LEGACY_RUNS), read<Import[]>(db, LEGACY_IMPORTS)]);
-        stored = null;
-        return { runs: Array.isArray(runs) ? runs : [], imports: Array.isArray(imports) ? imports : [] };
+        const [runs, imports] = await Promise.all([
+            readItems<Run>(db, RUN_IDS, LEGACY_RUNS, runKey),
+            readItems<Import>(db, IMPORT_IDS, LEGACY_IMPORTS, importKey),
+        ]);
+        const incomplete = runs.incomplete || imports.incomplete;
+        stored = incomplete ? null : { runs: runs.known, imports: imports.known };
+        return { runs: runs.items, imports: imports.items, incomplete };
     } finally {
         db.close();
     }

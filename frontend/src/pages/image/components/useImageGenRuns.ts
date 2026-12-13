@@ -4,7 +4,7 @@ import { extensionForMime, fetchBlob } from '@tingly/vision';
 import { getOpenAIClient } from '@/services/modelApi';
 import { loadPlaygroundSession, savePlaygroundSession } from '@/pages/image/utils/playgroundSession';
 import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
-import { ensureDefaultDrawing, useImageProfilesReady } from '@/features/image/imageProfileStore';
+import { ensureDefaultDrawing, useImageProfilesReadFailed, useImageProfilesReady } from '@/features/image/imageProfileStore';
 import { defaultDrawing, reviveSessionBlobs, toSessionImage } from './imageGenSession';
 import { readImageSize } from './useImageGenRefs';
 import type { ReferenceImage } from './ImageGenReferenceImages';
@@ -55,10 +55,13 @@ export interface GenerationRequest {
 
 type UseImageGenRunsNotification = (message: string, severity: 'success' | 'info' | 'warning' | 'error') => void;
 
+const deletedProfiles = new Set<string>();
+
 // Forgets one image profile's history — its runs and imports — when the
 // profile itself is deleted, so nothing is left behind that no page shows.
 export const dropProfileSession = (profileId: string) => {
     if (!profileId || profileId === DEFAULT_DRAWING_ID) return;
+    deletedProfiles.add(profileId);
     for (const run of imageGenSessionRuns) {
         if (run.profileId === profileId) inFlight.get(run.id)?.abort();
     }
@@ -73,18 +76,22 @@ let loading: Promise<void> | undefined;
 export const useDrawingHistory = () => {
     const { t } = useTranslation();
     const ready = useImageProfilesReady();
+    const profilesFailed = useImageProfilesReadFailed();
     const state = useSyncExternalStore(subscribeSession, () => sessionState);
     useEffect(() => {
-        if (!ready || sessionState === 'ready' || loading) return;
-        loading = loadPlaygroundSession<GenerationRun, ImportedImage>().then(({ runs, imports }) => {
+        if (!ready || loading) return;
+        loading = loadPlaygroundSession<GenerationRun, ImportedImage>().then(({ runs: savedRuns, imports: savedImports, incomplete }) => {
+            const runs = savedRuns.filter(run => !run.profileId || !deletedProfiles.has(run.profileId));
+            const imports = savedImports.filter(item => !item.profileId || !deletedProfiles.has(item.profileId));
             reviveSessionBlobs(runs, imports);
-            ensureDefaultDrawing(() => defaultDrawing(runs, imports));
-            const changed = imageGenSessionRuns.length > 0 || imageGenSessionImports.length > 0;
+            if (!profilesFailed && !incomplete) ensureDefaultDrawing(() => defaultDrawing(runs, imports));
+            const changed = runs.length !== savedRuns.length || imports.length !== savedImports.length
+                || imageGenSessionRuns.length > 0 || imageGenSessionImports.length > 0;
             imageGenSessionRuns = [...runs.map((run): GenerationRun => run.status === 'pending'
                 ? { ...run, status: 'failed', error: t('playground.interruptedByReload', { defaultValue: 'Interrupted by a page reload' }) }
                 : run), ...imageGenSessionRuns];
             imageGenSessionImports = [...imports, ...imageGenSessionImports];
-            sessionState = 'ready';
+            sessionState = incomplete ? 'failed' : 'ready';
             if (changed) commitSession();
             else sessionListeners.forEach(listener => listener());
         }).catch(() => {
@@ -93,8 +100,8 @@ export const useDrawingHistory = () => {
             sessionState = 'failed';
             sessionListeners.forEach(listener => listener());
         });
-    }, [ready, t]);
-    return state;
+    }, [profilesFailed, ready, t]);
+    return profilesFailed ? 'failed' : state;
 };
 
 const owner = (item: GenerationRun | ImportedImage) => item.profileId || DEFAULT_DRAWING_ID;
@@ -109,7 +116,7 @@ const owner = (item: GenerationRun | ImportedImage) => item.profileId || DEFAULT
 // so a profile's page shows that profile's work and nothing else.
 export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, profileId?: string) => {
     const { t } = useTranslation();
-    useDrawingHistory();
+    const history = useDrawingHistory();
     const allRuns = useSyncExternalStore(subscribeSession, () => imageGenSessionRuns);
     const allImported = useSyncExternalStore(subscribeSession, () => imageGenSessionImports);
     const runs = useMemo(() => allRuns.filter((run) => owner(run) === profileId), [allRuns, profileId]);
@@ -323,6 +330,10 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
                 ...(await readImageSize(src) ?? {}),
             };
         }));
+        if (drawingId && deletedProfiles.has(drawingId)) {
+            items.forEach(item => URL.revokeObjectURL(item.src));
+            return;
+        }
         updateImports((current) => [...current, ...items]);
     }, [profileId, updateImports]);
 
@@ -352,6 +363,7 @@ export const useImageGenRuns = (showNotification: UseImageGenRunsNotification, p
     }, [profileId, runs, updateImports, updateRuns]);
 
     return {
+        history,
         runs,
         imported,
         pendingCount,

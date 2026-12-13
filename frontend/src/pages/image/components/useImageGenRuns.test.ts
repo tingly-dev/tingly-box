@@ -175,3 +175,15 @@ it('scopes old records to Default and protects them from session and bulk deleti
     expect(blank.result.current.imported).toEqual([]);
     cleanup();
 });
+
+
+it('does not restore a deleted drawing when image decoding finishes late', async () => {
+    const view = renderHook(() => useImageGenRuns(vi.fn(), 'deleted'));
+    await act(async () => {
+        const pending = view.result.current.handleImportImages([new File(['a'], 'a.png', { type: 'image/png' })]);
+        dropProfileSession('deleted');
+        await pending;
+    });
+    expect(view.result.current.imported).toEqual([]);
+    view.unmount();
+});

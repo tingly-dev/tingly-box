@@ -78,7 +78,7 @@ const read = <T>(db: IDBDatabase, store: string, key: string): Promise<T | undef
 });
 
 // What each collection's store holds right now, by id, as the very objects
-// written. `null` = unknown: the next save rewrites the collection whole.
+// written. `null` = unknown: never replace a partially read collection.
 const stored: Record<Collection, Map<string, unknown> | null> = { profiles: null, assets: null, snippets: null, imagePrompts: null, ideaPrompts: null };
 
 /** The collection as the last session left it, in order; empty when nothing was kept. */
@@ -91,8 +91,8 @@ export const loadCollection = async <T extends Identified>(name: Collection): Pr
         return [];
     }
     if (!Array.isArray(ids)) return [];
-    const results: Array<T | undefined> = await Promise.all(ids.map((id) => read<T>(db, name, String(id))));
-    const items = results.filter((item): item is T => item !== undefined);
+    const results: Array<T | undefined> = await Promise.all(ids.map((id) => read<T>(db, name, String(id)).catch(() => undefined)));
+    const items = results.filter((item, i): item is T => item !== undefined && item.id === ids[i]);
     // A listed record that did not read back: the store is not what the
     // list says. Do not let a partial profile list replace it.
     stored[name] = items.length === ids.length ? new Map(items.map((item) => [item.id, item])) : null;
@@ -107,7 +107,7 @@ const write = (db: IDBDatabase, name: Collection, items: Identified[]): Promise<
         const known = stored[name];
         // Never replace a partially read profile collection or bulk-delete the
         // system drawing. Keep the check inside the writer, below all callers.
-        if (name === 'profiles' && !known) {
+        if (!known) {
             resolve(false);
             return;
         }
@@ -117,7 +117,6 @@ const write = (db: IDBDatabase, name: Collection, items: Identified[]): Promise<
         }
         const transaction = db.transaction([name, ORDER], 'readwrite');
         const store = transaction.objectStore(name);
-        if (!known) store.clear();
         const ids = new Set<string>();
         for (const item of items) {
             ids.add(item.id);
@@ -202,6 +201,7 @@ export interface WorkspaceCollection<T extends Identified> {
     // False until the stored items are in: a page reached by reload should not
     // say "not found" / "nothing kept yet" about items still being read.
     useReady: () => boolean;
+    useReadFailed: () => boolean;
 }
 
 // A module-level store over one collection: starts empty, fills from
@@ -247,6 +247,7 @@ export const createWorkspaceCollection = <T extends Identified>(
             emit();
         },
         useItems: () => useSyncExternalStore(subscribe, () => items, () => items),
+        useReadFailed: () => useSyncExternalStore(subscribe, () => persist && ready && stored[name] === null, () => false),
         useReady: () => useSyncExternalStore(subscribe, () => ready, () => ready),
     };
 };
