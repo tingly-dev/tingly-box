@@ -53,3 +53,32 @@ func TestQwen3Checkpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestQwen35Checkpoint(t *testing.T) {
+	path := os.Getenv("TINGLY_QWEN35")
+	if path == "" {
+		t.Skip("set TINGLY_QWEN35 to the Unsloth Q8_0 checkpoint")
+	}
+	m, err := OpenCPU(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if m.ID() != Qwen35ID {
+		t.Fatal(m.ID())
+	}
+	for _, msg := range []string{"中国的首都是哪里？请简短回答。", "只回答数字：1+1等于几？", "中国的首都是哪里？请简短回答。"} {
+		var text strings.Builder
+		r, err := m.Chat(t.Context(), []Message{{"user", msg}}, ChatOptions{MaxTokens: 32}, func(s string) error { text.WriteString(s); return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := "北京"
+		if strings.Contains(msg, "1+1") {
+			expected = "2"
+		}
+		if !strings.Contains(r.Text, expected) || r.Text != text.String() || r.FinishReason != "stop" || strings.Contains(r.Text, "think>") {
+			t.Errorf("expected %s in final reply, %d tokens, finish %s", expected, r.CompletionTokens, r.FinishReason)
+		}
+	}
+}

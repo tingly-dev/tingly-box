@@ -79,9 +79,21 @@ curl -fsSN http://127.0.0.1:18191/v1/chat/completions \
        "stream":true,"stream_options":{"include_usage":true}}'
 ```
 
+## Qwen3.5 文本模型
+
+使用 [Unsloth 的 Qwen3.5-0.8B Q8_0](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF) 社区量化文件，接口 ID 为 `qwen3.5-0.8b`。仅支持文字，使用与 Qwen3 相同的思考开关。以下命令在 infer 目录执行。
+
+```sh
+mkdir -p .local
+export TINGLY_QWEN35="$PWD/.local/qwen35.gguf"
+curl -fL https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q8_0.gguf -o "$TINGLY_QWEN35"
+CGO_ENABLED=0 go test -count=1 -run TestQwen35Checkpoint -v .
+CGO_ENABLED=0 go run ./cmd/tingly-infer -model "$TINGLY_QWEN35"
+```
+
 ## 同时提供多个模型
 
-将上述两个权重放入 infer/.local 目录。从 infer 目录启动独立二进制，便于向服务进程发送信号。
+将需要的权重放入 infer/.local 目录。从 infer 目录启动独立二进制，便于向服务进程发送信号。
 目录模式与 -model、-lib 互斥。仅加载目录顶层的 .gguf 普通文件，忽略其他扩展名。
 请使用单独的可信目录，避免在扫描和加载过程中修改文件。支持的模型如下。
 
@@ -89,6 +101,7 @@ curl -fsSN http://127.0.0.1:18191/v1/chat/completions \
 | --- | --- | --- |
 | Qwen2.5-0.5B-Instruct Q8_0 | qwen2.5-0.5b-instruct | 关闭 |
 | Qwen3-0.6B Q8_0 | qwen3-0.6b | 默认关闭，可逐请求开启 |
+| Qwen3.5-0.8B Q8_0 | qwen3.5-0.8b | 默认关闭，可逐请求开启 |
 
 ```sh
 CGO_ENABLED=0 go build -o tingly-infer ./cmd/tingly-infer

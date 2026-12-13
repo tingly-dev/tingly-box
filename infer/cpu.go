@@ -42,7 +42,7 @@ func loadCPU(path, id string) (*CPU, error) {
 	if err != nil {
 		return nil, err
 	}
-	if id == Qwen3ID && template.Reasoning() == nil {
+	if (id == Qwen3ID || id == Qwen35ID) && template.Reasoning() == nil {
 		return nil, errors.New("Qwen3 template lacks thinking support")
 	}
 	model, err := decoder.Load(path, decoder.Options{Quant: "int8int8", DirectLoad: true, ResidentContext: qwenContext})
@@ -111,10 +111,10 @@ func (m *CPU) Chat(ctx context.Context, messages []Message, opt ChatOptions, emi
 		return Result{}, err
 	}
 	template := m.template
-	if opt.EnableThinking && m.id != Qwen3ID {
+	if opt.EnableThinking && m.id != Qwen3ID && m.id != Qwen35ID {
 		return Result{}, errors.New("thinking requires Qwen3")
 	}
-	if m.id == Qwen3ID {
+	if m.id == Qwen3ID || m.id == Qwen35ID {
 		mode := chat.ThinkOff
 		if opt.EnableThinking {
 			mode = chat.ThinkOn

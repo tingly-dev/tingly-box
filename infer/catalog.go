@@ -10,12 +10,14 @@ import (
 const (
 	QwenID      = "qwen2.5-0.5b-instruct"
 	Qwen3ID     = "qwen3-0.6b"
+	Qwen35ID    = "qwen3.5-0.8b"
 	qwenContext = 2048
 )
 
 // The file name never determines which template or API identifier to use.
 // Keep this allowlist small until each new checkpoint passes the live tests.
 var checkpoints = map[string]string{
+	"0ad885ffd4bb022fc4f0d33a3308fa108ef8613159d3b3a67e23abca056b7a6c": Qwen35ID,
 	"ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e": QwenID,
 	"9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031": Qwen3ID,
 }
