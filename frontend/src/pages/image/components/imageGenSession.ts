@@ -1,3 +1,4 @@
+import { DEFAULT_DRAWING_ID, type ImageProfile } from '@/features/image/imageProfileTypes';
 // The Image Playground's session logic, kept out of the components that render
 // it: what a result renders from, how the reference row reorders, which tiles
 // the overview shows and what a downloaded file is called. All pure, so the
@@ -34,11 +35,22 @@ export const resultSrc = (image: ImageResult): string => {
     return src;
 };
 
-const base64ToBlob = (b64: string, type = 'image/png'): Blob => {
+// Never re-encode a result through canvas: doing so flattens animations and vectors.
+// Check the actual bytes, not the requested format (older gateways may return PNG).
+const imageMime = (binary: string) => {
+    if (/^GIF8[79]a/.test(binary)) return 'image/gif';
+    if (binary.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+    if (binary.startsWith('RIFF') && binary.slice(8, 12) === 'WEBP') return 'image/webp';
+    const start = binary.slice(0, 8192).replace(/^\xef\xbb\xbf/, '').trimStart();
+    if (/^(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s/>]/.test(start)) return 'image/svg+xml';
+    return 'image/png';
+};
+
+const base64ToBlob = (b64: string, type?: string): Blob => {
     const binary = atob(b64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-    return new Blob([bytes], { type });
+    return new Blob([bytes], { type: type ?? imageMime(binary) });
 };
 
 // A base64 data URL as the bytes it carries; null for anything else (a plain
@@ -78,7 +90,8 @@ export const reviveSessionBlobs = (runs: GenerationRun[], imports: ImportedImage
         if (image.blob) image.url = URL.createObjectURL(image.blob);
     }));
     runs.forEach((run) => {
-        if (run.sourceBlobs && run.sourceBlobs.length === (run.sourceImages?.length ?? 0)) {
+        if (run.mask?.file) run.mask.previewUrl = URL.createObjectURL(run.mask.file);
+        if (run.sourceBlobs?.length && (!run.sourceImages?.length || run.sourceBlobs.length === run.sourceImages.length)) {
             run.sourceImages = run.sourceBlobs.map((blob) => URL.createObjectURL(blob));
         }
     });
@@ -99,6 +112,7 @@ export const runImage = (
     src: string,
 ): SelectedImage => ({
     src,
+    mimeType: (kind === 'output' ? run.images[index]?.blob : run.sourceBlobs?.[index])?.type,
     prompt: run.prompt,
     model: run.model,
     size: run.size,
@@ -287,4 +301,35 @@ export const wrapCardSpanSx = (cols: number): Record<string, { gridColumn: strin
         sx[`@container (min-width: ${k * WRAP_COLUMN_MIN + (k - 1) * WRAP_GRID_GAP}px)`] = { gridColumn: `span ${k}` };
     }
     return sx;
+};
+
+// Give unscoped history a drawing, not a second copy. The latest request
+// supplies shared settings; every run retains its own exact inputs and outputs.
+export const defaultDrawing = (runs: GenerationRun[], imports: ImportedImage[]): ImageProfile | undefined => {
+    const history = runs.filter(run => !run.profileId).sort((a, b) => b.createdAt - a.createdAt);
+    const latest = history[0];
+    const imported = imports.find(item => !item.profileId);
+    if (!latest && !imported) return undefined;
+    const prompts: ImageProfile['prompts'] = [];
+    const seen = new Set<string>();
+    for (const run of history) {
+        if (!run.prompt || seen.has(run.prompt)) continue;
+        seen.add(run.prompt);
+        prompts.push({ id: `legacy-${run.id}`, name: run.promptName ?? '', text: run.prompt });
+    }
+    if (!prompts.length) prompts.push({ id: 'p1', name: '', text: '' });
+    const refs: ImageProfile['refs'] = [];
+    const sources = latest?.sourceImages ?? [];
+    for (let index = 0; index < Math.max(sources.length, latest?.sourceBlobs?.length ?? 0); index++) {
+        const blob = latest.sourceBlobs?.[index] ?? base64DataUrlToBlob(sources[index]);
+        if (!blob) continue;
+        const file = blob instanceof File ? blob : new File([blob], `reference-${index + 1}`, { type: blob.type });
+        refs.push({ file, source: 'upload', previewUrl: URL.createObjectURL(file), mask: index === 0 ? latest.mask : undefined });
+    }
+    return {
+        id: DEFAULT_DRAWING_ID, name: 'Default', refs, prompts, activePromptId: prompts[0].id,
+        model: latest?.model ?? '', size: latest?.size ?? 'auto', quality: latest?.quality ?? 'auto',
+        reasoningEffort: latest?.reasoningEffort, count: latest?.count ?? (latest?.images.length || 1),
+        output: latest?.output, updatedAt: latest?.createdAt ?? imported?.createdAt ?? 0,
+    };
 };

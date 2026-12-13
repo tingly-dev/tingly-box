@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+    Alert,
     Box,
     Button,
     CircularProgress,
@@ -42,11 +43,12 @@ import { useImageGenRuns } from './useImageGenRuns';
 import { useImageGenLightbox } from './useImageGenLightbox';
 import { downloadStem, formatBytes, runImage } from './imageGenSession';
 import ImageModelPicker from './ImageModelPicker';
+import { ImageOutputControls } from './ImageOutputControls';
 import { imageModelOptions } from './imageModelRules';
 import MaskEditorDialog from './MaskEditorDialog';
 import SketchCanvasDialog from './SketchCanvasDialog';
 import { createImageProfile, removeImageProfile, updateImageProfile } from '../../../features/image/imageProfileStore';
-import { newPromptId, type ImageProfile, type ProfilePrompt } from '../../../features/image/imageProfileTypes';
+import { DEFAULT_DRAWING_ID, newPromptId, type ImageProfile, type ProfilePrompt } from '../../../features/image/imageProfileTypes';
 import { PromptEditorCopyButton, PromptEditorField, PromptPanelField } from './PromptFields';
 import { usePromptFilled, usePromptStore } from './usePromptStore';
 import ProfilePromptTabs from '../profiles/ProfilePromptTabs';
@@ -71,6 +73,7 @@ import type {
     GenerationRun,
     ImageReasoningEffort,
     ImportedImage,
+    NativeImageOutput,
     Quality,
     SelectedImage,
 } from '../../../features/image/ImageGenPlayground.types';
@@ -177,6 +180,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     const [customSizeError, setCustomSizeError] = useState(false);
     const [quality, setQuality] = useState<Quality>(profile?.quality ?? 'auto');
     const [reasoningEffort, setReasoningEffort] = useState<ImageReasoningEffort>(profile?.reasoningEffort ?? 'auto');
+    const [output, setOutput] = useState<NativeImageOutput | undefined>(profile?.output);
     const [count, setCount] = useState(profile?.count ?? 1);
     // Where generated images land on disk — read-only, shown so the user can
     // navigate there themselves; this page never opens it for them.
@@ -190,6 +194,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, []);
 
     const {
+        history,
         runs,
         imported,
         pendingCount,
@@ -200,7 +205,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         handleCancelRun,
         handleRetry,
         runSourcesToReferences,
-        handleImportImages,
+        handleImportImages: importImages,
         removeRun,
         removeImport,
     } = useImageGenRuns(showNotification, profile?.id);
@@ -304,20 +309,6 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         setPendingRemoval({ kind: 'import', id });
     }, []);
 
-    // The click-shaped twin of Ctrl+V, aimed at the results panel.
-    const handleImportFromClipboard = useCallback(async () => {
-        const nothingPasted = () => showNotification(
-            t('playground.pasteHint', { defaultValue: 'Copy an image first, then press Ctrl+V / ⌘V here' }),
-            'info',
-        );
-        const files = await readClipboardImages();
-        if (files.length === 0) {
-            nothingPasted();
-            return;
-        }
-        await handleImportImages(files);
-    }, [handleImportImages, showNotification, t]);
-
     // A text file — .txt, .md, a JSON or YAML template — is a prompt kept
     // outside the browser, and it opens as the prompt wherever on the panel
     // it lands: the prompt field, the reference row, the results panel, the
@@ -340,9 +331,9 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
 
     // Routes a drop by what was dropped: a text file becomes the prompt, the
     // images go wherever this drop target sends images.
-    const handleDroppedFiles = useCallback((files: FileList | File[], onImages: (images: File[]) => void) => {
+    const handleDroppedFiles = useCallback(async (files: FileList | File[], onImages: (images: File[]) => void) => {
         const { prompt: promptFile, images } = partitionDroppedFiles(files);
-        if (promptFile) void handleOpenPromptFile(promptFile);
+        if (promptFile) await handleOpenPromptFile(promptFile);
         if (images.length > 0) onImages(images);
     }, [handleOpenPromptFile]);
 
@@ -384,6 +375,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
     }, [showNotification, t]);
 
     const profileId = profile?.id;
+    const reserved = profileId === DEFAULT_DRAWING_ID;
     // The field edits the active saved prompt in place. Typing must stay cheap:
     // keystrokes only touch the prompt store; the text is copied into the saved
     // list (which re-renders the tabs and rewrites the profile store) after a
@@ -446,8 +438,9 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             quality,
             reasoningEffort,
             count,
+            output,
         });
-    }, [activePromptId, count, profileId, profilePrompts, quality, reasoningEffort, referenceImages, selectedModel, size]);
+    }, [activePromptId, count, output, profileId, profilePrompts, quality, reasoningEffort, referenceImages, selectedModel, size]);
 
     // Stable identities (they read through `latest`), so the memoised tab row
     // is not re-rendered by every keystroke in the prompt field.
@@ -491,11 +484,30 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
         const firstText = getPrompt().trim() || prompts.find(item => item.text.trim())?.text || '';
         const created = createImageProfile({
             name: deriveLabel(firstText, 12) || t('imageProfile.untitled'),
-            refs: referenceImages, prompts, activePromptId, model, size, quality, reasoningEffort, count,
+            refs: referenceImages, prompts, activePromptId, model, size, quality, reasoningEffort, count, output,
         });
         navigate(`/image/profile/${created.id}`);
         return created.id;
-    }, [activePromptId, count, getPrompt, model, navigate, quality, reasoningEffort, referenceImages, size, syncedPrompts, t]);
+    }, [activePromptId, count, output, getPrompt, model, navigate, quality, reasoningEffort, referenceImages, size, syncedPrompts, t]);
+
+    const handleImportImages = useCallback((files: FileList | File[]) => {
+        if (!Array.from(files).some(file => file.type.startsWith('image/'))) return;
+        return importImages(files, profileId ?? saveDrawing());
+    }, [importImages, profileId, saveDrawing]);
+
+    // The click-shaped twin of Ctrl+V, aimed at the results panel.
+    const handleImportFromClipboard = useCallback(async () => {
+        const nothingPasted = () => showNotification(
+            t('playground.pasteHint', { defaultValue: 'Copy an image first, then press Ctrl+V / ⌘V here' }),
+            'info',
+        );
+        const files = await readClipboardImages();
+        if (files.length === 0) {
+            nothingPasted();
+            return;
+        }
+        await handleImportImages(files);
+    }, [handleImportImages, showNotification, t]);
 
     const generate = useCallback((groups: ProfilePrompt[]) => {
         if (!model || !groups.length) return;
@@ -506,10 +518,10 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             void runGeneration({
                 prompt: group.text.trim(), promptId: group.id,
                 promptName: group.name || t('imageProfile.promptN', { n }),
-                model, size, quality, reasoningEffort, count, sources: referenceImages,
+                model, size, quality, reasoningEffort, count, output, sources: referenceImages,
             }, drawingId);
         }
-    }, [count, model, profileId, quality, reasoningEffort, referenceImages, runGeneration, saveDrawing, size, syncedPrompts, t]);
+    }, [count, model, output, profileId, quality, reasoningEffort, referenceImages, runGeneration, saveDrawing, size, syncedPrompts, t]);
 
     const handleSubmit = useCallback(() => {
         if (canSubmit) generate(syncedPrompts().filter(item => item.id === activePromptId));
@@ -537,6 +549,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
             setQuality(run.quality);
             setReasoningEffort(run.reasoningEffort ?? 'auto');
             setCount(run.count ?? 1);
+            setOutput(run.output);
             setReferenceImages(sources.slice(0, MAX_EDIT_REFERENCE_IMAGES));
             controlsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             // A model that no longer has a rule can't be silently swapped for
@@ -652,6 +665,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 quality: run.quality,
                 reasoningEffort: run.reasoningEffort ?? 'auto',
                 count: run.count ?? 1,
+                output: run.output,
             });
             copyRunToProfile(run, created.id);
             navigate(`/image/profile/${created.id}`, { state: { rename: true } });
@@ -715,7 +729,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 // phone's sticky Generate would stick to the card, not the screen.
                 sx={{ height: { lg: '100%' }, ...(phone && { overflow: 'clip' }) }}
                 title={profile ? (
-                    renaming ? (
+                    reserved ? profile.name : renaming ? (
                         <TextField
                             autoFocus
                             size="small"
@@ -745,7 +759,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                     // Same shape as the Agent pages' header: small outlined
                     // buttons with an icon and a word, never a bare icon.
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                        {profile ? (
+                        {reserved ? null : profile ? (
                             <Button
                                 variant="outlined"
                                 color="error"
@@ -768,7 +782,9 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 )}
                 // The output folder sits under the results it is about
                 // (ImageGenResultsPanel), not in the page's headline.
-                subtitle={showProfileIntro ? (
+                subtitle={history === 'failed' ? (
+                    <Alert severity="warning">{t('imageProfile.readFailed')}</Alert>
+                ) : showProfileIntro ? (
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', color: 'text.primary' }}>
                         <Box component="span">
                             {t('imageProfile.intro', { defaultValue: 'A profile keeps its references, prompts and settings. Changes save as you go.' })}
@@ -925,7 +941,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                                 display: 'grid',
                                 gridTemplateColumns: {
                                     xs: 'repeat(2, minmax(0, 1fr))',
-                                    sm: 'repeat(3, minmax(0, 1fr)) 72px',
+                                    sm: output ? 'repeat(2, minmax(0, 1fr)) 72px' : 'repeat(3, minmax(0, 1fr)) 72px',
                                 },
                                 gap: 1.5,
                             }}
@@ -978,22 +994,24 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                                     <MenuItem value="standard">standard</MenuItem>
                                 </Select>
                             </FormControl>
-                            <FormControl size="small">
-                                <InputLabel id="image-reasoning-effort-label">
-                                    {t('playground.reasoningEffort', { defaultValue: 'Thinking effort' })}
-                                </InputLabel>
-                                <Select
-                                    labelId="image-reasoning-effort-label"
-                                    label={t('playground.reasoningEffort', { defaultValue: 'Thinking effort' })}
-                                    value={reasoningEffort}
-                                    onChange={(event) => setReasoningEffort(event.target.value as ImageReasoningEffort)}
-                                >
-                                    <MenuItem value="auto">auto</MenuItem>
-                                    <MenuItem value="low">low</MenuItem>
-                                    <MenuItem value="medium">medium</MenuItem>
-                                    <MenuItem value="high">high</MenuItem>
-                                </Select>
-                            </FormControl>
+                            {!output && (
+                                <FormControl size="small">
+                                    <InputLabel id="image-reasoning-effort-label">
+                                        {t('playground.reasoningEffort', { defaultValue: 'Thinking effort' })}
+                                    </InputLabel>
+                                    <Select
+                                        labelId="image-reasoning-effort-label"
+                                        label={t('playground.reasoningEffort', { defaultValue: 'Thinking effort' })}
+                                        value={reasoningEffort}
+                                        onChange={(event) => setReasoningEffort(event.target.value as ImageReasoningEffort)}
+                                    >
+                                        <MenuItem value="auto">auto</MenuItem>
+                                        <MenuItem value="low">low</MenuItem>
+                                        <MenuItem value="medium">medium</MenuItem>
+                                        <MenuItem value="high">high</MenuItem>
+                                    </Select>
+                                </FormControl>
+                            )}
                             <TextField
                                 size="small"
                                 type="number"
@@ -1006,6 +1024,8 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                                 slotProps={{ htmlInput: { min: 1, max: 10 } }}
                             />
                         </Box>
+
+                        <ImageOutputControls output={output} onChange={setOutput} />
 
                         <Tooltip title={t('playground.submitShortcut', { defaultValue: '⌘/Ctrl + Enter to generate' })} placement="top">
                         {/* Phone shell: Generate stays in reach while the form above it scrolls. */}
@@ -1057,7 +1077,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                         onCancelRun={handleCancelRun}
                         onRetryRun={(run) => { void handleRetry(run); }}
                         onReuseRun={(run) => { void handleReuseRun(run); }}
-                        onSaveRunAsProfile={profile ? undefined : (run) => { void handleSaveRunAsProfile(run); }}
+                        onSaveRunAsProfile={profile && !reserved ? undefined : (run) => { void handleSaveRunAsProfile(run); }}
                         onOpenRunSource={handleOpenRunSource}
                         onOpenOutput={setSelectedImage}
                         onRemoveRun={handleRemoveRun}
@@ -1150,7 +1170,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 onCancelRun={handleCancelRun}
                 onRemoveRun={handleRemoveRun}
                 onRemoveImport={handleRemoveImport}
-                onClearAll={handleClearSession}
+                onClearAll={reserved ? undefined : handleClearSession}
             />
             <ConfirmDialog
                 open={pendingRemoval !== null}
@@ -1171,7 +1191,7 @@ const ImageGenPlaygroundCard: React.FC<ImageGenPlaygroundCardProps> = ({
                 onClose={() => setPendingRemoval(null)}
                 onConfirm={handleConfirmRemoval}
             />
-            {profile && (
+            {profile && !reserved && (
                 <ConfirmDialog
                     open={confirmDeleteProfile}
                     title={t('imageProfile.deleteTitle', { defaultValue: 'Delete {{name}}?', name: profile.name })}

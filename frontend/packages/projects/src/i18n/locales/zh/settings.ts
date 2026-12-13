@@ -69,7 +69,7 @@ export const settings: Dict<typeof settingsEn> = {
         testEndpoint: '端点', testModel: '模型', testReply: '回复', testError: '错误',
         appearanceTitle: '外观', theme: '主题', language: '语言',
         notificationsTitle: '通知',
-        notificationsIntro: '本标签页在后台时，线程需要你会弹系统通知；点击通知会打开等待你的地方。',
+        notificationsIntro: '开启后，提问、审批、失败、新报告、协调者回复和决策会在页内提醒。点击直达对应会话。只有后台系统通知需要浏览器授权。',
         notificationsEnable: '桌面通知',
         notificationsOn: '开 — 仅在本标签页隐藏或最小化时提醒',
         notificationsOff: '关',

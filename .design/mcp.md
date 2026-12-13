@@ -136,14 +136,14 @@ shared rate limit).
 
 ## 5. Pages
 
-Sidebar (AI Gateway → MCP, `useActivityItems.tsx`): **MCP Tools**, then one row
+Desktop sidebar and phone switcher ([AI Gateway](./ui-redesign.md#智能网关导航) → MCP, not Power-ups): **MCP Tools**, then one row
 per MCP profile (Default shows as "Default server" in this group, caption "Default MCP profile"; custom ones show their name, caption "MCP profile"), then "New
 profile". **Server Tools is not in the sidebar**; its route
 `/mcp/server-tools` still exists (`MCPServerToolsPage`) until the parked
 frontend lands, but the Advisor source is retired, so it has nothing to list.
 Web Tool is not a Server Tools page setting (§6).
 
-> **Staged frontend** (`tools.md` §6): rename this to **Connections** +
+> **Staged frontend** ([target IA](./tools.md) §6, not current navigation): rename this to **Connections** +
 > **Access profiles**, drop the Default row in favor of "All tools", show the
 > Default-retirement notice, and redirect Server Tools to Connections. Parked on
 > a separate frontend branch until this backend lands.
@@ -232,6 +232,8 @@ policy state, not key readiness.
 - A compact tree mode for very large profiles (option B, §9).
 
 ## 9. History: decisions that were reversed
+
+Earlier UI validation records: [relationships](../docs/mcp-usage-relationships-validation.md), [responsibility split](../docs/mcp-responsibility-split-validation.md) and [display cleanup](../docs/mcp-ui-dedup-validation.md). Their page names and counts describe those revisions only.
 
 - **Advisor as a source-backed Server Tool, and the Default profile as an
   object (changed 2026-12)**: the Advisor source, its settings and its global

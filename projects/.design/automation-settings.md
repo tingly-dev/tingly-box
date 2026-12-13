@@ -1,7 +1,7 @@
 # Automation settings
 
-> Status: **built** (2026-12-08). One **Automation** tab in project settings
-> (`ProjectSettingsDialog.tsx`, `AutomationTab`) groups what a project lets
+> Status: **built** (2026-12-08). One **Automation** card under Basic in project settings
+> (`ProjectSettingsDialog.tsx`, `AutomationCard`) groups what a project lets
 > happen without the user. Related: [proposal-cards.md](./proposal-cards.md)
 > (the card auto-start acts on), [thread-coordinator-channel.md](./thread-coordinator-channel.md)
 > (`notify_coordinator`, the source of a request), [decision-card-source.md](./decision-card-source.md),
@@ -18,7 +18,12 @@ coordinator's auto-answer was only a picker in the conversation's composer
 strip, the thread auto-answer only per thread, and the decision expiry sat in
 "Thread defaults".
 
-## The tab
+## The card
+
+The card follows Thread defaults on Basic, including in project defaults.
+`?settings=automation` still selects Basic and scrolls to this card. The two
+answer selectors and decision expiry share one row on desktop and stack on
+narrow screens. Save, discard and defaults actions apply to the whole tab.
 
 One card, **Automation** ("自动化"), every row a short label (a few words,
 2026-12-09: the user found a long label hard to read) with its explanation,
@@ -34,7 +39,7 @@ from before the setting.
 | Auto-start suggested threads (自动启动建议的线程) | `auto_start_requests` (new) | a switch, nothing else to set | off |
 
 The coordinator auto-answer is the same field the composer strip's picker
-writes; both stay, the strip for a quick change while watching, the tab for
+writes; both stay, the strip for a quick change while watching, the card for
 setting the project up. Thread auto-answer is a default **copied** onto each new
 thread (like model and permission mode, `pinThreadDefaults`); each thread's own
 picker still changes it, and existing threads keep theirs. Its "default" keeps

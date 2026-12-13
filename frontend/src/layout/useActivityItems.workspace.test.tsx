@@ -6,12 +6,12 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (_key: string, o?: { defaultValue?: string }) => o?.defaultValue ?? _key }),
 }));
 vi.mock('../contexts/FeatureFlagsContext', () => ({
-    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableBench: false, enableProjects: true }),
+    useFeatureFlags: () => ({ skillIde: false, enableGuardrails: false, enableProjects: true }),
 }));
 vi.mock('./useProjectsWaiting', () => ({ useProjectsWaiting: () => false }));
 vi.mock('@/contexts/ProfileContext', () => ({ useProfileContext: () => ({ profiles: {} }) }));
 vi.mock('@/features/mcp/profileStore', () => ({ useMCPProfiles: () => [] }));
-vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => ['old', 'newer'].map((id, updatedAt) => ({ id, name: id, updatedAt, refs: [] })) }));
+vi.mock('@/features/image/imageProfileStore', () => ({ useImageProfiles: () => ['old', 'newer'].map((id, index) => ({ id, name: id, updatedAt: 10 - index, refs: [] })) }));
 vi.mock('@/contexts/TeamContext', () => ({ useTeamContext: () => ({ teams: [] }) }));
 
 describe('Workspace rail item', () => {
@@ -30,7 +30,7 @@ describe('Workspace rail item', () => {
     });
 });
 
-it('lists drawings newest first and keeps both assistant routes under one entry', () => {
+it('lists drawings in reverse insertion order regardless of edits and keeps both assistant routes under one entry', () => {
     const image = renderHook(() => useActivityItems()).result.current.find((i) => i.key === 'image')!;
     const rows = image.children!.filter(item => item.type !== 'divider');
     expect(rows.map(row => row.path)).toEqual([
@@ -41,4 +41,21 @@ it('lists drawings newest first and keeps both assistant routes under one entry'
     expect(image.children![3].type).toBe('divider');
     expect(rows[0].sectionActionFor).toBe('imageProfile.recent');
     expect(rows[3].match?.('/image/to-prompt')).toBe(true);
+});
+
+
+it('always lists experimental Bench even with every optional feature off', () => {
+    const items = renderHook(() => useActivityItems()).result.current;
+    const children = items.find(item => item.key === 'scenario')!.children!;
+    const rows = children.filter(row => row.type !== 'divider').filter(row => row.group === 'Power-ups');
+    expect(rows.map(row => row.path)).toEqual(['/bench']);
+    expect(rows[0].experimental).toBe(true);
+    expect(rows[0].hideId).toBeUndefined();
+});
+
+it('keeps desktop Team Keys and Add Team without inventing a default team when empty', () => {
+    const gateway = renderHook(() => useActivityItems()).result.current.find(item => item.key === 'scenario')!;
+    const rows = gateway.children!.filter(row => row.type !== 'divider').filter(row => row.group === 'Team');
+    expect(rows.map(row => row.path)).toEqual(['/agent/team/keys', '#add-team']);
+    expect(rows.every(row => !row.hideId && !row.hidden)).toBe(true);
 });

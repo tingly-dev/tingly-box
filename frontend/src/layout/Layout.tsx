@@ -23,7 +23,7 @@ import { useOneTimeTip } from '@/hooks/useOneTimeTip';
 import { AGENT_VISIBILITY_TIP_KEY } from '@/utils/onboardingFlags';
 import type { NavItem } from './types';
 import { useFeatureFlags } from '@/contexts/FeatureFlagsContext';
-import { prefetchLikelyRoutes } from '@/routes/routeChunks';
+import { prefetchLikelyRoutes, projectsShell } from '@/routes/routeChunks';
 import { api } from '@/services/api';
 import { useNotify } from '@/hooks/useNotify';
 import { announceFeatureDisabled, FEATURE_DISABLED_EVENT } from './featureNotice';
@@ -74,7 +74,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
         if (flags.enableProjects) prefetchLikelyRoutes();
     }, [flags.enableProjects]);
 
-    const activityItems = useActivityItems();
+    const activityItems = useActivityItems(location.pathname.startsWith('/dashboard/users') ? location.search : '');
     const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
 
     // The tray hub is a compact, chrome-free landing page — it renders inside
@@ -136,19 +136,11 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const sidebarItems = useMemo(() => {
         const activity = activityItems.find(item => item.key === activeActivity);
         const children = activity?.children || [];
-        const visible = withoutHidden(children);
-        if (!editingAgents) return visible;
-        // Edit mode lists hidden agents too, but after the visible ones
-        // (behind a divider) rather than interleaved, so the shown list
-        // still reads as the sidebar the user will get.
-        const hidden = children.filter(item => item.type !== 'divider' && item.hidden);
-        return hidden.length > 0 ? [...visible, { type: 'divider' as const }, ...hidden] : visible;
+        return editingAgents ? children : withoutHidden(children);
     }, [activityItems, activeActivity, editingAgents]);
 
-    // Power-ups keeps its secondary layout even with one enabled page.
-    // Other single-page activities still navigate without a sidebar.
     const activeSidebar = activityItems.find(item => item.key === activeActivity)?.sidebar;
-    const hasSidebar = !!activeSidebar || sidebarItems.filter(item => item.type !== 'divider').length > (activeActivity === 'powerups' ? 0 : 1);
+    const hasSidebar = !!activeSidebar || sidebarItems.filter(item => item.type !== 'divider').length > 1;
 
     const activeActivityLabel = useMemo(() => {
         const activity = activityItems.find(item => item.key === activeActivity);
@@ -164,7 +156,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     const [flyoutOpen, setFlyoutOpen] = useState(false);
 
     const handleActivityClick = (item: ActivityItem) => {
-        const hasSidebarItems = !!item.sidebar || (item.children?.filter(child => child.type !== 'divider').length ?? 0) > (item.key === 'powerups' ? 0 : 1);
+        const hasSidebarItems = !!item.sidebar || (item.children?.filter(child => child.type !== 'divider').length ?? 0) > 1;
         if (!hasSidebarItems) {
             setMobileOpen(false);
         }
@@ -192,32 +184,28 @@ const LayoutInner = ({ children }: LayoutProps) => {
         </Tooltip>
     );
 
-    const featureId = activeActivity === 'image' ? 'imagegen' : activeActivity === 'projects' && flags.enableProjects ? 'projects' : undefined;
-    const disableFeature = async () => {
-        if (!featureId || featureBusy) return;
-        if (featureId === 'projects') {
-            setFeatureBusy(true);
-            try {
-                const result = await api.setScenarioFlag('_global', 'projects', false);
-                if (!result.success) throw new Error('Feature update rejected');
-                await flags.refresh();
-            } catch {
-                notify.error(t('system.experimentalFeatures.enableFailed'));
-                return;
-            } finally { setFeatureBusy(false); }
-        } else {
-            toggleHidden(featureId);
-        }
+    const canDisableProjects = activeActivity === 'projects' && flags.enableProjects;
+    const disableProjects = async () => {
+        if (!canDisableProjects || featureBusy) return;
+        setFeatureBusy(true);
+        try {
+            const result = await api.setScenarioFlag('_global', 'projects', false);
+            if (!result.success) throw new Error('Feature update rejected');
+            await flags.refresh();
+        } catch {
+            notify.error(t('system.experimentalFeatures.enableFailed'));
+            return;
+        } finally { setFeatureBusy(false); }
         navigate('/agent');
         announceFeatureDisabled(activeActivityLabel);
     };
 
     const sidebarHeaderAction = (
         <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-            {featureId && (
+            {canDisableProjects && (
                 <Tooltip title={t('layout.featureSwitch.disable', { name: activeActivityLabel })} arrow placement="bottom">
                     <IconButton size="small" disabled={featureBusy || flags.loading}
-                        aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableFeature()} sx={{ color: 'text.secondary' }}>
+                        aria-label={t('layout.featureSwitch.disable', { name: activeActivityLabel })} onClick={() => void disableProjects()} sx={{ color: 'text.secondary' }}>
                         <IconPower size={18} />
                     </IconButton>
                 </Tooltip>
@@ -236,7 +224,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
                             dismissTip();
                         }}
                         aria-pressed={editingAgents}
-                        aria-label={t('scenarioOverview.editTooltip')}
+                        aria-label={editingAgents ? t('layout.sidebar.doneEditing') : t('scenarioOverview.editTooltip')}
                         sx={{
                             color: editingAgents ? 'primary.main' : 'text.secondary',
                             '&:hover': { color: 'primary.main' },
@@ -367,6 +355,7 @@ const LayoutInner = ({ children }: LayoutProps) => {
     );
 };
 
+const ProjectsNotifications = lazy(async () => ({ default: (await projectsShell()).ProjectsNotifications }));
 // The phone shell is its own chunk: desktop never loads it.
 const MobileShell = lazy(() => import('@/shell/MobileShell'));
 
@@ -374,7 +363,7 @@ const MobileShell = lazy(() => import('@/shell/MobileShell'));
 // slot here, so the provider is mounted at the Layout boundary — both children
 // consume the same context. The tray hub is a desktop window and keeps the
 // desktop layout whatever the shell preference.
-const Layout = ({ children }: LayoutProps) => {
+const Shell = ({ children }: LayoutProps) => {
     const { shell } = useUiShell();
     const { pathname } = useLocation();
     if (shell === 'mobile' && pathname !== '/hub') {
@@ -388,6 +377,19 @@ const Layout = ({ children }: LayoutProps) => {
         <SidebarCollapsedProvider>
             <LayoutInner>{children}</LayoutInner>
         </SidebarCollapsedProvider>
+    );
+};
+
+const Layout = ({ children }: LayoutProps) => {
+    const { enableProjects } = useFeatureFlags();
+    const { pathname } = useLocation();
+    return (
+        <>
+            <Shell>{children}</Shell>
+            {enableProjects && pathname !== '/hub' && (
+                <Suspense fallback={null}><ProjectsNotifications /></Suspense>
+            )}
+        </>
     );
 };
 

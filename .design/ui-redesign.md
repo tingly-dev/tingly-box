@@ -1,6 +1,6 @@
 # UI 重设计 — 决策、实施状态与后续
 
-> 状态：**部分落地，含撤回与暂缓项**（2026-09-30 进度见下表）。后续章节保留初稿分析；与进度表冲突时，以已落地/已撤回决定为准。本文记录：现在哪里不对、什么必须保留、新的骨架长什么样、GUI（Wails v3 WebView）对前端的要求、以及在大量存量用户下怎么安全地换过去。
+> 状态：**部分落地，含撤回与暂缓项**（2026-09-30 进度见下表）。后续章节保留初稿分析；导航以正文开头的现行契约为准，其余以已落地/已撤回决定为准。本文记录：现在哪里不对、什么必须保留、新的骨架长什么样、GUI（Wails v3 WebView）对前端的要求、以及在大量存量用户下怎么安全地换过去。
 >
 > 修订：初稿提议改为单列侧栏，评审认为对存量用户心智变化过大，已改为保留 rail + sidebar 两列、只做减负（§3.2）。GUI 已确定继续用 Wails v3（§4）。
 >
@@ -8,14 +8,26 @@
 
 ---
 
-## 智能网关导航（取代下文早期 Agent、Team 和 MCP 的入口安排）
+## 智能网关导航
 
-- 一级栏「智能网关 / Gateway」，二级标题「智能网关 / AI Gateway」。沿用 88px + 200px 双栏；`scenario`、`/agent` 和既有深链接不变，默认落点仍是上次使用的客户端或 API。
-- 从上到下是置顶项、Claude Code（含配置）、Agents、Team、API、MCP。Team 的独立开关在组头，Team Keys 排在组内第一位。Image API 位于 API 组，绘画工作区仍为一级入口。MCP 从扩展迁入；不再保留重复入口。展开状态不参与路由归属。扩展仍含已启用的测试台、护栏、技能，全部关闭时不显示空入口。
-- 标题整行可点击，沿用普通行最小高度 52px。中间列表独立滚动，顶部操作、底部版本不随列表移动。置顶移出原组，取消置顶归位；眼睛编辑模式临时展示完整列表，隐藏项在末尾，退出后恢复折叠状态。没有可见条目的组不出现，Team 关闭时例外，保留组头以便重新开启。
-- 各组独立开合。没有记录时展开当前页所属组；第一次手动操作后保存整个展开集合到 `scenario.gatewayGroups`（`uiPrefs`，本地缓存和服务端同步）。空数组明确表示全部收起。切页、刷新、编辑、切换手机界面都不重置选择；当前页所在组折叠时以强调色标记组名。
+**现行契约**。桌面保留 88px rail + 200px sidebar：一级「智能网关 / Gateway」，二级「智能网关 / AI Gateway」。组头采用 12px 轻标题与右对齐箭头。置顶区下方有分隔线，置顶和组内条目共用图标与文字列，保留实色选中块。桌面组头和条目至少 44px 高，双行条目至少 50px，手机保持原触控行高；列表独立滚动，顶部操作和底部版本固定。[手机](./mobile-ui.md)用底栏和切页面板呈现同一棵树。[操作指南](../docs/user-manual.md#gateway-navigation)面向用户。
 
-## 进度（2026-09-30）
+| 顺序 | 内容与取舍 |
+| --- | --- |
+| 置顶 | 桌面普通模式可置顶 Agents、API 中的行。按置顶顺序移到组外，取消后归位，不复制链接。 |
+| Claude Code、Agents | Claude Code 与其配置一起显隐；其他客户端放在 Agents。隐藏不是禁用路由。 |
+| [Team](./team.md) | 正式内置功能，始终可用，无需开启全局开关。Team Keys 在前，随后是各团队；停用或删除针对具体团队（§9）。 |
+| API | 包含 [Image API](./image-workspace.md)（`/image/api`）。Image 绘画工作区另有常驻一级入口，Image API 仍独立显隐、置顶。 |
+| [MCP](./mcp.md) | MCP Tools、各 MCP profile、新建 profile。移出扩展，不重复列出；保留的 Server Tools 路由不等于菜单项。 |
+| Power-ups | [测试台](./bench.md)常驻首项，标注「实验性 / Experimental」，无需开启。护栏及其子页、技能按原有开关显示。偏好菜单仍管理护栏、技能、VModel 和 Workspace。 |
+
+**折叠与编辑。** 未记录偏好时展开当前页所在组；首次手动折叠或展开后，保存完整展开集合（`scenario.gatewayGroups`，由 `uiPrefs` 本地缓存并同步到服务端，允许全收起）。刷新或换页不再强制展开，当前页所在组收起时以强调色标记组名。桌面侧栏、浮层和手机面板共用偏好。眼睛进入原位编辑，隐藏行变灰；Team 只能折叠，不能隐藏。显隐立即生效，只有编辑时的折叠是临时的。
+
+**归属与落点分开。** `scenario` 仍是 activity key。`/agent` 记住本机最近的 `/agent/` 客户端或 API 配置（含 Claude Code profile，不含 Team）；隐藏后退到注册表首个可见配置，再兜底 Claude Code。Team、MCP、Power-ups 和 `/image/api` 都属于网关，但不覆盖这份记忆。核对[导航树](../frontend/src/layout/useActivityItems.tsx)、[分组](../frontend/src/layout/GatewayGroups.tsx)、[归属](../frontend/src/layout/activeActivity.ts)、[落点](../frontend/src/features/scenario/lastAgent.ts)和[路由](../frontend/src/routes/appRoutes.tsx)。
+
+## 历史进度（2026-09-30）
+
+> 以下保留当时的调研、取舍及迁移计划。尤其是 §1、§3 的一级 Team、独立扩展入口、Agent 目录和概览均非现行导航。后续走查见[动线记录](./ui-flow-analysis.md)。
 
 | 阶段 | 状态 | 落地内容 |
 |---|---|---|
@@ -24,7 +36,7 @@
 | P2 Dashboard 概览 | ❌ 已删除（2026-09-30） | 实现过 `/dashboard/overview`（网关状态、需要处理的事项、各 Agent 最近请求），也试过并入 `/agent`；评审认为整页意义不大：网关状态由 rail 表达，Agent 列表与 sidebar 重复。已删除，旧地址重定向到用量页 |
 | P3 导航减负 | ✅ | 底部 4 个按钮合并为偏好菜单；单页 activity 不弹 sidebar；时间范围改为页内筛选；profile / Team 行以名字为主标签；折叠时 rail 浮层；900–1200px 自动折叠；断线指示收进 rail；Dashboard 默认进入用量页。⌘K 未做（增量，后续再议）；GitHub star：两处——Agent 页顶部的可关闭横幅（关闭后 4 天内不再显示，只记在本机浏览器 / 窗口里，不跨端同步；Team 页不显示），以及 sidebar 底部版本号旁常驻的「star」小链接，和版本号同一写法、徽标颜色跟随版本徽标 |
 | P4 Agent 页 | ✅（Profile 合并暂缓） | A–D 已落地：descriptor 模板、配置状态；E 中插件与模式切换的挪位、Quick Start 3 步重排，评审后撤回。见 `agent-page-redesign.md` 顶部进度表 |
-| `/agent` 目录页、Power-ups | ✅ 已拆除（2026-09-30） | `/agent` 卡片页与 sidebar 重复，删除：`/agent`（rail、落地页、`*`）直接打开上次的 Agent 页（`pages/scenario/lastAgent.ts`，本机记忆，隐藏了则退到第一个可见的）；显示/隐藏改为 sidebar 标题栏的眼睛按钮进入的编辑状态（隐藏的行变灰列出，每行一个眼睛开关）；眼睛第一次出现时弹出指向它的引导气泡，点「知道了」或用过一次眼睛后不再出现（只记在本机）。曾试过铅笔图标（不直观）和悬停眼睛 + 底部「已隐藏 N 个」（不如一个固定入口加一次性教学清楚），均已替换，Agent 的一句话介绍变为 sidebar 行的延迟 tooltip。Power-ups 管的是"rail 上有哪些项"，Team / Image 的开关一并并入。位置几经调整：rail 图标列表（挤掉 Help）、rail 底部单独按钮（看起来奇怪），最终放进左下角用户菜单的二级菜单「Power-ups ›」（悬停展开），与语言、主题这类设定放在一起。挪了位置的入口都配一次性引导气泡（`components/CoachMark` + `hooks/useOneTimeTip`）：眼睛按钮一个、用户按钮一个（"扩展功能的开关移到了这里"）；同一时间只显示一个，用户按钮的排在眼睛之后；点「知道了」或用过一次该入口即永久关闭，只记在本机浏览器 / 窗口里 |
+| `/agent` 目录页拆除、Power-ups 迁移 | ✅ 已完成（2026-09-30） | `/agent` 卡片页与 sidebar 重复，删除：`/agent`（rail、落地页、`*`）直接打开上次的 Agent 页（[现落点实现](../frontend/src/features/scenario/lastAgent.ts)，本机记忆，隐藏了则退到第一个可见的）；显示/隐藏改为 sidebar 标题栏的眼睛按钮进入的编辑状态（隐藏的行变灰列出，每行一个眼睛开关）；眼睛第一次出现时弹出指向它的引导气泡，点「知道了」或用过一次眼睛后不再出现（只记在本机）。曾试过铅笔图标（不直观）和悬停眼睛 + 底部「已隐藏 N 个」（不如一个固定入口加一次性教学清楚），均已替换，Agent 的一句话介绍变为 sidebar 行的延迟 tooltip。历史方案（已被上方现行契约取代）：当时 Power-ups 管的是"rail 上有哪些项"，Team / Image 的开关一并并入。位置几经调整：rail 图标列表（挤掉 Help）、rail 底部单独按钮（看起来奇怪），最终放进左下角用户菜单的二级菜单「Power-ups ›」（悬停展开），与语言、主题这类设定放在一起。挪了位置的入口都配一次性引导气泡（`components/CoachMark` + `hooks/useOneTimeTip`）：眼睛按钮一个、用户按钮一个（"扩展功能的开关移到了这里"）；同一时间只显示一个，用户按钮的排在眼睛之后；点「知道了」或用过一次该入口即永久关闭，只记在本机浏览器 / 窗口里 |
 
 ---
 
@@ -105,7 +117,7 @@
 
 ---
 
-## 3. 新的信息架构
+## 3. 新的信息架构（原提案）
 
 ### 3.1 从"用户的问题"出发
 
@@ -127,8 +139,8 @@ rail + sidebar 两列布局是现有用户最熟悉的东西，也是 VS Code �
 | 问题 | 在现有结构内的改法 | 用户感知 |
 |---|---|---|
 | rail 在 1440×900 下放不下 | 底部 Feedback / 语言 / 主题 / 用户 4 个图标合并成 1 个用户菜单，腾出 3 个位置 | 很小：高频图标位置不变 |
-| 单页目的地也要走两级 | activity 只有一个子页时不显示 sidebar；Power-ups 例外：即使只启用一项也保留二级布局，保持扩展导航一致 | 很小 |
-| Dashboard 的 sidebar 放了 6 个时间范围 | 时间范围改为页内分段选择器；sidebar 只留 概览 / 用量 / Team usage / Quota history。`/dashboard/7d` 等 URL 保留，页内选择器直接读 URL | 小：时间范围从左边移到页面顶部 |
+| 单页目的地也要走两级 | activity 只有一个子页时不显示 sidebar | 很小 |
+| Dashboard 的 sidebar 放了 6 个时间范围 | 时间范围改为页内分段选择器；sidebar 上方为「总览」（用量、Quota 历史、日志），下方为「团队用量」（所有团队在前，按现有顺序列出各团队）。两组默认展开，分别记忆折叠状态。`/dashboard/7d` 等 URL 保留，页内选择器直接读 URL | 小：时间范围从左边移到页面顶部 |
 | 4 行都叫 "Claude Code" | profile 行的主标签改为 profile 名字（`p2 · sonnet`），缩进挂在 Claude Code 下面，品牌图标保留 | 小 |
 | 桌面窗口宽度不够 | 窗口宽度 < 1200px 时 sidebar 自动折叠（`useSidebarCollapsed` 已有），rail 保持不变；悬停 rail 图标时以浮层展开 sidebar | 小：只影响窄窗口 |
 | 右下角浮动 `!`、每页的 star 横幅 | 状态收进 rail 顶部 logo 旁的状态点和 rail 图标角标；star 横幅只在 Dashboard 概览出现一次 | 小 |
@@ -156,7 +168,7 @@ rail + sidebar 两列布局是现有用户最熟悉的东西，也是 VS Code �
 - **⌘K 命令面板是增量，不是替代**：跳转到任意 Agent / 规则 / Credential，直接执行"复制 Base URL"、"Connect AI"。它同时是改名期的安全网——旧名字作为搜索别名。
 - 如果将来 rail 仍然超长，再考虑把 Prompt / Tools / Guardrails / Bench 这类实验性项合并成一个"扩展"rail 项。那是一次有代价的改动，要单独评估，不在这一轮。
 
-### 3.3 Dashboard 概览：回答"现在正常吗"
+### 3.3 Dashboard 概览：回答"现在正常吗"（已撤回）
 
 不新增 rail 项，而是给 Dashboard 加一个"概览"子页作为默认页；现有的用量图表挪到"用量"子页，内容不变。落地页（现在是 `/agent`）先只对新安装切到概览，老用户保持原样，另行评估（见 §6）。
 

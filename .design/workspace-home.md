@@ -6,7 +6,7 @@
 
 ## What
 
-Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The page has two things, one above the other
+Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. From top to bottom
 (why: [workspace-onboarding.md](./workspace-onboarding.md)):
 
 - **The start box** (`NewSessionView`, the same prompt as the Workdirs page): its heading is the page's, the target
@@ -19,7 +19,12 @@ Entering Workspace (the rail item, the Power-ups menu) opens `/workspace`. The p
   text to the project's main thread (`POST /threads/{main}/messages`, as the project page's box does) and opens the
   project. The target used last is remembered (`workspace.lastTarget`) while it still exists. Under the box one quiet
   line: "A bigger goal that needs several threads? **New project →**" (`/projects?new=1`).
-- **Two tabs** under it, **Recent** and **Learn**:
+- **Starred projects** between the start box and tabs, only when present. Filter the sidebar's `useProjectList`
+  projects by `starred`, preserving its order (including paused stars last). Render one `ProjectCard` per project,
+  in a single horizontally scrolling row on desktop and phones, so more stars never push Recent further down.
+  The card opens the same project and toggles the same shared star
+  as in Projects. Recent still lists individual threads and pending decisions, not another set of project cards.
+- **Two tabs**, **Recent** and **Learn**:
   - **Recent** (`components/workspace/RecentThreads.tsx`, `hooks/useRecentThreads.ts`): every open thread across every
     project and folder (statuses `waiting`, `failed`, `working`, `ready`; main threads, archived, resolved and idle
     left out), one line each — state mark, title, a badge naming its project or folder (icon by kind), for a thread

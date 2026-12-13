@@ -1,7 +1,6 @@
 // Image generation, library and image profiles
 export default {
   "image": {
-    "workspaceHint": "Create drawings, refine prompts and browse your image library.",
     "openPlayground": "Try in Playground"
   },
   "imageGenQuickStart": {
@@ -24,6 +23,7 @@ export default {
     "replace": "Replace current prompt",
     "untitled": "Untitled drawing",
     "new": "New drawing",
+    "readFailed": "Some local drawings or results could not be read. Changes may be lost on reload. Download new results before reloading to retry.",
     "notFound": "This drawing no longer exists.",
     "backToPlayground": "New drawing",
     "name": "Drawing name",

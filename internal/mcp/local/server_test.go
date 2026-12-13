@@ -182,3 +182,68 @@ func TestMCPServer_NegotiatesStatelessCore(t *testing.T) {
 		t.Fatal("tool call returned no content")
 	}
 }
+
+// slowHandler's tool takes delay to answer, like an image upstream.
+type slowHandler struct {
+	stubHandler
+	delay time.Duration
+}
+
+func (h *slowHandler) CallTool(ctx context.Context, _ string, _ map[string]any) (coretool.ToolResult, error) {
+	select {
+	case <-time.After(h.delay):
+		return coretool.TextToolResult("done"), nil
+	case <-ctx.Done():
+		return coretool.ToolResult{}, ctx.Err()
+	}
+}
+
+// TestMCPServer_SlowCallOutlivesClientIdleTimeout guards the "image tools fail
+// at one minute" bug. Claude Code gives an MCP tool call 60 s and restarts that
+// clock on each progress notification for the call. The client here does the
+// same with a short idle limit; the tool answers well after it, so the call
+// only survives if the endpoint sends progress while the tool runs.
+func TestMCPServer_SlowCallOutlivesClientIdleTimeout(t *testing.T) {
+	old := progressInterval
+	progressInterval = 50 * time.Millisecond
+	defer func() { progressInterval = old }()
+	const idle = 300 * time.Millisecond
+
+	s := NewMCPServer("test", &slowHandler{delay: 4 * idle}, nil)
+	defer func() { _ = s.Stop() }()
+	ts := httptest.NewServer(s)
+	defer ts.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	idleTimer := time.AfterFunc(time.Hour, cancel)
+	defer idleTimer.Stop()
+	var progress atomic.Int32
+	client := sdk.NewClient(&sdk.Implementation{Name: "idle-timeout-test", Version: "1"}, &sdk.ClientOptions{
+		ProgressNotificationHandler: func(_ context.Context, req *sdk.ProgressNotificationClientRequest) {
+			if req.Params.ProgressToken == "call-1" {
+				progress.Add(1)
+				idleTimer.Reset(idle)
+			}
+		},
+	})
+	session, err := client.Connect(ctx, &sdk.StreamableClientTransport{Endpoint: ts.URL}, nil)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer session.Close()
+
+	params := &sdk.CallToolParams{Name: "stub_tool", Arguments: map[string]any{}}
+	params.SetProgressToken("call-1")
+	idleTimer.Reset(idle)
+	result, err := session.CallTool(ctx, params)
+	if err != nil {
+		t.Fatalf("call cut off after the client's idle limit (progress notifications seen: %d): %v", progress.Load(), err)
+	}
+	if result.IsError || len(result.Content) == 0 {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	if progress.Load() == 0 {
+		t.Fatal("no progress notifications while the tool ran")
+	}
+}

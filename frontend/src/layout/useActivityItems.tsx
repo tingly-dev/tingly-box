@@ -34,6 +34,7 @@ import { useFeatureFlags } from '../contexts/FeatureFlagsContext';
 import { useProfileContext } from '@/contexts/ProfileContext';
 import { useMCPProfiles } from '@/features/mcp/profileStore';
 import { MCP_DEFAULT_PROFILE_ID } from '@/features/mcp/types';
+import { DEFAULT_DRAWING_ID } from '@/features/image/imageProfileTypes';
 import { useImageProfiles } from '@/features/image/imageProfileStore';
 import { useTeamContext } from '@/contexts/TeamContext';
 import { orderTeams, teamPath } from '@/utils/team';
@@ -57,9 +58,9 @@ const VMODEL_PATH = '/credentials/virtual-models';
 // The usage charts' URLs, one per time range (/dashboard/today, /dashboard/7d, …).
 const DASHBOARD_RANGE_PATH = /^\/dashboard\/(today|yesterday|3d|7d|30d|90d)$/;
 
-export function useActivityItems(): ActivityItem[] {
+export function useActivityItems(usageSearch = ''): ActivityItem[] {
     const { t } = useTranslation();
-    const { skillIde, enableGuardrails, enableBench, enableProjects } = useFeatureFlags();
+    const { skillIde, enableGuardrails, enableProjects } = useFeatureFlags();
     const projectsWaiting = useProjectsWaiting(enableProjects);
     const { profiles } = useProfileContext();
     const imageProfiles = useImageProfiles();
@@ -86,18 +87,6 @@ export function useActivityItems(): ActivityItem[] {
             window.removeEventListener('storage', sync);
         };
     }, []);
-    const promptMenuItems = useMemo(() => {
-        const items: NavItem[] = [];
-        if (skillIde) {
-            items.push({
-                path: '/prompt/skill',
-                label: t('layout.skills'),
-                icon: <IconBolt sx={{ fontSize: 20 }} />,
-            });
-        }
-        return items;
-    }, [skillIde, t]);
-
     const vmodelOff = hiddenScenarios.has('vmodel');
 
     return useMemo(() => {
@@ -112,6 +101,12 @@ export function useActivityItems(): ActivityItem[] {
             icon: <Claude size={20} />,
         }));
         const orderedTeams = orderTeams(teams);
+        const range = new URLSearchParams(usageSearch).get('range');
+        const usageLink = (path: string, label: string): NavItemBase => ({
+            group: 'teamUsage', label, hint: label, icon: <IconUsers sx={{ fontSize: 20 }} />,
+            path: range ? `${path}?range=${encodeURIComponent(range)}` : path,
+            match: (pathname) => pathname === path,
+        });
         const teamNavItems: NavItemBase[] = [
             {
                 path: '/agent/team/keys',
@@ -119,13 +114,6 @@ export function useActivityItems(): ActivityItem[] {
                 icon: <IconKey sx={{fontSize: 20}} />,
                 tooltip: t('layout.teamKeysTooltip'),
             },
-            // Before the Team list loads, keep a placeholder row for the default Team.
-            ...(orderedTeams[0]?.is_default ? [] : [{
-                path: '/agent/team',
-                label: t('layout.nav.useTeam', {defaultValue: 'Team'}),
-                subtitle: t('layout.default'),
-                icon: <IconUsers sx={{fontSize: 20}} />,
-            }]),
             ...orderedTeams.map(team => ({
                 path: teamPath(team),
                 label: team.name || team.slug,
@@ -166,7 +154,7 @@ export function useActivityItems(): ActivityItem[] {
             { id: 'vmodel', nav: { path: '/agent/vmodel', label: t('layout.virtualModelsNavLabel', { defaultValue: 'VModel' }), icon: <IconFlask sx={{ fontSize: 20 }} /> } },
             { id: 'openai', nav: { path: '/agent/openai', label: t('layout.nav.useOpenAI', { defaultValue: 'OpenAI' }), icon: <OpenAI size={20} /> } },
             { id: 'anthropic', nav: { path: '/agent/anthropic', label: t('layout.nav.useAnthropic', { defaultValue: 'Anthropic' }), icon: <Anthropic size={20} /> } },
-            // Image API is a gateway configuration, independent of the drawing workspace switch.
+            // Image API has its own visibility preference, separate from the drawing workspace.
             { id: 'image-api', nav: { path: '/image/api', label: t('layout.nav.useImageGen', { defaultValue: 'Image API' }), icon: <IconPlug /> } },
             { id: 'embed', nav: { path: '/agent/embed', label: t('layout.nav.useEmbed', { defaultValue: 'Embedding' }), icon: <IconEmbedding sx={{ fontSize: 20 }} /> } },
             { id: 'decisions', nav: { path: '/agent/decisions', label: t('layout.nav.useDecisions', { defaultValue: 'Decisions' }), icon: <IconDecisions sx={{ fontSize: 20 }} /> } },
@@ -201,7 +189,6 @@ export function useActivityItems(): ActivityItem[] {
         }
         pushGroup('Claude Code', claudeRows);
         pushGroup('Agents', codingTools);
-        // Keep the heading (and its switch) available even when Team is off.
         pushGroup('Team', teamNavItems);
         pushGroup('API', sdkTools);
         // Tools are always available; their existing routes and profiles live together.
@@ -217,27 +204,24 @@ export function useActivityItems(): ActivityItem[] {
             { path: '/mcp/profile/new', label: t('mcp.workspace.newProfileAction', { defaultValue: 'New profile' }), icon: <IconPlus sx={{ fontSize: 20 }} /> },
         ]);
 
-        // Children of the Power-ups rail item, one group per enabled feature.
-        const powerUpGroups: NavItem[][] = [];
-        // Bench — the customizable end-to-end test workbench (.design/bench.md).
-        if (enableBench) {
-            powerUpGroups.push([
-                { path: '/bench', label: t('layout.bench', { defaultValue: 'Bench' }), icon: <IconTestPipe sx={{ fontSize: 20 }} /> },
-            ]);
-        }
+        // Bench is always available; the other tools retain their own settings.
+        const powerUps: NavItemBase[] = [
+            { path: '/bench', label: t('layout.bench', { defaultValue: 'Bench' }), experimental: true, icon: <IconTestPipe sx={{ fontSize: 20 }} /> },
+        ];
         if (enableGuardrails) {
-            powerUpGroups.push([
+            powerUps.push(
                 { path: '/guardrails', label: t('layout.guardrails'), icon: <IconShield sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/groups', label: t('layout.policyGroups'), icon: <IconLicense sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/rules', label: t('layout.policies'), icon: <IconLicense sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/credentials', label: t('layout.protectedCredentials', { defaultValue: 'Secrets' }), icon: <IconKey sx={{ fontSize: 20 }} /> },
                 { path: '/guardrails/history', label: t('layout.guardrailsHistory'), icon: <IconQuota sx={{ fontSize: 20 }} /> },
-            ]);
+            );
         }
-        if (promptMenuItems.length > 0) powerUpGroups.push(promptMenuItems);
-        const powerUpChildren: NavItem[] = powerUpGroups.flatMap((group, i) => (i === 0 ? group : [{ type: 'divider' as const }, ...group]));
+        if (skillIde) {
+            powerUps.push({ path: '/prompt/skill', label: t('layout.skills'), icon: <IconBolt sx={{ fontSize: 20 }} /> });
+        }
+        pushGroup('Power-ups', powerUps);
 
-        // Rail order, top to bottom: usage → use → power-ups → configuration.
         // Dashboard leads, but it is not the landing page — OnboardingGate still
         // opens /agent, and Layout falls back to the 'scenario' activity,
         // independent of this order.
@@ -250,9 +234,12 @@ export function useActivityItems(): ActivityItem[] {
                 children: [
                     // One row for the usage charts; the time range is a filter
                     // on that page (every /dashboard/<range> URL still works).
-                    { path: '/dashboard/today', label: t('layout.usage', { defaultValue: 'Usage' }), icon: <IconChartBar sx={{ fontSize: 20 }} />, match: (p) => DASHBOARD_RANGE_PATH.test(p) },
-                    { path: '/dashboard/users', label: t('layout.userUsage', { defaultValue: 'Team usage' }), icon: <IconUsers sx={{ fontSize: 20 }} /> },
-                    { path: '/dashboard/quota-history', label: t('layout.quotaHistory', { defaultValue: 'Quota history' }), icon: <IconQuota sx={{ fontSize: 20 }} /> },
+                    { group: 'dashboardOverview', path: '/dashboard/today', label: t('layout.usage', { defaultValue: 'Usage' }), icon: <IconChartBar sx={{ fontSize: 20 }} />, match: (p) => DASHBOARD_RANGE_PATH.test(p) },
+                    { group: 'dashboardOverview', path: '/dashboard/quota-history', label: t('layout.quotaHistory', { defaultValue: 'Quota history' }), icon: <IconQuota sx={{ fontSize: 20 }} /> },
+                    { group: 'dashboardOverview', path: '/dashboard/logs', label: t('layout.logs'), icon: <IconFileText sx={{ fontSize: 20 }} /> },
+                    { type: 'divider' },
+                    usageLink('/dashboard/users', t('layout.allTeams', { defaultValue: 'All teams' })),
+                    ...orderedTeams.map(team => usageLink(`/dashboard/users/${encodeURIComponent(team.id)}`, team.name || team.slug)),
                 ],
             },
             // ── Use: agent ⇄ model, team, image ──
@@ -264,10 +251,7 @@ export function useActivityItems(): ActivityItem[] {
                 defaultPath: '/agent',
                 children: scenarioChildren,
             },
-            // Image — the playground outgrew a card on the scenario page
-            // (.design/image-workspace.md). Shown/hidden together with the
-            // imagegen scenario, so there is one switch for "I use images".
-            ...(!hiddenScenarios.has('imagegen') ? [{
+            {
                 key: 'image',
                 icon: <IconPhoto sx={{ fontSize: 22 }} />,
                 label: t('layout.image', { defaultValue: 'Image' }),
@@ -275,12 +259,12 @@ export function useActivityItems(): ActivityItem[] {
                 defaultPath: '/image/playground',
                 children: [
                     { path: '/image/playground', label: t('imageProfile.new'), sectionActionFor: t('imageProfile.recent'), icon: <IconPlus sx={{ fontSize: 18 }} /> },
-                    ...[...imageProfiles].sort((a, b) => b.updatedAt - a.updatedAt).map((profile): NavItem => ({
+                    ...[...imageProfiles].reverse().map((profile): NavItem => ({
                         path: `/image/profile/${profile.id}`,
                         compact: true,
                         label: profile.name,
                         hint: profile.name,
-                        icon: profile.refs[0]
+                        icon: profile.id === DEFAULT_DRAWING_ID ? <IconLock sx={{ fontSize: 18 }} /> : profile.refs[0]
                             ? <ThumbImage src={profile.refs[0].previewUrl} alt="" edge={THUMB_EDGE_BADGE} sx={{ width: 18, height: 18, borderRadius: radius.chip }} />
                             : <IconPalette sx={{ fontSize: 18 }} />,
                     })),
@@ -291,7 +275,7 @@ export function useActivityItems(): ActivityItem[] {
                     },
                     { path: '/image/library', label: t('imageLibrary.title'), icon: <IconLibraryPhoto /> },
                 ],
-            }] as ActivityItem[] : []),
+            },
             // Projects — every place Claude Code works from the browser:
             // projects, where a coordinator runs each task as a thread, and
             // plain working folders (.design/projects.md). Its sidebar lists
@@ -313,18 +297,6 @@ export function useActivityItems(): ActivityItem[] {
                     { path: '/workspace', label: t('layout.projects'), match: (p: string) => p === '/workspace' || p === '/projects' || p.startsWith('/projects/') || p === '/bots' || p.startsWith('/bots/') || p.startsWith('/remote-agent') || p === '/notify' },
                 ],
             }] as ActivityItem[]),
-            // ── Power-ups: what extends an agent beyond plain model routing ──
-            // Power-ups — one rail item for the opt-in features that act on
-            // requests rather than being somewhere you work: Guardrails, the
-            // Prompt pages and Bench. The rail item disappears when all are off.
-            ...(powerUpChildren.length > 0 ? [{
-                key: 'powerups' as const,
-                icon: <IconBolt sx={{ fontSize: 22 }} />,
-                label: t('layout.powerUps', { defaultValue: 'Power-ups' }),
-                railLabel: t('layout.powerUpsRail', { defaultValue: 'Power-ups' }),
-                defaultPath: powerUpChildren.find((item): item is NavItemBase => item.type !== 'divider')?.path,
-                children: powerUpChildren,
-            }] as ActivityItem[] : []),
             // ── Configuration: set once, rarely revisited ──
             {
                 key: 'credential',
@@ -376,5 +348,5 @@ export function useActivityItems(): ActivityItem[] {
         ];
 
         return items;
-    }, [t, promptMenuItems, enableGuardrails, enableBench, enableProjects, projectsWaiting, profiles, imageProfiles, mcpProfiles, teams, hiddenScenarios, pinnedScenarios, vmodelOff]);
+    }, [t, skillIde, enableGuardrails, enableProjects, projectsWaiting, profiles, imageProfiles, mcpProfiles, teams, usageSearch, hiddenScenarios, pinnedScenarios, vmodelOff]);
 }

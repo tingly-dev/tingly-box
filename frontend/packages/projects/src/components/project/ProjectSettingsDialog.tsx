@@ -26,11 +26,20 @@ import { directoryPayload, primaryPath, projectDirectories, RepoField, type Repo
 import { fontMono, fontSizes } from '@tingly/ui/theme/fonts';
 import { radius } from '@tingly/ui/theme/radius';
 
-export type SettingsTab = 'basic' | 'automation' | 'skills' | 'github' | 'runtime' | 'memory' | 'usage' | 'schedule' | 'prompt';
-
-/** The tabs the project defaults have: the ones made of settings that carry
- * over to a new project (.design/project-defaults.md in projects/). */
-export const DEFAULTS_TABS: SettingsTab[] = ['basic', 'automation', 'skills', 'github', 'runtime', 'prompt'];
+// Keep the runtime ID for existing ?settings=runtime links. Defaults use the
+// same order, omitting tabs whose contents belong to a single project.
+const SETTINGS_TABS = [
+    { id: 'basic', label: 'tabBasic', defaults: true },
+    { id: 'prompt', label: 'tabPrompt', defaults: true },
+    { id: 'memory', label: 'tabMemory', defaults: false },
+    { id: 'skills', label: 'tabSkills', defaults: true },
+    { id: 'schedule', label: 'tabSchedule', defaults: false },
+    { id: 'github', label: 'tabGithub', defaults: true },
+    { id: 'usage', label: 'tabUsage', defaults: false },
+    { id: 'runtime', label: 'sandbox', defaults: true },
+] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number]['id'] | 'automation'; // legacy deep link
+export const DEFAULTS_TABS: SettingsTab[] = SETTINGS_TABS.filter((item) => item.defaults).map((item) => item.id);
 
 // The dialog edits the project defaults rather than one project: the tabs
 // leave out what belongs to one project (name, directories, sources).
@@ -114,32 +123,27 @@ const controlSx = {
     '& > .MuiButton-root': { width: '100%', height: '100%', px: 0, justifyContent: 'space-between', color: 'text.primary', fontSize: fontSizes.base },
 } as const;
 
-// The dialog's one form grid: two equal columns from `sm` up, one below it.
-function FormGrid({ children }: { children: ReactNode }) {
+// Give numeric fields the whole column, including on phones.
+function FormGrid({ children, columns = 2 }: { children: ReactNode; columns?: 2 | 3 }) {
     return (
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, columnGap: 2, rowGap: 2, alignItems: 'start' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', md: `repeat(${columns}, minmax(0, 1fr))` }, gap: 2, alignItems: 'start' }}>
             {children}
         </Box>
     );
-}
-
-/** A field spanning both grid columns. */
-function Span({ children }: { children: ReactNode }) {
-    return <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>{children}</Box>;
 }
 
 function Control({ children }: { children: ReactNode }) {
     return <Box sx={controlSx}>{children}</Box>;
 }
 
-// The one numeric control: fixed 200x40 box, label above, optional trailing
+// The one numeric control: sized by its grid column, label above, optional trailing
 // unit slot, error/help underneath. Concurrency and every quota use it.
 function NumericField({ label, hint, value, onChange, inputMode, disabled, error, helperText, unit }: {
     label: string; hint?: string; value: string; onChange: (v: string) => void;
     inputMode: 'numeric' | 'decimal'; disabled?: boolean; error?: boolean; helperText?: string; unit?: ReactNode;
 }) {
     return (
-        <Box sx={{ width: NUMERIC_WIDTH, maxWidth: '100%' }}>
+        <Box sx={{ minWidth: 0 }}>
             <Field label={label} hint={hint}>
                 <TextField value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} error={error} helperText={helperText}
                     size="small" fullWidth
@@ -246,7 +250,7 @@ function Card({ title, hint, action, children }: { title: string; hint?: string;
         <Box component="section" aria-label={title}
             sx={{ border: 1, borderColor: 'divider', borderRadius: radius.card, bgcolor: 'background.paper' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 48, px: 2, py: 1, borderBottom: 1, borderColor: 'divider' }}>
-                <Typography sx={{ fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0 }}>{title}</Typography>
+                <Typography sx={{ fontWeight: 600, color: 'text.primary', flex: '1 1 auto', minWidth: 0 }}>{title}</Typography>
                 {hint && <Hint text={hint} />}
                 {action}
             </Box>
@@ -295,7 +299,7 @@ function QuotaFields({ value, onChange, enabled, onEnableSandbox }: { value: Quo
     const set = (patch: Partial<Quota>) => onChange({ ...value, ...patch });
     return (
         <Box role="group" aria-label={t('projectSettings.quotaTitle')}>
-            <FormGrid>
+            <FormGrid columns={3}>
                 <NumericField label={t('projectSettings.quota.memory')} value={value.memory} onChange={(v) => set({ memory: v })}
                     inputMode="decimal" disabled={!enabled} error={err.memory} helperText={err.memory ? t('projectSettings.quota.memoryMin') : undefined}
                     unit={
@@ -326,16 +330,18 @@ function SaveBar({ dirty, canSave, onSave, onDiscard, tabDefaults }: { dirty: bo
     const defaults = useContext(DefaultsMode);
     // A project's tab, saved: how it stands against the project defaults.
     const vsDefaults = !dirty && tabDefaults && (tabDefaults.differs ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0, ml: -1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: '1 1 auto', minWidth: 0, ml: -1 }}>
             <Button size="small" color="inherit" onClick={tabDefaults.onReset}>{t('projectDefaults.resetTab')}</Button>
             <Button size="small" color="inherit" onClick={tabDefaults.onSaveAs}>{t('projectDefaults.saveTabAs')}</Button>
         </Box>
     ) : <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{t('projectDefaults.sameAsDefaults')}</Typography>);
     return (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pt: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1.5, rowGap: 0.5, py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}>
             {vsDefaults || <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{dirty ? t('projectSettings.unsavedChanges') : defaults ? t('projectDefaults.footer') : ''}</Typography>}
-            <Button size="small" disabled={!dirty} onClick={onDiscard}>{t('projectSettings.discard')}</Button>
-            <Button variant="contained" disabled={!dirty || !canSave} onClick={onSave}>{defaults ? t('projectDefaults.save') : t('common.save')}</Button>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, ml: 'auto' }}>
+                <Button size="small" disabled={!dirty} onClick={onDiscard}>{t('projectSettings.discard')}</Button>
+                <Button variant="contained" disabled={!dirty || !canSave} onClick={onSave}>{defaults ? t('projectDefaults.save') : t('common.save')}</Button>
+            </Box>
         </Box>
     );
 }
@@ -374,7 +380,8 @@ function ModelEffort({ label, hint, effortLabel, value, onChange, effort, onEffo
     );
 }
 
-function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange, onFork, onDelete }: {
+function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange, onFork, onDelete, showAutomation }: {
+    showAutomation: boolean;
     project: Project; patch: (p: Patch) => Promise<void>; runtime: ProjectRuntime | null; runtimeError: boolean;
     maxLimit: number; onDirtyChange: (dirty: boolean) => void; onFork: () => void; onDelete: () => void;
 }) {
@@ -392,6 +399,11 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const [threadEffort, setThreadEffort] = useState<Effort>((project.thread_effort || '') as Effort);
     const [mode, setMode] = useState<Mode>((project.thread_permission_mode || 'auto') as Mode);
     const [maxRunning, setMaxRunning] = useState(String(project.max_running_threads));
+    const automation = useAutomation(project);
+    const automationRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (showAutomation) automationRef.current?.scrollIntoView?.({ block: 'start' });
+    }, [showAutomation]);
     const initialRepos = projectDirectories(project);
     const [repos, setRepos] = useState<RepoEntry[]>(initialRepos);
     const [primary, setPrimary] = useState(primaryPath(project));
@@ -426,29 +438,31 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     const dirty = name !== project.name || goal !== project.goal || coord !== project.coordinator_model || threadModel !== project.thread_model
         || coordEffort !== (project.coordinator_effort || '') || threadEffort !== (project.thread_effort || '')
         || mode !== (project.thread_permission_mode || 'auto')
-        || runningValue !== project.max_running_threads || dirDirty
+        || runningValue !== project.max_running_threads || dirDirty || automation.dirty
         || (!!session?.launchPickers && (coordProfile !== (project.coordinator_profile || '') || threadProfile !== (project.thread_profile || '')));
-    const canSave = (defaults || !!name.trim()) && !runningInvalid;
+    const canSave = (defaults || !!name.trim()) && !runningInvalid && !automation.expiryInvalid;
 
     useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
 
-    // The thread defaults card: what the project defaults hold of this tab.
-    const fillThreads = (src: Project) => {
+    // Only thread defaults and automation carry over to new projects.
+    const fillDefaults = (src: Project) => {
         setCoord(src.coordinator_model); setThreadModel(src.thread_model);
         setCoordProfile(src.coordinator_profile || ''); setThreadProfile(src.thread_profile || '');
         setCoordEffort((src.coordinator_effort || '') as Effort); setThreadEffort((src.thread_effort || '') as Effort);
         setMode((src.thread_permission_mode || 'auto') as Mode);
         setMaxRunning(String(src.max_running_threads));
+        automation.fill(src);
     };
-    const threadsOf = (src: Project): Patch => ({
+    const basicDefaultsOf = (src: Project): Patch => ({
+        ...automationOf(src),
         coordinator_model: src.coordinator_model, thread_model: src.thread_model,
         coordinator_effort: (src.coordinator_effort || '') as Effort, thread_effort: (src.thread_effort || '') as Effort,
         thread_permission_mode: (src.thread_permission_mode || 'auto') as Mode, max_running_threads: src.max_running_threads,
         ...(session?.launchPickers ? { coordinator_profile: src.coordinator_profile || '', thread_profile: src.thread_profile || '' } : {}),
     });
-    const tabDefaults = useTabDefaults(project, threadsOf, fillThreads);
+    const tabDefaults = useTabDefaults(project, basicDefaultsOf, fillDefaults);
     const discard = () => {
-        setName(project.name); setGoal(project.goal); fillThreads(project);
+        setName(project.name); setGoal(project.goal); fillDefaults(project);
         setRepos(projectDirectories(project)); setPrimary(primaryPath(project));
     };
 
@@ -456,6 +470,7 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
         const body: Patch = {
             // The defaults hold no name, goal or directories.
             ...(defaults ? {} : { name, goal }),
+            ...(automation.dirty ? automation.body : {}),
             coordinator_model: coord, thread_model: threadModel,
             coordinator_effort: coordEffort, thread_effort: threadEffort,
             thread_permission_mode: mode, max_running_threads: runningValue,
@@ -476,49 +491,45 @@ function Basic({ project, patch, runtime, runtimeError, maxLimit, onDirtyChange,
     return (
         <TabPage footer={<SaveBar dirty={dirty} canSave={canSave} onSave={save} onDiscard={discard} tabDefaults={tabDefaults} />}>
             <Stack spacing={2}>
-                {!defaults && <FormGrid>
-                    <Span>
-                        <Field label={t('project.name')}>
-                            <TextField value={name} onChange={(e) => setName(e.target.value)} size="small" fullWidth
-                                slotProps={{ htmlInput: { 'aria-label': t('project.name') } }} />
-                        </Field>
-                    </Span>
-                    <Span>
-                        <Field label={t('project.goal')} hint={t('project.goalHelp')}>
-                            <TextField value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={t('project.goalPlaceholder')} size="small" fullWidth
-                                slotProps={{ htmlInput: { 'aria-label': t('project.goal') } }} />
-                        </Field>
-                    </Span>
-                </FormGrid>}
+                {!defaults && <Box sx={{ display: 'grid', gridTemplateColumns: { md: 'minmax(0, 1fr) minmax(0, 2fr)' }, gap: 2 }}>
+                    <Field label={t('project.name')}>
+                        <TextField value={name} onChange={(e) => setName(e.target.value)} size="small" fullWidth
+                            slotProps={{ htmlInput: { 'aria-label': t('project.name') } }} />
+                    </Field>
+                    <Field label={t('project.goal')} hint={t('project.goalHelp')}>
+                        <TextField value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={t('project.goalPlaceholder')} size="small" fullWidth
+                            slotProps={{ htmlInput: { 'aria-label': t('project.goal') } }} />
+                    </Field>
+                </Box>}
 
                 <Card title={t('projectSettings.threadDefaults')} hint={t('projectSettings.threadDefaultsHelp')}>
-                    <Field label={t('projectSettings.permissionMode')} hint={t(`projectSettings.mode.${mode}Help`)}>
-                        <TextField select value={mode} onChange={(e) => setMode(e.target.value as Mode)} size="small"
-                            slotProps={{ select: { inputProps: { 'aria-label': t('projectSettings.permissionMode') } } }}>
-                            {['acceptEdits', 'default', 'auto', 'bypassPermissions'].map((m) => (
-                                <MenuItem key={m} value={m}><Box component="span" sx={{ ...mono, fontSize: fontSizes.base, mr: 1 }}>{m}</Box>{t(`projectSettings.mode.${m}`)}</MenuItem>
-                            ))}
-                        </TextField>
-                    </Field>
-                    {mode === 'bypassPermissions' && <Alert severity="warning">{t('projectSettings.bypassWarning')}</Alert>}
-                    <FormGrid>
-                        <Span>
-                            <ModelEffort label={t('projectSettings.coordinatorModel')} hint={t('projectSettings.coordinatorModelHelp')}
-                                effortLabel={t('projectSettings.coordinatorEffort')}
-                                value={coord} onChange={setCoord} effort={coordEffort} onEffort={setCoordEffort}
-                                launch={launch({ profile: coordProfile, model: coord }, (next) => { setCoordProfile(next.profile); setCoord(next.model); })} />
-                        </Span>
-                        <Span>
-                            <ModelEffort label={t('projectSettings.threadModel')} hint={t('projectSettings.threadModelHelp')}
-                                effortLabel={t('projectSettings.threadEffort')}
-                                value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
-                                launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
-                        </Span>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: `minmax(0, 1fr) ${NUMERIC_WIDTH}px` }, gap: 2 }}>
+                        <Field label={t('projectSettings.permissionMode')} hint={t(`projectSettings.mode.${mode}Help`)}>
+                            <TextField select value={mode} onChange={(e) => setMode(e.target.value as Mode)} size="small"
+                                slotProps={{ select: { inputProps: { 'aria-label': t('projectSettings.permissionMode') } } }}>
+                                {['acceptEdits', 'default', 'auto', 'bypassPermissions'].map((m) => (
+                                    <MenuItem key={m} value={m}><Box component="span" sx={{ ...mono, fontSize: fontSizes.base, mr: 1 }}>{m}</Box>{t(`projectSettings.mode.${m}`)}</MenuItem>
+                                ))}
+                            </TextField>
+                        </Field>
                         <NumericField label={t('projectSettings.maxRunning')} hint={t('projectSettings.maxRunningHelp')} value={maxRunning} onChange={setMaxRunning}
                             inputMode="numeric" error={runningInvalid}
                             helperText={runningInvalid ? t('projectSettings.maxRunningInvalid', { max: maxLimit }) : undefined} />
-                    </FormGrid>
+                    </Box>
+                    {mode === 'bypassPermissions' && <Alert severity="warning">{t('projectSettings.bypassWarning')}</Alert>}
+                    <ModelEffort label={t('projectSettings.coordinatorModel')} hint={t('projectSettings.coordinatorModelHelp')}
+                        effortLabel={t('projectSettings.coordinatorEffort')}
+                        value={coord} onChange={setCoord} effort={coordEffort} onEffort={setCoordEffort}
+                        launch={launch({ profile: coordProfile, model: coord }, (next) => { setCoordProfile(next.profile); setCoord(next.model); })} />
+                    <ModelEffort label={t('projectSettings.threadModel')} hint={t('projectSettings.threadModelHelp')}
+                        effortLabel={t('projectSettings.threadEffort')}
+                        value={threadModel} onChange={setThreadModel} effort={threadEffort} onEffort={setThreadEffort}
+                        launch={launch({ profile: threadProfile, model: threadModel }, (next) => { setThreadProfile(next.profile); setThreadModel(next.model); })} />
                 </Card>
+
+                <Box ref={automationRef}>
+                    <AutomationCard form={automation} />
+                </Box>
 
                 {!defaults && <><Card title={t('projectSettings.workingDir')} hint={t('projectSettings.reposHelp')}
                     action={repos.some((r) => r.kind === 'git') && (
@@ -622,10 +633,14 @@ function SwitchRow({ label, hint, checked, onChange }: { label: string; hint: st
 // questions when the user is away, when unanswered cards close, and whether
 // threads a thread asks for start on their own. Every switch is off for a new
 // project (.design/automation-settings.md in projects/).
-function AutomationTab({ project, patch, onDirtyChange }: {
-    project: Project; patch: (p: Patch) => Promise<void>; onDirtyChange: (dirty: boolean) => void;
-}) {
-    const { t } = useTranslation('projects');
+function automationOf(src: Project): Patch {
+    return {
+        coordinator_auto_answer: src.coordinator_auto_answer || '', thread_auto_answer: src.thread_auto_answer || '',
+        decision_expiry_hours: src.decision_expiry_hours ?? 0, auto_start_requests: !!src.auto_start_requests, prompt_suggestions: !!src.prompt_suggestions,
+    };
+}
+
+function useAutomation(project: Project) {
     const formOf = (src: Project) => ({
         coordinator: src.coordinator_auto_answer || 'off',
         thread: src.thread_auto_answer || '',
@@ -644,46 +659,42 @@ function AutomationTab({ project, patch, onDirtyChange }: {
         setCoordinator(f.coordinator); setThread(f.thread); setExpiry(f.expiry);
         setAutoOn(f.autoStart); setSuggestOn(f.suggest);
     };
-    const reset = () => fill(project);
-    const tabDefaults = useTabDefaults(project, (src) => ({
-        coordinator_auto_answer: src.coordinator_auto_answer || '', thread_auto_answer: src.thread_auto_answer || '',
-        decision_expiry_hours: src.decision_expiry_hours ?? 0, auto_start_requests: !!src.auto_start_requests, prompt_suggestions: !!src.prompt_suggestions,
-    }), fill);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(reset, [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.prompt_suggestions]);
+    useEffect(() => fill(project), [project.coordinator_auto_answer, project.thread_auto_answer, project.decision_expiry_hours, project.auto_start_requests, project.prompt_suggestions]);
 
     // Empty reads as 0: off.
     const expiryValue = expiry.trim() === '' ? 0 : /^\d+$/.test(expiry.trim()) ? Number(expiry) : NaN;
     const expiryInvalid = !(expiryValue >= 0 && expiryValue <= MAX_DECISION_EXPIRY_HOURS);
     const dirty = coordinator !== saved.coordinator || thread !== saved.thread || expiryValue !== Number(saved.expiry) || autoOn !== saved.autoStart || suggestOn !== saved.suggest;
-    useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
-
-    const save = () => void patch({
+    const body: Patch = {
         coordinator_auto_answer: coordinator === 'off' ? '' : coordinator, thread_auto_answer: thread,
         decision_expiry_hours: expiryValue, auto_start_requests: autoOn, prompt_suggestions: suggestOn,
-    });
+    };
+    return { coordinator, setCoordinator, thread, setThread, expiry, setExpiry, autoOn, setAutoOn, suggestOn, setSuggestOn, expiryInvalid, dirty, body, fill };
+}
 
+function AutomationCard({ form }: { form: ReturnType<typeof useAutomation> }) {
+    const { t } = useTranslation('projects');
+    const { coordinator, setCoordinator, thread, setThread, expiry, setExpiry, autoOn, setAutoOn, suggestOn, setSuggestOn, expiryInvalid } = form;
     return (
-        <TabPage footer={<SaveBar dirty={dirty} canSave={!expiryInvalid} onSave={save} onDiscard={reset} tabDefaults={tabDefaults} />}>
-            <Card title={t('projectSettings.automation.title')} hint={t('projectSettings.automation.help')}>
-                <FormGrid>
-                    <AutoAnswerField label={t('projectSettings.automation.coordinatorAnswer')} hint={t('projectSettings.automation.coordinatorAnswerHelp')}
-                        value={coordinator} onChange={setCoordinator} />
-                    <AutoAnswerField label={t('projectSettings.automation.threadAnswer')} hint={t('projectSettings.automation.threadAnswerHelp')}
-                        value={thread} onChange={setThread} withDefault />
-                    <NumericField label={t('projectSettings.decisionExpiry')} hint={t('projectSettings.decisionExpiryHelp')} value={expiry} onChange={setExpiry}
-                        inputMode="numeric" error={expiryInvalid}
-                        unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5 }}>{t('projectSettings.hoursUnit')}</Typography>}
-                        helperText={expiryInvalid ? t('projectSettings.decisionExpiryInvalid', { max: MAX_DECISION_EXPIRY_HOURS }) : undefined} />
-                </FormGrid>
-                <Divider />
-                <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
-                    checked={autoOn} onChange={setAutoOn} />
-                <Divider />
-                <SwitchRow label={t('projectSettings.automation.suggestNext')} hint={t('projectSettings.automation.suggestNextHelp')}
-                    checked={suggestOn} onChange={setSuggestOn} />
-            </Card>
-        </TabPage>
+        <Card title={t('projectSettings.automation.title')} hint={t('projectSettings.automation.help')}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: `repeat(2, minmax(0, 1fr)) ${NUMERIC_WIDTH}px` }, gap: 2 }}>
+                <AutoAnswerField label={t('projectSettings.automation.coordinatorAnswer')} hint={t('projectSettings.automation.coordinatorAnswerHelp')}
+                    value={coordinator} onChange={setCoordinator} />
+                <AutoAnswerField label={t('projectSettings.automation.threadAnswer')} hint={t('projectSettings.automation.threadAnswerHelp')}
+                    value={thread} onChange={setThread} withDefault />
+                <NumericField label={t('projectSettings.decisionExpiry')} hint={t('projectSettings.decisionExpiryHelp')} value={expiry} onChange={setExpiry}
+                    inputMode="numeric" error={expiryInvalid}
+                    unit={<Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0, ml: 0.5 }}>{t('projectSettings.hoursUnit')}</Typography>}
+                    helperText={expiryInvalid ? t('projectSettings.decisionExpiryInvalid', { max: MAX_DECISION_EXPIRY_HOURS }) : undefined} />
+            </Box>
+            <Divider />
+            <SwitchRow label={t('projectSettings.automation.autoStart')} hint={t('projectSettings.automation.autoStartHelp')}
+                checked={autoOn} onChange={setAutoOn} />
+            <Divider />
+            <SwitchRow label={t('projectSettings.automation.suggestNext')} hint={t('projectSettings.automation.suggestNextHelp')}
+                checked={suggestOn} onChange={setSuggestOn} />
+        </Card>
     );
 }
 
@@ -735,10 +746,10 @@ function SkillsTab({ project, patch, onDirtyChange }: {
                 {sources === null && <CircularProgress size={18} aria-label={t('common.loading')} />}
                 {sources?.length === 0 && <Typography variant="body2" color="text.secondary">{t('projectSettings.skills.none')}</Typography>}
                 {sources?.map((s) => (
-                    <Box key={`${s.scope}|${s.path}`} data-testid="skill-source" sx={{ display: 'flex', alignItems: 'baseline', gap: 1, opacity: effective(s) ? 1 : 0.55 }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ flex: '0 0 64px' }}>{t(`projectSettings.skills.scope.${s.scope}`)}</Typography>
-                        <Typography title={s.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left' }}>{s.path}</Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ flex: '0 0 auto' }}>
+                    <Box key={`${s.scope}|${s.path}`} data-testid="skill-source" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', sm: '64px minmax(0, 1fr) auto' }, alignItems: 'baseline', columnGap: 1, opacity: effective(s) ? 1 : 0.55 }}>
+                        <Typography variant="caption" color="text.secondary">{t(`projectSettings.skills.scope.${s.scope}`)}</Typography>
+                        <Typography title={s.path} sx={{ fontFamily: fontMono, fontSize: fontSizes.sm, gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' }, overflowWrap: 'anywhere' }}>{s.path}</Typography>
+                        <Typography variant="caption" color="text.secondary">
                             {effective(s) ? t('projectSettings.skills.count', { count: s.count }) : t('projectSettings.skills.off')}
                         </Typography>
                     </Box>
@@ -781,63 +792,47 @@ function GithubTab({ project, patch, onDirtyChange, onOpenBasic }: {
 
     return (
         <TabPage footer={<SaveBar dirty={dirty} canSave onSave={() => void patch({ github_auto: github, notify_pr_conflicts: notify, coordinator_approves_merge: coordMerge })} onDiscard={() => { setGithub(savedGithub); setNotify(savedNotify); setCoordMerge(savedCoordMerge); }} tabDefaults={tabDefaults} />}>
-            <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
-                action={applies ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
-                {!applies ? (
-                    <EmptyState compact title={t('projectSettings.githubNoReposTitle')} description={t('projectSettings.githubNoReposBody')}
-                        primaryAction={{ label: t('projectSettings.githubOpenBasic'), onClick: onOpenBasic }} />
-                ) : (
-                    <>
-                        {defaults ? <Typography variant="body2" color="text.secondary">{t('projectDefaults.githubAppliesTo')}</Typography> : <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                            <Typography variant="body2" color="text.secondary">{t('projectSettings.githubAppliesTo')}</Typography>
-                            <Typography variant="body2" title={roots.join(', ')}
-                                sx={{ ...mono, color: 'text.primary', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {roots.join(', ')}
-                            </Typography>
-                            <Button size="small" onClick={onOpenBasic}>{t('projectSettings.githubChangeDir')}</Button>
-                        </Box>}
-                        <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
-                            {GITHUB_PRESETS.map((p) => {
-                                const active = sameGroups(github, p.groups);
-                                return <Chip key={p.key} label={t(`projectSettings.githubPresets.${p.key}`)} color={active ? 'primary' : 'default'}
-                                    variant={active ? 'filled' : 'outlined'} onClick={() => setGithub(Array.from(p.groups as readonly string[]))} />;
-                            })}
-                        </Stack>
-                        <Stack spacing={1.5}>
-                            {GITHUB_GROUPS.map((g) => (
-                                <Box key={g} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
-                                        <Typography sx={{ color: 'text.primary' }}>{t(`projectSettings.githubGroups.${g}`)}</Typography>
-                                        <Hint text={t(`projectSettings.githubGroups.${g}Help`)} />
-                                    </Box>
-                                    <Switch checked={github.includes(g)} onChange={(_, on) => setGithub(GITHUB_GROUPS.filter((x) => (x === g ? on : github.includes(x))))}
-                                        slotProps={{ input: { 'aria-label': t(`projectSettings.githubGroups.${g}`) } }} />
-                                </Box>
-                            ))}
-                        </Stack>
-                    </>
-                )}
-            </Card>
-            {applies && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
-                        <Typography sx={{ color: 'text.primary' }}>{t('projectSettings.githubConflictsNotify')}</Typography>
-                        <Hint text={t('projectSettings.githubConflictsHelp')} />
-                    </Box>
-                    <Switch checked={notify} onChange={(_, on) => setNotify(on)}
-                        slotProps={{ input: { 'aria-label': t('projectSettings.githubConflictsNotify') } }} />
-                </Box>
-            </Card>}
-            {applies && <Card title={t('projectSettings.githubMerge')} hint={t('projectSettings.githubMergeFoot')}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flex: 1, minWidth: 0 }}>
-                        <Typography sx={{ color: 'text.primary' }}>{t('projectSettings.githubMergeCoordinator')}</Typography>
-                        <Hint text={t('projectSettings.githubMergeHelp')} />
-                    </Box>
-                    <Switch checked={coordMerge} onChange={(_, on) => setCoordMerge(on)}
-                        slotProps={{ input: { 'aria-label': t('projectSettings.githubMergeCoordinator') } }} />
-                </Box>
-            </Card>}
+            <Stack spacing={2}>
+                <Card title={t('projectSettings.githubAuto')} hint={t('projectSettings.githubAutoFoot')}
+                    action={applies ? <Typography variant="caption" color="text.secondary">{t('projectSettings.githubPresetCount', { on: github.length, total: GITHUB_GROUPS.length })}</Typography> : undefined}>
+                    {!applies ? (
+                        <EmptyState compact title={t('projectSettings.githubNoReposTitle')} description={t('projectSettings.githubNoReposBody')}
+                            primaryAction={{ label: t('projectSettings.githubOpenBasic'), onClick: onOpenBasic }} />
+                    ) : (
+                        <>
+                            {defaults ? <Typography variant="body2" color="text.secondary">{t('projectDefaults.githubAppliesTo')}</Typography> : <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                                <Typography variant="body2" color="text.secondary">{t('projectSettings.githubAppliesTo')}</Typography>
+                                <Typography variant="body2" title={roots.join(', ')}
+                                    sx={{ ...mono, color: 'text.primary', minWidth: 0, overflowWrap: 'anywhere' }}>
+                                    {roots.join(', ')}
+                                </Typography>
+                                <Button size="small" onClick={onOpenBasic}>{t('projectSettings.githubChangeDir')}</Button>
+                            </Box>}
+                            <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }}>
+                                {GITHUB_PRESETS.map((p) => {
+                                    const active = sameGroups(github, p.groups);
+                                    return <Chip key={p.key} label={t(`projectSettings.githubPresets.${p.key}`)} color={active ? 'primary' : 'default'}
+                                        variant={active ? 'filled' : 'outlined'} onClick={() => setGithub(Array.from(p.groups as readonly string[]))} />;
+                                })}
+                            </Stack>
+                            <Stack spacing={1.5}>
+                                {GITHUB_GROUPS.map((g) => (
+                                    <SwitchRow key={g} label={t(`projectSettings.githubGroups.${g}`)} hint={t(`projectSettings.githubGroups.${g}Help`)}
+                                        checked={github.includes(g)} onChange={(on) => setGithub(GITHUB_GROUPS.filter((x) => (x === g ? on : github.includes(x))))} />
+                                ))}
+                            </Stack>
+                        </>
+                    )}
+                </Card>
+                {applies && <Card title={t('projectSettings.githubConflicts')} hint={t('projectSettings.githubConflictsFoot')}>
+                    <SwitchRow label={t('projectSettings.githubConflictsNotify')} hint={t('projectSettings.githubConflictsHelp')}
+                        checked={notify} onChange={setNotify} />
+                </Card>}
+                {applies && <Card title={t('projectSettings.githubMerge')} hint={t('projectSettings.githubMergeFoot')}>
+                    <SwitchRow label={t('projectSettings.githubMergeCoordinator')} hint={t('projectSettings.githubMergeHelp')}
+                        checked={coordMerge} onChange={setCoordMerge} />
+                </Card>}
+            </Stack>
         </TabPage>
     );
 }
@@ -881,7 +876,7 @@ function Runtime({ project, patch, runtime, runtimeError, onDirtyChange }: {
                     ) : (
                         <Alert severity="warning">{t('projectSettings.sandboxNone')}</Alert>
                     )) : (
-                        <Typography variant="body2" color="text.secondary">{runtimeError ? t('projectSettings.runtimeLoadFailed') : t('projectSettings.runtimeLoading')}</Typography>
+                        <Typography variant="body2" color="text.secondary">{runtimeError ? t('projectSettings.sandboxLoadFailed') : t('projectSettings.sandboxLoading')}</Typography>
                     )}
                     <SandboxAxes current={current} limited={limited} sandbox={sandbox} />
                 </Card>
@@ -936,7 +931,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                         <TextField multiline minRows={8} maxRows={18} fullWidth value={instructions} onChange={(e) => setInstructions(e.target.value)}
                             placeholder={t('projectSettings.instructionsPlaceholder')} error={over}
                             helperText={`${instructions.length.toLocaleString()} / ${MAX_INSTRUCTIONS.toLocaleString()}`}
-                            slotProps={{ htmlInput: { style: { fontSize: fontSizes.base, lineHeight: 1.6 } } }} />
+                            slotProps={{ htmlInput: { 'aria-label': t('projectSettings.instructions'), style: { fontSize: fontSizes.base, lineHeight: 1.6 } } }} />
                     </Box>
                     <Divider />
                     <Box>
@@ -951,7 +946,7 @@ function Memory({ project, patch, refreshKey, onDirtyChange }: { project: Projec
                                 <Box key={f.name} role="button" tabIndex={0} onClick={() => void open(f.name)}
                                     sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.75, px: 1, borderRadius: radius.card, '&:hover': { bgcolor: 'action.hover' } }}>
                                     <Description sx={{ fontSize: 18, color: 'text.secondary' }} />
-                                    <Typography sx={{ ...mono, fontSize: fontSizes.base, flex: 1, color: 'text.primary' }}>{f.name}</Typography>
+                                    <Typography sx={{ ...mono, fontSize: fontSizes.base, flex: 1, overflowWrap: 'anywhere', color: 'text.primary' }}>{f.name}</Typography>
                                     <Typography variant="caption" color="text.secondary">{formatBytes(f.size)} · {timeAgo(f.updated_at, i18n.language)}</Typography>
                                     {f.name !== 'MEMORY.md' && (
                                         <IconButton size="small" aria-label={t('common.delete')} onClick={(e) => {
@@ -1147,10 +1142,10 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
 
     return (
         <>
-            <TabPage footer={<Box sx={{ pt: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}><Typography variant="caption" color="text.secondary">{t('projectSettings.scheduleFoot')}</Typography></Box>}>
+            <TabPage footer={<Box sx={{ py: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper', flexShrink: 0 }}><Typography variant="caption" color="text.secondary">{t('projectSettings.scheduleFoot')}</Typography></Box>}>
                 <Stack spacing={2}>
                     <Card title={t('projectSettings.scheduleTitle')} hint={t('projectSettings.scheduleHelp')}
-                        action={<Button size="small" variant="outlined" startIcon={<Add />} onClick={() => setEditing(null)}>{t('projectSettings.scheduleAdd')}</Button>}>
+                        action={(loadFailed || items.length > 0) && <Button size="small" variant="outlined" startIcon={<Add />} onClick={() => setEditing(null)}>{t('projectSettings.scheduleAdd')}</Button>}>
                         {loadFailed ? (
                             <Alert severity="error">{t('projectSettings.scheduleLoadFailed')}</Alert>
                         ) : items.length === 0 ? (
@@ -1159,7 +1154,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
                         ) : (
                             <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, '& > li + li': { borderTop: 1, borderColor: 'divider' } }}>
                                 {items.map((sc) => (
-                                    <Box component="li" key={sc.id} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, py: 1.5 }}>
+                                    <Box component="li" key={sc.id} sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { sm: 'flex-start' }, gap: 1.5, py: 1.5, overflowWrap: 'anywhere' }}>
                                         <Box sx={{ flex: 1, minWidth: 0 }}>
                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                                 <Box component="code" sx={{ ...mono, fontSize: fontSizes.base, bgcolor: 'action.hover', px: 0.75, py: 0.25, borderRadius: radius.row }}>{sc.cron}</Box>
@@ -1179,7 +1174,7 @@ function SchedulesTab({ project, onDirtyChange }: { project: Project; onDirtyCha
                                                 {lastLine(sc)}
                                             </Typography>
                                         </Box>
-                                        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                                        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0, alignSelf: { xs: 'flex-end', sm: 'auto' } }}>
                                             <Switch checked={sc.enabled} disabled={busyId === sc.id} onChange={() => void toggle(sc)}
                                                 slotProps={{ input: { 'aria-label': t('projectSettings.scheduleEnabledFor', { cron: sc.cron }) } }} />
                                             <Tooltip title={t('projectSettings.scheduleRunNow')}>
@@ -1228,7 +1223,7 @@ function CardSection({ title, hint, action, children }: { title: string; hint?: 
     return (
         <Stack spacing={2} role="group" aria-label={title}>
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: 32 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary', flex: 1, minWidth: 0 }}>{title}</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary', flex: '1 1 auto', minWidth: 0 }}>{title}</Typography>
                 {hint && <Hint text={hint} />}
                 {action}
             </Box>
@@ -1396,7 +1391,7 @@ function UsageTab({ projectId, onDirtyChange }: { projectId: string; onDirtyChan
     // title attributes for the hover.
     const exact = (n: number) => ({ value: formatTokens(n), title: String(n) });
     return (
-        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 0.5 }}>
+        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 0.5, pt: 1, pb: 2 }}>
             <Stack spacing={2}>
                 <Typography variant="body2" color="text.secondary">{t('projectSettings.usage.help')}</Typography>
                 <UsageStatStrip stats={[
@@ -1448,7 +1443,8 @@ interface Props {
     defaults?: boolean;
 }
 
-export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
+export function ProjectSettingsDialog({ project, open, tab: requestedTab, onTab, onClose, onChanged, memoryKey, defaults = false }: Props) {
+    const tab = requestedTab === 'automation' ? 'basic' : requestedTab;
     const { t } = useTranslation('projects');
     const notify = useNotify();
     const { onProjectsChanged, paths: routes } = useProjectsHost();
@@ -1551,22 +1547,15 @@ export function ProjectSettingsDialog({ project, open, tab, onTab, onClose, onCh
                 <IconButton onClick={requestClose} aria-label={t('common.close')}><Close /></IconButton>
             </DialogTitle>
             <Tabs value={tab} onChange={(_, v) => requestTab(v as SettingsTab)} variant="scrollable" scrollButtons="auto" sx={{ px: 3, borderBottom: 1, borderColor: 'divider', flexShrink: 0, '& .MuiTab-root': { minWidth: 64 } }}>
-                <Tab value="basic" label={t('projectSettings.tabBasic')} />
-                <Tab value="automation" label={t('projectSettings.tabAutomation')} />
-                <Tab value="skills" label={t('projectSettings.tabSkills')} />
-                <Tab value="github" label={t('projectSettings.tabGithub')} />
-                <Tab value="runtime" label={t('projectSettings.tabRuntime')} />
-                {!defaults && <Tab value="schedule" label={t('projectSettings.tabSchedule')} />}
-                {!defaults && <Tab value="memory" label={t('projectSettings.tabMemory')} />}
-                {!defaults && <Tab value="usage" label={t('projectSettings.tabUsage')} />}
-                <Tab value="prompt" label={t('projectSettings.tabPrompt')} />
+                {SETTINGS_TABS.map(({ id, label, defaults: inDefaults }) => (!defaults || inDefaults) && (
+                    <Tab key={id} value={id} label={t(`projectSettings.${label}`)} />
+                ))}
             </Tabs>
             {defaults && <Alert severity="info" sx={{ mx: 3, mt: 2, flexShrink: 0 }}>{t('projectDefaults.intro')}</Alert>}
             <DefaultsMode.Provider value={defaults}>
             <TabDefaultsContext.Provider value={tabDefaultsValue}>
             <DialogContent sx={{ pt: 2.5, pb: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                {tab === 'basic' && <Basic project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
-                {tab === 'automation' && <AutomationTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
+                {tab === 'basic' && <Basic showAutomation={requestedTab === 'automation'} project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} maxLimit={maxLimit} onDirtyChange={onDirtyChange} onFork={() => setForking(true)} onDelete={() => setDeleting(true)} />}
                 {tab === 'skills' && <SkillsTab project={project} patch={patch} onDirtyChange={onDirtyChange} />}
                 {tab === 'github' && <GithubTab project={project} patch={patch} onDirtyChange={onDirtyChange} onOpenBasic={() => requestTab('basic')} />}
                 {tab === 'runtime' && <Runtime project={project} patch={patch} runtime={runtime} runtimeError={runtimeError} onDirtyChange={onDirtyChange} />}

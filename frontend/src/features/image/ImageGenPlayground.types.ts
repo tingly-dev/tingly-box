@@ -27,6 +27,11 @@ export type Quality = 'auto' | 'high' | 'medium' | 'low' | 'standard';
 // A hint for the serving backend, independent of rendering quality.
 export type ImageReasoningEffort = 'auto' | 'low' | 'medium' | 'high';
 
+// Absent means let the provider choose, including drawings saved before this option.
+export type NativeImageOutput =
+    | { format: 'gif'; frames: number; durationMs: number }
+    | { format: 'svg'; author?: string; effort?: string };
+
 export interface ImageResult {
     url?: string;
     b64_json?: string;
@@ -69,6 +74,7 @@ export interface GenerationRun {
     quality: Quality;
     // Optional for sessions saved before this setting existed.
     reasoningEffort?: ImageReasoningEffort;
+    output?: NativeImageOutput;
     images: ImageResult[];
     // Data URLs of the reference images a run was built from, kept for display
     // alongside the output — the "what did I ask for" half of the history card
@@ -94,6 +100,7 @@ export interface GenerationRun {
 }
 
 export interface SelectedImage {
+    mimeType?: string;
     src: string;
     prompt: string;
     model: string;

@@ -66,7 +66,7 @@ export const settings = {
         testEndpoint: 'Endpoint', testModel: 'Model', testReply: 'Reply', testError: 'Error',
         appearanceTitle: 'Appearance', theme: 'Theme', language: 'Language',
         notificationsTitle: 'Notifications',
-        notificationsIntro: 'A system notification when a thread needs you and this tab is in the background; clicking it opens the place that waits.',
+        notificationsIntro: 'When enabled, reminders appear here for questions, approvals, failures, new reports, coordinator replies and decisions. Click to open the conversation. Only background notifications need browser permission.',
         notificationsEnable: 'Desktop notifications',
         notificationsOn: 'On — only while this tab is hidden or minimised',
         notificationsOff: 'Off',

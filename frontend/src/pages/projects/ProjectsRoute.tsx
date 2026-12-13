@@ -8,10 +8,13 @@ import { projectsHost } from './projectsHost';
 
 const ProjectsRoute = ({ children }: { children: ReactNode }) => (
     <ProjectsHostProvider host={projectsHost}>
-        {/* Hands the browser-notification engine this app's strings and routes. */}
-        <NotificationsBridge />
         {children}
     </ProjectsHostProvider>
+);
+
+// Lazy just like the route, but kept mounted across navigation by Layout.
+export const ProjectsNotifications = () => (
+    <ProjectsRoute><NotificationsBridge /></ProjectsRoute>
 );
 
 export default ProjectsRoute;

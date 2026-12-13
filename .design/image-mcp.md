@@ -71,6 +71,9 @@ accepts, trimmed to what an agent needs.**
 | `size` | string | `auto` | `WxH` or `auto`; passed through, the upstream validates |
 | `quality` | `low` / `medium` / `high` / `auto` | `auto` | |
 | `n` | integer 1–4 | 1 | Codex fans out to n calls (`image-edit.md`) |
+| `output_format` | `gif` / `svg` | omitted | Native output, access required. Codex: GIF only. GIF excludes masks; SVG requires n=1. Omission keeps ordinary image output. |
+| `frame_count` | integer 2–16 | 9 | GIF only |
+| `frame_duration_ms` | integer 20–2000 | 200 | GIF only |
 | `output` | string | | Absolute file path to also write the result to (decided). Its folder must exist; an existing file is replaced only if it is an image. With n > 1: `-1`, `-2`… before the extension; an extension that doesn't match the real format is corrected and the actual path returned |
 | `preview` | boolean | `true` | `false` returns only the paths (decided) |
 
@@ -96,10 +99,10 @@ accepts, trimmed to what an agent needs.**
   an existing **image** is allowed: editing `icon.png` in place is the common
   case, and Tingly Box's own copy stays in its image folder. Anything else is
   never replaced, and a result in an unrecognised format is not written: the
-  written path always ends in `.png` / `.jpg` / `.webp`, so the tool can't put
+  written path always ends in `.png` / `.jpg` / `.webp` / `.gif` / `.svg`, so the tool can't put
   image bytes over a config file or a key, even in a permission mode that
   doesn't ask.
-- Left out of v1: `background`, `style`, `output_format`, `reasoning_effort`,
+- Left out of v1: `background`, `style`, `reasoning_effort`,
   `response_format`. Add one when an agent needs it; the core already takes
   them.
 - Annotations: `readOnlyHint: false`, `openWorldHint: true` (it calls a paid
@@ -110,7 +113,7 @@ accepts, trimmed to what an agent needs.**
 **D4. Files are the result; the model gets a small preview.** Each call
 returns:
 
-1. Unless `preview: false`, one MCP `image` block per result, a **preview**
+1. Unless `preview: false`, one MCP `image` block per decodable result, a **preview**
    downscaled to at most 1024 px on the long edge (JPEG, or PNG when it has
    alpha), so the model can look at what it made (about 1.4k tokens each).
 2. One `text` block: for each image, the absolute path of the full-size file
@@ -125,8 +128,7 @@ folder, same sidecar, plus `Source: mcp`). The paths come back through an
 `imagestore.SavedSink` on the request context: only an in-process caller can
 attach one, so HTTP clients never see local paths. A provider that returns only
 a URL gets the URL reported (it may expire) and no file. The preview is a
-box-filter downscale with the standard library (no new dependency); WebP
-results, which the standard library can't decode, get no preview.
+box-filter downscale with the standard library (no new dependency); GIF previews show only the first frame. SVG and WebP get no preview. The saved file retains every frame or the original SVG bytes. These new outputs do not expand the edit input allowlist.
 
 Options weighed:
 
@@ -237,6 +239,15 @@ already explains).
   edit cap).
 - Per-call timeout: 300 s for this source, not the runtime's shared MCP request
   timeout (30 s by default), because image calls routinely take 30–120 s.
+- **The client's own limit is kept open with progress notifications.** Claude
+  Code (probed on 2.1.337) gives an MCP tool call 60 s and restarts that clock
+  on each `notifications/progress` for the call; before this, every image
+  call over a minute failed with "The operation timed out." while tb was still
+  waiting on the upstream. The MCP endpoint (`internal/mcp/local`) now sends a
+  progress notification every 20 s while any tool call runs, when the request
+  carries a `progressToken` (Claude Code always sends one). Rejected: setting
+  `MCP_TOOL_TIMEOUT` through Apply Config. It changes the limit for every MCP
+  server the user has, and only helps launches that went through Apply.
 - Files: `<config>/image/YYYY-MM/`, the same folder as the Playground and
   the HTTP routes, so they show up wherever tb lists outputs. No cleanup policy
   is added here.

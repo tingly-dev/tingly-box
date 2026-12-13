@@ -2,10 +2,11 @@
 export default {
   "logViewer": {
     "views": "Log views",
+    "debugMode": "Debug mode",
     "tabs": {
-      "requests": "Requests",
+      "requests": "Model requests",
       "usage": "Usage",
-      "system": "System"
+      "system": "HTTP requests"
     },
     "search": "Search requests",
     "errorsOnly": "Errors only",
@@ -35,6 +36,8 @@ export default {
     "newRequests_one": "{{count}} new request",
     "newRequests_other": "{{count}} new requests",
     "columns": {
+      "level": "Level",
+      "message": "Message",
       "time": "Time",
       "agent": "Agent",
       "model": "Model",
@@ -184,7 +187,7 @@ export default {
       },
       "powerUps": {
         "title": "Power-ups moved here",
-        "text": "Team, Image, Projects, Bench and the other optional items are now switched on and off from this menu, under Power-ups."
+        "text": "VModel, Workspace, Guardrails and the other optional items are now switched on and off from this menu, under Power-ups."
       }
     },
     "activityBar": {
@@ -221,7 +224,10 @@ export default {
     // title keep using nav.useTeam ("Team", untranslated everywhere).
     "team": "Team",
     "usage": "Usage",
+    "experimentalBadge": "Experimental",
     "bench": "Bench",
+    "dashboardOverview": "Overview",
+    "allTeams": "All teams",
     "userUsage": "Team usage",
     "quotaHistory": "Quota history",
     "heatmap": "Heatmap",
@@ -379,10 +385,8 @@ export default {
       "description": "These experimental features apply globally to all scenarios. Individual scenarios can override these settings.",
       "skills": "Skills",
       "guardrails": "Guardrails",
-      "bench": "Bench",
       "enableIdeSkills": "Manage code snippets and skills from your IDE",
       "enableGuardrails": "Block risky tool calls and filter sensitive outputs",
-      "enableBench": "The probe test workbench — raw client requests, flag overlays and payload editing",
       "on": "On",
       "off": "Off",
       "enabled": "enabled",

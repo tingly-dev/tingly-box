@@ -1,7 +1,6 @@
 // Image generation, library and image profiles
 export default {
   "image": {
-    "workspaceHint": "创建绘画、调整提示词、浏览素材库。",
     "openPlayground": "试用生图"
   },
   "imageGenQuickStart": {
@@ -24,6 +23,7 @@ export default {
     "replace": "替换当前组",
     "untitled": "未命名绘画",
     "new": "新建绘画",
+    "readFailed": "部分本地绘画或结果无法读取，刷新可能丢失更改。请下载新结果后再刷新重试。",
     "notFound": "这个绘画已经不存在了。",
     "backToPlayground": "新建绘画",
     "name": "绘画名称",

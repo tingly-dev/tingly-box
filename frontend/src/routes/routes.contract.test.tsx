@@ -79,6 +79,22 @@ describe('route contract', () => {
         expect(home).not.toBe(list);
     });
 
+    it('mounts Team links directly under the same layout as other gateway pages', () => {
+        const parent = (path: string) => matchRoutes(routes, path)!.at(-2)!.route;
+        for (const path of ['/agent/team', '/agent/team/keys', '/agent/team/t1']) {
+            expect(resolvesToPage(path)).toBe(true);
+            expect(parent(path)).toBe(parent('/agent/codex'));
+        }
+    });
+
+    it('serves Bench and drawing routes without a feature gate', () => {
+        for (const path of ['/bench', '/image/playground', '/image/library', '/image/api']) {
+            const element = matchRoutes(routes, path)!.at(-1)!.route.element;
+            expect(resolvesToPage(path)).toBe(true);
+            expect(isValidElement(element) && element.type).not.toBe(ExperimentalFeatureGate);
+        }
+    });
+
     it('keeps legacy Image and Team links pointed at the right gateway pages', () => {
         const target = (path: string) => navigateTargets(matchRoutes(routes, path)!.at(-1)!.route.element);
         expect(target('/agent/image')).toEqual(['/image/api']);

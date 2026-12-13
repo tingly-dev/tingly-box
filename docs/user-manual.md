@@ -49,6 +49,24 @@ For Docker Compose, building your own image, or troubleshooting, see the [Docker
 
 ---
 
+## Gateway navigation
+
+On desktop, choose **Gateway** in the left rail. The **AI Gateway** sidebar opens your last visible client or API configuration, not a directory. On a phone, opt in to the mobile interface in Preferences or with `?ui=mobile`. Tap **Gateway**, then the current page name above the content to open the page switcher. Use **More** to return to the desktop interface.
+
+| To… | Open… |
+| --- | --- |
+| Configure a client | **Claude Code** for its default configuration and profiles, or **Agents** for other clients such as Codex. |
+| Share access | **Team → Team Keys** for all teams, or a team's page for its rules and keys. |
+| Configure an API | **API**, including **Image API** (`/image/api`). To draw instead, open **Image** on the desktop rail or **More → Image** on a phone. |
+| Connect tools | **MCP → MCP Tools** to connect a source, then select or create a profile to choose what a client can use. |
+| Test a request | **Power-ups → Bench** is always available and marked **Experimental**. Opening it does not send a test request. |
+
+**Missing a page?** Expand its group or check the pinned links above the groups. On desktop, hover over an Agents or API row to pin or unpin it. Both interfaces remember which groups you opened, even if you closed them all.
+
+- Use the **eye** in the sidebar or switcher header to restore hidden rows in place. Changes to visibility persist; opening groups while editing does not change your usual layout.
+- **Team is built into AI Gateway and always available.** No global switch is required. Collapsing the group does not affect access. Disable a specific team on its page to suspend its keys. To delete a non-default team, move or delete its keys first.
+- To enable optional features, use **Preferences → Power-ups** (on a phone, open preferences from **More**). It controls [Guardrails](./guardrails.md), Skills, VModel and Workspace. Image is always available, independently of Image API visibility.
+
 ## 2. Authentication Strategy
 Tingly Box uses two distinct JWT-based tokens. You can view yours by running `tingly-box token`.
 
@@ -83,7 +101,7 @@ tingly-box provider add my-anthropic https://api.anthropic.com sk-your-key anthr
 #### Using Web UI
 
 1. **Open the Web UI** at **http://localhost:12580**
-2. **Navigate to the Providers page** and click the **"Add Provider"** button
+2. Open **Credential → Connect AI** (on a phone, **More → Credential**) and select an API key provider.
 3. **Fill in the provider details**:
    - Name: A unique identifier for this provider
    - API Base: The provider's API endpoint URL
@@ -108,7 +126,7 @@ OAuth providers can only be added through the Web UI, as they require an interac
 
 1. **Open the Web UI** at **http://localhost:12580**
 
-2. **Navigate to the OAuth page** and click the **"Add Auth Provider"** button
+2. Open **Credential → Connect AI** (on a phone, **More → Credential**).
 
 3. **Select a provider** from the dialog (e.g., "Claude Code")
 

@@ -3684,10 +3684,8 @@ export const handlers = [
     http.get('/api/v1/usage/stats', ({ request }) => {
         const url = new URL(request.url)
         const groupBy = url.searchParams.get('group_by')
-        // A Team scope reads as its (single, in this mock) key's usage.
         const teamID = url.searchParams.get('team_id')
         const userID = url.searchParams.get('user_id')
-            || (teamID ? mockSharingKeys.find((key) => key.team_id === teamID)?.user_id ?? 'none' : null)
         const modelParam = url.searchParams.get('model')
         const providerParam = url.searchParams.get('provider')
         const userUsage = [
@@ -3696,7 +3694,18 @@ export const handlers = [
             { key: 'user-design', user_id: 'user-design', request_count: 1256, total_tokens: 5790000, total_input_tokens: 3110000, total_output_tokens: 2260000, cache_read_tokens: 420000, cache_write_tokens: 50400, error_count: 4, error_rate: 0.0032 },
             { key: 'user-mobile', user_id: 'user-mobile', request_count: 934, total_tokens: 3680000, total_input_tokens: 2180000, total_output_tokens: 1420000, cache_read_tokens: 80000, cache_write_tokens: 9600, error_count: 19, error_rate: 0.0203 },
             { key: 'user-support', user_id: 'user-support', request_count: 226, total_tokens: 930000, total_input_tokens: 540000, total_output_tokens: 370000, cache_read_tokens: 20000, cache_write_tokens: 2400, error_count: 1, error_rate: 0.0044 },
-        ]
+        ].filter(row => (!userID || row.user_id === userID) && (!teamID || mockSharingKeys.some(
+            key => key.user_id === row.user_id && key.team_id === teamID,
+        )))
+        if (groupBy === 'team_user') {
+            const data = userUsage.flatMap(row => {
+                const token = mockSharingKeys.find(key => key.user_id === row.user_id)
+                if (!token && row.user_id !== 'admin') return []
+                const key = token?.team_id ?? ''
+                return [{ ...row, key }]
+            })
+            return HttpResponse.json({ success: true, data })
+        }
         if (groupBy === 'user') {
             const scopeKey = modelParam ? `model:${modelParam}` : providerParam ? `provider:${providerParam}` : ''
             if (!scopeKey) {
@@ -3819,10 +3828,32 @@ export const handlers = [
             },
         ]
 
+        const scoped = !!(userID || teamID)
+        const userScale = scoped ? userUsage.reduce((sum, row) => sum + row.total_tokens, 0) / 46480000 : 1
+        const scale = (value: number) => Math.round(value * userScale)
+        const models = modelUsageBase
+            .map((model) => {
+                const requestCount = scale(model.request_count)
+                const errorCount = scale(model.error_count)
+                return {
+                    ...model,
+                    request_count: requestCount,
+                    total_tokens: scale(model.total_tokens),
+                    total_input_tokens: scale(model.total_input_tokens),
+                    total_output_tokens: scale(model.total_output_tokens),
+                    cache_read_tokens: scale(model.cache_read_tokens),
+                    cache_write_tokens: scale(model.cache_write_tokens),
+                    streamed_count: scale(model.streamed_count),
+                    error_count: errorCount,
+                    error_rate: requestCount > 0 ? errorCount / requestCount : 0,
+                }
+            })
+            .filter((stat) => !scoped || stat.total_tokens > 0)
+
         if (groupBy === 'provider') {
-            const providerNames = new Map(modelUsageBase.map((m) => [m.provider_uuid, m.provider_name]))
+            const providerNames = new Map(models.map((m) => [m.provider_uuid, m.provider_name]))
             const totalsByProvider = new Map<string, { request_count: number; total_tokens: number; total_input_tokens: number; total_output_tokens: number; cache_read_tokens: number; cache_write_tokens: number; error_count: number }>()
-            for (const m of modelUsageBase) {
+            for (const m of models) {
                 const totals = totalsByProvider.get(m.provider_uuid) || { request_count: 0, total_tokens: 0, total_input_tokens: 0, total_output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, error_count: 0 }
                 totals.request_count += m.request_count
                 totals.total_tokens += m.total_tokens
@@ -3845,31 +3876,7 @@ export const handlers = [
             })
         }
 
-        const userScale = userID
-            ? (userUsage.find((item) => item.user_id === userID)?.total_tokens || 0) / 46480000
-            : 1
-        const scale = (value: number) => Math.round(value * userScale)
-        return HttpResponse.json({
-            success: true,
-            data: modelUsageBase
-                .map((model) => {
-                    const requestCount = scale(model.request_count)
-                    const errorCount = scale(model.error_count)
-                    return {
-                        ...model,
-                        request_count: requestCount,
-                        total_tokens: scale(model.total_tokens),
-                        total_input_tokens: scale(model.total_input_tokens),
-                        total_output_tokens: scale(model.total_output_tokens),
-                        cache_read_tokens: scale(model.cache_read_tokens),
-                        cache_write_tokens: scale(model.cache_write_tokens),
-                        streamed_count: scale(model.streamed_count),
-                        error_count: errorCount,
-                        error_rate: requestCount > 0 ? errorCount / requestCount : 0,
-                    }
-                })
-                .filter((stat) => !userID || stat.total_tokens > 0),
-        })
+        return HttpResponse.json({ success: true, data: models })
     }),
 
     http.get('/api/v1/usage/timeseries', ({ request }) => {
