@@ -227,3 +227,15 @@ BenchmarkLlamaChat/cpu-4 的 Qwen2.5 Q8_0 样本，Xeon Platinum 8573C、GOMAXPR
 - 独立 worker 配置 15 秒空闲期、最大输出 16 和禁用工具。/healthz 正确区分工具能力与禁用策略。预算 17 和带工具的流式请求均在首帧前返回 400。
 - 启用竞态检测复测会话过期、策略准入、共享槽位、目录切换及有界排队。TB 沿用 CGO_ENABLED=1 的 native.work 构建，原生客户端专项测试和 Q4_K_M 双协议 TestBoxToolBridge 通过。
 - 本轮没有增加 llama.cpp 跨请求会话、TB 用户身份映射或 GPU 真机结论。
+
+## 2026-12-13 · M9
+
+Linux amd64 CPU，Go 1.27.0，yzma v1.35.0，llama.cpp b13171。设计、开关和限制见 [.design/resources.md](.design/resources.md)。
+
+| 提交 | 验证范围 |
+|---|---|
+| e111d4204 | Qwen2.5 Q8_0 显式 KV 会话。重复、缩短、修改、追加历史和冷启动输出相同。取消生成后句柄失效 |
+| 74d45809f | 模拟设备验证并发预算、空闲量不足、设备隔离、LRU 与关闭归还。实际设备列表为空，验证了请求不存在的 GPU 时拒绝加载 |
+| 72c0452af | Qwen2.5 Q8_0 双路长短输入，取消一路再复用。一次运行 23 次成功 Decode 中 8 次合批。次数随调度变化。TB 开启双路批处理，Q4_K_M 通过 OpenAI Chat 与 Anthropic Messages 工具回传 |
+
+Infer 使用 CGO_ENABLED=0 运行 go test ./...、go vet ./... 和构建 CLI。竞态检查使用 CGO_ENABLED=1 go test -race ./...，未加载原生模型。真实模型测试单独运行。TB 沿用 CGO_ENABLED=1 和 native.work。尚未测量吞吐收益、CUDA 或 Metal 的显存峰值。
